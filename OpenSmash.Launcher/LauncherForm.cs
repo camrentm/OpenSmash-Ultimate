@@ -355,20 +355,22 @@ namespace OpenSmash.Launcher
             PresetsReload();   // (LauncherForm.Presets.cs)
 
             // (the rows, their names, choices and help: SettingCatalog.cs, shared with OpenSmash.Avalonia; the tabs with no rows are this launcher's own pages)
+            // Five everyday tabs at the left; Manage install (Update, DLC, Storage) set apart at the right.
+            // Tabs that share a Group are one pill on the strip, with their own row under it (LauncherForm.SettingsTabs.cs).
             SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.WinForms) };
+            SettingTab Page(string name) => new SettingTab { Name = name, SettingKeys = Array.Empty<string>() };
+            SettingTab In(SettingTab t, string? group, bool side = false, string? label = null) { t.Group = group; t.Side = side; t.Label = label; return t; }
             _settingsTabs = new[]
             {
-                Rows("Display"),
-                Rows("Graphics"),
-                Rows("Audio"),
-                Rows("Online"),   // ("direct": This network (LAN) only - the official lobbies are relay only)
-                Rows("Controllers"),
-                Rows("Theme"),   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
-                new SettingTab { Name = "Update", SettingKeys = Array.Empty<string>() },
-                new SettingTab { Name = "DLC", SettingKeys = Array.Empty<string>() },   // (LauncherForm.Dlc.cs: add DLC after the install)
-                new SettingTab { Name = "Storage", SettingKeys = Array.Empty<string>() },
-                Rows("Save"),   // (0.6.0: OpenSmash.Core CompleteSave.cs)
-                new SettingTab { Name = "Advanced", SettingKeys = Array.Empty<string>() },
+                Rows("Game"),   // (0.6.0: the complete save rows, OpenSmash.Core CompleteSave.cs)
+                Rows("Display & Graphics"),
+                Rows("Controls"),
+                In(Rows("Online"), "Online", label: "Online play"),   // ("direct": This network (LAN) only - the official lobbies are relay only)
+                In(Page(YuzuRoomsTabName), "Online"),   // (the optional yuzu-compatible rooms: LauncherForm.Yuzu.cs)
+                Rows("Privacy"),
+                In(Page("Update"), ManageInstallGroup, side: true),
+                In(Page("DLC"), ManageInstallGroup, side: true),   // (LauncherForm.Dlc.cs: add DLC after the install)
+                In(Page("Storage"), ManageInstallGroup, side: true),
             };
 
             _settings = SettingCatalog.For(SettingLaunchers.WinForms).Select(SettingRow).ToArray();
@@ -2047,6 +2049,12 @@ namespace OpenSmash.Launcher
                 _iniValues[key] = D(key);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), IniValue(display, "", "renderer_menu"));   // (#429)
+            // (the in-game menu's own settings: SettingDefaults.MenuTable)
+            _iniValues["show_advanced"] = D("show_advanced").Trim() == "1" ? "1" : "0";
+            _iniValues["language"] = SettingDefaults.Language(D("language"));
+            _iniValues["aspect"] = D("aspect").Trim();
+            string delayFile = GameFolder.ConfigFile(_repo, "online_delay.txt");
+            _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             _iniValues["keyboard_player"] = IniValue(pads, "general", "keyboard_player") ?? SettingDefaults.Of("keyboard_player");
             _iniValues["background"] = IniValue(pads, "general", "background") ?? SettingDefaults.Of("background");
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
@@ -2088,11 +2096,14 @@ namespace OpenSmash.Launcher
             _iniValues["complete_save"] = OpenSmash.Core.CompleteSave.SettingOn(_repo) ? "on" : "off";
             _iniValues["unlock_fighters"] = OpenSmash.Core.CompleteSave.UnlockSettingOn(_repo) ? "on" : "off";
             _saveDisk = OpenSmash.Core.DiskSpace.Saving(_repo);   // (Storage page: config\save_disk.txt)
-            var gpu = _settings.First(s => s.Key == "gpu");
-            if (!gpu.Values.Contains(_iniValues["gpu"]))
+            foreach (string key in new[] { "gpu", "language", "aspect" })   // (a value typed by hand that the list lacks: shown as it is)
             {
-                gpu.Values = gpu.Values.Append(_iniValues["gpu"]).ToArray();
-                gpu.Labels = gpu.Labels.Append(_iniValues["gpu"]).ToArray();
+                var row = _settings.First(s => s.Key == key);
+                if (!row.Values.Contains(_iniValues[key]))
+                {
+                    row.Values = row.Values.Append(_iniValues[key]).ToArray();
+                    row.Labels = row.Labels.Append(_iniValues[key]).ToArray();
+                }
             }
             // (hosting is the Host / Join button's: listed only while the game's menu has it set)
             var lobbyRow = _settings.First(s => s.Key == "lobby");
@@ -2115,7 +2126,7 @@ namespace OpenSmash.Launcher
         }
 
         // The files the Settings page shows, newest change first: the game's settings menu (Esc) writes the same ones.
-        static readonly string[] SettingsFiles = { "display.ini", "controllers.ini", "online_server.txt", "online_direct.txt", "online_name.txt", "launcher.ini" };
+        static readonly string[] SettingsFiles = { "display.ini", "controllers.ini", "online_server.txt", "online_direct.txt", "online_name.txt", "online_delay.txt", "launcher.ini" };
         DateTime _settingsStamp;
 
         DateTime SettingsFilesStamp()
@@ -2308,8 +2319,10 @@ namespace OpenSmash.Launcher
             // every value back when it closed put the game's changes (the renderer, the window...) back
             // to what they were before the game started.
             string display = GameFolder.ConfigFile(_repo, "display.ini"), pads = GameFolder.ConfigFile(_repo, "controllers.ini");
-            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume" })
+            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "show_advanced", "language", "aspect" })
                 if (_changed.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
+            if (_changed.Contains("online_delay"))
+                SetFirstLine(GameFolder.ConfigFile(_repo, "online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             // (the renderer as the in-game menu writes it: renderer_menu too, so an older launcher's "renderer = d3d11"
             // later still means this choice: runtime/gpu_display.c, #429)
             if (_changed.Contains("renderer")) SetIni(display, "", "renderer_menu", _iniValues.GetValueOrDefault("renderer", SettingDefaults.Of("renderer")));
@@ -2896,17 +2909,18 @@ namespace OpenSmash.Launcher
                     {
                         ApplyDropdownSelection();
                     }
-                    else if (_sel < GetVisibleSettingsCount())
+                    // (a tab without rows - Yuzu rooms, Update - acts on its own button: _sel there is the next tab's first row)
+                    else if (_sel < GetVisibleSettingsCount() && (_settingsTab >= _settingsTabs.Length || _settingsTabs[_settingsTab].SettingKeys.Any(SettingVisible)))
                     {
                         var set = GetVisibleSetting(_sel);
                         if (set != null && set.Key == "remap") OpenRemap();
                         else if (set != null && set.Key == "pads") OpenPadsFile();
-                        else if (set != null && (ThemeAction(set) || ArenaSettingAction(set))) { }
+                        else if (set != null && ArenaSettingAction(set)) { }
                         else if (set != null && set.Text) BeginEdit(set);
                         else if (set != null && set.Check) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
                         else if (set == null || !set.Slider) ToggleDropdown(_sel);
                     }
-                    else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == "Advanced")
+                    else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == YuzuRoomsTabName)
                         OpenYuzuRoom();
                     else if (_settingsTab < _settingsTabs.Length
                         && string.Equals(_settingsTabs[_settingsTab].Name, "Update", StringComparison.OrdinalIgnoreCase)
@@ -3148,7 +3162,7 @@ namespace OpenSmash.Launcher
                     var set = _settings[idx];
                     if (set.Text) { BeginEdit(set); return; }
                     if (set.Key == "remap") { OpenRemap(); return; }
-                    if (ThemeAction(set) || ArenaSettingAction(set)) return;
+                    if (ArenaSettingAction(set)) return;
                     if (set.Check) { if (SettingOn(set)) CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Key == "pads") { if (SettingOn(set)) OpenPadsFile(); return; }
                     if (set.Slider || !SettingOn(set)) return;
@@ -3162,7 +3176,7 @@ namespace OpenSmash.Launcher
                     if (!SettingOn(set)) return;
                     if (set.Key == "remap") { OpenRemap(); return; }
                     if (set.Key == "pads") { OpenPadsFile(); return; }
-                    if (ThemeAction(set) || ArenaSettingAction(set)) return;
+                    if (ArenaSettingAction(set)) return;
                     if (set.Slider) return;
                     if (set.Check) { CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Text) { BeginEdit(set); return; }
@@ -3187,6 +3201,11 @@ namespace OpenSmash.Launcher
             else if (id.StartsWith("tab:"))
             {
                 ShowSettingsSection(int.Parse(id.Substring(4)));
+            }
+            else if (id.StartsWith("tabg:"))   // (a group's pill: its first tab, unless the group is already open)
+            {
+                int first = int.Parse(id.Substring(5));
+                if (first < _settingsTabs.Length && TabGroup(first) != TabGroup(_settingsTab)) ShowSettingsSection(first);
             }
             // Setup Modding hits
             else if (id == "setup_start") _ = FetchPlugins(false);
@@ -3214,8 +3233,12 @@ namespace OpenSmash.Launcher
         // The Online rows a lobby choice does not use are not shown at all (OpenSmash.Core.OnlineSettings): the official
         // lobby has no code, no server of one's own, no Direct connections; a server of one's own has no region.
         string? _lobbyShown;
+        // The rows behind Show advanced settings (SettingDefaults.AdvancedKeys) are shown only while it is on, as on the
+        // in-game Display page.
         bool SettingVisible(string key) =>
-            key is not ("code" or "server" or "direct" or "region") || OpenSmash.Core.OnlineSettings.Shown(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), _regionOverride);
+            Array.IndexOf(SettingDefaults.AdvancedKeys, key) >= 0
+                ? _iniValues.GetValueOrDefault("show_advanced", SettingDefaults.Of("show_advanced")) == "1"
+                : key is not ("code" or "server" or "direct" or "region") || OpenSmash.Core.OnlineSettings.Shown(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), _regionOverride);
 
         void ShowSettingsSection(int tab)
         {
@@ -5705,6 +5728,9 @@ namespace OpenSmash.Launcher
     {
         public string Name;
         public string[] SettingKeys;
+        public string? Group;   // (tabs with the same Group share one pill on the strip; null: the tab is its own)
+        public string? Label;   // (its name in its group's row, when that differs from Name)
+        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Manage install)
     }
 
     class Setting
