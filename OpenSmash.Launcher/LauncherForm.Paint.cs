@@ -2013,10 +2013,11 @@ namespace OpenSmash.Launcher
             bool canBuild = !Busy && !_updateChecking && !_updateApplying;
             bool canCheck = !_updateChecking && !_updateApplying;
             Theme.ButtonAnimated(g, _maintenanceBuildUi ? "BUILDING\u2026" : "BUILD GAME + LAUNCHER",
-                xBuild, by, wBuild, bh, s, true, Hov("update:build", canBuild && _hover == "update:build"), canBuild, 11 * s, _alpha,
+                xBuild, by, wBuild, bh, s, false, Hov("update:build", canBuild && _hover == "update:build"), canBuild, 11 * s, _alpha,
                 press: Press("update:build"));
             if (canBuild) AddHit("update:build", xBuild, by, wBuild, bh);
-            Theme.ButtonAnimated(g, _updateState == "checking" ? "CHECKING\u2026" : "CHECK FOR UPDATE", xCheck, by, wCheck, bh, s, false, Hov("update:check", canCheck && _hover == "update:check"), canCheck, 12 * s, _alpha, press: Press("update:check"));
+            Theme.ButtonAnimated(g, _updateState == "checking" ? "CHECKING\u2026" : "CHECK FOR UPDATE", xCheck, by, wCheck, bh, s, !showApply,   // (the page's main action, until an update is found)
+                Hov("update:check", canCheck && _hover == "update:check"), canCheck, 12 * s, _alpha, press: Press("update:check"));
             if (canCheck) AddHit("update:check", xCheck, by, wCheck, bh);
             bool canApply = _updateState == "available" && !_updateApplying && !_updateChecking;
             if (showApply)
