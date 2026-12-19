@@ -56,6 +56,11 @@ namespace OpenSmash.Launcher
             ["renderer"] = "Auto: Vulkan on AMD, NVIDIA and Intel cards, Direct3D 11 on others, and Direct3D 11 whenever Vulkan cannot start.",
             ["hide_cursor"] = "Hides the pointer over the game after 2 seconds without moving it.",
             ["overlay"] = "The frame rate in the corner. F1 shows or hides it while playing.",
+            // (the in-game menu's own settings, shown here too: SettingDefaults.MenuTable)
+            ["language"] = "The game's own text and voices. Auto follows your system. From the next start.",
+            ["aspect"] = "Wider shows more of the stage at the sides. Online matches stay 16:9.",
+            ["show_advanced"] = "Settings few people change. The same switch as the game's Display page.",
+            ["online_delay"] = "Frames before your inputs count online. Fewer is quicker but can stutter.",
             ["theme_preset"] = "Built-in palettes and your saved themes. Manual color edits are kept as custom colors.",
             ["theme_save"] = "Save all three colors as a named preset. Existing names ask before replacement.",
             ["theme_accent"] = "Buttons and highlights. Click to open the color picker.",

@@ -21,6 +21,11 @@ public sealed partial class ClassicSurface
             ["renderer"] = "Auto uses Vulkan on AMD, NVIDIA and Intel graphics. Direct3D 11 is available as a fallback.",
             ["hide_cursor"] = "Hides the pointer over the game after 2 seconds without moving it.",
             ["overlay"] = "The frame rate in the corner. F1 shows or hides it while playing.",
+            // (the in-game menu's own settings, shown here too: SettingDefaults.MenuTable)
+            ["language"] = "The game's own text and voices. Auto follows your system. From the next start.",
+            ["aspect"] = "Wider shows more of the stage at the sides. Online matches stay 16:9.",
+            ["show_advanced"] = "Settings few people change. The same switch as the game's Display page.",
+            ["online_delay"] = "Frames before your inputs count online. Fewer is quicker but can stutter.",
             ["volume"] = "The game's whole sound (display.ini volume, the same setting as the in-game menu's Volume row). 100 is full. It applies the next time you press Play.",
             ["name"] = "What other players see. Leave it empty and the game picks one.",
             ["lobby"] = "Official lobby: your region's server, every match relayed. Private: only players with the same code. LAN: players on this network. Offline: no network.",

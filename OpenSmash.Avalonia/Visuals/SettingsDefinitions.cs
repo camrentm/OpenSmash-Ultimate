@@ -77,10 +77,11 @@ public sealed partial class ClassicSurface
 void InitializeSettings() {
             _settingsTabs = new[]
             {
-                new SettingTab { Name = "Display", SettingKeys = new[] { "window", "window_size", "pacing", "preload_shaders", "ui_language" } },
-                new SettingTab { Name = "Graphics", SettingKeys = new[] { "render_scale", "gpu", "renderer", "overlay", "hide_cursor" } },
+                new SettingTab { Name = "Display", SettingKeys = new[] { "window", "window_size", "pacing", "preload_shaders", "ui_language", "language" } },
+                // (show_advanced: the in-game Display page's switch; the rows after it are SettingDefaults.AdvancedKeys)
+                new SettingTab { Name = "Graphics", SettingKeys = new[] { "render_scale", "aspect", "renderer", "show_advanced", "gpu", "overlay", "hide_cursor" } },
                 new SettingTab { Name = "Audio", SettingKeys = new[] { "volume" } },
-                new SettingTab { Name = "Online", SettingKeys = new[] { "name", "lobby", "code", "server", "direct", "region", "net_ping" } },   // ("region": v0.5.0, after the original rows; "net_ping": v0.5.4)
+                new SettingTab { Name = "Online", SettingKeys = new[] { "name", "lobby", "code", "server", "direct", "region", "net_ping", "online_delay" } },   // ("region": v0.5.0, after the original rows; "net_ping": v0.5.4)
                 new SettingTab { Name = "Controllers", SettingKeys = new[] { "keyboard_player", "background", "pads", "remap" } },
                 new SettingTab { Name = "Update", SettingKeys = Array.Empty<string>() },
                 new SettingTab { Name = "Storage", SettingKeys = Array.Empty<string>() },
@@ -98,6 +99,14 @@ void InitializeSettings() {
                 new Setting { Key = "theme_text", Label = "Text color", Text = true },
                 new Setting { Key = "theme_reset", Label = "Default colors", Action = "theme:reset" },
                 new Setting { Key = "ui_language", Label = "Interface language", Values = UiLocale.Codes, Labels = UiLocale.Names },
+                // (the game's own language: display.ini language, as the in-game menu's Game language row - gpu_menu.c R_LANGUAGE)
+                new Setting { Key = "language", Label = "Game language", Values = SettingDefaults.Choices["language"], Labels = SettingDefaults.LanguageLabels },
+                // (display.ini aspect, as the in-game menu's Aspect ratio row - gpu_menu.c R_ASPECT; not on macOS yet: SettingVisible)
+                new Setting { Key = "aspect", Label = "Aspect ratio", Values = SettingDefaults.Choices["aspect"], Labels = SettingDefaults.AspectLabels },
+                // (display.ini show_advanced: the same switch as the in-game Display page's, so the two agree)
+                new Setting { Key = "show_advanced", Label = "Show advanced settings", Values = SettingDefaults.Choices["show_advanced"], Labels = SettingDefaults.ShowAdvancedLabels },
+                // (online_delay.txt, as the in-game menu's Online > Input delay row - gpu_menu.c R_NET_DELAY, hle_online_delay.c)
+                new Setting { Key = "online_delay", Label = "Input delay", Values = SettingDefaults.Choices["online_delay"], Labels = SettingDefaults.OnlineDelayLabels },
                 new Setting { Key = "window", Label = "Window", Values = SettingDefaults.Choices["window"], Labels = new[] { "A window", "Borderless (whole monitor)", "Full screen" } },
                 new Setting { Key = "window_size", Label = "Window size", Values = SettingDefaults.Choices["window_size"] },
                 new Setting { Key = "pacing", Label = "Frame pacing", Values = SettingDefaults.Choices["pacing"], Labels = new[] { "Steady 60 (any monitor)", "G-Sync / FreeSync monitor", "Follow the monitor's refresh" } },
@@ -133,6 +142,8 @@ void InitializeSettings() {
         // has no code, no server of one's own, no Direct connections; a server of one's own has no region)
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region"
             ? OpenSmash.Core.OnlineSettings.Shown(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null)
+            : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
+            : Array.IndexOf(SettingDefaults.AdvancedKeys,key)>=0 ? _iniValues.GetValueOrDefault("show_advanced",SettingDefaults.Of("show_advanced"))=="1"
             : key!="preload_shaders"||_shaderUi||ShadersPending();
 
         bool SettingOn(Setting s)
@@ -303,6 +314,12 @@ void InitializeSettings() {
                 _iniValues[key] = D(key);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.Renderer(D("renderer"));
+            // (the in-game menu's own settings: SettingDefaults.MenuTable)
+            _iniValues["show_advanced"] = D("show_advanced").Trim() == "1" ? "1" : "0";
+            _iniValues["language"] = SettingDefaults.Language(D("language"));
+            _iniValues["aspect"] = D("aspect").Trim();
+            string delayFile = Project.ConfigFile("online_delay.txt");
+            _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             foreach (string key in new[] { "keyboard_player", "background" })
                 _iniValues[key] = IniValue(pads, "general", key) ?? SettingDefaults.Of(key);
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
@@ -337,11 +354,14 @@ void InitializeSettings() {
             var lobbyRow = _settings.First(s => s.Key == "lobby");
             lobbyRow.Values = LobbyValues(_iniValues["lobby"] == "host");
             lobbyRow.Labels = LobbyLabels(_iniValues["lobby"] == "host");
-            var gpu = _settings.First(s => s.Key == "gpu");
-            if (!gpu.Values.Contains(_iniValues["gpu"]))
+            foreach (string key in new[] { "gpu", "language", "aspect" })   // (a value typed by hand that the list lacks: shown as it is)
             {
-                gpu.Values = gpu.Values.Append(_iniValues["gpu"]).ToArray();
-                gpu.Labels = gpu.Labels.Append(_iniValues["gpu"]).ToArray();
+                var row = _settings.First(s => s.Key == key);
+                if (!row.Values.Contains(_iniValues[key]))
+                {
+                    row.Values = row.Values.Append(_iniValues[key]).ToArray();
+                    row.Labels = row.Labels.Append(_iniValues[key]).ToArray();
+                }
             }
             foreach (var (key, fallback) in ThemeDefaults())
             {
@@ -375,8 +395,9 @@ void InitializeSettings() {
             // Only what was changed here since the files were read: the game's own settings menu (Esc) writes these
             // files too, while the launcher waits for the game to close.
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
-            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume" })
+            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "show_advanced", "language", "aspect" })
                 if (_changedSettings.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
+            if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             foreach (string key in new[] { "keyboard_player", "background" })
                 if (_changedSettings.Contains(key)) SetIni(pads, "general", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
             bool serverChanged = _changedSettings.Overlaps(["lobby", "code", "server"]);

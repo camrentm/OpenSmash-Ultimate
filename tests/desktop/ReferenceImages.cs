@@ -41,6 +41,9 @@ static class ReferenceImages
             // Upstream changed only the renderer wording. Preserve the original
             // geometry baseline while checking the new wording in regression tests.
             if(reference=="settings-graphics"&&((x>=815&&x<1282&&y>=498&&y<526)||(x>=192&&x<765&&y>=517&&y<543)))continue;
+            // Graphics: Aspect ratio replaces Graphics card as row 02, and Show advanced settings hides the rows few people
+            // change (graphics card, frame rate, mouse pointer) - the in-game Display page's switch. Row 01 is still compared.
+            if(reference=="settings-graphics"&&x>=100&&x<1360&&y>=387&&y<760)continue;
             // Upstream greys out Lobby code and Server unless the lobby uses them (offline here).
             if(reference=="settings-online"&&x>=100&&x<1340&&y>=470&&y<640)continue;
             // (v0.5.0) Online appends the Server region row after Direct connections: its top edge and the page's scroll bar.
