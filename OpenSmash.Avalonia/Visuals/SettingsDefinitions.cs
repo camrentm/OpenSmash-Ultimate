@@ -78,50 +78,49 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
 void InitializeSettings() {
+            // (the rows, their names, choices and help: OpenSmash.Launcher/SettingCatalog.cs, shared with the Windows launcher;
+            // the tabs with no rows are this launcher's own pages)
             // The everyday tabs at the left; Manage install (Update, Storage) set apart at the right. Tabs that
             // share a Group are one pill on the strip, with their own row under it (SettingsTabStrip.cs). As the Windows launcher's.
+            SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.Avalonia) };
             var tabs = new List<SettingTab>
             {
-                new SettingTab { Name = "Game", SettingKeys = new[] { "game_files", "ui_language", "volume" } },
-                new SettingTab { Name = "Display & Graphics", SettingKeys = new[] { "window", "window_size", "pacing", "preload_shaders", "render_scale", "gpu", "renderer", "overlay", "hide_cursor", "theme_preset" } },   // (theme_preset: ThemePresetControls.cs)
-                new SettingTab { Name = "Controls", SettingKeys = new[] { "keyboard_player", "background", "pads", "remap" } },
-                new SettingTab { Name = "Online", Group = "Online", Label = "Online play", SettingKeys = new[] { "name", "lobby", "code", "server", "direct", "region", "net_ping" } },   // ("region": v0.5.0, after the original rows; "net_ping": v0.5.4)
+                Rows("Game"),
+                Rows("Display & Graphics"),
+                Rows("Controls"),
+                Rows("Online"),   // ("region": v0.5.0; "net_ping": v0.5.4)
             };
+            tabs[^1].Group = "Online"; tabs[^1].Label = "Online play";
             if (RoomsSupported) tabs.Add(new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() });   // rooms: RoomsArtwork.cs (was "Advanced")
             tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 
-            _settings = new[]
-            {
-                new Setting { Key = "theme_preset", Label = "Theme", Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },   // (the list: ThemePresetControls.cs)
-                new Setting { Key = "ui_language", Label = "Interface language", Values = UiLocale.Codes, Labels = UiLocale.Names },
-                new Setting { Key = "window", Label = "Window", Values = SettingDefaults.Choices["window"], Labels = new[] { "A window", "Borderless (whole monitor)", "Full screen" } },
-                new Setting { Key = "window_size", Label = "Window size", Values = SettingDefaults.Choices["window_size"] },
-                new Setting { Key = "pacing", Label = "Frame pacing", Values = SettingDefaults.Choices["pacing"], Labels = new[] { "Steady 60 (any monitor)", "G-Sync / FreeSync monitor", "Follow the monitor's refresh" } },
-                new Setting { Key = "preload_shaders", Label = "Preload all shaders", Action = "settings:shaders" },
-                new Setting { Key = "game_files", Label = "Add DLC or change game files", Action = "settings:game" },
-                new Setting { Key = "render_scale", Label = "Render scale", Values = SettingDefaults.Choices["render_scale"], Labels = new[] { "1: 1920x1080 (the game's own)", "Auto: as big as the window", "1.5: 2880x1620", "2: 3840x2160 (4K)", "3: 5760x3240" } },
-                new Setting { Key = "gpu", Label = "Graphics card", Values = new[] { "auto", "warp" }, Labels = new[] { "The fastest (auto)", "WARP (Windows itself, no card: slow)" } },
-                new Setting { Key = "renderer", Label = "Renderer", Values = SettingDefaults.Choices["renderer"], Labels = new[] { "Auto: Vulkan on AMD, NVIDIA and Intel", "Direct3D 11", "Vulkan" } },
-                new Setting { Key = "hide_cursor", Label = "Hide the mouse pointer", Values = new[] { "1", "0" }, Labels = new[] { "When it stops moving", "Keep it shown" } },
-                new Setting { Key = "overlay", Label = "Frame rate", Values = new[] { "1", "0" }, Labels = new[] { "Show it in the corner", "Hidden" } },
-                new Setting { Key = "volume", Label = "Volume", Slider = true },
-                new Setting { Key = "name", Label = "Your name", Text = true },
-                new Setting { Key = "lobby", Label = "Lobby", Values = LobbyValues(false), Labels = LobbyLabels(false) },   // (one label a value of SettingDefaults.Choices["lobby"]; as OpenSmash.Launcher/LauncherForm.cs)
-                new Setting { Key = "code", Label = "Lobby code", Text = true },
-                new Setting { Key = "server", Label = "Server", Text = true },
-                new Setting { Key = "direct", Label = "Direct connections", Values = new[] { "on", "off" }, Labels = new[] { "On", "Off" } },
-                // (v0.5.0: the official lobbies, one a region - OpenSmash.Core.ServerRegion; config/server_region.txt, the game's menu writes it too)
-                new Setting { Key = "region", Label = "Server region", Values = SettingDefaults.Choices["region"], Labels = SettingDefaults.RegionLabels },
-                // (display.ini net_ping, SSBU_NET_PING: each other player's ping and the input delay in an online rollback fight; as OpenSmash.Launcher/LauncherForm.cs)
-                new Setting { Key = "net_ping", Label = "Ping in online fights", Values = new[] { "1", "0" }, Labels = new[] { "Shown, with the input delay", "Hidden" } },
-                new Setting { Key = "keyboard_player", Label = "Keyboard plays as", Values = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "0" }, Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "Nobody (no keyboard)" } },
-                new Setting { Key = "background", Label = "Controllers in the background", Values = new[] { "1", "0" }, Labels = new[] { "Work while another window is in front", "Only while the game is in front" } },
-                new Setting { Key = "remap", Label = "Remap a controller", Action = "settings:remap" },
-                new Setting { Key = "pads", Label = "controllers.ini", Values = new[] { "open" }, Labels = new[] { "Open the file" } },
-            };
+            _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow).ToArray();
+            // (filled here: the interface languages, and the lobby list - "host" only while the game's menu has it set)
+            var language = _settings.First(s => s.Key == "ui_language");
+            language.Values = UiLocale.Codes;
+            language.Labels = UiLocale.Names;
+            var lobbyList = _settings.First(s => s.Key == "lobby");
+            lobbyList.Values = LobbyValues(false);
+            lobbyList.Labels = LobbyLabels(false);
 }
+
+        // A Settings row from SettingCatalog.cs, drawn this launcher's way: a button row runs its action, the theme's
+        // colors are typed (a hex code) or picked on the color wheel
+        static Setting SettingRow(SettingSpec spec)
+        {
+            var row = new Setting { Key = spec.Key, Label = spec.Label, Values = spec.Values, Labels = spec.Labels, Text = spec.Kind == SettingKind.Text, Slider = spec.Kind == SettingKind.Slider };
+            switch (spec.Key)
+            {
+                case "preload_shaders": row.Action = "settings:shaders"; break;
+                case "game_files": row.Action = "settings:game"; break;
+                case "remap": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "settings:remap"; break;
+            }
+            return row;
+        }
+
+        static string SettingHelp(string key) => SettingCatalog.Help(key);
         public Func<bool> ShadersPending {get;set;}=()=>false;
         /// <summary>(v0.5.0) the server region was saved here</summary>
         public event Action RegionChangedRequested;
@@ -150,7 +149,7 @@ void InitializeSettings() {
         {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
-            if (s.Key == "remap") return "Press a button for each of the game's";
+            if (s.Key == "remap") return "Start";
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
             if (s.Slider) return v;
@@ -187,8 +186,8 @@ void InitializeSettings() {
 
         static string[] LobbyLabels(bool hosting)
         {
-            var all = new[] { "Official lobby (relay only, EU / NA East / SA)", "Private lobby (a code)", "Your own server", "Host a room (set in the game's menu)", "This network (LAN)", "Offline" };
-            return all.Where((_, i) => hosting || SettingDefaults.Choices["lobby"][i] != "host").ToArray();
+            var lobby = SettingCatalog.Get("lobby");   // (one label a value of SettingDefaults.Choices["lobby"])
+            return lobby.Labels!.Where((_, i) => hosting || lobby.Values[i] != "host").ToArray();
         }
 
         static string IniValue(string path, string section, string key)

@@ -30,8 +30,13 @@ static class ReferenceImages
             if(reference!="build"&&x>=560&&x<1110&&y>=0&&y<72)continue;
             // The plugins page's description names the mod manager by its name now, not the one captured here.
             if(reference=="plugins"&&x>=100&&x<1340&&y>=196&&y<266)continue;
+            // (2026-12-19) The rows' names, choices and help lines are rewritten and Display's rows reordered
+            // (OpenSmash.Launcher/SettingCatalog.cs, reviewed by eye in its screenshots): the rows are masked; the header,
+            // the tabs and the page around them are still compared. Their wording is checked by tests/test_setting_catalog.py.
+            // The rows are also shorter and their help text shows on hover only (DetailsArtwork.cs, PaintSettingTip): same mask.
+            if(reference.StartsWith("settings")&&reference is not ("settings-update" or "settings-storage")&&x>=100&&x<1340&&y>=246&&y<760)continue;
             // (2026-12) The settings pages' references were rendered again on Windows for the five-tab strip and reviewed
-            // by eye (References/README.md), so their old masks are gone: every settings pixel is compared.
+            // by eye (References/README.md): outside the row mask above, every settings pixel is compared.
             if(!a.Slice(y*expected.RowBytes+x*4,4).SequenceEqual(b.Slice(y*actual.RowBytes+x*4,4))){differences++;x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);}
         }
         if(differences!=0)throw new Exception($"{name}: {differences} pixels differ from the original Windows launcher (x {x0}-{x1}, y {y0}-{y1}).");
