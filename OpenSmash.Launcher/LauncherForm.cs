@@ -2926,7 +2926,8 @@ namespace OpenSmash.Launcher
                     {
                         ApplyDropdownSelection();
                     }
-                    else if (_sel < GetVisibleSettingsCount())
+                    // (a tab without rows - Yuzu rooms, Update - acts on its own button: _sel there is the next tab's first row)
+                    else if (_sel < GetVisibleSettingsCount() && (_settingsTab >= _settingsTabs.Length || _settingsTabs[_settingsTab].SettingKeys.Any(SettingVisible)))
                     {
                         var set = GetVisibleSetting(_sel);
                         if (set != null && set.Key == "remap") OpenRemap();
