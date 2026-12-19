@@ -64,6 +64,11 @@ namespace OpenSmash.Launcher
             int maxW = (int)(beside ? Math.Min(420 * s, room) : 420 * s);
             using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             SizeF size = g.MeasureString(text, font, maxW, sf);
+            if (beside && size.Height > rowH - 8 * s)
+            {   // (wrapped to more lines than the row is high: under the name, at full width, where it stays readable)
+                beside = false; x = nameX; maxW = (int)(420 * s);
+                size = g.MeasureString(text, font, maxW, sf);
+            }
             float w = MathF.Ceiling(size.Width) + padX * 2, h = MathF.Ceiling(size.Height) + padY * 2;
             float y = beside ? rowTop + (rowH - h) / 2 : rowTop + rowH - 8 * s;
             if (!beside && y + h > viewBottom) y = rowTop + 8 * s - h;   // (the last rows: above the name instead)
