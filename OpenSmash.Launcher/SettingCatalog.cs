@@ -80,9 +80,6 @@ namespace OpenSmash.Launcher
             // (the launcher's colors: one list of ThemePresets.BuiltIns(), filled by the launcher - LauncherForm.Theme.cs, ThemePresetControls.cs)
             new() { Key = "theme_preset", Tab = "Display & Graphics", Label = "Theme",
                     Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },
-            // (display.ini show_advanced: the in-game Display page's switch; the rows after it are SettingDefaults.AdvancedKeys)
-            new() { Key = "show_advanced", Tab = "Display & Graphics", Label = "Show advanced settings",
-                    Values = SettingDefaults.Choices["show_advanced"], Labels = new[] { "Off", "On" } },
             new() { Key = "gpu", Tab = "Display & Graphics", Label = "Graphics card", GameLabel = "Graphics card",
                     Values = new[] { "auto", "warp" }, Labels = new[] { "Auto (fastest)", "WARP (no card, slow)" } },
             // (the game's menu calls it "Frame rate in the corner"; its "Frame rate" row is the 60/120/240 setting)
