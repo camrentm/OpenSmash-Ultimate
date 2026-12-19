@@ -337,8 +337,11 @@ public sealed partial class ClassicSurface
             float s = _s;
             var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
             float cwIn = Math.Min(cw, 720 * s);
-            float ch = Math.Min(viewH, 420 * s);
             float pad = 30 * s;
+            string text = _storageText.Length > 0 ? _storageText : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
+            // (as tall as what it holds, as the Update card: the text's own height, not a fixed 420 with an empty band under it)
+            float textH = Math.Min(280 * s, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(14 * s), (int)(cwIn - pad * 2)).Height + 4 * s);
+            float ch = Math.Min(viewH, 50 * s + textH + 24 * s + 44 * s + 28 * s);
             using (var p = ArtworkTheme.CutCorners(x, listTop, cwIn, ch, 18 * s))
             {
                 using (var b = new SolidBrush(A(White(10)))) g.FillPath(b, p);
@@ -349,14 +352,13 @@ public sealed partial class ClassicSurface
             ArtworkTheme.Label(g, "STORAGE", hf, A(ArtworkTheme.Accent), x + pad, listTop, 52 * s, hsp);
             float rule = x + pad + ArtworkTheme.TextWidth(g, "STORAGE", hf, hsp) + 14 * s;
             if (rule < x + cwIn - pad) HLine(g, rule, x + cwIn - pad, listTop + 26 * s);
-            string text = _storageText.Length > 0 ? _storageText : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
-            ArtworkTheme.DrawWrapped(g, text, FB(14 * s), A(ArtworkTheme.Muted), x + pad, listTop + 50 * s, cwIn - pad * 2, ch - 140 * s);
+            ArtworkTheme.DrawWrapped(g, text, FB(14 * s), A(ArtworkTheme.Muted), x + pad, listTop + 50 * s, cwIn - pad * 2, Math.Max(0, Math.Min(textH, ch - 146 * s)));
             float bh = 44 * s, by = listTop + ch - bh - 28 * s, wMove = 260 * s, wRef = 150 * s;
             float xMove = x + cwIn - pad - wMove, xRef = xMove - 12 * s - wRef;
             bool can = !_storageBusy;
             ArtworkTheme.ButtonAnimated(g, "REFRESH", xRef, by, wRef, bh, s, false, Hov("storage:refresh", can && _hover == "storage:refresh"), can, 12 * s, _alpha, press: Press("storage:refresh"));
             if (can) AddHit("storage:refresh", xRef, by, wRef, bh);
-            ArtworkTheme.ButtonAnimated(g, _storageBusy ? "WORKING…" : "MOVE TO ANOTHER DRIVE", xMove, by, wMove, bh, s, true, Hov("storage:move", can && _hover == "storage:move"), can, 13 * s, _alpha, press: Press("storage:move"));
+            ArtworkTheme.ButtonAnimated(g, _storageBusy ? "WORKINGâ€¦" : "MOVE TO ANOTHER DRIVE", xMove, by, wMove, bh, s, true, Hov("storage:move", can && _hover == "storage:move"), can, 13 * s, _alpha, press: Press("storage:move"));
             if (can) AddHit("storage:move", xMove, by, wMove, bh);
             PopFade(g, st);
         }
@@ -530,7 +532,7 @@ public sealed partial class ClassicSurface
                     }
                     tx += dw + 14 * s;
                 }
-                // Pick rows: … FILES | COLOR ▾ | ON — dropdown sits just left of the toggle.
+                // Pick rows: â€¦ FILES | COLOR â–¾ | ON â€” dropdown sits just left of the toggle.
                 float pickW = m.Pick ? 120 * s : 0;
                 float pickGap = m.Pick ? 14 * s : 0;
                 float filesRight = m.Pick ? typeX - pickW - pickGap - 8 * s : sizeR;
