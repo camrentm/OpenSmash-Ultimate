@@ -60,17 +60,17 @@ class SettingCatalogTests(unittest.TestCase):
             with self.subTest(key=r['key']):
                 self.assertIn(r['tab'], tabs)
                 self.assertTrue(r['label'])
-                self.assertTrue(r['help'], 'every row has a help line')
                 self.assertIn(r['in'], ('Both', 'WinForms', 'Avalonia'))
 
     def test_wording_is_short(self):
-        """Names, help lines and choices stay short (2026-12-19: one line of help, no essay), and a help line never
-        just repeats its row's name."""
+        """Names, help lines and choices stay short, and a help line never just repeats its row's name. Most rows
+        have none (2026-12-19: a help line only where it says something the name can't)."""
+        self.assertLessEqual(sum(1 for r in self.rows if r['help']), 10)
         for r in self.rows:
             with self.subTest(key=r['key']):
                 self.assertLessEqual(len(r['label']), 30)
-                self.assertLessEqual(len(r['help']), 72)   # (one line at the launchers' 1440 x 810)
-                self.assertNotIn(r['label'].lower(), r['help'].lower())
+                self.assertLessEqual(len(r['help'] or ''), 72)   # (one line at the launchers' 1440 x 810)
+                self.assertNotIn(r['label'].lower(), (r['help'] or '').lower())
                 for block in re.findall(r'Labels = new\[\] \{([^}]*)\}', r['text']):
                     for choice in re.findall(r'"([^"]*)"', block):
                         self.assertLessEqual(len(choice), 24, choice)

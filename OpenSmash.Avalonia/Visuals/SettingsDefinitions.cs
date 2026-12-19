@@ -119,13 +119,7 @@ void InitializeSettings() {
             return row;
         }
 
-        // (this launcher's own help line where it draws a row differently: the color wheel)
-        static string SettingHelp(string key) => key switch
-        {
-            "theme_accent" => "Buttons and highlights. Pick a color or type a hex code.",
-            "theme_background" => "Pick a color or type a hex code.",
-            _ => SettingCatalog.Help(key),
-        };
+        static string SettingHelp(string key) => SettingCatalog.Help(key);
         public Func<bool> ShadersPending {get;set;}=()=>false;
         /// <summary>(v0.5.0) the server region was saved here</summary>
         public event Action RegionChangedRequested;
