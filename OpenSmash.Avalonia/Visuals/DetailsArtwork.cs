@@ -180,15 +180,14 @@ public sealed partial class ClassicSurface
                     var st = PushReveal(g, i + 1);
 
                     RowWash(g, x, ry, cw, rh, e);
-                    float shift = 16 * s * e;
                     var num = TextPath(local.ToString("00"), 40 * s);
                     var nb = num.GetBounds();
                     var ns = g.Save();
-                    g.TranslateTransform(x + shift, ry + (rh - nb.Height) / 2 - nb.Top);
+                    g.TranslateTransform(x, ry + (rh - nb.Height) / 2 - nb.Top);
                     using (var pen = new Pen(A(ArtworkTheme.Mix(ArtworkTheme.Dim, ArtworkTheme.Accent, e)), Math.Max(1, 1.5f * s))) g.DrawPath(pen, num);
                     g.Restore(ns);
 
-                    float lx = x + 76 * s + shift;
+                    float lx = x + 76 * s;   // (a hovered row is highlighted in place: its number and name no longer slide right)
                     ArtworkTheme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), lx, ry + (rh - 22 * s) / 2, 22 * s, 0.24f * s);
 
                     float cy = ry + (rh - ctlH) / 2;
@@ -271,7 +270,7 @@ public sealed partial class ClassicSurface
 
 
             if (tipIdx >= 0)
-                PaintSettingTip(g, SettingHelp(vis[tipIdx].Key), x + 76 * s + 16 * s * tipE, ArtworkTheme.TextWidth(g, vis[tipIdx].Label.ToUpperInvariant(), FD(24 * s), 0.24f * s),
+                PaintSettingTip(g, SettingHelp(vis[tipIdx].Key), x + 76 * s, ArtworkTheme.TextWidth(g, vis[tipIdx].Label.ToUpperInvariant(), FD(24 * s), 0.24f * s),
                     ctlX - 24 * s, listTop + (rowTops[tipIdx] - _settingsScroll), rowH, listTop + viewH, tipE);
 
             if (openIdx >= 0)
