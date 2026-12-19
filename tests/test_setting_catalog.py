@@ -11,8 +11,15 @@ CATALOG = ROOT / 'OpenSmash.Launcher' / 'SettingCatalog.cs'
 WINFORMS = ROOT / 'OpenSmash.Launcher' / 'LauncherForm.cs'
 AVALONIA = ROOT / 'OpenSmash.Avalonia' / 'Visuals' / 'SettingsDefinitions.cs'
 
-# Rows whose launcher name differs from the game menu's on purpose (the launchers' is the clearer: the game's to follow).
+# Rows the launchers name more plainly than the game's menu does (2026-12-19: short names asked for). Listed so a
+# difference is a choice, not drift; the game's menu could take the launchers' names.
 NAMED_OTHERWISE = {
+    'window': 'Window',
+    'overlay': 'Frame rate in the corner',
+    'hide_cursor': 'Hide the mouse pointer',
+    'lobby': 'Play online in',
+    'server': 'Server',
+    'keyboard_player': 'Keyboard plays as',
     'background': 'Pads when not focused',
     'pads': 'Open controllers.ini',
 }
@@ -55,6 +62,18 @@ class SettingCatalogTests(unittest.TestCase):
                 self.assertTrue(r['label'])
                 self.assertTrue(r['help'], 'every row has a help line')
                 self.assertIn(r['in'], ('Both', 'WinForms', 'Avalonia'))
+
+    def test_wording_is_short(self):
+        """Names, help lines and choices stay short (2026-12-19: one line of help, no essay), and a help line never
+        just repeats its row's name."""
+        for r in self.rows:
+            with self.subTest(key=r['key']):
+                self.assertLessEqual(len(r['label']), 30)
+                self.assertLessEqual(len(r['help']), 72)   # (one line at the launchers' 1440 x 810)
+                self.assertNotIn(r['label'].lower(), r['help'].lower())
+                for block in re.findall(r'Labels = new\[\] \{([^}]*)\}', r['text']):
+                    for choice in re.findall(r'"([^"]*)"', block):
+                        self.assertLessEqual(len(choice), 24, choice)
 
     def test_game_names(self):
         """A row the game's menu has too is named as the game names it (or is listed in NAMED_OTHERWISE)."""
