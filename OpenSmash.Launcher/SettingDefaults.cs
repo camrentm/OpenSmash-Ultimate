@@ -82,7 +82,7 @@ namespace OpenSmash.Launcher
         public static readonly string[] ShowAdvancedLabels = { "Off: only the everyday settings", "On: also the ones few people change" };
 
         // The rows behind "Show advanced settings", as the in-game Display page hides them (gpu_menu.c's "rare" rows that the
-        // launchers have: the graphics card, the frame rate in the corner, the mouse pointer).
+        // launchers have: Graphics card, Show FPS, Hide mouse cursor).
         public static readonly string[] AdvancedKeys = { "gpu", "overlay", "hide_cursor" };
 
         // display.ini's language line as the game reads it (runtime/language.h language_pick, simplified): a code the list has,
