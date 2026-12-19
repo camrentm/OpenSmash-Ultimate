@@ -97,13 +97,6 @@ public sealed partial class ClassicSurface
 
             PaintSettingsTabStrip(g, x, cw, active);   // (SettingsTabStrip.cs)
 
-            if (tab < _settingsTabs.Length && _settingsTabs[tab].Name == YuzuRoomsTabName)   // rooms: RoomsArtwork.cs
-            {
-                _settingsMaxScroll = 0;
-                _settingsScroll = 0;
-                PaintAdvancedMultiplayer(g, x, cw, listTop);
-                return;
-            }
             if (tab < _settingsTabs.Length && string.Equals(_settingsTabs[tab].Name, "Storage", StringComparison.OrdinalIgnoreCase))
             {
                 _settingsMaxScroll = 0;
@@ -193,11 +186,12 @@ public sealed partial class ClassicSurface
                         }
                         if (IsSwitch(set))
                         {   // (an On / Off row: a switch, flipped by a click, instead of a list of two)
-                            bool lit = enabled && _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0];
+                            // (the knob sits on the saved value even when the row is dimmed - an ON beside an Off-looking switch read wrong - and only the colour fades)
+                            bool isOn = _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0], lit = enabled && isOn;
                             float sw = 34 * s, sh = 18 * s, sx = ctlX + ctlW - 32 * s - sw / 2 - 6 * s, sy = cy + (ctlH - sh) / 2, kr = sh / 2 - 3 * s;
                             using (var b = new SolidBrush(A(lit ? ArtworkTheme.Accent : White(20)))) { g.FillEllipse(b, sx, sy, sh, sh); g.FillEllipse(b, sx + sw - sh, sy, sh, sh); g.FillRectangle(b, sx + sh / 2, sy, sw - sh, sh); }
-                            float kx = lit ? sx + sw - sh / 2 : sx + sh / 2;
-                            using (var b = new SolidBrush(A(lit ? ArtworkTheme.Bg : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
+                            float kx = isOn ? sx + sw - sh / 2 : sx + sh / 2;
+                            using (var b = new SolidBrush(A(lit ? ArtworkTheme.Bg : !enabled ? ArtworkTheme.Dim : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
                         }
                         else if (!set.Text)
                         {
@@ -663,7 +657,8 @@ public sealed partial class ClassicSurface
                 {
                     string id = $"act:{key}";
                     bool enabled = key == "open" || !busy;
-                    if (key == "remove" && _sel < ModActionCount) enabled = false;
+                    // Remove needs a mod row picked; _sel can point past an empty list (it is kept from the page before).
+                    if (key == "remove" && (_sel < ModActionCount || _sel - ModActionCount >= _modLines.Count)) enabled = false;
                     float bw = ArtworkTheme.TextWidth(g, label, f, 1.2f * s) + 48 * s;
                     ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary: false, Hov(id, enabled && _hover == id), enabled, 12 * s, _alpha, press: Press(id));
                     if (enabled) AddHit(id, bx, by, bw, bh);
