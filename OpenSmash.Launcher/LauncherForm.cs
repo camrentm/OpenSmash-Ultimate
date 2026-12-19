@@ -2901,6 +2901,7 @@ namespace OpenSmash.Launcher
                     {
                         var set = GetVisibleSetting(_sel);
                         if (set != null && set.Key == "remap") OpenRemap();
+                        else if (set != null && set.Key == "pads") OpenPadsFile();
                         else if (set != null && (ThemeAction(set) || ArenaSettingAction(set))) { }
                         else if (set != null && set.Text) BeginEdit(set);
                         else if (set != null && set.Check) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
@@ -3150,7 +3151,8 @@ namespace OpenSmash.Launcher
                     if (set.Key == "remap") { OpenRemap(); return; }
                     if (ThemeAction(set) || ArenaSettingAction(set)) return;
                     if (set.Check) { if (SettingOn(set)) CycleSetting(idx, 1); Invalidate(); return; }
-                    if (set.Slider || set.Key == "pads" || !SettingOn(set)) return;
+                    if (set.Key == "pads") { if (SettingOn(set)) OpenPadsFile(); return; }
+                    if (set.Slider || !SettingOn(set)) return;
                     var visibleIdx = GetVisibleSettings().ToList().FindIndex(s => Array.IndexOf(_settings, s) == idx);
                     ToggleDropdown(visibleIdx);
                 }
