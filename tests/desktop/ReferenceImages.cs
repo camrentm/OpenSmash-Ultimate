@@ -39,6 +39,9 @@ static class ReferenceImages
             if(reference=="settings-update"&&x>=100&&x<930&&y>=246&&y<760)continue;
             // (2026-12-19) More rows (Game language, Aspect ratio, Show advanced settings, Input delay) can make a page scroll: its scroll bar.
             if(reference.StartsWith("settings")&&reference is not ("settings-update" or "settings-storage")&&x>=1340&&x<1360&&y>=246&&y<760)continue;
+            // (2026-12-19) Prompts are as tall as their text (ChangePromptArtwork.cs, PromptHeight; reviewed by eye in the
+            // launcher-share and launcher-check screenshots): the old prompt's area is masked, the page behind it is compared.
+            if(reference is "share" or "check"&&x>=350&&x<1090&&y>=150&&y<660)continue;
             // (2026-12) The settings pages' references were rendered again on Windows for the five-tab strip and reviewed
             // by eye (References/README.md): outside the row mask above, every settings pixel is compared.
             if(!a.Slice(y*expected.RowBytes+x*4,4).SequenceEqual(b.Slice(y*actual.RowBytes+x*4,4))){differences++;x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);}
