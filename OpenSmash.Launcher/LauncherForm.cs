@@ -2904,7 +2904,7 @@ namespace OpenSmash.Launcher
                         else if (set != null && set.Key == "pads") OpenPadsFile();
                         else if (set != null && (ThemeAction(set) || ArenaSettingAction(set))) { }
                         else if (set != null && set.Text) BeginEdit(set);
-                        else if (set != null && set.Check) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
+                        else if (set != null && (set.Check || set.Switch)) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
                         else if (set == null || !set.Slider) ToggleDropdown(_sel);
                     }
                     else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == "Advanced")
@@ -3150,7 +3150,7 @@ namespace OpenSmash.Launcher
                     if (set.Text) { BeginEdit(set); return; }
                     if (set.Key == "remap") { OpenRemap(); return; }
                     if (ThemeAction(set) || ArenaSettingAction(set)) return;
-                    if (set.Check) { if (SettingOn(set)) CycleSetting(idx, 1); Invalidate(); return; }
+                    if (set.Check || set.Switch) { if (SettingOn(set)) CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Key == "pads") { if (SettingOn(set)) OpenPadsFile(); return; }
                     if (set.Slider || !SettingOn(set)) return;
                     var visibleIdx = GetVisibleSettings().ToList().FindIndex(s => Array.IndexOf(_settings, s) == idx);
@@ -3165,7 +3165,7 @@ namespace OpenSmash.Launcher
                     if (set.Key == "pads") { OpenPadsFile(); return; }
                     if (ThemeAction(set) || ArenaSettingAction(set)) return;
                     if (set.Slider) return;
-                    if (set.Check) { CycleSetting(idx, 1); Invalidate(); return; }
+                    if (set.Check || set.Switch) { CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Text) { BeginEdit(set); return; }
                     var visibleIdx = GetVisibleSettings().ToList().FindIndex(s => Array.IndexOf(_settings, s) == idx);
                     ToggleDropdown(visibleIdx);
@@ -5717,6 +5717,7 @@ namespace OpenSmash.Launcher
         public bool Text;
         public bool Slider;
         public bool Check;   // (a checkbox: Values "off" / "on", a click or Enter flips it)
+        public bool Switch => !Text && !Slider && !Check && !Button && Values.Length == 2 && Labels is { Length: 2 } l && l[0] == "On" && l[1] == "Off";   // (an On / Off row: a switch, flipped by a click)
         public bool Button;  // (a button: its one label, clicked - Remap controller, controllers.ini)
         public bool IsResolution = false; // when true, value is "WxH" from Values
     }

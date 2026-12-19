@@ -1797,6 +1797,14 @@ namespace OpenSmash.Launcher
                             using (var b = new SolidBrush(A(swatch))) g.FillRectangle(b, ctlX + ctlW - 22 * s - sw, cy + 8 * s, sw, sw);
                             using (var pen = new Pen(A(Theme.Mix(Theme.Line, Theme.Text, .4f)), Math.Max(1, s))) g.DrawRectangle(pen, ctlX + ctlW - 22 * s - sw, cy + 8 * s, sw, sw);
                         }
+                        else if (set.Switch)
+                        {   // (an On / Off row: a switch, flipped by a click, instead of a list of two)
+                            bool lit = enabled && _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0];
+                            float sw = 34 * s, sh = 18 * s, sx = ctlX + ctlW - 32 * s - sw / 2 - 6 * s, sy = cy + (ctlH - sh) / 2, kr = sh / 2 - 3 * s;
+                            using (var b = new SolidBrush(A(lit ? Theme.Accent : White(20)))) { g.FillEllipse(b, sx, sy, sh, sh); g.FillEllipse(b, sx + sw - sh, sy, sh, sh); g.FillRectangle(b, sx + sh / 2, sy, sw - sh, sh); }
+                            float kx = lit ? sx + sw - sh / 2 : sx + sh / 2;
+                            using (var b = new SolidBrush(A(lit ? Theme.Bg : Theme.Mix(Theme.Muted, Theme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
+                        }
                         else if (!set.Text && set.Key is not ("theme_save" or "theme_reset") && !ArenaButtonRow(set))   // (buttons, not lists: no arrow)
                         {
                             float chx = ctlX + ctlW - 32 * s, chy = cy + ctlH / 2, ca = 4.5f * s, dir = isOpen ? -1 : 1;
