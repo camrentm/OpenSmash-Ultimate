@@ -354,74 +354,33 @@ namespace OpenSmash.Launcher
             LoadLastMode();   // (LauncherForm.PlayMenu.cs: the card last played, marked)
             PresetsReload();   // (LauncherForm.Presets.cs)
 
+            // (the rows, their names, choices and help: SettingCatalog.cs, shared with OpenSmash.Avalonia; the tabs with no rows are this launcher's own pages)
+            // Five everyday tabs at the left; Manage install (Update, DLC, Storage) set apart at the right.
+            // Tabs that share a Group are one pill on the strip, with their own row under it (LauncherForm.SettingsTabs.cs).
+            SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.WinForms) };
+            SettingTab Page(string name) => new SettingTab { Name = name, SettingKeys = Array.Empty<string>() };
+            SettingTab In(SettingTab t, string? group, bool side = false, string? label = null) { t.Group = group; t.Side = side; t.Label = label; return t; }
             _settingsTabs = new[]
             {
-                new SettingTab { Name = "Display", SettingKeys = new[] { "ui_language", "language", "window", "window_size", "pacing" } },
-                // (show_advanced: the in-game Display page's switch; the rows after it are SettingDefaults.AdvancedKeys)
-                new SettingTab { Name = "Graphics", SettingKeys = new[] { "render_scale", "aspect", "renderer", "show_advanced", "gpu", "overlay", "hide_cursor" } },
-                new SettingTab { Name = "Audio", SettingKeys = new[] { "volume" } },
-                new SettingTab { Name = "Online", SettingKeys = new[] { "name", "lobby", "region", "code", "server", "direct", "net_ping", "online_delay", "reports", "setup_reports", "telemetry" } },   // ("direct": This network (LAN) only - the official lobbies are relay only)
-                new SettingTab { Name = "Controllers", SettingKeys = new[] { "keyboard_player", "background", "remap", "pads" } },
-                new SettingTab { Name = "Theme", SettingKeys = new[] { "theme_preset", "theme_accent", "theme_background", "theme_text", "theme_save", "theme_reset" } },   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
-                new SettingTab { Name = "Update", SettingKeys = Array.Empty<string>() },
-                new SettingTab { Name = "DLC", SettingKeys = Array.Empty<string>() },   // (LauncherForm.Dlc.cs: add DLC after the install)
-                new SettingTab { Name = "Storage", SettingKeys = Array.Empty<string>() },
-                new SettingTab { Name = "Save", SettingKeys = new[] { "complete_save", "unlock_fighters" } },   // (0.6.0: OpenSmash.Core CompleteSave.cs)
-                new SettingTab { Name = "Advanced", SettingKeys = Array.Empty<string>() },
+                Rows("Game"),   // (0.6.0: the complete save rows, OpenSmash.Core CompleteSave.cs)
+                Rows("Display & Graphics"),
+                Rows("Controls"),
+                In(Rows("Online"), "Online", label: "Online play"),   // ("direct": This network (LAN) only - the official lobbies are relay only)
+                In(Page(YuzuRoomsTabName), "Online"),   // (the optional yuzu-compatible rooms: LauncherForm.Yuzu.cs)
+                Rows("Privacy"),
+                In(Page("Update"), ManageInstallGroup, side: true),
+                In(Page("DLC"), ManageInstallGroup, side: true),   // (LauncherForm.Dlc.cs: add DLC after the install)
+                In(Page("Storage"), ManageInstallGroup, side: true),
             };
 
-            _settings = new[]
-            {
-                new Setting { Key = "ui_language", Label = "Interface language", Values = UiLocale.Codes, Labels = UiLocale.Names },
-                // (the game's own language: display.ini language, as the in-game menu's Game language row - gpu_menu.c R_LANGUAGE)
-                new Setting { Key = "language", Label = "Game language", Values = SettingDefaults.Choices["language"], Labels = SettingDefaults.LanguageLabels },
-                // (display.ini aspect, as the in-game menu's Aspect ratio row - gpu_menu.c R_ASPECT)
-                new Setting { Key = "aspect", Label = "Aspect ratio", Values = SettingDefaults.Choices["aspect"], Labels = SettingDefaults.AspectLabels },
-                // (display.ini show_advanced: the same switch as the in-game Display page's, so the two agree)
-                new Setting { Key = "show_advanced", Label = "Show advanced settings", Values = SettingDefaults.Choices["show_advanced"], Labels = SettingDefaults.ShowAdvancedLabels },
-                // (online_delay.txt, as the in-game menu's Online > Input delay row - gpu_menu.c R_NET_DELAY, hle_online_delay.c)
-                new Setting { Key = "online_delay", Label = "Input delay", Values = SettingDefaults.Choices["online_delay"], Labels = SettingDefaults.OnlineDelayLabels },
-                new Setting { Key = "window", Label = "Window", Values = SettingDefaults.Choices["window"], Labels = new[] { "A window", "Borderless (whole monitor)", "Full screen" } },
-                new Setting { Key = "window_size", Label = "Window size", Values = SettingDefaults.Choices["window_size"] },
-                new Setting { Key = "pacing", Label = "Frame pacing", Values = SettingDefaults.Choices["pacing"], Labels = new[] { "Steady 60 (any monitor)", "G-Sync / FreeSync monitor", "Follow the monitor's refresh" } },
-                new Setting { Key = "render_scale", Label = "Render scale", Values = SettingDefaults.Choices["render_scale"], Labels = new[] { "1: 1920x1080 (the game's own)", "Auto: as big as the window", "1.5: 2880x1620", "2: 3840x2160 (4K)", "3: 5760x3240" } },
-                new Setting { Key = "gpu", Label = "Graphics card", Values = new[] { "auto", "warp" }, Labels = new[] { "The fastest (auto)", "WARP (Windows itself, no card: slow)" } },
-                new Setting { Key = "renderer", Label = "Renderer", Values = SettingDefaults.Choices["renderer"], Labels = new[] { "Auto: Vulkan on AMD, NVIDIA and Intel cards, Direct3D 11 on others", "Direct3D 11", "Vulkan" } },
-                new Setting { Key = "hide_cursor", Label = "Hide the mouse pointer", Values = new[] { "1", "0" }, Labels = new[] { "When it stops moving", "Keep it shown" } },
-                new Setting { Key = "overlay", Label = "Frame rate", Values = new[] { "1", "0" }, Labels = new[] { "Show it in the corner", "Hidden" } },
-                new Setting { Key = "volume", Label = "Volume", Slider = true },
-                new Setting { Key = "name", Label = "Your name", Text = true },
-                // (the official lobby is relay only, one server a region)
-                new Setting { Key = "lobby", Label = "Lobby", Values = LobbyValues(false), Labels = LobbyLabels(false) },
-                // (the official lobbies, one a region: OpenSmash.Core.ServerRegion; config\server_region.txt, the game's menu writes it too)
-                new Setting { Key = "region", Label = "Server region", Values = SettingDefaults.Choices["region"], Labels = SettingDefaults.RegionLabels },
-                new Setting { Key = "code", Label = "Lobby code", Text = true },
-                new Setting { Key = "server", Label = "Server", Text = true },
-                new Setting { Key = "direct", Label = "Direct connections", Values = new[] { "on", "off" }, Labels = new[] { "On", "Off" } },
-                // (display.ini net_ping, SSBU_NET_PING: each other player's ping and the input delay in an online rollback fight)
-                new Setting { Key = "net_ping", Label = "Ping in online fights", Values = new[] { "1", "0" }, Labels = new[] { "Shown, with the input delay", "Hidden" } },
-                // (v0.5.0, signed-in players only) what the launcher sends after a game: a crash's report, and the
-                // session's performance summary (aggregates: OpenSmash.Core CrashReport.cs, PerfReport.cs)
-                new Setting { Key = "reports", Label = "Send crash reports", Values = new[] { "on", "off" }, Labels = new[] { "On", "Off" } },
-                // (v0.5.5) a failed install, update or build, the launcher's own crash: OpenSmash.Core SetupReport.cs
-                new Setting { Key = "setup_reports", Label = "Send setup error reports", Values = new[] { "on", "off" }, Labels = new[] { "On", "Off" } },
-                new Setting { Key = "telemetry", Label = "Send performance summaries", Values = new[] { "on", "off" }, Labels = new[] { "On", "Off" } },
-                // (0.6.0) the save completed before each start: OpenSmash.Core CompleteSave.cs, config\complete_save.txt
-                new Setting { Key = "complete_save", Label = "Complete save", Values = new[] { "on", "off" }, Labels = new[] { "On: everything unlocked, no unlock announcements", "Off: unlock things by playing" }, Check = true },
-                // (0.6.0) the base-game fighters unlocked before each start, also with the complete save off (CompleteSave.cs, config\unlock_fighters.txt)
-                new Setting { Key = "unlock_fighters", Label = "Unlock all fighters", Values = new[] { "on", "off" }, Labels = new[] { "On: every base-game fighter selectable", "Off: unlock them by playing" }, Check = true },
-                new Setting { Key = "keyboard_player", Label = "Keyboard plays as", Values = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "0" }, Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "Nobody (no keyboard)" } },
-                new Setting { Key = "background", Label = "Controllers in the background", Values = new[] { "1", "0" }, Labels = new[] { "Work while another window is in front", "Only while the game is in front" } },
-                new Setting { Key = "remap", Label = "Remap a controller", Values = new[] { "open" }, Labels = new[] { "Press a button for each of the game's" } },
-                new Setting { Key = "pads", Label = "controllers.ini", Values = new[] { "open" }, Labels = new[] { "Open the file" } },
-                // (Settings > Theme: LauncherForm.Theme.cs - the preset list is filled there, the color rows show their hex)
-                new Setting { Key = "theme_preset", Label = "Color preset", Values = new[] { "custom" }, Labels = new[] { "Custom colors" } },
-                new Setting { Key = "theme_accent", Label = "Accent color", Values = new[] { "pick" }, Labels = new[] { "#FF3B30" } },
-                new Setting { Key = "theme_background", Label = "Background color", Values = new[] { "pick" }, Labels = new[] { "#050505" } },
-                new Setting { Key = "theme_text", Label = "Text color", Values = new[] { "pick" }, Labels = new[] { "#F4F4F2" } },
-                new Setting { Key = "theme_save", Label = "Save your colors", Values = new[] { "save" }, Labels = new[] { "Save as preset" } },
-                new Setting { Key = "theme_reset", Label = "Default colors", Values = new[] { "reset" }, Labels = new[] { "Restore the original colors" } },
-            };
+            _settings = SettingCatalog.For(SettingLaunchers.WinForms).Select(SettingRow).ToArray();
+            // (filled here: the interface languages this launcher carries, and the lobby list - "host" only while the game's menu has it set)
+            var language = _settings.First(s => s.Key == "ui_language");
+            language.Values = UiLocale.Codes;
+            language.Labels = UiLocale.Names;
+            var lobbyList = _settings.First(s => s.Key == "lobby");
+            lobbyList.Values = LobbyValues(false);
+            lobbyList.Labels = LobbyLabels(false);
             _settingEdit = new TextBox
             {
                 Visible = false,
@@ -2951,16 +2910,17 @@ namespace OpenSmash.Launcher
                     {
                         ApplyDropdownSelection();
                     }
-                    else if (_sel < GetVisibleSettingsCount())
+                    // (a tab without rows - Yuzu rooms, Update - acts on its own button: _sel there is the next tab's first row)
+                    else if (_sel < GetVisibleSettingsCount() && (_settingsTab >= _settingsTabs.Length || _settingsTabs[_settingsTab].SettingKeys.Any(SettingVisible)))
                     {
                         var set = GetVisibleSetting(_sel);
                         if (set != null && set.Key == "remap") OpenRemap();
-                        else if (set != null && (ThemeAction(set) || ArenaSettingAction(set))) { }
+                        else if (set != null && ArenaSettingAction(set)) { }
                         else if (set != null && set.Text) BeginEdit(set);
                         else if (set != null && set.Check) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
                         else if (set == null || !set.Slider) ToggleDropdown(_sel);
                     }
-                    else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == "Advanced")
+                    else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == YuzuRoomsTabName)
                         OpenYuzuRoom();
                     else if (_settingsTab < _settingsTabs.Length
                         && string.Equals(_settingsTabs[_settingsTab].Name, "Update", StringComparison.OrdinalIgnoreCase)
@@ -3202,7 +3162,7 @@ namespace OpenSmash.Launcher
                     var set = _settings[idx];
                     if (set.Text) { BeginEdit(set); return; }
                     if (set.Key == "remap") { OpenRemap(); return; }
-                    if (ThemeAction(set) || ArenaSettingAction(set)) return;
+                    if (ArenaSettingAction(set)) return;
                     if (set.Check) { if (SettingOn(set)) CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Slider || set.Key == "pads" || !SettingOn(set)) return;
                     var visibleIdx = GetVisibleSettings().ToList().FindIndex(s => Array.IndexOf(_settings, s) == idx);
@@ -3215,7 +3175,7 @@ namespace OpenSmash.Launcher
                     if (!SettingOn(set)) return;
                     if (set.Key == "remap") { OpenRemap(); return; }
                     if (set.Key == "pads") { OpenPadsFile(); return; }
-                    if (ThemeAction(set) || ArenaSettingAction(set)) return;
+                    if (ArenaSettingAction(set)) return;
                     if (set.Slider) return;
                     if (set.Check) { CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Text) { BeginEdit(set); return; }
@@ -3240,6 +3200,11 @@ namespace OpenSmash.Launcher
             else if (id.StartsWith("tab:"))
             {
                 ShowSettingsSection(int.Parse(id.Substring(4)));
+            }
+            else if (id.StartsWith("tabg:"))   // (a group's pill: its first tab, unless the group is already open)
+            {
+                int first = int.Parse(id.Substring(5));
+                if (first < _settingsTabs.Length && TabGroup(first) != TabGroup(_settingsTab)) ShowSettingsSection(first);
             }
             // Setup Modding hits
             else if (id == "setup_start") _ = FetchPlugins(false);
@@ -4722,12 +4687,24 @@ namespace OpenSmash.Launcher
             Close();
         }
 
+        // A Settings row from SettingCatalog.cs (a button row: its one value, clicked; the theme's color rows show their hex)
+        static Setting SettingRow(SettingSpec spec) => new Setting
+        {
+            Key = spec.Key,
+            Label = spec.Label,
+            Values = spec.Values,
+            Labels = spec.Labels,
+            Text = spec.Kind == SettingKind.Text,
+            Slider = spec.Kind == SettingKind.Slider,
+            Check = spec.Kind == SettingKind.Check,
+        };
+
         static string[] LobbyValues(bool hosting) => SettingDefaults.Choices["lobby"].Where(v => hosting || v != "host").ToArray();
 
         static string[] LobbyLabels(bool hosting)
         {
-            var all = new[] { "Official lobby (relay only, EU / NA East / SA)", "Private lobby (a code)", "Your own server", "Host a room (set in the game's menu)", "This network (LAN)", "Offline" };
-            return all.Where((_, i) => hosting || SettingDefaults.Choices["lobby"][i] != "host").ToArray();
+            var lobby = SettingCatalog.Get("lobby");   // (one label a value of SettingDefaults.Choices["lobby"])
+            return lobby.Labels!.Where((_, i) => hosting || lobby.Values[i] != "host").ToArray();
         }
 
         void LoadLaunchMode()
@@ -5749,6 +5726,9 @@ namespace OpenSmash.Launcher
     {
         public string Name;
         public string[] SettingKeys;
+        public string? Group;   // (tabs with the same Group share one pill on the strip; null: the tab is its own)
+        public string? Label;   // (its name in its group's row, when that differs from Name)
+        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Manage install)
     }
 
     class Setting

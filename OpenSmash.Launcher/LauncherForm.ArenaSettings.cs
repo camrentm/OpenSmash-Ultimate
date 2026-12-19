@@ -168,7 +168,7 @@ namespace OpenSmash.Launcher
                 var tabs = _settingsTabs.ToList();
                 if (want)
                 {
-                    int ctl = tabs.FindIndex(t => t.Name == "Controllers");
+                    int ctl = tabs.FindIndex(t => t.Name == "Controls");
                     tabs.Insert(ctl >= 0 ? ctl + 1 : tabs.Count, new SettingTab { Name = ArenaTabName, SettingKeys = Array.Empty<string>() });
                 }
                 else tabs.RemoveAt(at);
@@ -250,11 +250,11 @@ namespace OpenSmash.Launcher
             return help == "" ? group : group + "  ·  " + help;
         }
 
-        /// <summary>the line under a row's name: SettingInfo's, with the three shared rows marked</summary>
+        /// <summary>the line under a row's name: SettingCatalog's, with the three shared rows marked</summary>
         string SettingHelp(Setting set)
         {
             if (IsArenaKey(set.Key)) return ArenaHelp(set);
-            string help = SettingInfo.GetValueOrDefault(set.Key, "");
+            string help = SettingCatalog.Help(set.Key);
             if (ArenaTabOn && ArenaShared.ArenaIdOf(set.Key) != null)
                 return UiLocale.Text("ALSO SSBU ARENA") + (help == "" ? "" : "  ·  " + UiLocale.Text(help));
             return help;
