@@ -364,7 +364,7 @@ namespace OpenSmash.Launcher
                 new SettingTab { Name = "Online", Group = "Online", Label = "Online play", SettingKeys = new[] { "name", "lobby", "region", "code", "server", "direct", "net_ping" } },   // ("direct": This network (LAN) only - the official lobbies are relay only)
                 new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() },   // (the optional yuzu-compatible rooms: LauncherForm.Yuzu.cs)
                 new SettingTab { Name = "Privacy", SettingKeys = new[] { "reports", "setup_reports", "telemetry" } },
-                new SettingTab { Name = "Theme", Side = true, SettingKeys = new[] { "theme_preset", "theme_accent", "theme_background", "theme_text", "theme_save", "theme_reset" } },   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
+                new SettingTab { Name = "Theme", Side = true, SettingKeys = new[] { "theme_preset" } },   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
                 new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },
                 new SettingTab { Name = "DLC", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },   // (LauncherForm.Dlc.cs: add DLC after the install)
                 new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },
@@ -406,13 +406,8 @@ namespace OpenSmash.Launcher
                 new Setting { Key = "background", Label = "Controllers in the background", Values = new[] { "1", "0" }, Labels = new[] { "Work while another window is in front", "Only while the game is in front" } },
                 new Setting { Key = "remap", Label = "Remap a controller", Values = new[] { "open" }, Labels = new[] { "Press a button for each of the game's" } },
                 new Setting { Key = "pads", Label = "controllers.ini", Values = new[] { "open" }, Labels = new[] { "Open the file" } },
-                // (Settings > Theme: LauncherForm.Theme.cs - the preset list is filled there, the color rows show their hex)
-                new Setting { Key = "theme_preset", Label = "Color preset", Values = new[] { "custom" }, Labels = new[] { "Custom colors" } },
-                new Setting { Key = "theme_accent", Label = "Accent color", Values = new[] { "pick" }, Labels = new[] { "#FF3B30" } },
-                new Setting { Key = "theme_background", Label = "Background color", Values = new[] { "pick" }, Labels = new[] { "#050505" } },
-                new Setting { Key = "theme_text", Label = "Text color", Values = new[] { "pick" }, Labels = new[] { "#F4F4F2" } },
-                new Setting { Key = "theme_save", Label = "Save your colors", Values = new[] { "save" }, Labels = new[] { "Save as preset" } },
-                new Setting { Key = "theme_reset", Label = "Default colors", Values = new[] { "reset" }, Labels = new[] { "Restore the original colors" } },
+                // (Settings > Theme: LauncherForm.Theme.cs - the list of palettes is filled there)
+                new Setting { Key = "theme_preset", Label = "Theme", Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },
             };
             _settingEdit = new TextBox
             {
@@ -2625,7 +2620,7 @@ namespace OpenSmash.Launcher
             else if (e.Button == MouseButtons.Right && _view == "settings")
             {
                 // A setting's row ("set:N") or its value box ("set:N:dd") steps back one value; an open list's options
-                // ("set:N:opt:V") and one-value rows (buttons: theme colors, SSBU Arena's actions) are left alone.
+                // ("set:N:opt:V") and one-value rows (buttons: SSBU Arena's actions) are left alone.
                 int idx = SettingRowIndex(HitAt(e.X, e.Y));
                 if (idx >= 0 && idx < _settings.Length && _settings[idx].Values.Length > 1)
                 {
@@ -2936,7 +2931,7 @@ namespace OpenSmash.Launcher
                     {
                         var set = GetVisibleSetting(_sel);
                         if (set != null && set.Key == "remap") OpenRemap();
-                        else if (set != null && (ThemeAction(set) || ArenaSettingAction(set))) { }
+                        else if (set != null && ArenaSettingAction(set)) { }
                         else if (set != null && set.Text) BeginEdit(set);
                         else if (set != null && set.Check) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
                         else if (set == null || !set.Slider) ToggleDropdown(_sel);
@@ -3183,7 +3178,7 @@ namespace OpenSmash.Launcher
                     var set = _settings[idx];
                     if (set.Text) { BeginEdit(set); return; }
                     if (set.Key == "remap") { OpenRemap(); return; }
-                    if (ThemeAction(set) || ArenaSettingAction(set)) return;
+                    if (ArenaSettingAction(set)) return;
                     if (set.Check) { if (SettingOn(set)) CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Slider || set.Key == "pads" || !SettingOn(set)) return;
                     var visibleIdx = GetVisibleSettings().ToList().FindIndex(s => Array.IndexOf(_settings, s) == idx);
@@ -3196,7 +3191,7 @@ namespace OpenSmash.Launcher
                     if (!SettingOn(set)) return;
                     if (set.Key == "remap") { OpenRemap(); return; }
                     if (set.Key == "pads") { OpenPadsFile(); return; }
-                    if (ThemeAction(set) || ArenaSettingAction(set)) return;
+                    if (ArenaSettingAction(set)) return;
                     if (set.Slider) return;
                     if (set.Check) { CycleSetting(idx, 1); Invalidate(); return; }
                     if (set.Text) { BeginEdit(set); return; }

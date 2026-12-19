@@ -88,19 +88,14 @@ void InitializeSettings() {
                 new SettingTab { Name = "Online", Group = "Online", Label = "Online play", SettingKeys = new[] { "name", "lobby", "code", "server", "direct", "region", "net_ping" } },   // ("region": v0.5.0, after the original rows; "net_ping": v0.5.4)
             };
             if (RoomsSupported) tabs.Add(new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() });   // rooms: RoomsArtwork.cs (was "Advanced")
-            tabs.Add(new SettingTab { Name = "Theme", Side = true, SettingKeys = new[] { "theme_preset", "theme_accent", "theme_background", "theme_text", "theme_save", "theme_reset" } });
+            tabs.Add(new SettingTab { Name = "Theme", Side = true, SettingKeys = new[] { "theme_preset" } });
             tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 
             _settings = new[]
             {
-                new Setting { Key = "theme_preset", Label = "Color preset", Values = new[] { "custom" }, Labels = new[] { "Custom colors" } },
-                new Setting { Key = "theme_save", Label = "Save your colors", Values = new[] { "Save as preset" } },
-                new Setting { Key = "theme_accent", Label = "Accent color", Text = true },
-                new Setting { Key = "theme_background", Label = "Background color", Text = true },
-                new Setting { Key = "theme_text", Label = "Text color", Text = true },
-                new Setting { Key = "theme_reset", Label = "Default colors", Action = "theme:reset" },
+                new Setting { Key = "theme_preset", Label = "Theme", Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },   // (the list: ThemePresetControls.cs)
                 new Setting { Key = "ui_language", Label = "Interface language", Values = UiLocale.Codes, Labels = UiLocale.Names },
                 new Setting { Key = "window", Label = "Window", Values = SettingDefaults.Choices["window"], Labels = new[] { "A window", "Borderless (whole monitor)", "Full screen" } },
                 new Setting { Key = "window_size", Label = "Window size", Values = SettingDefaults.Choices["window_size"] },
@@ -156,7 +151,6 @@ void InitializeSettings() {
         {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
-            if (s.Key == "theme_reset") return "Reset colors";
             if (s.Key == "remap") return "Press a button for each of the game's";
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
