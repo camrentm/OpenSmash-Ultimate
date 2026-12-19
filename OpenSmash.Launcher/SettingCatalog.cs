@@ -111,7 +111,7 @@ namespace OpenSmash.Launcher
             new() { Key = "remap", Tab = "Controllers", Label = "Remap controller", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Start" } },
             new() { Key = "pads", Tab = "Controllers", Label = "controllers.ini", GameLabel = "Open controllers.ini", Kind = SettingKind.Button,
-                    Values = new[] { "open" }, Labels = new[] { "Open" } },
+                    Values = new[] { "open" }, Labels = new[] { "Edit" } },
 
             // ---- Save (0.6.0: OpenSmash.Core CompleteSave.cs, written before each start with the game closed, after a copy in save_backups)
             new() { Key = "complete_save", Tab = "Save", Label = "Complete save", Kind = SettingKind.Check, In = SettingLaunchers.WinForms,

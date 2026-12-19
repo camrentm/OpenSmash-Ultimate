@@ -4674,6 +4674,7 @@ namespace OpenSmash.Launcher
             Text = spec.Kind == SettingKind.Text,
             Slider = spec.Kind == SettingKind.Slider,
             Check = spec.Kind == SettingKind.Check,
+            Button = spec.Kind == SettingKind.Button,
         };
 
         static string[] LobbyValues(bool hosting) => SettingDefaults.Choices["lobby"].Where(v => hosting || v != "host").ToArray();
@@ -5714,6 +5715,7 @@ namespace OpenSmash.Launcher
         public bool Text;
         public bool Slider;
         public bool Check;   // (a checkbox: Values "off" / "on", a click or Enter flips it)
+        public bool Button;  // (a button: its one label, clicked - Remap controller, controllers.ini)
         public bool IsResolution = false; // when true, value is "WxH" from Values
     }
 
