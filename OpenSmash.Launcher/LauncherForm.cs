@@ -393,8 +393,6 @@ namespace OpenSmash.Launcher
                 MaxLength = 64,
                 Cursor = Cursors.IBeam,
             };
-            _settingEdit.HandleCreated += (s, e) =>
-                SendMessageStr(_settingEdit.Handle, 0x1501, (IntPtr)1, "type here");
             _settingEdit.Leave += (s, e) => CommitEdit();
             _settingEdit.KeyDown += (s, e) =>
             {
@@ -2175,7 +2173,7 @@ namespace OpenSmash.Launcher
         {
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Slider) return v;
-            if (s.Text) return v == "" ? "type here" : v;
+            if (s.Text) return v == "" ? SettingCatalog.Placeholder(s.Key) : v;
             if (s.Key == "region" && _regionOverride && _regionShown != null) return _regionShown;   // (an install's own official server)
             if (s.Labels != null)
             {
@@ -2211,6 +2209,7 @@ namespace OpenSmash.Launcher
             if (!SettingOn(s) || !_editRects.TryGetValue(s.Key, out var r)) return;
             CommitEdit();
             _editingKey = s.Key;
+            SendMessageStr(_settingEdit.Handle, 0x1501, (IntPtr)1, SettingCatalog.Placeholder(s.Key));   // (EM_SETCUEBANNER: shown while the box is empty)
             _settingEdit.Text = _iniValues.GetValueOrDefault(s.Key, "");
             _editPlaced = Rectangle.Empty;
             FitSettingEdit(r);
