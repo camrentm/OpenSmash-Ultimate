@@ -110,7 +110,7 @@ void InitializeSettings() {
             switch (spec.Key)
             {
                 case "theme_accent" or "theme_background" or "theme_text": row.Values = Array.Empty<string>(); row.Labels = null; row.Text = true; break;
-                case "theme_save": row.Values = new[] { "Save as preset" }; row.Labels = null; break;
+                case "theme_save": row.Values = new[] { "Save" }; row.Labels = null; break;
                 case "theme_reset": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "theme:reset"; break;
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
@@ -122,8 +122,8 @@ void InitializeSettings() {
         // (this launcher's own help line where it draws a row differently: the color wheel)
         static string SettingHelp(string key) => key switch
         {
-            "theme_accent" => "Buttons and highlights. Open the color wheel or enter a hex code.",
-            "theme_background" => "Open the color wheel or enter a hex code.",
+            "theme_accent" => "Buttons and highlights. Pick a color or type a hex code.",
+            "theme_background" => "Pick a color or type a hex code.",
             _ => SettingCatalog.Help(key),
         };
         public Func<bool> ShadersPending {get;set;}=()=>false;
@@ -154,8 +154,8 @@ void InitializeSettings() {
         {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
-            if (s.Key == "theme_reset") return "Reset colors";
-            if (s.Key == "remap") return "Press a button for each of the game's";
+            if (s.Key == "theme_reset") return "Reset";
+            if (s.Key == "remap") return "Start";
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
             if (s.Slider) return v;

@@ -42,126 +42,127 @@ namespace OpenSmash.Launcher
 
         public static readonly SettingSpec[] All =
         {
+            // Wording: short and plain. A name says what it is, a help line says what the name can't (a shortcut, a
+            // catch, when it applies); no help line repeats its name or its choices.
+
             // ---- Display
             new() { Key = "ui_language", Tab = "Display", Label = "Interface language", GameLabel = "Interface language",
-                    Help = "The launcher and external menu share this language. The game language is set separately." },
-            new() { Key = "window", Tab = "Display", Label = "Window", GameLabel = "Window",
-                    Values = SettingDefaults.Choices["window"], Labels = new[] { "A window", "Borderless (whole monitor)", "Full screen" },
-                    Help = "A window you can resize, borderless over the monitor, or full screen. F11 switches while playing." },
+                    Help = "Launcher and in-game menu. Game text has its own setting." },
+            new() { Key = "window", Tab = "Display", Label = "Window mode", GameLabel = "Window",
+                    Values = SettingDefaults.Choices["window"], Labels = new[] { "Windowed", "Borderless", "Fullscreen" },
+                    Help = "F11 switches while playing." },
             new() { Key = "window_size", Tab = "Display", Label = "Window size", GameLabel = "Window size",
                     Values = SettingDefaults.Choices["window_size"],
-                    Help = "The inside of the window. The picture stays 16:9." },
+                    Help = "Windowed mode only." },
             new() { Key = "pacing", Tab = "Display", Label = "Frame pacing", GameLabel = "Frame pacing",
-                    Values = SettingDefaults.Choices["pacing"], Labels = new[] { "Steady 60 (any monitor)", "G-Sync / FreeSync monitor", "Follow the monitor's refresh" },
-                    Help = "Steady 60 on any monitor. G-Sync / FreeSync shows each frame as soon as it is ready." },
-            new() { Key = "preload_shaders", Tab = "Display", Label = "Preload all shaders", Kind = SettingKind.Button, In = SettingLaunchers.Avalonia,
-                    Help = "Runs the installer's shader compilation. Progress appears along the bottom; completed work is kept." },
+                    Values = SettingDefaults.Choices["pacing"], Labels = new[] { "Steady 60", "G-Sync / FreeSync", "Match monitor refresh" },
+                    Help = "Steady 60 works on any monitor." },
+            new() { Key = "preload_shaders", Tab = "Display", Label = "Preload shaders", Kind = SettingKind.Button, In = SettingLaunchers.Avalonia,
+                    Help = "Compiles them now so the game doesn't stutter later." },
 
             // ---- Graphics
             new() { Key = "render_scale", Tab = "Graphics", Label = "Render scale", GameLabel = "Render scale",
-                    Values = SettingDefaults.Choices["render_scale"], Labels = new[] { "1: 1920x1080 (the game's own)", "Auto: as big as the window", "1.5: 2880x1620", "2: 3840x2160 (4K)", "3: 5760x3240" },
-                    Help = "How big the game draws. 2 is four times the pixels of 1." },
+                    Values = SettingDefaults.Choices["render_scale"], Labels = new[] { "1x (1080p)", "Auto (match window)", "1.5x (1620p)", "2x (4K)", "3x (6K)" },
+                    Help = "Higher is sharper but needs a faster graphics card." },
             new() { Key = "gpu", Tab = "Graphics", Label = "Graphics card", GameLabel = "Graphics card",
-                    Values = new[] { "auto", "warp" }, Labels = new[] { "The fastest (auto)", "WARP (Windows itself, no card: slow)" },
-                    Help = "Auto picks the fastest card." },
+                    Values = new[] { "auto", "warp" }, Labels = new[] { "Auto (fastest)", "WARP (no card, slow)" },
+                    Help = "Leave on Auto unless the game uses the wrong card." },
             new() { Key = "renderer", Tab = "Graphics", Label = "Renderer", GameLabel = "Renderer",
-                    Values = SettingDefaults.Choices["renderer"], Labels = new[] { "Auto: Vulkan on AMD, NVIDIA and Intel cards, Direct3D 11 on others", "Direct3D 11", "Vulkan" },
-                    Help = "Auto: Vulkan on AMD, NVIDIA and Intel cards, Direct3D 11 on others, and Direct3D 11 whenever Vulkan cannot start." },
-            // (was "Frame rate" in both launchers: the game's menu has a "Frame rate" row of its own - 60, 120 or 240 - and calls this one so)
-            new() { Key = "overlay", Tab = "Graphics", Label = "Frame rate in the corner", GameLabel = "Frame rate in the corner",
-                    Values = new[] { "1", "0" }, Labels = new[] { "Shown", "Hidden" },
-                    Help = "The frame rate in the corner. F1 shows or hides it while playing." },
-            new() { Key = "hide_cursor", Tab = "Graphics", Label = "Hide the mouse pointer", GameLabel = "Hide the mouse pointer",
-                    Values = new[] { "1", "0" }, Labels = new[] { "When it stops moving", "Keep it shown" },
-                    Help = "Hides the pointer over the game after 2 seconds without moving it." },
+                    Values = SettingDefaults.Choices["renderer"], Labels = new[] { "Auto", "Direct3D 11", "Vulkan" },
+                    Help = "Auto: Vulkan on AMD, NVIDIA and Intel, otherwise Direct3D 11." },
+            // (the game's menu calls it "Frame rate in the corner"; its "Frame rate" row is the 60/120/240 setting)
+            new() { Key = "overlay", Tab = "Graphics", Label = "Show FPS", GameLabel = "Frame rate in the corner",
+                    Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" },
+                    Help = "F1 toggles it while playing." },
+            new() { Key = "hide_cursor", Tab = "Graphics", Label = "Hide mouse cursor", GameLabel = "Hide the mouse pointer",
+                    Values = new[] { "1", "0" }, Labels = new[] { "When idle", "Never" },
+                    Help = "Hides it after 2 seconds without movement." },
 
             // ---- Audio
             new() { Key = "volume", Tab = "Audio", Label = "Volume", GameLabel = "Volume", Kind = SettingKind.Slider,
-                    Help = "The game's whole sound (display.ini volume, the same setting as the in-game menu's Volume row). 100 is full. It applies the next time you press Play." },
+                    Help = "Applies the next time you press Play." },
 
             // ---- Online (the rows a lobby choice does not use are hidden: OpenSmash.Core.OnlineSettings.Shown)
             new() { Key = "name", Tab = "Online", Label = "Your name", GameLabel = "Your name", Kind = SettingKind.Text,
-                    Help = "What other players see. Leave it empty and the game picks one." },
-            // (GUESS: "Lobby" in both launchers until now; the game's menu says "Play online in")
+                    Help = "Shown to other players. Leave blank for a random one." },
             // (every choice; "host" is listed only while the game's menu has it set: the launchers filter it)
-            new() { Key = "lobby", Tab = "Online", Label = "Play online in", GameLabel = "Play online in",
+            new() { Key = "lobby", Tab = "Online", Label = "Online mode", GameLabel = "Play online in",
                     Values = SettingDefaults.Choices["lobby"],
-                    Labels = new[] { "Official lobby (relay only, EU / NA East / SA)", "Private lobby (a code)", "Your own server", "Host a room (set in the game's menu)", "This network (LAN)", "Offline" },
-                    Help = "Official lobby: your region's server, every match relayed. Private: only players with the same code. LAN: players on this network. Offline: no network." },
+                    Labels = new[] { "Official servers", "Private lobby", "Your own server", "Host a room", "LAN", "Offline" },
+                    Help = "Private lobby: only players with your code." },
             // (the official lobbies, one a region: OpenSmash.Core.ServerRegion; config/server_region.txt, the game's menu writes it too)
             new() { Key = "region", Tab = "Online", Label = "Server region", GameLabel = "Server region",
                     Values = SettingDefaults.Choices["region"], Labels = SettingDefaults.RegionLabels,
-                    Help = "Players on another region are not listed." },
+                    Help = "Players on another region are not listed." },   // (the same sentence in every UI: test_launcher_defaults.py)
             new() { Key = "code", Tab = "Online", Label = "Lobby code", GameLabel = "Lobby code", Kind = SettingKind.Text,
-                    Help = "A word your friends type too. Capital letters count." },
-            new() { Key = "server", Tab = "Online", Label = "Server", GameLabel = "Server", Kind = SettingKind.Text,
-                    Help = "host:port of a lobby you run, for example 192.168.1.20:39420." },
+                    Help = "Friends enter the same code. Case-sensitive." },
+            new() { Key = "server", Tab = "Online", Label = "Server address", GameLabel = "Server", Kind = SettingKind.Text,
+                    Help = "host:port, for example 192.168.1.20:39420." },
             new() { Key = "direct", Tab = "Online", Label = "Direct connections", GameLabel = "Direct connections",
                     Values = OnOff, Labels = OnOffLabels,
-                    Help = "Rooms on this network and private rooms only. On is faster and announces your room. The official lobbies never connect players directly." },
+                    Help = "Less lag in LAN and private rooms. Official servers always relay." },
             // (display.ini net_ping, SSBU_NET_PING: each other player's ping and the input delay in an online rollback fight)
-            new() { Key = "net_ping", Tab = "Online", Label = "Ping in online fights",
-                    Values = new[] { "1", "0" }, Labels = new[] { "Shown, with the input delay", "Hidden" },
-                    Help = "Each other player's ping and the input delay, shown during online fights." },   // (GUESS: new; no launcher had a line)
+            new() { Key = "net_ping", Tab = "Online", Label = "Show ping",
+                    Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" },
+                    Help = "Each player's ping and the input delay, during online matches." },
             // (v0.5.0, signed-in players only) what the launcher sends after a game: OpenSmash.Core CrashReport.cs, PerfReport.cs
             new() { Key = "reports", Tab = "Online", Label = "Send crash reports", In = SettingLaunchers.WinForms,
                     Values = OnOff, Labels = OnOffLabels,
-                    Help = "When the game crashes, its report is sent so it can be fixed. Signed-in players only." },   // (GUESS: new)
+                    Help = "Helps us fix crashes. Signed-in players only." },
             // (v0.5.5) a failed install, update or build, the launcher's own crash: OpenSmash.Core SetupReport.cs
             new() { Key = "setup_reports", Tab = "Online", Label = "Send setup error reports", In = SettingLaunchers.WinForms,
                     Values = OnOff, Labels = OnOffLabels,
-                    Help = "When an install, update or build fails, or the launcher crashes, a report is sent so it can be fixed." },   // (GUESS: new)
-            new() { Key = "telemetry", Tab = "Online", Label = "Send performance summaries", In = SettingLaunchers.WinForms,
+                    Help = "When an install, update or build fails." },
+            new() { Key = "telemetry", Tab = "Online", Label = "Send performance stats", In = SettingLaunchers.WinForms,
                     Values = OnOff, Labels = OnOffLabels,
-                    Help = "After a game, a summary of how smoothly it ran (totals only, nothing you typed). Signed-in players only." },   // (GUESS: new)
+                    Help = "Frame time totals after each game. Signed-in players only." },
 
             // ---- Controllers
-            new() { Key = "keyboard_player", Tab = "Controllers", Label = "Keyboard plays as", GameLabel = "Keyboard plays as",
+            new() { Key = "keyboard_player", Tab = "Controllers", Label = "Keyboard player", GameLabel = "Keyboard plays as",
                     Values = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "0" },
-                    Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "Nobody (no keyboard)" },
-                    Help = "The keyboard adds to that player's controller." },
-            // (the game's menu calls it "Pads when not focused": the launchers' name is the clearer one, to be used there too)
-            new() { Key = "background", Tab = "Controllers", Label = "Controllers in the background", GameLabel = "Pads when not focused",
-                    Values = new[] { "1", "0" }, Labels = new[] { "Work while another window is in front", "Only while the game is in front" },
-                    Help = "Off: controllers work only while the game's window is in front." },
-            new() { Key = "remap", Tab = "Controllers", Label = "Remap a controller", Kind = SettingKind.Button,
-                    Values = new[] { "open" }, Labels = new[] { "Press a button for each of the game's" },
-                    Help = "Pick a connected controller, then press the button you want for each of the game's buttons. Saved for that model of controller, on any port." },
+                    Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "None" },
+                    Help = "Adds the keyboard to that player's controller." },
+            new() { Key = "background", Tab = "Controllers", Label = "Controllers in background", GameLabel = "Pads when not focused",
+                    Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" },
+                    Help = "Keep controllers working while another window is in front." },
+            new() { Key = "remap", Tab = "Controllers", Label = "Remap controller", Kind = SettingKind.Button,
+                    Values = new[] { "open" }, Labels = new[] { "Start" },
+                    Help = "Press the button you want for each one. Saved per controller model." },
             new() { Key = "pads", Tab = "Controllers", Label = "controllers.ini", GameLabel = "Open controllers.ini", Kind = SettingKind.Button,
-                    Values = new[] { "open" }, Labels = new[] { "Open the file" },
-                    Help = "Pins and button layouts. Each controller is also set up in the game, under Controllers." },
+                    Values = new[] { "open" }, Labels = new[] { "Open" },
+                    Help = "Advanced controller settings, edited by hand." },
 
             // ---- Save (0.6.0: OpenSmash.Core CompleteSave.cs, written before each start with the game closed, after a copy in save_backups)
             new() { Key = "complete_save", Tab = "Save", Label = "Complete save", Kind = SettingKind.Check, In = SettingLaunchers.WinForms,
-                    Values = OnOff, Labels = new[] { "On: everything unlocked, no unlock announcements", "Off: unlock things by playing" },
-                    Help = "Everything unlocked and already shown: no unlock announcements. Off: unlock things by playing." },
+                    Values = OnOff, Labels = OnOffLabels,
+                    Help = "Everything unlocked, no unlock pop-ups. Your save is backed up first." },
             new() { Key = "unlock_fighters", Tab = "Save", Label = "Unlock all fighters", Kind = SettingKind.Check, In = SettingLaunchers.WinForms,
-                    Values = OnOff, Labels = new[] { "On: every base-game fighter selectable", "Off: unlock them by playing" },
-                    Help = "Every base-game fighter selectable, also with Complete save off. DLC fighters stay as the game sets them." },
+                    Values = OnOff, Labels = OnOffLabels,
+                    Help = "Base-game fighters, even with Complete save off. DLC isn't changed." },
 
             // ---- Game
             new() { Key = "game_files", Tab = "Game", Label = "Add DLC or change game files", Kind = SettingKind.Button, In = SettingLaunchers.Avalonia,
-                    Help = "DLC bought after the first build, or another game, keys or firmware folder. Only what changed is rebuilt." },
+                    Help = "Only what changed is rebuilt." },
 
             // ---- Theme (the preset list is filled by the launcher, the color rows show their hex)
-            new() { Key = "theme_preset", Tab = "Theme", Label = "Color preset",
+            new() { Key = "theme_preset", Tab = "Theme", Label = "Theme",
                     Values = new[] { "custom" }, Labels = new[] { "Custom colors" },
-                    Help = "Built-in palettes and your saved themes. Manual color edits are kept as custom colors." },
+                    Help = "Built-in and saved palettes. Editing a color switches to custom." },
             new() { Key = "theme_accent", Tab = "Theme", Label = "Accent color", Kind = SettingKind.Button,
                     Values = new[] { "pick" }, Labels = new[] { "#FF3B30" },
-                    Help = "Buttons and highlights. Click to open the color picker." },
+                    Help = "Buttons and highlights." },
             new() { Key = "theme_background", Tab = "Theme", Label = "Background color", Kind = SettingKind.Button,
                     Values = new[] { "pick" }, Labels = new[] { "#050505" },
-                    Help = "Click to open the color picker." },
+                    Help = "Click to pick a color." },
             new() { Key = "theme_text", Tab = "Theme", Label = "Text color", Kind = SettingKind.Button,
                     Values = new[] { "pick" }, Labels = new[] { "#F4F4F2" },
-                    Help = "Pick a color readable against your background." },
-            new() { Key = "theme_save", Tab = "Theme", Label = "Save your colors", Kind = SettingKind.Button,
-                    Values = new[] { "save" }, Labels = new[] { "Save as preset" },
-                    Help = "Save all three colors as a named preset. Existing names ask before replacement." },
-            new() { Key = "theme_reset", Tab = "Theme", Label = "Default colors", Kind = SettingKind.Button,
-                    Values = new[] { "reset" }, Labels = new[] { "Restore the original colors" },
-                    Help = "Restore the original launcher colors." },
+                    Help = "Keep it readable on your background." },
+            new() { Key = "theme_save", Tab = "Theme", Label = "Save theme", Kind = SettingKind.Button,
+                    Values = new[] { "save" }, Labels = new[] { "Save" },
+                    Help = "Saves these colors as a preset." },
+            new() { Key = "theme_reset", Tab = "Theme", Label = "Reset colors", Kind = SettingKind.Button,
+                    Values = new[] { "reset" }, Labels = new[] { "Reset" },
+                    Help = "Back to the default colors." },
         };
 
         static readonly Dictionary<string, SettingSpec> ByKey = All.ToDictionary(s => s.Key);
