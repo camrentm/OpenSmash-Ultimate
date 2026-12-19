@@ -57,6 +57,9 @@ namespace OpenSmash.Visuals;
     {
         public string Name;
         public string[] SettingKeys;
+        public string Group;   // (tabs with the same Group share one pill on the strip; null: the tab is its own)
+        public string Label;   // (its name in its group's row, when that differs from Name)
+        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Manage install)
     }
 
     class Setting
@@ -77,20 +80,21 @@ public sealed partial class ClassicSurface
 void InitializeSettings() {
             // (the rows, their names, choices and help: OpenSmash.Launcher/SettingCatalog.cs, shared with the Windows launcher;
             // the tabs with no rows are this launcher's own pages)
+            // The everyday tabs at the left; Manage install (Update, Storage) set apart at the right. Tabs that
+            // share a Group are one pill on the strip, with their own row under it (SettingsTabStrip.cs). As the Windows launcher's.
             SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.Avalonia) };
-            _settingsTabs = new[]
+            var tabs = new List<SettingTab>
             {
-                Rows("Display"),
-                Rows("Graphics"),
-                Rows("Audio"),
-                Rows("Online"),   // ("region": v0.5.0; "net_ping": v0.5.4)
-                Rows("Controllers"),
-                new SettingTab { Name = "Update", SettingKeys = Array.Empty<string>() },
-                new SettingTab { Name = "Storage", SettingKeys = Array.Empty<string>() },
                 Rows("Game"),
-                Rows("Theme"),
+                Rows("Display & Graphics"),
+                Rows("Controls"),
+                Rows("Online"),   // ("region": v0.5.0; "net_ping": v0.5.4)
             };
-            if (RoomsSupported) _settingsTabs = [.. _settingsTabs, new SettingTab { Name = "Advanced", SettingKeys = Array.Empty<string>() }];   // rooms: RoomsArtwork.cs
+            tabs[^1].Group = "Online"; tabs[^1].Label = "Online play";
+            if (RoomsSupported) tabs.Add(new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() });   // rooms: RoomsArtwork.cs (was "Advanced")
+            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
+            _settingsTabs = tabs.ToArray();
 
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow).ToArray();
             // (filled here: the interface languages, and the lobby list - "host" only while the game's menu has it set)
@@ -109,9 +113,6 @@ void InitializeSettings() {
             var row = new Setting { Key = spec.Key, Label = spec.Label, Values = spec.Values, Labels = spec.Labels, Text = spec.Kind == SettingKind.Text, Slider = spec.Kind == SettingKind.Slider };
             switch (spec.Key)
             {
-                case "theme_accent" or "theme_background" or "theme_text": row.Values = Array.Empty<string>(); row.Labels = null; row.Text = true; break;
-                case "theme_save": row.Values = new[] { "Save" }; row.Labels = null; break;
-                case "theme_reset": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "theme:reset"; break;
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
                 case "remap": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "settings:remap"; break;
@@ -121,6 +122,8 @@ void InitializeSettings() {
         }
 
         static string SettingHelp(string key) => SettingCatalog.Help(key);
+        // An On / Off row: drawn as a switch and flipped by a click (DetailsArtwork.cs, ClassicDetails.cs)
+        static bool IsSwitch(Setting s) => !s.Text && !s.Slider && s.Action == null && s.Values.Length == 2 && s.Labels is { Length: 2 } l && l[0] == "On" && l[1] == "Off";
         public Func<bool> ShadersPending {get;set;}=()=>false;
         /// <summary>(v0.5.0) the server region was saved here</summary>
         public event Action RegionChangedRequested;
@@ -130,6 +133,8 @@ void InitializeSettings() {
         // has no code, no server of one's own, no Direct connections; a server of one's own has no region)
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region"
             ? OpenSmash.Core.OnlineSettings.Shown(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null)
+            : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
+            : Array.IndexOf(SettingDefaults.AdvancedKeys,key)>=0 ? _iniValues.GetValueOrDefault("show_advanced",SettingDefaults.Of("show_advanced"))=="1"
             : key!="preload_shaders"||_shaderUi||ShadersPending();
 
         bool SettingOn(Setting s)
@@ -149,12 +154,11 @@ void InitializeSettings() {
         {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
-            if (s.Key == "theme_reset") return "Reset";
             if (s.Key is "remap" or "pads") return SettingCatalog.Get(s.Key).Labels![0];
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
             if (s.Slider) return v;
-            if (s.Text) return v == "" ? "type here" : v;
+            if (s.Text) return v == "" ? SettingCatalog.Placeholder(s.Key) : v;
             if (s.Labels != null)
             {
                 int i = Array.IndexOf(s.Values, v);
@@ -300,6 +304,12 @@ void InitializeSettings() {
                 _iniValues[key] = D(key);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.Renderer(D("renderer"));
+            // (the in-game menu's own settings: SettingDefaults.MenuTable)
+            _iniValues["show_advanced"] = D("show_advanced").Trim() == "1" ? "1" : "0";
+            _iniValues["language"] = SettingDefaults.Language(D("language"));
+            _iniValues["aspect"] = D("aspect").Trim();
+            string delayFile = Project.ConfigFile("online_delay.txt");
+            _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             foreach (string key in new[] { "keyboard_player", "background" })
                 _iniValues[key] = IniValue(pads, "general", key) ?? SettingDefaults.Of(key);
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
@@ -334,11 +344,14 @@ void InitializeSettings() {
             var lobbyRow = _settings.First(s => s.Key == "lobby");
             lobbyRow.Values = LobbyValues(_iniValues["lobby"] == "host");
             lobbyRow.Labels = LobbyLabels(_iniValues["lobby"] == "host");
-            var gpu = _settings.First(s => s.Key == "gpu");
-            if (!gpu.Values.Contains(_iniValues["gpu"]))
+            foreach (string key in new[] { "gpu", "language", "aspect" })   // (a value typed by hand that the list lacks: shown as it is)
             {
-                gpu.Values = gpu.Values.Append(_iniValues["gpu"]).ToArray();
-                gpu.Labels = gpu.Labels.Append(_iniValues["gpu"]).ToArray();
+                var row = _settings.First(s => s.Key == key);
+                if (!row.Values.Contains(_iniValues[key]))
+                {
+                    row.Values = row.Values.Append(_iniValues[key]).ToArray();
+                    row.Labels = row.Labels.Append(_iniValues[key]).ToArray();
+                }
             }
             foreach (var (key, fallback) in ThemeDefaults())
             {
@@ -372,8 +385,9 @@ void InitializeSettings() {
             // Only what was changed here since the files were read: the game's own settings menu (Esc) writes these
             // files too, while the launcher waits for the game to close.
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
-            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume" })
+            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "show_advanced", "language", "aspect" })
                 if (_changedSettings.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
+            if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             foreach (string key in new[] { "keyboard_player", "background" })
                 if (_changedSettings.Contains(key)) SetIni(pads, "general", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
             bool serverChanged = _changedSettings.Overlaps(["lobby", "code", "server"]);
