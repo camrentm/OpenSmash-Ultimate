@@ -257,9 +257,13 @@ try
     Check(surface.GetSetting("volume")=="45"&&File.ReadAllText(project.ConfigFile("display.ini")).Contains("volume = 45"),"original settings controls persist game configuration");
     Capture("launcher-settings");
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");Capture("launcher-settings-shader-progress");surface.ShaderActivity(false);
-    foreach(var (tab,name) in new[]{(1,"graphics"),(2,"audio"),(3,"online"),(4,"controllers"),(5,"update"),(6,"storage"),(7,"advanced"),(8,"developer")})
+    // (the tabs by name: Game, Display & Graphics, Controls, Online (+ Yuzu rooms on Windows), Theme, Manage install's Update and Storage)
+    var tabNames=((Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settingsTabs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!)
+        .Cast<object>().Select(t=>(string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray();
+    foreach(var (tabName,name) in new[]{("Display & Graphics","graphics"),("Controls","controllers"),("Online","online"),("Yuzu rooms","advanced"),("Theme","theme"),("Update","update"),("Storage","storage")})
     {
-        if(tab==6)surface.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
+        int tab=Array.IndexOf(tabNames,tabName);if(tab<0)continue;
+        if(tabName=="Storage")surface.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
         surface.Activate("tab:"+tab);Capture("launcher-settings-"+name);
     }
     surface.Activate("tab:0");surface.Activate("set:0");surface.FrozenTime=16;

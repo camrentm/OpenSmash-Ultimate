@@ -354,19 +354,20 @@ namespace OpenSmash.Launcher
             LoadLastMode();   // (LauncherForm.PlayMenu.cs: the card last played, marked)
             PresetsReload();   // (LauncherForm.Presets.cs)
 
+            // Five everyday tabs at the left; Theme and Manage install (Update, DLC, Storage) set apart at the right.
+            // Tabs that share a Group are one pill on the strip, with their own row under it (LauncherForm.SettingsTabs.cs).
             _settingsTabs = new[]
             {
-                new SettingTab { Name = "Display", SettingKeys = new[] { "ui_language", "window", "window_size", "pacing" } },
-                new SettingTab { Name = "Graphics", SettingKeys = new[] { "render_scale", "gpu", "renderer", "overlay", "hide_cursor" } },
-                new SettingTab { Name = "Audio", SettingKeys = new[] { "volume" } },
-                new SettingTab { Name = "Online", SettingKeys = new[] { "name", "lobby", "region", "code", "server", "direct", "net_ping", "reports", "setup_reports", "telemetry" } },   // ("direct": This network (LAN) only - the official lobbies are relay only)
-                new SettingTab { Name = "Controllers", SettingKeys = new[] { "keyboard_player", "background", "remap", "pads" } },
-                new SettingTab { Name = "Theme", SettingKeys = new[] { "theme_preset", "theme_accent", "theme_background", "theme_text", "theme_save", "theme_reset" } },   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
-                new SettingTab { Name = "Update", SettingKeys = Array.Empty<string>() },
-                new SettingTab { Name = "DLC", SettingKeys = Array.Empty<string>() },   // (LauncherForm.Dlc.cs: add DLC after the install)
-                new SettingTab { Name = "Storage", SettingKeys = Array.Empty<string>() },
-                new SettingTab { Name = "Save", SettingKeys = new[] { "complete_save", "unlock_fighters" } },   // (0.6.0: OpenSmash.Core CompleteSave.cs)
-                new SettingTab { Name = "Advanced", SettingKeys = Array.Empty<string>() },
+                new SettingTab { Name = "Game", SettingKeys = new[] { "ui_language", "volume", "complete_save", "unlock_fighters" } },   // (0.6.0: OpenSmash.Core CompleteSave.cs)
+                new SettingTab { Name = "Display & Graphics", SettingKeys = new[] { "window", "window_size", "pacing", "render_scale", "gpu", "renderer", "overlay", "hide_cursor" } },
+                new SettingTab { Name = "Controls", SettingKeys = new[] { "keyboard_player", "background", "remap", "pads" } },
+                new SettingTab { Name = "Online", Group = "Online", Label = "Online play", SettingKeys = new[] { "name", "lobby", "region", "code", "server", "direct", "net_ping" } },   // ("direct": This network (LAN) only - the official lobbies are relay only)
+                new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() },   // (the optional yuzu-compatible rooms: LauncherForm.Yuzu.cs)
+                new SettingTab { Name = "Privacy", SettingKeys = new[] { "reports", "setup_reports", "telemetry" } },
+                new SettingTab { Name = "Theme", Side = true, SettingKeys = new[] { "theme_preset", "theme_accent", "theme_background", "theme_text", "theme_save", "theme_reset" } },   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
+                new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },
+                new SettingTab { Name = "DLC", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },   // (LauncherForm.Dlc.cs: add DLC after the install)
+                new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },
             };
 
             _settings = new[]
@@ -2940,7 +2941,7 @@ namespace OpenSmash.Launcher
                         else if (set != null && set.Check) { if (SettingOn(set)) CycleSetting(Array.IndexOf(_settings, set), 1); }
                         else if (set == null || !set.Slider) ToggleDropdown(_sel);
                     }
-                    else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == "Advanced")
+                    else if (_settingsTab < _settingsTabs.Length && _settingsTabs[_settingsTab].Name == YuzuRoomsTabName)
                         OpenYuzuRoom();
                     else if (_settingsTab < _settingsTabs.Length
                         && string.Equals(_settingsTabs[_settingsTab].Name, "Update", StringComparison.OrdinalIgnoreCase)
@@ -3220,6 +3221,11 @@ namespace OpenSmash.Launcher
             else if (id.StartsWith("tab:"))
             {
                 ShowSettingsSection(int.Parse(id.Substring(4)));
+            }
+            else if (id.StartsWith("tabg:"))   // (a group's pill: its first tab, unless the group is already open)
+            {
+                int first = int.Parse(id.Substring(5));
+                if (first < _settingsTabs.Length && TabGroup(first) != TabGroup(_settingsTab)) ShowSettingsSection(first);
             }
             // Setup Modding hits
             else if (id == "setup_start") _ = FetchPlugins(false);
@@ -5725,6 +5731,9 @@ namespace OpenSmash.Launcher
     {
         public string Name;
         public string[] SettingKeys;
+        public string? Group;   // (tabs with the same Group share one pill on the strip; null: the tab is its own)
+        public string? Label;   // (its name in its group's row, when that differs from Name)
+        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Theme, Manage install)
     }
 
     class Setting
