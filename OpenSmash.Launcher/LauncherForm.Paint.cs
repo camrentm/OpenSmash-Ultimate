@@ -34,6 +34,7 @@ namespace OpenSmash.Launcher
         float _settingsRowH = 74;
         float[] _sectionTop = Array.Empty<float>();
         float[] _rowTop = Array.Empty<float>();
+        float[] _rowBottom = Array.Empty<float>();   // (a row is as tall as its help text: SettingRowHeight)
         bool _settingsThumbDrag;
         float _settingsThumbGrab;
         float _settingsTrackTop;
@@ -47,6 +48,28 @@ namespace OpenSmash.Launcher
         int _modMaxScroll;
 
         // (each row's help line: SettingCatalog.Help, shared with OpenSmash.Avalonia)
+
+        // The help text under a setting's name is shown whole, wrapped, not cut off with "...": a row is its usual height
+        // for one line and grows by a line for each line more. (Same in OpenSmash.Avalonia's DetailsArtwork.cs.)
+        float HelpWidth(Setting set, float x, float ctlX, float ctlW)
+        {
+            float s = _s;
+            // (from the name's left edge when hovered - 16 px further right - so a line breaks in the same place either
+            // way; a checkbox row's text runs up to its box, as the list column is empty there)
+            float right = set.Check ? ctlX + ctlW - 140 * s : ctlX;
+            return MathF.Floor(Math.Max(40 * s, right - (x + 76 * s + 16 * s) - 24 * s));   // (whole pixels: MeasureString takes an int width)
+        }
+
+        static float HelpLineHeight(Graphics g, Font font) => g.MeasureString("Ag", font).Height;
+
+        float SettingRowHeight(Graphics g, Setting set, Font font, float line, float width, float rowH)
+        {
+            string text = UiLocale.Text(SettingHelp(set));
+            if (string.IsNullOrEmpty(text)) return rowH;
+            using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
+            int lines = Math.Max(1, (int)Math.Round(g.MeasureString(text, font, (int)width, sf).Height / line));
+            return rowH + (lines - 1) * line;
+        }
 
         // ---------------------------------------------------------------------------
         // Animation clock, hover progress and the pointer for parallax
@@ -1573,7 +1596,7 @@ namespace OpenSmash.Launcher
         {
             if (_rowTop == null || _sel < 0 || _sel >= _rowTop.Length || _settingsViewH <= 0) return;
             float top = _rowTop[_sel];
-            float bottom = top + _settingsRowH;
+            float bottom = _sel < _rowBottom.Length ? _rowBottom[_sel] : top + _settingsRowH;
             if (top < _settingsScroll) ScrollSettings(top);
             else if (bottom > _settingsScroll + _settingsViewH) ScrollSettings(bottom - _settingsViewH);
         }
@@ -1591,7 +1614,29 @@ namespace OpenSmash.Launcher
             int pageStart = SectionStart(tab);
             int pageCount = tab < _settingsTabs.Length ? _settingsTabs[tab].SettingKeys.Count(SettingVisible) : 0;
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
+
+            Font valueFont = FM(13 * s);
+            float valueSpacing = 13 * s * 0.06f;
+            float longestValue = 0;
+            foreach (var set in _settings.Where(x => IsArenaKey(x.Key) == IsArenaTab(tab)))   // (SSBU Arena's long choices size its own tab only)
+            {
+                if (set.Labels == null) continue;
+                for (int vi = 0; vi < set.Labels.Length; vi++)
+                {
+                    string lab = set.Labels[vi];
+                    if (string.IsNullOrEmpty(lab)) continue;
+                    longestValue = Math.Max(longestValue, Theme.TextWidth(g, set.Text ? lab : lab.ToUpperInvariant(), valueFont, valueSpacing));
+                }
+            }
+            // (the lists take at most 36% of the width, so the help text keeps the rest: one very long choice - the
+            // renderer's Auto - used to push every list out to the help column's edge; an open list still shows it whole)
+            float ctlW = Math.Clamp(longestValue + 72 * s, 260 * s, Math.Max(260 * s, Math.Min(cw - 340 * s, cw * 0.36f)));
+            float ctlX = x + cw - ctlW, ctlH = 40 * s;
+            Font helpFont = FB(14 * s);
+            float helpLine = HelpLineHeight(g, helpFont);
+
             var rowTops = new float[vis.Length];
+            var rowHs = new float[vis.Length];
             float content = headerH;
             int cursor = pageStart;
             if (tab < _settingsTabs.Length)
@@ -1600,13 +1645,15 @@ namespace OpenSmash.Launcher
                 {
                     if (cursor >= vis.Length || vis[cursor].Key != key) continue;
                     rowTops[cursor] = content;
-                    content += rowH;
+                    rowHs[cursor] = SettingRowHeight(g, vis[cursor], helpFont, helpLine, HelpWidth(vis[cursor], x, ctlX, ctlW), rowH);
+                    content += rowHs[cursor];
                     cursor++;
                 }
             }
             content += 12 * s;
             _sectionTop = new[] { 0f };
             _rowTop = rowTops;
+            _rowBottom = rowTops.Select((t, i) => t + rowHs[i]).ToArray();
 
             float listTop = ContentTop * s + 52 * s;
             float listBottom = H - StatusH * s - 8 * s;
@@ -1680,21 +1727,6 @@ namespace OpenSmash.Launcher
                 _ = ArenaLoadSettings();
 
             _volTrackValid = false;
-            Font valueFont = FM(13 * s);
-            float valueSpacing = 13 * s * 0.06f;
-            float longestValue = 0;
-            foreach (var set in _settings.Where(x => IsArenaKey(x.Key) == IsArenaTab(tab)))   // (SSBU Arena's long choices size its own tab only)
-            {
-                if (set.Labels == null) continue;
-                for (int vi = 0; vi < set.Labels.Length; vi++)
-                {
-                    string lab = set.Labels[vi];
-                    if (string.IsNullOrEmpty(lab)) continue;
-                    longestValue = Math.Max(longestValue, Theme.TextWidth(g, set.Text ? lab : lab.ToUpperInvariant(), valueFont, valueSpacing));
-                }
-            }
-            float ctlW = Math.Clamp(longestValue + 72 * s, 260 * s, Math.Max(260 * s, cw - 340 * s));
-            float ctlX = x + cw - ctlW, ctlH = 40 * s;
             var clip = g.Save();
             g.SetClip(new RectangleF(x - 8 * s, listTop, cw + 36 * s, viewH));
             HLine(g, x, x + cw, listTop + (0 - _settingsScroll));
@@ -1724,26 +1756,26 @@ namespace OpenSmash.Launcher
                     bool enabled = SettingOn(set);
                     bool on = enabled && (_hover == id || _hover == id + ":dd" || isOpen || (_keys && _sel == i));
                     float e = Theme.Ease(Hov(id, on));
-                    float ry = listTop + (rowTops[i] - _settingsScroll);
-                    bool inView = ry + rowH > listTop && ry < listTop + viewH;
+                    float ry = listTop + (rowTops[i] - _settingsScroll), rh = rowHs[i];
+                    bool inView = ry + rh > listTop && ry < listTop + viewH;
                     var st = PushReveal(g, i + 1);
 
-                    RowWash(g, x, ry, cw, rowH, e);
+                    RowWash(g, x, ry, cw, rh, e);
                     float shift = 16 * s * e;
                     var num = TextPath(local.ToString("00"), 40 * s);
                     var nb = num.GetBounds();
                     var ns = g.Save();
-                    g.TranslateTransform(x + shift, ry + (rowH - nb.Height) / 2 - nb.Top);
+                    g.TranslateTransform(x + shift, ry + (rh - nb.Height) / 2 - nb.Top);
                     using (var pen = new Pen(A(Theme.Mix(Theme.Dim, Theme.Accent, e)), Math.Max(1, 1.5f * s))) g.DrawPath(pen, num);
                     g.Restore(ns);
 
                     float lx = x + 76 * s + shift;
                     Theme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? Theme.Text : Theme.Dim), lx, ry + 14 * s, 22 * s, 0.24f * s);
-                    // (a checkbox row's line runs up to its box: the list column is empty there)
-                    float helpR = set.Check ? ctlX + ctlW - 140 * s : ctlX;
-                    Theme.DrawText(g, SettingHelp(set), FB(13.5f * s), A(enabled ? Theme.Muted : Theme.Dim), lx, ry + 42 * s, helpR - lx - 24 * s, 20 * s);
+                    // (the whole help text, wrapped: the row grows a line for each extra line, SettingRowHeight; a little brighter
+                    // than Muted, which read as too faint at this size)
+                    Theme.DrawWrapped(g, SettingHelp(set), helpFont, A(enabled ? Theme.Mix(Theme.Muted, Theme.Text, 0.3f) : Theme.Dim), lx, ry + 42 * s, HelpWidth(set, x, ctlX, ctlW), rh - 42 * s);
 
-                    float cy = ry + (rowH - ctlH) / 2;
+                    float cy = ry + (rh - ctlH) / 2;
                     string val = ShownValue(set);
                     if (set.Text && inView)
                         _editRects[set.Key] = new Rectangle((int)ctlX, (int)cy, (int)ctlW, (int)ctlH);
@@ -1801,11 +1833,11 @@ namespace OpenSmash.Launcher
                     }
                     if (enabled && inView)
                     {
-                        AddHit(id, x, Math.Max(ry, listTop), cw, Math.Min(ry + rowH, listTop + viewH) - Math.Max(ry, listTop));
+                        AddHit(id, x, Math.Max(ry, listTop), cw, Math.Min(ry + rh, listTop + viewH) - Math.Max(ry, listTop));
                         if (set.Slider) AddHit("vol:" + set.Key, ctlX, cy, ctlW, ctlH);
                         else AddHit(id + ":dd", ctlX, cy, ctlW, ctlH);
                     }
-                    HLine(g, x, x + cw, ry + rowH);
+                    HLine(g, x, x + cw, ry + rh);
                     PopFade(g, st);
                 }
             }
@@ -1830,7 +1862,7 @@ namespace OpenSmash.Launcher
             if (openIdx >= 0)
             {
                 float ry = listTop + (rowTops[openIdx] - _settingsScroll);
-                PaintDropdown(g, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), ctlX, ry + (rowH - ctlH) / 2, ctlW, ctlH);
+                PaintDropdown(g, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), ctlX, ry + (rowHs[openIdx] - ctlH) / 2, ctlW, ctlH);
             }
         }
         void PaintNewModsPrompt(Graphics g, int W, int H)
@@ -2128,6 +2160,16 @@ namespace OpenSmash.Launcher
             const int MaxRows = 8;
             int count = Math.Min(vals.Length, MaxRows);
             string current = _iniValues.GetValueOrDefault(set.Key, vals.Length > 0 ? vals[0] : "");
+            {   // (the list column is capped - PaintSettings - so an open list grows to the left until its longest choice fits)
+                float want = 0;
+                for (int vi = 0; vi < vals.Length; vi++)
+                {
+                    string opt = set.Labels != null && vi < set.Labels.Length ? set.Labels[vi] : vals[vi];
+                    want = Math.Max(want, Theme.TextWidth(g, opt.ToUpperInvariant(), FM(13 * s), 13 * s * 0.06f) + 72 * s);
+                }
+                float wide = Math.Min(want, fx + fw - Gutter * s);
+                if (wide > fw) { fx += fw - wide; fw = wide; }
+            }
             if (_ddFirst < 0) _ddFirst = Math.Max(0, Array.IndexOf(vals, current) - MaxRows / 2);
             if (_dropdownHoverIndex >= 0 && _dropdownHoverIndex < _ddFirst) _ddFirst = _dropdownHoverIndex;
             if (_dropdownHoverIndex >= _ddFirst + MaxRows) _ddFirst = _dropdownHoverIndex - MaxRows + 1;
