@@ -72,12 +72,12 @@ namespace OpenSmash.Launcher
 
         public static readonly string[] LanguageLabels =
         {
-            "Auto: the system's language", "Japanese", "English (US)", "English (UK)", "French", "French (Canada)", "German", "Italian",
+            "Auto (system language)", "Japanese", "English (US)", "English (UK)", "French", "French (Canada)", "German", "Italian",
             "Spanish (Spain)", "Spanish (Latin America)", "Chinese (Simplified)", "Chinese (Traditional)", "Korean", "Dutch", "Russian",
         };
 
         public static readonly string[] OnlineDelayLabels =
-            new[] { "Auto: the game picks from the connection" }.Concat(Enumerable.Range(0, OnlineDelayMax + 1).Select(d => d == 1 ? "1 frame" : d + " frames")).ToArray();
+            new[] { "Auto (from connection)" }.Concat(Enumerable.Range(0, OnlineDelayMax + 1).Select(d => d == 1 ? "1 frame" : d + " frames")).ToArray();
 
         public static readonly string[] ShowAdvancedLabels = { "Off: only the everyday settings", "On: also the ones few people change" };
 
