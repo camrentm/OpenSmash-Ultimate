@@ -215,7 +215,7 @@ public sealed partial class ClassicSurface : Control
     {
         CommitEdit();
         LeaveRemap();if(view=="remap")EnterRemap(); // remap page (RemapArtwork.cs)
-        if(_view=="play"&&view!="play")_sel=0;
+        if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a settings row index left on Mods enabled Remove with no mod picked)
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
         _viewAt=Now; if(view=="home") _heroAt=Now;
