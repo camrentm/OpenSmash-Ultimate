@@ -44,6 +44,9 @@ static class ReferenceImages
             // (2026-12-19) Prompts are as tall as their text (ChangePromptArtwork.cs, PromptHeight; reviewed by eye in the
             // launcher-share and launcher-check screenshots): the old prompt's area is masked, the page behind it is compared.
             if(reference is "share" or "check"&&x>=350&&x<1090&&y>=150&&y<660)continue;
+            // (2026-12-19) Yuzu room is a choice of Online mode now, not a tab: Online's second row of tabs (ONLINE PLAY,
+            // YUZU ROOMS) is gone and its rows move up into it.
+            if(reference=="settings-online"&&x>=100&&x<1360&&y>=216&&y<246)continue;
             // (2026-12-19) Theme is a row of Display & Graphics, not a tab at the right of the strip: its pill, just left of
             // MANAGE INSTALL, is gone.
             if(reference.StartsWith("settings")&&x>=1040&&x<1172&&y>=196&&y<250)continue;
