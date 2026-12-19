@@ -354,17 +354,16 @@ namespace OpenSmash.Launcher
             LoadLastMode();   // (LauncherForm.PlayMenu.cs: the card last played, marked)
             PresetsReload();   // (LauncherForm.Presets.cs)
 
-            // Five everyday tabs at the left; Theme and Manage install (Update, DLC, Storage) set apart at the right.
+            // Five everyday tabs at the left; Manage install (Update, DLC, Storage) set apart at the right.
             // Tabs that share a Group are one pill on the strip, with their own row under it (LauncherForm.SettingsTabs.cs).
             _settingsTabs = new[]
             {
                 new SettingTab { Name = "Game", SettingKeys = new[] { "ui_language", "volume", "complete_save", "unlock_fighters" } },   // (0.6.0: OpenSmash.Core CompleteSave.cs)
-                new SettingTab { Name = "Display & Graphics", SettingKeys = new[] { "window", "window_size", "pacing", "render_scale", "gpu", "renderer", "overlay", "hide_cursor" } },
+                new SettingTab { Name = "Display & Graphics", SettingKeys = new[] { "window", "window_size", "pacing", "render_scale", "gpu", "renderer", "overlay", "hide_cursor", "theme_preset" } },   // (theme_preset: LauncherForm.Theme.cs, as OpenSmash.Avalonia's)
                 new SettingTab { Name = "Controls", SettingKeys = new[] { "keyboard_player", "background", "remap", "pads" } },
                 new SettingTab { Name = "Online", Group = "Online", Label = "Online play", SettingKeys = new[] { "name", "lobby", "region", "code", "server", "direct", "net_ping" } },   // ("direct": This network (LAN) only - the official lobbies are relay only)
                 new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() },   // (the optional yuzu-compatible rooms: LauncherForm.Yuzu.cs)
                 new SettingTab { Name = "Privacy", SettingKeys = new[] { "reports", "setup_reports", "telemetry" } },
-                new SettingTab { Name = "Theme", Side = true, SettingKeys = new[] { "theme_preset" } },   // (as OpenSmash.Avalonia's: LauncherForm.Theme.cs)
                 new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },
                 new SettingTab { Name = "DLC", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },   // (LauncherForm.Dlc.cs: add DLC after the install)
                 new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() },
@@ -5728,7 +5727,7 @@ namespace OpenSmash.Launcher
         public string[] SettingKeys;
         public string? Group;   // (tabs with the same Group share one pill on the strip; null: the tab is its own)
         public string? Label;   // (its name in its group's row, when that differs from Name)
-        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Theme, Manage install)
+        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Manage install)
     }
 
     class Setting
