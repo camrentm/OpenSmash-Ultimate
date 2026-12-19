@@ -24,6 +24,8 @@ every settings page. `settings`, `settings-graphics`, `settings-online`,
 `settings-controllers`, `settings-update`, `settings-storage` and
 `settings-dropdown` were therefore rendered again on Windows with GDI+ (the
 `tests/desktop` run with `OPENSMASH_TEST_SCREENSHOT` set), looked over by a person
-before they were committed, and are compared with no masks. `settings-audio` is
+before they were committed, and are compared with no masks. They include the rows' wording
+from the shared list in `OpenSmash.Launcher/SettingCatalog.cs` (also checked by
+`tests/test_setting_catalog.py`), so the row masks that came with that list are not needed. `settings-audio` is
 gone with the Audio tab (its Volume row is on Game). The other references are
 still the original launcher's.
