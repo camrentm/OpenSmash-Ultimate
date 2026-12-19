@@ -48,21 +48,25 @@ namespace OpenSmash.Launcher
 
         // (each row's help line: SettingCatalog.Help, shared with OpenSmash.Avalonia)
 
-        // A setting's help text is a tooltip, not a line in the row: a small box under the row's name while the pointer is on
+        // A setting's help text is a tooltip, not a line in the row: a small box beside the row's name while the pointer is on
         // the row or the keyboard has it selected, so every row can have one and the list stays names and controls only.
         // (Same in OpenSmash.Avalonia's DetailsArtwork.cs.)
-        void PaintSettingTip(Graphics g, string help, float x, float rowTop, float rowH, float viewBottom, float e)
+        void PaintSettingTip(Graphics g, string help, float nameX, float nameW, float right, float rowTop, float rowH, float viewBottom, float e)
         {
             string text = UiLocale.Text(help);
             if (string.IsNullOrEmpty(text) || e <= 0.01f) return;
             float s = _s, padX = 14 * s, padY = 10 * s;
             Font font = FB(14 * s);
-            int maxW = (int)(420 * s);
+            // (beside the name, in the row's own empty middle, so it covers nothing; a name too long to leave room: under it)
+            float x = nameX + nameW + 20 * s, room = right - x - padX * 2;
+            bool beside = room >= 200 * s;
+            if (!beside) x = nameX;
+            int maxW = (int)(beside ? Math.Min(420 * s, room) : 420 * s);
             using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             SizeF size = g.MeasureString(text, font, maxW, sf);
             float w = MathF.Ceiling(size.Width) + padX * 2, h = MathF.Ceiling(size.Height) + padY * 2;
-            float y = rowTop + rowH - 8 * s;
-            if (y + h > viewBottom) y = rowTop + 8 * s - h;   // (the last rows: above the name instead)
+            float y = beside ? rowTop + (rowH - h) / 2 : rowTop + rowH - 8 * s;
+            if (!beside && y + h > viewBottom) y = rowTop + 8 * s - h;   // (the last rows: above the name instead)
             using (var p = Theme.CutCorner(x, y, w, h, 10 * s))
             {
                 using (var b = new SolidBrush(A(Theme.Fade(Theme.Bg2, e)))) g.FillPath(b, p);
@@ -1855,7 +1859,8 @@ namespace OpenSmash.Launcher
                 FitSettingEdit(editAt);
 
             if (tipIdx >= 0)
-                PaintSettingTip(g, SettingHelp(vis[tipIdx]), x + 76 * s, listTop + (rowTops[tipIdx] - _settingsScroll), rowH, listTop + viewH, tipE);
+                PaintSettingTip(g, SettingHelp(vis[tipIdx]), x + 76 * s + 16 * s * tipE, Theme.TextWidth(g, vis[tipIdx].Label.ToUpperInvariant(), FD(24 * s), 0.24f * s),
+                    ctlX - 24 * s, listTop + (rowTops[tipIdx] - _settingsScroll), rowH, listTop + viewH, tipE);
 
             if (openIdx >= 0)
             {
