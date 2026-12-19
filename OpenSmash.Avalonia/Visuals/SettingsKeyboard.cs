@@ -30,7 +30,7 @@ public sealed partial class ClassicSurface
         if(key is Key.Up or Key.Down)
         {
             _keys=true;int start=SectionStart(_settingsTab);_sel=Math.Clamp(_sel+(key==Key.Up?-1:1),start,Math.Max(start,start+_settingsTabs[_settingsTab].SettingKeys.Length-1));
-            if(_sel<_rowTop.Length){float top=_rowTop[_sel],bottom=_sel<_rowBottom.Length?_rowBottom[_sel]:top+_settingsRowH;if(top<_settingsScroll)_settingsScroll=top;else if(bottom>_settingsScroll+_settingsViewH)_settingsScroll=Math.Clamp(bottom-_settingsViewH,0,_settingsMaxScroll);}
+            if(_sel<_rowTop.Length){float top=_rowTop[_sel],bottom=top+_settingsRowH;if(top<_settingsScroll)_settingsScroll=top;else if(bottom>_settingsScroll+_settingsViewH)_settingsScroll=Math.Clamp(bottom-_settingsViewH,0,_settingsMaxScroll);}
             return true;
         }
         if(key is Key.Left or Key.Right)

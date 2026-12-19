@@ -55,8 +55,8 @@ static class ReferenceImages
             if(reference=="plugins"&&x>=100&&x<1340&&y>=196&&y<266)continue;
             // Upstream's Remap a controller row comes after controllers.ini.
             if(reference=="settings-controllers"&&x>=100&&x<1340&&y>=553)continue;
-            // Each row's help text is shown whole now, wrapped and a little brighter, and a row grows with it (DetailsArtwork.cs):
-            // every row list moves and its text differs, so below the tabs the lists are left out; the header and tabs are compared.
+            // A row's help text is a tooltip now and the rows are shorter (DetailsArtwork.cs, PaintSettingTip): every row list
+            // moves, so below the tabs the lists are left out; the header and tabs are compared.
             if(reference is "settings" or "settings-dropdown" or "settings-graphics" or "settings-audio" or "settings-online" or "settings-controllers"&&x>=100&&x<1360&&y>=246)continue;
             if(!a.Slice(y*expected.RowBytes+x*4,4).SequenceEqual(b.Slice(y*actual.RowBytes+x*4,4))){differences++;x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);}
         }

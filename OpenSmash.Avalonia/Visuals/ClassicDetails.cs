@@ -22,7 +22,7 @@ public sealed partial class ClassicSurface
     string? _openDropdownKey,_editingKey;
     bool _settingsLoaded,_volTrackValid;
     float _settingsRowH,_settingsViewTop,_settingsViewH,_settingsMaxScroll,_settingsScroll,_settingsTrackTop,_settingsTrackH,_settingsThumbH;
-    float[] _sectionTop=[],_rowTop=[],_rowBottom=[];   // (_rowBottom: a row is as tall as its help text, DetailsArtwork.cs)
+    float[] _sectionTop=[],_rowTop=[];
     float _volTrackX,_volTrackW,_volTrackY,_volTrackH;
     double _ddAt;
     List<ModLine> _modLines=[];

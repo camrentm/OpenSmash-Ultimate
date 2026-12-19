@@ -5,24 +5,28 @@ public sealed partial class ClassicSurface
 {
         // (each row's help line: SettingHelp, SettingsDefinitions.cs - OpenSmash.Launcher/SettingCatalog.cs's)
 
-        // The help text under a setting's name is shown whole, wrapped, not cut off with "...": a row is its usual height
-        // for one line and grows by a line for each line more. (Same in OpenSmash.Launcher's LauncherForm.Paint.cs.)
-        float HelpWidth(float x, float ctlX)
-        {
-            float s = _s;
-            // (from the name's left edge when hovered - 16 px further right - so a line breaks in the same place either way)
-            return MathF.Floor(Math.Max(40 * s, ctlX - (x + 76 * s + 16 * s) - 24 * s));   // (whole pixels: MeasureString takes an int width)
-        }
-
-        static float HelpLineHeight(Graphics g, Font font) => g.MeasureString("Ag", font).Height;
-
-        static float SettingRowHeight(Graphics g, string help, Font font, float line, float width, float rowH)
+        // A setting's help text is a tooltip, not a line in the row: a small box under the row's name while the pointer is on
+        // the row or the keyboard has it selected, so every row can have one and the list stays names and controls only.
+        // (Same in OpenSmash.Launcher's LauncherForm.Paint.cs.)
+        void PaintSettingTip(Graphics g, string help, float x, float rowTop, float rowH, float viewBottom, float e)
         {
             string text = OpenSmash.Launcher.UiLocale.Text(help);
-            if (string.IsNullOrEmpty(text)) return rowH * 0.8f;   // (no help text: a shorter row, its name centered - PaintSettings)
+            if (string.IsNullOrEmpty(text) || e <= 0.01f) return;
+            float s = _s, padX = 14 * s, padY = 10 * s;
+            Font font = FB(14 * s);
+            int maxW = (int)(420 * s);
             using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
-            int lines = Math.Max(1, (int)Math.Round(g.MeasureString(text, font, (int)width, sf).Height / line));
-            return rowH + (lines - 1) * line;
+            SizeF size = g.MeasureString(text, font, maxW, sf);
+            float w = MathF.Ceiling(size.Width) + padX * 2, h = MathF.Ceiling(size.Height) + padY * 2;
+            float y = rowTop + rowH - 8 * s;
+            if (y + h > viewBottom) y = rowTop + 8 * s - h;   // (the last rows: above the name instead)
+            using (var p = ArtworkTheme.CutCorner(x, y, w, h, 10 * s))
+            {
+                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Bg2, e)))) g.FillPath(b, p);
+                using (var pen = new Pen(A(ArtworkTheme.Fade(White(60), e)), Math.Max(1, s))) g.DrawPath(pen, p);
+            }
+            using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Accent, e)))) g.FillRectangle(b, x, y, 3 * s, h);
+            ArtworkTheme.DrawWrapped(g, help, font, A(ArtworkTheme.Fade(ArtworkTheme.Text, e)), x + padX, y + padY, maxW, h - padY);
         }
 
         void PaintSettings(Graphics g, int W, int H)
@@ -31,7 +35,7 @@ public sealed partial class ClassicSurface
             PaintSectionHead(g, "04 / SETTINGS", "SETTINGS");
 
             var vis = GetVisibleSettings();
-            float headerH = 34 * s, rowH = 74 * s;
+            float headerH = 34 * s, rowH = 60 * s;   // (was 74: the help line under the name is a tooltip now, PaintSettingTip)
             _settingsRowH = rowH;
             int tab = _settingsTabs.Length == 0 ? 0 : Math.Clamp(_settingsTab, 0, _settingsTabs.Length - 1);
             _settingsTab = tab;
@@ -56,11 +60,8 @@ public sealed partial class ClassicSurface
             // (the lists take at most 36% of the width, so the help text keeps the rest; an open list still shows a long choice whole)
             float ctlW = Math.Clamp(longestValue + 72 * s, 260 * s, Math.Max(260 * s, Math.Min(cw - 340 * s, cw * 0.36f)));
             float ctlX = x + cw - ctlW, ctlH = 40 * s;
-            Font helpFont = FB(14 * s);
-            float helpLine = HelpLineHeight(g, helpFont), helpW = HelpWidth(x, ctlX);
 
             var rowTops = new float[vis.Length];
-            var rowHs = new float[vis.Length];
             float content = headerH;
             int cursor = pageStart;
             if (tab < _settingsTabs.Length)
@@ -69,15 +70,13 @@ public sealed partial class ClassicSurface
                 {
                     if (cursor >= vis.Length || vis[cursor].Key != key) continue;
                     rowTops[cursor] = content;
-                    rowHs[cursor] = SettingRowHeight(g, SettingHelp(vis[cursor].Key), helpFont, helpLine, helpW, rowH);
-                    content += rowHs[cursor];
+                    content += rowH;
                     cursor++;
                 }
             }
             content += 12 * s;
             _sectionTop = new[] { 0f };
             _rowTop = rowTops;
-            _rowBottom = rowTops.Select((t, i) => t + rowHs[i]).ToArray();
 
             float listTop = ContentTop * s + 52 * s;
             float listBottom = H - StatusH * s - 8 * s;
@@ -142,7 +141,8 @@ public sealed partial class ClassicSurface
             var clip = g.Save();
             g.SetClip(new RectangleF(x - 8 * s, listTop, cw + 36 * s, viewH));
             HLine(g, x, x + cw, listTop + (0 - _settingsScroll));
-            int openIdx = -1;
+            int openIdx = -1, tipIdx = -1;
+            float tipE = 0;
             cursor = pageStart;
             if (tab < _settingsTabs.Length)
             {
@@ -167,8 +167,9 @@ public sealed partial class ClassicSurface
                     bool enabled = SettingOn(set);
                     bool on = enabled && (_hover == id || _hover == id + ":dd" || isOpen || (_keys && _sel == i));
                     float e = ArtworkTheme.Ease(Hov(id, on));
-                    float ry = listTop + (rowTops[i] - _settingsScroll), rh = rowHs[i];
+                    float ry = listTop + (rowTops[i] - _settingsScroll), rh = rowH;
                     bool inView = ry + rh > listTop && ry < listTop + viewH;
+                    if (on && inView && _openDropdownKey == null) { tipIdx = i; tipE = e; }
                     var st = PushReveal(g, i + 1);
 
                     RowWash(g, x, ry, cw, rh, e);
@@ -181,10 +182,7 @@ public sealed partial class ClassicSurface
                     g.Restore(ns);
 
                     float lx = x + 76 * s + shift;
-                    ArtworkTheme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), lx, string.IsNullOrEmpty(SettingHelp(set.Key)) ? ry + (rh - 22 * s) / 2 : ry + 14 * s, 22 * s, 0.24f * s);
-                    // (the whole help text, wrapped: the row grows a line for each extra line, SettingRowHeight; a little brighter
-                    // than Muted, which read as too faint at this size)
-                    ArtworkTheme.DrawWrapped(g, SettingHelp(set.Key), helpFont, A(enabled ? ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.3f) : ArtworkTheme.Dim), lx, ry + 42 * s, helpW, rh - 42 * s);
+                    ArtworkTheme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), lx, ry + (rh - 22 * s) / 2, 22 * s, 0.24f * s);
 
                     float cy = ry + (rh - ctlH) / 2;
                     string val = ShownValue(set);
@@ -265,10 +263,13 @@ public sealed partial class ClassicSurface
             }
 
 
+            if (tipIdx >= 0)
+                PaintSettingTip(g, SettingHelp(vis[tipIdx].Key), x + 76 * s, listTop + (rowTops[tipIdx] - _settingsScroll), rowH, listTop + viewH, tipE);
+
             if (openIdx >= 0)
             {
                 float ry = listTop + (rowTops[openIdx] - _settingsScroll);
-                PaintDropdown(g, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), ctlX, ry + (rowHs[openIdx] - ctlH) / 2, ctlW, ctlH);
+                PaintDropdown(g, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), ctlX, ry + (rowH - ctlH) / 2, ctlW, ctlH);
             }
         }
 
