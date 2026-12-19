@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
         static float SettingRowHeight(Graphics g, string help, Font font, float line, float width, float rowH)
         {
             string text = OpenSmash.Launcher.UiLocale.Text(help);
-            if (string.IsNullOrEmpty(text)) return rowH;
+            if (string.IsNullOrEmpty(text)) return rowH * 0.8f;   // (no help text: a shorter row, its name centered - PaintSettings)
             using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             int lines = Math.Max(1, (int)Math.Round(g.MeasureString(text, font, (int)width, sf).Height / line));
             return rowH + (lines - 1) * line;
@@ -181,7 +181,7 @@ public sealed partial class ClassicSurface
                     g.Restore(ns);
 
                     float lx = x + 76 * s + shift;
-                    ArtworkTheme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), lx, ry + 14 * s, 22 * s, 0.24f * s);
+                    ArtworkTheme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), lx, string.IsNullOrEmpty(SettingHelp(set.Key)) ? ry + (rh - 22 * s) / 2 : ry + 14 * s, 22 * s, 0.24f * s);
                     // (the whole help text, wrapped: the row grows a line for each extra line, SettingRowHeight; a little brighter
                     // than Muted, which read as too faint at this size)
                     ArtworkTheme.DrawWrapped(g, SettingHelp(set.Key), helpFont, A(enabled ? ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.3f) : ArtworkTheme.Dim), lx, ry + 42 * s, helpW, rh - 42 * s);

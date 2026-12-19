@@ -65,7 +65,7 @@ namespace OpenSmash.Launcher
         float SettingRowHeight(Graphics g, Setting set, Font font, float line, float width, float rowH)
         {
             string text = UiLocale.Text(SettingHelp(set));
-            if (string.IsNullOrEmpty(text)) return rowH;
+            if (string.IsNullOrEmpty(text)) return rowH * 0.8f;   // (no help text: a shorter row, its name centered - PaintSettings)
             using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             int lines = Math.Max(1, (int)Math.Round(g.MeasureString(text, font, (int)width, sf).Height / line));
             return rowH + (lines - 1) * line;
@@ -1770,7 +1770,7 @@ namespace OpenSmash.Launcher
                     g.Restore(ns);
 
                     float lx = x + 76 * s + shift;
-                    Theme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? Theme.Text : Theme.Dim), lx, ry + 14 * s, 22 * s, 0.24f * s);
+                    Theme.Label(g, set.Label.ToUpperInvariant(), FD(24 * s), A(enabled ? Theme.Text : Theme.Dim), lx, string.IsNullOrEmpty(SettingHelp(set)) ? ry + (rh - 22 * s) / 2 : ry + 14 * s, 22 * s, 0.24f * s);
                     // (the whole help text, wrapped: the row grows a line for each extra line, SettingRowHeight; a little brighter
                     // than Muted, which read as too faint at this size)
                     Theme.DrawWrapped(g, SettingHelp(set), helpFont, A(enabled ? Theme.Mix(Theme.Muted, Theme.Text, 0.3f) : Theme.Dim), lx, ry + 42 * s, HelpWidth(set, x, ctlX, ctlW), rh - 42 * s);
