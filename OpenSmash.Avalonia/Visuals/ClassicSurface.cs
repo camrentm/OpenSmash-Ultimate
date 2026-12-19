@@ -216,10 +216,12 @@ public sealed partial class ClassicSurface : Control
         CommitEdit();
         LeaveRemap();if(view=="remap")EnterRemap(); // remap page (RemapArtwork.cs)
         if(_view=="play"&&view!="play")_sel=0;
+        bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
         _viewAt=Now; if(view=="home") _heroAt=Now;
         if(view=="settings")LoadSettings();
+        if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
         if(view=="competitive")ActionRequested?.Invoke("community:competitive");   // (MainWindow.Discord.cs asks the ranked board)
         _modal=null; InvalidateVisual();
@@ -380,7 +382,7 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        base.OnKeyDown(e);if(_username.IsFocused)return;
+        base.OnKeyDown(e);if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
         if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
         {
             if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
