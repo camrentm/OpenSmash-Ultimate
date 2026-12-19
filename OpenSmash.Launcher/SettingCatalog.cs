@@ -108,8 +108,8 @@ namespace OpenSmash.Launcher
                     Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "None" } },
             new() { Key = "background", Tab = "Controllers", Label = "Controllers in background", GameLabel = "Pads when not focused",
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" } },
-            new() { Key = "remap", Tab = "Controllers", Label = "Remap controller", Kind = SettingKind.Button,
-                    Values = new[] { "open" }, Labels = new[] { "Start" } },
+            new() { Key = "remap", Tab = "Controllers", Label = "Button layout", Kind = SettingKind.Button,
+                    Values = new[] { "open" }, Labels = new[] { "Remap" } },
             new() { Key = "pads", Tab = "Controllers", Label = "controllers.ini", GameLabel = "Open controllers.ini", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Edit" } },
 
