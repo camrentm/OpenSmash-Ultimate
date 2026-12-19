@@ -11,7 +11,7 @@ public sealed partial class ClassicSurface
             PaintSectionHead(g, "04 / SETTINGS", "SETTINGS");
 
             var vis = GetVisibleSettings();
-            float headerH = 34 * s, rowH = 74 * s;
+            float headerH = 0, rowH = 74 * s;   // (no red header over the rows: it only repeated the selected tab's name)
             _settingsRowH = rowH;
             int tab = _settingsTabs.Length == 0 ? 0 : Math.Clamp(_settingsTab, 0, _settingsTabs.Length - 1);
             _settingsTab = tab;
@@ -119,12 +119,6 @@ public sealed partial class ClassicSurface
             cursor = pageStart;
             if (tab < _settingsTabs.Length)
             {
-                float hy = listTop + (0 - _settingsScroll);
-                string name = _settingsTabs[tab].Name.ToUpperInvariant();
-                Font hf = FM(12 * s);
-                ArtworkTheme.Label(g, name, hf, A(ArtworkTheme.Accent), x, hy, headerH, 12 * s * 0.16f);
-                float rule = x + ArtworkTheme.TextWidth(g, name, hf, 12 * s * 0.16f) + 14 * s;
-                if (rule < x + cw) HLine(g, rule, x + cw, hy + headerH / 2);
                 int local = 0;
                 foreach (var key in _settingsTabs[tab].SettingKeys)
                 {
