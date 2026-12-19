@@ -141,7 +141,7 @@ class NetPingWiring(unittest.TestCase):
         self.assertIn('("display.ini", "", "net_ping", "1")', read('OpenSmash.Launcher/SettingDefaults.cs'))
         for rel in ('OpenSmash.Launcher/LauncherForm.cs', 'OpenSmash.Avalonia/Visuals/SettingsDefinitions.cs'):
             text = read(rel)
-            online = re.search(r'Name = "Online", SettingKeys = new\[\] \{([^}]*)\}', text).group(1)
+            online = re.search(r'Name = "Online",[^{}]*SettingKeys = new\[\] \{([^}]*)\}', text).group(1)   # (Group and Label may sit between: the tab strip's groups)
             self.assertIn('"net_ping"', online, rel)
             self.assertIn('new Setting { Key = "net_ping"', text, rel)
             lists = re.findall(r'foreach \(string key in new\[\] \{([^}]*)\}\)', text)
