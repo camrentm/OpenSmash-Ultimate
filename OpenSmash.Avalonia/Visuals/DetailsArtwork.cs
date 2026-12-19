@@ -5,8 +5,8 @@ public sealed partial class ClassicSurface
 {
         // (each row's help line: SettingHelp, SettingsDefinitions.cs - OpenSmash.Launcher/SettingCatalog.cs's)
 
-        // A setting's help text is a tooltip, not a line in the row: a small box beside the row's name while the pointer is on
-        // the row or the keyboard has it selected, so every row can have one and the list stays names and controls only.
+        // A setting's help text is a tooltip, not a line in the row: plain text beside the row's name while the pointer is on
+        // the row or the keyboard has it selected, so the list stays names and controls only (a row with no help text shows nothing).
         // (Same in OpenSmash.Launcher's LauncherForm.Paint.cs.)
         void PaintSettingTip(Graphics g, string help, float nameX, float nameW, float right, float rowTop, float rowH, float viewBottom, float e)
         {
@@ -15,7 +15,7 @@ public sealed partial class ClassicSurface
             float s = _s, padX = 14 * s, padY = 10 * s;
             Font font = FB(14 * s);
             // (beside the name, in the row's own empty middle, so it covers nothing; a name too long to leave room: under it)
-            float x = nameX + nameW + 20 * s, room = right - x - padX * 2;
+            float x = nameX + nameW + 10 * s, room = right - x - padX * 2;
             bool beside = room >= 200 * s;
             if (!beside) x = nameX;
             int maxW = (int)(beside ? Math.Min(420 * s, room) : 420 * s);
@@ -24,13 +24,11 @@ public sealed partial class ClassicSurface
             float w = MathF.Ceiling(size.Width) + padX * 2, h = MathF.Ceiling(size.Height) + padY * 2;
             float y = beside ? rowTop + (rowH - h) / 2 : rowTop + rowH - 8 * s;
             if (!beside && y + h > viewBottom) y = rowTop + 8 * s - h;   // (the last rows: above the name instead)
-            using (var p = ArtworkTheme.CutCorner(x, y, w, h, 10 * s))
-            {
-                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Bg2, e)))) g.FillPath(b, p);
-                using (var pen = new Pen(A(ArtworkTheme.Fade(White(60), e)), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
-            using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Accent, e)))) g.FillRectangle(b, x, y, 3 * s, h);
-            ArtworkTheme.DrawWrapped(g, help, font, A(ArtworkTheme.Fade(ArtworkTheme.Text, e)), x + padX, y + padY, maxW, h - padY);
+            // (plain text, no box: beside the name nothing is under it; under the name it lies on another row, so a flat
+            // background there)
+            if (!beside)
+                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Bg2, e)))) g.FillRectangle(b, x, y, w, h);
+            ArtworkTheme.DrawWrapped(g, help, font, A(ArtworkTheme.Fade(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.3f), e)), x + padX, y + padY, maxW, h - padY);
         }
 
         void PaintSettings(Graphics g, int W, int H)
