@@ -1968,7 +1968,7 @@ namespace OpenSmash.Launcher
             float s = _s;
             var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
             float cwIn = Math.Min(cw, 720 * s);
-            float ch = Math.Min(viewH, (string.IsNullOrEmpty(_updateDetail) ? 320 : 380) * s);   // (as tall as what it holds: no empty band above the versions)
+            float ch = Math.Min(viewH, (string.IsNullOrEmpty(_updateDetail) ? 296 : 356) * s);   // (as tall as what it holds: no empty band above the versions)
             float pad = 30 * s;
             using (var p = Theme.CutCorners(x, listTop, cwIn, ch, 18 * s))
             {
