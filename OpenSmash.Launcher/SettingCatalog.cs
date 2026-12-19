@@ -62,7 +62,7 @@ namespace OpenSmash.Launcher
                     Help = "Base-game fighters only." },
 
             // ---- Display & Graphics
-            new() { Key = "window", Tab = "Display & Graphics", Label = "Window mode", GameLabel = "Window",
+            new() { Key = "window", Tab = "Display & Graphics", Label = "Window mode", GameLabel = "Window mode",
                     Values = SettingDefaults.Choices["window"], Labels = new[] { "Windowed", "Borderless", "Fullscreen" },
                     Help = "F11 switches while playing." },
             new() { Key = "window_size", Tab = "Display & Graphics", Label = "Window size", GameLabel = "Window size",
@@ -85,16 +85,16 @@ namespace OpenSmash.Launcher
                     Values = SettingDefaults.Choices["show_advanced"], Labels = new[] { "Off", "On" } },
             new() { Key = "gpu", Tab = "Display & Graphics", Label = "Graphics card", GameLabel = "Graphics card",
                     Values = new[] { "auto", "warp" }, Labels = new[] { "Auto (fastest)", "WARP (no card, slow)" } },
-            // (the game's menu calls it "Frame rate in the corner"; its "Frame rate" row is the 60/120/240 setting)
-            new() { Key = "overlay", Tab = "Display & Graphics", Label = "Show FPS", GameLabel = "Frame rate in the corner",
+            // (not "Frame rate": that is the game menu's 60/120/240 row)
+            new() { Key = "overlay", Tab = "Display & Graphics", Label = "Show FPS", GameLabel = "Show FPS",
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" },
                     Help = "F1 toggles it while playing." },
-            new() { Key = "hide_cursor", Tab = "Display & Graphics", Label = "Hide mouse cursor", GameLabel = "Hide the mouse pointer",
+            new() { Key = "hide_cursor", Tab = "Display & Graphics", Label = "Hide mouse cursor", GameLabel = "Hide mouse cursor",
                     Values = new[] { "1", "0" }, Labels = new[] { "When idle", "Never" } },
 
             // ---- Online (the rows a lobby choice does not use are hidden: OpenSmash.Core.OnlineSettings.Shown)
             // (every choice; "host" is listed only while the game's menu has it set: the launchers filter it)
-            new() { Key = "lobby", Tab = "Online", Label = "Online mode", GameLabel = "Play online in",
+            new() { Key = "lobby", Tab = "Online", Label = "Online mode", GameLabel = "Online mode",
                     Values = SettingDefaults.Choices["lobby"],
                     Labels = new[] { "Official servers", "Private lobby", "Your own server", "Host a room", "LAN", "Offline" } },
             // (the official lobbies, one a region: OpenSmash.Core.ServerRegion; config/server_region.txt, the game's menu writes it too)
@@ -103,7 +103,7 @@ namespace OpenSmash.Launcher
                     Help = "Players on another region are not listed." },   // (the same sentence in every UI: test_launcher_defaults.py)
             new() { Key = "code", Tab = "Online", Label = "Lobby code", GameLabel = "Lobby code", Kind = SettingKind.Text,
                     Help = "Case-sensitive." },
-            new() { Key = "server", Tab = "Online", Label = "Server address", GameLabel = "Server", Kind = SettingKind.Text,
+            new() { Key = "server", Tab = "Online", Label = "Server address", GameLabel = "Server address", Kind = SettingKind.Text,
                     Help = "For example 192.168.1.20:39420." },
             new() { Key = "direct", Tab = "Online", Label = "Direct connections", GameLabel = "Direct connections",
                     Values = OnOff, Labels = OnOffLabels },
@@ -127,10 +127,10 @@ namespace OpenSmash.Launcher
                     Values = OnOff, Labels = OnOffLabels },
 
             // ---- Controls
-            new() { Key = "keyboard_player", Tab = "Controls", Label = "Keyboard player", GameLabel = "Keyboard plays as",
+            new() { Key = "keyboard_player", Tab = "Controls", Label = "Keyboard player", GameLabel = "Keyboard player",
                     Values = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "0" },
                     Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "None" } },
-            new() { Key = "background", Tab = "Controls", Label = "Controllers in background", GameLabel = "Pads when not focused",
+            new() { Key = "background", Tab = "Controls", Label = "Controllers in background", GameLabel = "Controllers in background",
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" } },
             new() { Key = "remap", Tab = "Controls", Label = "Button layout", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Remap" } },
