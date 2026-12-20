@@ -61,6 +61,26 @@ namespace OpenSmash.Launcher
             if (id.StartsWith("comp:tab:") && int.TryParse(id.Substring(9), out int tab) && tab >= 0 && tab < BoardTabs().Count)
             {
                 _boardTab = tab;
+                _fighterPickOpen = false;
+                Invalidate();
+                return true;
+            }
+            if (id == "comp:fighter")
+            {
+                _fighterPickOpen = !_fighterPickOpen;
+                Invalidate();
+                return true;
+            }
+            if (id.StartsWith("comp:pick:"))
+            {
+                string key = id.Substring(10);
+                _fighterPickOpen = false;
+                if (key == "") _masteryFighter = null;
+                else if (key != _masteryFighter)
+                {
+                    _masteryFighter = key; _fighterMastery = null; _fighterMasteryAsked = false;
+                    _ = FighterMasteryLoad(key);
+                }
                 Invalidate();
                 return true;
             }
@@ -141,6 +161,25 @@ namespace OpenSmash.Launcher
         // and the top mastery (the GSP top 10 with OPENSMASH_MASTERY_UI=0). Playing ranked starts from the Play page and
         // the players online are said there: neither is repeated here.
         int _boardTab;   // (an index of BoardTabs())
+        // the MASTERY board of one fighter (the accounts service's opensmash_mastery_board(p_fighter)): the fighter key
+        // picked (null: every fighter, _topMastery), its rows, and the icons to pick from shown in place of the rows
+        string? _masteryFighter;
+        List<MasteryRow>? _fighterMastery;
+        bool _fighterMasteryAsked, _fighterPickOpen;
+
+        /// <summary>the fighter filter is offered: only the accounts service has a board per fighter</summary>
+        bool FighterFilterOn => AccountMode;
+
+        async Task FighterMasteryLoad(string fighter)
+        {
+            List<MasteryRow>? rows = null;
+            try { rows = await Mastery.ServiceBoardAsync(_account, 10, fighter); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+            if (fighter != _masteryFighter) return;   // (another fighter was picked meanwhile: its own answer follows)
+            _fighterMastery = rows;
+            _fighterMasteryAsked = true;
+            if (_view == "competitive") Invalidate();
+        }
 
         /// <summary>the leaderboards this build offers, in the switch's order: "ranked" (SSBU Arena), "mastery" or "gsp"</summary>
         static List<string> BoardTabs()
@@ -351,6 +390,14 @@ namespace OpenSmash.Launcher
                     for (int i = RankedBoard.Regions.Length - 1; i >= 0; i--)
                         rx = Chip("comp:region:" + i.ToString(CultureInfo.InvariantCulture), RankedBoard.RegionLabels[i], i == _rankedRegion, rx, true);
                 }
+                else if (tab == "mastery" && FighterFilterOn)
+                {
+                    // (ALL, or one fighter's board: the second chip opens the fighters to pick from and then says the one picked)
+                    float rx = x + cw;
+                    string label = _masteryFighter != null ? Mastery.FighterName(_masteryFighter).ToUpperInvariant() : UiLocale.Text("FIGHTER");
+                    rx = Chip("comp:fighter", label + "  ▾", _masteryFighter != null || _fighterPickOpen, rx, true);
+                    Chip("comp:pick:", "ALL", _masteryFighter == null && !_fighterPickOpen, rx, true);
+                }
                 PopFade(g, st);
             }
             // the whole list on its site, under the rows
@@ -361,7 +408,8 @@ namespace OpenSmash.Launcher
                 AddHit(id, x, bottom + 4 * s, lw, lh);
                 if (tab != "gsp") Theme.Label(g, "Stock icons by Max_Hamm", FB(11 * s), A(Theme.Dim), 0, bottom + 6 * s, 16 * s, 0, StringAlignment.Far, x + cw);
             }
-            if (tab == "ranked") PaintRankedRows(g, x, cw, top, bottom, hf, sp);
+            if (tab == "mastery" && FighterFilterOn && _fighterPickOpen) PaintFighterPick(g, x, cw, top, bottom, hf, sp);
+            else if (tab == "ranked") PaintRankedRows(g, x, cw, top, bottom, hf, sp);
             else PaintPointsRows(g, x, cw, top, bottom, hf, sp, tab == "mastery");
         }
 
@@ -387,10 +435,14 @@ namespace OpenSmash.Launcher
                 HLine(g, x, x + cw, top);
                 PopFade(g, st);
             }
-            int n = mastery ? _topMastery?.Count ?? 0 : _top.Count;
+            // (one fighter's board when one is picked: every row is then that fighter's)
+            string? only = mastery && FighterFilterOn ? _masteryFighter : null;
+            var mrows = only != null ? _fighterMastery : _topMastery;
+            int n = mastery ? mrows?.Count ?? 0 : _top.Count;
             if (n == 0)
             {
-                BoardNote(g, x, top, (mastery ? !_topMasteryAsked : !_lobbyAsked) ? "Loading..." : "Not available now.");
+                bool asked = !mastery ? _lobbyAsked : only != null ? _fighterMasteryAsked : _topMasteryAsked;
+                BoardNote(g, x, top, !asked ? "Loading..." : only != null && mrows != null ? "No one yet." : "Not available now.");
                 return;
             }
             float rowH = Math.Min(40 * s, Math.Max(22 * s, (bottom - top - 4 * s) / Math.Max(10, n)));
@@ -404,9 +456,9 @@ namespace OpenSmash.Launcher
                 long pos; string who, points; bool mineRow = false;
                 if (mastery)
                 {
-                    var r = _topMastery![i];
+                    var r = mrows![i];
                     pos = r.Pos > 0 ? r.Pos : i + 1; who = Mastery.Who(r); points = Mastery.N(r.Total);
-                    if (r.MainFighter != "") DrawFighter(g, r.MainFighter, cIcon, iy, isz);
+                    if (only != null || r.MainFighter != "") DrawFighter(g, only ?? r.MainFighter, cIcon, iy, isz);
                 }
                 else
                 {
@@ -433,6 +485,37 @@ namespace OpenSmash.Launcher
                 HLine(g, x, x + cw, ry + rowH);
                 PopFade(g, st);
             }
+        }
+
+        // The fighters to pick the MASTERY board's from, in place of its rows: every fighter's stock icon in the roster's
+        // order, the one pointed at named above them.
+        void PaintFighterPick(Graphics g, float x, float cw, float top, float bottom, Font hf, float sp)
+        {
+            float s = _s;
+            var keys = Mastery.FighterKeys;
+            int cols = Math.Max(1, (int)(cw / (44 * s)));
+            float cell = cw / cols, rows = (float)Math.Ceiling(keys.Count / (float)cols);
+            float ch = Math.Min(cell, (bottom - top - 12 * s) / Math.Max(1, rows)), isz = Math.Min(30 * s, ch - 8 * s);
+            var st = PushReveal(g, 1);
+            string? named = _hover.StartsWith("comp:pick:") && _hover.Length > 10 ? _hover.Substring(10) : _masteryFighter;
+            Theme.Label(g, named != null ? Mastery.FighterName(named).ToUpperInvariant() : UiLocale.Text("PICK A FIGHTER"), hf, A(named != null ? Theme.Text : Theme.Dim), x, top - 22 * s, 20 * s, sp);
+            HLine(g, x, x + cw, top);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string id = "comp:pick:" + keys[i];
+                float cx = x + (i % cols) * cell, cy = top + 8 * s + (i / cols) * ch;
+                float hv = Hov(id, _hover == id);
+                bool on = keys[i] == _masteryFighter;
+                if (hv > 0 || on)
+                {
+                    using var p = Theme.Para(cx + 2 * s, cy + 2 * s, cell - 4 * s, ch - 4 * s, 4 * s);
+                    using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg2, Theme.Bg3, hv)))) g.FillPath(b, p);
+                    using (var pen = new Pen(A(on ? Theme.Accent : Theme.Line), Math.Max(1, s))) g.DrawPath(pen, p);
+                }
+                DrawFighter(g, keys[i], cx + (cell - isz) / 2, cy + (ch - isz) / 2, isz);
+                AddHit(id, cx, cy, cell, ch);
+            }
+            PopFade(g, st);
         }
 
         // SSBU Arena's ranked top 10.
