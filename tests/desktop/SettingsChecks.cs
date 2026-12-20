@@ -56,7 +56,7 @@ static class SettingsChecks
         Check(surface.GetSetting("lobby") == "auto" && surface.GetSetting("direct") == "off" && surface.GetSetting("code") == "" && surface.GetSetting("name") == "", "fresh: no online file is the official lobby, direct off");
         before = before.Append("online_server.txt").Order(StringComparer.Ordinal).ToArray();
         Check(File.ReadAllText(Path.Combine(root, "online_server.txt")).Trim() == "auto", "fresh: the official lobby's line written");
-        Check(Field<string[]>(Setting(surface, "lobby"), "Values").SequenceEqual(SettingDefaults.Choices["lobby"].Where(v => v != "host")) && Field<string[]>(Setting(surface, "window"), "Values").SequenceEqual(SettingDefaults.Choices["window"]), "lists offer the game menu's choices");
+        Check(Field<string[]>(Setting(surface, "lobby"), "Values").Where(v => v != "yuzu").SequenceEqual(SettingDefaults.Choices["lobby"].Where(v => v != "host")) && Field<string[]>(Setting(surface, "window"), "Values").SequenceEqual(SettingDefaults.Choices["window"]), "lists offer the game menu's choices (Online mode's Yuzu room aside: it opens a page)");
         Check(surface.ValidateSettingsForPlay() && Files(root).SequenceEqual(before), "fresh: Play writes no file (" + string.Join(", ", Files(root).Except(before)) + ")");
         string? asked = null; surface.ActionRequested += a => asked = a;
         surface.Activate("set:" + Array.IndexOf(Settings(surface), Setting(surface, "remap")));
@@ -111,8 +111,8 @@ static class SettingsChecks
         UiLocale.Select("en");
     }
 
-    // Show advanced settings (the in-game Display page's switch, display.ini show_advanced) and the game's own settings the
-    // launcher shows too: the game language, the aspect ratio, the online input delay (SettingDefaults.MenuTable).
+    // Every row is shown (the launchers have no Show advanced settings switch; the in-game Display page keeps its own), and
+    // the game's own settings the launcher shows too: the game language, the aspect ratio, the online input delay (SettingDefaults.MenuTable).
     static void GameMenuSettings(string temporary)
     {
         string root = Root(temporary, "settings-game-menu", true), config = Path.Combine(root, "config"), display = Path.Combine(config, "display.ini");
@@ -122,11 +122,9 @@ static class SettingsChecks
         var s = window.Surface;
         s.Navigate("settings");
         string[] Visible() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!).Cast<object>().Select(x => Field<string>(x, "Key")).ToArray();
-        Check(s.GetSetting("show_advanced") == "0" && !Visible().Intersect(SettingDefaults.AdvancedKeys).Any() && Visible().Contains("show_advanced"), "advanced: off by default, its rows hidden, the switch shown");
+        Check(SettingDefaults.AdvancedKeys.All(Visible().Contains) && !Visible().Contains("show_advanced"), "every row shown, with no Show advanced settings switch");
         Check(s.GetSetting("language") == "it" && s.GetSetting("aspect") == "16:9" && s.GetSetting("online_delay") == "25", "game menu settings read as the game reads them (language case, aspect default, delay capped at 25)");
         Check(File.ReadAllText(display) == "language = IT\nwindow = borderless\n" && File.ReadAllText(Path.Combine(config, "online_delay.txt")) == "40\n", "reading the game menu settings writes nothing");
-        s.ChangeSetting("show_advanced", "1");
-        Check(SettingDefaults.AdvancedKeys.All(Visible().Contains) && File.ReadAllText(display).Contains("show_advanced = 1"), "advanced on: the rows shown, written where the game's switch reads it");
         s.ChangeSetting("language", "fr-CA"); s.ChangeSetting("aspect", "21:9"); s.ChangeSetting("online_delay", "3");
         string saved = File.ReadAllText(display);
         Check(saved.Contains("language = fr-CA") && saved.Contains("aspect = 21:9") && saved.Contains("window = borderless") && File.ReadAllText(Path.Combine(config, "online_delay.txt")).Trim() == "3", "game language, aspect ratio and input delay written to the game's files");
@@ -134,7 +132,7 @@ static class SettingsChecks
         Check(File.ReadAllText(Path.Combine(config, "online_delay.txt")).Trim() == "auto", "input delay back to auto");
         window.Close();
         window = new MainWindow([], root, enableBackgroundActions: false); s = window.Surface;
-        Check(s.GetSetting("show_advanced") == "1" && s.GetSetting("language") == "fr-CA" && s.GetSetting("aspect") == "21:9" && s.GetSetting("online_delay") == "auto", "after a restart: the choices kept");
+        Check(s.GetSetting("language") == "fr-CA" && s.GetSetting("aspect") == "21:9" && s.GetSetting("online_delay") == "auto", "after a restart: the choices kept");
         window.Close();
     }
 

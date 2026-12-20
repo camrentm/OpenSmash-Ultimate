@@ -54,47 +54,45 @@ namespace OpenSmash.Launcher
                     Help = "Applies the next time you press Play." },
             new() { Key = "volume", Tab = "Game", Label = "Volume", GameLabel = "Volume", Kind = SettingKind.Slider,
                     Help = "Applies the next time you press Play." },
-            new() { Key = "complete_save", Tab = "Game", Label = "Complete save", Kind = SettingKind.Check, In = SettingLaunchers.WinForms,
+            new() { Key = "complete_save", Tab = "Game", Label = "Complete save", In = SettingLaunchers.WinForms,
                     Values = OnOff, Labels = OnOffLabels,
                     Help = "Your save is backed up first." },
-            new() { Key = "unlock_fighters", Tab = "Game", Label = "Unlock all fighters", Kind = SettingKind.Check, In = SettingLaunchers.WinForms,
+            new() { Key = "unlock_fighters", Tab = "Game", Label = "Unlock all fighters", In = SettingLaunchers.WinForms,
                     Values = OnOff, Labels = OnOffLabels,
                     Help = "Base-game fighters only." },
 
             // ---- Display & Graphics
-            new() { Key = "window", Tab = "Display & Graphics", Label = "Window mode", GameLabel = "Window",
+            new() { Key = "window", Tab = "Display & Graphics", Label = "Window mode", GameLabel = "Window mode",
                     Values = SettingDefaults.Choices["window"], Labels = new[] { "Windowed", "Borderless", "Fullscreen" },
                     Help = "F11 switches while playing." },
             new() { Key = "window_size", Tab = "Display & Graphics", Label = "Window size", GameLabel = "Window size",
-                    Values = SettingDefaults.Choices["window_size"] },
+                    Values = SettingDefaults.Choices["window_size"],
+                    Labels = SettingDefaults.Choices["window_size"].Select(v => v.Replace("x", " × ")).ToArray() },   // ("1280 × 720": a capital X read oddly)
             new() { Key = "pacing", Tab = "Display & Graphics", Label = "Frame pacing", GameLabel = "Frame pacing",
                     Values = SettingDefaults.Choices["pacing"], Labels = new[] { "Steady 60", "G-Sync / FreeSync", "Match monitor refresh" } },
             new() { Key = "preload_shaders", Tab = "Display & Graphics", Label = "Preload shaders", Kind = SettingKind.Button, In = SettingLaunchers.Avalonia },
             new() { Key = "render_scale", Tab = "Display & Graphics", Label = "Render scale", GameLabel = "Render scale",
-                    Values = SettingDefaults.Choices["render_scale"], Labels = new[] { "1x (1080p)", "Auto (match window)", "1.5x (1620p)", "2x (4K)", "3x (6K)" } },
+                    Values = SettingDefaults.Choices["render_scale"], Labels = new[] { "1× (1080p)", "Auto (match window)", "1.5× (1620p)", "2× (4K)", "3× (6K)" } },
             // (display.ini aspect, as the in-game menu's Aspect ratio row: gpu_menu.c R_ASPECT; not on macOS yet)
             new() { Key = "aspect", Tab = "Display & Graphics", Label = "Aspect ratio", GameLabel = "Aspect ratio",
                     Values = SettingDefaults.Choices["aspect"], Labels = new[] { "16:9", "Auto (match monitor)", "21:9", "32:9" } },
             new() { Key = "renderer", Tab = "Display & Graphics", Label = "Renderer", GameLabel = "Renderer",
                     Values = SettingDefaults.Choices["renderer"], Labels = new[] { "Auto", "Direct3D 11", "Vulkan" } },
-            // (the launcher's colors: one list of ThemePresets.BuiltIns(), filled by the launcher - LauncherForm.Theme.cs, ThemePresetControls.cs)
-            new() { Key = "theme_preset", Tab = "Display & Graphics", Label = "Theme",
-                    Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },
-            // (display.ini show_advanced: the in-game Display page's switch; the rows after it are SettingDefaults.AdvancedKeys)
-            new() { Key = "show_advanced", Tab = "Display & Graphics", Label = "Show advanced settings",
-                    Values = SettingDefaults.Choices["show_advanced"], Labels = new[] { "Off", "On" } },
             new() { Key = "gpu", Tab = "Display & Graphics", Label = "Graphics card", GameLabel = "Graphics card",
                     Values = new[] { "auto", "warp" }, Labels = new[] { "Auto (fastest)", "WARP (no card, slow)" } },
-            // (the game's menu calls it "Frame rate in the corner"; its "Frame rate" row is the 60/120/240 setting)
-            new() { Key = "overlay", Tab = "Display & Graphics", Label = "Show FPS", GameLabel = "Frame rate in the corner",
+            // (not "Frame rate": that is the game menu's 60/120/240 row)
+            new() { Key = "overlay", Tab = "Display & Graphics", Label = "Show FPS", GameLabel = "Show FPS",
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" },
                     Help = "F1 toggles it while playing." },
-            new() { Key = "hide_cursor", Tab = "Display & Graphics", Label = "Hide mouse cursor", GameLabel = "Hide the mouse pointer",
+            new() { Key = "hide_cursor", Tab = "Display & Graphics", Label = "Hide mouse cursor", GameLabel = "Hide mouse cursor",
                     Values = new[] { "1", "0" }, Labels = new[] { "When idle", "Never" } },
+            // (last: the launcher's own colors, not the game's;: one list of ThemePresets.BuiltIns(), filled by the launcher - LauncherForm.Theme.cs, ThemePresetControls.cs)
+            new() { Key = "theme_preset", Tab = "Display & Graphics", Label = "Theme",
+                    Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },
 
             // ---- Online (the rows a lobby choice does not use are hidden: OpenSmash.Core.OnlineSettings.Shown)
             // (every choice; "host" is listed only while the game's menu has it set: the launchers filter it)
-            new() { Key = "lobby", Tab = "Online", Label = "Online mode", GameLabel = "Play online in",
+            new() { Key = "lobby", Tab = "Online", Label = "Online mode", GameLabel = "Online mode",
                     Values = SettingDefaults.Choices["lobby"],
                     Labels = new[] { "Official servers", "Private lobby", "Your own server", "Host a room", "LAN", "Offline" } },
             // (the official lobbies, one a region: OpenSmash.Core.ServerRegion; config/server_region.txt, the game's menu writes it too)
@@ -103,7 +101,7 @@ namespace OpenSmash.Launcher
                     Help = "Players on another region are not listed." },   // (the same sentence in every UI: test_launcher_defaults.py)
             new() { Key = "code", Tab = "Online", Label = "Lobby code", GameLabel = "Lobby code", Kind = SettingKind.Text,
                     Help = "Case-sensitive." },
-            new() { Key = "server", Tab = "Online", Label = "Server address", GameLabel = "Server", Kind = SettingKind.Text,
+            new() { Key = "server", Tab = "Online", Label = "Server address", GameLabel = "Server address", Kind = SettingKind.Text,
                     Help = "For example 192.168.1.20:39420." },
             new() { Key = "direct", Tab = "Online", Label = "Direct connections", GameLabel = "Direct connections",
                     Values = OnOff, Labels = OnOffLabels },
@@ -127,10 +125,10 @@ namespace OpenSmash.Launcher
                     Values = OnOff, Labels = OnOffLabels },
 
             // ---- Controls
-            new() { Key = "keyboard_player", Tab = "Controls", Label = "Keyboard player", GameLabel = "Keyboard plays as",
+            new() { Key = "keyboard_player", Tab = "Controls", Label = "Keyboard player", GameLabel = "Keyboard player",
                     Values = new[] { "1", "2", "3", "4", "5", "6", "7", "8", "0" },
                     Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "None" } },
-            new() { Key = "background", Tab = "Controls", Label = "Controllers in background", GameLabel = "Pads when not focused",
+            new() { Key = "background", Tab = "Controls", Label = "Controllers in background", GameLabel = "Controllers in background",
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" } },
             new() { Key = "remap", Tab = "Controls", Label = "Button layout", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Remap" } },
@@ -144,8 +142,8 @@ namespace OpenSmash.Launcher
 
         public static bool Has(string key) => ByKey.ContainsKey(key);
 
-        // What an empty text row shows: the name the game picks itself (net_relay.c: Player-xxxx), or that nothing is set.
-        public static string Placeholder(string key) => key == "name" ? "Random" : "Not set";
+        // What an empty text row shows: a prompt for Your name (empty, the game picks one itself: net_relay.c Player-xxxx), or that nothing is set.
+        public static string Placeholder(string key) => key == "name" ? "Enter name" : "Not set";
 
         // The line under a row's name ("" for a row the catalog does not have: SSBU Arena's, a launcher's own).
         public static string Help(string key) => ByKey.TryGetValue(key, out var spec) ? spec.Help : "";
