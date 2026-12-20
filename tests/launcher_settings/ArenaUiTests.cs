@@ -1,7 +1,7 @@
 // The RANKED card of the Play page and Settings > SSBU Arena (OpenSmash.Launcher/LauncherForm.Arena*.cs), without SSBU-Arena.exe:
 // the states are made with OpenSmash.Core.Arena's own builders from the recorded lines of tests/core/arena. Checked: every exit
-// code has its sentence and its button; the tab is there only while SSBU Arena is installed (after Controllers), drawn from the
-// recorded schema without the three shared rows; the sliders' lists stay short; the six catalogs translate what the card says.
+// code has its sentence and its button; the tab is there only while SSBU Arena is installed (after Controllers), with only what
+// opens SSBU Arena's own settings window (2026-12-20); the six catalogs translate what the card says.
 // LAUNCHER_TEST_ARENA_SHOTS=<folder>: one picture per state of the card and of the tab (1280x720), for a review;
 // LAUNCHER_TEST_ARENA_SHOTS_LANGS=de,fr: the card's again in those languages. LAUNCHER_TEST_PLAY_SHOTS=<folder>: the PLAY page.
 using System.Drawing;
@@ -125,15 +125,18 @@ static partial class Tests
         Check(off.All(b => !(bool)b.GetType().GetField("Item4")!.GetValue(b)!), "OpenSmash's game running: PLAY and PLAY OFFLINE off");
         Set("_waitingForGame", false);
 
-        // (2026-12-20) no SSBU Arena tab: SSBU Arena's own settings window has its settings ("Arena settings" on the panel)
-        bool ArenaRows() => ((Array)Get("_settings")!).Cast<object>().Any(s => ((string)s.GetType().GetField("Key")!.GetValue(s)!).StartsWith("arena:"));
-        foreach (var name in new[] { "not-installed", "installing", "ready" })
-        {
-            Show(S(name));
-            Set("_arenaSettings", name == "ready" ? RecordedSettings(rec) : null);
-            Call("ArenaRowsBuild");
-            Check(!TabNames().Contains("SSBU Arena") && !ArenaRows(), name + ": no SSBU Arena tab and no SSBU Arena rows in Settings");
-        }
+        // (2026-12-20) the SSBU Arena tab: no copy of SSBU Arena's settings, only what opens its own settings window
+        string[] ArenaKeys() => ((Array)Get("_settings")!).Cast<object>().Select(s => (string)s.GetType().GetField("Key")!.GetValue(s)!).Where(k => k.StartsWith("arena:")).ToArray();
+        Show(S("not-installed"));
+        Check(!TabNames().Contains("SSBU Arena") && ArenaKeys().Length == 0, "not installed: no SSBU Arena tab");
+        Show(S("installing"));
+        Check(TabNames().Contains("SSBU Arena") && ArenaKeys().SequenceEqual(new[] { "arena:_about", "arena:_cancel" }), "installing: the tab, with Cancel: " + string.Join(", ", ArenaKeys()));
+        Show(S("ready"));
+        var names = TabNames();
+        Check(Array.IndexOf(names, "SSBU Arena") == Array.IndexOf(names, "Controls") + 1, "the tab after Controls: " + string.Join(", ", names));
+        Set("_arenaSettings", RecordedSettings(rec));
+        Call("ArenaRowsBuild");
+        Check(ArenaKeys().SequenceEqual(new[] { "arena:_about", "arena:_open", "arena:_remove" }), "ready: its version, Open (SSBU Arena's own settings window) and Remove, none of its rows: " + string.Join(", ", ArenaKeys()));
         Check(((string)Call("SettingHelp", ((Array)Get("_settings")!).Cast<object>().First(s => (string)s.GetType().GetField("Key")!.GetValue(s)! == "net_ping"))!).StartsWith("ALSO SSBU ARENA"), "Online's ping row: also SSBU Arena");
 
         // the catalogs: what the card says, in the six languages
@@ -306,6 +309,10 @@ static partial class Tests
         // Settings > SSBU Arena
         Call("ReadSettings");
         int Tab(string n) => Array.FindIndex(((Array)type.GetField("_settingsTabs", Any)!.GetValue(form)!).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray(), x => x == n);
+        Set("_arenaSettings", RecordedSettings(rec));
+        Call("ArenaRowsBuild");
+        Set("_settingsTab", Tab("SSBU Arena")); Set("_settingsScroll", 0f); Set("_sel", 0); Set("_keys", false);
+        Shot("settings-arena.png", "settings");
         // Online: the three shared rows marked
         Show(states.First(x => x.Name == "ready").State);
         Set("_arenaSettings", RecordedSettings(rec)); Set("_arenaSettingsFailed", false);

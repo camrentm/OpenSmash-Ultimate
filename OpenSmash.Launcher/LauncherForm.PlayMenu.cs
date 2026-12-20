@@ -411,8 +411,7 @@ namespace OpenSmash.Launcher
             {
                 var lf = FB(12.5f * s, true);
                 if (links) linkRoom += Theme.TextWidth(g, UiLocale.Text("Leaderboard") + "  →", lf, 0.4f * s, localize: false) + 22 * s;
-                if (links && ArenaTabOn && a.Installed) linkRoom += Theme.TextWidth(g, UiLocale.Text("Arena settings") + "  →", lf, 0.4f * s, localize: false) + 22 * s
-                    + Theme.TextWidth(g, UiLocale.Text("Remove") + "  →", lf, 0.4f * s, localize: false) + 22 * s;   // (2026-12-20: removing it was in the Settings tab)
+                if (links && ArenaTabOn && a.Installed) linkRoom += Theme.TextWidth(g, UiLocale.Text("Arena settings") + "  →", lf, 0.4f * s, localize: false) + 22 * s;
             }
             float[] widths = buttons.Select(b => b.Primary ? ButtonWidth(g, b.Label, 17 * s, 230 * s) : ButtonWidth(g, b.Label, 13 * s, 130 * s)).ToArray();
             float need = widths.Sum() + 14 * s * Math.Max(0, buttons.Count - 1) + linkRoom;
@@ -433,11 +432,7 @@ namespace OpenSmash.Launcher
             {
                 float lx = bx + 8 * s, lh = 24 * s, ly = actY + (actH - lh) / 2;
                 lx += PaintLink(g, "play:leaderboard", "Leaderboard", lx, ly, lh) + 22 * s;
-                if (ArenaTabOn && a.Installed)
-                {
-                    lx += PaintLink(g, "arena:settings", "Arena settings", lx, ly, lh) + 22 * s;   // (SSBU Arena's own settings window)
-                    if (a.Kind != ArenaStateKind.Installing && !a.GameRunning) PaintLink(g, "arena:remove", "Remove", lx, ly, lh);
-                }
+                if (ArenaTabOn && a.Installed) PaintLink(g, "arena:settings", "Arena settings", lx, ly, lh);   // (SSBU Arena's own settings window)
             }
 
             // what the state says; the progress; the player's tier, rating and place when the board has them
