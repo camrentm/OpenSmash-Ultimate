@@ -569,6 +569,8 @@
     "Never": "しない",
     "Auto (DXVK)": "自動（DXVK）",
     "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "自動：AMD、NVIDIA、Intel のカードでは Vulkan（初回のカクつきなし）、それ以外では Direct3D 11。Direct3D 11 または Vulkan：どのカードでもそれを使います。",
+    "Find some with Browse mods above. New ones turn on by themselves.": "上の「MODを探す」から見つけましょう。新しいMODは自動でオンになります。",
+    "The log shows up here.": "ログはここに表示されます。",
     "{0} is new in the mods folder.": "{0} がMODフォルダーに追加されました。",
     "{0} are new in the mods folder.": "{0} がMODフォルダーに追加されました。",
     " and {0} more": " ほか {0} 個",

@@ -570,6 +570,8 @@
     "Never": "Jamais",
     "Auto (DXVK)": "Automatique (DXVK)",
     "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "Automatique : Vulkan sur une carte AMD, NVIDIA ou Intel (pas de saccade à la première utilisation), Direct3D 11 sur toute autre. Direct3D 11 ou Vulkan : celui-là sur toute carte.",
+    "Find some with Browse mods above. New ones turn on by themselves.": "Trouves-en avec Parcourir les mods, au-dessus. Les nouveaux s'activent tout seuls.",
+    "The log shows up here.": "Le journal s'affiche ici.",
     "{0} is new in the mods folder.": "{0} est nouveau dans le dossier des mods.",
     "{0} are new in the mods folder.": "{0} sont nouveaux dans le dossier des mods.",
     " and {0} more": " et {0} de plus",
