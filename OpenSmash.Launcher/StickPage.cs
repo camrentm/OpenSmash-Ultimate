@@ -5,8 +5,8 @@ using System.Windows.Forms;
 
 namespace OpenSmash.Launcher;
 
-// Settings > Controls > Sticks > Calibrate: pick a connected pad from the dropdown, press CALIBRATE, let go of the
-// sticks, roll them round the edge: what fits each stick is saved straight away. Under each stick its Dead zone and
+// Settings > Controls > Sticks > Calibrate: pick a connected pad from the dropdown, press a stick's CALIBRATE, let go of
+// it, roll it round the edge: what fits that stick is saved straight away (the other is left as it is). Under each stick its Dead zone and
 // Range sliders set the two by hand (a calibration moves them to what it measured) and save as they change, in the
 // pad's [device <GUID>] section of config\controllers.ini (StickZones, StickCalibration.cs), as the remap page's buttons
 // do (PadProfile.cs). The Esc menu's Controllers > Sticks page is the in-game side: its Recalibrate is for the GameCube
@@ -26,7 +26,8 @@ internal sealed class StickPage : UserControl
     float scale = 1;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
     readonly PadPicker padPick = new();
-    readonly RoomButton calibrate = new("CALIBRATE", "calibrate", primary: true), reset = new("RESET STICKS", "reset");
+    readonly RoomButton[] calibrate = { new("CALIBRATE", "calibrate-left", primary: true), new("CALIBRATE", "calibrate-right", primary: true) };
+    readonly RoomButton reset = new("RESET STICKS", "reset");
     readonly StickSlider[] deadzone =
         { new("deadzone-left", "Dead zone", 0, StickCalibration.MaxDeadzone), new("deadzone-right", "Dead zone", 0, StickCalibration.MaxDeadzone) };
     readonly StickSlider[] range =
@@ -60,11 +61,15 @@ internal sealed class StickPage : UserControl
         int tab = 10;
         padPick.TabIndex = tab++; padPick.Visible = false; Controls.Add(padPick);
         padPick.Click += (_, _) => { if (listOpen) CloseList(); else OpenList(); };
-        for (int k = 0; k < 2; k++)
-            foreach (var sl in new[] { deadzone[k], range[k] }) { sl.TabIndex = tab++; Controls.Add(sl); sl.Changed += SliderMoved; }
-        foreach (var b in new[] { calibrate, reset }) { b.TabIndex = tab++; Controls.Add(b); }
-        calibrate.Click += (_, _) => Calibrate();
+        reset.TabIndex = tab++; Controls.Add(reset);
         reset.Click += (_, _) => Reset();
+        for (int k = 0; k < 2; k++)
+        {
+            foreach (var sl in new[] { deadzone[k], range[k] }) { sl.TabIndex = tab++; Controls.Add(sl); sl.Changed += SliderMoved; }
+            int stick = k;
+            calibrate[k].TabIndex = tab++; Controls.Add(calibrate[k]);
+            calibrate[k].Click += (_, _) => Calibrate(stick);
+        }
         timer.Tick += (_, _) => Poll();
     }
 
@@ -240,21 +245,24 @@ internal sealed class StickPage : UserControl
         Invalidate();
     }
 
-    public void Calibrate()
+    // One stick measured (0 left, 1 right); the other keeps its values.
+    public void Calibrate(int stick)
     {
         if (pad == null || source == null) return;
         CloseList();
-        cal.Start(clock());
+        cal.Start(clock(), stick);
         SetStatus("", false);
         UpdateButtons();
     }
 
-    // A finished calibration: each stick's sliders moved to what it measured, and saved.
+    // A finished calibration: the measured stick's sliders moved to what it measured, and saved. A stick not measured,
+    // or never moved, keeps what it had.
     void SaveMeasured()
     {
-        var dz = new int[2]; var outer = new int[2];
+        var dz = new[] { deadzone[0].Value, deadzone[1].Value }; var outer = new[] { range[0].Value, range[1].Value };
         for (int k = 0; k < 2; k++)
         {
+            if (!cal.Measures(k) || !cal.Moved(k)) continue;
             var (d, o) = cal.Result(pad!.Type, k);
             dz[k] = d ?? StickCalibration.DefaultDeadzone(pad.Type);
             outer[k] = o ?? StickCalibration.DefaultOuter(pad.Type);
@@ -315,8 +323,11 @@ internal sealed class StickPage : UserControl
     {
         bool ready = pad != null && source != null;
         bool measuring = cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll;
-        calibrate.Enabled = ready;
-        calibrate.Text = measuring ? "START OVER" : "CALIBRATE";
+        for (int k = 0; k < 2; k++)
+        {
+            calibrate[k].Enabled = ready;
+            calibrate[k].Text = measuring && cal.Stick == k ? "START OVER" : "CALIBRATE";
+        }
         reset.Enabled = ready;
         padPick.Enabled = ready && !measuring;
         foreach (var sl in deadzone.Concat(range)) sl.Enabled = ready && !measuring;
@@ -328,8 +339,10 @@ internal sealed class StickPage : UserControl
         scale = s;
         int X(float v) => (int)Math.Round(v * s);
         float W = Width / s, colW = (W - 24) / 2;
-        padPick.SetBounds(X(0), X(28), X(Math.Min(420, colW)), X(40));
+        float pickW = Math.Min(420, colW - 212);
+        padPick.SetBounds(X(0), X(28), X(pickW), X(40));
         padPick.UiScale = s;
+        reset.SetBounds(X(pickW + 12), X(29), X(200), X(38));   // (beside the dropdown: this pad's sticks)
         float sy = 88 + 26 + 2 * R + 32;   // (under each stick: its readout, then Dead zone and Range)
         for (int k = 0; k < 2; k++)
         {
@@ -338,9 +351,8 @@ internal sealed class StickPage : UserControl
             range[k].SetBounds(X(px), X(sy + 38), X(colW), X(34));
             deadzone[k].UiScale = range[k].UiScale = s;
         }
-        float by = sy + 38 + 34 + 16, bw = 200;
-        calibrate.SetBounds(X(0), X(by), X(bw), X(38));
-        reset.SetBounds(X(bw + 12), X(by), X(bw), X(38));
+        float by = sy + 38 + 34 + 16;   // (each stick's CALIBRATE under its sliders)
+        for (int k = 0; k < 2; k++) calibrate[k].SetBounds(X(k * (colW + 24)), X(by), X(200), X(38));
         foreach (RoomButton b in Controls.OfType<RoomButton>()) b.UiScale = s;
         Invalidate();
     }
@@ -358,15 +370,15 @@ internal sealed class StickPage : UserControl
             g.DrawString(UiLocale.Text(text), font, brush, new RectangleF(x * s, y * s, width * s, height * s), fmt);
         }
         Text(pads.Count == 0 ? "NO CONTROLLER CONNECTED" : "CONTROLLER", 0, 0, W, 24, 13, Theme.Muted, true);
-        bool measured = cal.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done;
         float r = R;
         for (int k = 0; k < 2; k++)
         {
+            bool measured = cal.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done && cal.Measures(k);
             float px = k * (colW + 24), cx = px + colW / 2, cy = 88 + 26 + r;
             Text(k == 0 ? "LEFT STICK" : "RIGHT STICK", px, 88, colW, 22, 12, Theme.Muted, true, center: true);
             using (var fill = new SolidBrush(Theme.Bg2)) g.FillEllipse(fill, (cx - r) * s, (cy - r) * s, 2 * r * s, 2 * r * s);
             using (var pen = new Pen(Theme.Muted, 1.5f * s)) g.DrawEllipse(pen, (cx - r) * s, (cy - r) * s, 2 * r * s, 2 * r * s);
-            int dz = cal.Now == StickCalibration.Step.Roll ? Math.Max(cal.DriftPercent(k), 0) : deadzone[k].Value;   // (rolling: the drift it saw; else the slider's)
+            int dz = cal.Now == StickCalibration.Step.Roll && cal.Measures(k) ? Math.Max(cal.DriftPercent(k), 0) : deadzone[k].Value;   // (rolling: the drift it saw; else the slider's)
             if (dz > 0)
                 using (var fill = new SolidBrush(Color.FromArgb(60, Theme.Muted))) g.FillEllipse(fill, (cx - r * dz / 100f) * s, (cy - r * dz / 100f) * s, 2 * r * dz / 100f * s, 2 * r * dz / 100f * s);
             if (!measured && range[k].Value < 100)
@@ -408,11 +420,13 @@ internal sealed class StickPage : UserControl
             if (measured) Text(UiLocale.Format("Drift {0}%   Reach {1}%", cal.DriftPercent(k), cal.ReachPercent(k)), px, cy + r + 6, colW, 22, 12, Theme.Text, center: true);
             else if (pad != null) Text(now + "%", px, cy + r + 6, colW, 22, 13, now <= deadzone[k].Value ? Theme.Muted : now >= range[k].Value ? Theme.Accent : Theme.Text, true, center: true);
         }
-        float by = calibrate.Bottom / s;
+        float by = calibrate[0].Bottom / s;
         string prompt = status != "" ? status
             : cal.Now == StickCalibration.Step.Idle && pad != null ? ""   // (the sliders show what is saved)
             : StickCalibration.Prompt(cal.Now);
-        Text(prompt, 0, by + 12, W, 24, 13, statusBad ? Theme.Bad : cal.Now == StickCalibration.Step.Idle ? Theme.Muted : Theme.Text, cal.Now != StickCalibration.Step.Idle);
+        bool measuring = cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll;
+        float promptX = measuring && cal.Stick == 1 ? colW + 24 : 0;   // (under the stick being measured)
+        Text(prompt, promptX, by + 12, W - promptX, 24, 13, statusBad ? Theme.Bad : cal.Now == StickCalibration.Step.Idle ? Theme.Muted : Theme.Text, cal.Now != StickCalibration.Step.Idle);
         Text("Changes apply the next time the game starts.", 0, by + 36, W, 22, 12, Theme.Muted);
         if (listOpen) PaintList(g);
     }

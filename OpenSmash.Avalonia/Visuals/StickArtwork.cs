@@ -1,5 +1,6 @@
-// Settings > Controls > Sticks > Calibrate (main's StickPage.cs, drawn on the surface): pick a connected pad, press
-// CALIBRATE, let go of the sticks, roll them round the edge: what fits each stick is saved straight away. Under each
+// Settings > Controls > Sticks > Calibrate (main's StickPage.cs, drawn on the surface): pick a connected pad, press a
+// stick's CALIBRATE, let go of it, roll it round the edge: what fits that stick is saved straight away (the other is
+// left as it is). Under each
 // stick its Dead zone and Range sliders set the two by hand (a calibration moves them to what it measured) and save as
 // they change, in the pad's [device <GUID>] section of config/controllers.ini (StickZones, StickCalibration.cs, shared
 // with main), as the remap page's buttons do. SDL is open only while the page is shown, so the game finds the pads free.
@@ -116,10 +117,11 @@ internal sealed class StickState
         }
     }
 
-    public void Calibrate()
+    // One stick measured (0 left, 1 right); the other keeps its values.
+    public void Calibrate(int stick)
     {
         if (!Ready) return;
-        Cal.Start(clock());
+        Cal.Start(clock(), stick);
         SetStatus("", false);
     }
 
@@ -130,11 +132,13 @@ internal sealed class StickState
         return true;
     }
 
-    // A finished calibration: each stick's sliders moved to what it measured, and saved.
+    // A finished calibration: the measured stick's sliders moved to what it measured, and saved. A stick not measured,
+    // or never moved, keeps what it had.
     void SaveMeasured()
     {
         for (int k = 0; k < 2; k++)
         {
+            if (!Cal.Measures(k) || !Cal.Moved(k)) continue;
             var (dz, outer) = Cal.Result(Selected!.Type, k);
             Deadzone[k] = dz ?? StickCalibration.DefaultDeadzone(Selected.Type);
             Range[k] = outer ?? StickCalibration.DefaultOuter(Selected.Type);
@@ -205,7 +209,7 @@ public sealed partial class ClassicSurface
         _stickPadsOpen = false;
         if (id == "sticks:pads") _stickPadsOpen = !wasOpen && !r.Measuring;
         else if (id.StartsWith("sticks:pad:") && int.TryParse(id[11..], out int pad)) { r.Choose(pad); _remapFocus = _keys ? "sticks:pads" : ""; }
-        else if (id == "sticks:calibrate") r.Calibrate();
+        else if (id is "sticks:calibrate:0" or "sticks:calibrate:1") r.Calibrate(id[^1] - '0');
         else if (id == "sticks:reset") r.Reset();
         else if (StickSliderOf(id) != null) { }   // (the sliders: a press sets them, DragStickSlider)
         else return false;
@@ -267,7 +271,7 @@ public sealed partial class ClassicSurface
         var pads = r?.Pads ?? Array.Empty<PadDevice>();
         var sel = r?.Selected;
         bool ready = r?.Ready == true, on = ready && r?.Measuring != true;
-        float pw = Math.Min(420 * s, colW), fieldH = 40 * s;
+        float pw = Math.Min(420 * s, colW - 212 * s), fieldH = 40 * s;
         if (pads.Count == 0 || sel == null)
             ArtworkTheme.Label(g, "NO CONTROLLER CONNECTED", FM(12 * s), A(ArtworkTheme.Muted), x, top, fieldH, 12 * s * 0.16f);
         else
@@ -286,9 +290,9 @@ public sealed partial class ClassicSurface
                 g.DrawLines(pen, new[] { new PointF(chx - ca, chy - ca * 0.5f * dir), new PointF(chx, chy + ca * 0.5f * dir), new PointF(chx + ca, chy - ca * 0.5f * dir) });
             if (on) AddHit("sticks:pads", x, top, pw, fieldH);
         }
+        Btn("sticks:reset", "RESET STICKS", x + pw + 12 * s, top + 1 * s, 200 * s, fieldH - 2 * s, false, ready);   // (beside the dropdown: this pad's sticks)
 
         var cal = r?.Cal;
-        bool measured = cal?.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done;
         float rad = 88 * s, circlesTop = top + fieldH + 20 * s, cy = circlesTop + 26 * s + rad;
         float dzY = cy + rad + 36 * s, rangeY = dzY + 38 * s, sh = 34 * s;
         void Slider(string id, string label, int value, int min, int max, float sx, float sw, float sy, out float trackX, out float trackW)
@@ -309,10 +313,11 @@ public sealed partial class ClassicSurface
         {
             float px = x + k * (colW + 24 * s), cx = px + colW / 2;
             int slider = r?.Deadzone[k] ?? 0, range = r?.Range[k] ?? 100;
+            bool measured = cal?.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done && cal.Measures(k);
             ArtworkTheme.DrawText(g, k == 0 ? "LEFT STICK" : "RIGHT STICK", FM(12 * s, true), A(ArtworkTheme.Muted), px, circlesTop, colW, 20 * s, StringAlignment.Center);
             using (var fill = new SolidBrush(A(White(10)))) g.FillEllipse(fill, cx - rad, cy - rad, 2 * rad, 2 * rad);
             using (var pen = new Pen(A(ArtworkTheme.Muted), 1.5f * s)) g.DrawEllipse(pen, cx - rad, cy - rad, 2 * rad, 2 * rad);
-            int dz = cal?.Now == StickCalibration.Step.Roll ? cal.DriftPercent(k) : slider;   // (rolling: the drift it saw; else the slider's)
+            int dz = cal?.Now == StickCalibration.Step.Roll && cal.Measures(k) ? cal.DriftPercent(k) : slider;   // (rolling: the drift it saw; else the slider's)
             if (dz > 0)
                 using (var fill = new SolidBrush(A(White(28)))) g.FillEllipse(fill, cx - rad * dz / 100f, cy - rad * dz / 100f, 2 * rad * dz / 100f, 2 * rad * dz / 100f);
             if (!measured && range < 100)
@@ -363,14 +368,15 @@ public sealed partial class ClassicSurface
         }
 
         float bh = 38 * s, bw = 200 * s, by = rangeY + sh + 16 * s;
-        Btn("sticks:calibrate", r?.Measuring == true ? "START OVER" : "CALIBRATE", x, by, bw, bh, true, ready);
-        Btn("sticks:reset", "RESET STICKS", x + bw + 12 * s, by, bw, bh, false, ready);
+        for (int k = 0; k < 2; k++)   // (each stick's CALIBRATE under its sliders)
+            Btn("sticks:calibrate:" + k, r?.Measuring == true && cal!.Stick == k ? "START OVER" : "CALIBRATE", x + k * (colW + 24 * s), by, bw, bh, true, ready);
         var step = cal?.Now ?? StickCalibration.Step.Idle;
         string prompt = r?.Status is { Length: > 0 } text ? text
             : step == StickCalibration.Step.Idle && sel != null ? ""   // (the sliders show what is saved)
             : StickCalibration.Prompt(step);
+        float promptX = r?.Measuring == true && cal!.Stick == 1 ? x + colW + 24 * s : x;   // (under the stick being measured)
         ArtworkTheme.DrawText(g, prompt, FB(14 * s, step != StickCalibration.Step.Idle), A(r?.StatusBad == true ? ArtworkTheme.Bad : step == StickCalibration.Step.Idle ? ArtworkTheme.Muted : ArtworkTheme.Text),
-            x, by + bh + 12 * s, cw, 24 * s);
+            promptX, by + bh + 12 * s, cw - (promptX - x), 24 * s);
         ArtworkTheme.DrawText(g, "Changes apply the next time the game starts.", FB(13 * s), A(ArtworkTheme.Muted), x, by + bh + 38 * s, cw, 22 * s);
         if (_stickPadsOpen && sel != null)
         {   // (the dropdown's list, over the page, as a Settings row's (DetailsArtwork.cs PaintDropdown): a cut-corner

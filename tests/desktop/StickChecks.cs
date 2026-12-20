@@ -70,10 +70,15 @@ static class StickChecks
             for (int a = 0; a < 360; a += 45) for (int f = 0; f < 10; f++) { now = now.AddSeconds(0.016); cal.Feed(now, At(a, 1), (0, 0)); }
         Check(cal.Now == StickCalibration.Step.Roll, "sticks: a box controller's 8 directions are not all of them");
         for (int f = 0; f < 200; f++) { now = now.AddSeconds(0.016); cal.Feed(now, At(90, 1), (0, 0)); }
-        Check(cal.Now == StickCalibration.Step.Done && cal.Result("xboxone", 0) == (null, null) && cal.Result("xboxone", 1) == (null, null), "sticks: ... but once no new direction comes it is done, the unused stick left out");
+        Check(cal.Now == StickCalibration.Step.Done && cal.Moved(0) && !cal.Moved(1) && cal.Result("xboxone", 0) == (null, null), "sticks: ... but once no new direction comes it is done, the unused stick left out");
         Check(StickCalibration.SliderValue("default", "gamecube") == 10 && StickCalibration.SliderValue("default", "ps5") == 0 && StickCalibration.SliderValue("12%", "ps5") == 12
               && StickCalibration.DeadzoneToWrite(10, "gamecube") == null && StickCalibration.DeadzoneToWrite(12, "gamecube") == 12, "sticks: the slider starts at the saved or default dead zone; the default is not written");
         Check(StickCalibration.Percent(0, 0) == 0 && StickCalibration.Percent(At(30, 0.87).Item1, At(30, 0.87).Item2) == 87 && StickCalibration.Percent(32767, 0) == 100, "sticks: how far a stick is pushed, in percent");
+        // One stick at a time: the other one is not looked at.
+        cal.Start(now, 1);
+        for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); cal.Feed(now, At(i * 40, 0.3), (0, 0)); }
+        for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); cal.Feed(now, At(a, 0.6), At(a, 0.9)); }
+        Check(cal.Now == StickCalibration.Step.Done && cal.Stick == 1 && !cal.Moved(0) && cal.DriftPercent(0) == 0 && cal.Result("xboxone", 1) == (null, 88), "sticks: calibrating the right stick measures it alone");
         cal.Start(now); cal.Cancel();
         Check(cal.Now == StickCalibration.Step.Idle, "sticks: cancel goes back to idle");
     }
@@ -91,13 +96,13 @@ static class StickChecks
         page.Start();
         Check(page.Selected?.Id == 7 && page.Deadzone.SequenceEqual(new[] { 0, 0 }) && page.Range.SequenceEqual(new[] { 100, 100 }), "sticks: the pad chosen, nothing saved yet, the sliders on its defaults");
         Check(!File.ReadAllText(file).Contains("deadzone"), "sticks: nothing written before a change");
-        page.Calibrate();
+        page.Calibrate(0);
         for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); pads.L = At(i * 40, 0.05); pads.R = (0, 0); page.Poll(); }
         Check(page.Cal.Now == StickCalibration.Step.Roll && page.Measuring, "sticks: let go, then roll");
         for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); pads.L = At(a, 0.92); pads.R = At(a, 1); page.Poll(); }
         string text = File.ReadAllText(file);
         Check(!page.Measuring && text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
-              text.Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\ndeadzone_right = 0\nouter_zone_right = 100\n"), "sticks: both rolled round: each stick's own saved straight away in the pad's GUID section, the rest kept");
+              text.Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\ndeadzone_right = 0\nouter_zone_right = 100\n"), "sticks: the left stick rolled round: saved straight away in the pad's GUID section, the right one's kept, the rest of the file kept");
         Check(page.Status == "Saved." && page.Deadzone.SequenceEqual(new[] { 8, 0 }) && page.Range.SequenceEqual(new[] { 90, 100 }), "sticks: the page says what it saved, each stick's sliders on it");
         page.SetDeadzone(0, 15);
         Check(File.ReadAllText(file).Contains("deadzone = 15\nouter_zone = 90\n"), "sticks: the left Dead zone slider saves as it moves");
@@ -108,13 +113,20 @@ static class StickChecks
         Check(!text.Contains("deadzone_right") && !text.Contains("outer_zone_right"), "sticks: a right stick set as the left needs no keys of its own");
         page.SetRange(0, 20);
         Check(page.Range[0] == StickCalibration.MinOuter, "sticks: Range stops at 50%");
-        page.Calibrate();
+        page.Calibrate(1);
         page.SetDeadzone(0, 30);
         Check(page.Deadzone[0] == 15, "sticks: no slider while measuring");
         Check(page.Cancel() && page.Cal.Now == StickCalibration.Step.Idle && !page.Cancel(), "sticks: Esc stops a measurement, once");
         page.Reset();
         text = File.ReadAllText(file);
         Check(!text.Contains("deadzone") && !text.Contains("outer_zone") && page.Deadzone.SequenceEqual(new[] { 0, 0 }) && page.Range.SequenceEqual(new[] { 100, 100 }), "sticks: reset takes the keys out again, the sliders back on the defaults");
+        // Calibrating one stick leaves the other as it was, however it moves.
+        page.SetRange(1, 82);
+        page.Calibrate(0);
+        for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); pads.L = At(i * 40, 0.05); pads.R = At(i * 40, 0.4); page.Poll(); }
+        for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); pads.L = At(a, 0.92); pads.R = At(a, 0.7); page.Poll(); }
+        Check(!page.Measuring && page.Deadzone.SequenceEqual(new[] { 8, 0 }) && page.Range.SequenceEqual(new[] { 90, 82 }), "sticks: calibrating the left stick leaves the right one's values");
+        page.Reset();
         // A second pad: its own section, its own values (a GameCube pad's defaults 10 / 98).
         pads.List.Add(new PadDevice(8, "GameCube Adapter Port 1", "gamecube", "03000000790000004418000000000000"));
         now = now.AddSeconds(2); page.Poll();
@@ -170,7 +182,7 @@ static class StickChecks
             surface.Activate("sticks:pads");
             surface.Activate("sticks:pad:0");
             window.CaptureRenderedFrame();
-            surface.Activate("sticks:calibrate");
+            surface.Activate("sticks:calibrate:0");
             Check(surface.Sticks?.Measuring == true, "sticks: CALIBRATE starts measuring");
             surface.Focus();
             window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
@@ -180,7 +192,7 @@ static class StickChecks
             var st = surface.Sticks!;
             var cal = st.Cal;
             var t = DateTime.UtcNow;
-            st.Calibrate();
+            st.Calibrate(0);
             cal.Feed(t, At(20, 0.05), (0, 0));
             cal.Feed(t.AddSeconds(2), (0, 0), (0, 0));
             for (int a = 0; a <= 300; a += 5) cal.Feed(t.AddSeconds(2), At(a, 0.88 + 0.02 * Math.Sin(a / 30.0)), At(a, 0.98));
@@ -207,10 +219,9 @@ static class StickChecks
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Check(surface.RemapFocus == "sticks:range:0", "sticks: its Range under it (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
-            Check(surface.RemapFocus == "sticks:calibrate", "sticks: then the buttons: CALIBRATE (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "sticks:calibrate:0", "sticks: then the left stick's CALIBRATE (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Enter);
-            Check(surface.Sticks?.Measuring == true, "sticks: Enter presses it");
+            Check(surface.Sticks?.Measuring == true && surface.Sticks.Cal.Stick == 0, "sticks: Enter presses it: the left stick measured");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.CurrentView == "settings", "sticks: Esc twice goes back");

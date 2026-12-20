@@ -3,8 +3,8 @@ using System.Linq;
 
 namespace OpenSmash.Launcher
 {
-    // Settings > Controls > Sticks > Calibrate (StickPage.cs; Avalonia Visuals/StickArtwork.cs): the pad's sticks are
-    // measured, first let go (how far they drift from the centre), then rolled round the edge (how far they reach), and
+    // Settings > Controls > Sticks > Calibrate (StickPage.cs; Avalonia Visuals/StickArtwork.cs): one of the pad's sticks
+    // is measured (each has its own CALIBRATE; the other is left as it is), first let go (how far they drift from the centre), then rolled round the edge (how far they reach), and
     // the pad's [device <GUID>] section in controllers.ini gets the dead zone and outer zone that fit (runtime/hle_pad.c
     // stick(): deadzone = the percent ignored round the centre, outer_zone = the percent that already counts as fully
     // pushed). A stick that needs neither leaves the keys out, so the pad keeps its defaults (a GameCube pad's 10 / 98).
@@ -21,13 +21,15 @@ namespace OpenSmash.Launcher
         const double Full = 32767.0;
 
         public Step Now { get; private set; } = Step.Idle;
+        public int Stick { get; private set; } = -1;          // (the stick measured: 0 left, 1 right; -1 both)
         DateTime restUntil, lastNew;
         readonly double[] drift = new double[2];             // (left, right: the farthest from the centre when let go, 0..1+)
         readonly double[][] reach = { new double[Sectors], new double[Sectors] };   // (the farthest seen in each direction)
 
-        public void Start(DateTime now)
+        public void Start(DateTime now, int stick = -1)
         {
             Now = Step.LetGo;
+            Stick = stick is 0 or 1 ? stick : -1;
             restUntil = now.AddSeconds(RestSeconds);
             Array.Clear(drift);
             foreach (var r in reach) Array.Clear(r);
@@ -35,23 +37,29 @@ namespace OpenSmash.Launcher
 
         public void Cancel() => Now = Step.Idle;
 
-        // One reading of both sticks (SDL's -32768..32767 each way).
+        // Whether this stick is the one (or one of those) measured.
+        public bool Measures(int stick) => Stick < 0 || Stick == stick;
+
+        // One reading of both sticks (SDL's -32768..32767 each way); a stick not measured is not looked at.
         public void Feed(DateTime now, (int X, int Y) left, (int X, int Y) right)
         {
             if (Now == Step.LetGo)
             {
-                drift[0] = Math.Max(drift[0], Length(left));
-                drift[1] = Math.Max(drift[1], Length(right));
+                if (Measures(0)) drift[0] = Math.Max(drift[0], Length(left));
+                if (Measures(1)) drift[1] = Math.Max(drift[1], Length(right));
                 if (now >= restUntil) { Now = Step.Roll; lastNew = now; }
                 return;
             }
             if (Now != Step.Roll) return;
-            if (Reach(0, left) | Reach(1, right)) lastNew = now;
-            // Done: both sticks rolled all the way round, or (a box controller, or a pad with one stick) the directions
-            // have stopped changing after at least four of them on one stick.
-            if (Covered(0) >= 1 && Covered(1) >= 1) Now = Step.Done;
+            if ((Measures(0) && Reach(0, left)) | (Measures(1) && Reach(1, right))) lastNew = now;
+            // Done: the stick rolled all the way round (both, when both are measured), or (a box controller, or a pad
+            // with one stick) the directions have stopped changing after at least four of them on one stick.
+            if ((!Measures(0) || Covered(0) >= 1) && (!Measures(1) || Covered(1) >= 1)) Now = Step.Done;
             else if (now - lastNew >= TimeSpan.FromSeconds(SettleSeconds) && Math.Max(Covered(0), Covered(1)) * Sectors >= 4) Now = Step.Done;
         }
+
+        // Whether a stick was rolled at all (a stick that never moved keeps what it had: the pages leave it alone).
+        public bool Moved(int stick) => reach[stick].Any(r => r > 0);
 
         // True when this reading reaches a direction not reached before.
         bool Reach(int stick, (int X, int Y) v)
@@ -116,8 +124,8 @@ namespace OpenSmash.Launcher
         // The line the page shows for this step.
         public static string Prompt(Step step) => step switch
         {
-            Step.LetGo => "Let go of both sticks.",
-            Step.Roll => "Roll both sticks slowly round the edge, two or three times.",
+            Step.LetGo => "Let go of the stick.",
+            Step.Roll => "Roll the stick slowly round the edge, two or three times.",
             Step.Done => "Done. Press Save to keep it.",
             _ => "Press Calibrate and follow the steps.",
         };
