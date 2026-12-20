@@ -1000,7 +1000,7 @@ namespace OpenSmash.Launcher
         }
 
         void PaintCard(Graphics g, string id, float x, float y, float w, float h, int reveal, bool keyHot,
-            string badge, Color badgeBg, Color badgeFg, string title, string desc, bool wrap = false, string? number = null)
+            string badge, Color badgeBg, Color badgeFg, string title, string desc, bool wrap = false, string? number = null, float titlePx = 0)
         {
             float s = _s;
             var st = PushReveal(g, reveal);
@@ -1024,9 +1024,7 @@ namespace OpenSmash.Launcher
                 return;
             }
             Badge(g, badge, x + pad, y + 20 * s, badgeBg, badgeFg, badgeBg == Color.Empty);
-            float titlePx = 30 * s;
-            float maxTitleW = w - pad - 44 * s;
-            while (titlePx > (wrap ? 15 : 18) * s && Theme.TextWidth(g, title, FD(titlePx), 0.3f * s) > maxTitleW) titlePx -= 1 * s;
+            if (titlePx <= 0) titlePx = CardTitlePx(g, title, w, wrap);
             Theme.Label(g, title, FD(titlePx), A(Theme.Text), x + pad, y + 52 * s, 26 * s, 0.3f * s);
             if (wrap) Theme.DrawWrapped(g, desc, FB(13 * s), A(Theme.Muted), x + pad, y + 84 * s, w - pad * 2, h - 90 * s);   // (a narrow card: two lines)
             else Theme.DrawText(g, desc, FB(14 * s), A(Theme.Muted), x + pad, y + 88 * s, w - pad * 2 - 40 * s, 20 * s);
@@ -1037,6 +1035,14 @@ namespace OpenSmash.Launcher
                 AddHit(id, x, y, w, h);
             }
             PopFade(g, st);
+        }
+
+        // The biggest title size (30 px down to 15 or 18) that fits a card of this width, clear of its arrow.
+        float CardTitlePx(Graphics g, string title, float w, bool wrap)
+        {
+            float s = _s, px = 30 * s, maxW = w - 24 * s - 52 * s;
+            while (px > (wrap ? 15 : 18) * s && Theme.TextWidth(g, title, FD(px), 0.3f * s) > maxW) px -= 1 * s;
+            return px;
         }
 
         void PaintTallCard(Graphics g, float x, float y, float w, float h, float e, bool live,
@@ -1112,18 +1118,20 @@ namespace OpenSmash.Launcher
             float cardY = ContentTop * s, cardH = 136 * s, gap = 16 * s;   // (0.6.0: five cards, their text on two lines)
             int cards = ModActionCount;
             float cardW = (cw - gap * (cards - 1)) / cards;
+            // One title size for the whole row (the smallest any card needs), so the cards line up.
+            float tpx = new[] { "BROWSE MODS", "PLUGINS", "CHECK MODS", "MOD LIST", "PRESETS" }.Min(t => CardTitlePx(g, t, cardW, true));
             PaintCard(g, "act:browse", x, cardY, cardW, cardH, 0, _keys && _sel == 0,
-                "GAMEBANANA", Theme.Text, Theme.Bg, "BROWSE MODS", "Mods from GameBanana.", wrap: true);
+                "GAMEBANANA", Theme.Text, Theme.Bg, "BROWSE MODS", "Mods from GameBanana.", wrap: true, titlePx: tpx);
             PaintCard(g, "act:setup", x + (cardW + gap), cardY, cardW, cardH, 1, _keys && _sel == 1,
-                "COMMUNITY", Theme.Text, Theme.Bg, "PLUGINS", "For movesets and fighters.", wrap: true);
+                "COMMUNITY", Theme.Text, Theme.Bg, "PLUGINS", "For movesets and fighters.", wrap: true, titlePx: tpx);
             // (TRLLZR's mod manager ideas, NOTICE.md: conflicts, updates, shared lists - tools/os_mods.py)
             PaintCard(g, "act:check", x + 2 * (cardW + gap), cardY, cardW, cardH, 2, _keys && _sel == 2,
-                "CONFLICTS", Theme.Text, Theme.Bg, "CHECK MODS", "Clashes and updates.", wrap: true);
+                "CONFLICTS", Theme.Text, Theme.Bg, "CHECK MODS", "Clashes and updates.", wrap: true, titlePx: tpx);
             PaintCard(g, "act:share", x + 3 * (cardW + gap), cardY, cardW, cardH, 3, _keys && _sel == 3,
-                "FRIENDS", Theme.Text, Theme.Bg, "MOD LIST", "Share or install a list.", wrap: true);
+                "FRIENDS", Theme.Text, Theme.Bg, "MOD LIST", "Share or install a list.", wrap: true, titlePx: tpx);
             // (0.6.0, LauncherForm.PresetEditor.cs: the MODDED card's launch presets)
             PaintCard(g, "act:presets", x + 4 * (cardW + gap), cardY, cardW, cardH, 4, _keys && _sel == 4,
-                "PRESETS", Theme.Accent, Color.White, "PRESETS", "Saved sets of mods.", wrap: true);
+                "PRESETS", Theme.Accent, Color.White, "PRESETS", "Saved sets of mods.", wrap: true, titlePx: tpx);
 
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.
             float top = ModListTop;
@@ -1369,7 +1377,7 @@ namespace OpenSmash.Launcher
             using (var b = new SolidBrush(Color.FromArgb((int)(200 * e), 5, 5, 5))) g.FillRectangle(b, 0, 0, W, H);
 
             var st = PushFade(g, e, 24 * s);
-            string body = "You don't have any mods yet. Set up modding first? This installs Skyline and ARCropolis, which every mod needs to load.";
+            string body = "No mods yet. Set up modding first? It installs Skyline and ARCropolis, which all mods need.";
             float mw = 540 * s, bodyH = BodyHeight(g, body, FB(15 * s), mw);
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             using (var p = Theme.CutCorners(mx, my, mw, mh, 30 * s))
@@ -1390,7 +1398,7 @@ namespace OpenSmash.Launcher
             float x1 = mx + mw - pad - w1, x2 = x1 - 12 * s - w2;
             Theme.ButtonAnimated(g, "CANCEL", x2, by, w2, bh, s, false, Hov("setup_prompt:cancel", _hover == "setup_prompt:cancel"), true, 13 * s, _alpha, press: Press("setup_prompt:cancel"));
             AddHit("setup_prompt:cancel", x2, by, w2, bh);
-            Theme.ButtonAnimated(g, "SETUP MODDING", x1, by, w1, bh, s, true, Hov("setup_prompt:setup", _hover == "setup_prompt:setup"), true, 13 * s, _alpha, press: Press("setup_prompt:setup"));
+            Theme.ButtonAnimated(g, "SET UP MODDING", x1, by, w1, bh, s, true, Hov("setup_prompt:setup", _hover == "setup_prompt:setup"), true, 13 * s, _alpha, press: Press("setup_prompt:setup"));
             AddHit("setup_prompt:setup", x1, by, w1, bh);
             PopFade(g, st);
         }
@@ -1402,7 +1410,7 @@ namespace OpenSmash.Launcher
             AddHit("shader_prompt:block", 0, 0, W, H);
 
             var st = PushFade(g, e, 24 * s);
-            string body = "Shader compile has not finished, so a new effect can stutter the first time you see it. Pick how hard this PC should work. The bar along the bottom shows the progress. You can keep playing while it runs.";
+            string body = "Shaders aren't done yet, so effects can stutter the first time they show up. Pick how hard this PC works on them. You can play while they compile.";
             float mw = 760 * s, bodyH = BodyHeight(g, body, FB(15 * s), mw);
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             using (var p = Theme.CutCorners(mx, my, mw, mh, 30 * s))
@@ -1514,7 +1522,7 @@ namespace OpenSmash.Launcher
 
             {
                 var st = PushReveal(g, 0);
-                Theme.DrawWrapped(g, "The community plugins movesets and new characters are built on. Downloading them here is the same list OpenSmash Mods keeps under Settings.",
+                Theme.DrawWrapped(g, "Plugins that some movesets and new fighters need.",
                     FB(16 * s), A(Theme.Muted), x, ContentTop * s - 4 * s, cw, 52 * s);
                 PopFade(g, st);
             }
@@ -1559,7 +1567,7 @@ namespace OpenSmash.Launcher
                 int n = Math.Max(0, (int)((logH - 20 * s) / lh));
                 var shown = lines.Skip(Math.Max(0, lines.Length - n)).ToArray();
                 if (shown.Length == 0)
-                    Theme.Label(g, "THE SETUP LOG APPEARS HERE.", FM(11.5f * s), A(Theme.Dim), x + 14 * s, logY + 10 * s, lh, 1.2f * s);
+                    Theme.Label(g, "THE LOG SHOWS UP HERE.", FM(11.5f * s), A(Theme.Dim), x + 14 * s, logY + 10 * s, lh, 1.2f * s);
                 for (int i = 0; i < shown.Length; i++)
                     Theme.DrawText(g, shown[i], FM(11.5f * s), A(Theme.Dim), x + 14 * s, logY + 10 * s + i * lh, cw - 28 * s, lh);
                 PopFade(g, st);
@@ -1886,15 +1894,14 @@ namespace OpenSmash.Launcher
             string names = string.Join(", ", _newMods.Take(4));
             if (count > 4) names += $" and {count - 4} more";
             string body = count == 1
-                ? UiLocale.Interpolate($"{names} was dropped straight into the mods folder, so OpenSmash has not built its plugin yet.")
-                : UiLocale.Interpolate($"{names} were dropped straight into the mods folder, so OpenSmash has not built their plugins yet.");
-            body += " This must be done now: leaving it unbuilt breaks the rest of your mods.";
+                ? UiLocale.Interpolate($"{names} is new in the mods folder.")
+                : UiLocale.Interpolate($"{names} are new in the mods folder.");
             if (build)
                 body += count == 1
-                    ? " Build the plugin now so the game loads it. Only the plugin is built, not the whole game."
-                    : " Build the plugins now so the game loads them. Only the plugins are built, not the whole game.";
+                    ? " Build its plugin now, or your other mods break. Only the plugin is built, not the game."
+                    : " Build their plugins now, or your other mods break. Only the plugins are built, not the game.";
             else
-                body += count == 1 ? " Add it now so the game loads it." : " Add them now so the game loads them.";
+                body += count == 1 ? " Add it now, or your other mods break." : " Add them now, or your other mods break.";
             float mw = 660 * s, bodyH = BodyHeight(g, body, FB(15 * s), mw);
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             using (var p = Theme.CutCorners(mx, my, mw, mh, 30 * s))
@@ -1923,7 +1930,7 @@ namespace OpenSmash.Launcher
             using (var b = new SolidBrush(Color.FromArgb((int)(200 * e), 5, 5, 5))) g.FillRectangle(b, 0, 0, W, H);
             AddHit("rebuild_prompt:block", 0, 0, W, H);
             var st = PushFade(g, e, 24 * s);
-            string refresh = "REFRESH PLUGIN rebuilds only the mod plugins' DLLs. The game program stays as it is. Use it when a moveset or plugin file changed.", update = "UPDATE PLUGINS rebuilds the plugins and relinks the game program too. Needed when a mod hooks a function, patches the game's code, or adds a community plugin.";
+            string refresh = "REFRESH PLUGIN only rebuilds the mod plugins. Use it when a moveset or plugin changes.", update = "UPDATE PLUGINS also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.";
             float mw = 700 * s, h1 = BodyHeight(g, refresh, FB(14.5f * s), mw), h2 = BodyHeight(g, update, FB(14.5f * s), mw);
             float mh = PromptHeight(h1 + 16 * s + h2, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             using (var p = Theme.CutCorners(mx, my, mw, mh, 30 * s))
@@ -2123,7 +2130,7 @@ namespace OpenSmash.Launcher
             using (var b = new SolidBrush(Color.FromArgb((int)(200 * e), 5, 5, 5))) g.FillRectangle(b, 0, 0, W, H);
             AddHit("share_prompt:block", 0, 0, W, H);
             var st = PushFade(g, e, 24 * s);
-            string body = "Share your installed mods as a list file a friend can install, or install the mods from a list a friend sent you.";
+            string body = "Save your mods as a list to send a friend, or install mods from a friend's list.";
             float mw = 700 * s, bodyH = BodyHeight(g, body, FB(15 * s), mw);
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             using (var p = Theme.CutCorners(mx, my, mw, mh, 30 * s))

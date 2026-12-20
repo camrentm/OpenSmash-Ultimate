@@ -188,7 +188,10 @@ public sealed partial class ClassicSurface
                 }
             }
             using (var f = ArtworkTheme.Body(12.5f * s))
-                ArtworkTheme.DrawWrapped(g, label, f, on ? ArtworkTheme.Text : ArtworkTheme.Muted, x + 40 * s, y + 2 * s, w - 52 * s, h - 4 * s);
+            {   // (centred on the checkbox: drawn from the row's top, a one-line label sat about 8 px above it)
+                float th = Math.Min(h - 4 * s, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(label), f, (int)(w - 52 * s)).Height);
+                ArtworkTheme.DrawWrapped(g, label, f, on ? ArtworkTheme.Text : ArtworkTheme.Muted, x + 40 * s, y + (h - th) / 2, w - 52 * s, th + 2 * s);
+            }
             Hit(id, x, y, w, h);
             _tips[id] = tip;
         }
@@ -368,11 +371,7 @@ public sealed partial class ClassicSurface
             Color dot = text != _status ? ArtworkTheme.Muted : _running ? ArtworkTheme.Accent : _statusColor == ArtworkTheme.Muted ? ArtworkTheme.Ready : _statusColor;
             StatusMark(g, dot, left, bottom + 14 * s);
             using (var f = ArtworkTheme.Body(13.5f * s))
-                ArtworkTheme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 340 * s, 28 * s);
-            using (var f = ArtworkTheme.Body(13.5f * s))
-                ArtworkTheme.DrawText(g, Installed ? "Game files" : "First-time setup", f, ArtworkTheme.Muted, W - left - 260 * s, bottom - 14 * s, 260 * s, 22 * s, StringAlignment.Far);
-            using (var f = ArtworkTheme.Body(12 * s))
-                ArtworkTheme.DrawText(g, "OpenSmash-Ultimate \u2014 native PC port", f, ArtworkTheme.Dim, W - left - 320 * s, bottom + 8 * s, 320 * s, 20 * s, StringAlignment.Far);
+                ArtworkTheme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 15 * s, 28 * s);
         }
 
         void PaintModal(Graphics g, int W, int H)
