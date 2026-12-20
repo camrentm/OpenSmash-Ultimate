@@ -1,5 +1,6 @@
 // Settings > Controls > Sticks > Calibrate (main's StickPage.cs, drawn on the surface): pick a connected pad, press
-// CALIBRATE, let go of the sticks, roll them round the edge, SAVE. The dead zone and outer zone that fit
+// CALIBRATE, let go of the sticks, roll them round the edge, SAVE (the Dead zone slider sets the dead zone by hand; a
+// calibration moves it to what it measured). The dead zone and outer zone that fit
 // (StickCalibration.cs, shared with main) go in the pad's [device <GUID>] section of config/controllers.ini, as the
 // remap page's buttons do. SDL is open only while the page is shown, so the game finds the pads free.
 using System.Drawing;
@@ -30,6 +31,12 @@ internal sealed class StickState
     public bool StatusBad { get; private set; }
     public bool Ready => Selected != null && source != null;
     public bool Measuring => Cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll;
+    public int Deadzone { get; private set; }   // (the slider: 0-50)
+    public bool DeadzoneChanged => Selected != null && Deadzone != StickCalibration.SliderValue(SavedValues().Deadzone, Selected.Type);
+    public bool CanSave => Ready && !Measuring && (Cal.Now == StickCalibration.Step.Done || DeadzoneChanged);
+
+    public void SetDeadzone(int value) { if (Ready && !Measuring) Deadzone = Math.Clamp(value, 0, StickCalibration.MaxDeadzone); }
+    void SyncDeadzone() => Deadzone = Selected == null ? 0 : StickCalibration.SliderValue(SavedValues().Deadzone, Selected.Type);
 
     public StickState(string iniPath, Func<IPadSource> makeSource, Func<DateTime>? clock = null)
     {
@@ -67,7 +74,7 @@ internal sealed class StickState
         if (source == null) { Pads = Array.Empty<PadDevice>(); Selected = null; return; }
         Pads = source.Pads();
         if (Selected != null && !Pads.Contains(Selected)) { Selected = null; Cal.Cancel(); }
-        if (Selected == null && Pads.Count > 0) Selected = Pads[0];
+        if (Selected == null && Pads.Count > 0) { Selected = Pads[0]; SyncDeadzone(); }
         if (source.Problem == "" && Pads.Count == 0) SetStatus(NoPads, false);
         else if (source.Problem == "" && Status == NoPads) SetStatus("", false);
     }
@@ -75,7 +82,7 @@ internal sealed class StickState
     public void Choose(int index)
     {
         if (index < 0 || index >= Pads.Count) return;
-        Selected = Pads[index]; Cal.Cancel(); SetStatus("", false);
+        Selected = Pads[index]; Cal.Cancel(); SyncDeadzone(); SetStatus("", false);
     }
 
     // One reading of the sticks (the surface's timer; the tests call it with their own pad and clock).
@@ -88,7 +95,11 @@ internal sealed class StickState
         Right = source.Stick(Selected.Id, true);
         var was = Cal.Now;
         Cal.Feed(clock(), Left, Right);
-        if (Cal.Now != was) SetStatus("", false);
+        if (Cal.Now != was)
+        {
+            if (Cal.Now == StickCalibration.Step.Done) Deadzone = Cal.Result(Selected.Type).Deadzone ?? StickCalibration.DefaultDeadzone(Selected.Type);   // (what it measured)
+            SetStatus("", false);
+        }
     }
 
     public void Calibrate()
@@ -105,27 +116,33 @@ internal sealed class StickState
         return true;
     }
 
+    // A finished calibration saves its outer zone and the slider's dead zone; otherwise the slider's dead zone alone.
     public void Save()
     {
-        if (Selected == null || Cal.Now != StickCalibration.Step.Done) return;
-        var (dz, outer) = Cal.Result(Selected.Type);
-        if (Write(dz, outer)) { Cal.Cancel(); SetStatus(StickCalibration.Saved(dz, outer), false); }
+        if (Selected == null || !CanSave) return;
+        bool measured = Cal.Now == StickCalibration.Step.Done;
+        int? dz = StickCalibration.DeadzoneToWrite(Deadzone, Selected.Type), outer = measured ? Cal.Result(Selected.Type).OuterZone : null;
+        if (!Write(dz, outer, measured)) return;
+        Cal.Cancel();
+        var saved = SavedValues();
+        SetStatus(measured ? StickCalibration.Saved(dz, outer) : UiLocale.Format("Saved: dead zone {0}, outer zone {1}.", UiLocale.Text(saved.Deadzone), UiLocale.Text(saved.Outer)), false);
+        SyncDeadzone();
     }
 
     public void Reset()
     {
         if (Selected == null) return;
         Cal.Cancel();
-        if (Write(null, null)) SetStatus("Sticks reset.", false);
+        if (Write(null, null)) { SetStatus("Sticks reset.", false); SyncDeadzone(); }
     }
 
-    bool Write(int? deadzone, int? outer)
+    bool Write(int? deadzone, int? outer, bool outerToo = true)
     {
         try
         {
             string section = PadProfile.SectionFor(Selected!.Guid), comment = Selected.Name + " (" + Selected.Type + ")";
             string text = PadProfile.Set(IniText(), section, "deadzone", deadzone?.ToString(), comment);
-            text = PadProfile.Set(text, section, "outer_zone", outer?.ToString(), comment);
+            if (outerToo) text = PadProfile.Set(text, section, "outer_zone", outer?.ToString(), comment);
             Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
             File.WriteAllText(iniPath, text, new UTF8Encoding(false));
             return true;
@@ -153,6 +170,7 @@ public sealed partial class ClassicSurface
 {
     StickState? _sticks;
     DispatcherTimer? _sticksTimer;
+    float _dzTrackX, _dzTrackW;   // (the Dead zone slider's track, for a drag: ClassicSurface's pointer handlers)
     internal StickState? Sticks => _sticks;
 
     void EnterSticks()
@@ -182,11 +200,13 @@ public sealed partial class ClassicSurface
         else if (id == "sticks:calibrate") r.Calibrate();
         else if (id == "sticks:save") r.Save();
         else if (id == "sticks:reset") r.Reset();
+        else if (id == "sticks:dz") { }   // (the slider: a press sets it, DragDeadzone)
         else return false;
         return true;
     }
 
-    // Esc stops a calibration first, then goes back; the arrows and Enter work the buttons as on the remap page.
+    // Esc stops a calibration first, then goes back; the arrows and Enter work the buttons as on the remap page, and
+    // Left / Right change the Dead zone slider when it has the focus.
     bool HandleSticksKey(Key key)
     {
         if (key == Key.Escape)
@@ -194,7 +214,20 @@ public sealed partial class ClassicSurface
             if (_sticks?.Cancel() != true) Navigate("settings");
             return true;
         }
+        if (_keys && _remapFocus == "sticks:dz" && key is Key.Left or Key.Right && _sticks is { } r)
+        {
+            r.SetDeadzone(r.Deadzone + (key == Key.Right ? 1 : -1));
+            return true;
+        }
         return HandleRemapKey(key);
+    }
+
+    // A press or drag on the Dead zone slider (the pointer's x in the surface's pixels).
+    internal bool DragDeadzone(string pressed, float px)
+    {
+        if (pressed != "sticks:dz" || _sticks == null || _dzTrackW <= 0) return false;
+        _sticks.SetDeadzone((int)Math.Round((px - _dzTrackX) / _dzTrackW * StickCalibration.MaxDeadzone));
+        return true;
     }
 
     void PaintSticks(Graphics g, int W, int H)
@@ -230,7 +263,7 @@ public sealed partial class ClassicSurface
         var cal = r?.Cal;
         bool measured = cal?.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done;
         var saved = r?.SavedValues() ?? ("", "");
-        int savedDz = int.TryParse(saved.Item1.TrimEnd('%'), out int d) ? d : 0;
+        int slider = r?.Deadzone ?? 0;
         float rad = 96 * s, circlesTop = top + 58 * s;
         for (int k = 0; k < 2; k++)
         {
@@ -238,7 +271,7 @@ public sealed partial class ClassicSurface
             ArtworkTheme.DrawText(g, k == 0 ? "LEFT STICK" : "RIGHT STICK", FM(12 * s, true), A(ArtworkTheme.Muted), px, circlesTop, colW, 20 * s, StringAlignment.Center);
             using (var fill = new SolidBrush(A(White(10)))) g.FillEllipse(fill, cx - rad, cy - rad, 2 * rad, 2 * rad);
             using (var pen = new Pen(A(ArtworkTheme.Muted), 1.5f * s)) g.DrawEllipse(pen, cx - rad, cy - rad, 2 * rad, 2 * rad);
-            int dz = measured ? cal!.DriftPercent(k) : savedDz;
+            int dz = cal?.Now == StickCalibration.Step.Roll ? cal.DriftPercent(k) : slider;   // (rolling: the drift it saw; else the slider's)
             if (dz > 0)
                 using (var fill = new SolidBrush(A(White(28)))) g.FillEllipse(fill, cx - rad * dz / 100f, cy - rad * dz / 100f, 2 * rad * dz / 100f, 2 * rad * dz / 100f);
             if (measured)
@@ -264,10 +297,24 @@ public sealed partial class ClassicSurface
                     px, cy + rad + 8 * s, colW, 22 * s, StringAlignment.Center, localize: false);
         }
 
-        float by = circlesTop + 26 * s + 2 * rad + 40 * s, bh = 38 * s, bw = 200 * s;
+        float dzY = circlesTop + 26 * s + 2 * rad + 40 * s, bh = 38 * s, bw = 200 * s, by = dzY + bh + 12 * s;
         bool ready = r?.Ready == true;
+        {   // (the Dead zone slider, as the Volume row's)
+            bool on = ready && r?.Measuring != true;
+            float sw = 3 * bw + 24 * s, labelW = 150 * s, valueW = 60 * s, tx = x + labelW, tw = sw - labelW - valueW, mid = dzY + bh / 2, th = 4 * s;
+            _dzTrackX = tx; _dzTrackW = tw;
+            ArtworkTheme.DrawText(g, UiLocale.Text("Dead zone").ToUpperInvariant(), FM(12 * s, true), A(ArtworkTheme.Muted), x, dzY + (bh - 20 * s) / 2, labelW - 12 * s, 20 * s, localize: false);
+            using (var b = new SolidBrush(A(White(40)))) g.FillRectangle(b, tx, mid - th / 2, tw, th);
+            using (var b = new SolidBrush(A(on ? ArtworkTheme.Accent : ArtworkTheme.Muted))) g.FillRectangle(b, tx, mid - th / 2, tw * slider / StickCalibration.MaxDeadzone, th);
+            float kr = 7 * s, kx = tx + tw * slider / StickCalibration.MaxDeadzone;
+            using (var b = new SolidBrush(A(on ? ArtworkTheme.Text : ArtworkTheme.Muted))) g.FillEllipse(b, kx - kr, mid - kr, 2 * kr, 2 * kr);
+            if (on && _keys && _remapFocus == "sticks:dz")
+                using (var pen = new Pen(A(ArtworkTheme.Accent), 2 * s)) g.DrawEllipse(pen, kx - kr - 3 * s, mid - kr - 3 * s, 2 * (kr + 3 * s), 2 * (kr + 3 * s));
+            ArtworkTheme.DrawText(g, slider + "%", FB(13 * s, true), A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), tx + tw, dzY + (bh - 22 * s) / 2, valueW, 22 * s, StringAlignment.Far, localize: false);
+            if (on) AddHit("sticks:dz", tx - kr, dzY, tw + 2 * kr, bh);
+        }
         Btn("sticks:calibrate", r?.Measuring == true ? "START OVER" : "CALIBRATE", x, by, bw, bh, true, ready);
-        Btn("sticks:save", "SAVE", x + bw + 12 * s, by, bw, bh, false, ready && cal?.Now == StickCalibration.Step.Done);
+        Btn("sticks:save", "SAVE", x + bw + 12 * s, by, bw, bh, false, r?.CanSave == true);
         Btn("sticks:reset", "RESET STICKS", x + 2 * (bw + 12 * s), by, bw, bh, false, ready);
         var step = cal?.Now ?? StickCalibration.Step.Idle;
         string prompt = r?.Status is { Length: > 0 } text ? text

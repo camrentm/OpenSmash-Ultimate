@@ -501,6 +501,11 @@ static partial class Tests
         Check(text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
               text.Contains("[device 0300fa67c82d00000631000014017801]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: dead zone and outer zone in the pad's GUID section");
         Check(page.StatusText == "Saved. Dead zone 8%, outer zone 90%.", "sticks: the page says what it saved");
+        Check(page.Deadzone == 8 && !page.Controls.Find("save", true)[0].Enabled, "sticks: the slider shows what was saved");
+        page.Deadzone = 14;
+        Check(page.Controls.Find("save", true)[0].Enabled, "sticks: moving the Dead zone slider lets Save keep it");
+        page.Save();
+        Check(File.ReadAllText(file).Contains("deadzone = 14\nouter_zone = 90\n"), "sticks: the slider alone saves the dead zone, the outer zone kept");
         ((Button)page.Controls.Find("reset", true)[0]).PerformClick();
         text = File.ReadAllText(file);
         Check(!text.Contains("deadzone =") && !text.Contains("outer_zone ="), "sticks: reset takes them out again");

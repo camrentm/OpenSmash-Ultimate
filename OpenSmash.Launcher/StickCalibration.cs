@@ -15,10 +15,12 @@ namespace OpenSmash.Launcher
 
         public const double RestSeconds = 1.5;   // (let go: long enough to see a drifting stick wander)
         public const int Sectors = 24;           // (rolled: every 15 degrees of each stick reached at least once)
+        public const double SettleSeconds = 2.5; // (or no new direction for this long: a box or digital stick has only 8)
+        public const int MaxDeadzone = 50;       // (runtime/hle_pad.c takes 0-50)
         const double Full = 32767.0;
 
         public Step Now { get; private set; } = Step.Idle;
-        DateTime restUntil;
+        DateTime restUntil, lastNew;
         readonly double[] drift = new double[2];             // (left, right: the farthest from the centre when let go, 0..1+)
         readonly double[][] reach = { new double[Sectors], new double[Sectors] };   // (the farthest seen in each direction)
 
@@ -39,21 +41,26 @@ namespace OpenSmash.Launcher
             {
                 drift[0] = Math.Max(drift[0], Length(left));
                 drift[1] = Math.Max(drift[1], Length(right));
-                if (now >= restUntil) Now = Step.Roll;
+                if (now >= restUntil) { Now = Step.Roll; lastNew = now; }
                 return;
             }
             if (Now != Step.Roll) return;
-            Reach(0, left);
-            Reach(1, right);
+            if (Reach(0, left) | Reach(1, right)) lastNew = now;
+            // Done: both sticks rolled all the way round, or (a box controller, or a pad with one stick) the directions
+            // have stopped changing after at least four of them on one stick.
             if (Covered(0) >= 1 && Covered(1) >= 1) Now = Step.Done;
+            else if (now - lastNew >= TimeSpan.FromSeconds(SettleSeconds) && Math.Max(Covered(0), Covered(1)) * Sectors >= 4) Now = Step.Done;
         }
 
-        void Reach(int stick, (int X, int Y) v)
+        // True when this reading reaches a direction not reached before.
+        bool Reach(int stick, (int X, int Y) v)
         {
             double len = Length(v);
-            if (len < 0.5) return;   // (on the way out from the centre: not a direction reached)
+            if (len < 0.5) return false;   // (on the way out from the centre: not a direction reached)
             int at = (int)Math.Floor((Math.Atan2(-v.Y, v.X) + Math.PI) / (2 * Math.PI) * Sectors) % Sectors;
+            bool first = reach[stick][at] == 0;
             reach[stick][at] = Math.Max(reach[stick][at], len);
+            return first;
         }
 
         static double Length((int X, int Y) v) => Math.Sqrt((double)v.X * v.X + (double)v.Y * v.Y) / Full;
@@ -81,11 +88,21 @@ namespace OpenSmash.Launcher
             int drifts = Math.Max(DriftPercent(0), DriftPercent(1));
             int? dz = drifts < 3 ? null : Math.Min(50, drifts + 3);
             if (gamecube && dz <= 10) dz = null;
-            int reached = Math.Min(ReachPercent(0), ReachPercent(1));
+            var used = new[] { ReachPercent(0), ReachPercent(1) }.Where(p => p > 0).ToArray();   // (a stick never moved: left out)
+            int reached = used.Length == 0 ? 100 : used.Min();
             int? outer = reached >= 97 ? null : Math.Clamp(reached - 2, 50, 100);
             if (gamecube && outer >= 98) outer = null;
             return (dz, outer);
         }
+
+        // The dead zone the game uses for a pad whose sections set none (hle_pad.c: a GameCube pad's 10, else 0).
+        public static int DefaultDeadzone(string padType) => padType.Equals("gamecube", StringComparison.OrdinalIgnoreCase) ? 10 : 0;
+
+        // The Dead zone slider's value for a saved one ("12%", or "default"), and what Save writes for a slider value
+        // (null: the pad's default, so the key is taken out).
+        public static int SliderValue(string saved, string padType) =>
+            int.TryParse(saved.TrimEnd('%'), out int v) ? Math.Clamp(v, 0, MaxDeadzone) : DefaultDeadzone(padType);
+        public static int? DeadzoneToWrite(int slider, string padType) => slider == DefaultDeadzone(padType) ? null : Math.Clamp(slider, 0, MaxDeadzone);
 
         // The line the page shows for this step.
         public static string Prompt(Step step) => step switch

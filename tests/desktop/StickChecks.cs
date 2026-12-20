@@ -63,6 +63,16 @@ static class StickChecks
         Check(cal.Result("gamecube") == (null, null), "sticks: a GameCube pad keeps its 10 / 98 when they cover it");
         Measure(cal, ref now, 0.2, 0.52, 0.6);
         Check(cal.Result("gamecube") == (23, 50), "sticks: limits: outer zone 50 at least");
+        // A box controller: its "stick" only ever points 8 ways, all the way out; the right one is never used.
+        cal.Start(now);
+        for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); cal.Feed(now, (0, 0), (0, 0)); }
+        for (int round = 0; round < 2; round++)
+            for (int a = 0; a < 360; a += 45) for (int f = 0; f < 10; f++) { now = now.AddSeconds(0.016); cal.Feed(now, At(a, 1), (0, 0)); }
+        Check(cal.Now == StickCalibration.Step.Roll, "sticks: a box controller's 8 directions are not all of them");
+        for (int f = 0; f < 200; f++) { now = now.AddSeconds(0.016); cal.Feed(now, At(90, 1), (0, 0)); }
+        Check(cal.Now == StickCalibration.Step.Done && cal.Result("xboxone") == (null, null), "sticks: ... but once no new direction comes it is done, the unused stick left out");
+        Check(StickCalibration.SliderValue("default", "gamecube") == 10 && StickCalibration.SliderValue("default", "ps5") == 0 && StickCalibration.SliderValue("12%", "ps5") == 12
+              && StickCalibration.DeadzoneToWrite(10, "gamecube") == null && StickCalibration.DeadzoneToWrite(12, "gamecube") == 12, "sticks: the slider starts at the saved or default dead zone; the default is not written");
         cal.Start(now); cal.Cancel();
         Check(cal.Now == StickCalibration.Step.Idle, "sticks: cancel goes back to idle");
         Check(StickCalibration.Saved(null, null).Contains("no changes") && StickCalibration.Saved(9, null) == "Saved. Dead zone 9%, outer zone default.", "sticks: what Save wrote, in one line");
@@ -86,17 +96,25 @@ static class StickChecks
         for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); pads.L = At(i * 40, 0.05); pads.R = (0, 0); page.Poll(); }
         Check(page.Cal.Now == StickCalibration.Step.Roll && page.Measuring, "sticks: let go, then roll");
         for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); pads.L = At(a, 0.92); pads.R = At(a, 1); page.Poll(); }
-        Check(page.Cal.Now == StickCalibration.Step.Done && !page.Measuring, "sticks: both rolled round: done");
+        Check(page.Cal.Now == StickCalibration.Step.Done && !page.Measuring && page.Deadzone == 8 && page.CanSave, "sticks: both rolled round: done, the slider on what it measured");
         page.Save();
         string text = File.ReadAllText(file);
         Check(text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
               text.Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: dead zone and outer zone in the pad's GUID section, the rest kept");
         Check(page.SavedValues() == ("8%", "90%") && page.Status == "Saved. Dead zone 8%, outer zone 90%.", "sticks: the page says what it saved");
+        Check(page.Deadzone == 8 && !page.CanSave, "sticks: after Save the slider shows what is saved");
+        page.SetDeadzone(15);
+        Check(page.CanSave, "sticks: moving the slider lets Save keep it");
+        page.Save();
+        text = File.ReadAllText(file);
+        Check(text.Contains("deadzone = 15\nouter_zone = 90\n") && page.SavedValues() == ("15%", "90%") && !page.CanSave, "sticks: the slider alone saves the dead zone, the outer zone kept");
         page.Calibrate();
+        page.SetDeadzone(30);
+        Check(page.Deadzone == 15 && !page.CanSave, "sticks: no slider or Save while measuring");
         Check(page.Cancel() && page.Cal.Now == StickCalibration.Step.Idle && !page.Cancel(), "sticks: Esc stops a measurement, once");
         page.Reset();
         text = File.ReadAllText(file);
-        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone =") && page.SavedValues() == ("default", "default"), "sticks: reset takes the keys out again");
+        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone =") && page.SavedValues() == ("default", "default") && page.Deadzone == 0, "sticks: reset takes the keys out again, the slider back on the default");
         page.Stop();
         Check(pads.Disposed, "sticks: SDL closed when the page goes");
         var none = new StickState(file, () => new FakePads { Problem = "no SDL3.dll" });
@@ -158,12 +176,29 @@ static class StickChecks
             surface.Focus();
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "sticks:calibrate", "sticks: Down reaches CALIBRATE");
+            Check(surface.RemapFocus == "sticks:dz", "sticks: Down from the pads reaches the Dead zone slider (" + surface.RemapFocus + ")");
+            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Check(surface.RemapFocus == "sticks:calibrate", "sticks: then the buttons: CALIBRATE (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Sticks?.Measuring == true, "sticks: Enter presses it");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.CurrentView == "settings", "sticks: Esc twice goes back");
+
+            // The Dead zone slider: Up from CALIBRATE reaches it, Right moves it one step.
+            Action("settings:sticks");
+            using (window.CaptureRenderedFrame()) { }
+            surface.Focus();
+            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Key(Avalonia.Input.PhysicalKey.ArrowUp);
+            int before = surface.Sticks!.Deadzone;
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            Check(surface.RemapFocus == "sticks:dz" && surface.Sticks!.Deadzone == before + 1 && surface.Sticks.CanSave, "sticks: Up from the buttons reaches the Dead zone slider, Right moves it (" + surface.RemapFocus + ")");
+            Key(Avalonia.Input.PhysicalKey.Escape);
         }
         finally
         {
