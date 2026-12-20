@@ -80,9 +80,6 @@ static partial class Tests
         void Set(string f, object? v) => type.GetField(f, Any)!.SetValue(form, v);
         object? Call(string m, params object?[] a) => type.GetMethod(m, Any)!.Invoke(form, a);
         string[] TabNames() => ((Array)Get("_settingsTabs")!).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray();
-        string[] ArenaKeys() { var t = ((Array)Get("_settingsTabs")!).Cast<object>().First(x => (string)x.GetType().GetField("Name")!.GetValue(x)! == "SSBU Arena"); return (string[])t.GetType().GetField("SettingKeys")!.GetValue(t)!; }
-        object Row(string key) => ((Array)Get("_settings")!).Cast<object>().First(s => (string)s.GetType().GetField("Key")!.GetValue(s)! == key);
-        string[] Values(string key) { var r = Row(key); return (string[])r.GetType().GetField("Values")!.GetValue(r)!; }
 
         // (an ArenaHandoff that finds no install: nothing of this PC's SSBU Arena is asked)
         Set("_arena", new ArenaHandoff(root, new ArenaOptions { InstallPathFile = Path.Combine(root, "no_install_path.txt"), CacheDir = Path.Combine(root, "arena_cache"), Windows = true }));
@@ -128,32 +125,16 @@ static partial class Tests
         Check(off.All(b => !(bool)b.GetType().GetField("Item4")!.GetValue(b)!), "OpenSmash's game running: PLAY and PLAY OFFLINE off");
         Set("_waitingForGame", false);
 
-        // the tab: only while installed or installing, after Controls
-        Show(S("not-installed"));
-        Check(!TabNames().Contains("SSBU Arena"), "not installed: no SSBU Arena tab");
-        Show(S("installing"));
-        Check(TabNames().Contains("SSBU Arena") && ArenaKeys().Contains("arena:_cancel"), "installing: the tab, with Cancel");
-        Show(S("ready"));
-        var names = TabNames();
-        Check(Array.IndexOf(names, "SSBU Arena") == Array.IndexOf(names, "Controls") + 1, "the tab after Controls: " + string.Join(", ", names));
-        Set("_arenaSettings", RecordedSettings(rec));
-        Call("ArenaRowsBuild");
-        var keys = ArenaKeys();
-        Check(keys.Length == 1 + 12 + 1 + 1, $"rows: about + 12 of the schema (38 less the 10 shared, the input delay and 15 left to SSBU Arena's window) + More settings + remove: {keys.Length}");
-        Check(!keys.Contains("arena:window") && !keys.Contains("arena:volume") && !keys.Contains("arena:fps") && !keys.Contains("arena:keyboard") && !keys.Contains("arena:complete_save"),
-              "rows OpenSmash's own settings have are not in the tab");
-        Check(!keys.Contains("arena:invert_lx") && !keys.Contains("arena:outer_zone") && keys.Contains("arena:_open"), "fine-tuning: in SSBU Arena's window, from More settings");
-        Check(!keys.Contains("arena:region") && !keys.Contains("arena:ping") && !keys.Contains("arena:crash_reports"), "the shared rows are not in the tab");
-        Check(!keys.Contains("arena:input_delay"), "the input delay is not in the tab (0.6.0: Auto only)");
-        Check(Values("arena:deadzone").Length <= 22 && Values("arena:deadzone").Contains("10"), "sliders: short lists with the value");
-        Check(Values("arena:rumble").SequenceEqual(new[] { "on", "off" }), "a bool: On / Off");
-        var iv = (Dictionary<string, string>)Get("_iniValues")!;
-        Check(!iv.ContainsKey("arena:input_delay") && iv["arena:deadzone"] == "10" && iv["arena:rumble"] == "on" && iv["arena:record_ranked"] == "on", "values from the schema");
-        Check((bool)Call("ArenaButtonRow", Row("arena:repair_files"))! && (bool)Call("ArenaButtonRow", Row("arena:controls"))! && !(bool)Call("ArenaButtonRow", Row("arena:stage_bg"))!, "actions and pages are buttons, choices lists");
-        Check(((string)Call("SettingHelp", Row("arena:deadzone"))!).StartsWith("CONTROLLERS"), "a row's help says its group");
+        // (2026-12-20) no SSBU Arena tab: SSBU Arena's own settings window has its settings ("Arena settings" on the panel)
+        bool ArenaRows() => ((Array)Get("_settings")!).Cast<object>().Any(s => ((string)s.GetType().GetField("Key")!.GetValue(s)!).StartsWith("arena:"));
+        foreach (var name in new[] { "not-installed", "installing", "ready" })
+        {
+            Show(S(name));
+            Set("_arenaSettings", name == "ready" ? RecordedSettings(rec) : null);
+            Call("ArenaRowsBuild");
+            Check(!TabNames().Contains("SSBU Arena") && !ArenaRows(), name + ": no SSBU Arena tab and no SSBU Arena rows in Settings");
+        }
         Check(((string)Call("SettingHelp", ((Array)Get("_settings")!).Cast<object>().First(s => (string)s.GetType().GetField("Key")!.GetValue(s)! == "net_ping"))!).StartsWith("ALSO SSBU ARENA"), "Online's ping row: also SSBU Arena");
-        Show(S("not-installed"));
-        Check(!TabNames().Contains("SSBU Arena") && !((Array)Get("_settings")!).Cast<object>().Any(s => ((string)s.GetType().GetField("Key")!.GetValue(s)!).StartsWith("arena:_cancel")), "removed: the tab goes");
 
         // the catalogs: what the card says, in the six languages
         var english = new List<string>();
@@ -325,36 +306,6 @@ static partial class Tests
         // Settings > SSBU Arena
         Call("ReadSettings");
         int Tab(string n) => Array.FindIndex(((Array)type.GetField("_settingsTabs", Any)!.GetValue(form)!).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray(), x => x == n);
-        Set("_arenaSettings", RecordedSettings(rec));
-        Call("ArenaRowsBuild");
-        Set("_settingsTab", Tab("SSBU Arena")); Set("_settingsScroll", 0f); Set("_sel", 0); Set("_keys", false);
-        Set("_arenaSettingsNote", "Saved. It applies the next time SSBU Arena starts.");
-        Shot("settings-arena-1-online-video.png", "settings");
-        Set("_arenaSettingsNote", "");
-        float max = 0;
-        for (int page = 2; page <= 5; page++)
-        {
-            Set("_settingsScroll", (float)((page - 1) * 7 * 74));   // (seven rows a page at 720p)
-            Shot($"settings-arena-{page}.png", "settings");
-            max = (float)type.GetField("_settingsMaxScroll", Any)!.GetValue(form)!;
-            if ((page - 1) * 7 * 74 >= max) break;
-        }
-        // a list open (the window's)
-        Set("_settingsScroll", 0f);
-        Set("_openDropdownKey", "arena:stage_bg"); Set("_ddFirst", -1); Set("_dropdownHoverIndex", 1);
-        Shot("settings-arena-window-list.png", "settings");
-        Set("_openDropdownKey", null);
-        // 0.2.80: only its own settings window
-        Show(states.First(x => x.Name == "ready-0.2.80").State);
-        Set("_arenaSettings", new ArenaSettings { NeedsUpdate = true, Version = "0.2.80" });
-        Call("ArenaRowsBuild");
-        Set("_settingsTab", Tab("SSBU Arena"));
-        Shot("settings-arena-0.2.80.png", "settings");
-        // installing: the progress and Cancel
-        Show(states.First(x => x.Name == "installing").State);
-        Set("_arenaSettings", null); Set("_arenaSettingsFailed", true);
-        Set("_settingsTab", Tab("SSBU Arena"));
-        Shot("settings-arena-installing.png", "settings");
         // Online: the three shared rows marked
         Show(states.First(x => x.Name == "ready").State);
         Set("_arenaSettings", RecordedSettings(rec)); Set("_arenaSettingsFailed", false);
@@ -373,10 +324,6 @@ static partial class Tests
                 Set("_sel", 3); Set("_keys", true);
                 Shot(lang + "-card-" + name + ".png", "play");
             }
-            Show(states.First(x => x.Name == "ready").State);
-            Set("_arenaSettings", RecordedSettings(rec)); Call("ArenaRowsBuild");
-            Set("_settingsTab", Tab("SSBU Arena")); Set("_settingsScroll", 0f); Set("_sel", 0); Set("_keys", false);
-            Shot(lang + "-settings-arena-1.png", "settings");
         }
         UiLocale.Select(before);
         form.Hide();

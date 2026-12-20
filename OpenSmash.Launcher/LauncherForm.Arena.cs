@@ -301,6 +301,7 @@ namespace OpenSmash.Launcher
                 case "arena:details": ArenaDetails(); break;
                 case "arena:logs": _ = ArenaOpenPage("settings:help"); break;
                 case "arena:settings": ArenaOpenSettingsTab(); break;
+                case "arena:remove": ArenaRemoveAsk(); break;
                 case "arena:verify": _ = VerifyGameFilesAsync(); break;
                 case "arena:setup": ArenaStartInstall(); break;
                 case "arena:fix":

@@ -68,6 +68,7 @@ namespace OpenSmash.Launcher
         void ArenaOpenSettingsTab()
         {
             if (!ArenaTabOn) return;
+            if (!ArenaTabShown) { _ = ArenaOpenPage("settings"); return; }   // (SSBU Arena's own settings window)
             ArenaRowsBuild();
             GoView("settings");
             ShowSettingsSection(Array.FindIndex(_settingsTabs, t => t.Name == ArenaTabName));
@@ -126,7 +127,17 @@ namespace OpenSmash.Launcher
             var rows = new List<Setting>();
             _arenaRowInfo.Clear();
             void Row(Setting set, string group, string help) { rows.Add(set); _arenaRowInfo[set.Key] = (group, help); }
+            if (ArenaTabShown) ArenaRowsOf(s, Row);
+            ArenaTabPut(rows);
+        }
 
+        /// <summary>(2026-12-20) No SSBU Arena tab in OpenSmash's Settings: SSBU Arena has a settings window of its own with every
+        /// row (Arena settings on the RANKED panel opens it), and the tab only repeated it. The rows OpenSmash's own settings have
+        /// are still written to SSBU Arena (ArenaShared). Kept switchable while the tab's code is still here.</summary>
+        const bool ArenaTabShown = false;
+
+        void ArenaRowsOf(ArenaState s, Action<Setting, string, string> Row)
+        {
             string about = s.Kind switch
             {
                 ArenaStateKind.Installing when s.Progress is { } p => UiLocale.Text(ArenaPhaseText(p.Phase, false)) + (p.Indeterminate ? "" : " " + Math.Floor(p.Percent).ToString("0", CultureInfo.InvariantCulture) + " %"),
@@ -170,13 +181,16 @@ namespace OpenSmash.Launcher
             if (s.Installed && s.Kind != ArenaStateKind.Installing)
                 Row(new Setting { Key = "arena:_remove", Label = "Remove SSBU Arena", Values = new[] { "remove" }, Labels = new[] { "Remove…" } }, "",
                     "Its folder and files, with or without its saves and replays. OpenSmash stays as it is.");
+        }
 
+        void ArenaTabPut(List<Setting> rows)
+        {
             _settings = _settings.Where(x => !IsArenaKey(x.Key)).Concat(rows).ToArray();
             ArenaFillValues();
 
             // the tab: shown or not, its rows
             int at = Array.FindIndex(_settingsTabs, t => t.Name == ArenaTabName);
-            bool want = ArenaTabOn;
+            bool want = ArenaTabOn && ArenaTabShown;
             if (want != (at >= 0))
             {
                 string current = _settingsTabs.Length > 0 ? _settingsTabs[Math.Clamp(_settingsTab, 0, _settingsTabs.Length - 1)].Name : "";
