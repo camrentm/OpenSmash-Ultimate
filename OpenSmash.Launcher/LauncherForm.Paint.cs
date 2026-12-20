@@ -929,16 +929,19 @@ namespace OpenSmash.Launcher
             {
                 var st = PushFade(g, Up(t, 0), 24 * s);
                 float ey = 86 * s, eh = 16 * s, k = 2 * s * 0.577f;
-                float bw = 96 * s, bh = 32 * s, by = (HeaderH + 6) * s;
-                Theme.ButtonAnimated(g, "BACK", x, by, bw, bh, s, primary: false, Hov("nav:back", _hover == "nav:back"), true, 12 * s, _alpha, press: Press("nav:back"));
-                AddHit("nav:back", x, by, bw, bh);
-                float ex = x + bw + 18 * s;
+                // (2026-12-20) No BACK button: the header's tabs and Esc go back. A sub-page's section name ("MODS" above
+                // PLUGINS.) is the way up instead: a link, brighter when pointed at.
+                float ex = x;
                 string crumb = SectionEyebrow(eyebrow, title);
                 if (crumb != "")
                 {
-                    using (var b = new SolidBrush(A(Theme.Accent)))
+                    float hv = Hov("nav:back", _hover == "nav:back");
+                    var cc = Theme.Mix(Theme.Accent, Theme.Text, hv);
+                    using (var b = new SolidBrush(A(cc)))
                         g.FillPolygon(b, new[] { new PointF(ex + k, ey + eh / 2 - s), new PointF(ex + 34 * s + k, ey + eh / 2 - s), new PointF(ex + 34 * s, ey + eh / 2 + s), new PointF(ex, ey + eh / 2 + s) });
-                    Theme.Label(g, crumb, FM(13 * s), A(Theme.Accent), ex + 46 * s, ey, eh, 13 * s * 0.2f);
+                    float cw = Theme.TextWidth(g, crumb, FM(13 * s), 13 * s * 0.2f, localize: false);
+                    Theme.Label(g, crumb, FM(13 * s), A(cc), ex + 46 * s, ey, eh, 13 * s * 0.2f);
+                    AddHit("nav:back", ex, ey - 8 * s, 46 * s + cw + 8 * s, eh + 16 * s);
                 }
                 PopFade(g, st);
             }
@@ -1671,8 +1674,8 @@ namespace OpenSmash.Launcher
             float nameSpacing = 0.24f * s, nameGap = 16 * s, longestName = 0;
             foreach (var set in _settings.Where(x => IsArenaKey(x.Key) == IsArenaTab(tab)))
                 if (!string.IsNullOrEmpty(set.Label)) longestName = Math.Max(longestName, Theme.TextWidth(g, set.Label.ToUpperInvariant(), nameFont, nameSpacing));
-            if (cw - 76 * s - nameGap - ctlW < longestName)
-                ctlW = Math.Max(Math.Min(ctlW, cw * 0.42f), cw - 76 * s - nameGap - longestName);
+            if (cw - 16 * s - nameGap - ctlW < longestName)
+                ctlW = Math.Max(Math.Min(ctlW, cw * 0.42f), cw - 16 * s - nameGap - longestName);
             float ctlX = x + cw - ctlW, ctlH = 40 * s;
 
             var rowTops = new float[vis.Length];
@@ -1751,7 +1754,6 @@ namespace OpenSmash.Launcher
                     if (rule < x + cw) HLine(g, rule, x + cw, hy + headerH / 2);
                 }
                 if (IsArenaTab(tab)) PaintArenaTabNote(g, x, hy, cw, headerH);   // (LauncherForm.ArenaSettings.cs)
-                int local = 0;
                 foreach (var key in _settingsTabs[tab].SettingKeys)
                 {
                     if (cursor >= vis.Length || vis[cursor].Key != key) continue;
@@ -1759,7 +1761,6 @@ namespace OpenSmash.Launcher
                     int idx = Array.IndexOf(_settings, set);
                     int i = cursor;
                     cursor++;
-                    local++;
                     string id = $"set:{idx}";
                     bool isOpen = _openDropdownKey == set.Key;
                     if (isOpen) openIdx = i;
@@ -1772,14 +1773,8 @@ namespace OpenSmash.Launcher
                     var st = PushReveal(g, i + 1);
 
                     RowWash(g, x, ry, cw, rh, e);
-                    var num = TextPath(local.ToString("00"), 40 * s);
-                    var nb = num.GetBounds();
-                    var ns = g.Save();
-                    g.TranslateTransform(x, ry + (rh - nb.Height) / 2 - nb.Top);
-                    using (var pen = new Pen(A(Theme.Mix(Theme.Dim, Theme.Accent, e)), Math.Max(1, 1.5f * s))) g.DrawPath(pen, num);
-                    g.Restore(ns);
 
-                    float lx = x + 76 * s;   // (a hovered row is highlighted in place: its number and name no longer slide right)
+                    float lx = x + 16 * s;   // (no row numbers: the name starts just past the hover bar, and a hovered row does not slide)
                     var (names, nf, nsp, _) = FitName(g, set.Label.ToUpperInvariant(), nameFont, nameSpacing, ctlX - nameGap - lx);
                     float nh = 22 * s * nf.Size / nameFont.Size, nLead = 6 * s, ny = ry + (rh - names.Length * nh - (names.Length - 1) * nLead) / 2;
                     for (int li = 0; li < names.Length; li++)
@@ -1875,7 +1870,7 @@ namespace OpenSmash.Launcher
                 FitSettingEdit(editAt);
 
             if (tipIdx >= 0)
-                PaintSettingTip(g, SettingHelp(vis[tipIdx]), x + 76 * s, FitName(g, vis[tipIdx].Label.ToUpperInvariant(), nameFont, nameSpacing, ctlX - nameGap - x - 76 * s).Width,
+                PaintSettingTip(g, SettingHelp(vis[tipIdx]), x + 16 * s, FitName(g, vis[tipIdx].Label.ToUpperInvariant(), nameFont, nameSpacing, ctlX - nameGap - x - 16 * s).Width,
                     ctlX - 24 * s, listTop + (rowTops[tipIdx] - _settingsScroll), rowH, listTop + viewH, tipE, x + cw);
 
             if (openIdx >= 0)
