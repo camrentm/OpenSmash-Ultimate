@@ -747,57 +747,6 @@ static partial class Tests
         for (int i = 0; i < dlcHits.Count; i++)
             for (int j = i + 1; j < dlcHits.Count; j++)
                 Check(!dlcHits[i].R.IntersectsWith(dlcHits[j].R), $"DLC: {dlcHits[i].Id} and {dlcHits[j].Id} do not overlap");
-        // (scratch, review only) the PROFILE page with made-up boards and a made-up account
-        try
-        {
-            string[] names = { "Camren", "AVeryLongPlayerNameHere", "zz", "Mkleo_fan_2000", "Player5", "Tweek", "a", "SomeoneElse", "Leffen", "Glutonny" };
-            string[] tiers = { "Grandmaster", "Master", "Diamond II", "Platinum I", "Gold III", "", "Silver", "Bronze II", "Iron", "Challenger" };
-            string[] fighters = { "mario", "pikachu", "kirby", "link", "samus", "fox", "ness", "yoshi", "donkey", "luigi" };
-            var ranked = Enumerable.Range(0, 10).Select(i => new OpenSmash.Core.RankedRow
-            {
-                Rank = i + 1, Username = names[i], Tag = 1000 + i * 37, Tier = tiers[i], TierColor = "#E0A83A", Wins = 120 - i * 7, Losses = 30 + i, Rating = 2100 - i * 55, Placed = true,
-                Fighters = Enumerable.Range(0, 3).Select(k => new OpenSmash.Core.RankedFighter { Fighter = fighters[(i + k) % 10] }).ToList(),
-            }).ToList();
-            Set("_rankedRows", ranked); Set("_rankedAsked", true);
-            Set("_topMastery", Enumerable.Range(0, 10).Select(i => new OpenSmash.Core.MasteryRow { Name = names[i], Tag = 1000 + i * 37, MainFighter = fighters[i], Pos = i + 1, Given = 98000 - i * 9100 }).ToList());
-            Set("_topMasteryAsked", true);
-            var account = new OpenSmash.Core.Account(repo, new OpenSmash.Core.AccountService { Url = "http://127.0.0.1:9", Key = "k" });
-            var meProp = typeof(OpenSmash.Core.Account).GetProperty("Me")!;
-            Set("_account", account);
-            Set("_view", "competitive");
-            Shot("profile-signed-out.png", "competitive");
-            meProp.SetValue(account, new OpenSmash.Core.Profile { Id = "u", Username = "Camren", Tag = 1000, DiscordId = "1" });
-            var mm = new OpenSmash.Core.MasteryMe { FromService = true, Rank = new OpenSmash.Core.MasteryRank { Pos = 42, Total = 98000, TotalCount = 900 } };
-            for (int i = 0; i < 10; i++) mm.Fighters.Add(new OpenSmash.Core.MasteryFighter { Fighter = fighters[i], Points = 30000 - i * 2900, Games = 400 - i * 35, Wins = 240 - i * 22 });
-            Set("_mastery", mm); Set("_masteryAsked", true);
-            Shot("profile-signed-in.png", "competitive");
-            Set("_boardTab", 1);
-            Shot("profile-mastery-tab.png", "competitive");
-            Set("_fighterPickOpen", true);
-            Shot("profile-pick.png", "competitive");
-            Set("_fighterFirst", 40);
-            Shot("profile-pick-scrolled.png", "competitive");
-            Set("_fighterPickOpen", false); Set("_masteryFighter", "kirby"); Set("_fighterMasteryAsked", true);
-            Set("_fighterMastery", Enumerable.Range(0, 10).Select(i => new OpenSmash.Core.MasteryRow { Name = names[9 - i], Tag = 1000 + i * 37, MainFighter = fighters[i], Pos = i + 1, Given = 31000 - i * 2100 }).ToList());
-            Shot("profile-pick-kirby.png", "competitive");
-            Set("_masteryFighter", null);
-            Set("_boardTab", 0);
-            Set("_accountError", "The lobby did not answer: try again.");
-            Shot("profile-error.png", "competitive");
-            Set("_accountError", "");
-            mm.Fighters.RemoveRange(2, 8);
-            Shot("profile-two-fighters.png", "competitive");
-            for (int i = 2; i < 10; i++) mm.Fighters.Add(new OpenSmash.Core.MasteryFighter { Fighter = fighters[i], Points = 30000 - i * 2900, Games = 400 - i * 35, Wins = 240 - i * 22 });
-            form.ClientSize = new System.Drawing.Size(1044, 587); Application.DoEvents();
-            foreach (var (n, signed) in new[] { ("profile-1044.png", true), ("profile-1044-signed-out.png", false) })
-            {
-                if (!signed) meProp.SetValue(account, null);
-                using var warm = new System.Drawing.Bitmap(1044, 587); form.DrawToBitmap(warm, new System.Drawing.Rectangle(0, 0, 1044, 587));
-                Thread.Sleep(600); Application.DoEvents();
-                using var bmp = new System.Drawing.Bitmap(1044, 587); form.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, 1044, 587)); bmp.Save(Path.Combine(outDir, n));
-            }
-        }
-        catch (Exception e) { Console.WriteLine("profile shots: " + e); }
         form.Close();
     }
 
