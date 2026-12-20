@@ -485,6 +485,7 @@ internal sealed class PadPicker : Control
         TabStop = true;
         AccessibleRole = AccessibleRole.ComboBox;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+        SetStyle(ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, false);   // (the press opens or closes the list: no second Click on release to undo it)
         BackColor = Theme.Bg;
         MouseEnter += (_, _) => { hover = true; Invalidate(); };
         MouseLeave += (_, _) => { hover = false; Invalidate(); };
