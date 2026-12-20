@@ -201,7 +201,7 @@ namespace OpenSmash.Launcher
                 // (the top mastery: the accounts service's board, the lobbies' lists only when it fails)
                 var top = mastery && OpenSmash.Core.Mastery.TopOn
                           && OpenSmash.Core.CommunityPoll.BoardDue(_boardAt, DateTime.UtcNow, OpenSmash.Core.CommunityPoll.BoardInterval)
-                    ? OpenSmash.Core.Mastery.TopAsync(_account, _httpClient, OpenSmash.Core.OfficialLobby.All(_repo), CancellationToken.None, 5) : null;
+                    ? OpenSmash.Core.Mastery.TopAsync(_account, _httpClient, OpenSmash.Core.OfficialLobby.All(_repo), CancellationToken.None, 10) : null;   // (ten: the PROFILE page's MASTERY board, as the ranked one)
                 _count = await counted;
                 if (_count != null) _lobbyAsked = true;
                 LobbyCompose();

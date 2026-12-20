@@ -35,7 +35,7 @@ jobs:
           git rm -rq --cached .
           New-Item -ItemType Directory -Force review-shots | Out-Null
           Copy-Item "$env:RUNNER_TEMP\renders\profile*.png" review-shots\ -ErrorAction SilentlyContinue
-          Get-Content $env:RUNNER_TEMP\run.log -Tail 200 | Set-Content review-shots\run-tail.log
+          Get-Content $env:RUNNER_TEMP\run.log -Tail 200 | Set-Content review-shots\run-tail.txt
           git add review-shots
           git commit -qm "Profile renders (LAUNCHER_TEST_RENDER, ${{ github.sha }})"
           git push -f origin HEAD:refs/heads/claude/project-thread-83vzgy-out

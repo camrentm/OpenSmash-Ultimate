@@ -759,7 +759,7 @@ static partial class Tests
                 Fighters = Enumerable.Range(0, 3).Select(k => new OpenSmash.Core.RankedFighter { Fighter = fighters[(i + k) % 10] }).ToList(),
             }).ToList();
             Set("_rankedRows", ranked); Set("_rankedAsked", true);
-            Set("_topMastery", Enumerable.Range(0, 5).Select(i => new OpenSmash.Core.MasteryRow { Name = names[i], Tag = 1000 + i * 37, MainFighter = fighters[i], Pos = i + 1, Given = 98000 - i * 9100 }).ToList());
+            Set("_topMastery", Enumerable.Range(0, 10).Select(i => new OpenSmash.Core.MasteryRow { Name = names[i], Tag = 1000 + i * 37, MainFighter = fighters[i], Pos = i + 1, Given = 98000 - i * 9100 }).ToList());
             Set("_topMasteryAsked", true);
             var account = new OpenSmash.Core.Account(repo, new OpenSmash.Core.AccountService { Url = "http://127.0.0.1:9", Key = "k" });
             var meProp = typeof(OpenSmash.Core.Account).GetProperty("Me")!;

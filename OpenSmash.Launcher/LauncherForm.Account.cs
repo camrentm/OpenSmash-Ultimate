@@ -271,7 +271,6 @@ namespace OpenSmash.Launcher
                 Theme.Label(g, Mastery.N(r.Wins), FM(13 * s), A(Theme.Muted), ix, y, rowH, 0, StringAlignment.Far, cWins);
                 y += rowH;
             }
-            Theme.Label(g, "Points for playing, they only go up. Ranked lives in SSBU Arena.", FB(11 * s), A(Theme.Dim), ix, y + 4 * s, 16 * s);
         }
     }
 }

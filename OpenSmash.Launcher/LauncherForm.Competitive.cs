@@ -213,7 +213,7 @@ namespace OpenSmash.Launcher
             string? accountName = me?.Username;
             string who = _discord?.Shown ?? me?.Display ?? "You";
             int rank = _mine?.Rank > 0 ? _mine.Rank : _discordRank;
-            if (mastery && AccountMode) rank = _mastery?.Rank is { Pos: > 0 and <= 99999 } mr ? (int)mr.Pos : 0;
+            if (mastery && AccountMode) rank = 0;   // (the mastery place is said in the MASTERY section's head)
             uint best = _mine?.Gsp ?? (_discordRecords.Count > 0 ? _discordRecords[0].Gsp : 0u);
             int bestFighter = _mine?.Fighter ?? (_discordRecords.Count > 0 ? _discordRecords[0].Fighter : -1);
             string gspLine = best > 0
@@ -257,7 +257,7 @@ namespace OpenSmash.Launcher
             float rankedH = mine != null ? 34 * s : 0, mRowH = 22 * s;
             float errorH = _accountError != "" ? 22 * s : 0, buttonsH = bh + 10 * s + bh;
             float fixedH = headH + rankedH + errorH + 16 * s + buttonsH + pad;
-            float masteryFixed = 26 * s + 18 * s + 22 * s + 14 * s;   // (PaintAccountMastery: its head, its columns, its last line)
+            float masteryFixed = 26 * s + 18 * s + 14 * s;   // (PaintAccountMastery: its head and its columns)
             int fit = mastery ? (int)Math.Clamp(Math.Floor((maxH - fixedH - masteryFixed) / mRowH), 1, 8) : 0;
             var mrows = mastery && _mastery != null ? _mastery.Fighters.Take(fit).ToList() : new List<MasteryFighter>();
             float bodyH = mastery ? masteryFixed + Math.Max(1, mrows.Count) * mRowH : 30 * s;
@@ -286,7 +286,7 @@ namespace OpenSmash.Launcher
             if (_accountError != "") Theme.Label(g, Fit(g, UiLocale.Text(_accountError), FB(12 * s), iw), FB(12 * s), A(Theme.Bad), ix, by1 - errorH, 16 * s);
             // (v0.5.0) the leaderboard choice: the official lobbies list a signed-in account by its name unless it hides
             string shownLabel = _accountShown ? "HIDE MY NAME ON THE LEADERBOARD" : "SHOW MY NAME ON THE LEADERBOARD";
-            Theme.ButtonAnimated(g, shownLabel, ix, by1, iw, bh, s, primary: !_accountShown, Hov("account:shown", _hover == "account:shown"), true, 12 * s, _alpha, press: Press("account:shown"));
+            Theme.ButtonAnimated(g, shownLabel, ix, by1, iw, bh, s, primary: !_accountShown, Hov("account:shown", _hover == "account:shown"), true, 11 * s, _alpha, press: Press("account:shown"));
             AddHit("account:shown", ix, by1, iw, bh);
             float half = (iw - 10 * s) / 2;
             bool page = _account?.Service.AccountPage != null;
