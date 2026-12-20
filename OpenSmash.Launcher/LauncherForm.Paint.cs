@@ -1506,7 +1506,7 @@ namespace OpenSmash.Launcher
 
             {
                 var st = PushReveal(g, 0);
-                Theme.DrawWrapped(g, "Community plugins that movesets and new characters need. Same list as Settings in OpenSmash Mods.",
+                Theme.DrawWrapped(g, "Plugins that some movesets and new fighters need.",
                     FB(16 * s), A(Theme.Muted), x, ContentTop * s - 4 * s, cw, 52 * s);
                 PopFade(g, st);
             }
