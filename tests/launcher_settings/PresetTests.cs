@@ -202,7 +202,7 @@ static partial class Tests
                 foreach (var k in new[] { Keys.Left, Keys.Right, Keys.Up, Keys.Down })
                     if (seen.Add((string)step.Invoke(null, new object[] { focus, at, k })!)) todo.Enqueue((string)step.Invoke(null, new object[] { focus, at, k })!);
             }
-            string[] want = view == "competitive" ? new[] { "comp:arena", "comp:full", "comp:region:1", "nav:play", "nav:settings", "close", "report" } : new[] { "nav:play", "nav:mods", "close", "report", "play:mods" };
+            string[] want = view == "competitive" ? new[] { "comp:tab:1", "comp:full", "comp:region:1", "nav:play", "nav:settings", "close", "report" } : new[] { "nav:play", "nav:mods", "close", "report", "play:mods" };
             if (!(want.All(ids.Contains) && seen.Count == focus.Count)) Console.WriteLine("  " + view + ": " + string.Join(" ", focus.Select(f => f.Id + (seen.Contains(f.Id) ? "" : "(NOT REACHED)") + $"@{f.R.X:0},{f.R.Y:0},{f.R.Width:0}x{f.R.Height:0}")));
             Check(want.All(ids.Contains) && seen.Count == focus.Count, $"{view} by the arrows: {string.Join(", ", want)} among the {focus.Count} controls, all reached");
         }
