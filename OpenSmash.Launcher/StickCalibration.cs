@@ -17,6 +17,7 @@ namespace OpenSmash.Launcher
         public const int Sectors = 24;           // (rolled: every 15 degrees of each stick reached at least once)
         public const double SettleSeconds = 2.5; // (or no new direction for this long: a box or digital stick has only 8)
         public const int MaxDeadzone = 50;       // (runtime/hle_pad.c takes 0-50)
+        public const int MinOuter = 50;          // (and an outer zone of 50-100)
         const double Full = 32767.0;
 
         public Step Now { get; private set; } = Step.Idle;
@@ -98,11 +99,17 @@ namespace OpenSmash.Launcher
         // The dead zone the game uses for a pad whose sections set none (hle_pad.c: a GameCube pad's 10, else 0).
         public static int DefaultDeadzone(string padType) => padType.Equals("gamecube", StringComparison.OrdinalIgnoreCase) ? 10 : 0;
 
-        // The Dead zone slider's value for a saved one ("12%", or "default"), and what Save writes for a slider value
-        // (null: the pad's default, so the key is taken out).
+        // The outer zone (the page's Range slider) the game uses when none is set: a GameCube pad's 98, else 100.
+        public static int DefaultOuter(string padType) => padType.Equals("gamecube", StringComparison.OrdinalIgnoreCase) ? 98 : 100;
+
+        // The sliders' values for saved ones ("12%", or "default"), and what is written for a slider value (null: the
+        // pad's default, so the key is taken out).
         public static int SliderValue(string saved, string padType) =>
             int.TryParse(saved.TrimEnd('%'), out int v) ? Math.Clamp(v, 0, MaxDeadzone) : DefaultDeadzone(padType);
         public static int? DeadzoneToWrite(int slider, string padType) => slider == DefaultDeadzone(padType) ? null : Math.Clamp(slider, 0, MaxDeadzone);
+        public static int RangeValue(string saved, string padType) =>
+            int.TryParse(saved.TrimEnd('%'), out int v) ? Math.Clamp(v, MinOuter, 100) : DefaultOuter(padType);
+        public static int? OuterToWrite(int slider, string padType) => slider == DefaultOuter(padType) ? null : Math.Clamp(slider, MinOuter, 100);
 
         // The line the page shows for this step.
         public static string Prompt(Step step) => step switch
@@ -112,10 +119,5 @@ namespace OpenSmash.Launcher
             Step.Done => "Done. Press Save to keep it.",
             _ => "Press Calibrate and follow the steps.",
         };
-
-        // What Save wrote, as one line.
-        public static string Saved(int? deadzone, int? outer) =>
-            deadzone == null && outer == null ? "Saved. Your sticks need no changes."
-            : UiLocale.Format("Saved. Dead zone {0}, outer zone {1}.", deadzone == null ? "default" : deadzone + "%", outer == null ? "default" : outer + "%");
     }
 }

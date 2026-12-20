@@ -450,6 +450,7 @@
     "Automatic": "自動",
     "None": "なし",
     "Dead zone": "デッドゾーン",
+    "Range": "範囲",
     "How far a stick moves before the game sees it. Raise it if your character moves by itself.": "スティックをどれだけ動かすとゲームが認識するか。キャラクターが勝手に動く場合は上げてください。",
     "Outer zone": "外側ゾーン",
     "How far a stick must go for a full tilt. Lower it if a worn stick never reaches a full tilt.": "最大まで倒したと認識されるスティックの位置。摩耗したスティックが最大まで届かない場合は下げてください。",

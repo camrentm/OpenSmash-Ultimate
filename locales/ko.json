@@ -450,6 +450,7 @@
     "Automatic": "자동",
     "None": "없음",
     "Dead zone": "데드존",
+    "Range": "범위",
     "How far a stick moves before the game sees it. Raise it if your character moves by itself.": "게임이 스틱 입력을 인식하기 전까지 움직여야 하는 거리. 캐릭터가 혼자 움직이면 높이세요.",
     "Outer zone": "외곽 범위",
     "How far a stick must go for a full tilt. Lower it if a worn stick never reaches a full tilt.": "스틱을 끝까지 기울인 것으로 인식되는 거리. 낡은 스틱이 끝까지 닿지 않으면 낮추세요.",

@@ -450,6 +450,7 @@
     "Automatic": "Automatisch",
     "None": "Keiner",
     "Dead zone": "Totzone",
+    "Range": "Reichweite",
     "How far a stick moves before the game sees it. Raise it if your character moves by itself.": "Wie weit sich ein Stick bewegen muss, bevor das Spiel es erkennt. Erhöhe sie, wenn sich dein Charakter von selbst bewegt.",
     "Outer zone": "Außenzone",
     "How far a stick must go for a full tilt. Lower it if a worn stick never reaches a full tilt.": "Wie weit ein Stick für vollen Ausschlag gehen muss. Senke sie, wenn ein abgenutzter Stick nie den vollen Ausschlag erreicht.",

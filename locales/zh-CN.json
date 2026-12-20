@@ -1235,6 +1235,7 @@
     "The game's volume when it starts; the menu in the game changes it while you play.": "游戏启动时的音量；游戏中的菜单可在游玩时调整。",
     "Automatic": "自动",
     "Dead zone": "死区",
+    "Range": "范围",
     "How far a stick moves before the game sees it. Raise it if your character moves by itself.": "摇杆移动多远后游戏才会识别。如果角色自己移动，请调高。",
     "Outer zone": "外侧死区",
     "How far a stick must go for a full tilt. Lower it if a worn stick never reaches a full tilt.": "摇杆需要推多远才算推满。如果磨损的摇杆总推不满，请调低。",

@@ -450,6 +450,7 @@
     "Automatic": "Automático",
     "None": "Ninguno",
     "Dead zone": "Zona muerta",
+    "Range": "Alcance",
     "How far a stick moves before the game sees it. Raise it if your character moves by itself.": "Cuánto se mueve un stick antes de que el juego lo detecte. Súbela si tu personaje se mueve solo.",
     "Outer zone": "Zona exterior",
     "How far a stick must go for a full tilt. Lower it if a worn stick never reaches a full tilt.": "Cuánto debe moverse un stick para la inclinación máxima. Bájala si un stick desgastado nunca llega a la inclinación máxima.",

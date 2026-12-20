@@ -75,7 +75,6 @@ static class StickChecks
               && StickCalibration.DeadzoneToWrite(10, "gamecube") == null && StickCalibration.DeadzoneToWrite(12, "gamecube") == 12, "sticks: the slider starts at the saved or default dead zone; the default is not written");
         cal.Start(now); cal.Cancel();
         Check(cal.Now == StickCalibration.Step.Idle, "sticks: cancel goes back to idle");
-        Check(StickCalibration.Saved(null, null).Contains("no changes") && StickCalibration.Saved(9, null) == "Saved. Dead zone 9%, outer zone default.", "sticks: what Save wrote, in one line");
     }
 
     static void State(string repo)
@@ -89,32 +88,37 @@ static class StickChecks
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var page = new StickState(file, () => pads, () => now);
         page.Start();
-        Check(page.Selected?.Id == 7 && page.SavedValues() == ("default", "default"), "sticks: the pad chosen, nothing saved yet");
-        page.Save();
-        Check(!File.ReadAllText(file).Contains("deadzone"), "sticks: Save does nothing before a measurement");
+        Check(page.Selected?.Id == 7 && page.SavedValues() == ("default", "default") && page.Deadzone == 0 && page.Range == 100, "sticks: the pad chosen, nothing saved yet, the sliders on its defaults");
+        Check(!File.ReadAllText(file).Contains("deadzone"), "sticks: nothing written before a change");
         page.Calibrate();
         for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); pads.L = At(i * 40, 0.05); pads.R = (0, 0); page.Poll(); }
         Check(page.Cal.Now == StickCalibration.Step.Roll && page.Measuring, "sticks: let go, then roll");
         for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); pads.L = At(a, 0.92); pads.R = At(a, 1); page.Poll(); }
-        Check(page.Cal.Now == StickCalibration.Step.Done && !page.Measuring && page.Deadzone == 8 && page.CanSave, "sticks: both rolled round: done, the slider on what it measured");
-        page.Save();
         string text = File.ReadAllText(file);
-        Check(text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
-              text.Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: dead zone and outer zone in the pad's GUID section, the rest kept");
-        Check(page.SavedValues() == ("8%", "90%") && page.Status == "Saved. Dead zone 8%, outer zone 90%.", "sticks: the page says what it saved");
-        Check(page.Deadzone == 8 && !page.CanSave, "sticks: after Save the slider shows what is saved");
+        Check(!page.Measuring && text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
+              text.Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: both rolled round: saved straight away in the pad's GUID section, the rest kept");
+        Check(page.SavedValues() == ("8%", "90%") && page.Status == "Saved." && page.Deadzone == 8 && page.Range == 90, "sticks: the page says what it saved, the sliders on it");
         page.SetDeadzone(15);
-        Check(page.CanSave, "sticks: moving the slider lets Save keep it");
-        page.Save();
-        text = File.ReadAllText(file);
-        Check(text.Contains("deadzone = 15\nouter_zone = 90\n") && page.SavedValues() == ("15%", "90%") && !page.CanSave, "sticks: the slider alone saves the dead zone, the outer zone kept");
+        Check(File.ReadAllText(file).Contains("deadzone = 15\nouter_zone = 90\n") && page.SavedValues() == ("15%", "90%"), "sticks: the Dead zone slider saves as it moves");
+        page.SetRange(82);
+        Check(File.ReadAllText(file).Contains("deadzone = 15\nouter_zone = 82\n") && page.Range == 82, "sticks: so does the Range slider");
+        page.SetRange(20);
+        Check(page.Range == StickCalibration.MinOuter, "sticks: Range stops at 50%");
         page.Calibrate();
         page.SetDeadzone(30);
-        Check(page.Deadzone == 15 && !page.CanSave, "sticks: no slider or Save while measuring");
+        Check(page.Deadzone == 15, "sticks: no slider while measuring");
         Check(page.Cancel() && page.Cal.Now == StickCalibration.Step.Idle && !page.Cancel(), "sticks: Esc stops a measurement, once");
         page.Reset();
         text = File.ReadAllText(file);
-        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone =") && page.SavedValues() == ("default", "default") && page.Deadzone == 0, "sticks: reset takes the keys out again, the slider back on the default");
+        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone =") && page.SavedValues() == ("default", "default") && page.Deadzone == 0 && page.Range == 100, "sticks: reset takes the keys out again, the sliders back on the defaults");
+        // A second pad: its own section, its own values (a GameCube pad's defaults 10 / 98).
+        pads.List.Add(new PadDevice(8, "GameCube Adapter Port 1", "gamecube", "03000000790000004418000000000000"));
+        now = now.AddSeconds(2); page.Poll();
+        page.Choose(1);
+        Check(page.Selected?.Id == 8 && page.Deadzone == 10 && page.Range == 98, "sticks: another pad from the list: its own defaults");
+        page.SetDeadzone(14);
+        page.Choose(0);
+        Check(page.Deadzone == 0 && File.ReadAllText(file).Contains("[device 03000000790000004418000000000000]") && !File.ReadAllText(file).Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone"), "sticks: each pad keeps its own");
         page.Stop();
         Check(pads.Disposed, "sticks: SDL closed when the page goes");
         var none = new StickState(file, () => new FakePads { Problem = "no SDL3.dll" });
@@ -142,6 +146,25 @@ static class StickChecks
             Action("settings:sticks");
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Check(surface.CurrentView == "sticks" && surface.Sticks?.Selected?.Name == "Pro Controller #2", "sticks: settings:sticks opens the page with the pads listed");
+            pads.List.Add(new PadDevice(4, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));
+            surface.Sticks!.Poll();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            System.Threading.Thread.Sleep(1100); surface.Sticks!.Poll();
+            using (window.CaptureRenderedFrame()) { }
+            surface.Activate("sticks:pads");
+            surface.FrozenTime = 10;   // (past the page's fade-in)
+            surface.InvalidateVisual();
+            using (var frame = window.CaptureRenderedFrame())
+                if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is string padsShot && frame != null)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(padsShot)!);
+                    frame.Save(Path.Combine(Path.GetDirectoryName(padsShot)!, "launcher-settings-sticks-pads.png"));
+                }
+            surface.FrozenTime = 5;
+            surface.Activate("sticks:pad:1");
+            Check(surface.Sticks?.Selected?.Name == "XInput Controller #1", "sticks: the dropdown lists the connected pads and picks one");
+            surface.Activate("sticks:pads");
+            surface.Activate("sticks:pad:0");
             window.CaptureRenderedFrame();
             surface.Activate("sticks:calibrate");
             Check(surface.Sticks?.Measuring == true, "sticks: CALIBRATE starts measuring");
@@ -179,7 +202,6 @@ static class StickChecks
             Check(surface.RemapFocus == "sticks:dz", "sticks: Down from the pads reaches the Dead zone slider (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Key(Avalonia.Input.PhysicalKey.ArrowLeft);
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
             Check(surface.RemapFocus == "sticks:calibrate", "sticks: then the buttons: CALIBRATE (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Sticks?.Measuring == true, "sticks: Enter presses it");
@@ -197,7 +219,7 @@ static class StickChecks
             Key(Avalonia.Input.PhysicalKey.ArrowUp);
             int before = surface.Sticks!.Deadzone;
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "sticks:dz" && surface.Sticks!.Deadzone == before + 1 && surface.Sticks.CanSave, "sticks: Up from the buttons reaches the Dead zone slider, Right moves it (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "sticks:dz" && surface.Sticks!.Deadzone == before + 1, "sticks: Up from the buttons reaches the Dead zone slider, Right moves it (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
         }
         finally

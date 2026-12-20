@@ -487,28 +487,23 @@ static partial class Tests
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         using var page = new StickPage(repo, () => pads, () => now);
         page.Start();
-        Check(page.Selected?.Id == 7 && page.Controls.Find("pad-0", true).Length == 1, "sticks: the first pad is chosen");
-        Check(!page.Controls.Find("save", true)[0].Enabled, "sticks: nothing to save before a measurement");
+        Check(page.Selected?.Id == 7 && page.Controls.Find("pads", true).Length == 1 && page.Controls.Find("save", true).Length == 0, "sticks: the first pad is chosen in the dropdown; no SAVE button");
         ((Button)page.Controls.Find("calibrate", true)[0]).PerformClick();
         Check(page.Step == StickCalibration.Step.LetGo, "sticks: CALIBRATE: let go first");
         static (int, int) At(double deg, double len) => ((int)Math.Round(Math.Cos(deg * Math.PI / 180) * len * 32767), (int)Math.Round(-Math.Sin(deg * Math.PI / 180) * len * 32767));
         for (int i = 0; i < 20; i++) { now = now.AddSeconds(0.1); pads.L = At(i * 40, 0.05); pads.R = (0, 0); page.Poll(); }
         Check(page.Step == StickCalibration.Step.Roll, "sticks: then roll");
         for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); pads.L = At(a, 0.92); pads.R = At(a, 1); page.Poll(); }
-        Check(page.Step == StickCalibration.Step.Done && page.Controls.Find("save", true)[0].Enabled, "sticks: rolled round: SAVE");
-        ((Button)page.Controls.Find("save", true)[0]).PerformClick();
         string text = File.ReadAllText(file);
-        Check(text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
-              text.Contains("[device 0300fa67c82d00000631000014017801]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: dead zone and outer zone in the pad's GUID section");
-        Check(page.StatusText == "Saved. Dead zone 8%, outer zone 90%.", "sticks: the page says what it saved");
-        Check(page.Deadzone == 8 && !page.Controls.Find("save", true)[0].Enabled, "sticks: the slider shows what was saved");
+        Check(page.Step == StickCalibration.Step.Idle && text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
+              text.Contains("[device 0300fa67c82d00000631000014017801]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: rolled round: saved straight away in the pad's GUID section");
+        Check(page.StatusText == "Saved." && page.Deadzone == 8 && page.Range == 90, "sticks: the page says what it saved, the sliders on it");
         page.Deadzone = 14;
-        Check(page.Controls.Find("save", true)[0].Enabled, "sticks: moving the Dead zone slider lets Save keep it");
-        page.Save();
-        Check(File.ReadAllText(file).Contains("deadzone = 14\nouter_zone = 90\n"), "sticks: the slider alone saves the dead zone, the outer zone kept");
+        page.Range = 85;
+        Check(File.ReadAllText(file).Contains("deadzone = 14\nouter_zone = 85\n"), "sticks: the sliders save as they move");
         ((Button)page.Controls.Find("reset", true)[0]).PerformClick();
         text = File.ReadAllText(file);
-        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone ="), "sticks: reset takes them out again");
+        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone =") && page.Deadzone == 0 && page.Range == 100, "sticks: reset takes them out again, the sliders back on the defaults");
         ((Button)page.Controls.Find("calibrate", true)[0]).PerformClick();
         Check(page.CancelCalibration() && page.Step == StickCalibration.Step.Idle, "sticks: Esc stops a measurement");
         page.Stop();

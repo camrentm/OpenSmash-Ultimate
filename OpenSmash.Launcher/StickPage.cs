@@ -6,8 +6,8 @@ using System.Windows.Forms;
 namespace OpenSmash.Launcher;
 
 // Settings > Controls > Sticks > Calibrate: pick a connected pad, press CALIBRATE, let go of the sticks, roll them round
-// the edge, SAVE. The Dead zone slider sets the dead zone by hand (a calibration moves it to what it measured), and
-// SAVE keeps it. The dead zone and outer zone that fit (StickCalibration.cs) go in the pad's [device <GUID>] section of
+// the edge: what fits is saved straight away. The Dead zone and Range sliders set the two by hand (a calibration moves
+// them to what it measured) and save as they change. The dead zone and outer zone that fit (StickCalibration.cs) go in the pad's [device <GUID>] section of
 // config\controllers.ini, as the remap page's buttons do (PadProfile.cs). The Esc menu's Controllers > Sticks page is the
 // in-game side: its Recalibrate is for the GameCube adapter the game reads itself, for that run only.
 internal sealed class StickPage : UserControl
@@ -24,9 +24,10 @@ internal sealed class StickPage : UserControl
     bool statusBad;
     float scale = 1;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 16 };
-    readonly List<RoomButton> padButtons = new();
-    readonly RoomButton calibrate = new("CALIBRATE", "calibrate", primary: true), save = new("SAVE", "save"), reset = new("RESET STICKS", "reset");
-    readonly DeadzoneSlider slider = new("deadzone");
+    readonly RoomButton padPick = new("", "pads") { FitLabel = true, Chevron = true };   // (the connected pads, as a dropdown)
+    readonly RoomButton calibrate = new("CALIBRATE", "calibrate", primary: true), reset = new("RESET STICKS", "reset");
+    readonly StickSlider slider = new("deadzone", "Dead zone", 0, StickCalibration.MaxDeadzone), range = new("range", "Range", StickCalibration.MinOuter, 100);
+    bool syncing;   // (the sliders set from the file: not a change to save)
     DateTime nextScan;
     const string NoPads = "Connect a controller.";
     public event Action? BackRequested;
@@ -35,6 +36,7 @@ internal sealed class StickPage : UserControl
     public PadDevice? Selected => pad;
     public StickCalibration.Step Step => cal.Now;
     public int Deadzone { get => slider.Value; set => slider.Value = value; }
+    public int Range { get => range.Value; set => range.Value = value; }
 
     public StickPage(string repo, Func<IPadSource> makeSource, Func<DateTime>? clock = null)
     {
@@ -48,11 +50,11 @@ internal sealed class StickPage : UserControl
         AutoScaleMode = AutoScaleMode.None;
         Size = new Size(1088, 440);
         int tab = 10;
-        slider.TabIndex = tab++; Controls.Add(slider);
-        slider.Changed += () => { UpdateButtons(); Invalidate(); };
-        foreach (var b in new[] { calibrate, save, reset }) { b.TabIndex = tab++; Controls.Add(b); }
+        padPick.TabIndex = tab++; padPick.Visible = false; Controls.Add(padPick);
+        padPick.Click += (_, _) => OpenPadList();
+        foreach (var sl in new[] { slider, range }) { sl.TabIndex = tab++; Controls.Add(sl); sl.Changed += SliderMoved; }
+        foreach (var b in new[] { calibrate, reset }) { b.TabIndex = tab++; Controls.Add(b); }
         calibrate.Click += (_, _) => Calibrate();
-        save.Click += (_, _) => Save();
         reset.Click += (_, _) => Reset();
         timer.Tick += (_, _) => Poll();
     }
@@ -94,7 +96,7 @@ internal sealed class StickPage : UserControl
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == Keys.Escape) { if (!CancelCalibration()) BackRequested?.Invoke(); return true; }
-        if (keyData is Keys.Left or Keys.Right && slider.Focused && slider.Enabled) { slider.Value += keyData == Keys.Right ? 1 : -1; return true; }
+        if (keyData is Keys.Left or Keys.Right && ActiveControl is StickSlider { Focused: true, Enabled: true } sl) { sl.Value += keyData == Keys.Right ? 1 : -1; return true; }
         if (keyData is Keys.Up or Keys.Down or Keys.Left or Keys.Right) { MoveFocus(keyData); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
@@ -110,7 +112,7 @@ internal sealed class StickPage : UserControl
     // remap page).
     public void MoveFocus(Keys key)
     {
-        var items = Controls.Cast<Control>().Where(b => b is RoomButton or DeadzoneSlider && b.Visible && b.Enabled).ToList();
+        var items = Controls.Cast<Control>().Where(b => b is RoomButton or StickSlider && b.Visible && b.Enabled).ToList();
         if (items.Count == 0) return;
         if (ActiveControl is not { } cur || !cur.Focused || !items.Contains(cur)) { items.OrderBy(b => b.TabIndex).First().Focus(); return; }
         var c = cur.Bounds;
@@ -137,32 +139,48 @@ internal sealed class StickPage : UserControl
         {
             bool had = pads.Count > 0;
             pads = Array.Empty<PadDevice>(); pad = null; cal.Cancel();
-            if (had) RebuildPadButtons();
+            if (had) UpdatePadPick();
             UpdateButtons(); return;
         }
         var now = source.Pads();
         bool changed = now.Count != pads.Count || now.Where((p, i) => p != pads[i]).Any();
         pads = now;
         if (pad != null && !pads.Contains(pad)) { pad = null; cal.Cancel(); }
-        if (pad == null && pads.Count > 0) { pad = pads[0]; SyncSlider(); }
-        if (changed) { RebuildPadButtons(); UpdateButtons(); }
+        if (pad == null && pads.Count > 0) { pad = pads[0]; SyncSliders(); UpdatePadPick(); }
+        if (changed) { UpdatePadPick(); UpdateButtons(); }
         if (source.Problem == "" && pads.Count == 0) SetStatus(NoPads, false);
         else if (source.Problem == "" && status == NoPads) SetStatus("", false);
     }
 
-    void RebuildPadButtons()
+    void UpdatePadPick()
     {
-        foreach (var b in padButtons) { Controls.Remove(b); b.Dispose(); }
-        padButtons.Clear();
-        int i = 0;
-        foreach (var p in pads.Take(4))
+        padPick.Text = pad?.Name ?? "";
+        padPick.AccessibleName = pad?.Name ?? "";
+        padPick.Visible = pads.Count > 0;
+        padPick.Invalidate();
+    }
+
+    // The dropdown: every connected pad, the chosen one ticked.
+    void OpenPadList()
+    {
+        if (pads.Count == 0) return;
+        var menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, BackColor = Theme.Bg2, ForeColor = Theme.Text, Font = Theme.Body(12 * scale, true) };
+        for (int i = 0; i < pads.Count; i++)
         {
-            var b = new RoomButton(p.Name.ToUpperInvariant(), "pad-" + i++) { TabIndex = i, AccessibleName = p.Name, FitLabel = true };
-            var chosen = p;
-            b.Click += (_, _) => { pad = chosen; cal.Cancel(); SyncSlider(); SetStatus("", false); UpdateButtons(); };
-            padButtons.Add(b); Controls.Add(b);
+            int at = i;
+            var item = new ToolStripMenuItem(pads[i].Name) { Checked = pads[i] == pad, ForeColor = Theme.Text };
+            item.Click += (_, _) => ChoosePad(at);
+            menu.Items.Add(item);
         }
-        LayoutPage(scale);
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(padPick, new Point(0, padPick.Height));
+    }
+
+    // Another pad from the dropdown (its own dead zone and range: the sliders show its section's).
+    public void ChoosePad(int index)
+    {
+        if (index < 0 || index >= pads.Count) return;
+        pad = pads[index]; cal.Cancel(); SyncSliders(); SetStatus("", false); UpdatePadPick(); UpdateButtons();
     }
 
     // One reading of the sticks (the timer's tick; the tests call it with their own pad and clock).
@@ -178,8 +196,9 @@ internal sealed class StickPage : UserControl
         cal.Feed(clock(), left, right);
         if (cal.Now != was)
         {
-            if (cal.Now == StickCalibration.Step.Done) slider.Value = cal.Result(pad.Type).Deadzone ?? StickCalibration.DefaultDeadzone(pad.Type);   // (what it measured)
-            SetStatus("", false); UpdateButtons();
+            SetStatus("", false);
+            if (cal.Now == StickCalibration.Step.Done) SaveMeasured();
+            UpdateButtons();
         }
         Invalidate();
     }
@@ -192,46 +211,48 @@ internal sealed class StickPage : UserControl
         UpdateButtons();
     }
 
-    // A finished calibration saves its outer zone and the slider's dead zone; otherwise the slider's dead zone alone.
-    public void Save()
+    // A finished calibration: the sliders moved to what it measured, and saved.
+    void SaveMeasured()
     {
-        if (pad == null || cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll) return;
-        bool measured = cal.Now == StickCalibration.Step.Done;
-        if (!measured && !SliderChanged) return;
-        int? dz = StickCalibration.DeadzoneToWrite(slider.Value, pad.Type), outer = measured ? cal.Result(pad.Type).OuterZone : null;
-        if (Write(dz, outer, measured))
-        {
-            cal.Cancel();
-            var saved = SavedValues();
-            SetStatus(measured ? StickCalibration.Saved(dz, outer) : UiLocale.Format("Saved: dead zone {0}, outer zone {1}.", UiLocale.Text(saved.Deadzone), UiLocale.Text(saved.Outer)), false);
-            SyncSlider();
-        }
-        UpdateButtons();
+        var (dz, outer) = cal.Result(pad!.Type);
+        Sync(dz ?? StickCalibration.DefaultDeadzone(pad.Type), outer ?? StickCalibration.DefaultOuter(pad.Type));
+        if (Write(dz, outer)) SetStatus("Saved.", false);
+        cal.Cancel();
+    }
+
+    // A slider moved by hand: both saved straight away.
+    void SliderMoved()
+    {
+        if (syncing || pad == null) return;
+        if (Write(StickCalibration.DeadzoneToWrite(slider.Value, pad.Type), StickCalibration.OuterToWrite(range.Value, pad.Type))) SetStatus("Saved.", false);
+        Invalidate();
     }
 
     public void Reset()
     {
         if (pad == null) return;
         cal.Cancel();
-        if (Write(null, null)) { SetStatus("Sticks reset.", false); SyncSlider(); }
+        if (Write(null, null)) { SetStatus("Sticks reset.", false); SyncSliders(); }
         UpdateButtons();
     }
 
-    // The slider back on the pad's saved dead zone (or its default).
-    void SyncSlider()
+    // The sliders back on the pad's saved dead zone and outer zone (or its defaults).
+    void SyncSliders()
     {
-        slider.Value = pad == null ? 0 : StickCalibration.SliderValue(SavedValues().Deadzone, pad.Type);
+        if (pad == null) { Sync(0, 100); return; }
+        var saved = SavedValues();
+        Sync(StickCalibration.SliderValue(saved.Deadzone, pad.Type), StickCalibration.RangeValue(saved.Outer, pad.Type));
     }
 
-    bool SliderChanged => pad != null && slider.Value != StickCalibration.SliderValue(SavedValues().Deadzone, pad.Type);
+    void Sync(int dz, int outer) { syncing = true; slider.Value = dz; range.Value = outer; syncing = false; }
 
-    bool Write(int? deadzone, int? outer, bool outerToo = true)
+    bool Write(int? deadzone, int? outer)
     {
         try
         {
             string section = PadProfile.SectionFor(pad!.Guid), comment = pad.Name + " (" + pad.Type + ")";
             string text = PadProfile.Set(IniText(), section, "deadzone", deadzone?.ToString(), comment);
-            if (outerToo) text = PadProfile.Set(text, section, "outer_zone", outer?.ToString(), comment);
+            text = PadProfile.Set(text, section, "outer_zone", outer?.ToString(), comment);
             Directory.CreateDirectory(Path.GetDirectoryName(IniPath)!);
             File.WriteAllText(IniPath, text, new UTF8Encoding(false));
             return true;
@@ -247,10 +268,9 @@ internal sealed class StickPage : UserControl
         calibrate.Enabled = ready;
         calibrate.Text = cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll ? "START OVER" : "CALIBRATE";
         bool measuring = cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll;
-        save.Enabled = ready && !measuring && (cal.Now == StickCalibration.Step.Done || SliderChanged);
         reset.Enabled = ready;
-        slider.Enabled = ready && !measuring;
-        for (int i = 0; i < padButtons.Count; i++) padButtons[i].Selected = i < pads.Count && pads[i] == pad;
+        slider.Enabled = range.Enabled = ready && !measuring;
+        padPick.Enabled = ready && !measuring;
         Invalidate();
     }
 
@@ -272,13 +292,13 @@ internal sealed class StickPage : UserControl
         scale = s;
         int X(float v) => (int)Math.Round(v * s);
         float W = Width / s;
-        for (int i = 0; i < padButtons.Count; i++) padButtons[i].SetBounds(X(i * (W / 4)), X(28), X(W / 4 - 10), X(40));
-        float by = 400, bw = 200;
-        slider.SetBounds(X(0), X(350), X(3 * bw + 24), X(38));
-        slider.UiScale = s;
+        padPick.SetBounds(X(0), X(28), X(Math.Min(420, W / 2)), X(40));
+        float by = 400, bw = 200, colW = (W - 24) / 2;
+        slider.SetBounds(X(0), X(350), X(colW), X(38));
+        range.SetBounds(X(colW + 24), X(350), X(colW), X(38));
+        slider.UiScale = range.UiScale = s;
         calibrate.SetBounds(X(0), X(by), X(bw), X(38));
-        save.SetBounds(X(bw + 12), X(by), X(bw), X(38));
-        reset.SetBounds(X(2 * (bw + 12)), X(by), X(bw), X(38));
+        reset.SetBounds(X(bw + 12), X(by), X(bw), X(38));
         foreach (RoomButton b in Controls.OfType<RoomButton>()) b.UiScale = s;
         Invalidate();
     }
@@ -297,7 +317,6 @@ internal sealed class StickPage : UserControl
         }
         Text(pads.Count == 0 ? "NO CONTROLLER CONNECTED" : "CONTROLLER", 0, 0, W, 24, 13, Theme.Muted, true);
         bool measured = cal.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done;
-        var saved = SavedValues();
         for (int k = 0; k < 2; k++)
         {
             float px = k * (colW + 24), r = 100, cx = px + colW / 2, cy = 100 + 14 + r;
@@ -307,6 +326,12 @@ internal sealed class StickPage : UserControl
             int dz = cal.Now == StickCalibration.Step.Roll ? Math.Max(cal.DriftPercent(k), 0) : slider.Value;   // (rolling: the drift it saw; else the slider's)
             if (dz > 0)
                 using (var fill = new SolidBrush(Color.FromArgb(60, Theme.Muted))) g.FillEllipse(fill, (cx - r * dz / 100f) * s, (cy - r * dz / 100f) * s, 2 * r * dz / 100f * s, 2 * r * dz / 100f * s);
+            if (!measured && range.Value < 100)
+            {   // (the Range: past this ring counts as pushed all the way)
+                float rr = r * range.Value / 100f;
+                using var pen = new Pen(Color.FromArgb(160, Theme.Accent), 1.5f * s) { DashStyle = DashStyle.Dash };
+                g.DrawEllipse(pen, (cx - rr) * s, (cy - rr) * s, 2 * rr * s, 2 * rr * s);
+            }
             if (measured)
             {   // (the reach so far: each direction's farthest, joined to its neighbours reached too)
                 var reach = cal.ReachOf(k);
@@ -329,16 +354,19 @@ internal sealed class StickPage : UserControl
             Text(line, px, cy + r + 8, colW, 22, 12, Theme.Text, center: true);
         }
         string prompt = status != "" ? status
-            : cal.Now == StickCalibration.Step.Idle && pad != null ? UiLocale.Format("Saved: dead zone {0}, outer zone {1}.", UiLocale.Text(saved.Deadzone), UiLocale.Text(saved.Outer))
+            : cal.Now == StickCalibration.Step.Idle && pad != null ? ""   // (the sliders show what is saved)
             : StickCalibration.Prompt(cal.Now);
         Text(prompt, 0, 450, W, 24, 13, statusBad ? Theme.Bad : cal.Now == StickCalibration.Step.Idle ? Theme.Muted : Theme.Text, cal.Now != StickCalibration.Step.Idle);
         Text("Changes apply the next time the game starts.", 0, 474, W, 22, 12, Theme.Muted);
     }
 }
 
-// The page's Dead zone slider: 0-50%, dragged, clicked, or Left / Right while it has the focus (StickPage.ProcessCmdKey).
-internal sealed class DeadzoneSlider : Control
+// One of the page's sliders (Dead zone 0-50%, Range 50-100%): dragged, clicked, or Left / Right while it has the
+// focus (StickPage.ProcessCmdKey).
+internal sealed class StickSlider : Control
 {
+    readonly string label;
+    readonly int min, max;
     int value;
     public float UiScale { get; set; } = 1;
     public event Action? Changed;
@@ -346,22 +374,25 @@ internal sealed class DeadzoneSlider : Control
     public int Value
     {
         get => value;
-        set { int v = Math.Clamp(value, 0, StickCalibration.MaxDeadzone); if (v == this.value) return; this.value = v; Invalidate(); Changed?.Invoke(); }
+        set { int v = Math.Clamp(value, min, max); if (v == this.value) return; this.value = v; Invalidate(); Changed?.Invoke(); }
     }
 
-    public DeadzoneSlider(string name)
+    public StickSlider(string name, string label, int min, int max)
     {
         Name = name;
+        this.label = label;
+        this.min = min; this.max = max; value = min;
         TabStop = true;
         AccessibleRole = AccessibleRole.Slider;
-        AccessibleName = "Dead zone";
+        AccessibleName = label;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         BackColor = Theme.Bg;
     }
 
-    RectangleF Track { get { float l = 150 * UiScale, v = 60 * UiScale; return new RectangleF(l, Height / 2f - 2 * UiScale, Math.Max(20, Width - l - v), 4 * UiScale); } }
+    RectangleF Track { get { float l = 120 * UiScale, v = 56 * UiScale; return new RectangleF(l, Height / 2f - 2 * UiScale, Math.Max(20, Width - l - v), 4 * UiScale); } }
+    float At => (value - min) / (float)(max - min);
 
-    void SetFromX(float x) { var t = Track; Value = (int)Math.Round((x - t.X) / t.Width * StickCalibration.MaxDeadzone); }
+    void SetFromX(float x) { var t = Track; Value = min + (int)Math.Round((x - t.X) / t.Width * (max - min)); }
     protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button != MouseButtons.Left || !Enabled) return; Focus(); SetFromX(e.X); }
     protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button == MouseButtons.Left && Enabled) SetFromX(e.X); }
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
@@ -378,10 +409,10 @@ internal sealed class DeadzoneSlider : Control
         using (var font = Theme.Body(12 * s, true))
         using (var brush = new SolidBrush(Theme.Muted))
         using (var fmt = new StringFormat { LineAlignment = StringAlignment.Center })
-            g.DrawString(UiLocale.Text("Dead zone").ToUpperInvariant(), font, brush, new RectangleF(0, 0, t.X - 12 * s, Height), fmt);
+            g.DrawString(UiLocale.Text(label).ToUpperInvariant(), font, brush, new RectangleF(0, 0, t.X - 12 * s, Height), fmt);
         using (var b = new SolidBrush(Color.FromArgb(40, 255, 255, 255))) g.FillRectangle(b, t);
-        using (var b = new SolidBrush(Enabled ? Theme.Accent : Theme.Muted)) g.FillRectangle(b, t.X, t.Y, t.Width * value / StickCalibration.MaxDeadzone, t.Height);
-        float r = 7 * s, kx = t.X + t.Width * value / StickCalibration.MaxDeadzone, ky = t.Y + t.Height / 2;
+        using (var b = new SolidBrush(Enabled ? Theme.Accent : Theme.Muted)) g.FillRectangle(b, t.X, t.Y, t.Width * At, t.Height);
+        float r = 7 * s, kx = t.X + t.Width * At, ky = t.Y + t.Height / 2;
         using (var b = new SolidBrush(text)) g.FillEllipse(b, kx - r, ky - r, 2 * r, 2 * r);
         if (Focused) using (var pen = new Pen(Theme.Accent, 2 * s)) g.DrawEllipse(pen, kx - r - 3 * s, ky - r - 3 * s, 2 * (r + 3 * s), 2 * (r + 3 * s));
         using (var font = Theme.Body(13 * s, true))
