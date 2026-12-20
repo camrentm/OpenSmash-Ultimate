@@ -37,7 +37,11 @@ internal sealed class StickPage : UserControl
     int listHot = -1;
     DateTime nextScan;
     const string NoPads = "Connect a controller.";
-    const float R = 90;   // (a stick's circle)
+    // A card in the 450 px the launcher gives it (as the remap page), its rows inset by Pad: the dropdown, RESET STICKS
+    // and the note; each stick's name, circle and readout, its Dead zone and Range, its CALIBRATE; then the prompt.
+    const float Pad = 24, Gap = 32;                       // (the card's inner padding; between the two sticks)
+    const float R = 74;                                   // (a stick's circle)
+    const float NameY = 56, CircleY = NameY + 22, SliderY = CircleY + 2 * R + 28, SliderH = 32, ButtonY = SliderY + 2 * SliderH + 16;
     public event Action? BackRequested;
 
     public string StatusText => status;
@@ -57,7 +61,7 @@ internal sealed class StickPage : UserControl
         BackColor = Theme.Bg;
         ForeColor = Theme.Text;
         AutoScaleMode = AutoScaleMode.None;
-        Size = new Size(1088, 520);
+        Size = new Size(1088, 450);
         int tab = 10;
         padPick.TabIndex = tab++; padPick.Visible = false; Controls.Add(padPick);
         padPick.Click += (_, _) => { if (listOpen) CloseList(); else OpenList(); };
@@ -337,22 +341,21 @@ internal sealed class StickPage : UserControl
     public void LayoutPage(float s)
     {
         scale = s;
-        int X(float v) => (int)Math.Round(v * s);
-        float W = Width / s, colW = (W - 24) / 2;
+        int X(float v) => (int)Math.Round((Pad + v) * s);   // (a place inside the padding)
+        int Size(float v) => (int)Math.Round(v * s);       // (a size)
+        float W = Width / s - 2 * Pad, colW = (W - Gap) / 2;
         float pickW = Math.Min(420, colW - 212);
-        padPick.SetBounds(X(0), X(28), X(pickW), X(40));
+        padPick.SetBounds(X(0), X(0), Size(pickW), Size(40));
         padPick.UiScale = s;
-        reset.SetBounds(X(pickW + 12), X(29), X(200), X(38));   // (beside the dropdown: this pad's sticks)
-        float sy = 88 + 26 + 2 * R + 32;   // (under each stick: its readout, then Dead zone and Range)
+        reset.SetBounds(X(pickW + 12), X(1), Size(200), Size(38));   // (beside the dropdown: this pad's sticks)
         for (int k = 0; k < 2; k++)
-        {
-            float px = k * (colW + 24);
-            deadzone[k].SetBounds(X(px), X(sy), X(colW), X(34));
-            range[k].SetBounds(X(px), X(sy + 38), X(colW), X(34));
+        {   // (under each stick: its readout, then Dead zone and Range, then its CALIBRATE)
+            float px = k * (colW + Gap);
+            deadzone[k].SetBounds(X(px), X(SliderY), Size(colW), Size(SliderH));
+            range[k].SetBounds(X(px), X(SliderY + SliderH + 4), Size(colW), Size(SliderH));
             deadzone[k].UiScale = range[k].UiScale = s;
+            calibrate[k].SetBounds(X(px), X(ButtonY), Size(200), Size(38));
         }
-        float by = sy + 38 + 34 + 16;   // (each stick's CALIBRATE under its sliders)
-        for (int k = 0; k < 2; k++) calibrate[k].SetBounds(X(k * (colW + 24)), X(by), X(200), X(38));
         foreach (RoomButton b in Controls.OfType<RoomButton>()) b.UiScale = s;
         Invalidate();
     }
@@ -360,22 +363,27 @@ internal sealed class StickPage : UserControl
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        var g = e.Graphics; float s = scale, W = Width / s, colW = (W - 24) / 2;
+        var g = e.Graphics; float s = scale, W = Width / s - 2 * Pad, colW = (W - Gap) / 2;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        void Text(string text, float x, float y, float width, float height, float size, Color color, bool bold = false, bool center = false)
+        using (var edge = new Pen(Color.FromArgb(36, 255, 255, 255), Math.Max(1, s))) g.DrawRectangle(edge, 0, 0, Width - 1, Height - 1);   // (the card)
+        using (var accent = new SolidBrush(Theme.Accent)) g.FillRectangle(accent, 0, 0, 40 * s, Math.Max(2, 2 * s));
+        var inside = g.Save();
+        g.TranslateTransform(Pad * s, Pad * s);   // (everything below inside the padding)
+        void Text(string text, float x, float y, float width, float height, float size, Color color, bool bold = false, bool center = false, bool right = false)
         {
             using var font = Theme.Body(size * s, bold);
             using var brush = new SolidBrush(color);
-            using var fmt = new StringFormat { Alignment = center ? StringAlignment.Center : StringAlignment.Near };
+            using var fmt = new StringFormat { Alignment = center ? StringAlignment.Center : right ? StringAlignment.Far : StringAlignment.Near, LineAlignment = StringAlignment.Center };
             g.DrawString(UiLocale.Text(text), font, brush, new RectangleF(x * s, y * s, width * s, height * s), fmt);
         }
-        Text(pads.Count == 0 ? "NO CONTROLLER CONNECTED" : "CONTROLLER", 0, 0, W, 24, 13, Theme.Muted, true);
+        if (pads.Count == 0) Text("NO CONTROLLER CONNECTED", 0, 0, W, 40, 13, Theme.Muted, true);
+        Text("Changes apply the next time the game starts.", colW + Gap, 0, colW, 40, 12, Theme.Muted, right: true);   // (top right, out of the way)
         float r = R;
         for (int k = 0; k < 2; k++)
         {
             bool measured = cal.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done && cal.Measures(k);
-            float px = k * (colW + 24), cx = px + colW / 2, cy = 88 + 26 + r;
-            Text(k == 0 ? "LEFT STICK" : "RIGHT STICK", px, 88, colW, 22, 12, Theme.Muted, true, center: true);
+            float px = k * (colW + Gap), cx = px + colW / 2, cy = CircleY + r;
+            Text(k == 0 ? "LEFT STICK" : "RIGHT STICK", px, NameY, colW, 22, 12, Theme.Muted, true, center: true);
             using (var fill = new SolidBrush(Theme.Bg2)) g.FillEllipse(fill, (cx - r) * s, (cy - r) * s, 2 * r * s, 2 * r * s);
             using (var pen = new Pen(Theme.Muted, 1.5f * s)) g.DrawEllipse(pen, (cx - r) * s, (cy - r) * s, 2 * r * s, 2 * r * s);
             int dz = cal.Now == StickCalibration.Step.Roll && cal.Measures(k) ? Math.Max(cal.DriftPercent(k), 0) : deadzone[k].Value;   // (rolling: the drift it saw; else the slider's)
@@ -417,17 +425,17 @@ internal sealed class StickPage : UserControl
             // (under the stick: the measurement while calibrating; else how far it is pushed now, dim inside the dead zone
             // and in the accent once it counts as all the way)
             int now = StickCalibration.Percent(sx, sy);
-            if (measured) Text(UiLocale.Format("Drift {0}%   Reach {1}%", cal.DriftPercent(k), cal.ReachPercent(k)), px, cy + r + 6, colW, 22, 12, Theme.Text, center: true);
-            else if (pad != null) Text(now + "%", px, cy + r + 6, colW, 22, 13, now <= deadzone[k].Value ? Theme.Muted : now >= range[k].Value ? Theme.Accent : Theme.Text, true, center: true);
+            if (measured) Text(UiLocale.Format("Drift {0}%   Reach {1}%", cal.DriftPercent(k), cal.ReachPercent(k)), px, cy + r + 4, colW, 22, 12, Theme.Text, center: true);
+            else if (pad != null) Text(now + "%", px, cy + r + 4, colW, 22, 13, now <= deadzone[k].Value ? Theme.Muted : now >= range[k].Value ? Theme.Accent : Theme.Text, true, center: true);
         }
-        float by = calibrate[0].Bottom / s;
+        float by = ButtonY + 38;
         string prompt = status != "" ? status
             : cal.Now == StickCalibration.Step.Idle && pad != null ? ""   // (the sliders show what is saved)
             : StickCalibration.Prompt(cal.Now);
         bool measuring = cal.Now is StickCalibration.Step.LetGo or StickCalibration.Step.Roll;
-        float promptX = measuring && cal.Stick == 1 ? colW + 24 : 0;   // (under the stick being measured)
-        Text(prompt, promptX, by + 12, W - promptX, 24, 13, statusBad ? Theme.Bad : cal.Now == StickCalibration.Step.Idle ? Theme.Muted : Theme.Text, cal.Now != StickCalibration.Step.Idle);
-        Text("Changes apply the next time the game starts.", 0, by + 36, W, 22, 12, Theme.Muted);
+        float promptX = measuring && cal.Stick == 1 ? colW + Gap : 0;   // (under the stick being measured)
+        Text(prompt, promptX, by + 8, W - promptX, 22, 13, statusBad ? Theme.Bad : cal.Now == StickCalibration.Step.Idle ? Theme.Muted : Theme.Text, cal.Now != StickCalibration.Step.Idle);
+        g.Restore(inside);
         if (listOpen) PaintList(g);
     }
 

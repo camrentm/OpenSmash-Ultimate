@@ -377,7 +377,7 @@ public sealed partial class ClassicSurface
         float promptX = r?.Measuring == true && cal!.Stick == 1 ? x + colW + 24 * s : x;   // (under the stick being measured)
         ArtworkTheme.DrawText(g, prompt, FB(14 * s, step != StickCalibration.Step.Idle), A(r?.StatusBad == true ? ArtworkTheme.Bad : step == StickCalibration.Step.Idle ? ArtworkTheme.Muted : ArtworkTheme.Text),
             promptX, by + bh + 12 * s, cw - (promptX - x), 24 * s);
-        ArtworkTheme.DrawText(g, "Changes apply the next time the game starts.", FB(13 * s), A(ArtworkTheme.Muted), x, by + bh + 38 * s, cw, 22 * s);
+        ArtworkTheme.DrawText(g, "Changes apply the next time the game starts.", FB(13 * s), A(ArtworkTheme.Muted), x + colW + 24 * s, top + (fieldH - 22 * s) / 2, colW, 22 * s, StringAlignment.Far);   // (top right, out of the way)
         if (_stickPadsOpen && sel != null)
         {   // (the dropdown's list, over the page, as a Settings row's (DetailsArtwork.cs PaintDropdown): a cut-corner
             // panel, the hovered row washed in the accent with a bar at its left, the chosen one marked at its right)
