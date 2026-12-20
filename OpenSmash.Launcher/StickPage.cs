@@ -41,7 +41,7 @@ internal sealed class StickPage : UserControl
     // and the note; each stick's name, circle and readout, its Dead zone and Range, its CALIBRATE; then the prompt.
     const float Pad = 24, Gap = 32;                       // (the card's inner padding; between the two sticks)
     const float R = 74;                                   // (a stick's circle)
-    const float NameY = 56, CircleY = NameY + 22, SliderY = CircleY + 2 * R + 28, SliderH = 32, ButtonY = SliderY + 2 * SliderH + 16;
+    const float NameY = 50, CircleY = NameY + 36, SliderY = CircleY + 2 * R + 28, SliderH = 32, ButtonY = SliderY + 2 * SliderH + 16;
     public event Action? BackRequested;
 
     public string StatusText => status;
