@@ -83,18 +83,17 @@ namespace OpenSmash.Launcher
             return seen.Length == 0 ? 0 : (int)Math.Floor(Math.Min(1, seen.Min()) * 100 + 0.01);
         }
 
-        // What to write once measured: null for a key the pad does not need (it is taken out of its section).
-        // A stick that drifts 3% or more gets a dead zone a little past its drift; one that never reaches 97% of the
-        // way gets an outer zone a little short of its reach. A GameCube pad already has 10 / 98 by default.
-        public (int? Deadzone, int? OuterZone) Result(string padType)
+        // What fits one stick (0 left, 1 right) once measured: null for what the pad's default already covers. A stick
+        // that drifts 3% or more gets a dead zone a little past its drift; one that never reaches 97% of the way gets an
+        // outer zone a little short of its reach. A GameCube pad already has 10 / 98 by default.
+        public (int? Deadzone, int? OuterZone) Result(string padType, int stick)
         {
             bool gamecube = padType.Equals("gamecube", StringComparison.OrdinalIgnoreCase);
-            int drifts = Math.Max(DriftPercent(0), DriftPercent(1));
+            int drifts = DriftPercent(stick);
             int? dz = drifts < 3 ? null : Math.Min(50, drifts + 3);
             if (gamecube && dz <= 10) dz = null;
-            var used = new[] { ReachPercent(0), ReachPercent(1) }.Where(p => p > 0).ToArray();   // (a stick never moved: left out)
-            int reached = used.Length == 0 ? 100 : used.Min();
-            int? outer = reached >= 97 ? null : Math.Clamp(reached - 2, 50, 100);
+            int reached = ReachPercent(stick);   // (0: a stick never moved, as a box's right one: its default)
+            int? outer = reached == 0 || reached >= 97 ? null : Math.Clamp(reached - 2, 50, 100);
             if (gamecube && outer >= 98) outer = null;
             return (dz, outer);
         }
@@ -122,5 +121,46 @@ namespace OpenSmash.Launcher
             Step.Done => "Done. Press Save to keep it.",
             _ => "Press Calibrate and follow the steps.",
         };
+    }
+
+    // A pad's two sticks in its [device <GUID>] section of controllers.ini (runtime/hle_pad.c): deadzone / outer_zone for
+    // the left stick (and the right one when it has none of its own), deadzone_right / outer_zone_right for the right.
+    static class StickZones
+    {
+        static readonly string[] DeadzoneKey = { "deadzone", "deadzone_right" }, OuterKey = { "outer_zone", "outer_zone_right" };
+
+        // What the game takes for each stick (index 0 left, 1 right): a key no section sets is the pad's default, the
+        // right stick's the left's.
+        public static (int[] Deadzone, int[] Range) Read(string ini, PadDevice pad)
+        {
+            int? Of(string key)
+            {
+                var (v, from) = PadProfile.Effective(ini, pad.Guid, pad.Name, pad.Type, key);
+                return from != "" && int.TryParse(v.Trim(), out int n) ? n : null;
+            }
+            int dz = Math.Clamp(Of(DeadzoneKey[0]) ?? StickCalibration.DefaultDeadzone(pad.Type), 0, StickCalibration.MaxDeadzone);
+            int outer = Math.Clamp(Of(OuterKey[0]) ?? StickCalibration.DefaultOuter(pad.Type), StickCalibration.MinOuter, 100);
+            return (new[] { dz, Math.Clamp(Of(DeadzoneKey[1]) ?? dz, 0, StickCalibration.MaxDeadzone) },
+                    new[] { outer, Math.Clamp(Of(OuterKey[1]) ?? outer, StickCalibration.MinOuter, 100) });
+        }
+
+        // The file with the pad's section set to these. Left out: the left stick's when it is the pad's default, the
+        // right stick's when it is the left's.
+        public static string Write(string ini, PadDevice pad, int[] deadzone, int[] range)
+        {
+            string section = PadProfile.SectionFor(pad.Guid), comment = pad.Name + " (" + pad.Type + ")";
+            string text = PadProfile.Set(ini, section, DeadzoneKey[0], StickCalibration.DeadzoneToWrite(deadzone[0], pad.Type)?.ToString(), comment);
+            text = PadProfile.Set(text, section, OuterKey[0], StickCalibration.OuterToWrite(range[0], pad.Type)?.ToString(), comment);
+            text = PadProfile.Set(text, section, DeadzoneKey[1], deadzone[1] == deadzone[0] ? null : deadzone[1].ToString(), comment);
+            return PadProfile.Set(text, section, OuterKey[1], range[1] == range[0] ? null : range[1].ToString(), comment);
+        }
+
+        // The section's four keys taken out (Reset sticks).
+        public static string Clear(string ini, PadDevice pad)
+        {
+            string section = PadProfile.SectionFor(pad.Guid), text = ini;
+            foreach (var key in DeadzoneKey.Concat(OuterKey)) text = PadProfile.Set(text, section, key, null, pad.Name + " (" + pad.Type + ")");
+            return text;
+        }
     }
 }

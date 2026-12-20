@@ -474,8 +474,8 @@ static partial class Tests
         Check(none.StatusText == "no SDL3.dll" && none.Selected == null, "without SDL3.dll the page says why");
     }
 
-    // Settings > Controls > Sticks > Calibrate (StickPage.cs, StickCalibration.cs): let go, roll round, Save writes the
-    // pad's dead zone and outer zone; Reset takes them out again. A made-up pad and clock.
+    // Settings > Controls > Sticks > Calibrate (StickPage.cs, StickCalibration.cs): let go, roll round, and each stick's
+    // dead zone and outer zone are saved; the sliders save as they move; Reset takes them out again. A made-up pad and clock.
     static void Sticks(string repo)
     {
         string config = Path.Combine(repo, "config"), file = Path.Combine(config, "controllers.ini");
@@ -496,14 +496,24 @@ static partial class Tests
         for (int a = 0; a <= 720; a += 5) { now = now.AddSeconds(0.016); pads.L = At(a, 0.92); pads.R = At(a, 1); page.Poll(); }
         string text = File.ReadAllText(file);
         Check(page.Step == StickCalibration.Step.Idle && text.StartsWith("; the game's file\n[general]\nkeyboard_player = 1\n") &&
-              text.Contains("[device 0300fa67c82d00000631000014017801]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\n"), "sticks: rolled round: saved straight away in the pad's GUID section");
-        Check(page.StatusText == "Saved." && page.Deadzone == 8 && page.Range == 90, "sticks: the page says what it saved, the sliders on it");
-        page.Deadzone = 14;
-        page.Range = 85;
-        Check(File.ReadAllText(file).Contains("deadzone = 14\nouter_zone = 85\n"), "sticks: the sliders save as they move");
+              text.Contains("[device 0300fa67c82d00000631000014017801]\n; XInput Controller #1 (xboxone)\ndeadzone = 8\nouter_zone = 90\ndeadzone_right = 0\nouter_zone_right = 100\n"), "sticks: rolled round: each stick's own saved straight away in the pad's GUID section");
+        Check(page.StatusText == "Saved." && page.DeadzoneSlider(0).Value == 8 && page.RangeSlider(0).Value == 90 && page.DeadzoneSlider(1).Value == 0 && page.RangeSlider(1).Value == 100, "sticks: the page says what it saved, each stick's sliders on it");
+        page.DeadzoneSlider(0).Value = 14;
+        page.RangeSlider(0).Value = 85;
+        Check(File.ReadAllText(file).Contains("deadzone = 14\nouter_zone = 85\n"), "sticks: the left stick's sliders save as they move");
+        page.DeadzoneSlider(1).Value = 14;
+        page.RangeSlider(1).Value = 85;
+        text = File.ReadAllText(file);
+        Check(!text.Contains("deadzone_right") && !text.Contains("outer_zone_right"), "sticks: a right stick set as the left needs no keys of its own");
+        page.RangeSlider(1).Value = 80;
+        Check(File.ReadAllText(file).Contains("outer_zone_right = 80\n"), "sticks: the right stick's Range saves on its own");
         ((Button)page.Controls.Find("reset", true)[0]).PerformClick();
         text = File.ReadAllText(file);
-        Check(!text.Contains("deadzone =") && !text.Contains("outer_zone =") && page.Deadzone == 0 && page.Range == 100, "sticks: reset takes them out again, the sliders back on the defaults");
+        Check(!text.Contains("deadzone") && !text.Contains("outer_zone") && page.DeadzoneSlider(0).Value == 0 && page.RangeSlider(1).Value == 100, "sticks: reset takes them out again, the sliders back on the defaults");
+        page.OpenList();
+        Check(page.ListOpen, "sticks: the dropdown opens its list");
+        page.ChoosePad(0);
+        Check(page.Selected?.Id == 7, "sticks: and picks a pad");
         ((Button)page.Controls.Find("calibrate", true)[0]).PerformClick();
         Check(page.CancelCalibration() && page.Step == StickCalibration.Step.Idle, "sticks: Esc stops a measurement");
         page.Stop();

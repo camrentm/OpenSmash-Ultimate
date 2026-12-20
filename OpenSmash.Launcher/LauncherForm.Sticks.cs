@@ -32,7 +32,7 @@ public partial class LauncherForm
     {
         PaintSectionHead(g, "05 / SETTINGS", "CALIBRATE STICKS");
         if (_stickPage == null) return;
-        var bounds = new Rectangle((int)(Gutter * _s), (int)(212 * _s), width - (int)(2 * Gutter * _s), (int)(500 * _s));
+        var bounds = new Rectangle((int)(Gutter * _s), (int)(212 * _s), width - (int)(2 * Gutter * _s), (int)(540 * _s));
         if (_stickPage.Bounds != bounds) { _stickPage.Bounds = bounds; _stickPage.LayoutPage(_s); }
         bool modal = _shaderPrompt || _pluginPrompt || _newModsPrompt || BootScreenOn || _rebuildPrompt || _sharePrompt || _checkModsPrompt;
         _stickPage.Visible = !modal;
