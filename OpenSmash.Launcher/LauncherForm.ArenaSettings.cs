@@ -128,7 +128,7 @@ namespace OpenSmash.Launcher
             var rows = new List<Setting>();
             _arenaRowInfo.Clear();
             void Row(Setting set, string group, string help) { rows.Add(set); _arenaRowInfo[set.Key] = (group, help); }
-            if (ArenaTabShown) ArenaRowsOf(s, Row);
+            if (ArenaTabShown && ArenaTabOn) ArenaRowsOf(s, Row);   // (no rows while the tab is not there)
             ArenaTabPut(rows);
         }
 
