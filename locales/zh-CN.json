@@ -1362,6 +1362,13 @@
     " has a plugin that isn't ready. Until you update, matches use the vanilla fighter.": " 的插件尚未就绪。更新前，对战将使用原版斗士。",
     " was added. Update once so it can run.": " 已添加。更新一次即可运行。",
     "These mods have new plugin files. Refresh rebuilds just their plugins, not the game.\n\n": "这些模组有新的插件文件。刷新只重新构建它们的插件，不会重新构建游戏。\n\n",
-    "These mods have plugins that aren't ready. Until you update, matches use the vanilla fighters.\n\n": "这些模组的插件尚未就绪。更新前，对战将使用原版斗士。\n\n"
+    "These mods have plugins that aren't ready. Until you update, matches use the vanilla fighters.\n\n": "这些模组的插件尚未就绪。更新前，对战将使用原版斗士。\n\n",
+    "Add the DLC you dumped from your Switch (.nsp, .nsz or .xci files, or an installed-content folder). Nothing is copied; the fighters, stages and music are already in the 13.0.5 update.": "添加你从 Switch 导出的 DLC（.nsp、.nsz 或 .xci 文件，或已安装内容的文件夹）。不会复制任何文件；斗士、场地和音乐已包含在 13.0.5 更新中。",
+    "Turned on: DLC {0}.": "已启用：DLC {0}。",
+    "To add more, pick your other DLC files. The ones already on stay on.": "要添加更多，请选择你的其他 DLC 文件。已启用的会保持启用。",
+    "About 14 GB less. Don't move your game files. Applies at the next build.": "约少占 14 GB。请勿移动游戏文件。下次构建时生效。",
+    "Controller file": "手柄配置文件",
+    "Edit controllers.ini": "编辑 controllers.ini",
+    "On: shows more rows under this one (Hide mouse cursor, Timer position, Frames queued ahead, Show FPS and Graphics card). Off: only the everyday ones.": "开：在下方显示更多行（隐藏鼠标指针、计时器位置、预排队帧数、显示帧率和显卡）。关：只显示常用项。"
   }
 }

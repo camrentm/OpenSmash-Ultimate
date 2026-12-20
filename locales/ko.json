@@ -582,6 +582,13 @@
     " was added. Update once so it can run.": "이(가) 추가되었습니다. 한 번 업데이트하면 실행됩니다.",
     "These mods have new plugin files. Refresh rebuilds just their plugins, not the game.\n\n": "이 모드들에 새 플러그인 파일이 있습니다. 새로 고침은 게임이 아니라 그 플러그인만 다시 빌드합니다.\n\n",
     "These mods have plugins that aren't ready. Until you update, matches use the vanilla fighters.\n\n": "이 모드들의 플러그인이 아직 준비되지 않았습니다. 업데이트하기 전까지 대전에서는 원래 파이터를 사용합니다.\n\n",
-    "The game isn't built yet.": "게임이 아직 빌드되지 않았습니다."
+    "The game isn't built yet.": "게임이 아직 빌드되지 않았습니다.",
+    "Add the DLC you dumped from your Switch (.nsp, .nsz or .xci files, or an installed-content folder). Nothing is copied; the fighters, stages and music are already in the 13.0.5 update.": "Switch에서 덤프한 DLC(.nsp, .nsz, .xci 파일 또는 설치된 콘텐츠 폴더)를 추가하세요. 아무것도 복사하지 않습니다. 파이터, 스테이지, 음악은 이미 13.0.5 업데이트에 들어 있습니다.",
+    "Turned on: DLC {0}.": "켜짐: DLC {0}.",
+    "To add more, pick your other DLC files. The ones already on stay on.": "더 추가하려면 다른 DLC 파일을 고르세요. 이미 켜진 것은 그대로 켜져 있습니다.",
+    "About 14 GB less. Don't move your game files. Applies at the next build.": "약 14GB 절약. 게임 파일을 옮기지 마세요. 다음 빌드부터 적용됩니다.",
+    "Controller file": "컨트롤러 파일",
+    "Edit controllers.ini": "controllers.ini 편집",
+    "On: shows more rows under this one (Hide mouse cursor, Timer position, Frames queued ahead, Show FPS and Graphics card). Off: only the everyday ones.": "켜기: 아래에 행을 더 표시합니다(마우스 커서 숨기기, 타이머 위치, 미리 대기하는 프레임, FPS 표시, 그래픽 카드). 끄기: 자주 쓰는 행만."
   }
 }

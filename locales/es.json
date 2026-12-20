@@ -583,6 +583,13 @@
     " was added. Update once so it can run.": " se añadió. Actualiza una vez para que funcione.",
     "These mods have new plugin files. Refresh rebuilds just their plugins, not the game.\n\n": "Estos mods tienen archivos de plugin nuevos. Actualizar recompila solo sus plugins, no el juego.\n\n",
     "These mods have plugins that aren't ready. Until you update, matches use the vanilla fighters.\n\n": "Estos mods tienen plugins que no están listos. Hasta que actualices, las partidas usan los luchadores originales.\n\n",
-    "The game isn't built yet.": "El juego aún no está compilado."
+    "The game isn't built yet.": "El juego aún no está compilado.",
+    "Add the DLC you dumped from your Switch (.nsp, .nsz or .xci files, or an installed-content folder). Nothing is copied; the fighters, stages and music are already in the 13.0.5 update.": "Añade el DLC que volcaste de tu Switch (archivos .nsp, .nsz o .xci, o una carpeta de contenido instalado). No se copia nada; los luchadores, escenarios y música ya están en la actualización 13.0.5.",
+    "Turned on: DLC {0}.": "Activado: DLC {0}.",
+    "To add more, pick your other DLC files. The ones already on stay on.": "Para añadir más, elige tus otros archivos de DLC. Los que ya están activados siguen así.",
+    "About 14 GB less. Don't move your game files. Applies at the next build.": "Unos 14 GB menos. No muevas los archivos del juego. Se aplica en la próxima compilación.",
+    "Controller file": "Archivo de mandos",
+    "Edit controllers.ini": "Editar controllers.ini",
+    "On: shows more rows under this one (Hide mouse cursor, Timer position, Frames queued ahead, Show FPS and Graphics card). Off: only the everyday ones.": "Activado: muestra más filas debajo (Ocultar cursor, Posición del temporizador, Fotogramas en cola, Mostrar FPS y Tarjeta gráfica). Desactivado: solo las habituales."
   }
 }
