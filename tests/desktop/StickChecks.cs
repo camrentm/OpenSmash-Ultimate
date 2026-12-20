@@ -73,6 +73,7 @@ static class StickChecks
         Check(cal.Now == StickCalibration.Step.Done && cal.Result("xboxone") == (null, null), "sticks: ... but once no new direction comes it is done, the unused stick left out");
         Check(StickCalibration.SliderValue("default", "gamecube") == 10 && StickCalibration.SliderValue("default", "ps5") == 0 && StickCalibration.SliderValue("12%", "ps5") == 12
               && StickCalibration.DeadzoneToWrite(10, "gamecube") == null && StickCalibration.DeadzoneToWrite(12, "gamecube") == 12, "sticks: the slider starts at the saved or default dead zone; the default is not written");
+        Check(StickCalibration.Percent(0, 0) == 0 && StickCalibration.Percent(At(30, 0.87).Item1, At(30, 0.87).Item2) == 87 && StickCalibration.Percent(32767, 0) == 100, "sticks: how far a stick is pushed, in percent");
         cal.Start(now); cal.Cancel();
         Check(cal.Now == StickCalibration.Step.Idle, "sticks: cancel goes back to idle");
     }

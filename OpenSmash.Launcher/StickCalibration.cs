@@ -66,6 +66,9 @@ namespace OpenSmash.Launcher
 
         static double Length((int X, int Y) v) => Math.Sqrt((double)v.X * v.X + (double)v.Y * v.Y) / Full;
 
+        // How far a stick is pushed now, in percent of the way (0 at the centre, 100 at the edge; a corner can read more).
+        public static int Percent(int x, int y) => (int)Math.Round(Length((x, y)) * 100);
+
         // The farthest seen in each direction (0 not yet), for the page's outline of the stick's reach.
         public double[] ReachOf(int stick) => (double[])reach[stick].Clone();
 

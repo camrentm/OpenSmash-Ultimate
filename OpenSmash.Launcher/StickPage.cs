@@ -348,10 +348,22 @@ internal sealed class StickPage : UserControl
                 }
             }
             var (sx, sy) = k == 0 ? left : right;
-            float dx = (float)Math.Clamp(sx / 32767.0, -1, 1) * r, dy = (float)Math.Clamp(sy / 32767.0, -1, 1) * r, dot = 9;
-            using (var fill = new SolidBrush(pad == null ? Theme.Muted : Theme.Accent)) g.FillEllipse(fill, (cx + dx - dot) * s, (cy + dy - dot) * s, 2 * dot * s, 2 * dot * s);
-            string line = measured ? UiLocale.Format("Drift {0}%   Reach {1}%", cal.DriftPercent(k), cal.ReachPercent(k)) : "";
-            Text(line, px, cy + r + 8, colW, 22, 12, Theme.Text, center: true);
+            float dx = (float)Math.Clamp(sx / 32767.0, -1, 1) * r, dy = (float)Math.Clamp(sy / 32767.0, -1, 1) * r;
+            {   // (where the stick is: a fine crosshair and a 2 px dot, to read against the dead zone and the Range ring)
+                float px0 = (cx + dx) * s, py0 = (cy + dy) * s, arm = 10 * s, gap = 3 * s;
+                var c = pad == null ? Theme.Muted : Theme.Accent;
+                using (var pen = new Pen(c, Math.Max(1, 1.2f * s)))
+                {
+                    g.DrawLine(pen, px0 - arm, py0, px0 - gap, py0); g.DrawLine(pen, px0 + gap, py0, px0 + arm, py0);
+                    g.DrawLine(pen, px0, py0 - arm, px0, py0 - gap); g.DrawLine(pen, px0, py0 + gap, px0, py0 + arm);
+                }
+                using (var fill = new SolidBrush(c)) g.FillEllipse(fill, px0 - 2 * s, py0 - 2 * s, 4 * s, 4 * s);
+            }
+            // (under the stick: the measurement while calibrating; else how far it is pushed now, dim inside the dead zone
+            // and in the accent once it counts as all the way)
+            int now = StickCalibration.Percent(sx, sy);
+            if (measured) Text(UiLocale.Format("Drift {0}%   Reach {1}%", cal.DriftPercent(k), cal.ReachPercent(k)), px, cy + r + 8, colW, 22, 12, Theme.Text, center: true);
+            else if (pad != null) Text(now + "%", px, cy + r + 8, colW, 22, 13, now <= slider.Value ? Theme.Muted : now >= range.Value ? Theme.Accent : Theme.Text, true, center: true);
         }
         string prompt = status != "" ? status
             : cal.Now == StickCalibration.Step.Idle && pad != null ? ""   // (the sliders show what is saved)
