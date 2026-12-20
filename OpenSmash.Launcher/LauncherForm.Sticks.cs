@@ -30,7 +30,7 @@ public partial class LauncherForm
 
     void PaintSticks(Graphics g, int width, int height)
     {
-        PaintSectionHead(g, "05 / SETTINGS", "STICKS");
+        PaintSectionHead(g, "05 / SETTINGS", "CALIBRATE STICKS");
         if (_stickPage == null) return;
         var bounds = new Rectangle((int)(Gutter * _s), (int)(212 * _s), width - (int)(2 * Gutter * _s), (int)(450 * _s));
         if (_stickPage.Bounds != bounds) { _stickPage.Bounds = bounds; _stickPage.LayoutPage(_s); }

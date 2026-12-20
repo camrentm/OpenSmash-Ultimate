@@ -200,7 +200,7 @@ public sealed partial class ClassicSurface
     void PaintSticks(Graphics g, int W, int H)
     {
         float s = _s, x = Gutter * s, cw = W - 2 * x, colW = (cw - 24 * s) / 2;
-        PaintSectionHead(g, "04 / SETTINGS", "STICKS");
+        PaintSectionHead(g, "04 / SETTINGS", "CALIBRATE STICKS");
         var r = _sticks;
         var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
         float top = ContentTop * s - 4 * s;
