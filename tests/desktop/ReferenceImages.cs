@@ -46,7 +46,7 @@ static class ReferenceImages
             if(reference.StartsWith("settings")&&reference is not ("settings-update" or "settings-storage")&&x>=1340&&x<1360&&y>=246&&y<760)continue;
             // (2026-12-19) Prompts are as tall as their text (ChangePromptArtwork.cs, PromptHeight; reviewed by eye in the
             // launcher-share and launcher-check screenshots): the old prompt's area is masked, the page behind it is compared.
-            if(reference is "share" or "check"&&x>=350&&x<1090&&y>=150&&y<660)continue;
+            if(reference is "share" or "check"&&x>=300&&x<1140&&y>=150&&y<660)continue;   // (with the prompt's shadow)
             // (2026-12-19) Yuzu room is a choice of Online mode now, not a tab: Online's second row of tabs (ONLINE PLAY,
             // YUZU ROOMS) is gone and its rows move up into it.
             if(reference=="settings-online"&&x>=100&&x<1360&&y>=216&&y<246)continue;
@@ -55,6 +55,10 @@ static class ReferenceImages
             if(reference.StartsWith("settings")&&x>=1040&&x<1172&&y>=196&&y<250)continue;
             // (2026-12) The settings pages' references were rendered again on Windows for the five-tab strip and reviewed
             // by eye (References/README.md): outside the row mask above, every settings pixel is compared.
+            // (2026-12-19) No "GAME ?" when the game's version is not known (LauncherArtwork.cs): the status bar's text after
+            // READY, and on home the kicker, are masked; home's chips no longer repeat the mod and plugin counts.
+            if(reference!="build"&&x>=110&&x<460&&y>=770&&y<806)continue;
+            if(reference=="home"&&x>=100&&x<720&&((y>=140&&y<168)||(y>=640&&y<690)))continue;
             if(!a.Slice(y*expected.RowBytes+x*4,4).SequenceEqual(b.Slice(y*actual.RowBytes+x*4,4))){differences++;x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);}
         }
         if(differences!=0)throw new Exception($"{name}: {differences} pixels differ from the original Windows launcher (x {x0}-{x1}, y {y0}-{y1}).");
