@@ -512,11 +512,13 @@ public sealed partial class ClassicSurface
         }
 
         // "05 / SETTINGS": the number as is, the word through the catalog (a whole "NN / WORD" key wins when a catalog has one)
-        static string SectionEyebrow(string eyebrow)
+        // The section a sub-page belongs to ("MODS" above PLUGINS.), without the old "02 / " number, which followed each
+        // launcher's own nav order. A top-level page's big title already names its section, so it gets no eyebrow.
+        static string SectionEyebrow(string eyebrow, string title = "")
         {
-            string t = OpenSmash.Launcher.UiLocale.Text(eyebrow);
             int i = eyebrow.IndexOf(" / ", StringComparison.Ordinal);
-            return t != eyebrow || i < 0 ? t : eyebrow.Substring(0, i + 3) + OpenSmash.Launcher.UiLocale.Text(eyebrow.Substring(i + 3));
+            string section = i < 0 ? eyebrow : eyebrow.Substring(i + 3);
+            return section == title ? "" : OpenSmash.Launcher.UiLocale.Text(section);
         }
 
         void PaintSectionHead(Graphics g, string eyebrow, string title)
@@ -530,9 +532,13 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.ButtonAnimated(g, "BACK", x, by, bw, bh, s, primary: false, Hov("nav:back", _hover == "nav:back"), true, 12 * s, _alpha, press: Press("nav:back"));
                 AddHit("nav:back", x, by, bw, bh);
                 float ex = x + bw + 18 * s;
-                using (var b = new SolidBrush(A(ArtworkTheme.Accent)))
-                    g.FillPolygon(b, new[] { new PointF(ex + k, ey + eh / 2 - s), new PointF(ex + 34 * s + k, ey + eh / 2 - s), new PointF(ex + 34 * s, ey + eh / 2 + s), new PointF(ex, ey + eh / 2 + s) });
-                ArtworkTheme.Label(g, SectionEyebrow(eyebrow), FM(13 * s), A(ArtworkTheme.Accent), ex + 46 * s, ey, eh, 13 * s * 0.2f);
+                string crumb = SectionEyebrow(eyebrow, title);
+                if (crumb != "")
+                {
+                    using (var b = new SolidBrush(A(ArtworkTheme.Accent)))
+                        g.FillPolygon(b, new[] { new PointF(ex + k, ey + eh / 2 - s), new PointF(ex + 34 * s + k, ey + eh / 2 - s), new PointF(ex + 34 * s, ey + eh / 2 + s), new PointF(ex, ey + eh / 2 + s) });
+                    ArtworkTheme.Label(g, crumb, FM(13 * s), A(ArtworkTheme.Accent), ex + 46 * s, ey, eh, 13 * s * 0.2f);
+                }
                 PopFade(g, st);
             }
 
@@ -632,7 +638,7 @@ public sealed partial class ClassicSurface
             float maxTitleW = w - pad - 44 * s;
             while (titlePx > 18 * s && ArtworkTheme.TextWidth(g, title, FD(titlePx), 0.3f * s) > maxTitleW) titlePx -= 1 * s;
             ArtworkTheme.Label(g, title, FD(titlePx), A(ArtworkTheme.Text), x + pad, y + 52 * s, 26 * s, 0.3f * s);
-            ArtworkTheme.DrawText(g, desc, FB(14 * s), A(ArtworkTheme.Muted), x + pad, y + 88 * s, w - pad * 2 - 40 * s, 20 * s);
+            ArtworkTheme.DrawText(g, desc, FB(14 * s), A(ArtworkTheme.Muted), x + pad, y + 88 * s, w - pad * 2, 20 * s);   // the arrow sits above this line, so the text can run under it
             if (live)
             {
                 float ax = x + w - 44 * s;
