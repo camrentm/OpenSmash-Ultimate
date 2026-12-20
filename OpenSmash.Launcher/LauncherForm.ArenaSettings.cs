@@ -54,15 +54,30 @@ namespace OpenSmash.Launcher
             bool reread = before.Installed != s.Installed || before.Protocol != s.Protocol
                 || (before.Kind == ArenaStateKind.Installing && s.Kind != ArenaStateKind.Installing)
                 || (!_arenaWriting && s.SettingsRev != null && _arenaSettings != null && _arenaSettings.Rev != null && s.SettingsRev != _arenaSettings.Rev);
-            if (reread) _arenaSettings = null;
+            bool other = before.Installed != s.Installed || before.Protocol != s.Protocol;
+            if (other) _arenaSettings = null;   // (another install: its rows are not these)
             ArenaRowsBuild();
+            ArenaPreload(reread);
+        }
+
+        /// <summary>(2026-12-20) the settings are read in the background as soon as SSBU Arena is there, not when the tab is first
+        /// shown (it took about a second, with an empty tab, after the click). again: read them once more (a change, another
+        /// revision); the rows shown stay until the new ones come, but cannot be changed meanwhile (ArenaRowOn).</summary>
+        void ArenaPreload(bool again = false)
+        {
+            if (_arena == null || !ArenaTabOn || _arenaSettingsBusy || _arenaState.Kind == ArenaStateKind.Installing) return;
+            if (_arenaState.Protocol < 2 || _arenaState.GameRunning || _arena.PageOpen) return;
+            if (_arenaSettings != null && !again) return;
+            if (_arenaSettingsFailed && !again) return;
+            _ = ArenaLoadSettings();
         }
 
         void ArenaSettingsStale()
         {
-            _arenaSettings = null;
             _arenaSettingsFailed = false;
             ArenaRowsBuild();
+            if (_arenaSettings == null || _arena == null || _arenaState.GameRunning || _arena.PageOpen) { _arenaSettings = null; ArenaRowsBuild(); ArenaPreload(); }
+            else ArenaPreload(again: true);
         }
 
         void ArenaOpenSettingsTab()
