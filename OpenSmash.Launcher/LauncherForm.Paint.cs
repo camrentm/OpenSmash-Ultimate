@@ -735,7 +735,7 @@ namespace OpenSmash.Launcher
             float sp = 11 * s * 0.12f;
             float lw = Theme.Label(g, _built ? "READY" : "NOT BUILT", fb, A(Theme.Text), x + dot + 10 * s, y, h, sp);
             string info = _built
-                ? $"GAME {(_version != "" ? _version : "?")}  /  {_mods.Count} MOD{(_mods.Count == 1 ? "" : "S")}  /  {_plugins} PLUGIN{(_plugins == 1 ? "" : "S")}"
+                ? (_version != "" ? $"GAME {_version}  /  " : "") + $"{_mods.Count} MOD{(_mods.Count == 1 ? "" : "S")}  /  {_plugins} PLUGIN{(_plugins == 1 ? "" : "S")}"   // (no "GAME ?" when the version is not known)
                 : "RUN THE INSTALLER TO BUILD THE GAME";
             if (_built && _view == "play") info += "  /  " + RendererChip() + "  /  F1  GAME MENU";   // (the old home page's chips)
             float infoX = x + dot + 10 * s + lw + 18 * s;
@@ -905,11 +905,13 @@ namespace OpenSmash.Launcher
         // Section heading: "03 / MODS" eyebrow and the big title, which slides in skewed
         // under a white bar that wipes across it (.big.reveal)
         // "05 / SETTINGS": the number as is, the word through the catalog (a whole "NN / WORD" key wins when a catalog has one)
-        static string SectionEyebrow(string eyebrow)
+        // The section a sub-page belongs to ("MODS" above PLUGINS.), without the old "02 / " number, which followed each
+        // launcher's own nav order. A top-level page's big title already names its section, so it gets no eyebrow.
+        static string SectionEyebrow(string eyebrow, string title = "")
         {
-            string t = UiLocale.Text(eyebrow);
             int i = eyebrow.IndexOf(" / ", StringComparison.Ordinal);
-            return t != eyebrow || i < 0 ? t : eyebrow.Substring(0, i + 3) + UiLocale.Text(eyebrow.Substring(i + 3));
+            string section = i < 0 ? eyebrow : eyebrow.Substring(i + 3);
+            return section == title ? "" : UiLocale.Text(section);
         }
 
         void PaintSectionHead(Graphics g, string eyebrow, string title)
@@ -923,9 +925,13 @@ namespace OpenSmash.Launcher
                 Theme.ButtonAnimated(g, "BACK", x, by, bw, bh, s, primary: false, Hov("nav:back", _hover == "nav:back"), true, 12 * s, _alpha, press: Press("nav:back"));
                 AddHit("nav:back", x, by, bw, bh);
                 float ex = x + bw + 18 * s;
-                using (var b = new SolidBrush(A(Theme.Accent)))
-                    g.FillPolygon(b, new[] { new PointF(ex + k, ey + eh / 2 - s), new PointF(ex + 34 * s + k, ey + eh / 2 - s), new PointF(ex + 34 * s, ey + eh / 2 + s), new PointF(ex, ey + eh / 2 + s) });
-                Theme.Label(g, SectionEyebrow(eyebrow), FM(13 * s), A(Theme.Accent), ex + 46 * s, ey, eh, 13 * s * 0.2f);
+                string crumb = SectionEyebrow(eyebrow, title);
+                if (crumb != "")
+                {
+                    using (var b = new SolidBrush(A(Theme.Accent)))
+                        g.FillPolygon(b, new[] { new PointF(ex + k, ey + eh / 2 - s), new PointF(ex + 34 * s + k, ey + eh / 2 - s), new PointF(ex + 34 * s, ey + eh / 2 + s), new PointF(ex, ey + eh / 2 + s) });
+                    Theme.Label(g, crumb, FM(13 * s), A(Theme.Accent), ex + 46 * s, ey, eh, 13 * s * 0.2f);
+                }
                 PopFade(g, st);
             }
 
@@ -1099,17 +1105,17 @@ namespace OpenSmash.Launcher
             int cards = ModActionCount;
             float cardW = (cw - gap * (cards - 1)) / cards;
             PaintCard(g, "act:browse", x, cardY, cardW, cardH, 0, _keys && _sel == 0,
-                "GAMEBANANA", Theme.Text, Theme.Bg, "BROWSE MODS", "Find and install mods from GameBanana.", wrap: true);
+                "GAMEBANANA", Theme.Text, Theme.Bg, "BROWSE MODS", "Mods from GameBanana.", wrap: true);
             PaintCard(g, "act:setup", x + (cardW + gap), cardY, cardW, cardH, 1, _keys && _sel == 1,
-                "PLUGINS", Theme.Text, Theme.Bg, "PLUGINS", "Community plugins movesets and new characters are built on.", wrap: true);
+                "COMMUNITY", Theme.Text, Theme.Bg, "PLUGINS", "For movesets and fighters.", wrap: true);
             // (TRLLZR's mod manager ideas, NOTICE.md: conflicts, updates, shared lists - tools/os_mods.py)
             PaintCard(g, "act:check", x + 2 * (cardW + gap), cardY, cardW, cardH, 2, _keys && _sel == 2,
-                "CHECK", Theme.Text, Theme.Bg, "CONFLICTS & UPDATES", "Files two mods both change, and newer versions on GameBanana.", wrap: true);
+                "CONFLICTS", Theme.Text, Theme.Bg, "CHECK MODS", "Clashes and updates.", wrap: true);
             PaintCard(g, "act:share", x + 3 * (cardW + gap), cardY, cardW, cardH, 3, _keys && _sel == 3,
-                "SHARE", Theme.Text, Theme.Bg, "MOD LIST", "Save your mods as a list, or install a friend's list.", wrap: true);
+                "FRIENDS", Theme.Text, Theme.Bg, "MOD LIST", "Share or install a list.", wrap: true);
             // (0.6.0, LauncherForm.PresetEditor.cs: the MODDED card's launch presets)
             PaintCard(g, "act:presets", x + 4 * (cardW + gap), cardY, cardW, cardH, 4, _keys && _sel == 4,
-                "PRESETS", Theme.Accent, Color.White, "PRESETS", "Saved sets of mods for the MODDED card's PLAY.", wrap: true);
+                "PRESETS", Theme.Accent, Color.White, "PRESETS", "Saved sets of mods.", wrap: true);
 
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.
             float top = ModListTop;
