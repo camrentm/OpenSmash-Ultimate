@@ -41,6 +41,9 @@ static class ReferenceImages
             if(reference=="settings-storage"&&x>=100&&x<930&&y>=246&&y<760)continue;
             // (2026-12-19) More rows (Game language, Aspect ratio, Show advanced settings, Input delay) can make a page scroll: its scroll bar.
             if(reference.StartsWith("settings")&&reference is not ("settings-update" or "settings-storage")&&x>=1340&&x<1360&&y>=246&&y<760)continue;
+            // (2026-12-19) Prompts are as tall as their text (ChangePromptArtwork.cs, PromptHeight; reviewed by eye in the
+            // launcher-share and launcher-check screenshots): the old prompt's area is masked, the page behind it is compared.
+            if(reference is "share" or "check"&&x>=300&&x<1140&&y>=150&&y<660)continue;   // (with the prompt's shadow)
             // (2026-12-19) The Mods page's cards have shorter names and text that fits without "..." (DetailsArtwork.cs,
             // reviewed by eye in the launcher-mods screenshot): the card row is masked, also behind the share and check prompts.
             if(reference is "mods" or "share" or "check"&&x>=100&&x<1340&&y>=200&&y<360)continue;
@@ -50,6 +53,9 @@ static class ReferenceImages
             // (2026-12-19) Theme is a row of Display & Graphics, not a tab at the right of the strip: its pill, just left of
             // MANAGE INSTALL, is gone.
             if(reference.StartsWith("settings")&&x>=1040&&x<1172&&y>=196&&y<250)continue;
+            // (2026-12-19) Page eyebrows lose their number ("02 / MODS"), and a top-level page (MODS., SETTINGS.) has none,
+            // since its title names it (LauncherArtwork.cs, SectionEyebrow): the eyebrow's line is masked.
+            if(reference!="build"&&x>=220&&x<520&&y>=88&&y<122)continue;
             // (2026-12) The settings pages' references were rendered again on Windows for the five-tab strip and reviewed
             // by eye (References/README.md): outside the row mask above, every settings pixel is compared.
             // (2026-12-19) No "GAME ?" when the game's version is not known (LauncherArtwork.cs): the status bar's text after
