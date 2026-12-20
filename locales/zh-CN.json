@@ -1349,6 +1349,18 @@
     "Yuzu room": "yuzu 房间",
     "Never": "从不",
     "Auto (DXVK)": "自动（DXVK）",
-    "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "自动：AMD、NVIDIA 或 Intel 显卡使用 Vulkan（首次使用不卡顿），其他显卡使用 Direct3D 11。Direct3D 11 或 Vulkan：任何显卡都使用所选项。"
+    "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "自动：AMD、NVIDIA 或 Intel 显卡使用 Vulkan（首次使用不卡顿），其他显卡使用 Direct3D 11。Direct3D 11 或 Vulkan：任何显卡都使用所选项。",
+    "{0} is new in the mods folder.": "模组文件夹中新增了 {0}。",
+    "{0} are new in the mods folder.": "模组文件夹中新增了 {0}。",
+    " and {0} more": " 等另外 {0} 个",
+    " Build its plugin now, or your other mods break. Only the plugin is built, not the game.": "请立即构建它的插件，否则你的其他模组会出错。只构建插件，不构建游戏。",
+    " Build their plugins now, or your other mods break. Only the plugins are built, not the game.": "请立即构建它们的插件，否则你的其他模组会出错。只构建插件，不构建游戏。",
+    " Add it now, or your other mods break.": "请立即添加，否则你的其他模组会出错。",
+    " Add them now, or your other mods break.": "请立即添加，否则你的其他模组会出错。",
+    " has a new plugin file. Refresh rebuilds just that plugin, not the game.": " 有新的插件文件。刷新只重新构建该插件，不会重新构建游戏。",
+    " has a plugin that isn't ready. Until you update, matches use the vanilla fighter.": " 的插件尚未就绪。更新前，对战将使用原版斗士。",
+    " was added. Update once so it can run.": " 已添加。更新一次即可运行。",
+    "These mods have new plugin files. Refresh rebuilds just their plugins, not the game.\n\n": "这些模组有新的插件文件。刷新只重新构建它们的插件，不会重新构建游戏。\n\n",
+    "These mods have plugins that aren't ready. Until you update, matches use the vanilla fighters.\n\n": "这些模组的插件尚未就绪。更新前，对战将使用原版斗士。\n\n"
   }
 }

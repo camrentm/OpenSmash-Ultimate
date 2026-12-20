@@ -568,6 +568,19 @@
     "Yuzu room": "yuzu ルーム",
     "Never": "しない",
     "Auto (DXVK)": "自動（DXVK）",
-    "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "自動：AMD、NVIDIA、Intel のカードでは Vulkan（初回のカクつきなし）、それ以外では Direct3D 11。Direct3D 11 または Vulkan：どのカードでもそれを使います。"
+    "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "自動：AMD、NVIDIA、Intel のカードでは Vulkan（初回のカクつきなし）、それ以外では Direct3D 11。Direct3D 11 または Vulkan：どのカードでもそれを使います。",
+    "{0} is new in the mods folder.": "{0} がMODフォルダーに追加されました。",
+    "{0} are new in the mods folder.": "{0} がMODフォルダーに追加されました。",
+    " and {0} more": " ほか {0} 個",
+    " Build its plugin now, or your other mods break. Only the plugin is built, not the game.": " 今すぐプラグインをビルドしないと、他のMODが動かなくなります。ビルドするのはプラグインだけで、ゲームは含みません。",
+    " Build their plugins now, or your other mods break. Only the plugins are built, not the game.": " 今すぐプラグインをビルドしないと、他のMODが動かなくなります。ビルドするのはプラグインだけで、ゲームは含みません。",
+    " Add it now, or your other mods break.": " 今すぐ追加しないと、他のMODが動かなくなります。",
+    " Add them now, or your other mods break.": " 今すぐ追加しないと、他のMODが動かなくなります。",
+    " has a new plugin file. Refresh rebuilds just that plugin, not the game.": " に新しいプラグインファイルがあります。更新はそのプラグインだけを再ビルドし、ゲームは再ビルドしません。",
+    " has a plugin that isn't ready. Until you update, matches use the vanilla fighter.": " のプラグインはまだ準備できていません。アップデートするまで、対戦では元のファイターが使われます。",
+    " was added. Update once so it can run.": " が追加されました。一度アップデートすると動作します。",
+    "These mods have new plugin files. Refresh rebuilds just their plugins, not the game.\n\n": "これらのMODに新しいプラグインファイルがあります。更新はそのプラグインだけを再ビルドし、ゲームは再ビルドしません。\n\n",
+    "These mods have plugins that aren't ready. Until you update, matches use the vanilla fighters.\n\n": "これらのMODのプラグインはまだ準備できていません。アップデートするまで、対戦では元のファイターが使われます。\n\n",
+    "The game isn't built yet.": "ゲームはまだビルドされていません。"
   }
 }
