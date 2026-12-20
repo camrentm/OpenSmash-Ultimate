@@ -623,7 +623,7 @@ public sealed partial class ClassicSurface
                 float textW = Math.Max(40 * s, filesRight - tx - 24 * s);
                 float limit = tx + textW;
                 var titleFont = FB(14 * s, sel);
-                float titleW = Math.Min(textW, ArtworkTheme.TextWidth(g, m.Title, titleFont, 0) + 4 * s);
+                float titleW = Math.Min(textW, g.MeasureString(m.Title, titleFont).Width + 6 * s);
                 ArtworkTheme.DrawText(g, m.Title, titleFont, A(m.Enabled || m.Mixed ? ArtworkTheme.Text : ArtworkTheme.Dim), tx, ry, titleW, rowH);
                 float bx = tx + titleW + 14 * s;
                 string meta = !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta;
