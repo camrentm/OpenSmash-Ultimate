@@ -68,9 +68,17 @@ namespace OpenSmash.Launcher
             if (id == "comp:fighter")
             {
                 _fighterPickOpen = !_fighterPickOpen;
+                // (opened at the fighter picked, when there is one)
+                if (_fighterPickOpen) _fighterFirst = _masteryFighter == null ? 0 : Math.Max(0, Mastery.FighterKeys.ToList().IndexOf(_masteryFighter));
                 Invalidate();
                 return true;
             }
+            if (id is "comp:scroll:up" or "comp:scroll:down")
+            {
+                FighterPickScroll((id == "comp:scroll:up" ? -1 : 1) * Math.Max(1, _fighterShown - 1));
+                return true;
+            }
+            if (id == "comp:fighter:panel") return true;
             if (id.StartsWith("comp:pick:"))
             {
                 string key = id.Substring(10);
@@ -162,13 +170,29 @@ namespace OpenSmash.Launcher
         // the players online are said there: neither is repeated here.
         int _boardTab;   // (an index of BoardTabs())
         // the MASTERY board of one fighter (the accounts service's opensmash_mastery_board(p_fighter)): the fighter key
-        // picked (null: every fighter, _topMastery), its rows, and the icons to pick from shown in place of the rows
+        // picked (null: every fighter, _topMastery), its rows, and the list to pick from (open under its chip, _fighterFirst its first row shown)
         string? _masteryFighter;
         List<MasteryRow>? _fighterMastery;
         bool _fighterMasteryAsked, _fighterPickOpen;
+        int _fighterFirst, _fighterShown = 1;
 
         /// <summary>the fighter filter is offered: only the accounts service has a board per fighter</summary>
         bool FighterFilterOn => AccountMode;
+
+        /// <summary>the open list moved by rows (the wheel, its two arrows); PaintFighterPick keeps it inside the list</summary>
+        void FighterPickScroll(int rows)
+        {
+            _fighterFirst = Math.Max(0, _fighterFirst + rows);
+            Invalidate();
+        }
+
+        /// <summary>the wheel over the PROFILE page: the open fighter list</summary>
+        bool CompetitiveWheel(int delta)
+        {
+            if (!_fighterPickOpen) return false;
+            FighterPickScroll(-Math.Sign(delta) * 3);
+            return true;
+        }
 
         async Task FighterMasteryLoad(string fighter)
         {
@@ -392,11 +416,9 @@ namespace OpenSmash.Launcher
                 }
                 else if (tab == "mastery" && FighterFilterOn)
                 {
-                    // (ALL, or one fighter's board: the second chip opens the fighters to pick from and then says the one picked)
-                    float rx = x + cw;
-                    string label = _masteryFighter != null ? Mastery.FighterName(_masteryFighter).ToUpperInvariant() : UiLocale.Text("FIGHTER");
-                    rx = Chip("comp:fighter", label + "  ▾", _masteryFighter != null || _fighterPickOpen, rx, true);
-                    Chip("comp:pick:", "ALL", _masteryFighter == null && !_fighterPickOpen, rx, true);
+                    // (every fighter, or one fighter's board: the chip opens the list to pick from and says the one picked)
+                    string label = _masteryFighter != null ? Mastery.FighterName(_masteryFighter).ToUpperInvariant() : UiLocale.Text("ALL FIGHTERS");
+                    Chip("comp:fighter", label + "  ▾", _masteryFighter != null || _fighterPickOpen, x + cw, true);
                 }
                 PopFade(g, st);
             }
@@ -408,9 +430,10 @@ namespace OpenSmash.Launcher
                 AddHit(id, x, bottom + 4 * s, lw, lh);
                 if (tab != "gsp") Theme.Label(g, "Stock icons by Max_Hamm", FB(11 * s), A(Theme.Dim), 0, bottom + 6 * s, 16 * s, 0, StringAlignment.Far, x + cw);
             }
-            if (tab == "mastery" && FighterFilterOn && _fighterPickOpen) PaintFighterPick(g, x, cw, top, bottom, hf, sp);
-            else if (tab == "ranked") PaintRankedRows(g, x, cw, top, bottom, hf, sp);
+            if (tab == "ranked") PaintRankedRows(g, x, cw, top, bottom, hf, sp);
             else PaintPointsRows(g, x, cw, top, bottom, hf, sp, tab == "mastery");
+            if (tab == "mastery" && FighterFilterOn && _fighterPickOpen) PaintFighterPick(g, x + cw, cy + 30 * s, bottom);
+            else _fighterPickOpen = false;
         }
 
         // What a board says in place of its rows: still asked, or nothing to show.
@@ -487,35 +510,46 @@ namespace OpenSmash.Launcher
             }
         }
 
-        // The fighters to pick the MASTERY board's from, in place of its rows: every fighter's stock icon in the roster's
-        // order, the one pointed at named above them.
-        void PaintFighterPick(Graphics g, float x, float cw, float top, float bottom, Font hf, float sp)
+        // The list to pick the MASTERY board's fighter from, open under its chip (its right edge at right, from y down to
+        // bottom at most): "All fighters", then every fighter with its stock icon and name in the roster's order. It
+        // scrolls by the wheel and by an arrow row at each end, which the keys and a pad reach as any other control.
+        void PaintFighterPick(Graphics g, float right, float y, float bottom)
         {
-            float s = _s;
+            float s = _s, w = 250 * s, x = right - w, rowH = 30 * s, arrowH = 20 * s;
             var keys = Mastery.FighterKeys;
-            int cols = Math.Max(1, (int)(cw / (44 * s)));
-            float cell = cw / cols, rows = (float)Math.Ceiling(keys.Count / (float)cols);
-            float ch = Math.Min(cell, (bottom - top - 12 * s) / Math.Max(1, rows)), isz = Math.Min(30 * s, ch - 8 * s);
-            var st = PushReveal(g, 1);
-            string? named = _hover.StartsWith("comp:pick:") && _hover.Length > 10 ? _hover.Substring(10) : _masteryFighter;
-            Theme.Label(g, named != null ? Mastery.FighterName(named).ToUpperInvariant() : UiLocale.Text("PICK A FIGHTER"), hf, A(named != null ? Theme.Text : Theme.Dim), x, top - 22 * s, 20 * s, sp);
-            HLine(g, x, x + cw, top);
-            for (int i = 0; i < keys.Count; i++)
+            int count = keys.Count + 1;   // (row 0: every fighter)
+            int shown = Math.Clamp((int)((bottom - y - 2 * arrowH) / rowH), 1, count);
+            _fighterShown = shown;
+            _fighterFirst = Math.Clamp(_fighterFirst, 0, count - shown);
+            float h = shown * rowH + 2 * arrowH;
+            using (var b = new SolidBrush(A(Theme.Bg))) g.FillRectangle(b, x, y, w, h);
+            using (var pen = new Pen(A(Theme.Line), Math.Max(1, s))) g.DrawRectangle(pen, x, y, w, h);
+            AddHit("comp:fighter:panel", x, y, w, h);   // (a click between the rows does not go through to the page)
+            void Arrow(string id, string text, float ay, bool more)
             {
-                string id = "comp:pick:" + keys[i];
-                float cx = x + (i % cols) * cell, cy = top + 8 * s + (i / cols) * ch;
-                float hv = Hov(id, _hover == id);
-                bool on = keys[i] == _masteryFighter;
-                if (hv > 0 || on)
-                {
-                    using var p = Theme.Para(cx + 2 * s, cy + 2 * s, cell - 4 * s, ch - 4 * s, 4 * s);
-                    using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg2, Theme.Bg3, hv)))) g.FillPath(b, p);
-                    using (var pen = new Pen(A(on ? Theme.Accent : Theme.Line), Math.Max(1, s))) g.DrawPath(pen, p);
-                }
-                DrawFighter(g, keys[i], cx + (cell - isz) / 2, cy + (ch - isz) / 2, isz);
-                AddHit(id, cx, cy, cell, ch);
+                float hv = more ? Hov(id, _hover == id) : 0;
+                if (hv > 0) using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg, Theme.Bg3, hv)))) g.FillRectangle(b, x + 1, ay, w - 2, arrowH);
+                Theme.Label(g, text, FM(9 * s, true), A(more ? Theme.Mix(Theme.Muted, Theme.Text, hv) : Theme.Line), x, ay, arrowH, 0, StringAlignment.Center, w);
+                if (more) AddHit(id, x, ay, w, arrowH);
             }
-            PopFade(g, st);
+            Arrow("comp:scroll:up", "▲", y, _fighterFirst > 0);
+            Arrow("comp:scroll:down", "▼", y + h - arrowH, _fighterFirst + shown < count);
+            for (int i = 0; i < shown; i++)
+            {
+                int at = _fighterFirst + i;
+                string? key = at == 0 ? null : keys[at - 1];
+                string id = "comp:pick:" + (key ?? "");
+                float ry = y + arrowH + i * rowH, isz = 22 * s;
+                float hv = Hov(id, _hover == id);
+                bool on = key == _masteryFighter;
+                if (hv > 0) using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg, Theme.Bg3, hv)))) g.FillRectangle(b, x + 1, ry, w - 2, rowH);
+                if (on) using (var b = new SolidBrush(A(Theme.Accent))) g.FillRectangle(b, x + 1, ry, 3 * s, rowH);
+                if (key != null) DrawFighter(g, key, x + 12 * s, ry + (rowH - isz) / 2, isz);
+                var f = FB(14 * s, on);
+                string name = key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters");
+                Theme.Label(g, Fit(g, name, f, w - 58 * s), f, A(on ? Theme.Text : Theme.Mix(Theme.Muted, Theme.Text, hv)), x + 12 * s + isz + 10 * s, ry, rowH);
+                AddHit(id, x, ry, w, rowH);
+            }
         }
 
         // SSBU Arena's ranked top 10.

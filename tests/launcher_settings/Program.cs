@@ -775,9 +775,8 @@ static partial class Tests
             Shot("profile-mastery-tab.png", "competitive");
             Set("_fighterPickOpen", true);
             Shot("profile-pick.png", "competitive");
-            Set("_hover", "comp:pick:kirby");
-            Shot("profile-pick-hover.png", "competitive");
-            Set("_hover", "");
+            Set("_fighterFirst", 40);
+            Shot("profile-pick-scrolled.png", "competitive");
             Set("_fighterPickOpen", false); Set("_masteryFighter", "kirby"); Set("_fighterMasteryAsked", true);
             Set("_fighterMastery", Enumerable.Range(0, 10).Select(i => new OpenSmash.Core.MasteryRow { Name = names[9 - i], Tag = 1000 + i * 37, MainFighter = fighters[i], Pos = i + 1, Given = 31000 - i * 2100 }).ToList());
             Shot("profile-pick-kirby.png", "competitive");

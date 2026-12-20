@@ -2698,6 +2698,7 @@ namespace OpenSmash.Launcher
         {
             if (_view == "play" && _presetsOpen) { PresetsWheel(e.Delta); return; }   // (LauncherForm.Presets.cs)
             if (_view == "presets") { PresetEditorWheel(e.Delta); return; }
+            if (_view == "competitive" && CompetitiveWheel(e.Delta)) return;   // (LauncherForm.Competitive.cs: the fighter list)
             if (_view == "mods")
             {
                 if (_openDropdownKey != null && _openDropdownKey.StartsWith("modpick:"))
