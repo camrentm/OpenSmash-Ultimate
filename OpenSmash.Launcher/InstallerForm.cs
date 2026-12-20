@@ -871,7 +871,7 @@ namespace OpenSmash.Launcher
                 _modal = new Prompt
                 {
                     Title = "SHADER COMPILE",
-                    Body = "Shaders compile in this window, and the bar shows how far along they are. Low keeps the PC easy to use. Medium is in between. High finishes sooner, and the PC feels slower until it is done.",
+                    Body = "Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",
                     Yes = "HIGH",
                     Mid = "MEDIUM",
                     No = "LOW",
@@ -1905,7 +1905,10 @@ namespace OpenSmash.Launcher
                 }
             }
             using (var f = Theme.Body(12.5f * s))
-                Theme.DrawWrapped(g, label, f, on ? Theme.Text : Theme.Muted, x + 40 * s, y + 2 * s, w - 52 * s, h - 4 * s);
+            {   // (centred on the checkbox: drawn from the row's top, a one-line label sat about 8 px above it)
+                float th = Math.Min(h - 4 * s, g.MeasureString(UiLocale.Text(label), f, (int)(w - 52 * s)).Height);
+                Theme.DrawWrapped(g, label, f, on ? Theme.Text : Theme.Muted, x + 40 * s, y + (h - th) / 2, w - 52 * s, th + 2 * s);
+            }
             Hit(id, x, y, w, h);
             _tips[id] = tip;
         }
@@ -2082,11 +2085,7 @@ namespace OpenSmash.Launcher
             Color dot = text != _status ? Theme.Muted : _running ? Theme.Accent : _statusColor == Theme.Muted ? Theme.Ready : _statusColor;
             StatusMark(g, dot, left, bottom + 14 * s);
             using (var f = Theme.Body(13.5f * s))
-                Theme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 340 * s, 28 * s);
-            using (var f = Theme.Body(13.5f * s))
-                Theme.DrawText(g, "First-time setup", f, Theme.Muted, W - left - 260 * s, bottom - 14 * s, 260 * s, 22 * s, StringAlignment.Far);
-            using (var f = Theme.Body(12 * s))
-                Theme.DrawText(g, "OpenSmash-Ultimate \u2014 native PC port", f, Theme.Dim, W - left - 320 * s, bottom + 8 * s, 320 * s, 20 * s, StringAlignment.Far);
+                Theme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 15 * s, 28 * s);
         }
 
         void PaintModal(Graphics g, int W, int H)

@@ -444,7 +444,24 @@ public sealed partial class ClassicSurface
             float rowW = wCheck + (showApply ? gap + wApply : 0);
             bool stack = wBuild + gap + rowW > inner;
             float gaps = showApply ? gap : 0, k = stack ? Math.Min(1, (inner - gaps) / (rowW - gaps)) : 1, kBuild = Math.Min(1, inner / wBuild), extra = stack ? bh + gap : 0;
-            float ch = Math.Min(viewH, (string.IsNullOrEmpty(_updateDetail) ? 296 : 356) * s + extra);   // (as tall as what it holds: no empty band above the versions)
+            // (as tall as what it holds, top to bottom: the message, the detail, the version lines, then the buttons. A fixed
+            // height left an empty band under a one-line message)
+            string message = string.IsNullOrEmpty(_updateMessage) ? "Check GitHub for a newer version of OpenSmash. Play is paused while an update installs." : _updateMessage;
+            float Measure(string text, Font font, float cap)
+            {
+                using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
+                return Math.Min(cap, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), font, (int)Math.Max(1, cwIn - pad * 2), sf).Height + 2 * s);
+            }
+            float ty = listTop + 90 * s;
+            float msgH = Measure(message, FB(15 * s), 64 * s);
+            float detailY = ty + msgH + 8 * s;
+            float detailH = string.IsNullOrEmpty(_updateDetail) ? 0 : Measure(_updateDetail, FB(13 * s), 54 * s);
+            float verY = detailY + (detailH > 0 ? detailH + 8 * s : 0) + 14 * s;
+            bool commits = _updateLocal.Length > 0 || _updateHead.Length > 0;
+            float by = verY + (commits ? 38 * s : 16 * s) + 18 * s + extra;
+            float ch = Math.Min(viewH, by + bh + 28 * s - listTop);
+            by = Math.Min(by, listTop + ch - bh - 28 * s);
+            float byBuild = by - extra;
             using (var p = ArtworkTheme.CutCorners(x, listTop, cwIn, ch, 18 * s))
             {
                 using (var b = new SolidBrush(A(White(10)))) g.FillPath(b, p);
@@ -466,19 +483,16 @@ public sealed partial class ClassicSurface
                 default: status = "NOT CHECKED YET"; color = ArtworkTheme.Dim; break;
             }
             ArtworkTheme.Label(g, status, FD(34 * s), A(color), x + pad, listTop + 38 * s, 34 * s, 0.34f * s);
-            float ty = listTop + 90 * s;
-            string message = string.IsNullOrEmpty(_updateMessage) ? "Check GitHub for a newer version of OpenSmash. Play is paused while an update installs." : _updateMessage;
             ArtworkTheme.DrawWrapped(g, message, FB(15 * s), A(ArtworkTheme.Muted), x + pad, ty, cwIn - pad * 2, 64 * s);
-            if (!string.IsNullOrEmpty(_updateDetail)) ArtworkTheme.DrawWrapped(g, _updateDetail, FB(13 * s), A(ArtworkTheme.Dim), x + pad, ty + 70 * s, cwIn - pad * 2, 54 * s);
+            if (!string.IsNullOrEmpty(_updateDetail)) ArtworkTheme.DrawWrapped(g, _updateDetail, FB(13 * s), A(ArtworkTheme.Dim), x + pad, detailY, cwIn - pad * 2, detailH);
             // (the three versions a report asks for: OpenSmash.Core.VersionInfo; the game's Esc menu shows them too)
-            if (Project != null) ArtworkTheme.Label(g, OpenSmash.Core.VersionInfo.Line(Project.Root), FM(12 * s), A(ArtworkTheme.Dim), x + pad, listTop + ch - extra - 128 * s, 16 * s, 12 * s * 0.08f);
-            if (_updateLocal.Length > 0 || _updateHead.Length > 0)
+            if (Project != null) ArtworkTheme.Label(g, OpenSmash.Core.VersionInfo.Line(Project.Root), FM(12 * s), A(ArtworkTheme.Dim), x + pad, verY, 16 * s, 12 * s * 0.08f);
+            if (commits)
             {
                 Font vf = FM(12 * s);
                 string versions = $"THIS COPY  {(_updateLocal.Length > 0 ? ShortCommit(_updateLocal) : "?")}   \u00B7   GITHUB  {(_updateHead.Length > 0 ? ShortCommit(_updateHead) : "?")}";
-                ArtworkTheme.Label(g, versions, vf, A(ArtworkTheme.Dim), x + pad, listTop + ch - extra - 106 * s, 16 * s, 12 * s * 0.08f);
+                ArtworkTheme.Label(g, versions, vf, A(ArtworkTheme.Dim), x + pad, verY + 22 * s, 16 * s, 12 * s * 0.08f);
             }
-            float by = listTop + ch - bh - 28 * s, byBuild = by - extra;
             if (stack) { wCheck *= k; wApply *= k; wBuild *= kBuild; } else kBuild = 1;
             float xApply = stack ? x + pad + wCheck + gap : x + cwIn - pad - wApply, xBuild = x + pad;
             float xCheck = stack ? x + pad : showApply ? xApply - gap - wCheck : xBuild + wBuild + gap;
@@ -809,7 +823,7 @@ public sealed partial class ClassicSurface
 
             {
                 var st = PushReveal(g, 0);
-                ArtworkTheme.DrawWrapped(g, "The community plugins movesets and new characters are built on. Downloading them here is the same list OpenSmash Mods keeps under Settings.",
+                ArtworkTheme.DrawWrapped(g, "Plugins that some movesets and new fighters need.",
                     FB(16 * s), A(ArtworkTheme.Muted), x, ContentTop * s - 4 * s, cw, 52 * s);
                 PopFade(g, st);
             }
@@ -854,7 +868,7 @@ public sealed partial class ClassicSurface
                 int n = Math.Max(0, (int)((logH - 20 * s) / lh));
                 var shown = lines.Skip(Math.Max(0, lines.Length - n)).ToArray();
                 if (shown.Length == 0)
-                    ArtworkTheme.Label(g, "THE SETUP LOG APPEARS HERE.", FM(11.5f * s), A(ArtworkTheme.Dim), x + 14 * s, logY + 10 * s, lh, 1.2f * s);
+                    ArtworkTheme.Label(g, "THE LOG SHOWS UP HERE.", FM(11.5f * s), A(ArtworkTheme.Dim), x + 14 * s, logY + 10 * s, lh, 1.2f * s);
                 for (int i = 0; i < shown.Length; i++)
                     ArtworkTheme.DrawText(g, shown[i], FM(11.5f * s), A(ArtworkTheme.Dim), x + 14 * s, logY + 10 * s + i * lh, cw - 28 * s, lh);
                 PopFade(g, st);
@@ -886,7 +900,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(Color.FromArgb((int)(200 * e), 5, 5, 5))) g.FillRectangle(b, 0, 0, W, H);
             AddHit("share_prompt:block", 0, 0, W, H);
             var st = PushFade(g, e, 24 * s);
-            string body = "Share your installed mods as a list file a friend can install, or install the mods from a list a friend sent you.";
+            string body = "Save your mods as a list to send a friend, or install mods from a friend's list.";
             float mw = 700 * s, bodyH = BodyHeight(g, body, FB(15 * s), mw);
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             using (var p = ArtworkTheme.CutCorners(mx, my, mw, mh, 30 * s))
