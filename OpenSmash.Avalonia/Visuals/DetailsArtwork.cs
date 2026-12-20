@@ -114,13 +114,6 @@ public sealed partial class ClassicSurface
 
             PaintSettingsTabStrip(g, x, cw, active);   // (SettingsTabStrip.cs)
 
-            if (tab < _settingsTabs.Length && _settingsTabs[tab].Name == YuzuRoomsTabName)   // rooms: RoomsArtwork.cs
-            {
-                _settingsMaxScroll = 0;
-                _settingsScroll = 0;
-                PaintAdvancedMultiplayer(g, x, cw, listTop);
-                return;
-            }
             if (tab < _settingsTabs.Length && string.Equals(_settingsTabs[tab].Name, "Storage", StringComparison.OrdinalIgnoreCase))
             {
                 _settingsMaxScroll = 0;
@@ -214,11 +207,12 @@ public sealed partial class ClassicSurface
                         }
                         if (IsSwitch(set))
                         {   // (an On / Off row: a switch, flipped by a click, instead of a list of two)
-                            bool lit = enabled && _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0];
+                            // (the knob sits on the saved value even when the row is dimmed - an ON beside an Off-looking switch read wrong - and only the colour fades)
+                            bool isOn = _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0], lit = enabled && isOn;
                             float sw = 34 * s, sh = 18 * s, sx = ctlX + ctlW - 32 * s - sw / 2 - 6 * s, sy = cy + (ctlH - sh) / 2, kr = sh / 2 - 3 * s;
                             using (var b = new SolidBrush(A(lit ? ArtworkTheme.Accent : White(20)))) { g.FillEllipse(b, sx, sy, sh, sh); g.FillEllipse(b, sx + sw - sh, sy, sh, sh); g.FillRectangle(b, sx + sh / 2, sy, sw - sh, sh); }
-                            float kx = lit ? sx + sw - sh / 2 : sx + sh / 2;
-                            using (var b = new SolidBrush(A(lit ? ArtworkTheme.Bg : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
+                            float kx = isOn ? sx + sw - sh / 2 : sx + sh / 2;
+                            using (var b = new SolidBrush(A(lit ? ArtworkTheme.Bg : !enabled ? ArtworkTheme.Dim : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
                         }
                         else if (!set.Text)
                         {
@@ -513,14 +507,14 @@ public sealed partial class ClassicSurface
             int cards = ModActionCount;
             float cardW = (cw - gap * (cards - 1)) / cards;
             PaintCard(g, "act:browse", x, cardY, cardW, cardH, 0, _keys && _sel == 0,
-                "GAMEBANANA", ArtworkTheme.Text, ArtworkTheme.Bg, "BROWSE MODS", "Find and install mods from GameBanana.");
+                "GAMEBANANA", ArtworkTheme.Text, ArtworkTheme.Bg, "BROWSE MODS", "Mods from GameBanana.");
             PaintCard(g, "act:setup", x + (cardW + gap), cardY, cardW, cardH, 1, _keys && _sel == 1,
-                "PLUGINS", ArtworkTheme.Text, ArtworkTheme.Bg, "PLUGINS", "Community plugins movesets and new characters are built on.");
+                "COMMUNITY", ArtworkTheme.Text, ArtworkTheme.Bg, "PLUGINS", "For movesets and fighters.");
             // (TRLLZR's mod manager ideas, NOTICE.md: conflicts, updates, shared lists - tools/os_mods.py)
             PaintCard(g, "act:check", x + 2 * (cardW + gap), cardY, cardW, cardH, 2, _keys && _sel == 2,
-                "CHECK", ArtworkTheme.Text, ArtworkTheme.Bg, "CONFLICTS & UPDATES", "Files two mods both change, and newer versions on GameBanana.");
+                "CONFLICTS", ArtworkTheme.Text, ArtworkTheme.Bg, "CHECK MODS", "Clashes and updates.");
             PaintCard(g, "act:share", x + 3 * (cardW + gap), cardY, cardW, cardH, 3, _keys && _sel == 3,
-                "SHARE", ArtworkTheme.Text, ArtworkTheme.Bg, "MOD LIST", "Save your mods as a list, or install a friend's list.");
+                "FRIENDS", ArtworkTheme.Text, ArtworkTheme.Bg, "MOD LIST", "Share or install a list.");
 
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.
             float top = ModListTop;
@@ -580,10 +574,9 @@ public sealed partial class ClassicSurface
                 float e = ArtworkTheme.Ease(Math.Max(Hov(id, _hover == id), sel ? 1 : 0));
                 RowWash(g, x, ry, cw, rowH, e, sel ? 0.2f : 0.14f);
                 if (sel) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x, ry, 3 * s, rowH);
-                float shift = 10 * s * e;
                 float indent = m.Child ? 36 * s : 0;
                 float thumb = m.Child ? 0 : 46 * s;
-                float tx = x + 14 * s + indent + shift;
+                float tx = x + 14 * s + indent;   // (2026-12-19) a hovered row no longer slides right
                 if (m.Header)
                 {
                     float cy = ry + rowH / 2, ca = 5 * s;
@@ -741,7 +734,8 @@ public sealed partial class ClassicSurface
                 {
                     string id = $"act:{key}";
                     bool enabled = key == "open" || !busy;
-                    if (key == "remove" && _sel < ModActionCount) enabled = false;
+                    // Remove needs a mod row picked; _sel can point past an empty list (it is kept from the page before).
+                    if (key == "remove" && (_sel < ModActionCount || _sel - ModActionCount >= _modLines.Count)) enabled = false;
                     float bw = ArtworkTheme.TextWidth(g, label, f, 1.2f * s) + 48 * s;
                     ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary: false, Hov(id, enabled && _hover == id), enabled, 12 * s, _alpha, press: Press(id));
                     if (enabled) AddHit(id, bx, by, bw, bh);
