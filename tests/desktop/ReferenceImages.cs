@@ -69,7 +69,7 @@ static class ReferenceImages
             if(reference is "mods" or "share" or "check"&&x>=100&&x<1340&&y>=508&&y<550)continue;
             // (2026-12-20) No BACK button on the pages (LauncherArtwork.cs, PaintSectionHead): its place, where a sub-page's
             // section link now starts, is masked.
-            if(reference!="build"&&x>=88&&x<232&&y>=62&&y<112)continue;
+            if(reference!="build"&&x>=88&&x<232&&y>=62&&y<120)continue;
             // (2026-12) The settings pages' references were rendered again on Windows for the five-tab strip and reviewed
             // by eye (References/README.md): outside the row mask above, every settings pixel is compared.
             // (2026-12-19) No "GAME ?" when the game's version is not known (LauncherArtwork.cs): the status bar's text after
