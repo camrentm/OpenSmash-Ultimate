@@ -471,7 +471,7 @@ static class Program
         {   // the versions the launchers and the game's Esc menu show (VersionInfo)
             string vr = Path.Combine(Path.GetTempPath(), "os-core-version-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(vr, "tools"));
-            Check(VersionInfo.Line(vr) == "LAUNCHER 0.5.0-test   ·   RECOMP ?   ·   GAME ?", "versions unknown: " + VersionInfo.Line(vr));
+            Check(VersionInfo.Line(vr) == "LAUNCHER 0.5.0-test", "versions unknown: left out: " + VersionInfo.Line(vr));
             File.WriteAllText(Path.Combine(vr, "tools", "source_version.txt"), "$Format:%H %cs$\n");
             Directory.CreateDirectory(Path.Combine(vr, ".git", "refs", "heads"));
             File.WriteAllText(Path.Combine(vr, ".git", "HEAD"), "ref: refs/heads/main\n");
@@ -918,7 +918,8 @@ static class Program
             Check(v["code"] == "", "online: hosting does not take the private code as its room name");
             Check(OnlineSettings.Shown("region", "auto") && OnlineSettings.Shown("region", "private") && !OnlineSettings.Shown("region", "auto", true) && !OnlineSettings.Shown("region", "custom")
                   && !OnlineSettings.Shown("code", "auto") && OnlineSettings.Shown("code", "private") && !OnlineSettings.Shown("direct", "auto") && !OnlineSettings.Shown("direct", "private")
-                  && OnlineSettings.Shown("direct", "lan") && OnlineSettings.Shown("server", "custom") && !OnlineSettings.Shown("name", "offline"), "online: the rows each choice shows");
+                  && OnlineSettings.Shown("direct", "lan") && OnlineSettings.Shown("server", "custom") && !OnlineSettings.Shown("name", "offline")
+                  && !OnlineSettings.Shown("net_ping", "offline") && !OnlineSettings.Shown("online_delay", "offline") && OnlineSettings.Shown("online_delay", "lan"), "online: the rows each choice shows");
             Check(OnlineSettings.Missing("private", "", "") == "code" && OnlineSettings.Missing("custom", "", "") == "server" && OnlineSettings.Missing("custom", "", "host") == "server"
                   && OnlineSettings.Missing("custom", "", "my.host:39420") == null && OnlineSettings.Missing("auto", "", "") == null, "online: what a choice still needs");
             string reg = Path.Combine(Path.GetTempPath(), "os-core-online-" + Guid.NewGuid().ToString("N"));

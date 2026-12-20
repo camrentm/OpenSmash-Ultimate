@@ -28,7 +28,7 @@ namespace OpenSmash.Launcher
             ("display.ini", "", "net_ping", "1"),   // (runtime/net_ping.h: the ping in online rollback fights)
             ("display.ini", "", "aspect", "16:9"),   // (gpu_display.c cfg.aspect: the picture's shape; the in-game menu's Aspect ratio)
             ("display.ini", "", "volume", "100"),
-            ("controllers.ini", "general", "keyboard_player", "1"),
+            ("controllers.ini", "general", "keyboard_player", "0"),
             ("controllers.ini", "general", "background", "1"),
             ("online_server.txt", "", "", "off"),      // (no file: offline; the download comes with "auto")
             ("online_direct.txt", "", "", "on"),
@@ -77,7 +77,7 @@ namespace OpenSmash.Launcher
         };
 
         public static readonly string[] OnlineDelayLabels =
-            new[] { "Auto: the game picks from the connection" }.Concat(Enumerable.Range(0, OnlineDelayMax + 1).Select(d => d == 1 ? "1 frame" : d + " frames")).ToArray();
+            new[] { "Auto" }.Concat(Enumerable.Range(0, OnlineDelayMax + 1).Select(d => d == 1 ? "1 frame" : d + " frames")).ToArray();
 
         public static readonly string[] ShowAdvancedLabels = { "Off: only the everyday settings", "On: also the ones few people change" };
 

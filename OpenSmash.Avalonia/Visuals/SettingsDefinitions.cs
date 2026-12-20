@@ -88,10 +88,8 @@ void InitializeSettings() {
                 Rows("Game"),
                 Rows("Display & Graphics"),
                 Rows("Controls"),
-                Rows("Online"),   // ("region": v0.5.0; "net_ping": v0.5.4)
+                Rows("Online"),   // (Online mode's "Yuzu room" choice opens the room page on Windows: RoomsArtwork.cs; "region": v0.5.0; "net_ping": v0.5.4)
             };
-            tabs[^1].Group = "Online"; tabs[^1].Label = "Online play";
-            if (RoomsSupported) tabs.Add(new SettingTab { Name = YuzuRoomsTabName, Group = "Online", SettingKeys = Array.Empty<string>() });   // rooms: RoomsArtwork.cs (was "Advanced")
             tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
@@ -134,7 +132,6 @@ void InitializeSettings() {
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region"
             ? OpenSmash.Core.OnlineSettings.Shown(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null)
             : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
-            : Array.IndexOf(SettingDefaults.AdvancedKeys,key)>=0 ? _iniValues.GetValueOrDefault("show_advanced",SettingDefaults.Of("show_advanced"))=="1"
             : key!="preload_shaders"||_shaderUi||ShadersPending();
 
         bool SettingOn(Setting s)
@@ -145,7 +142,7 @@ void InitializeSettings() {
             // (the Online rows: OpenSmash.Core.OnlineSettings, the same in every launcher. The official servers are relay
             // only: no Direct connections; the official lobby has no code and no server of one's own; the region is the
             // official lobby's - an install that names its own official server has none)
-            if (s.Key is "name" or "direct" or "code" or "server" or "region")
+            if (s.Key is "name" or "net_ping" or "online_delay" or "direct" or "code" or "server" or "region")
                 return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null);
             return true;
         }
@@ -187,12 +184,16 @@ void InitializeSettings() {
             return list.ToArray();
         }
 
-        static string[] LobbyValues(bool hosting) => SettingDefaults.Choices["lobby"].Where(v => hosting || v != "host").ToArray();
+        const string YuzuLobby = "yuzu";   // (never saved: choosing it opens the room page, ChangeSetting)
+
+        static string[] LobbyValues(bool hosting) => SettingDefaults.Choices["lobby"].Where(v => hosting || v != "host")
+            .Concat(RoomsSupported ? new[] { YuzuLobby } : Array.Empty<string>()).ToArray();
 
         static string[] LobbyLabels(bool hosting)
         {
             var lobby = SettingCatalog.Get("lobby");   // (one label a value of SettingDefaults.Choices["lobby"])
-            return lobby.Labels!.Where((_, i) => hosting || lobby.Values[i] != "host").ToArray();
+            return lobby.Labels!.Where((_, i) => hosting || lobby.Values[i] != "host")
+                .Concat(RoomsSupported ? new[] { "Yuzu room" } : Array.Empty<string>()).ToArray();
         }
 
         static string IniValue(string path, string section, string key)
@@ -305,7 +306,6 @@ void InitializeSettings() {
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.Renderer(D("renderer"));
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
-            _iniValues["show_advanced"] = D("show_advanced").Trim() == "1" ? "1" : "0";
             _iniValues["language"] = SettingDefaults.Language(D("language"));
             _iniValues["aspect"] = D("aspect").Trim();
             string delayFile = Project.ConfigFile("online_delay.txt");
@@ -363,7 +363,10 @@ void InitializeSettings() {
             _settingsLoaded = true;
             var size = _settings.First(s => s.Key == "window_size");
             if (!size.Values.Contains(_iniValues["window_size"]))
+            {
                 size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
+                if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
+            }
             var scale = _settings.First(s => s.Key == "render_scale");
             if (!scale.Values.Contains(_iniValues["render_scale"]))
             {
@@ -385,7 +388,7 @@ void InitializeSettings() {
             // Only what was changed here since the files were read: the game's own settings menu (Esc) writes these
             // files too, while the launcher waits for the game to close.
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
-            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "show_advanced", "language", "aspect" })
+            foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "language", "aspect" })
                 if (_changedSettings.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
             if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             foreach (string key in new[] { "keyboard_player", "background" })

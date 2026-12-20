@@ -36,10 +36,14 @@ public sealed partial class ClassicSurface
             ArtworkTheme.DrawWrapped(g, help, font, A(ArtworkTheme.Fade(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.3f), e)), x + padX, y + padY, maxW, h - padY);
         }
 
+        float _settingsScrollScale;   // (the scale _settingsScroll was measured at)
         void PaintSettings(Graphics g, int W, int H)
         {
             float s = _s, x = Gutter * s, cw = W - 2 * x;
             PaintSectionHead(g, "04 / SETTINGS", "SETTINGS");
+            // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
+            if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
+            _settingsScrollScale = s;
 
             var vis = GetVisibleSettings();
             float headerH = 0, rowH = 60 * s;   // (no red header over the rows: it only repeated the selected tab's name; 60: the help line is a tooltip, PaintSettingTip)
@@ -97,13 +101,6 @@ public sealed partial class ClassicSurface
 
             PaintSettingsTabStrip(g, x, cw, active);   // (SettingsTabStrip.cs)
 
-            if (tab < _settingsTabs.Length && _settingsTabs[tab].Name == YuzuRoomsTabName)   // rooms: RoomsArtwork.cs
-            {
-                _settingsMaxScroll = 0;
-                _settingsScroll = 0;
-                PaintAdvancedMultiplayer(g, x, cw, listTop);
-                return;
-            }
             if (tab < _settingsTabs.Length && string.Equals(_settingsTabs[tab].Name, "Storage", StringComparison.OrdinalIgnoreCase))
             {
                 _settingsMaxScroll = 0;
@@ -188,16 +185,17 @@ public sealed partial class ClassicSurface
                         {
                             var valueClip = g.Save();
                             g.SetClip(new RectangleF(ctlX + 14 * s, cy, Math.Max(1, ctlW - (set.Text ? 28 * s : 52 * s)), ctlH), CombineMode.Intersect);
-                            ArtworkTheme.Label(g, set.Text ? val : val.ToUpperInvariant(), valueFont, A(!enabled ? ArtworkTheme.Dim : hint ? ArtworkTheme.Muted : ArtworkTheme.Text), ctlX + 20 * s, cy, ctlH, valueSpacing);
+                            ArtworkTheme.Label(g, FitValue(g, set.Text ? val : val.ToUpperInvariant(), valueFont, valueSpacing, ctlW - (set.Text ? 34 * s : 58 * s)), valueFont, A(!enabled ? ArtworkTheme.Dim : hint ? ArtworkTheme.Muted : ArtworkTheme.Text), ctlX + 20 * s, cy, ctlH, valueSpacing);
                             g.Restore(valueClip);
                         }
                         if (IsSwitch(set))
                         {   // (an On / Off row: a switch, flipped by a click, instead of a list of two)
-                            bool lit = enabled && _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0];
+                            // (the knob sits on the saved value even when the row is dimmed - an ON beside an Off-looking switch read wrong - and only the colour fades)
+                            bool isOn = _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0], lit = enabled && isOn;
                             float sw = 34 * s, sh = 18 * s, sx = ctlX + ctlW - 32 * s - sw / 2 - 6 * s, sy = cy + (ctlH - sh) / 2, kr = sh / 2 - 3 * s;
                             using (var b = new SolidBrush(A(lit ? ArtworkTheme.Accent : White(20)))) { g.FillEllipse(b, sx, sy, sh, sh); g.FillEllipse(b, sx + sw - sh, sy, sh, sh); g.FillRectangle(b, sx + sh / 2, sy, sw - sh, sh); }
-                            float kx = lit ? sx + sw - sh / 2 : sx + sh / 2;
-                            using (var b = new SolidBrush(A(lit ? ArtworkTheme.Bg : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
+                            float kx = isOn ? sx + sw - sh / 2 : sx + sh / 2;
+                            using (var b = new SolidBrush(A(lit ? ArtworkTheme.Bg : !enabled ? ArtworkTheme.Dim : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)))) g.FillEllipse(b, kx - kr, sy + sh / 2 - kr, kr * 2, kr * 2);
                         }
                         else if (!set.Text)
                         {
@@ -209,8 +207,9 @@ public sealed partial class ClassicSurface
                     if (enabled && inView)
                     {
                         AddHit(id, x, Math.Max(ry, listTop), cw, Math.Min(ry + rh, listTop + viewH) - Math.Max(ry, listTop));
-                        if (set.Slider) AddHit("vol:" + set.Key, ctlX, cy, ctlW, ctlH);
-                        else AddHit(id + ":dd", ctlX, cy, ctlW, ctlH);
+                        // (a control half under the list's bottom edge: only its visible part, not the status bar under it)
+                        float hitY = Math.Max(cy, listTop), hitH = Math.Min(cy + ctlH, listTop + viewH) - hitY;
+                        if (hitH > 0) AddHit(set.Slider ? "vol:" + set.Key : id + ":dd", ctlX, hitY, ctlW, hitH);
                     }
                     HLine(g, x, x + cw, ry + rh);
                     PopFade(g, st);
@@ -232,6 +231,14 @@ public sealed partial class ClassicSurface
             }
 
 
+            // (the text box follows its field when the window is resized while it is open, as LauncherForm.Paint.cs; after
+            // this frame: a control's size cannot change during the render pass)
+            if (_editingKey != null && _settingEdit.IsVisible && _editRects.TryGetValue(_editingKey, out var editAt) && editAt != _editFitted)
+            {
+                string key = _editingKey;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_editingKey == key) FitSettingEdit(editAt); });
+            }
+
             if (tipIdx >= 0)
                 PaintSettingTip(g, SettingHelp(vis[tipIdx].Key), x + 76 * s, ArtworkTheme.TextWidth(g, vis[tipIdx].Label.ToUpperInvariant(), FD(24 * s), 0.24f * s),
                     ctlX - 24 * s, listTop + (rowTops[tipIdx] - _settingsScroll), rowH, listTop + viewH, tipE);
@@ -241,6 +248,17 @@ public sealed partial class ClassicSurface
                 float ry = listTop + (rowTops[openIdx] - _settingsScroll);
                 PaintDropdown(g, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), ctlX, ry + (rowH - ctlH) / 2, ctlW, ctlH);
             }
+        }
+
+        // A value wider than its field (a long server address or name) ends in "…" instead of being cut through a letter.
+        // (Same in OpenSmash.Launcher's LauncherForm.Paint.cs.)
+        string FitValue(Graphics g, string text, Font font, float spacing, float w)
+        {
+            string shown = OpenSmash.Launcher.UiLocale.Text(text);
+            if (ArtworkTheme.TextWidth(g, shown, font, spacing, localize: false) <= w) return text;   // (as before: Label translates it)
+            int n = shown.Length;
+            while (n > 0 && ArtworkTheme.TextWidth(g, shown[..n].TrimEnd() + "\u2026", font, spacing, localize: false) > w) n--;
+            return shown[..n].TrimEnd() + "\u2026";
         }
 
         void PaintVolume(Graphics g, float ctlX, float cy, float ctlW, float ctlH)
@@ -337,8 +355,13 @@ public sealed partial class ClassicSurface
             float s = _s;
             var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
             float cwIn = Math.Min(cw, 720 * s);
-            float ch = Math.Min(viewH, 420 * s);
             float pad = 30 * s;
+            string text = _storageText.Length > 0 ? _storageText : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
+            // (as tall as what it holds, as the Update card: no empty band between the text and the buttons)
+            float textH;
+            using (var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit })
+                textH = Math.Max(44 * s, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(14 * s), (int)Math.Max(1, cwIn - pad * 2), sf).Height + 4 * s);
+            float ch = Math.Min(viewH, 140 * s + textH);
             using (var p = ArtworkTheme.CutCorners(x, listTop, cwIn, ch, 18 * s))
             {
                 using (var b = new SolidBrush(A(White(10)))) g.FillPath(b, p);
@@ -349,7 +372,6 @@ public sealed partial class ClassicSurface
             ArtworkTheme.Label(g, "STORAGE", hf, A(ArtworkTheme.Accent), x + pad, listTop, 52 * s, hsp);
             float rule = x + pad + ArtworkTheme.TextWidth(g, "STORAGE", hf, hsp) + 14 * s;
             if (rule < x + cwIn - pad) HLine(g, rule, x + cwIn - pad, listTop + 26 * s);
-            string text = _storageText.Length > 0 ? _storageText : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
             ArtworkTheme.DrawWrapped(g, text, FB(14 * s), A(ArtworkTheme.Muted), x + pad, listTop + 50 * s, cwIn - pad * 2, ch - 140 * s);
             float bh = 44 * s, by = listTop + ch - bh - 28 * s, wMove = 260 * s, wRef = 150 * s;
             float xMove = x + cwIn - pad - wMove, xRef = xMove - 12 * s - wRef;
@@ -498,10 +520,9 @@ public sealed partial class ClassicSurface
                 float e = ArtworkTheme.Ease(Math.Max(Hov(id, _hover == id), sel ? 1 : 0));
                 RowWash(g, x, ry, cw, rowH, e, sel ? 0.2f : 0.14f);
                 if (sel) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x, ry, 3 * s, rowH);
-                float shift = 10 * s * e;
                 float indent = m.Child ? 36 * s : 0;
                 float thumb = m.Child ? 0 : 46 * s;
-                float tx = x + 14 * s + indent + shift;
+                float tx = x + 14 * s + indent;   // (2026-12-19) a hovered row no longer slides right
                 if (m.Header)
                 {
                     float cy = ry + rowH / 2, ca = 5 * s;
@@ -659,7 +680,8 @@ public sealed partial class ClassicSurface
                 {
                     string id = $"act:{key}";
                     bool enabled = key == "open" || !busy;
-                    if (key == "remove" && _sel < ModActionCount) enabled = false;
+                    // Remove needs a mod row picked; _sel can point past an empty list (it is kept from the page before).
+                    if (key == "remove" && (_sel < ModActionCount || _sel - ModActionCount >= _modLines.Count)) enabled = false;
                     float bw = ArtworkTheme.TextWidth(g, label, f, 1.2f * s) + 48 * s;
                     ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary: false, Hov(id, enabled && _hover == id), enabled, 12 * s, _alpha, press: Press(id));
                     if (enabled) AddHit(id, bx, by, bw, bh);
