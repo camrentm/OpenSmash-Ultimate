@@ -2545,6 +2545,7 @@ namespace OpenSmash.Launcher
                 float frac = (e.Y - _settingsThumbGrab - _settingsTrackTop) / travel;
                 ScrollSettings(Math.Clamp(frac, 0f, 1f) * _settingsMaxScroll);
             }
+            if (_fighterBarDrag) FighterBarTo(e.Y);   // (LauncherForm.Competitive.cs)
             if (_modThumbDrag && _modMaxScroll > 0 && _modTrackH > _modThumbH)
             {
                 float travel = _modTrackH - _modThumbH;
@@ -2609,6 +2610,7 @@ namespace OpenSmash.Launcher
                 {
                     if (_pressed != id) { _pressed = id; Invalidate(); }
                 }
+                if (id == "comp:fighter:bar") FighterBarDown(e.Y);   // (LauncherForm.Competitive.cs: the fighter list's bar)
                 if (id == "setscroll")
                 {
                     Tag = id;
@@ -2691,6 +2693,7 @@ namespace OpenSmash.Launcher
             _volDragging = false;
             _settingsThumbDrag = false;
             _modThumbDrag = false;
+            _fighterBarDrag = false;
             Tag = null;
             if (_pressed != "") { _pressed = ""; Invalidate(); }
         }

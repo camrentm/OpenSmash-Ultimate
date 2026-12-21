@@ -207,12 +207,11 @@ static partial class Tests
             Check(want.All(ids.Contains) && seen.Count == focus.Count, $"{view} by the arrows: {string.Join(", ", want)} among the {focus.Count} controls, all reached");
         }
         // PROFILE > MASTERY: the fighter list (open under its chip) by the wheel, by typing and by the keys. A made-up
-        // accounts service that nothing answers at, and the fighters given: nothing is asked of the real one.
+        // accounts service that nothing answers at: nothing is asked of the real one.
         {
             var service = new Account(root, new AccountService { Url = "http://127.0.0.1:9", Key = "k" });
             Set("_account", service);
             Set("_boardTab", 1);
-            Set("_fighterKeys", Mastery.FighterKeys.Where(k => k is not ("pzenigame" or "pfushigisou" or "plizardon" or "eflame" or "elight")).ToList());
             var hit = type.GetMethod("ActivateCompetitiveHit", Any)!;
             var key = type.GetMethod("OnKeyDown", Any, new[] { typeof(object), typeof(KeyEventArgs) })!;
             var wheel = type.GetMethod("OnMouseWheel", Any, new[] { typeof(object), typeof(MouseEventArgs) })!;
@@ -221,7 +220,10 @@ static partial class Tests
             hit.Invoke(form, new object[] { "comp:fighter" });
             var open = Rows();
             Check(open.Length > 5 && open[0] == "comp:pick:" && open[1] == "comp:pick:mario", "fighter list: open, All fighters then Mario");
-            Check(!open.Contains("comp:pick:pzenigame"), "fighter list: no Squirtle of its own");
+            Check(Mastery.FighterKeys.Contains("ptrainer") && Mastery.FighterKeys.Contains("element") && Mastery.FighterKeys.Contains("ice_climber")
+                  && !Mastery.FighterKeys.Any(k => k is "pzenigame" or "pfushigisou" or "plizardon" or "eflame" or "elight" or "popo" or "nana")
+                  && Mastery.FighterKeys.Select(Mastery.FighterName).Distinct().Count() == Mastery.FighterKeys.Count,
+                  "fighter list: each fighter once (Pokemon Trainer, Pyra & Mythra and Ice Climbers are one each)");
             wheel.Invoke(form, new object[] { form, new MouseEventArgs(MouseButtons.None, 0, 640, 400, -120) });
             var scrolled = Rows();
             Check((int)Get("_fighterFirst")! == 3 && !scrolled.Contains("comp:pick:mario"), "fighter list: a notch of the wheel moves it three rows");
@@ -236,6 +238,12 @@ static partial class Tests
             string? picked = (string?)Get("_masteryFighter");
             Check(picked != null && picked != "kirby" && Mastery.FighterName(picked).Contains('k', StringComparison.OrdinalIgnoreCase) && Rows().Length == 0, "fighter list: Down and Enter pick the second match and close it: " + picked);
             hit.Invoke(form, new object[] { "comp:fighter" });
+            var again = Rows();
+            Check(again.Length > 1 && again[0] == "comp:pick:" && (int)Get("_fighterFirst")! == 0, "fighter list: opens at its top again, on All fighters");
+            // (its bar: a press at the track's end brings the last rows)
+            type.GetMethod("FighterBarDown", Any)!.Invoke(form, new object[] { 10000 });
+            Set("_fighterBarDrag", false);
+            Check(Rows().Last() == "comp:pick:" + Mastery.FighterKeys.Last(), "fighter list: the bar dragged to its end shows the last fighter");
             key.Invoke(form, new object[] { form, new KeyEventArgs(Keys.Escape) });
             Check(Rows().Length == 0 && (string)Get("_view")! == "competitive", "fighter list: Esc closes it and stays on the page");
             Set("_masteryFighter", null); Set("_boardTab", 0); Set("_account", null);
