@@ -32,6 +32,7 @@ static class SettingsChecks
         FreshFolder(temporary);
         GameChangesKept(temporary);
         ReloadOnFocus(temporary);
+        CommentsKept(temporary);
         Language(temporary);
         GameMenuSettings(temporary);
         Keyboard(temporary);
@@ -92,7 +93,7 @@ static class SettingsChecks
         foreach (var (w, h) in new[] { (960, 1040), (1280, 1440), (800, 1000), (1440, 810) })
         {
             window.Width = w; window.Height = h;
-            float scale = h / 720f, x = 96 * scale, pad = 30 * scale, cardRight = x + Math.Min(w - 2 * x, 720 * scale);   // (DetailsArtwork.cs)
+            float scale = h / 720f, x = 96 * scale, pad = 30 * scale, cardRight = w - x;   // (DetailsArtwork.cs: the card is as wide as the other tabs' rows)
             foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online" })
             {
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
@@ -195,6 +196,18 @@ static class SettingsChecks
         File.SetLastWriteTimeUtc(display, stamp);
         s.ReloadSettingsIfChanged();
         Check(s.GetSetting("window") == "fullscreen", "refocus: a file with the same date is not read again");
+        window.Close();
+    }
+
+    // A save edits the line in place (OpenSmash.Core IniFile.cs, the writer the Windows launcher had): the file's comments,
+    // a value's comment and its CRLF line ends stay, as the game's own settings menu keeps them.
+    static void CommentsKept(string temporary)
+    {
+        string root = Root(temporary, "settings-comments", true), display = Path.Combine(root, "config", "display.ini");
+        File.WriteAllText(display, "; my notes\r\nwindow = windowed   ; the window\r\n");
+        var window = new MainWindow([], root, enableBackgroundActions: false);
+        window.Surface.ChangeSetting("window", "borderless");
+        Check(File.ReadAllText(display) == "; my notes\r\nwindow = borderless   ; the window\r\n" && !File.Exists(display + ".tmp"), "a save keeps the file's comments, the value's comment and CRLF, and leaves no .tmp file");
         window.Close();
     }
 
