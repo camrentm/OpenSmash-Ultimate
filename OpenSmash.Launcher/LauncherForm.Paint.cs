@@ -34,6 +34,7 @@ namespace OpenSmash.Launcher
         float _settingsRowH = 74;
         float[] _sectionTop = Array.Empty<float>();
         float[] _rowTop = Array.Empty<float>();
+        float[] _rowHeadH = Array.Empty<float>();   // (the height of the section heading over a row, 0: none)
         bool _settingsThumbDrag;
         float _settingsThumbGrab;
         float _settingsTrackTop;
@@ -929,20 +930,26 @@ namespace OpenSmash.Launcher
 
             {
                 var st = PushFade(g, Up(t, 0), 24 * s);
-                float ey = 86 * s, eh = 16 * s, k = 2 * s * 0.577f;
-                // (2026-12-20) No BACK button: the header's tabs and Esc go back. A sub-page's section name ("MODS" above
-                // PLUGINS.) is the way up instead: a link, brighter when pointed at.
+                float ey = 86 * s, eh = 16 * s;
+                // (2026-12-20) A sub-page (PLUGINS under Mods, CALIBRATE STICKS under Settings) has a small BACK button
+                // where a page's section name would be: a slanted outline, as the page's other buttons, lit when pointed
+                // at. A top-level page has none: the header's tabs and Esc go back.
                 float ex = x;
-                string crumb = SectionEyebrow(eyebrow, title);
-                if (crumb != "")
+                if (SectionEyebrow(eyebrow, title) != "")
                 {
                     float hv = Hov("nav:back", _hover == "nav:back");
-                    var cc = Theme.Mix(Theme.Accent, Theme.Text, hv);
-                    using (var b = new SolidBrush(A(cc)))
-                        g.FillPolygon(b, new[] { new PointF(ex + k, ey + eh / 2 - s), new PointF(ex + 34 * s + k, ey + eh / 2 - s), new PointF(ex + 34 * s, ey + eh / 2 + s), new PointF(ex, ey + eh / 2 + s) });
-                    float cw = Theme.TextWidth(g, crumb, FM(13 * s), 13 * s * 0.2f, localize: false);
-                    Theme.Label(g, crumb, FM(13 * s), A(cc), ex + 46 * s, ey, eh, 13 * s * 0.2f);
-                    AddHit("nav:back", ex, ey - 8 * s, 46 * s + cw + 8 * s, eh + 16 * s);
+                    string label = UiLocale.Text("Back").ToUpperInvariant();
+                    float tw = Theme.TextWidth(g, label, FM(11 * s), 11 * s * 0.2f, localize: false), bh = 24 * s, by = 76 * s, bw = 36 * s + tw + 14 * s;   // (12 px clear of the header and of the title)
+                    using (var p = Theme.Para(ex, by, bw, bh, 6 * s))
+                    {
+                        using (var b = new SolidBrush(A(Color.FromArgb(12 + (int)(14 * hv), 255, 255, 255)))) g.FillPath(b, p);
+                        using (var pen = new Pen(A(Theme.Mix(Color.FromArgb(90, 255, 255, 255), Theme.Accent, hv)), Math.Max(1, 1.2f * s))) g.DrawPath(pen, p);
+                    }
+                    float chx = ex + 19 * s, chy = by + bh / 2, ca = 3.5f * s;
+                    using (var pen = new Pen(A(Theme.Accent), Math.Max(1.2f, 1.6f * s)))
+                        g.DrawLines(pen, new[] { new PointF(chx + ca * 0.5f, chy - ca), new PointF(chx - ca * 0.5f, chy), new PointF(chx + ca * 0.5f, chy + ca) });
+                    Theme.Label(g, label, FM(12 * s), A(Theme.Mix(Theme.Muted, Theme.Text, 0.6f + 0.4f * hv)), ex + 36 * s, by, bh, 12 * s * 0.2f);
+                    AddHit("nav:back", ex, by, bw, bh);
                 }
                 PopFade(g, st);
             }
@@ -1708,8 +1715,8 @@ namespace OpenSmash.Launcher
         void EnsureSettingsVisible()
         {
             if (_rowTop == null || _sel < 0 || _sel >= _rowTop.Length || _settingsViewH <= 0) return;
-            float top = _rowTop[_sel];
-            float bottom = top + _settingsRowH;
+            float top = _rowTop[_sel] - (_sel < _rowHeadH.Length ? _rowHeadH[_sel] : 0);   // (a section's first row brings its heading into view with it)
+            float bottom = _rowTop[_sel] + _settingsRowH;
             if (top < _settingsScroll) ScrollSettings(top);
             else if (bottom > _settingsScroll + _settingsViewH) ScrollSettings(bottom - _settingsViewH);
         }
@@ -1761,14 +1768,26 @@ namespace OpenSmash.Launcher
             float ctlX = x + cw - ctlW, ctlH = 40 * s;
 
             var rowTops = new float[vis.Length];
+            var rowHeads = new string[vis.Length];   // (the section heading over a row, null: none)
+            var rowHeadH = new float[vis.Length];
+            float headH = 44 * s;
             if (tab < _settingsTabs.Length && !IsArenaTab(tab)) headerH = 0;   // (no red header over the rows: it only repeated the tab's name; SSBU Arena's tabs keep the line for their note)
             float content = headerH;
             int cursor = pageStart;
             if (tab < _settingsTabs.Length)
             {
+                // (a section's name over its first listed row - SettingCatalog.Headings: the rows a choice hides - Online
+                // mode's - take their heading with them only when the whole section is hidden)
+                string[] heads = SettingCatalog.Headings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray());
                 foreach (var key in _settingsTabs[tab].SettingKeys)
                 {
                     if (cursor >= vis.Length || vis[cursor].Key != key) continue;
+                    if (cursor - pageStart < heads.Length && heads[cursor - pageStart] != "")
+                    {
+                        rowHeads[cursor] = heads[cursor - pageStart];
+                        rowHeadH[cursor] = content == headerH ? headH - 8 * s : headH;   // (the first sits closer to the tab strip)
+                        content += rowHeadH[cursor];
+                    }
                     rowTops[cursor] = content;
                     content += rowH;
                     cursor++;
@@ -1777,6 +1796,7 @@ namespace OpenSmash.Launcher
             content += 12 * s;
             _sectionTop = new[] { 0f };
             _rowTop = rowTops;
+            _rowHeadH = rowHeadH;
 
             float listTop = ContentTop * s + 52 * s + SettingsSubRowH(tab);   // (a group's own row under the strip)
             float listBottom = H - StatusH * s - 8 * s;
@@ -1818,7 +1838,7 @@ namespace OpenSmash.Launcher
             _volTrackValid = false;
             var clip = g.Save();
             g.SetClip(new RectangleF(x - 8 * s, listTop, cw + 36 * s, viewH));
-            HLine(g, x, x + cw, listTop + (0 - _settingsScroll));
+            if (pageStart >= rowHeads.Length || rowHeads[pageStart] == null) HLine(g, x, x + cw, listTop + (0 - _settingsScroll));   // (a heading draws the line under itself)
             int openIdx = -1, tipIdx = -1;
             float tipE = 0;
             cursor = pageStart;
@@ -1852,6 +1872,12 @@ namespace OpenSmash.Launcher
                     if (on && inView && _openDropdownKey == null) { tipIdx = i; tipE = e; }
                     var st = PushReveal(g, i + 1);
 
+                    if (rowHeads[i] != null)
+                    {   // (small and muted, in the list's own value font: a label for the rows under it, not a title; no hit, no highlight)
+                        Font headFont = FM(12 * s);
+                        Theme.Label(g, rowHeads[i].ToUpperInvariant(), headFont, A(Theme.Muted), x + 16 * s, ry - 30 * s, 30 * s, 12 * s * 0.16f);
+                        HLine(g, x, x + cw, ry);
+                    }
                     RowWash(g, x, ry, cw, rh, e);
 
                     float lx = x + 16 * s;   // (no row numbers: the name starts just past the hover bar, and a hovered row does not slide)
