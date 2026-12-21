@@ -1273,7 +1273,7 @@ static void dev_info(const Dev *d, const Raw *raw, PadInfo *o) {
     o->gc = d->gc;
     o->dz_default = d->dz_default;
     o->pc_mode = dev_gc_pcmode(d);
-    o->pc_scaled = o->pc_mode && gc_switch_on() && d->dz_default && d->outer_default;
+    o->pc_scaled = o->pc_mode && gc_switch_on() && d->dz_default && d->outer_default && d->deadzone_r < 0 && d->outer_r < 0;   /* (as dev_state) */
     o->usb_port = d->usb - 1;
     memcpy(o->axis, raw->axis, sizeof o->axis);
     memcpy(o->axis_lo, d->axis_lo, sizeof o->axis_lo);
