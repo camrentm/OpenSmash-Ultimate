@@ -30,7 +30,7 @@ static partial class Tests
             call("PersistSettings");
             Check(shown.Count == 1 && File.ReadAllText(Path.Combine(repo, "config", "display.ini")).Contains("window = fullscreen"), "save error: once the folder is writable the next save works");
             Directory.CreateDirectory(blocker);
-            values["window"] = "windowed";
+            values["window"] = "windowed"; changed.Add("window");   // (the working save cleared what was changed)
             call("PersistSettings");
             Check(shown.Count == 2, "save error: a new failure after a working save is said again");
             Directory.Delete(blocker);
