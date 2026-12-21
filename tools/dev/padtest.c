@@ -720,6 +720,9 @@ static void test_device_sections(void) {
     CHECK(press(&d, 1u << RB_NORTH, 0, 0) == 1ull << N_B, "name's remap kept under the GUID's");
     CHECK(press(&d, 1u << RB_WEST, 0, 0) & 1ull << N_X, "GUID's remap (west presses X too)");
     CHECK(d.rumble == 70 && d.deadzone == 20, "rumble from the name's, deadzone from the GUID's (%d, %d)", d.rumble, d.deadzone);
+    Dev two = make_dev("0300fa67c82d00000631000014017801", "", "", "XInput Controller #2", "xboxone");
+    dev_configure(&two, xbox_labels);
+    CHECK((press(&two, 1u << RB_WEST, 0, 0) & 1ull << N_X) && two.rumble == 50, "the same model on another port: GUID's and type's");
     CHECK(d.deadzone_r == -1 && d.outer_r == -1, "no deadzone_right / outer_zone_right: the right stick as the left (%d, %d)", d.deadzone_r, d.outer_r);
     load_text("[device 0300fa67c82d00000631000014017801]\ndeadzone = 0\ndeadzone_right = 30\nouter_zone_right = 80\n");
     dev_configure(&d, xbox_labels);
@@ -731,9 +734,6 @@ static void test_device_sections(void) {
         dev_state(&d, &rr, &so);
         CHECK(so.lx > 0 && so.rx == 0, "a fifth of the way: the left stick moves, the right one is inside its 30%% dead zone (%d, %d)", so.lx, so.rx);
     }
-    Dev two = make_dev("0300fa67c82d00000631000014017801", "", "", "XInput Controller #2", "xboxone");
-    dev_configure(&two, xbox_labels);
-    CHECK((press(&two, 1u << RB_WEST, 0, 0) & 1ull << N_X) && two.rumble == 50, "the same model on another port: GUID's and type's");
 }
 
 /* A GameCube adapter in PC mode (GUID vendor 0x0079): the stick's travel taken as 100 counts (C-stick 87), then the console's 56 / 44. */
