@@ -68,28 +68,22 @@ namespace OpenSmash.Launcher
             if (id == "comp:fighter")
             {
                 _fighterPickOpen = !_fighterPickOpen;
-                // (opened at the fighter picked, when there is one)
-                if (_fighterPickOpen) _fighterFirst = _masteryFighter == null ? 0 : Math.Max(0, Mastery.FighterKeys.ToList().IndexOf(_masteryFighter));
+                if (_fighterPickOpen)
+                {
+                    // (opened with nothing searched, at the fighter picked when there is one)
+                    _fighterQuery = "";
+                    _fighterSel = _masteryFighter == null ? 0 : Math.Max(0, FighterEntries().IndexOf(_masteryFighter));
+                    _fighterFirst = Math.Max(0, _fighterSel - 2);
+                    _ = FighterKeysLoad();
+                }
                 Invalidate();
-                return true;
-            }
-            if (id is "comp:scroll:up" or "comp:scroll:down")
-            {
-                FighterPickScroll((id == "comp:scroll:up" ? -1 : 1) * Math.Max(1, _fighterShown - 1));
                 return true;
             }
             if (id == "comp:fighter:panel") return true;
             if (id.StartsWith("comp:pick:"))
             {
                 string key = id.Substring(10);
-                _fighterPickOpen = false;
-                if (key == "") _masteryFighter = null;
-                else if (key != _masteryFighter)
-                {
-                    _masteryFighter = key; _fighterMastery = null; _fighterMasteryAsked = false;
-                    _ = FighterMasteryLoad(key);
-                }
-                Invalidate();
+                FighterPick(key == "" ? null : key);
                 return true;
             }
             if (id.StartsWith("comp:region:") && int.TryParse(id.Substring(12), out int r) && r >= 0 && r < RankedBoard.Regions.Length)
@@ -170,27 +164,98 @@ namespace OpenSmash.Launcher
         // the players online are said there: neither is repeated here.
         int _boardTab;   // (an index of BoardTabs())
         // the MASTERY board of one fighter (the accounts service's opensmash_mastery_board(p_fighter)): the fighter key
-        // picked (null: every fighter, _topMastery), its rows, and the list to pick from (open under its chip, _fighterFirst its first row shown)
+        // picked (null: every fighter, _topMastery) and its rows. The list to pick from is open under its chip: what is
+        // typed to search it, the row the keys are on, its first row shown and how many it shows.
         string? _masteryFighter;
         List<MasteryRow>? _fighterMastery;
         bool _fighterMasteryAsked, _fighterPickOpen;
-        int _fighterFirst, _fighterShown = 1;
+        string _fighterQuery = "";
+        int _fighterSel, _fighterFirst, _fighterShown = 1;
+        // the fighters the list offers: those with at least one player on their board (null: not asked yet)
+        List<string>? _fighterKeys;
+        bool _fighterKeysBusy;
 
         /// <summary>the fighter filter is offered: only the accounts service has a board per fighter</summary>
         bool FighterFilterOn => AccountMode;
 
-        /// <summary>the open list moved by rows (the wheel, its two arrows); PaintFighterPick keeps it inside the list</summary>
-        void FighterPickScroll(int rows)
+        /// <summary>Which fighters have a board: each one's first row is asked once per launcher start (8 at a time), and a
+        /// fighter nobody has points with is not listed - the game's keys include parts of one fighter (Squirtle beside
+        /// Pokemon Trainer, Pyra and Mythra beside Pyra &amp; Mythra) that are not tracked on their own. A fighter whose
+        /// answer did not come is kept.</summary>
+        async Task FighterKeysLoad()
         {
-            _fighterFirst = Math.Max(0, _fighterFirst + rows);
+            if (_fighterKeys != null || _fighterKeysBusy) return;
+            _fighterKeysBusy = true;
+            var all = Mastery.FighterKeys;
+            var keep = new bool[all.Count];
+            using (var gate = new SemaphoreSlim(8))
+                await Task.WhenAll(all.Select(async (k, i) =>
+                {
+                    await gate.WaitAsync();
+                    try { var rows = await Mastery.ServiceBoardAsync(_account, 1, k); keep[i] = rows == null || rows.Count > 0; }
+                    finally { gate.Release(); }
+                }));
+            var list = all.Where((k, i) => keep[i]).ToList();
+            list.RemoveAll(k => k is "pzenigame" or "pfushigisou" or "plizardon");   // (one fighter: Pokemon Trainer)
+            if (list.Contains("element")) list.RemoveAll(k => k is "eflame" or "elight");   // (one fighter: Pyra & Mythra)
+            _fighterKeys = list;
+            _fighterKeysBusy = false;
+            if (_view == "competitive") Invalidate();
+        }
+
+        /// <summary>the open list's rows: "All fighters" (null) first when nothing is searched, then the fighters whose
+        /// name has what was typed</summary>
+        List<string?> FighterEntries()
+        {
+            var rows = new List<string?>();
+            if (_fighterKeys == null) return rows;
+            if (_fighterQuery == "") rows.Add(null);
+            foreach (string k in _fighterKeys)
+                if (Mastery.FighterName(k).Contains(_fighterQuery, StringComparison.OrdinalIgnoreCase)) rows.Add(k);
+            return rows;
+        }
+
+        void FighterPick(string? key)
+        {
+            _fighterPickOpen = false;
+            if (key == null) _masteryFighter = null;
+            else if (key != _masteryFighter)
+            {
+                _masteryFighter = key; _fighterMastery = null; _fighterMasteryAsked = false;
+                _ = FighterMasteryLoad(key);
+            }
             Invalidate();
         }
 
-        /// <summary>the wheel over the PROFILE page: the open fighter list</summary>
+        /// <summary>the wheel over the PROFILE page: the open fighter list, three rows a notch</summary>
         bool CompetitiveWheel(int delta)
         {
             if (!_fighterPickOpen) return false;
-            FighterPickScroll(-Math.Sign(delta) * 3);
+            _fighterFirst = Math.Max(0, _fighterFirst - Math.Sign(delta) * 3);   // (PaintFighterPick keeps it inside the list)
+            Invalidate();
+            return true;
+        }
+
+        /// <summary>the keys while the fighter list is open: Up / Down move through it, Enter picks, Esc closes, letters
+        /// and digits search by name, Backspace takes one back. Every key is the list's while it is open.</summary>
+        bool FighterPickKey(KeyEventArgs e)
+        {
+            var rows = FighterEntries();
+            char typed = e.KeyCode >= Keys.A && e.KeyCode <= Keys.Z ? (char)('a' + (e.KeyCode - Keys.A))
+                : e.KeyCode >= Keys.D0 && e.KeyCode <= Keys.D9 ? (char)('0' + (e.KeyCode - Keys.D0))
+                : e.KeyCode == Keys.Space ? ' ' : '\0';
+            if (e.KeyCode is Keys.Up or Keys.Down)
+            {
+                _fighterSel = Math.Clamp(_fighterSel + (e.KeyCode == Keys.Down ? 1 : -1), 0, Math.Max(0, rows.Count - 1));
+                if (_fighterSel < _fighterFirst) _fighterFirst = _fighterSel;
+                if (_fighterSel >= _fighterFirst + _fighterShown) _fighterFirst = _fighterSel - _fighterShown + 1;
+            }
+            else if (e.KeyCode == Keys.Enter) { if (_fighterSel >= 0 && _fighterSel < rows.Count) FighterPick(rows[_fighterSel]); }
+            else if (e.KeyCode == Keys.Escape) _fighterPickOpen = false;
+            else if (e.KeyCode == Keys.Back) { if (_fighterQuery.Length > 0) { _fighterQuery = _fighterQuery.Substring(0, _fighterQuery.Length - 1); _fighterSel = _fighterFirst = 0; } }
+            else if (typed != '\0' && !e.Control && !e.Alt) { if (_fighterQuery.Length < 24) { _fighterQuery += typed; _fighterSel = _fighterFirst = 0; } }
+            e.SuppressKeyPress = true;
+            Invalidate();
             return true;
         }
 
@@ -511,44 +576,61 @@ namespace OpenSmash.Launcher
         }
 
         // The list to pick the MASTERY board's fighter from, open under its chip (its right edge at right, from y down to
-        // bottom at most): "All fighters", then every fighter with its stock icon and name in the roster's order. It
-        // scrolls by the wheel and by an arrow row at each end, which the keys and a pad reach as any other control.
+        // bottom at most): a search line (what is typed narrows the list by name), then "All fighters" and every fighter
+        // that has a board with its stock icon and name, in the roster's order. The wheel and Up / Down move through it;
+        // the bar at its right says where it is.
         void PaintFighterPick(Graphics g, float right, float y, float bottom)
         {
-            float s = _s, w = 250 * s, x = right - w, rowH = 30 * s, arrowH = 20 * s;
-            var keys = Mastery.FighterKeys;
-            int count = keys.Count + 1;   // (row 0: every fighter)
-            int shown = Math.Clamp((int)((bottom - y - 2 * arrowH) / rowH), 1, count);
+            float s = _s, w = 260 * s, x = right - w, rowH = 30 * s, searchH = 34 * s;
+            var rows = FighterEntries();
+            int count = rows.Count;
+            int shown = Math.Clamp((int)((bottom - y - searchH) / rowH), 1, Math.Max(1, count));
             _fighterShown = shown;
-            _fighterFirst = Math.Clamp(_fighterFirst, 0, count - shown);
-            float h = shown * rowH + 2 * arrowH;
+            _fighterFirst = Math.Clamp(_fighterFirst, 0, Math.Max(0, count - shown));
+            _fighterSel = Math.Clamp(_fighterSel, 0, Math.Max(0, count - 1));
+            float h = searchH + shown * rowH;
             using (var b = new SolidBrush(A(Theme.Bg))) g.FillRectangle(b, x, y, w, h);
             using (var pen = new Pen(A(Theme.Line), Math.Max(1, s))) g.DrawRectangle(pen, x, y, w, h);
             AddHit("comp:fighter:panel", x, y, w, h);   // (a click between the rows does not go through to the page)
-            void Arrow(string id, string text, float ay, bool more)
+            // the search line: what was typed and a caret, or what to do
+            if (_fighterQuery == "") Theme.Label(g, "Type to search", FB(14 * s), A(Theme.Dim), x + 14 * s, y, searchH);
+            else
             {
-                float hv = more ? Hov(id, _hover == id) : 0;
-                if (hv > 0) using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg, Theme.Bg3, hv)))) g.FillRectangle(b, x + 1, ay, w - 2, arrowH);
-                Theme.Label(g, text, FM(9 * s, true), A(more ? Theme.Mix(Theme.Muted, Theme.Text, hv) : Theme.Line), x, ay, arrowH, 0, StringAlignment.Center, w);
-                if (more) AddHit(id, x, ay, w, arrowH);
+                float qw = Theme.Label(g, _fighterQuery, FB(14 * s), A(Theme.Text), x + 14 * s, y, searchH, 0, StringAlignment.Near, 0);
+                using (var b = new SolidBrush(A(Theme.Accent))) g.FillRectangle(b, x + 14 * s + qw + 2 * s, y + 9 * s, Math.Max(1, 1.5f * s), searchH - 18 * s);
             }
-            Arrow("comp:scroll:up", "▲", y, _fighterFirst > 0);
-            Arrow("comp:scroll:down", "▼", y + h - arrowH, _fighterFirst + shown < count);
+            HLine(g, x, x + w, y + searchH);
+            float ly = y + searchH;
+            if (count == 0)
+            {
+                Theme.Label(g, _fighterKeys == null ? "Loading..." : "No fighter by that name.", FB(14 * s), A(Theme.Muted), x + 14 * s, ly, rowH);
+                return;
+            }
+            bool bar = count > shown;
+            float rw = bar ? w - 10 * s : w;
             for (int i = 0; i < shown; i++)
             {
                 int at = _fighterFirst + i;
-                string? key = at == 0 ? null : keys[at - 1];
+                string? key = rows[at];
                 string id = "comp:pick:" + (key ?? "");
-                float ry = y + arrowH + i * rowH, isz = 22 * s;
-                float hv = Hov(id, _hover == id);
+                float ry = ly + i * rowH, isz = 22 * s;
+                float hv = Math.Max(Hov(id, _hover == id), _keys && at == _fighterSel ? 1 : 0);
                 bool on = key == _masteryFighter;
-                if (hv > 0) using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg, Theme.Bg3, hv)))) g.FillRectangle(b, x + 1, ry, w - 2, rowH);
+                if (hv > 0) using (var b = new SolidBrush(A(Theme.Mix(Theme.Bg, Theme.Bg3, hv)))) g.FillRectangle(b, x + 1, ry, rw - 2, rowH);
                 if (on) using (var b = new SolidBrush(A(Theme.Accent))) g.FillRectangle(b, x + 1, ry, 3 * s, rowH);
                 if (key != null) DrawFighter(g, key, x + 12 * s, ry + (rowH - isz) / 2, isz);
                 var f = FB(14 * s, on);
                 string name = key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters");
-                Theme.Label(g, Fit(g, name, f, w - 58 * s), f, A(on ? Theme.Text : Theme.Mix(Theme.Muted, Theme.Text, hv)), x + 12 * s + isz + 10 * s, ry, rowH);
-                AddHit(id, x, ry, w, rowH);
+                Theme.Label(g, Fit(g, name, f, rw - 58 * s), f, A(on ? Theme.Text : Theme.Mix(Theme.Muted, Theme.Text, hv)), x + 12 * s + isz + 10 * s, ry, rowH);
+                AddHit(id, x, ry, rw, rowH);
+            }
+            if (bar)
+            {
+                // (where the list is: the thumb's place and size are the rows shown out of all)
+                float bx = x + w - 7 * s, bh = shown * rowH - 8 * s, by = ly + 4 * s;
+                float th = Math.Max(18 * s, bh * shown / count), ty = by + (bh - th) * _fighterFirst / Math.Max(1, count - shown);
+                using (var b = new SolidBrush(A(Theme.Bg3))) g.FillRectangle(b, bx, by, 4 * s, bh);
+                using (var b = new SolidBrush(A(Theme.Muted))) g.FillRectangle(b, bx, ty, 4 * s, th);
             }
         }
 

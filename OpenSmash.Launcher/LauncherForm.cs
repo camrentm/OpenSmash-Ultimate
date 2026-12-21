@@ -2474,6 +2474,7 @@ namespace OpenSmash.Launcher
             
             if (name == "mods" || name == "setup_modding") UpdateMods();
             if (name == "settings") { if (!_settingsLoaded) ReadSettings(); else ReloadSettingsIfChanged(); }
+            _fighterPickOpen = false;   // (the PROFILE page's fighter list does not stay open over a change of page)
             if (name == "competitive") _ = RankedRefresh();   // (LauncherForm.Competitive.cs)
             if (name == "news") NewsEnter();   // (LauncherForm.Notices.cs)
             if (name == "play") PlayEnter();   // (LauncherForm.PlayMenu.cs)
@@ -2877,7 +2878,7 @@ namespace OpenSmash.Launcher
                 { _stickPage.MoveFocus(e.KeyCode); e.SuppressKeyPress = true; }
                 return;
             }
-            if (_openDropdownKey == null && HeaderPageKey(e.KeyCode)) return;   // (PageUp / PageDown: the header's pages)
+            if (_openDropdownKey == null && !(_view == "competitive" && _fighterPickOpen) && HeaderPageKey(e.KeyCode)) return;   // (PageUp / PageDown: the header's pages)
             if (_view == "play") PlayKey(e);
             else if (_view is "competitive" or "setup_modding") ProfileKey(e);   // (MODS > PLUGINS too)   // (LauncherForm.PlayMenu.cs: PROFILE's controls by the arrows)
             else if (_view == "news") NewsKey(e);   // (LauncherForm.Notices.cs)

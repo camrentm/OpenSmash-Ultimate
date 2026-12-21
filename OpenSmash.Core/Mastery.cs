@@ -373,9 +373,10 @@ namespace OpenSmash.Core
             ["miifighter"] = "Mii Brawler", ["miiswordsman"] = "Mii Swordfighter", ["miigunner"] = "Mii Gunner",
         };
 
-        /// <summary>every fighter to pick from, in the roster's order (the PROFILE page's fighter filter). Squirtle,
-        /// Ivysaur and Charizard are not offered on their own: they are picked as Pokemon Trainer.</summary>
-        public static IReadOnlyList<string> FighterKeys => Names.Keys.Where(k => k != "pzenigame" && k != "pfushigisou" && k != "plizardon").ToList();
+        /// <summary>every fighter key with a name, in the roster's order. Some are parts of one fighter (Squirtle beside
+        /// Pokemon Trainer, Pyra and Mythra beside Pyra &amp; Mythra): the PROFILE page's fighter filter lists only those
+        /// that have players on their board.</summary>
+        public static IReadOnlyList<string> FighterKeys => Names.Keys.ToList();
 
         /// <summary>a fighter key's name ("pzenigame" -> "Squirtle"); an unknown key as itself, capitalized</summary>
         public static string FighterName(string key)

@@ -153,6 +153,7 @@ namespace OpenSmash.Launcher
         /// <summary>PROFILE: the arrows over every control, Enter, Esc back</summary>
         bool ProfileKey(KeyEventArgs e)
         {
+            if (_view == "competitive" && _fighterPickOpen) return FighterPickKey(e);   // (LauncherForm.Competitive.cs: the open fighter list)
             if (e.KeyCode is Keys.Escape or Keys.Back) { GoBack(); return true; }
             return PlayKey(e);
         }
