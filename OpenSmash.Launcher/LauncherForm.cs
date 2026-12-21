@@ -2611,6 +2611,8 @@ namespace OpenSmash.Launcher
                     if (_pressed != id) { _pressed = id; Invalidate(); }
                 }
                 if (id == "comp:fighter:bar") FighterBarDown(e.Y);   // (LauncherForm.Competitive.cs: the fighter list's bar)
+                // (a press anywhere outside the open fighter list closes it; what was pressed still gets its click)
+                if (_fighterPickOpen && !id.StartsWith("comp:pick:") && !id.StartsWith("comp:fighter")) { _fighterPickOpen = false; Invalidate(); }
                 if (id == "setscroll")
                 {
                     Tag = id;

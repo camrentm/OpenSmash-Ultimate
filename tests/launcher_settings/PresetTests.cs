@@ -246,6 +246,13 @@ static partial class Tests
             Check(Rows().Last() == "comp:pick:" + Mastery.FighterKeys.Last(), "fighter list: the bar dragged to its end shows the last fighter");
             key.Invoke(form, new object[] { form, new KeyEventArgs(Keys.Escape) });
             Check(Rows().Length == 0 && (string)Get("_view")! == "competitive", "fighter list: Esc closes it and stays on the page");
+            // (a press outside the list - here on the empty page under the title - closes it too)
+            hit.Invoke(form, new object[] { "comp:fighter" });
+            Check(Rows().Length > 1, "fighter list: open again");
+            var down = type.GetMethod("OnMouseDown", Any, new[] { typeof(object), typeof(MouseEventArgs) })!;
+            var up = type.GetMethod("OnMouseUp", Any, new[] { typeof(object), typeof(MouseEventArgs) })!;
+            foreach (var m in new[] { down, up }) m.Invoke(form, new object[] { form, new MouseEventArgs(MouseButtons.Left, 1, 600, 150, 0) });
+            Check(Rows().Length == 0, "fighter list: a click outside it closes it");
             Set("_masteryFighter", null); Set("_boardTab", 0); Set("_account", null);
         }
     }
