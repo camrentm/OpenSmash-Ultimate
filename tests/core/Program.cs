@@ -1203,6 +1203,7 @@ static class Program
         BuildCommitChecks();
         CompleteSaveChecks.Run(Check);   // (0.6.0: the complete save, CompleteSaveChecks.cs)
         HdrQueueChecks.Run(Check);   // (0.6.0: the HDR card's Quickplay line, HdrQueueChecks.cs)
+        IniFileChecks.Run(Check);   // (the settings files' writer both launchers share, IniFileChecks.cs)
 
         // (OPENSMASH_RESUME_AFTER_SWAP) a launcher started by the one it replaced in the middle of an Update goes on with it,
         // the boot prompt on or off (stale_game 75F96337: "Don't show this again" left the sources at the old release)
@@ -1218,6 +1219,8 @@ static class Program
         // ---- Host / Join: a code copied out of a chat (made-up letters, no one's address)
         Check(PrivatePlay.CleanCode(" abcde-\r\n\x00A0fgh\x200Bjk") == "ABCDE-FGHJK", "room code: spaces, line breaks and invisible characters dropped");
         Check(PrivatePlay.CleanCode(null) == "", "room code: nothing pasted");
+        Check(ModListCode.Find("my mods: OSMODS1:eJyr_-x\u200BYZ\nthanks") == "OSMODS1:eJyr_-xYZ", "mod list code: found in a chat line, invisible characters dropped, ends at the line end");
+        Check(ModListCode.Find("hello") == null && ModListCode.Find(null) == null && ModListCode.Find("OSMODS1: x") == null, "mod list code: none in the text");
 
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;
