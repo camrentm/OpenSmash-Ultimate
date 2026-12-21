@@ -314,6 +314,44 @@ void InitializeSettings() {
             File.WriteAllLines(path, lines, new UTF8Encoding(false));
         }
 
+        // The files the Settings page shows, newest change first: the game's settings menu (Esc) writes the same ones.
+        // (as the Windows launcher's SettingsFilesStamp; config/'s own files: the region, Auto's pick, the reports' switches)
+        static readonly string[] SettingsFiles = { "display.ini", "controllers.ini", "online_server.txt", "online_direct.txt", "online_name.txt", "online_delay.txt", "launcher.ini" };
+        DateTime _settingsStamp;
+
+        DateTime SettingsFilesStamp()
+        {
+            var newest = DateTime.MinValue;
+            var paths = SettingsFiles.Select(Project.ConfigFile)
+                .Concat(new[] { "server_region.txt", "server_region_auto.txt", "crash_reports.txt", OpenSmash.Core.SetupReport.SettingFile, "yuzu_client.json" }.Select(n => Path.Combine(Project.Root, "config", n)));
+            foreach (string path in paths)
+            {
+                try { if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > newest) newest = File.GetLastWriteTimeUtc(path); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            return newest;
+        }
+
+        /// <summary>Back in front (after the game, whose settings menu writes the same files, or a text editor): the files
+        /// are read again when they changed since the page read or wrote them, as the Windows launcher does on Activated.
+        /// It read them only when Settings opened, so a page left open showed values the game had since changed. A change made here and not yet written (a private lobby still without its code) stays.</summary>
+        internal void ReloadSettingsIfChanged()
+        {
+            if (Project == null || !_settingsLoaded || _editingKey != null || _openDropdownKey != null) return;
+            if (SettingsFilesStamp() == _settingsStamp) return;
+            var pending = _changedSettings.ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
+            try { ReadSettings(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
+            foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); }
+            var size = _settings.First(s => s.Key == "window_size");   // (a size typed here and not yet written, still listed)
+            if (pending.ContainsKey("window_size") && !size.Values.Contains(_iniValues["window_size"]))
+            {
+                size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
+                if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
+            }
+            InvalidateVisual();
+        }
+
         void ReadSettings()
         {
             // (the room's password is this run's only, and a room row not yet complete enough to save is kept: read again, they stay)
@@ -389,6 +427,7 @@ void InitializeSettings() {
             ApplyTheme();
             LoadThemePresets();
             _settingsLoaded = true;
+            _settingsStamp = SettingsFilesStamp();
             var size = _settings.First(s => s.Key == "window_size");
             if (!size.Values.Contains(_iniValues["window_size"]))
             {
@@ -438,6 +477,7 @@ void InitializeSettings() {
                 if (!roomPending) room.Save(Project.Root);
             }
             _changedSettings.Clear();   // (written: the game's later changes stay)
+            _settingsStamp = SettingsFilesStamp();   // (what was just written is what the page shows)
             if (roomPending) _changedSettings.UnionWith(RoomFileKeys);
             if (regionChanged) RegionChangedRequested?.Invoke();   // (MainWindow.Discord.cs: measured when Auto, the lobby asked again)
             if (serverChanged && !serverReady) _changedSettings.UnionWith(["lobby", "code", "server"]);
