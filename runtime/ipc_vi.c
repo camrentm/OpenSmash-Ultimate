@@ -674,6 +674,72 @@ static void ll_wait_until(LONG64 at) {
     }
 }
 
+/* ---- direct_present (display.ini, off by default; after SSBU Arena's "pipe") -----------------
+ * As the console does, the game queues a frame's buffer, waits for the next buffer in turn to come free, and only then
+ * submits the work that draws the frame it queued (the first submission after the QueueBuffer: SSBU_VI_READY). It waits
+ * for that buffer until a refresh frees it, so two pictures are queued at every refresh and the older is shown: a frame
+ * is on screen two refreshes after the game started it (read its pads), the first spent on its logic, the second on
+ * drawing it while the next frame's logic runs.
+ * With direct_present the game is held at another place: right after that drawing submission, until the next refresh
+ * has shown the picture. The queue then holds that one picture at each refresh, the buffer in turn is always free (the
+ * wait for it returns at once) and the frame is drawn in what is left of its own refresh: on screen one refresh after
+ * the game started it, 16.7 ms sooner. The price: logic and drawing must both fit in one refresh. A frame that does not
+ * make it is shown a refresh late, as any late frame; the game is let go at each refresh whatever was shown, so it
+ * never stands still for more than that. low_latency's delay still applies (the game let go later than the refresh, by
+ * what the frame did not need: its spans are release-to-queue and release-to-drawn, both whole here), without its hold
+ * of the buffer, which this replaces.
+ * Only where SSBU_VI_READY's wait is at work without savestates: an offline fight at 60 refreshes a second (not with
+ * rollback or run-ahead, frame_rate 120/240 or SSBU_SPEED). Elsewhere, and between fights, the console's queue as
+ * before; going in costs one refresh without a new logic frame, coming out one refresh with two.
+ * SSBU_DIRECT_PRESENT=0/1 over the file. */
+static volatile LONG pipe_pending;   /* (a buffer was queued and its drawing submission has not come yet) */
+static SRWLOCK pipe_lock = SRWLOCK_INIT;
+static CONDITION_VARIABLE pipe_cv = CONDITION_VARIABLE_INIT;
+static u64 pipe_gen;                 /* (refreshes the vsync thread has finished: under pipe_lock) */
+static volatile LONG64 pipe_holds, pipe_hold_ticks, pipe_timeouts;
+static int pipe_now(void) {
+    int game_fight_on(void);   /* (hle_fight_test.c) */
+    if (!display_direct_present()) return 0;
+    ready_init();
+    return ready_on > 0 && !speed_mode && !rb_on && rb_fast <= 0 && rt_refresh_mult == 1 && game_fight_on();
+}
+/* (hle_nv.c, the submitting thread, once a submission is queued) The first one after a QueueBuffer draws the picture
+ * queued: the game waits here for the refresh that shows it. Never for long: 100 ms at most, should the vsync thread
+ * be busy elsewhere (a present waiting for the card). */
+void vi_pipe_submitted(void) {
+    if (!pipe_pending || !InterlockedExchange(&pipe_pending, 0)) return;
+    if (!pipe_now()) return;
+    LONG64 t0 = qpc_now();
+    ULONGLONG until = GetTickCount64() + 100;
+    AcquireSRWLockExclusive(&pipe_lock);
+    u64 gen = pipe_gen;
+    while (pipe_gen == gen) {
+        ULONGLONG now = GetTickCount64();
+        if (now >= until) { InterlockedIncrement64(&pipe_timeouts); break; }
+        SleepConditionVariableSRW(&pipe_cv, &pipe_lock, (DWORD)(until - now), 0);
+    }
+    ReleaseSRWLockExclusive(&pipe_lock);
+    InterlockedIncrement64(&pipe_holds);
+    InterlockedAdd64(&pipe_hold_ticks, qpc_now() - t0);
+}
+static void pipe_release(void) {   /* (the vsync thread, a refresh done: its picture shown, low_latency's delay waited) */
+    AcquireSRWLockExclusive(&pipe_lock);
+    pipe_gen++;
+    ReleaseSRWLockExclusive(&pipe_lock);
+    WakeAllConditionVariable(&pipe_cv);
+}
+static int pipe_said(int now) {   /* (said at each change: a fight's start and end) */
+    static int said = -1;
+    if (now != said && (now || said > 0)) {
+        LONG64 n = pipe_holds;
+        if (now) fprintf(stderr, "[display] direct_present: each picture is shown at the refresh after its frame (the game waits after its drawing submission, not for a buffer)\n");
+        else fprintf(stderr, "[display] direct_present: the console's queue again (%lld frames held so far, %.1f ms each on average, %lld of them let go after 100 ms)\n",
+                     (long long)n, n && ll_freq ? (double)pipe_hold_ticks * 1000 / (double)ll_freq / (double)n : 0.0, (long long)pipe_timeouts);
+    }
+    said = now;
+    return now;
+}
+
 static DWORD WINAPI vsync_thread(LPVOID unused) {
     (void)unused;
     SetThreadDescription(GetCurrentThread(), L"vsync");
@@ -696,7 +762,8 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
         if (!fast && rb_vsync_skip > 0) { InterlockedDecrement(&rb_vsync_skip); InterlockedIncrement64(&rb_vsync_skipped); ll_prev_release = 0; continue; }
         int not_drawn = !fast && vi_ready_skip();   /* (SSBU_VI_READY=1: the oldest picture is not drawn yet: show nothing new) */
         LONG64 d = fast ? 0 : ll_delay();
-        int hold = d > 0 && ll_hold_on();
+        int pipe = pipe_said(!fast && pipe_now());   /* (direct_present: the game waits after its submission, not for the buffer) */
+        int hold = !pipe && d > 0 && ll_hold_on();
         queue_lock();
         int oldest = not_drawn ? -1 : take_oldest_held(hold);
         u64 draw_mark = !fast && oldest >= 0 ? ready_mark[oldest] : 0;
@@ -740,6 +807,12 @@ static DWORD WINAPI vsync_thread(LPVOID unused) {
             u64 gen = fe_gen_now();   /* read before the release, so the frame end it lets finish counts after this */
             ll_release_held(oldest >= 0);
             fe_wait_past(gen);
+        } else if (pipe && ll_held) ll_release_held(0);   /* (what low_latency held before the fight: free, as take_oldest left it) */
+        {   /* (direct_present: the game goes on from its submission; a frame end it is still inside reads the refresh
+             * count before the signal below, as with low_latency's hold) */
+            u64 gen = pipe ? fe_gen_now() : 0;
+            pipe_release();
+            if (pipe) fe_wait_past(gen);
         }
         static u64 ll_said;
         if (display_low_latency() && !fast && GetTickCount64() - ll_said >= 60000) {
@@ -976,6 +1049,7 @@ static void transact(u32 code, In *in, Out *out, Cpu *c) {
             queue.slots[slot].state = QUEUED;
             queue.slots[slot].queued_at = rt_now_ns();
             ll_queued();
+            if (rb_fast <= 0) InterlockedExchange(&pipe_pending, 1);   /* (direct_present: the next submission draws it) */
             if (lat_tf && rb_fast <= 0) { int game_fight_on(void); extern volatile int lat_draw_entry;   /* (hle_latency.c) */
                           lat_line("Q %.3f %u %d %u %d\n", lat_ms(), vi_lat_tick(), game_fight_on(), slot, lat_draw_entry); }
             queue.slots[slot].gpu_mark = gpu_queue_mark();

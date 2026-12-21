@@ -441,6 +441,7 @@ static u32 nvmap(u32 nr, u64 a, u32 request) {
 }
 
 void vi_ready_submit(void);   /* (ipc_vi.c: SSBU_VI_READY) */
+void vi_pipe_submitted(void);   /* (ipc_vi.c: direct_present) */
 static u32 submit(u32 fd, u64 a, u64 entries, u32 count) {
     vi_ready_submit();
     u32 flags = ld32(a + 12), id = files[fd].syncpoint;
@@ -536,7 +537,9 @@ static u32 ioctl(u32 fd, u32 request, u64 a, u64 in, u64 in_size, u64 out, u64 o
     case DEV_HOST1X: r = host1x(fd, group, nr, a, request); break;
     default: warn_once("unknown device", request); r = NV_OK;
     }
+    int submitted = files[fd].kind == DEV_CHANNEL && group == 0x48 && (nr == 0x08 || nr == 0x1B);   /* (SubmitGpfifo) */
     LeaveCriticalSection(&lock);
+    if (submitted) vi_pipe_submitted();   /* (direct_present: the submission that draws the frame queued waits for its refresh, outside the lock) */
     if (rt_trace) fprintf(stderr, "[nvdrv] fd %u ioctl %#010x -> %u\n", fd, request, r);
     return r;
 }

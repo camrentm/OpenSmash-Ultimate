@@ -52,6 +52,7 @@ void display_set_timer(int timer);
 void display_fit(unsigned w, unsigned h, unsigned *x, unsigned *y, unsigned *fw, unsigned *fh);
 int display_latency(void);              /* frames the GPU may queue ahead: 1-3 */
 int display_low_latency(void);          /* low_latency: the game released late in the frame (ipc_vi.c) */
+int display_direct_present(void);       /* direct_present: a fight's picture shown at the refresh after its frame (ipc_vi.c's pipe) */
 void display_before_present(void);       /* (the renderers, before each present: the loading animation stops at the first) */
 void display_loading_note(const char *note);   /* (the text beside the loading animation, e.g. "Shaders 40%"; NULL: none) */
 int display_runahead(void);             /* runahead: frames run ahead in fights (hle_rb_core.c), 0 off */
