@@ -57,7 +57,7 @@ static void throw_to(Cpu *c, u64 pad, u64 sp) {
     r[19] = 50; r[21] = 70; r[1] = 3;
     r[0xF8 / 8] = sp;
     r[0x100 / 8] = pad;
-    c->x[0] = (u64)(size_t)r;
+    c->x[0] = (u64)(size_t)r - RT_MEMBASE;   /* (its guest address: elsewhere than the host's on macOS) */
     rt_unwind_jumpto(c);
 }
 

@@ -136,7 +136,7 @@ int main(void) {
 #ifdef _WIN32
     if (VirtualAlloc((void *)STACK, STACK_SIZE, 0x3000, 4) != (void *)STACK) return 2;
 #else
-    if (mmap((void *)STACK, STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != (void *)STACK) return 2;
+    if (mmap(RT_HOST(STACK), STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != RT_HOST(STACK)) return 2;
 #endif
     for (unsigned i = 0; i < sizeof programs / sizeof *programs; i++) {
         for (int r = 0; r < 30; r++) cpu.x[r] = starts[i][r];
