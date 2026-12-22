@@ -149,7 +149,7 @@ static const char DEFAULT_INI[] =
     "; low_latency = 1: the game starts each frame later, as late as it can and still be ready for the next\n"
     ";   refresh, so it reads the controller later: up to most of a frame less input delay. 0: at the refresh.\n"
     "low_latency = 1\n"
-    "; direct_present = 1: in offline fights each picture is shown at the refresh after the game drew it, instead of\n"
+    "; direct_present = 1: in fights, online too, each picture is shown at the refresh after the game drew it, instead of\n"
     ";   waiting a refresh longer in the console's queue of pictures: one frame (16.7 ms) less input delay.\n"
     ";   The PC must then run a frame's logic and draw it within one refresh (it had two): a frame that\n"
     ";   takes longer is shown a refresh late. 0: the console's queue. Works with low_latency.\n"
