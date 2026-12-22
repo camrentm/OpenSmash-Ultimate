@@ -1061,7 +1061,8 @@ static void bn_catch(void);
 void input_seq_mark(const char *what);   /* (hle_hid.c) */
 /* (0.6.0) Auto input delay v5, the same rule as SSBU Arena's (hle_rb_autodelay.h, AUTO_DELAY_V5_1412.md): the v4 rule on the
  * newest round trips (RTT_eff = p90 + half of p90 - p50; round((RTT_eff / 2 + 3 ms) / 16.667 ms + 2)), plus 1 frame when this PC's
- * rollbacks recently took 40 ms or more at the 99th percentile, plus 2 from 60 ms; at least 2, at most 7 - but never under the
+ * rollbacks recently took 40 ms or more at the 99th percentile, plus 2 from 60 ms; at most 7, less the frame a pad already waits
+ * here on top of the delay (hle_rb_net.c rbn_auto_own_frame), at least 2 - but never under the
  * 0.5.x rule (rbn_online_delay_for_rtt), which gives 8-9 only from about 259 ms. Why: SSBU Arena's weekend telemetry (2,777
  * rollback matches, 11-14/12): one frame under v4 rolls back more in every round-trip band, and a slow PC on a steady ping falls
  * behind and spirals; its previous match's rollback cost predicts it. Here the cost is the catch-ups' time (perf_rb_catch: from the
@@ -3265,8 +3266,9 @@ static void net_hello(int now) {
                     }
                     int v4 = rbad_v4_frames(eff_worst, 1000), old = net_delay;
                     net_delay = rbn_auto_v5_delay(eff_worst, bump, old);   /* (hle_rb_net.c: never under the 0.5.x rule, 8-9 from ~259 ms) */
-                    fprintf(stderr, "[rb] handshake: input delay Auto v5 (SSBU Arena's rule, SSBU_RB_AUTO_DELAY_V5=1):%s; covered %.1f ms -> v4 %d, + %d for the rollback cost (this PC +%d) -> %d (at most %d%s)\n",
-                            u, eff_worst / 1000.0, v4, bump, bump_own, net_delay, RBAD_V4_MAX, old > v4 + bump && old > RBAD_V4_MAX ? ", the 0.5.x rule's higher delay kept" : "");
+                    fprintf(stderr, "[rb] handshake: input delay Auto v5 (SSBU Arena's rule, SSBU_RB_AUTO_DELAY_V5=1):%s; covered %.1f ms -> v4 %d, + %d for the rollback cost (this PC +%d), at most %d, - %d for the frame a pad waits here anyway -> %d%s\n",
+                            u, eff_worst / 1000.0, v4, bump, bump_own, RBAD_V4_MAX, rbn_auto_own_frame(), net_delay,
+                            old == net_delay && old > (v4 + bump > RBAD_V4_MAX ? RBAD_V4_MAX : v4 + bump) - rbn_auto_own_frame() ? " (the 0.5.x rule's higher delay kept)" : "");
                 }
                 net_delay_how = NET_DELAY_AUTO;
             } else { fprintf(stderr, "[rb] handshake: input delay %d (set)\n", net_delay); net_delay_how = NET_DELAY_FIXED; }

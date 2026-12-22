@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../runtime/hle_rb_net.h"
+#include "../../runtime/hle_rb_autodelay.h"   /* (Arena's frames, to set beside this game's) */
 #ifdef _WIN32
 static void rb_setenv(const char *k, const char *v) { char t[128]; snprintf(t, sizeof t, "%s=%s", k, v); _putenv(t); }
 #else
@@ -215,8 +216,9 @@ int main(int argc, char **argv) {
         rb_setenv("SSBU_RB_AUTO_DELAY_V2", "1");
         for (unsigned i = 0; i < sizeof v / sizeof *v; i++)
             if (rbn_online_delay_for_rtt(v[i].rtt) != v[i].d) { fprintf(stderr, "FAIL: online delay (V2) for %.1f ms is %d, not %d\n", v[i].rtt, rbn_online_delay_for_rtt(v[i].rtt), v[i].d); return 1; }
-        /* (0.6.0) Auto v5, SSBU Arena's rule: v4 of the covered round trip (46 ms -> 4, 87 -> 5, 132 -> 6, 144+ -> 7) + the rollback
+        /* (0.6.0's numbers, SSBU_RB_AUTO_DELAY_OWN_FRAME=0) Auto v5, SSBU Arena's rule: v4 of the covered round trip (46 ms -> 4, 87 -> 5, 132 -> 6, 144+ -> 7) + the rollback
          * cost's 0..2 frames, at least 2, at most 7, never under the 0.5.x rule's delay (old) */
+        rb_setenv("SSBU_RB_AUTO_DELAY_OWN_FRAME", "0");
         static const struct { long eff_us; int bump, old, d; } a[] = {{0, 0, 1, 2}, {5000, 0, 1, 2}, {10667, 0, 1, 3}, {46000, 0, 2, 4}, {60000, 0, 2, 4},
             {87000, 0, 2, 5}, {110000, 0, 3, 5}, {132000, 0, 4, 6}, {144000, 0, 4, 7}, {400000, 0, 7, 7}, {46000, 1, 2, 5}, {46000, 2, 2, 6},
             {46000, 3, 2, 6}, {132000, 2, 4, 7}, {5000, 2, 1, 4}, {300000, 0, 9, 9}, {270000, 2, 8, 8}, {60000, -1, 2, 4}};
@@ -225,6 +227,23 @@ int main(int argc, char **argv) {
         for (double rtt = 0; rtt <= 600; rtt += 0.5) {   /* (v5 never under the 0.5.x rule, for a steady ping: eff = the round trip) */
             int old = rbn_online_delay_for_rtt(rtt), d = rbn_auto_v5_delay((long)(rtt * 1000), 0, old);
             if (d < old || d < 2 || (d > 7 && d != old)) { fprintf(stderr, "FAIL: Auto v5 at %.1f ms: %d against the 0.5.x rule's %d\n", rtt, d, old); return 1; }
+        }
+        /* (the default: a pad read in frame K is played in K + 1 + delay here, in K + delay in Arena, so one less gives Arena's frames) */
+        rb_setenv("SSBU_RB_AUTO_DELAY_OWN_FRAME", "1");
+        static const struct { long eff_us; int bump, old, d; } w[] = {{0, 0, 1, 2}, {5000, 0, 1, 2}, {10667, 0, 1, 2}, {46000, 0, 2, 3}, {60000, 0, 2, 3},
+            {87000, 0, 2, 4}, {110000, 0, 3, 4}, {132000, 0, 4, 5}, {144000, 0, 4, 6}, {200000, 0, 6, 6}, {230000, 0, 7, 7}, {46000, 1, 2, 4},
+            {46000, 2, 2, 5}, {132000, 2, 4, 6}, {5000, 2, 1, 3}, {300000, 0, 9, 9}};
+        for (unsigned i = 0; i < sizeof w / sizeof *w; i++)
+            if (rbn_auto_v5_delay(w[i].eff_us, w[i].bump, w[i].old) != w[i].d) { fprintf(stderr, "FAIL: Auto v5 less the own frame for %ld us, +%d, 0.5.x %d is %d, not %d\n", w[i].eff_us, w[i].bump, w[i].old, rbn_auto_v5_delay(w[i].eff_us, w[i].bump, w[i].old), w[i].d); return 1; }
+        for (int bump = 0; bump <= 2; bump++) for (double rtt = 0; rtt <= 600; rtt += 0.5) {   /* (from a pad's read to the frame that plays it: Arena's frames, or more where a floor holds) */
+            long eff = (long)(rtt * 1000);
+            int old = rbn_online_delay_for_rtt(rtt), d = rbn_auto_v5_delay(eff, bump, old), arena = rbad_v5_frames(eff, bump == 2 ? 60 : bump == 1 ? 40 : -1, RBAD_V4_MAX);
+            rbn_reset(2, 0, d);
+            RbnPad press = {1}, got; uint32_t k = 100, f = k + 1;
+            rbn_local(k + 1, press);   /* (hle_rb_core.c's call for the pad read in frame k) */
+            while (f < k + 40 && !(rbn_local_get(f, &got) && got.buttons)) f++;
+            int waits = (int)(f - k), floor = d == 2 || d == old;
+            if (waits != d + 1 || waits < arena || (waits != arena && !floor)) { fprintf(stderr, "FAIL: Auto v5 at %.1f ms, +%d: played %d frames after its read, Arena %d\n", rtt, bump, waits, arena); return 1; }
         }
     }
     {   /* CHOICE: built and parsed back the same */

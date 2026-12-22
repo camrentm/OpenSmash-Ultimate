@@ -291,10 +291,21 @@ int rbn_online_delay_for_rtt(double rtt_ms) {
     int d = (int)(one_way / (1000.0 / 60) + 0.5) - 2;
     return d < 2 ? 2 : d > RBN_ONLINE_DELAY_MAX ? RBN_ONLINE_DELAY_MAX : d;
 }
+/* SSBU_RB_AUTO_DELAY_OWN_FRAME (default 1; 0 = as 0.6.0): the frame this game already has on top of its delay. Arena's rule counts
+ * the frames from a pad's read to the frame that plays it: there the pad read in frame K is played in frame K + delay
+ * (its rb_rollback.c rbg_pad: rbn_local_pad(f, now), then rbn_pad(id, f)). Here the pad read in frame K is queued with
+ * rbn_local(K + 1, ...) (hle_rb_core.c net_early_send and the safe point) and played in K + 1 + delay. So the same
+ * number was a frame (16.7 ms) more input delay here than in Arena, and covered a frame more of the trip than the
+ * telemetry behind the rule asked for. */
+int rbn_auto_own_frame(void) {
+    const char *e = getenv("SSBU_RB_AUTO_DELAY_OWN_FRAME");
+    return e && *e == '0' ? 0 : 1;
+}
 int rbn_auto_v5_delay(long eff_us, int bump, int old) {
     int d = rbad_v4_frames(eff_us, 1000) + (bump > 0 ? (bump > 2 ? 2 : bump) : 0);
-    if (d < 2) d = 2;
     if (d > RBAD_V4_MAX) d = RBAD_V4_MAX;
+    d -= rbn_auto_own_frame();
+    if (d < 2) d = 2;
     return old > d ? old : d;
 }
 int rbn_hello_parse(const uint8_t *b, size_t len, RbnHello *h) {
