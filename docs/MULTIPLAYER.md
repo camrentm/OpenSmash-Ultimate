@@ -164,6 +164,8 @@ A re-run under 16.7 ms is not seen; one over it shows as a frame late. That is w
 
 Since 0.5.4 the Auto delay is SSBU Arena's Auto V2 (`SSBU_RB_AUTO_DELAY_V2`, default on; `=0` the rule above): `ceil(round trip / 2 / 16.7 ms + 0.25) - 1` frames, at least 2 (1 under 15 ms), at most 9. Round trip -> delay: 15-91 ms 2, 92-125 3, 126-158 4, 159-191 5, 192-225 6, 226-258 7, 259-291 8, then 9 - one frame more than before from 92 ms. Measured with the pad sent at its read (`SSBU_RB_EARLY_SEND`), pairs on one PC: frames over 25 ms on both games in a minute's fight went from 21-42 to 5 at 100 ms, from about 90 to 8 at 150 ms; the frame of delay buys back the catch-ups that miss the frame, which players see as stutter.
 
+Since 0.6.0 the Auto delay is SSBU Arena's Auto v5 ([`hle_rb_autodelay.h`](../runtime/hle_rb_autodelay.h)): the one-way trip plus about two frames, plus one or two more when a PC's rollbacks recently took 40 ms or 60 ms at the 99th percentile, and never under the rule above. Arena counts the frames from a pad's read to the frame that plays it; here a pad waits one frame more than the delay's number (read in frame K, played in frame K + 1 + delay), so the same number was 16.7 ms more input delay than in Arena. Auto now takes that frame off (`SSBU_RB_AUTO_DELAY_OWN_FRAME`, default on; `=0`: 0.6.0's numbers). Round trip, steady -> delay: under 44 ms 2, 44-77 3, 77-110 4, 110-144 5, 144-225 6, then the rule above. Player 1's game picks the delay for both, so the change counts when that game has it; the messages are the same.
+
 Two games on one PC against a local lobby on 127.0.0.1:39421, for a test (each game in a folder of its own, with its own save and `netplay_id.txt`):
 
 ```powershell
