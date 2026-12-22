@@ -688,8 +688,8 @@ static void ll_wait_until(LONG64 at) {
  * never stands still for more than that. low_latency's delay still applies (the game let go later than the refresh, by
  * what the frame did not need: its spans are release-to-queue and release-to-drawn, both whole here), without its hold
  * of the buffer, which this replaces.
- * Only where SSBU_VI_READY's wait is at work without savestates: an offline fight at 60 refreshes a second (not with
- * rollback or run-ahead, frame_rate 120/240 or SSBU_SPEED). Elsewhere, and between fights, the console's queue as
+ * Only where SSBU_VI_READY's wait is at work and no savestate is taken: an offline fight at 60 refreshes a second (not
+ * in a networked match, with run-ahead, frame_rate 120/240 or SSBU_SPEED). Elsewhere, and between fights, the console's queue as
  * before; going in costs one refresh without a new logic frame, coming out one refresh with two.
  * SSBU_DIRECT_PRESENT=0/1 over the file. */
 static volatile LONG pipe_pending;   /* (a buffer was queued and its drawing submission has not come yet) */
@@ -698,10 +698,16 @@ static CONDITION_VARIABLE pipe_cv = CONDITION_VARIABLE_INIT;
 static u64 pipe_gen;                 /* (refreshes the vsync thread has finished: under pipe_lock) */
 static volatile LONG64 pipe_holds, pipe_hold_ticks, pipe_timeouts;
 static int pipe_now(void) {
-    int game_fight_on(void);   /* (hle_fight_test.c) */
+    int game_fight_on(void), net_match_now(void);   /* (hle_fight_test.c; host.c: a networked match set up or under way) */
     if (!display_direct_present()) return 0;
     ready_init();
-    return ready_on > 0 && !speed_mode && !rb_on && rb_fast <= 0 && rt_refresh_mult == 1 && game_fight_on();
+    if (rb_on) {   /* (savestates can be taken: not where they are - a networked match, above all rollback's, or run-ahead.
+                    * The launcher's Online mode has rb_on set for the whole session, offline fights included) */
+        static int ra_env = -2;
+        if (ra_env == -2) { const char *e = getenv("SSBU_RUNAHEAD"); ra_env = e && *e ? atoi(e) : -1; }
+        if ((ra_env >= 0 ? ra_env : display_runahead()) > 0) return 0;
+    }
+    return ready_on > 0 && !speed_mode && rb_fast <= 0 && rt_refresh_mult == 1 && game_fight_on() && !net_match_now();
 }
 /* (hle_nv.c, the submitting thread, once a submission is queued) The first one after a QueueBuffer draws the picture
  * queued: the game waits here for the refresh that shows it. Never for long: 100 ms at most, should the vsync thread
