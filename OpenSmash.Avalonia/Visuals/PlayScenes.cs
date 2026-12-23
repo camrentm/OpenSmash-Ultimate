@@ -157,59 +157,27 @@ public sealed partial class ClassicSurface
     // A colour towards its own light: red to orange, blue to sky, green to spring, orange to gold.
     static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
-    // The picture that goes with a choice: its mark, solid, bursting out of light.
-    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f, float big = .6f) => FighterScene(mark, c, w, h, middle) ?? Drawn("scene:" + mark + c.ToArgb() + middle + big, w, h, (g, w, h) =>
+    // The picture beside a menu, as if printed on paper in the page's colour: the fighters of `who` (FighterScenes.cs) when the
+    // player's own game has given them, else the launcher's mark, large and flat.
+    Bitmap SceneImage(Color c, float w, float h, float middle = .5f, float big = .86f, string who = "") => Drawn("scene:" + who + _artCount + c.ToArgb() + middle + big, w, h, (g, w, h) =>
     {
-        bool two = mark == "room";
-        Color hot = Color.FromArgb(255, 255, 190, 40), other = two ? Color.FromArgb(255, 40, 120, 255) : ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 120, 30), .5f);
-        if (c.B > c.R && c.B > c.G * 2) (hot, other) = (Color.FromArgb(255, 214, 120, 255), c);   // (violet light, for a picture beside an orange page)
-        float cx = w * middle, cy = h * (w < h ? .46f : .5f), far = MathF.Sqrt(w * w + h * h), unit = Math.Min(w, h);
-        var rnd = new Random(mark.Sum(k => k) + 5);
-        float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
-        void Ball(float x, float y, float rx, float ry, Color k, float strength)
-        {
-            using var p = new GraphicsPath(); p.AddEllipse(new RectangleF(x - rx, y - ry, 2 * rx, 2 * ry));
-            using var b = new PathGradientBrush(p) { CenterColor = ArtworkTheme.Fade(k, strength), SurroundColors = [ArtworkTheme.Fade(k, 0)] };
-            g.FillPath(b, p);
-        }
-        using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.FromArgb(255, 18, 4, 30), .78f))) g.FillRectangle(b, 0, 0, w, h);
-        Ball(two ? w * .1f : cx, two ? h * .8f : cy, far * .72f, far * .72f, other, .95f);
-        if (two) Ball(w * .95f, h * .15f, far * .7f, far * .7f, Color.FromArgb(255, 255, 96, 24), .95f);
-        Ball(cx, cy, far * .4f, far * .4f, hot, .8f);
-        void Ray(float a, float half, float from, float to, Color k)
-        {
-            using var b = new SolidBrush(k);
-            g.FillPolygon(b, [new(cx + from * MathF.Cos(a), cy + from * MathF.Sin(a)), new(cx + to * MathF.Cos(a - half), cy + to * MathF.Sin(a - half)), new(cx + to * MathF.Cos(a + half), cy + to * MathF.Sin(a + half))]);
-        }
-        for (int i = 0; i < 22; i++) Ray(i * 6.283f / 22 + R(-.08f, .08f), R(.03f, .11f), 0, far, ArtworkTheme.Fade(Color.FromArgb(255, 255, 224, 120), R(.06f, .2f)));
-        for (int i = 0; i < 46; i++) Ray(R(0, 6.283f), R(.004f, .012f), far * R(.18f, .4f), far * R(.5f, .9f), ArtworkTheme.Fade(i % 3 == 0 ? hot : Color.White, R(.35f, .8f)));
-        for (int i = 0; i < 26; i++)
-        {   // (splinters thrown outwards, one side in the light)
-            float a = R(0, 6.283f), at = far * R(.2f, .55f), z = unit * R(.015f, .06f), t = R(0, 6.283f), x = cx + at * MathF.Cos(a), y = cy + at * MathF.Sin(a);
-            PointF V(float k, float r) => new(x + z * r * MathF.Cos(t + k), y + z * r * MathF.Sin(t + k));
-            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.Black, .72f))) g.FillPolygon(b, [V(0, 1.5f), V(1.9f, .8f), V(3.3f, 1.2f), V(4.6f, .7f)]);
-            using (var b = new SolidBrush(ArtworkTheme.Mix(hot, Color.White, .3f))) g.FillPolygon(b, [V(0, 1.5f), V(1.9f, .8f), V(2.6f, .3f)]);
-        }
-        Ball(cx, cy, unit * .42f, unit * .42f, Color.FromArgb(255, 255, 250, 225), 1);
-        // the mark, thick, seen a little from below
-        float size = unit * big, u = size / 48, lean = -.2f;
-        Func<float, float, PointF> On(float ox, float oy) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + ox + px * MathF.Cos(lean) - py * MathF.Sin(lean) - py * .06f, cy + oy + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
-        int deep = 26; float step = size * .17f / deep;
-        Color back = ArtworkTheme.Mix(c, Color.Black, .74f), side = ArtworkTheme.Mix(c, Color.Black, .3f), ink = Color.FromArgb(255, 20, 8, 12);
-        void Rim(float o, float wide, Color k) { foreach (var p in MarkPaths(mark, On(o * .55f, o))) using (p) using (var pen = new Pen(k, wide) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p); }
-        for (int i = deep; i >= 0; i--) Rim(i * step, size * .055f, ink);
-        for (int i = deep; i > 0; i--) DrawMark(g, mark, On(i * step * .55f, i * step), ArtworkTheme.Mix(side, back, i / (float)deep));
-        foreach (var p in MarkPaths(mark, On(0, 0)))
-            using (p)
+        float cx = w * middle, cy = h * (w < h ? .46f : .5f), unit = Math.Min(w, h), size = unit * big, lean = -.2f, u = size / 48;
+        using (var b = new LinearGradientBrush(new RectangleF(0, 0, w, h), Color.White, ArtworkTheme.Mix(c, Color.White, .84f), LinearGradientMode.Vertical)) g.FillRectangle(b, 0, 0, w, h);
+        // a broad slanted stripe behind the mark
+        float sx = cx - size * .1f, half = size * .31f, over = h * .32f;
+        using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .68f))) g.FillPolygon(b, [new(sx - half + over, 0), new(sx + half + over, 0), new(sx + half - over, h), new(sx - half - over, h)]);
+        // dots that get smaller upwards
+        float step = unit * .034f, high = h * .62f;
+        using (var b = new SolidBrush(ArtworkTheme.Fade(c, .42f)))
+            for (int j = 0; j * step < high; j++)
             {
-                using (var pen = new Pen(ink, size * .022f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p);
-                using (var b = new LinearGradientBrush(new RectangleF(0, cy - size / 2, w, size), Color.White, ArtworkTheme.Mix(Color.FromArgb(255, 255, 204, 60), c, .1f), LinearGradientMode.Vertical)) g.FillPath(b, p);
+                float y = h - j * step, z = step * .46f * (1 - j * step / high);
+                if (z > .4f) for (int i = -1; i * step < w + step; i++) g.FillEllipse(b, i * step + j % 2 * step / 2 - z, y - z, 2 * z, 2 * z);
             }
-        for (int i = 0; i < 40; i++)
-        {   // (sparks)
-            float a = R(0, 6.283f), at = far * R(.1f, .6f), z = unit * R(.003f, .012f), x = cx + at * MathF.Cos(a), y = cy + at * MathF.Sin(a);
-            Ball(x, y, z * 4, z * 4, hot, .6f);
-            using var b = new SolidBrush(Color.White); g.FillEllipse(b, x - z, y - z, 2 * z, 2 * z);
-        }
+        if (CastOf(who) is { } cast) { PaintFighters(g.Canvas, cast, c, cx, w, h); return; }
+        Func<float, float, PointF> On(float o) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + o + px * MathF.Cos(lean) - py * MathF.Sin(lean), cy + o + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
+        DrawMark(g, "vanilla", On(size * .035f), ArtworkTheme.Mix(c, Color.FromArgb(255, 8, 4, 20), .8f));
+        using var ink = new LinearGradientBrush(new RectangleF(0, cy - size * .6f, w, size * 1.2f), Lit(c), c, LinearGradientMode.Vertical);
+        foreach (var p in MarkPaths("vanilla", On(0))) using (p) g.FillPath(ink, p);
     });
 }

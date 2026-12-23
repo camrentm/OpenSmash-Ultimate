@@ -345,9 +345,9 @@ public sealed partial class ClassicSurface
             var st = g.Save(); g.SetClip(round, CombineMode.Intersect);
             string before = _discOld; if (menus[sel].Id != _discNow) { (_discOld, _discNow) = (_discNow, menus[sel].Id); before = _discOld; }
             float swap = Clamp01(since / .16f), z = 2 * rr;
-            if (swap < 1 && before != "") g.DrawImage(SceneImage(before, PanelColor(before), DiscR * 2 * s, DiscR * 2 * s), new RectangleF(cx - rr, cy - rr, z, z), _alpha);
+            if (swap < 1 && before != "") g.DrawImage(SceneImage(PanelColor(before), DiscR * 2 * s, DiscR * 2 * s, who: before), new RectangleF(cx - rr, cy - rr, z, z), _alpha);
             float grow = 1 + .12f * (1 - ArtworkTheme.Ease(swap));
-            g.DrawImage(SceneImage(menus[sel].Id, PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s), new RectangleF(cx - rr * grow, cy - rr * grow, z * grow, z * grow), _alpha * (before == "" ? 1 : swap));
+            g.DrawImage(SceneImage(PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s, who: menus[sel].Id), new RectangleF(cx - rr * grow, cy - rr * grow, z * grow, z * grow), _alpha * (before == "" ? 1 : swap));
             g.Restore(st);
         }
         // a small pointer in the frame, towards the selected panel
@@ -484,8 +484,8 @@ public sealed partial class ClassicSurface
     }
 
     // ---- a panel's own menu ----
-    // As the game's: the panel's colour over the whole page, white where the mark behind it shows, a picture of the selected
-    // choice in the largest white part, and the choices as tiles. The selected tile is bright in a yellow frame, the others are
+    // As the game's: the panel's colour over the whole page, white where the mark behind it shows, a picture in the
+    // largest white part, and the choices as tiles. The selected tile is bright in a yellow frame, the others are
     // dark. Each way to play has its own arrangement of tiles, so that the menus are told apart at a glance.
 
     // How one menu is laid out, in units of a page that is 1280 wide and 616 high: its tiles for n choices (the main one
@@ -493,13 +493,12 @@ public sealed partial class ClassicSurface
     // part of the mark and of the page that the picture lies in and where the picture's middle is, and the strip's line.
     // Shade is how dark the page behind is, Lit the selected tile's colour where it isn't the panel's,
     // Pattern a mark that lies faintly in the corners of the large tiles, Dark how much black is in the other tiles.
-    // Big is the picture's mark for its room and Light the picture's colour where it isn't the page's; a PicturePart of -1 is
-    // all of the mark. A tile up to Above times as wide as high has its mark above its name, a wider one beside it.
+    // Big is how much of its room the picture's mark takes; a PicturePart of -1 is all of the mark. A tile up to Above times as wide as high has its mark above its name, a wider one beside it.
     // Narrow is its tiles in a narrow window (its width, from, to) where they are not simply one under the other.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
         int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
-        float Big = .6f, float Above = 1.75f, Color? Light = null, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null);
+        float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null);
     MenuLook LookOf(string id) => id switch { "vanilla" => VanillaLook, "mods" => ModdedLook, "hdr" => HdrLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
@@ -567,8 +566,6 @@ public sealed partial class ClassicSurface
         var choices = m.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray();
         string chosen = choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(_playOpen == m.Id ? _sel : 0, 0, choices.Length - 1)];
         float since = Selected(chosen, live);
-        string picture = ItemMark(m.Items.FirstOrDefault(i => i.Id == chosen) is { Id: not null } now ? now : new PlayItem("play", "", ""));
-        if (picture == "play" || m.Items.Any(i => i.Id == "")) picture = m.Id;   // (while a job runs, not the mark of its Cancel)
         string info = m.Line;
         var look = LookOf(m.Id);
         var tiles = new List<(float X, float Y)[]>();
@@ -601,7 +598,7 @@ public sealed partial class ClassicSurface
         }
         void Choice(Graphics to, float late, float seen)
         {
-            PaintMenuPicture(to, m.Id, c, W, top, bottom, picture, seen, late);
+            PaintMenuPicture(to, m.Id, c, W, top, bottom, seen);
             if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, look, true, m.Percent, late, beside);
             PaintMenuName(to, m, top, seen, back);
         }
@@ -653,7 +650,7 @@ public sealed partial class ClassicSurface
         DrawMark(g, id, mark.At, Color.White);
         g.Restore(clip);
     }
-    void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, string picture, float shown, float since)
+    void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, float shown)
     {
         if (_playRows || shown <= 0) return;
         float s = _s, h = bottom - top;
@@ -664,8 +661,7 @@ public sealed partial class ClassicSurface
         using var path = new GraphicsPath(); path.Holes();
         foreach (var line in look.PicturePart < 0 ? Mark(id)[0] : [Mark(id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
         var clip = g.Save(); g.SetClip(room); g.SetClip(path, CombineMode.Intersect);
-        float swap = ArtworkTheme.Ease(Clamp01(since / .22f)), slide = (1 - swap) * 26 * s;
-        g.DrawImage(SceneImage(picture, look.Light ?? c, room.Width + 30 * s, room.Height, look.Middle, look.Big), new RectangleF(room.X - 15 * s + slide, room.Y, room.Width + 30 * s, room.Height), _alpha * shown * (.35f + .65f * swap));
+        g.DrawImage(SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big, id), new RectangleF(room.X - 15 * s, room.Y, room.Width + 30 * s, room.Height), _alpha * shown);
         g.Restore(clip);
     }
 
