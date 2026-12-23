@@ -33,7 +33,7 @@ sealed class FontFamily(SKTypeface face)
 sealed class Font(FontFamily family, float size, FontStyle style = FontStyle.Regular, GraphicsUnit unit = GraphicsUnit.Pixel) : IDisposable
 {
     System.Drawing.Font? _windows;
-    internal System.Drawing.Font Windows=>_windows??=new System.Drawing.Font(WindowsRasterizer.Family(Name),Size,(System.Drawing.FontStyle)(int)Style,System.Drawing.GraphicsUnit.Pixel);
+    internal System.Drawing.Font Windows=>_windows??=new System.Drawing.Font(WindowsRasterizer.Family(Name,Style==FontStyle.Bold),Size,(System.Drawing.FontStyle)(int)Style,System.Drawing.GraphicsUnit.Pixel);
     public Font(string family, float size, FontStyle style = FontStyle.Regular, GraphicsUnit unit = GraphicsUnit.Pixel)
         : this(new FontFamily(SKTypeface.FromFamilyName(family, style == FontStyle.Bold ? SKFontStyle.Bold : SKFontStyle.Normal)), size, style, unit) { }
     public FontFamily FontFamily { get; } = family;
@@ -113,8 +113,8 @@ sealed class GraphicsPath : IDisposable
     public void AddArc(float x, float y, float w, float h, float start, float sweep) {Path.ArcTo(new(x,y,x+w,y+h), start, sweep, false);Windows?.AddArc(x,y,w,h,start,sweep);}
     public void AddString(string text, FontFamily family, int style, float size, PointF point, StringFormat format)
     {
-        if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Face.FamilyName),style,size,point,f);return;}
-        using var paint = new Font(family, size).Paint(Color.White);
+        if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Face.FamilyName,style==(int)FontStyle.Bold),style,size,point,f);return;}
+        using var paint = new Font(family, size, (FontStyle)style).Paint(Color.White);
         using var textPath = paint.GetTextPath(text, point.X, point.Y - paint.FontMetrics.Ascent);
         Path.AddPath(textPath);
     }
@@ -219,11 +219,34 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         var lines=new List<string>();
         foreach(string paragraph in text.Replace("\r","").Split('\n'))
         {
-            string line="";foreach(string word in paragraph.Split(' '))
-            {string next=line.Length==0?word:line+" "+word;if(paint.MeasureText(next)>width&&line.Length>0){lines.Add(line);line=word;}else line=next;}
+            string line="";
+            foreach(var (word,space) in Words(paragraph))
+            {
+                string next=line+(space&&line.Length>0?" ":"")+word;
+                if(paint.MeasureText(next)>width&&line.Length>0){lines.Add(line);line=word;}else line=next;
+            }
             lines.Add(line);
         }
         return lines;
+    }
+    // The pieces a line can be broken between: words, and in Chinese and Japanese, which have no spaces, every character
+    // but the punctuation that may not begin a line.
+    static IEnumerable<(string Word,bool Space)> Words(string paragraph)
+    {
+        static bool Ideograph(char c)=>c is >='\u3040' and <='\u30ff' or >='\u3400' and <='\u9fff';
+        const string stays="ーぁぃぅぇぉっゃゅょァィゥェォッャュョ";
+        foreach(string word in paragraph.Split(' '))
+        {
+            int from=0;
+            for(int i=1;i<word.Length;i++)
+            {
+                bool begins=Ideograph(word[i])&&!stays.Contains(word[i])&&word[i-1] is not ('「' or '（' or '“' or '『');
+                bool ends=Ideograph(word[i-1])&&(char.IsAsciiLetterOrDigit(word[i])||word[i] is '「' or '（' or '“' or '『');
+                if(!begins&&!ends)continue;
+                yield return (word[from..i],from==0);from=i;
+            }
+            yield return (word[from..],from==0);
+        }
     }
     public void DrawString(string text,Font font,Brush brush,float x,float y,StringFormat format)
         => DrawString(text,font,brush,new RectangleF(x,y,100000,100000),format,true);

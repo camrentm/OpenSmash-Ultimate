@@ -238,12 +238,12 @@ public sealed partial class ClassicSurface
                 string id = "community:region:" + i.ToString(CultureInfo.InvariantCulture);
                 bool on = i == c.RankedRegion;
                 var f = FB((cw < 560 * s ? 12 : 13.5f) * s, true);
-                float w = ArtworkTheme.TextWidth(g, RankedBoard.RegionLabels[i], f) + pad, h = 28 * s, hv = Hov(id, _hover == id);
+                float w = ArtworkTheme.TextWidth(g, RegionName(i), f, 0, false) + pad, h = 28 * s, hv = Hov(id, _hover == id);
                 rx -= w;
                 if (rx < tx) break;
                 using (var p = ArtworkTheme.RoundRect(rx, top, w, h, 5 * s))
                 using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, on ? 0.16f : 0.08f * hv)))) g.FillPath(b, p);
-                ArtworkTheme.Label(g, RankedBoard.RegionLabels[i], f, A(on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, hv)), rx, top, h, 0, StringAlignment.Center, w);
+                DrawName(g, RegionName(i), f, on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, hv), rx + pad / 2, top, h);
                 AddHit(id, rx, top, w, h);
                 rx -= pad / 6;
             }
@@ -353,6 +353,9 @@ public sealed partial class ClassicSurface
     }
 
     // (names come from the board as they are: never looked up for a translation)
+    // The regions keep their short names in every language: a translated "NA East" is too long for the row.
+    static string RegionName(int i) => i == 0 ? UiLocale.Text("All") : RankedBoard.RegionLabels[i].Replace("EAST", "East");
+
     void DrawName(Graphics g, string name, Font f, Color color, float x, float y, float h)
     {
         var (cap, top) = ArtworkTheme.Caps(f);

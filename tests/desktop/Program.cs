@@ -221,6 +221,8 @@ try
     for(int n=0;n<titles.Length;n++)surface.ReceiveInstallLine($"[{n+1}/9] {titles[n]}");
     surface.ReceiveInstallLine("[-------------------------]  2% estimating the time left (writing the C code: synthetic_module, 54 of 101 modules)");
     Check(surface.CurrentView=="installer:build"&&surface.Progress>0 && surface.Progress<1,"installer progress uses real module counts and original step parser");
+    surface.ReceiveInstallLine("[#------------------------]  4% about 25 min left (writing the C code: synthetic_module, 54 of 101 modules)");
+    Check(((List<string>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_log",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Count(x=>x.Contains("synthetic_module"))==1,"the build log keeps only the newest of the console's bars");
     Capture("installer-build");
     NarrowSetup("installer-build");
     surface.BeginInstall();

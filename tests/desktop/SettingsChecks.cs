@@ -112,7 +112,7 @@ static class SettingsChecks
         {
             window.Width = w; window.Height = h;
             Render();
-            float scale = h / 720f, x = (float)typeof(ClassicSurface).GetProperty("Gutter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)! * scale, pad = 30 * scale, cardRight = w - x;   // (DetailsArtwork.cs: the card is as wide as the other tabs' rows)
+            float scale = h / 720f, x = (float)typeof(ClassicSurface).GetProperty("Gutter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)! * scale, right = w - x;
             foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Privacy" })
             {
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
@@ -126,9 +126,9 @@ static class SettingsChecks
                 s.SetUpdateResult(state, state == "" ? "" : "A newer OpenSmash is on GitHub.", "0123456789", "abcdef0123", 3);
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
                 var buttons = ids.Select(id => hits.Single(hit => hit.Id == id).R).ToArray();
-                bool inside = buttons.All(r => r.Left >= x + pad - 0.5f && r.Right <= cardRight - pad + 0.5f);
+                bool inside = buttons.All(r => r.Left >= x - 0.5f && r.Right <= right + 0.5f);
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
-                Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the card's margins, apart");
+                Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
                 List($"{w} × {h}, {tab}", everyday.Concat(new[] { "Update", "Storage" }).ToArray());   // (Manage install is open: its pages are listed under it)
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }
@@ -268,7 +268,31 @@ static class SettingsChecks
         surface.ValidateSettingsForPlay();
         Check(File.ReadAllText(file).Contains("ui_language = en"), "launcher does not overwrite a newer in-game language choice");
         window.Close();
+        HeaderInEveryLanguage(root);
         UiLocale.Select("en");
+    }
+
+    // Long page names in a narrow window: they stay between the emblem and the player's picture.
+    static void HeaderInEveryLanguage(string root)
+    {
+        string? screenshot = Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT");
+        var window = new MainWindow([], root, enableBackgroundActions: false);
+        window.Show(); window.Width = 800; window.Height = 1000;
+        foreach (string code in UiLocale.Codes.Where(c => c != "auto"))
+        {
+            window.Surface.ChangeSetting("ui_language", code);   // (the page reads the file again: selecting alone is undone)
+            foreach (string page in new[] { "nav:play", "nav:mods", "nav:settings" })
+            {
+                window.Surface.Activate(page); window.Surface.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                if (screenshot != null) typeof(OpenSmash.Visuals.ClassicSurface).GetField("_viewAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window.Surface, -10d);   // (the page faded in)
+                using var frame = window.CaptureRenderedFrame();
+                if (screenshot != null) frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!, $"language-{code}-{page[4..]}-800x1000.png"));
+            }
+            var hits = (List<(string Id, System.Drawing.RectangleF R)>)window.Surface.GetType().GetField("_hits", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window.Surface)!;
+            System.Drawing.RectangleF At(string id) => hits.First(h => h.Id == id).R;
+            Check(At("nav:play").Left >= At("brand").Right && At("nav:settings").Right <= At("nav:profile").Left + 16, $"{code}: the header's page names stay clear of the emblem and the player at 800x1000");
+        }
+        window.Close();
     }
 
     // Every row is shown (the launchers have no Show advanced settings switch; the in-game Display page keeps its own), and

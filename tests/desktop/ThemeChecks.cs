@@ -31,6 +31,15 @@ static class ThemeChecks
         Check(LogoPixel(surface,0,0).Alpha==0, "themed logo preserves transparency");
         Check(File.ReadAllText(ini).Contains("keep = yes"), "theme saves preserve unrelated preferences");
         string saved = File.ReadAllText(ini);
+        if(OperatingSystem.IsWindows())
+        {
+            // GDI+ must draw the bold face itself: a thickened regular face is narrower than it.
+            var body=((OpenSmash.Visuals.ArtworkTheme)typeof(OpenSmash.Visuals.ClassicSurface).GetField("ArtworkTheme",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!);
+            using var bold=body.Body(100,true);using var paint=bold.Paint(System.Drawing.Color.White);
+            using var bitmap=new System.Drawing.Bitmap(8,8);using var g=System.Drawing.Graphics.FromImage(bitmap);
+            float drawn=g.MeasureString("Display and Graphics",bold.Windows,100000,System.Drawing.StringFormat.GenericTypographic).Width,meant=paint.MeasureText("Display and Graphics");
+            Check(Math.Abs(drawn-meant)<meant*.02f, $"Windows draws Inter Bold for bold text ({drawn:0} wide, the face is {meant:0})");
+        }
         surface.ChangeSetting("theme_preset","builtin:Solarized Light");
         Check(OpenSmash.Visuals.ArtworkTheme.Luminance(((OpenSmash.Visuals.ArtworkTheme)typeof(OpenSmash.Visuals.ClassicSurface).GetField("ArtworkTheme",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Ready)<.3f, "status text is dark on a light palette");
         surface.ChangeSetting("theme_preset","builtin:Tokyo Night");
