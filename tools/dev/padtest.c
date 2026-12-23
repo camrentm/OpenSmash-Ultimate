@@ -686,9 +686,15 @@ static void test_leverless(void) {
     STICK("W A", -half, half, 2, 'W', 'A');
     STICK("A, then D too", 80, 0, 2, 'A', 'D');
     STICK("Shift walk", 53, 0, 2, VK_SHIFT, 'D');
-    STICK("Shift tilt", 36, 0, 3, VK_SHIFT, 'D', 'U');
+    STICK("Shift tilt", 48, 0, 3, VK_SHIFT, 'D', 'U');
     STICK("Shift down: a crouch", 0, -53, 2, VK_SHIFT, 'S');
-    STICK("Shift down with A", 0, -44, 3, VK_SHIFT, 'S', 'U');
+    STICK("Shift down with A: still a crouch", 0, -53, 3, VK_SHIFT, 'S', 'U');
+    STICK("Shift down right: still a crouch", 35, -53, 3, VK_SHIFT, 'S', 'D');
+    STICK("Shift down left: still a crouch", -35, -53, 3, VK_SHIFT, 'S', 'A');
+    STICK("Shift down right with B: HayBox's angle", 67, -44, 4, VK_SHIFT, 'S', 'D', 'O');
+    STICK("Shift down right with a shield", 51, -30, 4, VK_SHIFT, 'S', 'D', 'E');
+    STICK("Shift angled tilt", 48, 35, 4, VK_SHIFT, 'D', 'W', 'U');
+    STICK("Shift angled tilt down", 48, -35, 4, VK_SHIFT, 'D', 'S', 'U');
     STICK("Shift up", 0, 44, 2, VK_SHIFT, 'W');
     STICK("Shift angle", 53, 35, 3, VK_SHIFT, 'D', 'W');
     CSTICK("I J K L", 0, -80, 1, 'K');

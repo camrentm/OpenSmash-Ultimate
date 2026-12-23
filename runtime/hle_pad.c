@@ -801,8 +801,12 @@ static void kb_ssf2(u64 *buttons, i32 *lx, i32 *ly) {
  * order with its neighbours and with MODX's mirrored 53 39), and MODY + shield's 40 68 is for the two downward
  * diagonals (the code asks for left, so left and right would differ).
  *
- * With no key on MODY (the default) MODX does one thing more: its down is MODY's 53, the crouch that stays on a
- * platform, where HayBox's own MODX down (44, 0.55) does nothing standing still. With A it is 44 as in HayBox. */
+ * With no key on MODY (the default) MODX stands in for both, and differs from HayBox's own:
+ *  - down is MODY's 53, the crouch that stays on a platform, with A too, where MODX's 44 (0.55) does nothing standing
+ *    still; and so are the downward diagonals (35 53), until A, B or a shield is held: HayBox's shallow downward angles
+ *    need B then;
+ *  - A's tilts are 48 sideways (48 35 on a diagonal), not 36 (36 26): 0.60, the push WALK makes tilts with here; what
+ *    0.45 gives has not been measured. */
 enum { LV_REACH = 80, LV_FULL = 100, LV_LEFT = 16, LV_UP, LV_RIGHT, LV_DOWN, LV_CLEFT, LV_CUP, LV_CRIGHT, LV_CDOWN, LV_MODX, LV_MODY };
 /* MODX's up special angles, x then y (MODY's: y then x), without and with B: no C key, C-down, C-left, C-up, C-right */
 static const struct { int along, across; } LV_ANGLE[2][5] = {{{53, 35}, {53, 43}, {53, 39}, {53, 31}, {53, 28}},
@@ -831,14 +835,15 @@ static void kb_leverless(const int held[PAD_KEYS], int one_mod, u64 *buttons, i3
     int x = LV_FULL, y = LV_FULL, sx = cx * LV_FULL, sy = cy * LV_FULL;   /* x, y: how far the held directions push */
     int c = cx > 0 ? 4 : cy > 0 ? 3 : cx < 0 ? 2 : cy < 0 ? 1 : 0, b = held[KB_N_B] != 0;
     if (modx) {
-        x = a ? 36 : shield ? 51 : 53;
-        y = shield ? 51 : one_mod && dy < 0 && !a ? 53 : 44;
+        x = a ? (one_mod ? 48 : 36) : shield ? 51 : 53;
+        y = shield ? 51 : one_mod && dy < 0 ? 53 : 44;
         if (dx && dy) {
             if (shield) { x = 51; y = 30; }
             else {
                 x = LV_ANGLE[b][c].along; y = LV_ANGLE[b][c].across;
                 if (cx) { sx = cx * 127; sy = dy * 59; }   /* (an angled forward smash or tilt) */
-                if (a) { x = 36; y = 26; }
+                if (one_mod && dy < 0 && !b) { x = 35; y = 53; }
+                if (a) { x = one_mod ? 48 : 36; y = one_mod ? 35 : 26; }
             }
         }
     }
