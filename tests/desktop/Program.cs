@@ -378,9 +378,9 @@ try
         int gameRow=-1;for(int i=0;i<settingRows.Length;i++)if((string?)settingRows.GetValue(i)!.GetType().GetField("Key")!.GetValue(settingRows.GetValue(i))=="game_files")gameRow=i;
         string? requested=null;void Seen(string id)=>requested=id;surface.ActionRequested+=Seen;
         surface.Navigate("settings");surface.Activate($"set:{gameRow}");surface.ActionRequested-=Seen;
-        Check(gameRow>=0&&requested=="settings:game","Settings offers adding DLC to a built game");
+        Check(gameRow>=0&&requested=="settings:game","Settings offers changing a built game's files");
         surface.Navigate("setup");
-        Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","adding DLC reopens setup for a built game");
+        Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","changing the game files reopens setup for a built game");
         surface.Activate("act:home");
         Check(!surface.IsInstaller&&surface.CurrentView=="play","setup opened from Settings has a way back to the launcher");
     }
@@ -412,6 +412,7 @@ try
     ThemePresetChecks.Run(root);
     ThemePersistenceChecks.Run(root);
     SettingsChecks.Run(root);
+    DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
     StickChecks.Run(root);
     CommunityChecks.Run(root);
