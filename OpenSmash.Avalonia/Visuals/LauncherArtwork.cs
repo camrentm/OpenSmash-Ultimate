@@ -170,6 +170,7 @@ public sealed partial class ClassicSurface
                     2 => ArtworkTheme.Body(px, true),
                     3 => ArtworkTheme.Mono(px),
                     5 => ArtworkTheme.Display(px, false),
+                    6 => ArtworkTheme.Heavy(px),
                     _ => ArtworkTheme.Mono(px, true),
                 };
                 _fontCache[key] = f;
