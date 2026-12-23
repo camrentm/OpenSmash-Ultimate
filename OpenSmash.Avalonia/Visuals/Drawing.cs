@@ -69,7 +69,7 @@ sealed class LinearGradientBrush(RectangleF rect, Color from, Color to, LinearGr
         if(InterpolationColors!=null)b.InterpolationColors=new System.Drawing.Drawing2D.ColorBlend(InterpolationColors.Colors.Length){Colors=InterpolationColors.Colors,Positions=InterpolationColors.Positions};return b;
     }
     public ColorBlend? InterpolationColors;
-    internal override SKPaint Paint() => new() { IsAntialias = true,
+    internal override SKPaint Paint() => new() { IsAntialias = true, IsDither = true,
         Shader = SKShader.CreateLinearGradient(new(rect.Left, rect.Top),
             mode == LinearGradientMode.Horizontal ? new(rect.Right, rect.Top) : new(rect.Left, rect.Bottom),
             InterpolationColors?.Colors.Select(Graphics.C).ToArray() ?? [Graphics.C(from), Graphics.C(to)],
@@ -83,7 +83,7 @@ sealed class PathGradientBrush(GraphicsPath path) : Brush
     internal override SKPaint Paint()
     {
         var r = path.Path.Bounds;
-        return new SKPaint { IsAntialias=true, Shader=SKShader.CreateRadialGradient(
+        return new SKPaint { IsAntialias=true, IsDither=true, Shader=SKShader.CreateRadialGradient(
             new(r.MidX,r.MidY), r.Width/2, [Graphics.C(CenterColor),Graphics.C(SurroundColors[0])],
             [0,1],SKShaderTileMode.Clamp, SKMatrix.CreateScale(1,r.Height/r.Width,r.MidX,r.MidY)) };
     }
