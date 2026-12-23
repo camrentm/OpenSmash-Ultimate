@@ -105,6 +105,11 @@ static class ArenaChecks
         Buttons("ready", "arena:play", "arena:offline");
         Buttons("error-sign-in", "arena:signin", "arena:offline", "arena:logs", "arena:details");
         Buttons("error-disk-space", "arena:retry", "arena:details");
+        // the two choices that stay in the launcher
+        surface.Community.HasApp = true; Show("ready"); Frame("wide-ready-leaderboard");
+        Check(hits.Any(h => h.Id == "play:arena:board") && hits.Any(h => h.Id == "play:arena:settings"), "Ranked, ready: the leaderboard and the settings are there too");
+        surface.Activate("play:arena:settings"); Check(surface.CurrentView == "settings", "Ranked's Settings opens Settings"); surface.Navigate("play");
+        surface.Community.HasApp = false; asked.Clear();
         surface.Community.AccountMode = true;
         Buttons("ready", "arena:signin", "arena:offline");
         surface.Community.AccountMode = false;

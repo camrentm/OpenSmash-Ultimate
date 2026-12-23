@@ -170,7 +170,7 @@ public sealed partial class ClassicSurface
         if (over > 0)
         {
             float alpha = _alpha; _alpha = over;
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, .32f)))) g.FillRectangle(b, 0, top, W, bottom - top);
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, .64f * LookOf(menus[at].Id).Dark)))) g.FillRectangle(b, 0, top, W, bottom - top);
             _alpha = alpha;
             DrawMark(g, menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
         }
@@ -476,7 +476,7 @@ public sealed partial class ClassicSurface
     // part of the mark and of the page that the picture lies in and where the picture's middle is, and the strip's line.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
-        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Big = .6f, float Dark = .5f, float Above = 1.75f);   // (PicturePart -1: all of the mark; Above: up to this width for its height, a tile has its mark above its name)
+        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Big = .6f, float Dark = .5f, float Above = 1.75f, Color? Light = null);   // (PicturePart -1: all of the mark; Light: the picture's colour, else the page's; Above: up to this width for its height, a tile has its mark above its name)
     MenuLook LookOf(string id) => id switch { "vanilla" => VanillaLook, "mods" => ModdedLook, "hdr" => HdrLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
@@ -499,7 +499,7 @@ public sealed partial class ClassicSurface
             if (d <= 0) { path.Add(p); continue; }
             (float X, float Y) Toward((float X, float Y) o) { float l = MathF.Max(1, MathF.Sqrt((o.X - p.X) * (o.X - p.X) + (o.Y - p.Y) * (o.Y - p.Y))), k = MathF.Min(.5f, d / l); return (p.X + (o.X - p.X) * k, p.Y + (o.Y - p.Y) * k); }
             var (a, b) = (Toward(q), Toward(n));
-            for (int k = 0; k <= 10; k++) { float t = k / 10f, u = 1 - t; path.Add((u * u * a.X + 2 * u * t * p.X + t * t * b.X, u * u * a.Y + 2 * u * t * p.Y + t * t * b.Y)); }
+            for (int k = 0; k <= 24; k++) { float t = k / 24f, u = 1 - t; path.Add((u * u * a.X + 2 * u * t * p.X + t * t * b.X, u * u * a.Y + 2 * u * t * p.Y + t * t * b.Y)); }
         }
         return path.ToArray();
     }
@@ -640,7 +640,7 @@ public sealed partial class ClassicSurface
         foreach (var line in look.PicturePart < 0 ? Mark(id)[0] : [Mark(id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
         var clip = g.Save(); g.SetClip(room); g.SetClip(path, CombineMode.Intersect);
         float swap = ArtworkTheme.Ease(Clamp01(since / .22f)), slide = (1 - swap) * 26 * s;
-        g.DrawImage(SceneImage(picture, c, room.Width + 30 * s, room.Height, look.Middle, look.Big), new RectangleF(room.X - 15 * s + slide, room.Y, room.Width + 30 * s, room.Height), _alpha * shown * (.35f + .65f * swap));
+        g.DrawImage(SceneImage(picture, look.Light ?? c, room.Width + 30 * s, room.Height, look.Middle, look.Big), new RectangleF(room.X - 15 * s + slide, room.Y, room.Width + 30 * s, room.Height), _alpha * shown * (.35f + .65f * swap));
         g.Restore(clip);
     }
 

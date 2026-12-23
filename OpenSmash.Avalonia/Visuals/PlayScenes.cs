@@ -144,6 +144,7 @@ public sealed partial class ClassicSurface
     {
         bool two = mark == "room";
         Color hot = Color.FromArgb(255, 255, 190, 40), other = two ? Color.FromArgb(255, 40, 120, 255) : ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 120, 30), .5f);
+        if (c.B > c.R && c.B > c.G * 2) (hot, other) = (Color.FromArgb(255, 214, 120, 255), c);   // (violet light, for a picture beside an orange page)
         float cx = w * middle, cy = h * (w < h ? .46f : .5f), far = MathF.Sqrt(w * w + h * h), unit = Math.Min(w, h);
         var rnd = new Random(mark.Sum(k => k) + 5);
         float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
