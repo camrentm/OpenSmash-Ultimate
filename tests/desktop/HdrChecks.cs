@@ -109,6 +109,7 @@ static class HdrChecks
         void Frame(string? name = null)
         {
             surface.FrozenTime += 5; surface.InvalidateVisual();
+            if (name != null && screenshotDir != null) { using (window.CaptureRenderedFrame()) { } surface.FrozenTime += 1; surface.InvalidateVisual(); }   // (after the flash of a new selection)
             using var frame = window.CaptureRenderedFrame();
             if (name != null && screenshotDir != null) frame!.Save(Path.Combine(screenshotDir, name + ".png"));
         }
