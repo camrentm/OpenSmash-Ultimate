@@ -75,7 +75,8 @@ class WindowsLauncherTests(unittest.TestCase):
         self.started = []
 
     def tearDown(self):
-        for pid in self.started:
+        # (a launcher that another one started is not a child of this test: found by its program file)
+        for pid in self.started + [p for exe in self.dir.rglob('OpenSmash*.exe') for p in processes(exe)]:
             subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True)
         for _ in range(20):
             shutil.rmtree(self.dir, ignore_errors=True)
@@ -104,7 +105,8 @@ class WindowsLauncherTests(unittest.TestCase):
         return Path(shutil.copy2(EXE, folder / name))
 
     def start(self, exe, *args, **env):
-        p = subprocess.Popen([str(exe), *args], cwd=exe.parent, env=dict(self.env, **env))
+        with open(self.dir / 'errors.txt', 'ab') as errors:
+            p = subprocess.Popen([str(exe), *args], cwd=exe.parent, env=dict(self.env, **env), stderr=errors)
         self.started.append(p.pid)
         return p
 
@@ -116,6 +118,11 @@ class WindowsLauncherTests(unittest.TestCase):
                 return got
             time.sleep(0.25)
         self.fail(what + f': not within {seconds} s')
+
+    def said(self, root):
+        """what the launchers wrote: their unhandled errors and the update's log"""
+        files = [self.dir / 'errors.txt', root / 'build' / 'launcher_update.log', root / 'build' / 'launcher_crash.log']
+        return ''.join(f'\n--- {f.name}\n' + f.read_text(encoding='utf-8', errors='replace') for f in files if f.exists())
 
     def window(self, pid, picture):
         window, w, h = self.wait('a window of the launcher', 60, lambda: windows_of(pid))[0]
@@ -192,7 +199,7 @@ class WindowsLauncherTests(unittest.TestCase):
         shutil.copy2(OLD, exe)
         old = self.start(exe, OPENSMASH_RELEASE_DIR=str(release))
         self.wait('the new launcher in place', 90, lambda: exe.exists() and exe.stat().st_size == new.stat().st_size)
-        self.assertEqual(old.wait(60), 0)
+        self.assertEqual(old.wait(60), 0, self.said(root))
         pid = self.wait('the new launcher started', 60, lambda: processes(exe))[0]
         self.started.append(pid)
         self.window(pid, 'windows-after-opensmash-exe-update')
