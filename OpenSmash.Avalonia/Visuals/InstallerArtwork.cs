@@ -7,9 +7,11 @@ public sealed partial class ClassicSurface
         void PaintSetupHead(Graphics g, int W, string title, string subtitle)
         {
             float s = _s, left = 96 * s;
-            var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), 52 * s);
+            PaintSetupBand(g, W);
+            using var dark = OnBlack();
+            var path = TitlePath(title, 52 * s);
             var st = g.Save();
-            g.TranslateTransform(left, 50 * s - path.GetBounds().Top);
+            g.TranslateTransform(left, 50 * s - TitleTop(52 * s));
             using (var b = new SolidBrush(ArtworkTheme.Text)) g.FillPath(b, path);
             g.Restore(st);
             ArtworkTheme.DrawText(g, subtitle, FB(14.5f * s), ArtworkTheme.Muted, left - 2 * s, 107 * s, W - 2 * left, 24 * s);
@@ -41,7 +43,7 @@ public sealed partial class ClassicSurface
             else
             {
                 using var f = ArtworkTheme.Body(14.5f * s, true);
-                w = Math.Max(124 * s, g.MeasureString(label, f).Width + 34 * s);
+                w = Math.Max(124 * s, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(label), f).Width + 34 * s);
                 h = 44 * s;
             }
             ArtworkTheme.Button(g, label, x, y, w, h, s, primary, enabled && _hover == id, enabled, 14.5f * s);
@@ -71,8 +73,8 @@ public sealed partial class ClassicSurface
 
             HLine(g, left, left + leftW, y);
             float nameY = y + 8 * s;
-            using (var f = ArtworkTheme.Body(17 * s, true))
-                ArtworkTheme.Label(g, "Username", f, ArtworkTheme.Text, left, nameY, 36 * s);
+            var (userFont, userLabel) = FitNav(g, OpenSmash.Launcher.UiLocale.Text("Username"), 17 * s, 98 * s, true);
+            ArtworkTheme.Label(g, userLabel, userFont, ArtworkTheme.Text, left, nameY, 36 * s);
             SettingsBox(g, left + 108 * s, nameY, leftW - 108 * s, 36 * s, 0, _username.IsFocused);   // (the text box in it: ClassicSurface.cs UsernameBox)
 
             SectionLabel(g, "Options", rx, 152 * s);
@@ -87,9 +89,9 @@ public sealed partial class ClassicSurface
             PaintOption(g, "opt:shaders", "Prepare shaders after the build, to stop stutter", _optShaders, rx, oy, rightW, oh, "Stops the first-time stutter of effects. Progress shows in this window."); oy += oh + 4 * s;
             HLine(g, rx, rx + rightW, oy);
             oy += 6 * s;
-            ArtworkTheme.DrawText(g, "Compiler jobs", FB(14.5f * s), ArtworkTheme.Text, rx - 2 * s, oy, 160 * s, 40 * s);
+            ArtworkTheme.DrawText(g, "Compiler jobs", FB(14.5f * s), ArtworkTheme.Text, rx - 2 * s, oy, rightW - 120 * s, 40 * s);
             float jb = 32 * s, jx = rx + rightW - 2 * jb - 40 * s;
-            Pill(g, "jobs:-", "\u2212", jx, oy + 4 * s, jb, jb, _jobs > 1);
+            Pill(g, "jobs:-", "\u2013", jx, oy + 4 * s, jb, jb, _jobs > 1);
             ArtworkTheme.Label(g, _jobs.ToString(CultureInfo.InvariantCulture), FB(15 * s, true), ArtworkTheme.Text, jx + jb, oy, 40 * s, 0, StringAlignment.Center, 40 * s);
             Pill(g, "jobs:+", "+", jx + jb + 40 * s, oy + 4 * s, jb, jb, _jobs < 64);
             _tips["jobs:-"] = _tips["jobs:+"] = "Compilers running at once. Fewer leaves the PC usable.";
@@ -98,8 +100,14 @@ public sealed partial class ClassicSurface
             bool windows = Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows;
             if (windows) { PaintOption(g, "opt:license", "Accept Microsoft's license terms for the C runtime and Windows SDK (the compiler download, about 570 MB)", _optLicense, rx, oy, rightW, 64 * s, "Read them first: https://go.microsoft.com/fwlink/?LinkId=2327714"); oy += 64 * s; }
             HLine(g, rx, rx + rightW, oy + 4 * s);
-            ArtworkTheme.DrawWrapped(g, "Building takes 30 minutes to a few hours. If it stops, run it again and it picks up where it left off.", FB(13 * s), ArtworkTheme.Muted, rx - 2 * s, oy + 14 * s, rightW, 40 * s);
-            if (!windows) ArtworkTheme.DrawWrapped(g, "Missing build tools are installed first. Your system may ask for your password.", FB(13 * s), ArtworkTheme.Muted, rx - 2 * s, oy + 60 * s, rightW, 40 * s);
+            float noteY = oy + 14 * s;
+            foreach (string note in windows ? new[] { "Building takes 30 minutes to a few hours. If it stops, run it again and it picks up where it left off." }
+                                            : new[] { "Building takes 30 minutes to a few hours. If it stops, run it again and it picks up where it left off.", "Missing build tools are installed first. Your system may ask for your password." })
+            {
+                float noteH = g.MeasureString(OpenSmash.Launcher.UiLocale.Text(note), FB(13 * s), (int)rightW).Height;
+                ArtworkTheme.DrawWrapped(g, note, FB(13 * s), ArtworkTheme.Muted, rx - 2 * s, noteY, rightW, noteH + 2 * s);
+                noteY += noteH + 12 * s;
+            }
 
             float ay = 588 * s;
             string label = _failedBefore ? "Resume"
@@ -236,8 +244,8 @@ public sealed partial class ClassicSurface
                     ? OpenSmash.Launcher.UiLocale.Text(cur.Title) + ": " + (cur.Msg != "" ? cur.Msg + ", " : "") + $"{cur.Done:N0} / {cur.Total:N0}"
                     : OpenSmash.Launcher.UiLocale.Text(cur.Title) + (cur.Msg != "" ? ": " + cur.Msg : "");
             string eta = _running
-                ? "Elapsed " + FmtDur((DateTime.Now - _jobStart).TotalSeconds)
-                : _jobEnd > _jobStart ? $"Took {FmtDur((_jobEnd - _jobStart).TotalSeconds)}" : "";
+                ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((DateTime.Now - _jobStart).TotalSeconds))
+                : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
             if (_running && curNow != null && curNow.Total > 0 && curNow.Done > 0 && curNow.T0 != null)
             {
                 double f = Math.Clamp(curNow.Done / curNow.Total, 0, 0.999);
@@ -311,10 +319,13 @@ public sealed partial class ClassicSurface
 
         void PaintFooter(Graphics g, int W, int H)
         {
-            float s = _s, left = 96 * s, bottom = H - 54 * s;
+            float s = _s, left = 96 * s, bottom = H - 34 * s;
+            using var dark = OnBlack();
+            using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, H - StatusH * s, W, StatusH * s);
+            Hatch(g, 0, H - StatusH * s, W, StatusH * s, .07f);
             string text = _tips.TryGetValue(_hover, out var tip) && _modal == null ? tip : _status;
-            Color col = text == _status ? (_statusColor == ArtworkTheme.Muted ? ArtworkTheme.Muted : Blend(_statusColor)) : ArtworkTheme.Text;
-            Color dot = text != _status ? ArtworkTheme.Muted : _running ? ArtworkTheme.Accent : _statusColor == ArtworkTheme.Muted ? ArtworkTheme.Ready : _statusColor;
+            Color col = text == _status ? ArtworkTheme.Muted : ArtworkTheme.Text;
+            Color dot = text != _status ? ArtworkTheme.Muted : _running ? ArtworkTheme.Accent : _statusColor.R > 150 && _statusColor.G < 130 ? ArtworkTheme.Bad : ArtworkTheme.Ready;
             StatusMark(g, dot, left, bottom + 14 * s);
             using (var f = ArtworkTheme.Body(13.5f * s))
                 ArtworkTheme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 15 * s, 28 * s);
@@ -331,13 +342,13 @@ public sealed partial class ClassicSurface
             float bodyH;
             using (var f = ArtworkTheme.Body(13.5f * s))
                 bodyH = Math.Min(260 * s, g.MeasureString(m.Body, f, (int)(mw - 2 * pad)).Height + 4 * s);
-            float mh = pad + 34 * s + 12 * s + bodyH + 24 * s + 44 * s + pad;
+            float mh = 60 * s + 22 * s + bodyH + 24 * s + 44 * s + pad;
             float mx = (W - mw) / 2, my = (H - mh) / 2;
 
             ArtworkTheme.Card(g, mx, my, mw, mh, s);
-            ArtworkTheme.Label(g, m.Title, FB(24 * s, true), ArtworkTheme.Text, mx + pad, my + pad + 2 * s, 30 * s);
+            PromptHead(g, m.Title, mx, my, mw);
             using (var f = ArtworkTheme.Body(13.5f * s))
-                ArtworkTheme.DrawWrapped(g, m.Body, f, ArtworkTheme.Muted, mx + pad, my + pad + 46 * s, mw - 2 * pad, bodyH);
+                ArtworkTheme.DrawWrapped(g, m.Body, f, ArtworkTheme.Muted, mx + pad, my + 82 * s, mw - 2 * pad, bodyH);
 
             float gap = 12 * s, bh = 44 * s, by = my + mh - pad - bh;
             int nBtn = 1 + (m.Mid != "" ? 1 : 0) + (m.No != "" ? 1 : 0);

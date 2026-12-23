@@ -190,11 +190,17 @@ static class RemapChecks
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Check(surface.RemapFocus == "remap:set:A", "remap: Down goes to A's SET");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            surface.Remap!.Write("B", null); surface.InvalidateVisual();
+            using (window.CaptureRenderedFrame()) { }
+            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Check(surface.RemapFocus == "remap:set:B", "remap: a button that was not changed has no Default");
+            surface.Remap!.Write("B", "east"); surface.InvalidateVisual();
+            using (window.CaptureRenderedFrame()) { }
+            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Check(surface.RemapFocus == "remap:clear:B", "remap: Down then Left: B's Default, once it was changed");
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:clear:B", "remap: Down then Right: B's DEFAULT");
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "remap:set:MINUS", "remap: Right goes on to the next column");
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
             Key(Avalonia.Input.PhysicalKey.ArrowLeft);
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Remap?.Capturing == "B", "remap: Enter presses the focused SET");
