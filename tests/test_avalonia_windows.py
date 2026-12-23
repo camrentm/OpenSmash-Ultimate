@@ -33,6 +33,8 @@ if WINDOWS:
     kernel32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
     kernel32.OpenMutexW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
     kernel32.ReleaseMutex.argtypes = kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    user32.SetProcessDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
+    user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))   # (real pixels: at 125% the pictures were cropped)
     CALLBACK = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 

@@ -69,6 +69,9 @@ Before that switch:
 - every page of the Windows launcher is here (launch presets, HDR, DLC, SSBU Arena, performance statistics);
 - on the testing channel this launcher takes its own new version from that channel. Today the installer swaps
   `OpenSmash.exe`, and it only knows the latest stable release;
+- it ends right after the installer's `Update-LauncherExe` has swapped it. A program whose own file was replaced can fail on a
+  part it has not loaded yet: in several test runs `OpenSmash.exe` closed with an error (0xE0434352) after updating
+  itself, to its own next version too, though the new one was open by then;
 - the release also carries the WinForms program under another name for a release or two, for a PC where the new one does not
   start. `OpenSmash.exe.old` does not do: it is deleted at the next start;
 - the testing channel gets the switch first, then the stable one.

@@ -47,7 +47,8 @@ public sealed partial class ClassicSurface
     {
         float s = _s, x = 96 * s, width = W - 2 * x;
         PaintSetupHead(g, W, _bootstrapBusy ? "Getting OpenSmash" : "Choose your folder",
-            "Pick a location. OpenSmash will create its own folder there and take you to setup.");
+            _bootstrapBusy ? "Your folder is being set up. Setup opens when it is ready."
+                : "Pick a location. OpenSmash will create its own folder there and take you to setup.");
         SectionLabel(g, "Install location", x, 152 * s);
         ArtworkTheme.Card(g, x, 176 * s, width, 116 * s, s);
         ArtworkTheme.DrawWrapped(g, BootstrapTarget, FB(18 * s, true), ArtworkTheme.Text, x + 24 * s, 196 * s, width - 210 * s, 56 * s);
