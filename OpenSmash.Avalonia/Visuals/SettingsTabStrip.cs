@@ -5,7 +5,7 @@ namespace OpenSmash.Visuals;
 
 // Settings' list of tabs, down the left side of the page, and what its pages are drawn with. The everyday tabs come first
 // (Game, Display & Graphics, Controls, Online, Privacy); Manage install sits apart under them. Tabs that share a Group are
-// one entry, with their own names listed under it while the group is open (Manage install: Update, Storage).
+// one entry, with their own names listed under it while the group is open (Manage install: Update, DLC, Storage).
 // _settingsTabs stays one flat list, so Left / Right, "tab:N" and the panels found by a tab's Name work as before.
 // (Same in OpenSmash.Launcher's LauncherForm.SettingsTabs.cs.)
 public sealed partial class ClassicSurface

@@ -105,7 +105,7 @@ static class SettingsChecks
             Check(list.Zip(list.Skip(1)).All(p => p.First.R.Bottom <= p.Second.R.Top + 0.5f) && list.All(hit => hit.R.Right < pageLeft && hit.R.Bottom < window.Height * 680 / 720), what + ": the list's entries are apart, on the page and clear of its rows");
             Check(pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == 1, what + ": the list has " + string.Join(", ", pages) + " and Manage install");
         }
-        string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();
+        string[] everyday = tabs.Except(new[] { "Update", "DLC", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
         s.SaveDiskSupported = true;   // (macOS has no Save disk space row; its place is checked on every OS)
         foreach (var (w, h) in new[] { (960, 1040), (1280, 1440), (800, 1000), (1440, 810) })
@@ -129,7 +129,7 @@ static class SettingsChecks
                 bool inside = buttons.All(r => r.Left >= x - 0.5f && r.Right <= right + 0.5f);
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
                 Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
-                List($"{w} × {h}, {tab}", everyday.Concat(new[] { "Update", "Storage" }).ToArray());   // (Manage install is open: its pages are listed under it)
+                List($"{w} × {h}, {tab}", everyday.Concat(new[] { "Update", "DLC", "Storage" }).ToArray());   // (Manage install is open: its pages are listed under it)
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }
             s.SetUpdateResult("", "");

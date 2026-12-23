@@ -202,6 +202,7 @@ public sealed partial class MainWindow : Window
                 case "update:check":await CheckUpdates();break;
                 case "update:apply":await ApplyUpdate();break;
                 case "update:build":await RebuildAll();break;   // Maintenance.cs
+                case "dlc:files":case "dlc:folder":await DlcAdd(folder:id=="dlc:folder");break;   // MainWindow.Dlc.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":
                     var targets=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title="Choose a destination for dump and build",AllowMultiple=false});

@@ -112,6 +112,14 @@ public sealed partial class ClassicSurface
                 return;
             }
 
+            if (tab < _settingsTabs.Length && _settingsTabs[tab].Name == "DLC")
+            {
+                _settingsMaxScroll = 0;
+                _settingsScroll = 0;
+                PaintDlcSettings(g, x, cw, listTop + 20 * s, viewH - 20 * s);   // (DlcArtwork.cs)
+                return;
+            }
+
             _volTrackValid = false;
             var clip = g.Save();
             g.SetClip(new RectangleF(x - 12 * s, listTop, cw + 24 * s, viewH));
