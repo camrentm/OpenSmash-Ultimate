@@ -157,10 +157,11 @@ public sealed partial class ClassicSurface
     static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
     // The picture that goes with a choice: its mark, solid, bursting out of light.
-    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f) => Drawn("scene:" + mark + c.ToArgb() + middle, w, h, (g, w, h) =>
+    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f, float big = .6f) => Drawn("scene:" + mark + c.ToArgb() + middle + big, w, h, (g, w, h) =>
     {
         bool two = mark == "room";
         Color hot = Color.FromArgb(255, 255, 190, 40), other = two ? Color.FromArgb(255, 40, 120, 255) : ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 120, 30), .5f);
+        if (c.B > c.R && c.B > c.G * 2) (hot, other) = (Color.FromArgb(255, 214, 120, 255), c);   // (violet light, for a picture beside an orange page)
         float cx = w * middle, cy = h * (w < h ? .46f : .5f), far = MathF.Sqrt(w * w + h * h), unit = Math.Min(w, h);
         var rnd = new Random(mark.Sum(k => k) + 5);
         float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
@@ -190,7 +191,7 @@ public sealed partial class ClassicSurface
         }
         Ball(cx, cy, unit * .42f, unit * .42f, Color.FromArgb(255, 255, 250, 225), 1);
         // the mark, thick, seen a little from below
-        float size = unit * .6f, u = size / 48, lean = -.2f;
+        float size = unit * big, u = size / 48, lean = -.2f;
         Func<float, float, PointF> On(float ox, float oy) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + ox + px * MathF.Cos(lean) - py * MathF.Sin(lean) - py * .06f, cy + oy + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
         int deep = 26; float step = size * .17f / deep;
         Color back = ArtworkTheme.Mix(c, Color.Black, .74f), side = ArtworkTheme.Mix(c, Color.Black, .3f), ink = Color.FromArgb(255, 20, 8, 12);
