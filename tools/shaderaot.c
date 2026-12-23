@@ -3,6 +3,8 @@
  * would, so that a program's first use loads its DXBC instead of compiling it.
  *
  * Usage: shaderaot <pack> <cache dir> [<part> <parts>] [--dry] [--keys <file>] [--serve] [--spirv]
+ *        shaderaot <compute pack> <cache dir> --compute
+ *        shaderaot <pack> <cache dir> <part> <parts> --inputs
  *        shaderaot --spirv-version
  *   Part mode (the default, part 0 of 1): the process translates all vertex programs (their
  *   outputs are the paired pixel programs' inputs) and compiles the keys that are <part> modulo
@@ -27,6 +29,12 @@
  *   compile is nearly all of a key's time, and the Vulkan back end never reads the DXBC): what
  *   tools/shader_aot.py does first, so a PC that draws with Vulkan has its shaders in minutes; the
  *   DXBC follows in a second pass. The same keys are left out (not translated, jump tables).
+ *   --compute (Windows): the SPIR-V of the compute programs of a pack of their own (tools/shader_aot.py
+ *   write_compute_pack), under the names the game looks for at their first launch. Those hold the launch's
+ *   group size, which only the launch says: it is read from the program's own code (compute_group).
+ *
+ *   --inputs: "in <hash> <inputs>" on stdout for each of this part's pixel programs, the vertex outputs its code reads:
+ *   by them tools/shader_aot.py tells which of a program's vertex outputs are likely (likely_keys). Nothing is made.
  *
  * Pack: "SAOT", u32 count; then per program u32 stage (0 vertex, 1 pixel), u32 length, u32 pairs,
  * u32 pair[pairs] (the vertex programs found before it in its containers), then its bytes
@@ -86,6 +94,7 @@ static u32 zero_cbuf(void *user, u32 bank, u32 offset) { (void)user; (void)bank;
 
 typedef struct Program {
     int stage; u32 length, npairs; const u32 *pairs; const u8 *bytes; u32 size; u64 hash; int ok; u32 outputs, ntables;
+    u32 local[3];              /* a compute program's group size (--compute) */
     int mine;                  /* a vertex program this part compiles */
     u32 nmasks, masks[16];     /* a pixel program's keys: its vertex programs' distinct output masks */
 } Program;
@@ -99,15 +108,51 @@ static char *translate(Program *p, u32 vs_outputs, ShaderInfo *info) {
 static int exists(const char *path) { return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES; }
 static unsigned long process_id(void) { return GetCurrentProcessId(); }
 
+/* SSBU_SPV_STORE=xpress4k, xpress8k or xpress16k (tools/shader_aot.py, where "Save disk space" stores the shaders): a file just
+ * written is stored compressed by Windows at once, as tools/compact.py would after them all. It reads as before. A file it gains nothing on, or a disk that cannot, stays plain. */
+static void store_compressed(HANDLE h) {
+    static int algorithm = -2;
+    if (algorithm == -2) {
+        const char *e = getenv("SSBU_SPV_STORE");
+        algorithm = !e ? -1 : !strcmp(e, "xpress4k") ? 0 : !strcmp(e, "xpress8k") ? 2 : !strcmp(e, "xpress16k") ? 3 : -1;
+    }
+    LARGE_INTEGER size;
+    if (algorithm < 0 || !GetFileSizeEx(h, &size) || size.QuadPart < 8192) return;   /* (compact.py's MIN_SIZE) */
+    DWORD backing[5] = {1, 2, 1, (DWORD)algorithm, 0}, got;   /* WOF_EXTERNAL_INFO {version, WOF_PROVIDER_FILE}, FILE_PROVIDER_EXTERNAL_INFO_V1 */
+    DeviceIoControl(h, 0x9030C /* FSCTL_SET_EXTERNAL_BACKING */, backing, sizeof backing, NULL, 0, &got, NULL);
+}
+
 /* A file written just now, dated as not yet used (SHADER_CACHE_UNPLAYED), then given its name. */
 static void publish(const char *tmp, const char *path) {
-    HANDLE h = CreateFileA(tmp, FILE_WRITE_ATTRIBUTES, 0, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE h = CreateFileA(tmp, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
     if (h != INVALID_HANDLE_VALUE) {
+        store_compressed(h);
         FILETIME t = {(DWORD)SHADER_CACHE_UNPLAYED, (DWORD)(SHADER_CACHE_UNPLAYED >> 32)};
         SetFileTime(h, NULL, NULL, &t);
         CloseHandle(h);
     }
     if (!MoveFileExA(tmp, path, 0)) DeleteFileA(tmp);   /* (another process wrote it first) */
+}
+/* A file written, stored, dated and named through one handle: with the 65,000 of a preparation, opening each again for the
+ * date and again for the name (and the virus scanner's look at each opening) took longer than making it. */
+static int write_file(const char *tmp, const char *path, const void *data, size_t n) {
+    HANDLE h = CreateFileA(tmp, GENERIC_READ | GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, CREATE_ALWAYS, 0, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    DWORD wrote;
+    int ok = WriteFile(h, data, (DWORD)n, &wrote, NULL) && wrote == n;
+    if (ok) {
+        store_compressed(h);
+        FILETIME t = {(DWORD)SHADER_CACHE_UNPLAYED, (DWORD)(SHADER_CACHE_UNPLAYED >> 32)};
+        SetFileTime(h, NULL, NULL, &t);
+        struct { FILE_RENAME_INFO info; WCHAR more[1200]; } to = {0};
+        int len = MultiByteToWideChar(CP_ACP, 0, path, -1, to.info.FileName, 1200);
+        to.info.FileNameLength = len > 0 ? (DWORD)(len - 1) * 2 : 0;
+        if (len > 0 && SetFileInformationByHandle(h, FileRenameInfo, &to, sizeof to)) { CloseHandle(h); return 1; }
+    }
+    CloseHandle(h);
+    if (ok && MoveFileExA(tmp, path, 0)) return 1;   /* (a disk that renames no open file) */
+    DeleteFileA(tmp);
+    return ok && exists(path);                       /* (another process wrote it first) */
 }
 #else
 static int exists(const char *path) { return access(path, F_OK) == 0; }
@@ -197,7 +242,7 @@ static int spirv_to(Program *p, int stage, u32 vs_outputs, int alpha, u64 file_h
     char *volatile hlsl = NULL;
     if (!setjmp(on_fatal))
         hlsl = alpha ? shader_translate_alpha_tested(SHADER_HLSL_GLSLANG, p->bytes, p->size, vs_outputs, &info, zero_cbuf, NULL)
-                     : shader_translate(SHADER_HLSL_GLSLANG, p->bytes, p->size, stage, vs_outputs, NULL, 0, &info, zero_cbuf, NULL);
+                     : shader_translate(SHADER_HLSL_GLSLANG, p->bytes, p->size, stage, vs_outputs, p->local, 0, &info, zero_cbuf, NULL);
     if (!hlsl) { count.spirv_failed++; return SPV_FAILED; }
     if (info.ntables) { free(hlsl); return SPV_TABLES; }   /* (its key depends on a draw's constant buffers) */
     SpirvCode spv;
@@ -210,16 +255,13 @@ static int spirv_to(Program *p, int stage, u32 vs_outputs, int alpha, u64 file_h
         return SPV_FAILED;
     }
     snprintf(tmp, sizeof tmp, "%s.%lu.tmp", path, process_id());
-    FILE *f = fopen(tmp, "wb");
-    size_t wrote = f ? fwrite(spv.code, 1, spv.size, f) : 0;
-    if (f && (fclose(f) || wrote != spv.size)) { DeleteFileA(tmp); f = NULL; }
+    int written = write_file(tmp, path, spv.code, spv.size);
     spirv_free(&spv);
-    if (!f) {
+    if (!written) {
         count.spirv_failed++;
         fprintf(stderr, "%s: the cache file could not be written: %s\n", name, tmp);
         return SPV_FAILED;
     }
-    publish(tmp, path);
     count.spirv++;
     return SPV_MADE;
 }
@@ -317,7 +359,9 @@ static int serve_keys(Program *prog, u32 total, const char *dir) {
             /* (the alpha test's salt, as gpu_d3d11.c's find_shader_ex adds it to the cache key) */
             u64 file_hash = alpha ? (p->hash ^ 0x616C706861743032ull) * 1099511628211ull : p->hash;
             shader_cache_file(path, sizeof path, dir, stage, file_hash, vs_outputs, 0);
-            if (exists(path)) outcome = "existing";
+            int v = spirv_only ? spirv_to(p, stage, vs_outputs, alpha, file_hash, name, dir) : SPV_OFF;   /* (first: its own translation says the rest) */
+            if (v == SPV_TABLES) { count.tables++; outcome = "tables"; }
+            else if (v == SPV_EXISTING || v == SPV_MADE || exists(path)) outcome = "existing";
             else {
                 char *hlsl = alpha ? shader_hlsl_alpha_tested(p->bytes, p->size, vs_outputs, &info, zero_cbuf, NULL) : translate(p, vs_outputs, &info);
                 if (!hlsl) { count.translate_failed++; outcome = "untranslated"; }
@@ -328,7 +372,7 @@ static int serve_keys(Program *prog, u32 total, const char *dir) {
             }
             /* (the Vulkan back end's file too; a key is "existing" when nothing was left to make) */
             if (outcome[0] == 'e' || outcome[0] == 'c') {
-                int v = spirv_to(p, stage, vs_outputs, alpha, file_hash, name, dir);
+                if (!spirv_only) v = spirv_to(p, stage, vs_outputs, alpha, file_hash, name, dir);
                 if (v == SPV_FAILED) outcome = "failed";
                 else if (v == SPV_MADE) outcome = "compiled";
             }
@@ -344,6 +388,147 @@ static int serve_keys(Program *prog, u32 total, const char *dir) {
     return 0;
 }
 
+/* ---- the vertex programs' translations, shared out ------------------------------------------------
+ * Listing the keys translates every vertex program for what it outputs: 14 s in one process (13.0.5's 19,503).
+ * "--vertex-share <i> <n> <file>" translates every n-th from the i-th and writes what the listing needs of each;
+ * the listing with "--vertex-known <file>" (one for each share) reads it. A program no file tells of is translated
+ * there, as without them, so a missing or cut file only costs time. */
+typedef struct VertexInfo { u32 at, ok, outputs, ntables; } VertexInfo;
+static VertexInfo *known;   /* (by pack index; at: the index + 1, 0 when no file told of it) */
+
+static int write_vertex_share(Program *prog, u32 total, u32 first, u32 every, const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "cannot write %s\n", path); return 1; }
+    fwrite(&total, 4, 1, f);
+    for (volatile u32 i = first; i < total; i += every) {
+        Program *p = &prog[i];
+        if (p->stage != SHADER_VERTEX || p->length <= 0x50) continue;
+        if (setjmp(on_fatal)) continue;
+        p->size = shader_size(p->bytes, p->length);
+        if (p->size <= 0x50 || p->size >= MAX_SIZE) continue;
+        ShaderInfo info;
+        char *hlsl = translate(p, 0, &info);
+        VertexInfo v = {i + 1, hlsl != NULL, hlsl ? info.outputs : 0, hlsl ? info.ntables : 0};
+        free(hlsl);
+        fwrite(&v, sizeof v, 1, f);
+    }
+    return fclose(f) != 0;
+}
+
+static void read_vertex_share(const char *path, u32 total) {
+    FILE *f = fopen(path, "rb");
+    u32 of = 0;
+    VertexInfo v;
+    if (f && fread(&of, 4, 1, f) == 1 && of == total)   /* (of this pack) */
+        while (fread(&v, sizeof v, 1, f) == 1)
+            if (v.at && v.at <= total) known[v.at - 1] = v;
+    if (f) fclose(f);
+}
+
+#ifdef _WIN32
+/* A compute program's group size, from its code (at p, without a header): the game's programs number their threads with
+ * ISCADD d = (S2R ctaid.x << n) + S2R tid.x, so their groups are 1 << n threads in one dimension. 0 when a program does not
+ * say it like that, reads another dimension's numbers, or has shared memory (whose size its name holds too). */
+static int compute_group(const u8 *p, u32 size, u32 local[3]) {
+    u8 group[256] = {0}, thread[256] = {0};
+    int found = 0;
+    for (u32 a = 8; a + 8 <= size; a += 8) {
+        if (a / 8 % 4 == 0) continue;   /* (a scheduling word) */
+        u64 w;
+        memcpy(&w, p + a, 8);
+        u32 op = (u32)(w >> 48), d = w & 0xFF, sr = w >> 20 & 0xFF;
+        if ((op & 0xFFF8) == 0xF0C8) {   /* S2R */
+            if (sr == 0x20 || sr == 0x22 || sr == 0x23 || sr == 0x26 || sr == 0x27) return 0;   /* (tid, tid.yz, ctaid.yz) */
+            if (!found) { group[d] = sr == 0x25; thread[d] = sr == 0x21; }
+        } else if ((op & 0xFFF8) == 0xEF48 || (op & 0xFFF8) == 0xEF58 || op >> 8 == 0xEC || (op & 0xFF80) == 0xEE00) {
+            return 0;   /* (LDS, STS, ATOMS, ATOMS.CAS) */
+        } else if (!found && (op & 0xFFFE) == 0x5C18 && group[w >> 8 & 0xFF] && thread[w >> 20 & 0xFF]) {
+            local[0] = 1u << (w >> 39 & 31);
+            local[1] = local[2] = 1;
+            found = 1;
+        }
+    }
+    return found && local[0] <= 1024;
+}
+
+/* A compute program's size, group and the hash it is named by (gpu_vk.c's find_shader_new). code: 0x50 zero bytes, then the
+ * program's. 0: not a program, or not one whose group its code says. */
+static int compute_key(Program *p, u32 length, u64 *program_hash) {
+    if (setjmp(on_fatal)) return 0;
+    p->size = shader_size(p->bytes, 0x50 + length);
+    if (p->size <= 0x50 || !compute_group(p->bytes + 0x50, p->size - 0x50, p->local)) return 0;
+    u64 h = shader_program_hash(p->bytes + 0x50, p->size - 0x50);
+    h = (h ^ ((u64)p->local[0] | (u64)p->local[1] << 16 | (u64)p->local[2] << 32)) * 1099511628211ull;   /* (no shared memory) */
+    *program_hash = h;
+    p->hash = shader_cache_hash(h, p->bytes, p->size, SHADER_COMPUTE);
+    return 1;
+}
+
+/* --compute: each program of the pack, once. */
+static int make_compute(const char *file, const char *dir) {
+    char why[300], name[64];
+    spirv_on = spirv_have_glslang(why, sizeof why);
+    if (!spirv_on) { fprintf(stderr, "--compute: %s\n", why); return 3; }
+    unsigned long long began = clock_ms();
+    FILE *f = fopen(file, "rb");
+    if (!f) { fprintf(stderr, "cannot open %s\n", file); return 1; }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    u8 *pack = n >= 12 ? malloc((size_t)n) : NULL;
+    if (!pack || fread(pack, 1, (size_t)n, f) != (size_t)n || memcmp(pack, "SAOC", 4)) { fprintf(stderr, "bad pack\n"); return 1; }
+    fclose(f);
+    u32 nlisted, total, found = 0, there = 0, listed_found = 0;
+    memcpy(&nlisted, pack + 4, 4);
+    memcpy(&total, pack + 8, 4);
+    if (nlisted > ((size_t)n - 12) / 8) { fprintf(stderr, "bad pack\n"); return 1; }
+    const u8 *listed = pack + 12, *q = listed + 8ull * nlisted, *end = pack + n;
+    static u8 code[0x50 + MAX_SIZE];   /* (the translator reads a program behind 0x50 bytes of header: zeros, as the game's) */
+    for (u32 i = 0; i < total && end - q >= 8; i++) {
+        u32 sure, length;
+        memcpy(&sure, q, 4);
+        memcpy(&length, q + 4, 4);
+        const u8 *bytes = q + 8;
+        if (length > (size_t)(end - bytes)) break;
+        q = bytes + length;
+        if (length > MAX_SIZE) continue;
+        memcpy(code + 0x50, bytes, length);
+        Program p = {.stage = SHADER_COMPUTE, .bytes = code};
+        u64 program_hash;
+        if (!compute_key(&p, length, &program_hash)) continue;
+        snprintf(name, sizeof name, "cs_%016llx", (unsigned long long)program_hash);
+        int in_list = 0;
+        for (u32 k = 0; k < nlisted && !in_list; k++) in_list = !memcmp(listed + 8ull * k, &p.hash, 8);
+        if ((!sure && !in_list) || !add_key(&seen, p.hash)) continue;
+        found++;
+        listed_found += in_list;
+        there += spirv_to(&p, SHADER_COMPUTE, 0, 0, p.hash, name, dir) == SPV_EXISTING;
+    }
+    printf("compute programs: %u found (%u of the %u the game is known to use), %u there already, %u made in %.1f s%s\n", found, listed_found, nlisted,
+           there, count.spirv, (clock_ms() - began) / 1000.0, count.spirv_failed ? "; some could not be made" : "");
+    return 0;
+}
+#endif
+
+/* --inputs: what each distinct pixel program reads of its vertex program's outputs, this part's. One that cannot be translated is
+ * left out: shader_aot.py then makes every key of it. */
+static int print_inputs(Program *prog, u32 total) {
+    for (volatile u32 i = 0; i < total; i++) {
+        Program *p = &prog[i];
+        if (p->stage != SHADER_PIXEL || p->length <= 0x50) continue;
+        if (setjmp(on_fatal)) continue;
+        p->size = shader_size(p->bytes, p->length);
+        if (p->size <= 0x50 || p->size >= MAX_SIZE) continue;
+        p->hash = shader_cache_hash(shader_program_hash(p->bytes, p->size), p->bytes, p->size, SHADER_PIXEL);
+        if (!first_time(p->hash)) continue;
+        ShaderInfo info;
+        char *hlsl = translate(p, 0xFFFFFFFFu, &info);
+        if (hlsl) printf("in %016llx %08x\n", (unsigned long long)p->hash, info.inputs);
+        free(hlsl);
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
 #ifdef _WIN32
     if (argc == 2 && !strcmp(argv[1], "--spirv-version")) {
@@ -352,15 +537,27 @@ int main(int argc, char **argv) {
         printf("g%u.%08x\n", spv_version(), spirv_glslang_version());
         return 0;
     }
+    if (argc == 4 && !strcmp(argv[3], "--compute")) return make_compute(argv[1], argv[2]);
 #endif
     if (argc < 3) { fprintf(stderr, "usage: shaderaot <pack> <cache dir> [<part> <parts>] [--dry] [--keys <file>] [--serve] [--spirv]\n"); return 2; }
     const char *dir = argv[2];
-    int dry = 0, serve = 0, positional = 0, spirv = 0;
+    int dry = 0, serve = 0, positional = 0, spirv = 0, inputs = 0;
+    const char *share = NULL, **shares = calloc((size_t)argc, sizeof *shares);
+    u32 share_first = 0, share_every = 1, nshares = 0;
     part = 0;
     parts = 1;
     for (int a = 3; a < argc; a++) {
         if (!strcmp(argv[a], "--dry")) dry = 1;
         else if (!strcmp(argv[a], "--serve")) serve = 1;
+        else if (!strcmp(argv[a], "--inputs")) inputs = 1;
+        else if (!strcmp(argv[a], "--vertex-share") && a + 3 < argc) {
+            share_first = (u32)atoi(argv[a + 1]);
+            share_every = (u32)atoi(argv[a + 2]);
+            share = argv[a + 3];
+            a += 3;
+            if (!share_every) { fprintf(stderr, "bad share\n"); return 2; }
+        }
+        else if (!strcmp(argv[a], "--vertex-known") && a + 1 < argc) shares[nshares++] = argv[++a];
         else if (!strcmp(argv[a], "--spirv")) spirv = 1;
         else if (!strcmp(argv[a], "--spirv-only")) spirv = spirv_only = 1;
         else if (argv[a][0] != '-' && positional < 2) {   /* <part> <parts> */
@@ -417,6 +614,10 @@ int main(int argc, char **argv) {
     ShaderInfo info;
     char path[1200], name[64];
     if (serve) return serve_keys(prog, total, dir);
+    if (inputs) return print_inputs(prog, total);
+    if (share) return write_vertex_share(prog, total, share_first, share_every, share);
+    known = calloc(total ? total : 1, sizeof *known);
+    for (u32 s = 0; s < nshares; s++) read_vertex_share(shares[s], total);
     /* every vertex program: its key and outputs (what the pixel programs paired with it read);
        which of them are this part's to compile */
     for (u32 i = 0; i < total; i++) {
@@ -426,9 +627,15 @@ int main(int argc, char **argv) {
         p->size = shader_size(p->bytes, p->length);
         if (p->size <= 0x50 || p->size >= MAX_SIZE) continue;   /* (no end found: not a program) */
         p->hash = shader_cache_hash(shader_program_hash(p->bytes, p->size), p->bytes, p->size, SHADER_VERTEX);
-        char *hlsl = translate(p, 0, &info);
-        if (!hlsl) { count.translate_failed += part == 0; continue; }
-        free(hlsl);
+        if (known[i].at) {
+            if (!known[i].ok) { count.translate_failed += part == 0; continue; }
+            info.outputs = known[i].outputs;
+            info.ntables = known[i].ntables;
+        } else {
+            char *hlsl = translate(p, 0, &info);
+            if (!hlsl) { count.translate_failed += part == 0; continue; }
+            free(hlsl);
+        }
         p->ok = 1;
         p->outputs = info.outputs;
         p->ntables = info.ntables;

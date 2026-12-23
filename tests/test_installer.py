@@ -249,7 +249,7 @@ class InstallerDecisionTests(unittest.TestCase):
         out = ps_text("$DryRun = $true; $Script:Python = @('python'); "
                       "Step-Build @{ Game = $null; Keys = $null; Firmware = $null } | Out-Null")
         self.assertIn('build_game.py --no-firmware', out)
-        self.assertNotIn('--game', out)
+        self.assertNotRegex(out, r'--game(?!-dll)')   # (test/os-opt: tools/test_build.txt adds --game-dll)
 
     def test_update_game_build_checks_prerequisites_before_build(self):
         out = ps_text("$global:steps = [Collections.Generic.List[string]]::new(); "
@@ -1007,6 +1007,11 @@ class InstallerDecisionTests(unittest.TestCase):
             out = run('$null', b'MZ old launcher')                                 # GitHub not saying: nothing done
             self.assertIn('release=False', out)
             self.assertEqual(Path(root, 'OpenSmash.exe').read_bytes(), b'MZ old launcher')
+            # (test/os-opt) a test build (tools/test_build.txt) keeps its own launcher, release or not
+            os.makedirs(os.path.join(root, 'tools'), exist_ok=True)
+            Path(root, 'tools', 'test_build.txt').write_text('0.0.0-test\n')
+            self.assertIn('release=False', run("'v0.4.1'", b'MZ test launcher'))
+            self.assertEqual(Path(root, 'OpenSmash.exe').read_bytes(), b'MZ test launcher')
         text = SCRIPT.read_text(encoding='utf-8')
         self.assertRegex(text, r"if \(\$LauncherOnly\) \{[^}]*OPENSMASH_LAUNCHER_REBUILDS = ''")
         for helper in ('tools/rebuild_launcher_after_update.ps1', 'tools/rebuild-all.ps1'):
@@ -1158,6 +1163,31 @@ class InstallerDecisionTests(unittest.TestCase):
             self.assertIn('VS: True', out)
             self.assertIn('CHECKS: 3', out)
 
+    def test_compiler_downloaded_by_the_build(self):
+        # a first install with the license accepted: left to build_game.py, which downloads it while it prepares the game
+        # files; when that fails (exit status 3) the old way, once, and the build again. A built game, or no acceptance,
+        # or SSBU_COMPILER_LATER=0: before the game files, as before
+        with tempfile.TemporaryDirectory(prefix='installer-test-') as tmp:
+            Path(tmp, 'tools').mkdir()
+            mocks = (f"$Root = '{tmp}'; $AcceptLicense = $true; $env:OPENSMASH_RELEASE_TAG = ''; $global:runs = @(); $global:now = 0; "
+                     "function Test-Compiler { @{ Ok = $false; Output = 'ERROR: no compiler' } }; "
+                     "function Step-PortableCompiler { $global:now++; $true }; "
+                     "function Invoke-Python { param([string[]]$Arguments) $global:runs += ($Arguments -join ' '); "
+                     "  if ($Arguments[0] -like '*build_game.py' -and $global:runs.Count -le $global:bad) { 3 } else { 0 } }; ")
+            both = ("Step-Compiler; Step-Build @{ Game = 'D:\\G'; Keys = 'D:\\K'; Firmware = '' } | Out-Null; "
+                    "'NOW: ' + $global:now; 'BUILDS: ' + @($global:runs | Where-Object { $_ -like '*build_game.py*--accept-license' }).Count")
+            out = ps_text(mocks + "$global:bad = 0; " + both)
+            self.assertIn('NOW: 0', out)
+            self.assertIn('BUILDS: 1', out)
+            out = ps_text(mocks + "$global:bad = 1; " + both)
+            self.assertIn('NOW: 1', out)
+            self.assertIn('BUILDS: 2', out)
+            for before in ("$env:SSBU_COMPILER_LATER = '0'; ", "$AcceptLicense = $false; "):
+                self.assertIn('NOW: 1', ps_text(mocks + before + "Step-Compiler; 'NOW: ' + $global:now"))
+            Path(tmp, 'build').mkdir()
+            Path(tmp, 'build', 'ssbu.exe').write_bytes(b'')
+            self.assertIn('NOW: 1', ps_text(mocks + "Step-Compiler; 'NOW: ' + $global:now"))
+
     def test_zstd_check_before_python_314(self):
         # Python 3.13 and older have no compression package: asking for compression.zstd raised
         # there, so a Python with zstandard installed was taken for one without it
@@ -1210,8 +1240,39 @@ class InstallerDecisionTests(unittest.TestCase):
         self.assertEqual(got['full'], 5)       # (never more than the setup's figure, 60 - 17 - 30 = 13)
         self.assertEqual(got['setup'], 36)     # (not set up yet: as before)
         self.assertEqual(got['fresh'], 35)
+        with tempfile.TemporaryDirectory() as top:   # (the game itself as an .nsz: its plain copy stays)
+            for name, size in (('Game/base.nsz', 2 << 20), ('update.nsz', 1 << 19), ('other.xci', 3 << 20)):
+                (Path(top) / name).parent.mkdir(exist_ok=True)
+                (Path(top) / name).write_bytes(bytes(size))
+            got = ps(f"@{{ some = (Get-NszGameGb '{top}' 1MB); none = (Get-NszGameGb '{top}'); no = (Get-NszGameGb '') }}")
+        self.assertAlmostEqual(got['some'] * 1024, 2.5)
+        self.assertEqual((got['none'], got['no']), (0, 0))
         installer = SCRIPT.read_text(encoding='utf-8')
-        self.assertIn('$need = Get-UpdateDiskNeedGb $NeedDiskGb $held.dump $held.build (Test-GamePrepared $Root)', installer)
+        self.assertIn('$need = Get-UpdateDiskNeedGb $NeedDiskGb $held.dump $held.build (Test-GamePrepared $Root) -LeastGb $least', installer)
+
+    def test_disk_need_in_two_steps(self):
+        # (0.6.4) 8 GB when our own compiler makes the game; what the build asks for later when it cannot (tools/disk_room.py)
+        # is never more than what the next setup's first step asks
+        got = ps("@{ ours = (Get-SetupNeedGb $true $false); slow = (Get-SetupNeedGb $true $true); plain = (Get-SetupNeedGb $false $false); "
+                 "plainslow = (Get-SetupNeedGb $false $true); l = @((Get-LeastDiskGb $false $false $false), (Get-LeastDiskGb $false $false $true), "
+                 "(Get-LeastDiskGb $false $true $true), (Get-LeastDiskGb $true $true $false), (Get-LeastDiskGb $true $true $true)); "
+                 "u = (Get-UpdateDiskNeedGb 8 6 3 $true -LeastGb 3.5); "
+                 "full = (Get-FullDiskAdvice 'C:\\x' 0.2); room = (Get-FullDiskAdvice 'C:\\x' 5); drive = (Test-DriveCompresses '\\\\nowhere\\x') }")
+        self.assertEqual([got[k] for k in ('ours', 'slow', 'plain', 'plainslow')], [8, 11, 11, 18])
+        self.assertEqual(got['l'], [3, 6.5, 0, 3.5, 6.5])
+        self.assertEqual(got['u'], 3.5)
+        self.assertIn('The disk is full: only', got['full'])
+        self.assertEqual((got['room'], got['drive']), ('', False))
+        sys.path.insert(0, str(ROOT / "tools"))
+        import disk_room
+        self.assertGreaterEqual(got['l'][1], disk_room.need_gb(1, True, True))
+        self.assertGreaterEqual(got['l'][0], disk_room.need_gb(1, False, True))
+        with tempfile.TemporaryDirectory() as top:
+            before = ps(f"@((Test-SlowCompiler '{top}' $null), (Test-SlowCompiler '{top}' 1), (Test-SlowCompiler '{top}' 2))")
+            (Path(top) / 'build' / 'occ').mkdir(parents=True)
+            (Path(top) / 'build' / 'occ' / 'blocked.txt').write_text('x')
+            after = ps(f"@{{ a = (Test-SlowCompiler '{top}' 0) }}")
+        self.assertEqual((before, after), ([False, True, False], {'a': True}))
 
     def test_venv_base(self):
         # deps\venv is made from 3.10 up to $PythonMinor (the tested one), never the Microsoft Store's Python

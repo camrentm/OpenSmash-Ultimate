@@ -466,11 +466,11 @@ class BuildOnLinuxTests(unittest.TestCase):
         self.ns.update(
             LINUX=True, ROOT=str(top / 'port'), DUMP=str(dump), EXEFS=str(dump / 'exefs'), FONTS=str(dump / 'fonts'),
             MODULES=str(dump / 'modules'), SAVED=str(dump / 'build_folders.txt'), SOURCE=str(dump / 'game_source.txt'),
-            EXE=str(top / 'port' / 'build-linux' / 'ssbu'), log=lambda msg='': None, check_tools=lambda: None,
+            EXE=str(top / 'port' / 'build-linux' / 'ssbu'), log=lambda msg='': None, check_tools=lambda **_kw: None,
             install_packages=lambda: None, ask_folder=lambda key, given, saved: str(top),
             romfs_cfg_ok=lambda cfg: True, check_game_data=lambda cfg, game: None, missing_fonts=lambda folder: [],
             check_same_game=lambda rec: None,
-            find_program=lambda game, keys: ('p', 0x01006A800016E000, {}, {'contents': []}),
+            find_program=lambda game, keys, quick=False: ('p', 0x01006A800016E000, {}, {'contents': []}),
             installed_ram_gb=lambda: 8.0, linux_toolchain=lambda: fake_tc,
             run=lambda args, failure: self.calls.append([str(a) for a in args]))
         (dump / 'modules' / 'aoc.cfg').write_text('')
@@ -533,7 +533,8 @@ class BuildOnLinuxTests(unittest.TestCase):
 
     def test_check_ready(self):
         modules = Path(self.ns['MODULES'])
-        with unittest.mock.patch.object(sys, 'argv', ['build_game.py', '--check-ready']):
+        # (patch.dict: main() applies "Save disk space", on by default since 0.6.4, to os.environ - not left for the next tests)
+        with unittest.mock.patch.object(sys, 'argv', ['build_game.py', '--check-ready']), unittest.mock.patch.dict(os.environ):
             self.assertEqual(self.ns['main'](), 0)
             (modules / 'aoc.cfg').unlink()
             self.assertEqual(self.ns['main'](), 1)
@@ -718,20 +719,20 @@ class GenerateOnlyTests(unittest.TestCase):
                 open(os.path.join(exefs, n), 'wb').close()
             stamps = []
 
-            def compile_dirs(targets, jobs, shown=None, steps=None, fatal=None, done=None, longest=False):   # (one pool: every module)
+            def compile_dirs(targets, jobs, shown=None, steps=None, fatal=None, done=None, longest=False, made=None):   # (one pool: every module)
                 for t in targets:
                     done(t)   # (build_all's stamp writer, not the list above)
                 compiled.append([os.path.basename(t) for t in targets])
                 return []
             compiled = []
             g.update(
-                TREE=tmp, NRO_DIR=os.path.join(tmp, 'nro'),
+                ROOT=tmp, TREE=tmp, NRO_DIR=os.path.join(tmp, 'nro'),
                 module_paths=lambda e: {'main': os.path.join(e, 'main'), 'sdk': os.path.join(e, 'sdk')},
-                check=lambda e, mods=None: 0, tools_fingerprint=lambda: 'fp', image=lambda nso, img: done.append(('image', nso)),
-                Module=lambda nso: types.SimpleNamespace(build_id='b' * 64, text=types.SimpleNamespace(mem=0, end=4000)),
+                check=lambda e, mods=None: 0, tools_fingerprint=lambda: 'fp', image=lambda nso, img, mod=None: done.append(('image', nso)),
+                Module=lambda nso, unpacked=None: types.SimpleNamespace(build_id='b' * 64, text=types.SimpleNamespace(mem=0, end=4000)),
                 MODULES={'main': 1, 'sdk': 2}, stale_files=lambda target: [],
                 hook_imports=lambda mods, graphs=None: {},   # (tools/hooks.txt's exact callees: not this test's, and it lists one now)
-                build=lambda nso, target, jobs, per_file, imports=None: done.append(('build', os.path.basename(target))),
+                build=lambda nso, target, jobs, per_file, imports=None, mod=None: done.append(('build', os.path.basename(target))),
                 compile_dirs=compile_dirs,
                 link=lambda dirs, exe, steps=None: done.append(('link', exe)) or True,
                 modcache=types.SimpleNamespace(build_info=lambda t: None, find_built=lambda *x: None, by_meaning=lambda: False,

@@ -318,6 +318,11 @@ namespace OpenSmash.Launcher
             {
                 NewsReadReload();
                 if (_view == "mods" && !Busy) UpdateMods();   // (2026-12-20: mods put in the folder by hand show up; there is no REFRESH any more)
+                // (0.6.4) a game that fell back to Direct3D 11, whose shaders the preparation left out on a Vulkan PC
+                // (tools/shader_aot.py dxbc_skip): they are made now, in the background, as at the launcher's start
+                if (_gameLaunched && _built && !Busy && (_gameProcess == null || _gameProcess.HasExited) && (_shaderProc == null || _shaderProc.HasExited)
+                    && Environment.GetEnvironmentVariable("OPENSMASH_SHADERS_AUTO") != "0" && OpenSmash.Core.ShaderParts.Direct3D11Drawn(_repo) && !ShadersDone())
+                    StartShaders("low");
                 if (_settingsLoaded) { ReloadSettingsIfChanged(); return; }
                 string before = _rendererIni;
                 ReadRendererIni();
@@ -333,6 +338,8 @@ namespace OpenSmash.Launcher
                     await BootUpdateAsync();
                     if (IsDisposed || _closingForUpdate) return;
                 }
+                // (0.6.4, Save disk space by default: the game file the data is read from moved or gone - said now, and asked for)
+                if (GameFolder.IsBuilt(_repo)) GameSourceReady(atStart: true);
                 AskShadersIfNeeded();
                 _ = EnsureOwnPythonAsync();   // (not awaited: the launcher does not wait for pip, nor stop if it fails)
                 UpdateMods();
@@ -2223,7 +2230,8 @@ namespace OpenSmash.Launcher
         bool _persisting;
 
         // "Save disk space" (Settings > Storage): config\save_disk.txt, which the installer and tools\build_game.py read
-        // at every build (OpenSmash.Core DiskSpace.cs). Off by default; written at once, like the other switches.
+        // at every build (OpenSmash.Core DiskSpace.cs). On by default in a new install since 0.6.4; written at once, like
+        // the other switches.
         bool _saveDisk;
 
         void ToggleSaveDisk()
@@ -4491,13 +4499,20 @@ namespace OpenSmash.Launcher
             // a newer glslang's library part is not checked: the game makes those in play.
             var spv = Regex.Match(header, @"#define SHADER_CACHE_SPV_VERSION \(SHADER_CACHE_VERSION \* 100 \+ (\d+)\)");
             string want = spv.Success ? "\nspirv g" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(spv.Groups[1].Value)) + "." : "\nspirv ";
-            // Auto may fall back from Vulkan to Direct3D 11 (no Vulkan device, or one that fails): its programs must be this
-            // DXBC revision's too (#567 raised it), so only an explicit Vulkan asks for the SPIR-V alone.
+            // (an AMD card's translation, #353: its names are the version + SHADER_CACHE_SPV_EXACT_F16; the preparation makes
+            // it on a PC whose cards are all AMD's - tools/shader_aot.py amd_only_auto - and it counts as done too)
+            var exact = Regex.Match(header, @"#define SHADER_CACHE_SPV_EXACT_F16 (\d+)");
+            string wantExact = spv.Success && exact.Success ? "\nspirv g" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(spv.Groups[1].Value) + int.Parse(exact.Groups[1].Value)) + "." : want;
+            // Auto may fall back from Vulkan to Direct3D 11 (no Vulkan device, or one that fails): its programs must then be
+            // this DXBC revision's too (#567 raised it). 0.6.4: only once it did fall back here (OpenSmash.Core ShaderParts:
+            // the last game drew with Direct3D 11, or auto gave Vulkan up); until then the SPIR-V alone is the preparation,
+            // as tools/shader_aot.py dxbc_skip leaves the Direct3D 11 pass out (about 50 minutes and 1.7 GB less).
             string renderer = RendererAsked();
             if (renderer != "direct3d11" && File.Exists(Path.Combine(_repo, "build", "ssbu_glslang.dll")))
             {
-                if (!text.Contains(want)) return false;
+                if (!text.Contains(want) && !text.Contains(wantExact)) return false;
                 if (renderer == "vulkan") return true;
+                if (!OpenSmash.Core.ShaderParts.DxbcAlways() && !OpenSmash.Core.ShaderParts.Direct3D11Drawn(_repo)) return true;
             }
             var dxbc = Regex.Match(header, @"#define SHADER_CACHE_DXBC_VERSION \(SHADER_CACHE_VERSION \* 100 \+ (\d+)\)");
             return !dxbc.Success || Regex.IsMatch(text, @"(?m)^dxbc v" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(dxbc.Groups[1].Value)) + @"\r?$");
@@ -4902,6 +4917,7 @@ namespace OpenSmash.Launcher
                     UiLocale.Message("The game isn't built here yet.", "OpenSmash");
                     return;
                 }
+                if (!GameSourceReady()) return;   // (the game file the data is read from is not there: LauncherForm.GameSource.cs)
                 SetLoad("STARTING THE GAME", -1);
                 await Task.Run(EnsureOnlineFiles);
                 // Same start as Play SSBU.bat: build\ssbu.exe dump\modules --status 30 --online

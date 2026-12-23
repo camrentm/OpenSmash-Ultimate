@@ -79,6 +79,8 @@ def fetch(tag, build=os.path.join(ROOT, "build"), get=download, run_check=check,
     # (v0.5.0: an OpenSmash release vX.Y.Z carries the runtime of its commit too, .github/workflows/release.yml)
     if not (tag.startswith("runtime-v") or re.fullmatch(r"v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", tag)):
         raise Error(f"{tag}: a release tag is runtime-v<n> or vX.Y.Z")
+    if os.path.isfile(os.path.join(ROOT, "tools", "test_build.txt")):   # (test/os-opt: a test build keeps the runtime built here)
+        raise Error("a test build (tools/test_build.txt): its runtime is compiled from these sources, not a release's")
     if os.name != "nt":
         raise Error("the prebuilt runtime is for Windows")
     if not os.path.isfile(os.path.join(build, "ssbu_game.dll")):
@@ -98,10 +100,17 @@ def fetch(tag, build=os.path.join(ROOT, "build"), get=download, run_check=check,
         old = exe + ".old"
         if os.path.exists(exe):
             shutil.copy2(exe, old)
-        for f in FILES:
-            if f in names:
-                with z.open(f) as src, open(os.path.join(build, f), "wb") as dst:
+        here = [f for f in FILES if f in names]
+        try:
+            for f in here:   # (all of them beside the old ones first: a full disk leaves the build as it was)
+                with z.open(f) as src, open(os.path.join(build, f + ".new"), "wb") as dst:
                     shutil.copyfileobj(src, dst)
+            for f in here:
+                os.replace(os.path.join(build, f + ".new"), os.path.join(build, f))
+        finally:
+            for f in here:
+                if os.path.exists(os.path.join(build, f + ".new")):
+                    os.remove(os.path.join(build, f + ".new"))
     ok, said = run_check(exe)
     if not ok:
         if os.path.exists(old):

@@ -1455,7 +1455,7 @@ static void system_call(Cpu *c, u32 n) {
     u64 *x = c->x;
     if (rt_trace) fprintf(stderr, "[svc %#04x] thread %llu x0=%#llx x1=%#llx x2=%#llx x3=%#llx\n", n, me->id, x[0], x[1], x[2], x[3]);
 
-    void skyline_note_sleep(void);
+    void skyline_note_sleep(unsigned long long ns);
     int movie_preroll_skip(u64 ns);
     /* calls that never touch shared kernel state */
     switch (n) {
@@ -1464,7 +1464,7 @@ static void system_call(Cpu *c, u32 n) {
             SwitchToThread();
             return;
         }
-        if ((i64)x[0] > 0) skyline_note_sleep();   /* (hle_skyline.c: ARCropolis' event thread going round) */
+        if ((i64)x[0] > 0) skyline_note_sleep(x[0]);   /* (hle_skyline.c: ARCropolis' event thread going round) */
         if ((i64)x[0] > 0) {
             if (rb_switch > 0) {   /* (rollback: a kwait nothing wakes but a hold, so a hold can park it) */
                 u64 deadline = now_ns() + x[0];
@@ -1880,8 +1880,21 @@ int kernel_rb_strict(void) {
     return rb_strict;
 }
 
+/* SSBU_RB_KPOOL=1 (OpenSmash runtime round 5, default off): a freed state's snapshot is kept (up to KPOOL_MAX) and the next save
+ * fills it again, instead of a new malloc of the whole KSnap at every save (1.7 MB: the allocator maps fresh memory for it,
+ * every page of it faulting in during the copy, and gives it back to the system at the state's free). */
+#define KPOOL_MAX 4
+static KSnap *kpool[KPOOL_MAX];
+static int kpool_n, kpool_want = -1;
 void *kernel_rb_save(void) {
-    KSnap *s = malloc(sizeof *s);
+    if (kpool_want < 0) {
+        const char *e = getenv("SSBU_RB_KPOOL");
+        kpool_want = !(e && *e == '0');   /* (test/os-opt: SSBU_RB_KPOOL on by default; =0 off) */
+        fprintf(stderr, "[rb] kernel snapshot: %llu KB a state%s\n", (unsigned long long)(sizeof(KSnap) >> 10), kpool_want ? " (SSBU_RB_KPOOL: reused)" : "");
+    }
+    KSnap *s = NULL;
+    if (kpool_want) { EnterCriticalSection(&klock); if (kpool_n) s = kpool[--kpool_n]; LeaveCriticalSection(&klock); }
+    if (!s) s = malloc(sizeof *s);
     if (!s) return NULL;
     EnterCriticalSection(&klock);
     s->nthreads = nthreads; s->region_count = region_count;
@@ -1900,6 +1913,17 @@ void *kernel_rb_save(void) {
     s->gpu_base = rb_gpu_base; s->vtick_base = rb_vtick_base; s->gpu_off = rb_gpu_off;
     LeaveCriticalSection(&klock);
     return s;
+}
+
+/* (hle_rb_state.c slot_free) A state's snapshot let go: kept for the next save (SSBU_RB_KPOOL) or freed. */
+void kernel_rb_free(void *p) {
+    if (!p) return;
+    if (kpool_want > 0) {
+        EnterCriticalSection(&klock);
+        if (kpool_n < KPOOL_MAX) { kpool[kpool_n++] = p; p = NULL; }
+        LeaveCriticalSection(&klock);
+    }
+    free(p);
 }
 
 const char *kernel_rb_check(const void *p) {

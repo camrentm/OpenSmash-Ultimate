@@ -695,6 +695,7 @@
     "Sticks reset.": "Sticks réinitialisés.",
     "Cancelled.": "Annulé.",
     "Warnings": "Avertissements",
-    "No mods match.": "Aucun mod ne correspond."
+    "No mods match.": "Aucun mod ne correspond.",
+    "About 30 GB less: the game data is read from your game file (keep it where it is: if it moves, the launcher asks where it went), what the build no longer needs is removed, and the rest is stored compressed. Counts from the next set-up or update.": "Environ 30 Go de moins : les données du jeu sont lues depuis ton fichier de jeu (laisse-le où il est : s'il est déplacé, le launcher demande où il se trouve), ce dont la compilation n'a plus besoin est supprimé, et le reste est stocké compressé. Prend effet à la prochaine installation ou mise à jour."
   }
 }

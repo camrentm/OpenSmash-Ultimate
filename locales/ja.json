@@ -694,6 +694,7 @@
     "Sticks reset.": "スティックをリセットしました。",
     "Cancelled.": "キャンセルしました。",
     "Warnings": "警告",
-    "No mods match.": "一致する MOD はありません。"
+    "No mods match.": "一致する MOD はありません。",
+    "About 30 GB less: the game data is read from your game file (keep it where it is: if it moves, the launcher asks where it went), what the build no longer needs is removed, and the rest is stored compressed. Counts from the next set-up or update.": "約30 GB節約：ゲームデータはゲームファイルから直接読み込みます（ファイルは移動しないでください。移動した場合はランチャーが場所を尋ねます）。ビルドに不要になったものは削除し、残りは圧縮して保存します。次回のセットアップまたはアップデートから有効です。"
   }
 }
