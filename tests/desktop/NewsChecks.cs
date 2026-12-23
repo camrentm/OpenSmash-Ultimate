@@ -95,6 +95,9 @@ static class NewsChecks
                 Check(c.Hits.Select(x => x.Name).SequenceEqual(buttons) && c.Hits.All(x => x.Cut == 0 && x.X >= 0 && x.X + x.W <= w && x.Y + x.H <= h), what + "its buttons, straight and on the card");
                 Check(c.Hits.All(a => c.Hits.All(b => a == b || a.X + a.W <= b.X || b.X + b.W <= a.X || a.Y + a.H <= b.Y || b.Y + b.H <= a.Y)), what + "no button over another");
                 Check(buttons.All(b => c.Pictures!.Any(p => p.Name == "label." + b)) && c.Pictures!.Any(p => p.Name == "page") && c.Pictures!.All(p => p.Y >= h && p.Y + p.H <= c.H && p.X + p.W <= w), what + "their words in the strip");
+                var next = c.Hits.Where(x => x.Name != "act").MaxBy(x => x.X)!;   // (the page number's place, right of the last button)
+                int dark = (((int)(next.Y + next.H / 2) * w) + (int)(next.X + next.W + 8)) * 4;
+                Check(c.Rgba[dark] < 60, what + "dark behind the page number, which the game writes in light grey");
                 bool opaque = true, drawn = true;
                 for (int at = 3; at < w * h * 4; at += 4) opaque &= c.Rgba[at] == 255;
                 foreach (var p in c.Pictures!)

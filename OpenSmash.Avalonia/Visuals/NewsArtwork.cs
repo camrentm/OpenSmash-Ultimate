@@ -351,6 +351,22 @@ public sealed partial class ClassicSurface
         return lines;
     }
 
+    // An opened post's page: white with dots in its lower right corner, under a black striped top headH high.
+    void PaintNewsSheet(Graphics g, float w, float h, float headH, float s)
+    {
+        using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, 0, 0, w, h);
+        NewsDots(g, w, h, Color.FromArgb(255, 240, 240, 240), 17 * s, (x, y) => 1.25f - MathF.Sqrt((w - x) * (w - x) + (h - y) * (h - y) * 1.7f) / (h * .95f));
+        PaintNewsStripes(g, 0, w, headH, s);
+        for (int i = 0; i < 4; i++) using (var b = new SolidBrush(Color.FromArgb(34 - 8 * i, 0, 0, 0))) g.FillRectangle(b, 0, headH + i * s, w, s);
+    }
+    void PaintNewsStripes(Graphics g, float y, float w, float h, float s)
+    {
+        var st = g.Save(); g.SetClip(new RectangleF(0, y, w, h));
+        using (var b = new SolidBrush(Color.FromArgb(255, 24, 24, 24))) g.FillRectangle(b, 0, y, w, h);
+        using (var pen = new Pen(Color.FromArgb(255, 38, 38, 38), 3.6f * s)) for (float at = -h; at < w; at += 9 * s) g.DrawLine(pen, at, y + h + 1, at + h * .7f, y - 1);
+        g.Restore(st);
+    }
+
     // An opened post. `open` runs from 0 (its card on the wall) to 1: the picture flies from the card to its place here.
     void PaintNewsPost(Graphics g, Notice post, int W, float bottom, float open)
     {
@@ -358,16 +374,7 @@ public sealed partial class ClassicSurface
         bool wide = cw >= 760 * s, live = open >= 1;
         if (open < .12f) return;   // (the top changes at once: two titles never lie over each other)
         _alpha = Math.Min(1, open * 1.5f);
-        var page = Drawn("news:page", W, bottom - y, (to, w, h) =>
-        {
-            using (var b = new SolidBrush(Color.White)) to.FillRectangle(b, 0, 0, w, h);
-            NewsDots(to, w, h, Color.FromArgb(255, 240, 240, 240), 17 * s, (px, py) => 1.25f - MathF.Sqrt((w - px) * (w - px) + (h - py) * (h - py) * 1.7f) / (h * .95f));
-            using (var b = new SolidBrush(Color.FromArgb(255, 24, 24, 24))) to.FillRectangle(b, 0, 0, w, headH);
-            var st = to.Save(); to.SetClip(new RectangleF(0, 0, w, headH));
-            using (var pen = new Pen(Color.FromArgb(255, 38, 38, 38), 3.6f * s)) for (float at = -headH; at < w; at += 9 * s) to.DrawLine(pen, at, headH + 1, at + headH * .7f, -1);
-            to.Restore(st);
-            for (int i = 0; i < 4; i++) using (var b = new SolidBrush(Color.FromArgb(34 - 8 * i, 0, 0, 0))) to.FillRectangle(b, 0, headH + i * s, w, s);
-        });
+        var page = Drawn("news:page", W, bottom - y, (to, w, h) => PaintNewsSheet(to, w, h, headH, s));
         g.DrawImage(page, new RectangleF(0, y, W, bottom - y), _alpha);
         _alpha = 1;
         if (!live) { var st = g.Save(); g.SetClip(new RectangleF(0, y, W, headH)); g.DrawImage(page, new RectangleF(0, y, W, bottom - y)); g.Restore(st); }

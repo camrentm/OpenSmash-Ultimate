@@ -1,5 +1,6 @@
 // The posts as the game shows them (OpenSmash.Core/NewsExport.cs has the format, runtime/gpu_menu.c news_draw shows it): a
-// full-screen card a post, in the News page's look: the title and the words left, the picture right, on the plain page. The
+// full-screen card a post, as the News page shows an opened one: a black striped top with the title, the picture left, the
+// words right, and a black foot, on which the game's light page number can be read. The
 // game draws the buttons itself, animated, at the places Hits gives; with no slant (Cut 0) they are straight, as this
 // launcher's are. Their words, the page number, the NEWS tab's word and the pad buttons' letters go as small pictures in a
 // strip under the card. (LauncherForm.Notices.cs NewsCard is the Windows launcher's, in its look.)
@@ -27,65 +28,54 @@ public sealed partial class ClassicSurface
         var post = posts[i];
         float s = H / 720f, k = H / 1080f;   // (k: the game's news is laid out in 1080 lines)
         bool button = post.Page != "" || Notices.SafeLink(post.Url) != "";
-        float left = 96 * s, right = W - 96 * s, top = 150 * s, bottom = 600 * s;
+        float left = 96 * s, cw = W - 2 * left, headH = 104 * s, footY = 636 * s, top = headH + 40 * s;
+        float pw = cw * .485f, ph = pw * 9 / 16, textX = left + pw + 36 * s, textW = W - left - textX;
+        const float Wide = 40;   // (the chosen button grows that much to the right: runtime/gpu_menu.c news_buttons)
         var hits = new List<NewsExport.Hit>();
         var pics = new List<NewsExport.Pic>();
-        bool picture = _newsImages.TryGetValue(post.Id, out var img);
-        float tw = (picture ? 464 : 880) * s, titlePx = picture ? 36 : 44, textPx = picture ? 18 : 20;   // (without a picture the words are the page: larger)
-        var ink = NewsStrip(post, button, i, posts.Count, k, tw - 96 * k);
+        var ink = NewsStrip(post, button, i, posts.Count, k, textW - (96 + Wide) * k);
         int strip = PackNewsStrip(ink, W, H, pics);
 
+        float bh = 50 * s, by = footY - 32 * s - bh, end = button ? by - 20 * s : footY - 28 * s;
+        // (as wide as the words, and the A picture and the mark the game adds, need)
+        if (button) { float w = Math.Max(textW * .5f, ink["label.act"].W + 96 * k); hits.Add(new("act", W - left - Wide * k - w, by, w, bh, 0)); }
+
+        float alpha = _alpha; _alpha = 1;
         using var bmp = new Bitmap(W, H + strip);
         using (var g = Graphics.FromImage(bmp))
         {
-            // (4 rows of background under the card: its bottom edge is sampled with them)
-            using (var b = new SolidBrush(ArtworkTheme.Bg)) g.FillRectangle(b, 0, 0, W, H + 4);
-            var at = g.Save();
-            g.TranslateTransform(left, 72 * s - TitleTop(46 * s));
-            using (var b = new SolidBrush(ArtworkTheme.Text)) g.FillPath(b, TitlePath("News", 46 * s));
-            g.Restore(at);
+            PaintNewsSheet(g, W, footY, headH, s);
+            PaintNewsStripes(g, footY, W, H + 4 - footY, s);   // (4 rows more than the card: its bottom edge is sampled with them)
+            using (var b = new SolidBrush(NewsYellow)) g.FillRectangle(b, left, 18 * s, 9 * s, headH - 36 * s);
 
-            if (picture)
-            {
-                float ix = left + tw + 48 * s, iw = right - ix, ih = Math.Min(iw * img!.Height / img.Width, bottom - top);
-                float z = Math.Max(iw / img.Width, ih / img.Height), dw = img.Width * z, dh = img.Height * z;
-                using var clip = ArtworkTheme.RoundRect(ix, top, iw, ih, ArtworkTheme.PanelRadius * s);
-                at = g.Save();
-                g.SetClip(clip, CombineMode.Intersect);
-                g.DrawImage(img, new RectangleF(ix + (iw - dw) / 2, top + (ih - dh) / 2, dw, dh), 1);
-                g.Restore(at);
-            }
+            string title = post.Title != "" ? post.Title : UiLocale.Text("News");
+            float hx = left + 30 * s, hw = W - left - hx, tpx = 32 * s;
+            float tw = ArtworkTheme.TextWidth(g, title, NewsHeavy(title, tpx), 0, false);
+            if (tw > hw) tpx = Math.Max(tpx * hw / tw, 18 * s);
+            var tf = NewsHeavy(title, tpx);
+            bool sub = post.Subtitle != "";
+            DrawNewsLine(g, NewsFit(g, title, tf, hw), tf, Color.White, hx, (sub ? 20 : 32) * s, 40 * s);
+            if (sub) DrawNewsLine(g, NewsFit(g, post.Subtitle, FB(18 * s), hw), FB(18 * s), Color.FromArgb(255, 176, 176, 176), hx, 60 * s, 26 * s);
 
-            float y = top, bh = 46 * s, end = button ? bottom - bh - 24 * s : bottom;
-            // (a long title or text in smaller letters rather than cut)
-            for (float px = titlePx; post.Title != ""; px -= 4)
+            using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .16f))) g.FillRectangle(b, left - s, top - .5f * s, pw + 2.5f * s, ph + 3 * s);
+            g.DrawImage(NewsPicture(post, pw, ph), new RectangleF(left, top, MathF.Ceiling(pw), MathF.Ceiling(ph)));
+
+            // (a long text in smaller letters, then cut)
+            float px = 22 * s, lh; List<string> lines;
+            while (true)
             {
-                var tf = FB(px * s, true);
-                var lines = Wrap2(g, post.Title, tf, tw);
-                if (px > 20 && lines[^1].EndsWith('…') && !post.Title.EndsWith('…')) continue;
-                foreach (string line in lines) { DrawNewsLine(g, line, tf, ArtworkTheme.Text, left, y, (px + 6) * s); y += (px + 8) * s; }
-                break;
+                lines = NewsLines(g, post.Text, FB(px), textW); lh = px * 1.55f;
+                if (lines.Count * lh <= end - top || px <= 14 * s) break;
+                px -= s;
             }
-            if (post.Subtitle != "") { var f = FB(textPx * s, true); DrawNewsLine(g, Fit(g, post.Subtitle, f, tw), f, ArtworkTheme.Muted, left, y + 2 * s, 24 * s); y += 32 * s; }
-            y += 16 * s;
-            var bf = FB(textPx * s);
-            float textH = 0;
-            for (float px = textPx; px >= 14; px--)
-            {
-                bf = FB(px * s);
-                textH = g.MeasureString(post.Text, bf, (int)tw).Height + 4 * s;
-                if (textH <= end - y) break;
-            }
-            textH = Math.Min(textH, end - y);
-            using (var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit })
-            using (var b = new SolidBrush(ArtworkTheme.Text)) g.DrawString(post.Text, bf, b, new RectangleF(left - 2 * s, y, tw, textH), sf);
-            y += textH;
-            // (as wide as the words, and the A picture and the mark the game adds, need)
-            if (button) hits.Add(new("act", left, y + 24 * s, ink["label.act"].W + 96 * k, bh, 0));
+            int fit = Math.Min(lines.Count, Math.Max(1, (int)((end - top) / lh)));
+            for (int n = 0; n < fit; n++)
+                DrawNewsLine(g, n == fit - 1 && fit < lines.Count ? NewsFit(g, lines[n] + " " + lines[n + 1], FB(px), textW) : lines[n], FB(px), Color.FromArgb(255, 20, 20, 20), textX, top - (lh - px) / 2 + n * lh, lh);
         }
+        _alpha = alpha;
 
         // the foot: Close, then Previous and Next, whose places are kept when one is not there
-        float fx = left, fh = 38 * s, fy = 642 * s;
+        float fx = left, fh = 40 * s, fy = footY + (H - footY - fh) / 2;
         void Foot(string name, string words, bool there)
         {
             float w = Math.Max(150 * k, (there ? ink["label." + name].W : NewsWords(words, 24 * k).W) + 84 * k);
@@ -131,14 +121,14 @@ public sealed partial class ClassicSurface
         return o;
     }
 
-    // Words in bold letters em pixels high, white on clear (the game colours them), cropped to them with 3 pixels round;
+    // Words in the heavy face, em pixels high, white on clear (the game colours them), cropped to them with 3 pixels round;
     // as far above the capitals' middle as below it, since the game centres them (a "y" would push its word up);
     // edge: a dark rim that wide under the white. The clear pixels have the outer colour, so that the game's smoothing blends
     // no dark fringe in.
     NewsInk NewsWords(string text, float em, float edge = 0, bool localize = true)
     {
         if (localize) text = UiLocale.Text(text);
-        using var font = ArtworkTheme.Body(em, true);
+        var font = NewsHeavy(text, em);
         using var path = new GraphicsPath();
         path.AddString(text, font.FontFamily, (int)font.Style, em, PointF.Empty, ArtworkTheme.Typo);
         var b = path.GetBounds();
