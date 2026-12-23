@@ -335,8 +335,9 @@ public sealed partial class ClassicSurface
                 if (!string.IsNullOrEmpty(meta) && bx < limit - 40 * s)
                 {
                     var mf = FB(13 * s);
-                    meta = ArtworkTheme.FitText(g, meta, mf, 0, limit - bx);
-                    if (meta.Length < 9 && meta.EndsWith('\u2026')) meta = "";   // (two letters say nothing)
+                    // (no room for all of it: its first part, the category, or nothing)
+                    if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = meta.Split('\u00B7')[0].Trim();
+                    if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = "";
                     float mw = ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Muted), bx, ry, rowH);
                     bx += mw + 10 * s;
                 }
