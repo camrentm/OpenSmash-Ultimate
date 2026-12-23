@@ -179,7 +179,7 @@ public sealed partial class ClassicSurface
         if (over > 0)
         {
             float alpha = _alpha; _alpha = over;
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, .32f)))) g.FillRectangle(b, 0, top, W, bottom - top);
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, LookOf(menus[at].Id).Shade * .64f)))) g.FillRectangle(b, 0, top, W, bottom - top);
             _alpha = alpha;
             DrawMark(g, menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
         }
@@ -245,7 +245,7 @@ public sealed partial class ClassicSurface
         float l = at[0].X, r = at[1].X, t = at[0].Y, b = at[2].Y, h = b - t;
         if (_playRows)
         {
-            float z = Math.Min(h * .5f, 64 * s), x = 34 * s;
+            float z = Math.Min(h * .5f, 64 * s), x = 70 * s;
             return (new(z / 48, 0, x, t + (h - z) / 2), x + z + 22 * s, t + h / 2 - (menus[i].Short == "" ? 0 : 12 * s), Math.Min(42 * s, h * .32f), W - x * 2 - z - 22 * s, true);
         }
         var (dx, _) = DiscAt(menus.Length, W, top, bottom);
@@ -254,8 +254,11 @@ public sealed partial class ClassicSurface
         else if ((l + r) / 2 < dx) r = dx - (DiscBlack - 14) * s;
         else l = dx + (DiscBlack - 14) * s;
         h = b - t;
-        float px = Math.Min(66 * s, h * .235f), mark = px * 1.6f, cx = (l + r) / 2 + (l < dx ? 14 : -4) * s, all = mark + px * 1.02f + (menus[i].Short == "" ? 0 : 26 * s), y = t + (h - all) / 2 - 4 * s;
-        return (new(mark / 48, 0, cx - mark / 2, y), cx, y + mark + px * .62f, px, r - l - 40 * s, false);
+        // (the first way to play is the large one, as Smash is; everything is measured on the letters themselves, not on their lines)
+        bool main = i == 0 && menus.Length > 2;
+        float px = main ? Math.Min(100 * s, h * .3f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Short == "" ? 0 : 32 * s;
+        float cx = (l + r) / 2 + (l < dx ? 10 : -4) * s, y = t + (h - mark - gap - cap - line) / 2 - 2 * s;
+        return (new(mark / 48, 0, cx - mark / 2, y), cx, y + mark + gap + cap / 2, px, r - l - 40 * s, false);
     }
     Turn PanelMark(PlayMenu[] menus, int i, float W, float top, float bottom) => PanelWords(menus, i, W, top, bottom).Mark;
 
@@ -378,12 +381,12 @@ public sealed partial class ClassicSurface
         }
         var box = new RectangleF(x, y, w, h);
         var st = g.Save(); g.SetClip(box);
-        g.DrawImage(FieldImage(m.Id + (on ? "+" : ""), on ? c : ArtworkTheme.Mix(c, Color.White, .06f), w, h, 40 + i * 13, on ? .42f : .2f), box, _alpha);
+        g.DrawImage(FieldImage(m.Id + (on ? "+" : ""), on ? c : c, w, h, 40 + i * 13, on ? .34f : 0), box, _alpha);
         var mark = PanelWords(menus, i, W, top, bottom).Mark.At(24, 24);
         if (on)
         {
-            using var p = new GraphicsPath(); float r = 210 * s; p.AddEllipse(new RectangleF(mark.X - r, mark.Y - r, 2 * r, 2 * r));
-            using var b = new PathGradientBrush(p) { CenterColor = A(ArtworkTheme.Fade(ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 110, 40), m.Id == "vanilla" ? .4f : 0) is var warm ? ArtworkTheme.Mix(warm, Color.White, .22f) : c, .95f)), SurroundColors = [ArtworkTheme.Fade(c, 0)] };
+            using var p = new GraphicsPath(); float r = 250 * s; p.AddEllipse(new RectangleF(mark.X - r, mark.Y - r, 2 * r, 2 * r));
+            using var b = new PathGradientBrush(p) { CenterColor = A(ArtworkTheme.Fade(ArtworkTheme.Mix(Lit(c), Color.FromArgb(255, 255, 120, 50), m.Id == "vanilla" ? .3f : 0), 1)), SurroundColors = [ArtworkTheme.Fade(c, 0)] };
             g.FillPath(b, p);
         }
         // the curve at the page's side
@@ -410,17 +413,16 @@ public sealed partial class ClassicSurface
         float s = _s; var m = menus[i];
         var (mark, nx, ny, px, room, row) = PanelWords(menus, i, W, top, bottom);
         Color c = PanelColor(m.Id), pale = on ? Color.White : ArtworkTheme.Mix(c, Color.White, .8f), under = ArtworkTheme.Mix(c, Color.Black, .45f);
-        if (on) foreach (var p in MarkPaths(m.Id, mark.At)) using (p) Glow(g, p, ArtworkTheme.Mix(c, Color.White, .45f), 16 * s, .75f);
         DrawMark(g, m.Id, mark.At, pale);
         float w = NameWidth(m.Title, px); if (w > room) { px *= room / w; w = room; }
         float bounce = on ? 1 + .06f * (1 - ArtworkTheme.Ease(Clamp01(since / .2f))) : 1;
         PaintName(g, m.Title, row ? nx + w / 2 : nx, ny, px * bounce, pale, on ? 1 : 0, under);
         if (m.Short == "") return;
-        var (f, text) = FitNav(g, m.Short, 17 * s, room);
-        ArtworkTheme.Label(g, text, f, A(on ? Color.White : pale), row ? nx : nx - room / 2, ny + px * .5f + 4 * s, 26 * s, 0, row ? StringAlignment.Near : StringAlignment.Center, row ? 0 : room);
+        var (f, text) = FitNav(g, m.Short, 18 * s, room);
+        ArtworkTheme.Label(g, text, f, A(on ? Color.White : pale), row ? nx : nx - room / 2, ny + px * .365f + 11 * s, 26 * s, 0, row ? StringAlignment.Near : StringAlignment.Center, row ? 0 : room);
         if (m.Percent < 0) return;
         float bw = Math.Min(280 * s, room);
-        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .5f + 34 * s, bw);
+        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .365f + 42 * s, bw);
     }
 
     // ---- large names ----
@@ -451,9 +453,9 @@ public sealed partial class ClassicSurface
     {
         if (line > 0)
         {
-            using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, line)), px * .2f) { LineJoin = LineJoin.Round })
+            using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, line)), px * .155f) { LineJoin = LineJoin.Round })
             {
-                var low = g.Save(); g.TranslateTransform(px * .015f, px * .045f); g.DrawPath(pen, path); g.Restore(low);
+                var low = g.Save(); g.TranslateTransform(px * .012f, px * .055f); g.DrawPath(pen, path); g.Restore(low);
                 g.DrawPath(pen, path);
             }
         }
@@ -483,9 +485,10 @@ public sealed partial class ClassicSurface
     // How one menu is laid out, in units of a page that is 1280 wide and 616 high: its tiles for n choices (the main one
     // first), two points of the mark and where they lie on the page (the mark, very large, is the white behind the menu), the
     // part of the mark and of the page that the picture lies in and where the picture's middle is, and the strip's line.
+    // Shade is how dark the page behind is, Lit the selected tile's colour where it isn't the panel's.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
-        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip);
+        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null);
     static MenuLook LookOf(string id) => id switch { "vanilla" => VanillaLook, "mods" => ModdedLook, "hdr" => HdrLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
@@ -554,7 +557,7 @@ public sealed partial class ClassicSurface
         string chosen = choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(_playOpen == m.Id ? _sel : 0, 0, choices.Length - 1)];
         float since = Selected(chosen, live);
         string picture = ItemMark(m.Items.FirstOrDefault(i => i.Id == chosen) is { Id: not null } now ? now : new PlayItem("note", "", ""));
-        if (picture == "play") picture = m.Id;
+        if (picture == "play" || m.Percent >= 0) picture = m.Id;   // (while a job runs, not the mark of its Cancel)
         string info = m.Line;
         var tiles = new List<(float X, float Y)[]>();
         var strip = new RectangleF();
@@ -580,13 +583,13 @@ public sealed partial class ClassicSurface
         void Still(Graphics to)
         {
             PaintMenuField(to, m.Id, c, W, top, bottom);
-            for (int i = 0; i < n; i++) PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, false, m.Percent, 9);
+            for (int i = 0; i < n; i++) PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, LookOf(m.Id).Lit ?? Vivid(c), false, m.Percent, 9);
             PaintMenuStrip(to, m, strip, c);
         }
         void Choice(Graphics to, float late, float seen)
         {
             PaintMenuPicture(to, m.Id, c, W, top, bottom, picture, seen, late);
-            if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, true, m.Percent, late);
+            if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, LookOf(m.Id).Lit ?? Vivid(c), true, m.Percent, late);
             PaintMenuName(to, m, top, seen, back);
         }
         var page = new RectangleF(0, top, W, bottom - top);
@@ -630,7 +633,7 @@ public sealed partial class ClassicSurface
     void PaintMenuField(Graphics g, string id, Color c, int W, float top, float bottom)
     {
         float s = _s, h = bottom - top;
-        g.DrawImage(FieldImage("menu:" + id, c, W, h, 91, .5f), new RectangleF(0, top, W, h), _alpha);
+        g.DrawImage(FieldImage("menu:" + id, c, W, h, 91, LookOf(id).Shade), new RectangleF(0, top, W, h), _alpha);
         if (_playRows) return;
         var mark = MenuMark(id, W, top, bottom);
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, h));
@@ -654,27 +657,20 @@ public sealed partial class ClassicSurface
     }
 
     // The way back and the open menu's name, in the corner.
-    float MenuNameWidth(PlayMenu m) => 58 * _s + 26 * _s + 26 * _s + 11 * _s + NameWidth(m.Title, 23 * _s) + 40 * _s;
+    float MenuNameWidth(PlayMenu m) => CornerWidth(m.Title, true);
     void PaintMenuName(Graphics g, PlayMenu m, float top, float shown, float over)
     {
-        float s = _s, h = 46 * s, z = 26 * s, back = 58 * s, hv = ArtworkTheme.Ease(over);
-        Color c = PanelColor(m.Id);
-        float px = 23 * s, w = MenuNameWidth(m), a = _alpha; _alpha = a * shown;
-        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
-        Poly(g, ArtworkTheme.Mix(ArtworkTheme.Mix(c, Color.Black, .1f), Color.White, .3f * hv), (0, top), (back + 8 * s, top), (back - 6 * s, top + h), (0, top + h));
-        PaintBackArrow(g, 26 * s, top + h / 2);
-        var at = new Turn(z / 48, 0, back + 24 * s, top + (h - z) / 2);
-        DrawMark(g, m.Id, at.At, Color.White);
-        PaintName(g, m.Title, back + 24 * s + z + 11 * s + NameWidth(m.Title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
+        float a = _alpha; _alpha = a * shown;
+        PaintCorner(g, m.Title, m.Id, top, PanelColor(m.Id), over);
         _alpha = a;
     }
 
     // One tile. Its mark and name lie on it, turned the way it is.
-    void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, bool on, int percent, float since)
+    void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, Color bright, bool on, int percent, float since)
     {
         float s = _s;
         bool lit = on && item.On, job = item.Id == "";
-        Color dark = ArtworkTheme.Mix(c, Color.Black, .84f), bright = Vivid(c), pale = ArtworkTheme.Mix(c, Color.White, .84f);
+        Color dark = ArtworkTheme.Mix(c, Color.Black, .84f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         var inside = at;
         if (lit)
@@ -689,7 +685,13 @@ public sealed partial class ClassicSurface
         if (!lit) Fill(at, ArtworkTheme.Fade(dark, .95f));
         else using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(ArtworkTheme.Mix(bright, Color.Black, .1f)), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
         var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-        if (job && percent >= 0) using (var b = new SolidBrush(A(bright))) g.FillRectangle(b, box.X, box.Y, box.Width * Math.Clamp(percent, 0, 100) / 100f, box.Height);
+        if (job && percent >= 0)
+        {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
+            float far = Math.Clamp(percent, 0, 100) / 100f;
+            (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
+            if (at.Length == 4) Fill([at[0], Along(at[0], at[1]), Along(at[3], at[2]), at[3]], bright);
+            else using (var b = new SolidBrush(A(bright))) g.FillRectangle(b, box.X, box.Y, box.Width * far, box.Height);
+        }
         if (lit || job) Hatch(g, box.X, box.Y, box.Width, box.Height, .045f, 5);
         if (lit)
         {   // (darker towards the frame)
@@ -712,29 +714,38 @@ public sealed partial class ClassicSurface
         var lie = new Perspective(w, h, new(l, tl), new(r, tr), new(r, br), new(l, bl));
 
         string kind = ItemMark(item);
+        var fills = MarkBox(job ? "note" : kind);   // (laid out by what is seen of a mark: a pad is wide and low, a bolt narrow and high)
         bool tall = !_playRows && w < h * 1.75f;
         string label = UiLocaleText(item.Label);
-        float px = tall ? Math.Min(h * .2f, (item.Main ? 62 : 40) * s) : Math.Min(h * (item.Main ? .4f : .3f), (item.Main ? 96 : 46) * s), z = job ? 0 : tall ? h * .4f : h * (item.Main ? .54f : .46f);
+        float px = tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s), z = job ? 0 : tall ? Math.Min(h * .45f, px * (item.Main ? 2.6f : 2.1f)) : Math.Min(h * .62f, px * 1.45f);
         string[] lines = [label];
-        if (tall && NameWidth(label, px) > w - 16 * s && label.IndexOf(' ') is > 0 and var cut) lines = [label[..cut], label[(cut + 1)..]];
-        float wide = lines.Max(q => NameWidth(q, px)), between = job || tall ? 0 : px * .42f, fit = Math.Min(1, (w - 16 * s) / (tall ? wide : z + between + wide));
-        px *= fit; wide *= fit; if (!tall) { z *= fit; between *= fit; }
-        // (side by side: the mark and the name share out the room that is left)
-        float rest = tall ? 0 : Math.Max(0, w - z - between - wide), mx = tall ? (w - z) / 2 : rest * .42f, my = tall ? (h - z - px * (.95f * lines.Length + .1f)) / 2 : (h - z) / 2;
-        float nx = tall ? w / 2 : mx + z + between + rest * .12f + wide / 2, ny = tall ? my + z + px * .72f : h / 2;
+        if (tall && NameWidth(label, px) > w - 16 * s && label.Contains(' '))
+        {   // (in two lines, cut where they come out most alike)
+            int cut = Enumerable.Range(0, label.Length).Where(i => label[i] == ' ').MinBy(i => Math.Max(NameWidth(label[..i], px), NameWidth(label[(i + 1)..], px)));
+            lines = [label[..cut], label[(cut + 1)..]];
+        }
+        float deep = tall ? z * fills.Height / 48 : z, broad = tall ? z : z * fills.Width / 48, wide = lines.Max(q => NameWidth(q, px)), between = job ? 0 : px * (tall ? .36f : .38f), fit = Math.Min(1, (w - 16 * s) / (tall ? wide : broad + between + wide));
+        px *= fit; wide *= fit; if (!tall) { z *= fit; broad *= fit; between *= fit; }
+        // (the mark and the name are one group in the middle of the tile, measured on the capitals)
+        float under = tall && lines[^1].IndexOfAny(['g', 'j', 'p', 'q', 'y']) >= 0 ? px * .1f : 0;
+        float mx = tall ? (w - z) / 2 : (w - broad - between - wide) / 2, my = tall ? (h - deep - between - px * (.73f + .95f * (lines.Length - 1))) / 2 - under : h / 2;
+        float nx = tall ? w / 2 : mx + broad + between + wide / 2, ny = tall ? my + deep + between + px * .365f : h / 2;
+        // (above one another: each in the middle of the tile at its own height, so that the group leans as the tile does)
+        float Lean(float y) => !tall || at.Length != 4 ? 0 : ((at[0].X + at[1].X) * (1 - y / h) + (at[3].X + at[2].X) * (y / h) - l - r) / 2;
+        (mx, my) = tall ? (w / 2 + Lean(my + deep / 2) - (fills.X + fills.Width / 2) * z / 48, my - fills.Y * z / 48) : (mx - fills.X * z / 48, h / 2 - (fills.Y + fills.Height / 2) * z / 48);
         float dim = _alpha; if (!item.On) _alpha *= .4f;
         Color ink = lit || job ? Color.White : pale;
         if (!job)
         {
             PointF On(float x, float y) => lie.At(mx + x * z / 48, my + y * z / 48);
-            if (lit) foreach (var p in MarkPaths(kind, On)) using (p) Glow(g, p, ArtworkTheme.Mix(c, Color.White, .4f), 11 * s, .6f);
+            if (lit) foreach (var p in MarkPaths(kind, On)) using (p) Glow(g, p, ArtworkTheme.Mix(c, Color.White, .4f), 15 * s, .5f);
             DrawMark(g, kind, On, ink);
         }
         foreach (string line in lines)
         {
             var (_, nw, ntop, cap) = NamePath(line); float k = px / 100;
             using var p = new GraphicsPath(); var f = FH(px);
-            p.AddString(line, f.FontFamily, (int)f.Style, px, new PointF(nx - nw * k / 2, ny - (ntop + cap / 2) * k), ArtworkTheme.Typo);
+            p.AddString(line, f.FontFamily, (int)f.Style, px, new PointF(nx + (job ? 0 : Lean(ny)) - nw * k / 2, ny - (ntop + cap / 2) * k), ArtworkTheme.Typo);
             p.Warp(lie);
             InkName(g, p, px, ink, lit || job ? 1 : 0, Color.Transparent);
             ny += px * .95f;
