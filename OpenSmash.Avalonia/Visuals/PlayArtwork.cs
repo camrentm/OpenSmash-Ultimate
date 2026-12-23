@@ -1,5 +1,5 @@
 // The Play page, the launcher's first, as the game's main menu: one large panel for each way to play (without mods, with
-// them and in SSBU Arena, the last on Windows only). A panel opens that way's own
+// them, HDR and SSBU Arena; the last two on Windows only: HdrArtwork.cs). A panel opens that way's own
 // menu, where its choices are: play, a private room, install and so on.
 using System.Drawing;
 using System.Globalization;
@@ -19,6 +19,7 @@ public sealed partial class ClassicSurface
     string _playFrom = "";   // (the menu that is being left)
     double _playOpenAt = -9;
     bool _playRows;   // (a narrow window: the panels one under the other)
+    bool _lastHdr;   // (the game was last started with HDR)
     internal bool ArenaSupported = OperatingSystem.IsWindows();   // (SSBU Arena has no Linux or macOS build)
     bool RankedShown => CompetitiveOn && ArenaSupported;
 
@@ -32,6 +33,7 @@ public sealed partial class ClassicSurface
             new("mods", "Modded", "Play with your mods on.", ModdedLine(),
                 [new("play:mods", "Play", "Start the game with your mods on.", true, !Busy), new("play:mods:room", "Private room", together, On: !Busy), new("play:mods:list", "Your mods", "Turn mods on and off, or get new ones.")]),
         };
+        if (HdrSupported) menus.Add(HdrMenu());
         if (RankedShown) menus.Add(RankedMenu());
         return menus.ToArray();
     }
@@ -39,7 +41,7 @@ public sealed partial class ClassicSurface
     // Every control the arrows reach, in reading order: the panels, or the open menu's choices.
     string[] PlayChoices => PlayMenus() is var menus && menus.FirstOrDefault(m => m.Id == _playOpen) is { } open
         ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : menus.Select(m => "play:open:" + m.Id).ToArray();
-    static bool OnPlayCard(string id) => id.StartsWith("play:");
+    static bool OnPlayCard(string id) => id.StartsWith("play:") || id.StartsWith("hdr:");
 
     string ModdedLine()
     {
@@ -69,12 +71,13 @@ public sealed partial class ClassicSurface
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
         if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
-        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + _launchMode));   // (the last one started)
+        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started)
     }
 
     bool ActivatePlayHit(string id)
     {
         if (id.StartsWith("play:open:")) { OpenPlayMenu(id[10..]); return true; }
+        if (ActivateHdr(id)) return true;   // (HdrArtwork.cs)
         switch (id)
         {
             case "play:back": OpenPlayMenu(""); return true;
@@ -98,7 +101,8 @@ public sealed partial class ClassicSurface
     internal void SetLaunchMode(string mode)
     {
         if (PrivatePlay != null) return;   // (a private room's start leaves the choice as it was)
-        _launchMode = mode;
+        _lastHdr = mode == "hdr";   // (only remembered: Play's own mode stays as it was, as on Windows)
+        if (!_lastHdr) _launchMode = mode;
         if (Project == null) return;
         try
         {

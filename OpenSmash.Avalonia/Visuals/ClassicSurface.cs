@@ -42,7 +42,7 @@ public sealed partial class ClassicSurface : Control
     public bool Updates => _optUpdates;
     public bool AcceptLicense => _optLicense;
     public int Jobs => _jobs;
-    public string LaunchMode => PrivatePlay!=null?(PrivatePlayMods?"mods":"vanilla"):_launchMode;
+    public string LaunchMode => HdrLaunch?"mods":PrivatePlay!=null?(PrivatePlayMods?"mods":"vanilla"):_launchMode;
     /// <summary>this start's private room (OpenSmash.Core.PrivatePlay.Environment), the saved settings kept: without mods
     /// (the VANILLA card's PRIVATE ROOM) or with the enabled ones (MODDED's)</summary>
     internal Dictionary<string,string>? PrivatePlay;
@@ -190,7 +190,7 @@ public sealed partial class ClassicSurface : Control
             string version=project.PathIn("version.txt");
             _version=File.Exists(version)?File.ReadLines(version).FirstOrDefault(l=>l.Trim().Length>0 && !l.StartsWith('#') && !l.StartsWith(';'))?.Trim()??"":"";
             string launch=project.PathIn("build","launch_mode.txt");
-            if(changed && File.Exists(launch)) _launchMode=File.ReadAllText(launch).Trim()=="vanilla"?"vanilla":"mods";
+            if(changed && File.Exists(launch)) {string last=File.ReadAllText(launch).Trim();_launchMode=last=="vanilla"?"vanilla":"mods";_lastHdr=last=="hdr";}
             ShowSavedMods(project);
             if(changed||!wasBuilt&&_built)LoadSettings();
         }
