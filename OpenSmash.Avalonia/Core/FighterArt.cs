@@ -26,8 +26,9 @@ public static class FighterArt
     // The large picture of a fighter, as on the character select screen: the whole figure on nothing, cut to its edges
     // (1132 x 1212 for one fighter, 3972 x 2208 for another in 13.0.5).
     const string Kind = "3";
-    // The longer side of a kept copy: a menu's picture is 600 px high in a window that fills most of a 1080p screen.
-    const int Side = 1000;
+    // How large the figure in a kept copy is at most (FighterPicture.Side): about what the largest one in a menu needs in a
+    // window that fills a 1440p screen.
+    const int Side = 700, MaxSide = 4096;
 
     /// <summary>where the copies are kept, or null (turned off, or no folder of the user's own)</summary>
     public static string? Folder()
@@ -98,7 +99,7 @@ public static class FighterArt
     {
         var full = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
         System.Runtime.InteropServices.Marshal.Copy(pixels, 0, full.GetPixels(), pixels.Length);
-        float k = Side / (float)Math.Max(w, h);
+        float k = Side / FighterPicture.Of(full).Side;
         if (k >= 1) return full;
         using (full) return full.Resize(new SKImageInfo(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)), SKColorType.Bgra8888, SKAlphaType.Premul), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
     }
@@ -106,7 +107,7 @@ public static class FighterArt
     static SKBitmap? Open(string file)
     {
         using var codec = SKCodec.Create(file);
-        if (codec == null || codec.Info.Width > Side || codec.Info.Height > Side) return null;
+        if (codec == null || codec.Info.Width > MaxSide || codec.Info.Height > MaxSide) return null;
         return SKBitmap.Decode(codec, new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
     }
 }
