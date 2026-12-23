@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace OpenSmash.Core.Arena
 {
@@ -177,6 +178,25 @@ namespace OpenSmash.Core.Arena
             if (s.Play?.HintMessage is string hm) lines.Add(hm);
             if (s.Version != null) lines.Add("SSBU Arena " + s.Version + (s.InstallDir != null ? " - " + s.InstallDir : ""));
             return string.Join("\n\n", lines);
+        }
+
+        /// <summary>the folders of an uninstall, at most `most` a list: what goes, what is kept (the saves), what is left as not
+        /// SSBU Arena's. text: the launcher's translation of a catalog text</summary>
+        public static string Removal(string goesTitle, string[] goes, string[] kept, string[] left, Func<string, string> text, int most = 10)
+        {
+            var sb = new StringBuilder();
+            void List(string title, string[] paths)
+            {
+                if (paths == null || paths.Length == 0) return;
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append(title);
+                foreach (string p in paths.Take(most)) sb.Append("\n  ").Append(p);
+                if (paths.Length > most) sb.Append("\n  ").Append(string.Format(text("... and {0} more"), paths.Length - most));
+            }
+            if (goesTitle != null) List(goesTitle, goes);
+            List(text("Kept:"), kept);
+            List(text("Left as they are (not SSBU Arena's files):"), left);
+            return sb.ToString();
         }
     }
 

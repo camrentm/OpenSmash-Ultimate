@@ -155,7 +155,8 @@ public sealed partial class ClassicSurface
                     string val = ShownValue(set);
                     if (set.Text && inView)
                         _editRects[set.Key] = new Rectangle((int)ctlX, (int)cy, (int)ctlW, (int)ctlH);
-                    if (set.Action != null)
+                    if (set.Key == "arena_about") { }   // (SSBU Arena's version and folder: nothing to set)
+                    else if (set.Action != null)
                     {
                         SettingsButton(g, val, ctlX, cy, ctlW, ctlH, false, Hov(id + ":dd", enabled && _hover == id + ":dd"), enabled, 15 * s, Press(id + ":dd"));
                     }

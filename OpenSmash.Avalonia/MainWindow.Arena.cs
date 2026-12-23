@@ -18,6 +18,8 @@ public sealed partial class MainWindow
     DateTime _arenaLookedAt = DateTime.MinValue;
     bool _arenaHidden;        // (this window hidden while SSBU Arena's game runs)
     bool _arenaLastOffline;   // (the last Play: Retry plays the same way)
+    bool _arenaStarting;      // (Play was pressed, SSBU Arena's settings are read before its start)
+    string? _arenaSynced;     // (the revision of SSBU Arena's settings that has OpenSmash's values, null: not looked at)
 
     /// <summary>the hand-off of the project in root (made again when the project changes)</summary>
     void ArenaInit(string root)
@@ -34,6 +36,8 @@ public sealed partial class MainWindow
         _arena?.Dispose();
         _arenaRoot = root;
         _arena = arena;
+        _arenaSynced = null;
+        Surface.ArenaSharedChanged -= ArenaShareOne; Surface.ArenaSharedChanged += ArenaShareOne;
         arena.Log = s => Updater.Log(root, s);
         arena.StateChanged += (_, s) => { if (_arena == arena && !_closed) ArenaShow(s); };   // (on the UI thread, where it was made)
         ArenaShow(arena.State);
@@ -58,6 +62,9 @@ public sealed partial class MainWindow
         if (before.Kind == ArenaStateKind.Installing && s.Kind != ArenaStateKind.Installing)
             view.Note = s.Kind == ArenaStateKind.Error || s.Cancelled ? "" : UiLocale.Text(ArenaText.Result(before.Operation, s.Result));
         else if (before.Kind != s.Kind) view.Note = "";
+        Surface.ArenaSettingsUpdate();
+        if (before.Kind == ArenaStateKind.Installing && s.Kind == ArenaStateKind.Error && Surface.CurrentView == "settings")
+            Surface.Alert("SSBU Arena", UiLocale.Text(ArenaText.Error(s.ErrorName)));   // (asked for in Settings: its error said there too)
         ArenaHideForGame(s.Kind == ArenaStateKind.Playing && s.Play?.Exited != true);
         Surface.InvalidateVisual();
     }
@@ -96,7 +103,12 @@ public sealed partial class MainWindow
         return true;
     }
 
-    void ArenaNote(string text) { Surface.Arena.Note = UiLocale.Text(text); Surface.InvalidateVisual(); }
+    void ArenaNote(string text)
+    {
+        Surface.Arena.Note = UiLocale.Text(text);
+        if (text != "" && Surface.CurrentView == "settings") Surface.Alert("SSBU Arena", Surface.Arena.Note);   // (the note is the Play page's)
+        Surface.InvalidateVisual();
+    }
 
     async Task ArenaRun(Func<Task> run)
     {
@@ -130,6 +142,7 @@ public sealed partial class MainWindow
                 if (Surface.Community.Error != "") ArenaNote(Surface.Community.Error);
                 break;
             case "arena:verify": Surface.Navigate("setup"); break;   // (its Check files; finished steps are skipped)
+            case "arena:remove": await ArenaRemove(); break;
             case "arena:settings": await ArenaOpenPage("settings"); break;
             case "arena:logs": await ArenaOpenPage("settings:help"); break;
             case "arena:fix": await ArenaFix(ArenaText.FixAction(s), thenPlay: s.Operation == "play"); break;
@@ -180,7 +193,17 @@ public sealed partial class MainWindow
             // (OpenSmash's "Send crash reports" is SSBU Arena's too: off here, nothing is uploaded)
             UploadCrash = CrashReportsOn(_arenaRoot),
         };
-        await ArenaRun(() => _arena.PlayAsync(new ArenaAccount(_account), options));
+        if (_arenaStarting) return;
+        _arenaStarting = true;
+        try
+        {
+            await ArenaRun(async () =>
+            {
+                await ArenaShareAll();
+                await _arena.PlayAsync(new ArenaAccount(_account), options);
+            });
+        }
+        finally { _arenaStarting = false; }
     }
 
     /// <summary>SSBU Arena's own window on one page</summary>
@@ -192,5 +215,62 @@ public sealed partial class MainWindow
             var r = await _arena.OpenPageAsync(page, new ArenaAccount(_account));
             if (r.ErrorCode is int code) ArenaNote(code == ArenaCodes.Busy ? "Close SSBU Arena's window first." : ArenaText.Error(ArenaCodes.Name(code)));
         });
+    }
+
+    // ---- the settings both games have: OpenSmash's own value is sent to SSBU Arena, never the other way
+
+    bool ArenaTakesSettings => _arena != null && Surface.Arena.State is { Installed: true, Protocol: >= 2 } s && s.Kind != ArenaStateKind.Installing;
+
+    /// <summary>one of them changed in Settings. A failure is only logged: the next Play sends them all again.</summary>
+    async void ArenaShareOne(string key)
+    {
+        if (!ArenaTakesSettings || _arenaRoot == null) return;
+        _arenaSynced = null;
+        string root = _arenaRoot, value = Surface.GetSetting(key);
+        try
+        {
+            var r = await _arena!.SetSharedAsync(key, value);
+            if (!r.Ok) Updater.Log(root, "SSBU Arena: shared " + key + " not written: " + r);
+        }
+        catch (Exception e) { Updater.Log(root, "SSBU Arena: shared " + key + ": " + e.Message); }
+    }
+
+    /// <summary>before a start: all of them, and SSBU Arena's input delay back to auto (ArenaShared.Fixed), read only when its
+    /// settings changed since the last time (about a second). A failure does not stop the start.</summary>
+    async Task ArenaShareAll()
+    {
+        if (!ArenaTakesSettings || _arenaRoot == null || _arenaSynced != null && _arenaSynced == Surface.Arena.State.SettingsRev) return;
+        try
+        {
+            var r = await _arena!.SyncSharedAsync(Surface.ArenaSharedValues());
+            if (r.Ok) _arenaSynced = r.Rev; else Updater.Log(_arenaRoot, "SSBU Arena: settings before Play: " + r);
+        }
+        catch (Exception e) { Updater.Log(_arenaRoot, "SSBU Arena: settings before Play: " + e.Message); }
+    }
+
+    // ---- removing
+
+    async Task ArenaRemove()
+    {
+        var s = Surface.Arena.State;
+        if (!s.Installed) return;
+        if (Surface.Arena.PlayBusy || ArenaProcesses.ArenaGame(s)) { ArenaNote("Close SSBU Arena's game first."); return; }
+        if (s.Protocol < 2 || !s.Has("uninstall")) { Surface.Alert("SSBU Arena", UiLocale.Text("Update SSBU Arena to remove it from here, or remove its folder.")); return; }
+        // first SSBU Arena's own dry run: the question names the folders it would remove, and the ones it leaves
+        ArenaState? dry = null;
+        await ArenaRun(async () => dry = await _arena!.UninstallAsync(keepSaves: true, dryRun: true));
+        if (dry?.Result != "dry_run") return;   // (its error is shown)
+        if (dry.Removed is not { Length: > 0 }) { Surface.Alert("SSBU Arena", UiLocale.Text("SSBU Arena found nothing of its own to remove here.")); return; }
+        Surface.ArenaAskRemove(ArenaText.Removal(UiLocale.Text("These folders go:"), dry.Removed, null, dry.Left, UiLocale.Text, 4), keep => _ = ArenaRemoveNow(keep));
+    }
+
+    async Task ArenaRemoveNow(bool keepSaves)
+    {
+        ArenaState? end = null;
+        await ArenaRun(async () => end = await _arena!.UninstallAsync(keepSaves));
+        if (end?.Result != "removed") return;
+        // (never "everything is gone" when SSBU Arena kept or left folders: say which)
+        string stay = ArenaText.Removal(null, null, end.Kept, end.Left, UiLocale.Text, 4);
+        Surface.Alert("SSBU Arena", stay == "" ? UiLocale.Text("SSBU Arena was removed.") : UiLocale.Text("SSBU Arena was removed, except these folders:") + "\n\n" + stay);
     }
 }

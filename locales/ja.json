@@ -491,6 +491,8 @@
     "Close SSBU Arena's window to change its settings here.": "ここで設定を変更するには SSBU Arena のウィンドウを閉じてください。",
     "The black and custom stage backgrounds are made once from your game files (about 240 MB). Make them now?": "黒とカスタムのステージ背景は、ゲームファイルから一度だけ作成します（約 240 MB）。今すぐ作成しますか？",
     "Update SSBU Arena to remove it from here, or remove its folder.": "ここから削除するには SSBU Arena を更新するか、フォルダーを削除してください。",
+    "Keep saves": "セーブを残す",
+    "Remove everything": "すべて削除",
     "Keep my SSBU Arena saves and replays": "SSBU Arena のセーブデータとリプレイを残す",
     "Remove SSBU Arena?": "SSBU Arena を削除しますか？",
     "Its folder goes: {0}. OpenSmash, its files and its saves stay as they are.": "フォルダーが削除されます: {0}。OpenSmash とそのファイル、セーブデータはそのままです。",

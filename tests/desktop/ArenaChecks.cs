@@ -150,6 +150,53 @@ static class ArenaChecks
         surface.Activate("modal:no");
         Now("installing"); Now("ready");
         Check(surface.Arena.Note == "SSBU Arena is installed.", "the end of an install is said on the card");
+
+        // Settings > SSBU Arena: there only while it is installed or being set up
+        var tabs = () => ((Array)typeof(ClassicSurface).GetField("_settingsTabs", Any)!.GetValue(surface)!).Cast<object>()
+            .Select(t => (Name: (string)t.GetType().GetField("Name", Any)!.GetValue(t)!, Keys: (string[])t.GetType().GetField("SettingKeys", Any)!.GetValue(t)!)).ToArray();
+        void Tab(string state, params string[] rows)
+        {
+            Now(state);
+            var tab = tabs().FirstOrDefault(t => t.Name == "SSBU Arena");
+            Check((tab.Keys ?? []).SequenceEqual(rows), $"Settings > SSBU Arena, {state}: {string.Join(" ", rows)}");
+        }
+        surface.Navigate("settings");
+        Tab("not-installed");
+        Tab("installing", "arena_about", "arena_cancel");
+        Tab("update-available", "arena_about", "arena_open", "arena_update", "arena_remove");
+        Tab("ready", "arena_about", "arena_open", "arena_remove");
+        Check(tabs()[Array.FindIndex(tabs(), t => t.Name == "SSBU Arena") - 1].Name == "Controls", "Settings > SSBU Arena comes after Controls");
+        foreach (var (language, w, h) in new[] { ("en", 1440, 810), ("en", 800, 1000), ("de", 960, 540) })
+            foreach (var state in new[] { "update-available", "installing" })
+            {
+                UiLocale.Select(language); window.Width = w; window.Height = h; Now(state);
+                surface.Activate("tab:" + Array.FindIndex(tabs(), t => t.Name == "SSBU Arena"));
+                Frame($"settings-{language}-{w}x{h}-{state}");
+                asked.Clear(); surface.ActionRequested += asked.Add;
+                foreach (var id in hits.Select(x => x.Id).Where(id => id.StartsWith("set:") && id.Split(':').Length == 2).ToArray()) surface.Activate(id);
+                surface.ActionRequested -= asked.Add;
+                Check(asked.SequenceEqual(state == "installing" ? ["arena:cancel"] : ["arena:settings", "arena:update", "arena:remove"]), $"Settings > SSBU Arena, {language} {w}x{h} {state}: {string.Join(" ", asked)}");
+                if (surface.HasPrompt) surface.Activate("modal:no");
+            }
+        Now("not-installed");
+        Check(!tabs().Any(t => t.Name == "SSBU Arena"), "removed: its tab goes and Settings stays open");
+        Frame("settings-removed");
+        UiLocale.Select("en"); window.Width = 1440; window.Height = 810;
+        bool? kept = null; string folders = ArenaText.Removal("These folders go:", [@"D:\Games\SSBU Arena"], null, [@"D:\Games\mods"], UiLocale.Text);
+        surface.ArenaAskRemove(folders, keep => kept = keep); Frame("settings-remove"); surface.Activate("modal:no");
+        Check(kept == null && !surface.HasPrompt, "Remove, Cancel: nothing is removed");
+        surface.ArenaAskRemove(folders, keep => kept = keep); surface.Activate("modal:yes");
+        Check(kept == true, "Remove, Keep saves: the saves stay");
+        kept = null; surface.ArenaAskRemove(folders, keep => kept = keep); surface.Activate("modal:mid"); Frame("settings-remove-everything");
+        Check(kept == null && surface.HasPrompt, "Remove everything asks once more");
+        surface.Activate("modal:yes"); Check(kept == false, "Remove everything, confirmed");
+        var shared = surface.ArenaSharedValues();
+        Check(shared.ContainsKey("region") && shared.ContainsKey("volume") && !shared.ContainsKey("complete_save"), "the settings both games have are sent, only those this launcher has");
+        string? changed = null; surface.ArenaSharedChanged += key => changed = key;
+        string volume = surface.GetSetting("volume"); surface.ChangeSetting("volume", "55");
+        Check(changed == "volume", "a changed volume is sent to SSBU Arena"); surface.ChangeSetting("volume", volume);
+        changed = null; surface.ChangeSetting("hide_cursor", surface.GetSetting("hide_cursor"));
+        Check(changed == null, "a setting SSBU Arena does not have is not sent");
         window.Close();
         surface.ArenaSupported = OperatingSystem.IsWindows();
     }
