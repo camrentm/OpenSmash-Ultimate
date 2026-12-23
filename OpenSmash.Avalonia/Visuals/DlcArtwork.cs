@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface
         ReadDlc();
         var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
         top -= 20 * s; viewH += 20 * s;   // (flat on the page, as Update)
-        float textW = Math.Min(cw, 660 * s);
+        float textW = Math.Min(cw, 720 * s);
         int n = _dlc.Count;
         string title = DlcBusy ? "Reading the DLC…" : n == 0 ? "No DLC on" : n == 1 ? "1 DLC package on" : UiLocale.Format("{0} DLC packages on", n);
         string about = n == 0
@@ -46,7 +46,7 @@ public sealed partial class ClassicSurface
             using var sf = new StringFormat { Trimming = StringTrimming.EllipsisWord, FormatFlags = StringFormatFlags.LineLimit };
             return g.MeasureString(UiLocale.Text(text), font, (int)Math.Max(1, textW), sf).Height + 4 * s;
         }
-        Font body = FB(14 * s);
+        Font body = FB(14.5f * s);
         float bh = 44 * s, gap = 12 * s, wFiles = 190 * s, wFolder = 170 * s;
         bool stack = wFiles + gap + wFolder > cw;   // (a narrow window: one button over the other, as Storage's)
         float buttonsH = stack ? bh * 2 + gap : bh;
@@ -57,7 +57,7 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Label(g, shown, titleFont, A(n > 0 && !DlcBusy ? ArtworkTheme.Text : ArtworkTheme.Muted), x, top + 24 * s, 34 * s);
         float ty = top + 76 * s, by = top + ch - 28 * s - buttonsH;
         if (answerH > 0) ArtworkTheme.DrawWrapped(g, _dlcAnswer, body, A(ArtworkTheme.Text), x - 2 * s, ty, textW, answerH);
-        ArtworkTheme.DrawWrapped(g, about, body, A(ArtworkTheme.Muted), x - 2 * s, ty + answerPart, textW, Math.Max(0, by - ty - answerPart - 12 * s));
+        ArtworkTheme.DrawWrapped(g, about, body, A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, .5f)), x - 2 * s, ty + answerPart, textW, Math.Max(0, by - ty - answerPart - 12 * s));
 
         void Button(string id, string text, float bx, float y, float w, bool primary)
         {
