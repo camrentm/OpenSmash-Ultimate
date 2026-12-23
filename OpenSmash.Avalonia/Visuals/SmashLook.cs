@@ -46,9 +46,9 @@ public sealed partial class ClassicSurface
     }
 
     // Thin slanted lines over a dark surface, as on the game's rows and bars.
-    void Hatch(Graphics g, float x, float y, float w, float h, float alpha)
+    void Hatch(Graphics g, float x, float y, float w, float h, float alpha, float every = 6)
     {
-        float s = _s, step = 6 * s;
+        float s = _s, step = every * s;
         using var pen = new Pen(A(ArtworkTheme.Fade(Color.White, alpha)), Math.Max(1, 1.5f * s));
         for (float at = x - h; at < x + w; at += step) g.DrawLine(pen, at, y + h, at + h, y);
     }
@@ -67,32 +67,6 @@ public sealed partial class ClassicSurface
         g.SetClip(new RectangleF(0, 0, W / 2f + 1, H)); g.FillEllipse(mid, inset, H * .55f - r, 2 * r, 2 * r); g.Restore(st);
         st = g.Save();
         g.SetClip(new RectangleF(W / 2f, 0, W / 2f + 1, H)); g.FillEllipse(mid, W - inset - 2 * r, H * .55f - r, 2 * r, 2 * r); g.Restore(st);
-    }
-
-    // Heavy white words with a black outline, as the game's menu names.
-    float BigName(Graphics g, string text, float x, float y, float px, float maxW = 0, bool shade = true)
-    {
-        float s = _s;
-        text = OpenSmash.Launcher.UiLocale.Text(text);
-        var f = FB(px, true);
-        float w = ArtworkTheme.TextWidth(g, text, f, 0, false);
-        if (maxW > 0 && w > maxW) { px *= maxW / w; f = FB(px, true); w = maxW; }
-        var (cap, top) = ArtworkTheme.Caps(f);
-        using var path = new GraphicsPath();
-        path.AddString(text, f.FontFamily, (int)f.Style, px, PointF.Empty, ArtworkTheme.Typo);
-        var st = g.Save();
-        g.TranslateTransform(x, y - top);
-        if (shade)
-        {
-            var sh = g.Save(); g.TranslateTransform(px * .05f, px * .07f);
-            using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .45f)), px * .17f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
-            g.Restore(sh);
-        }
-        using (var pen = new Pen(A(Color.Black), px * .17f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
-        using (var pen = new Pen(A(Color.White), px * .035f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
-        using (var b = new SolidBrush(A(Color.White))) g.FillPath(b, path);
-        g.Restore(st);
-        return w;
     }
 
     // The yellow and orange frame of the selected row or button, round (x, y, w, h).
@@ -181,62 +155,6 @@ public sealed partial class ClassicSurface
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
     }
 
-    // One of the main menu's panels: its colour with large facets, and a white and orange edge when it is selected.
-    void PaintPanel(Graphics g, (float X, float Y)[] at, Color c, int seed, float e)
-    {
-        float s = _s;
-        using var path = PolyPath(at);
-        var box = path.GetBounds();
-        using (var b = new LinearGradientBrush(box, A(ArtworkTheme.Mix(c, Color.Black, .16f)), A(ArtworkTheme.Mix(c, Color.White, .08f)), LinearGradientMode.Vertical)) g.FillPath(b, path);
-        var st = g.Save();
-        g.SetClip(path, CombineMode.Intersect);
-        var rnd = new Random(seed);
-        for (int i = 0; i < 7; i++)
-        {
-            float cx = box.X + box.Width * (float)rnd.NextDouble(), cy = box.Y + box.Height * (float)rnd.NextDouble(), r = box.Height * (.5f + .7f * (float)rnd.NextDouble());
-            (float, float) P(double a) => (cx + r * (float)Math.Cos(a), cy + r * (float)Math.Sin(a));
-            double a0 = rnd.NextDouble() * 6.28;
-            Poly(g, ArtworkTheme.Fade(i % 2 == 0 ? Color.White : Color.Black, .055f + .03f * e), P(a0), P(a0 + 2.0), P(a0 + 3.4));
-        }
-        if (e > 0)
-        {
-            using (var pen = new Pen(A(ArtworkTheme.Fade(Color.White, e)), 30 * s)) g.DrawPath(pen, path);
-            using (var pen = new Pen(A(ArtworkTheme.Fade(FrameOrange, e)), 9 * s)) g.DrawPath(pen, path);
-        }
-        g.Restore(st);
-    }
-
-    // The panels' marks, white, in a 48 x 48 box: a fist-sized star, a toolbox, a bolt and a cup.
-    void PanelIcon(Graphics g, string kind, float x, float y, float size, Color? ink = null)
-    {
-        float u = size / 48;
-        Color c = ink ?? ArtworkTheme.Fade(Color.White, .93f);
-        void P(params (float X, float Y)[] at) => Poly(g, c, at.Select(p => (x + p.X * u, y + p.Y * u)).ToArray());
-        void Ring(float cx, float cy, float r, float w, float from, float sweep)
-        {
-            using var p = new GraphicsPath(); p.AddArc(x + (cx - r) * u, y + (cy - r) * u, 2 * r * u, 2 * r * u, from, sweep);
-            using var pen = new Pen(A(c), w * u); g.DrawPath(pen, p);
-        }
-        switch (kind)
-        {
-            case "vanilla":
-                P(Enumerable.Range(0, 16).Select(i => { float r = i % 2 == 0 ? 23 : 12, a = MathF.PI / 8 * i - MathF.PI / 2; return (24 + r * MathF.Cos(a), 24 + r * MathF.Sin(a)); }).ToArray());
-                break;
-            case "mods":
-                Ring(24, 15, 8, 4, 180, 180);
-                P((3, 15), (45, 15), (45, 27), (29, 27), (29, 23), (19, 23), (19, 27), (3, 27));
-                P((3, 30), (19, 30), (19, 34), (29, 34), (29, 30), (45, 30), (45, 43), (3, 43));
-                break;
-            case "hdr":
-                P((29, 1), (8, 27), (21, 27), (17, 47), (40, 19), (27, 19));
-                break;
-            default:
-                P((13, 4), (35, 4), (34, 20), (28, 28), (27, 36), (36, 39), (36, 44), (12, 44), (12, 39), (21, 36), (20, 28), (14, 20));
-                Ring(13, 13, 7, 3.6f, 90, 180); Ring(35, 13, 7, 3.6f, 270, 180);
-                break;
-        }
-    }
-
     // One row of a list as the game draws it: dark, with a slanted pale end that is `end` wide; framed when it is selected.
     void RowBar(Graphics g, float x, float y, float w, float h, bool on, float end = 0, float hover = 0, Color? dark = null)
     {
@@ -275,7 +193,9 @@ public sealed partial class ClassicSurface
         float s = _s, k = enabled ? 1 : .45f, end = arrow ? 26 * s : 0;
         if (on) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, k)))) g.FillRectangle(b, x - 2.5f * s, y - 2.5f * s, w + 5 * s, h + 5 * s);
         using (var b = new SolidBrush(A(on ? ArtworkTheme.Fade(Color.FromArgb(255, 255, 204, 64), enabled ? 1 : .6f) : Color.FromArgb(255, 176, 184, 190)))) g.FillRectangle(b, x, y, w, h);
-        var (f, text) = FitNav(g, name, 15.5f * s, w - 20 * s - end);
+        float px = 15.5f * s, room = w - 12 * s - end, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
+        if (tw > room) px *= Math.Max(.62f, room / tw);   // (smaller before it is cut: "Désactivé" in a switch)
+        var (f, text) = FitNav(g, name, px, room);
         ArtworkTheme.Label(g, text, f, A(on ? Color.FromArgb(255, 34, 30, 20) : Color.FromArgb(255, 96, 105, 112)), x + (arrow ? 4 * s : 0), y, h, 0, StringAlignment.Center, w - end);
         if (arrow) Poly(g, Color.FromArgb(255, 34, 30, 20), (x + w - 24 * s, y + h / 2 - 3.5f * s), (x + w - 12 * s, y + h / 2 - 3.5f * s), (x + w - 18 * s, y + h / 2 + 4 * s));
     }

@@ -468,6 +468,7 @@ public sealed partial class ClassicSurface : Control
     float Press(string id)=>_pressed==id?1:0;
     Font FD(float px)=>Fnt(0,px);
     Font FB(float px,bool bold=false)=>Fnt(bold?2:1,px);
+    Font FH(float px)=>Fnt(6,px);
     Font FM(float px,bool bold=false)=>Fnt(bold?4:3,px);
     float Advance(Graphics g,string text,float px)=>g.MeasureString(text,FD(px),100000,ArtworkTheme.Typo).Width;
     void AddHit(string id,float x,float y,float w,float h)=>_hits.Add((id,new(x,y,w,h)));
