@@ -33,7 +33,7 @@ sealed class FontFamily(SKTypeface face)
 sealed class Font(FontFamily family, float size, FontStyle style = FontStyle.Regular, GraphicsUnit unit = GraphicsUnit.Pixel) : IDisposable
 {
     System.Drawing.Font? _windows;
-    internal System.Drawing.Font Windows=>_windows??=new System.Drawing.Font(WindowsRasterizer.Family(Name),Size,(System.Drawing.FontStyle)(int)Style,System.Drawing.GraphicsUnit.Pixel);
+    internal System.Drawing.Font Windows=>_windows??=new System.Drawing.Font(WindowsRasterizer.Family(Name,Style==FontStyle.Bold),Size,(System.Drawing.FontStyle)(int)Style,System.Drawing.GraphicsUnit.Pixel);
     public Font(string family, float size, FontStyle style = FontStyle.Regular, GraphicsUnit unit = GraphicsUnit.Pixel)
         : this(new FontFamily(SKTypeface.FromFamilyName(family, style == FontStyle.Bold ? SKFontStyle.Bold : SKFontStyle.Normal)), size, style, unit) { }
     public FontFamily FontFamily { get; } = family;
@@ -113,7 +113,7 @@ sealed class GraphicsPath : IDisposable
     public void AddArc(float x, float y, float w, float h, float start, float sweep) {Path.ArcTo(new(x,y,x+w,y+h), start, sweep, false);Windows?.AddArc(x,y,w,h,start,sweep);}
     public void AddString(string text, FontFamily family, int style, float size, PointF point, StringFormat format)
     {
-        if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Face.FamilyName),style,size,point,f);return;}
+        if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Face.FamilyName,style==(int)FontStyle.Bold),style,size,point,f);return;}
         using var paint = new Font(family, size).Paint(Color.White);
         using var textPath = paint.GetTextPath(text, point.X, point.Y - paint.FontMetrics.Ascent);
         Path.AddPath(textPath);
