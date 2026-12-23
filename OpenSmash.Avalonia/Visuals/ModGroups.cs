@@ -30,7 +30,7 @@ public sealed partial class ClassicSurface
                     var activePart = parts[active];
                     var meta = new List<string>();
                     if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(activePart.Category);
-                    if (!string.IsNullOrEmpty(activePart.Author)) meta.Add("By " + activePart.Author);
+                    if (!string.IsNullOrEmpty(activePart.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", activePart.Author));
                     lines.Add(new ModLine
                     {
                         Pick = true,
@@ -66,7 +66,7 @@ public sealed partial class ClassicSurface
                     Find = string.Join("\n", parts.SelectMany(p => new[] { p.GroupTitle, p.Group, p.Name, p.Title, p.Part, p.Category, p.Author })),
                     Open = open,
                     Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
-                    Sub = parts.Length + " parts" + (on == parts.Length ? "" : "  ·  " + on + " on"),
+                    Sub = OpenSmash.Launcher.UiLocale.Format("{0} parts", parts.Length) + (on == parts.Length ? "" : "  ·  " + OpenSmash.Launcher.UiLocale.Format("{0} on", on)),
                     Files = parts.Sum(p => p.Files),
                     Enabled = on == parts.Length,
                     Mixed = on > 0 && on < parts.Length,
@@ -112,7 +112,7 @@ public sealed partial class ClassicSurface
         {
             var meta = new List<string>();
             if (!string.IsNullOrEmpty(m.Category)) meta.Add(m.Category);
-            if (!string.IsNullOrEmpty(m.Author)) meta.Add("By " + m.Author);
+            if (!string.IsNullOrEmpty(m.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", m.Author));
             return new ModLine
             {
                 Child = child,

@@ -57,7 +57,7 @@ static class WindowsRasterizer
         PathGradientBrush radial=>radial.WindowsBrush(),
         _=>throw new NotSupportedException(brush.GetType().Name)
     };
-    public static System.Drawing.Pen Pen(Pen pen)=>new(pen.Color,pen.Width){LineJoin=System.Drawing.Drawing2D.LineJoin.Miter};
+    public static System.Drawing.Pen Pen(Pen pen)=>new(pen.Color,pen.Width){LineJoin=pen.LineJoin==LineJoin.Round?System.Drawing.Drawing2D.LineJoin.Round:System.Drawing.Drawing2D.LineJoin.Miter};
     public static System.Drawing.Bitmap View(Bitmap bitmap)
     {
         if(bitmap.Windows==null)
