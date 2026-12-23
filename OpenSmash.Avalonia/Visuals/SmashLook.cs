@@ -15,7 +15,7 @@ public sealed partial class ClassicSurface
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
         "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
-        "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
+        "settings" or "remap" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => Color.FromArgb(255, 226, 142, 32),
         _ => Color.FromArgb(255, 36, 106, 212),
     };
@@ -56,9 +56,13 @@ public sealed partial class ClassicSurface
     // The light page behind everything but Play: two wide soft curves at the sides.
     void PaintBackdrop(Graphics g, int W, int H)
     {
+        if (ArtworkTheme.Luminance(ArtworkTheme.Bg) < .5f) { using var b = new SolidBrush(ArtworkTheme.Bg); g.FillRectangle(b, 0, 0, W, H); return; }
+        if (WindowsRasterizer.Enabled) g.CopyImage(Drawn("backdrop:" + ArtworkTheme.Bg.ToArgb(), W, H, (d, _, _) => PaintBackdropOnce(d, W, H)));   // (GDI+ takes long for the large curves; Skia is quicker than the copy)
+        else PaintBackdropOnce(g, W, H);
+    }
+    void PaintBackdropOnce(Graphics g, int W, int H)
+    {
         float s = _s, r = H * 1.5f;
-        using (var b = new SolidBrush(ArtworkTheme.Bg)) g.FillRectangle(b, 0, 0, W, H);
-        if (ArtworkTheme.Luminance(ArtworkTheme.Bg) < .5f) return;
         using var side = new SolidBrush(Color.FromArgb(255, 226, 228, 232));
         g.FillRectangle(side, 0, 0, W, H);
         using var mid = new SolidBrush(ArtworkTheme.Bg);
@@ -116,8 +120,16 @@ public sealed partial class ClassicSurface
     float _bandEnd = 40;   // (how deep the band is at its right end: deeper where tabs hang in it, SettingsMenu.cs)
     // The black corner with the page's name and the page's colour running out to the right.
     void PaintBand(Graphics g, int W, string title, string? parent, float t)
+    {   // (it changes only while its colour runs out to the right: one picture from then on)
+        float top = MathF.Floor(HeaderH * _s) - 2;
+        if (t < .35f) PaintBandOnce(g, W, title, parent, t);
+        else g.DrawImage(Drawn($"band:{_view}:{title}:{parent}:{_bandEnd}:{_s}:{PageColor().ToArgb()}:{OpenSmash.Launcher.UiLocale.Language}", W, 90 * _s, (d, _, _) => { d.TranslateTransform(0, -top); PaintBandOnce(d, W, title, parent, 1); }), new RectangleF(0, top, W, MathF.Ceiling(90 * _s)), _alpha);
+    }
+    void PaintBandOnce(Graphics g, int W, string title, string? parent, float t)
     {
         float s = _s, y = HeaderH * s - 1, px = 25 * s;
+        if (parent != null)   // (a long name in a narrow window: smaller, so that it keeps clear of the edge)
+        { float all = ArtworkTheme.TextWidth(g, parent, FH(px)) + ArtworkTheme.TextWidth(g, title, FH(px)), room = W - Math.Max(Gutter * s, BackWidth + 12 * s) - 66 * s; if (all > room) px *= Math.Max(.6f, room / all); }
         // (a page of its own has its mark before its name; one under another has the way back in the corner)
         string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : "";
         float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
@@ -174,16 +186,25 @@ public sealed partial class ClassicSurface
     {
         float s = _s, h = StatusH * s, y = H - h;
         using var _ = OnBlack();
-        using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, y, W, h);
-        Hatch(g, 0, y, W, h, .07f);
-        if (_help != "")
+        g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
+        // (one line fades into the next, over a tenth of a second)
+        if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
+        float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
+        if (fade < 1) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade);
+        PaintHelpLine(g, _help, W, y, h, fade);
+        if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
+    }
+    string _helpShown = "", _helpWas = ""; double _helpAt = -1;
+    void PaintHelpLine(Graphics g, string help, int W, float y, float h, float alpha)
+    {
+        float s = _s;
+        if (help != "")
         {
             bool online = _view == "play" && W > 1050 * s;
             float corner = CornerWidth(W), room = W - corner - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
-            var (f, text) = FitNav(g, _help, 21 * s, room, false);
-            ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
+            var (f, text) = FitNav(g, help, 21 * s, room, false);
+            ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), 0, y, h, 0, StringAlignment.Center, W - corner);
         }
-        if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
     }
 
     // One row of a list as the game draws it: dark, with a slanted pale end that is `end` wide; framed when it is selected.
