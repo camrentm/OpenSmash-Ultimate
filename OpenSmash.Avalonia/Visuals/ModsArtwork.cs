@@ -46,11 +46,28 @@ public sealed partial class ClassicSurface
             var st = PushFade(g, e, 0); g.TranslateTransform(-90 * _s * (1 - e), 0); return st;
         }
 
-        // A mod's own name in the heavy face, its left end at x; one with letters that face lacks in the body face. Never translated.
-        float ModName(Graphics g, string name, float x, float cy, float px, Color c, float line, float room)
+        // A name's outline at 100 pixels, its letters a little apart as in the game's rows.
+        readonly Dictionary<string, (GraphicsPath Path, float W)> _rowNames = [];
+        (GraphicsPath Path, float W) RowName(string name, bool apart)
         {
-            bool heavy = name.All(k => k < 0x180);
-            float Wide(string q) => heavy ? NameWidth(q, px) : ArtworkTheme.TextWidth(g, q, FB(px, true), 0, false);
+            string key = (apart ? "+" : "") + name;
+            if (_rowNames.TryGetValue(key, out var known)) return known;
+            if (_rowNames.Count > 800) { foreach (var old in _rowNames.Values) old.Path.Dispose(); _rowNames.Clear(); }
+            var f = FH(100); var p = new GraphicsPath(); float x = 0;
+            using (var measure = new Bitmap(1, 1)) using (var g = Graphics.FromImage(measure))
+                foreach (char k in name)
+                {
+                    p.AddString(k.ToString(), f.FontFamily, (int)f.Style, 100, new PointF(x, 0), ArtworkTheme.Typo);
+                    x += g.MeasureString(k.ToString(), f, 100000, ArtworkTheme.Typo).Width + (apart ? 6 : 0);
+                }
+            return _rowNames[key] = (p, x - (apart ? 6 : 0));
+        }
+
+        // A mod's own name in the heavy face, its left end at x; one with letters that face lacks in the body face. Never translated.
+        float ModName(Graphics g, string name, float x, float cy, float px, Color c, float line, float room, bool apart = true)
+        {
+            bool heavy = name.All(k => k < 0x180 || k == '\u2026');
+            float Wide(string q) => heavy ? RowName(q, apart).W * px / 100 : ArtworkTheme.TextWidth(g, q, FB(px, true), 0, false);
             if (Wide(name) > room)
             {
                 int keep = name.Length;
@@ -58,28 +75,39 @@ public sealed partial class ClassicSurface
                 name = name[..keep].TrimEnd() + "\u2026";
             }
             float w = Wide(name);
-            if (heavy) PaintName(g, name, x + w / 2, cy, px, c, line, Color.Transparent);
+            if (heavy)
+            {
+                var (cap, top) = ArtworkTheme.Caps(FH(100)); float k = px / 100;
+                var st = g.Save(); g.TranslateTransform(x, cy - (top + cap / 2) * k); g.ScaleTransform(k, k);
+                InkName(g, RowName(name, apart).Path, 100, c, line, Color.Transparent);
+                g.Restore(st);
+            }
             else { using var b = new SolidBrush(A(c)); var f = FB(px, true); var (cap, top) = ArtworkTheme.Caps(f); g.DrawString(name, f, b, x, cy - cap / 2 - top, ArtworkTheme.Typo); }
             return w;
         }
+        static readonly Color RowInk = Color.FromArgb(255, 226, 233, 238);   // (a row's name and mark: a little off white, only the picked one is white)
 
         static readonly string[] ModActionNames = ["Browse", "Add", "Check", "Plugins", "Share"];
-        // (the page says "Mods" already. Japanese, Korean and Chinese have one short word for all of "Browse mods", and "Browse" alone means a file picker there)
-        string ModActionName(int i) => UiLocaleText(i == 0 && !ArtworkTheme.OwnFaces ? "Browse mods" : ModActionNames[i]);
         static readonly string[] ModActionMarks = ["find", "add", "check", "plug", "share"];
         static readonly string[] ModActionHelp = ["Find new mods on GameBanana.", "Add a mod from a folder or a zip file.", "Look for updates and mods that change the same files.", "See and update the community plugins.", "Send your mod list to a friend, or use theirs."];
 
         // The action under the pointer or the keys, or none.
         string LitModAction() => !_keys && _hover != null && ModActionIds.Contains(_hover) ? _hover : _keys && _sel < ModActionCount && _sel < ModActionIds.Length ? ModActionIds[_sel] : "";
 
-        // What can be done with mods: a row of tiles like the ones on the game's Options page, the mark on a darker end.
-        void PaintModTiles(Graphics g, string lit, float since)
+        // One tile: what it does when clicked, its name, mark and line for the help bar.
+        readonly record struct ModTile(string Id, string Name, string Mark, string Help, bool On = true);
+        // (the page says "Mods" already. In Japanese, Korean and Chinese "Browse" alone means a file picker, and "Browse mods" is as short)
+        ModTile[] ModTiles() => Enumerable.Range(0, Math.Min(ModActionIds.Length, ModActionCount)).Select(i =>
+            new ModTile(ModActionIds[i], i == 0 && !ArtworkTheme.OwnFaces ? "Browse mods" : ModActionNames[i], ModActionMarks[i], ModActionHelp[i], ModActionIds[i] != "act:add" || !Busy)).ToArray();
+
+        // What can be done on a page: a row of tiles like the ones on the game's Options page, the mark on a darker end.
+        void PaintModTiles(Graphics g, ModTile[] tiles, string lit, float since)
         {
             float s = _s, x = Gutter * s, y = ModTilesTop * s, h = ModTilesH * s, gap = 14 * s, room = ModsListWidth * s;
-            int n = Math.Min(ModActionIds.Length, ModActionCount);
+            int n = tiles.Length;
             float px = 20 * s, side = 50 * s, pad = 34 * s;
             // (a narrower page: less room round the names, then only the marks' ends get smaller too, then the names)
-            float Names() => Enumerable.Range(0, n).Sum(i => NameWidth(ModActionName(i), px));
+            float Names() => Enumerable.Range(0, n).Sum(i => NameWidth(tiles[i].Name, px));
             float left = room - gap * (n - 1) - side * n;
             if (Names() + pad * n > left) { gap = 10 * s; side = 38 * s; pad = 18 * s; left = room - gap * (n - 1) - side * n; }
             // (long names in a narrow window: the mark over the name)
@@ -88,12 +116,12 @@ public sealed partial class ClassicSurface
             if (Names() + pad * n > left) px *= (left - pad * n) / Names();
             float extra = Math.Max(0, left - pad * n - Names()) / n;
             var at = new RectangleF[n];
-            for (int i = 0; i < n; i++) { float w = side + pad + extra + NameWidth(ModActionName(i), px); at[i] = new(x, y, w, h); x += w + gap; }
-            foreach (int i in Enumerable.Range(0, n).OrderBy(i => ModActionIds[i] == lit))
+            for (int i = 0; i < n; i++) { float w = side + pad + extra + NameWidth(tiles[i].Name, px); at[i] = new(x, y, w, h); x += w + gap; }
+            foreach (int i in Enumerable.Range(0, n).OrderBy(i => tiles[i].Id == lit))
             {
-                string id = ModActionIds[i], name = ModActionName(i);
+                string id = tiles[i].Id, name = tiles[i].Name;
                 var r = at[i];
-                bool enabled = id != "act:add" || !Busy, on = id == lit && enabled;
+                bool enabled = tiles[i].On, on = id == lit && enabled;
                 var st = PushModsIn(g, i);
                 float whole = _alpha; if (!enabled) _alpha *= .45f;
                 if (on) SelectFrame(g, r.X, r.Y, r.Width, r.Height);
@@ -102,11 +130,11 @@ public sealed partial class ClassicSurface
                 if (!over) Poly(g, on ? Color.Black : ArtworkTheme.Mix(Pale, Slate, .16f), (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
                 if (on) { var clip = g.Save(); g.SetClip(r); Hatch(g, r.X + side, r.Y, r.Width - side, h, .08f); g.Restore(clip); ModsFlash(g, r.X, r.Y, r.Width, r.Height, since); }
                 float z = over ? 22 * s : side * .6f, mx = r.X + ((over ? r.Width : side) - z) / 2, my = over ? r.Y + 6 * s : r.Y + (h - z) / 2;
-                DrawMark(g, ModActionMarks[i], (a, b) => new(mx + a * z / 48, my + b * z / 48), on ? Color.White : ArtworkTheme.Mix(PageColor(), Color.Black, .25f));
+                DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), on ? Color.White : ArtworkTheme.Mix(PageColor(), Color.Black, .25f));
                 PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? Color.White : Slate, on ? 1 : 0, Color.Transparent);
                 _alpha = whole; PopFade(g, st);
                 if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
-                if (on) _help = UiLocaleText(ModActionHelp[i]);
+                if (on) _help = UiLocaleText(tiles[i].Help);
             }
         }
 
@@ -118,6 +146,15 @@ public sealed partial class ClassicSurface
                 ? new ModLine { Title = UiLocaleText("No mods match") }
                 : new ModLine { Title = UiLocaleText("No mods yet"), About = UiLocaleText("Find some with Browse mods above. New ones turn on by themselves.") };
             if (index < 0 && !_modsChecked) m = new ModLine { Title = "" };
+            _modThumbs.TryGetValue(m.Child || string.IsNullOrEmpty(m.Thumb) ? "" : m.Thumb, out var image);
+            PaintSidePicture(g, W, H, image, "mods", m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, since);
+        }
+
+        // A page's side: a picture (or a scene drawn from a mark) over a black plate with a name and what there is to say.
+        // Returns where the plate's text starts and the room it has.
+        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string mark, string title, string meta, string about, float since)
+        {
+            (float, float, float) text;
             float s = _s, top = 128 * s, bottom = H - StatusH * s, lean = 58 * s, x = (Gutter + ModsListWidth) * s + 44 * s, h = bottom - top;
             (float X, float Y)[] shape = [(x + lean, top), (W, top - 12 * s), (W, bottom), (x, bottom)];
             float t = Clamp01((float)(Now - _viewAt - .05) / .25f), into = (1 - ArtworkTheme.Ease(t)) * 120 * s;
@@ -127,12 +164,12 @@ public sealed partial class ClassicSurface
             {
                 var clip = g.Save(); g.SetClip(path, CombineMode.Intersect);
                 float w = W - x;
-                if (!m.Child && !string.IsNullOrEmpty(m.Thumb) && _modThumbs.TryGetValue(m.Thumb, out var image) && image.Width > 0 && image.Height > 0)
+                if (image != null && image.Width > 0 && image.Height > 0)
                 {
                     float k = Math.Max(w / image.Width, h / image.Height), iw = image.Width * k, ih = image.Height * k;
                     g.DrawImage(image, x + (w - iw) / 2, top + (h - ih) / 2, iw, ih);
                 }
-                else g.DrawImage(SceneImage("mods", PageColor(), w, h - 120 * s), new RectangleF(x, top - 12 * s, w, h - 120 * s), _alpha);
+                else g.DrawImage(SceneImage(mark, PageColor(), w, h - 120 * s), new RectangleF(x, top - 12 * s, w, h - 120 * s), _alpha);
 
                 ModsFlash(g, x, top - 12 * s, w, h, since * 1.3f);
 
@@ -140,18 +177,91 @@ public sealed partial class ClassicSurface
                 float plate = 150 * s, py = bottom - plate, in0 = x + 38 * s, room = W - 28 * s - in0;
                 Poly(g, Color.FromArgb(255, 14, 16, 20), (x, py + 14 * s), (W, py), (W, bottom), (x, bottom));
                 Poly(g, PageColor(), (x, py + 14 * s), (W, py), (W, py + 7 * s), (x, py + 21 * s));
-                float px = 30 * s; bool latin = m.Title.All(k => k < 0x180);
-                float full = latin ? NameWidth(m.Title, px) : ArtworkTheme.TextWidth(g, m.Title, FB(px, true), 0, false);
+                float px = 30 * s; bool latin = title.All(k => k < 0x180);
+                float full = latin ? NameWidth(title, px) : ArtworkTheme.TextWidth(g, title, FB(px, true), 0, false);
                 if (full > room) px = Math.Max(20 * s, px * room / full);
-                ModName(g, m.Title, in0, py + 46 * s, px, Color.White, 0, room);
-                string meta = !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub;
+                ModName(g, title, in0, py + 46 * s, px, Color.White, 0, room, false);
                 float ty = py + 65 * s;
+                text = (in0, ty, room);
                 if (!string.IsNullOrEmpty(meta)) { ArtworkTheme.Label(g, ArtworkTheme.FitText(g, meta, FB(16 * s), 0, room), FB(16 * s), A(ArtworkTheme.Mix(PageColor(), Color.White, .8f)), in0, ty, 22 * s); ty += 27 * s; }
-                if (!string.IsNullOrEmpty(m.About))
-                    ArtworkTheme.DrawWrapped(g, m.About, FB(15 * s), A(Color.FromArgb(255, 200, 208, 204)), in0 - 2 * s, ty, room, bottom - 14 * s - ty);
+                if (!string.IsNullOrEmpty(about))
+                    ArtworkTheme.DrawWrapped(g, about, FB(15 * s), A(Color.FromArgb(255, 200, 208, 204)), in0 - 2 * s, ty, room, bottom - 6 * s - ty);
                 g.Restore(clip);
             }
             g.Restore(move);
+            return text;
+        }
+
+        // The Plugins page: what can be done as tiles, a row for each community plugin, and the download's progress on the side's plate.
+        void PaintSetupModding(Graphics g, int W, int H)
+        {
+            float s = _s, x = Gutter * s, cw = ModsListWidth * s, end = 128 * s;
+            bool busy = _setupModding, log = !string.IsNullOrWhiteSpace(_setupLog);
+            string about = "Plugins that some movesets and new fighters need.", step = string.IsNullOrEmpty(_setupStep) ? "" : UiLocaleText(_setupStep);
+            var items = _stdPlugins.Where(p => p.Status == "runs").ToArray();
+            void Progress(float px, float py, float pw, Color ink)
+            {
+                ArtworkTheme.Label(g, step, FB(15 * s), A(ink), px, py, 20 * s);
+                ArtworkTheme.Label(g, _setupProgress + "%", FB(15 * s, true), A(ink), 0, py, 20 * s, 0, StringAlignment.Far, px + pw);
+                PaintPanelBar(g, _setupProgress, px, py + 28 * s, pw);
+            }
+            if (ModsWide)
+            {
+                var (tx, ty, room) = PaintSidePicture(g, W, H, null, "plug", UiLocaleText(step != "" ? step : "Community plugins"), "", step != "" ? "" : UiLocaleText(about), 9);
+                if (step != "")
+                {
+                    ArtworkTheme.Label(g, _setupProgress + "%", FB(16 * s, true), A(Color.White), tx, ty, 22 * s);
+                    PaintPanelBar(g, _setupProgress, tx, ty + 32 * s, room);
+                }
+            }
+            PaintSectionHead(g, "Plugins", sub: true);
+
+            string lit = _hover is "setup_start" or "setup_again" or "setup_add" or "act:rebuild" ? _hover : "";
+            float since = ModsLitFor(lit);
+            PaintModTiles(g, [
+                new("setup_start", "Download", "get", "Download the community plugins that are missing.", !busy),
+                new("setup_again", "Download again", "retry", "Download every community plugin again.", !busy),
+                new("setup_add", "Add", "add", "Add plugin files of your own.", !busy),
+                new("act:rebuild", "Rebuild", "build", "Build the plugins that your mods bring.", !busy && !Busy)], lit, since);
+
+            float y = 222 * s, bottom = H - (StatusH + 14) * s, rowH = 38 * s;
+            if (!ModsWide)
+            {
+                if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y += 52 * s; }
+                else { ArtworkTheme.Label(g, about, FB(16 * s), A(ArtworkTheme.Muted), x, y, 24 * s); y += 32 * s; }
+            }
+            // (the log has its place while there is one: the rows keep clear of it)
+            float logH = log ? Math.Clamp(bottom - y - items.Length * rowH - 12 * s, 84 * s, 260 * s) : 0;
+            float rows = Math.Min(rowH, items.Length == 0 ? rowH : (bottom - y - (log ? logH + 12 * s : 0)) / items.Length);
+            for (int i = 0; i < items.Length; i++)
+            {
+                var st = PushModsIn(g, 4 + i);
+                bool custom = items[i].Source == "custom", ready = custom || items[i].Fetched;
+                RowBar(g, x, y + 4 * s, cw, rows - 7 * s, false, end + 16 * s, 0, ready ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+                float cy = y + 4 * s + (rows - 7 * s) / 2, z = Math.Min(20 * s, rows * .6f);
+                using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
+                {
+                    DrawMark(g, "plug", (a, b) => new(x + 16 * s + a * z / 48, cy - z / 2 + b * z / 48), ready ? RowInk : ArtworkTheme.Muted);
+                    float room = cw - end - 80 * s;
+                    float w = ModName(g, items[i].Name.Replace(".nro", ""), x + 48 * s, cy, Math.Min(17.5f * s, rows * .5f), ready ? RowInk : ArtworkTheme.Muted, 0, room);
+                    if (w + 60 * s < room) ArtworkTheme.Label(g, ArtworkTheme.FitText(g, items[i].Version, FB(14 * s), 0, room - w - 14 * s), FB(14 * s), A(ArtworkTheme.Muted), x + 62 * s + w, cy - 12 * s, 24 * s);
+                }
+                PaintPill(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, y + 8 * s, end - 12 * s, rows - 15 * s, ready, true);
+                PopFade(g, st);
+                y += rows;
+            }
+            if (items.Length == 0 && !log)
+                ArtworkTheme.Label(g, "Nothing here yet. Download gets them all.", FB(16.5f * s), A(ArtworkTheme.Muted), x, y, 26 * s);
+            if (!log) return;
+            {
+                y = bottom - logH;
+                using (var b = new SolidBrush(A(Color.FromArgb(255, 14, 16, 20)))) g.FillRectangle(b, x, y, cw, logH);
+                float lh = 17 * s;
+                var lines = _setupLog.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
+                int n = Math.Max(1, (int)((logH - 20 * s) / lh)), from = Math.Max(0, lines.Length - n);
+                for (int i = from; i < lines.Length; i++)
+                    ArtworkTheme.DrawText(g, lines[i], FM(12.5f * s), A(Color.FromArgb(255, 200, 208, 212)), x + 14 * s, y + 10 * s + (i - from) * lh, cw - 28 * s, lh);
+            }
         }
 
         void PaintMods(Graphics g, int W, int H)
@@ -162,7 +272,7 @@ public sealed partial class ClassicSurface
             float since = ModsLitFor(litAction != "" ? litAction : "mod:" + (picked < 0 ? "" : string.Join("/", _modLines[picked].Names)));
             if (ModsWide) PaintModPicture(g, W, H, picked, litAction == "" ? since : 9);
             PaintSectionHead(g, "Mods");
-            PaintModTiles(g, litAction, since);
+            PaintModTiles(g, ModTiles(), litAction, since);
 
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.
             float top = ModListTop;
@@ -185,6 +295,7 @@ public sealed partial class ClassicSurface
                     float others = ArtworkTheme.TextWidth(g, "Open folder", hf) + 40 * s;   // (the box gets what the tabs and the link leave)
                     for (int i = 0; i < ModShowKeys.Length; i++)
                         if (i < 3 || _modCounts[3] > 0 || _modShow == "warn") others += ArtworkTheme.TextWidth(g, ModShowNames[i], FB(14 * s, true)) + ArtworkTheme.TextWidth(g, _modCounts[i].ToString(), hf) + 32 * s;
+                    float gap = cw - others < 100 * s ? 18 * s : 26 * s;   // (between the tabs: closer where long words leave little room)
                     float fw = Math.Clamp(cw - others, 100 * s, 250 * s);
                     bool typing = _modFind.Length > 0 || _modFindOn;
                     float fe = ArtworkTheme.Ease(Hov("modfind", _hover == "modfind" || typing));
@@ -230,7 +341,7 @@ public sealed partial class ClassicSurface
                         float w2 = ArtworkTheme.Label(g, _modCounts[i].ToString(), hf, A(on ? ArtworkTheme.Muted : ArtworkTheme.Dim), hx + w1 + 6 * s, hy, hh, sp);
                         if (on) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, hx, hy + hh - 2 * s, w1 - sp, Math.Max(1, 3 * s));
                         AddHit(id, hx - 8 * s, hy, w1 + w2 + 22 * s, hh);
-                        hx += w1 + w2 + 26 * s;
+                        hx += w1 + w2 + gap;
                     }
                 }
                 // (the mods folder: a link here, where the ON column's name was - the switches say ON / OFF themselves)
@@ -316,7 +427,7 @@ public sealed partial class ClassicSurface
                     else
                     {
                         float py = ry + (rowH - 22 * s) / 2;
-                        DrawMark(g, "mods", (a, b) => new(tx + s + a * 22 * s / 48, py + b * 22 * s / 48), m.Enabled || m.Mixed || lit ? Color.White : ArtworkTheme.Muted);
+                        DrawMark(g, "mods", (a, b) => new(tx + s + a * 22 * s / 48, py + b * 22 * s / 48), lit ? Color.White : m.Enabled || m.Mixed ? RowInk : ArtworkTheme.Muted);
                     }
                     tx += dw + 14 * s;
                 }
@@ -329,7 +440,7 @@ public sealed partial class ClassicSurface
                 // (2026-12-20) one line per mod so a long list fits: name, then category/author and warning chips beside it
                 float textW = Math.Max(40 * s, filesRight - tx - 24 * s);
                 float limit = tx + textW;
-                float titleW = ModName(g, m.Title, tx, ry + rowH / 2, 17.5f * s, A(m.Enabled || m.Mixed || lit ? Color.White : ArtworkTheme.Muted), lit ? 1 : 0, textW);
+                float titleW = ModName(g, m.Title, tx, ry + rowH / 2, 17.5f * s, lit ? Color.White : m.Enabled || m.Mixed ? RowInk : ArtworkTheme.Muted, lit ? 1 : 0, textW);
                 float bx = tx + titleW + 14 * s;
                 string meta = !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta;
                 if (!string.IsNullOrEmpty(meta) && bx < limit - 40 * s)
