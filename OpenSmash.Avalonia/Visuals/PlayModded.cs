@@ -4,15 +4,15 @@ using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    static readonly Color ModdedPurple = Color.FromArgb(255, 150, 62, 236), ModdedTeal = Color.FromArgb(255, 14, 132, 178);
+    static readonly Color ModdedPurple = Color.FromArgb(255, 118, 28, 248), ModdedNavy = Color.FromArgb(255, 36, 106, 224), ModdedSky = Color.FromArgb(255, 74, 172, 240);
 
     PlayMenu ModdedMenu(string together) => new("mods", "Modded", "Play with your mods on.", ModdedLine(), ModdedLine(),
     [
         new("play:mods", "Play", "Start the game with your mods on.", true, !Busy, Tint: ModdedBlue),
         new("play:mods:room", "Private room", together, On: !Busy, Tint: ModdedPurple),
         new("play:mods:presets", "Presets", "Keep sets of mods and choose which one to play.", Tint: ModdedPurple),
-        new("play:mods:list", "Your mods", "Turn mods on and off.", Tint: ModdedTeal),
-        new("play:mods:get", "Browse mods", "Find new mods and install them.", Tint: ModdedTeal),
+        new("play:mods:list", "Your mods", "Turn mods on and off.", Tint: ModdedNavy),
+        new("play:mods:get", "Browse mods", "Find new mods and install them.", Tint: ModdedNavy),
     ]);
 
     bool ActivateModded(string id)
@@ -38,11 +38,11 @@ public sealed partial class ClassicSurface
         const float a = 62, b = 254, c = b + gap, d = c + 120, e = d + gap, f = e + 120;
         return
         [
-            [.. Rounded([(Left(a), a), (1206, a), (1240, b), (Left(b), b)], 0, 150)[..^1], .. Round(a, b)[..^1]],
+            [.. Rounded([(Left(a), a), (1206, a), (1240, b), (Left(b), b)], 0, 186)[..^1], .. Round(a, b)[..^1]],
             First(c, d, 826), [(826 + gap, c), (1240, c), (1230, d), (826 + gap, d)],
-            First(e, f, 782), Rounded([(782 + gap, e), (1227, e), (1190, f), (782 + gap, f)], 0, 0, 96),
+            First(e, f, 782), Rounded([(782 + gap, e), (1227, e), (1190, f), (782 + gap, f)], 0, 0, 112),
         ];
-    }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 0, 384, 616), .3f, new(334, 552, 800, 60), .2f, (w, from, to) =>
+    }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 0, 384, 616), .3f, new(334, 552, 800, 60), .05f, ModdedSky, (w, from, to) =>
     {
         const float x = 40, gap = 14, lean = 16; float h = (to - from - 2 * gap) / 3.5f, y2 = from + 1.5f * h + gap, y3 = y2 + h + gap;
         return [new[] { (x + lean, from), (w - x + lean, from), (w - x, from + 1.5f * h), (x, from + 1.5f * h) },

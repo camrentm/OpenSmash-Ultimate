@@ -40,7 +40,7 @@ namespace OpenSmash.Visuals
         static FontFamily LoadFont(string file)
         {
             using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/" + file));
-            return new FontFamily(SKTypeface.FromStream(stream));
+            return new FontFamily(SKTypeface.FromStream(stream), file);
         }
         readonly FontFamily TextFace = LoadFont("MPLUS1p-Medium.ttf"), BoldFace = LoadFont("MPLUS1p-ExtraBold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
         // M PLUS (as it is here) and Cascadia have no CJK glyphs: those languages draw with a system face that has them.
