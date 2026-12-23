@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
             bool refresh = _pluginPromptKind == "refresh";
             PaintPrompt(g, refresh ? "Refresh plugin" : "Update plugins", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, _pluginPromptText, FB(15 * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
+            ArtworkTheme.DrawWrapped(g, _pluginPromptText, FB(15 * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
 
             float bh = 46 * s, by = my + mh - bh - 28 * s, gap = 12 * s;
             float wBuild = 230 * s, wPlay = 160 * s, wCancel = 120 * s;
@@ -57,10 +57,10 @@ public sealed partial class ClassicSurface
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             PaintPrompt(g, count == 1 ? "New mod found" : "New mods found", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, body, FB(15 * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
+            ArtworkTheme.DrawWrapped(g, body, FB(15 * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
             float bh = 46 * s, by = my + mh - bh - 28 * s;
             float wBuild = 260 * s;
-            float xBuild = mx + (mw - wBuild) / 2;
+            float xBuild = mx + mw - pad - wBuild;
             ArtworkTheme.ButtonAnimated(g, build ? "Build plugin" : "Add mod", xBuild, by, wBuild, bh, s, true, Hov("newmods:build", _hover == "newmods:build"), true, 13 * s, _alpha, press: Press("newmods:build"));
             AddHit("newmods:build", xBuild, by, wBuild, bh);
             PopFade(g, st);
@@ -71,13 +71,13 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(Color.FromArgb((int)(170 * e), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
             AddHit("rebuild_prompt:block", 0, 0, W, H);
             var st = PushFade(g, e, 24 * s);
-            string refresh = "REFRESH PLUGIN only rebuilds the mod plugins. Use it when a moveset or plugin changes.", update = "UPDATE PLUGINS also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.";
+            string refresh = "Refresh plugin only rebuilds the mod plugins. Use it when a moveset or plugin changes.", update = "Update plugins also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.";
             float mw = 700 * s, h1 = BodyHeight(g, refresh, FB(14.5f * s), mw), h2 = BodyHeight(g, update, FB(14.5f * s), mw);
             float mh = PromptHeight(h1 + 16 * s + h2, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             PaintPrompt(g, "Rebuild plugins", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, refresh, FB(14.5f * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s, mw - pad * 2, h1 + 4 * s);
-            ArtworkTheme.DrawWrapped(g, update, FB(14.5f * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s + h1 + 16 * s, mw - pad * 2, h2 + 4 * s);
+            ArtworkTheme.DrawWrapped(g, refresh, FB(14.5f * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, h1 + 4 * s);
+            ArtworkTheme.DrawWrapped(g, update, FB(14.5f * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s + h1 + 16 * s, mw - pad * 2, h2 + 4 * s);
             float bh = 46 * s, by = my + mh - bh - 28 * s, gap = 12 * s;
             float wUp = 190 * s, wRef = 190 * s, wCancel = 120 * s;
             float xUp = mx + mw - pad - wUp;
@@ -103,7 +103,7 @@ public sealed partial class ClassicSurface
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             PaintPrompt(g, "Finish shaders", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, body, FB(15 * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
+            ArtworkTheme.DrawWrapped(g, body, FB(15 * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
 
             float bh = 46 * s, by = my + mh - bh - 28 * s, gap = 10 * s;
             float wLater = 120 * s, wPri = 140 * s;
@@ -131,9 +131,9 @@ public sealed partial class ClassicSurface
             float mh = PromptHeight(h1 + (h2 > 0 ? 12 * s + h2 : 0), H), mx = (W - mw) / 2, my = (H - mh) / 2;
             PaintPrompt(g, "Update detected", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, _updateMessage, FB(16 * s), A(ArtworkTheme.Text), mx + pad, my + 84 * s, mw - pad * 2, h1 + 4 * s);
+            ArtworkTheme.DrawWrapped(g, _updateMessage, FB(16 * s), A(ArtworkTheme.Text), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, h1 + 4 * s);
             if (!string.IsNullOrEmpty(_updateDetail))
-                ArtworkTheme.DrawWrapped(g, _updateDetail, FB(13.5f * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s + h1 + 12 * s, mw - pad * 2, h2 + 4 * s);
+                ArtworkTheme.DrawWrapped(g, _updateDetail, FB(13.5f * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s + h1 + 12 * s, mw - pad * 2, h2 + 4 * s);
             float bh = 46 * s, by = my + mh - bh - 28 * s;
             float wUpdate = 170 * s, wLater = 170 * s;
             float xUpdate = mx + mw - pad - wUpdate;
