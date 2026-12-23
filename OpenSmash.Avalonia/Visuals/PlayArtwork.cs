@@ -1,5 +1,5 @@
 // The Play page, the launcher's first, as the game's main menu: one large panel for each way to play (without mods, with
-// them, HDR and SSBU Arena; the last two on Windows only: HdrArtwork.cs). A panel opens that way's own
+// them, HDR and SSBU Arena; the last two on Windows only: HdrArtwork.cs, ArenaArtwork.cs). A panel opens that way's own
 // menu, where its choices are: play, a private room, install and so on.
 using System.Drawing;
 using System.Globalization;
@@ -20,8 +20,6 @@ public sealed partial class ClassicSurface
     double _playOpenAt = -9;
     bool _playRows;   // (a narrow window: the panels one under the other)
     bool _lastHdr;   // (the game was last started with HDR)
-    internal bool ArenaSupported = OperatingSystem.IsWindows();   // (SSBU Arena has no Linux or macOS build)
-    bool RankedShown => CompetitiveOn && ArenaSupported;
 
     PlayMenu[] PlayMenus()
     {
@@ -41,22 +39,12 @@ public sealed partial class ClassicSurface
     // Every control the arrows reach, in reading order: the panels, or the open menu's choices.
     string[] PlayChoices => PlayMenus() is var menus && menus.FirstOrDefault(m => m.Id == _playOpen) is { } open
         ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : menus.Select(m => "play:open:" + m.Id).ToArray();
-    static bool OnPlayCard(string id) => id.StartsWith("play:") || id.StartsWith("hdr:");
+    static bool OnPlayCard(string id) => id.StartsWith("play:") || id.StartsWith("hdr:") || id.StartsWith("arena:");
 
     string ModdedLine()
     {
         int on = _mods.Count(m => m.Enabled);
         return _mods.Count == 0 ? "No mods yet" : on == 1 ? "1 mod on" : OpenSmash.Launcher.UiLocale.Format("{0} mods on", on);
-    }
-
-    // SSBU Arena's ranked 1v1, with the player's own tier and rating once they are on the board.
-    PlayMenu RankedMenu()
-    {
-        bool there = Community.ArenaExe != null;
-        string standing = MyRankedRow() is { } mine ? (mine.Tier != "" ? mine.Tier : UiLocaleText("Unranked")) + "  \u00B7  " + RankedBoard.RatingShown(mine) : "";
-        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", "Ranked 1v1 in SSBU Arena",
-            [new("play:arena", there ? "Open SSBU Arena" : "Get SSBU Arena", there ? "Open SSBU Arena's own window." : "Open SSBU Arena's website.", true, Icon: there ? "play" : "install"),
-                .. Community.HasApp ? new PlayItem[] { new("play:arena:board", "Leaderboard", "See who is on top.") } : []], standing);
     }
 
     internal void OpenPlayMenu(string id)
@@ -69,8 +57,8 @@ public sealed partial class ClassicSurface
     void OpenPlayPage()
     {
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
-        if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
+        if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
         _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started)
     }
 
@@ -92,8 +80,7 @@ public sealed partial class ClassicSurface
             case "play:mods:room":   // (MainWindow.HostJoin.cs: a private room by code, without mods or with them)
                 if (!Busy) ActionRequested?.Invoke(id == "play:vanilla:room" ? "hostjoin:vanilla" : "hostjoin:mods");
                 return true;
-            case "play:arena": if (ArenaSupported) ActionRequested?.Invoke("community:arena"); return true;
-            default: return false;
+            default: return ActivateRanked(id);
         }
     }
 

@@ -61,7 +61,7 @@ public sealed partial class ClassicSurface
                 var set = vis[i];
                 int idx = Array.IndexOf(_settings, set);
                 string id = $"set:{idx}", val = ShownValue(set);
-                bool enabled = SettingOn(set), on = Lit(i), cards = set.Action != null && set.Key != "preload_shaders";
+                bool enabled = SettingOn(set), on = Lit(i), cards = set.Action != null && set.Key is not ("preload_shaders" or "arena_update" or "arena_remove" or "arena_cancel");
                 float ry = listTop + rowTops[i] - _settingsScroll, since = on ? OptSince("row:" + set.Key) : 1;
                 bool inView = ry + bh > listTop && ry < listTop + viewH;
                 if (on)
@@ -112,6 +112,8 @@ public sealed partial class ClassicSurface
                         Hit(opt, px, cy, pw, ctlH);
                     }
                 }
+                else if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)
+                    PaintWord(g, val, ctlX + ctlW / 2, cy + ctlH / 2, 22 * s, OptInk);
                 else if (set.Text)
                 {
                     using var field = new Scheme(ArtworkTheme, Color.White, OptInk, Slate);

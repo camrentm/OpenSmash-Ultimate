@@ -29,7 +29,6 @@ public sealed class CommunityView
     public OpenSmash.Core.MasteryMe? Mastery;
     public bool MasteryAsked, TopMasteryAsked;
     public List<OpenSmash.Core.MasteryRow>? TopMastery;
-    public string? ArenaExe;   // Arena's launcher when installed (Windows only)
     // the Profile page's Ranked board (ProfileArtwork.cs): SSBU Arena's ranked top 10 for a region (an index of
     // OpenSmash.Core.RankedBoard.Regions), filled by MainWindow.Discord.cs; null with RankedAsked: no answer yet
     public List<OpenSmash.Core.RankedRow>? RankedRows;

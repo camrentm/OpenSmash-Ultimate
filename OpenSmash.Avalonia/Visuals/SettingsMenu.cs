@@ -97,6 +97,7 @@ public sealed partial class ClassicSurface
         "Online" => "Servers, your name and input delay.",
         "Privacy" => "Choose which reports are sent.",
         ManageInstallGroup => "Update OpenSmash or move its files.",
+        ArenaTab => "Its version, settings and files.",
         _ => "",
     };
     int[] SettingsTiles() => SettingsGroupStarts();
@@ -281,6 +282,7 @@ public sealed partial class ClassicSurface
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
         "remap" => ["pad", "retry", "opt:stick", "opt:keys", "opt:page"],
         "sticks" => ["opt:stick", "opt:resize", "opt:scale", "retry", "pad"],
+        "arena_open" => ["gear", "arena", "opt:window", "opt:sound", "pad"],
         "pads" => ["opt:page", "pad", "opt:wrench", "opt:stick", "opt:keys"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
     };

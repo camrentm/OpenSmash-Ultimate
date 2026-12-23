@@ -43,7 +43,9 @@ public sealed partial class ClassicSurface
                 E((75, 404), (210, 413), (217, 628), (28, 628)), E((266, 509), (398, 509), (412, 505), (419, 492), (431, 431), (594, 443), (574, 536), (560, 572), (532, 602), (494, 622), (450, 628), (264, 628))]],
             "mods" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 26), .. ArcLine(41, 31.5f, 6.5f, 230.3f, 259.4f), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],
             "hdr" => [[P((30, 0), (7, 27), (20.5f, 27), (15, 48), (41, 18.5f), (27.5f, 18.5f))]],
-            "arena" => [[P((3, 11), (15, 23), (24, 4), (33, 23), (45, 11), (40.5f, 38), (7.5f, 38)), P((7.2f, 40.5f), (40.8f, 40.5f), (40, 46), (8, 46))]],   // (a crown)
+            "arena" => [[Trophy(), TrophyHandle(1), TrophyHandle(-1)]],   // (PlayRanked.cs)
+            "folder" => [[P((3, 7), (19, 7), (23, 12), (45, 12), (45, 17), (3, 17)), P((3, 20), (45, 20), (45, 42), (3, 42))]],
+            "send" => [[P((3, 22), (46, 3), (18, 28)), P((21, 30), (46, 5), (36, 43)), P((15, 29), (24, 36), (15, 45))]],
             "play" => [[P((10, 3), (45, 24), (10, 45))]],
             "room" => [Person(13.5f, 17, .95f), Person(35, 17, .95f), [P((24.2f, 0), (25.6f, 5), (30, 3), (27.6f, 7), (32, 9), (27, 10), (24.2f, 15), (21.6f, 10), (16.6f, 9), (21, 7), (18.6f, 3), (23, 5))]],
             "pad" => [[[(13, 11), (19, 11), (21, 14), (27, 14), (29, 11), (35, 11), .. ArcLine(37, 20, 9, -90, 80), (48, 33), .. ArcLine(43, 34.5f, 4.6f, -10, 130), (34, 32), (14, 32), .. ArcLine(5, 34.5f, 4.6f, 60, 130), (2, 20), .. ArcLine(11, 20, 9, 190, 80)],
@@ -88,7 +90,8 @@ public sealed partial class ClassicSurface
         "vanilla:room" or "mods:room" or "room" => "room",
         "vanilla:pad" => "pad", "mods:list" => "list", "arena:board" => "board",
         "install" or "update" => "get", "uninstall" => "bin", "cancel" => "cancel", "skip" => "skip",
-        "retry" or "fix" => "retry", "offline" => "screen", "signin" => "person", "about" => "about", _ => "note",
+        "retry" or "fix" => "retry", "offline" => "screen", "signin" => "person", "about" => "about",
+        "folder" => "folder", "logs" => "send", "settings" or "arena:settings" => "gear", "setup" or "verify" => "retry", "origmenu" => "play", _ => "note",
     } : "";
 
     static IEnumerable<GraphicsPath> MarkPaths(string kind, Func<float, float, PointF> at)

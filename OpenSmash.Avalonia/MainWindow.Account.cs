@@ -178,11 +178,15 @@ public sealed partial class MainWindow
     internal async Task<bool> AccountCrashReport(string root, DateTime started, int exit, string log)
     {
         if (!ExitCodeReport.On(Environment.GetEnvironmentVariable(ExitCodeReport.Variable)) || _account == null || !AccountMode) return false;
-        bool on;
-        try { string f = Path.Combine(root, "config", "crash_reports.txt"); on = !(File.Exists(f) && File.ReadAllText(f).Trim().StartsWith("off", StringComparison.OrdinalIgnoreCase)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { on = true; }
-        try { return await CrashReport.SendIfAnyAsync(_account, root, started, on, Updater.InstalledCommit(root), s => Updater.Log(root, s), exit, log); }
+        try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), Updater.InstalledCommit(root), s => Updater.Log(root, s), exit, log); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or AccountException) { Updater.Log(root, "crash report not sent: " + e.Message); return false; }
+    }
+
+    /// <summary>Settings > Privacy > crash reports: on unless config/crash_reports.txt says off</summary>
+    static bool CrashReportsOn(string root)
+    {
+        try { string f = Path.Combine(root, "config", "crash_reports.txt"); return !(File.Exists(f) && File.ReadAllText(f).Trim().StartsWith("off", StringComparison.OrdinalIgnoreCase)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
     }
 
     /// <summary>the game exited: no more renewal; the GSP it earned read again</summary>
