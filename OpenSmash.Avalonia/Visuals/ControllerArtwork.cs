@@ -289,8 +289,8 @@ public sealed partial class ClassicSurface
         bool Focused(string id) => _keys && _hover == "" && _remapFocus == id;
         if (roomy)
         {
-            float btn = flipY, from = rowY + name + cellH + 20, room = btn - 22 - from, w = Math.Min(midW, room * 300 / 236), x = midX + (midW - w) / 2;
-            PaintController(g, x * s, (from + (room - w * 236 / 300) / 2 + w * 18 / 300) * s, w * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
+            float btn = flipY, from = rowY + name + cellH + 20, room = btn - 22 - from, w = Math.Min(midW, room / PadTall), x = midX + (midW - w) / 2;
+            PaintController(g, x * s, (from + (room - w * PadTall) / 2) * s, w * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
             float bw = (midW - 16) / 2;
             OptButton(g, "remap:reset", "Reset controller", "retry", midX * s, btn * s, bw * s, flipH * s, ready, Focused("remap:reset"));
             OptButton(g, "settings:pads", midW < 440 ? "controllers.ini" : "Open controllers.ini", "opt:page", (midX + bw + 16) * s, btn * s, bw * s, flipH * s, Project != null, Focused("settings:pads"));
@@ -478,122 +478,5 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < names.Length; i++) PaintWord(d, names[i], l + w / 2, t + h / 2 + (i - (names.Length - 1) / 2f) * px * 1.06f, px, Color.White);
         });
         if (enabled) AddHit(id, x, y, w, h);
-    }
-
-    // The controller seen from the front, 300 wide and 218 high, scaled to `w`: a GameCube one for a pad that plays as one.
-    // What is pressed lights up in the page's colour, the button in question is yellow, and the sticks lean as they are pushed.
-    void PaintController(Graphics g, float x, float y, float w, bool cube, string focus, bool beat, Func<string, bool> down, (int X, int Y) left, (int X, int Y) right)
-    {
-        float u = w / 300, glow = beat ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1;
-        Color white = Color.FromArgb(255, 236, 240, 245), part = Color.FromArgb(255, 186, 198, 207), dark = OptInk, lamp = Vivid(PageColor()), yellow = Color.FromArgb(255, 255, 214, 60);
-        // (a button's colour now; in steps, so that the parts can be kept as pictures)
-        (int Lit, int Asked) State(string b) => ((int)MathF.Round(Glide("pad:" + b, down(b) ? 1 : 0, 45) * 4), b == focus ? beat ? 1 + (int)MathF.Round(glow * 4) : 5 : 0);
-        Color Tone(string b, Color off) { var (lit, asked) = State(b); return ArtworkTheme.Mix(asked > 0 ? ArtworkTheme.Mix(white, yellow, .3f + .14f * asked) : off, lamp, lit / 4f); }
-        Color Ink(string b, Color off) => State(b).Lit > 2 ? Color.White : State(b).Asked > 0 ? OptInk : off;
-
-        void Shape(Graphics d, float ox, float oy, Color c, float edge, (float X, float Y)[] points)
-        {
-            using var path = PolyPath(points.Select(p => (ox + p.X * u, oy + p.Y * u)).ToArray());
-            using (var pen = new Pen(A(OptInk), edge * 2 * u) { LineJoin = LineJoin.Round }) d.DrawPath(pen, path);
-            using (var b = new SolidBrush(A(c))) d.FillPath(b, path);
-        }
-        void Disc(Graphics d, float ox, float oy, float cx, float cy, float r, Color c, float edge = 2.5f)
-        {
-            if (edge > 0) using (var b = new SolidBrush(A(OptInk))) d.FillEllipse(b, ox + (cx - r - edge) * u, oy + (cy - r - edge) * u, 2 * (r + edge) * u, 2 * (r + edge) * u);
-            using (var b = new SolidBrush(A(c))) d.FillEllipse(b, ox + (cx - r) * u, oy + (cy - r) * u, 2 * r * u, 2 * r * u);
-        }
-        void Say(Graphics d, float ox, float oy, string t, float cx, float cy, float px, Color c) => PaintName(d, t, ox + cx * u, oy + cy * u, px * u, c, 0, Color.Transparent);
-        // (a smooth closed line through the points)
-        static (float X, float Y)[] Smooth(params (float X, float Y)[] p)
-        {
-            var to = new List<(float, float)>(); int n = p.Length;
-            for (int i = 0; i < n; i++)
-            {
-                var (a, b, c, d) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]);
-                for (int k = 0; k < 10; k++)
-                {
-                    float t = k / 10f, q = t * t, z = q * t;
-                    float F(float a, float b, float c, float d) => .5f * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * q + (3 * b - a - 3 * c + d) * z);
-                    to.Add((F(a.X, b.X, c.X, d.X), F(a.Y, b.Y, c.Y, d.Y)));
-                }
-            }
-            return [.. to];
-        }
-        static (float X, float Y)[] Flip((float X, float Y)[] p) => [.. p.Select(q => (300 - q.X, q.Y))];
-        // (a bean: a thick arc with round ends)
-        static (float X, float Y)[] Bean(float cx, float cy, float r, float w, float from, float sweep)
-        {
-            (float X, float Y) End(float a) => (cx + r * MathF.Cos(a * MathF.PI / 180), cy + r * MathF.Sin(a * MathF.PI / 180));
-            var (p, q) = (End(from), End(from + sweep));
-            return [.. ArcLine(cx, cy, r + w / 2, from, sweep, 16), .. ArcLine(q.X, q.Y, w / 2, from + sweep, 180, 10), .. ArcLine(cx, cy, r - w / 2, from + sweep, -sweep, 16), .. ArcLine(p.X, p.Y, w / 2, from + 180, 180, 10)];
-        }
-
-        // the body with what does not move, kept as a picture; the buttons behind it are part of it
-        string[] behind = cube ? ["L", "R", "ZR"] : ["L", "R", "ZL", "ZR"];
-        Still(g, $"padbody:{cube}:{string.Join(' ', behind.Select(State))}", x, y - 20 * u, w, 240 * u, 8 * u, (d, l, t) =>
-        {
-            t += 20 * u;
-            if (!cube)
-            {
-                var trigger = Smooth((42, 14), (50, -8), (74, -17), (100, -11), (107, 10), (76, 18)); var bumper = Smooth((32, 44), (40, 20), (70, 9), (108, 9), (122, 20), (120, 42), (76, 48));
-                Shape(d, l, t, Tone("ZL", part), 2.5f, trigger); Shape(d, l, t, Tone("ZR", part), 2.5f, Flip(trigger));
-                Shape(d, l, t, Tone("L", white), 2.5f, bumper); Shape(d, l, t, Tone("R", white), 2.5f, Flip(bumper));
-                Say(d, l, t, "ZL", 74, -4, 14, Ink("ZL", dark)); Say(d, l, t, "ZR", 226, -4, 14, Ink("ZR", dark));
-                var half = new (float X, float Y)[] { (150, 38), (110, 38), (68, 38), (38, 52), (20, 88), (6, 140), (4, 186), (22, 208), (46, 200), (72, 168), (102, 152) };
-                Shape(d, l, t, OptSlate, 3.5f, Smooth([.. half, .. half.Skip(1).Reverse().Select(p => (300 - p.X, p.Y))]));
-                Say(d, l, t, "L", 80, 23, 14, Ink("L", dark)); Say(d, l, t, "R", 220, 23, 14, Ink("R", dark));
-                foreach (var (cx, cy) in new[] { (78f, 82f), (192, 126) }) Disc(d, l, t, cx, cy, 24, Color.FromArgb(255, 30, 38, 44), 2);
-                Shape(d, l, t, part, 2.5f, [(100, 104), (116, 104), (116, 118), (130, 118), (130, 134), (116, 134), (116, 148), (100, 148), (100, 134), (86, 134), (86, 118), (100, 118)]);
-            }
-            else
-            {
-                var trigger = Smooth((34, 36), (40, 10), (62, -4), (88, 0), (100, 18), (80, 34));
-                Shape(d, l, t, Tone("L", part), 2.5f, trigger); Shape(d, l, t, Tone("R", part), 2.5f, Flip(trigger));
-                Shape(d, l, t, Tone("ZR", Color.FromArgb(255, 120, 104, 214)), 2.5f, Smooth((196, 26), (206, 13), (236, 13), (262, 26), (262, 38), (228, 36)));
-                Say(d, l, t, "L", 62, 9, 14, Ink("L", dark)); Say(d, l, t, "R", 238, 4, 13, Ink("R", dark));
-                // (the round ends of the front, the handles hanging from them, the narrow middle)
-                var half = new (float X, float Y)[] { (150, 24), (112, 24), (74, 26), (40, 36), (16, 62), (8, 104), (6, 150), (12, 194), (28, 212), (44, 198), (58, 160), (78, 172), (100, 172), (116, 152), (122, 124), (150, 112) };
-                Shape(d, l, t, OptSlate, 3.5f, Smooth([.. half, .. half[1..^1].Reverse().Select(p => (300 - p.X, p.Y)).Prepend((150f, 112f)).Skip(1)]));
-                Say(d, l, t, "Z", 230, 20, 12, Ink("ZR", Color.White));
-                foreach (var (cx, cy, z) in new[] { (62f, 76f, 26f), (205, 138, 21) }) Shape(d, l, t, Color.FromArgb(255, 30, 38, 44), 1.5f, ArcLine(cx, cy, z, 22.5f, 360, 8));
-                Shape(d, l, t, part, 2.5f, [(86, 119), (100, 119), (100, 131), (112, 131), (112, 145), (100, 145), (100, 157), (86, 157), (86, 145), (74, 145), (74, 131), (86, 131)]);
-            }
-        });
-
-        // the sticks, leaning
-        void Stick(string b, float cx, float cy, float r, (int X, int Y) at, Color cap, string letter)
-        {
-            float dx = (float)Math.Clamp(at.X / 32767.0, -1, 1), dy = (float)Math.Clamp(at.Y / 32767.0, -1, 1), far = MathF.Sqrt(dx * dx + dy * dy); if (far > 1) (dx, dy) = (dx / far, dy / far);
-            cx += dx * r * .5f; cy += dy * r * .5f;
-            Color c = cube ? cap : Tone(b, cap);
-            Disc(g, x, y, cx, cy, r, ArtworkTheme.Mix(c, Color.Black, .18f)); Disc(g, x, y, cx + dx * 1.5f, cy + dy * 1.5f, r * .62f, ArtworkTheme.Mix(c, Color.White, .35f), 0);
-            if (letter != "") Say(g, x, y, letter, cx + dx * 1.5f, cy + dy * 1.5f, r * .95f, dark);
-        }
-        void Button(string b, float cx, float cy, float r, Color off, Color ink, float px, string text) { Disc(g, x, y, cx, cy, r, Tone(b, off), 2.2f); if (text != "") Say(g, x, y, text, cx, cy, px, Ink(b, ink)); }
-        void Cross(float cx, float cy, float arm)
-        {
-            foreach (var (b, dx, dy) in new[] { ("UP", 0f, -1f), ("DOWN", 0, 1), ("LEFT", -1, 0), ("RIGHT", 1, 0) })
-            {
-                float px = cx + dx * arm, py = cy + dy * arm, z = arm * .47f;
-                if (State(b) is not (0, 0)) using (var br = new SolidBrush(A(Tone(b, part)))) g.FillRectangle(br, x + (px - z) * u, y + (py - z) * u, 2 * z * u, 2 * z * u);
-                Poly(g, Ink(b, dark), new[] { (px + dx * 5, py + dy * 5), (px - dx * 3 - dy * 5, py - dy * 3 - dx * 5), (px - dx * 3 + dy * 5, py - dy * 3 + dx * 5) }.Select(p => (x + p.Item1 * u, y + p.Item2 * u)).ToArray());
-            }
-        }
-        if (cube)
-        {
-            Stick("LSTICK", 62, 76, 16, left, part, ""); Stick("RSTICK", 205, 138, 12, right, Color.FromArgb(255, 246, 204, 60), "C");
-            Cross(93, 138, 14);
-            Button("PLUS", 150, 70, 7, part, dark, 0, "");
-            Button("A", 238, 76, 17, Color.FromArgb(255, 62, 190, 164), Color.White, 19, "A"); Button("B", 208, 94, 10, Color.FromArgb(255, 226, 66, 74), Color.White, 13, "B");
-            Shape(g, x, y, Tone("X", part), 2.2f, Bean(238, 76, 30, 14, -28, 56)); Say(g, x, y, "X", 268, 76, 12, Ink("X", dark));
-            Shape(g, x, y, Tone("Y", part), 2.2f, Bean(238, 76, 30, 14, -132, 56)); Say(g, x, y, "Y", 230.7f, 46.9f, 12, Ink("Y", dark));
-        }
-        else
-        {
-            Stick("LSTICK", 78, 82, 17, left, part, ""); Stick("RSTICK", 192, 126, 17, right, part, "");
-            Cross(108, 126, 15);
-            foreach (var (b, px, py) in new[] { ("X", 222f, 60f), ("B", 222, 104), ("Y", 200, 82), ("A", 244, 82) }) Button(b, px, py, 12, white, dark, 15, b);
-            Button("MINUS", 122, 66, 8, part, dark, 16, "-"); Button("PLUS", 178, 66, 8, part, dark, 14, "+");
-        }
     }
 }
