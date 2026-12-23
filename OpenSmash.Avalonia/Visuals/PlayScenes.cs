@@ -158,7 +158,7 @@ public sealed partial class ClassicSurface
     static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
     // The picture that goes with a choice: its mark, solid, bursting out of light.
-    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f, float big = .6f) => Drawn("scene:" + mark + c.ToArgb() + middle + big, w, h, (g, w, h) =>
+    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f, float big = .6f) => FighterScene(mark, c, w, h, middle) ?? Drawn("scene:" + mark + c.ToArgb() + middle + big, w, h, (g, w, h) =>
     {
         bool two = mark == "room";
         Color hot = Color.FromArgb(255, 255, 190, 40), other = two ? Color.FromArgb(255, 40, 120, 255) : ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 120, 30), .5f);

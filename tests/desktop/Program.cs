@@ -37,6 +37,7 @@ if(args.Contains("--game-crash-fixture"))
 if(args.Contains("--ticket-fixture")){Console.Error.WriteLine("[gfx] window ready (synthetic fixture)");Console.WriteLine("TICKET_FILE="+Environment.GetEnvironmentVariable("SSBU_ONLINE_TICKET_FILE"));return;}
 if(args.Contains("--game-fail-fixture")){Console.Error.WriteLine("synthetic startup failure");Environment.ExitCode=9;return;}
 
+if(args.Length is 2 or 3&&args[0]=="--fighter-art"){FighterArtChecks.Pages(args[1],args.ElementAtOrDefault(2));return;}
 if(args.Length==1&&args[0]=="--source-info"){Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(BootstrapSource.Bundled()));return;}
 
 if(args.Length==3&&args[0]=="--bootstrap-live")
@@ -426,6 +427,8 @@ try
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    FighterArtChecks.Run(root).GetAwaiter().GetResult();
+    FighterArtChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
