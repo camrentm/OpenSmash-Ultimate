@@ -109,7 +109,7 @@ public sealed partial class ClassicSurface
             if (_shaderUi || _pluginBuildUi)
                 PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
             else if (_loadOn)
-                PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
+                PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, _loadLeft);
         }
 
         void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta)

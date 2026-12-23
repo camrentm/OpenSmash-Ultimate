@@ -1156,11 +1156,7 @@ namespace OpenSmash.Launcher
         }
 
         /// <summary>The folder the update's build stopped for ("game" or "keys": tools\build_game.py need_folder), or null.</summary>
-        internal static string? NeededFolder(string output)
-        {
-            var m = Regex.Matches(output ?? "", @"(?m)^\s*__OPENSMASH_NEED_FOLDER__ (game|keys)\s*$");
-            return m.Count > 0 ? m[m.Count - 1].Groups[1].Value : null;
-        }
+        internal static string? NeededFolder(string output) => OpenSmash.Core.UpdateText.NeededFolder(output);
 
         string? AskBuildFolder(string need)
         {
@@ -1191,13 +1187,13 @@ namespace OpenSmash.Launcher
             "This update writes the game's code again and compiles what changed: about 10 minutes on a 6-core PC, longer on slower ones. Leave OpenSmash open until it says the game is current.";
 
         /// <summary>The build writes the game's C again (tools\progress.py: "(writing the C code: main, 1 of 106 modules)").</summary>
-        internal static bool GameBuildWritesC(string line) => line.Contains("(writing the C code: ", StringComparison.Ordinal);
+        internal static bool GameBuildWritesC(string line) => OpenSmash.Core.UpdateText.WritesC(line);
 
         /// <summary>The load label for a build line with a percent: what is built, the percent and the build's time left.</summary>
         internal static string GameBuildLabel(int pct, string line, bool recompiles)
         {
-            var left = Regex.Match(line ?? "", @"about (?:\d+ h )?\d+ min left");
-            return (recompiles ? "Recompiling the game" : "Building the game") + " — " + pct + "%" + (left.Success ? " · " + left.Value : "");
+            string left = OpenSmash.Core.UpdateText.TimeLeft(line);
+            return (recompiles ? "Recompiling the game" : "Building the game") + " — " + pct + "%" + (left.Length > 0 ? " · " + left : "");
         }
 
         void NoteGameBuildLine(string line)
@@ -1212,15 +1208,11 @@ namespace OpenSmash.Launcher
                 catch (ObjectDisposedException) { }
                 catch (InvalidOperationException) { }
             }
-            var percent = Regex.Match(detail, @"(?:^LOG percent (\d{1,3})$)|(?:\]\s+(\d{1,3})%)|(?: — (\d{1,3})%,)");
-            if (percent.Success)
+            int pct = OpenSmash.Core.UpdateText.Percent(detail);
+            if (pct >= 0)
             {
-                string value = percent.Groups.Cast<Group>().Skip(1).First(g => g.Success).Value;
-                if (int.TryParse(value, out int pct))
-                {
-                    progress = Math.Clamp(pct / 100f, 0f, 1f);
-                    detail = GameBuildLabel(pct, detail, _gameBuildRecompiles);
-                }
+                progress = pct / 100f;
+                detail = GameBuildLabel(pct, detail, _gameBuildRecompiles);
             }
             if (detail.Length > 100) detail = detail.Substring(0, 100);
             try

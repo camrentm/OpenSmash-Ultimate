@@ -35,7 +35,7 @@ namespace OpenSmash.Launcher
         bool BootScreenOn => _boot != null;
 
         /// <summary>OPENSMASH_FORCED_UPDATE: anything but "0" = on</summary>
-        internal static bool ForcedUpdateSwitch(string? variable) => (variable ?? "").Trim() != "0";
+        internal static bool ForcedUpdateSwitch(string? variable) => UpdateText.ForcedUpdateSwitch(variable);
 
         /// <summary>the start screen runs here: a release copy, installed and built, the switch on</summary>
         bool ForcedUpdate => ForcedUpdateSwitch(Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE")) && ReleaseMode
@@ -43,15 +43,7 @@ namespace OpenSmash.Launcher
 
         /// <summary>What the start screen says before the game's update: the release's game_build (opensmash-release.json, 0.6.0
         /// on), else nothing (the build's own lines say it later, LauncherForm.cs RecompileMessage).</summary>
-        internal static string GameBuildNote(string? kind, int minutes)
-        {
-            if (kind == "recompile")
-                return "This update recompiles the game once: " + (minutes > 0 ? "about " + minutes + " min" : "about 10 min") +
-                       " on a 6-core PC, longer on slower ones. Leave OpenSmash open: it carries on at the next start if it is closed.";
-            if (kind == "runtime") return "A short update: about a minute.";
-            if (kind == "none") return "A short update: only the files that changed.";
-            return "";
-        }
+        internal static string GameBuildNote(string? kind, int minutes) => UpdateText.GameBuildNote(kind, minutes);
 
         void Boot(string state, string title, string text, string note = "")
         {

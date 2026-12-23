@@ -62,9 +62,8 @@ public sealed partial class MainWindow
     string ReportUpdateStop(Project p,Exception error,string stage)
     {
         string message=error.Message.Replace("\r","");
-        string[] lines=message.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
         // ("Update step stopped (exit 1)." alone says nothing: the step's last error line with it)
-        string said=lines.Skip(1).LastOrDefault(l=>System.Text.RegularExpressions.Regex.IsMatch(l,@"\b(error|failed|fatal|cannot|could not|denied|in use)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))??"";
+        string said=UpdateText.ErrorLine(message);
         var f=new SetupFailure
         {
             Kind=stage=="rebuild"?"build_error":SetupReport.KindFor("update",null,said),

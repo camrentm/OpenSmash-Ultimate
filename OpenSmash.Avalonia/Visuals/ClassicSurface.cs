@@ -87,7 +87,7 @@ public sealed partial class ClassicSurface : Control
     bool _loadOn;
     string _loadLabel="";
     string _operationLabel="Working";
-    public void SetOperationLabel(string label){_operationLabel=label;_loadLabel=label;_loadProgress=-1;InvalidateVisual();}
+    public void SetOperationLabel(string label){_operationLabel=label;_loadLabel=label;_loadLeft="";_loadProgress=-1;InvalidateVisual();}
     float _loadProgress=-1;
 
     string _gamePath="",_keysPath="",_fwPath="";
@@ -284,7 +284,8 @@ public sealed partial class ClassicSurface : Control
             g.GridFit=IsInstaller;
             using(var page=new SolidBrush(ArtworkTheme.Bg))g.FillRectangle(page,0,0,W,H);
             _hits.Clear();_tips.Clear();_hovOn.Clear();
-            if(IsInstaller)
+            if(StartScreenOn)PaintStartScreen(g,W,H);   // (StartScreenArtwork.cs)
+            else if(IsInstaller)
             {
                 if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
                 PaintFooter(g,W,H);PaintWindowButtons(g,W);
@@ -300,7 +301,6 @@ public sealed partial class ClassicSurface : Control
             if(_newModsPrompt)PaintNewModsPrompt(g,W,H);
             if(_rebuildPrompt)PaintRebuildPrompt(g,W,H);
             if(_shaderPrompt)PaintShaderPrompt(g,W,H);
-            if(_updatePrompt)PaintUpdatePrompt(g,W,H);
             if(_sharePrompt)PaintSharePrompt(g,W,H);
             if(_checkModsPrompt)PaintCheckModsPrompt(g,W,H);
             if(_modal!=null)PaintModal(g,W,H);
@@ -366,13 +366,14 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        base.OnKeyDown(e);if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
-        if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
+        base.OnKeyDown(e);
+        if(StartScreenOn&&_modal==null){StartScreenKey(e.Key);e.Handled=true;return;}
+        if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
+        if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt)
         {
             if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
             else if(e.Key==Key.Enter&&_newModsPrompt)FinishChangeChoice("enable");
             else if(e.Key==Key.Enter&&_rebuildPrompt)FinishChangeChoice("refresh");
-            else if(e.Key==Key.Enter&&_updatePrompt)FinishChangeChoice("update");
             e.Handled=true;return;
         }
         if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
@@ -393,6 +394,7 @@ public sealed partial class ClassicSurface : Control
     public void Activate(string id)
     {
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
+        if(_modal==null&&ActivateStartScreen(id))return;
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)

@@ -9,14 +9,16 @@ public sealed partial class MainWindow
     string _updateStatus="";
     string? _releaseCommit;   // (v0.5.7: the release's commit the last check found, for the update step: OPENSMASH_UPDATE_COMMIT)
     const string UpdateApi="https://api.github.com/repos/OpenSmash-Ultimate/OpenSmash-Ultimate";
+    internal Func<string,JsonDocument>? GitHubAnswers;   // (the tests': no network)
     async Task<JsonDocument> GitHub(string path)
     {
+        if(GitHubAnswers!=null)return GitHubAnswers(path);
         using var request=new HttpRequestMessage(HttpMethod.Get,UpdateApi+path);
         request.Headers.UserAgent.ParseAdd("OpenSmash-Launcher/1.0");
         using var response=await Http.SendAsync(request);response.EnsureSuccessStatusCode();
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
     }
-    async Task CheckUpdates(bool atBoot=false)
+    async Task CheckUpdates()
     {
         if(_closed||_updateBusy)return;
         _updateBusy=true;_updateStatus="checking";Surface.SetUpdateResult("checking","");
@@ -42,16 +44,7 @@ public sealed partial class MainWindow
         }
         catch(Exception error){_updateStatus="error";message=error.Message;}
         finally{_updateBusy=false;if(!_closed)Surface.SetUpdateResult(_updateStatus,message,local,head,behind);}
-        // (0.6.0) the forced update, as the Windows launcher's start screen and SSBU Arena's: a release copy updates at once at
-        // its start, with no "Remind later" / "Don't show this again" popup (the game's update runs on the operation bar, PLAY
-        // waits for it). Failed: the alert says why and the copy plays as it was (Settings > Update, or the next start, tries
-        // again); GitHub not answering: it plays as it is. The main channel, a git checkout or OPENSMASH_FORCED_UPDATE=0: the
-        // update is in Settings > Update.
-        if(atBoot&&!_closed&&ForcedUpdateAtBoot(_updateStatus,_releaseCommit!=null,Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"))&&!Surface.GameRunning&&!Surface.OperationRunning)
-            await ApplyUpdate();
     }
-    /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, the switch on</summary>
-    public static bool ForcedUpdateAtBoot(string status,bool releaseCopy,string? variable)=>status=="available"&&releaseCopy&&(variable??"").Trim()!="0";
     /// <summary>(v0.5.7) what a check says, from GitHub's comparison of this copy with the update's ref (status, ahead_by).
     /// On a release (updateRef a tag, not a git checkout) a copy that is not the release's commit - newer than it or from
     /// another line - is "available", as the Windows launcher's release mode says (Updater.GameOutdated), and the update
@@ -75,11 +68,17 @@ public sealed partial class MainWindow
     public static bool NewerThanTag(string updateRef)=>SemVer.TryParse(Uri.UnescapeDataString(updateRef).TrimStart('v','V'),out var tag)&&Updater.Current>tag;
     // Update channel (issue #329, as tools/install_opensmash.ps1): the newest versioned release by default; main commit
     // by commit is opt-in for testers (OPENSMASH_UPDATE_CHANNEL=main, or "main" in tools/update_channel.txt). No release yet: main.
+    static bool FollowsMain(Project p)
+    {
+        string channel=Environment.GetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL")??"",file=p.PathIn("tools","update_channel.txt");
+        if(channel.Length==0&&File.Exists(file))channel=File.ReadAllText(file).Trim();
+        if(channel.Equals("main",StringComparison.OrdinalIgnoreCase))return true;
+        file=p.PathIn("config","update_channel.txt");   // (OpenSmash.exe's own setting: LauncherForm.Release.cs ChannelSetting)
+        return File.Exists(file)&&File.ReadAllText(file).Trim().Equals("main",StringComparison.OrdinalIgnoreCase);
+    }
     async Task<string> UpdateRef()
     {
-        string channel=Environment.GetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL")??"",file=RequireProject().PathIn("tools","update_channel.txt");
-        if(channel.Length==0&&File.Exists(file))channel=File.ReadAllText(file).Trim();
-        if(channel.Equals("main",StringComparison.OrdinalIgnoreCase))return "main";
+        if(FollowsMain(RequireProject()))return "main";
         string problem="its answer names no release";
         try{using var release=await GitHub("/releases/latest");string tag=release.RootElement.TryGetProperty("tag_name",out var name)?name.GetString()?.Trim()??"":"";if(tag.Length>0)return Uri.EscapeDataString(tag);}
         catch(HttpRequestException error) when(error.StatusCode==System.Net.HttpStatusCode.NotFound){return "main";}   // (no release yet)
@@ -116,6 +115,7 @@ public sealed partial class MainWindow
     async Task ApplyUpdate()
     {
         if(_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning)return;
+        _updateFailure="";_updateReport="";using var stop=new CancellationTokenSource();_updateStop=stop;   // (StartUpdate.cs)
         _updateBusy=true;Surface.SetOperationLabel("Updating OpenSmash");Surface.OperationRunning=true;Surface.SetUpdateResult("updating","Updating OpenSmash...");
         string failure="";bool restart=false,launcherReplaced=false;
         Exception? failureError=null;string stage="sources";   // (v0.5.5: the report's error and the step it stopped in)
@@ -139,6 +139,8 @@ public sealed partial class MainWindow
             // with the SDK or the newest release's - so it is not built a second time; it is used from the next start)
             if(p.Platform==DesktopPlatform.Windows&&fingerprint!=UpdateState.LauncherFingerprint(p)&&CanBuildSharedLauncher())UpdateState.Mark(UpdateState.LauncherMarker(p),after);
             launcherReplaced=LauncherStamp()!=launcherBefore;   // (Windows: only when this program is the folder's OpenSmash.exe)
+            // (the start screen, as OpenSmash.exe's: the new launcher does the rest of the update, from the marker above)
+            if(launcherReplaced&&Surface.StartScreenOn&&!_afterSwap&&RestartLauncher(p))return;
             Surface.SetOperationLabel("Updating Python packages");stage="python packages";
             if(p.Platform==DesktopPlatform.Windows)await EnsureToolsPython(force:true);
             else await RunUpdateStep(Commands.PythonSetup(p),"python_setup.log");
@@ -147,18 +149,23 @@ public sealed partial class MainWindow
             restart=File.Exists(UpdateState.LauncherMarker(p))&&await DotnetSdkAvailable();
         }
         catch(Exception error){failure=error.Message;failureError=error;}
-        finally{_updateBusy=false;Surface.OperationRunning=false;Surface.InvalidateVisual();}
+        finally{_updateStop=null;_updateBusy=false;Surface.OperationRunning=false;Surface.InvalidateVisual();}
         if(_closed)return;
+        if(_leaveUpdate){Close();return;}   // (closed while it ran: it carries on at the next start)
         if(failure.Length>0)
         {
             string line=failureError!=null?ReportUpdateStop(p,failureError,stage):"";   // (v0.5.5: MainWindow.SetupReports.cs)
-            Surface.SetUpdateResult("error","Update did not finish: "+failure);
+            _updateFailure=UpdateFailure(failure,failureError);_updateReport=line;
+            Surface.SetUpdateResult("failed",_updateFailure);
+            if(Surface.StartScreenOn)return;   // (it says so itself)
+            if(SmartAppControl.Mentions(failure))failure+="\n\n"+SmartAppControl.Advice;
             Surface.Alert("Update did not finish",failure+"\n\nCompleted work is kept. Pending rebuilds will be retried."+(line.Length>0?"\n\n"+line:""));
             return;
         }
         if(restart){try{ScheduleLauncherBuildAndRestart();return;}catch(Exception error){Surface.Alert("Launcher update pending",error.Message);return;}}
         await CheckUpdates();
-        if(!_closed)Surface.Alert("OpenSmash updated",launcherReplaced
+        if(_closed||Surface.StartScreenOn&&(!launcherReplaced||RestartLauncher(p)))return;
+        Surface.Alert("OpenSmash updated",launcherReplaced
             ?"Your game files, settings and save were kept. The game rebuild completed. The launcher was updated too: close it and open it again to use the new one."
             :"Your game files, settings and save were kept. The game rebuild completed. If launcher sources changed, install its new release asset or rebuild it with the .NET SDK.");
     }
