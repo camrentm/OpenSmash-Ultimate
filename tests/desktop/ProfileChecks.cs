@@ -1,0 +1,52 @@
+using System.Reflection;
+using Avalonia.Headless;
+using OpenSmash;
+using OpenSmash.Core;
+
+// The Profile page with a full board and a player who has played: what is there to press stays in the window and clear of the
+// rest at every size, and the page is drawn in each state (made-up players; no service is asked).
+static class ProfileChecks
+{
+    static void Check(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS "+message);}
+    static readonly (string Name,int Tag,double Rating,int Wins,int Losses,string Tier,string Color,string[] Fighters)[] Players=
+    [
+        ("Vex",7,2586,91,22,"Grandmaster","#FF5A6A",["Joker","Pyra / Mythra"]),("Harbor",412,2511,140,61,"Grandmaster","#FF5A6A",["Fox","Wolf","Falco"]),("Nine Lives",9,2478,88,40,"Master","#B98CFF",["Steve"]),
+        ("okaeri",2210,2440,64,31,"Master","#B98CFF",["Snake","Samus"]),("Player",7,2402,53,28,"Master","#B98CFF",["Mr. Game & Watch","Sora"]),("Juniper",18,2377,71,49,"Master","#B98CFF",["Peach","Daisy"]),
+        ("A very long player name",1234,2350,31,12,"Diamond","#6FD3FF",["Kirby"]),("Tycho",88,2318,45,30,"Diamond","#6FD3FF",["Roy","Chrom"]),("mossy",5021,2296,39,33,"Diamond","#6FD3FF",["Yoshi"]),("Quill",640,2274,27,19,"Diamond","#6FD3FF",["Link","Zelda"]),
+    ];
+    public static void Run(string root,string? screenshotDir)
+    {
+        var window=new MainWindow([],root,enableBackgroundActions:false);window.Show();
+        var surface=window.Surface;surface.FrozenTime=10;var c=surface.Community;c.Enabled=true;c.AccountMode=true;c.AccountPage=true;
+        var hits=(List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)!;
+        c.RankedRows=RankedBoard.Parse("["+string.Join(",",Players.Select((p,i)=>$"{{\"rank\":{i+1},\"username\":\"{p.Name}\",\"tag\":{p.Tag},\"rating\":{p.Rating},\"wins\":{p.Wins},\"losses\":{p.Losses},\"placed\":true,\"tier\":\"{p.Tier}\",\"tier_color\":\"{p.Color}\",\"fighters\":[{string.Join(",",p.Fighters.Select(f=>$"{{\"fighter\":\"{f}\",\"games\":9}}"))}]}}"))+"]");
+        c.RankedAsked=true;c.TopMasteryAsked=true;c.MasteryAsked=true;
+        string[] keys=["jack","fox","pickel","snake","gamewatch","peach","kirby","roy","yoshi","link"];
+        c.TopMastery=Players.Select((p,i)=>new MasteryRow{Id="p"+i,Name=p.Name,Points=48200-i*3170,Veteran=1000,Pos=i+1,MainFighter=keys[i]}).ToList();
+        void Frame(string name)
+        {
+            surface.FrozenTime+=5;surface.InvalidateVisual();using var frame=window.CaptureRenderedFrame();
+            if(screenshotDir!=null)frame!.Save(Path.Combine(screenshotDir,name+".png"));
+        }
+        void Clear(string what,int w,int h)
+        {
+            var there=hits.Where(x=>x.Id.StartsWith("comp:")||x.Id.StartsWith("community:")).ToList();
+            Check(there.Count>3&&there.All(a=>a.R.Left>=0&&a.R.Right<=w&&a.R.Bottom<=h&&there.All(b=>a.Id==b.Id||!a.R.IntersectsWith(b.R))),$"Profile, {what}: everything to press is in the window and clear of the rest at {w}x{h}");
+        }
+        foreach(var (w,h) in new[]{(1440,810),(1280,720),(960,540),(960,1040),(800,1000)})
+        {
+            window.Width=w;window.Height=h;c.Me=null;c.Mastery=null;
+            surface.Navigate("profile");surface.Activate("comp:tab:me");Frame($"profile-new-out-{w}x{h}");Clear("signed out",w,h);
+            c.Me=new Profile{Username="Player",Tag=7};
+            c.Mastery=Mastery.ParseServiceMe("[{\"fighter\":\"gamewatch\",\"points\":8300,\"veteran\":1000,\"total\":12400,\"games\":131,\"wins\":80},{\"fighter\":\"trail\",\"points\":6000,\"veteran\":1000,\"total\":7150,\"games\":84,\"wins\":45},{\"fighter\":\"kirby\",\"points\":2100,\"veteran\":0,\"total\":2100,\"games\":37,\"wins\":15},{\"fighter\":\"snake\",\"points\":900,\"veteran\":0,\"total\":900,\"games\":12,\"wins\":7},{\"fighter\":\"yoshi\",\"points\":310,\"veteran\":0,\"total\":310,\"games\":6,\"wins\":2}]")!;
+            c.Mastery.Rank=Mastery.ParseServiceRank("[{\"pos\":12,\"id\":\"me\",\"total\":22860,\"total_count\":340,\"main_fighter\":\"gamewatch\"}]");
+            surface.Activate("comp:tab:me");Frame($"profile-new-me-{w}x{h}");Clear("the account",w,h);
+            surface.Activate("comp:tab:ranked");Frame($"profile-new-ranked-{w}x{h}");Clear("ranked",w,h);
+            surface.Activate("comp:tab:mastery");Frame($"profile-new-mastery-{w}x{h}");Clear("mastery",w,h);
+            surface.Activate("comp:fighter");Frame($"profile-new-fighters-{w}x{h}");
+            Check(hits.Any(x=>x.Id.StartsWith("comp:pick:"))&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"Profile: the fighter list stays in the window at {w}x{h}");
+            surface.Activate("comp:fighter");
+        }
+        window.Close();
+    }
+}

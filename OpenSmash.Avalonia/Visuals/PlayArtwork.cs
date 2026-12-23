@@ -656,18 +656,11 @@ public sealed partial class ClassicSurface
     }
 
     // The way back and the open menu's name, in the corner.
-    float MenuNameWidth(PlayMenu m) => 58 * _s + 26 * _s + 26 * _s + 11 * _s + NameWidth(m.Title, 23 * _s) + 40 * _s;
+    float MenuNameWidth(PlayMenu m) => CornerWidth(m.Title, true);
     void PaintMenuName(Graphics g, PlayMenu m, float top, float shown, float over)
     {
-        float s = _s, h = 46 * s, z = 26 * s, back = 58 * s, hv = ArtworkTheme.Ease(over);
-        Color c = PanelColor(m.Id);
-        float px = 23 * s, w = MenuNameWidth(m), a = _alpha; _alpha = a * shown;
-        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
-        Poly(g, ArtworkTheme.Mix(ArtworkTheme.Mix(c, Color.Black, .1f), Color.White, .3f * hv), (0, top), (back + 8 * s, top), (back - 6 * s, top + h), (0, top + h));
-        PaintBackArrow(g, 26 * s, top + h / 2);
-        var at = new Turn(z / 48, 0, back + 24 * s, top + (h - z) / 2);
-        DrawMark(g, m.Id, at.At, Color.White);
-        PaintName(g, m.Title, back + 24 * s + z + 11 * s + NameWidth(m.Title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
+        float a = _alpha; _alpha = a * shown;
+        PaintCorner(g, m.Title, m.Id, top, PanelColor(m.Id), over);
         _alpha = a;
     }
 

@@ -89,6 +89,22 @@ public sealed partial class ClassicSurface
         AddHit("nav:back", 0, y, w, h);
     }
 
+    // A page's mark and name in a black corner, as the game's menus have it; with a colour, the way back before them
+    // (`over`: how far it is lit up under the pointer).
+    float CornerWidth(string title, bool back) => (back ? 58 + 24 : 40) * _s + (26 + 11 + 42) * _s + NameWidth(title, 23 * _s);
+    void PaintCorner(Graphics g, string title, string mark, float top, Color? back = null, float over = 0)
+    {
+        float s = _s, h = 46 * s, z = 26 * s, px = 23 * s, w = CornerWidth(title, back != null), x = (back != null ? 58 + 24 : 40) * s;
+        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
+        if (back is { } c)
+        {
+            Poly(g, ArtworkTheme.Mix(ArtworkTheme.Mix(c, Color.Black, .1f), Color.White, .3f * ArtworkTheme.Ease(over)), (0, top), (66 * s, top), (52 * s, top + h), (0, top + h));
+            PaintBackArrow(g, 26 * s, top + h / 2);
+        }
+        DrawMark(g, mark, new Turn(z / 48, 0, x, top + (h - z) / 2).At, Color.White);
+        PaintName(g, title, x + z + 11 * s + NameWidth(title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
+    }
+
     void PaintBackArrow(Graphics g, float cx, float cy)
     {
         float s = _s;
