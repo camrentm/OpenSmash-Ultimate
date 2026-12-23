@@ -264,7 +264,7 @@ namespace OpenSmash.Launcher
             if (IsArenaKey(set.Key)) return ArenaHelp(set);
             string help = SettingCatalog.Help(set.Key);
             if (ArenaTabOn && ArenaShared.ArenaIdOf(set.Key) != null)
-                return UiLocale.Text("ALSO SSBU ARENA") + (help == "" ? "" : "  ·  " + UiLocale.Text(help));
+                return UiLocale.Text("Also SSBU Arena") + (help == "" ? "" : "  ·  " + UiLocale.Text(help));
             return help;
         }
 

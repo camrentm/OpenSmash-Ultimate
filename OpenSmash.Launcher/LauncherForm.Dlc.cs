@@ -228,14 +228,14 @@ namespace OpenSmash.Launcher
             float MeasureText(string t) => g.MeasureString(UiLocale.Text(t), FB(14 * s), (int)Math.Max(1, textW)).Height;
             float answerPart = _dlcText.Length > 0 ? Math.Min(64 * s, MeasureText(_dlcText) + 2 * s) + 12 * s : 0;
             float ch = Math.Min(viewH, 76 * s + answerPart + Math.Max(44 * s, MeasureText(DlcStatus()) + 4 * s) + 16 * s + 44 * s + 28 * s);
-            using (var p = Theme.CutCorners(x, listTop, cwIn, ch, 18 * s))
+            using (var p = Theme.RoundRect(x, listTop, cwIn, ch, 6 * s))
             {
-                using (var b = new SolidBrush(A(White(10)))) g.FillPath(b, p);
-                using (var pen = new Pen(A(Theme.Line), Math.Max(1, s))) g.DrawPath(pen, p);
+                using (var b = new SolidBrush(A(Theme.Fade(Theme.Text, 0.03f)))) g.FillPath(b, p);
+                using (var pen = new Pen(A(Theme.Fade(Theme.Text, 0.2f)), Math.Max(1, s))) g.DrawPath(pen, p);
             }
             int n = _dlc.Count;
-            string big = _dlcBusy ? "READING THE DLC…" : n == 0 ? "NO DLC ON" : n == 1 ? "1 DLC PACKAGE ON" : UiLocale.Interpolate($"{n} DLC PACKAGES ON");
-            Theme.Label(g, big, FD(34 * s), A(n > 0 && !_dlcBusy ? Theme.Text : Theme.Muted), x + pad, listTop + 24 * s, 34 * s, 0.34f * s);
+            string big = _dlcBusy ? "Reading the DLC…" : n == 0 ? "No DLC on" : n == 1 ? "1 DLC package on" : UiLocale.Interpolate($"{n} DLC packages on");
+            Theme.Label(g, big, FB(24 * s, true), A(n > 0 && !_dlcBusy ? Theme.Text : Theme.Muted), x + pad, listTop + 24 * s, 34 * s);
             float ty = listTop + 76 * s;
             float bh = 44 * s, by = listTop + ch - bh - 28 * s;
             float textH = by - ty - 16 * s;
@@ -247,14 +247,15 @@ namespace OpenSmash.Launcher
                 textH = by - ty - 16 * s;
             }
             Theme.DrawWrapped(g, DlcStatus(), FB(14 * s), A(Theme.Muted), x + pad, ty, textW, Math.Max(0, textH));
-            float wFiles = 230 * s, wFolder = 190 * s, wRef = 130 * s, gap = 12 * s;
+            float gap = 12 * s, k = Math.Min(1, (cwIn - pad * 2 - gap * 2) / (550 * s));   // (smaller in a narrow window)
+            float wFiles = 230 * s * k, wFolder = 190 * s * k, wRef = 130 * s * k;
             float xFiles = x + cwIn - pad - wFiles, xFolder = xFiles - gap - wFolder, xRef = xFolder - gap - wRef;
             bool can = !_dlcBusy;
-            Theme.ButtonAnimated(g, "REFRESH", xRef, by, wRef, bh, s, false, Hov("dlc:refresh", can && _hover == "dlc:refresh"), can, 12 * s, _alpha, press: Press("dlc:refresh"));
+            SettingsButton(g, "Refresh", xRef, by, wRef, bh, false, Hov("dlc:refresh", can && _hover == "dlc:refresh"), can, 14 * s, Press("dlc:refresh"));
             if (can) AddHit("dlc:refresh", xRef, by, wRef, bh);
-            Theme.ButtonAnimated(g, "ADD A FOLDER…", xFolder, by, wFolder, bh, s, false, Hov("dlc:folder", can && _hover == "dlc:folder"), can, 12 * s, _alpha, press: Press("dlc:folder"));
+            SettingsButton(g, "Add a folder…", xFolder, by, wFolder, bh, false, Hov("dlc:folder", can && _hover == "dlc:folder"), can, 14 * s, Press("dlc:folder"));
             if (can) AddHit("dlc:folder", xFolder, by, wFolder, bh);
-            Theme.ButtonAnimated(g, _dlcBusy ? "WORKING…" : "ADD DLC FILES…", xFiles, by, wFiles, bh, s, true, Hov("dlc:files", can && _hover == "dlc:files"), can, 13 * s, _alpha, press: Press("dlc:files"));
+            SettingsButton(g, _dlcBusy ? "Working…" : "Add DLC files…", xFiles, by, wFiles, bh, true, Hov("dlc:files", can && _hover == "dlc:files"), can, 14 * s, Press("dlc:files"));
             if (can) AddHit("dlc:files", xFiles, by, wFiles, bh);
             PopFade(g, st);
         }

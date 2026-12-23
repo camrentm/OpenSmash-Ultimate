@@ -58,9 +58,9 @@ namespace OpenSmash.Visuals;
     {
         public string Name;
         public string[] SettingKeys;
-        public string Group;   // (tabs with the same Group share one pill on the strip; null: the tab is its own)
-        public string Label;   // (its name in its group's row, when that differs from Name)
-        public bool Side;       // (at the right of the strip, apart from the everyday tabs: Manage install)
+        public string Group;   // (tabs with the same Group share one entry of the list; null: the tab is its own)
+        public string Label;   // (its name under its group, when that differs from Name)
+        public bool Side;       // (under the everyday tabs, apart from them: Manage install)
     }
 
     class Setting
@@ -82,7 +82,7 @@ void InitializeSettings() {
             // (the rows, their names, choices and help: OpenSmash.Launcher/SettingCatalog.cs, shared with the Windows launcher;
             // the tabs with no rows are this launcher's own pages)
             // The everyday tabs at the left; Manage install (Update, Storage) set apart at the right. Tabs that
-            // share a Group are one pill on the strip, with their own row under it (SettingsTabStrip.cs). As the Windows launcher's.
+            // share a Group are one entry of the list, with their own names under it (SettingsTabStrip.cs). As the Windows launcher's.
             SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.Avalonia) };
             var tabs = new List<SettingTab>
             {
