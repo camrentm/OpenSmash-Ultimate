@@ -9,10 +9,10 @@ public sealed partial class ClassicSurface
             float s = _s, left = 96 * s;
             var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), 52 * s);
             var st = g.Save();
-            g.TranslateTransform(left, 44 * s - path.GetBounds().Top);
+            g.TranslateTransform(left, 50 * s - path.GetBounds().Top);
             using (var b = new SolidBrush(ArtworkTheme.Text)) g.FillPath(b, path);
             g.Restore(st);
-            ArtworkTheme.DrawText(g, subtitle, FB(14.5f * s), ArtworkTheme.Muted, left, 100 * s, W - 2 * left, 24 * s);
+            ArtworkTheme.DrawText(g, subtitle, FB(14.5f * s), ArtworkTheme.Muted, left, 107 * s, W - 2 * left, 24 * s);
         }
 
         void SectionLabel(Graphics g, string text, float x, float y)
@@ -63,8 +63,8 @@ public sealed partial class ClassicSurface
                 PaintSetupHead(g, W, "Build the game",
                     "Folders found on this PC are filled in. Use Browse to change one.");
 
-            SectionLabel(g, "Your files", left, 138 * s);
-            float y = 158 * s;
+            SectionLabel(g, "Your files", left, 152 * s);
+            float y = 172 * s;
             y = PaintPathRow(g, "game", "Game files", "The game, its 13.0.5 update and DLC. A yuzu or Ryujinx folder works too.", _gamePath, _gameStatus, _gameOk, left, y, leftW);
             y = PaintPathRow(g, "keys", "Keys", "The folder with prod.keys and title.keys", _keysPath, _keysStatus, _keysOk, left, y, leftW);
             y = PaintPathRow(g, "firmware", "Firmware", "Optional. Adds the console's own fonts, including Chinese, Japanese and Korean.", _fwPath, _fwStatus, _fwOk, left, y, leftW);
@@ -75,8 +75,8 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.Label(g, "Username", f, ArtworkTheme.Text, left, nameY, 36 * s);
             SettingsBox(g, left + 108 * s, nameY, leftW - 108 * s, 36 * s, 0, _username.IsFocused);   // (the text box in it: ClassicSurface.cs UsernameBox)
 
-            SectionLabel(g, "Options", rx, 138 * s);
-            float oy = 158 * s;
+            SectionLabel(g, "Options", rx, 152 * s);
+            float oy = 172 * s;
             float cardH = 392 * s;
             using (var line = new Pen(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f), Math.Max(1, s))) g.DrawLine(line, rx - gap / 2, oy - 20 * s, rx - gap / 2, oy + cardH);
             HLine(g, rx, rx + rightW, oy);
@@ -101,7 +101,7 @@ public sealed partial class ClassicSurface
             ArtworkTheme.DrawWrapped(g, "Building takes 30 minutes to a few hours. If it stops, run it again and it picks up where it left off.", FB(13 * s), ArtworkTheme.Muted, rx - 2 * s, oy + 14 * s, rightW, 40 * s);
             if (!windows) ArtworkTheme.DrawWrapped(g, "Missing build tools are installed first. Your system may ask for your password.", FB(13 * s), ArtworkTheme.Muted, rx - 2 * s, oy + 60 * s, rightW, 40 * s);
 
-            float ay = 574 * s;
+            float ay = 588 * s;
             string label = _failedBefore ? "Resume"
                 : _succeeded && _jobKind == "install" && !_jobDry ? "Build again"
                 : Installed ? "Rebuild"
@@ -164,8 +164,8 @@ public sealed partial class ClassicSurface
 
             // Steps
             float lw = 380 * s;
-            SectionLabel(g, "Steps", left, 142 * s);
-            float y0 = 170 * s, y1 = 552 * s, rowH = 30 * s;
+            SectionLabel(g, "Steps", left, 154 * s);
+            float y0 = 182 * s, y1 = 566 * s, rowH = 30 * s;
             int visible = Math.Max(1, (int)((y1 - y0) / rowH));
             if (_steps.Count > visible) visible--;                 // the last row says how many are hidden
             int focus = _steps.FindIndex(x => x.State == "run");
@@ -218,9 +218,9 @@ public sealed partial class ClassicSurface
             var curNow = _steps.FirstOrDefault(x => x.State == "run");
             double frac = Progress;
             using (var f = ArtworkTheme.Display(60 * s))
-                ArtworkTheme.DrawText(g, $"{(int)Math.Round(frac * 100)}%", f, ArtworkTheme.Text, rx - 4 * s, 132 * s, 260 * s, 70 * s);
+                ArtworkTheme.DrawText(g, $"{(int)Math.Round(frac * 100)}%", f, ArtworkTheme.Text, rx - 4 * s, 144 * s, 260 * s, 70 * s);
 
-            float barY = 206 * s, barH = 10 * s;
+            float barY = 218 * s, barH = 10 * s;
             using (var p = ArtworkTheme.RoundRect(rx, barY, rw, barH, barH * 0.5f))
             using (var b = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.12f)))
                 g.FillPath(b, p);
@@ -245,15 +245,15 @@ public sealed partial class ClassicSurface
                 if (f >= 0.03 && elap >= 8) eta += ", " + FmtLeft(elap * (1 - f) / f) + " on this step";
             }
             using (var f = ArtworkTheme.Body(13.5f * s, true))
-                ArtworkTheme.DrawText(g, curText, f, failed ? ArtworkTheme.Bad : ArtworkTheme.Text, rx, 222 * s, rw - 260 * s, 26 * s);
+                ArtworkTheme.DrawText(g, curText, f, failed ? ArtworkTheme.Bad : ArtworkTheme.Text, rx, 234 * s, rw - 260 * s, 26 * s);
             using (var f = ArtworkTheme.Body(12.5f * s))
-                ArtworkTheme.DrawText(g, eta, f, ArtworkTheme.Muted, rx + rw - 260 * s, 222 * s, 260 * s, 26 * s, StringAlignment.Far);
+                ArtworkTheme.DrawText(g, eta, f, ArtworkTheme.Muted, rx + rw - 260 * s, 234 * s, 260 * s, 26 * s, StringAlignment.Far);
 
             // What stopped it
-            float logLabelY = 262 * s;
+            float logLabelY = 274 * s;
             if (failed)
             {
-                float ey = 258 * s, eh = 104 * s;
+                float ey = 270 * s, eh = 104 * s;
                 ArtworkTheme.Card(g, rx, ey, rw, eh, s);
                 using (var p = ArtworkTheme.RoundRect(rx, ey, rw, eh, ArtworkTheme.PanelRadius * s))
                 using (var pen = new Pen(Color.FromArgb(170, 255, 100, 100), Math.Max(1, s)))
@@ -264,7 +264,7 @@ public sealed partial class ClassicSurface
                     ArtworkTheme.DrawWrapped(g, _errMsg, f, ArtworkTheme.Text, rx + 20 * s, ey + 36 * s, rw - 40 * s, 34 * s);
                 using (var f = ArtworkTheme.Body(12.5f * s))
                     ArtworkTheme.DrawWrapped(g, _errHint, f, ArtworkTheme.Muted, rx + 20 * s, ey + 70 * s, rw - 40 * s, 30 * s);
-                logLabelY = 374 * s;
+                logLabelY = 386 * s;
             }
 
             // Log
@@ -286,7 +286,7 @@ public sealed partial class ClassicSurface
                 }
 
             // Actions
-            float ay = 574 * s, ax = left;
+            float ay = 588 * s, ax = left;
             if (_running)
             {
                 ax = ActionButton(g, "act:stop", "Stop", ax, ay, false);

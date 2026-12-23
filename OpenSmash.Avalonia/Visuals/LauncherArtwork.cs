@@ -198,9 +198,10 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.Label(g, label, f, A(ArtworkTheme.Text), x + 26 * s, by, bh);
                 AddHit("nav:back", x, by, bw, bh);
             }
-            var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), 66 * s);
+            // (smaller on a page with a Back button, which leaves room between the button, the title and the content)
+            var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), (sub ? 50 : 66) * s);
             var ts = g.Save();
-            g.TranslateTransform(x, SectionTitleTop * s - path.GetBounds().Top);
+            g.TranslateTransform(x, (SectionTitleTop + (sub ? 3 : 0)) * s - path.GetBounds().Top);
             using (var b = new SolidBrush(A(ArtworkTheme.Text))) g.FillPath(b, path);
             g.Restore(ts);
             PopFade(g, st);

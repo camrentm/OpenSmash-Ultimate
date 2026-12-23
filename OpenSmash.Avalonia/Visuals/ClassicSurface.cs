@@ -256,15 +256,17 @@ public sealed partial class ClassicSurface : Control
         _username.IsVisible=IsInstaller&&_view=="setup"&&!HasPrompt;
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
-        float s=(float)(Bounds.Height>0?Bounds.Height/720:1);
+        float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
         _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
     }
     protected override Avalonia.Size MeasureOverride(Avalonia.Size available) { _username.Measure(available);_settingEdit.Measure(available);_marketplace?.Measure(available);return new(double.IsInfinity(available.Width)?1280:available.Width,double.IsInfinity(available.Height)?720:available.Height); }
+    // One unit: 1/720 of the height. Setup has two columns that need their width, so a narrow window draws it smaller.
+    double PageScale(double width,double height)=>IsInstaller?Math.Min(height/720,width/1160):height/720;
     // The setup page's username field (its frame is painted: InstallerArtwork.cs PaintSetup).
-    static Rect UsernameBox(double width,double s)=>new(216*s,503*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
+    static Rect UsernameBox(double width,double s)=>new(216*s,517*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(UsernameBox(final.Width,final.Height/720));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();return final;
+        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
@@ -272,7 +274,7 @@ public sealed partial class ClassicSurface : Control
         base.Render(context);
         _pixelScale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
-        _s=H/720f;_built=Project?.IsBuilt==true;
+        _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
         if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WriteableBitmap(new PixelSize(W,H),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul); }
         using(var fb=_frame.Lock())
         using(var surface=SKSurface.Create(new SKImageInfo(W,H,SKColorType.Bgra8888,SKAlphaType.Premul),fb.Address,fb.RowBytes))

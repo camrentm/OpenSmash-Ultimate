@@ -31,6 +31,9 @@ static class ThemeChecks
         Check(LogoPixel(surface,0,0).Alpha==0, "themed logo preserves transparency");
         Check(File.ReadAllText(ini).Contains("keep = yes"), "theme saves preserve unrelated preferences");
         string saved = File.ReadAllText(ini);
+        surface.ChangeSetting("theme_preset","builtin:Solarized Light");
+        Check(OpenSmash.Visuals.ArtworkTheme.Luminance(((OpenSmash.Visuals.ArtworkTheme)typeof(OpenSmash.Visuals.ClassicSurface).GetField("ArtworkTheme",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Ready)<.3f, "status text is dark on a light palette");
+        surface.ChangeSetting("theme_preset","builtin:Tokyo Night");
         surface.ChangeSetting("theme_accent","#123456");
         surface.ChangeSetting("theme_preset","builtin:No such palette");
         Check(File.ReadAllText(ini)==saved && surface.GetSetting("theme_accent")=="#7AA2F7", "only a listed palette can change the saved colors");

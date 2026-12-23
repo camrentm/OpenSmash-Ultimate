@@ -48,11 +48,11 @@ public sealed partial class ClassicSurface
         float s = _s, x = 96 * s, width = W - 2 * x;
         PaintSetupHead(g, W, _bootstrapBusy ? "Getting OpenSmash" : "Choose your folder",
             "Pick a location. OpenSmash will create its own folder there and take you to setup.");
-        SectionLabel(g, "Install location", x, 142 * s);
-        ArtworkTheme.Card(g, x, 166 * s, width, 116 * s, s);
-        ArtworkTheme.DrawWrapped(g, BootstrapTarget, FB(18 * s, true), ArtworkTheme.Text, x + 24 * s, 186 * s, width - 210 * s, 56 * s);
-        ArtworkTheme.DrawText(g, "Your OpenSmash project and game build will live here.", FB(14 * s), ArtworkTheme.Muted, x + 24 * s, 242 * s, width - 48 * s, 22 * s);
-        Pill(g, "bootstrap:browse", "Browse", W - x - 136 * s, 204 * s, 112 * s, 40 * s, !_bootstrapBusy);
+        SectionLabel(g, "Install location", x, 152 * s);
+        ArtworkTheme.Card(g, x, 176 * s, width, 116 * s, s);
+        ArtworkTheme.DrawWrapped(g, BootstrapTarget, FB(18 * s, true), ArtworkTheme.Text, x + 24 * s, 196 * s, width - 210 * s, 56 * s);
+        ArtworkTheme.DrawText(g, "Your OpenSmash project and game build will live here.", FB(14 * s), ArtworkTheme.Muted, x + 24 * s, 252 * s, width - 48 * s, 22 * s);
+        Pill(g, "bootstrap:browse", "Browse", W - x - 136 * s, 214 * s, 112 * s, 40 * s, !_bootstrapBusy);
 
         if (_bootstrapBusy)
         {
@@ -72,7 +72,7 @@ public sealed partial class ClassicSurface
                 : _bootstrapPhase == "download" ? _bootstrapTotal > 0 ? $"Downloading {_bootstrapDone / 1048576d:N1} / {_bootstrapTotal / 1048576d:N1} MB" : $"Downloading {_bootstrapDone / 1048576d:N1} MB"
                 : _status;
             ArtworkTheme.DrawText(g, detail, FB(14 * s, true), ArtworkTheme.Text, x, 454 * s, width, 28 * s);
-            ActionButton(g, "bootstrap:cancel", "Cancel", x, 574 * s, false);
+            ActionButton(g, "bootstrap:cancel", "Cancel", x, 588 * s, false);
         }
         else
         {
@@ -83,10 +83,10 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.DrawWrapped(g, _bootstrapError, FB(14 * s), ArtworkTheme.Text, x + 24 * s, 408 * s, width - 48 * s, 56 * s);
             }
             else ArtworkTheme.DrawWrapped(g, "The next screen installs the tools and builds the game from your own game files. You do not need to download the source or build the launcher yourself.",
-                FB(16 * s), ArtworkTheme.Muted, x - 2 * s, 304 * s, Math.Min(width, 880 * s), 80 * s);
-            float next = ActionButton(g, "bootstrap:download", _bootstrapError.Length > 0 ? "Retry" : "Download & continue", x, 574 * s, true);
-            ArtworkTheme.Button(g, "Use existing copy", next, 574 * s, 210 * s, 44 * s, s, false, _hover == "project:choose", true, 14.5f * s);
-            Hit("project:choose", next, 574 * s, 210 * s, 44 * s);
+                FB(16 * s), ArtworkTheme.Muted, x - 2 * s, 314 * s, Math.Min(width, 880 * s), 80 * s);
+            float next = ActionButton(g, "bootstrap:download", _bootstrapError.Length > 0 ? "Retry" : "Download & continue", x, 588 * s, true);
+            ArtworkTheme.Button(g, "Use existing copy", next, 588 * s, 210 * s, 44 * s, s, false, _hover == "project:choose", true, 14.5f * s);
+            Hit("project:choose", next, 588 * s, 210 * s, 44 * s);
         }
     }
 }

@@ -202,13 +202,26 @@ try
         if(screenshot!=null){Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,name+".png"));}
         using(var png=new MemoryStream()){frame!.Save(png);ReferenceImages.Compare(name,png.ToArray());}
     }
+    void NarrowSetup(string name)
+    {
+        foreach(var (w,h) in new[]{(960,1040),(800,1000),(1280,720)})
+        {
+            window.Width=w;window.Height=h;surface.InvalidateVisual();
+            using(var frame=window.CaptureRenderedFrame())if(screenshot!=null)frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,$"{name}-{w}x{h}.png"));
+            var hits=((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Where(x=>x.Id.Contains(':')&&!x.Id.StartsWith("win:")).ToList();
+            Check(hits.Count>1&&hits.All(a=>a.R.Left>=0&&a.R.Right<=w&&a.R.Bottom<=h&&hits.All(b=>a.Id==b.Id||!System.Drawing.RectangleF.Inflate(a.R,-1,-1).IntersectsWith(b.R))),$"{name}: everything clickable stays in the window and clear of the rest at {w}x{h}");
+        }
+        window.Width=1440;window.Height=810;
+    }
     Capture("installer-setup");
+    NarrowSetup("installer-setup");
     surface.BeginInstall();
     string[] titles=["Check the tools","Install the Python packages","Your folders","Copy the game's program","The fonts: your firmware's","Connect your game data","Turn on your DLC","Take out the fighters","Build the game"];
     for(int n=0;n<titles.Length;n++)surface.ReceiveInstallLine($"[{n+1}/9] {titles[n]}");
     surface.ReceiveInstallLine("[-------------------------]  2% estimating the time left (writing the C code: synthetic_module, 54 of 101 modules)");
     Check(surface.CurrentView=="installer:build"&&surface.Progress>0 && surface.Progress<1,"installer progress uses real module counts and original step parser");
     Capture("installer-build");
+    NarrowSetup("installer-build");
     surface.BeginInstall();
     surface.ReceiveInstallLine("##ssbu {\"ev\":\"plan\",\"steps\":[{\"id\":\"build\",\"title\":\"Build the game\",\"est_s\":100}]}");
     surface.ReceiveInstallLine("##ssbu {\"ev\":\"step\",\"id\":\"build\",\"state\":\"start\"}");

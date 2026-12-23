@@ -49,6 +49,11 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Muted = defaults ? Color.FromArgb(180,180,176) : ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .73f);
         ArtworkTheme.Dim = defaults ? Color.FromArgb(138,138,134) : ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .55f);
         ArtworkTheme.Accent2 = defaults ? Color.FromArgb(212,42,32) : ArtworkTheme.Mix(ArtworkTheme.Accent, ArtworkTheme.Bg, .2f);
+        // the status colors, dark enough to read on a light palette
+        bool light = ArtworkTheme.Luminance(ArtworkTheme.Bg) > .5f;
+        ArtworkTheme.Ready = light ? Color.FromArgb(14,122,62) : Color.FromArgb(61,255,138);
+        ArtworkTheme.Bad = light ? Color.FromArgb(196,36,28) : Color.FromArgb(255,107,97);
+        ArtworkTheme.Warn = light ? Color.FromArgb(148,92,0) : Color.FromArgb(255,194,26);
         ApplyLogoTheme();
         ApplyWindowIcon();
         _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
@@ -65,7 +70,8 @@ public sealed partial class ClassicSurface
         {
             ["--bg"] = Hex(ArtworkTheme.Bg), ["--bg-2"] = Hex(ArtworkTheme.Bg2), ["--bg-3"] = Hex(ArtworkTheme.Bg3),
             ["--text"] = Hex(ArtworkTheme.Text), ["--muted"] = Hex(ArtworkTheme.Muted), ["--dim"] = Hex(ArtworkTheme.Dim),
-            ["--accent"] = Hex(ArtworkTheme.Accent), ["--accent2"] = Hex(ArtworkTheme.Accent2), ["--on-accent"] = Hex(ArtworkTheme.OnAccent)
+            ["--accent"] = Hex(ArtworkTheme.Accent), ["--accent2"] = Hex(ArtworkTheme.Accent2), ["--on-accent"] = Hex(ArtworkTheme.OnAccent),
+            ["--ok"] = Hex(ArtworkTheme.Ready), ["--bad"] = Hex(ArtworkTheme.Bad), ["--amber"] = Hex(ArtworkTheme.Warn)
         };
         return "Object.entries(" + JsonSerializer.Serialize(colors) + ").forEach(([key,value])=>document.documentElement.style.setProperty(key,value));";
     }

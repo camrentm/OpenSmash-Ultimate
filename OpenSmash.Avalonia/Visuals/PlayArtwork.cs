@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
 
     void OpenPlayPage()
     {
-        if (!_built) return;
+        if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
         if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
         _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:" + _launchMode));   // (the last of the two started)
