@@ -1,5 +1,5 @@
-// The Play page, the launcher's first: its cards start the game without or with mods, host or join a private room, or hand
-// over to SSBU Arena (Windows only).
+// The Play page, the launcher's first: its cards start the game without mods, with them or with HDR (Windows only:
+// HdrArtwork.cs), host or join a private room, or hand over to SSBU Arena (Windows only).
 using System.Drawing;
 using System.Globalization;
 using Avalonia.Input;
@@ -12,21 +12,31 @@ public sealed partial class ClassicSurface
     internal bool ArenaSupported = OperatingSystem.IsWindows();   // (SSBU Arena has no Linux or macOS build)
 
     // (2026-12-20, as the Windows Play page) Every control the arrows reach, in reading order: the VANILLA and MODDED
-    // cards' PRIVATE ROOM and PLAY buttons, then the COMPETITIVE card.
-    string[] PlayChoices => CompetitiveOn
-        ? ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods", "play:arena"]
-        : ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods"];
+    // cards' PRIVATE ROOM and PLAY buttons, the HDR card's, and last the COMPETITIVE card's.
+    string[] PlayChoices =>
+    [
+        "play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods",
+        .. HdrChoices(),
+        .. CompetitiveOn ? new[] { "play:arena" } : [],
+    ];
+    // The cards in reading order, each by the button Up and Down go to.
+    static string PlayCardOf(string id) => id.StartsWith("play:vanilla") ? "vanilla" : id.StartsWith("play:mods") ? "mods" : id.StartsWith("hdr:") ? "hdr" : "arena";
+    static string MainOf(string[] choices, string card) => choices.FirstOrDefault(c => c == "play:" + card) ?? choices.Last(c => PlayCardOf(c) == card);
+    static bool OnPlayCard(string id) => id.StartsWith("play:") || id.StartsWith("hdr:");
+    bool _playRows;   // (a narrow window: the cards one under the other)
+    bool _lastHdr;   // (the game was last started with HDR)
 
     void OpenPlayPage()
     {
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
         if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
-        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:" + _launchMode));   // (the last of the two started)
+        _sel = Math.Max(0, Array.IndexOf(PlayChoices, _lastHdr && HdrSupported ? MainOf(PlayChoices, "hdr") : "play:" + _launchMode));   // (the last one started)
     }
 
     bool ActivatePlayHit(string id)
     {
+        if (ActivateHdr(id)) return true;   // (HdrArtwork.cs)
         switch (id)
         {
             case "play:vanilla":
@@ -46,12 +56,13 @@ public sealed partial class ClassicSurface
     internal void SetLaunchMode(string mode)
     {
         if (PrivatePlay != null) return;   // (a private room's start leaves the choice as it was)
-        _launchMode = mode;
+        _lastHdr = mode == "hdr";   // (only remembered: Play's own mode stays as it was, as on Windows)
+        if (!_lastHdr) _launchMode = mode;
         if (Project == null) return;
         try
         {
             Directory.CreateDirectory(Project.PathIn("build"));
-            File.WriteAllText(Project.PathIn("build", "launch_mode.txt"), _launchMode + "\n");
+            File.WriteAllText(Project.PathIn("build", "launch_mode.txt"), mode + "\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (not remembered; still plays)
     }
@@ -64,33 +75,53 @@ public sealed partial class ClassicSurface
         {
             case Key.Left: _sel = (_sel + n - 1) % n; break;
             case Key.Right: _sel = (_sel + 1) % n; break;
-            case Key.Up: if (_sel >= 4) _sel = 1; break;   // (from COMPETITIVE to VANILLA's PLAY)
-            case Key.Down: if (_sel < 4) _sel = Math.Min(n - 1, 4); break;
-            case Key.Enter: Activate(_hover.StartsWith("play:") ? _hover : choices[Math.Min(_sel, n - 1)]); return true;
+            case Key.Up:
+            case Key.Down:
+            {
+                string at = PlayCardOf(choices[Math.Min(_sel, n - 1)]);
+                var cards = choices.Select(PlayCardOf).Distinct().ToArray();
+                bool up = key == Key.Up;
+                string to = at;
+                if (_playRows) to = cards[Math.Clamp(Array.IndexOf(cards, at) + (up ? -1 : 1), 0, cards.Length - 1)];
+                else if (up && at == "arena") to = "vanilla";
+                else if (!up && cards.Contains("arena")) to = "arena";
+                if (to != at) _sel = Array.IndexOf(choices, MainOf(choices, to));
+                break;
+            }
+            case Key.Enter: Activate(OnPlayCard(_hover) ? _hover : choices[Math.Min(_sel, n - 1)]); return true;
             default: return false;
         }
         _keys = true; _hover = "";
         return true;
     }
 
-    // VANILLA and MODDED side by side, each with its name, one line and its buttons (PLAY, and a smaller PRIVATE ROOM left of
-    // it, as on the Windows Play page); SSBU Arena's ranked 1v1 below. How many players are online is at the page's top right.
+    // VANILLA, MODDED and, on Windows, HDR side by side, each with its name, one line and its buttons (PLAY, and a smaller
+    // PRIVATE ROOM left of it, as on the Windows Play page); SSBU Arena's ranked 1v1 below. In a narrow window they are one
+    // under the other. How many players are online is at the page's top right.
     void PaintPlayPage(Graphics g, int W, int H)
     {
-        float s = _s, x = Gutter * s, y = ContentTop * s;
-        float gap = 20 * s, cw = (W - 2 * x - gap) / 2, ch = Math.Min(248 * s, H - y - 24 * s - (CompetitiveOn ? 136 * s : 0));
+        float s = _s, x = Gutter * s, y = ContentTop * s, room = H - y - 24 * s;
         PaintSectionHead(g, "Play");
         PaintOnlineLine(g, W - x, SectionTitleTop * s + 26 * s, 28 * s);
         var choices = PlayChoices;
-        string keyHot = _keys && !_hover.StartsWith("play:") && _sel < choices.Length ? choices[_sel] : "";
-        bool stacked = W < 1000 * s;   // (a narrow window: the cards one under the other)
-        if (stacked) { gap = 14 * s; cw = W - 2 * x; ch = Math.Min(156 * s, (H - y - 24 * s - (CompetitiveOn ? 130 * s : 0) - gap) / 2); }
-        PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot);
+        string keyHot = _keys && !OnPlayCard(_hover) && _sel < choices.Length ? choices[_sel] : "";
+        int n = HdrSupported ? 3 : 2;
+        _playRows = W < (n == 3 ? 1200 : 1000) * s;
+        bool rows = _playRows && n == 3;   // (four cards one under the other: their buttons beside the text)
+        float gap = (n == 3 ? 16 : 20) * s, cw = (W - 2 * x - (n - 1) * gap) / n, ch = Math.Min(248 * s, room - (CompetitiveOn ? 136 * s : 0)), rankedH = 116 * s;
+        if (_playRows)
+        {
+            gap = (rows ? 12 : 14) * s; cw = W - 2 * x;
+            if (rows) rankedH = ch = Math.Min(116 * s, CompetitiveOn ? (room - 3 * gap) / 4 : (room - 2 * gap) / 3);
+            else ch = Math.Min(156 * s, (room - (CompetitiveOn ? 130 * s : 0) - gap) / 2);
+        }
+        float dx = _playRows ? 0 : cw + gap, dy = _playRows ? ch + gap : 0;
+        PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot, rows);
         int on = _mods.Count(m => m.Enabled);
         string mods = _mods.Count == 0 ? "OpenSmash with your mods on" : on == 1 ? "OpenSmash with 1 mod on" : OpenSmash.Launcher.UiLocale.Format("OpenSmash with {0} mods on", on);
-        if (stacked) y += ch + gap;
-        PaintModeCard(g, "mods", "Modded", mods, stacked ? x : x + cw + gap, y, cw, ch, 1, keyHot);
-        if (CompetitiveOn) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
+        PaintModeCard(g, "mods", "Modded", mods, x + dx, y + dy, cw, ch, 1, keyHot, rows);
+        if (n == 3) PaintHdrCard(g, x + 2 * dx, y + 2 * dy, cw, ch, 2, keyHot, rows);
+        if (CompetitiveOn) PaintRankedCard(g, x, y + (n - 1) * dy + ch + gap, W - 2 * x, rankedH, keyHot);
     }
 
     // "1,204 players online  ·  38 open rooms", its right end at right.
@@ -113,27 +144,56 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
     }
 
-    void PaintModeCard(Graphics g, string mode, string title, string line, float x, float y, float w, float h, int reveal, string keyHot)
+    // Where a card's parts go: the name and its line at the top and the buttons at the bottom right, or in a row (four cards
+    // one under the other) the buttons beside them.
+    readonly struct PlayCard
     {
-        bool low = h < 200 * _s;
-        float s = _s, pad = 28 * s, vpad = (low ? 18 : 28) * s;
+        public readonly float Ix, Iw, Right, Bottom, TitleY, LineY, ButtonY, ButtonH, ButtonW, RoomW, Gap, LinePx;
+        public PlayCard(float x, float y, float w, float h, float s, bool row)
+        {
+            bool low = h < 200 * s, slim = w < 400 * s;
+            float pad = 28 * s;
+            Ix = x + pad; Iw = w - 2 * pad; Right = x + w - pad; Bottom = y + h;
+            Gap = (slim || row ? 10 : 12) * s;
+            TitleY = row ? y + (h - 66 * s) / 2 : y + (low ? 18 : 30) * s;
+            LineY = TitleY + (low ? 42 : 48) * s;
+            ButtonH = (low ? 42 : 48) * s;
+            ButtonY = row ? y + (h - ButtonH) / 2 : y + h - (low ? 18 : 28) * s - ButtonH;
+            ButtonW = (row ? 96 : slim ? 120 : 150) * s;
+            RoomW = (row ? 116 : 150) * s;
+            LinePx = (row ? 14 : 15.5f) * s;
+        }
+    }
+
+    void PlayButton(Graphics g, string id, string label, float x, float y, float w, float h, bool primary, bool live, string keyHot)
+    {
+        float s = _s;
+        ArtworkTheme.ButtonAnimated(g, label, x, y, w, h, s, primary, Hov(id, live && _hover == id), live, (primary ? 17 : 14.5f) * s, _alpha, press: Press(id));
+        if (!live) return;
+        if (keyHot == id) FocusRing(g, x, y, w, h);
+        AddHit(id, x, y, w, h);
+    }
+
+    // Private room, left of a card's Play; returns where the buttons start. (Left out when the card is too narrow for both.)
+    float RoomButton(Graphics g, string id, in PlayCard c, float playX, bool live, string keyHot)
+    {
+        float w = Math.Min(c.RoomW, playX - c.Gap - c.Ix);
+        if (w < 90 * _s) return playX;
+        PlayButton(g, id, "Private room", playX - c.Gap - w, c.ButtonY, w, c.ButtonH, false, live, keyHot);
+        return playX - c.Gap - w;
+    }
+
+    void PaintModeCard(Graphics g, string mode, string title, string line, float x, float y, float w, float h, int reveal, string keyHot, bool row)
+    {
+        float s = _s;
         var st = PushReveal(g, reveal);
         bool live = !Busy;
-        string play = "play:" + mode, room = play + ":room";
+        var c = new PlayCard(x, y, w, h, s, row);
         ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-        PaintCardTitle(g, title, x + pad, y + (low ? 18 : 30) * s, w - 2 * pad);
-        ArtworkTheme.DrawText(g, line, FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + (low ? 60 : 78) * s, w - pad * 2, 24 * s);
-        float bh = (low ? 42 : 48) * s, bw = 150 * s, by = y + h - vpad - bh, bx = x + w - pad - bw;
-        void Button(string id, string label, float px, float width, bool primary)
-        {
-            ArtworkTheme.ButtonAnimated(g, label, px, by, width, bh, s, primary, Hov(id, live && _hover == id), live, (primary ? 17 : 14.5f) * s, _alpha, press: Press(id));
-            if (!live) return;
-            if (keyHot == id) FocusRing(g, px, by, width, bh);
-            AddHit(id, px, by, width, bh);
-        }
-        Button(play, "Play", bx, bw, true);
-        float rw = Math.Min(150 * s, bx - 12 * s - (x + pad));   // (left out when the card is too narrow for both)
-        if (rw >= 90 * s) Button(room, "Private room", bx - 12 * s - rw, rw, false);
+        PlayButton(g, "play:" + mode, "Play", c.Right - c.ButtonW, c.ButtonY, c.ButtonW, c.ButtonH, true, live, keyHot);
+        float left = RoomButton(g, "play:" + mode + ":room", c, c.Right - c.ButtonW, live, keyHot), textW = row ? left - 14 * s - c.Ix : c.Iw;
+        PaintCardTitle(g, title, c.Ix, c.TitleY, textW);
+        ArtworkTheme.DrawText(g, line, FB(c.LinePx), A(ArtworkTheme.Muted), c.Ix - 2 * s, c.LineY, textW, 24 * s);
         PopFade(g, st);
     }
 
@@ -150,7 +210,7 @@ public sealed partial class ClassicSurface
     void PaintRankedCard(Graphics g, float x, float y, float w, float h, string keyHot)
     {
         float s = _s, pad = 28 * s;
-        var st = PushReveal(g, 2);
+        var st = PushReveal(g, HdrSupported ? 3 : 2);
         ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
         string label = Community.ArenaExe != null ? "Open SSBU Arena" : "Get SSBU Arena";
         float bh = 48 * s, bw = 190 * s, bx = x + w - pad - bw, by = y + (h - bh) / 2;
