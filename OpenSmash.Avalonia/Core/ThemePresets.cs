@@ -17,6 +17,7 @@ public static class ThemePresets
         new("Catppuccin Mocha", "#CBA6F7", "#1E1E2E", "#CDD6F4"),
         new("Dracula", "#BD93F9", "#282A36", "#F8F8F2"),
         new("Gruvbox", "#FABD2F", "#282828", "#EBDBB2"),
+        new("Midnight", "#6680FF", "#090B12", "#FFFFFF"),
         new("Nord", "#88C0D0", "#2E3440", "#ECEFF4"),
         new("Solarized Light", "#268BD2", "#FDF6E3", "#073642"),
         new("Tokyo Night", "#7AA2F7", "#1A1B26", "#C0CAF5")

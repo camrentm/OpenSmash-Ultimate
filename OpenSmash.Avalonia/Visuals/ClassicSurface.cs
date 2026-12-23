@@ -306,7 +306,8 @@ public sealed partial class ClassicSurface : Control
             g.GridFit=IsInstaller;
             bool home=!IsInstaller&&_view=="home";
             if(_bg==null||_bg.Width!=W||_bg.Height!=H||_backgroundHome!=home) { _bg?.Dispose();_bg=ArtworkTheme.MakeBackground(W,H,null,!home);_backgroundHome=home; }
-            g.CopyImage(_bg);_hits.Clear();_tips.Clear();_hovOn.Clear();
+            if(!IsInstaller&&_view=="settings"){using var flat=new SolidBrush(ArtworkTheme.Bg);g.FillRectangle(flat,0,0,W,H);}else g.CopyImage(_bg);   // (Settings: a plain page, nothing behind its small text)
+            _hits.Clear();_tips.Clear();_hovOn.Clear();
             if(IsInstaller)
             {
                 if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
@@ -314,7 +315,7 @@ public sealed partial class ClassicSurface : Control
             }
             else
             {
-                EnsureField(W,H);DrawField(g,W,H,home?1:.55f);
+                EnsureField(W,H);if(_view!="settings")DrawField(g,W,H,home?1:.55f);
                 if(home) { DrawSlashes(g,W,H,(float)(Now-_shownAt));PaintHome(g,W,H); }
                 else if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
                 else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)

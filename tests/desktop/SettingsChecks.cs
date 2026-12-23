@@ -89,17 +89,36 @@ static class SettingsChecks
         string[] tabs = ((Array)Private("_settingsTabs").GetValue(s)!).Cast<object>().Select(t => Field<string>(t, "Name")).ToArray();
         var rows = (System.Collections.IList)Private("_settingRowRects").GetValue(s)!;
         var hits = (List<(string Id, System.Drawing.RectangleF R)>)Private("_hits").GetValue(s)!;
+        void Shot(string name)   // (by hand: every tab at every size, with OPENSMASH_TEST_SCREENSHOT set)
+        {
+            if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is not string shot) return;
+            s.InvalidateVisual();
+            using var frame = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
+            Directory.CreateDirectory(Path.GetDirectoryName(shot)!);
+            frame?.Save(Path.Combine(Path.GetDirectoryName(shot)!, name + ".png"));
+        }
+        // the list of tabs at the left: its entries one under the other, all above the status bar, clear of the page
+        void List(string what, string[] pages)
+        {
+            var list = hits.Where(hit => hit.Id.StartsWith("tab:") || hit.Id.StartsWith("tabg:")).ToArray();
+            float pageLeft = hits.Where(hit => hit.Id.StartsWith("set:") || hit.Id.StartsWith("update:") || hit.Id.StartsWith("storage:")).Min(hit => hit.R.Left);
+            Check(list.Zip(list.Skip(1)).All(p => p.First.R.Bottom <= p.Second.R.Top + 0.5f) && list.All(hit => hit.R.Right < pageLeft && hit.R.Bottom < window.Height * 680 / 720), what + ": the list's entries are apart, on the page and clear of its rows");
+            Check(pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == 1, what + ": the list has " + string.Join(", ", pages) + " and Manage install");
+        }
+        string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
         s.SaveDiskSupported = true;   // (macOS has no Save disk space row; its place is checked on every OS)
         foreach (var (w, h) in new[] { (960, 1040), (1280, 1440), (800, 1000), (1440, 810) })
         {
             window.Width = w; window.Height = h;
             float scale = h / 720f, x = 96 * scale, pad = 30 * scale, cardRight = w - x;   // (DetailsArtwork.cs: the card is as wide as the other tabs' rows)
-            foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online" })
+            foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Privacy" })
             {
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
                 var bad = rows.Cast<(string Key, System.Drawing.RectangleF Name, System.Drawing.RectangleF Control)>().Where(r => r.Name.Right > r.Control.Left || r.Name.Height > r.Control.Height + 20 * scale).Select(r => r.Key).ToArray();
                 Check(rows.Count > 0 && bad.Length == 0, $"{w} × {h}, {tab}: every row's name is clear of its control ({string.Join(", ", bad)})");
+                List($"{w} × {h}, {tab}", everyday);
+                Shot($"settings-{w}x{h}-{tab.Split(' ')[0].ToLowerInvariant()}");
             }
             foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:refresh", "storage:move" }) })
             {
@@ -109,6 +128,8 @@ static class SettingsChecks
                 bool inside = buttons.All(r => r.Left >= x + pad - 0.5f && r.Right <= cardRight - pad + 0.5f);
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
                 Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the card's margins, apart");
+                List($"{w} × {h}, {tab}", everyday.Concat(new[] { "Update", "Storage" }).ToArray());   // (Manage install is open: its pages are listed under it)
+                Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }
             s.SetUpdateResult("", "");
         }
