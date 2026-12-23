@@ -320,32 +320,31 @@ public sealed partial class ClassicSurface
         // the presets, and the button for another one under them
         {
             var st = PushReveal(g, 0);
-            float rowH = 56 * s, newH = 38 * s;
+            float rowGap = 6 * s, itemH = 54 * s, rowH = itemH + rowGap, newH = 38 * s;   // (the rows look as News' list does)
             int n = _presets.Presets.Count;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - newH - 16 * s - top) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
             var installed = InstalledMods();
-            SettingsLine(g, x, x + lw, top);
             for (int k = 0; k < _presetRows; k++)
             {
                 var p = _presets.Presets[_presetFirst + k];
                 string id = "ps:sel:" + p.Id;
                 bool sel = p.Id == _presetEdit;
                 float ry = top + k * rowH;
-                RowWash(g, x, ry, lw, rowH, ArtworkTheme.Ease(Math.Max(Hov(id, _hover == id || KeyHot(id)), sel ? 1 : 0)), sel ? 0.1f : 0.06f);
-                if (sel) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x, ry, 3 * s, rowH);
-                ArtworkTheme.DrawText(g, p.Name, FB(15.5f * s, true), A(ArtworkTheme.Text), x + 12 * s, ry + 8 * s, lw - 20 * s, 22 * s, localize: false);
+                float hv = ArtworkTheme.Ease(Hov(id, _hover == id || KeyHot(id)));
+                using (var path = ArtworkTheme.RoundRect(x, ry, lw, itemH, 5 * s))
+                using (var b = new SolidBrush(A(sel ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, 0.08f * hv)))) g.FillPath(b, path);
+                ArtworkTheme.DrawText(g, p.Name, FB(15.5f * s, true), A(sel ? OnAccent : ArtworkTheme.Text), x + 14 * s, ry + 6 * s, lw - 28 * s, 22 * s, localize: false);
                 int missing = _modsChecked ? p.Mods.Count(m => !installed.ContainsKey(m)) : 0;
                 string line = missing > 0 ? UiLocale.Format("{0} missing", missing) : p.Mods.Count == 1 ? UiLocale.Text("1 mod") : UiLocale.Format("{0} mods", p.Mods.Count);
                 if (_presets.Default == p.Id) line = UiLocale.Text("Default") + "  \u00B7  " + line;
-                ArtworkTheme.DrawText(g, line, FB(13 * s), A(missing > 0 ? ArtworkTheme.Warn : ArtworkTheme.Muted), x + 12 * s, ry + 29 * s, lw - 20 * s, 18 * s, localize: false);
-                HLine(g, x, x + lw, ry + rowH);
-                if (KeyHot(id)) FocusRing(g, x, ry, lw, rowH);
-                Focusable(id, x, ry, lw, rowH);
+                ArtworkTheme.DrawText(g, line, FB(13 * s), A(sel ? OnAccent : missing > 0 ? ArtworkTheme.Warn : ArtworkTheme.Muted), x + 14 * s, ry + 27 * s, lw - 28 * s, 18 * s, localize: false);
+                if (KeyHot(id)) FocusRing(g, x, ry, lw, itemH);
+                Focusable(id, x, ry, lw, itemH);
             }
-            PaintListBar(g, x + lw + 5 * s, top, _presetRows * rowH, _presetFirst, _presetRows, n);
+            PaintListBar(g, x + lw + 5 * s, top, _presetRows * rowH - rowGap, _presetFirst, _presetRows, n);
             float nw = Math.Min(lw, ArtworkTheme.TextWidth(g, "New preset", FB(14 * s, true)) + 40 * s);
-            Button("ps:new", "New preset", x, top + _presetRows * rowH + 16 * s, nw, newH, false, 14 * s);
+            Button("ps:new", "New preset", x, top + _presetRows * rowH + 10 * s, nw, newH, false, 14 * s);
             PopFade(g, st);
         }
 
