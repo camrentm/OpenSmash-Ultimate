@@ -34,7 +34,7 @@ public sealed partial class ClassicSurface
         {
             float s = _s, h = HeaderH * s, cy = h / 2;
             var st = PushFade(g, _shownAt < 0 ? 0 : Up((float)(Now - _shownAt), 0, 0.6f), 0);
-            SettingsLine(g, 0, W, h);
+            using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h);
 
             float right = PaintWindowButtons(g, W);
             using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s))) g.DrawLine(pen, right, cy - 15 * s, right, cy + 15 * s);
@@ -108,14 +108,16 @@ public sealed partial class ClassicSurface
             float s = _s, h = StatusH * s, y = H - h;
             if (_shaderUi || _pluginBuildUi)
                 PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
-            else if (_loadOn && !(HdrJob != "" && _view == "play"))   // (there the HDR card shows it: HdrArtwork.cs)
+            else if (_loadOn && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
                 PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
         }
 
         void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta)
         {
-            float barH = Math.Max(3, 4 * s);
-            using (var back = new SolidBrush(ArtworkTheme.Bg2)) g.FillRectangle(back, 0, y, W, h);
+            float barH = Math.Max(3, 5 * s);
+            using var dark = OnBlack();
+            using (var back = new SolidBrush(Color.Black)) g.FillRectangle(back, 0, y, W, h);
+            Hatch(g, 0, y, W, h, .07f);
             using (var track = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.14f))) g.FillRectangle(track, 0, y, W, barH);
             if (frac < 0)
             {
@@ -125,13 +127,13 @@ public sealed partial class ClassicSurface
                 float c0 = Math.Max(0, x0), c1 = Math.Min(W, x0 + span);
                 if (c1 > c0)
                 {
-                    using var fill = new SolidBrush(A(ArtworkTheme.Accent));
+                    using var fill = new SolidBrush(A(FrameYellow));
                     g.FillRectangle(fill, c0, y, c1 - c0, barH);
                 }
             }
             else
             {
-                using var fill = new SolidBrush(A(ArtworkTheme.Accent));
+                using var fill = new SolidBrush(A(FrameYellow));
                 g.FillRectangle(fill, 0, y, Math.Max(barH, W * Math.Clamp(frac, 0f, 1f)), barH);
             }
 
@@ -194,28 +196,14 @@ public sealed partial class ClassicSurface
 
         // A page's name. A page under another one (Plugins under Mods, Calibrate sticks under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
+        static string Capital(string view) => view switch { "mods" => "Mods", "settings" => "Settings", _ => "Play" };
+        string _bandPage = "";
         void PaintSectionHead(Graphics g, string title, bool sub = false)
         {
-            float s = _s, t = (float)(Now - _viewAt), x = Gutter * s;
-            var st = PushFade(g, Up(t, 0, 0.45f), 0);
-            if (sub)
-            {
-                string label = OpenSmash.Launcher.UiLocale.Text("Back");
-                var f = FB(13 * s, true);
-                float by = 76 * s, bh = 26 * s, bw = ArtworkTheme.TextWidth(g, label, f, 0, false) + 38 * s, hv = ArtworkTheme.Ease(Hov("nav:back", _hover == "nav:back"));
-                SettingsBox(g, x, by, bw, bh, hv);
-                float chx = x + 14 * s, chy = by + bh / 2, ca = 4 * s;
-                using (var pen = new Pen(A(ArtworkTheme.Text), Math.Max(1.2f, 1.6f * s)))
-                    g.DrawLines(pen, new[] { new PointF(chx + ca * 0.5f, chy - ca), new PointF(chx - ca * 0.5f, chy), new PointF(chx + ca * 0.5f, chy + ca) });
-                ArtworkTheme.Label(g, label, f, A(ArtworkTheme.Text), x + 26 * s, by, bh);
-                AddHit("nav:back", x, by, bw, bh);
-            }
-            // (smaller on a page with a Back button, which leaves room between the button, the title and the content)
-            var path = TitlePath(title, (sub ? 46 : 66) * s);
-            var ts = g.Save();
-            g.TranslateTransform(x, (SectionTitleTop + (sub ? 6 : 0)) * s - TitleTop((sub ? 46 : 66) * s));
-            using (var b = new SolidBrush(A(ArtworkTheme.Text))) g.FillPath(b, path);
-            g.Restore(ts);
+            float s = _s, t = (float)(Now - _viewAt), x = Gutter * s; int W = _frame!.PixelSize.Width;
+            var st = PushFade(g, 1, 0);
+            PaintBand(g, W, title, sub ? Capital(ParentView) : _bandPage == "" ? null : _bandPage, t);
+            if (sub) PaintBack(g);
             PopFade(g, st);
         }
 
@@ -275,6 +263,6 @@ public sealed partial class ClassicSurface
         {
             float s = _s;
             ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-            ArtworkTheme.Label(g, title, FB(24 * s, true), A(ArtworkTheme.Text), x + 32 * s, y + 32 * s, 30 * s);
+            PromptHead(g, title, x, y, w);
         }
 }

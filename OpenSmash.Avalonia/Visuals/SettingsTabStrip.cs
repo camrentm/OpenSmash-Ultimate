@@ -35,15 +35,9 @@ public sealed partial class ClassicSurface
     // The list of tabs, from top to bottom at x; a line at its right side sets it apart from the page.
     void PaintSettingsNav(Graphics g, float x, float cw, int active, float top, float bottom)
     {
-        float s = _s, w = SettingsNavWidth(cw), itemH = 44 * s, gap = 6 * s, icon = 20 * s;
+        float s = _s, w = SettingsNavWidth(cw), itemH = 44 * s, gap = 12 * s, icon = 20 * s;
         bool narrow = cw < 640 * s;
         string activeGroup = active < _settingsTabs.Length ? TabGroup(active) : "";
-        using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s)))
-        {
-            float lineX = x + w + (SettingsPageX(x, cw) - x - w) / 2;
-            g.DrawLine(pen, lineX, top, lineX, bottom);
-        }
-
         float y = top;
         bool side = false;
         foreach (int t in SettingsGroupStarts())
@@ -51,21 +45,24 @@ public sealed partial class ClassicSurface
             if (_settingsTabs[t].Side && !side)
             {   // (Manage install: tools, not settings, so a gap and a short line before it)
                 side = true;
-                SettingsLine(g, x, x + w, y + 5 * s);
-                y += 16 * s;
+                y += 12 * s;
             }
             int[] members = SettingsGroupMembers(t);
             string id = members.Length > 1 ? $"tabg:{t}" : $"tab:{t}", name = TabGroup(t);
             bool on = name == activeGroup;
             float hv = ArtworkTheme.Ease(Hov(id, _hover == id));
-            using (var p = ArtworkTheme.RoundRect(x, y, w, itemH, 5 * s))
-            using (var b = new SolidBrush(A(on ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, 0.08f * hv)))) g.FillPath(b, p);
-            Color ink = A(on ? OnAccent : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, narrow ? hv : 1));
-            SettingsIcon(g, name, narrow ? x + (w - icon) / 2 : x + 16 * s, y + (itemH - icon) / 2, icon, ink);
+            // a pale tile with its mark at the left; the open one black and in the page's colour, framed
+            float block = narrow ? w : 46 * s;
+            if (on) SelectFrame(g, x, y, w, itemH);
+            else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, x - 1.5f * s, y - 1.5f * s, w + 3 * s, itemH + 3 * s);
+            using (var b = new SolidBrush(A(on ? ArtworkTheme.Accent : ArtworkTheme.Mix(Pale, Color.White, hv)))) g.FillRectangle(b, x, y, w, itemH);
+            Poly(g, on ? Color.Black : ArtworkTheme.Mix(Pale, Color.FromArgb(255, 176, 186, 198), .7f), (x, y), (x + block, y), (x + block - (narrow ? 0 : 10 * s), y + itemH), (x, y + itemH));
+            Color ink = A(on ? Color.White : Color.FromArgb(255, 40, 48, 56));
+            SettingsIcon(g, name, narrow ? x + (w - icon) / 2 : x + 11 * s, y + (itemH - icon) / 2, icon, on ? ink : A(ArtworkTheme.Accent));
             if (!narrow)
             {
-                var (font, text) = FitNav(g, name, 15 * s, w - 62 * s);
-                ArtworkTheme.Label(g, text, font, ink, x + 50 * s, y, itemH);
+                var (font, text) = FitNav(g, name, 15.5f * s, w - block - 18 * s);
+                ArtworkTheme.Label(g, text, font, ink, x + block + 8 * s, y, itemH);
             }
             AddHit(id, x, y, w, itemH);
             y += itemH + gap;
@@ -114,6 +111,8 @@ public sealed partial class ClassicSurface
     // The page's name over its rows, with a line under it: the list starts at the returned height.
     float PaintSettingsTitle(Graphics g, string name, float x, float cw, float top)
     {
+        return top + 4 * _s;   // (its name is in the band over the page)
+#pragma warning disable CS0162
         float s = _s, h = 36 * s;
         Font font = FB(28 * s, true);
         float w = ArtworkTheme.TextWidth(g, name, font);
@@ -127,10 +126,9 @@ public sealed partial class ClassicSurface
     void SettingsBox(Graphics g, float x, float y, float w, float h, float hover, bool active = false, bool enabled = true)
     {
         float s = _s;
-        using var p = ArtworkTheme.RoundRect(x, y, w, h, 5 * s);
-        using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.03f + 0.05f * hover)))) g.FillPath(b, p);
-        using var pen = new Pen(A(active ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, enabled ? 0.45f + 0.35f * hover : 0.2f)), Math.Max(1, s));
-        g.DrawPath(pen, p);
+        float k = (active ? 3.5f : 2) * s;
+        using (var b = new SolidBrush(A(active ? FrameOrange : ArtworkTheme.Fade(SlateEdge, enabled ? 1 : .4f)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
+        using (var b = new SolidBrush(A(ArtworkTheme.Mix(ArtworkTheme.Bg3, ArtworkTheme.Bg2, enabled ? 1 - .5f * hover : 0)))) g.FillRectangle(b, x, y, w, h);
     }
 
     // A button of a settings page: outlined, or filled with the accent for the page's main action.
@@ -139,16 +137,12 @@ public sealed partial class ClassicSurface
 
     // An On / Off switch, its right end at right. (The knob sits on the saved value even when the row is dimmed, and only
     // the colour fades.)
-    const float SwitchW = 46, SwitchH = 24;
+    const float SwitchW = 58, SwitchH = 24;
     // (mixed: a mod whose parts are not all on or all off; its knob is in the middle)
     void SettingsSwitch(Graphics g, float right, float y, float h, bool on, float hover, bool enabled = true, bool mixed = false)
     {
-        float s = _s, w = SwitchW * s, sh = SwitchH * s, x = right - w, sy = y + (h - sh) / 2, d = sh - 6 * s;
-        Color track = on ? ArtworkTheme.Fade(ArtworkTheme.Accent, enabled ? 1 - 0.12f * hover : 0.4f) : ArtworkTheme.Fade(ArtworkTheme.Text, enabled ? 0.32f + 0.1f * hover : 0.14f);
-        using (var p = ArtworkTheme.RoundRect(x, sy, w, sh, sh / 2))
-        using (var b = new SolidBrush(A(track))) g.FillPath(b, p);
-        Color knob = on ? OnAccent : Luminance(ArtworkTheme.Bg) > 0.5f ? ArtworkTheme.Bg : ArtworkTheme.Text;
-        using (var b = new SolidBrush(A(ArtworkTheme.Fade(knob, enabled ? 1 : 0.5f)))) g.FillEllipse(b, mixed ? x + (w - d) / 2 : on ? right - d - 3 * s : x + 3 * s, sy + 3 * s, d, d);
+        float s = _s, w = SwitchW * s, sh = SwitchH * s;
+        PaintPill(g, mixed ? "Some" : on ? "On" : "Off", right - w, y + (h - sh) / 2, w, sh, on || mixed, enabled);
     }
 
     // The mark of the chosen line of a list.

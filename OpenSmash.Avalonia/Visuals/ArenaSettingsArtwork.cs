@@ -34,7 +34,6 @@ public sealed partial class ClassicSurface
             : setup ? ["arena_about", "arena_cancel"]
             : s.Kind == ArenaStateKind.UpdateAvailable ? ["arena_about", "arena_open", "arena_update", "arena_remove"]
             : ["arena_about", "arena_open", "arena_remove"];
-        _settings.First(x => x.Key == "arena_about").Label = s.Version == null || setup ? ArenaTab : ArenaTab + " v" + s.Version;
         int at = Array.FindIndex(_settingsTabs, t => t.Name == ArenaTab);
         if ((at < 0 ? [] : _settingsTabs[at].SettingKeys).SequenceEqual(rows)) return;
         string open = _settingsTabs[_settingsTab].Name;
@@ -53,7 +52,7 @@ public sealed partial class ClassicSurface
         {
             case "arena_about":
                 if (s.Kind != ArenaStateKind.Installing) return s.InstallDir ?? "";
-                return s.Progress is not { } p ? "" : UiLocale.Text(ArenaText.Phase(p.Phase, false)) + (p.Indeterminate ? "" : " " + Math.Floor(p.Percent).ToString("0", CultureInfo.InvariantCulture) + "%");
+                return s.Progress is not { } p ? "" : UiLocale.Text(ArenaText.Phase(p.Phase, false));
             case "arena_open": return "Opens SSBU Arena's own settings window.";
             case "arena_update": return "A few minutes.";
             case "arena_remove": return "Its folder and files, with or without its saves and replays. OpenSmash stays as it is.";
@@ -64,7 +63,11 @@ public sealed partial class ClassicSurface
 
     bool ArenaSettingOn(string key) => key is "arena_about" or "arena_cancel" || key == "arena_open" || !Arena.PlayBusy && !Arena.State.GameRunning;
 
-    static string ArenaSettingButton(string key) => key switch { "arena_open" => "Open", "arena_update" => "Update", "arena_remove" => "Remove\u2026", _ => "Cancel" };
+    string ArenaAbout() => Arena.State is { Kind: ArenaStateKind.Installing } s
+        ? s.Progress is { Indeterminate: false } p ? Math.Floor(p.Percent).ToString("0", CultureInfo.InvariantCulture) + "%" : "\u2026"
+        : Arena.State.Version is { } version ? "v" + version : "";
+
+    string ArenaSettingButton(string key) => key switch { "arena_about" => ArenaAbout(), "arena_open" => "Open", "arena_update" => "Update", "arena_remove" => "Remove\u2026", _ => "Cancel" };
 
     /// <summary>OpenSmash's values of the rows SSBU Arena has too, by OpenSmash's keys</summary>
     internal Dictionary<string, string> ArenaSharedValues()

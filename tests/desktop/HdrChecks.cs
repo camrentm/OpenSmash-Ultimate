@@ -7,7 +7,7 @@ using OpenSmash;
 using OpenSmash.Core;
 using OpenSmash.Visuals;
 
-// The Play page's HDR card (OpenSmash.Core/HdrInstall.cs, MainWindow.Hdr.cs, Visuals/HdrArtwork.cs), with stand-ins for
+// The Play page's HDR menu (OpenSmash.Core/HdrInstall.cs, MainWindow.Hdr.cs, Visuals/HdrArtwork.cs), with stand-ins for
 // tools/os_mods.py and tools/hdr.py that write the files the real ones do: no download, no game files.
 static class HdrChecks
 {
@@ -112,13 +112,13 @@ static class HdrChecks
             using var frame = window.CaptureRenderedFrame();
             if (name != null && screenshotDir != null) frame!.Save(Path.Combine(screenshotDir, name + ".png"));
         }
-        string[] Card() { surface.HdrFiles!.Forget(); Frame(); return hits.Where(h => h.Id.StartsWith("hdr:")).Select(h => h.Id).Order().ToArray(); }
+        string[] Card() { surface.HdrFiles!.Forget(); surface.OpenPlayMenu("hdr"); Frame(); return hits.Where(h => h.Id.StartsWith("hdr:")).Select(h => h.Id).Distinct().Order().ToArray(); }
         // every size the launcher is looked at in: the buttons there, in the window, clear of each other
         void Sizes(string name, params string[] ids)
         {
             foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (1100, 720), (960, 1040), (800, 1000) })
             {
-                window.Width = w; window.Height = h; Frame($"play-hdr-{name}-{w}x{h}");
+                window.Width = w; window.Height = h; surface.OpenPlayMenu(""); Frame($"play-hdr-{name}-{w}x{h}-panels"); surface.OpenPlayMenu("hdr"); Frame($"play-hdr-{name}-{w}x{h}");
                 var cards = hits.Where(x => x.Id.StartsWith("play:") || x.Id.StartsWith("hdr:")).ToList();
                 Check(ids.All(id => cards.Any(c => c.Id == id)) && cards.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Bottom <= h && cards.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))),
                     $"HDR card, {name}: its buttons are there, in the window and clear of each other at {w}x{h}");
@@ -135,7 +135,7 @@ static class HdrChecks
         bool Answer(Task<bool> task) { Wait(() => task.IsCompleted); return task.GetAwaiter().GetResult(); }
 
         // ---- install, cancel, repair, update ----
-        Sizes("install", "hdr:install", "hdr:about", "play:vanilla:room", "play:mods:room");
+        Sizes("install", "hdr:install", "hdr:about", "play:back");
         Fake("""{"download": "HDR's package did not download: made-up reason"}""");
         Do("hdr:install");
         Check(surface.HdrStatus() is { Phase: HdrPhase.Error, Error: "HDR's package did not download: made-up reason" } && !surface.OperationRunning, "HDR: a failed install says why and leaves the launcher usable");
@@ -152,6 +152,7 @@ static class HdrChecks
         Check(surface.HdrStatus().Phase == HdrPhase.Ready && Calls().SequenceEqual(["os_mods.py hdr-download", "os_mods.py build"]), "HDR: Install downloads it, then builds its plugins");
         Check(surface.HdrFiles!.ShownVersion("v0.50.12") == "v0.50.12-beta", "HDR: the card shows the version as the game's title does");
         Sizes("ready", "hdr:play", "hdr:room", "hdr:uninstall");
+        foreach (var id in new[] { "vanilla", "mods" }) { surface.OpenPlayMenu(id); Frame("play-menu-" + id); }
         Check(new ModChanges(project).Scan().Length == 0, "HDR's folders are not offered as new mods");
         Directory.CreateDirectory(At("mods", "by-hand"));
         Check(new ModChanges(project).Scan().SequenceEqual(["by-hand"]), "a mod copied in by hand still is");
@@ -174,13 +175,15 @@ static class HdrChecks
         var choices = typeof(ClassicSurface).GetProperty("PlayChoices", Hidden)!;
         string Selected() => ((string[])choices.GetValue(surface)!)[(int)choice.GetValue(surface)!];
         void Press(Key key) => surface.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
-        choice.SetValue(surface, 3);
-        Press(Key.Right); Press(Key.Right); Press(Key.Right);
-        Check(Selected() == "hdr:play", "HDR: the arrows reach its Play");
-        Press(Key.Down); Check(Selected() == "play:arena", "Down goes from the cards to Ranked");
-        Press(Key.Up); Check(Selected() == "play:vanilla", "Up goes back to the first card");
+        choice.SetValue(surface, 0);
+        Press(Key.Down); Check(Selected() == "play:open:hdr", "Down goes from Vanilla to the panel under it");
+        Press(Key.Right); Check(Selected() == "play:open:arena", "Right goes to Ranked");
+        Press(Key.Up); Check(Selected() == "play:open:mods", "Up goes to the panel above");
+        Press(Key.Left); Press(Key.Down); Press(Key.Enter); Check(Selected() == "hdr:play", "Enter opens HDR's menu on Play");
+        Press(Key.Down); Check(Selected() == "hdr:room", "Down goes through a menu's choices");
+        Press(Key.Escape); Check(Selected() == "play:open:hdr", "Esc goes back to the panels, on the one it came from");
         window.Width = 800; window.Height = 1000; Frame();
-        Press(Key.Down); Press(Key.Down); Check(Selected() == "hdr:play", "in a narrow window Down goes card by card");
+        Press(Key.Up); Check(Selected() == "play:open:mods", "in a narrow window Up goes panel by panel");
         window.Width = 1440; window.Height = 810;
 
         // ---- starts: HDR's workspace on for HDR, off for every other one ----

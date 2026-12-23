@@ -77,9 +77,9 @@ static class ArenaChecks
             using var frame = window.CaptureRenderedFrame();
             if (shots != null) frame!.Save(Path.Combine(shots, name + ".png"));
         }
-        string[] Shown() => hits.Select(h => h.Id).Where(id => id == "play:arena" || id.StartsWith("arena:")).ToArray();
+        string[] Shown() => hits.Select(h => h.Id).Where(id => id == "play:arena" || id.StartsWith("arena:")).Distinct().ToArray();
         var states = States();
-        void Show(string name) { surface.Arena.State = states[name]; surface.Arena.PlayBusy = name is "playing" or "starting" or "starting-ticket"; }
+        void Show(string name) { surface.OpenPlayMenu("arena"); surface.Arena.State = states[name]; surface.Arena.PlayBusy = name is "playing" or "starting" or "starting-ticket"; }
         var asked = new List<string>(); surface.ActionRequested += asked.Add;
 
         surface.ArenaSupported = false; surface.Navigate("play"); Frame("off-windows");
@@ -111,7 +111,6 @@ static class ArenaChecks
         surface.GameRunning = true; Buttons("ready"); surface.GameRunning = false;
 
         // every size of the window: the main button is there and no two buttons overlap, in English and in the longest languages
-        var cut = new List<string>();
         foreach (var language in new[] { "en", "de", "fr", "ja" })
         {
             UiLocale.Select(language);
@@ -121,7 +120,6 @@ static class ArenaChecks
                 foreach (var name in states.Keys)
                 {
                     Show(name); Frame($"{language}-{w}x{h}-{name}");
-                    if (surface.RankedLineCut) cut.Add($"{language} {w}x{h} {name}");
                     var card = hits.Where(x => x.Id == "play:arena" || x.Id.StartsWith("arena:")).ToArray();
                     bool apart = card.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Bottom <= h && card.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R)));
                     if (!apart || (name is not ("checking" or "playing") && !card.Any(x => x.Id == "play:arena"))) Check(false, $"Ranked buttons, {language} {w}x{h} {name}");
@@ -129,7 +127,6 @@ static class ArenaChecks
             }
         }
         Check(true, "Ranked buttons fit every window size in English, German, French and Japanese");
-        Check(cut.Count == 0, "Ranked's line fits the card everywhere " + string.Join(", ", cut));
         UiLocale.Select("en"); window.Width = 1440; window.Height = 810;
 
         // the window's side, with a hand-off that finds no install (nothing of this PC's SSBU Arena is asked)

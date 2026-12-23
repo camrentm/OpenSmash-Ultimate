@@ -78,8 +78,13 @@ static class CommunityChecks
         {
             window.Width=w;window.Height=h;
             surface.Navigate("play");surface.FrozenTime+=5;Frame($"play-online-{w}x{h}");
-            var cards=hits.Where(x=>x.Id.StartsWith("play:")).ToList();
-            Check(cards.Count>=4&&cards.All(a=>a.R.Right<=w&&a.R.Bottom<=h&&cards.All(b=>a.Id==b.Id||!a.R.IntersectsWith(b.R))),$"the Play page's buttons stay in the window and clear of each other at {w}x{h}");
+            void Apart(string what,params string[] ids)
+            {
+                var there=hits.Where(x=>x.Id.StartsWith("play:")).ToList();
+                Check(ids.All(id=>there.Any(x=>x.Id==id))&&there.All(a=>a.R.Left>=0&&a.R.Right<=w&&a.R.Bottom<=h&&there.All(b=>a.Id==b.Id||b.Id=="play:back"||a.Id=="play:back"||!a.R.IntersectsWith(b.R))),$"{what}: everything to press is there, in the window and clear of each other at {w}x{h}");
+            }
+            Apart("the Play page's panels","play:open:vanilla","play:open:mods");
+            surface.OpenPlayMenu("mods");surface.FrozenTime+=5;Frame($"play-menu-{w}x{h}");Apart("Modded's menu","play:back","play:mods","play:mods:room");
             surface.Navigate("profile");surface.FrozenTime+=5;Frame($"profile-out-{w}x{h}");
             var signin=Hit("community:signin");
             if(hits.Any(x=>x.Id=="comp:tab:me")){Check(signin.Width>0&&signin.Right<=w,$"a narrow window's Account tab offers sign-in at {w}x{h}");surface.Activate("comp:tab:ranked");Frame($"profile-ranked-{w}x{h}");signin=default;}

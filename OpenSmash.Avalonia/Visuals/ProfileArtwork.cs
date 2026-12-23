@@ -251,11 +251,8 @@ public sealed partial class ClassicSurface
         float boxW = Math.Min(210 * s, cw * 0.45f), boxX = x + cw - boxW, boxH = 32 * s;
         if (tab == "mastery" && c.AccountMode)
         {
-            float hv = Hov("comp:fighter", _hover == "comp:fighter");
-            SettingsBox(g, boxX, top - 2 * s, boxW, boxH, hv, _fighterPickOpen);
             string label = c.BoardFighter != null ? Mastery.FighterName(c.BoardFighter) : UiLocale.Text("All fighters");
-            ArtworkTheme.Label(g, Fit(g, label, FB(14 * s, true), boxW - 44 * s), FB(14 * s, true), A(ArtworkTheme.Text), boxX + 14 * s, top - 2 * s, boxH);
-            PaintChevron(g, boxX + boxW - 18 * s, top - 2 * s + boxH / 2, _fighterPickOpen);
+            PaintPill(g, label, boxX, top - 2 * s, boxW, boxH, true, true, arrow: true);
             AddHit("comp:fighter", boxX, top - 2 * s, boxW, boxH);
         }
         SettingsLine(g, x, x + cw, top + headH);
@@ -309,12 +306,13 @@ public sealed partial class ClassicSurface
     // ten rows, or as many as are there: what draws one gets its top and height
     void BoardRows(Graphics g, int count, float x, float cw, float top, float bottom, Action<int, float, float> row)
     {
-        float s = _s, rowH = Math.Clamp((bottom - top) / Math.Max(10, count), 26 * s, 40 * s);
-        for (int i = 0; i < count && top + (i + 1) * rowH <= bottom + 1; i++)
+        float s = _s, rowH = Math.Clamp((bottom - top) / Math.Max(10, count) - 5 * s, 22 * s, 36 * s);
+        for (int i = 0; i < count && top + (i + 1) * (rowH + 5 * s) <= bottom + 6 * s; i++)
         {
             var st = PushReveal(g, 2 + i, false);
-            SettingsLine(g, x, x + cw, top + i * rowH);
-            row(i, top + i * rowH, rowH);
+            float ry = top + i * (rowH + 5 * s);
+            RowBar(g, x, ry, cw, rowH, false);
+            using (new Scheme(ArtworkTheme, Slate, Color.White, Slate)) row(i, ry, rowH);
             PopFade(g, st);
         }
     }
@@ -329,8 +327,8 @@ public sealed partial class ClassicSurface
         var rows = c.RankedRows ?? new List<RankedRow>();
         if (rows.Count == 0) { BoardNote(g, x, top - 20 * s, cw, !c.RankedAsked ? "Loading..." : c.RankedFailed ? "Not available now." : "No ranked results yet."); return; }
         bool narrow = cw < 560 * s;
-        float icon = 24 * s, cPlace = x + 24 * s, cIcons = x + 38 * s, cName = cIcons + (narrow ? 1 : 3) * (icon + 4 * s) + 8 * s;
-        float cRating = x + cw - 4 * s, cWl = cRating - 74 * s, cTier = (narrow ? cRating - 70 * s : cWl - 70 * s) - 138 * s;
+        float icon = 24 * s, cPlace = x + 34 * s, cIcons = x + 50 * s, cName = cIcons + (narrow ? 1 : 3) * (icon + 4 * s) + 8 * s;
+        float cRating = x + cw - 16 * s, cWl = cRating - 74 * s, cTier = (narrow ? cRating - 70 * s : cWl - 70 * s) - 138 * s;
         BoardHead(g, top, narrow ? [("Player", cName, false), ("Tier", cTier, false), ("Rating", cRating, true)]
             : [("Fighters", cIcons, false), ("Player", cName, false), ("Tier", cTier, false), ("W / L", cWl, true), ("Rating", cRating, true)]);
         var mine = MyRankedRow();
@@ -423,7 +421,7 @@ public sealed partial class ClassicSurface
         _fighterFirst = Math.Clamp(_fighterFirst, 0, Math.Max(0, rows.Count - shown));
         _fighterSel = Math.Clamp(_fighterSel, 0, Math.Max(0, rows.Count - 1));
         float h = searchH + shown * rowH + 6 * s;
-        ArtworkTheme.Card(g, x, y, w, h, s, 1, 0.4f);
+        ListBox(g, x, y, w, h);
         AddHit("comp:fighter:panel", x, y, w, h);
         if (_fighterQuery == "") ArtworkTheme.Label(g, "Type to search", FB(14 * s), A(ArtworkTheme.Dim), x + 14 * s, y, searchH);
         else
@@ -443,11 +441,11 @@ public sealed partial class ClassicSurface
             string id = "comp:pick:" + key;
             float ry = ly + i * rowH, icon = 22 * s;
             bool on = key == Community.BoardFighter;
-            RowWash(g, x + 1, ry, w - 2, rowH, Math.Max(_hover == id ? 1 : 0, _keys && at == _fighterSel ? 1 : 0), 0.1f);
+            ListLine(g, x, ry, w, rowH, on, _hover == id || _keys && at == _fighterSel);
             if (key != null) DrawFighter(g, key, x + 12 * s, ry + (rowH - icon) / 2, icon);
             var f = FB(14 * s, on);
             string name = key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters");
-            DrawName(g, Fit(g, name, f, w - 62 * s), f, on ? ArtworkTheme.Accent : ArtworkTheme.Text, key != null ? x + 44 * s : x + 14 * s, ry, rowH);
+            DrawName(g, Fit(g, name, f, w - 62 * s), f, on ? PillInk : ArtworkTheme.Text, key != null ? x + 44 * s : x + 14 * s, ry, rowH);
             AddHit(id, x, ry, w, rowH);
         }
         if (bar)

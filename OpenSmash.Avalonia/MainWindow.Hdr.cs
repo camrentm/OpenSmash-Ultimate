@@ -6,7 +6,7 @@ using OpenSmash.Launcher;
 
 namespace OpenSmash;
 
-// The Play page's HDR card (as OpenSmash.Launcher/LauncherForm.Hdr.cs). HDR (HewDraw Remix) changes every fighter, so it runs
+// The Play page's HDR menu (as OpenSmash.Launcher/LauncherForm.Hdr.cs). HDR (HewDraw Remix) changes every fighter, so it runs
 // alone, in an ARCropolis workspace of its own (tools/hdr.py set_only). An HDR start makes that workspace the active one;
 // every other start puts the one from before back first, so nothing of HDR leaks into it. The version is the one OpenSmash
 // pins (tools/hdr_pin.json), downloaded from HDR's own GitHub page and checked by tools/hdr.py.
