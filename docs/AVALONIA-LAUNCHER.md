@@ -48,6 +48,8 @@ runs at a time.
   (`%LOCALAPPDATA%\OpenSmash\project_folder.txt`), else its first-start screen. `--first-run` always shows that screen.
 - The first start downloads the latest release's sources. The setup and an update's rebuild get the release's tag, so they
   make the same build as `OpenSmash.exe`.
+- A release copy updates itself at the start, before any page opens (`OpenSmash.Avalonia/StartUpdate.cs`), as `OpenSmash.exe`
+  does. Off: `OPENSMASH_FORCED_UPDATE=0`. Offline, or if the update fails, the version already there can still be played.
 - `--play` starts the game without a window; `--updated` waits for the launcher it replaces.
 - The desktop shortcuts, and the launcher the installer updates, are `OpenSmash.exe`. This one is updated by building it again.
 

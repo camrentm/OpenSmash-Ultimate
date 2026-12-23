@@ -655,8 +655,10 @@ class UnattendedFolderTests(unittest.TestCase):
             with mock.patch('sys.stdout', new_callable=io.StringIO) as out, self.assertRaises(self.ns['Failed']):
                 self.ask(key, saved)
             self.assertIn(f'__OPENSMASH_NEED_FOLDER__ {key}\n', out.getvalue())
-        launcher = (ROOT / 'OpenSmash.Launcher/LauncherForm.cs').read_text(encoding='utf-8')
-        self.assertIn('__OPENSMASH_NEED_FOLDER__ (game|keys)', launcher)
+        shared = (ROOT / 'OpenSmash.Core/UpdateText.cs').read_text(encoding='utf-8')
+        self.assertIn('__OPENSMASH_NEED_FOLDER__ (game|keys)', shared)
+        for launcher in ('OpenSmash.Launcher/LauncherForm.cs', 'OpenSmash.Avalonia/StartUpdate.cs'):
+            self.assertIn('UpdateText.NeededFolder(', (ROOT / launcher).read_text(encoding='utf-8'), launcher)
         installer = (ROOT / 'tools/install_opensmash.ps1').read_text(encoding='utf-8')
         start = installer.index('function Get-UpdateBuildAnswers')
         self.assertIn('if ($Keys) { $folders.Keys = $Keys }', installer[start:start + 1500])

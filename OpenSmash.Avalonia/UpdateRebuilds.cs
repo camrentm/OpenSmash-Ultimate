@@ -3,9 +3,10 @@ using OpenSmash.Core;
 namespace OpenSmash;
 public sealed partial class MainWindow
 {
-    async Task RunUpdateStep(Command command,string log)
+    async Task RunUpdateStep(Command command,string log,Action<string>? observe=null)
     {
-        var lines=new List<string>();int exit=await ProcessRunner.Run(command,line=>{if(lines.Count==20)lines.RemoveAt(0);lines.Add(line);},CancellationToken.None,logPath:RequireProject().PathIn("build","logs",log),environment:await WithReleaseTag(RequireProject(),Commands.GuiEnvironment(RequireProject())));
+        var stop=_updateStop?.Token??CancellationToken.None;stop.ThrowIfCancellationRequested();
+        var lines=new List<string>();int exit=await ProcessRunner.Run(command,line=>{if(lines.Count==20)lines.RemoveAt(0);lines.Add(line);observe?.Invoke(line);},stop,logPath:RequireProject().PathIn("build","logs",log),environment:await WithReleaseTag(RequireProject(),Commands.GuiEnvironment(RequireProject())));
         if(exit!=0)throw new InvalidOperationException("Update step stopped (exit "+exit+").\n"+string.Join("\n",lines));
     }
     /// <summary>(Windows) with the release's tag when p's sources are a release's: tools/install_opensmash.ps1 then builds the
@@ -35,7 +36,7 @@ public sealed partial class MainWindow
         Command command=p.Platform==DesktopPlatform.Windows
             ?new("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",p.Installer,"-BuildAfterUpdate"],p.Root)
             :new("/bin/bash",new[]{p.PathIn("tools",p.Platform==DesktopPlatform.MacOS?"mac":"linux","install.sh"),"--yes","--no-update"}.Concat(p.Platform==DesktopPlatform.MacOS?new[]{"--no-wizard"}:Array.Empty<string>()).ToArray(),p.Root);
-        await RunUpdateStep(command,"update_game_build.log");
+        await RunGameRebuild(command);   // (StartUpdate.cs: its percent, and the folder it may ask for)
         File.Delete(marker);
     }
     async Task<bool> FinishPendingGameUpdate()

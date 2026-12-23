@@ -223,7 +223,10 @@ class WindowsLauncherTests(unittest.TestCase):
         (root / 'config').mkdir()
         (root / 'config' / 'setup_reports.txt').write_text('off\n')
         old = self.start(exe, OPENSMASH_RELEASE_DIR=str(release), OPENSMASH_SETUP_REPORTS='1')
-        self.wait('the new launcher in place', 90, lambda: exe.exists() and exe.read_bytes() == new.read_bytes())
+        try:
+            self.wait('the new launcher in place', 90, lambda: exe.exists() and exe.read_bytes() == new.read_bytes())
+        except AssertionError as late:   # (seen once on GitHub's runner: what it did until then)
+            raise AssertionError(f'{late}; the old launcher: {"open" if old.poll() is None else hex(old.returncode)}{self.said(root)}') from None
         # Its exit code is not checked: OpenSmash.exe ends with an unhandled .NET error (0xE0434352) here on GitHub's
         # Windows runner, for its own next version just as for the shared launcher. What counts is that it ends.
         code = old.wait(60)

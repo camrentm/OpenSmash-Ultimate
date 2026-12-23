@@ -121,43 +121,5 @@ public sealed partial class ClassicSurface
             AddHit("shader_prompt:high", xHigh, by, wPri, bh);
             PopFade(g, st);
         }
-        void PaintUpdatePrompt(Graphics g, int W, int H)
-        {
-            float s = _s, e = ArtworkTheme.Ease(Clamp01((float)(Now - _updatePromptAt) / 0.4f));
-            using (var b = new SolidBrush(Color.FromArgb((int)(170 * e), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
-            AddHit("update_prompt:block", 0, 0, W, H);
-            var st = PushFade(g, e, 24 * s);
-            float mw = 700 * s, h1 = BodyHeight(g, _updateMessage, FB(16 * s), mw), h2 = BodyHeight(g, _updateDetail, FB(13.5f * s), mw);
-            float mh = PromptHeight(h1 + (h2 > 0 ? 12 * s + h2 : 0), H), mx = (W - mw) / 2, my = (H - mh) / 2;
-            PaintPrompt(g, "Update detected", mx, my, mw, mh);
-            float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, _updateMessage, FB(16 * s), A(ArtworkTheme.Text), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, h1 + 4 * s);
-            if (!string.IsNullOrEmpty(_updateDetail))
-                ArtworkTheme.DrawWrapped(g, _updateDetail, FB(13.5f * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s + h1 + 12 * s, mw - pad * 2, h2 + 4 * s);
-            float bh = 46 * s, by = my + mh - bh - 28 * s;
-            float wUpdate = 170 * s, wLater = 170 * s;
-            float xUpdate = mx + mw - pad - wUpdate;
-            float xLater = xUpdate - 12 * s - wLater;
-            ArtworkTheme.ButtonAnimated(g, "Remind later", xLater, by, wLater, bh, s, false, Hov("update_prompt:later", _hover == "update_prompt:later"), true, 13 * s, _alpha, press: Press("update_prompt:later"));
-            AddHit("update_prompt:later", xLater, by, wLater, bh);
-            ArtworkTheme.ButtonAnimated(g, "Update", xUpdate, by, wUpdate, bh, s, true, Hov("update_prompt:update", _hover == "update_prompt:update"), !_updateApplying, 13 * s, _alpha, press: Press("update_prompt:update"));
-            if (!_updateApplying) AddHit("update_prompt:update", xUpdate, by, wUpdate, bh);
-            float cb = 18 * s, cbx = mx + pad, cby = by + (bh - cb) / 2;
-            using (var p = ArtworkTheme.RoundRect(cbx, cby, cb, cb, 4 * s))
-            {
-                using (var b = new SolidBrush(A(_updateDontShow ? ArtworkTheme.Accent : White(10)))) g.FillPath(b, p);
-                using (var pen = new Pen(A(_updateDontShow ? ArtworkTheme.Accent : ArtworkTheme.Line), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
-            if (_updateDontShow)
-            {
-                using var pen = new Pen(A(ArtworkTheme.Bg), Math.Max(1.6f, 2 * s)) { LineJoin = LineJoin.Miter };
-                g.DrawLines(pen, new[] { new PointF(cbx + cb * 0.22f, cby + cb * 0.52f), new PointF(cbx + cb * 0.43f, cby + cb * 0.74f), new PointF(cbx + cb * 0.80f, cby + cb * 0.28f) });
-            }
-            Font cf = FB(12 * s);
-            float csp = 0;
-            ArtworkTheme.Label(g, "Don't show this again", cf, A(_updateDontShow ? ArtworkTheme.Text : ArtworkTheme.Muted), cbx + cb + 10 * s, by, bh, csp);
-            AddHit("update_prompt:dont", cbx - 6 * s, by, cb + 10 * s + ArtworkTheme.TextWidth(g, "Don't show this again", cf, csp) + 6 * s, bh);
-            PopFade(g, st);
-        }
 
 }

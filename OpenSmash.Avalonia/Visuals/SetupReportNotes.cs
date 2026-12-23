@@ -27,6 +27,7 @@ public sealed partial class ClassicSurface
         static string Put(string text,string? old,string now)=>!string.IsNullOrEmpty(old)&&text.Contains(old)?text.Replace(old,now):text.Length==0?now:text+"\n\n"+now;
         if(_modal!=null&&(!string.IsNullOrEmpty(before)&&_modal.Body.Contains(before)))_modal.Body=Put(_modal.Body,before,line);
         if(!string.IsNullOrEmpty(before)&&_bootstrapError.Contains(before))_bootstrapError=Put(_bootstrapError,before,line);
+        if(!string.IsNullOrEmpty(before)&&_startNote.Contains(before))_startNote=Put(_startNote,before,line);
         if(!string.IsNullOrEmpty(before)&&_errHint==before)_errHint=line;
         InvalidateVisual();
     }

@@ -11,6 +11,8 @@ public sealed partial class MainWindow
     async Task CheckExternalChanges(bool atBoot=false,bool force=false)
     {
         if(_closed||_checkingChanges||_playPreflight||_addingLocalMod||_project==null||!_project.IsBuilt||Surface.IsInstaller||Surface.HasPrompt||Surface.OperationRunning||Surface.GameRunning)return;
+        bool updateChecked=atBoot&&await StartUpdate();   // (StartUpdate.cs: a release copy is updated before anything else)
+        if(_closed||_restarting||Surface.HasPrompt)return;
         _checkingChanges=true;
         try
         {
@@ -29,7 +31,7 @@ public sealed partial class MainWindow
         if(_playQueued){_playQueued=false;if(!_closed&&!Surface.HasPrompt)await Action("play");}
         if(atBoot&&!_closed&&!Surface.IsInstaller&&!Surface.HasPrompt)
         {
-            try{await AskShaders();if(!_closed)await CheckUpdates(atBoot:true);}
+            try{await AskShaders();if(!_closed&&!updateChecked)await CheckUpdates();}
             catch(Exception error){if(!_closed)Surface.Alert("Startup check",error.Message);}
         }
     }

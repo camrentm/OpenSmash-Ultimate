@@ -3,12 +3,12 @@ namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
 {
-    bool _pluginPrompt,_newModsPrompt,_rebuildPrompt,_shaderPrompt,_updatePrompt,_updateDontShow;
-    double _pluginPromptAt,_newModsPromptAt,_rebuildPromptAt,_shaderPromptAt,_updatePromptAt;
+    bool _pluginPrompt,_newModsPrompt,_rebuildPrompt,_shaderPrompt;
+    double _pluginPromptAt,_newModsPromptAt,_rebuildPromptAt,_shaderPromptAt;
     string _pluginPromptKind="update",_pluginPromptText="";
     readonly List<string> _newMods=[];
     TaskCompletionSource<string>? _changeChoice;
-    public bool HasPrompt => _modal!=null||_sharePrompt||_checkModsPrompt||_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt;
+    public bool HasPrompt => _modal!=null||_sharePrompt||_checkModsPrompt||_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||StartScreenOn;
     public string PluginBuildReason {get;private set;}="";
     public string VanillaBuildReason {get;private set;}="";
     public string PluginRefreshReason {get;private set;}="";
@@ -21,9 +21,6 @@ public sealed partial class ClassicSurface
     {_rebuildPromptAt=Now;_rebuildPrompt=true;return ChangeChoice();}
     public Task<string> ShowShaderPrompt()
     {_shaderPromptAt=Now;_shaderPrompt=true;return ChangeChoice();}
-    public bool UpdatePromptEnabled=>Project!=null&&!string.Equals(IniValue(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt"),"off",StringComparison.OrdinalIgnoreCase);
-    public Task<string> ShowUpdatePrompt()
-    {_updateDontShow=false;_updatePromptAt=Now;_updatePrompt=true;return ChangeChoice();}
     Task<string> ChangeChoice()
     {
         _changeChoice=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -39,23 +36,20 @@ public sealed partial class ClassicSurface
     public void CancelChangePrompt(){_importChoice?.TrySetResult("cancel");FinishChangeChoice("cancel");}
     void FinishChangeChoice(string choice)
     {
-        if(_updatePrompt&&_updateDontShow&&Project!=null)SetIni(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt","off");
-        _pluginPrompt=_newModsPrompt=_rebuildPrompt=_shaderPrompt=_updatePrompt=false;
+        _pluginPrompt=_newModsPrompt=_rebuildPrompt=_shaderPrompt=false;
         var completion=_changeChoice;_changeChoice=null;
         UpdateNativeControls();InvalidateVisual();completion?.TrySetResult(choice);
     }
     bool ModHasPlugin(string name)=>Project!=null&&new ModChanges(Project).HasPlugin(name);
     bool ActivateChangePrompt(string id)
     {
-        if(!_pluginPrompt&&!_newModsPrompt&&!_rebuildPrompt&&!_shaderPrompt&&!_updatePrompt)return false;
+        if(!_pluginPrompt&&!_newModsPrompt&&!_rebuildPrompt&&!_shaderPrompt)return false;
         if(id=="close"){ActionRequested?.Invoke(id);return true;}
         if(_pluginPrompt&&id.StartsWith("plugin_prompt:"))
         {if(id=="plugin_prompt:build")FinishChangeChoice(_pluginPromptKind=="refresh"?"refresh":"build");else if(id.EndsWith(":play"))FinishChangeChoice("play");else if(id.EndsWith(":cancel"))FinishChangeChoice("cancel");}
         else if(_newModsPrompt&&id=="newmods:build")FinishChangeChoice("enable");
         else if(_rebuildPrompt&&id.StartsWith("rebuild_prompt:")&&!id.EndsWith(":block"))FinishChangeChoice(id.Split(':')[1]=="update"?"build":id.Split(':')[1]);
         else if(_shaderPrompt&&id.StartsWith("shader_prompt:")&&!id.EndsWith(":block"))FinishChangeChoice(id.Split(':')[1]);
-        else if(_updatePrompt&&id=="update_prompt:dont"){_updateDontShow=!_updateDontShow;InvalidateVisual();}
-        else if(_updatePrompt&&id.StartsWith("update_prompt:")&&!id.EndsWith(":block"))FinishChangeChoice(id.Split(':')[1]);
         return true;
     }
 }

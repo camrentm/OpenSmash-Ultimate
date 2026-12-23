@@ -441,6 +441,7 @@ public sealed partial class ClassicSurface
                 case "available": status = _updateBehind == 1 ? "1 new commit" : $"{_updateBehind} new commits"; color = ArtworkTheme.Text; break;
                 case "uptodate": status = "Up to date"; color = ArtworkTheme.Text; break;
                 case "error": status = "Could not check"; color = ArtworkTheme.Muted; break;
+                case "failed": status = "Update did not finish"; color = ArtworkTheme.Text; break;
                 default: status = "Not checked yet"; color = ArtworkTheme.Dim; break;
             }
             ArtworkTheme.Label(g, status, FB(24 * s, true), A(color), x + pad, listTop + 24 * s, 34 * s);
