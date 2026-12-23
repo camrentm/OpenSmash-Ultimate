@@ -75,7 +75,7 @@ public sealed partial class ClassicSurface : Control
     bool Busy => GameRunning || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
-    const float HeaderH=64, StatusH=40, SectionTitleTop=76, ContentTop=164;
+    const float HeaderH=64, StatusH=48, SectionTitleTop=76, ContentTop=164;
     readonly List<ModInfo> _mods=[];
     readonly Dictionary<(int,int),Font> _fontCache=new();
     readonly Dictionary<(string,int),GraphicsPath> _pathCache=new();
@@ -204,8 +204,10 @@ public sealed partial class ClassicSurface : Control
         LeaveSticks();if(view=="sticks")EnterSticks(); // sticks page (StickArtwork.cs)
         if(view!="mods")ModsFilterOff();
         _playOpen="";   // (Play opens on its panels: PlayArtwork.cs)
+        _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
+        if(view=="settings"){if(_view is not ("remap" or "sticks" or "rooms"))_settingsOpen=false;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
@@ -297,7 +299,7 @@ public sealed partial class ClassicSurface : Control
                 else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
                 else PaintDetails(g,W,H);
                 PaintWipe(g,W,H);   // (PageWipe.cs)
-                PaintHelpBar(g,W,H);using(OnBlack())PaintHeader(g,W,H);PaintStatus(g,W,H);
+                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);using(OnBlack())PaintHeader(g,W,H);PaintStatus(g,W,H);
             }
             if(_pluginPrompt)PaintPluginPrompt(g,W,H);
             if(_newModsPrompt)PaintNewModsPrompt(g,W,H);
@@ -410,6 +412,8 @@ public sealed partial class ClassicSurface : Control
         else if(id=="jobs:+")_jobs=Math.Min(64,_jobs+1);
         else if(ActivatePlayHit(id)) { }   // (PlayArtwork.cs)
         else if(ActivateNews(id)||ActivateProfile(id)) { }   // (NewsArtwork.cs, ProfileArtwork.cs)
+        else if(id=="nav:back"&&_view=="settings"&&_settingsOpen)CloseSettingsPage();
+        else if(id=="nav:back"&&_view=="settings")OpenPlayPage();
         else if(id=="nav:back")Navigate(ParentView);
         else if(id is "nav:mods" or "nav:news" or "nav:settings" or "nav:profile")Navigate(id[4..]);
         else if(id is "nav:play" or "brand")OpenPlayPage();

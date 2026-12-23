@@ -42,6 +42,7 @@ public sealed partial class ClassicSurface
         _settingsTabs = tabs.ToArray();
         int now = Array.FindIndex(_settingsTabs, t => t.Name == open);
         _settingsTab = Math.Max(0, now);
+        if (CurrentView == "settings" && now < 0 && _settingsOpen) CloseSettingsPage();
         if (CurrentView == "settings") { _openDropdownKey = null; _settingsScroll = 0; _sel = SectionStart(_settingsTab); }
     }
 

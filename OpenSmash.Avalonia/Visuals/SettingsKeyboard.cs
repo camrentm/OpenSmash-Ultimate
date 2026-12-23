@@ -14,8 +14,19 @@ public sealed partial class ClassicSurface
         return true;
     }
 
+    // The row's next or last choice, in the order the row shows them (Off before On).
+    void StepSetting(Setting setting,int step,bool round=false)
+    {
+        int n=setting.Values.Length,at=Array.IndexOf(setting.Values,GetSetting(setting.Key));
+        if(n==0)return;
+        if(IsSwitch(setting))step=-step;
+        int to=round?((at+step)%n+n)%n:Math.Clamp(at+step,0,n-1);
+        if(to!=at)ChangeSetting(setting.Key,setting.Values[to]);
+    }
+
     bool HandleSettingsKey(Key key)
     {
+        if(!_settingsOpen)return HandleSettingsTilesKey(key);   // (SettingsMenu.cs)
         var visible=GetVisibleSettings();
         // (only a row of the tab shown: a tab without rows - Update, Storage - kept the last tab's _sel, and Enter or
         // Left / Right acted on that hidden row)
@@ -30,6 +41,7 @@ public sealed partial class ClassicSurface
             if(setting!=null&&key==Key.Enter&&_dropdownHoverIndex>=0)
             {ChangeSetting(setting.Key,setting.Values[_dropdownHoverIndex]);_openDropdownKey=null;return true;}
         }
+        if(key==Key.Escape){CloseSettingsPage();return true;}
         if(key is Key.Up or Key.Down)
         {
             _keys=true;int last=Math.Max(start,start+count-1),dir=key==Key.Up?-1:1;
@@ -45,7 +57,13 @@ public sealed partial class ClassicSurface
             _keys=true;
             if(selected?.Slider==true)
             {int.TryParse(GetSetting(selected.Key),out int value);ChangeSetting(selected.Key,Math.Clamp(value+(key==Key.Left?-5:5),0,100).ToString());}
-            else{CommitEdit();_settingsTab=(_settingsTab+(key==Key.Left?_settingsTabs.Length-1:1))%_settingsTabs.Length;_sel=SectionStart(_settingsTab);_settingsScroll=0;_openDropdownKey=null;}
+            else if(selected!=null)   // (a row with its choices beside each other; a list is opened with Enter: stepping through Online mode would empty the server of one's own)
+            {if(SettingOn(selected)&&_pillRows.Contains(selected.Key))StepSetting(selected,key==Key.Left?-1:1);}
+            else   // (a group's pages: Update, Storage)
+            {
+                var pages=SettingsGroupMembers(_settingsTab);int to=Array.IndexOf(pages,_settingsTab)+(key==Key.Left?-1:1);
+                if(to>=0&&to<pages.Length)OpenSettingsPage(pages[to]);
+            }
             return true;
         }
         if(key==Key.Enter)

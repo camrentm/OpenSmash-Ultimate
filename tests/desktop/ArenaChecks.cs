@@ -173,13 +173,15 @@ static class ArenaChecks
             {
                 UiLocale.Select(language); window.Width = w; window.Height = h; Now(state);
                 surface.Activate("tab:" + Array.FindIndex(tabs(), t => t.Name == "SSBU Arena"));
-                Frame($"settings-{language}-{w}x{h}-{state}");
+                Frame($"settings-{language}-{w}x{h}-{state}"); Frame($"settings-{language}-{w}x{h}-{state}");   // (the second: without the flash of a new selection)
                 asked.Clear(); surface.ActionRequested += asked.Add;
                 foreach (var id in hits.Select(x => x.Id).Where(id => id.StartsWith("set:") && id.Split(':').Length == 2).ToArray()) surface.Activate(id);
                 surface.ActionRequested -= asked.Add;
                 Check(asked.SequenceEqual(state == "installing" ? ["arena:cancel"] : ["arena:settings", "arena:update", "arena:remove"]), $"Settings > SSBU Arena, {language} {w}x{h} {state}: {string.Join(" ", asked)}");
                 if (surface.HasPrompt) surface.Activate("modal:no");
             }
+        UiLocale.Select("en"); window.Width = 1440; window.Height = 810; surface.Navigate("play"); surface.Navigate("settings"); Frame("settings-tiles"); Frame("settings-tiles");
+        Check(hits.Any(x => x.Id == "tab:" + Array.FindIndex(tabs(), t => t.Name == "SSBU Arena")), "Settings has a tile for SSBU Arena");
         Now("not-installed");
         Check(!tabs().Any(t => t.Name == "SSBU Arena"), "removed: its tab goes and Settings stays open");
         Frame("settings-removed");

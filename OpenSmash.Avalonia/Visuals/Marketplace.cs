@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
     static readonly Lazy<string> MarketplaceFonts = new(() =>
     {
         var css = new System.Text.StringBuilder();
-        foreach (var (family, file, weight) in new[] { ("Anton", "Anton-Regular.ttf", 400), ("Inter", "Inter-Regular.ttf", 400), ("Inter", "Inter-Bold.ttf", 700) })
+        foreach (var (family, file, weight) in new[] { ("Anton", "Anton-Regular.ttf", 400), ("M PLUS 1p", "MPLUS1p-Medium.ttf", 400), ("M PLUS 1p", "MPLUS1p-ExtraBold.ttf", 700), ("M PLUS 1p", "MPLUS1p-Black.ttf", 900) })
         {
             try
             {

@@ -188,20 +188,21 @@ static class RemapChecks
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Check(surface.RemapFocus == "remap:pad:0", "remap: the first arrow shows the focus on the first button");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:set:A", "remap: Down goes to A's SET");
-            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Check(surface.RemapFocus == "remap:set:L", "remap: Down goes to the first button, L");
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            for (int i = 0; i < 4; i++) Key(Avalonia.Input.PhysicalKey.ArrowDown);
             surface.Remap!.Write("B", null); surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "remap:set:B", "remap: a button that was not changed has no Default");
             surface.Remap!.Write("B", "east"); surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
-            Check(surface.RemapFocus == "remap:clear:B", "remap: Down then Left: B's Default, once it was changed");
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:set:MINUS", "remap: Right goes on to the next column");
+            Check(surface.RemapFocus == "remap:clear:B", "remap: Right again: B's Default, once it was changed");
             Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Check(surface.RemapFocus == "remap:set:UP", "remap: Left goes on to the other column");
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Remap?.Capturing == "B", "remap: Enter presses the focused SET");
             Key(Avalonia.Input.PhysicalKey.Escape);
