@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     Color PageColor() => _view switch
     {
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
-        "news" => Color.FromArgb(255, 36, 106, 212),
+        "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => Color.FromArgb(255, 226, 142, 32),
