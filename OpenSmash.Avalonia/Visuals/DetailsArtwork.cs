@@ -492,7 +492,7 @@ public sealed partial class ClassicSurface
                 var st = PushReveal(g, 0);
                 float by = ContentTop * s, bh = 38 * s, bx = x, px = 14 * s;
                 var ids = ModActionIds;
-                var labels = new[] { "Browse mods", "Add mod", "Check mods", "Plugins", "Share mods" };
+                var labels = new[] { "Browse mods", "Add mod", "Check mods", "Plugins", "Share mods", "Presets" };
                 // (a narrow window: less room around the names, then smaller names)
                 float gaps = (labels.Length * 10 + 2) * s, pad = 40 * s;
                 float names = labels.Sum(l => ArtworkTheme.TextWidth(g, l, FB(px), 0));
@@ -513,6 +513,13 @@ public sealed partial class ClassicSurface
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.
             float top = ModListTop;
             float view = ModListView;
+            string note = PresetNote();
+            if (note != "")
+            {
+                var st = PushReveal(g, 1);
+                ArtworkTheme.DrawText(g, note, FB(13.5f * s), A(ArtworkTheme.Warn), x - 2 * s, top - 78 * s, cw, 22 * s, localize: false);
+                PopFade(g, st);
+            }
             float content = 0;
             foreach (var line in _modLines) content += line.RowH;
             int maxScroll = (int)Math.Max(0, content - view);

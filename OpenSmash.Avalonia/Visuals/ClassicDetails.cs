@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
-    int ModActionCount=>5;
+    int ModActionCount=>6;
     // (2026-12-20) the list's search text and which mods it shows: all, the ones on, the ones off, the ones with a warning chip
     string _modFind="",_modShow="all";
     bool _modFindOn;   // (the search box was clicked: it shows its caret before a letter is typed)
@@ -60,8 +60,8 @@ public sealed partial class ClassicSurface
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
     }
-    static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share"];   // (the toolbar, in the order the keys walk it)
-    float ModListTop=>296*_s;
+    static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share","act:presets"];   // (the toolbar, in the order the keys walk it)
+    float ModListTop=>(PresetNote()==""?296:322)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
     float ModListView=>Math.Max(68,(ClientSize.Height-24*_s-ModListTop)/_s);
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
     string _storageText="",_updateState="",_updateMessage="",_updateDetail="",_updateLocal="",_updateHead="";
@@ -78,7 +78,7 @@ public sealed partial class ClassicSurface
     }
     void PaintDetails(Graphics g,int W,int H)
     {
-        if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else PaintMods(g,W,H);
+        if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
     }
     GraphicsState PushReveal(Graphics g,int i,bool repeat=true)=>PushFade(g,ArtworkTheme.Ease(Clamp01(((float)(Now-_viewAt)-.2f-(repeat?i%6:i)*.07f)/.9f)),40*_s);
     Rectangle _editFitted;
@@ -256,7 +256,7 @@ public sealed partial class ClassicSurface
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
             bool on=Bool(item,"enabled")??true;int files=(int)(Num(item,"files")??0);
             string group=Str(item,"group");
-            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
+            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
             foreach(var (key,path) in new[]{(name,Str(item,"thumb")),("g:"+group,Str(item,"group_thumb"))})
                 if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));}catch(IOException){}
         }

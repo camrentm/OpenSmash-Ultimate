@@ -32,8 +32,9 @@ namespace OpenSmash.Core
     {
         public List<string> TurnOn = new List<string>(), TurnOff = new List<string>();
         public bool? CodePatches;      // (null: left as it is)
+        public bool ClearCodePatches;  // (mods.json's code_patches taken out, so the game decides again)
         public List<string> Missing = new List<string>();   // the preset's mods no longer installed
-        public bool Changes => TurnOn.Count > 0 || TurnOff.Count > 0 || CodePatches != null;
+        public bool Changes => TurnOn.Count > 0 || TurnOff.Count > 0 || CodePatches != null || ClearCodePatches;
     }
 
     public sealed class LaunchPresets
@@ -41,6 +42,7 @@ namespace OpenSmash.Core
         public const int Schema = 1;
         public const string AllId = "all";
         public const string FileName = "launch_presets.json";
+        public const string CodePatchesName = ":code_patches";   // (tools/os_mods.py CODE: listed as a mod, but not one)
         public const int MaxPresets = 30, MaxName = 40;
 
         public List<LaunchPreset> Presets = new List<LaunchPreset>();
@@ -227,6 +229,74 @@ namespace OpenSmash.Core
             d.TurnOn.Sort(StringComparer.Ordinal);
             d.TurnOff.Sort(StringComparer.Ordinal);
             return d;
+        }
+
+        /// <summary>what Play Modded starts with: the default preset, else All my mods</summary>
+        public string Playing => Find(Default) != null ? Default : AllId;
+
+        /// <summary>what playing an entry changes in mods.json. All my mods puts the MODS page's own set back (Base; nothing
+        /// changes when none is kept). For a preset, the set on now is kept as Base first, unless one is kept already or a mod
+        /// of the preset is missing (then nothing should be switched).</summary>
+        public PresetSwitch Plan(string id, IReadOnlyDictionary<string, bool> installed, bool? codePatchesNow)
+        {
+            var preset = id == AllId ? null : Find(id);
+            if (preset == null)
+            {
+                if (Base == null) return new PresetSwitch();
+                var back = Diff(Base, installed, codePatchesNow);
+                back.Missing.Clear();   // (a mod removed since is no reason not to play the others)
+                back.ClearCodePatches = Base.CodePatches == null && codePatchesNow != null;
+                return back;
+            }
+            var d = Diff(preset, installed, codePatchesNow);
+            if (d.Missing.Count == 0 && Base == null)
+                Base = new LaunchPreset { Mods = installed.Where(kv => kv.Value).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).ToList(), CodePatches = codePatchesNow };
+            return d;
+        }
+
+        /// <summary>an entry's set is on now (after Plan's changes were made)</summary>
+        public void Played(string id)
+        {
+            if (id == AllId || Find(id) == null) { Base = null; Applied = null; Last = AllId; }
+            else Applied = Last = id;
+        }
+
+        /// <summary>the mods on now are exactly the preset's (its mods no longer installed left out)</summary>
+        public static bool IsOnNow(LaunchPreset p, IReadOnlyDictionary<string, bool> installed)
+        {
+            var want = new HashSet<string>(p.Mods.Where(installed.ContainsKey), StringComparer.Ordinal);
+            return want.SetEquals(installed.Where(kv => kv.Value).Select(kv => kv.Key));
+        }
+
+        static string ModsJson(string repo) => System.IO.Path.Combine(repo, "mods", "mods.json");
+
+        /// <summary>mods.json's own code_patches (null: absent, as the game decides)</summary>
+        public static bool? CodePatchesSetting(string repo)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(ModsJson(repo)));
+                return doc.RootElement.TryGetProperty("code_patches", out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        }
+
+        /// <summary>mods.json's code_patches taken out (the game decides again: on while a mod runs). os_mods.py has no
+        /// command for it; the file is the mod manager's, rewritten the way tools/mods.py writes it (indent 2).</summary>
+        public static void ClearCodePatchesSetting(string repo)
+        {
+            string path = ModsJson(repo);
+            using var ms = new MemoryStream();
+            using (var doc = JsonDocument.Parse(File.ReadAllText(path)))
+            {
+                if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("code_patches", out _)) return;
+                using var w = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                w.WriteStartObject();
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                    if (prop.Name != "code_patches") prop.WriteTo(w);
+                w.WriteEndObject();
+            }
+            File.WriteAllBytes(path, ms.ToArray());
         }
     }
 }

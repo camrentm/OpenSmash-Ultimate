@@ -86,10 +86,8 @@ public sealed partial class ClassicSurface
         bool stacked = W < 1000 * s;   // (a narrow window: the cards one under the other)
         if (stacked) { gap = 14 * s; cw = W - 2 * x; ch = Math.Min(156 * s, (H - y - 24 * s - (CompetitiveOn ? 130 * s : 0) - gap) / 2); }
         PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot);
-        int on = _mods.Count(m => m.Enabled);
-        string mods = _mods.Count == 0 ? "OpenSmash with your mods on" : on == 1 ? "OpenSmash with 1 mod on" : OpenSmash.Launcher.UiLocale.Format("OpenSmash with {0} mods on", on);
         if (stacked) y += ch + gap;
-        PaintModeCard(g, "mods", "Modded", mods, stacked ? x : x + cw + gap, y, cw, ch, 1, keyHot);
+        PaintModeCard(g, "mods", "Modded", ModdedLine(), stacked ? x : x + cw + gap, y, cw, ch, 1, keyHot);
         if (CompetitiveOn) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
     }
 

@@ -50,6 +50,7 @@ public sealed partial class MainWindow
             await ModCommand("enable",added); // Acknowledge only once the backend succeeds.
         }
         bool vanilla=forPlay&&Surface.LaunchMode=="vanilla";
+        if(forPlay&&!vanilla&&!await SwitchPreset())return false;   // (MainWindow.Presets.cs; after the new mods, so a preset turns them off too)
         string buildReason=vanilla?Surface.VanillaBuildReason:Surface.PluginBuildReason;
         bool full=buildReason.Length>0;
         if(!forPlay&&added.Length>0)return true;
