@@ -289,8 +289,8 @@ public sealed partial class ClassicSurface
         bool Focused(string id) => _keys && _hover == "" && _remapFocus == id;
         if (roomy)
         {
-            float btn = flipY, from = rowY + name + cellH + 20, room = btn - 22 - from, w = Math.Min(midW, room / PadTall), x = midX + (midW - w) / 2;
-            PaintController(g, x * s, (from + (room - w * PadTall) / 2) * s, w * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
+            float btn = flipY, from = rowY + name + cellH + 20, room = btn - 22 - from, w = Math.Min(midW, room / PadTall(cube)), x = midX + (midW - w) / 2;
+            PaintController(g, x * s, (from + (room - w * PadTall(cube)) / 2) * s, w * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
             float bw = (midW - 16) / 2;
             OptButton(g, "remap:reset", "Reset controller", "retry", midX * s, btn * s, bw * s, flipH * s, ready, Focused("remap:reset"));
             OptButton(g, "settings:pads", midW < 440 ? "controllers.ini" : "Open controllers.ini", "opt:page", (midX + bw + 16) * s, btn * s, bw * s, flipH * s, Project != null, Focused("settings:pads"));

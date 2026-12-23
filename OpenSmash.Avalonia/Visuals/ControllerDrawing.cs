@@ -6,7 +6,9 @@ using System.Globalization;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    const float PadTall = 498 / 600f, PadAbove = 48;   // (height to width with the triggers, which stand this far over the body)
+    // Height to width with the triggers, and how far those stand over the body.
+    static float PadTall(bool cube) => (cube ? 454 : 498) / 600f;
+    static float PadAbove(bool cube) => cube ? 4 : 48;
 
     // An outline in the letters of an SVG path (M, L, C and Z, all absolute) as the points of a line.
     static (float X, float Y)[] Curve(string path)
@@ -29,23 +31,26 @@ public sealed partial class ClassicSurface
     }
     static (float X, float Y)[] Mirrored((float X, float Y)[] at) => [.. at.Select(p => (600 - p.X, p.Y))];
     static (float X, float Y)[] Both((float X, float Y)[] half) => [.. half, .. Mirrored(half).Reverse()];   // (the left half, from the middle of the top to the middle of the bottom)
-    // The shape a cord round all the points would take.
-    static (float X, float Y)[] Around(IEnumerable<(float X, float Y)> points)
+    // A smooth line through points given as "x y x y ...".
+    static (float X, float Y)[] Through(string points)
     {
-        var at = points.OrderBy(p => p.X).ThenBy(p => p.Y).ToArray();
-        List<(float X, float Y)> Side(IEnumerable<(float X, float Y)> from)
+        var n = points.Split(' ').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); var at = Enumerable.Range(0, n.Length / 2).Select(i => (X: n[2 * i], Y: n[2 * i + 1])).ToArray();
+        // (closed when it ends where it began; else its ends go straight on)
+        bool round = at[0] == at[^1]; var to = new List<(float X, float Y)> { at[0] };
+        for (int i = 0; i + 1 < at.Length; i++)
         {
-            var l = new List<(float X, float Y)>();
-            foreach (var p in from) { while (l.Count > 1 && (l[^1].X - l[^2].X) * (p.Y - l[^2].Y) - (l[^1].Y - l[^2].Y) * (p.X - l[^2].X) <= 0) l.RemoveAt(l.Count - 1); l.Add(p); }
-            l.RemoveAt(l.Count - 1); return l;
+            var (a, b, c, d) = (i > 0 ? at[i - 1] : round ? at[^2] : at[0], at[i], at[i + 1], i + 2 < at.Length ? at[i + 2] : round ? at[1] : at[^1]);
+            float On(float p0, float p1, float p2, float p3, float q) => .5f * (2 * p1 + (p2 - p0) * q + (2 * p0 - 5 * p1 + 4 * p2 - p3) * q * q + (3 * p1 - p0 - 3 * p2 + p3) * q * q * q);
+            for (int k = 1; k <= 8; k++) to.Add((On(a.X, b.X, c.X, d.X, k / 8f), On(a.Y, b.Y, c.Y, d.Y, k / 8f)));
         }
-        return [.. Side(at), .. Side(at.Reverse())];
+        return [.. to];
     }
 
-    static readonly (float X, float Y)[] CubeBody = Both(Curve("M 300 2 C 214 2 128 16 72 40 C 34 58 14 96 8 150 C 0 222 -4 300 6 372 C 12 418 26 442 45 442 C 67 442 78 420 86 392 C 96 356 102 322 116 292 C 126 330 158 353 200 353 C 244 353 273 324 273 284 C 273 260 262 243 257 226 C 250 200 270 184 300 184"));
-    static readonly (float X, float Y)[] CubePlate = Around([.. ArcLine(121, 148, 92, 0, 360), .. ArcLine(201, 284, 60, 0, 360)]);
-    static readonly (float X, float Y)[] CubeTrigger = Curve("M 54 66 C 52 10 80 -39 124 -41 C 156 -41 176 -16 180 24 L 150 60 Z");
-    static readonly (float X, float Y)[] CubeZ = Mirrored(Curve("M 34 76 C 36 32 62 2 104 -11 C 132 -19 160 -20 186 -17 C 198 -14 200 4 196 20 L 120 50 Z"));
+    static readonly (float X, float Y)[] CubeBody = Both([.. Through("300 0 282.4 0.2 250.4 3.2 202.4 10.8 154.4 20.8 106.4 36.8 82.4 48 61.2 61.2 42.4 81.2 30.4 100 20 124 12.8 148 8 180 4.8 228 2.8 276 1.6 324 2.4 360 4.8 388 12.4 420 24.8 436 42.4 441.6 58.4 437.2 72 420 84.8 388 98.8 340 108 308 117.6 278"),
+        .. Through("117.6 278 130.4 294.8 142.4 313.6 154.4 328.8 172.4 342.4 202.4 348.8 232.4 342.8 256 324 272 292 273.6 274 270.4 260 264.4 244 252.8 228 244 212 237.6 193.2"), .. Through("237.6 193.2 266.4 184.8 286.4 182.2 300 182")]);
+    static readonly (float X, float Y)[] CubePlate = Through("122.4 47.6 146.4 51.2 178.4 66 202.4 86 218.4 112 225.2 144 230.4 172 237.6 193.2 244 212 252.8 228 264.4 244 270.4 260 273.6 274 272 292 256 324 232.4 342.8 202.4 348.8 172.4 342.4 154.4 328.8 142.4 313.6 130.4 294.8 117.6 278 102.4 262 66.4 236 42.4 214 28.4 184 20.8 148 22.4 120 32.4 94 52.4 72 82.4 54.8 122.4 47.6");
+    static readonly (float X, float Y)[] CubeTrigger = [.. Through("60 64.8 62.4 40 70.4 22 86.4 8 110.4 2 126.4 5.6 143.2 24.8"), (120, 60)];
+    static readonly (float X, float Y)[] CubeZ = [.. Through("450.4 20 466.4 14.6 490.4 20.2 510.4 29 530.4 41 543.2 60"), (500, 80), (450, 60)];
     static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 14 C 236 14 190 6 146 12 C 92 20 56 44 40 92 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 146 316 170 302 208 302 L 300 302"));
     static readonly (float X, float Y)[] ProGrip = Curve("M 41 90 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 134 338 140 330 148 323 C 104 300 76 262 62 214 C 50 172 44 130 41 90 Z");
     static readonly (float X, float Y)[] ProBumper = Curve("M 36 92 C 44 32 86 -8 148 -20 C 178 -24 208 -22 228 -16 C 241 -10 240 12 230 28 L 120 60 Z");
@@ -53,7 +58,7 @@ public sealed partial class ClassicSurface
 
     void PaintController(Graphics g, float x, float y, float w, bool cube, string focus, bool beat, Func<string, bool> down, (int X, int Y) left, (int X, int Y) right)
     {
-        float u = w / 600, glow = beat ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1; y += PadAbove * u;
+        float u = w / 600, glow = beat ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1; y += PadAbove(cube) * u;
         Color ink = Color.FromArgb(255, 17, 21, 26), shell = Color.FromArgb(255, 58, 67, 77), pale = Color.FromArgb(255, 214, 220, 227), grey = Color.FromArgb(255, 150, 160, 170), black = Color.FromArgb(255, 42, 48, 56);
         Color lamp = Vivid(PageColor()), yellow = Color.FromArgb(255, 255, 208, 40);
         Color Lit(Color c, float k) => ArtworkTheme.Mix(c, Color.White, k);
@@ -93,7 +98,7 @@ public sealed partial class ClassicSurface
         void Behind(Graphics d, float ox, float oy, string b, (float X, float Y)[] at, Color off, float lx, float ly, float px, string text)
         {
             Color c = Tone(b, off); Fill(d, ox, oy, at, Lit(c, .16f), Dim(c, .22f), 4); Rim(d, ox, oy, at, 9, .5f, .1f);
-            Say(d, ox, oy, text, lx, ly, px, Letter(b, off.GetBrightness() > .5f && b != "ZR" ? OptInk : Color.White));
+            if (text != "") Say(d, ox, oy, text, lx, ly, px, Letter(b, off.GetBrightness() > .5f ? OptInk : Color.White));
         }
         void Well(Graphics d, float ox, float oy, float cx, float cy, float r)
         {
@@ -109,8 +114,8 @@ public sealed partial class ClassicSurface
             for (int i = 6; i > 0; i--) using (var path = PolyPath(body.Select(p => (l + p.X * u, t + (p.Y + 9) * u)).ToArray())) using (var pen = new Pen(ArtworkTheme.Fade(Color.Black, .035f), i * 5 * u) { LineJoin = LineJoin.Round }) d.DrawPath(pen, path);
             if (cube)
             {
-                Behind(d, l, t, "L", CubeTrigger, grey, 112, -10, 28, "L"); Behind(d, l, t, "R", Mirrored(CubeTrigger), grey, 482, -28, 19, "R");
-                Behind(d, l, t, "ZR", CubeZ, Color.FromArgb(255, 92, 84, 190), 474, 1, 20, "Z");
+                Behind(d, l, t, "L", CubeTrigger, grey, 100, 20, 21, "L"); Behind(d, l, t, "R", Mirrored(CubeTrigger), grey, 497, 12.5f, 15, "R");
+                Behind(d, l, t, "ZR", CubeZ, Color.FromArgb(255, 84, 77, 178), 0, 0, 0, "");
             }
             else
             {
@@ -127,13 +132,13 @@ public sealed partial class ClassicSurface
                     Fill(d, l, t, plate, Lit(shell, .2f), Dim(shell, .12f), 0); Rim(d, l, t, plate, 5, .55f, .2f);
                 }
                 // (the eight-sided gates of the sticks)
-                foreach (var (cx, cy, r) in new[] { (121f, 148f, 53f), (399, 284, 45) })
+                foreach (var (cx, cy, r) in new[] { (122.4f, 151.2f, 51f), (397.6f, 280.8f, 43) })
                 {
-                    var gate = ArcLine(cx, cy, r + 5, 22.5f, 360, 8); Fill(d, l, t, gate, Dim(shell, .5f), Lit(shell, .32f), 0);
-                    Fill(d, l, t, ArcLine(cx, cy, r, 22.5f, 360, 8), Color.FromArgb(255, 10, 13, 16), Color.FromArgb(255, 36, 42, 50), 0);
+                    var gate = ArcLine(cx, cy, r + 5, 0, 360, 8); Fill(d, l, t, gate, Dim(shell, .5f), Lit(shell, .32f), 0);
+                    Fill(d, l, t, ArcLine(cx, cy, r, 0, 360, 8), Color.FromArgb(255, 10, 13, 16), Color.FromArgb(255, 36, 42, 50), 0);
                 }
-                Disc(d, l, t, 201, 284, 48, Dim(shell, .34f), Dim(shell, .02f));
-                Fill(d, l, t, Cross(201, 286, 37, 13), ink, ink, 4); Fill(d, l, t, Cross(201, 284, 37, 13), Lit(grey, .25f), Dim(grey, .15f), 0); Rim(d, l, t, Cross(201, 284, 37, 13), 4, .7f, .3f);
+                Disc(d, l, t, 202.4f, 280.8f, 49, Dim(shell, .34f), Dim(shell, .02f));
+                Fill(d, l, t, Cross(202.4f, 282.8f, 38, 12.5f), ink, ink, 4); Fill(d, l, t, Cross(202.4f, 280.8f, 38, 12.5f), Lit(grey, .25f), Dim(grey, .15f), 0); Rim(d, l, t, Cross(202.4f, 280.8f, 38, 12.5f), 4, .7f, .3f);
                 DrawMark(d, "vanilla", (px, py) => new(l + (300 + (px - 24) * .62f) * u, t + (74 + (py - 24) * .62f) * u), Lit(shell, .34f));
             }
             else
@@ -159,9 +164,9 @@ public sealed partial class ClassicSurface
                 if (text != "") Say(d, l, t, text, 0, 0, px, Letter(b, letter));
             });
         }
-        void Bean(string b, float from, Color off, float lx, float ly)
+        void Bean(string b, float from, Color off)
         {
-            const float cx = 479, cy = 148, r = 60, wide = 28, sweep = 62; var (dn, _) = State(b);
+            const float cx = 477.6f, cy = 151.2f, r = 66, wide = 29, sweep = 31; var (dn, _) = State(b);
             (float X, float Y) End(float a) => (cx + r * MathF.Cos(a * MathF.PI / 180), cy + r * MathF.Sin(a * MathF.PI / 180));
             (float X, float Y)[] Shape(float w) { var (p, q) = (End(from), End(from + sweep)); return [.. ArcLine(cx, cy, r + w / 2, from, sweep, 20), .. ArcLine(q.X, q.Y, w / 2, from + sweep, 180, 14), .. ArcLine(cx, cy, r - w / 2, from + sweep, -sweep, 20), .. ArcLine(p.X, p.Y, w / 2, from + 180, 180, 14)]; }
             Still(g, $"padbean:{b}:{State(b)}", x + (cx - 100) * u, y + (cy - 100) * u, 200 * u, 200 * u, 2 * u, (d, l, t) =>
@@ -169,7 +174,7 @@ public sealed partial class ClassicSurface
                 l -= (cx - 100) * u; t -= (cy - 100) * u; Color c = Tone(b, off);
                 for (int i = 4; i > 0 && dn > 0; i--) { var k = ArtworkTheme.Fade(Lit(lamp, .35f), .13f * dn / 4); Fill(d, l, t, Shape(wide + 8 + i * 4.8f), k, k, 0); }
                 Fill(d, l, t, Shape(wide + 9), ink, ink, 0); Fill(d, l, t, Shape(wide), Lit(c, .34f), Dim(c, .26f), 0); Fill(d, l, t, Shape(wide - 6), Lit(c, .1f), Dim(c, .06f), 0);
-                Say(d, l, t, b, lx, ly, 22, Letter(b, OptInk));
+                var middle = End(from + sweep / 2); Say(d, l, t, b, middle.X, middle.Y, 23, Letter(b, OptInk));
             });
         }
         void Stick(string b, float cx, float cy, float r, float reach, (int X, int Y) at, Color cap, string letter)
@@ -201,11 +206,11 @@ public sealed partial class ClassicSurface
         }
         if (cube)
         {
-            Stick("LSTICK", 121, 148, 36, 15, left, grey, ""); Stick("RSTICK", 399, 284, 27, 15, right, Color.FromArgb(255, 250, 198, 40), "C");
-            Arms(201, 284, 37, 13, grey);
-            Button("PLUS", 300, 148, 13, grey, OptInk, 0, "");
-            Button("A", 479, 148, 37, Color.FromArgb(255, 24, 176, 140), Color.White, 42, "A"); Button("B", 411, 187, 22, Color.FromArgb(255, 226, 48, 58), Color.White, 25, "B");
-            Bean("X", -30, pale, 540, 148); Bean("Y", -126, pale, 474.7f, 87.2f);
+            Stick("LSTICK", 122.4f, 151.2f, 37, 13, left, grey, ""); Stick("RSTICK", 397.6f, 280.8f, 30, 12, right, Color.FromArgb(255, 250, 198, 40), "C");
+            Arms(202.4f, 280.8f, 38, 12.5f, grey);
+            Button("PLUS", 300, 151.2f, 12, grey, OptInk, 0, "");
+            Button("A", 477.6f, 151.2f, 33, Color.FromArgb(255, 24, 176, 140), Color.White, 38, "A"); Button("B", 412, 184.8f, 20.5f, Color.FromArgb(255, 226, 48, 58), Color.White, 25, "B");
+            Bean("X", -29, pale); Bean("Y", -122, pale);
         }
         else
         {
