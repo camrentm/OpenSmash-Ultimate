@@ -344,7 +344,7 @@ public sealed partial class MainWindow : Window
     {
         if(Surface.ModsRunning)throw new InvalidOperationException("Close the mod manager before changing mods here.");
         if(Surface.OperationRunning)throw new InvalidOperationException("Wait for the current mod operation to finish.");
-        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla",_=>"Updating mods"});
+        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
         _modMutationVersion++;
         Surface.OperationRunning=true;Surface.InvalidateVisual();
         bool pluginJob=command is "enable" or "disable" or "refresh" or "build";

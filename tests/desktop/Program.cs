@@ -339,7 +339,7 @@ try
         void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
         surface.Navigate("play");surface.Navigate("mods");
         Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
-        Go(Avalonia.Input.Key.Down);Check(Picked()==5,"mods keys: Down goes from the actions to the first mod");
+        Go(Avalonia.Input.Key.Down);Check(Picked()==6,"mods keys: Down goes from the actions to the first mod");
         Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Up);Go(Avalonia.Input.Key.Up);Check(Picked()==0,"mods keys: Up from the first mod goes back to the actions");
     }
     TypeText("blue");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: typing keeps the mods whose name holds the text");
@@ -427,6 +427,7 @@ try
     NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

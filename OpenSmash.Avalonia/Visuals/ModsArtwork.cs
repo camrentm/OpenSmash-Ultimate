@@ -87,9 +87,9 @@ public sealed partial class ClassicSurface
         }
         static readonly Color RowInk = Color.FromArgb(255, 226, 233, 238);   // (a row's name and mark: a little off white, only the picked one is white)
 
-        static readonly string[] ModActionNames = ["Browse", "Add", "Check", "Plugins", "Share"];
-        static readonly string[] ModActionMarks = ["find", "add", "check", "plug", "share"];
-        static readonly string[] ModActionHelp = ["Find new mods on GameBanana.", "Add a mod from a folder or a zip file.", "Look for updates and mods that change the same files.", "See and update the community plugins.", "Send your mod list to a friend, or use theirs."];
+        static readonly string[] ModActionNames = ["Browse", "Add", "Check", "Plugins", "Share", "Presets"];
+        static readonly string[] ModActionMarks = ["find", "add", "check", "plug", "share", "presets"];
+        static readonly string[] ModActionHelp = ["Find new mods on GameBanana.", "Add a mod from a folder or a zip file.", "Look for updates and mods that change the same files.", "See and update the community plugins.", "Send your mod list to a friend, or use theirs.", "Keep sets of mods and choose which one to play."];
 
         // The action under the pointer or the keys, or none.
         string LitModAction() => !_keys && _hover != null && ModActionIds.Contains(_hover) ? _hover : _keys && _sel < ModActionCount && _sel < ModActionIds.Length ? ModActionIds[_sel] : "";
@@ -277,6 +277,14 @@ public sealed partial class ClassicSurface
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.
             float top = ModListTop;
             float view = ModListView;
+            string note = PresetNote();
+            if (note != "")
+            {
+                var st = PushModsIn(g, 1);
+                if (ArtworkTheme.TextWidth(g, note, FB(14.5f * s), 0, false) > cw - 8 * s) note = OpenSmash.Launcher.UiLocale.Format("Preset \"{0}\" is on.", _presets.Find(_presets.Applied)!.Name);
+                ArtworkTheme.DrawText(g, note, FB(14.5f * s), A(ArtworkTheme.Warn), x - 2 * s, top - 74 * s, cw, 22 * s, localize: false);
+                PopFade(g, st);
+            }
             float content = 0;
             foreach (var line in _modLines) content += line.RowH;
             int maxScroll = (int)Math.Max(0, content - view);

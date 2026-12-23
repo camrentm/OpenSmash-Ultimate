@@ -28,8 +28,7 @@ public sealed partial class ClassicSurface
         {
             new("vanilla", "Vanilla", "Play without mods.", "",
                 [new("play:vanilla", "Play", "Start the game without mods.", true, !Busy), new("play:vanilla:room", "Private room", together, On: !Busy), new("play:vanilla:pad", "Button layout", "Choose what each button does.")]),
-            new("mods", "Modded", "Play with your mods on.", ModdedLine(),
-                [new("play:mods", "Play", "Start the game with your mods on.", true, !Busy), new("play:mods:room", "Private room", together, On: !Busy), new("play:mods:list", "Your mods", "Turn mods on and off, or get new ones.")]),
+            ModdedMenu(together),   // (PlayModded.cs)
         };
         if (HdrSupported) menus.Add(HdrMenu());
         if (RankedShown) menus.Add(RankedMenu());
@@ -40,12 +39,6 @@ public sealed partial class ClassicSurface
     string[] PlayChoices => PlayMenus() is var menus && menus.FirstOrDefault(m => m.Id == _playOpen) is { } open
         ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : menus.Select(m => "play:open:" + m.Id).ToArray();
     static bool OnPlayCard(string id) => id.StartsWith("play:") || id.StartsWith("hdr:") || id.StartsWith("arena:");
-
-    string ModdedLine()
-    {
-        int on = _mods.Count(m => m.Enabled);
-        return _mods.Count == 0 ? "No mods yet" : on == 1 ? "1 mod on" : OpenSmash.Launcher.UiLocale.Format("{0} mods on", on);
-    }
 
     internal void OpenPlayMenu(string id)
     {
@@ -69,7 +62,6 @@ public sealed partial class ClassicSurface
         switch (id)
         {
             case "play:back": OpenPlayMenu(""); return true;
-            case "play:mods:list": Navigate("mods"); return true;
             case "play:vanilla:pad": Navigate("remap"); return true;
             case "play:arena:board": Navigate("profile"); Activate("comp:tab:ranked"); return true;
             case "play:vanilla":
@@ -80,7 +72,7 @@ public sealed partial class ClassicSurface
             case "play:mods:room":   // (MainWindow.HostJoin.cs: a private room by code, without mods or with them)
                 if (!Busy) ActionRequested?.Invoke(id == "play:vanilla:room" ? "hostjoin:vanilla" : "hostjoin:mods");
                 return true;
-            default: return ActivateRanked(id);
+            default: return ActivateModded(id) || ActivateRanked(id);   // (PlayModded.cs, ArenaArtwork.cs)
         }
     }
 
@@ -249,7 +241,7 @@ public sealed partial class ClassicSurface
         h = b - t;
         // (the first way to play is the large one, as Smash is; everything is measured on the letters themselves, not on their lines)
         bool main = i == 0 && menus.Length > 2;
-        float px = main ? Math.Min(100 * s, h * .3f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Percent < 0 ? 0 : 20 * s;
+        float px = main ? Math.Min(100 * s, h * .3f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Percent < 0 ? 0 : 34 * s;
         float cx = (l + r) / 2 + (l < dx ? 10 : -4) * s, y = t + (h - mark - gap - cap - line) / 2 - 2 * s;
         return (new(mark / 48, 0, cx - mark / 2, y), cx, y + mark + gap + cap / 2, px, r - l - 40 * s, false);
     }
@@ -415,8 +407,8 @@ public sealed partial class ClassicSurface
         float bounce = on ? 1 + .06f * (1 - ArtworkTheme.Ease(Clamp01(since / .2f))) : 1;
         PaintName(g, m.Title, row ? nx + w / 2 : nx, ny, px * bounce, pale, on ? 1 : 0, under);
         if (m.Percent < 0) return;
-        float bw = Math.Min(280 * s, room);
-        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .365f + 14 * s, bw);
+        float bw = Math.Min((row ? 280 : 150) * s, room);   // (between the curve and the dark wedge)
+        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .365f + (row ? 14 : 24) * s, bw);
     }
 
     // ---- large names ----
