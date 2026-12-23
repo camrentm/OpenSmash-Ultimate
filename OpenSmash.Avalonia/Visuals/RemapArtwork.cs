@@ -273,19 +273,28 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.DrawText(g, shown + (from == "" || own ? "" : "  (" + from + ")"), FB(13.5f * s), A(from == "" ? ArtworkTheme.Muted : ArtworkTheme.Accent),
                     rx + 140 * s, ry, colW - 350 * s, rowH, localize: false);
                 bool capturing = r.Capturing == b;
-                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 196 * s, ry + 1 * s, 84 * s, 28 * s, false, r.Ready, capturing);
-                Btn("remap:clear:" + b, "Default", rx + colW - 106 * s, ry + 1 * s, 106 * s, 28 * s, false, r.Ready);
+                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 84 * s, ry + 1 * s, 84 * s, 28 * s, false, r.Ready, capturing);
+                if (own)   // (only a button that was changed has something to undo)
+                    Btn("remap:clear:" + b, "Default", rx + colW - 196 * s, ry + 1 * s, 104 * s, 28 * s, false, r.Ready);
             }
         }
         float by = rowsTop + 8 * step + 12 * s, bh = 38 * s, half = (colW - 12 * s) / 2, right = x + colW + 24 * s;
         bool ready = r?.Ready == true;
-        string Switch(string key) => sel == null || r == null ? "Off" : r.Effective(key) is { Length: > 0 } v ? char.ToUpperInvariant(v[0]) + v[1..] : "Off";
-        Btn("remap:dpad_moves", "D-pad moves: " + Switch("dpad_moves"), x, by, half, bh, false, ready);   // (two under each column)
-        Btn("remap:stick_taunts", "Stick taunts: " + Switch("stick_taunts"), x + half + 12 * s, by, half, bh, false, ready);
+        void Switch(string key, string label, float bx)   // (two under each column: these are on or off, so they are switches as in Settings)
+        {
+            string id = "remap:" + key;
+            bool on = sel != null && r?.Effective(key).Equals("on", StringComparison.OrdinalIgnoreCase) == true;
+            ArtworkTheme.Label(g, label, FB(14.5f * s, true), A(ready ? ArtworkTheme.Text : ArtworkTheme.Dim), bx, by, bh);
+            SettingsSwitch(g, bx + half - 12 * s, by, bh, on, Hov(id, ready && _hover == id), ready);
+            if (ready && _keys && _remapFocus == id) FocusRing(g, bx, by, half, bh);
+            if (ready) AddHit(id, bx, by, half, bh);
+        }
+        Switch("dpad_moves", "D-pad moves", x);
+        Switch("stick_taunts", "Stick taunts", x + half + 12 * s);
         Btn("remap:reset", "Reset controller", right, by, half, bh, false, ready);
         Btn("settings:pads", "Open controllers.ini", right + half + 12 * s, by, half, bh, false, Project != null);
         string status = r?.Status is { Length: > 0 } text ? text : "Changes apply the next time the game starts.";
-        ArtworkTheme.DrawWrapped(g, status, FB(13 * s), A(r?.StatusBad == true ? ArtworkTheme.Bad : ArtworkTheme.Muted), x, by + bh + 14 * s, cw, 40 * s);
+        ArtworkTheme.DrawWrapped(g, status, FB(13 * s), A(r?.StatusBad == true ? ArtworkTheme.Bad : ArtworkTheme.Muted), x - 2 * s, by + bh + 14 * s, cw, 40 * s);
         PopFade(g, st);
     }
 }

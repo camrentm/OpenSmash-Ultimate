@@ -190,7 +190,7 @@ public sealed partial class ClassicSurface
             {
                 string label = OpenSmash.Launcher.UiLocale.Text("Back");
                 var f = FB(13 * s, true);
-                float by = 73 * s, bh = 26 * s, bw = ArtworkTheme.TextWidth(g, label, f, 0, false) + 38 * s, hv = ArtworkTheme.Ease(Hov("nav:back", _hover == "nav:back"));
+                float by = 76 * s, bh = 26 * s, bw = ArtworkTheme.TextWidth(g, label, f, 0, false) + 38 * s, hv = ArtworkTheme.Ease(Hov("nav:back", _hover == "nav:back"));
                 SettingsBox(g, x, by, bw, bh, hv);
                 float chx = x + 14 * s, chy = by + bh / 2, ca = 4 * s;
                 using (var pen = new Pen(A(ArtworkTheme.Text), Math.Max(1.2f, 1.6f * s)))
@@ -199,9 +199,9 @@ public sealed partial class ClassicSurface
                 AddHit("nav:back", x, by, bw, bh);
             }
             // (smaller on a page with a Back button, which leaves room between the button, the title and the content)
-            var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), (sub ? 50 : 66) * s);
+            var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), (sub ? 46 : 66) * s);
             var ts = g.Save();
-            g.TranslateTransform(x, (SectionTitleTop + (sub ? 3 : 0)) * s - path.GetBounds().Top);
+            g.TranslateTransform(x, (SectionTitleTop + (sub ? 6 : 0)) * s - path.GetBounds().Top);
             using (var b = new SolidBrush(A(ArtworkTheme.Text))) g.FillPath(b, path);
             g.Restore(ts);
             PopFade(g, st);
