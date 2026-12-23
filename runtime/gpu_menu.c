@@ -1213,13 +1213,13 @@ static void build(void)
         else
             snprintf(r->value, sizeof r->value, ui_text("Player %d"), pad_keyboard_slot() + 1);
         r = add(R_KB_MOVE, K_CHOICE, W_NOW, "Keyboard controls",
-                "Standard: a direction key pushes the stick fully, Shift part way. Smash Flash 2: a key walks, pressed twice it dashes. Leverless: a box controller, with HayBox's modifier angles and keys of its own (W A S D, Shift) (Keyboard keys...).");
+                "Standard: a direction key pushes the stick fully, Shift part way. Smash Flash 2: a key walks, pressed twice it dashes. Leverless: a box controller, after HayBox, on W A S D with one modifier (Shift) or on a box's own layout with two; each has its own Keyboard keys...");
         {
-            static const char *const MOVES[PAD_MOVES] = {"Standard", "Smash Flash 2", "Leverless (HayBox)"};
+            static const char *const MOVES[PAD_MOVES] = {"Standard", "Smash Flash 2", "Leverless (WASD)", "Leverless (box)"};
             snprintf(r->value, sizeof r->value, "%s", ui_text(MOVES[pad_keyboard_movement()]));
         }
         note_env(r, "SSBU_KEYBOARD_MOVEMENT");
-        add(R_KEYS, K_ACTION, W_NONE, "Keyboard keys...", "Which key is each of the game's buttons and stick directions ([keyboard] in controllers.ini; [leverless] for the Leverless controls).");
+        add(R_KEYS, K_ACTION, W_NONE, "Keyboard keys...", "Which key is each of the game's buttons and stick directions ([keyboard] in controllers.ini; [leverless] and [leverless_box] for the Leverless controls).");
         r = add(R_BACKGROUND, K_CHOICE, W_NOW, "Controllers in background", "On: controllers work while another window is in front. Off: only while the game's window is.");
         snprintf(r->value, sizeof r->value, "%s", on_off(pad_background()));
         r = add(R_PADS_FILE, K_ACTION, W_NONE, "Open controllers.ini", "Everything else, by hand: settings per kind of pad, more remaps. Changes there count at the next start.");
@@ -1311,8 +1311,10 @@ static void build(void)
             pad_key_names(b, r->value, sizeof r->value);
         }
         add(R_KEYS_RESET, K_ACTION, W_NOW, "Reset keys to defaults",
-            pad_keyboard_movement() == PAD_MOVE_LEVERLESS
-                ? "Every Leverless key back to its default: W A S D move, Shift is the modifier, U is A, O is B, Space jumps, E and Semicolon shield, Q and P grab, I J K L the right stick, the arrows the d-pad. Asks first."
+            pad_keyboard_movement() == PAD_MOVE_LEVERLESS_BOX
+                ? "Every key of the box layout back to its default: 2 3 4 and ] move, V and B are the modifiers, M is A, O P 0 are B X Y, Q 9 shield, [ grabs, N K Comma Space the right stick. Asks first."
+            : pad_keyboard_movement() == PAD_MOVE_LEVERLESS
+                ? "Every key of the WASD layout back to its default: W A S D move, Shift is the modifier, U is A, O is B, Space jumps, E and Semicolon shield, Q and P grab, I J K L the right stick, the arrows the d-pad. Asks first."
                 : "Every key back to its default: arrows, Z X C V, A S, Q W, Enter, Backspace, I J K L, Shift to walk. Asks first.");
         break;
     case P_STICKS:

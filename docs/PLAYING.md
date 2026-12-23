@@ -88,50 +88,28 @@ An arrow key pushes the stick all the way at once, which the game takes as a fli
 
 #### Leverless keyboard controls
 
-**Controllers → Keyboard controls → Leverless (HayBox)** in the [settings](#settings) makes the keyboard play as a leverless (box) controller, with the logic of [HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode. It has keys of its own, so your other keys stay as they are when you switch back. Change them under **Keyboard keys...** or in `[leverless]` in `controllers.ini`:
+**Controllers → Keyboard controls** in the [settings](#settings) has two leverless choices: **Leverless (WASD)**, with one modifier, and **Leverless (box)**, laid out as a box controller with two. Either makes the keyboard play as a leverless (box) controller, with the logic of [HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode. Each has keys of its own, so your other keys stay as they are when you switch. Change them under **Keyboard keys...** or in `[leverless]` (WASD) and `[leverless_box]` in `controllers.ini`:
 
-| Switch button | Keyboard |
-| :--- | :--- |
-| Left stick | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> |
-| Modifier (`MODX`) | Hold <kbd>Shift</kbd> |
-| A / B | <kbd>U</kbd> / <kbd>O</kbd> |
-| X / Y (jump) | <kbd>Space</kbd> / <kbd>N</kbd> |
-| L / R (grab) | <kbd>Q</kbd> / <kbd>P</kbd> |
-| ZL / ZR (shield) | <kbd>E</kbd> / <kbd>;</kbd> |
-| Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
-| D-pad (taunts) | Arrow keys |
-| + / − | <kbd>Enter</kbd> / <kbd>Backspace</kbd> |
+| Switch button | Leverless (WASD) | Leverless (box) |
+| :--- | :--- | :--- |
+| Left stick | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Left / down / right <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>, up <kbd>]</kbd> |
+| Modifier (`MODX`) | Hold <kbd>Shift</kbd> | Hold <kbd>V</kbd> |
+| Second modifier (`MODY`) | none | Hold <kbd>B</kbd> |
+| A / B | <kbd>U</kbd> / <kbd>O</kbd> | <kbd>M</kbd> / <kbd>O</kbd> |
+| X / Y (jump) | <kbd>Space</kbd> / <kbd>N</kbd> | <kbd>P</kbd> / <kbd>0</kbd> |
+| L / R (grab) | <kbd>Q</kbd> / <kbd>P</kbd> | <kbd>-</kbd> / <kbd>[</kbd> or <kbd>=</kbd> |
+| ZL / ZR (shield) | <kbd>E</kbd> / <kbd>;</kbd> | <kbd>Q</kbd> / <kbd>9</kbd> |
+| Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Left / up / right / down <kbd>N</kbd> <kbd>K</kbd> <kbd>,</kbd> <kbd>Space</kbd> |
+| D-pad (taunts) | Arrow keys | Both modifiers and the right stick's keys |
+| + / − | <kbd>Enter</kbd> / <kbd>Backspace</kbd> | <kbd>7</kbd> or <kbd>Enter</kbd> / <kbd>Backspace</kbd> |
 
 - **Opposite directions:** the one you pressed last wins, on both sticks. Let it go and the first one is back.
-- **Modifier** held: walk instead of dash, tilts with A, a shield tilt with ZL or ZR, and a crouch that doesn't drop through a platform. With a diagonal: an up special angle, or an angled forward smash with the right stick.
+- **Modifier** held (WASD's one): walk instead of dash, tilts with A, a shield tilt with ZL or ZR, and a crouch that doesn't drop through a platform. With a diagonal: an up special angle, or an angled forward smash with the right stick.
 - **Angles:** with the modifier and a diagonal held, each right stick key gives another angle; hold B too for a longer push at about the same angle.
 
-HayBox has a second modifier, `MODY`, with no key by default. Give it one for a slower walk and steeper up special angles; the modifiers then act exactly as HayBox's two: `MODY` with down is the crouch, and both held turn the right stick's keys into the d-pad. For a box controller's layout ([b0xx-ahk](https://github.com/agirardeau/b0xx-ahk)'s) with both:
+The box layout's modifiers act as HayBox's own two: `MODX` for a faster walk and shallow angles, `MODY` for a slower walk, the crouch and steep angles. Give `MODY` a key in the WASD layout and it plays that way too.
 
-```ini
-[leverless]
-LSTICK_LEFT = 2
-LSTICK_DOWN = 3
-LSTICK_RIGHT = 4
-LSTICK_UP = RBracket
-MODX = V
-MODY = B
-A = M
-B = O
-X = P
-Y = 0
-L = Minus
-R = LBracket, Equals
-ZL = Q
-ZR = 9
-PLUS = 7, Enter
-RSTICK_LEFT = N
-RSTICK_UP = K
-RSTICK_RIGHT = Comma
-RSTICK_DOWN = Space
-```
-
-On Windows, tapping <kbd>Shift</kbd> five times in a row asks to turn on Sticky Keys: turn that shortcut off in Windows' accessibility settings, or move `MODX` to another key.
+With the WASD layout on Windows, tapping <kbd>Shift</kbd> five times in a row asks to turn on Sticky Keys: turn that shortcut off in Windows' accessibility settings, or move `MODX` to another key.
 
 Many keyboards can't report some sets of three or more keys held together. If a combination doesn't come out, move one of its keys.
 
@@ -215,9 +193,9 @@ The first time the game starts, it writes **`controllers.ini`** into the OpenSma
 The file has these sections:
 
 - **`[general]`** holds `keyboard_player`, `background`, `rumble` (on or off for every controller) and `gc_switch` (`1`, the default: a GameCube adapter's sticks and triggers are scaled as a Switch console scales them, with no dead zone; `0`: the earlier scaling. The settings menu's Controllers page has it as *GameCube adapter sticks*; the environment variable `SSBU_GC_SWITCH=0` or `1` overrides the file).
-- **`[keyboard]`**'s `movement = ssf2` makes the arrow keys move as in Super Smash Flash 2: a key walks, the same key again quickly dashes, down crouches and again quickly drops through a platform, A just after a direction key is a smash attack, and up is a full hop (held) or a short hop (tapped), with A or B in it an up smash or up special; the d-pad's up key taunts in the direction held. `movement = leverless` plays as a [leverless controller](#leverless-keyboard-controls), on the keys of `[leverless]`. `movement = full` (the default) pushes the stick fully at once. `SSBU_KEYBOARD_MOVEMENT=ssf2`, `leverless` or `full` overrides it.
+- **`[keyboard]`**'s `movement = ssf2` makes the arrow keys move as in Super Smash Flash 2: a key walks, the same key again quickly dashes, down crouches and again quickly drops through a platform, A just after a direction key is a smash attack, and up is a full hop (held) or a short hop (tapped), with A or B in it an up smash or up special; the d-pad's up key taunts in the direction held. `movement = leverless` (WASD) and `leverless_box` play as a [leverless controller](#leverless-keyboard-controls), on the keys of `[leverless]` and `[leverless_box]`. `movement = full` (the default) pushes the stick fully at once. `SSBU_KEYBOARD_MOVEMENT=ssf2`, `leverless`, `leverless_box` or `full` overrides it.
 - **`[keyboard]`** holds the keyboard's keys: `<Switch button> = <key>`, for example `A = Space` or `LSTICK_LEFT = A`. The buttons are `A B X Y L R ZL ZR PLUS MINUS LSTICK RSTICK` (the last two: the sticks' clicks) and the d-pad's `UP DOWN LEFT RIGHT`; the sticks' directions are `LSTICK_LEFT LSTICK_UP LSTICK_RIGHT LSTICK_DOWN` and the same with `RSTICK_`; `WALK` (default `Shift`) is held to push the left stick part way. A key is a letter or digit, `Left Up Right Down Enter Backspace Space Tab Shift Ctrl Alt`, `F1`–`F12`, `Num0`–`Num9` (the number pad), `Comma Period Slash Semicolon Quote LBracket RBracket Backslash Minus Equals Grave`, `0x` and a Windows virtual-key code, or `none`; list several with commas (`A = Z, Space`). Removing a line puts that key's default back. An ssbu-recomp `[keyboard]` section carries over as it is (its `STICK_L` / `STICK_R` are `LSTICK` / `RSTICK`); its `movement = ssf2` is kept in the file but has no effect here yet.
-- **`[leverless]`** holds the keys of `movement = leverless`, named as in `[keyboard]`, with `MODX` and `MODY` (no key by default) in place of `WALK`.
+- **`[leverless]`** and **`[leverless_box]`** hold the keys of those two movements, named as in `[keyboard]`, with `MODX` and `MODY` in place of `WALK`.
 - **`[players]`** reserves a player for one pad, for example `2 = DualSense Wireless Controller` (the settings' **Player** row writes the pad's GUID there). The log names every pad as it connects, with its type and GUID.
 - **`[device default]`** applies to every pad.
 - **`[device ps5]`**, **`[device <name>]`** or **`[device <GUID>]`** applies to one kind of pad, or one pad. Types include `xbox360`, `xboxone`, `ps4`, `ps5`, `switchpro`, `joyconpair` and `gamecube`. A pad takes `[device default]`, then its type's section, its name's and its GUID's, each later one changing only the keys it has. The in-game settings write a controller's changes under the most exact section it already takes settings from, else `[device <its GUID>]` (that model of pad on any port; a name such as `XInput Controller #1` changes with the port). The launcher's **Settings > Controls > Remap a controller** lists the connected pads and writes `[device <GUID>]` too: press **SET** beside a button, then the pad's button for it.

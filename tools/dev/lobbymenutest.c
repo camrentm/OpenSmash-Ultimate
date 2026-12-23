@@ -172,15 +172,15 @@ int pad_keyboard_movement(void) {
     while (f && fgets(line, sizeof line, f))
         for (int i = 0; i < PAD_MOVES; i++) {
             char want[40];
-            snprintf(want, sizeof want, "movement = %s", pad_movement_name(i));
+            snprintf(want, sizeof want, "movement = %s\n", pad_movement_name(i));
             if (!strncmp(line, want, strlen(want))) m = i;
         }
     if (f) fclose(f);
     return m;
 }
-const char *pad_movement_name(int m) { static const char *const N[] = {"full", "ssf2", "leverless"}; return N[m]; }
-const char *pad_key_section(void) { return pad_keyboard_movement() == PAD_MOVE_LEVERLESS ? "leverless" : "keyboard"; }
-int pad_key_count(void) { return pad_keyboard_movement() == PAD_MOVE_LEVERLESS ? PAD_KEYS : PAD_KEYS - 1; }
+const char *pad_movement_name(int m) { static const char *const N[] = {"full", "ssf2", "leverless", "leverless_box"}; return N[m]; }
+const char *pad_key_section(void) { int m = pad_keyboard_movement(); return m >= PAD_MOVE_LEVERLESS ? pad_movement_name(m) : "keyboard"; }
+int pad_key_count(void) { return pad_keyboard_movement() >= PAD_MOVE_LEVERLESS ? PAD_KEYS : PAD_KEYS - 1; }
 int pad_gc_switch(void) { return 1; }
 int pad_keyboard_slot(void) { return 0; }
 int pad_background(void) { return 0; }

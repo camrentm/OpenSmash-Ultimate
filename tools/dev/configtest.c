@@ -63,12 +63,13 @@ static void dump(void) {
         if (cfg.pin[p][0]) printf("player %d = %s\n", p + 1, cfg.pin[p]);
     int movement = cfg.kb_movement;
     for (int s = 0; s < KB_SETS; s++) {   /* (the keyboard's keys: those that are not the default) */
-        cfg.kb_movement = s == KB_LEVERLESS ? PAD_MOVE_LEVERLESS : PAD_MOVE_FULL;   /* (which set the pad_key_* functions are about) */
+        cfg.kb_movement = s == KB_KEYBOARD ? PAD_MOVE_FULL : s == KB_LEVERLESS ? PAD_MOVE_LEVERLESS : PAD_MOVE_LEVERLESS_BOX;   /* (which set the pad_key_* functions are about) */
         for (int i = 0; i < pad_key_count(); i++) {
-            int d = KB_DEFAULT[s][i], same = cfg.nkb[s][i] == (d != 0) && (!d || cfg.kb[s][i][0] == d);
+            int d = KB_DEFAULT[s][i], e = kb_default2(s, i);
+            int same = cfg.nkb[s][i] == (d != 0) + (e != 0) && (!d || cfg.kb[s][i][0] == d) && (!e || cfg.kb[s][i][1] == e);
             char names[64];
             pad_key_names(i, names, sizeof names);
-            if (!same) printf("%s %s = %s\n", s == KB_LEVERLESS ? "leverless" : "key", pad_key_label(i), names);
+            if (!same) printf("%s %s = %s\n", s == KB_KEYBOARD ? "key" : KB_SECTIONS[s], pad_key_label(i), names);
         }
     }
     cfg.kb_movement = movement;

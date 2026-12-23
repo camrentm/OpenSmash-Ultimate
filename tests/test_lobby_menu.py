@@ -691,11 +691,11 @@ class Pad(MenuTest):
         self.assertEqual(m.labels()[3], 'Keyboard keys...')
 
     def test_keyboard_controls(self):
-        """Controllers > Keyboard controls: [keyboard] movement in controllers.ini, and Leverless's keys page (a row more:
-        MODX and MODY for WALK), whose reset leaves [keyboard]'s own keys alone."""
+        """Controllers > Keyboard controls: [keyboard] movement in controllers.ini, and the Leverless layouts' keys page (a row more:
+        MODX and MODY for WALK), whose reset leaves the other sets' keys alone."""
         m = self.menu()
         ini = m.dir / 'controllers.ini'
-        ini.write_text('[keyboard]\nA = J\nmovement = full\n[leverless]\nA = J\n')
+        ini.write_text('[keyboard]\nA = J\nmovement = full\n[leverless]\nA = J\n[leverless_box]\nA = J\n')
         m.key('ESC')
         m.pad('R')   # (Controllers)
         m.go_to('Keyboard controls')
@@ -705,15 +705,18 @@ class Pad(MenuTest):
         self.assertIn('< Smash Flash 2 >', m.draw())
         m.key('RIGHT')
         self.assertIn('movement = leverless', ini.read_text())
-        self.assertIn('< Leverless (HayBox) >', m.draw())
+        self.assertIn('< Leverless (WASD) >', m.draw())
+        m.key('RIGHT')
+        self.assertIn('movement = leverless_box', ini.read_text())
+        self.assertIn('< Leverless (box) >', m.draw())
         m.go_to('Keyboard keys...')
         m.pad('A')
         self.assertEqual(len(m.labels()), 28)   # (27, and MODY)
         m.go_to('Reset keys to defaults')
         m.pad('A')
         m.pad('A')
-        self.assertEqual(ini.read_text().count('A = J'), 1)
-        self.assertLess(ini.read_text().index('A = J'), ini.read_text().index('[leverless]'))
+        self.assertNotIn('A = J', ini.read_text().split('[leverless_box]')[1])   # (that layout's own, and no other's)
+        self.assertEqual(ini.read_text().count('A = J'), 2)
 
     def test_reset_asks_first(self):
         m = self.menu()
