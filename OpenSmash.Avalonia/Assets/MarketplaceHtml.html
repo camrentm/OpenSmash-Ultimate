@@ -505,6 +505,73 @@
     .detail-inner { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
     .gallery { position: static; }
   }
+  /* ---------------- the look of the game's menus ----------------
+   * As the launcher's own pages (Visuals/SmashLook.cs): slate plates with fine slanted lines, square corners, heavy names,
+   * yellow for what is chosen, and one frame, yellow to orange, round what the pointer or the keys are on. */
+  :root {
+    --heavy: "M PLUS 1p", "Inter", system-ui, sans-serif;
+    --slate: #2e3a42; --slate-edge: #181f24; --pale: #dce3ea; --pill: #ffcc40; --pill-ink: #221e14; --off: #b0b8be; --off-ink: #606970;
+    --lines: repeating-linear-gradient(135deg, rgba(255,255,255,.055) 0 .15rem, transparent .15rem .6rem);
+    --round: 0; --round-card: 0;
+  }
+  .search, .select { height: 4rem; border: .2rem solid var(--slate-edge); background-color: #fff; color: #161b20; }
+  .select { font-weight: 700; background-color: var(--pale); }
+  .search:hover, .select:hover { border-color: var(--slate-edge); }
+  .search:focus, .select:focus { border-color: var(--slate-edge); outline: .3rem solid var(--pill); outline-offset: 0; }
+  .search::placeholder { color: #6e7880; }
+  .search-icon { stroke: var(--accent); stroke-width: 3.4; }
+  .sort-wrap::after { border-color: #161b20; }
+
+  .tabs { gap: .8rem; margin-top: 1.4rem; border-bottom: 0; padding: .3rem; margin-left: calc(var(--pad) - .3rem); margin-right: calc(var(--pad) - .3rem); }
+  .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: var(--off); color: var(--off-ink); font: 900 1.45rem/3rem var(--heavy); transition: none; }
+  .tab:hover { background: var(--pale); color: #161b20; }
+  .tab.active { background: var(--pill); color: var(--pill-ink); box-shadow: 0 0 0 .25rem #000; }
+
+  .grid { gap: 1.8rem; padding-top: 1.4rem; padding-bottom: 1.4rem; }
+  .card { background: var(--lines), var(--slate); border: 0; color: #fff; overflow: visible; box-shadow: 0 0 0 .15rem var(--slate-edge); transition: none; }
+  .card:hover, .card:focus-visible { outline: 0; box-shadow: none; position: relative; z-index: 1; }
+  .card:hover .body, .card:focus-visible .body { background: var(--lines), var(--accent); }
+  .card:hover::before, .card:focus-visible::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .18s ease-out; }
+  .card:hover::after, .card:focus-visible::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
+  @keyframes closein { from { inset: -1.7rem; } }
+  @keyframes flash { from { opacity: .6; } }
+  .body { padding: 1.1rem 1.4rem 1.2rem; }
+  .title { font: 900 1.6rem/1.25 var(--heavy); }
+  .author { color: #dbe2e6; }
+  .stats { color: #b9c3c9; }
+  .card:hover .stats, .card:hover .author, .card:focus-visible .stats, .card:focus-visible .author { color: #fff; }
+  .badge { left: 0; top: 0; border-radius: 0; background: #0e1014; color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+  .badge.installed { right: 0; bottom: 0; background: var(--pill); color: var(--pill-ink); padding: .35rem 1rem .35rem 1.8rem; clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); }
+
+  /* (slanted buttons: the black edge is the button, the face lies inside it) */
+  .btn, .req-all { position: relative; isolation: isolate; border: 0; min-height: 3.8rem; padding: 0 2.6rem; background: none; color: #fff; font: 900 1.5rem var(--heavy); transition: none; }
+  .btn::before, .req-all::before, .btn::after, .req-all::after { content: ""; position: absolute; inset: 0; z-index: -2; background: #000; transform: skewX(-13deg); }
+  .btn::after, .req-all::after { inset: .25rem; z-index: -1; background: var(--slate); }
+  .btn:not(:disabled):hover, .req-all:not(:disabled):hover { background: none; }
+  .btn:not(:disabled):hover::after { background: #46545d; }
+  .btn-primary, .req-all { background: none; color: var(--pill-ink); }
+  .btn-primary::after, .req-all::after { background: #ffe23c; }
+  .btn-primary:not(:disabled):hover, .req-all:not(:disabled):hover { background: none; }
+  .btn-primary:not(:disabled):hover::after, .req-all:not(:disabled):hover::after { background: #fff27a; }
+  .pager { justify-content: center; }
+  .pager .info { color: var(--text); font-weight: 700; }
+
+  h1.d-title { font: 900 3rem/1.15 var(--heavy); }
+  .sec-head h2, .umc-head h2, .sheet .sheet-title { font-family: var(--heavy); font-weight: 900; }
+  .stage { box-shadow: 0 0 0 .35rem #000; background: #0e1014; }
+  .stage .frame { background: #0e1014; }
+  .strip button { border: .3rem solid #0e1014; opacity: 1; }
+  .strip button.active { border-color: #ffe23c; }
+  .nav { border-radius: 0; background: #0e1014; color: #fff; }
+  .file { background: var(--lines), var(--slate); color: #fff; border: 0; box-shadow: 0 0 0 .15rem var(--slate-edge); padding: 1rem 1.6rem; margin-top: .9rem; }
+  .file .f-meta, .file .f-icon { color: #d3dbe0; }
+  .umc { background: var(--bg-2); border: .2rem solid var(--slate-edge); }
+  .sheet { background: var(--bg-2); border: .3rem solid #000; padding-top: 0; }
+  .sheet .sheet-title { margin: 0 -2.8rem 2rem; padding: 1.5rem 2.8rem; background: linear-gradient(105deg, #000 74%, var(--accent) 74.2%); color: #fff; }
+  .toast { background: #0e1014; color: #fff; border: 0; border-left: .6rem solid var(--pill); }
+  .toast small { color: #cbd3d8; }
+  .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
+  @media (prefers-reduced-motion: reduce) { .card::before, .card::after { animation: none !important; } }
 </style>
 </head>
 <body>
