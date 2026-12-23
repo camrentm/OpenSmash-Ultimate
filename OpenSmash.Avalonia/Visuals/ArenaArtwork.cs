@@ -101,30 +101,26 @@ public sealed partial class ClassicSurface
     PlayMenu RankedMenu()
     {
         var state = Arena.State;
-        string line = RankedLine(), brief = "", detail = "";
+        string line = RankedLine(), detail = "";
         int percent = -1;
         if (state.Kind is ArenaStateKind.Installing or ArenaStateKind.Starting && state.Progress is { } p)
         {
             line = UiLocale.Text(ArenaText.Phase(p.Phase, state.Kind == ArenaStateKind.Starting));
-            if (!p.Indeterminate) { percent = (int)Math.Floor(p.Percent); brief = line + "  " + percent + "%"; }
-            else brief = line;
+            if (!p.Indeterminate) percent = (int)Math.Floor(p.Percent);
             if (p.EtaSeconds is double eta && eta > 0) detail = eta < 90 ? UiLocale.Text("less than 2 min left") : UiLocale.Format("about {0} min left", Math.Round(eta / 60));
         }
         else if (state.Kind is ArenaStateKind.Ready or ArenaStateKind.UpdateAvailable && MyRankedRow() is { } mine)   // (the player's own tier and rating once they are on the board)
-            brief = detail = (mine.Tier != "" ? mine.Tier : UiLocale.Text("Unranked")) + "  \u00B7  " + RankedBoard.RatingShown(mine);
-        if (brief == "")
-            brief = state.Kind switch
-            {
-                ArenaStateKind.NotInstalled => "Not installed", ArenaStateKind.Incomplete => "Install not finished", ArenaStateKind.UpdateAvailable => "Update available",
-                ArenaStateKind.Playing => "Playing", ArenaStateKind.Error => state.Offer == ArenaOffer.SignIn ? "Sign in to play" : "Needs attention", ArenaStateKind.Checking => "Checking\u2026", _ => "SSBU Arena",
-            };
+        {
+            detail = (mine.Tier != "" ? mine.Tier : UiLocale.Text("Unranked")) + "  \u00B7  " + RankedBoard.RatingShown(mine);
+            if (line == "") (line, detail) = (detail, "");
+        }
         var items = RankedButtons().Select((b, i) => new PlayItem(i == 0 ? RankedMain : b.Id, b.Label, RankedHelp(b.Id), i == 0 && b.Primary, b.On, b.Id)).ToList();
         if (state.Kind is ArenaStateKind.Installing or ArenaStateKind.Starting)
         {   // (how far the job is, its choices, and what it does now)
             items = [new("", percent >= 0 ? percent + "%" : state.Kind == ArenaStateKind.Starting ? "Starting" : "Installing", "", true), .. items, new("", detail == "" ? line : line + "\n" + detail, "")];
             line = detail = "";
         }
-        else if (items.Count == 0) items = [new("", brief, "", true)];
+        else if (items.Count == 0) items = [new("", state.Kind switch { ArenaStateKind.Checking => "Checking\u2026", ArenaStateKind.Playing => "Playing", _ => "SSBU Arena" }, "", true)];
         _rankedJob = state.Kind is ArenaStateKind.Installing or ArenaStateKind.Starting;
         if (state.Kind is ArenaStateKind.Ready or ArenaStateKind.UpdateAvailable && !Arena.PlayBusy)
         {
@@ -132,7 +128,7 @@ public sealed partial class ClassicSurface
             items.Add(new("play:arena:settings", "Settings", "Change, update or remove SSBU Arena."));
         }
         _rankedSays = line != "";
-        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", brief, line, [.. items], detail, percent);
+        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", line, [.. items], detail, percent);
     }
 
     // the line in the help bar about a choice of the menu

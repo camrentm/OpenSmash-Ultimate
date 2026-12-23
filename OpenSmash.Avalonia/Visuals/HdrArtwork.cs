@@ -122,6 +122,6 @@ public sealed partial class ClassicSurface
                 (line, brief) = (UiLocale.Format("HDR did not install: {0}", hdr.Error), "Install failed");
                 break;
         }
-        return new("hdr", "HDR", "Play HewDraw Remix, a faster Ultimate.", brief, line, items, detail, percent);
+        return new("hdr", "HDR", "Play HewDraw Remix, a faster Ultimate.", line, items, detail, percent);
     }
 }
