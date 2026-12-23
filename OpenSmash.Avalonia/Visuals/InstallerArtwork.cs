@@ -7,6 +7,8 @@ public sealed partial class ClassicSurface
         void PaintSetupHead(Graphics g, int W, string title, string subtitle)
         {
             float s = _s, left = 96 * s;
+            PaintSetupBand(g, W);
+            using var dark = OnBlack();
             var path = TitlePath(title, 52 * s);
             var st = g.Save();
             g.TranslateTransform(left, 50 * s - TitleTop(52 * s));
@@ -141,8 +143,9 @@ public sealed partial class ClassicSurface
         void PaintOption(Graphics g, string id, string label, bool on, float x, float y, float w, float h, string tip)
         {
             float s = _s, room = w - (SwitchW + 16) * s;
-            var f = FB(14.5f * s);
-            float th = Math.Min(h, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(label), f, (int)room).Height);
+            float px = 14.5f * s, th;
+            while ((th = g.MeasureString(OpenSmash.Launcher.UiLocale.Text(label), FB(px), (int)room).Height) > h + 2 * s && px > 12 * s) px -= .5f * s;
+            var f = FB(px); th = Math.Min(h, th);
             ArtworkTheme.DrawWrapped(g, label, f, ArtworkTheme.Text, x - 2 * s, y + (h - th) / 2, room, th + 2 * s);
             SettingsSwitch(g, x + w, y, h, on, _hover == id ? 1 : 0);
             Hit(id, x, y, w, h);
@@ -317,10 +320,13 @@ public sealed partial class ClassicSurface
 
         void PaintFooter(Graphics g, int W, int H)
         {
-            float s = _s, left = 96 * s, bottom = H - 54 * s;
+            float s = _s, left = 96 * s, bottom = H - 34 * s;
+            using var dark = OnBlack();
+            using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, H - StatusH * s, W, StatusH * s);
+            Hatch(g, 0, H - StatusH * s, W, StatusH * s, .07f);
             string text = _tips.TryGetValue(_hover, out var tip) && _modal == null ? tip : _status;
-            Color col = text == _status ? (_statusColor == ArtworkTheme.Muted ? ArtworkTheme.Muted : Blend(_statusColor)) : ArtworkTheme.Text;
-            Color dot = text != _status ? ArtworkTheme.Muted : _running ? ArtworkTheme.Accent : _statusColor == ArtworkTheme.Muted ? ArtworkTheme.Ready : _statusColor;
+            Color col = text == _status ? ArtworkTheme.Muted : ArtworkTheme.Text;
+            Color dot = text != _status ? ArtworkTheme.Muted : _running ? ArtworkTheme.Accent : _statusColor.R > 150 && _statusColor.G < 130 ? ArtworkTheme.Bad : ArtworkTheme.Ready;
             StatusMark(g, dot, left, bottom + 14 * s);
             using (var f = ArtworkTheme.Body(13.5f * s))
                 ArtworkTheme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 15 * s, 28 * s);
@@ -337,13 +343,13 @@ public sealed partial class ClassicSurface
             float bodyH;
             using (var f = ArtworkTheme.Body(13.5f * s))
                 bodyH = Math.Min(260 * s, g.MeasureString(m.Body, f, (int)(mw - 2 * pad)).Height + 4 * s);
-            float mh = pad + 34 * s + 12 * s + bodyH + 24 * s + 44 * s + pad;
+            float mh = 60 * s + 22 * s + bodyH + 24 * s + 44 * s + pad;
             float mx = (W - mw) / 2, my = (H - mh) / 2;
 
             ArtworkTheme.Card(g, mx, my, mw, mh, s);
-            ArtworkTheme.Label(g, m.Title, FB(24 * s, true), ArtworkTheme.Text, mx + pad, my + pad + 2 * s, 30 * s);
+            PromptHead(g, m.Title, mx, my, mw);
             using (var f = ArtworkTheme.Body(13.5f * s))
-                ArtworkTheme.DrawWrapped(g, m.Body, f, ArtworkTheme.Muted, mx + pad, my + pad + 46 * s, mw - 2 * pad, bodyH);
+                ArtworkTheme.DrawWrapped(g, m.Body, f, ArtworkTheme.Muted, mx + pad, my + 82 * s, mw - 2 * pad, bodyH);
 
             float gap = 12 * s, bh = 44 * s, by = my + mh - pad - bh;
             int nBtn = 1 + (m.Mid != "" ? 1 : 0) + (m.No != "" ? 1 : 0);

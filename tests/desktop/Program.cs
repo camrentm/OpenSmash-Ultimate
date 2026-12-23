@@ -256,6 +256,12 @@ try
     surface.Navigate("mods");surface.Activate("nav:play");
     Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
+    void Key(Avalonia.Input.Key key){surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key});}
+    Key(Avalonia.Input.Key.Left);Key(Avalonia.Input.Key.Enter);Check(asked==null,"a panel opens its own menu and starts nothing");
+    surface.FrozenTime=16;Capture("launcher-play-menu");
+    Key(Avalonia.Input.Key.Down);Key(Avalonia.Input.Key.Enter);Check(asked=="hostjoin:vanilla","the arrows and Enter reach a menu's choices");asked=null;
+    Key(Avalonia.Input.Key.Escape);Key(Avalonia.Input.Key.Right);Key(Avalonia.Input.Key.Enter);Key(Avalonia.Input.Key.Enter);Check(asked=="play"&&surface.LaunchMode=="mods","Esc goes back to the panels; Enter twice plays Modded");asked=null;
+    surface.Activate("play:back");
     surface.Activate("play:vanilla");Check(asked=="play"&&surface.LaunchMode=="vanilla"&&File.ReadAllText(project.PathIn("build","launch_mode.txt")).Trim()=="vanilla","Play vanilla starts without mods and is remembered");
     asked=null;surface.Activate("play:mods");Check(asked=="play"&&surface.LaunchMode=="mods","Play modded starts with mods");
     asked=null;surface.Activate("play:vanilla:room");Check(asked=="hostjoin:vanilla"&&surface.LaunchMode=="mods","VANILLA's Private room asks for a room without mods, Play's choice kept");
@@ -263,7 +269,7 @@ try
     surface.PrivatePlay=new();surface.PrivatePlayMods=false;Check(surface.LaunchMode=="vanilla","a VANILLA private room starts without mods");
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
-    surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");
+    surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");Check(!((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Any(hit=>hit.Id=="play:open:arena"),"Ranked is not on the Play page where SSBU Arena does not run");
     surface.ArenaSupported=true;surface.Activate("play:arena");Check(asked=="community:arena","SSBU Arena card hands over");
     surface.ArenaSupported=OperatingSystem.IsWindows();surface.ActionRequested-=Asked;
     surface.FrozenTime=10;
@@ -410,6 +416,7 @@ try
     StickChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);

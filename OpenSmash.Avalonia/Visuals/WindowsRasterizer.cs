@@ -13,24 +13,22 @@ namespace OpenSmash.Visuals;
 static class WindowsRasterizer
 {
     internal static bool Enabled=>OperatingSystem.IsWindows()&&!string.Equals(Environment.GetEnvironmentVariable("OPENSMASH_RENDERER"),"skia",StringComparison.OrdinalIgnoreCase);
-    static readonly Lazy<PrivateFontCollection> Fonts=new(()=>LoadFonts("Anton-Regular.ttf","Inter-Regular.ttf","CascadiaMono.ttf"));
-    // Inter Bold has a collection of its own: next to Inter Regular, GDI+ takes the regular face for both and thickens it.
-    static readonly Lazy<PrivateFontCollection> BoldFonts=new(()=>LoadFonts("Inter-Bold.ttf"));
-    static readonly Dictionary<(string,bool),System.Drawing.FontFamily> Families=new();
-    static PrivateFontCollection LoadFonts(params string[] files)
+    static readonly Dictionary<string,System.Drawing.FontFamily> Families=new();
+    // A collection for each file: with several weights of a family in one, GDI+ takes the regular face for all of them and thickens it.
+    static System.Drawing.FontFamily? LoadFont(string file)
     {
         var fonts=new PrivateFontCollection();
-        foreach(string file in files)
-        {
-            using var source=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/"+file));using var memory=new MemoryStream();source.CopyTo(memory);byte[] bytes=memory.ToArray();
-            // GDI+ retains the font memory for the lifetime of the process.
-            IntPtr pointer=Marshal.AllocCoTaskMem(bytes.Length);Marshal.Copy(bytes,0,pointer,bytes.Length);fonts.AddMemoryFont(pointer,bytes.Length);
-        }
-        return fonts;
+        using var source=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/"+file));using var memory=new MemoryStream();source.CopyTo(memory);byte[] bytes=memory.ToArray();
+        // GDI+ retains the font memory for the lifetime of the process.
+        IntPtr pointer=Marshal.AllocCoTaskMem(bytes.Length);Marshal.Copy(bytes,0,pointer,bytes.Length);fonts.AddMemoryFont(pointer,bytes.Length);
+        Loaded.Add(fonts);
+        return fonts.Families.FirstOrDefault();
     }
-    public static System.Drawing.FontFamily Family(string name,bool bold)
+    static readonly List<PrivateFontCollection> Loaded=[];
+    /// <summary>by the name of a font file in Assets, or of a family of the system</summary>
+    public static System.Drawing.FontFamily Family(string name)
     {
-        if(!Families.TryGetValue((name,bold),out var family))Families[(name,bold)]=family=(bold?BoldFonts.Value.Families.FirstOrDefault(f=>f.Name==name):null)??Fonts.Value.Families.FirstOrDefault(f=>f.Name==name)??SystemFamily(name);
+        if(!Families.TryGetValue(name,out var family))Families[name]=family=(name.EndsWith(".ttf")?LoadFont(name):null)??SystemFamily(name);
         return family;
     }
     // (a PC without the face, and the bundled copy not accepted by GDI+: the system's monospace face (Cascadia) or sans-serif face, not a crash)
@@ -57,7 +55,7 @@ static class WindowsRasterizer
         PathGradientBrush radial=>radial.WindowsBrush(),
         _=>throw new NotSupportedException(brush.GetType().Name)
     };
-    public static System.Drawing.Pen Pen(Pen pen)=>new(pen.Color,pen.Width){LineJoin=System.Drawing.Drawing2D.LineJoin.Miter};
+    public static System.Drawing.Pen Pen(Pen pen)=>new(pen.Color,pen.Width){LineJoin=pen.LineJoin==LineJoin.Round?System.Drawing.Drawing2D.LineJoin.Round:System.Drawing.Drawing2D.LineJoin.Miter};
     public static System.Drawing.Bitmap View(Bitmap bitmap)
     {
         if(bitmap.Windows==null)

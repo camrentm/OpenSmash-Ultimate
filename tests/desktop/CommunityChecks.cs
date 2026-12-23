@@ -78,8 +78,13 @@ static class CommunityChecks
         {
             window.Width=w;window.Height=h;
             surface.Navigate("play");surface.FrozenTime+=5;Frame($"play-online-{w}x{h}");
-            var cards=hits.Where(x=>x.Id.StartsWith("play:")).ToList();
-            Check(cards.Count>=4&&cards.All(a=>a.R.Right<=w&&a.R.Bottom<=h&&cards.All(b=>a.Id==b.Id||!a.R.IntersectsWith(b.R))),$"the Play page's buttons stay in the window and clear of each other at {w}x{h}");
+            void Apart(string what,params string[] ids)
+            {
+                var there=hits.Where(x=>x.Id.StartsWith("play:")).ToList();
+                Check(ids.All(id=>there.Any(x=>x.Id==id))&&there.All(a=>a.R.Left>=0&&a.R.Right<=w&&a.R.Bottom<=h&&there.All(b=>a.Id==b.Id||b.Id=="play:back"||a.Id=="play:back"||!a.R.IntersectsWith(b.R))),$"{what}: everything to press is there, in the window and clear of each other at {w}x{h}");
+            }
+            Apart("the Play page's panels","play:open:vanilla","play:open:mods");
+            surface.OpenPlayMenu("mods");surface.FrozenTime+=5;Frame($"play-menu-{w}x{h}");Apart("Modded's menu","play:back","play:mods","play:mods:room");
             surface.Navigate("profile");surface.FrozenTime+=5;Frame($"profile-out-{w}x{h}");
             var signin=Hit("community:signin");
             if(hits.Any(x=>x.Id=="comp:tab:me")){Check(signin.Width>0&&signin.Right<=w,$"a narrow window's Account tab offers sign-in at {w}x{h}");surface.Activate("comp:tab:ranked");Frame($"profile-ranked-{w}x{h}");signin=default;}
@@ -88,7 +93,9 @@ static class CommunityChecks
             surface.Activate("comp:tab:me");
             surface.SetNews([new OpenSmash.Core.Notice{Id="size-one",Title="Ranked season two starts today",Text="A made-up post with enough words in it to need more than one line in a narrow window.",Button="Open Play",Page="ranked",Url="https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate"},new OpenSmash.Core.Notice{Id="size-two",Title="Version 0.6.0 is out",Text="Second."}]);
             surface.Navigate("news");surface.FrozenTime+=5;Frame($"news-{w}x{h}");
-            Check(Hit("news:1").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"News stays in the window at {w}x{h}");surface.SetNews([]);
+            Check(Hit("news:1").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"News stays in the window at {w}x{h}");
+            surface.Activate("news:0");surface.FrozenTime+=5;Frame($"news-post-{w}x{h}");
+            Check(Hit("news:open").Width>0&&Hit("nav:back").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"an opened post stays in the window at {w}x{h}");surface.SetNews([]);
             surface.Navigate("mods");surface.FrozenTime+=5;Frame($"mods-{w}x{h}");
             Check(hits.Where(x=>!x.Id.StartsWith("modscroll")).All(x=>x.R.Right<=w+1),$"the Mods page stays in the window at {w}x{h}");
         }

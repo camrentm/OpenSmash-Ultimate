@@ -28,29 +28,31 @@ public sealed partial class ClassicSurface
             return bx + 10 * s;
         }
 
-        // The header on every page: the brand, the pages in the middle (the open one underlined), the player and the window's
+        // The header on every page: the brand, the pages in the middle (the open one in white on its own colour), the player and the window's
         // buttons at the right. A narrow window drops the player's name, then the brand's second word.
         void PaintHeader(Graphics g, int W, int H)
         {
             float s = _s, h = HeaderH * s, cy = h / 2;
             var st = PushFade(g, _shownAt < 0 ? 0 : Up((float)(Now - _shownAt), 0, 0.6f), 0);
-            SettingsLine(g, 0, W, h);
+            using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h);
 
             float right = PaintWindowButtons(g, W);
             using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s))) g.DrawLine(pen, right, cy - 15 * s, right, cy + 15 * s);
 
-            var nf = FB(17 * s, true);
-            string[] ids = ["nav:play", "nav:mods", "nav:news", "nav:settings"], names = ["Play", "Mods", "News", "Settings"];
-            float gap = 46 * s, navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1);
-            float brandX = 40 * s, mark = 32 * s, wx = brandX + mark + 10 * s;
-            var brandFont = Fnt(5, 22 * s);   // (the name is drawn in Anton in every language)
-            float w1 = ArtworkTheme.TextWidth(g, "OPENSMASH", brandFont), w2 = ArtworkTheme.TextWidth(g, "-ULTIMATE", brandFont);
+            var nf = FH(17.5f * s);
+            string[] ids = ["nav:play", "nav:mods", "nav:news", "nav:settings"], names = ["Play", "Mods", "News", "Settings"], marks = ["play", "mods", "news", "gear"];
+            float z = 20 * s, lead = z + 9 * s, gap = 44 * s;   // (each name has its mark before it, where there is room)
+            float NavWidth() => names.Sum(n => ArtworkTheme.TextWidth(g, n, nf) + lead) + gap * (names.Length - 1);
+            float navW = NavWidth(), brandX = 28 * s, mark = 40 * s, wx = brandX + mark + 10 * s;
+            // (two lines, one width: the name, and Ultimate spaced out under it)
+            Font brandFont = Fnt(7, 21 * s), smallFont = Fnt(7, 9.5f * s);
+            float w1 = ArtworkTheme.TextWidth(g, "OPENSMASH", brandFont, 0, false), spread = (w1 - ArtworkTheme.TextWidth(g, "ULTIMATE", smallFont, 0, false) - 2 * s) / 7;
 
             // the player: their picture (or first letter) and name; signed out, the way to sign in
             bool profile = _view == "profile", signedIn = Community.SignedIn;
             string who = signedIn ? Community.ShownName ?? "You" : Community.AccountMode || Community.HasApp ? "Sign in" : "Profile";
-            float av = 30 * s, room = right - 20 * s - (wx + w1 + w2) - navW - 2 * 30 * s;
-            var pf = FB(16 * s, true);
+            float av = 30 * s, room = right - 20 * s - (wx + w1) - navW - 2 * 30 * s;
+            var pf = FH(16 * s);
             float nameW = Math.Min(ArtworkTheme.TextWidth(g, who, pf, 0, !signedIn), 170 * s);
             bool named = av + 12 * s + nameW <= room;
             float chipW = av + (named ? 12 * s + nameW : 0), px = right - 20 * s - chipW;
@@ -63,43 +65,54 @@ public sealed partial class ClassicSurface
                 using var b = new SolidBrush(A(profile ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.6f + 0.4f * ph)));
                 g.DrawString(shown, pf, b, px + av + 12 * s, cy - cap / 2 - top, ArtworkTheme.Typo);
             }
-            if (profile) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, px, 49 * s, chipW, Math.Max(2, 2.5f * s));
+            if (profile) NavPointer(g, px + chipW / 2, h);
             AddHit("nav:profile", px - 8 * s, cy - 22 * s, chipW + 16 * s, 44 * s);
 
             // the brand
             float navRoom = px - 24 * s - (wx + w1);
-            bool whole = navW + 24 * s + w2 <= navRoom;
-            float bh = ArtworkTheme.Ease(Hov("brand", _hover == "brand"));
+            if (navW + 24 * s > navRoom) { lead = 0; navW = NavWidth(); }
             if (_logo != null) g.DrawImage(_logo, new RectangleF((int)brandX, (int)(cy - mark / 2), (int)mark, (int)mark), _alpha);
             bool brand = navW + 24 * s <= navRoom;   // (a window narrower still: only the emblem)
-            if (brand) ArtworkTheme.Label(g, "OPENSMASH", brandFont, A(ArtworkTheme.Text), wx, 0, h);
-            if (whole) ArtworkTheme.Label(g, "-ULTIMATE", brandFont, A(ArtworkTheme.Mix(ArtworkTheme.Dim, ArtworkTheme.Text, 0.4f * bh)), wx + w1, 0, h);
-            float brandR = whole ? wx + w1 + w2 : brand ? wx + w1 : brandX + mark;
+            if (brand) 
+            {
+                ArtworkTheme.Label(g, "OPENSMASH", brandFont, A(ArtworkTheme.Text), wx, cy - 19 * s, 24 * s);
+                ArtworkTheme.Label(g, "ULTIMATE", smallFont, A(ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .72f)), wx + s, cy + 6 * s, 12 * s, spread);
+            }
+            float brandR = brand ? wx + w1 : brandX + mark;
             AddHit("brand", brandX, cy - mark / 2, brandR - brandX, mark);
 
             // the pages, in the middle of the window where they fit there, else of the room between brand and player
             float lo = brandR + 24 * s, hi = px - 24 * s;
-            if (navW > hi - lo) { gap = Math.Max(16 * s, gap - (navW - (hi - lo)) / (names.Length - 1)); navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1); }
+            if (navW > hi - lo) { gap = Math.Max(16 * s, gap - (navW - (hi - lo)) / (names.Length - 1)); navW = NavWidth(); }
             if (navW > hi - lo)   // (long names in a narrow window: smaller ones, not names over the emblem and the picture)
             {
-                nf = FB(MathF.Floor(17 * (hi - lo - gap * (names.Length - 1)) / (navW - gap * (names.Length - 1)) * 4) / 4 * s, true);
-                navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1);
+                nf = FH(MathF.Floor(17.5f * (hi - lo - gap * (names.Length - 1)) / (navW - gap * (names.Length - 1)) * 4) / 4 * s);
+                navW = NavWidth();
             }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
             string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "remap" or "sticks" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)
             {
-                float w = ArtworkTheme.TextWidth(g, names[i], nf);
+                float w = ArtworkTheme.TextWidth(g, names[i], nf) + lead;
                 bool on = ids[i] == active;
                 float hv = ArtworkTheme.Ease(Hov(ids[i], _hover == ids[i]));
-                ArtworkTheme.Label(g, names[i], nf, A(on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.5f + 0.5f * hv)), x, 0, h);
-                if (on) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x - 2 * s, 49 * s, w + 4 * s, Math.Max(2, 2.5f * s));
+                Color ink = on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .7f + .3f * hv);
+                if (lead > 0) { var at = new Turn(z / 48, 0, x, cy - z / 2); DrawMark(g, marks[i], at.At, ink); }
+                ArtworkTheme.Label(g, names[i], nf, A(ink), x + lead, 0, h);
+                if (on) NavPointer(g, x + w / 2, h);
                 if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);
                 AddHit(ids[i], x - gap / 2, 0, w + gap, h - s);
                 x += w + gap;
             }
             PopFade(g, st);
+        }
+
+        // The open page in the header: a small arrow up at its name, in the page's colour.
+        void NavPointer(Graphics g, float cx, float h)
+        {
+            float s = _s;
+            Poly(g, ArtworkTheme.Mix(PageColor(), Color.White, .12f), (cx, h - 11 * s), (cx + 11 * s, h), (cx - 11 * s, h));
         }
 
         // Work going on (the game starting, shaders, plugins, mods): a strip along the window's bottom. Nothing is there otherwise.
@@ -114,8 +127,10 @@ public sealed partial class ClassicSurface
 
         void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta)
         {
-            float barH = Math.Max(3, 4 * s);
-            using (var back = new SolidBrush(ArtworkTheme.Bg2)) g.FillRectangle(back, 0, y, W, h);
+            float barH = Math.Max(3, 5 * s);
+            using var dark = OnBlack();
+            using (var back = new SolidBrush(Color.Black)) g.FillRectangle(back, 0, y, W, h);
+            Hatch(g, 0, y, W, h, .07f);
             using (var track = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.14f))) g.FillRectangle(track, 0, y, W, barH);
             if (frac < 0)
             {
@@ -125,13 +140,13 @@ public sealed partial class ClassicSurface
                 float c0 = Math.Max(0, x0), c1 = Math.Min(W, x0 + span);
                 if (c1 > c0)
                 {
-                    using var fill = new SolidBrush(A(ArtworkTheme.Accent));
+                    using var fill = new SolidBrush(A(FrameYellow));
                     g.FillRectangle(fill, c0, y, c1 - c0, barH);
                 }
             }
             else
             {
-                using var fill = new SolidBrush(A(ArtworkTheme.Accent));
+                using var fill = new SolidBrush(A(FrameYellow));
                 g.FillRectangle(fill, 0, y, Math.Max(barH, W * Math.Clamp(frac, 0f, 1f)), barH);
             }
 
@@ -167,7 +182,8 @@ public sealed partial class ClassicSurface
                     1 => ArtworkTheme.Body(px),
                     2 => ArtworkTheme.Body(px, true),
                     3 => ArtworkTheme.Mono(px),
-                    5 => ArtworkTheme.Display(px, false),
+                    6 => ArtworkTheme.Heavy(px),
+                    7 => ArtworkTheme.Heavy(px, false),
                     _ => ArtworkTheme.Mono(px, true),
                 };
                 _fontCache[key] = f;
@@ -175,10 +191,10 @@ public sealed partial class ClassicSurface
             return f;
         }
 
-        // A page title's path, a little smaller in a CJK face, whose characters are as tall as the whole line.
-        GraphicsPath TitlePath(string title, float px) => TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), ArtworkTheme.OwnFaces ? px : px * 0.84f);
+        // A setup page title's path.
+        GraphicsPath TitlePath(string title, float px) => TextPath(OpenSmash.Launcher.UiLocale.Text(title), px * .8f);
         // Where its letters start: a capital's top, so that an accent (PARAMÈTRES) does not push the title down.
-        float TitleTop(float px) => TextPath("H", ArtworkTheme.OwnFaces ? px : px * 0.84f).GetBounds().Top;
+        float TitleTop(float px) => TextPath("H", px * .8f).GetBounds().Top;
 
         GraphicsPath TextPath(string text, float px)
         {
@@ -194,28 +210,14 @@ public sealed partial class ClassicSurface
 
         // A page's name. A page under another one (Plugins under Mods, Calibrate sticks under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
+        static string Capital(string view) => view switch { "mods" => "Mods", "settings" => "Settings", _ => "Play" };
+        string _bandPage = "";
         void PaintSectionHead(Graphics g, string title, bool sub = false)
         {
-            float s = _s, t = (float)(Now - _viewAt), x = Gutter * s;
-            var st = PushFade(g, Up(t, 0, 0.45f), 0);
-            if (sub)
-            {
-                string label = OpenSmash.Launcher.UiLocale.Text("Back");
-                var f = FB(13 * s, true);
-                float by = 76 * s, bh = 26 * s, bw = ArtworkTheme.TextWidth(g, label, f, 0, false) + 38 * s, hv = ArtworkTheme.Ease(Hov("nav:back", _hover == "nav:back"));
-                SettingsBox(g, x, by, bw, bh, hv);
-                float chx = x + 14 * s, chy = by + bh / 2, ca = 4 * s;
-                using (var pen = new Pen(A(ArtworkTheme.Text), Math.Max(1.2f, 1.6f * s)))
-                    g.DrawLines(pen, new[] { new PointF(chx + ca * 0.5f, chy - ca), new PointF(chx - ca * 0.5f, chy), new PointF(chx + ca * 0.5f, chy + ca) });
-                ArtworkTheme.Label(g, label, f, A(ArtworkTheme.Text), x + 26 * s, by, bh);
-                AddHit("nav:back", x, by, bw, bh);
-            }
-            // (smaller on a page with a Back button, which leaves room between the button, the title and the content)
-            var path = TitlePath(title, (sub ? 46 : 66) * s);
-            var ts = g.Save();
-            g.TranslateTransform(x, (SectionTitleTop + (sub ? 6 : 0)) * s - TitleTop((sub ? 46 : 66) * s));
-            using (var b = new SolidBrush(A(ArtworkTheme.Text))) g.FillPath(b, path);
-            g.Restore(ts);
+            float s = _s, t = (float)(Now - _viewAt), x = Gutter * s; int W = _frame!.PixelSize.Width;
+            var st = PushFade(g, 1, 0);
+            PaintBand(g, W, title, sub ? Capital(ParentView) : _bandPage == "" ? null : _bandPage, t);
+            if (sub) PaintBack(g);
             PopFade(g, st);
         }
 
@@ -275,6 +277,6 @@ public sealed partial class ClassicSurface
         {
             float s = _s;
             ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-            ArtworkTheme.Label(g, title, FB(24 * s, true), A(ArtworkTheme.Text), x + 32 * s, y + 32 * s, 30 * s);
+            PromptHead(g, title, x, y, w);
         }
 }
