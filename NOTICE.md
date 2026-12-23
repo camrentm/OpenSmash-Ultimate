@@ -93,7 +93,7 @@ A developer can link their own libopus or libvpx builds instead of the included 
 
 ### Leverless keyboard controls
 
-`kb_leverless` in [`runtime/hle_pad.c`](runtime/hle_pad.c) is ported from [JonnyHaystack/HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode (`src/modes/Ultimate.cpp`, "Ultimate profile by Taker") and its second-input-priority SOCD (`src/core/socd.cpp`), commit 58c1488, under GPL-3.0. Its default keys are the default layout of [agirardeau/b0xx-ahk](https://github.com/agirardeau/b0xx-ahk).
+`kb_leverless` in [`runtime/hle_pad.c`](runtime/hle_pad.c) is ported from [JonnyHaystack/HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode (`src/modes/Ultimate.cpp`, "Ultimate profile by Taker") and its second-input-priority SOCD (`src/core/socd.cpp`), commit 58c1488, under GPL-3.0. The box layout in [`docs/PLAYING.md`](docs/PLAYING.md) is the default layout of [agirardeau/b0xx-ahk](https://github.com/agirardeau/b0xx-ahk) (MIT).
 
 ### Ideas from OpenSmash Mod Manager
 

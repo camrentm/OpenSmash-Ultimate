@@ -615,7 +615,10 @@ static void test_leverless(void) {
     enum { LEFT = '2', DOWN = '3', RIGHT = '4', UP = 0xDD, MX = 'V', MY = 'B', A = 'M', B = 'O', SHIELD = 'Q', CL = 'N', CU = 'K', CR = 0xBC, CD = ' ' };
     i32 lx, ly, rx, ry;
     const double half = 80 / sqrt(2);
-    load_text("[keyboard]\nmovement = leverless\n");
+    /* a box layout with both modifiers, for all of HayBox's own numbers (docs/PLAYING.md has it) */
+    load_text("[keyboard]\nmovement = leverless\n[leverless]\nA = M\nB = O\nX = P\nY = 0\nL = Minus\nR = LBracket, Equals\nZL = Q\nZR = 9\nPLUS = 7, Enter\n"
+              "UP = none\nDOWN = none\nLEFT = none\nRIGHT = none\nLSTICK_LEFT = 2\nLSTICK_UP = RBracket\nLSTICK_RIGHT = 4\nLSTICK_DOWN = 3\n"
+              "RSTICK_LEFT = N\nRSTICK_UP = K\nRSTICK_RIGHT = Comma\nRSTICK_DOWN = Space\nMODX = V\nMODY = B\n");
     CHECK(pad_keyboard_movement() == PAD_MOVE_LEVERLESS && !strcmp(pad_key_section(), "leverless") && pad_key_count() == PAD_KEYS, "movement = leverless read");
     CHECK(!strcmp(pad_key_label(24), "MODX") && !strcmp(pad_key_label(25), "MODY") && pad_key_index("MODY") == 25 && pad_key_index("WALK") < 0, "MODX, MODY");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, A, B, 'P', '0') == (1ull << N_A | 1ull << N_B | 1ull << N_X | 1ull << N_Y), "M O P 0 are A B X Y");
@@ -644,6 +647,7 @@ static void test_leverless(void) {
     STICK("MODX tilt", -36, 0, 3, MX, LEFT, A);
     STICK("MODX shield", 51, 0, 3, MX, RIGHT, SHIELD);
     STICK("MODX up", 0, 44, 2, MX, UP);
+    STICK("MODX down", 0, -44, 2, MX, DOWN);
     STICK("MODX shield down", 0, -51, 3, MX, DOWN, SHIELD);
     STICK("MODX shield diagonal", 51, -30, 4, MX, RIGHT, DOWN, SHIELD);
     STICK("MODX angled tilt", 36, 26, 4, MX, RIGHT, UP, A);
@@ -674,10 +678,25 @@ static void test_leverless(void) {
     CHECK(keys(&lx, &ly, &rx, &ry, 3, MX, MY, CU) == 1ull << N_UP && !rx && !ry, "MODX + MODY + C-up: d-pad up");
     CHECK(keys(&lx, &ly, &rx, &ry, 3, MX, MY, CL) == 1ull << N_LEFT && !rx && !ry, "MODX + MODY + C-left: d-pad left");
 
+    /* the default keys: WASD, one modifier, whose down crouches as MODY's does */
+    load_text("[keyboard]\nmovement = leverless\n");
+    CHECK(keys(&lx, &ly, &rx, &ry, 4, 'U', 'O', VK_SPACE, 'N') == (1ull << N_A | 1ull << N_B | 1ull << N_X | 1ull << N_Y), "U O Space N are A B X Y");
+    CHECK(keys(&lx, &ly, &rx, &ry, 4, 'Q', 'P', 'E', 0xBA) == (1ull << N_L | 1ull << N_R | 1ull << N_ZL | 1ull << N_ZR), "Q P E ; are L R ZL ZR");
+    CHECK(keys(&lx, &ly, &rx, &ry, 2, VK_UP, VK_LEFT) == (1ull << N_UP | 1ull << N_LEFT) && !lx && !ly, "the arrows are the d-pad");
+    STICK("W A", -half, half, 2, 'W', 'A');
+    STICK("A, then D too", 80, 0, 2, 'A', 'D');
+    STICK("Shift walk", 53, 0, 2, VK_SHIFT, 'D');
+    STICK("Shift tilt", 36, 0, 3, VK_SHIFT, 'D', 'U');
+    STICK("Shift down: a crouch", 0, -53, 2, VK_SHIFT, 'S');
+    STICK("Shift down with A", 0, -44, 3, VK_SHIFT, 'S', 'U');
+    STICK("Shift up", 0, 44, 2, VK_SHIFT, 'W');
+    STICK("Shift angle", 53, 35, 3, VK_SHIFT, 'D', 'W');
+    CSTICK("I J K L", 0, -80, 1, 'K');
+
     /* its own keys and the other movements' stay apart */
-    load_text("[leverless]\nMODX = Space, Quote\nA = Semicolon\n[keyboard]\nmovement = leverless\nA = J\n");
-    STICK("MODX on Quote", 53, 0, 2, 0xDE, RIGHT);
-    CHECK(keys(&lx, &ly, &rx, &ry, 1, 0xBA) == 1ull << N_A && keys(&lx, &ly, &rx, &ry, 1, 'J') == 0, "[leverless] A");
+    load_text("[leverless]\nMODX = Space, Quote\nA = Period\n[keyboard]\nmovement = leverless\nA = J\n");
+    STICK("MODX on Quote", 53, 0, 2, 0xDE, 'D');
+    CHECK(keys(&lx, &ly, &rx, &ry, 1, 0xBE) == 1ull << N_A && keys(&lx, &ly, &rx, &ry, 1, 'J') == 0, "[leverless] A");
     cfg.kb_movement = PAD_MOVE_FULL;
     CHECK(keys(&lx, &ly, &rx, &ry, 1, 'J') == 1ull << N_A && !strcmp(pad_key_section(), "keyboard") && pad_key_index("WALK") == 24 && pad_key_index("MODY") < 0, "[keyboard] A");
     load_text("[keyboard]\nmovement = haybox\n");
@@ -686,8 +705,8 @@ static void test_leverless(void) {
     load_text(DEFAULT_INI);
     for (int s = 0; s < KB_SETS; s++)
         for (int i = 0; i < PAD_KEYS; i++) {
-            int nd = (KB_DEFAULT[s][i][0] != 0) + (KB_DEFAULT[s][i][1] != 0);
-            CHECK(cfg.nkb[s][i] == nd && !memcmp(cfg.kb[s][i], KB_DEFAULT[s][i], (size_t)nd * sizeof(int)), "the default file's key %d.%d", s, i);
+            int d = KB_DEFAULT[s][i];
+            CHECK(cfg.nkb[s][i] == (d != 0) && (!d || cfg.kb[s][i][0] == d), "the default file's key %d.%d", s, i);
         }
 }
 

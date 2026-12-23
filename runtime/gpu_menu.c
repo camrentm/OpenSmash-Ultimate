@@ -1213,7 +1213,7 @@ static void build(void)
         else
             snprintf(r->value, sizeof r->value, ui_text("Player %d"), pad_keyboard_slot() + 1);
         r = add(R_KB_MOVE, K_CHOICE, W_NOW, "Keyboard controls",
-                "Standard: a direction key pushes the stick fully, Shift part way. Smash Flash 2: a key walks, pressed twice it dashes. Leverless: a box controller, with HayBox's modifiers and angles and keys of its own (Keyboard keys...).");
+                "Standard: a direction key pushes the stick fully, Shift part way. Smash Flash 2: a key walks, pressed twice it dashes. Leverless: a box controller, with HayBox's modifier angles and keys of its own (W A S D, Shift) (Keyboard keys...).");
         {
             static const char *const MOVES[PAD_MOVES] = {"Standard", "Smash Flash 2", "Leverless (HayBox)"};
             snprintf(r->value, sizeof r->value, "%s", ui_text(MOVES[pad_keyboard_movement()]));
@@ -1312,7 +1312,7 @@ static void build(void)
         }
         add(R_KEYS_RESET, K_ACTION, W_NOW, "Reset keys to defaults",
             pad_keyboard_movement() == PAD_MOVE_LEVERLESS
-                ? "Every Leverless key back to its default: 2 3 4 and ] move, V B are the modifiers, M is A, O P 0 are B X Y, Q 9 shield, [ grabs, N K Comma Space the right stick. Asks first."
+                ? "Every Leverless key back to its default: W A S D move, Shift is the modifier, U is A, O is B, Space jumps, E and Semicolon shield, Q and P grab, I J K L the right stick, the arrows the d-pad. Asks first."
                 : "Every key back to its default: arrows, Z X C V, A S, Q W, Enter, Backspace, I J K L, Shift to walk. Asks first.");
         break;
     case P_STICKS:

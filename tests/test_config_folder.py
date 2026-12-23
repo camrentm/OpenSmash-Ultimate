@@ -451,7 +451,7 @@ class ControllersTests(ConfigTestCase):
 
     def test_leverless_keys(self):
         """[leverless]: the keys of movement = leverless, apart from [keyboard]'s, whichever is in use."""
-        write(self.top / 'c.ini', b'[keyboard]\nmovement = leverless\nA = J\n[leverless]\nMODX = Space\nR = LBracket\nZR = 9\nWALK = Z\n')
+        write(self.top / 'c.ini', b'[keyboard]\nmovement = leverless\nA = J\n[leverless]\nMODX = Space\nR = LBracket\nZR = Semicolon\nWALK = Z\n')
         r = self.run_test('dump', str(self.top / 'c.ini'))
         self.assertEqual(r.stdout.split('[device default]')[0],
                          'keyboard_player=0 background=1 rumble=1\nkey A = J\nleverless R = LBracket\nleverless MODX = Space\n')

@@ -65,9 +65,7 @@ static void dump(void) {
     for (int s = 0; s < KB_SETS; s++) {   /* (the keyboard's keys: those that are not the default) */
         cfg.kb_movement = s == KB_LEVERLESS ? PAD_MOVE_LEVERLESS : PAD_MOVE_FULL;   /* (which set the pad_key_* functions are about) */
         for (int i = 0; i < pad_key_count(); i++) {
-            const int *d = KB_DEFAULT[s][i];
-            int nd = (d[0] != 0) + (d[1] != 0), same = cfg.nkb[s][i] == nd;
-            for (int k = 0; same && k < nd; k++) same = cfg.kb[s][i][k] == d[k];
+            int d = KB_DEFAULT[s][i], same = cfg.nkb[s][i] == (d != 0) && (!d || cfg.kb[s][i][0] == d);
             char names[64];
             pad_key_names(i, names, sizeof names);
             if (!same) printf("%s %s = %s\n", s == KB_LEVERLESS ? "leverless" : "key", pad_key_label(i), names);

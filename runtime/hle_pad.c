@@ -212,31 +212,39 @@ static const char DEFAULT_INI[] =
     "\n"
     "[leverless]\n"
     "; The keys with movement = leverless (above); the ones in [keyboard] are not used then. Same names as there, with\n"
-    "; MODX and MODY (the two modifiers) in place of WALK. More key names: Comma Period Slash Semicolon Quote LBracket\n"
+    "; MODX and MODY (the modifiers) in place of WALK. More key names: Comma Period Slash Semicolon Quote LBracket\n"
     "; RBracket Backslash Minus Equals Grave.\n"
     ";   Opposite directions: the one pressed last wins, and the first is back when it is let go.\n"
-    ";   MODX or MODY held: walk, tilts (with A), shield tilt, and angles for an up special (with a direction key pair;\n"
-    ";   the right stick's keys change the angle). Both held: the right stick's keys are the d-pad.\n"
-    "A = M\n"
+    ";   MODX held: walk, tilts (with A), shield tilt, a crouch that stays on a platform, and angles for an up special\n"
+    ";   (with two directions; the right stick's keys change the angle).\n"
+    ";   MODY = <key>: HayBox's second modifier too, with a slower walk and steeper angles. MODX's down is then\n"
+    ";   HayBox's own (shorter; MODY's down crouches), and both held turn the right stick's keys into the d-pad.\n"
+    "A = U\n"
     "B = O\n"
-    "X = P\n"
-    "Y = 0\n"
-    "L = Minus\n"
-    "R = LBracket, Equals\n"
-    "ZL = Q\n"
-    "ZR = 9\n"
-    "PLUS = 7, Enter\n"
+    "X = Space\n"
+    "Y = N\n"
+    "L = Q\n"
+    "R = P\n"
+    "ZL = E\n"
+    "ZR = Semicolon\n"
+    "PLUS = Enter\n"
     "MINUS = Backspace\n"
-    "LSTICK_LEFT = 2\n"
-    "LSTICK_UP = RBracket\n"
-    "LSTICK_RIGHT = 4\n"
-    "LSTICK_DOWN = 3\n"
-    "RSTICK_LEFT = N\n"
-    "RSTICK_UP = K\n"
-    "RSTICK_RIGHT = Comma\n"
-    "RSTICK_DOWN = Space\n"
-    "MODX = V\n"
-    "MODY = B\n"
+    "LSTICK = none\n"
+    "RSTICK = none\n"
+    "UP = Up\n"
+    "DOWN = Down\n"
+    "LEFT = Left\n"
+    "RIGHT = Right\n"
+    "LSTICK_LEFT = A\n"
+    "LSTICK_UP = W\n"
+    "LSTICK_RIGHT = D\n"
+    "LSTICK_DOWN = S\n"
+    "RSTICK_LEFT = J\n"
+    "RSTICK_UP = I\n"
+    "RSTICK_RIGHT = L\n"
+    "RSTICK_DOWN = K\n"
+    "MODX = Shift\n"
+    "MODY = none\n"
     "\n"
     "[device default]\n"
     "; layout = positional: buttons by position, as on a Switch pad (the bottom face button is B).\n"
@@ -582,14 +590,13 @@ static const char *const KB_NAMES[PAD_KEYS] = {"A", "B", "X", "Y", "LSTICK", "RS
 /* (the punctuation keys: a US keyboard's, VK_OEM_*, which windows.h's shim off Windows doesn't name) */
 enum { KEY_SEMICOLON = 0xBA, KEY_EQUALS, KEY_COMMA, KEY_MINUS, KEY_PERIOD, KEY_SLASH, KEY_GRAVE,
        KEY_LBRACKET = 0xDB, KEY_BACKSLASH, KEY_RBRACKET, KEY_QUOTE };
-/* [leverless]'s defaults are b0xx-ahk's default layout (github.com/agirardeau/b0xx-ahk): a box controller's buttons
- * where the fingers rest on a keyboard, chosen there to work passably on keyboards that report few keys at once.
- * Its Z is R (grab), its two light shields L and R, as HayBox's Ultimate mode has them. */
-static const int KB_DEFAULT[KB_SETS][PAD_KEYS][2] = {
-    {{'Z'}, {'X'}, {'C'}, {'V'}, {0}, {0}, {'A'}, {'S'}, {'Q'}, {'W'}, {VK_RETURN}, {VK_BACK}, {0}, {0}, {0}, {0},
-     {VK_LEFT}, {VK_UP}, {VK_RIGHT}, {VK_DOWN}, {'J'}, {'I'}, {'L'}, {'K'}, {VK_SHIFT}, {0}},
-    {{'M'}, {'O'}, {'P'}, {'0'}, {0}, {0}, {KEY_MINUS}, {KEY_LBRACKET, KEY_EQUALS}, {'Q'}, {'9'}, {'7', VK_RETURN}, {VK_BACK}, {0}, {0}, {0}, {0},
-     {'2'}, {KEY_RBRACKET}, {'4'}, {'3'}, {'N'}, {'K'}, {KEY_COMMA}, {' '}, {'V'}, {'B'}}};
+/* [leverless]'s defaults: WASD and one modifier (Shift), the right stick where [keyboard] has it, the other buttons
+ * around the two hands, and the d-pad (taunts) on the arrows, as its layer needs both modifiers. */
+static const int KB_DEFAULT[KB_SETS][PAD_KEYS] = {
+    {'Z', 'X', 'C', 'V', 0, 0, 'A', 'S', 'Q', 'W', VK_RETURN, VK_BACK, 0, 0, 0, 0,
+     VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN, 'J', 'I', 'L', 'K', VK_SHIFT, 0},
+    {'U', 'O', VK_SPACE, 'N', 0, 0, 'Q', 'P', 'E', KEY_SEMICOLON, VK_RETURN, VK_BACK, VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN,
+     'A', 'W', 'D', 'S', 'J', 'I', 'L', 'K', VK_SHIFT, 0}};
 static const struct { int vk; const char *name; } KEY_NAMES[] = {
     {VK_LEFT, "Left"}, {VK_UP, "Up"}, {VK_RIGHT, "Right"}, {VK_DOWN, "Down"}, {VK_RETURN, "Enter"}, {VK_BACK, "Backspace"},
     {VK_SPACE, "Space"}, {VK_TAB, "Tab"}, {VK_SHIFT, "Shift"}, {VK_CONTROL, "Ctrl"}, {VK_MENU, "Alt"}, {VK_ESCAPE, "Esc"},
@@ -599,8 +606,8 @@ static const struct { int vk; const char *name; } KEY_NAMES[] = {
 static void kb_defaults(void) {
     for (int s = 0; s < KB_SETS; s++)
         for (int i = 0; i < PAD_KEYS; i++) {
-            cfg.nkb[s][i] = 0;
-            for (int k = 0; k < 2; k++) if (KB_DEFAULT[s][i][k]) cfg.kb[s][i][cfg.nkb[s][i]++] = KB_DEFAULT[s][i][k];
+            cfg.nkb[s][i] = KB_DEFAULT[s][i] != 0;
+            cfg.kb[s][i][0] = KB_DEFAULT[s][i];
         }
 }
 
@@ -792,7 +799,10 @@ static void kb_ssf2(u64 *buttons, i32 *lx, i32 *ly) {
  *
  * Two values follow HayBox's comments where its code has a slip: MODY + C-left is 39 53 (the code has 49 53, out of
  * order with its neighbours and with MODX's mirrored 53 39), and MODY + shield's 40 68 is for the two downward
- * diagonals (the code asks for left, so left and right would differ). */
+ * diagonals (the code asks for left, so left and right would differ).
+ *
+ * With no key on MODY (the default) MODX does one thing more: its down is MODY's 53, the crouch that stays on a
+ * platform, where HayBox's own MODX down (44, 0.55) does nothing standing still. With A it is 44 as in HayBox. */
 enum { LV_REACH = 80, LV_FULL = 100, LV_LEFT = 16, LV_UP, LV_RIGHT, LV_DOWN, LV_CLEFT, LV_CUP, LV_CRIGHT, LV_CDOWN, LV_MODX, LV_MODY };
 /* MODX's up special angles, x then y (MODY's: y then x), without and with B: no C key, C-down, C-left, C-up, C-right */
 static const struct { int along, across; } LV_ANGLE[2][5] = {{{53, 35}, {53, 43}, {53, 39}, {53, 31}, {53, 28}},
@@ -813,7 +823,7 @@ static void lv_stick(int x, int y, i32 *ox, i32 *oy) {
     *oy = (i32)(y * 32767.0 / full);
 }
 
-static void kb_leverless(const int held[PAD_KEYS], u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry) {
+static void kb_leverless(const int held[PAD_KEYS], int one_mod, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry) {
     static int last[4];   /* (the game's pad polls only: pad_keyboard_state) */
     int dx = lv_socd(held[LV_LEFT], held[LV_RIGHT], &last[0]), dy = lv_socd(held[LV_DOWN], held[LV_UP], &last[1]);
     int cx = lv_socd(held[LV_CLEFT], held[LV_CRIGHT], &last[2]), cy = lv_socd(held[LV_CDOWN], held[LV_CUP], &last[3]);
@@ -822,7 +832,7 @@ static void kb_leverless(const int held[PAD_KEYS], u64 *buttons, i32 *lx, i32 *l
     int c = cx > 0 ? 4 : cy > 0 ? 3 : cx < 0 ? 2 : cy < 0 ? 1 : 0, b = held[KB_N_B] != 0;
     if (modx) {
         x = a ? 36 : shield ? 51 : 53;
-        y = shield ? 51 : 44;
+        y = shield ? 51 : one_mod && dy < 0 && !a ? 53 : 44;
         if (dx && dy) {
             if (shield) { x = 51; y = 30; }
             else {
@@ -870,7 +880,7 @@ u64 pad_keyboard_state(int (*down)(int vk), i32 *lx, i32 *ly, i32 *rx, i32 *ry) 
         }
         if (i < 16 && held[i]) buttons |= 1ull << i;
     }
-    if (movement == PAD_MOVE_LEVERLESS) { kb_leverless(held, &buttons, lx, ly, rx, ry); return buttons; }
+    if (movement == PAD_MOVE_LEVERLESS) { kb_leverless(held, !cfg.nkb[set][LV_MODY], &buttons, lx, ly, rx, ry); return buttons; }
     i32 x = held[24] ? 19660 : 32767, y = held[24] ? 21463 : 32767;   /* (WALK: 0.60 and 0.655 of 32767) */
     if (held[16]) *lx = -x;
     if (held[18]) *lx = x;
