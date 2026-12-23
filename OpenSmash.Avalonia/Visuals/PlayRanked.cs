@@ -11,5 +11,5 @@ public sealed partial class ClassicSurface
         if (two) tiles.Add(Rounded([(800 + gap, 74), (1200, 74), (1200, low), (800 + gap, low)], 0, 90));
         if (n > 2) tiles.AddRange(TileRow(n - 2, 330, 1200, (low + gap, low + gap), (480, 480), 0, gap));
         return tiles;
-    }, (42.67f, 25), (300, 0), (40.83f, 36), (262, 600), 0, new(0, 0, 307, 616), .47f, new(330, 500, 870, 60));
+    }, (42.67f, 25), (300, 0), (40.83f, 36), (262, 600), 0, new(0, 0, 307, 616), .47f, new(330, 500, 870, 60), Big: .66f);
 }

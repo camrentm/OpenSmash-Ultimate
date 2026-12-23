@@ -21,5 +21,5 @@ public sealed partial class ClassicSurface
         tiles.Add(Tile(top, high));
         for (int i = 0; i < n - 2; i++) tiles.Add(Tile(bottom - low, low, i / (n - 2f), (i + 1) / (n - 2f), i == 0 ? 0 : 13));
         return tiles;
-    }, (36, 24.17f), (384, 0), (28.9f, 32.23f), (131, 616), 0, new(0, 0, 392, 616), .33f, new(728, 522, 488, 60), Shade: .3f, Lit: Color.FromArgb(255, 92, 190, 32), Pattern: "hdr", Dark: .73f);
+    }, (36, 24.17f), (384, 0), (28.9f, 32.23f), (131, 616), 0, new(0, 0, 392, 616), .33f, new(728, 522, 488, 60), Shade: .3f, Lit: Color.FromArgb(255, 92, 190, 32), Pattern: "hdr", Dark: .73f, Big: .58f);
 }
