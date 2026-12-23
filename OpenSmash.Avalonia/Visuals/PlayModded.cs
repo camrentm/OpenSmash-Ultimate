@@ -6,7 +6,7 @@ public sealed partial class ClassicSurface
 {
     static readonly Color ModdedPurple = Color.FromArgb(255, 118, 28, 248), ModdedNavy = Color.FromArgb(255, 36, 106, 224), ModdedSky = Color.FromArgb(255, 74, 172, 240);
 
-    PlayMenu ModdedMenu(string together) => new("mods", "Modded", "Play with your mods on.", ModdedLine(), ModdedLine(),
+    PlayMenu ModdedMenu(string together) => new("mods", "Modded", "Play with your mods on.", ModdedLine(),
     [
         new("play:mods", "Play", "Start the game with your mods on.", true, !Busy, Tint: ModdedBlue),
         new("play:mods:room", "Private room", together, On: !Busy, Tint: ModdedPurple),
