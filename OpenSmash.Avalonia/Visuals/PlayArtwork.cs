@@ -348,7 +348,7 @@ public sealed partial class ClassicSurface
         Disc(DiscWhite * s + 4 * s, rim); Disc(DiscWhite * s, Color.White);
         if (In(sel) >= 1)
         {   // (the white of both frames run together: the rim shows only outside the panel)
-            var st = g.Save(); g.SetClip(new RectangleF(own[0].X + 4 * s, own[0].Y + (own[0].Y > top + 1 ? 4 * s : 0), own[1].X - own[0].X - 8 * s, own[2].Y - own[0].Y - 8 * s)); Disc(DiscWhite * s + 5 * s, Color.White); g.Restore(st);
+            var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc(DiscWhite * s + 5 * s, Color.White); g.Restore(st);
         }
         using (var round = new GraphicsPath())
         {
