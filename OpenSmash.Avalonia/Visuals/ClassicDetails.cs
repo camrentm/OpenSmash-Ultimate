@@ -248,7 +248,7 @@ public sealed partial class ClassicSurface
         using var doc=JsonDocument.Parse(json);
         _plugins=Project!=null&&Directory.Exists(Project.PathIn("skyline","plugins"))?Directory.GetFiles(Project.PathIn("skyline","plugins"),"*.nro").Length:0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
-        foreach(var thumb in _modThumbs.Values)thumb.Dispose();_modThumbs.Clear();
+        foreach(var thumb in _modThumbs.Values)thumb.Dispose();_modThumbs.Clear();_modThumbsAt++;
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
         if(doc.RootElement.TryGetProperty("plugins",out var plugins))foreach(var item in plugins.EnumerateArray())_stdPlugins.Add((Str(item,"name"),Str(item,"version"),Bool(item,"fetched")??false,Str(item,"status"),Str(item,"source")));
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())

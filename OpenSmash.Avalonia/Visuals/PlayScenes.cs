@@ -49,6 +49,8 @@ public sealed partial class ClassicSurface
             "pad" => [[[(13, 11), (19, 11), (21, 14), (27, 14), (29, 11), (35, 11), .. ArcLine(37, 20, 9, -90, 80), (48, 33), .. ArcLine(43, 34.5f, 4.6f, -10, 130), (34, 32), (14, 32), .. ArcLine(5, 34.5f, 4.6f, 60, 130), (2, 20), .. ArcLine(11, 20, 9, 190, 80)],
                 P((11, 17), (14.6f, 17), (14.6f, 20.2f), (17.8f, 20.2f), (17.8f, 23.8f), (14.6f, 23.8f), (14.6f, 27), (11, 27), (11, 23.8f), (7.8f, 23.8f), (7.8f, 20.2f), (11, 20.2f)), Dot(35, 18, 2.2f), Dot(35, 26, 2.2f), Dot(31, 22, 2.2f), Dot(39, 22, 2.2f)]],
             "list" => [[.. new[] { 6, 19.5f, 33 }.SelectMany(y => new[] { Box(4, y, 9, 9), Box(17, y, 27, 9) })]],
+            "presets" => [[P((24, 2), (46, 13.5f), (24, 25), (2, 13.5f))], [P((8.6f, 20.4f), (24, 28.4f), (39.4f, 20.4f), (46, 23.8f), (24, 35.3f), (2, 23.8f))], [P((8.6f, 30.8f), (24, 38.8f), (39.4f, 30.8f), (46, 34.2f), (24, 45.7f), (2, 34.2f))]],   // (a stack)
+            "plus" => [[P((18, 4), (30, 4), (30, 18), (44, 18), (44, 30), (30, 30), (30, 44), (18, 44), (18, 30), (4, 30), (4, 18), (18, 18))]],
             "board" => [[Box(3, 27, 12, 18), Box(18, 6, 12, 39), Box(33, 17, 12, 28)]],
             "get" => [[P((19, 3), (29, 3), (29, 18), (38, 18), (24, 34), (10, 18), (19, 18)), P((4, 30), (10, 30), (10, 39), (38, 39), (38, 30), (44, 30), (44, 45), (4, 45))]],
             "bin" => [[Box(18, 2, 12, 4), Box(7, 8, 34, 5), P((10, 16), (38, 16), (35, 46), (13, 46)), Box(18, 21, 3.4f, 20), Box(26.6f, 21, 3.4f, 20)]],
@@ -68,7 +70,7 @@ public sealed partial class ClassicSurface
     {
         "vanilla" or "mods" or "play" or "arena" => "play",
         "vanilla:room" or "mods:room" or "room" => "room",
-        "vanilla:pad" => "pad", "mods:list" => "list", "arena:board" => "board",
+        "vanilla:pad" => "pad", "mods:list" => "list", "mods:presets" => "presets", "mods:get" => "get", "arena:board" => "board",
         "install" or "update" => "get", "uninstall" => "bin", "cancel" => "cancel", "skip" => "skip",
         "retry" or "fix" => "retry", "offline" => "screen", "signin" => "person", "about" => "about", _ => "note",
     } : "";

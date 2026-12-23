@@ -21,7 +21,7 @@ index=root/'mods'/'mods.json'
 state=json.loads(index.read_text())
 cmd=sys.argv[1]
 if cmd=='status':
- mods=[{'name':n,'title':m.get('title',n),'enabled':m['enabled'],'plugins':m.get('plugins',[])} for n,m in state['mods'].items()]
+ mods=[{'name':n,'title':m.get('title',n),'enabled':m['enabled'],'plugins':m.get('plugins',[]),'thumb':str(root/'mods'/n/'thumb.png')} for n,m in state['mods'].items()]
  mods.append({'name':':code_patches','title':'ARCropolis code patches','enabled':True})
  print(json.dumps({'mods':mods}))
 else:
@@ -55,6 +55,15 @@ else:
         string index = Path.Combine(home, "mods", "mods.json");
         File.WriteAllText(index, JsonSerializer.Serialize(new { mods = all.ToDictionary(m => m.Name, m => new { enabled = m.On, plugins = m.Plugin ? new[] { "x.nro" } : [] }) }));
         foreach (var m in all) Directory.CreateDirectory(Path.Combine(home, "mods", m.Name));
+        // (made-up pictures for some of them)
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (i % 4 == 3) continue;
+            using var pic = new SkiaSharp.SKBitmap(320, 180); using var to = new SkiaSharp.SKCanvas(pic); using var paint = new SkiaSharp.SKPaint { IsAntialias = true };
+            to.Clear(SkiaSharp.SKColor.FromHsv(i * 47 % 360, 70, 80));
+            for (int k = 0; k < 7; k++) { paint.Color = SkiaSharp.SKColor.FromHsv((i * 47 + k * 25) % 360, 60, 95 - k * 8); to.DrawCircle(30 + k * 45, 40 + k * i * 37 % 130, 20 + k * 7, paint); }
+            using var data = pic.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90); File.WriteAllBytes(Path.Combine(home, "mods", all[i].Name, "thumb.png"), data.ToArray());
+        }
         string[] On() { using var doc = JsonDocument.Parse(File.ReadAllText(index)); return doc.RootElement.GetProperty("mods").EnumerateObject().Where(m => m.Value.GetProperty("enabled").GetBoolean()).Select(m => m.Name).Order().ToArray(); }
         string[] own = On();
 
@@ -66,7 +75,8 @@ else:
         void Frame(string? name = null)
         {
             Dispatcher.UIThread.RunJobs();
-            surface.FrozenTime += 5; surface.InvalidateVisual();
+            surface.FrozenTime += 5; surface.InvalidateVisual(); window.CaptureRenderedFrame()?.Dispose();
+            surface.FrozenTime += 5; surface.InvalidateVisual();   // (a second time: the flash of what was just selected is over)
             using var frame = window.CaptureRenderedFrame();
             if (screenshotDir != null && name != null) frame!.Save(Path.Combine(screenshotDir, name + ".png"));
         }
@@ -84,6 +94,9 @@ else:
 
         Mods();
         Check(Line().Contains("4 mods"), "presets: without one, Modded says how many mods are on (the code patches' switch is not a mod)");
+        surface.Navigate("play"); surface.OpenPlayMenu("mods"); Frame("modded-1440x810");
+        foreach (string id in new[] { "room", "presets", "list", "get" }) { typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hover", Any)!.SetValue(surface, "play:mods:" + id); Frame("modded-" + id); }
+        typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hover", Any)!.SetValue(surface, "");
         surface.Navigate("mods"); Frame("mods-presets-button");
         Check(hits.Any(h => h.Id == "act:presets"), "presets: the Mods page has a Presets button");
         surface.Activate("act:presets"); Frame("presets-empty");
@@ -105,6 +118,7 @@ else:
         surface.Activate("ps:rename"); Frame("presets-rename"); box.Text = "Tournament night"; Key(PhysicalKey.Enter);
         Check(Saved().Presets[1].Name == "Tournament night" && On().SequenceEqual(own), "presets: renamed with Enter; editing switches no mod");
         surface.Navigate("play"); Frame("play-preset");
+        surface.OpenPlayMenu("mods"); Frame("modded-preset");
         Check(Line().Contains("Tournament night"), "presets: the Modded card names the default preset");
 
         // Play Modded: SwitchPreset is the step before the plugin check
@@ -118,6 +132,10 @@ else:
         Check(LaunchPresets.CodePatchesSetting(home) == false && Saved().Applied == tournament.Id && Saved().Base!.Mods.Order().SequenceEqual(own), "presets: its code patches too, and the player's own set is kept");
         File.Delete(calls);
         Check(Play() && !File.Exists(calls), "presets: played again, nothing is switched");
+        surface.Navigate("play"); surface.OpenPlayMenu("mods"); Frame(); surface.Activate("play:mods:presets"); Frame("presets-from-play");
+        Check(surface.CurrentView == "presets", "presets: Modded's menu opens the page");
+        Key(PhysicalKey.Escape); Frame();
+        Check(surface.CurrentView == "play" && Get<string>("_playOpen") == "mods" && hits.Any(h => h.Id == "play:mods:get"), "presets: Esc then goes back to Modded's menu");
         surface.Navigate("mods"); Frame("mods-preset-on");
         Check(Note().Contains("Tournament night"), "presets: the Mods page says that a preset is on");
         surface.Navigate("presets"); surface.Activate("ps:sel:" + tournament.Id); surface.Activate("ps:default");

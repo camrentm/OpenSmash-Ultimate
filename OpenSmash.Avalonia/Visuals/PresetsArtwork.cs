@@ -36,14 +36,24 @@ public sealed partial class ClassicSurface
     // Called from Navigate.
     void PresetsEnter(string view)
     {
-        _presetAsk = "";
+        _presetAsk = ""; _presetsFromPlay = false;
         if (view is not ("play" or "mods" or "presets")) return;
         PresetsReload();
-        _presetFocus = "";
+        _presetFocus = ""; _presetFramed = "";
         if (view == "presets" && _presets.Find(_presetEdit) == null) PresetSelect(_presets.Default ?? _presets.Presets.FirstOrDefault()?.Id ?? "");
     }
 
-    void PresetSelect(string id) { _presetEdit = id; _presetModFirst = 0; }
+    bool _presetsFromPlay;   // (opened from Modded's menu on Play: Back and Esc go there again)
+    bool PresetsBack()
+    {
+        if (_view != "presets" || !_presetsFromPlay || HasPrompt) return false;
+        Navigate("play"); OpenPlayMenu("mods"); _playOpenAt = Now - FlyIn; _keys = true;   // (straight to the menu, without the flight)
+        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:mods:presets"));
+        InvalidateVisual();
+        return true;
+    }
+
+    void PresetSelect(string id) { if (id != _presetEdit) _presetSelAt = Now; _presetEdit = id; _presetModFirst = 0; }
 
     void PresetsSave()
     {
@@ -109,6 +119,7 @@ public sealed partial class ClassicSurface
             else if (id is "close" or "min" or "max") return false;
             return true;
         }
+        if (id == "nav:back" && PresetsBack()) return true;
         if (id == "act:presets") { Navigate("presets"); return true; }
         if (!id.StartsWith("ps:")) return false;
         var p = _presets.Find(_presetEdit);
@@ -287,151 +298,272 @@ public sealed partial class ClassicSurface
     }
 
     // ---- the page ----
+    // As the game's list of rulesets: at the left the yellow bar that makes a new one over the presets, at the right what is in
+    // the chosen one. One thing at a time has the frame: what the pointer or the keys are on, else the chosen preset.
+
+    string _presetFramed = ""; double _presetFramedAt = -9, _presetSelAt = -9;
 
     void PaintPresets(Graphics g, int W, int H)
     {
-        float s = _s, x = Gutter * s, cw = W - 2 * x, top = (ContentTop - 14) * s, bottom = H - (StatusH + 14) * s;
+        float s = _s, x = Gutter * s, cw = W - 2 * x, top = (ContentTop - 8) * s, bottom = H - (StatusH + 22) * s;
         _presetFocusables.Clear();
         void Focusable(string id, float fx, float fy, float fw, float fh) { AddHit(id, fx, fy, fw, fh); _presetFocusables.Add((id, new RectangleF(fx, fy, fw, fh))); }
         bool KeyHot(string id) => _keys && _presetFocus == id;
         void Button(string id, string label, float bx, float by, float bw, float bh, bool primary, float px)
         {
             ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _hover == id || KeyHot(id)), true, px, _alpha, press: Press(id));
-            if (KeyHot(id)) FocusRing(g, bx, by, bw, bh);
             Focusable(id, bx, by, bw, bh);
         }
-        PaintSectionHead(g, "Presets", sub: true);
+        PaintBand(g, W, "Presets", _presetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
+        if (_presets.Presets.Count == 0) { PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
 
-        if (_presets.Presets.Count == 0)
+        string framed = _hover.StartsWith("ps:") ? _hover : _keys && _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;
+        if (framed != _presetFramed) (_presetFramed, _presetFramedAt) = (framed, _presetFramed == "" ? -9 : Now);
+        float flash = 1 - Clamp01((float)(Now - _presetFramedAt) / .16f);
+        void Flash(string id, float fx, float fy, float fw, float fh) { if (id == framed && flash > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * flash)))) g.FillRectangle(b, fx, fy, fw, fh); }
+        // (the columns come in from the page's edges, a row after the other)
+        GraphicsState Enter(int i, float from)
         {
-            var st0 = PushReveal(g, 0);
-            float tw = Math.Min(cw, 620 * s);
-            const string about = "A preset is a set of mods. Playing one turns its mods on and the others off. Nothing is uninstalled.";
-            float ah = g.MeasureString(UiLocale.Text(about), FB(15 * s), (int)tw).Height;
-            ArtworkTheme.Label(g, "No presets yet", FB(22 * s, true), A(ArtworkTheme.Text), x, top + 10 * s, 30 * s);
-            ArtworkTheme.DrawWrapped(g, about, FB(15 * s), A(ArtworkTheme.Muted), x - 2 * s, top + 48 * s, tw, ah + 4 * s);
-            Button("ps:new", "New preset", x, top + 48 * s + ah + 22 * s, 150 * s, 42 * s, true, 14 * s);
-            PopFade(g, st0);
-            return;
+            float e = ArtworkTheme.Ease(Clamp01(((float)(Now - _viewAt) - Math.Min(i, 8) * .018f) / .2f));
+            var st = PushFade(g, e, 0); g.TranslateTransform(from * s * (1 - e), 0); return st;
         }
 
-        float lw = Math.Clamp(cw * 0.3f, 170 * s, 290 * s), gap = Math.Clamp(cw * 0.05f, 24 * s, 48 * s), rx = x + lw + gap, rw = x + cw - rx;
+        float lw = Math.Clamp(cw * 0.3f, 194 * s, 310 * s), gap = Math.Clamp(cw * 0.05f, 24 * s, 48 * s), rx = x + lw + gap, rw = x + cw - rx;
         _presetSplit = rx - gap / 2;
-
-        // the presets, and the button for another one under them
+        var installed = InstalledMods();
+        string About(LaunchPreset p, float room)
         {
-            var st = PushReveal(g, 0);
-            float rowGap = 12 * s, itemH = 54 * s, rowH = itemH + rowGap, newH = 38 * s;   // (the rows look as News' list does)
+            int missing = _modsChecked ? p.Mods.Count(m => !installed.ContainsKey(m)) : 0;
+            string line = missing > 0 ? UiLocale.Format("{0} missing", missing) : p.Mods.Count == 1 ? UiLocale.Text("1 mod") : UiLocale.Format("{0} mods", p.Mods.Count);
+            string all = UiLocale.Text("Default") + "  \u00B7  " + line;
+            return _presets.Default == p.Id && (missing == 0 || ArtworkTheme.TextWidth(g, all, FB(14 * s, true), 0, false) <= room - 8 * s) ? all : line;
+        }
+
+        // the bar for a new preset, and the presets under it
+        {
+            float rowGap = 12 * s, itemH = 58 * s, rowH = itemH + rowGap, newH = 48 * s, block = (lw < 230 * s ? 40 : 54) * s;
             int n = _presets.Presets.Count;
-            _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - newH - 16 * s - top) / rowH)));
+            void Bar(string id, float y, float h, Color fill, Color corner, string mark, Color markInk)
+            {
+                bool on = id == framed;
+                if (on) SelectFrame(g, x, y, lw, h);
+                else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, x - 1.5f * s, y - 1.5f * s, lw + 3 * s, h + 3 * s);
+                using (var b = new SolidBrush(A(fill))) g.FillRectangle(b, x, y, lw, h);
+                if (id == "ps:sel:" + _presetEdit) Hatch(g, x + block, y, lw - block, h, .06f);
+                Poly(g, corner, (x, y), (x + block, y), (x + block - 12 * s, y + h), (x, y + h));
+                float z = Math.Min(28 * s, block - 18 * s);
+                DrawMark(g, mark, new Turn(z / 48, 0, x + (block - 6 * s - z) / 2, y + (h - z) / 2).At, markInk);
+                Flash(id, x, y, lw, h);
+                Focusable(id, x, y, lw, h);
+            }
+            var st = Enter(0, -90);
+            Bar("ps:new", top, newH, Color.FromArgb(255, 253, 220, 62), Color.FromArgb(255, 34, 30, 20), "plus", Color.FromArgb(255, 253, 220, 62));
+            RowText(g, "New preset", 21 * s, Color.FromArgb(255, 34, 30, 20), x + block + 8 * s, top, lw - block - 20 * s, newH);
+            PopFade(g, st);
+            float from = top + newH + rowGap + 4 * s;
+            _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - from + rowGap) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
-            var installed = InstalledMods();
-            for (int k = 0; k < _presetRows; k++)
+            // (the framed one last: its frame lies over the rows beside it)
+            foreach (int k in Enumerable.Range(0, _presetRows).OrderBy(k => "ps:sel:" + _presets.Presets[_presetFirst + k].Id == framed))
             {
                 var p = _presets.Presets[_presetFirst + k];
                 string id = "ps:sel:" + p.Id;
                 bool sel = p.Id == _presetEdit;
-                float ry = top + k * rowH;
-                float hv = ArtworkTheme.Ease(Hov(id, _hover == id || KeyHot(id)));
-                RowBar(g, x, ry, lw, itemH, sel, 0, 0, sel ? null : ArtworkTheme.Mix(Pale, Color.White, hv));
-                ArtworkTheme.DrawText(g, p.Name, FB(15.5f * s, true), A(sel ? OnAccent : ArtworkTheme.Text), x + 14 * s, ry + 6 * s, lw - 28 * s, 22 * s, localize: false);
-                int missing = _modsChecked ? p.Mods.Count(m => !installed.ContainsKey(m)) : 0;
-                string line = missing > 0 ? UiLocale.Format("{0} missing", missing) : p.Mods.Count == 1 ? UiLocale.Text("1 mod") : UiLocale.Format("{0} mods", p.Mods.Count);
-                if (_presets.Default == p.Id) line = UiLocale.Text("Default") + "  \u00B7  " + line;
-                ArtworkTheme.DrawText(g, line, FB(13 * s), A(sel ? OnAccent : missing > 0 ? ArtworkTheme.Warn : ArtworkTheme.Muted), x + 14 * s, ry + 27 * s, lw - 28 * s, 18 * s, localize: false);
-                if (KeyHot(id)) FocusRing(g, x, ry, lw, itemH);
-                Focusable(id, x, ry, lw, itemH);
+                float ry = from + k * rowH;
+                st = Enter(k + 1, -90);
+                Color ink = sel ? OnAccent : SlateEdge;
+                Bar(id, ry, itemH, sel ? ArtworkTheme.Accent : id == framed ? Color.White : Pale, sel ? Color.Black : Color.FromArgb(255, 188, 200, 212), "presets", sel ? Color.White : ArtworkTheme.Accent);
+                float tx = x + block + 8 * s, tw = lw - block - 20 * s;
+                RowText(g, p.Name, 21 * s, ink, tx, ry + 7 * s, tw, 27 * s, localize: false);
+                string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => !installed.ContainsKey(m));
+                ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Pale, .25f)), tx - 2 * s, ry + 33 * s, tw + 4 * s, 18 * s, localize: false);
+                PopFade(g, st);
             }
-            PaintListBar(g, x + lw + 5 * s, top, _presetRows * rowH - rowGap, _presetFirst, _presetRows, n);
-            float nw = Math.Min(lw, ArtworkTheme.TextWidth(g, "New preset", FB(14 * s, true)) + 40 * s);
-            Button("ps:new", "New preset", x, top + _presetRows * rowH + 10 * s, nw, newH, false, 14 * s);
-            PopFade(g, st);
+            if (Now - _viewAt > .3) PaintListBar(g, x + lw + 10 * s, from, _presetRows * rowH - rowGap, _presetFirst, _presetRows, n);
         }
 
         if (_presets.Find(_presetEdit) is not { } cur) return;
-        var st2 = PushReveal(g, 1);
         bool isDefault = _presets.Default == cur.Id;
+        var mods = PresetMods(cur);
+        // (another preset: what is in it slides in, as the picture does in Play's menus)
+        float change = ArtworkTheme.Ease(Clamp01((float)(Now - _presetSelAt) / .18f));
+        var whole = PushFade(g, .3f + .7f * change, 0); g.TranslateTransform((1 - change) * 26 * s, 0);
 
-        // its name and what it does, with its buttons at the right, or under them where the column is narrow
+        // its name and what is in it, with its buttons at the right, or under them where the column is narrow
         float y = top;
         {
+            var st = Enter(0, 90);
             var buttons = new[] { ("ps:delete", "Delete"), ("ps:rename", "Rename"), ("ps:default", isDefault ? "Remove as default" : "Set as default") };
-            float px = 14 * s, bh = 38 * s, bgap = 10 * s;
-            var widths = buttons.Select(b => ArtworkTheme.TextWidth(g, b.Item2, FB(px, true)) + 32 * s).ToArray();
+            float px = 14.5f * s, bh = 40 * s, bgap = 12 * s;
+            var widths = buttons.Select(b => ArtworkTheme.TextWidth(g, b.Item2, FB(px, true)) + 34 * s).ToArray();
             float all = widths.Sum() + bgap * (widths.Length - 1);
-            bool beside = all + 200 * s <= rw;
-            if (all > rw) { float fit = (rw - bgap * (widths.Length - 1)) / widths.Sum(); for (int i = 0; i < widths.Length; i++) widths[i] *= fit; }
-            float nameW = beside ? rw - all - 20 * s : rw;
-            ArtworkTheme.DrawText(g, cur.Name, FB(26 * s, true), A(ArtworkTheme.Text), rx - 4 * s, y - 2 * s, nameW, 34 * s, localize: false);
-            ArtworkTheme.DrawText(g, isDefault ? "Modded plays this preset" : "Set it as default to play it with Modded", FB(14 * s), A(ArtworkTheme.Muted), rx - 2 * s, y + 34 * s, nameW, 20 * s);
-            float bx = beside ? rx + rw - all : rx, by = beside ? y + 6 * s : y + 66 * s;
+            bool beside = all + 220 * s <= rw;
+            if (all > rw)
+            {
+                // (smaller words in a narrower button, rather than words cut short)
+                float pads = 28 * s * widths.Length, words = widths.Sum() - 34 * s * widths.Length, fit = (rw - 2 * s - bgap * (widths.Length - 1) - pads) / words;
+                px *= fit * .98f;
+                for (int i = 0; i < widths.Length; i++) widths[i] = (widths[i] - 34 * s) * fit + 28 * s;
+            }
+            float nameW = beside ? rw - all - 24 * s : rw;
+            RowText(g, cur.Name, 32 * s, ArtworkTheme.Text, rx, y - 2 * s, nameW, 32 * s, localize: false);
+            string line = UiLocale.Format("{0} of {1} mods", mods.Count(m => !m.Missing && cur.Mods.Contains(m.Name)), mods.Count(m => !m.Missing));
+            if (isDefault) line += "  \u00B7  " + UiLocale.Text("Modded plays this preset");
+            ArtworkTheme.DrawText(g, line, FB(15 * s), A(ArtworkTheme.Muted), rx - 2 * s, y + 34 * s, nameW + 4 * s, 22 * s, localize: false);
+            float bx = beside ? rx + rw - all : rx + 2 * s, by = beside ? y + 6 * s : y + 68 * s;
             for (int i = 0; i < buttons.Length; i++)
             {
                 Button(buttons[i].Item1, buttons[i].Item2, bx, by, widths[i], bh, buttons[i].Item1 == "ps:default" && !isDefault, px);
                 bx += widths[i] + bgap;
             }
-            y += (beside ? 66 : 118) * s;
+            y += (beside ? 72 : 126) * s;
+            PopFade(g, st);
         }
-        SettingsLine(g, rx, rx + rw, y);
 
-        // ARCropolis' code patches: three choices, the chosen one underlined; under the name where they leave it no room
+        // ARCropolis' code patches: a row with three choices, under its name where they leave it no room
+        const float rowPitch = 53, rowTall = 44;
         {
-            var choices = new[] { ("auto", "Auto", cur.CodePatches == null), ("on", "On", cur.CodePatches == true), ("off", "Off", cur.CodePatches == false) };
-            const string name = "Code patches", help = "Auto: on while a mod is on";
-            float ch = 50 * s, cgap = 24 * s, all = choices.Sum(c => ArtworkTheme.TextWidth(g, c.Item2, FB(14.5f * s, c.Item3))) + 2 * cgap;
-            float need = Math.Max(ArtworkTheme.TextWidth(g, name, FB(15.5f * s, true)), ArtworkTheme.TextWidth(g, help, FB(13 * s))) + 16 * s;
-            bool under = need + all > rw;
-            ArtworkTheme.DrawText(g, name, FB(15.5f * s, true), A(ArtworkTheme.Text), rx - 2 * s, y + 5 * s, under ? rw : rw - all, 22 * s);
-            ArtworkTheme.DrawText(g, help, FB(13 * s), A(ArtworkTheme.Muted), rx - 2 * s, y + 26 * s, under ? rw : rw - all, 18 * s);
-            float cx = under ? rx : rx + rw - all, cy = under ? y + 44 * s : y + 6 * s, h = under ? 34 * s : ch - 12 * s;
-            foreach (var (key, label, on) in choices)
+            var st = Enter(1, 90);
+            string[] keys = ["auto", "on", "off"], names = ["Auto", "On", "Off"];
+            int at = cur.CodePatches switch { null => 0, true => 1, _ => 2 };
+            bool under = rw < 430 * s, on = framed.StartsWith("ps:code:");
+            float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : 82 * s, end = under ? 0 : 3 * pw + 16 * s + 34 * s;
+            if (!under) RowBar(g, rx, y, rw, h, on, end);
+            else
             {
-                string id = "ps:code:" + key;
-                var f = FB(14.5f * s, on);
-                float hv = ArtworkTheme.Ease(Hov(id, _hover == id || KeyHot(id)));
-                float w = ArtworkTheme.Label(g, label, f, A(on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, hv)), cx, cy, h);
-                if (on) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, cx, cy + h / 2 + 12 * s, w, Math.Max(2, 2 * s));
-                if (KeyHot(id)) FocusRing(g, cx - 6 * s, cy + 3 * s, w + 12 * s, h - 6 * s);
-                Focusable(id, cx - 10 * s, cy, w + 20 * s, h);
-                cx += w + cgap;
+                RowBar(g, rx, y, rw, h, on);
+                using var b = new SolidBrush(A(on ? Color.White : Pale)); g.FillRectangle(b, rx, y + 40 * s, rw, h - 40 * s);
             }
-            y += under ? 82 * s : ch;
-            HLine(g, rx, rx + rw, y);
+            RowText(g, "Code patches", 20 * s, Color.White, rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
+            float px = under ? rx + 14 * s : rx + rw - 14 * s - 3 * pw - 16 * s, py = under ? y + 47 * s : y + 8 * s, ph = 28 * s;
+            for (int i = 0; i < 3; i++, px += pw + 8 * s)
+            {
+                string id = "ps:code:" + keys[i];
+                if (id == framed && i != at) using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, px - 2.5f * s, py - 2.5f * s, pw + 5 * s, ph + 5 * s);
+                PaintPill(g, names[i], px, py, pw, ph, i == at, true);
+                if (KeyHot(id)) FocusRing(g, px - 2 * s, py - 2 * s, pw + 4 * s, ph + 4 * s);
+                Focusable(id, px - 4 * s, py - 6 * s, pw + 8 * s, ph + 12 * s);
+            }
+            y += h + (rowPitch - rowTall + 8) * s;
+            PopFade(g, st);
         }
 
-        // its mods, each with a switch
-        var mods = PresetMods(cur);
-        float hh = 38 * s, modH = 42 * s;
-        ArtworkTheme.Label(g, UiLocale.Format("{0} of {1} mods", mods.Count(m => !m.Missing && cur.Mods.Contains(m.Name)), mods.Count(m => !m.Missing)), FB(13.5f * s), A(ArtworkTheme.Muted), rx, y, hh);
-        y += hh;
-        if (mods.Count == 0) ArtworkTheme.Label(g, _modsChecked ? "No mods yet" : "Loading\u2026", FB(15 * s), A(ArtworkTheme.Muted), rx, y + 12 * s, 24 * s);
-        _presetModRows = Math.Max(1, (int)((bottom - y) / modH));
+        // its mods, each with its picture and a switch
+        float modH = rowPitch * s, barH = rowTall * s;
+        if (mods.Count == 0) RowText(g, _modsChecked ? "No mods yet" : "Loading\u2026", 20 * s, ArtworkTheme.Muted, rx, y + 6 * s, rw, 30 * s);
+        _presetModRows = Math.Max(1, (int)((bottom - y + modH - barH) / modH));
         _presetModFirst = Math.Clamp(_presetModFirst, 0, Math.Max(0, mods.Count - _presetModRows));
-        for (int k = 0; k < _presetModRows && _presetModFirst + k < mods.Count; k++)
+        foreach (int k in Enumerable.Range(0, Math.Min(_presetModRows, mods.Count - _presetModFirst)).OrderBy(k => "ps:mod:" + (_presetModFirst + k) == framed))
         {
             int i = _presetModFirst + k;
             var m = mods[i];
             string id = "ps:mod:" + i;
-            bool on = cur.Mods.Contains(m.Name);
-            float ry = y + k * modH, hv = Hov(id, _hover == id || KeyHot(id)), right = rx + rw - (SwitchW + 56) * s;
-            RowBar(g, rx, ry, rw, modH - 7 * s, KeyHot(id) || _hover == id, (SwitchW + 36) * s, 0, on || KeyHot(id) || _hover == id ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
-            using var onRow = new Scheme(ArtworkTheme, Slate, Color.White, Slate);
-            ry -= 3.5f * s;
-            SettingsSwitch(g, rx + rw - 12 * s, ry, modH, on, hv);
-            if (m.Missing)
+            bool on = cur.Mods.Contains(m.Name), hot = id == framed;
+            bool under = m.Missing && rw <= 400 * s;   // "Not installed" under the name, where there is no room beside it
+            float ry = y + k * modH, right = rx + rw - (SwitchW + 56) * s, pic = 58 * s;
+            var st = Enter(k + 2, 90);
+            RowBar(g, rx, ry, rw, barH, hot, (SwitchW + 36) * s, 0, on || hot ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+            PaintPresetPicture(g, m.Name, rx, ry, pic, barH, on || hot);
+            using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
             {
-                float bw = ArtworkTheme.TextWidth(g, "Not installed", FB(11.5f * s, true)) + 16 * s;
-                right -= bw;
-                Badge(g, "Not installed", right, ry + (modH - 20 * s) / 2, Color.FromArgb(255, 255, 204, 64), Color.FromArgb(255, 34, 30, 20));
-                right -= 10 * s;
+                SettingsSwitch(g, rx + rw - 14 * s, ry, barH, on, 0);
+                if (under)
+                    RowText(g, "Not installed", 13 * s, PillYellow, rx + pic + 10 * s, ry + 25 * s, right - rx - pic - 12 * s, 14 * s);
+                else if (m.Missing)
+                {
+                    right -= ArtworkTheme.TextWidth(g, "Not installed", FB(11.5f * s, true)) + 16 * s;
+                    Badge(g, "Not installed", right, ry + (barH - 20 * s) / 2, PillYellow, PillInk);
+                    right -= 10 * s;
+                }
+                else if (m.Plugin && rw > 400 * s)
+                    right -= ArtworkTheme.Label(g, "Plugin", FB(14 * s, true), A(ArtworkTheme.Muted), rx, ry, barH, 0, StringAlignment.Far, right - rx) + 12 * s;
+                RowText(g, m.Title, 20 * s, on || hot ? Color.White : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 4 * s : 0), right - rx - pic - 12 * s, under ? 22 * s : barH, localize: false);
             }
-            else if (m.Plugin)
-                right -= ArtworkTheme.Label(g, "Plugin", FB(13 * s), A(ArtworkTheme.Muted), rx, ry, modH, 0, StringAlignment.Far, right - rx) + 10 * s;
-            ArtworkTheme.DrawText(g, m.Title, FB(15 * s, true), A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), rx + 14 * s, ry, right - rx - 16 * s, modH, localize: false);
-            Focusable(id, rx, ry, rw, modH);
+            Flash(id, rx, ry, rw, barH);
+            Focusable(id, rx, ry, rw, barH);
+            PopFade(g, st);
         }
-        PaintListBar(g, rx + rw + 6 * s, y, _presetModRows * modH, _presetModFirst, _presetModRows, mods.Count);
-        PopFade(g, st2);
+        if (Now - _viewAt > .3) PaintListBar(g, rx + rw + 11 * s, y, _presetModRows * modH - (modH - barH), _presetModFirst, _presetModRows, mods.Count);
+        PopFade(g, whole);
+
+        _help = framed switch
+        {
+            "ps:new" => UiLocale.Text("Make a preset from the mods that are on now, or an empty one."),
+            "ps:default" => UiLocale.Text(isDefault ? "Modded goes back to your own mods." : "Modded plays this preset from now on."),
+            "ps:rename" => UiLocale.Text("Give this preset another name."),
+            "ps:delete" => UiLocale.Text("Delete this preset. Its mods stay installed."),
+            "ps:code:auto" => UiLocale.Text("Code patches are on while a mod is on."),
+            "ps:code:on" => UiLocale.Text("Code patches are always on with this preset."),
+            "ps:code:off" => UiLocale.Text("Code patches are always off with this preset."),
+            _ when framed.StartsWith("ps:mod:") && int.TryParse(framed[7..], out int i) && i < mods.Count =>
+                UiLocale.Text(mods[i].Missing ? "This mod is no longer installed. Turn it off to play the preset." : cur.Mods.Contains(mods[i].Name) ? "This preset turns this mod on." : "This preset leaves this mod off."),
+            _ when framed == "ps:sel:" + _presetEdit => UiLocale.Text(isDefault ? "Modded plays this preset" : "Set it as default to play it with Modded"),
+            _ when framed.StartsWith("ps:sel:") => UiLocale.Text("Choose this preset to see or change its mods."),
+            _ => "",
+        };
+    }
+
+    // The page before the first preset: what one is, and a picture beside it.
+    void PaintNoPresets(Graphics g, int W, float x, float cw, float top, float bottom, Action<string, string, float, float, float, float, bool, float> button)
+    {
+        float s = _s, e = ArtworkTheme.Ease(Clamp01((float)(Now - _viewAt) / .25f));
+        bool wide = cw > 760 * s;
+        float tw = wide ? cw * .46f : cw;
+        const string about = "A preset is a set of mods. Playing one turns its mods on and the others off. Nothing is uninstalled.";
+        float ah = g.MeasureString(UiLocale.Text(about), FB(17 * s), (int)tw).Height, all = 44 * s + 16 * s + ah + 30 * s + 50 * s, y = wide ? top + (bottom - top - all) / 2 : top + 20 * s;
+        var st = PushFade(g, e, 0);
+        RowText(g, "No presets yet", 40 * s, ArtworkTheme.Text, x, y, tw, 44 * s);
+        ArtworkTheme.DrawWrapped(g, about, FB(17 * s), A(ArtworkTheme.Muted), x - 2 * s, y + 60 * s, tw + 4 * s, ah + 4 * s);
+        button("ps:new", "New preset", x + 2 * s, y + 90 * s + ah, 190 * s, 50 * s, true, 18 * s);
+        _help = UiLocale.Text("Make a preset from the mods that are on now, or an empty one.");
+        if (wide)
+        {
+            float l = x + tw + 60 * s, h = bottom - top - 10 * s, w = W - l + 20 * s, lean = 70 * s;
+            g.TranslateTransform(120 * s * (1 - e), 0);
+            (float X, float Y)[] shape = [(l + lean, top), (l + w, top), (l + w, top + h), (l, top + h)];
+            using (var b = new SolidBrush(A(Color.Black))) using (var p = PolyPath(Wider(shape, 5 * s))) g.FillPath(b, p);
+            using var path = PolyPath(shape);
+            var clip = g.Save(); g.SetClip(path, CombineMode.Intersect);
+            g.DrawImage(SceneImage("presets", PageColor(), w, h), new RectangleF(l, top, w, h), _alpha);
+            g.Restore(clip);
+        }
+        PopFade(g, st);
+    }
+
+    // The left end of a mod's row: its picture, filling a slanted block, or the mark of a mod.
+    void PaintPresetPicture(Graphics g, string name, float x, float y, float w, float h, bool lit)
+    {
+        float cut = 12 * _s;
+        Poly(g, Color.FromArgb(255, 20, 27, 32), (x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
+        if (_modThumbs.TryGetValue(name, out var pic) && pic.Width > 0 && pic.Height > 0)
+        {
+            using var path = PolyPath((x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
+            var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
+            g.DrawImage(Drawn("row:" + _modThumbsAt + name, w, h, (to, w, h) => { float k = Math.Max(w / pic.Width, h / pic.Height); to.DrawImage(pic, new RectangleF((w - pic.Width * k) / 2, (h - pic.Height * k) / 2, pic.Width * k, pic.Height * k), 1); }), new RectangleF(x, y, w, h), _alpha * (lit ? 1 : .55f));
+            g.Restore(st);
+            return;
+        }
+        float z = 24 * _s;
+        DrawMark(g, "mods", new Turn(z / 48, 0, x + (w - cut / 2 - z) / 2, y + (h - z) / 2).At, ArtworkTheme.Fade(Color.White, lit ? .85f : .5f));
+    }
+
+    // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
+    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true)
+    {
+        if (localize) text = UiLocale.Text(text);
+        if (w <= 0 || text == "") return;
+        float tw = ArtworkTheme.TextWidth(g, text, FH(px), 0, false);
+        if (tw > w) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
+        var f = FH(px);
+        if (ArtworkTheme.TextWidth(g, text, f, 0, false) > w)
+        {
+            int n = text.Length;
+            while (n > 1 && ArtworkTheme.TextWidth(g, text[..n].TrimEnd() + "...", f, 0, false) > w) n--;
+            text = text[..n].TrimEnd() + "...";   // (the heavy face has its ellipsis at half height)
+        }
+        var (cap, up) = ArtworkTheme.Caps(f);
+        using var b = new SolidBrush(A(c));
+        g.DrawString(text, f, b, x, y + (h - cap) / 2 - up, ArtworkTheme.Typo);
     }
 
     // How far a list is scrolled: a thin bar beside it.

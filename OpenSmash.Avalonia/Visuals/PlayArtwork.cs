@@ -10,8 +10,8 @@ namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
 {
-    /// <summary>one choice in a panel's menu (with no Id only shown, as how far a job is); Help is the line about it in the help bar</summary>
-    readonly record struct PlayItem(string Id, string Label, string Help, bool Main = false, bool On = true, string? Icon = null);
+    /// <summary>one choice in a panel's menu (with no Id only shown, as how far a job is); Help is the line about it in the help bar, Tint its own colour in place of the menu's</summary>
+    readonly record struct PlayItem(string Id, string Label, string Help, bool Main = false, bool On = true, string? Icon = null, Color? Tint = null);
     /// <summary>a panel and its menu: Short is the panel's line, Line what the menu says; Percent below 0 is no bar</summary>
     sealed record PlayMenu(string Id, string Title, string Help, string Short, string Line, PlayItem[] Items, string Detail = "", int Percent = -1);
 
@@ -29,8 +29,7 @@ public sealed partial class ClassicSurface
         {
             new("vanilla", "Vanilla", "Play without mods.", "", "",
                 [new("play:vanilla", "Play", "Start the game without mods.", true, !Busy), new("play:vanilla:room", "Private room", together, On: !Busy), new("play:vanilla:pad", "Button layout", "Choose what each button does.")]),
-            new("mods", "Modded", "Play with your mods on.", ModdedLine(), ModdedLine(),
-                [new("play:mods", "Play", "Start the game with your mods on.", true, !Busy), new("play:mods:room", "Private room", together, On: !Busy), new("play:mods:list", "Your mods", "Turn mods on and off, or get new ones.")]),
+            ModdedMenu(together),   // (PlayModded.cs)
         };
         if (RankedShown) menus.Add(RankedMenu());
         return menus.ToArray();
@@ -72,7 +71,6 @@ public sealed partial class ClassicSurface
         switch (id)
         {
             case "play:back": OpenPlayMenu(""); return true;
-            case "play:mods:list": Navigate("mods"); return true;
             case "play:vanilla:pad": Navigate("remap"); return true;
             case "play:arena:board": Navigate("profile"); Activate("comp:tab:ranked"); return true;
             case "play:vanilla":
@@ -84,7 +82,7 @@ public sealed partial class ClassicSurface
                 if (!Busy) ActionRequested?.Invoke(id == "play:vanilla:room" ? "hostjoin:vanilla" : "hostjoin:mods");
                 return true;
             case "play:arena": if (ArenaSupported) ActionRequested?.Invoke("community:arena"); return true;
-            default: return false;
+            default: return ActivateModded(id);   // (PlayModded.cs)
         }
     }
 
@@ -173,7 +171,7 @@ public sealed partial class ClassicSurface
         if (over > 0)
         {
             float alpha = _alpha; _alpha = over;
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, .32f)))) g.FillRectangle(b, 0, top, W, bottom - top);
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, .64f * LookOf(menus[at].Id).Dark)))) g.FillRectangle(b, 0, top, W, bottom - top);
             _alpha = alpha;
             DrawMark(g, menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
         }
@@ -186,26 +184,28 @@ public sealed partial class ClassicSurface
         g.Restore(clip); g.Moving = false;
     }
 
+    // How far a shape reaches to the left and to the right at a height.
+    static (float L, float R) Across((float X, float Y)[] at, float y)
+    {
+        float l = float.MaxValue, r = float.MinValue;
+        for (int k = 0; k < at.Length; k++)
+        {
+            var (p, q) = (at[k], at[(k + 1) % at.Length]);
+            if (p.Y > y == q.Y > y) continue;
+            float x = p.X + (y - p.Y) / (q.Y - p.Y) * (q.X - p.X);
+            l = Math.Min(l, x); r = Math.Max(r, x);
+        }
+        return (l, r);
+    }
+
     // A slanted panel takes clicks where it is drawn: in slices, since a hit is a rectangle.
     void AddPolyHit(string id, (float X, float Y)[] at)
     {
         const int slices = 12;
         float y0 = at.Min(p => p.Y), h = (at.Max(p => p.Y) - y0) / slices;
-        (float L, float R) At(float y)
-        {
-            float l = float.MaxValue, r = float.MinValue;
-            for (int k = 0; k < at.Length; k++)
-            {
-                var (p, q) = (at[k], at[(k + 1) % at.Length]);
-                if (p.Y > y == q.Y > y) continue;
-                float x = p.X + (y - p.Y) / (q.Y - p.Y) * (q.X - p.X);
-                l = Math.Min(l, x); r = Math.Max(r, x);
-            }
-            return (l, r);
-        }
         for (int i = 0; i < slices; i++)
         {   // (no wider than the panel at the slice's top and bottom, so that it never reaches the next panel)
-            var (a, b) = (At(y0 + (i + .01f) * h), At(y0 + (i + .99f) * h));
+            var (a, b) = (Across(at, y0 + (i + .01f) * h), Across(at, y0 + (i + .99f) * h));
             float l = Math.Max(a.L, b.L), r = Math.Min(a.R, b.R);
             if (r > l) AddHit(id, l, y0 + i * h, r - l, h);
         }
@@ -476,10 +476,11 @@ public sealed partial class ClassicSurface
 
     // How one menu is laid out, in units of a page that is 1280 wide and 616 high: its tiles for n choices (the main one
     // first), two points of the mark and where they lie on the page (the mark, very large, is the white behind the menu), the
-    // part of the mark and of the page that the picture lies in and where the picture's middle is, and the strip's line.
+    // part of the mark and of the page that the picture lies in and where the picture's middle is, the strip's line, how dark
+    // the page's colour is, and its tiles in a narrow window (its width, from, to) where they are not simply one under the other.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
-        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip);
+        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Dark = .5f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null);
     static MenuLook LookOf(string id) => id switch { "vanilla" => VanillaLook, "mods" => ModdedLook, "hdr" => HdrLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
@@ -557,7 +558,8 @@ public sealed partial class ClassicSurface
             float x = 30, y = 72, end = 616 - 24, gap = 16;
             if (info != "") { strip = new(x * s, top + y * v, (w - 2 * x) * s, 76 * s); y += 76 * s / v + 26; }
             float all = n == 0 ? 0 : Math.Min(end - y, 210 + (n - 1) * 130) - gap * (n - 1), weights = m.Items.Sum(i => i.Main ? 1.6f : 1f);
-            foreach (var item in m.Items) { float h = all * (item.Main ? 1.6f : 1f) / weights; tiles.Add([(x + 16, y), (w - x, y), (w - x - 16, y + h), (x, y + h)]); y += h + gap; }
+            if (LookOf(m.Id).Narrow is { } narrow) tiles = narrow(w, y, end);
+            else foreach (var item in m.Items) { float h = all * (item.Main ? 1.6f : 1f) / weights; tiles.Add([(x + 16, y), (w - x, y), (w - x - 16, y + h), (x, y + h)]); y += h + gap; }
         }
         else
         {
@@ -569,7 +571,7 @@ public sealed partial class ClassicSurface
         int sel = Array.FindIndex(m.Items, i => i.Id != "" && i.Id == chosen);
         if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].Help);
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
-        string state = "page:" + m.Id + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + m.Percent + string.Join('|', m.Items.Select(i => i.Label + i.On + i.Icon));
+        string state = "page:" + m.Id + (m.Id == "mods" ? ModdedPictures : "") + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + m.Percent + string.Join('|', m.Items.Select(i => i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
         void Still(Graphics to)
         {
@@ -624,7 +626,7 @@ public sealed partial class ClassicSurface
     void PaintMenuField(Graphics g, string id, Color c, int W, float top, float bottom)
     {
         float s = _s, h = bottom - top;
-        g.DrawImage(FieldImage("menu:" + id, c, W, h, 91, .5f), new RectangleF(0, top, W, h), _alpha);
+        g.DrawImage(FieldImage("menu:" + id, c, W, h, 91, LookOf(id).Dark), new RectangleF(0, top, W, h), _alpha);
         if (_playRows) return;
         var mark = MenuMark(id, W, top, bottom);
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, h));
@@ -643,7 +645,7 @@ public sealed partial class ClassicSurface
         using var path = new GraphicsPath(); path.AddPolygon(part);
         var clip = g.Save(); g.SetClip(room); g.SetClip(path, CombineMode.Intersect);
         float swap = ArtworkTheme.Ease(Clamp01(since / .22f)), slide = (1 - swap) * 26 * s;
-        g.DrawImage(SceneImage(picture, c, room.Width + 30 * s, room.Height, look.Middle), new RectangleF(room.X - 15 * s + slide, room.Y, room.Width + 30 * s, room.Height), _alpha * shown * (.35f + .65f * swap));
+        g.DrawImage((id == "mods" ? ModdedPicture(picture, room.Width + 30 * s, room.Height, look.Middle) : null) ?? SceneImage(picture, c, room.Width + 30 * s, room.Height, look.Middle), new RectangleF(room.X - 15 * s + slide, room.Y, room.Width + 30 * s, room.Height), _alpha * shown * (.35f + .65f * swap));
         g.Restore(clip);
     }
 
@@ -667,8 +669,9 @@ public sealed partial class ClassicSurface
     void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, bool on, int percent, float since)
     {
         float s = _s;
+        c = item.Tint ?? c;
         bool lit = on && item.On, job = item.Id == "";
-        Color dark = ArtworkTheme.Mix(c, Color.Black, .84f), bright = Vivid(c), pale = ArtworkTheme.Mix(c, Color.White, .84f);
+        Color dark = ArtworkTheme.Mix(c, Color.Black, item.Tint == null ? .84f : .66f), bright = Vivid(c), pale = ArtworkTheme.Mix(c, Color.White, .84f);
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         var inside = at;
         if (lit)
@@ -701,7 +704,7 @@ public sealed partial class ClassicSurface
             float Y((float X, float Y) a, (float X, float Y) b, float x) => a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X);
             (tl, tr, bl, br) = (Y(at[0], at[1], l), Y(at[0], at[1], r), Y(at[3], at[2], l), Y(at[3], at[2], r));
         }
-        else (l, r, tl, tr, bl, br) = (box.X + 26 * s, box.Right - 26 * s, box.Y, box.Y, box.Bottom, box.Bottom);
+        else { (l, r) = Across(at, box.Y + box.Height / 2); (l, r, tl, tr, bl, br) = (l + 26 * s, r - 26 * s, box.Y, box.Y, box.Bottom, box.Bottom); }
         float w = r - l, h = (bl - tl + br - tr) / 2;
         var lie = new Perspective(w, h, new(l, tl), new(r, tr), new(r, br), new(l, bl));
 
