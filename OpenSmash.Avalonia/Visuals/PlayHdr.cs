@@ -15,5 +15,5 @@ public sealed partial class ClassicSurface
             tiles.Add([(Left(y), y), (Right(y), y), (Right(y + h), y + h), (Left(y + h), y + h)]);
         }
         return tiles;
-    }, (36, 24.17f), (348, -10), (28.9f, 32.23f), (196, 640), 0, new(0, 0, 371, 616), .42f, new(262, 532, 938, 60));
+    }, (36, 24.17f), (348, -10), (28.9f, 32.23f), (196, 640), 0, new(0, 0, 371, 616), .42f, new(262, 532, 938, 60), Big: .62f);
 }

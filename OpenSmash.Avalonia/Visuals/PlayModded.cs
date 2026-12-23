@@ -13,5 +13,5 @@ public sealed partial class ClassicSurface
         row[^1] = Rounded(row[^1], 0, 0, 110, 0);
         tiles.AddRange(row);
         return tiles;
-    }, (41, 25), (110, 78), (41, 38), (110, 602), 0, new(0, 0, 384, 616), .5f, new(392, 486, 808, 60));
+    }, (41, 25), (110, 78), (41, 38), (110, 602), 0, new(0, 64, 384, 552), .46f, new(392, 486, 808, 60), Big: .7f);
 }
