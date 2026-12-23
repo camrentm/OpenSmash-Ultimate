@@ -1263,6 +1263,7 @@
     "A new version of SSBU Arena: a few minutes.": "SSBU Arena 新版本：只需几分钟。",
     "Updated, it plays without SSBU Arena's own window.": "更新后，游戏不再需要 SSBU Arena 自己的窗口。",
     "Windows Smart App Control blocked SSBU Arena's game. Windows Security > App & browser control > Smart App Control: Off.": "Windows 智能应用控制阻止了 SSBU Arena 的游戏。Windows 安全中心 > 应用和浏览器控制 > 智能应用控制：关闭。",
+    "Windows blocked SSBU Arena's game. Turn off Smart App Control in Windows Security.": "Windows 阻止了 SSBU Arena 的游戏。请在 Windows 安全中心关闭智能应用控制。",
     "SSBU Arena's game could not start its graphics: update the graphics driver.": "SSBU Arena 的游戏无法启动图形：请更新显卡驱动。",
     "The game closed with an error. The report was sent: thank you.": "游戏因错误关闭。报告已发送：谢谢。",
     "The game closed with an error.": "游戏因错误关闭。",

@@ -477,6 +477,7 @@
     "A new version of SSBU Arena: a few minutes.": "SSBU Arena の新しいバージョンです。数分で終わります。",
     "Updated, it plays without SSBU Arena's own window.": "更新すると、SSBU Arena 専用のウィンドウなしでプレイできます。",
     "Windows Smart App Control blocked SSBU Arena's game. Windows Security > App & browser control > Smart App Control: Off.": "Windows の Smart App Control が SSBU Arena のゲームをブロックしました。Windows セキュリティ > アプリとブラウザーの制御 > Smart App Control: オフ。",
+    "Windows blocked SSBU Arena's game. Turn off Smart App Control in Windows Security.": "Windows が SSBU Arena のゲームをブロックしました。Windows セキュリティで Smart App Control をオフにしてください。",
     "SSBU Arena's game could not start its graphics: update the graphics driver.": "SSBU Arena のゲームがグラフィックスを開始できませんでした。グラフィックドライバーを更新してください。",
     "The game closed with an error. The report was sent: thank you.": "ゲームがエラーで終了しました。レポートを送信しました。ありがとうございます。",
     "The game closed with an error.": "ゲームがエラーで終了しました。",

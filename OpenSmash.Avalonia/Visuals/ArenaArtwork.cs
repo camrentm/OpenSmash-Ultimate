@@ -87,6 +87,7 @@ public sealed partial class ClassicSurface
             case ArenaStateKind.Ready:
                 if (GameRunning) return UiLocale.Text(ArenaBlocked);
                 if (Community.Busy) return UiLocale.Text("Finish in the browser.");
+                if (s.Play?.Hint == "smart_app_control") return UiLocale.Text("Windows blocked SSBU Arena's game. Turn off Smart App Control in Windows Security.");   // (the shared sentence is too long here)
                 if (ArenaText.LastPlay(s) is { Length: > 0 } last) return UiLocale.Text(last);
                 if (Arena.PlayBusy) return UiLocale.Text("SSBU Arena's window is open");
                 if (Community.AccountMode && !Community.SignedIn) return UiLocale.Text("Sign in to play online. Offline works without an account.");
