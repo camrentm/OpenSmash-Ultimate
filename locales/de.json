@@ -824,6 +824,7 @@
     "Add plugins": "Plugins hinzufügen",
     "Choose your folder": "Ordner wählen",
     "Pick a location. OpenSmash will create its own folder there and take you to setup.": "Wähle einen Ort. OpenSmash legt dort einen eigenen Ordner an und öffnet die Einrichtung.",
+    "Setup opens when the download is done.": "Die Einrichtung öffnet sich nach dem Download.",
     "Install location": "Installationsort",
     "Your OpenSmash project and game build will live here.": "OpenSmash und dein erstelltes Spiel liegen dann hier.",
     "The next screen installs the tools and builds the game from your own game files. You do not need to download the source or build the launcher yourself.": "Die nächste Seite installiert die Werkzeuge und erstellt das Spiel aus deinen eigenen Spieldateien. Du musst weder den Quellcode laden noch den Launcher selbst erstellen.",

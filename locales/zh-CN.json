@@ -1575,6 +1575,7 @@
     "Add plugins": "添加插件",
     "Choose your folder": "选择文件夹",
     "Pick a location. OpenSmash will create its own folder there and take you to setup.": "选择位置。OpenSmash 会在那里创建自己的文件夹，然后打开安装设置。",
+    "Setup opens when the download is done.": "下载完成后会打开安装设置。",
     "Install location": "安装位置",
     "Your OpenSmash project and game build will live here.": "OpenSmash 和构建好的游戏会放在这里。",
     "The next screen installs the tools and builds the game from your own game files. You do not need to download the source or build the launcher yourself.": "下一页会安装工具，并用你自己的游戏文件构建游戏。无需自行下载源代码或构建启动器。",
