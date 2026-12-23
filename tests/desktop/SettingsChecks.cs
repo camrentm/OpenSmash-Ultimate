@@ -112,7 +112,7 @@ static class SettingsChecks
         {
             window.Width = w; window.Height = h;
             Render();
-            float scale = h / 720f, x = (float)typeof(ClassicSurface).GetProperty("Gutter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)! * scale, pad = 30 * scale, cardRight = w - x;   // (DetailsArtwork.cs: the card is as wide as the other tabs' rows)
+            float scale = h / 720f, x = (float)typeof(ClassicSurface).GetProperty("Gutter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)! * scale, right = w - x;
             foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Privacy" })
             {
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
@@ -126,9 +126,9 @@ static class SettingsChecks
                 s.SetUpdateResult(state, state == "" ? "" : "A newer OpenSmash is on GitHub.", "0123456789", "abcdef0123", 3);
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
                 var buttons = ids.Select(id => hits.Single(hit => hit.Id == id).R).ToArray();
-                bool inside = buttons.All(r => r.Left >= x + pad - 0.5f && r.Right <= cardRight - pad + 0.5f);
+                bool inside = buttons.All(r => r.Left >= x - 0.5f && r.Right <= right + 0.5f);
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
-                Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the card's margins, apart");
+                Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
                 List($"{w} × {h}, {tab}", everyday.Concat(new[] { "Update", "Storage" }).ToArray());   // (Manage install is open: its pages are listed under it)
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }

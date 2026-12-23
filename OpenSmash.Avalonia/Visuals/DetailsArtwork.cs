@@ -356,8 +356,9 @@ public sealed partial class ClassicSurface
             // (2026-12-20, as the Windows launcher's Storage card) Save disk space, an On / Off row between the text and the
             // buttons: macOS builds don't read the data in place (tools/build_game.py data_in_place), so it has none.
             bool saveRow = SaveDiskSupported && Project != null;
-            float saveH = saveRow ? 78 * s : 0;
-            float pad = 30 * s;
+            float rowH = 78 * s, saveH = saveRow ? rowH + 20 * s : 0;   // (the row, then room above the buttons)
+            float pad = 0;   // (flat on the page, as the other tabs' rows)
+            listTop -= 24 * s; viewH += 24 * s;
             float textW = Math.Min(cwIn - pad * 2, 660 * s);
             string text = _storageText.Length > 0 ? _storageText : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
             // (as tall as what it holds, as the Update card: no empty band between the text and the buttons)
@@ -371,12 +372,7 @@ public sealed partial class ClassicSurface
             float extra = stack ? bh + gap : 0, kMove = stack ? Math.Min(1, inner / wMove) : 1;
             wMove *= kMove;
             float ch = Math.Min(viewH, 118 * s + saveH + textH + extra);
-            using (var p = ArtworkTheme.RoundRect(x, listTop, cwIn, ch, 6 * s))
-            {
-                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.03f)))) g.FillPath(b, p);
-                using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.2f)), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
-            ArtworkTheme.DrawWrapped(g, text, FB(14 * s), A(ArtworkTheme.Muted), x + pad, listTop + 28 * s, textW, Math.Max(0, ch - 118 * s - saveH - extra));
+            ArtworkTheme.DrawWrapped(g, text, FB(14 * s), A(ArtworkTheme.Muted), x + pad - 2 * s, listTop + 28 * s, textW, Math.Max(0, ch - 118 * s - saveH - extra));
             float by = listTop + ch - bh - 28 * s, byRef = by - extra;
             float xMove = x + cwIn - pad - wMove, xRef = stack ? x + cwIn - pad - wRef : xMove - gap - wRef;
             bool can = !_storageBusy;
@@ -386,11 +382,12 @@ public sealed partial class ClassicSurface
                 bool on = SaveDiskOn;
                 float sy = byRef - saveH, wSw = SwitchW * s, hSw = 40 * s, xSw = x + cwIn - pad - wSw;
                 SettingsLine(g, x + pad, x + cwIn - pad, sy);
-                ArtworkTheme.DrawText(g, "Save disk space", FB(15 * s, true), A(ArtworkTheme.Text), x + pad, sy + 15 * s, xSw - x - pad - 16 * s, 22 * s, StringAlignment.Near, StringAlignment.Near);
+                SettingsLine(g, x + pad, x + cwIn - pad, sy + rowH);
+                ArtworkTheme.DrawText(g, "Save disk space", FB(17 * s, true), A(ArtworkTheme.Text), x + pad - 2 * s, sy + 15 * s, xSw - x - pad - 16 * s, 22 * s, StringAlignment.Near, StringAlignment.Near);
                 ArtworkTheme.DrawWrapped(g, "About 14 GB less. Don't move your game files. Applies at the next build.",
-                    FB(13 * s), A(ArtworkTheme.Muted), x + pad, sy + 39 * s, xSw - x - pad - 16 * s, saveH - 41 * s);
+                    FB(13 * s), A(ArtworkTheme.Muted), x + pad - 2 * s, sy + 39 * s, xSw - x - pad - 16 * s, rowH - 41 * s);
                 // (the settings rows' On / Off switch)
-                float ySw = sy + (saveH - hSw) / 2;
+                float ySw = sy + (rowH - hSw) / 2;
                 SettingsSwitch(g, xSw + wSw, ySw, hSw, on, Hov("storage:save_disk", _hover == "storage:save_disk"));
                 AddHit("storage:save_disk", xSw, ySw, wSw, hSw);
             }
@@ -401,12 +398,16 @@ public sealed partial class ClassicSurface
             PopFade(g, st);
         }
 
+        // (the reports' line has its names in capitals: OpenSmash.Core.VersionInfo)
+        static string VersionLine(string root) => OpenSmash.Core.VersionInfo.Line(root).Replace("LAUNCHER ", "Launcher ").Replace("RECOMP ", "Recomp ").Replace("GAME ", "Game ");
+
         void PaintUpdateSettings(Graphics g, int W, int H, float x, float cw, float listTop, float viewH)
         {
             float s = _s;
             var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
             float cwIn = cw;   // (2026-12-20: as wide as the other tabs' rows, so the group's row at the right sits over its edge; the text keeps a readable width)
-            float pad = 30 * s, bh = 44 * s, gap = 12 * s, inner = cwIn - pad * 2;
+            float pad = 0, bh = 44 * s, gap = 12 * s, inner = cwIn - pad * 2;   // (flat on the page, as the other tabs' rows)
+            listTop -= 20 * s; viewH += 20 * s;
             float textW = Math.Min(cwIn - pad * 2, 660 * s);
             float wApply = 150 * s, wCheck = 210 * s, wBuild = 220 * s;
             bool showApply = _updateState == "available" || _updateApplying;
@@ -433,26 +434,21 @@ public sealed partial class ClassicSurface
             float ch = Math.Min(viewH, by + bh + 28 * s - listTop);
             by = Math.Min(by, listTop + ch - bh - 28 * s);
             float byBuild = by - extra;
-            using (var p = ArtworkTheme.RoundRect(x, listTop, cwIn, ch, 6 * s))
-            {
-                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.03f)))) g.FillPath(b, p);
-                using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.2f)), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
             string status; Color color;
             switch (_updateState)
             {
                 case "checking": status = "Checking GitHub\u2026"; color = ArtworkTheme.Muted; break;
                 case "updating": status = "Updating OpenSmash\u2026"; color = ArtworkTheme.Accent; break;
-                case "available": status = _updateBehind == 1 ? "1 new commit" : $"{_updateBehind} new commits"; color = ArtworkTheme.Accent; break;
+                case "available": status = _updateBehind == 1 ? "1 new commit" : $"{_updateBehind} new commits"; color = ArtworkTheme.Text; break;
                 case "uptodate": status = "Up to date"; color = ArtworkTheme.Text; break;
                 case "error": status = "Could not check"; color = ArtworkTheme.Muted; break;
                 default: status = "Not checked yet"; color = ArtworkTheme.Dim; break;
             }
             ArtworkTheme.Label(g, status, FB(24 * s, true), A(color), x + pad, listTop + 24 * s, 34 * s);
-            ArtworkTheme.DrawWrapped(g, message, FB(15 * s), A(ArtworkTheme.Muted), x + pad, ty, textW, 64 * s);
+            ArtworkTheme.DrawWrapped(g, message, FB(15 * s), A(ArtworkTheme.Muted), x + pad - 2 * s, ty, textW, 64 * s);
             if (!string.IsNullOrEmpty(_updateDetail)) ArtworkTheme.DrawWrapped(g, _updateDetail, FB(13 * s), A(ArtworkTheme.Dim), x + pad, detailY, textW, detailH);
             // (the three versions a report asks for: OpenSmash.Core.VersionInfo; the game's Esc menu shows them too)
-            if (Project != null) ArtworkTheme.Label(g, OpenSmash.Core.VersionInfo.Line(Project.Root), FB(12.5f * s), A(ArtworkTheme.Dim), x + pad, verY, 16 * s);
+            if (Project != null) ArtworkTheme.Label(g, VersionLine(Project.Root), FB(12.5f * s), A(ArtworkTheme.Dim), x + pad, verY, 16 * s);
             if (commits)
             {
                 Font vf = FB(12.5f * s);
@@ -918,7 +914,7 @@ public sealed partial class ClassicSurface
             float mh = Math.Min(H - 40 * s, PromptHeight(bodyH, H) + 2 * rowH), mx = (W - mw) / 2, my = (H - mh) / 2;
             PaintPrompt(g, "Share mods", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, body, FB(15 * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
+            ArtworkTheme.DrawWrapped(g, body, FB(15 * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, bodyH + 4 * s);
             float bh = 40 * s, gap = 12 * s, ry = my + 84 * s + bodyH + 22 * s, colX = mx + pad + 210 * s, wBtn = 160 * s;
             var rows = new[] { ("Your mods", "share_prompt:copy", "Copy code", "share_prompt:share", "Save file"), ("A friend's mods", "share_prompt:paste", "Paste code", "share_prompt:install", "Open file") };
             foreach (var (name, codeId, codeText, fileId, fileText) in rows)
@@ -946,7 +942,7 @@ public sealed partial class ClassicSurface
             float mh = PromptHeight(bodyH, H), mx = (W - mw) / 2, my = (H - mh) / 2;
             PaintPrompt(g, "Check mods", mx, my, mw, mh);
             float pad = 32 * s;
-            ArtworkTheme.DrawWrapped(g, _checkModsText, FB(13.5f * s), A(ArtworkTheme.Muted), mx + pad, my + 84 * s, mw - pad * 2, mh - 84 * s - 32 * s - 46 * s - 28 * s);
+            ArtworkTheme.DrawWrapped(g, _checkModsText, FB(13.5f * s), A(ArtworkTheme.Muted), mx + pad - 2 * s, my + 84 * s, mw - pad * 2, mh - 84 * s - 32 * s - 46 * s - 28 * s);
             float bh = 46 * s, by = my + mh - bh - 28 * s, gap = 12 * s;
             bool hasUpdates = _checkModsUpdates.Count > 0;
             float wClose = 130 * s, wInstall = 190 * s;
@@ -958,7 +954,7 @@ public sealed partial class ClassicSurface
             }
             else
             {
-                xClose = mx + (mw - wClose) / 2;
+                xClose = mx + mw - pad - wClose;
             }
             ArtworkTheme.ButtonAnimated(g, "Close", xClose, by, wClose, bh, s, false, Hov("check_prompt:close", _hover == "check_prompt:close"), true, 13 * s, _alpha, press: Press("check_prompt:close"));
             AddHit("check_prompt:close", xClose, by, wClose, bh);
