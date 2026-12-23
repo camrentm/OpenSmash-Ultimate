@@ -254,6 +254,7 @@ public sealed partial class ClassicSurface : Control
     void UpdateNativeControls()
     {
         UpdateMarketplace();
+        _username.PlaceholderText=OpenSmash.Launcher.UiLocale.Text("Shown to other players online");
         _username.IsVisible=IsInstaller&&_view=="setup"&&!HasPrompt;
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
