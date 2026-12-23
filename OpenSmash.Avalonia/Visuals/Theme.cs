@@ -50,7 +50,7 @@ namespace OpenSmash.Visuals
             using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/" + file));
             return new FontFamily(SKTypeface.FromStream(stream));
         }
-        readonly FontFamily InterRegular = LoadFont("Inter-Regular.ttf"), InterBold = LoadFont("Inter-Bold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf");
+        readonly FontFamily InterRegular = LoadFont("Inter-Regular.ttf"), InterBold = LoadFont("Inter-Bold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
         // Anton, Inter and Cascadia have no CJK glyphs: those languages draw with a system face that has them.
         static readonly Dictionary<(string, bool), FontFamily?> LocalFaces = new();
         static FontFamily? UiFontFamily(bool bold)
@@ -71,6 +71,8 @@ namespace OpenSmash.Visuals
         public bool OwnFaces => UiFontFamily(true) == null;
         // (a system face stands in for Anton in its bold: the regular one is far lighter than Anton)
         public Font Display(float px, bool localize = true) => localize && UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(Anton, px);
+        // (the large names on Play)
+        public Font Heavy(float px) => UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(MPlusBlack, px);
         public Font Body(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? (bold ? InterBold : InterRegular), px, bold ? FontStyle.Bold : FontStyle.Regular);
         public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono, px, bold ? FontStyle.Bold : FontStyle.Regular);
 
