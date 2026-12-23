@@ -12,7 +12,7 @@ public sealed partial class ClassicSurface
             g.TranslateTransform(left, 50 * s - path.GetBounds().Top);
             using (var b = new SolidBrush(ArtworkTheme.Text)) g.FillPath(b, path);
             g.Restore(st);
-            ArtworkTheme.DrawText(g, subtitle, FB(14.5f * s), ArtworkTheme.Muted, left, 107 * s, W - 2 * left, 24 * s);
+            ArtworkTheme.DrawText(g, subtitle, FB(14.5f * s), ArtworkTheme.Muted, left - 2 * s, 107 * s, W - 2 * left, 24 * s);
         }
 
         void SectionLabel(Graphics g, string text, float x, float y)
@@ -106,8 +106,8 @@ public sealed partial class ClassicSurface
                 : _succeeded && _jobKind == "install" && !_jobDry ? "Build again"
                 : Installed ? "Rebuild"
                 : "Set up and build";
-            float ax = ActionButton(g, "act:check", "Check files", left, ay, primary: false);
-            ax = ActionButton(g, "act:install", label, ax, ay, primary: true);
+            float ax = ActionButton(g, "act:install", label, left, ay, primary: true);
+            ax = ActionButton(g, "act:check", "Check files", ax, ay, primary: false);
             ax = ActionButton(g, "act:logs", "Open logs", ax, ay, false);
             if (Installed) ActionButton(g, "act:home", "Back", ax, ay, false);
         }
@@ -210,7 +210,7 @@ public sealed partial class ClassicSurface
                 using (var f = ArtworkTheme.Body(12 * s))
                     ArtworkTheme.DrawText(g, t, f, st.State == "run" ? ArtworkTheme.Text : ArtworkTheme.Dim, left + lw - 84 * s, ry, 74 * s, rowH, StringAlignment.Far);
                 Hit("step:" + i, left, ry, lw, rowH);
-                _tips["step:" + i] = st.Title + (st.Msg != "" ? " \u2014 " + st.Msg : "");
+                _tips["step:" + i] = st.Title + (st.Msg != "" ? ": " + st.Msg : "");
             }
 
             // Progress
@@ -218,7 +218,7 @@ public sealed partial class ClassicSurface
             var curNow = _steps.FirstOrDefault(x => x.State == "run");
             double frac = Progress;
             using (var f = ArtworkTheme.Display(60 * s))
-                ArtworkTheme.DrawText(g, $"{(int)Math.Round(frac * 100)}%", f, ArtworkTheme.Text, rx - 4 * s, 144 * s, 260 * s, 70 * s);
+                ArtworkTheme.DrawText(g, $"{(int)Math.Round(frac * 100)}%", f, ArtworkTheme.Text, rx - 9 * s, 144 * s, 260 * s, 70 * s);
 
             float barY = 218 * s, barH = 10 * s;
             using (var p = ArtworkTheme.RoundRect(rx, barY, rw, barH, barH * 0.5f))
@@ -233,8 +233,8 @@ public sealed partial class ClassicSurface
             var cur = _steps.FirstOrDefault(x => x.State == "run") ?? _steps.FirstOrDefault(x => x.State == "fail");
             string curText = cur == null ? ""
                 : cur.Total > 0
-                    ? cur.Title + "  \u2014  " + (cur.Msg != "" ? cur.Msg + ", " : "") + $"{cur.Done:N0} / {cur.Total:N0}"
-                    : cur.Title + (cur.Msg != "" ? "  \u2014  " + cur.Msg : "");
+                    ? OpenSmash.Launcher.UiLocale.Text(cur.Title) + ": " + (cur.Msg != "" ? cur.Msg + ", " : "") + $"{cur.Done:N0} / {cur.Total:N0}"
+                    : OpenSmash.Launcher.UiLocale.Text(cur.Title) + (cur.Msg != "" ? ": " + cur.Msg : "");
             string eta = _running
                 ? "Elapsed " + FmtDur((DateTime.Now - _jobStart).TotalSeconds)
                 : _jobEnd > _jobStart ? $"Took {FmtDur((_jobEnd - _jobStart).TotalSeconds)}" : "";
@@ -245,9 +245,9 @@ public sealed partial class ClassicSurface
                 if (f >= 0.03 && elap >= 8) eta += ", " + FmtLeft(elap * (1 - f) / f) + " on this step";
             }
             using (var f = ArtworkTheme.Body(13.5f * s, true))
-                ArtworkTheme.DrawText(g, curText, f, failed ? ArtworkTheme.Bad : ArtworkTheme.Text, rx, 234 * s, rw - 260 * s, 26 * s);
+                ArtworkTheme.DrawText(g, curText, f, failed ? ArtworkTheme.Bad : ArtworkTheme.Text, rx - 2 * s, 234 * s, rw - 260 * s, 26 * s);
             using (var f = ArtworkTheme.Body(12.5f * s))
-                ArtworkTheme.DrawText(g, eta, f, ArtworkTheme.Muted, rx + rw - 260 * s, 234 * s, 260 * s, 26 * s, StringAlignment.Far);
+                ArtworkTheme.DrawText(g, eta, f, ArtworkTheme.Muted, rx + rw - 258 * s, 234 * s, 260 * s, 26 * s, StringAlignment.Far);
 
             // What stopped it
             float logLabelY = 274 * s;

@@ -25,7 +25,7 @@ public sealed partial class ClassicSurface
             // (A window narrower than 16:9 - Windows Snap's halves: the scale comes from the height, so a long name ran under
             // its control. The controls give up width, down to 42% of the page, until the longest name fits beside them; a name
             // that still does not fit shrinks, then takes two lines (FitName). Same in OpenSmash.Launcher's LauncherForm.Paint.cs.)
-            Font nameFont = FB(18 * s, true);
+            Font nameFont = FB(20 * s, true);
             float nameGap = 24 * s, longestName = 0, ctlW = 248 * s;
             foreach (var set in vis.Skip(pageStart).Take(pageCount))
                 if (!string.IsNullOrEmpty(set.Label)) longestName = Math.Max(longestName, ArtworkTheme.TextWidth(g, set.Label, nameFont));
@@ -33,10 +33,10 @@ public sealed partial class ClassicSurface
                 ctlW = Math.Max(Math.Min(ctlW, cw * 0.42f), cw - nameGap - longestName);
             float ctlX = x + cw - ctlW, ctlH = 40 * s;
 
-            // Each row's name, with its help line under it where it has one. The rows of a page are one height: 68, or what the
+            // Each row's name, with its help line under it where it has one. The rows of a page are one height: 66, or what the
             // tallest needs when a narrow window wraps its help line.
-            Font helpFont = FB(13.5f * s);
-            float textRoom = ctlX - nameGap - x, nameH = 22 * s, helpGap = 3 * s, rowH = 68 * s;
+            Font helpFont = FB(14.5f * s);
+            float textRoom = ctlX - nameGap - x, nameH = 24 * s, helpGap = 3 * s, rowH = 66 * s;
             var rowText = new (string[] Lines, Font Font, float Width, float HelpH)[vis.Length];
             for (int i = pageStart; i < pageStart + pageCount && i < vis.Length; i++)
             {
@@ -58,7 +58,7 @@ public sealed partial class ClassicSurface
             var rowTops = new float[vis.Length];
             var rowHeads = new string[vis.Length];   // (the section heading over a row, null: none)
             var rowHeadH = new float[vis.Length];
-            float headH = 48 * s;
+            float headH = 46 * s;
             float content = headerH;
             int cursor = pageStart;
             if (tab < _settingsTabs.Length)
@@ -80,7 +80,6 @@ public sealed partial class ClassicSurface
                     cursor++;
                 }
             }
-            content += 12 * s;
             _sectionTop = new[] { 0f };
             _rowTop = rowTops;
             _rowHeadH = rowHeadH;
@@ -91,7 +90,7 @@ public sealed partial class ClassicSurface
             float viewH = Math.Max(rowH, listBottom - listTop);
             _settingsViewTop = listTop;
             _settingsViewH = viewH;
-            _settingsMaxScroll = Math.Max(0, content - viewH);
+            _settingsMaxScroll = content > viewH ? content + 12 * s - viewH : 0;   // (rows that just fit need no scrollbar)
             if (_settingsScroll > _settingsMaxScroll) _settingsScroll = _settingsMaxScroll;
 
             PaintSettingsNav(g, navX, navW, tab, navTop, listBottom - 8 * s);   // (SettingsTabStrip.cs)
@@ -149,7 +148,7 @@ public sealed partial class ClassicSurface
                     for (int li = 0; li < names.Length; li++)
                         ArtworkTheme.Label(g, names[li], nf, A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), x, ny + li * nameH, nameH);
                     if (helpH > 0)   // (a paragraph starts a sixth of its size in: back to the name's edge)
-                        ArtworkTheme.DrawWrapped(g, SettingHelp(set.Key), helpFont, A(enabled ? ArtworkTheme.Muted : ArtworkTheme.Dim), x - helpFont.Size / 6, ny + names.Length * nameH + helpGap, textRoom, helpH + 2 * s);
+                        ArtworkTheme.DrawWrapped(g, SettingHelp(set.Key), helpFont, A(enabled ? ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, .5f) : ArtworkTheme.Dim), x - helpFont.Size / 6, ny + names.Length * nameH + helpGap, textRoom, helpH + 2 * s);
                     if (inView) _settingRowRects.Add((set.Key, new RectangleF(x, ny, nw, names.Length * nameH), new RectangleF(ctlX, ry + (rh - ctlH) / 2, ctlW, ctlH)));
 
                     float cy = ry + (rh - ctlH) / 2;
@@ -174,7 +173,7 @@ public sealed partial class ClassicSurface
                         bool hint = set.Text && string.IsNullOrEmpty(_iniValues.GetValueOrDefault(set.Key, ""));
                         if (!editing)
                         {
-                            var (vf, shown) = FitNav(g, val, 15 * s, ctlW - (set.Text ? 32 : 56) * s, false);
+                            var (vf, shown) = FitNav(g, val, 16 * s, ctlW - (set.Text ? 32 : 56) * s, false);
                             ArtworkTheme.Label(g, shown, vf, A(!enabled ? ArtworkTheme.Dim : hint ? ArtworkTheme.Muted : ArtworkTheme.Text), ctlX + 16 * s, cy, ctlH);
                         }
                         if (!set.Text)
@@ -383,9 +382,9 @@ public sealed partial class ClassicSurface
                 float sy = byRef - saveH, wSw = SwitchW * s, hSw = 40 * s, xSw = x + cwIn - pad - wSw;
                 SettingsLine(g, x + pad, x + cwIn - pad, sy);
                 SettingsLine(g, x + pad, x + cwIn - pad, sy + rowH);
-                ArtworkTheme.DrawText(g, "Save disk space", FB(17 * s, true), A(ArtworkTheme.Text), x + pad - 2 * s, sy + 15 * s, xSw - x - pad - 16 * s, 22 * s, StringAlignment.Near, StringAlignment.Near);
+                ArtworkTheme.DrawText(g, "Save disk space", FB(20 * s, true), A(ArtworkTheme.Text), x + pad - 2 * s, sy + 11 * s, xSw - x - pad - 16 * s, 26 * s, StringAlignment.Near, StringAlignment.Near);
                 ArtworkTheme.DrawWrapped(g, "About 14 GB less. Don't move your game files. Applies at the next build.",
-                    FB(13 * s), A(ArtworkTheme.Muted), x + pad - 2 * s, sy + 39 * s, xSw - x - pad - 16 * s, rowH - 41 * s);
+                    FB(14.5f * s), A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, .5f)), x + pad - 2 * s, sy + 39 * s, xSw - x - pad - 16 * s, rowH - 41 * s);
                 // (the settings rows' On / Off switch)
                 float ySw = sy + (rowH - hSw) / 2;
                 SettingsSwitch(g, xSw + wSw, ySw, hSw, on, Hov("storage:save_disk", _hover == "storage:save_disk"));
