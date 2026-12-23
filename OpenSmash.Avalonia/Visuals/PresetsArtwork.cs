@@ -408,7 +408,8 @@ public sealed partial class ClassicSurface
             float nameW = beside ? rw - all - 24 * s : rw;
             RowText(g, cur.Name, 32 * s, ArtworkTheme.Text, rx, y - 2 * s, nameW, 32 * s, localize: false);
             string line = UiLocale.Format("{0} of {1} mods", mods.Count(m => !m.Missing && cur.Mods.Contains(m.Name)), mods.Count(m => !m.Missing));
-            if (isDefault) line += "  \u00B7  " + UiLocale.Text("Modded plays this preset");
+            string plays = line + "  \u00B7  " + UiLocale.Text("Modded plays this preset");
+            if (isDefault && ArtworkTheme.TextWidth(g, plays, FB(15 * s), 0, false) <= nameW - 8 * s) line = plays;   // (the help bar says it too)
             ArtworkTheme.DrawText(g, line, FB(15 * s), A(ArtworkTheme.Muted), rx - 2 * s, y + 34 * s, nameW + 4 * s, 22 * s, localize: false);
             float bx = beside ? rx + rw - all : rx + 2 * s, by = beside ? y + 6 * s : y + 68 * s;
             for (int i = 0; i < buttons.Length; i++)

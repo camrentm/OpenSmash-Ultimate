@@ -119,6 +119,7 @@ else:
         Check(Saved().Presets[1].Name == "Tournament night" && On().SequenceEqual(own), "presets: renamed with Enter; editing switches no mod");
         surface.Navigate("play"); Frame("play-preset");
         surface.OpenPlayMenu("mods"); Frame("modded-preset");
+        window.Width = 800; window.Height = 1000; Frame("modded-800x1000"); window.Width = 1440; window.Height = 810; Frame();
         Check(Line().Contains("Tournament night"), "presets: the Modded card names the default preset");
 
         // Play Modded: SwitchPreset is the step before the plugin check
