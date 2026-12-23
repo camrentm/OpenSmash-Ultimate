@@ -199,7 +199,7 @@ public sealed partial class ClassicSurface
         if(id.StartsWith("set:")&&int.TryParse(id.Split(':')[1],out int index)&&index>=0&&index<_settings.Length)
         {
             var setting=_settings[index];var words=id.Split(':');
-            if(!SettingOn(setting)||setting.Key=="arena_about")return true;   // (a dimmed row - Offline's Your name - has no hit for the mouse; Enter does nothing on it either)
+            if(!SettingOn(setting)||setting.Key is "arena_about" or "arena_progress")return true;   // (a dimmed row - Offline's Your name - has no hit for the mouse; Enter does nothing on it either)
             if(setting.Action!=null){if(SettingOn(setting))ActionRequested?.Invoke(setting.Key=="preload_shaders"&&_shaderUi?"shaders:cancel":setting.Action);return true;}
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}

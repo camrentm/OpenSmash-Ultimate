@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
         static Setting Button(string key, string label, string action) => new() { Key = key, Label = label, Action = action };
         _settings =
         [
-            .. _settings, new Setting { Key = "arena_about", Label = ArenaTab },
+            .. _settings, new Setting { Key = "arena_about", Label = "Version" }, new Setting { Key = "arena_progress", Label = "Installing" },
             Button("arena_open", "SSBU Arena settings", "arena:settings"), Button("arena_update", "Update SSBU Arena", "arena:update"),
             Button("arena_remove", "Remove SSBU Arena", "arena:remove"), Button("arena_cancel", "Stop the setup", "arena:cancel"),
         ];
@@ -31,7 +31,7 @@ public sealed partial class ClassicSurface
         var s = Arena.State;
         bool setup = s.Kind == ArenaStateKind.Installing;
         string[] rows = !RankedShown || !s.Installed && !setup ? []
-            : setup ? ["arena_about", "arena_cancel"]
+            : setup ? ["arena_progress", "arena_cancel"]
             : s.Kind == ArenaStateKind.UpdateAvailable ? ["arena_about", "arena_open", "arena_update", "arena_remove"]
             : ["arena_about", "arena_open", "arena_remove"];
         int at = Array.FindIndex(_settingsTabs, t => t.Name == ArenaTab);
@@ -50,7 +50,7 @@ public sealed partial class ClassicSurface
         var s = Arena.State;
         switch (key)
         {
-            case "arena_about":
+            case "arena_about" or "arena_progress":
                 if (s.Kind != ArenaStateKind.Installing) return s.InstallDir ?? "";
                 return s.Progress is not { } p ? "" : UiLocale.Text(ArenaText.Phase(p.Phase, false));
             case "arena_open": return "Opens SSBU Arena's own settings window.";
@@ -61,13 +61,13 @@ public sealed partial class ClassicSurface
         }
     }
 
-    bool ArenaSettingOn(string key) => key is "arena_about" or "arena_cancel" || key == "arena_open" || !Arena.PlayBusy && !Arena.State.GameRunning;
+    bool ArenaSettingOn(string key) => key is "arena_about" or "arena_progress" or "arena_cancel" || key == "arena_open" || !Arena.PlayBusy && !Arena.State.GameRunning;
 
     string ArenaAbout() => Arena.State is { Kind: ArenaStateKind.Installing } s
         ? s.Progress is { Indeterminate: false } p ? Math.Floor(p.Percent).ToString("0", CultureInfo.InvariantCulture) + "%" : "\u2026"
         : Arena.State.Version is { } version ? "v" + version : "";
 
-    string ArenaSettingButton(string key) => key switch { "arena_about" => ArenaAbout(), "arena_open" => "Open", "arena_update" => "Update", "arena_remove" => "Remove\u2026", _ => "Cancel" };
+    string ArenaSettingButton(string key) => key switch { "arena_about" or "arena_progress" => ArenaAbout(), "arena_open" => "Open", "arena_update" => "Update", "arena_remove" => "Remove\u2026", _ => "Cancel" };
 
     /// <summary>OpenSmash's values of the rows SSBU Arena has too, by OpenSmash's keys</summary>
     internal Dictionary<string, string> ArenaSharedValues()

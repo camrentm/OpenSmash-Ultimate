@@ -166,7 +166,7 @@ public sealed partial class ClassicSurface
                     string val = ShownValue(set);
                     if (set.Text && inView)
                         _editRects[set.Key] = new Rectangle((int)ctlX, (int)cy, (int)ctlW, (int)ctlH);
-                    if (set.Key == "arena_about")   // (SSBU Arena's version, or how far its setup is: nothing to set)
+                    if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)
                         ArtworkTheme.Label(g, val, FB(16 * s, true), A(Slate), ctlX, cy, ctlH, 0, StringAlignment.Center, ctlW);
                     else if (set.Action != null)
                     {

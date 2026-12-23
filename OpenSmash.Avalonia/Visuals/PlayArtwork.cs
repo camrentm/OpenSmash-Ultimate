@@ -480,12 +480,14 @@ public sealed partial class ClassicSurface
     // How one menu is laid out, in units of a page that is 1280 wide and 616 high: its tiles for n choices (the main one
     // first), two points of the mark and where they lie on the page (the mark, very large, is the white behind the menu), the
     // part of the mark and of the page that the picture lies in and where the picture's middle is, and the strip's line.
-    // Shade is how dark the page behind is, Lit the selected tile's colour where it isn't the panel's.
+    // Shade is how dark the page behind is, Lit the selected tile's colour where it isn't the panel's,
+    // Pattern a mark that lies faintly in the corners of the large tiles,
+    // Dark how much black is in the other tiles.
     // Big is the picture's mark for its room and Light the picture's colour where it isn't the page's; a PicturePart of -1 is
     // all of the mark. A tile up to Above times as wide as high has its mark above its name, a wider one beside it.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
-        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null,
+        int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
         float Big = .6f, float Above = 1.75f, Color? Light = null);
     MenuLook LookOf(string id) => id switch { "vanilla" => VanillaLook, "mods" => ModdedLook, "hdr" => HdrLook, _ => RankedLook };
 
@@ -581,13 +583,13 @@ public sealed partial class ClassicSurface
         void Still(Graphics to)
         {
             PaintMenuField(to, m.Id, c, W, top, bottom);
-            for (int i = 0; i < n; i++) PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, LookOf(m.Id).Lit ?? Vivid(c), false, m.Percent, 9);
+            for (int i = 0; i < n; i++) PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, LookOf(m.Id), false, m.Percent, 9);
             PaintMenuStrip(to, m, strip, c);
         }
         void Choice(Graphics to, float late, float seen)
         {
             PaintMenuPicture(to, m.Id, c, W, top, bottom, picture, seen, late);
-            if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, LookOf(m.Id).Lit ?? Vivid(c), true, m.Percent, late);
+            if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, LookOf(m.Id), true, m.Percent, late);
             PaintMenuName(to, m, top, seen, back);
         }
         var page = new RectangleF(0, top, W, bottom - top);
@@ -663,12 +665,31 @@ public sealed partial class ClassicSurface
         _alpha = a;
     }
 
+    // A few large marks in a tile's upper right corner, and in the lower left one of the main tile, cut off by its sides.
+    void PaintTilePattern(Graphics g, string mark, (float X, float Y)[] at, Color k, bool both)
+    {
+        float s = _s, high = at[3].Y - at[0].Y;
+        if (high < 170 * s) return;   // (a low tile is full as it is)
+        float size = Math.Min(high * .46f, 150 * s), slope = (at[1].Y - at[0].Y) / (at[1].X - at[0].X), lean = (at[0].X - at[3].X) / high;
+        void Marks((float X, float Y) corner, int way)
+        {
+            for (int i = 0; i < 3; i++)
+            {   // (each smaller and further from the corner than the one before)
+                float z = size * (1 - .2f * i), dx = -way * size * (.34f + .62f * i), dy = way * size * (.3f - .06f * i);
+                float x = corner.X + dx - lean * dy, y = corner.Y + dy + slope * dx;
+                DrawMark(g, mark, (px, py) => { float u = (px / 48 - .5f) * z, v = (py / 48 - .5f) * z; return new(x + u - lean * v * .5f, y + v + slope * u); }, k);
+            }
+        }
+        Marks(at[1], 1);
+        if (both) Marks(at[3], -1);
+    }
+
     // One tile. Its mark and name lie on it, turned the way it is.
-    void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, Color bright, bool on, int percent, float since)
+    void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, MenuLook look, bool on, int percent, float since)
     {
         float s = _s;
         bool lit = on && item.On, job = item.Id == "";
-        Color dark = ArtworkTheme.Mix(c, Color.Black, .84f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
+        Color bright = look.Lit ?? Vivid(c), dark = ArtworkTheme.Mix(c, Color.Black, look.Dark), pale = ArtworkTheme.Mix(c, Color.White, .84f);
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         var inside = at;
         if (lit)
@@ -690,6 +711,7 @@ public sealed partial class ClassicSurface
             if (at.Length == 4) Fill([at[0], Along(at[0], at[1]), Along(at[3], at[2]), at[3]], bright);
             else using (var b = new SolidBrush(A(bright))) g.FillRectangle(b, box.X, box.Y, box.Width * far, box.Height);
         }
+        if (look.Pattern is { } pattern && !job && !_playRows && at.Length == 4) PaintTilePattern(g, pattern, at, lit ? ArtworkTheme.Fade(ArtworkTheme.Mix(c, Color.Black, .45f), .3f) : ArtworkTheme.Fade(bright, .11f), item.Main);
         if (lit || job && item.Main) Hatch(g, box.X, box.Y, box.Width, box.Height, .045f, 5);
         if (lit)
         {   // (darker towards the frame)
@@ -715,7 +737,7 @@ public sealed partial class ClassicSurface
         var fills = MarkBox(job ? "note" : kind);   // (laid out by what is seen of a mark: a pad is wide and low, a bolt narrow and high)
         bool tall = !_playRows && w < h * LookOf(_playOpen != "" ? _playOpen : _playFrom).Above;
         string label = UiLocaleText(item.Label);
-        float px = tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s), z = job ? 0 : tall ? Math.Min(h * .45f, px * (item.Main ? 2.6f : 2.1f)) : Math.Min(h * .62f, px * 1.45f);
+        float px = tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s), z = job ? 0 : tall ? Math.Min(h * .45f, item.Main ? px * 2.6f : Math.Max(px * 2.1f, h * .36f)) : Math.Min(h * .62f, px * 1.45f);
         string[] lines = label.Split('\n');
         if ((tall || job) && lines.Length == 1 && NameWidth(label, px) > w - 16 * s && label.Contains(' '))
         {   // (in two lines, cut where they come out most alike)

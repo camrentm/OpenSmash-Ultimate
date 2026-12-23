@@ -164,7 +164,7 @@ static class ArenaChecks
         }
         surface.Navigate("settings");
         Tab("not-installed");
-        Tab("installing", "arena_about", "arena_cancel");
+        Tab("installing", "arena_progress", "arena_cancel");
         Tab("update-available", "arena_about", "arena_open", "arena_update", "arena_remove");
         Tab("ready", "arena_about", "arena_open", "arena_remove");
         Check(tabs()[Array.FindIndex(tabs(), t => t.Name == "SSBU Arena") - 1].Name == "Controls", "Settings > SSBU Arena comes after Controls");
