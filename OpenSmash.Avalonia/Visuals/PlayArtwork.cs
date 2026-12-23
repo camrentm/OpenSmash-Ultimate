@@ -9,19 +9,15 @@ namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
 {
-    internal bool ArenaSupported = OperatingSystem.IsWindows();   // (SSBU Arena has no Linux or macOS build)
-
     // (2026-12-20, as the Windows Play page) Every control the arrows reach, in reading order: the VANILLA and MODDED
-    // cards' PRIVATE ROOM and PLAY buttons, then the COMPETITIVE card.
-    string[] PlayChoices => CompetitiveOn
-        ? ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods", "play:arena"]
-        : ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods"];
+    // cards' PRIVATE ROOM and PLAY buttons, then the Ranked card's (ArenaArtwork.cs).
+    string[] PlayChoices => ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods", .. RankedChoices];
 
     void OpenPlayPage()
     {
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
-        if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
+        if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
         _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:" + _launchMode));   // (the last of the two started)
     }
 
@@ -37,8 +33,7 @@ public sealed partial class ClassicSurface
             case "play:mods:room":   // (MainWindow.HostJoin.cs: a private room by code, without mods or with them)
                 if (!Busy) ActionRequested?.Invoke(id == "play:vanilla:room" ? "hostjoin:vanilla" : "hostjoin:mods");
                 return true;
-            case "play:arena": if (ArenaSupported) ActionRequested?.Invoke("community:arena"); return true;
-            default: return false;
+            default: return ActivateRanked(id);
         }
     }
 
@@ -64,8 +59,8 @@ public sealed partial class ClassicSurface
         {
             case Key.Left: _sel = (_sel + n - 1) % n; break;
             case Key.Right: _sel = (_sel + 1) % n; break;
-            case Key.Up: if (_sel >= 4) _sel = 1; break;   // (from COMPETITIVE to VANILLA's PLAY)
-            case Key.Down: if (_sel < 4) _sel = Math.Min(n - 1, 4); break;
+            case Key.Up: if (_sel >= 4) _sel = 1; break;   // (from Ranked to VANILLA's PLAY)
+            case Key.Down: if (_sel < 4) _sel = n - 1; break;   // (to Ranked's main button)
             case Key.Enter: Activate(_hover.StartsWith("play:") ? _hover : choices[Math.Min(_sel, n - 1)]); return true;
             default: return false;
         }
@@ -78,19 +73,19 @@ public sealed partial class ClassicSurface
     void PaintPlayPage(Graphics g, int W, int H)
     {
         float s = _s, x = Gutter * s, y = ContentTop * s;
-        float gap = 20 * s, cw = (W - 2 * x - gap) / 2, ch = Math.Min(248 * s, H - y - 24 * s - (CompetitiveOn ? 136 * s : 0));
+        float gap = 20 * s, cw = (W - 2 * x - gap) / 2, ch = Math.Min(248 * s, H - y - 24 * s - (RankedShown ? 136 * s : 0));
         PaintSectionHead(g, "Play");
         PaintOnlineLine(g, W - x, SectionTitleTop * s + 26 * s, 28 * s);
         var choices = PlayChoices;
         string keyHot = _keys && !_hover.StartsWith("play:") && _sel < choices.Length ? choices[_sel] : "";
         bool stacked = W < 1000 * s;   // (a narrow window: the cards one under the other)
-        if (stacked) { gap = 14 * s; cw = W - 2 * x; ch = Math.Min(156 * s, (H - y - 24 * s - (CompetitiveOn ? 130 * s : 0) - gap) / 2); }
+        if (stacked) { gap = 14 * s; cw = W - 2 * x; ch = Math.Min(156 * s, (H - y - 24 * s - (RankedShown ? 130 * s : 0) - gap) / 2); }
         PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot);
         int on = _mods.Count(m => m.Enabled);
         string mods = _mods.Count == 0 ? "OpenSmash with your mods on" : on == 1 ? "OpenSmash with 1 mod on" : OpenSmash.Launcher.UiLocale.Format("OpenSmash with {0} mods on", on);
         if (stacked) y += ch + gap;
         PaintModeCard(g, "mods", "Modded", mods, stacked ? x : x + cw + gap, y, cw, ch, 1, keyHot);
-        if (CompetitiveOn) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
+        if (RankedShown) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
     }
 
     // "1,204 players online  ·  38 open rooms", its right end at right.
@@ -144,31 +139,5 @@ public sealed partial class ClassicSurface
         float px = 38 * s, tw = ArtworkTheme.TextWidth(g, text, FD(px), 0, false);
         if (tw > w) px *= Math.Max(0.5f, w / tw);
         ArtworkTheme.Label(g, text, FD(px), A(ArtworkTheme.Text), x, y, 34 * s);
-    }
-
-    // SSBU Arena's ranked 1v1: the player's own tier and rating once they are on the board, and the button that opens it.
-    void PaintRankedCard(Graphics g, float x, float y, float w, float h, string keyHot)
-    {
-        float s = _s, pad = 28 * s;
-        var st = PushReveal(g, 2);
-        ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-        string label = Community.ArenaExe != null ? "Open SSBU Arena" : "Get SSBU Arena";
-        float bh = 48 * s, bw = 190 * s, bx = x + w - pad - bw, by = y + (h - bh) / 2;
-        float textW = (ArenaSupported ? bx : x + w) - x - 2 * pad;
-        PaintCardTitle(g, "Ranked", x + pad, y + 24 * s, textW);
-        ArtworkTheme.DrawText(g, ArenaSupported ? "Ranked 1v1 in SSBU Arena" : "Ranked 1v1 in SSBU Arena. Windows only for now.", FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + 66 * s, textW, 24 * s);
-        if (ArenaSupported)
-        {
-            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, false, Hov("play:arena", _hover == "play:arena"), true, 14.5f * s, _alpha, press: Press("play:arena"));
-            if (keyHot == "play:arena") FocusRing(g, bx, by, bw, bh);
-            AddHit("play:arena", bx, by, bw, bh);
-            if (MyRankedRow() is { } mine)
-            {
-                float right = bx - 28 * s;
-                float rw = ArtworkTheme.Label(g, RankedBoard.RatingShown(mine), FB(24 * s, true), A(ArtworkTheme.Text), 0, y, h, 0, StringAlignment.Far, right);
-                PaintTier(g, mine, right - rw - 16 * s, y, h, 14 * s, true);
-            }
-        }
-        PopFade(g, st);
     }
 }

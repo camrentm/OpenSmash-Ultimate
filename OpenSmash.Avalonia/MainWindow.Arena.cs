@@ -1,0 +1,196 @@
+// SSBU Arena, the ranked 1v1 game of the same account (Windows only): installed, updated and started from the Play page's Ranked
+// card through OpenSmash.Core.Arena.ArenaHandoff (SSBU-Arena.exe without its window), as the Windows launcher's
+// LauncherForm.Arena.cs. While its game runs this window is hidden but the launcher runs on: it renews the game's lobby ticket
+// (one of its own, never the OpenSmash game's) and comes back when the game closes. The two games never run together.
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using OpenSmash.Core;
+using OpenSmash.Core.Arena;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+namespace OpenSmash;
+
+public sealed partial class MainWindow
+{
+    ArenaHandoff? _arena;
+    string? _arenaRoot;
+    DateTime _arenaLookedAt = DateTime.MinValue;
+    bool _arenaHidden;        // (this window hidden while SSBU Arena's game runs)
+    bool _arenaLastOffline;   // (the last Play: Retry plays the same way)
+
+    /// <summary>the hand-off of the project in root (made again when the project changes)</summary>
+    void ArenaInit(string root)
+    {
+        if (!Surface.ArenaSupported || !ClassicSurface.CompetitiveOn || _arenaRoot == root) return;
+        // (OPENSMASH_ARENA_INSTALL_PATH_FILE: another install_path.txt than SSBU Arena's own, for a test install)
+        string? pathFile = Environment.GetEnvironmentVariable("OPENSMASH_ARENA_INSTALL_PATH_FILE");
+        ArenaAttach(root, new ArenaHandoff(root, new ArenaOptions { InstallPathFile = string.IsNullOrWhiteSpace(pathFile) ? null : pathFile.Trim() }));
+        _ = ArenaLook(force: true);
+    }
+
+    internal void ArenaAttach(string root, ArenaHandoff arena)
+    {
+        _arena?.Dispose();
+        _arenaRoot = root;
+        _arena = arena;
+        arena.Log = s => Updater.Log(root, s);
+        arena.StateChanged += (_, s) => { if (_arena == arena && !_closed) ArenaShow(s); };   // (on the UI thread, where it was made)
+        ArenaShow(arena.State);
+    }
+
+    /// <summary>the install looked at again (about a second: at most every 30 s unless forced)</summary>
+    async Task ArenaLook(bool force = false)
+    {
+        if (_arena == null || _arena.Busy) return;
+        if (!force && DateTime.UtcNow - _arenaLookedAt < TimeSpan.FromSeconds(30)) return;
+        _arenaLookedAt = DateTime.UtcNow;
+        await ArenaRun(() => _arena.RefreshAsync());
+    }
+
+    void ArenaShow(ArenaState s)
+    {
+        var view = Surface.Arena;
+        var before = view.State;
+        view.State = s;
+        view.PlayBusy = _arena?.PlayBusy == true || s.Kind is ArenaStateKind.Starting or ArenaStateKind.Playing;
+        // (what an install, an update or an action did; a cancelled one says nothing, the card's own line does)
+        if (before.Kind == ArenaStateKind.Installing && s.Kind != ArenaStateKind.Installing)
+            view.Note = s.Kind == ArenaStateKind.Error || s.Cancelled ? "" : UiLocale.Text(ArenaText.Result(before.Operation, s.Result));
+        else if (before.Kind != s.Kind) view.Note = "";
+        ArenaHideForGame(s.Kind == ArenaStateKind.Playing && s.Play?.Exited != true);
+        Surface.InvalidateVisual();
+    }
+
+    void ArenaHideForGame(bool game)
+    {
+        if (game == _arenaHidden) return;
+        _arenaHidden = game;
+        if (game) { PresenceStop(); Hide(); return; }
+        Show(); WindowState = WindowState.Normal; Activate();
+        PresenceStart();
+    }
+
+    /// <summary>the window closed: a start still under way is stopped (a running setup goes on, the next launcher follows it)</summary>
+    void ArenaClosed()
+    {
+        if (_arena == null) return;
+        if (Surface.Arena.State.Kind == ArenaStateKind.Starting) _arena.Cancel();
+        _arena.Dispose();
+    }
+
+    /// <summary>SSBU Arena's game or a start of it is in the way of OpenSmash's game: said, true</summary>
+    bool ArenaInTheWay()
+    {
+        if (_arena == null || !(Surface.Arena.PlayBusy || ArenaProcesses.ArenaGame(Surface.Arena.State))) return false;
+        Surface.Alert("SSBU Arena is running", UiLocale.Text("Close SSBU Arena's game first."));
+        return true;
+    }
+
+    /// <summary>an update of OpenSmash replaces files SSBU Arena's game and setup read: said, true while one of them runs</summary>
+    bool ArenaHoldsUpdate()
+    {
+        if (_arena == null) return false;
+        if (Surface.Arena.State.Kind != ArenaStateKind.Installing) return ArenaInTheWay();
+        Surface.Alert("SSBU Arena", UiLocale.Text("SSBU Arena is being set up. Update OpenSmash when it has finished."));
+        return true;
+    }
+
+    void ArenaNote(string text) { Surface.Arena.Note = UiLocale.Text(text); Surface.InvalidateVisual(); }
+
+    async Task ArenaRun(Func<Task> run)
+    {
+        try { await run(); }
+        catch (Exception e) { if (_arenaRoot != null) Updater.Log(_arenaRoot, "SSBU Arena: " + e); ArenaNote(e.Message); }
+        if (_arena != null) Surface.Arena.PlayBusy = _arena.PlayBusy;
+        Surface.InvalidateVisual();
+    }
+
+    internal async Task ArenaAction(string id)
+    {
+        if (_arena == null) return;
+        var s = Surface.Arena.State;
+        switch (id)
+        {
+            case "arena:look": await ArenaLook(); return;   // (the Play page was opened)
+            case "arena:cancel": _arena.Cancel(); return;
+            case "arena:details": Surface.Alert("SSBU Arena", ArenaText.Details(s, UiLocale.Text)); return;
+        }
+        ArenaNote("");
+        switch (id)
+        {
+            case "arena:install": case "arena:setup": await ArenaRun(() => _arena.InstallAsync()); break;
+            case "arena:folder": await ArenaChooseFolder(); break;
+            case "arena:update": await ArenaUpdate(); break;
+            case "arena:play": await ArenaPlay(offline: false); break;
+            case "arena:offline": await ArenaPlay(offline: true); break;
+            case "arena:origmenu": await ArenaPlay(_arenaLastOffline, originalMenu: true); break;
+            case "arena:signin":
+                await CommunityAction("community:signin");
+                if (Surface.Community.Error != "") ArenaNote(Surface.Community.Error);
+                break;
+            case "arena:verify": Surface.Navigate("setup"); break;   // (its Check files; finished steps are skipped)
+            case "arena:settings": await ArenaOpenPage("settings"); break;
+            case "arena:logs": await ArenaOpenPage("settings:help"); break;
+            case "arena:fix": await ArenaFix(ArenaText.FixAction(s), thenPlay: s.Operation == "play"); break;
+            case "arena:retry": await ArenaRetry(s.Operation ?? ""); break;
+        }
+    }
+
+    /// <summary>the last operation again</summary>
+    async Task ArenaRetry(string operation)
+    {
+        if (operation == "install") await ArenaRun(() => _arena!.InstallAsync());
+        else if (operation == "update") await ArenaUpdate();
+        else if (operation == "play") await ArenaPlay(_arenaLastOffline);
+        else if (operation.StartsWith("action:", StringComparison.Ordinal)) await ArenaFix(operation[7..], thenPlay: false);
+        else await ArenaLook(force: true);
+    }
+
+    async Task ArenaChooseFolder()
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLocale.Text("Where SSBU Arena is installed (about 4 GB)"), AllowMultiple = false });
+        if (picked.FirstOrDefault()?.TryGetLocalPath() is string folder) await ArenaRun(() => _arena!.InstallAsync(folder));
+    }
+
+    async Task ArenaUpdate()
+    {
+        if (Surface.Arena.PlayBusy || ArenaProcesses.ArenaGame(Surface.Arena.State)) { ArenaNote("Close SSBU Arena's game first."); return; }
+        await ArenaRun(() => _arena!.UpdateAsync());
+    }
+
+    /// <summary>an action of SSBU Arena (repair, codecs...); one asked for by a start's error starts the game after it</summary>
+    async Task ArenaFix(string action, bool thenPlay)
+    {
+        ArenaState? end = null;
+        await ArenaRun(async () => end = await _arena!.RunActionAsync(action));
+        if (thenPlay && end is { UpdateRequired: false, Kind: ArenaStateKind.Ready or ArenaStateKind.UpdateAvailable }) await ArenaPlay(_arenaLastOffline);
+    }
+
+    async Task ArenaPlay(bool offline, bool originalMenu = false)
+    {
+        if (_arena == null || _arenaRoot == null) return;
+        string blocked = Surface.ArenaBlocked;
+        if (blocked == "" && ArenaProcesses.OpenSmashGame(_arenaRoot)) blocked = "Close OpenSmash's game to play SSBU Arena.";
+        if (blocked != "") { ArenaNote(blocked); return; }
+        _arenaLastOffline = offline;
+        var options = new ArenaPlayOptions
+        {
+            Offline = offline, AllowOriginalMenu = originalMenu,
+            // (OpenSmash's "Send crash reports" is SSBU Arena's too: off here, nothing is uploaded)
+            UploadCrash = CrashReportsOn(_arenaRoot),
+        };
+        await ArenaRun(() => _arena.PlayAsync(new ArenaAccount(_account), options));
+    }
+
+    /// <summary>SSBU Arena's own window on one page</summary>
+    async Task ArenaOpenPage(string page)
+    {
+        if (_arena!.PageOpen) { ArenaNote("An SSBU Arena page is already open."); return; }
+        await ArenaRun(async () =>
+        {
+            var r = await _arena.OpenPageAsync(page, new ArenaAccount(_account));
+            if (r.ErrorCode is int code) ArenaNote(code == ArenaCodes.Busy ? "Close SSBU Arena's window first." : ArenaText.Error(ArenaCodes.Name(code)));
+        });
+    }
+}

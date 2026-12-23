@@ -250,7 +250,7 @@ try
             mode+": header navigation leaves the minimize button clear");
     }
     // Play in the header opens its page and starts nothing; the cards start the game.
-    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "community:arena")asked=id;}
+    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "arena:install")asked=id;}
     surface.Navigate("mods");surface.Activate("nav:play");
     Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
@@ -262,7 +262,6 @@ try
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
     surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");
-    surface.ArenaSupported=true;surface.Activate("play:arena");Check(asked=="community:arena","SSBU Arena card hands over");
     surface.ArenaSupported=OperatingSystem.IsWindows();surface.ActionRequested-=Asked;
     surface.FrozenTime=10;
     surface.Navigate("play");surface.FrozenTime=14;surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
@@ -409,6 +408,7 @@ try
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
