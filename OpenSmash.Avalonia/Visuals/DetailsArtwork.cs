@@ -9,12 +9,12 @@ public sealed partial class ClassicSurface
         void PaintSettings(Graphics g, int W, int H)
         {
             PaintSettingsLeaving(g, W, H);
-            if (!_settingsOpen || _settingsTabs.Length == 0) { PaintSettingsTiles(g, W, H); PaintBack(g); return; }   // (SettingsMenu.cs)
+            if (!_settingsOpen || _settingsTabs.Length == 0) { PaintSettingsTiles(g, W, H); return; }   // (SettingsMenu.cs)
             float s = _s, cw = Math.Min(980 * s, W - 2 * Math.Min(Gutter, 40) * s), x = (W - cw) / 2;
             int tab = _settingsTab = Math.Clamp(_settingsTab, 0, _settingsTabs.Length - 1);
             bool strip = W < TabsNarrow * s && SettingsGroupMembers(tab).Length > 1;
             if (strip) using (var b = new SolidBrush(PageColor())) g.FillRectangle(b, 0, HeaderH * s, W, 106 * s);
-            (_bandPage, _bandEnd) = ("Settings", SettingsGroupMembers(tab).Length > 1 ? 54 : 12); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 12); PaintBack(g);
+            (_bandPage, _bandEnd) = ("Settings", SettingsGroupMembers(tab).Length > 1 ? 54 : 40); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 40); PaintBack(g);
             PaintSettingsTabs(g, W, tab);
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
