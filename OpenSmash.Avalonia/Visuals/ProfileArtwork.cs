@@ -149,11 +149,11 @@ public sealed partial class ClassicSurface
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         if (frame)
         {
-            float k = Math.Clamp(h / (110 * s), .7f, 1) * s, o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s;
-            using (var p = PolyPath(Wider(at, 13 * k + o))) Glow(g, p, Color.Black, 11 * s, .6f);
-            Fill(Wider(at, 14 * k + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * k + o), Color.FromArgb(255, 255, 244, 58)); Fill(Wider(at, 3.5f * k), Color.FromArgb(255, 226, 196, 16)); Fill(Wider(at, 1.5f * k), Color.Black);
+            float o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s;
+            using (var p = PolyPath(Wider(at, 13 * s + o))) Glow(g, p, Color.Black, 11 * s, .6f);
+            Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); Fill(Wider(at, 3.5f * s), Color.FromArgb(255, 226, 196, 16)); Fill(Wider(at, 1.5f * s), Color.Black);
         }
-        using (var path = PolyPath(frame ? Wider(at, -5 * Math.Clamp(h / (110 * s), .7f, 1) * s) : at))
+        using (var path = PolyPath(frame ? Wider(at, -6 * s) : at))
         {
             using (var b = new SolidBrush(A(lit ? bright : ArtworkTheme.Fade(ArtworkTheme.Mix(TileDark(c), c, .3f * hv), .95f)))) g.FillPath(b, path);
             if (lit)
