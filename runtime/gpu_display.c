@@ -69,6 +69,7 @@ static struct {
     int view;             /* VIEW_* (display.h) */
     int uw_online;        /* experimental_ultrawide_online: the picture shape kept in online matches (read at the start) */
     int timer;            /* TIMER_* (display.h): where a fight's timer is drawn */
+    int direct_present;   /* direct_present: a fight's picture shown at the refresh after its frame (ipc_vi.c's pipe) */
 } cfg = {MODE_WINDOWED, 1280, 720, 3, 1, 1, 1, PACING_CLOCK, 0, "auto", 1.0f, 1.0, RENDERER_DEFAULT, "16:9", VIEW_HYBRID, 0, TIMER_RIGHT};
 
 static int cfg_runahead;   /* display.ini's runahead (display_runahead) */
@@ -148,6 +149,11 @@ static const char DEFAULT_INI[] =
     "; low_latency = 1: the game starts each frame later, as late as it can and still be ready for the next\n"
     ";   refresh, so it reads the controller later: up to most of a frame less input delay. 0: at the refresh.\n"
     "low_latency = 1\n"
+    "; direct_present = 1: in fights, online too, each picture is shown at the refresh after the game drew it, instead of\n"
+    ";   waiting a refresh longer in the console's queue of pictures: one frame (16.7 ms) less input delay.\n"
+    ";   The PC must then run a frame's logic and draw it within one refresh (it had two): a frame that\n"
+    ";   takes longer is shown a refresh late. 0: the console's queue. Works with low_latency.\n"
+    "direct_present = 0\n"
     "; hide_cursor = 1: hide the mouse pointer over the game after 2 seconds without moving it.\n"
     "hide_cursor = 1\n"
     "; overlay = 1: show the frame rate in the corner from the start (F1 shows or hides it while playing).\n"
@@ -329,6 +335,7 @@ static BOOL CALLBACK load_once(PINIT_ONCE once, PVOID param, PVOID *ctx) {
         else if (!_stricmp(key, "motion")) cfg_motion = parse_motion(value, path);
         else if (!_stricmp(key, "latency")) cfg.latency = atoi(value);
         else if (!_stricmp(key, "low_latency")) cfg.low_latency = atoi(value) != 0;
+        else if (!_stricmp(key, "direct_present")) cfg.direct_present = atoi(value) != 0;
         else if (!_stricmp(key, "runahead")) (void)value;   /* (ignored: run-ahead is off for everyone, issue #250; SSBU_RUNAHEAD only) */
         else if (!_stricmp(key, "hide_cursor")) cfg.hide_cursor = atoi(value) != 0;
         else if (!_stricmp(key, "overlay")) cfg.overlay = atoi(value) != 0;
@@ -366,6 +373,7 @@ static BOOL CALLBACK load_once(PINIT_ONCE once, PVOID param, PVOID *ctx) {
     if ((env = getenv("SSBU_FRAME_RATE")) && *env) cfg_frame_rate = parse_frame_rate(env, "SSBU_FRAME_RATE");
     if ((env = getenv("SSBU_MOTION")) && *env) cfg_motion = parse_motion(env, "SSBU_MOTION");
     if ((env = getenv("SSBU_LOW_LATENCY")) && *env) cfg.low_latency = atoi(env) != 0;
+    if ((env = getenv("SSBU_DIRECT_PRESENT")) && *env) cfg.direct_present = atoi(env) != 0;
     if ((env = getenv("SSBU_WINDOW_SIZE")) && *env) sscanf(env, "%dx%d", &cfg.width, &cfg.height);
     if ((env = getenv("SSBU_RENDER_SCALE")) && *env) parse_render_scale(env);
     if ((env = getenv("SSBU_RENDERER")) && *env) parse_renderer(env, "SSBU_RENDERER");
@@ -389,6 +397,7 @@ static void load(void) {
 
 int display_latency(void) { load(); return cfg.latency; }
 int display_low_latency(void) { load(); return cfg.low_latency; }
+int display_direct_present(void) { load(); return cfg.direct_present; }
 /* run-ahead's frames (display.ini; hle_rb_core.c reads it at each fight frame, SSBU_RUNAHEAD over it) */
 static volatile LONG saved_runahead = -1;
 int display_runahead(void) {
