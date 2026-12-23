@@ -37,8 +37,6 @@ static class WindowsRasterizer
         try{return new System.Drawing.FontFamily(name);}
         catch(ArgumentException){return name.StartsWith("Cascadia")?System.Drawing.FontFamily.GenericMonospace:System.Drawing.FontFamily.GenericSansSerif;}
     }
-    public static int TextBoxHeight(float pixels)
-    {using var font=new System.Drawing.Font("Segoe UI",pixels,System.Drawing.FontStyle.Regular,System.Drawing.GraphicsUnit.Pixel);return font.Height+7;}
     public static System.Drawing.Font Font(Font font)=>font.Windows;
     public static System.Drawing.StringFormat Format(StringFormat format)
     {

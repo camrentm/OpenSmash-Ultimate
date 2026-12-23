@@ -242,28 +242,22 @@ public sealed partial class ClassicSurface
         float top = ContentTop * s - 14 * s;
         void Btn(string id, string label, float bx, float by, float bw, float bh, bool primary, bool enabled, bool selected = false)
         {
-            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary || selected, Hov(id, enabled && _hover == id), enabled, 12 * s, _alpha, press: Press(id));
+            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary || selected, Hov(id, enabled && _hover == id), enabled, 13.5f * s, _alpha, press: Press(id));
             if (enabled && _keys && _remapFocus == id)
-            {   // (the arrows' button: an accent edge; the hover's dimming read as disabled)
-                using var path = ArtworkTheme.RoundRect(bx, by, bw, bh, ArtworkTheme.ControlRadius * s);
-                var clip = g.Save();
-                g.SetClip(path, CombineMode.Intersect);
-                using (var pen = new Pen(A(ArtworkTheme.Accent), 4 * s)) g.DrawPath(pen, path);
-                g.Restore(clip);
-            }
+                FocusRing(g, bx, by, bw, bh);
             if (enabled) AddHit(id, bx, by, bw, bh);
         }
         var pads = r?.Pads ?? Array.Empty<PadDevice>();
         var sel = r?.Selected;
         if (pads.Count == 0)
-            ArtworkTheme.Label(g, "No controller connected", FB(12 * s), A(ArtworkTheme.Muted), x, top, 38 * s, 0);
+            ArtworkTheme.Label(g, "No controller connected", FB(15 * s), A(ArtworkTheme.Muted), x, top, 38 * s, 0);
         float pw = (cw - 3 * 10 * s) / 4;
-        using (var padFont = ArtworkTheme.Body(12 * s, true))
+        using (var padFont = ArtworkTheme.Body(13.5f * s, true))
             for (int i = 0; i < Math.Min(4, pads.Count); i++)   // (names cut to the button: a long one ran into the next)
-                Btn("remap:pad:" + i, ArtworkTheme.FitText(g, pads[i].Name.ToUpperInvariant(), padFont, padFont.Size * 0.1f, pw - 32 * s),
+                Btn("remap:pad:" + i, ArtworkTheme.FitText(g, pads[i].Name, padFont, 0, pw - 32 * s),
                     x + i * (pw + 10 * s), top, pw, 38 * s, false, true, pads[i] == sel);
 
-        float rowsTop = top + 54 * s, rowH = 32 * s, step = 34 * s;
+        float rowsTop = top + 54 * s, rowH = 30 * s, step = 36 * s;
         if (sel != null && r != null)
         {
             string ini = r.IniText();
@@ -272,20 +266,20 @@ public sealed partial class ClassicSurface
                 string b = PadProfile.Buttons[i];
                 float rx = x + (i < 8 ? 0 : colW + 24 * s), ry = rowsTop + (i % 8) * step;
                 var (value, from) = PadProfile.Effective(ini, sel.Guid, sel.Name, sel.Type, b);
-                using (var fill = new SolidBrush(A(White(i % 2 == 0 ? 10 : 4)))) g.FillRectangle(fill, rx, ry, colW - 204 * s, rowH);
-                ArtworkTheme.DrawText(g, PadProfile.ButtonLabel(b), FB(13 * s, true), A(ArtworkTheme.Text), rx + 10 * s, ry, 130 * s, rowH);
+                if (i % 8 > 0) HLine(g, rx, rx + colW, ry - 3 * s);
+                ArtworkTheme.DrawText(g, PadProfile.ButtonLabel(b), FB(14.5f * s, true), A(ArtworkTheme.Text), rx - 2 * s, ry, 140 * s, rowH);
                 string shown = string.Join(" + ", value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(PadProfile.SourceLabel));
                 bool own = from.Equals(PadProfile.SectionFor(sel.Guid), StringComparison.OrdinalIgnoreCase);
-                ArtworkTheme.DrawText(g, shown + (from == "" || own ? "" : "  (" + from + ")"), FB(12 * s), A(from == "" ? ArtworkTheme.Muted : ArtworkTheme.Accent),
+                ArtworkTheme.DrawText(g, shown + (from == "" || own ? "" : "  (" + from + ")"), FB(13.5f * s), A(from == "" ? ArtworkTheme.Muted : ArtworkTheme.Accent),
                     rx + 140 * s, ry, colW - 350 * s, rowH, localize: false);
                 bool capturing = r.Capturing == b;
-                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 196 * s, ry, 84 * s, rowH, false, r.Ready, capturing);
-                Btn("remap:clear:" + b, "Default", rx + colW - 106 * s, ry, 106 * s, rowH, false, r.Ready);
+                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 196 * s, ry + 1 * s, 84 * s, 28 * s, false, r.Ready, capturing);
+                Btn("remap:clear:" + b, "Default", rx + colW - 106 * s, ry + 1 * s, 106 * s, 28 * s, false, r.Ready);
             }
         }
         float by = rowsTop + 8 * step + 12 * s, bh = 38 * s, half = (colW - 12 * s) / 2, right = x + colW + 24 * s;
         bool ready = r?.Ready == true;
-        string Switch(string key) => sel == null || r == null ? "Off" : r.Effective(key).ToUpperInvariant();
+        string Switch(string key) => sel == null || r == null ? "Off" : r.Effective(key) is { Length: > 0 } v ? char.ToUpperInvariant(v[0]) + v[1..] : "Off";
         Btn("remap:dpad_moves", "D-pad moves: " + Switch("dpad_moves"), x, by, half, bh, false, ready);   // (two under each column)
         Btn("remap:stick_taunts", "Stick taunts: " + Switch("stick_taunts"), x + half + 12 * s, by, half, bh, false, ready);
         Btn("remap:reset", "Reset controller", right, by, half, bh, false, ready);

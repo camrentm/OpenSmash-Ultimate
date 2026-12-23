@@ -83,10 +83,13 @@ public sealed partial class ClassicSurface
         PaintOnlineLine(g, W - x, SectionTitleTop * s + 26 * s, 28 * s);
         var choices = PlayChoices;
         string keyHot = _keys && !_hover.StartsWith("play:") && _sel < choices.Length ? choices[_sel] : "";
+        bool stacked = W < 1000 * s;   // (a narrow window: the cards one under the other)
+        if (stacked) { gap = 14 * s; cw = W - 2 * x; ch = Math.Min(156 * s, (H - y - 24 * s - (CompetitiveOn ? 130 * s : 0) - gap) / 2); }
         PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot);
         int on = _mods.Count(m => m.Enabled);
         string mods = _mods.Count == 0 ? "OpenSmash with your mods on" : on == 1 ? "OpenSmash with 1 mod on" : OpenSmash.Launcher.UiLocale.Format("OpenSmash with {0} mods on", on);
-        PaintModeCard(g, "mods", "Modded", mods, x + cw + gap, y, cw, ch, 1, keyHot);
+        if (stacked) y += ch + gap;
+        PaintModeCard(g, "mods", "Modded", mods, stacked ? x : x + cw + gap, y, cw, ch, 1, keyHot);
         if (CompetitiveOn) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
     }
 
@@ -112,14 +115,15 @@ public sealed partial class ClassicSurface
 
     void PaintModeCard(Graphics g, string mode, string title, string line, float x, float y, float w, float h, int reveal, string keyHot)
     {
-        float s = _s, pad = 28 * s;
+        bool low = h < 200 * _s;
+        float s = _s, pad = 28 * s, vpad = (low ? 18 : 28) * s;
         var st = PushReveal(g, reveal);
         bool live = !Busy;
         string play = "play:" + mode, room = play + ":room";
         ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-        PaintCardTitle(g, title, x + pad, y + 30 * s, w - 2 * pad);
-        ArtworkTheme.DrawText(g, line, FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + 78 * s, w - pad * 2, 24 * s);
-        float bh = 48 * s, bw = 150 * s, by = y + h - pad - bh, bx = x + w - pad - bw;
+        PaintCardTitle(g, title, x + pad, y + (low ? 18 : 30) * s, w - 2 * pad);
+        ArtworkTheme.DrawText(g, line, FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + (low ? 60 : 78) * s, w - pad * 2, 24 * s);
+        float bh = (low ? 42 : 48) * s, bw = 150 * s, by = y + h - vpad - bh, bx = x + w - pad - bw;
         void Button(string id, string label, float px, float width, bool primary)
         {
             ArtworkTheme.ButtonAnimated(g, label, px, by, width, bh, s, primary, Hov(id, live && _hover == id), live, (primary ? 17 : 14.5f) * s, _alpha, press: Press(id));

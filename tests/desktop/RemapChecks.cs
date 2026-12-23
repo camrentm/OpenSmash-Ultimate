@@ -162,7 +162,9 @@ static class RemapChecks
             Action("settings:remap");
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Check(surface.CurrentView == "remap" && surface.Remap?.Selected?.Name == "Pro Controller #2", "remap: settings:remap opens the page with the pads listed");
-            window.CaptureRenderedFrame();
+            surface.FrozenTime = 10;
+            using (var frame = window.CaptureRenderedFrame())
+                if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is string shot) frame!.Save(Path.Combine(Path.GetDirectoryName(shot)!, "launcher-settings-remap.png"));
             surface.Activate("remap:set:PLUS");
             pads.Held.Add("start");
             surface.Remap!.Poll();

@@ -39,6 +39,7 @@ public sealed partial class ClassicSurface
     {
         _bootstrapBusy = false; _bootstrapError = error;
         _status = error.Length > 0 ? "Download stopped. You can retry or choose another location." : "Ready to continue.";
+        _statusColor = error.Length > 0 ? ArtworkTheme.Bad : ArtworkTheme.Muted;
         InvalidateVisual();
     }
 
@@ -48,11 +49,10 @@ public sealed partial class ClassicSurface
         PaintSetupHead(g, W, _bootstrapBusy ? "Getting OpenSmash" : "Choose your folder",
             "Pick a location. OpenSmash will create its own folder there and take you to setup.");
         SectionLabel(g, "Install location", x, 142 * s);
-        ArtworkTheme.Card(g, x, 166 * s, width, 158 * s, s);
-        ArtworkTheme.Label(g, "OPENSMASH", FD(24 * s), ArtworkTheme.Text, x + 24 * s, 187 * s, 28 * s, .24f * s);
-        ArtworkTheme.DrawWrapped(g, BootstrapTarget, FB(14 * s), ArtworkTheme.Text, x + 24 * s, 226 * s, width - 210 * s, 56 * s);
-        ArtworkTheme.DrawText(g, "Your OpenSmash project and game build will live here.", FB(13 * s), ArtworkTheme.Muted, x + 24 * s, 289 * s, width - 48 * s, 22 * s);
-        Pill(g, "bootstrap:browse", "Browse", W - x - 136 * s, 230 * s, 112 * s, 32 * s, !_bootstrapBusy);
+        ArtworkTheme.Card(g, x, 166 * s, width, 116 * s, s);
+        ArtworkTheme.DrawWrapped(g, BootstrapTarget, FB(18 * s, true), ArtworkTheme.Text, x + 24 * s, 186 * s, width - 210 * s, 56 * s);
+        ArtworkTheme.DrawText(g, "Your OpenSmash project and game build will live here.", FB(14 * s), ArtworkTheme.Muted, x + 24 * s, 242 * s, width - 48 * s, 22 * s);
+        Pill(g, "bootstrap:browse", "Browse", W - x - 136 * s, 204 * s, 112 * s, 40 * s, !_bootstrapBusy);
 
         if (_bootstrapBusy)
         {
@@ -62,7 +62,7 @@ public sealed partial class ClassicSurface
             ArtworkTheme.DrawText(g, amount, FD(58 * s), ArtworkTheme.Text, x - 4 * s, 352 * s, 400 * s, 72 * s);
             float barY = 430 * s, barH = 10 * s;
             using (var track = ArtworkTheme.RoundRect(x, barY, width, barH, barH * .5f))
-            using (var brush = new SolidBrush(Color.FromArgb(26, 255, 255, 255))) g.FillPath(brush, track);
+            using (var brush = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.12f))) g.FillPath(brush, track);
             float fill = _bootstrapPhase == "download" && _bootstrapTotal <= 0
                 ? (float)(width * .8 * (1 - Math.Exp(-_bootstrapDone / 20e6))) : (float)(width * shown);
             if (fill >= barH)
@@ -79,14 +79,14 @@ public sealed partial class ClassicSurface
             if (_bootstrapError.Length > 0)
             {
                 ArtworkTheme.Card(g, x, 352 * s, width, 126 * s, s);
-                ArtworkTheme.Label(g, "What stopped it", FD(19 * s), ArtworkTheme.Bad, x + 24 * s, 369 * s, 28 * s, .2f * s);
+                ArtworkTheme.Label(g, "What stopped it", FB(17 * s, true), ArtworkTheme.Bad, x + 24 * s, 369 * s, 28 * s);
                 ArtworkTheme.DrawWrapped(g, _bootstrapError, FB(14 * s), ArtworkTheme.Text, x + 24 * s, 408 * s, width - 48 * s, 56 * s);
             }
             else ArtworkTheme.DrawWrapped(g, "The next screen installs the tools and builds the game from your own game files. You do not need to download the source or build the launcher yourself.",
-                FB(16 * s), ArtworkTheme.Muted, x, 364 * s, Math.Min(width, 880 * s), 80 * s);
+                FB(16 * s), ArtworkTheme.Muted, x - 2 * s, 304 * s, Math.Min(width, 880 * s), 80 * s);
             float next = ActionButton(g, "bootstrap:download", _bootstrapError.Length > 0 ? "Retry" : "Download & continue", x, 574 * s, true);
-            ArtworkTheme.Button(g, "Use existing copy", next, 579 * s, 210 * s, 36 * s, s, false, _hover == "project:choose", true, 13 * s);
-            Hit("project:choose", next, 579 * s, 210 * s, 36 * s);
+            ArtworkTheme.Button(g, "Use existing copy", next, 574 * s, 210 * s, 44 * s, s, false, _hover == "project:choose", true, 14.5f * s);
+            Hit("project:choose", next, 574 * s, 210 * s, 44 * s);
         }
     }
 }

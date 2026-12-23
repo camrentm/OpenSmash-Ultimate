@@ -493,9 +493,14 @@ public sealed partial class ClassicSurface
                 float by = ContentTop * s, bh = 38 * s, bx = x, px = 14 * s;
                 var ids = ModActionIds;
                 var labels = new[] { "Browse mods", "Add mod", "Check mods", "Plugins", "Share mods" };
+                // (a narrow window: less room around the names, then smaller names)
+                float gaps = (labels.Length * 10 + 2) * s, pad = 40 * s;
+                float names = labels.Sum(l => ArtworkTheme.TextWidth(g, l, FB(px), 0));
+                if (names + gaps + pad * labels.Length > cw) pad = Math.Max(18 * s, (cw - gaps - names) / labels.Length);
+                if (names + gaps + pad * labels.Length > cw) { px = Math.Max(9 * s, px * (cw - gaps - pad * labels.Length) / names); }
                 for (int i = 0; i < ids.Length && i < ModActionCount; i++)
                 {
-                    float bw = ArtworkTheme.TextWidth(g, labels[i], FB(px), 0) + 40 * s;
+                    float bw = ArtworkTheme.TextWidth(g, labels[i], FB(px), 0) + pad;
                     bool keyHot = _keys && _sel == i;
                     bool enabled = ids[i] != "act:add" || !Busy;
                     ArtworkTheme.ButtonAnimated(g, labels[i], bx, by, bw, bh, s, i == 0, Hov(ids[i], enabled && (_hover == ids[i] || keyHot)), enabled, px, _alpha, press: Press(ids[i]));
@@ -523,7 +528,7 @@ public sealed partial class ClassicSurface
                 {
                     // (2026-12-20) Finding a mod in a long list: a search box (typing anywhere on the page goes to it) and
                     // ALL / ON / OFF / WARNINGS with their counts, where INSTALLED (n) was. BuildModLines keeps the rows that fit.
-                    float fw = 230 * s;
+                    float fw = Math.Clamp(cw - 470 * s, 130 * s, 230 * s);
                     bool typing = _modFind.Length > 0 || _modFindOn;
                     float fe = ArtworkTheme.Ease(Hov("modfind", _hover == "modfind" || typing));
                     SettingsBox(g, hx, hy, fw, hh, fe, typing);

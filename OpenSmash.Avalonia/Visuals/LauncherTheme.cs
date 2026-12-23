@@ -52,7 +52,7 @@ public sealed partial class ClassicSurface
         ApplyLogoTheme();
         ApplyWindowIcon();
         _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
-        _settingEdit.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
+        _settingEdit.Foreground = _username.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         if (_marketplaceReady) _ = MarketplaceScript(ThemeScript());
         InvalidateVisual();
     }

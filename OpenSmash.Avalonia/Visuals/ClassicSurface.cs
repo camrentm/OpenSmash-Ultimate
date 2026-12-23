@@ -60,8 +60,7 @@ public sealed partial class ClassicSurface : Control
     }
 
     readonly TextBox _username = new() { PlaceholderText="Shown to other players online", MaxLength=32,
-        Background=Avalonia.Media.Brush.Parse("#101012"), Foreground=Avalonia.Media.Brush.Parse("#ECECEC"),
-        BorderBrush=Avalonia.Media.Brush.Parse("#555555"), BorderThickness=new Thickness(1), CornerRadius=new CornerRadius(5), Padding=new Thickness(1,0), MinHeight=0, VerticalContentAlignment=Avalonia.Layout.VerticalAlignment.Top };
+        Background=Avalonia.Media.Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(1,0), MinHeight=0, VerticalContentAlignment=Avalonia.Layout.VerticalAlignment.Center };
     readonly Stopwatch _clock = Stopwatch.StartNew();
     bool _animating;
     WriteableBitmap? _frame;
@@ -74,7 +73,9 @@ public sealed partial class ClassicSurface : Control
     bool _built, _keys;
     int _sel, _plugins;
     bool Busy => GameRunning || ModsRunning || OperationRunning || _setupModding || _running;
-    const float Gutter=96, HeaderH=64, StatusH=40, SectionTitleTop=108, ContentTop=196;
+    // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
+    float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
+    const float HeaderH=64, StatusH=40, SectionTitleTop=108, ContentTop=196;
     readonly List<ModInfo> _mods=[];
     readonly Dictionary<(int,int),Font> _fontCache=new();
     readonly Dictionary<(string,int),GraphicsPath> _pathCache=new();
@@ -82,7 +83,6 @@ public sealed partial class ClassicSurface : Control
     readonly Dictionary<string,string> _tips=new();
     readonly Dictionary<string,float> _hov=new();
     readonly HashSet<string> _hovOn=[];
-    Rect _usernameRect;
     // Active job strip fields are shared with the original status-strip drawing.
     bool _loadOn;
     string _loadLabel="";
@@ -257,23 +257,14 @@ public sealed partial class ClassicSurface : Control
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         float s=(float)(Bounds.Height>0?Bounds.Height/720:1);
-        double scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
-        _username.FontSize=15*s;
-        _username.Width=Math.Max(1,Math.Floor((Bounds.Width-738*s)*scale)/scale);
-        _username.Height=UsernameHeight((float)(s*scale))/scale;
+        _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
     }
     protected override Avalonia.Size MeasureOverride(Avalonia.Size available) { _username.Measure(available);_settingEdit.Measure(available);_marketplace?.Measure(available);return new(double.IsInfinity(available.Width)?1280:available.Width,double.IsInfinity(available.Height)?720:available.Height); }
-    float _usernameHeightScale=-1;int _usernameHeight;
-    int UsernameHeight(float scale)
-    {
-        if(_usernameHeightScale!=scale){_usernameHeightScale=scale;_usernameHeight=OperatingSystem.IsWindows()?WindowsRasterizer.TextBoxHeight(15*scale):(int)Math.Ceiling(20*scale)+7;}
-        return _usernameHeight;
-    }
+    // The setup page's username field (its frame is painted: InstallerArtwork.cs PaintSetup).
+    static Rect UsernameBox(double width,double s)=>new(216*s,503*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        float s=(float)final.Height/720;double scale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
-        _usernameRect=new Rect(Math.Floor(214*s*scale)/scale,Math.Floor(502*s*scale)/scale,Math.Max(1,Math.Floor((final.Width-738*s)*scale)/scale),UsernameHeight((float)(s*scale))/scale);
-        _username.Arrange(_usernameRect);_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();return final;
+        _username.Arrange(UsernameBox(final.Width,final.Height/720));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)

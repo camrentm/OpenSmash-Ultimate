@@ -65,7 +65,7 @@ public sealed partial class ClassicSurface
     static string N(long v) => v.ToString("N0", CultureInfo.InvariantCulture);
 
     // ---- the page
-    int _boardTab;   // (an index of BoardTabs)
+    string _boardTab = "";   // (one of BoardTabs, or "me": the account, a tab of its own in a narrow window)
     static List<string> BoardTabs()
     {
         var tabs = new List<string>();
@@ -81,6 +81,12 @@ public sealed partial class ClassicSurface
         PaintSectionHead(g, "Profile");
         var tabs = BoardTabs();
         bool me = Community.AccountMode || Community.HasApp || Community.SignedIn;
+        if (me && tabs.Count > 0 && total < 720 * s)
+        {
+            tabs.Insert(0, "me");
+            PaintBoard(g, x, total, top, bottom, tabs);
+            return;
+        }
         float meW = !me ? 0 : tabs.Count == 0 ? Math.Min(total, 520 * s) : Math.Clamp(total * 0.3f, 250 * s, 330 * s), gap = 32 * s;
         if (me)
         {
@@ -212,14 +218,13 @@ public sealed partial class ClassicSurface
     {
         float s = _s, headH = 38 * s;
         var c = Community;
-        _boardTab = Math.Clamp(_boardTab, 0, tabs.Count - 1);
-        string tab = tabs[_boardTab];
+        string tab = tabs.Contains(_boardTab) ? _boardTab : tabs[0];
         var st = PushReveal(g, 1);
         float tx = x;
         for (int i = 0; i < tabs.Count; i++)
         {
-            string id = "comp:tab:" + i.ToString(CultureInfo.InvariantCulture), name = tabs[i] == "ranked" ? "Ranked" : tabs[i] == "mastery" ? "Mastery" : "GSP";
-            bool on = i == _boardTab;
+            string id = "comp:tab:" + tabs[i], name = tabs[i] == "me" ? "Account" : tabs[i] == "ranked" ? "Ranked" : tabs[i] == "mastery" ? "Mastery" : "GSP";
+            bool on = tabs[i] == tab;
             float w = ArtworkTheme.Label(g, name, FB(20 * s, true), A(on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Dim, ArtworkTheme.Text, Hov(id, _hover == id))), tx, top, headH - 8 * s);
             if (on && tabs.Count > 1) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, tx, top + headH - 2.5f * s, w, 2.5f * s);
             AddHit(id, tx - 6 * s, top, w + 12 * s, headH);
@@ -227,20 +232,20 @@ public sealed partial class ClassicSurface
         }
         if (tab == "ranked")
         {
-            float rx = x + cw;
+            float rx = x + cw, pad = cw < 560 * s ? 12 * s : 22 * s;
             for (int i = RankedBoard.Regions.Length - 1; i >= 0; i--)
             {
                 string id = "community:region:" + i.ToString(CultureInfo.InvariantCulture);
                 bool on = i == c.RankedRegion;
-                var f = FB(13.5f * s, true);
-                float w = ArtworkTheme.TextWidth(g, RankedBoard.RegionLabels[i], f) + 22 * s, h = 28 * s, hv = Hov(id, _hover == id);
+                var f = FB((cw < 560 * s ? 12 : 13.5f) * s, true);
+                float w = ArtworkTheme.TextWidth(g, RankedBoard.RegionLabels[i], f) + pad, h = 28 * s, hv = Hov(id, _hover == id);
                 rx -= w;
                 if (rx < tx) break;
                 using (var p = ArtworkTheme.RoundRect(rx, top, w, h, 5 * s))
                 using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, on ? 0.16f : 0.08f * hv)))) g.FillPath(b, p);
                 ArtworkTheme.Label(g, RankedBoard.RegionLabels[i], f, A(on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, hv)), rx, top, h, 0, StringAlignment.Center, w);
                 AddHit(id, rx, top, w, h);
-                rx -= 4 * s;
+                rx -= pad / 6;
             }
         }
         float boxW = Math.Min(210 * s, cw * 0.45f), boxX = x + cw - boxW, boxH = 32 * s;
@@ -255,6 +260,7 @@ public sealed partial class ClassicSurface
         }
         SettingsLine(g, x, x + cw, top + headH);
         PopFade(g, st);
+        if (tab == "me") { PaintAccount(g, x, top + headH + 22 * s, cw, bottom); return; }
 
         // the whole list on its site
         {
@@ -487,7 +493,7 @@ public sealed partial class ClassicSurface
         {   // (opened at its top each time, nothing searched)
             _fighterPickOpen = !open; _fighterQuery = ""; _fighterSel = _fighterFirst = 0;
         }
-        else if (id.StartsWith("comp:tab:") && int.TryParse(id[9..], out int tab)) _boardTab = tab;
+        else if (id.StartsWith("comp:tab:")) _boardTab = id[9..];
         else if (id.StartsWith("comp:pick:"))
         {
             string? key = id.Length > 10 ? id[10..] : null;

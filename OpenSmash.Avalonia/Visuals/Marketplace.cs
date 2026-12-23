@@ -135,7 +135,7 @@ public sealed partial class ClassicSurface
         float s = _s, x = Gutter * s;
         PaintSectionHead(g, "Browse mods", sub: true);
         var state = PushFade(g, Up((float)(Now - _viewAt), .4f), 16 * s);
-        ArtworkTheme.Label(g, "Powered by GameBanana", FB(12 * s), A(ArtworkTheme.Dim), 0, SectionTitleTop * s + 14 * s, 20 * s, 12 * s * .16f, StringAlignment.Far, W - x);
+        ArtworkTheme.Label(g, "Powered by GameBanana", FB(12 * s), A(ArtworkTheme.Dim), 0, SectionTitleTop * s + 14 * s, 20 * s, 0, StringAlignment.Far, W - x);
         PopFade(g, state);
         if (_marketplaceError.Length > 0)
             ArtworkTheme.DrawText(g, _marketplaceError, FB(15 * s), ArtworkTheme.Bad, x, H / 2 - 40 * s, W - 2 * x, 90 * s, StringAlignment.Center, StringAlignment.Center);
