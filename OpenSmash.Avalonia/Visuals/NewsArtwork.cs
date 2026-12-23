@@ -72,7 +72,7 @@ public sealed partial class ClassicSurface
         if (!id.StartsWith("news:")) return false;
         if (id == "news:open")
         {
-            if (NewsOpensPage) { OpenPlayPage(); _keys = true; _hover = ""; _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:arena")); }
+            if (NewsOpensPage) { OpenPlayPage(); _keys = true; _hover = ""; if (RankedShown) OpenPlayMenu("arena"); }
             else if (NewsHasButton) ActionRequested?.Invoke("newslink");
         }
         else if (int.TryParse(id.AsSpan(5), out int i)) SelectNews(i);
@@ -105,7 +105,7 @@ public sealed partial class ClassicSurface
         float px = x, pw = cw;
         if (_news.Count > 1)
         {
-            float listW = Math.Clamp(cw * 0.27f, 180 * s, 290 * s), itemH = 66 * s, gap = 6 * s;
+            float listW = Math.Clamp(cw * 0.27f, 180 * s, 290 * s), itemH = 62 * s, gap = 12 * s;
             var st = PushReveal(g, 0);
             int fit = Math.Max(1, (int)((bottom - top + gap) / (itemH + gap))), first = Math.Clamp(_newsSel - fit / 2, 0, Math.Max(0, _news.Count - fit));
             for (int i = first; i < Math.Min(_news.Count, first + fit); i++) PaintNewsItem(g, i, x, top + (i - first) * (itemH + gap), listW, itemH);
@@ -122,8 +122,7 @@ public sealed partial class ClassicSurface
         string id = "news:" + i;
         bool on = i == _newsSel, unread = !_newsRead.Contains(_news[i].Id);
         float hv = ArtworkTheme.Ease(Hov(id, _hover == id));
-        using (var p = ArtworkTheme.RoundRect(x, y, w, h, 5 * s))
-        using (var b = new SolidBrush(A(on ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, 0.08f * hv)))) g.FillPath(b, p);
+        RowBar(g, x, y, w, h, on, 0, 0, on ? null : ArtworkTheme.Mix(Pale, Color.White, hv));
         Color ink = A(on ? OnAccent : ArtworkTheme.Text);
         var lines = Wrap2(g, _news[i].Title, FB(15 * s, true), w - (unread ? 44 : 32) * s);
         float lh = 20 * s, ty = y + (h - lines.Count * lh) / 2;

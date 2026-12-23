@@ -271,11 +271,8 @@ public sealed partial class ClassicSurface
         else
         {   // (the controller dropdown, as a Settings row's list: the pad's name, a chevron; its list is
             // drawn last, over the page)
-            float fh = Hov("sticks:pads", on && (_hover == "sticks:pads" || _stickPadsOpen));
-            SettingsBox(g, x, top, pw, fieldH, fh, _stickPadsOpen || Focus("sticks:pads"));
-            using var font = FB(14.5f * s);
-            ArtworkTheme.Label(g, ArtworkTheme.FitText(g, sel.Name, font, 0, pw - 64 * s), font, A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), x + 14 * s, top, fieldH, 0);
-            PaintChevron(g, x + pw - 20 * s, top + fieldH / 2, _stickPadsOpen);
+            if (_stickPadsOpen || Focus("sticks:pads")) SelectFrame(g, x, top, pw, fieldH);
+            PaintPill(g, sel.Name, x, top, pw, fieldH, true, on, arrow: true);
             if (on) AddHit("sticks:pads", x, top, pw, fieldH);
         }
         Btn("sticks:reset", "Reset sticks", x + pw + 12 * s, top + 1 * s, 200 * s, fieldH - 2 * s, false, ready);   // (beside the dropdown: this pad's sticks)
@@ -288,7 +285,7 @@ public sealed partial class ClassicSurface
             float labelW = 120 * s, valueW = 56 * s, tx = sx + labelW, tw = sw - labelW - valueW, mid = sy + sh / 2, th = 4 * s, at = (value - min) / (float)(max - min);
             trackX = tx; trackW = tw;
             ArtworkTheme.DrawText(g, UiLocale.Text(label), FB(14 * s, true), A(ArtworkTheme.Text), sx, sy + (sh - 20 * s) / 2, labelW - 12 * s, 20 * s, localize: false);
-            using (var b = new SolidBrush(A(White(40)))) g.FillRectangle(b, tx, mid - th / 2, tw, th);
+            using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, .22f)))) g.FillRectangle(b, tx, mid - th / 2, tw, th);
             using (var b = new SolidBrush(A(on ? ArtworkTheme.Accent : ArtworkTheme.Muted))) g.FillRectangle(b, tx, mid - th / 2, tw * at, th);
             float kr = 7 * s, kx = tx + tw * at;
             using (var b = new SolidBrush(A(on ? ArtworkTheme.Text : ArtworkTheme.Muted))) g.FillEllipse(b, kx - kr, mid - kr, 2 * kr, 2 * kr);
@@ -367,24 +364,17 @@ public sealed partial class ClassicSurface
             promptX, by + bh + 12 * s, cw - (promptX - x), 24 * s);
         ArtworkTheme.DrawText(g, "Changes apply the next time the game starts.", FB(13 * s), A(ArtworkTheme.Muted), x + colW + 24 * s, top + (fieldH - 22 * s) / 2, colW, 22 * s, StringAlignment.Far);   // (top right, out of the way)
         if (_stickPadsOpen && sel != null)
-        {   // (the dropdown's list, over the page, as a Settings row's (DetailsArtwork.cs PaintDropdown): the
-            // hovered row washed, the chosen one ticked)
+        {   // (the dropdown's list, over the page, as a Settings row's (DetailsArtwork.cs PaintDropdown))
             float itemH = 34 * s, ly = top + fieldH + 6 * s, listH = pads.Count * itemH + 8 * s;
-            using (var p = ArtworkTheme.RoundRect(x, ly, pw, listH, ArtworkTheme.PanelRadius * s))
-            {
-                using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillPath(b, p);
-                using (var pen = new Pen(A(White(60)), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
+            ListBox(g, x, ly, pw, listH);
             using var font = FB(14.5f * s);
             for (int i = 0; i < pads.Count; i++)
             {
                 string id = "sticks:pad:" + i;
                 float iy = ly + 4 * s + i * itemH;
                 bool hot = _hover == id || Focus(id), chosen = pads[i] == sel;
-                if (hot)
-                    RowWash(g, x + 1, iy, pw - 2, itemH, 1, 0.1f);
-                ArtworkTheme.Label(g, ArtworkTheme.FitText(g, pads[i].Name, font, 0, pw - 64 * s), font, A(hot || chosen ? ArtworkTheme.Text : ArtworkTheme.Muted), x + 14 * s, iy, itemH, 0);
-                if (chosen) PaintTick(g, x + pw - 22 * s, iy + itemH / 2);
+                ListLine(g, x, iy, pw, itemH, chosen, hot);
+                ArtworkTheme.Label(g, ArtworkTheme.FitText(g, pads[i].Name, font, 0, pw - 64 * s), font, A(chosen ? PillInk : ArtworkTheme.Text), x + 14 * s, iy, itemH, 0);
                 AddHit(id, x, iy, pw, itemH);
             }
         }

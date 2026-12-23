@@ -257,7 +257,7 @@ public sealed partial class ClassicSurface
                 Btn("remap:pad:" + i, ArtworkTheme.FitText(g, pads[i].Name, padFont, 0, pw - 32 * s),
                     x + i * (pw + 10 * s), top, pw, 38 * s, false, true, pads[i] == sel);
 
-        float rowsTop = top + 54 * s, rowH = 30 * s, step = 36 * s;
+        float rowsTop = top + 56 * s, rowH = 34 * s, step = 40 * s, nameW = 156 * s;
         if (sel != null && r != null)
         {
             string ini = r.IniText();
@@ -266,19 +266,20 @@ public sealed partial class ClassicSurface
                 string b = PadProfile.Buttons[i];
                 float rx = x + (i < 8 ? 0 : colW + 24 * s), ry = rowsTop + (i % 8) * step;
                 var (value, from) = PadProfile.Effective(ini, sel.Guid, sel.Name, sel.Type, b);
-                if (i % 8 > 0) HLine(g, rx, rx + colW, ry - 3 * s);
-                ArtworkTheme.DrawText(g, PadProfile.ButtonLabel(b), FB(14.5f * s, true), A(ArtworkTheme.Text), rx - 2 * s, ry, 140 * s, rowH);
+                bool here = _keys && _remapFocus is { } focus && (focus == "remap:set:" + b || focus == "remap:clear:" + b) || r.Capturing == b;
+                RowBar(g, rx, ry, colW, rowH, here, colW - nameW);
+                ArtworkTheme.DrawText(g, PadProfile.ButtonLabel(b), FB(14.5f * s, true), Color.White, rx + 12 * s, ry, nameW - 24 * s, rowH);
                 string shown = string.Join(" + ", value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(PadProfile.SourceLabel));
                 bool own = from.Equals(PadProfile.SectionFor(sel.Guid), StringComparison.OrdinalIgnoreCase);
                 ArtworkTheme.DrawText(g, shown + (from == "" || own ? "" : "  (" + from + ")"), FB(13.5f * s), A(from == "" ? ArtworkTheme.Muted : ArtworkTheme.Accent),
-                    rx + 140 * s, ry, colW - 350 * s, rowH, localize: false);
+                    rx + nameW + 14 * s, ry, colW - nameW - (own ? 214 : 108) * s, rowH, localize: false);
                 bool capturing = r.Capturing == b;
-                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 84 * s, ry + 1 * s, 84 * s, 28 * s, false, r.Ready, capturing);
+                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 90 * s, ry + 3 * s, 84 * s, 28 * s, false, r.Ready, capturing);
                 if (own)   // (only a button that was changed has something to undo)
-                    Btn("remap:clear:" + b, "Default", rx + colW - 196 * s, ry + 1 * s, 104 * s, 28 * s, false, r.Ready);
+                    Btn("remap:clear:" + b, "Default", rx + colW - 202 * s, ry + 3 * s, 104 * s, 28 * s, false, r.Ready);
             }
         }
-        float by = rowsTop + 8 * step + 12 * s, bh = 38 * s, half = (colW - 12 * s) / 2, right = x + colW + 24 * s;
+        float by = rowsTop + 8 * step + 10 * s, bh = 38 * s, half = (colW - 12 * s) / 2, right = x + colW + 24 * s;
         bool ready = r?.Ready == true;
         void Switch(string key, string label, float bx)   // (two under each column: these are on or off, so they are switches as in Settings)
         {

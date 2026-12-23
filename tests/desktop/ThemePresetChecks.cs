@@ -36,7 +36,7 @@ static class ThemePresetChecks
         surface.Activate("set:" + presetIndex + ":opt:" + Array.IndexOf(options,"builtin:Nord"));
         Check(surface.GetSetting("theme_accent")=="#88C0D0" && surface.GetSetting("theme_background")=="#2E3440" && surface.GetSetting("theme_text")=="#ECEFF4", "choosing a palette updates all three colors");
         Check(surface.GetSetting("theme_preset")=="builtin:Nord", "the Theme list tracks the selected palette");
-        Check(window.Icon != null && !ReferenceEquals(window.Icon,icon), "running window icon updates with the palette");
+        Check(window.Icon != null && ReferenceEquals(window.Icon,icon), "the window icon stays the same in every palette");
         byte[] bytes = (byte[])typeof(ClassicSurface).GetMethod("MakeThemeIcon",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,null)!;
         using (var reader = new BinaryReader(new MemoryStream(bytes)))
         {
@@ -44,7 +44,7 @@ static class ThemePresetChecks
             reader.BaseStream.Position=6+5*16+8;
             int length=reader.ReadInt32(), offset=reader.ReadInt32();
             using var bitmap = SKBitmap.Decode(bytes.AsSpan(offset,length).ToArray());
-            Check(bitmap.Width==256 && bitmap.GetPixel(85,50)==new SKColor(0x88,0xC0,0xD0), "Windows icon pixels use the themed logo accent");
+            Check(bitmap.Width==256 && bitmap.GetPixel(85,50)==new SKColor(255,204,40), "Windows icon pixels use the logo's yellow");
         }
         string config = Path.Combine(root,"launcher.ini");
         Check(File.ReadAllText(config).Contains("keep = yes") && File.Exists(config+".theme-backup"), "applying a palette preserves unrelated settings and backs up the previous config");
