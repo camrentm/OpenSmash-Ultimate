@@ -628,7 +628,7 @@ public sealed partial class ClassicSurface
                 float e = ArtworkTheme.Ease(Math.Max(Hov(id, over), sel ? 1 : 0));
                 RowWash(g, x, ry, cw, rowH, e, sel ? 0.1f : 0.06f);
                 if (sel) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x, ry, 3 * s, rowH);
-                float indent = m.Child ? 36 * s : 0;
+                float indent = m.Child ? 60 * s : 0;   // (under its mod's name)
                 float thumb = m.Child ? 0 : 24 * s;
                 float tx = x + 14 * s + indent;   // (2026-12-19) a hovered row no longer slides right
                 if (m.Header)
@@ -654,8 +654,13 @@ public sealed partial class ClassicSurface
                     }
                     else
                     {
-                        using var b = new SolidBrush(A(ArtworkTheme.Bg2));
-                        g.FillRectangle(b, tx, ry + (rowH - thumb) / 2, thumb, thumb);
+                        // no picture: a tile with a small landscape
+                        float py = ry + (rowH - thumb) / 2;
+                        using (var tile = ArtworkTheme.RoundRect(tx, py, thumb, thumb, 3 * s))
+                        using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.1f)))) g.FillPath(b, tile);
+                        using (var sun = new SolidBrush(A(ArtworkTheme.Dim))) g.FillEllipse(sun, tx + 6 * s, py + 6 * s, 4 * s, 4 * s);
+                        using (var pen = new Pen(A(ArtworkTheme.Dim), Math.Max(1.2f, 1.5f * s)))
+                            g.DrawLines(pen, new[] { new PointF(tx + 5 * s, py + 18 * s), new PointF(tx + 10 * s, py + 13 * s), new PointF(tx + 12.5f * s, py + 15.5f * s), new PointF(tx + 16 * s, py + 11 * s), new PointF(tx + 20 * s, py + 16 * s) });
                     }
                     tx += dw + 14 * s;
                 }
