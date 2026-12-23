@@ -144,7 +144,7 @@ namespace OpenSmash.Launcher
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" } },
             new() { Key = "remap", Tab = "Controls", Section = "Controllers", Label = "Button layout", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Remap" } },
-            new() { Key = "sticks", Tab = "Controls", Section = "Controllers", Label = "Calibrate sticks", Kind = SettingKind.Button,   // (dead zone and outer zone for the pad: StickPage.cs)
+            new() { Key = "sticks", Tab = "Controls", Section = "Controllers", Label = "Calibrate sticks", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (dead zone and outer zone for the pad: StickPage.cs; in Avalonia they are on the Button layout page)
                     Values = new[] { "open" }, Labels = new[] { "Start" } },
             new() { Key = "pads", Tab = "Controls", Section = "Controllers", Label = "Controller file", GameLabel = "Open controllers.ini", Kind = SettingKind.Button,   // (a name, not a file name: the button names the file)
                     Values = new[] { "open" }, Labels = new[] { "Edit controllers.ini" } },

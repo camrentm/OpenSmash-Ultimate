@@ -1,0 +1,80 @@
+// What keeps Settings smooth: parts that stay the same are drawn once and kept as pictures, and what moves (a list being
+// scrolled, a slider's handle, the yellow of a choice) glides to its place in about a tenth of a second, as in the game.
+using System.Drawing;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    // A part of a page that looks the same from one frame to the next, painted at (x, y) into a picture with `room` round it.
+    // `id` has to name everything its look depends on, apart from its size, the language and the page's colour.
+    void Still(Graphics g, string id, float x, float y, float w, float h, float room, Action<Graphics, float, float> paint)
+    {
+        int m = (int)MathF.Ceiling(room);
+        var image = Drawn($"still:{id}|{_s}|{PageColor().ToArgb()}|{ArtworkTheme.Bg.ToArgb()}|{OpenSmash.Launcher.UiLocale.Language}", w + 2 * m, h + 2 * m, (d, _, _) => paint(d, m, m));
+        g.DrawImage(image, new RectangleF(MathF.Round(x) - m, MathF.Round(y) - m, image.Width, image.Height), _alpha);
+    }
+
+    // How long this frame has spent on new pictures. A page that comes in for the first time has many: its rows are then drawn a
+    // few in each frame, and the ones further down follow, instead of all of them holding up the first frame.
+    double _drawing;
+    bool Later => _drawing > 5 && Now - Math.Max(_settingsPageAt, _viewAt) < .6 && (FrozenTime == null || WipeWhenFrozen);
+
+    // A value on its way to where it should be; there at once when it was not on the page a moment ago.
+    readonly Dictionary<string, (float Value, double At)> _glides = [];
+    float Glide(string id, float to, float speed = 26, bool now = false)
+    {
+        double at = Now;
+        if (!_glides.TryGetValue(id, out var last) || now || at - last.At > .25 || at < last.At || FrozenTime != null && !WipeWhenFrozen) { _glides[id] = (to, at); return to; }
+        float value = last.Value + (to - last.Value) * (1 - MathF.Exp(-(float)(at - last.At) * speed));
+        if (MathF.Abs(to - value) < .002f * Math.Max(1, MathF.Abs(to))) value = to;
+        _glides[id] = (value, at);
+        return value;
+    }
+
+    // Where the pointer was last: a list that moves under it takes the row it now points at.
+    PointF? _pointerAt;
+    void HoverFollows() { if (_pointerAt is { } p && !_keys && _pressed == "" && !HasPrompt) _hover = _hits.LastOrDefault(h => h.R.Contains(p)).Id ?? ""; }
+
+    // The Volume slider under the pointer: shown at once, written to its file when it is let go, not for every step of the way.
+    bool _volumeHeld;
+    void DragVolume(float x)
+    {
+        string value = Math.Clamp((int)Math.Round((x - _volTrackX) / _volTrackW * 100), 0, 100).ToString();
+        if (value == _iniValues.GetValueOrDefault("volume", "")) return;
+        if (GameRunning) { ChangeSetting("volume", value); return; }   // (says that the game has to be closed first)
+        _iniValues["volume"] = value; _volumeHeld = true;
+    }
+    void DropSliders()
+    {
+        if (_volumeHeld) { _volumeHeld = false; ChangeSetting("volume", _iniValues["volume"]); }
+        _sticks?.Drop();
+    }
+
+    // A frame round a box without the middle, which something else covers.
+    static GraphicsPath Ring(float x, float y, float w, float h, float outer, float inner)
+    {
+        var p = new GraphicsPath(); p.Holes();
+        p.AddRectangle(new RectangleF(x - outer, y - outer, w + 2 * outer, h + 2 * outer));
+        if (w + 2 * inner > 1 && h + 2 * inner > 1) p.AddRectangle(new RectangleF(x - inner, y - inner, w + 2 * inner, h + 2 * inner));
+        return p;
+    }
+
+    // A row's choices beside each other. The yellow one slides to the new choice.
+    void OptChoices(Graphics g, string key, string id, string[] labels, int[] order, int current, float x, float y, float pw, float h, float gap, bool enabled, float px = 0)
+    {
+        float s = _s; int at = Array.IndexOf(order, current);
+        px = Math.Min(px > 0 ? px : 19 * s, 100 * (pw - 16 * s) / Math.Max(1, labels.Max(l => WordWidth(l, 100))));   // (all in one size, the longest's)
+        for (int n = 0; n < order.Length; n++)
+        {
+            string opt = $"{id}:opt:{order[n]}";
+            OptPill(g, labels[order[n]], x + n * (pw + gap), y, pw, h, false, enabled, false, Hov(opt, enabled && _hover == opt), px);
+        }
+        if (at < 0) { _glides.Remove("pill:" + key); return; }
+        float to = Glide("pill:" + key, at, 38), left = x + to * (pw + gap);
+        if (MathF.Abs(to - at) < .004f) { OptPill(g, labels[current], x + at * (pw + gap), y, pw, h, true, enabled, false, 0, px); return; }
+        OptPill(g, "", left, y, pw, h, true, enabled);
+        // (the words it passes over turn dark where it covers them)
+        var st = g.Save(); g.SetClip(new RectangleF(left, y, pw, h), CombineMode.Intersect);
+        for (int n = Math.Max(0, (int)to); n <= Math.Min(order.Length - 1, (int)to + 1); n++) OptPill(g, labels[order[n]], x + n * (pw + gap), y, pw, h, true, enabled, false, 0, px, plain: true);
+        g.Restore(st);
+    }
+}

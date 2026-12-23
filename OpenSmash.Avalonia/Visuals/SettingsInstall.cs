@@ -5,7 +5,16 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     // The card's place and what is in it from the top: the picture at the left where there is room, facts at the right, then a text.
+    // It stays the same until one of them changes, so it is painted once (its height with it).
+    (string Key, float H) _installCard;
     float PaintInstallCard(Graphics g, float x, float y, float w, string mark, string title, (string Label, string Value)[] facts, string text, Color? tone = null)
+    {
+        string key = $"install:{mark}|{title}|{string.Join('|', facts)}|{text}|{tone?.ToArgb()}|{w}|{_s}|{OpenSmash.Launcher.UiLocale.Language}";
+        if (_installCard.Key != key) _installCard = (key, PaintInstallCard(g, x, y, w, mark, title, facts, text, tone, measure: true));
+        Still(g, key, x, y, w, _installCard.H, 24 * _s, (d, l, t) => PaintInstallCard(d, l, t, w, mark, title, facts, text, tone, measure: false));
+        return y + _installCard.H;
+    }
+    float PaintInstallCard(Graphics g, float x, float y, float w, string mark, string title, (string Label, string Value)[] facts, string text, Color? tone, bool measure)
     {
         float s = _s, pad = 28 * s, head = 50 * s, factH = 38 * s;
         bool picture = w > 700 * s;
@@ -13,6 +22,7 @@ public sealed partial class ClassicSurface
         Font tf = FB(16.5f * s);
         float th = text == "" ? 0 : Math.Min(132 * s, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), tf, (int)iw).Height + 4 * s);
         float inner = facts.Length * factH + (facts.Length > 0 && th > 0 ? 18 * s : 0) + th, h = head + 2 * 26 * s + Math.Max(inner, picture ? 150 * s : 0);
+        if (measure) return h;
         OptCard(g, x, y, w, h, mark, title, tone);
         float iy = y + head + 26 * s;
         if (picture)
@@ -23,7 +33,16 @@ public sealed partial class ClassicSurface
         }
         foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw); iy += factH; }
         if (th > 0) ArtworkTheme.DrawWrapped(g, text, tf, A(ArtworkTheme.Muted), ix - 2 * s, iy + (facts.Length > 0 ? 18 * s : 0), iw, th);
-        return y + h;
+        return h;
+    }
+
+    // The versions of this copy and of its game, looked up in their files again every few seconds, not for every frame.
+    (string Root, double At, string Copy, string Game) _versions = ("", -100, "", "");
+    (string Copy, string Game) Versions()
+    {
+        if (Project == null) return ("", "");
+        if (_versions.Root != Project.Root || Math.Abs(Now - _versions.At) > 3) _versions = (Project.Root, Now, OpenSmash.Core.VersionInfo.Source(Project.Root), OpenSmash.Core.VersionInfo.Game(Project.Root));
+        return (_versions.Copy, _versions.Game);
     }
 
     void PaintStorageSettings(Graphics g, int W, float x, float cw)
@@ -54,7 +73,7 @@ public sealed partial class ClassicSurface
             if (over && !below) _help = note;
             PopFade(g, st);
             y += h + 30 * s;
-            if (below) { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 12 * s, w, 50 * s); y += (w < 700 * s ? 46 : 22) * s; }
+            if (below) { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); y += (w < 700 * s ? 50 : 26) * s; }
         }
         st = PushIn(g, 2);
         OptButton(g, "storage:refresh", "Refresh", "retry", x + 4 * s, y, Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s), bh, can);
@@ -74,7 +93,7 @@ public sealed partial class ClassicSurface
         if (!string.IsNullOrEmpty(_updateDetail)) message += "\n" + _updateDetail;
         // (the three versions a report asks for: OpenSmash.Core.VersionInfo; the game's Esc menu shows them too)
         var facts = new List<(string, string)> { ("Launcher", OpenSmash.Core.VersionInfo.Launcher) };
-        string copy = _updateLocal.Length > 0 ? ShortCommit(_updateLocal) : Project == null ? "" : OpenSmash.Core.VersionInfo.Source(Project.Root), game = Project == null ? "" : OpenSmash.Core.VersionInfo.Game(Project.Root);
+        var (copy, game) = Versions(); if (_updateLocal.Length > 0) copy = ShortCommit(_updateLocal);
         if (copy != "") facts.Add(("This copy", copy));
         if (_updateHead.Length > 0) facts.Add(("GitHub", ShortCommit(_updateHead)));
         if (game != "") facts.Add(("Game", game));

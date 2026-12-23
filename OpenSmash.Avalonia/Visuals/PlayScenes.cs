@@ -130,9 +130,9 @@ public sealed partial class ClassicSurface
         while (_scenes.Count > 0 && _scenes.Values.Sum(v => (long)v.Image.Width * v.Image.Height) + size > room)
         { var old = _scenes.MinBy(v => v.Value.Used); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
         var image = new Bitmap(key.Item2, key.Item3);
-        float alpha = _alpha; _alpha = 1;
+        float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
         using (var g = Graphics.FromImage(image)) paint(g, key.Item2, key.Item3);
-        _alpha = alpha;
+        _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         _scenes[key] = (image, ++_sceneUse);
         return image;
     }

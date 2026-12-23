@@ -91,7 +91,7 @@ public sealed partial class ClassicSurface
             }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
-            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "remap" or "sticks" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
+            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "remap" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)
             {
                 float w = ArtworkTheme.TextWidth(g, names[i], nf) + lead;
@@ -208,7 +208,7 @@ public sealed partial class ClassicSurface
             return p;
         }
 
-        // A page's name. A page under another one (Plugins under Mods, Calibrate sticks under Settings) has a small Back button
+        // A page's name. A page under another one (Plugins under Mods, Button layout under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
         static string Capital(string view) => view switch { "mods" => "Mods", "settings" => "Settings", _ => "Play" };
         string _bandPage = "";
