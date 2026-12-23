@@ -41,7 +41,98 @@ static class NewsChecks
         surface.ArenaSupported = OperatingSystem.IsWindows();
         surface.Activate("nav:news"); Frame("news-second");
         Check(Notices.Seen(read).SetEquals(["test-one", "test-two"]) && !Unseen(), "opening News again goes to the next unread post");
+        surface.Navigate("settings");
+        GameCards(window, root, screenshotDir);
         window.Close();
         File.Delete(read); File.Delete(Path.Combine(root, "config", Notices.SeenFile));
+    }
+
+    // The posts for the game (Visuals/NewsCardArtwork.cs): what is written, where the card's buttons and pictures are, and the
+    // game's request for a page.
+    static void GameCards(MainWindow window, string root, string? screenshotDir)
+    {
+        var surface = window.Surface;
+        surface.SetNews(
+        [
+            new Notice { Id = "game-one", Title = "Ranked season two starts today", Subtitle = "New season", Text = "Ratings were reset for everyone.\n\nYour old rank stays on your profile.", Button = "Open Play", Page = "ranked", Url = "https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate" },
+            new Notice { Id = "game-long", Title = "A made-up post with a title long enough that it needs a second line", Subtitle = "As long as a post may be", Text = string.Concat(Enumerable.Repeat("Made-up words to fill it. ", 24)).Trim(), Button = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", Url = "https://ssbuarena.com/" },
+            new Notice { Id = "game-plain", Title = "Version 0.6.0 is out", Text = "A post without a picture or a button." },
+        ]);
+        using (var art = new SkiaSharp.SKBitmap(1920, 1080))
+        {
+            art.Erase(new SkiaSharp.SKColor(40, 90, 160));
+            using (var canvas = new SkiaSharp.SKCanvas(art)) using (var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White }) canvas.DrawCircle(960, 540, 300, paint);
+            byte[] png = art.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100).ToArray();
+            surface.SetNewsImage("game-one", png); surface.SetNewsImage("game-long", png);
+        }
+        surface.ArenaSupported = false;
+        Check(surface.NewsForGame() is [{ Page: "", Url.Length: > 0, Button: "Open Play" }, ..], "game news: a page this system does not have is left out, the link stays");
+        surface.ArenaSupported = true;
+        var posts = surface.NewsForGame();
+        Check(posts[0].Page == "ranked", "game news: the page is kept where SSBU Arena is available");
+        var cards = new Dictionary<string, NewsExport.Card>();
+        foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (3840, 2160) })
+            for (int i = 0; i < posts.Count; i++)
+            {
+                var c = surface.NewsCard(posts, i, w, h);
+                cards[posts[i].Id] = c;
+                string what = $"game news: {posts[i].Id} at {w}x{h}: ";
+                string[] buttons = i switch { 0 => ["act", "close", "fwd"], 1 => ["act", "close", "back", "fwd"], _ => ["close", "back"] };
+                Check(c.W == w && c.View == h && c.H <= h + NewsExport.MaxStrip && c.Rgba.Length == w * c.H * 4 && NewsExport.Rgba(c.W, c.H, c.Rgba).Length == c.Rgba.Length + 8, what + "the size the game takes");
+                Check(c.Hits.Select(x => x.Name).SequenceEqual(buttons) && c.Hits.All(x => x.Cut == 0 && x.X >= 0 && x.X + x.W <= w && x.Y + x.H <= h), what + "its buttons, straight and on the card");
+                Check(c.Hits.All(a => c.Hits.All(b => a == b || a.X + a.W <= b.X || b.X + b.W <= a.X || a.Y + a.H <= b.Y || b.Y + b.H <= a.Y)), what + "no button over another");
+                Check(buttons.All(b => c.Pictures!.Any(p => p.Name == "label." + b)) && c.Pictures!.Any(p => p.Name == "page") && c.Pictures!.All(p => p.Y >= h && p.Y + p.H <= c.H && p.X + p.W <= w), what + "their words in the strip");
+                bool opaque = true, drawn = true;
+                for (int at = 3; at < w * h * 4; at += 4) opaque &= c.Rgba[at] == 255;
+                foreach (var p in c.Pictures!)
+                {
+                    bool any = false;
+                    for (int y = p.Y; y < p.Y + p.H; y++) for (int x = p.X; x < p.X + p.W; x++) any |= c.Rgba[(y * w + x) * 4] == 255 && c.Rgba[(y * w + x) * 4 + 3] == 255;
+                    drawn &= any;
+                }
+                Check(opaque && drawn, what + "opaque, and each small picture has white letters");
+                if (screenshotDir != null && h == 1080) SaveCard(c, Path.Combine(screenshotDir, "game-" + posts[i].Id + ".png"));
+            }
+        string folder = NewsExport.Folder(Path.Combine(root, "build"));
+        try
+        {
+            Check(NewsExport.Write(folder, posts, cards) && File.ReadAllText(Path.Combine(folder, NewsExport.TextFile)).Contains("hit\tact ") && Directory.GetFiles(folder, "*.rgba").Length == 3, "game news: written");
+            string request = Path.Combine(folder, NewsExport.PageRequestFile);
+            File.WriteAllText(request, "ranked\n");
+            window.Hide(); window.NewsPageRequest();
+            Check(window.IsVisible && surface.CurrentView == "play" && !File.Exists(request), "game news: its button brings the launcher back on Ranked");
+        }
+        finally { Directory.Delete(folder, true); surface.ArenaSupported = OperatingSystem.IsWindows(); }
+    }
+
+    // A card as the game puts it together, nothing chosen: the buttons (runtime/gpu_menu.c news_buttons) with their words.
+    static void SaveCard(NewsExport.Card c, string file)
+    {
+        using var bmp = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(c.W, c.H, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul));
+        System.Runtime.InteropServices.Marshal.Copy(c.Rgba, 0, bmp.GetPixels(), c.Rgba.Length);
+        using var all = SkiaSharp.SKImage.FromBitmap(bmp);
+        using var view = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(c.W, c.View));
+        var canvas = view.Canvas;
+        canvas.DrawImage(all, 0, 0);
+        float u = c.View / 1080f;
+        void Pic(string name, float x, float middle)
+        {
+            if (c.Pictures!.FirstOrDefault(p => p.Name == name) is { } p)
+                canvas.DrawImage(all, new SkiaSharp.SKRect(p.X, p.Y, p.X + p.W, p.Y + p.H), new SkiaSharp.SKRect(x, middle - p.H / 2f, x + p.W, middle + p.H / 2f));
+        }
+        float right = 0, foot = 0;
+        foreach (var h in c.Hits)
+        {
+            using var rim = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(150, 150, 150) };
+            using var fill = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(9, 9, 9) };
+            canvas.DrawRect(h.X, h.Y, h.W, h.H, rim);
+            canvas.DrawRect(h.X + 3 * u, h.Y + 3 * u, h.W - 6 * u, h.H - 6 * u, fill);
+            Pic("label." + h.Name, h.X + 20 * u - 3, h.Y + h.H / 2);
+            if (h.Name != "act") { right = Math.Max(right, h.X + h.W); foot = h.Y + h.H / 2; }
+        }
+        Pic("page", right + 21 * u - 3, foot);
+        using var image = view.Snapshot();
+        using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(file, data.ToArray());
     }
 }

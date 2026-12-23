@@ -64,7 +64,8 @@ public sealed partial class ClassicSurface
     }
 
     // The post's button: the page of this launcher it names when there is one here, else its link.
-    bool NewsOpensPage => NewsPost?.Page == "ranked" && CompetitiveOn && ArenaSupported;
+    bool NewsPageHere(string? page) => page == "ranked" && CompetitiveOn && ArenaSupported;
+    bool NewsOpensPage => NewsPageHere(NewsPost?.Page);
     bool NewsHasButton => NewsPost is { Button.Length: > 0 } && (NewsOpensPage || NewsPost.Url.Length > 0);
 
     bool ActivateNews(string id)
@@ -72,11 +73,17 @@ public sealed partial class ClassicSurface
         if (!id.StartsWith("news:")) return false;
         if (id == "news:open")
         {
-            if (NewsOpensPage) { OpenPlayPage(); _keys = true; _hover = ""; _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:arena")); }
+            if (NewsOpensPage) OpenNewsPage(NewsPost!.Page);
             else if (NewsHasButton) ActionRequested?.Invoke("newslink");
         }
         else if (int.TryParse(id.AsSpan(5), out int i)) SelectNews(i);
         return true;
+    }
+    /// <summary>a post's page (Notices.Pages), from the News page or the game's news: Ranked's card on the Play page, its button chosen</summary>
+    internal void OpenNewsPage(string page)
+    {
+        if (!NewsPageHere(page) || IsInstaller || HasPrompt) return;
+        OpenPlayPage(); _keys = true; _hover = ""; _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:arena"));
     }
     /// <summary>the shown post's link (https, one of the project's own sites: Notices.SafeLink)</summary>
     public string NewsLink => Notices.SafeLink(NewsPost?.Url ?? "");
