@@ -1,6 +1,6 @@
 // The controllers of the Button layout page (ControllerArtwork.cs), seen from the front: a GameCube one and a Pro one, drawn
 // from the real ones' proportions on a sheet 600 wide. What is pressed lights up in the page's colour, the button in question
-// is yellow, and the sticks lean as they are pushed.
+// keeps its colour and has a yellow line round it, and the sticks lean as they are pushed.
 using System.Drawing;
 using System.Globalization;
 namespace OpenSmash.Visuals;
@@ -59,14 +59,15 @@ public sealed partial class ClassicSurface
     void PaintController(Graphics g, float x, float y, float w, bool cube, string focus, bool beat, Func<string, bool> down, (int X, int Y) left, (int X, int Y) right)
     {
         float u = w / 600, glow = beat ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1; y += PadAbove(cube) * u;
-        Color ink = Color.FromArgb(255, 17, 21, 26), shell = Color.FromArgb(255, 58, 67, 77), pale = Color.FromArgb(255, 214, 220, 227), grey = Color.FromArgb(255, 150, 160, 170), black = Color.FromArgb(255, 42, 48, 56);
-        Color lamp = Vivid(PageColor()), yellow = Color.FromArgb(255, 255, 208, 40);
+        Color ink = Color.FromArgb(255, 17, 21, 26), shell = Color.FromArgb(255, 58, 67, 77), pale = Color.FromArgb(255, 192, 199, 207), grey = Color.FromArgb(255, 150, 160, 170), black = Color.FromArgb(255, 42, 48, 56);
+        Color lamp = Vivid(PageColor()), amber = Color.FromArgb(255, 250, 190, 36), yellow = Color.FromArgb(255, 255, 208, 40);
         Color Lit(Color c, float k) => ArtworkTheme.Mix(c, Color.White, k);
         Color Dim(Color c, float k) => ArtworkTheme.Mix(c, Color.Black, k);
         // (a part's state in steps, so that every look of it can be kept as a picture)
         (int Down, int Asked) State(string b) => ((int)MathF.Round(Glide("pad:" + b, down(b) ? 1 : 0, 45) * 4), b == focus ? beat ? 1 + (int)MathF.Round(glow * 4) : 5 : 0);
-        Color Tone(string b, Color off) { var (d, a) = State(b); return ArtworkTheme.Mix(a > 0 ? ArtworkTheme.Mix(Lit(yellow, .65f), yellow, a / 5f) : off, lamp, d / 4f); }
-        Color Letter(string b, Color off) => State(b).Down > 2 ? Color.White : State(b).Asked > 0 ? OptInk : off;
+        Color Tone(string b, Color off) { return ArtworkTheme.Mix(off, lamp, State(b).Down / 4f); }
+        Color Line(string b) => ArtworkTheme.Mix(ink, yellow, State(b).Asked / 5f);
+        Color Letter(string b, Color off) => State(b).Down > 2 ? Color.White : off;
 
         void Fill(Graphics d, float ox, float oy, (float X, float Y)[] at, Color top, Color bottom, float edge)
         {
@@ -97,7 +98,9 @@ public sealed partial class ClassicSurface
         // ---- what stands still, as one picture
         void Behind(Graphics d, float ox, float oy, string b, (float X, float Y)[] at, Color off, float lx, float ly, float px, string text)
         {
-            Color c = Tone(b, off); Fill(d, ox, oy, at, Lit(c, .16f), Dim(c, .22f), 4); Rim(d, ox, oy, at, 9, .5f, .1f);
+            Color c = Tone(b, off);
+            if (State(b).Asked > 0) using (var path = PolyPath(at.Select(p => (ox + p.X * u, oy + p.Y * u)).ToArray())) using (var pen = new Pen(Line(b), 16 * u) { LineJoin = LineJoin.Round }) d.DrawPath(pen, path);
+            Fill(d, ox, oy, at, Lit(c, .16f), Dim(c, .22f), 4); Rim(d, ox, oy, at, 9, .5f, .1f);
             if (text != "") Say(d, ox, oy, text, lx, ly, px, Letter(b, off.GetBrightness() > .5f ? OptInk : Color.White));
         }
         void Well(Graphics d, float ox, float oy, float cx, float cy, float r)
@@ -114,8 +117,8 @@ public sealed partial class ClassicSurface
             for (int i = 6; i > 0; i--) using (var path = PolyPath(body.Select(p => (l + p.X * u, t + (p.Y + 9) * u)).ToArray())) using (var pen = new Pen(ArtworkTheme.Fade(Color.Black, .035f), i * 5 * u) { LineJoin = LineJoin.Round }) d.DrawPath(pen, path);
             if (cube)
             {
-                Behind(d, l, t, "L", CubeTrigger, grey, 100, 20, 21, "L"); Behind(d, l, t, "R", Mirrored(CubeTrigger), grey, 497, 12.5f, 15, "R");
-                Behind(d, l, t, "ZR", CubeZ, Color.FromArgb(255, 84, 77, 178), 0, 0, 0, "");
+                Behind(d, l, t, "L", CubeTrigger, pale, 100, 20, 21, "L"); Behind(d, l, t, "R", Mirrored(CubeTrigger), pale, 497, 12.5f, 15, "R");
+                Behind(d, l, t, "ZR", CubeZ, Color.FromArgb(255, 62, 74, 196), 0, 0, 0, "");
             }
             else
             {
@@ -131,12 +134,14 @@ public sealed partial class ClassicSurface
                     using (var path = PolyPath(plate.Select(p => (l + p.X * u, t + (p.Y + 2) * u)).ToArray())) using (var pen = new Pen(ArtworkTheme.Fade(Color.Black, .38f), 5 * u)) d.DrawPath(pen, path);
                     Fill(d, l, t, plate, Lit(shell, .2f), Dim(shell, .12f), 0); Rim(d, l, t, plate, 5, .55f, .2f);
                 }
-                // (the eight-sided gates of the sticks)
-                foreach (var (cx, cy, r) in new[] { (122.4f, 151.2f, 51f), (397.6f, 280.8f, 43) })
+                // (the eight-sided gates of the sticks, the left one in a round dish; the C-stick's foot fills its own)
+                Disc(d, l, t, 122.4f, 151.2f, 71, Dim(shell, .3f), Lit(shell, .08f));
+                foreach (var (cx, cy, r) in new[] { (122.4f, 151.2f, 50f), (397.6f, 280.8f, 49) })
                 {
-                    var gate = ArcLine(cx, cy, r + 5, 0, 360, 8); Fill(d, l, t, gate, Dim(shell, .5f), Lit(shell, .32f), 0);
-                    Fill(d, l, t, ArcLine(cx, cy, r, 0, 360, 8), Color.FromArgb(255, 10, 13, 16), Color.FromArgb(255, 36, 42, 50), 0);
+                    Fill(d, l, t, ArcLine(cx, cy, r + 3, 0, 360, 8), Dim(shell, .4f), Lit(shell, .3f), 0);
+                    Fill(d, l, t, ArcLine(cx, cy, r, 0, 360, 8), Color.FromArgb(255, 12, 15, 18), Color.FromArgb(255, 20, 24, 29), 0);
                 }
+                Fill(d, l, t, ArcLine(397.6f, 280.8f, 45.5f, 0, 360, 8), Dim(amber, .02f), Dim(amber, .16f), 0); Rim(d, l, t, ArcLine(397.6f, 280.8f, 45.5f, 0, 360, 8), 5, .5f, .25f);
                 Disc(d, l, t, 202.4f, 280.8f, 49, Dim(shell, .34f), Dim(shell, .02f));
                 Fill(d, l, t, Cross(202.4f, 282.8f, 38, 12.5f), ink, ink, 4); Fill(d, l, t, Cross(202.4f, 280.8f, 38, 12.5f), Lit(grey, .25f), Dim(grey, .15f), 0); Rim(d, l, t, Cross(202.4f, 280.8f, 38, 12.5f), 4, .7f, .3f);
                 DrawMark(d, "vanilla", (px, py) => new(l + (300 + (px - 24) * .62f) * u, t + (74 + (py - 24) * .62f) * u), Lit(shell, .34f));
@@ -160,7 +165,8 @@ public sealed partial class ClassicSurface
             {
                 Color c = Tone(b, off); l += m * u; t += m * u;
                 for (int i = 4; i > 0 && dn > 0; i--) Disc(d, l, t, 0, 0, r + 4 + i * 2.4f, ArtworkTheme.Fade(Lit(lamp, .35f), .13f * dn / 4), ArtworkTheme.Fade(Lit(lamp, .35f), .13f * dn / 4));
-                Disc(d, l, t, 0, 1.5f, r + 4.5f, ink, ink); Disc(d, l, t, 0, 0, r, Lit(c, .34f), Dim(c, .26f)); Disc(d, l, t, 0, 0, r - 3, Lit(c, .1f), Dim(c, .06f));
+                if (State(b).Asked > 0) Disc(d, l, t, 0, 0, r + 8.5f, Line(b), Line(b));
+                Disc(d, l, t, 0, State(b).Asked > 0 ? 0 : 1.5f, r + 4, ink, ink); Disc(d, l, t, 0, 0, r, Lit(c, .34f), Dim(c, .26f)); Disc(d, l, t, 0, 0, r - 3, Lit(c, .1f), Dim(c, .06f));
                 if (text != "") Say(d, l, t, text, 0, 0, px, Letter(b, letter));
             });
         }
@@ -173,7 +179,8 @@ public sealed partial class ClassicSurface
             {
                 l -= (cx - 100) * u; t -= (cy - 100) * u; Color c = Tone(b, off);
                 for (int i = 4; i > 0 && dn > 0; i--) { var k = ArtworkTheme.Fade(Lit(lamp, .35f), .13f * dn / 4); Fill(d, l, t, Shape(wide + 8 + i * 4.8f), k, k, 0); }
-                Fill(d, l, t, Shape(wide + 9), ink, ink, 0); Fill(d, l, t, Shape(wide), Lit(c, .34f), Dim(c, .26f), 0); Fill(d, l, t, Shape(wide - 6), Lit(c, .1f), Dim(c, .06f), 0);
+                if (State(b).Asked > 0) Fill(d, l, t, Shape(wide + 17), Line(b), Line(b), 0);
+                Fill(d, l, t, Shape(wide + 8), ink, ink, 0); Fill(d, l, t, Shape(wide), Lit(c, .34f), Dim(c, .26f), 0); Fill(d, l, t, Shape(wide - 6), Lit(c, .1f), Dim(c, .06f), 0);
                 var middle = End(from + sweep / 2); Say(d, l, t, b, middle.X, middle.Y, 23, Letter(b, OptInk));
             });
         }
@@ -181,16 +188,18 @@ public sealed partial class ClassicSurface
         {
             float dx = (float)Math.Clamp(at.X / 32767.0, -1, 1), dy = (float)Math.Clamp(at.Y / 32767.0, -1, 1), far = MathF.Sqrt(dx * dx + dy * dy); if (far > 1) (dx, dy) = (dx / far, dy / far);
             var state = cube ? (0, 0) : State(b); float m = r + 12;
+            var neck = letter == "" ? Color.FromArgb(255, 20, 24, 29) : Dim(cap, .35f);
             // (the neck under it, then the cap, further along)
-            Disc(g, x, y, cx + dx * reach * .45f, cy + dy * reach * .45f, r * .72f, A(Color.FromArgb(255, 20, 24, 29)), A(Color.FromArgb(255, 20, 24, 29)));
+            Disc(g, x, y, cx + dx * reach * .45f, cy + dy * reach * .45f, r * .72f, A(neck), A(neck));
             Still(g, $"padstick:{cube}:{b}:{state}", x + (cx + dx * reach - m) * u, y + (cy + dy * reach - m) * u, 2 * m * u, 2 * m * u, 2 * u, (d, l, t) =>
             {
                 Color c = cube ? cap : Tone(b, cap); l += m * u; t += m * u;
-                for (int i = 4; i > 0; i--) Disc(d, l, t, 0, 4, r + 2 + i * 1.8f, ArtworkTheme.Fade(Color.Black, .14f), ArtworkTheme.Fade(Color.Black, .14f));
+                for (int i = 4; i > 0; i--) Disc(d, l, t, 0, 1.5f, r + 2 + i * 1.8f, ArtworkTheme.Fade(Color.Black, .14f), ArtworkTheme.Fade(Color.Black, .14f));
+                if (state.Item2 > 0) Disc(d, l, t, 0, 0, r + 7, Line(b), Line(b));
                 Disc(d, l, t, 0, 0, r + 2.5f, ink, ink); Disc(d, l, t, 0, 0, r, Lit(c, .38f), Dim(c, .34f));
                 // (hollow in the middle: the light is the other way round)
                 Disc(d, l, t, 0, 0, r * .8f, Dim(c, .3f), Lit(c, .16f)); Disc(d, l, t, 0, 0, r * .72f, Dim(c, .06f), Lit(c, .1f));
-                if (cube && letter == "") foreach (float k in new[] { .54f, .32f }) { using var pen = new Pen(Dim(c, .3f), 2.4f * u); d.DrawEllipse(pen, l - r * k * u, t - r * k * u, 2 * r * k * u, 2 * r * k * u); }
+                if (cube && letter == "") foreach (float k in new[] { .6f, .42f, .24f }) { using var pen = new Pen(Dim(c, .3f), 2.4f * u); d.DrawEllipse(pen, l - r * k * u, t - r * k * u, 2 * r * k * u, 2 * r * k * u); }
                 if (letter != "") Say(d, l, t, letter, 0, 0, r * .95f, OptInk);
             });
         }
@@ -199,17 +208,18 @@ public sealed partial class ClassicSurface
             foreach (var (b, dx, dy) in new[] { ("UP", 0f, -1f), ("DOWN", 0, 1), ("LEFT", -1, 0), ("RIGHT", 1, 0) })
             {
                 float m = (a + z) / 2, half = (a - z) / 2, px = cx + dx * m, py = cy + dy * m, hx = dx != 0 ? half : z, hy = dy != 0 ? half : z;
-                if (State(b) is not (0, 0)) using (var br = new SolidBrush(A(Tone(b, off)))) using (var p = ArtworkTheme.RoundRect(x + (px - hx) * u, y + (py - hy) * u, 2 * hx * u, 2 * hy * u, 3 * u)) g.FillPath(br, p);
+                if (State(b).Down > 0) using (var br = new SolidBrush(A(Tone(b, off)))) using (var p = ArtworkTheme.RoundRect(x + (px - hx) * u, y + (py - hy) * u, 2 * hx * u, 2 * hy * u, 3 * u)) g.FillPath(br, p);
+                if (State(b).Asked > 0) using (var pen = new Pen(Line(b), 4.5f * u) { LineJoin = LineJoin.Round }) using (var p = ArtworkTheme.RoundRect(x + (px - hx) * u, y + (py - hy) * u, 2 * hx * u, 2 * hy * u, 3 * u)) g.DrawPath(pen, p);
                 float k = z * .5f;
                 Poly(g, Letter(b, off.GetBrightness() > .5f ? Dim(off, .45f) : Lit(off, .4f)), new[] { (px + dx * k, py + dy * k), (px - dx * k * .5f - dy * k, py - dy * k * .5f - dx * k), (px - dx * k * .5f + dy * k, py - dy * k * .5f + dx * k) }.Select(p => (x + p.Item1 * u, y + p.Item2 * u)).ToArray());
             }
         }
         if (cube)
         {
-            Stick("LSTICK", 122.4f, 151.2f, 37, 13, left, grey, ""); Stick("RSTICK", 397.6f, 280.8f, 30, 12, right, Color.FromArgb(255, 250, 198, 40), "C");
+            Stick("LSTICK", 122.4f, 151.2f, 41, 14, left, pale, ""); Stick("RSTICK", 397.6f, 280.8f, 26, 13, right, amber, "C");
             Arms(202.4f, 280.8f, 38, 12.5f, grey);
-            Button("PLUS", 300, 151.2f, 12, grey, OptInk, 0, "");
-            Button("A", 477.6f, 151.2f, 33, Color.FromArgb(255, 24, 176, 140), Color.White, 38, "A"); Button("B", 412, 184.8f, 20.5f, Color.FromArgb(255, 226, 48, 58), Color.White, 25, "B");
+            Button("PLUS", 300, 151.2f, 12, pale, OptInk, 0, "");
+            Button("A", 477.6f, 151.2f, 33, Color.FromArgb(255, 40, 180, 154), Color.White, 38, "A"); Button("B", 412, 184.8f, 20.5f, Color.FromArgb(255, 226, 48, 58), Color.White, 25, "B");
             Bean("X", -29, pale); Bean("Y", -122, pale);
         }
         else
