@@ -47,8 +47,14 @@ public sealed partial class ClassicSurface
 
     bool ActivateRanked(string id)
     {
-        if (id != RankedMain && !id.StartsWith("arena:")) return false;
+        if (id != RankedMain && id != "play:arena:settings" && !id.StartsWith("arena:")) return false;
         if (!RankedShown) return true;
+        if (id == "play:arena:settings")
+        {
+            Navigate("settings");
+            if (Array.FindIndex(_settingsTabs, t => t.Name == "SSBU Arena") is >= 0 and var tab) Activate("tab:" + tab);
+            return true;
+        }
         var buttons = RankedButtons();
         var pressed = id == RankedMain ? buttons.FirstOrDefault() : buttons.FirstOrDefault(b => b.Id == id);
         if (pressed.Id != null && pressed.On) ActionRequested?.Invoke(pressed.Id);
@@ -67,7 +73,7 @@ public sealed partial class ClassicSurface
             case ArenaStateKind.NotInstalled:
                 return s.HintDrive != null && s.HintFreeGb is double free && free < ArenaState.NeedGbNew
                     ? UiLocale.Format("Needs {0} GB free on {1} ({2} GB free)", ArenaState.NeedGbNew, s.HintDrive.TrimEnd('\\'), Math.Floor(free))
-                    : UiLocale.Text("Ranked 1v1 in SSBU Arena. It takes about 4 GB and 20 to 40 minutes to install, and you can keep playing meanwhile.");
+                    : UiLocale.Text("About 4 GB and 20 to 40 minutes. You can keep playing meanwhile.");
             case ArenaStateKind.Incomplete:
                 return UiLocale.Text(s.Cancelled ? "The install was cancelled. It goes on where it stopped." : "The install of SSBU Arena did not finish. It goes on where it stopped.");
             case ArenaStateKind.UpdateAvailable:
@@ -86,7 +92,7 @@ public sealed partial class ClassicSurface
                 if (ArenaText.LastPlay(s) is { Length: > 0 } last) return UiLocale.Text(last);
                 if (Arena.PlayBusy) return UiLocale.Text("SSBU Arena's window is open");
                 if (Community.AccountMode && !Community.SignedIn) return UiLocale.Text("Sign in to play online. Offline works without an account.");
-                return UiLocale.Text("Ranked 1v1 in SSBU Arena");
+                return "";   // (nothing to say: the choices are enough)
         }
         return "";
     }
@@ -112,10 +118,21 @@ public sealed partial class ClassicSurface
                 ArenaStateKind.NotInstalled => "Not installed", ArenaStateKind.Incomplete => "Install not finished", ArenaStateKind.UpdateAvailable => "Update available",
                 ArenaStateKind.Playing => "Playing", ArenaStateKind.Error => state.Offer == ArenaOffer.SignIn ? "Sign in to play" : "Needs attention", ArenaStateKind.Checking => "Checking\u2026", _ => "SSBU Arena",
             };
-        var items = RankedButtons().Select((b, i) => new PlayItem(i == 0 ? RankedMain : b.Id, b.Label, RankedHelp(b.Id), i == 0 && b.Primary, b.On)).ToArray();
+        var items = RankedButtons().Select((b, i) => new PlayItem(i == 0 ? RankedMain : b.Id, b.Label, RankedHelp(b.Id), i == 0 && b.Primary, b.On, b.Id)).ToList();
         if (state.Kind is ArenaStateKind.Installing or ArenaStateKind.Starting)
-            items = [new("", percent >= 0 ? percent + "%" : state.Kind == ArenaStateKind.Starting ? "Starting" : "Installing", "", true), .. items];
-        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", brief, line, items, detail, percent);
+        {   // (how far the job is, its choices, and what it does now)
+            items = [new("", percent >= 0 ? percent + "%" : state.Kind == ArenaStateKind.Starting ? "Starting" : "Installing", "", true), .. items, new("", detail == "" ? line : line + "\n" + detail, "")];
+            line = detail = "";
+        }
+        else if (items.Count == 0) items = [new("", brief, "", true)];
+        _rankedJob = state.Kind is ArenaStateKind.Installing or ArenaStateKind.Starting;
+        if (state.Kind is ArenaStateKind.Ready or ArenaStateKind.UpdateAvailable && !Arena.PlayBusy)
+        {
+            if (Community.HasApp) items.Add(new("play:arena:board", "Leaderboard", "See who is on top."));
+            items.Add(new("play:arena:settings", "Settings", "Change, update or remove SSBU Arena."));
+        }
+        _rankedSays = line != "";
+        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", brief, line, [.. items], detail, percent);
     }
 
     // the line in the help bar about a choice of the menu

@@ -1,0 +1,196 @@
+// The marks and the pictures of the Play page: every mark is a list of outlines in a 48 x 48 box, so that it can be drawn at
+// any size, turned with the tile it lies on, and grown over the whole page when a menu opens. The pictures are drawn from
+// the marks; none of the game's own art is used.
+using System.Drawing;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    /// <summary>a move, turn and even scale: from a mark's box to the page, or from one page to another</summary>
+    readonly record struct Turn(float A, float B, float X, float Y)
+    {
+        public PointF At(float x, float y) => new(A * x - B * y + X, B * x + A * y + Y);
+        public float Scale => MathF.Sqrt(A * A + B * B);
+        /// <summary>the one that puts p on q and p2 on q2</summary>
+        public static Turn Between((float X, float Y) p, (float X, float Y) p2, PointF q, PointF q2)
+        {
+            float px = p2.X - p.X, py = p2.Y - p.Y, qx = q2.X - q.X, qy = q2.Y - q.Y, d = px * px + py * py, a = (qx * px + qy * py) / d, b = (qy * px - qx * py) / d;
+            return new(a, b, q.X - a * p.X + b * p.Y, q.Y - b * p.X - a * p.Y);
+        }
+        /// <summary>this one first, then the other</summary>
+        public Turn Then(Turn o) { var at = o.At(X, Y); return new(o.A * A - o.B * B, o.B * A + o.A * B, at.X, at.Y); }
+        public Turn Back { get { float d = A * A + B * B, a = A / d, b = -B / d; return new(a, b, -a * X + b * Y, -b * X - a * Y); } }
+        public Matrix Matrix => new(A, B, -B, A, X, Y);
+    }
+
+    static (float X, float Y)[] ArcLine(float cx, float cy, float r, float from, float sweep, int steps = 48) =>
+        Enumerable.Range(0, steps + 1).Select(i => { float a = (from + sweep * i / steps) * MathF.PI / 180; return (cx + r * MathF.Cos(a), cy + r * MathF.Sin(a)); }).ToArray();
+    static (float X, float Y)[] ArcBand(float cx, float cy, float r, float w, float from, float sweep) => [.. ArcLine(cx, cy, r + w / 2, from, sweep), .. ArcLine(cx, cy, r - w / 2, from + sweep, -sweep)];
+
+    // A mark's parts; the outlines of one part are filled together, one inside another being a hole.
+    static readonly Dictionary<string, (float X, float Y)[][][]> Marks = [];
+    static (float X, float Y)[][][] Mark(string kind)
+    {
+        if (Marks.TryGetValue(kind, out var known)) return known;
+        (float X, float Y)[] P(params (float X, float Y)[] at) => at;
+        (float X, float Y)[] Box(float l, float t, float w, float h) => [(l, t), (l + w, t), (l + w, t + h), (l, t + h)];
+        (float X, float Y)[] Dot(float x, float y, float r) => ArcLine(x, y, r, 0, 352);
+        (float X, float Y)[][] Person(float cx, float cy, float k) => [Dot(cx, cy, 7 * k), [.. ArcLine(cx, cy + 20.5f * k, 12 * k, 180, 180), (cx + 12 * k, cy + 25 * k), (cx - 12 * k, cy + 25 * k)]];
+        // (OpenSmash's own emblem, without its cross: drawn from a 700 x 700 outline)
+        (float X, float Y)[] E(params (float X, float Y)[] at) => at.Select(p => ((p.X - 20) * .0672f + 2, (p.Y - 65) * .0672f + 5)).ToArray();
+        (float X, float Y)[][][] parts = kind switch
+        {
+            "vanilla" => [[E((200, 78), (207, 326), (92, 331), (124, 172), (133, 143), (148, 116), (170, 94)), E((275, 70), (672, 70), (622, 306), (458, 313), (484, 190), (300, 190), (288, 194), (270, 222)),
+                E((75, 404), (210, 413), (217, 628), (28, 628)), E((266, 509), (398, 509), (412, 505), (419, 492), (431, 431), (594, 443), (574, 536), (560, 572), (532, 602), (494, 622), (450, 628), (264, 628))]],
+            "mods" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 26), .. ArcLine(41, 31.5f, 6.5f, 230.3f, 259.4f), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],
+            "hdr" => [[P((30, 0), (7, 27), (20.5f, 27), (15, 48), (41, 18.5f), (27.5f, 18.5f))]],
+            "arena" => [[Trophy(), TrophyHandle(1), TrophyHandle(-1)]],   // (PlayRanked.cs)
+            "folder" => [[P((3, 7), (19, 7), (23, 12), (45, 12), (45, 17), (3, 17)), P((3, 20), (45, 20), (45, 42), (3, 42))]],
+            "send" => [[P((3, 22), (46, 3), (18, 28)), P((21, 30), (46, 5), (36, 43)), P((15, 29), (24, 36), (15, 45))]],
+            "gear" => [[Enumerable.Range(0, 32).Select(i => { float a = (i / 4 * 45 + (i % 4) switch { 0 => -15, 1 => -10, 2 => 10, _ => 15 }) * MathF.PI / 180, r = i % 4 is 1 or 2 ? 22.5f : 16.5f; return (24 + r * MathF.Cos(a), 24 + r * MathF.Sin(a)); }).ToArray(), Dot(24, 24, 7.5f)]],
+            "play" => [[P((10, 3), (45, 24), (10, 45))]],
+            "room" => [Person(13.5f, 17, .95f), Person(35, 17, .95f), [P((24.2f, 0), (25.6f, 5), (30, 3), (27.6f, 7), (32, 9), (27, 10), (24.2f, 15), (21.6f, 10), (16.6f, 9), (21, 7), (18.6f, 3), (23, 5))]],
+            "pad" => [[[(13, 11), (19, 11), (21, 14), (27, 14), (29, 11), (35, 11), .. ArcLine(37, 20, 9, -90, 80), (48, 33), .. ArcLine(43, 34.5f, 4.6f, -10, 130), (34, 32), (14, 32), .. ArcLine(5, 34.5f, 4.6f, 60, 130), (2, 20), .. ArcLine(11, 20, 9, 190, 80)],
+                P((11, 17), (14.6f, 17), (14.6f, 20.2f), (17.8f, 20.2f), (17.8f, 23.8f), (14.6f, 23.8f), (14.6f, 27), (11, 27), (11, 23.8f), (7.8f, 23.8f), (7.8f, 20.2f), (11, 20.2f)), Dot(35, 18, 2.2f), Dot(35, 26, 2.2f), Dot(31, 22, 2.2f), Dot(39, 22, 2.2f)]],
+            "list" => [[.. new[] { 6, 19.5f, 33 }.SelectMany(y => new[] { Box(4, y, 9, 9), Box(17, y, 27, 9) })]],
+            "board" => [[Box(3, 27, 12, 18), Box(18, 6, 12, 39), Box(33, 17, 12, 28)]],
+            "get" => [[P((19, 3), (29, 3), (29, 18), (38, 18), (24, 34), (10, 18), (19, 18)), P((4, 30), (10, 30), (10, 39), (38, 39), (38, 30), (44, 30), (44, 45), (4, 45))]],
+            "bin" => [[Box(18, 2, 12, 4), Box(7, 8, 34, 5), P((10, 16), (38, 16), (35, 46), (13, 46)), Box(18, 21, 3.4f, 20), Box(26.6f, 21, 3.4f, 20)]],
+            "cancel" => [[P((9, 3), (24, 18), (39, 3), (45, 9), (30, 24), (45, 39), (39, 45), (24, 30), (9, 45), (3, 39), (18, 24), (3, 9))]],
+            "skip" => [[P((3, 7), (21, 24), (3, 41)), P((21, 7), (39, 24), (21, 41)), Box(40, 7, 5, 34)]],
+            "retry" => [[[.. ArcBand(24, 25, 16, 6.5f, -30, 280)]], [P((28, 14), (47, 5), (46, 24))]],
+            "screen" => [[Box(2, 5, 44, 30), Box(6, 9, 36, 22)], [Box(19, 35, 10, 5), Box(11, 40, 26, 5)]],
+            "person" => Person(24, 14, 1.45f) is var one ? [one] : [],
+            "about" => [[Dot(24, 24, 22), P((21, 20), (27, 20), (27, 37), (21, 37)), Dot(24, 13.5f, 3.6f)]],
+            _ => [[Box(8, 3, 32, 6), Box(8, 15, 32, 6), Box(8, 27, 32, 6), Box(8, 39, 20, 6)]],
+        };
+        return Marks[kind] = parts;
+    }
+
+    // The mark of a choice in a menu.
+    static string ItemMark(PlayItem item) => (item.Icon ?? item.Id) is var id ? id[(id.IndexOf(':') + 1)..] switch
+    {
+        "vanilla" or "mods" or "play" or "arena" => "play",
+        "vanilla:room" or "mods:room" or "room" => "room",
+        "vanilla:pad" => "pad", "mods:list" => "list", "arena:board" => "board",
+        "install" or "update" => "get", "uninstall" => "bin", "cancel" => "cancel", "skip" => "skip",
+        "retry" or "fix" => "retry", "offline" => "screen", "signin" => "person", "about" => "about",
+        "folder" => "folder", "logs" => "send", "settings" or "arena:settings" => "gear", "setup" or "verify" => "retry", "origmenu" => "play", _ => "note",
+    } : "";
+
+    static IEnumerable<GraphicsPath> MarkPaths(string kind, Func<float, float, PointF> at)
+    {
+        foreach (var part in Mark(kind))
+        {
+            var p = new GraphicsPath(); p.Holes();
+            foreach (var line in part) p.AddPolygon(line.Select(q => at(q.X, q.Y)).ToArray());
+            yield return p;
+        }
+    }
+    void DrawMark(Graphics g, string kind, Func<float, float, PointF> at, Color c)
+    {
+        using var b = new SolidBrush(A(c));
+        foreach (var p in MarkPaths(kind, at)) using (p) g.FillPath(b, p);
+    }
+    // Light round a shape: the same outline drawn wide and faint, several times.
+    void Glow(Graphics g, GraphicsPath p, Color c, float reach, float strength)
+    {
+        const int steps = 7;
+        for (int i = steps; i > 0; i--) using (var pen = new Pen(A(ArtworkTheme.Fade(c, strength / steps)), reach * 2 * i / steps) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p);
+    }
+
+    // ---- pictures, drawn once for each size ----
+    readonly Dictionary<(string, int, int), (Bitmap Image, long Used)> _scenes = [];
+    long _sceneUse;
+    Bitmap Drawn(string id, float w, float h, Action<Graphics, float, float> paint)
+    {
+        var key = (id, Math.Max(1, (int)MathF.Ceiling(w)), Math.Max(1, (int)MathF.Ceiling(h)));
+        if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); return ready.Image; }
+        // (the ones not used for longest make room: the window was resized, or another menu is open)
+        long size = (long)key.Item2 * key.Item3, room = Math.Max(24_000_000, size * 8);
+        while (_scenes.Count > 0 && _scenes.Values.Sum(v => (long)v.Image.Width * v.Image.Height) + size > room)
+        { var old = _scenes.MinBy(v => v.Value.Used); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
+        var image = new Bitmap(key.Item2, key.Item3);
+        float alpha = _alpha; _alpha = 1;
+        using (var g = Graphics.FromImage(image)) paint(g, key.Item2, key.Item3);
+        _alpha = alpha;
+        _scenes[key] = (image, ++_sceneUse);
+        return image;
+    }
+    Bitmap PageImage(string id, int W, float top, float bottom, Action<Graphics> paint) => Drawn(id, W, bottom - top, (g, _, _) => { g.TranslateTransform(0, -top); paint(g); });
+
+    // A colour field with shafts of light and shade across it, as behind the game's menus.
+    Bitmap FieldImage(string id, Color c, float w, float h, int seed, float dark) => Drawn("field:" + id, w, h, (g, w, h) =>
+    {
+        Color low = ArtworkTheme.Mix(c, Color.Black, dark), high = ArtworkTheme.Mix(c, Color.Black, dark * .45f), light = ArtworkTheme.Mix(Vivid(c), Color.White, dark > .45f ? .02f : .16f), shade = ArtworkTheme.Mix(c, Color.Black, .75f);
+        using (var b = new LinearGradientBrush(new RectangleF(0, 0, w, h), low, high, LinearGradientMode.Vertical)) g.FillRectangle(b, 0, 0, w, h);
+        var rnd = new Random(seed);
+        float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+        float d = MathF.Sqrt(w * w + h * h);
+        for (int i = 0; i < 34; i++)
+        {   // (long thin splinters: bright at one long side, gone at the other)
+            float x = R(-.1f, 1.1f) * w, y = R(-.1f, 1.1f) * h, a = R(0, 6.28f), len = d * R(.25f, .8f), wide = len * R(.08f, .3f);
+            float dx = MathF.Cos(a), dy = MathF.Sin(a);
+            PointF[] at = [new(x, y), new(x + dx * len, y + dy * len), new(x + dx * len * .45f - dy * wide, y + dy * len * .45f + dx * wide)];
+            float l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), u = at.Max(p => p.Y);
+            bool across = r - l > u - t, flip = i % 4 < 2;
+            Color on = ArtworkTheme.Fade(i % 3 == 0 ? shade : light, i % 3 == 0 ? R(.1f, .26f) : R(.14f, .4f)), off = ArtworkTheme.Fade(i % 3 == 0 ? shade : light, 0);
+            using var b = new LinearGradientBrush(new RectangleF(l - 1, t - 1, r - l + 2, u - t + 2), flip ? on : off, flip ? off : on, across ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical);
+            g.FillPolygon(b, at);
+        }
+    });
+
+    // The picture that goes with a choice: its mark, solid, bursting out of light.
+    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f, float big = .6f) => Drawn("scene:" + mark + c.ToArgb() + middle + big, w, h, (g, w, h) =>
+    {
+        bool two = mark == "room";
+        Color hot = Color.FromArgb(255, 255, 190, 40), other = two ? Color.FromArgb(255, 40, 120, 255) : ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 120, 30), .5f);
+        float cx = w * middle, cy = h * (w < h ? .46f : .5f), far = MathF.Sqrt(w * w + h * h), unit = Math.Min(w, h);
+        var rnd = new Random(mark.Sum(k => k) + 5);
+        float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+        void Ball(float x, float y, float rx, float ry, Color k, float strength)
+        {
+            using var p = new GraphicsPath(); p.AddEllipse(new RectangleF(x - rx, y - ry, 2 * rx, 2 * ry));
+            using var b = new PathGradientBrush(p) { CenterColor = ArtworkTheme.Fade(k, strength), SurroundColors = [ArtworkTheme.Fade(k, 0)] };
+            g.FillPath(b, p);
+        }
+        using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.FromArgb(255, 18, 4, 30), .78f))) g.FillRectangle(b, 0, 0, w, h);
+        Ball(two ? w * .1f : cx, two ? h * .8f : cy, far * .72f, far * .72f, other, .95f);
+        if (two) Ball(w * .95f, h * .15f, far * .7f, far * .7f, Color.FromArgb(255, 255, 96, 24), .95f);
+        Ball(cx, cy, far * .4f, far * .4f, hot, .8f);
+        void Ray(float a, float half, float from, float to, Color k)
+        {
+            using var b = new SolidBrush(k);
+            g.FillPolygon(b, [new(cx + from * MathF.Cos(a), cy + from * MathF.Sin(a)), new(cx + to * MathF.Cos(a - half), cy + to * MathF.Sin(a - half)), new(cx + to * MathF.Cos(a + half), cy + to * MathF.Sin(a + half))]);
+        }
+        for (int i = 0; i < 22; i++) Ray(i * 6.283f / 22 + R(-.08f, .08f), R(.03f, .11f), 0, far, ArtworkTheme.Fade(Color.FromArgb(255, 255, 224, 120), R(.06f, .2f)));
+        for (int i = 0; i < 46; i++) Ray(R(0, 6.283f), R(.004f, .012f), far * R(.18f, .4f), far * R(.5f, .9f), ArtworkTheme.Fade(i % 3 == 0 ? hot : Color.White, R(.35f, .8f)));
+        for (int i = 0; i < 26; i++)
+        {   // (splinters thrown outwards, one side in the light)
+            float a = R(0, 6.283f), at = far * R(.2f, .55f), z = unit * R(.015f, .06f), t = R(0, 6.283f), x = cx + at * MathF.Cos(a), y = cy + at * MathF.Sin(a);
+            PointF V(float k, float r) => new(x + z * r * MathF.Cos(t + k), y + z * r * MathF.Sin(t + k));
+            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.Black, .72f))) g.FillPolygon(b, [V(0, 1.5f), V(1.9f, .8f), V(3.3f, 1.2f), V(4.6f, .7f)]);
+            using (var b = new SolidBrush(ArtworkTheme.Mix(hot, Color.White, .3f))) g.FillPolygon(b, [V(0, 1.5f), V(1.9f, .8f), V(2.6f, .3f)]);
+        }
+        Ball(cx, cy, unit * .42f, unit * .42f, Color.FromArgb(255, 255, 250, 225), 1);
+        // the mark, thick, seen a little from below
+        float size = unit * big, u = size / 48, lean = -.2f;
+        Func<float, float, PointF> On(float ox, float oy) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + ox + px * MathF.Cos(lean) - py * MathF.Sin(lean) - py * .06f, cy + oy + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
+        int deep = 26; float step = size * .17f / deep;
+        Color back = ArtworkTheme.Mix(c, Color.Black, .74f), side = ArtworkTheme.Mix(c, Color.Black, .3f), ink = Color.FromArgb(255, 20, 8, 12);
+        void Rim(float o, float wide, Color k) { foreach (var p in MarkPaths(mark, On(o * .55f, o))) using (p) using (var pen = new Pen(k, wide) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p); }
+        for (int i = deep; i >= 0; i--) Rim(i * step, size * .055f, ink);
+        for (int i = deep; i > 0; i--) DrawMark(g, mark, On(i * step * .55f, i * step), ArtworkTheme.Mix(side, back, i / (float)deep));
+        foreach (var p in MarkPaths(mark, On(0, 0)))
+            using (p)
+            {
+                using (var pen = new Pen(ink, size * .022f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p);
+                using (var b = new LinearGradientBrush(new RectangleF(0, cy - size / 2, w, size), Color.White, ArtworkTheme.Mix(Color.FromArgb(255, 255, 204, 60), c, .1f), LinearGradientMode.Vertical)) g.FillPath(b, p);
+            }
+        for (int i = 0; i < 40; i++)
+        {   // (sparks)
+            float a = R(0, 6.283f), at = far * R(.1f, .6f), z = unit * R(.003f, .012f), x = cx + at * MathF.Cos(a), y = cy + at * MathF.Sin(a);
+            Ball(x, y, z * 4, z * 4, hot, .6f);
+            using var b = new SolidBrush(Color.White); g.FillEllipse(b, x - z, y - z, 2 * z, 2 * z);
+        }
+    });
+}

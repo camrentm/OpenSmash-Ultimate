@@ -13,7 +13,7 @@ namespace OpenSmash.Visuals;
 static class WindowsRasterizer
 {
     internal static bool Enabled=>OperatingSystem.IsWindows()&&!string.Equals(Environment.GetEnvironmentVariable("OPENSMASH_RENDERER"),"skia",StringComparison.OrdinalIgnoreCase);
-    static readonly Lazy<PrivateFontCollection> Fonts=new(()=>LoadFonts("Anton-Regular.ttf","Inter-Regular.ttf","CascadiaMono.ttf"));
+    static readonly Lazy<PrivateFontCollection> Fonts=new(()=>LoadFonts("Anton-Regular.ttf","Inter-Regular.ttf","CascadiaMono.ttf","MPLUS1p-Black.ttf"));
     // Inter Bold has a collection of its own: next to Inter Regular, GDI+ takes the regular face for both and thickens it.
     static readonly Lazy<PrivateFontCollection> BoldFonts=new(()=>LoadFonts("Inter-Bold.ttf"));
     static readonly Dictionary<(string,bool),System.Drawing.FontFamily> Families=new();
