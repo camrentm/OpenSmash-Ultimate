@@ -450,11 +450,11 @@ class ControllersTests(ConfigTestCase):
         self.assertIn('key A = Space\n', self.dump(self.top / 'c2.ini'))
 
     def test_leverless_keys(self):
-        """[leverless] and [leverless_box]: the leverless layouts' keys, apart from [keyboard]'s, whichever is in use."""
-        write(self.top / 'c.ini', b'[keyboard]\nmovement = leverless\nA = J\n[leverless]\nMODX = Space\nR = LBracket\nZR = Semicolon\nWALK = Z\n[leverless_box]\nA = J\nR = LBracket, Equals\n')
+        """[leverless]: the keys of movement = leverless, apart from [keyboard]'s, whichever is in use."""
+        write(self.top / 'c.ini', b'[keyboard]\nmovement = leverless\nA = J\n[leverless]\nMODX = Space\nR = LBracket\nZR = Semicolon\nWALK = Z\n')
         r = self.run_test('dump', str(self.top / 'c.ini'))
         self.assertEqual(r.stdout.split('[device default]')[0],
-                         'keyboard_player=0 background=1 rumble=1\nkey A = J\nleverless R = LBracket\nleverless MODX = Space\nleverless_box A = J\n')
+                         'keyboard_player=0 background=1 rumble=1\nkey A = J\nleverless R = LBracket\nleverless MODX = Space\n')
         self.assertIn("unknown setting 'WALK'", r.stderr)
         r = self.run_test('load')   # (the default file: nothing differs there either)
         self.assertNotIn('leverless', r.stdout)

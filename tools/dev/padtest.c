@@ -615,9 +615,11 @@ static void test_leverless(void) {
     enum { LEFT = '2', DOWN = '3', RIGHT = '4', UP = 0xDD, MX = 'V', MY = 'B', A = 'M', B = 'O', SHIELD = 'Q', CL = 'N', CU = 'K', CR = 0xBC, CD = ' ' };
     i32 lx, ly, rx, ry;
     const double half = 80 / sqrt(2);
-    /* leverless_box: a box's keys and both modifiers, all HayBox's own numbers */
-    load_text("[keyboard]\nmovement = leverless_box\n");
-    CHECK(pad_keyboard_movement() == PAD_MOVE_LEVERLESS_BOX && !strcmp(pad_key_section(), "leverless_box") && pad_key_count() == PAD_KEYS, "movement = leverless_box read");
+    /* a box controller's layout with both modifiers: all HayBox's own numbers */
+    load_text("[keyboard]\nmovement = leverless\n[leverless]\nA = M\nB = O\nX = P\nY = 0\nL = Minus\nR = LBracket, Equals\nZL = Q\nZR = 9\nPLUS = 7, Enter\n"
+              "UP = none\nDOWN = none\nLEFT = none\nRIGHT = none\nLSTICK_LEFT = 2\nLSTICK_UP = RBracket\nLSTICK_RIGHT = 4\nLSTICK_DOWN = 3\n"
+              "RSTICK_LEFT = N\nRSTICK_UP = K\nRSTICK_RIGHT = Comma\nRSTICK_DOWN = Space\nMODX = V\nMODY = B\n");
+    CHECK(pad_keyboard_movement() == PAD_MOVE_LEVERLESS && !strcmp(pad_key_section(), "leverless") && pad_key_count() == PAD_KEYS, "movement = leverless read");
     CHECK(!strcmp(pad_key_label(24), "MODX") && !strcmp(pad_key_label(25), "MODY") && pad_key_index("MODY") == 25 && pad_key_index("WALK") < 0, "MODX, MODY");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, A, B, 'P', '0') == (1ull << N_A | 1ull << N_B | 1ull << N_X | 1ull << N_Y), "M O P 0 are A B X Y");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, 'Q', '9', 0xDB, 0xBD) == (1ull << N_ZL | 1ull << N_ZR | 1ull << N_R | 1ull << N_L), "Q 9 [ - are ZL ZR R L");
@@ -677,7 +679,7 @@ static void test_leverless(void) {
     CHECK(keys(&lx, &ly, &rx, &ry, 3, MX, MY, CL) == 1ull << N_LEFT && !rx && !ry, "MODX + MODY + C-left: d-pad left");
 
     const double rb = sqrt(67 * 67 + 44 * 44) / 80;   /* (just past the circle) */
-    /* leverless: WASD, one modifier, whose down crouches as MODY's does */
+    /* the default keys: WASD, one modifier, whose down crouches as MODY's does */
     load_text("[keyboard]\nmovement = leverless\n");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, 'U', 'O', VK_SPACE, 'N') == (1ull << N_A | 1ull << N_B | 1ull << N_X | 1ull << N_Y), "U O Space N are A B X Y");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, 'Q', 'P', 'E', 0xBA) == (1ull << N_L | 1ull << N_R | 1ull << N_ZL | 1ull << N_ZR), "Q P E ; are L R ZL ZR");
@@ -704,17 +706,12 @@ static void test_leverless(void) {
     CHECK(keys(&lx, &ly, &rx, &ry, 1, 0xBE) == 1ull << N_A && keys(&lx, &ly, &rx, &ry, 1, 'J') == 0, "[leverless] A");
     cfg.kb_movement = PAD_MOVE_FULL;
     CHECK(keys(&lx, &ly, &rx, &ry, 1, 'J') == 1ull << N_A && !strcmp(pad_key_section(), "keyboard") && pad_key_index("WALK") == 24 && pad_key_index("MODY") < 0, "[keyboard] A");
-    /* the two layouts' keys stay apart too */
-    load_text("[leverless]\nA = J\n[leverless_box]\nA = H\n[keyboard]\nmovement = leverless_box\n");
-    CHECK(keys(&lx, &ly, &rx, &ry, 1, 'H') == 1ull << N_A && keys(&lx, &ly, &rx, &ry, 1, 'J') == 0, "[leverless_box] A");
-    cfg.kb_movement = PAD_MOVE_LEVERLESS;
-    CHECK(keys(&lx, &ly, &rx, &ry, 1, 'J') == 1ull << N_A && keys(&lx, &ly, &rx, &ry, 1, 'H') == 0 && !strcmp(pad_key_section(), "leverless"), "[leverless] A");
     /* the file as it is written: the defaults */
     load_text(DEFAULT_INI);
     for (int s = 0; s < KB_SETS; s++)
         for (int i = 0; i < PAD_KEYS; i++) {
-            int d = KB_DEFAULT[s][i], e = kb_default2(s, i);
-            CHECK(cfg.nkb[s][i] == (d != 0) + (e != 0) && (!d || cfg.kb[s][i][0] == d) && (!e || cfg.kb[s][i][1] == e), "the default file's key %d.%d", s, i);
+            int d = KB_DEFAULT[s][i];
+            CHECK(cfg.nkb[s][i] == (d != 0) && (!d || cfg.kb[s][i][0] == d), "the default file's key %d.%d", s, i);
         }
 }
 
