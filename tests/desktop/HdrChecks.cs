@@ -180,7 +180,7 @@ static class HdrChecks
         Press(Key.Right); Check(Selected() == "play:open:arena", "Right goes to Ranked");
         Press(Key.Up); Check(Selected() == "play:open:mods", "Up goes to the panel above");
         Press(Key.Left); Press(Key.Down); Press(Key.Enter); Check(Selected() == "hdr:play", "Enter opens HDR's menu on Play");
-        Press(Key.Down); Check(Selected() == "hdr:room", "Down goes through a menu's choices");
+        Press(Key.Right); Check(Selected() == "hdr:room", "Right goes to the choices beside Play");
         Press(Key.Escape); Check(Selected() == "play:open:hdr", "Esc goes back to the panels, on the one it came from");
         window.Width = 800; window.Height = 1000; Frame();
         Press(Key.Up); Check(Selected() == "play:open:mods", "in a narrow window Up goes panel by panel");

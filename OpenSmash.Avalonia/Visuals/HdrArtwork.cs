@@ -98,8 +98,8 @@ public sealed partial class ClassicSurface
             case HdrPhase.Installing:
                 line = HdrStopping ? "Stopping" : HdrJob;
                 percent = HdrPercent;
-                if (percent >= 0) { line = UiLocale.Text(line); items = [new("", percent + "%", "", true), new("hdr:cancel", "Cancel", "Stop the install.", On: !HdrStopping)]; }
-                brief = percent >= 0 ? line + "  " + percent + "%" : line;
+                if (percent >= 0) items = [new("", percent + "%", "", true), new("hdr:cancel", "Cancel", "Stop the install.", On: !HdrStopping)];
+                brief = percent >= 0 ? UiLocale.Text(line) + "  " + percent + "%" : line;
                 break;
             case HdrPhase.Ready:
                 items = [new("hdr:play", "Play", "Start the game with HDR.", true, live), new("hdr:room", "Private room", "Play with friends by sharing a room code.", On: live),
@@ -118,7 +118,7 @@ public sealed partial class ClassicSurface
                 (line, brief) = ("The last install didn't finish.", "Install not finished");
                 break;
             case HdrPhase.Error:
-                items = [Install("Retry", "Try to install HDR again."), hdr.InstalledVersion != null ? skip : about];
+                items = [Install("Retry", "Try to install HDR again.") with { Icon = "retry" }, hdr.InstalledVersion != null ? skip : about];
                 (line, brief) = (UiLocale.Format("HDR did not install: {0}", hdr.Error), "Install failed");
                 break;
         }
