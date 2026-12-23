@@ -62,7 +62,7 @@ public sealed partial class ClassicSurface
             "medal" => [[Dot(24, 24, 22), [.. Enumerable.Range(0, 10).Select(i => { float r = i % 2 == 0 ? 16 : 6.8f, a = MathF.PI / 5 * i - MathF.PI / 2; return (24 + r * MathF.Cos(a), 24.6f + r * MathF.Sin(a)); })]]],
             "leave" => [[P((4, 4), (27, 4), (27, 13), (21, 13), (21, 10), (10, 10), (10, 38), (21, 38), (21, 35), (27, 35), (27, 44), (4, 44))], [P((16, 20), (31, 20), (31, 11), (46, 24), (31, 37), (31, 28), (16, 28))]],
             "about" => [[Dot(24, 24, 22), P((21, 20), (27, 20), (27, 37), (21, 37)), Dot(24, 13.5f, 3.6f)]],
-            _ => [[Box(8, 3, 32, 6), Box(8, 15, 32, 6), Box(8, 27, 32, 6), Box(8, 39, 20, 6)]],
+            _ => SettingsMark(kind) ?? [[Box(8, 3, 32, 6), Box(8, 15, 32, 6), Box(8, 27, 32, 6), Box(8, 39, 20, 6)]],   // (SettingsMarks.cs)
         };
         return Marks[kind] = parts;
     }

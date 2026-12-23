@@ -113,15 +113,16 @@ public sealed partial class ClassicSurface
         Poly(g, Color.White, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));
     }
 
+    float _bandEnd = 12;   // (how deep the band is at its right end: deeper where tabs hang in it, SettingsMenu.cs)
     // The black corner with the page's name and the page's colour running out to the right.
     void PaintBand(Graphics g, int W, string title, string? parent, float t)
     {
-        float s = _s, y = HeaderH * s - 1, x = _view is "play" or "mods" or "news" or "profile" or "settings" ? Gutter * s : Math.Max(Gutter * s, BackWidth + 12 * s), px = 25 * s;
+        float s = _s, y = HeaderH * s - 1, x = _view is "play" or "mods" or "news" or "profile" ? Gutter * s : Math.Max(Gutter * s, BackWidth + 12 * s), px = 25 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
         var f = FH(px);
         float pw = parent == null ? 0 : ArtworkTheme.TextWidth(g, parent, f) + 34 * s, w = pw + ArtworkTheme.TextWidth(g, title, f);
         float end = Math.Max(x + w + 40 * s, 300 * s), grow = ArtworkTheme.Ease(Clamp01(t / .35f));
-        Poly(g, c, (0, y), (W, y), (W, y + 12 * s), (0, y + 60 * s));
+        Poly(g, c, (0, y), (W, y), (W, y + _bandEnd * s), (0, y + 60 * s));
         Poly(g, ArtworkTheme.Mix(c, Color.White, .16f), (end + 60 * s, y), (W * grow, y), (W * grow, y + 5 * s), (end + 20 * s, y + 24 * s));
         Poly(g, Color.Black, (0, y), (end + 74 * s, y), (end, y + 52 * s), (0, y + 82 * s));
         float ty = y + 8 * s, th = 38 * s;
@@ -164,9 +165,9 @@ public sealed partial class ClassicSurface
         if (_help != "")
         {
             bool online = _view == "play" && W > 1050 * s;
-            float room = W - 56 * s - (online ? 620 * s : 0);
+            float corner = CornerWidth(W), room = W - corner - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
             var (f, text) = FitNav(g, _help, 19 * s, room, false);
-            ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W);
+            ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
         }
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
     }

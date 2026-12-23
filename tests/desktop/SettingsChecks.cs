@@ -97,13 +97,12 @@ static class SettingsChecks
             Directory.CreateDirectory(Path.GetDirectoryName(shot)!);
             frame?.Save(Path.Combine(Path.GetDirectoryName(shot)!, name + ".png"));
         }
-        // the list of tabs at the left: its entries one under the other, all above the status bar, clear of the page
-        void List(string what, string[] pages)
+        // tiles or tabs: each once, inside the window, over the help bar and clear of each other
+        void Entries(string what, string[] pages, bool group)
         {
             var list = hits.Where(hit => hit.Id.StartsWith("tab:") || hit.Id.StartsWith("tabg:")).ToArray();
-            float pageLeft = hits.Where(hit => hit.Id.StartsWith("set:") || hit.Id.StartsWith("update:") || hit.Id.StartsWith("storage:")).Min(hit => hit.R.Left);
-            Check(list.Zip(list.Skip(1)).All(p => p.First.R.Bottom <= p.Second.R.Top + 0.5f) && list.All(hit => hit.R.Right < pageLeft && hit.R.Bottom < window.Height * 680 / 720), what + ": the list's entries are apart, on the page and clear of its rows");
-            Check(pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == 1, what + ": the list has " + string.Join(", ", pages) + " and Manage install");
+            Check(list.All(hit => hit.R.Left >= 0 && hit.R.Right <= window.Width && hit.R.Bottom < window.Height * 680 / 720) && list.All(a => list.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), what + ": they are apart and in the window");
+            Check(list.Length == pages.Length + (group ? 1 : 0) && pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == (group ? 1 : 0), what + ": " + string.Join(", ", pages) + (group ? " and Manage install" : ""));
         }
         string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
@@ -113,23 +112,26 @@ static class SettingsChecks
             window.Width = w; window.Height = h;
             Render();
             float scale = h / 720f, x = (float)typeof(ClassicSurface).GetProperty("Gutter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)! * scale, right = w - x;
+            s.Navigate("play"); s.Navigate("settings"); s.FrozenTime += 1; Render(); Render();
+            Entries($"{w} × {h}: the tiles", everyday, true);
+            Shot($"settings-{w}x{h}-tiles");
             foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Privacy" })
             {
-                s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
+                s.FrozenTime += 1; s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
                 var bad = rows.Cast<(string Key, System.Drawing.RectangleF Name, System.Drawing.RectangleF Control)>().Where(r => r.Name.Right > r.Control.Left || r.Name.Height > r.Control.Height + 20 * scale).Select(r => r.Key).ToArray();
                 Check(rows.Count > 0 && bad.Length == 0, $"{w} × {h}, {tab}: every row's name is clear of its control ({string.Join(", ", bad)})");
-                List($"{w} × {h}, {tab}", everyday);
+                Entries($"{w} × {h}, {tab}: no tabs", [], false);
                 Shot($"settings-{w}x{h}-{tab.Split(' ')[0].ToLowerInvariant()}");
             }
             foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:refresh", "storage:move" }) })
             {
                 s.SetUpdateResult(state, state == "" ? "" : "A newer OpenSmash is on GitHub.", "0123456789", "abcdef0123", 3);
-                s.Activate("tab:" + Array.IndexOf(tabs, tab)); Render(); Render();
+                s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
                 var buttons = ids.Select(id => hits.Single(hit => hit.Id == id).R).ToArray();
-                bool inside = buttons.All(r => r.Left >= x - 0.5f && r.Right <= right + 0.5f);
+                bool inside = ids.Zip(buttons).All(b => b.Second.Left >= x - 0.5f && b.Second.Right <= (b.Second.Bottom > h - 1 ? w : right) + 0.5f);   // (the main action is in the window's corner)
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
                 Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
-                List($"{w} × {h}, {tab}", everyday.Concat(new[] { "Update", "Storage" }).ToArray());   // (Manage install is open: its pages are listed under it)
+                Entries($"{w} × {h}, {tab}: the group's tabs", ["Update", "Storage"], false);
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }
             s.SetUpdateResult("", "");
@@ -397,11 +399,20 @@ static class SettingsChecks
             Press(PhysicalKey.ArrowRight); Press(PhysicalKey.ArrowRight); s.Activate("nav:settings"); Frame();
             Check(s.CurrentView == "settings" && Sel() == Start(0), "keys: Settings starts on the tab's first row, not where the Play page's selection was");
 
-            // (a tab without rows keeps no row of the last tab: Enter opened its list unseen, Left / Right moved its slider)
+            // (Settings opens on its tiles, two beside each other: the arrows move over them, Enter opens one, Esc comes back)
             int storage = Tab("Storage");
-            Press(PhysicalKey.ArrowDown);
-            Press(PhysicalKey.ArrowLeft);
-            Check((int)Get("_settingsTab")! == storage, "keys: Left from the first tab wraps to Storage");
+            Press(PhysicalKey.ArrowRight);
+            Check((int)Get("_settingsTab")! == Tab("Display & Graphics") && !(bool)Get("_settingsOpen")!, "keys: Right goes to the tile beside it");
+            Press(PhysicalKey.ArrowDown); Press(PhysicalKey.ArrowLeft); Press(PhysicalKey.Enter);
+            Check((int)Get("_settingsTab")! == Tab("Controls") && (bool)Get("_settingsOpen")! && Sel() == Start(Tab("Controls")), "keys: Down, Left and Enter open Controls on its first row");
+            Press(PhysicalKey.Escape);
+            Check(s.CurrentView == "settings" && !(bool)Get("_settingsOpen")! && (int)Get("_settingsTab")! == Tab("Controls"), "keys: Esc goes back to the tiles, on the same one");
+            Press(PhysicalKey.Escape);
+            Check(s.CurrentView == "play", "keys: Esc on the tiles goes to Play");
+            s.Activate("nav:settings"); Frame();
+
+            // (a page without rows keeps no row of the last one: Enter opened its list unseen, Left / Right moved its slider)
+            s.Activate("tab:" + storage); Frame();
             Press(PhysicalKey.Enter);
             Check(Get("_openDropdownKey") == null && asked.Count == 0, "keys: Enter on Storage opens no list of the last tab's row");
             s.Activate("tab:0"); Frame();
