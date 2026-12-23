@@ -234,15 +234,6 @@ namespace OpenSmash.Visuals
             return p;
         }
 
-        // The red bar that fades out to the right (the running install step).
-        public void FillAccentBar(Graphics g, float x, float y, float w, float h, float r, int alpha)
-        {
-            using (var lg = new LinearGradientBrush(new RectangleF(x - 1, y, w + 2, h), Color.FromArgb(alpha / 2, Accent), Color.FromArgb(0, Accent), LinearGradientMode.Horizontal))
-                g.FillRectangle(lg, x, y, w, h);
-            using var b = new SolidBrush(Color.FromArgb(alpha, Accent));
-            g.FillRectangle(b, x, y, Math.Max(2, h / 12), h);
-        }
-
         /// <summary>corner radii at 720 lines: controls (as Settings' lists and buttons) and panels</summary>
         public const float ControlRadius = 5, PanelRadius = 8;
 

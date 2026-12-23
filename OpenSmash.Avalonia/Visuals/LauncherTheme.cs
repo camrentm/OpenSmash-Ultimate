@@ -65,7 +65,7 @@ public sealed partial class ClassicSurface
         {
             ["--bg"] = Hex(ArtworkTheme.Bg), ["--bg-2"] = Hex(ArtworkTheme.Bg2), ["--bg-3"] = Hex(ArtworkTheme.Bg3),
             ["--text"] = Hex(ArtworkTheme.Text), ["--muted"] = Hex(ArtworkTheme.Muted), ["--dim"] = Hex(ArtworkTheme.Dim),
-            ["--accent"] = Hex(ArtworkTheme.Accent), ["--accent2"] = Hex(ArtworkTheme.Accent2)
+            ["--accent"] = Hex(ArtworkTheme.Accent), ["--accent2"] = Hex(ArtworkTheme.Accent2), ["--on-accent"] = Hex(ArtworkTheme.OnAccent)
         };
         return "Object.entries(" + JsonSerializer.Serialize(colors) + ").forEach(([key,value])=>document.documentElement.style.setProperty(key,value));";
     }
