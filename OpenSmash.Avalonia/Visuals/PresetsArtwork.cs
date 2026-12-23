@@ -452,7 +452,9 @@ public sealed partial class ClassicSurface
         // its mods, each with its picture and a switch
         float modH = rowPitch * s, barH = rowTall * s;
         if (mods.Count == 0) RowText(g, _modsChecked ? "No mods yet" : "Loading\u2026", 20 * s, ArtworkTheme.Muted, rx, y + 6 * s, rw, 30 * s);
-        _presetModRows = Math.Max(1, (int)((bottom - y + modH - barH) / modH));
+        _presetModRows = Math.Max(1, (int)((bottom - y + modH - barH) / modH + .3f));
+        // (the rows end at the bottom of the page: a little closer together or further apart)
+        if (mods.Count >= _presetModRows) { float fit = Math.Clamp((bottom - y + 9 * s) / _presetModRows / modH, .8f, 1.12f); modH *= fit; barH = Math.Min(barH * 1.05f, modH - 8 * s); }
         _presetModFirst = Math.Clamp(_presetModFirst, 0, Math.Max(0, mods.Count - _presetModRows));
         foreach (int k in Enumerable.Range(0, Math.Min(_presetModRows, mods.Count - _presetModFirst)).OrderBy(k => "ps:mod:" + (_presetModFirst + k) == framed))
         {

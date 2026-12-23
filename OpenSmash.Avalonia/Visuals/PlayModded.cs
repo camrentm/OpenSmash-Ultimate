@@ -42,7 +42,7 @@ public sealed partial class ClassicSurface
             First(c, d, 826), [(826 + gap, c), (1240, c), (1230, d), (826 + gap, d)],
             First(e, f, 782), Rounded([(782 + gap, e), (1227, e), (1190, f), (782 + gap, f)], 0, 0, 112),
         ];
-    }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 0, 384, 616), .3f, new(334, 552, 800, 60), .05f, ModdedSky, (w, from, to) =>
+    }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 0, 384, 616), .3f, new(334, 552, 800, 60), .05f, ModdedSky, Narrow: (w, from, to) =>
     {
         const float x = 40, gap = 14, lean = 16; float h = (to - from - 2 * gap) / 3.5f, y2 = from + 1.5f * h + gap, y3 = y2 + h + gap;
         return [new[] { (x + lean, from), (w - x + lean, from), (w - x, from + 1.5f * h), (x, from + 1.5f * h) },

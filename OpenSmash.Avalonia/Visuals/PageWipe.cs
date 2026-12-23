@@ -18,11 +18,17 @@ public sealed partial class ClassicSurface
     {
         _leaving?.Dispose(); _leaving = null;
         if (_frame == null || IsInstaller || next == "setup" || next == _view || FrozenTime != null && !WipeWhenFrozen) return;
-        int w = _frame.PixelSize.Width, h = _frame.PixelSize.Height;
-        _leaving = new Bitmap(w, h); _wipeBack = PagePlace(next) < PagePlace(_view);
+        _leaving = CopyFrame(); _wipeBack = PagePlace(next) < PagePlace(_view);
+    }
+
+    // The window as it was last drawn.
+    Bitmap CopyFrame()
+    {
+        int w = _frame!.PixelSize.Width, h = _frame.PixelSize.Height; var copy = new Bitmap(w, h);
         using var from = _frame.Lock();
         using var pixels = new SKPixmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), from.Address, from.RowBytes);
-        pixels.ReadPixels(_leaving.Native.Info, _leaving.Native.GetPixels(), _leaving.Native.RowBytes);
+        pixels.ReadPixels(copy.Native.Info, copy.Native.GetPixels(), copy.Native.RowBytes);
+        return copy;
     }
 
     void PaintWipe(Graphics g, int W, int H)

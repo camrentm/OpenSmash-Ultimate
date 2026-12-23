@@ -61,8 +61,8 @@ public sealed partial class ClassicSurface
         ModsRefilter(true);e.Handled=true;
     }
     static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share","act:presets"];   // (the toolbar, in the order the keys walk it)
-    float ModListTop=>(PresetNote()==""?266:292)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
-    float ModListView=>Math.Max(68,(ClientSize.Height-(StatusH+12)*_s-ModListTop)/_s);
+    float ModListTop=>(PresetNote()==""?268:296)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
+    float ModListView=>Math.Max(2,MathF.Floor((ClientSize.Height-(StatusH+12)*_s-ModListTop)/_s/38))*38;   // (whole rows)
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
     string _storageText="",_updateState="",_updateMessage="",_updateDetail="",_updateLocal="",_updateHead="";
     bool _storageBusy,_updateApplying,_updateChecking;
@@ -191,10 +191,9 @@ public sealed partial class ClassicSurface
         if(id.StartsWith("modpick:opt:")&&int.TryParse(id[12..],out int variant))
         {var line=_modLines.FirstOrDefault(m=>"modpick:"+m.GroupKey==_openDropdownKey);if(line!=null&&variant>=0&&variant<line.Names.Length)ActionRequested?.Invoke("modvariant:"+line.Names[variant]);_openDropdownKey=null;return true;}
         if(id=="storage:save_disk"){ToggleSaveDisk();return true;}
-        if(id.StartsWith("tab:")&&int.TryParse(id[4..],out int tab))
-        {CommitEdit();_settingsTab=tab;_settingsScroll=0;_openDropdownKey=null;return true;}
-        if(id.StartsWith("tabg:")&&int.TryParse(id[5..],out int first)&&first>=0&&first<_settingsTabs.Length)   // (a group's entry: its first tab, unless the group is already open)
-        {if(TabGroup(first)!=TabGroup(_settingsTab)){CommitEdit();_settingsTab=first;_settingsScroll=0;_openDropdownKey=null;}return true;}
+        if(id.StartsWith("tab:")&&int.TryParse(id[4..],out int tab)){OpenSettingsPage(tab);return true;}   // (SettingsMenu.cs)
+        if(id.StartsWith("tabg:")&&int.TryParse(id[5..],out int first)&&first>=0&&first<_settingsTabs.Length)   // (a group's tile: its first tab, unless the group is already open)
+        {if(!_settingsOpen||TabGroup(first)!=TabGroup(_settingsTab))OpenSettingsPage(first);return true;}
         if(id.StartsWith("set:")&&int.TryParse(id.Split(':')[1],out int index)&&index>=0&&index<_settings.Length)
         {
             var setting=_settings[index];var words=id.Split(':');
@@ -209,6 +208,7 @@ public sealed partial class ClassicSurface
              _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
              _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
             if(IsSwitch(setting)){if(SettingOn(setting))ChangeSetting(setting.Key,_iniValues.GetValueOrDefault(setting.Key,setting.Values[0])==setting.Values[0]?setting.Values[1]:setting.Values[0]);return true;}   // (On / Off: flipped, no list)
+            if(_pillRows.Contains(setting.Key)){StepSetting(setting,1,true);return true;}   // (every choice is on the row: the next one)
             // (the keyboard's highlight starts on the current choice, as the Windows launcher's: Up / Down step from it)
             if(!setting.Slider){_openDropdownKey=_openDropdownKey==setting.Key?null:setting.Key;_ddAt=Now;_ddFirst=-1;_dropdownHoverIndex=Math.Max(0,Array.IndexOf(setting.Values,GetSetting(setting.Key)));}
             return true;

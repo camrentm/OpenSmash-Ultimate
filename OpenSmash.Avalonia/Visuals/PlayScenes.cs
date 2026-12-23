@@ -64,7 +64,13 @@ public sealed partial class ClassicSurface
             "medal" => [[Dot(24, 24, 22), [.. Enumerable.Range(0, 10).Select(i => { float r = i % 2 == 0 ? 16 : 6.8f, a = MathF.PI / 5 * i - MathF.PI / 2; return (24 + r * MathF.Cos(a), 24.6f + r * MathF.Sin(a)); })]]],
             "leave" => [[P((4, 4), (27, 4), (27, 13), (21, 13), (21, 10), (10, 10), (10, 38), (21, 38), (21, 35), (27, 35), (27, 44), (4, 44))], [P((16, 20), (31, 20), (31, 11), (46, 24), (31, 37), (31, 28), (16, 28))]],
             "about" => [[Dot(24, 24, 22), P((21, 20), (27, 20), (27, 37), (21, 37)), Dot(24, 13.5f, 3.6f)]],
-            _ => [[Box(8, 3, 32, 6), Box(8, 15, 32, 6), Box(8, 27, 32, 6), Box(8, 39, 20, 6)]],
+            "find" => [[Dot(20, 20, 18), Dot(20, 20, 11)], [P((31, 35), (35, 31), (47, 43), (43, 47))]],
+            "add" => [[P((18, 3), (30, 3), (30, 18), (45, 18), (45, 30), (30, 30), (30, 45), (18, 45), (18, 30), (3, 30), (3, 18), (18, 18))]],
+            "check" => [[P((2, 26), (10, 18), (19, 27), (39, 6), (46, 13), (19, 42))]],
+            "plug" => [[Box(12, 2, 6, 13), Box(30, 2, 6, 13), P((5, 17), (43, 17), (43, 24), (33, 35), (15, 35), (5, 24)), Box(20, 37, 8, 10)]],
+            "build" => [[P((4, 14), (12, 6), (28, 3), (36, 11), (30, 17), (25, 22), (19, 16), (13, 23))], [P((22, 25), (28, 19), (46, 39), (39, 46))]],
+            "share" => [[Dot(38, 10, 8), Dot(10, 24, 8), Dot(38, 38, 8)], [P((17.5f, 17), (28, 11.7f), (30, 15.7f), (19.5f, 21))], [P((19.5f, 27), (30, 32.3f), (28, 36.3f), (17.5f, 31))]],
+            _ => SettingsMark(kind) ?? [[Box(8, 3, 32, 6), Box(8, 15, 32, 6), Box(8, 27, 32, 6), Box(8, 39, 20, 6)]],   // (SettingsMarks.cs)
         };
         return Marks[kind] = parts;
     }
@@ -154,10 +160,11 @@ public sealed partial class ClassicSurface
     static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
     // The picture that goes with a choice: its mark, solid, bursting out of light.
-    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f) => Drawn("scene:" + mark + c.ToArgb() + middle, w, h, (g, w, h) =>
+    Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f, float big = .6f) => Drawn("scene:" + mark + c.ToArgb() + middle + big, w, h, (g, w, h) =>
     {
         bool two = mark == "room";
         Color hot = Color.FromArgb(255, 255, 190, 40), other = two ? Color.FromArgb(255, 40, 120, 255) : ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 120, 30), .5f);
+        if (c.B > c.R && c.B > c.G * 2) (hot, other) = (Color.FromArgb(255, 214, 120, 255), c);   // (violet light, for a picture beside an orange page)
         float cx = w * middle, cy = h * (w < h ? .46f : .5f), far = MathF.Sqrt(w * w + h * h), unit = Math.Min(w, h);
         var rnd = new Random(mark.Sum(k => k) + 5);
         float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
@@ -187,7 +194,7 @@ public sealed partial class ClassicSurface
         }
         Ball(cx, cy, unit * .42f, unit * .42f, Color.FromArgb(255, 255, 250, 225), 1);
         // the mark, thick, seen a little from below
-        float size = unit * .6f, u = size / 48, lean = -.2f;
+        float size = unit * big, u = size / 48, lean = -.2f;
         Func<float, float, PointF> On(float ox, float oy) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + ox + px * MathF.Cos(lean) - py * MathF.Sin(lean) - py * .06f, cy + oy + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
         int deep = 26; float step = size * .17f / deep;
         Color back = ArtworkTheme.Mix(c, Color.Black, .74f), side = ArtworkTheme.Mix(c, Color.Black, .3f), ink = Color.FromArgb(255, 20, 8, 12);
