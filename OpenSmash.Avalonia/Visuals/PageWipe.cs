@@ -6,7 +6,7 @@ using SkiaSharp;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    const float WipeTime = .32f;
+    const float WipeTime = .22f;
     Bitmap? _leaving;   // (the page before, as it was last drawn)
     bool _wipeBack;
     /// <summary>pictures taken at a stopped clock show the page itself; the ones of the move ask for it</summary>

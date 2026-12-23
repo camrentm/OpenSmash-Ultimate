@@ -83,7 +83,7 @@ public sealed partial class ClassicSurface
         var hdr = HdrStatus();
         bool live = !Busy;
         string version = VersionText(HdrFiles?.ShownVersion(hdr.InstalledVersion) ?? hdr.PinnedVersion);   // (as the game's title shows it)
-        string line = version == "" ? "HewDraw Remix" : "HewDraw Remix  \u00B7  " + version, brief = version, detail = "";
+        string line = version == "" ? "HewDraw Remix" : "HewDraw Remix  \u00B7  " + version, detail = "";
         int percent = -1;
         PlayItem about = new("hdr:about", "What is HDR?", "Read about HDR on its website."), skip = new("hdr:skip", "Play without updating", "Start the version you have.", On: live);
         PlayItem Install(string label, string help) => new("hdr:install", label, help, true, live);
@@ -91,7 +91,6 @@ public sealed partial class ClassicSurface
         switch (hdr.Phase)
         {
             case HdrPhase.NotInstalled:
-                brief = "Not installed";
                 items = [Install("Install", hdr.DownloadBytes > 0 ? UiLocale.Format("Download and install HDR ({0}).", SizeText(hdr.DownloadBytes)) : "Download and install HDR."), about];
                 if (hdr.DownloadBytes > 0) detail = UiLocale.Format("{0} download", SizeText(hdr.DownloadBytes));
                 break;
@@ -99,7 +98,6 @@ public sealed partial class ClassicSurface
                 line = HdrStopping ? "Stopping" : HdrJob;
                 percent = HdrPercent;
                 if (percent >= 0) items = [new("", percent + "%", "", true), new("hdr:cancel", "Cancel", "Stop the install.", On: !HdrStopping)];
-                brief = percent >= 0 ? UiLocale.Text(line) + "  " + percent + "%" : line;
                 break;
             case HdrPhase.Ready:
                 items = [new("hdr:play", "Play", "Start the game with HDR.", true, live), new("hdr:room", "Private room", "Play with friends by sharing a room code.", On: live),
@@ -111,17 +109,16 @@ public sealed partial class ClassicSurface
             case HdrPhase.UpdateAvailable:
                 items = [new("hdr:play", "Update & play", "Get the new version, then start the game.", true, live), skip];
                 line = UiLocale.Format("{0} is out ({1})", VersionText(hdr.PinnedVersion), SizeText(hdr.DownloadBytes));
-                brief = "Update available";
                 break;
             case HdrPhase.Incomplete:
                 items = [Install("Repair", "Finish installing HDR."), about];
-                (line, brief) = ("The last install didn't finish.", "Install not finished");
+                line = "The last install didn't finish.";
                 break;
             case HdrPhase.Error:
                 items = [Install("Retry", "Try to install HDR again.") with { Icon = "retry" }, hdr.InstalledVersion != null ? skip : about];
-                (line, brief) = (UiLocale.Format("HDR did not install: {0}", hdr.Error), "Install failed");
+                line = UiLocale.Format("HDR did not install: {0}", hdr.Error);
                 break;
         }
-        return new("hdr", "HDR", "Play HewDraw Remix, a faster Ultimate.", brief, line, items, detail, percent);
+        return new("hdr", "HDR", "Play HewDraw Remix, a faster Ultimate.", line, items, detail, percent);
     }
 }

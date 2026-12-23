@@ -12,8 +12,8 @@ public sealed partial class ClassicSurface
 {
     /// <summary>one choice in a panel's menu (with no Id only shown, as how far a job is); Help is the line about it in the help bar, Tint its own colour in place of the menu's</summary>
     readonly record struct PlayItem(string Id, string Label, string Help, bool Main = false, bool On = true, string? Icon = null, Color? Tint = null);
-    /// <summary>a panel and its menu: Short is the panel's line, Line what the menu says; Percent below 0 is no bar</summary>
-    sealed record PlayMenu(string Id, string Title, string Help, string Short, string Line, PlayItem[] Items, string Detail = "", int Percent = -1);
+    /// <summary>a panel and its menu: Line is what the menu says, Percent how far a job is (below 0: none), a bar on the panel</summary>
+    sealed record PlayMenu(string Id, string Title, string Help, string Line, PlayItem[] Items, string Detail = "", int Percent = -1);
 
     string _playOpen = "";   // (the panel whose menu is open; "": all of them)
     string _playFrom = "";   // (the menu that is being left)
@@ -28,9 +28,9 @@ public sealed partial class ClassicSurface
         const string together = "Play with friends by sharing a room code.";
         var menus = new List<PlayMenu>
         {
-            new("vanilla", "Vanilla", "Play without mods.", "", "",
+            new("vanilla", "Vanilla", "Play without mods.", "",
                 [new("play:vanilla", "Play", "Start the game without mods.", true, !Busy), new("play:vanilla:room", "Private room", together, On: !Busy), new("play:vanilla:pad", "Button layout", "Choose what each button does.")]),
-            new("mods", "Modded", "Play with your mods on.", ModdedLine(), ModdedLine(),
+            new("mods", "Modded", "Play with your mods on.", ModdedLine(),
                 [new("play:mods", "Play", "Start the game with your mods on.", true, !Busy), new("play:mods:room", "Private room", together, On: !Busy), new("play:mods:list", "Your mods", "Turn mods on and off, or get new ones.")]),
         };
         if (HdrSupported) menus.Add(HdrMenu());
@@ -54,7 +54,7 @@ public sealed partial class ClassicSurface
     {
         bool there = Community.ArenaExe != null;
         string standing = MyRankedRow() is { } mine ? (mine.Tier != "" ? mine.Tier : UiLocaleText("Unranked")) + "  \u00B7  " + RankedBoard.RatingShown(mine) : "";
-        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", standing != "" ? standing : there ? "SSBU Arena" : "Not installed", "Ranked 1v1 in SSBU Arena",
+        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", "Ranked 1v1 in SSBU Arena",
             [new("play:arena", there ? "Open SSBU Arena" : "Get SSBU Arena", there ? "Open SSBU Arena's own window." : "Open SSBU Arena's website.", true, Icon: there ? "play" : "install"),
                 .. Community.HasApp ? new PlayItem[] { new("play:arena:board", "Leaderboard", "See who is on top.") } : []], standing);
     }
@@ -252,7 +252,7 @@ public sealed partial class ClassicSurface
         if (_playRows)
         {
             float z = Math.Min(h * .5f, 64 * s), x = 70 * s;
-            return (new(z / 48, 0, x, t + (h - z) / 2), x + z + 22 * s, t + h / 2 - (menus[i].Short == "" ? 0 : 12 * s), Math.Min(42 * s, h * .32f), W - x * 2 - z - 22 * s, true);
+            return (new(z / 48, 0, x, t + (h - z) / 2), x + z + 22 * s, t + h / 2 - (menus[i].Percent < 0 ? 0 : 7 * s), Math.Min(42 * s, h * .32f), W - x * 2 - z - 22 * s, true);
         }
         var (dx, _) = DiscAt(menus.Length, W, top, bottom);
         bool wide = menus.Length == 3 && i == 2;
@@ -262,7 +262,7 @@ public sealed partial class ClassicSurface
         h = b - t;
         // (the first way to play is the large one, as Smash is; everything is measured on the letters themselves, not on their lines)
         bool main = i == 0 && menus.Length > 2;
-        float px = main ? Math.Min(100 * s, h * .3f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Short == "" ? 0 : 32 * s;
+        float px = main ? Math.Min(100 * s, h * .3f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Percent < 0 ? 0 : 20 * s;
         float cx = (l + r) / 2 + (l < dx ? 10 : -4) * s, y = t + (h - mark - gap - cap - line) / 2 - 2 * s;
         return (new(mark / 48, 0, cx - mark / 2, y), cx, y + mark + gap + cap / 2, px, r - l - 40 * s, false);
     }
@@ -291,7 +291,7 @@ public sealed partial class ClassicSurface
         var (cx, cy) = DiscAt(n, W, top, bottom);
         float In(int i) => ArtworkTheme.Ease(Clamp01((t - .05f - i * .04f) / .34f));   // (the panels come in from the page's edges)
         var page = new RectangleF(0, top, W, bottom - top);
-        string state = "panels:" + OpenSmash.Launcher.UiLocale.Language + _playRows + string.Join('|', menus.Select(m => m.Id + m.Short + m.Percent));
+        string state = "panels:" + OpenSmash.Launcher.UiLocale.Language + _playRows + string.Join('|', menus.Select(m => m.Id + m.Percent));
         Bitmap Resting() => PageImage(state, W, top, bottom, to =>
         {
             using (var b = new SolidBrush(Color.Black)) to.FillRectangle(b, page);
@@ -427,12 +427,9 @@ public sealed partial class ClassicSurface
         float w = NameWidth(m.Title, px); if (w > room) { px *= room / w; w = room; }
         float bounce = on ? 1 + .06f * (1 - ArtworkTheme.Ease(Clamp01(since / .2f))) : 1;
         PaintName(g, m.Title, row ? nx + w / 2 : nx, ny, px * bounce, pale, on ? 1 : 0, under);
-        if (m.Short == "") return;
-        var (f, text) = FitNav(g, m.Short, 18 * s, room);
-        ArtworkTheme.Label(g, text, f, A(on ? Color.White : pale), row ? nx : nx - room / 2, ny + px * .365f + 11 * s, 26 * s, 0, row ? StringAlignment.Near : StringAlignment.Center, row ? 0 : room);
         if (m.Percent < 0) return;
         float bw = Math.Min(280 * s, room);
-        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .365f + 42 * s, bw);
+        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .365f + 14 * s, bw);
     }
 
     // ---- large names ----
