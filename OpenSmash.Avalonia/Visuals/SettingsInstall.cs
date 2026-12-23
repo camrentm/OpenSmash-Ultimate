@@ -18,7 +18,7 @@ public sealed partial class ClassicSurface
         if (picture)
         {
             float ph = h - head - 52 * s;
-            g.DrawImage(SceneImage(mark, PageColor(), pw, ph), new RectangleF(x + pad, iy, pw, ph), _alpha);
+            g.DrawImage(SceneImage(PageColor(), pw, ph), new RectangleF(x + pad, iy, pw, ph), _alpha);
             iy += (ph - inner) / 2;
         }
         foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw); iy += factH; }
