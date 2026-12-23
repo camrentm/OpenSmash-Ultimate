@@ -40,7 +40,7 @@ public sealed partial class ClassicSurface
             using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s))) g.DrawLine(pen, right, cy - 15 * s, right, cy + 15 * s);
 
             var nf = FH(17.5f * s);
-            string[] ids = ["nav:play", "nav:mods", "nav:news", "nav:settings"], names = ["Play", "Mods", "News", "Settings"], marks = ["play", "mods", "mail", "gear"];
+            string[] ids = ["nav:play", "nav:mods", "nav:news", "nav:settings"], names = ["Play", "Mods", "News", "Settings"], marks = ["play", "mods", "news", "gear"];
             float z = 20 * s, lead = z + 9 * s, gap = 44 * s;   // (each name has its mark before it, where there is room)
             float NavWidth() => names.Sum(n => ArtworkTheme.TextWidth(g, n, nf) + lead) + gap * (names.Length - 1);
             float navW = NavWidth(), brandX = 28 * s, mark = 40 * s, wx = brandX + mark + 10 * s;

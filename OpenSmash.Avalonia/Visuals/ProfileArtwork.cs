@@ -86,7 +86,7 @@ public sealed partial class ClassicSurface
         if (me && tabs.Count > 0 && narrow) tabs.Insert(0, "me");
         float split = narrow || !me ? 0 : tabs.Count == 0 ? W : Math.Clamp(W * .342f, 400 * s, 460 * s), margin = (narrow ? 30 : 40) * s;
         g.DrawImage(PageImage("profile:" + (int)split, W, top, bottom, q => PaintProfileField(q, W, top, bottom, split, c)), new RectangleF(0, top, W, bottom - top));
-        PaintPageName(g, "Profile", top);
+        PaintCorner(g, "Profile", "person", top);
         if (split > 0)
         {
             var st = ProfileIn(g, 0, -1);
@@ -137,15 +137,6 @@ public sealed partial class ClassicSurface
         var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
         g.DrawImage(FieldImage("profile", c, W - split, bottom - top, 23, .34f), new RectangleF(split, top, W - split, bottom - top));
         g.Restore(st);
-    }
-
-    // The page's name in its corner, as in the game's menus.
-    void PaintPageName(Graphics g, string title, float top)
-    {
-        float s = _s, h = 46 * s, z = 26 * s, x = 40 * s, px = 23 * s, nw = NameWidth(UiLocale.Text(title), px), w = x + z + 11 * s + nw + 40 * s;
-        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
-        DrawMark(g, "person", new Turn(z / 48, 0, x, top + (h - z) / 2).At, Color.White);
-        PaintName(g, UiLocale.Text(title), x + z + 11 * s + nw / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
     }
 
     // A dark tile with its mark and name in the middle; bright when it is the chosen one, and in the yellow frame with `frame`.
