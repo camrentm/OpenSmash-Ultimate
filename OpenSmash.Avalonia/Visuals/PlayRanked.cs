@@ -20,7 +20,7 @@ public sealed partial class ClassicSurface
     {
         get
         {
-            const float sheet = 262, l = sheet + 40, r = 1240, t = 74, gap = 18, turn = 110;
+            const float sheet = 262, l = sheet + 40, r = 1240, t = 74, gap = 18, turn = 134;   // (40 inside the sheet's own corners, so that both curve alike)
             float low = _rankedSays ? 500 : 576, mid = t + (low - t) * .52f;
             var strip = new RectangleF(l + 24, 520, r - l - 24, 60);
             return new(n =>

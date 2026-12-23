@@ -164,7 +164,7 @@ public sealed partial class ClassicSurface
             float alpha = _alpha; _alpha = over;
             using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, LookOf(menus[at].Id).Shade * .64f)))) g.FillRectangle(b, 0, top, W, bottom - top);
             _alpha = alpha;
-            DrawMark(g, menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
+            DrawMark(g, LookOf(menus[at].Id).Behind ?? menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
         }
         if (seen > 0)
         {
@@ -475,10 +475,11 @@ public sealed partial class ClassicSurface
     // Pattern a mark that lies faintly in the corners of the large tiles, Dark how much black is in the other tiles.
     // Big is how much of its room the picture's mark takes; a PicturePart of -1 is all of the mark. A tile up to Above times as wide as high has its mark above its name, a wider one beside it.
     // Narrow is its tiles in a narrow window (its width, from, to) where they are not simply one under the other.
+    // Behind is the mark behind the menu where it is not just the panel's own; Sloped tiles have four corners and may curve between them.
     // Each menu's own is in its file: PlayVanilla.cs, PlayModded.cs, PlayHdr.cs, PlayRanked.cs.
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
         int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
-        float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null);
+        float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null, string? Behind = null, bool Sloped = false);
     MenuLook LookOf(string id) => id switch { "vanilla" => VanillaLook, "mods" => ModdedLook, "hdr" => HdrLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
@@ -494,6 +495,7 @@ public sealed partial class ClassicSurface
     static (float X, float Y)[] Rounded((float X, float Y)[] at, params float[] round)
     {
         var path = new List<(float, float)>();
+        static float Far((float X, float Y) a, (float X, float Y) b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
         for (int i = 0; i < at.Length; i++)
         {
             float d = i < round.Length ? round[i] : 0;
@@ -501,7 +503,9 @@ public sealed partial class ClassicSurface
             if (d <= 0) { path.Add(p); continue; }
             (float X, float Y) Toward((float X, float Y) o) { float l = MathF.Max(1, MathF.Sqrt((o.X - p.X) * (o.X - p.X) + (o.Y - p.Y) * (o.Y - p.Y))), k = MathF.Min(.5f, d / l); return (p.X + (o.X - p.X) * k, p.Y + (o.Y - p.Y) * k); }
             var (a, b) = (Toward(q), Toward(n));
-            for (int k = 0; k <= 24; k++) { float t = k / 24f, u = 1 - t; path.Add((u * u * a.X + 2 * u * t * p.X + t * t * b.X, u * u * a.Y + 2 * u * t * p.Y + t * t * b.Y)); }
+            // (a true arc of a circle where both sides are cut alike, as the game's corners are)
+            float half = .5f * MathF.Acos(Math.Clamp(((q.X - p.X) * (n.X - p.X) + (q.Y - p.Y) * (n.Y - p.Y)) / MathF.Max(1e-6f, Far(p, q) * Far(p, n)), -1, 1)), pull = MathF.Sin(half);
+            for (int k = 0; k <= 24; k++) { float t = k / 24f, u = 1 - t, m = 2 * u * t * pull, all = u * u + m + t * t; path.Add(((u * u * a.X + m * p.X + t * t * b.X) / all, (u * u * a.Y + m * p.Y + t * t * b.Y) / all)); }
         }
         return path.ToArray();
     }
@@ -627,7 +631,7 @@ public sealed partial class ClassicSurface
         if (_playRows) return;
         var mark = MenuMark(id, W, top, bottom);
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, h));
-        DrawMark(g, id, mark.At, Color.White);
+        DrawMark(g, LookOf(id).Behind ?? id, mark.At, Color.White);
         g.Restore(clip);
     }
     void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, float shown)
@@ -639,7 +643,7 @@ public sealed partial class ClassicSurface
         var look = LookOf(id);
         float f = W / 1280f, v = h / 616; var room = new RectangleF(look.Picture.X * f, top + look.Picture.Y * v, look.Picture.Width * f + 1, look.Picture.Height * v);
         using var path = new GraphicsPath(); path.Holes();
-        foreach (var line in look.PicturePart < 0 ? Mark(id)[0] : [Mark(id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
+        foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
         var clip = g.Save(); g.SetClip(room); g.SetClip(path, CombineMode.Intersect);
         g.DrawImage(SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big), new RectangleF(room.X - 15 * s, room.Y, room.Width + 30 * s, room.Height), _alpha * shown);
         g.Restore(clip);
@@ -673,6 +677,20 @@ public sealed partial class ClassicSurface
         if (both) Marks(at[3], -1);
     }
 
+    // The four corners of a sloped tile with curved sides, from its upper left one on. A side that curves into the tile moves its corners half as far.
+    static (float X, float Y)[] Corners((float X, float Y)[] at)
+    {
+        int n = at.Length;
+        var turns = Enumerable.Range(0, n).OrderByDescending(i =>
+        {
+            var (a, p, b) = (at[(i + n - 1) % n], at[i], at[(i + 1) % n]);
+            return MathF.Abs(MathF.IEEERemainder(MathF.Atan2(b.Y - p.Y, b.X - p.X) - MathF.Atan2(p.Y - a.Y, p.X - a.X), 2 * MathF.PI));
+        }).Take(4).Order().Select(i => at[i]).ToArray();
+        float y = turns.Average(p => p.Y); var (l, r) = Across(at, y);
+        float left = Math.Max(0, l - (turns[0].X + turns[3].X) / 2) / 2, right = Math.Max(0, (turns[1].X + turns[2].X) / 2 - r) / 2;
+        return [(turns[0].X + left, turns[0].Y), (turns[1].X - right, turns[1].Y), (turns[2].X - right, turns[2].Y), (turns[3].X + left, turns[3].Y)];
+    }
+
     // The surface that a tile's mark and name lie on: as wide as the tile's narrowest part, sloped like its top and bottom.
     (float L, float R, float TopL, float TopR, float LowL, float LowR) TileRoom((float X, float Y)[] at)
     {
@@ -696,7 +714,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < items.Length; i++)
         {
             if (items[i].Main || items[i].Id == "") continue;
-            var (l, r, tl, tr, bl, br) = TileRoom(tiles[i]);
+            var (l, r, tl, tr, bl, br) = TileRoom(look.Sloped && !_playRows ? Corners(tiles[i]) : tiles[i]);
             float w = r - l, h = (bl - tl + br - tr) / 2, px = Math.Min(h * .36f, 52 * _s);
             if (!_playRows && w < h * look.Above) continue;
             float wide = Math.Min(h * .62f, px * 1.45f) * MarkBox(ItemMark(items[i])).Width / 48 + px * .38f + NameWidth(UiLocaleText(items[i].Label), px);
@@ -727,11 +745,12 @@ public sealed partial class ClassicSurface
         if (!lit) Fill(at, ArtworkTheme.Fade(dark, .95f));
         else using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(above), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
         var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
+        if (look.Sloped && !_playRows) at = Corners(at);   // (from here on: what lies on the tile)
         if (job && item.Main && percent >= 0)
         {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
             float far = Math.Clamp(percent, 0, 100) / 100f;
             (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
-            if (at.Length == 4) Fill([at[0], Along(at[0], at[1]), Along(at[3], at[2]), at[3]], bright);
+            if (at.Length == 4) Fill([(box.X, box.Y), Along(at[0], at[1]), Along(at[3], at[2]), (box.X, box.Bottom)], bright);
             else using (var b = new SolidBrush(A(bright))) g.FillRectangle(b, box.X, box.Y, box.Width * far, box.Height);
         }
         if (look.Pattern is { } pattern && !job && !_playRows && at.Length == 4) PaintTilePattern(g, pattern, at, lit ? ArtworkTheme.Fade(ArtworkTheme.Mix(c, Color.Black, .45f), .3f) : ArtworkTheme.Fade(bright, .11f), item.Main);

@@ -26,6 +26,7 @@ public sealed partial class ClassicSurface
         }
     }
 
+    // As in the game's Games & More, the right ends of all rows lie on one half circle, as high as the rows together.
     // The picture is a disc, the knob of the mark behind the menu; every tile keeps the same distance from it.
     const float ModdedDiscX = 110, ModdedDiscY = 318, ModdedDiscR = 262;
     static MenuLook ModdedLook => new(n =>
@@ -35,12 +36,18 @@ public sealed partial class ClassicSurface
         // (the round side from the bottom up)
         (float X, float Y)[] Round(float top, float bottom) => Enumerable.Range(0, 13).Select(i => bottom + (top - bottom) * i / 12).Select(y => (Left(y), y)).ToArray();
         (float X, float Y)[] First(float top, float bottom, float right) => [(right, top), (right, bottom), .. Round(top, bottom)];
-        const float a = 62, b = 254, c = b + gap, d = c + 120, e = d + gap, f = e + 120;
+        const float a = 62, b = 254, c = b + gap, d = c + 120, e = d + gap, f = e + 120, turn = (f - a) / 2, turnY = a + turn, turnX = 1240 - turn;
+        // (the half circle's part between two heights, from the top down)
+        (float X, float Y)[] End(float top, float bottom)
+        {
+            float from = MathF.Asin((top - turnY) / turn), to = MathF.Asin((bottom - turnY) / turn);
+            return Enumerable.Range(0, 25).Select(i => from + (to - from) * i / 24).Select(q => (turnX + turn * MathF.Cos(q), turnY + turn * MathF.Sin(q))).ToArray();
+        }
         return
         [
-            [.. Rounded([(Left(a), a), (1206, a), (1240, b), (Left(b), b)], 0, 186)[..^1], .. Round(a, b)[..^1]],
-            First(c, d, 826), [(826 + gap, c), (1240, c), (1230, d), (826 + gap, d)],
-            First(e, f, 782), Rounded([(782 + gap, e), (1227, e), (1190, f), (782 + gap, f)], 0, 0, 112),
+            [.. End(a, b), .. Round(a, b)],
+            First(c, d, 826), [(826 + gap, c), .. End(c, d), (826 + gap, d)],
+            First(e, f, 752), [(752 + gap, e), .. End(e, f), (752 + gap, f)],
         ];
     }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 64, 384, 552), .46f, new(334, 552, 800, 60), .05f, ModdedSky, Big: .7f, Narrow: (w, from, to) =>
     {
