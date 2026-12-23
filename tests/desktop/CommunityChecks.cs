@@ -93,7 +93,9 @@ static class CommunityChecks
             surface.Activate("comp:tab:me");
             surface.SetNews([new OpenSmash.Core.Notice{Id="size-one",Title="Ranked season two starts today",Text="A made-up post with enough words in it to need more than one line in a narrow window.",Button="Open Play",Page="ranked",Url="https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate"},new OpenSmash.Core.Notice{Id="size-two",Title="Version 0.6.0 is out",Text="Second."}]);
             surface.Navigate("news");surface.FrozenTime+=5;Frame($"news-{w}x{h}");
-            Check(Hit("news:1").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"News stays in the window at {w}x{h}");surface.SetNews([]);
+            Check(Hit("news:1").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"News stays in the window at {w}x{h}");
+            surface.Activate("news:0");surface.FrozenTime+=5;Frame($"news-post-{w}x{h}");
+            Check(Hit("news:open").Width>0&&Hit("nav:back").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"an opened post stays in the window at {w}x{h}");surface.SetNews([]);
             surface.Navigate("mods");surface.FrozenTime+=5;Frame($"mods-{w}x{h}");
             Check(hits.Where(x=>!x.Id.StartsWith("modscroll")).All(x=>x.R.Right<=w+1),$"the Mods page stays in the window at {w}x{h}");
         }

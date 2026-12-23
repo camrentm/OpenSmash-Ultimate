@@ -7,13 +7,13 @@ public sealed partial class ClassicSurface
 {
     static readonly Color Slate = Color.FromArgb(255, 46, 58, 66), SlateEdge = Color.FromArgb(255, 24, 31, 36), Pale = Color.FromArgb(255, 220, 227, 234);
     static readonly Color FrameYellow = Color.FromArgb(255, 255, 226, 60), FrameOrange = Color.FromArgb(255, 240, 128, 34);
-    static readonly Color VanillaRed = Color.FromArgb(255, 205, 44, 32), ModdedBlue = Color.FromArgb(255, 40, 112, 216), HdrGreen = Color.FromArgb(255, 48, 150, 62), RankedOrange = Color.FromArgb(255, 226, 142, 32);
+    static readonly Color VanillaRed = Color.FromArgb(255, 208, 38, 26), ModdedBlue = Color.FromArgb(255, 34, 98, 222), HdrGreen = Color.FromArgb(255, 42, 152, 62), RankedOrange = Color.FromArgb(255, 228, 146, 30);
 
     /// <summary>each page's own colour, as the game's menus have</summary>
     Color PageColor() => _view switch
     {
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
-        "news" => Color.FromArgb(255, 36, 106, 212),
+        "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => Color.FromArgb(255, 226, 142, 32),
@@ -89,6 +89,22 @@ public sealed partial class ClassicSurface
         AddHit("nav:back", 0, y, w, h);
     }
 
+    // A page's mark and name in a black corner, as the game's menus have it; with a colour, the way back before them
+    // (`over`: how far it is lit up under the pointer).
+    float CornerWidth(string title, bool back) => (back ? 58 + 24 : 40) * _s + (26 + 11 + 42) * _s + NameWidth(title, 23 * _s);
+    void PaintCorner(Graphics g, string title, string mark, float top, Color? back = null, float over = 0)
+    {
+        float s = _s, h = 46 * s, z = 26 * s, px = 23 * s, w = CornerWidth(title, back != null), x = (back != null ? 58 + 24 : 40) * s;
+        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
+        if (back is { } c)
+        {
+            Poly(g, ArtworkTheme.Mix(ArtworkTheme.Mix(c, Color.Black, .1f), Color.White, .3f * ArtworkTheme.Ease(over)), (0, top), (66 * s, top), (52 * s, top + h), (0, top + h));
+            PaintBackArrow(g, 26 * s, top + h / 2);
+        }
+        DrawMark(g, mark, new Turn(z / 48, 0, x, top + (h - z) / 2).At, Color.White);
+        PaintName(g, title, x + z + 11 * s + NameWidth(title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
+    }
+
     void PaintBackArrow(Graphics g, float cx, float cy)
     {
         float s = _s;
@@ -100,9 +116,9 @@ public sealed partial class ClassicSurface
     // The black corner with the page's name and the page's colour running out to the right.
     void PaintBand(Graphics g, int W, string title, string? parent, float t)
     {
-        float s = _s, y = HeaderH * s - 1, x = _view is "play" or "mods" or "news" or "profile" or "settings" ? Gutter * s : Math.Max(Gutter * s, BackWidth + 12 * s), px = 26 * s;
+        float s = _s, y = HeaderH * s - 1, x = _view is "play" or "mods" or "news" or "profile" or "settings" ? Gutter * s : Math.Max(Gutter * s, BackWidth + 12 * s), px = 25 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
-        var f = FB(px, true);
+        var f = FH(px);
         float pw = parent == null ? 0 : ArtworkTheme.TextWidth(g, parent, f) + 34 * s, w = pw + ArtworkTheme.TextWidth(g, title, f);
         float end = Math.Max(x + w + 40 * s, 300 * s), grow = ArtworkTheme.Ease(Clamp01(t / .35f));
         Poly(g, c, (0, y), (W, y), (W, y + 12 * s), (0, y + 60 * s));
@@ -149,7 +165,7 @@ public sealed partial class ClassicSurface
         {
             bool online = _view == "play" && W > 1050 * s;
             float room = W - 56 * s - (online ? 620 * s : 0);
-            var (f, text) = FitNav(g, _help, 17 * s, room, false);
+            var (f, text) = FitNav(g, _help, 19 * s, room, false);
             ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W);
         }
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);

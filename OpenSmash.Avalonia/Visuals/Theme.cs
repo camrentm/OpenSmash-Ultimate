@@ -14,9 +14,8 @@ namespace OpenSmash.Visuals
 {
     // ============================================================================
     // ArtworkTheme: the palette, fonts, background and drawing primitives shared by the
-    // launcher and the installer so both windows look like one app. The design is
-    // the OpenSmash site's (denkishi.github.io/opensmash-site): black, white
-    // diagonal cuts, one red accent, Anton for display type.
+    // launcher and the installer so both windows look like one app. The design
+    // follows the game's own menus: SmashLook.cs.
     // ============================================================================
     sealed class ArtworkTheme
     {
@@ -37,21 +36,14 @@ namespace OpenSmash.Visuals
         public Color Line    = Color.FromArgb(36, 255, 255, 255);    // --line
 
         // ---------------------------------------------------------------------------
-        // Fonts. Anton ships inside the exe (SIL OFL, Assets\Anton-OFL.txt); body and
-        // mono fall back the way the site's CSS does.
-        readonly FontFamily Anton = LoadAnton();
-        static FontFamily LoadAnton()
-        {
-            using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/Anton-Regular.ttf"));
-            return new FontFamily(SKTypeface.FromStream(stream));
-        }
+        // Fonts: M PLUS 1p in three weights, for text, bold text and names (Assets/README.md).
         static FontFamily LoadFont(string file)
         {
             using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/" + file));
             return new FontFamily(SKTypeface.FromStream(stream));
         }
-        readonly FontFamily InterRegular = LoadFont("Inter-Regular.ttf"), InterBold = LoadFont("Inter-Bold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
-        // Anton, Inter and Cascadia have no CJK glyphs: those languages draw with a system face that has them.
+        readonly FontFamily TextFace = LoadFont("MPLUS1p-Medium.ttf"), BoldFace = LoadFont("MPLUS1p-ExtraBold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
+        // M PLUS (as it is here) and Cascadia have no CJK glyphs: those languages draw with a system face that has them.
         static readonly Dictionary<(string, bool), FontFamily?> LocalFaces = new();
         static FontFamily? UiFontFamily(bool bold)
         {
@@ -67,13 +59,14 @@ namespace OpenSmash.Visuals
                 return family;
             }
         }
-        // Anton and Inter have the language's letters
+        // M PLUS has the language's letters
         public bool OwnFaces => UiFontFamily(true) == null;
-        // (a system face stands in for Anton in its bold: the regular one is far lighter than Anton)
-        public Font Display(float px, bool localize = true) => localize && UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(Anton, px);
+        // (titles: at the size that fills the height the narrow face before it had)
+        public Font Display(float px) => Heavy(px * TitleSize);
+        public const float TitleSize = .76f;
         // (the large names on Play)
-        public Font Heavy(float px) => UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(MPlusBlack, px);
-        public Font Body(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? (bold ? InterBold : InterRegular), px, bold ? FontStyle.Bold : FontStyle.Regular);
+        public Font Heavy(float px, bool localize = true) => localize && UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(MPlusBlack, px);
+        public Font Body(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? (bold ? BoldFace : TextFace), px, bold && !OwnFaces ? FontStyle.Bold : FontStyle.Regular);
         public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono, px, bold ? FontStyle.Bold : FontStyle.Regular);
 
         // cubic-bezier(.2, .8, .2, 1): the site's --ease
@@ -287,9 +280,9 @@ namespace OpenSmash.Visuals
             }
             // (a label too long for its button: smaller, down to three quarters, then cut)
             float px = textPx > 0 ? textPx : 14 * s, room = w - 24 * s;
-            Font f = Body(px, true);
+            Font f = Heavy(px);
             float tw = TextWidth(g, label, f);
-            if (tw > room) { f.Dispose(); f = Body(px * Math.Max(0.75f, MathF.Floor(room / tw * 20) / 20), true); }
+            if (tw > room) { f.Dispose(); f = Heavy(px * Math.Max(0.75f, MathF.Floor(room / tw * 20) / 20)); }
             Color ink = Fade(primary ? Color.FromArgb(255, 60, 40, 8) : Color.White, enabled ? 1 : 0.6f);
             DrawFitted(g, label, f, Fade(ink, alpha), x, y, w, h, room);
             f.Dispose();

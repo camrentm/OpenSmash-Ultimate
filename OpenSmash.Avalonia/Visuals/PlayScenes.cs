@@ -59,10 +59,22 @@ public sealed partial class ClassicSurface
             "retry" => [[[.. ArcBand(24, 25, 16, 6.5f, -30, 280)]], [P((28, 14), (47, 5), (46, 24))]],
             "screen" => [[Box(2, 5, 44, 30), Box(6, 9, 36, 22)], [Box(19, 35, 10, 5), Box(11, 40, 26, 5)]],
             "person" => Person(24, 14, 1.45f) is var one ? [one] : [],
+            "news" => [[P((3.4f, 8.5f), (44.6f, 8.5f), (24, 25.6f)), P((1, 10.4f), (17, 23.7f), (1, 37.6f)), P((47, 10.4f), (31, 23.7f), (47, 37.6f)), P((19.2f, 25.6f), (24, 29.6f), (28.8f, 25.6f), (44.8f, 39.5f), (3.2f, 39.5f))]],   // (an envelope)
+            "gear" => [[[.. Enumerable.Range(0, 8).SelectMany(i => new[] { (-15f, 16.2f), (-9.5f, 22.5f), (9.5f, 22.5f), (15f, 16.2f) }.Select(q => { float a = (i * 45 + q.Item1) * MathF.PI / 180; return (24 + q.Item2 * MathF.Cos(a), 24 + q.Item2 * MathF.Sin(a)); }))], Dot(24, 24, 7.5f)]],
+            "medal" => [[Dot(24, 24, 22), [.. Enumerable.Range(0, 10).Select(i => { float r = i % 2 == 0 ? 16 : 6.8f, a = MathF.PI / 5 * i - MathF.PI / 2; return (24 + r * MathF.Cos(a), 24.6f + r * MathF.Sin(a)); })]]],
+            "leave" => [[P((4, 4), (27, 4), (27, 13), (21, 13), (21, 10), (10, 10), (10, 38), (21, 38), (21, 35), (27, 35), (27, 44), (4, 44))], [P((16, 20), (31, 20), (31, 11), (46, 24), (31, 37), (31, 28), (16, 28))]],
             "about" => [[Dot(24, 24, 22), P((21, 20), (27, 20), (27, 37), (21, 37)), Dot(24, 13.5f, 3.6f)]],
             _ => [[Box(8, 3, 32, 6), Box(8, 15, 32, 6), Box(8, 27, 32, 6), Box(8, 39, 20, 6)]],
         };
         return Marks[kind] = parts;
+    }
+
+    // What a mark fills of its box.
+    static RectangleF MarkBox(string kind)
+    {
+        var at = Mark(kind).SelectMany(part => part).SelectMany(line => line).ToArray();
+        float l = at.Min(p => p.X), t = at.Min(p => p.Y);
+        return new(l, t, at.Max(p => p.X) - l, at.Max(p => p.Y) - t);
     }
 
     // The mark of a choice in a menu.
@@ -92,8 +104,8 @@ public sealed partial class ClassicSurface
     // Light round a shape: the same outline drawn wide and faint, several times.
     void Glow(Graphics g, GraphicsPath p, Color c, float reach, float strength)
     {
-        const int steps = 7;
-        for (int i = steps; i > 0; i--) using (var pen = new Pen(A(ArtworkTheme.Fade(c, strength / steps)), reach * 2 * i / steps) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p);
+        const int steps = 12;   // (closer together near the shape, so that the light falls off softly)
+        for (int i = steps; i > 0; i--) using (var pen = new Pen(A(ArtworkTheme.Fade(c, strength / steps)), reach * 2 * i * i / (steps * steps)) { LineJoin = LineJoin.Round }) g.DrawPath(pen, p);
     }
 
     // ---- pictures, drawn once for each size ----
@@ -119,23 +131,27 @@ public sealed partial class ClassicSurface
     // A colour field with shafts of light and shade across it, as behind the game's menus.
     Bitmap FieldImage(string id, Color c, float w, float h, int seed, float dark) => Drawn("field:" + id, w, h, (g, w, h) =>
     {
-        Color low = ArtworkTheme.Mix(c, Color.Black, dark), high = ArtworkTheme.Mix(c, Color.Black, dark * .45f), light = ArtworkTheme.Mix(Vivid(c), Color.White, dark > .45f ? .02f : .16f), shade = ArtworkTheme.Mix(c, Color.Black, .75f);
-        using (var b = new LinearGradientBrush(new RectangleF(0, 0, w, h), low, high, LinearGradientMode.Vertical)) g.FillRectangle(b, 0, 0, w, h);
+        bool calm = dark < .2f;   // (a panel nobody has selected: broad soft light, hardly any shade)
+        Color near = Lit(c), low = calm ? ArtworkTheme.Mix(c, Color.Black, .06f) : ArtworkTheme.Mix(c, Color.Black, dark), high = calm ? near : ArtworkTheme.Mix(c, Color.Black, dark * .45f), light = calm ? ArtworkTheme.Mix(near, Color.White, .3f) : ArtworkTheme.Mix(near, Color.White, dark > .45f ? .02f : .1f), shade = ArtworkTheme.Mix(c, Color.Black, .75f);
+        using (var b = new LinearGradientBrush(new RectangleF(0, 0, w, h), low, high, calm ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical)) g.FillRectangle(b, 0, 0, w, h);
         var rnd = new Random(seed);
         float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
         float d = MathF.Sqrt(w * w + h * h);
-        for (int i = 0; i < 34; i++)
+        for (int i = 0; i < (calm ? 13 : 30); i++)
         {   // (long thin splinters: bright at one long side, gone at the other)
-            float x = R(-.1f, 1.1f) * w, y = R(-.1f, 1.1f) * h, a = R(0, 6.28f), len = d * R(.25f, .8f), wide = len * R(.08f, .3f);
+            float x = R(-.1f, 1.1f) * w, y = R(-.1f, 1.1f) * h, a = R(0, 6.28f), len = d * (calm ? R(.7f, 1.2f) : R(.25f, .8f)), wide = len * (calm ? R(.12f, .3f) : R(.08f, .3f));
             float dx = MathF.Cos(a), dy = MathF.Sin(a);
             PointF[] at = [new(x, y), new(x + dx * len, y + dy * len), new(x + dx * len * .45f - dy * wide, y + dy * len * .45f + dx * wide)];
             float l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), u = at.Max(p => p.Y);
             bool across = r - l > u - t, flip = i % 4 < 2;
-            Color on = ArtworkTheme.Fade(i % 3 == 0 ? shade : light, i % 3 == 0 ? R(.1f, .26f) : R(.14f, .4f)), off = ArtworkTheme.Fade(i % 3 == 0 ? shade : light, 0);
+            Color on = ArtworkTheme.Fade(i % 3 == 0 ? shade : light, (i % 3 == 0 ? R(.1f, .26f) : R(.14f, .4f)) * (calm ? i % 3 == 0 ? .3f : .6f : 1)), off = ArtworkTheme.Fade(i % 3 == 0 ? shade : light, 0);
             using var b = new LinearGradientBrush(new RectangleF(l - 1, t - 1, r - l + 2, u - t + 2), flip ? on : off, flip ? off : on, across ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical);
             g.FillPolygon(b, at);
         }
     });
+
+    // A colour towards its own light: red to orange, blue to sky, green to spring, orange to gold.
+    static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
     // The picture that goes with a choice: its mark, solid, bursting out of light.
     Bitmap SceneImage(string mark, Color c, float w, float h, float middle = .5f) => Drawn("scene:" + mark + c.ToArgb() + middle, w, h, (g, w, h) =>
