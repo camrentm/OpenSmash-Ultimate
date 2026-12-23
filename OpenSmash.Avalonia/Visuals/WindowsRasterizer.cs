@@ -13,22 +13,24 @@ namespace OpenSmash.Visuals;
 static class WindowsRasterizer
 {
     internal static bool Enabled=>OperatingSystem.IsWindows()&&!string.Equals(Environment.GetEnvironmentVariable("OPENSMASH_RENDERER"),"skia",StringComparison.OrdinalIgnoreCase);
-    static readonly Lazy<PrivateFontCollection> Fonts=new(LoadFonts);
-    static readonly Dictionary<string,System.Drawing.FontFamily> Families=new();
-    static PrivateFontCollection LoadFonts()
+    static readonly Lazy<PrivateFontCollection> Fonts=new(()=>LoadFonts("Anton-Regular.ttf","Inter-Regular.ttf","CascadiaMono.ttf"));
+    // Inter Bold has a collection of its own: next to Inter Regular, GDI+ takes the regular face for both and thickens it.
+    static readonly Lazy<PrivateFontCollection> BoldFonts=new(()=>LoadFonts("Inter-Bold.ttf"));
+    static readonly Dictionary<(string,bool),System.Drawing.FontFamily> Families=new();
+    static PrivateFontCollection LoadFonts(params string[] files)
     {
         var fonts=new PrivateFontCollection();
-        foreach(var uri in new[]{"avares://OpenSmash.Avalonia/Assets/Anton-Regular.ttf","avares://OpenSmash.Avalonia/Assets/Inter-Regular.ttf","avares://OpenSmash.Avalonia/Assets/Inter-Bold.ttf","avares://OpenSmash.Avalonia/Assets/CascadiaMono.ttf"})
+        foreach(string file in files)
         {
-            using var source=AssetLoader.Open(new Uri(uri));using var memory=new MemoryStream();source.CopyTo(memory);byte[] bytes=memory.ToArray();
+            using var source=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/"+file));using var memory=new MemoryStream();source.CopyTo(memory);byte[] bytes=memory.ToArray();
             // GDI+ retains the font memory for the lifetime of the process.
             IntPtr pointer=Marshal.AllocCoTaskMem(bytes.Length);Marshal.Copy(bytes,0,pointer,bytes.Length);fonts.AddMemoryFont(pointer,bytes.Length);
         }
         return fonts;
     }
-    public static System.Drawing.FontFamily Family(string name)
+    public static System.Drawing.FontFamily Family(string name,bool bold)
     {
-        if(!Families.TryGetValue(name,out var family))Families[name]=family=Fonts.Value.Families.FirstOrDefault(f=>f.Name==name)??SystemFamily(name);
+        if(!Families.TryGetValue((name,bold),out var family))Families[(name,bold)]=family=(bold?BoldFonts.Value.Families.FirstOrDefault(f=>f.Name==name):null)??Fonts.Value.Families.FirstOrDefault(f=>f.Name==name)??SystemFamily(name);
         return family;
     }
     // (a PC without the face, and the bundled copy not accepted by GDI+: the system's monospace face (Cascadia) or sans-serif face, not a crash)
