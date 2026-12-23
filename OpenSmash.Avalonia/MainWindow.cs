@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
             if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("Close the game","Close the game before exiting the launcher.");}
             else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;_bootstrapCancel?.Cancel();});}
             else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;_installerCancel?.Cancel();});}
+            else if(_hdrCancel!=null){e.Cancel=true;Surface.Confirm("Stop and close?","HDR isn't ready yet. What it already downloaded is kept for next time.",()=>{if(_hdrCancel==null){Close();return;}_closeAfterHdr=true;HdrStop();});}
             else if(Surface.OperationRunning){e.Cancel=true;Surface.Alert("Working","Wait for the current mod operation to finish before closing.");}
         };
         Opened+=(_,_)=>
@@ -146,7 +147,7 @@ public sealed partial class MainWindow : Window
         try
         {
             if(_checkingChanges&&id=="play"){_playQueued=true;return;}
-            if((_checkingChanges||_playPreflight)&&id is not ("close" or "min" or "max" or "arena:cancel"))return;
+            if((_checkingChanges||_playPreflight)&&id is not ("close" or "min" or "max" or "arena:cancel" or "hdr:cancel"))return;
             switch(id)
             {
                 case "close":Close();break;
@@ -162,6 +163,7 @@ public sealed partial class MainWindow : Window
                 case "bootstrap:cancel":_bootstrapCancel?.Cancel();break;
                 case "play":await Play();break;
                 case "hostjoin:vanilla":case "hostjoin:mods":await HostJoin(withMods:id=="hostjoin:mods");break;   // (the Play cards' PRIVATE ROOM)
+                case var hdr when hdr.StartsWith("hdr:"):await HdrAction(hdr);break;   // (the Play page's HDR card: MainWindow.Hdr.cs)
                 case "settings:shaders":await CompileShaders("medium");break;
                 case "settings:game":Surface.Navigate("setup");break;   // the build re-reads the game folder's DLC; finished steps are skipped
                 case "shaders:cancel":_shaderCancel?.Cancel();break;
@@ -262,7 +264,7 @@ public sealed partial class MainWindow : Window
         if(Surface.RoomGameRunning){Surface.Navigate("rooms");return;}   // rooms: the room session owns the game
         var p=RequireProject();if(!p.IsBuilt||Surface.GameRunning||Surface.IsInstalling||Surface.ModsRunning||Surface.OperationRunning)return;
         if(_playPreflight||_checkingChanges||Surface.HasPrompt||ArenaInTheWay())return;
-        if(Surface.RoomMode){Surface.PlayRoom();return;}   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
+        if(Surface.RoomMode&&!Surface.HdrLaunch){Surface.PlayRoom();return;}   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
         _playPreflight=true;
         try
         {
@@ -276,7 +278,7 @@ public sealed partial class MainWindow : Window
         try
         {
             await Task.Delay(150); // Give the starting state its first frame before preparing mods.
-            if(Directory.Exists(p.PathIn("mods"))&&File.Exists(p.PathIn("mods","mods.json")))await ModCommand(Surface.LaunchMode=="vanilla"?"vanilla":"apply",refresh:false);
+            if(!Surface.HdrLaunch&&Directory.Exists(p.PathIn("mods"))&&File.Exists(p.PathIn("mods","mods.json")))await ModCommand(Surface.LaunchMode=="vanilla"?"vanilla":"apply",refresh:false);
             Directory.CreateDirectory(p.PathIn("build"));
             await EnsureOnlineFiles();   // #394: OnlineFiles.cs
             string log=p.PathIn("build","opensmash-play.log");
@@ -287,7 +289,7 @@ public sealed partial class MainWindow : Window
             DateTime started=DateTime.UtcNow;
             try
             {
-                exit=await GameLaunch.Monitor(Commands.Play(p,true) with {Environment=WithPrivatePlay(ticket)},log,()=>{Surface.StartingGame=false;AccountGameStarted();Hide();},
+                exit=await GameLaunch.Monitor(Commands.Play(p,true) with {Environment=WithHdr(WithPrivatePlay(ticket))},log,()=>{Surface.StartingGame=false;AccountGameStarted();Hide();},
                     nativeLog:p.Platform==DesktopPlatform.MacOS?p.PathIn("build","play.log"):null);
             }
             finally{AccountGameEnded(p.Root);}

@@ -197,6 +197,7 @@ public sealed partial class MainWindow
         _arenaStarting = true;
         try
         {
+            if (!await HdrLeave()) return;   // (Ranked is always without mods: nothing of HDR's workspace left on)
             await ArenaRun(async () =>
             {
                 await ArenaShareAll();

@@ -411,6 +411,7 @@ try
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

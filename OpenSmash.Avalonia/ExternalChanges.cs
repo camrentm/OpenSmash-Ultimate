@@ -36,10 +36,13 @@ public sealed partial class MainWindow
     async Task<bool> PrepareExternalChanges(bool forPlay,bool force=false)
     {
         if(forPlay&&!await FinishPendingGameUpdate())return false;
+        bool hdr=forPlay&&Surface.HdrLaunch;   // (HDR runs alone: the player's own mods, new or waiting for a build, are not in it)
+        if(forPlay&&!await HdrBeforePlay())return false;   // (MainWindow.Hdr.cs)
+        if(hdr&&_hdrPluginsChecked)return true;
         long mutationVersion=_modMutationVersion;
         var changes=new ModChanges(RequireProject());
         // Snapshot BEFORE Python status: its Tree.load can register newly found folders.
-        string[] added=changes.Scan();
+        string[] added=hdr?[]:changes.Scan();
         await RefreshMods();
         if(_closed)return false;
         if(!forPlay&&(_addingLocalMod||Surface.OperationRunning||mutationVersion!=_modMutationVersion))return false;
@@ -54,7 +57,7 @@ public sealed partial class MainWindow
         bool full=buildReason.Length>0;
         if(!forPlay&&added.Length>0)return true;
         if(vanilla&&!full)return true;
-        var waiting=vanilla?new List<string>():Surface.WaitingPlugins.ToList();
+        var waiting=vanilla||hdr?new List<string>():Surface.WaitingPlugins.ToList();
         string why=full?PluginUpdateWhy(waiting,buildReason):PluginRefreshWhy(waiting,Surface.PluginRefreshReason);
         if(why.Length==0){_dismissedPluginState="";return true;}
         string state=PluginPromptState();

@@ -102,7 +102,7 @@ public sealed partial class ClassicSurface
         float s = _s, pad = 28 * s, gap = 12 * s, left = x + pad, right = x + w - pad;
         var state = Arena.State;
         bool narrow = w < 760 * s;
-        var st = PushReveal(g, 2);
+        var st = PushReveal(g, HdrSupported ? 3 : 2);
         ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
 
         // the buttons, the main one last; the least important are left out where they, or the text beside them, do not fit
