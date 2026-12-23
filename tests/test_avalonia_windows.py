@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = os.name == 'nt'
 EXE = ROOT / 'dist' / 'avalonia' / 'win-x64' / 'OpenSmash.Avalonia.exe'
 OLD = ROOT / 'OpenSmash.Launcher' / 'bin' / 'publish' / 'OpenSmash.exe'
+NEXT = ROOT / 'OpenSmash.Launcher' / 'bin' / 'publish-next' / 'OpenSmash.exe'   # (built with -p:Version=99.0.0)
 PICTURES = os.environ.get('OPENSMASH_TEST_SCREENSHOT_DIR')
 INSTANCE = 'Global\\OpenSmashLauncher'
 COMMIT = 'a' * 40
@@ -91,9 +93,14 @@ class WindowsLauncherTests(unittest.TestCase):
         (root / 'tools' / 'os_mods.py').write_text('')
         (root / 'tools' / 'install_opensmash.ps1').write_text('# installer')
         (root / 'tools' / 'source_version.txt').write_text(COMMIT + ' 2026-12-23')
-        if built:   # (a small console program in the game's place: it prints a line and ends)
+        if built:   # (Python in the game's place: started as the game is, it runs dump/modules, which prints its arguments)
             (root / 'build').mkdir()
-            shutil.copy2(Path(os.environ['SystemRoot']) / 'System32' / 'where.exe', root / 'build' / 'ssbu.exe')
+            (root / 'dump').mkdir()
+            (root / 'dump' / 'modules').write_text('import sys; print("made-up game", sys.argv[1:])')
+            home = Path(sys.base_prefix)
+            shutil.copy2(home / 'python.exe', root / 'build' / 'ssbu.exe')
+            for dll in [*home.glob('python3*.dll'), *home.glob('vcruntime*.dll')]:
+                shutil.copy2(dll, root / 'build')
         return root
 
     def remember(self, root):
@@ -122,7 +129,11 @@ class WindowsLauncherTests(unittest.TestCase):
     def said(self, root):
         """what the launchers wrote: their unhandled errors and the update's log"""
         files = [self.dir / 'errors.txt', root / 'build' / 'launcher_update.log', root / 'build' / 'launcher_crash.log']
-        return ''.join(f'\n--- {f.name}\n' + f.read_text(encoding='utf-8', errors='replace') for f in files if f.exists())
+        # (.NET writes an unhandled error to Windows' event log, not to the output of a program with windows)
+        events = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-WinEvent -MaxEvents 3 -FilterHashtable @{LogName='Application'; "
+                                 "ProviderName='.NET Runtime'; StartTime=(Get-Date).AddMinutes(-3)} | ForEach-Object Message"],
+                                capture_output=True, text=True, errors='replace', timeout=60).stdout
+        return '\n--- event log\n' + events + ''.join(f'\n--- {f.name}\n' + f.read_text(encoding='utf-8', errors='replace') for f in files if f.exists())
 
     def window(self, pid, picture):
         window, w, h = self.wait('a window of the launcher', 60, lambda: windows_of(pid))[0]
@@ -175,22 +186,31 @@ class WindowsLauncherTests(unittest.TestCase):
 
     def test_play_starts_the_game_without_a_window(self):
         root = self.project(built=True)
-        p = self.start(self.put(root, 'OpenSmash.exe'), '--play')
+        p = self.start(self.put(root, 'OpenSmash.exe'), '--play', PYTHONHOME=sys.base_prefix)
         seen = []
         end = time.time() + 60
         while p.poll() is None and time.time() < end:
             seen += windows_of(p.pid)
             time.sleep(0.05)
-        self.assertEqual(p.returncode, 0)
+        self.assertEqual(p.returncode, 0, self.said(root))
         self.assertEqual(seen, [])
-        self.assertGreater((root / 'build' / 'opensmash-play.log').stat().st_size, 0)
+        self.assertIn("made-up game ['--status', '30', '--online']", (root / 'build' / 'opensmash-play.log').read_text())
 
     @unittest.skipUnless(OLD.exists(), 'needs OpenSmash.exe too (dotnet publish OpenSmash.Launcher into bin/publish)')
     def test_opensmash_exe_updates_itself_to_it(self):
         # a release whose OpenSmash.exe is the shared launcher: today's OpenSmash.exe takes it by its own updater
+        self.update_to(EXE, 'windows-after-opensmash-exe-update')
+
+    @unittest.skipUnless(OLD.exists() and NEXT.exists(), 'needs two versions of OpenSmash.exe')
+    def test_opensmash_exe_updates_itself_to_its_own_next_version(self):
+        # the same update as releases do it today, to compare with
+        self.update_to(NEXT, 'windows-after-winforms-update')
+
+    def update_to(self, program, picture):
         root = self.project(built=True)
         release = self.dir / 'release'
-        new = self.put(release, 'OpenSmash.exe')
+        release.mkdir()
+        new = Path(shutil.copy2(program, release / 'OpenSmash.exe'))
         digest = hashlib.sha256(new.read_bytes()).hexdigest()
         (release / 'opensmash-release.json').write_text(json.dumps({
             'schema': 1, 'version': '99.0.0', 'commit': COMMIT, 'channel': 'stable',
@@ -198,11 +218,11 @@ class WindowsLauncherTests(unittest.TestCase):
         exe = root / 'OpenSmash.exe'
         shutil.copy2(OLD, exe)
         old = self.start(exe, OPENSMASH_RELEASE_DIR=str(release))
-        self.wait('the new launcher in place', 90, lambda: exe.exists() and exe.stat().st_size == new.stat().st_size)
+        self.wait('the new launcher in place', 90, lambda: exe.exists() and exe.read_bytes() == new.read_bytes())
         self.assertEqual(old.wait(60), 0, self.said(root))
         pid = self.wait('the new launcher started', 60, lambda: processes(exe))[0]
         self.started.append(pid)
-        self.window(pid, 'windows-after-opensmash-exe-update')
+        self.window(pid, picture)
         self.assertEqual(hashlib.sha256(exe.read_bytes()).hexdigest(), digest)
 
 
