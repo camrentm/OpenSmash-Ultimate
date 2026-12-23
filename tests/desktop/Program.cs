@@ -164,7 +164,7 @@ try
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
     var window = new MainWindow(["--project", root], root,enableBackgroundActions:false);
     window.Show(); window.Width=1440;window.Height=810;
-    var surface=window.Surface;surface.FrozenTime=5;
+    var surface=window.Surface;surface.FrozenTime=5;surface.HdrSupported=surface.ArenaSupported=true;   // (every panel, as on Windows, whatever this test runs on)
     var restoreAfterGame=typeof(MainWindow).GetMethod("RestoreAfterGame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
     surface.GameRunning=true;window.Hide();
     restoreAfterGame.Invoke(window,[normalExit,crashLog,root]);
@@ -270,7 +270,7 @@ try
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
     surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");Check(!((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Any(hit=>hit.Id=="play:open:arena"),"Ranked is not on the Play page where SSBU Arena does not run");
-    surface.ArenaSupported=OperatingSystem.IsWindows();surface.ActionRequested-=Asked;
+    surface.ArenaSupported=true;surface.ActionRequested-=Asked;
     surface.FrozenTime=10;
     surface.Navigate("play");surface.FrozenTime=14;surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
     Check(surface.StartingGame,"Play exposes the Starting game state while readiness is pending");
