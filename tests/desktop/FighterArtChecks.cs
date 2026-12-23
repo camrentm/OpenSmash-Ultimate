@@ -152,7 +152,8 @@ static class FighterArtChecks
             using var bytes = new MemoryStream(); frame!.Save(bytes); return bytes.ToArray();
         }
         surface.Navigate("play");
-        byte[] without = Frame(null);
+        surface.Activate("play:open:vanilla"); Frame("fighters-none-menu"); surface.Activate("play:back");
+        byte[] without = Frame("fighters-none");
         var names = OpenSmash.Visuals.ClassicSurface.ArtFighters;
         surface.SetFighterArt(names.Take(1).Select((f, i) => (f, i)).ToDictionary(f => f.f, f => FighterPicture.Of(Figure(f.f, f.i))));
         Check(Frame(null).SequenceEqual(without), "a picture whose fighters are not all there stays as it was");
