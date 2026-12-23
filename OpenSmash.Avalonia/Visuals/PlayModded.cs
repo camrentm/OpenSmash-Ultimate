@@ -1,5 +1,5 @@
 // Modded's menu, after the game's Games & More: rows of tiles in one long shape that is cut out round the picture at the
-// left and rounded at its right end, the main tile over two rows of two. The picture is made of the player's own mods.
+// left and rounded at its right end, the main tile over two rows of two.
 using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
@@ -42,40 +42,10 @@ public sealed partial class ClassicSurface
             First(c, d, 826), [(826 + gap, c), (1240, c), (1230, d), (826 + gap, d)],
             First(e, f, 782), Rounded([(782 + gap, e), (1227, e), (1190, f), (782 + gap, f)], 0, 0, 112),
         ];
-    }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 0, 384, 616), .3f, new(334, 552, 800, 60), .05f, ModdedSky, Narrow: (w, from, to) =>
+    }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 64, 384, 552), .46f, new(334, 552, 800, 60), .05f, ModdedSky, Big: .7f, Narrow: (w, from, to) =>
     {
         const float x = 40, gap = 14, lean = 16; float h = (to - from - 2 * gap) / 3.5f, y2 = from + 1.5f * h + gap, y3 = y2 + h + gap;
         return [new[] { (x + lean, from), (w - x + lean, from), (w - x, from + 1.5f * h), (x, from + 1.5f * h) },
             .. TileRow(2, x + lean, w - x + lean, (y2, y2), (y2 + h, y2 + h), lean, gap), .. TileRow(2, x + lean, w - x + lean, (y3, y3), (y3 + h, y3 + h), lean, gap)];
     });
-
-    // The pictures of the mods that Play turns on, those of the preset when there is one.
-    string[] ModdedShown()
-    {
-        var preset = _presets.Find(_presets.Default);
-        return RealMods.Where(m => preset?.Mods.Contains(m.Name) ?? m.Enabled).Select(m => m.Name).Where(n => _modThumbs.TryGetValue(n, out var t) && t.Width > 0 && t.Height > 0).Distinct().Take(5).ToArray();
-    }
-    int _modThumbsAt;   // (counts how often the thumbnails were loaded: the same mod may have another one)
-    string ModdedPictures => _modThumbsAt + string.Join('|', ModdedShown());
-
-    // Behind Play: the mods' own pictures in slanted strips. Null when none of them has one.
-    Bitmap? ModdedPicture(string picture, float w, float h, float middle)
-    {
-        if (picture != "mods" || ModdedShown() is not { Length: > 0 } shown) return null;
-        return Drawn("modded:" + ModdedPictures, w, h, (g, w, h) =>
-        {
-            int n = shown.Length; float lean = n == 1 ? 0 : h * .07f, gap = 5 * _s, part = (h + lean) / n;
-            using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, 0, w, h);
-            for (int i = 0; i < n; i++)
-            {
-                var pic = _modThumbs[shown[i]];
-                float y = i * part, next = y + part - (i == n - 1 ? 0 : gap);
-                using var path = PolyPath((0, y), (w, y - lean), (w, next - lean), (0, next));
-                var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-                float high = next - y + lean, k = Math.Max(w / pic.Width, high / pic.Height), pw = pic.Width * k, ph = pic.Height * k;
-                g.DrawImage(pic, new RectangleF((w - pw) / 2, y - lean + (high - ph) / 2, pw, ph), 1);
-                g.Restore(st);
-            }
-        });
-    }
 }

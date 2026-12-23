@@ -147,12 +147,12 @@ public sealed partial class ClassicSurface
                 : new ModLine { Title = UiLocaleText("No mods yet"), About = UiLocaleText("Find some with Browse mods above. New ones turn on by themselves.") };
             if (index < 0 && !_modsChecked) m = new ModLine { Title = "" };
             _modThumbs.TryGetValue(m.Child || string.IsNullOrEmpty(m.Thumb) ? "" : m.Thumb, out var image);
-            PaintSidePicture(g, W, H, image, "mods", m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, since);
+            PaintSidePicture(g, W, H, image, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, since);
         }
 
         // A page's side: a picture (or a scene drawn from a mark) over a black plate with a name and what there is to say.
         // Returns where the plate's text starts and the room it has.
-        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string mark, string title, string meta, string about, float since)
+        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string title, string meta, string about, float since)
         {
             (float, float, float) text;
             float s = _s, top = 128 * s, bottom = H - StatusH * s, lean = 58 * s, x = (Gutter + ModsListWidth) * s + 44 * s, h = bottom - top;
@@ -169,7 +169,7 @@ public sealed partial class ClassicSurface
                     float k = Math.Max(w / image.Width, h / image.Height), iw = image.Width * k, ih = image.Height * k;
                     g.DrawImage(image, x + (w - iw) / 2, top + (h - ih) / 2, iw, ih);
                 }
-                else g.DrawImage(SceneImage(mark, PageColor(), w, h - 120 * s), new RectangleF(x, top - 12 * s, w, h - 120 * s), _alpha);
+                else g.DrawImage(SceneImage(PageColor(), w, h - 120 * s), new RectangleF(x, top - 12 * s, w, h - 120 * s), _alpha);
 
                 ModsFlash(g, x, top - 12 * s, w, h, since * 1.3f);
 
@@ -207,7 +207,7 @@ public sealed partial class ClassicSurface
             }
             if (ModsWide)
             {
-                var (tx, ty, room) = PaintSidePicture(g, W, H, null, "plug", UiLocaleText(step != "" ? step : "Community plugins"), "", step != "" ? "" : UiLocaleText(about), 9);
+                var (tx, ty, room) = PaintSidePicture(g, W, H, null, UiLocaleText(step != "" ? step : "Community plugins"), "", step != "" ? "" : UiLocaleText(about), 9);
                 if (step != "")
                 {
                     ArtworkTheme.Label(g, _setupProgress + "%", FB(16 * s, true), A(Color.White), tx, ty, 22 * s);

@@ -43,6 +43,7 @@ public sealed partial class ClassicSurface
         if (view == "presets" && _presets.Find(_presetEdit) == null) PresetSelect(_presets.Default ?? _presets.Presets.FirstOrDefault()?.Id ?? "");
     }
 
+    int _modThumbsAt;   // (counts how often the thumbnails were loaded: the same mod may have another one)
     bool _presetsFromPlay;   // (opened from Modded's menu on Play: Back and Esc go there again)
     bool PresetsBack()
     {
@@ -527,7 +528,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(Color.Black))) using (var p = PolyPath(Wider(shape, 5 * s))) g.FillPath(b, p);
             using var path = PolyPath(shape);
             var clip = g.Save(); g.SetClip(path, CombineMode.Intersect);
-            g.DrawImage(SceneImage("presets", PageColor(), w, h), new RectangleF(l, top, w, h), _alpha);
+            g.DrawImage(SceneImage(PageColor(), w, h), new RectangleF(l, top, w, h), _alpha);
             g.Restore(clip);
         }
         PopFade(g, st);
