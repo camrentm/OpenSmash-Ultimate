@@ -1,10 +1,10 @@
 name: Experimental Avalonia launcher
 on:
   pull_request:
-    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
+    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tests/test_avalonia_windows.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
   push:
     branches: [main]
-    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
+    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tests/test_avalonia_windows.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +41,22 @@ jobs:
           retention-days: 14
       - run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
       - run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
+      # the published program started for real, and put in OpenSmash.exe's place by OpenSmash.exe's own updater
+      - if: runner.os == 'Windows'
+        run: |
+          dotnet publish OpenSmash.Launcher/OpenSmash.Launcher.csproj -c Release -o OpenSmash.Launcher/bin/publish
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet publish OpenSmash.Launcher/OpenSmash.Launcher.csproj -c Release -o OpenSmash.Launcher/bin/publish-next -p:Version=99.0.0
+      - if: runner.os == 'Windows'
+        run: python -m unittest discover -s tests -p test_avalonia_windows.py -v
+        env:
+          OPENSMASH_TEST_SCREENSHOT_DIR: ${{ runner.temp }}/windows
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: Launcher-windows-win-x64
+          path: ${{ runner.temp }}/windows/*.png
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Experimental-Avalonia-${{ matrix.rid }}

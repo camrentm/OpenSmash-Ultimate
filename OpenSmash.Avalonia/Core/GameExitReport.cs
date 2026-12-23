@@ -4,6 +4,7 @@ public static class GameExitReport
 {
     public static string Describe(int exitCode, string logPath)
     {
+        if (SmartAppControl.BlockedExit(exitCode)) return SmartAppControl.Advice;
         string reason = unchecked((uint)exitCode) switch
         {
             0xC0000005 => "Windows reported an access violation (invalid memory access).",

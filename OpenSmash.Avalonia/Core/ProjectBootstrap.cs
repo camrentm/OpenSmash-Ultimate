@@ -20,6 +20,8 @@ public sealed class ProjectBootstrap(HttpClient client)
         string destination = Destination(parent);
         if (Project.IsProject(destination)) return new(destination, null, true);
         CheckDestination(destination);
+        // (before anything is downloaded: Program Files refused it only at the end)
+        if (OperatingSystem.IsWindows() && InstallFiles.CannotWrite(destination) is string cannot) throw new UnauthorizedAccessException(cannot);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         string work = Path.Combine(Path.GetDirectoryName(destination)!, ".OpenSmash-download-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
@@ -37,7 +39,9 @@ public sealed class ProjectBootstrap(HttpClient client)
             CheckDestination(destination);
             // Only an empty destination is removed, immediately before the atomic rename.
             if (Directory.Exists(destination)) Directory.Delete(destination, recursive:false);
-            Directory.Move(root, destination);
+            // (Windows: an antivirus scanning the new files refuses the move for a moment - tried again, then copied)
+            if (OperatingSystem.IsWindows()) await Task.Run(() => InstallFiles.Move(root, destination, null, cancellation), cancellation);
+            else Directory.Move(root, destination);
             progress(new("complete", 1, 1));
             return new(destination, Path.Combine(destination, relativeLauncher), false);
         }

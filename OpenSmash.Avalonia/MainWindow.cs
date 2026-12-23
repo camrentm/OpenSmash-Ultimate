@@ -17,7 +17,7 @@ public sealed partial class MainWindow : Window
     CancellationTokenSource? _installerCancel;
     StreamWriter? _installerInput;
     TaskCompletionSource<string>? _shaderPriority;
-    bool _closeAfterInstall;
+    bool _closeAfterInstall,_smartAppControlAsked;
     readonly bool _backgroundActions;
     readonly SemaphoreSlim _modStatusGate=new(1,1);
     static readonly HttpClient Http=new() {Timeout=TimeSpan.FromSeconds(20)};
@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
     async Task ChooseProject()
     {
         var picked=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title="Choose OpenSmash project",AllowMultiple=false});
-        if(picked.FirstOrDefault()?.TryGetLocalPath() is string folder)SetProject(folder);
+        if(picked.FirstOrDefault()?.TryGetLocalPath() is string folder){SetProject(folder);RememberInstall(folder);}
     }
     async Task Action(string id)
     {
@@ -232,15 +232,22 @@ public sealed partial class MainWindow : Window
         if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. The line under each folder says what is missing.");return;}
         if(Surface.Username==""){Surface.Alert("Type a username","Type a username before the build can start.");return;}
         if(p.Platform==DesktopPlatform.Windows&&!Surface.AcceptLicense){Surface.Alert("License terms","Accept Microsoft's license terms in Options before installing the compiler, or install the build tools yourself first.");return;}
+        // (as OpenSmash.exe: said before 40 minutes of build whose game could not start; the player may still go on)
+        if(!_smartAppControlAsked&&SmartAppControl.On(SmartAppControl.State()))
+        {
+            Surface.Confirm("Smart App Control is on",SmartAppControl.Advice+"\n\nGo on anyway?",()=>{_smartAppControlAsked=true;_=Action("act:install");});
+            return;
+        }
         var options=new Commands.InstallOptions(Surface.GameFolder,Surface.KeysFolder,Surface.FirmwareFolder,Surface.Username,Surface.Jobs,
             Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
         Directory.CreateDirectory(p.PathIn("build","logs"));
         Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;
         try
         {
+            var environment=await WithReleaseTag(p,Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall));
             exit=await ProcessRunner.Run(Commands.Install(p,options),line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,
                 logPath:p.PathIn("build","logs","installer_window.log"),inputReady:writer=>_installerInput=writer,
-                environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall));
+                environment:environment);
             // (macOS: Metal makes its own shaders as it plays, ShadersDone; tools/shader_aot.py has nothing to do there.)
             if(exit==0&&p.IsBuilt&&options.Shaders&&p.Platform!=DesktopPlatform.Windows&&p.Platform!=DesktopPlatform.MacOS)
             {

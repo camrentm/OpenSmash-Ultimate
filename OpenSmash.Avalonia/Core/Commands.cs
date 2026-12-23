@@ -19,6 +19,7 @@ public sealed record Command(string Executable, IReadOnlyList<string> Arguments,
             UseShellExecute = false, CreateNoWindow = capture,
             RedirectStandardOutput = capture, RedirectStandardError = capture,
             RedirectStandardInput = capture };
+        if (capture) info.StandardOutputEncoding = info.StandardErrorEncoding = System.Text.Encoding.UTF8;   // (Windows: else the console's code page)
         if (wrap) foreach (string argument in new[] { container, WorkingDirectory, Executable }) info.ArgumentList.Add(argument);
         foreach (string argument in Arguments) info.ArgumentList.Add(argument);
         info.Environment["PYTHONIOENCODING"] = "utf-8";
