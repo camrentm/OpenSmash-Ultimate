@@ -13,7 +13,7 @@ public static class ThemePresets
 {
     public static ThemePreset[] BuiltIns() =>
     [
-        new("OpenSmash", "#FF3B30", "#050505", "#F4F4F2"),
+        new("OpenSmash", "#7C24E2", "#F0F1F4", "#161B20"),
         new("Catppuccin Mocha", "#CBA6F7", "#1E1E2E", "#CDD6F4"),
         new("Dracula", "#BD93F9", "#282A36", "#F8F8F2"),
         new("Gruvbox", "#FABD2F", "#282828", "#EBDBB2"),

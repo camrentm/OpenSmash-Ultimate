@@ -24,11 +24,11 @@ static class ThemeChecks
         File.WriteAllText(ini,"[other]\nkeep = yes\n[theme]\ntheme_accent = invalid\n");
         var window = new MainWindow([],root,enableBackgroundActions:false);
         var surface = window.Surface;
-        Check(surface.GetSetting("theme_accent")=="#FF3B30" && surface.GetSetting("theme_preset")=="builtin:OpenSmash", "invalid saved color falls back to the OpenSmash palette");
+        Check(surface.GetSetting("theme_accent")=="#7C24E2" && surface.GetSetting("theme_preset")=="builtin:OpenSmash", "invalid saved color falls back to the OpenSmash palette");
         surface.ChangeSetting("theme_preset", "builtin:Tokyo Night");
-        Check(LogoPixel(surface,170,100)==new SkiaSharp.SKColor(0x7A,0xA2,0xF7), "logo cross follows the palette's accent");
-        Check(LogoPixel(surface,300,100)==new SkiaSharp.SKColor(0xC0,0xCA,0xF5), "logo mark follows the palette's text color");
-        Check(LogoPixel(surface,0,0).Alpha==0, "themed logo preserves transparency");
+        var (cross, mark) = (new SkiaSharp.SKColor(255,204,40), new SkiaSharp.SKColor(255,255,255));
+        Check(LogoPixel(surface,170,100)==cross && LogoPixel(surface,300,100)==mark, "the logo is white with a yellow cross in every palette: its bar is always black");
+        Check(LogoPixel(surface,0,0).Alpha==0, "the logo preserves transparency");
         Check(File.ReadAllText(ini).Contains("keep = yes"), "theme saves preserve unrelated preferences");
         string saved = File.ReadAllText(ini);
         if(OperatingSystem.IsWindows())
@@ -51,9 +51,8 @@ static class ThemeChecks
         string script = (string)typeof(ClassicSurface).GetMethod("ThemeScript",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(reopened.Surface,null)!;
         Check(script.Contains("#7AA2F7") && script.Contains("--accent"), "marketplace receives the palette");
         reopened.Surface.ChangeSetting("theme_preset","builtin:OpenSmash");
-        Check(reopened.Surface.GetSetting("theme_accent")=="#FF3B30" && reopened.Surface.GetSetting("theme_text")=="#F4F4F2", "the OpenSmash palette restores the original colors");
+        Check(reopened.Surface.GetSetting("theme_accent")=="#7C24E2" && reopened.Surface.GetSetting("theme_text")=="#161B20", "the OpenSmash palette restores the original colors");
         Check(surface.GetSetting("theme_accent")=="#7AA2F7", "theme changes do not leak between windows");
-        Check(LogoPixel(reopened.Surface,170,100)==new SkiaSharp.SKColor(255,59,48), "logo returns to the default accent");
         reopened.Close(); window.Close();
     }
 }

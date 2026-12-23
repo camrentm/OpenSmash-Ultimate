@@ -20,18 +20,20 @@ namespace OpenSmash.Visuals
     // ============================================================================
     sealed class ArtworkTheme
     {
-        public Color Bg      = Color.FromArgb(255, 5, 5, 5);         // --bg
-        public Color Bg2     = Color.FromArgb(255, 13, 13, 14);      // --bg-2
-        public Color Bg3     = Color.FromArgb(255, 21, 21, 23);      // --bg-3
-        public Color Text    = Color.FromArgb(255, 244, 244, 242);   // --fg
-        public Color Muted   = Color.FromArgb(255, 180, 180, 176);   // --fg-dim
-        public Color Dim     = Color.FromArgb(255, 138, 138, 134);   // --fg-mute
-        public Color Accent  = Color.FromArgb(255, 255, 59, 48);     // --red
-        public Color Accent2 = Color.FromArgb(255, 212, 42, 32);     // darker red
-        public Color Ready   = Color.FromArgb(255, 61, 255, 138);    // status "up"
-        public Color Bad     = Color.FromArgb(255, 255, 107, 97);    // red, readable as text
-        public Color Warn    = Color.FromArgb(255, 255, 194, 26);    // --amber
+        public Color Bg      = Color.FromArgb(255, 240, 241, 244);
+        public Color Bg2     = Color.FromArgb(255, 252, 252, 253);
+        public Color Bg3     = Color.FromArgb(255, 220, 227, 234);
+        public Color Text    = Color.FromArgb(255, 22, 27, 32);
+        public Color Muted   = Color.FromArgb(255, 70, 80, 88);
+        public Color Dim     = Color.FromArgb(255, 110, 120, 128);
+        public Color Accent  = Color.FromArgb(255, 36, 106, 212);
+        public Color Accent2 = Color.FromArgb(255, 24, 78, 160);
+        public Color Ready   = Color.FromArgb(255, 14, 122, 62);
+        public Color Bad     = Color.FromArgb(255, 196, 36, 28);
+        public Color Warn    = Color.FromArgb(255, 148, 92, 0);
         public Color Info    = Color.FromArgb(255, 59, 224, 255);    // --cyan
+        static readonly Color SlateLine = Color.FromArgb(255, 24, 31, 36);
+        public Color Second  = Color.FromArgb(255, 46, 58, 66);      // the other buttons
         public Color Line    = Color.FromArgb(36, 255, 255, 255);    // --line
 
         // ---------------------------------------------------------------------------
@@ -243,10 +245,8 @@ namespace OpenSmash.Visuals
         // A panel: a slightly lighter surface with a thin outline and round corners.
         public void Card(Graphics g, float x, float y, float w, float h, float s, float alpha = 1, float hover = 0, Color? edge = null)
         {
-            using var p = RoundRect(x, y, w, h, PanelRadius * s);
-            using (var b = new SolidBrush(Fade(Mix(Bg2, Bg3, hover), alpha))) g.FillPath(b, p);
-            using var pen = new Pen(Fade(edge ?? Fade(Text, 0.16f + 0.3f * hover), alpha), Math.Max(1, s));
-            g.DrawPath(pen, p);
+            using (var b = new SolidBrush(Fade(edge ?? SlateLine, alpha))) g.FillRectangle(b, x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s);
+            using (var b = new SolidBrush(Fade(Mix(Bg2, Bg3, hover), alpha))) g.FillRectangle(b, x, y, w, h);
         }
 
         /// <summary>text and marks on the accent: white, or near-black where the theme's accent is a light one</summary>
@@ -266,19 +266,29 @@ namespace OpenSmash.Visuals
             bool enabled = true, float textPx = 0, float alpha = 1, float press = 0)
         {
             float e = enabled ? Ease(hover) : 0, d = enabled ? press : 0;
-            using (var p = RoundRect(x, y, w, h, ControlRadius * s))
+            // (slanted ends and a black edge, as the game's OK: yellow for the main button, dark for the others)
+            float k = Math.Min(h * 0.24f, 12 * s), o = 2.5f * s;
+            GraphicsPath Slant(float by)
             {
-                Color fill = primary ? Fade(Mix(Accent, OnAccent, 0.14f * e + 0.1f * d), enabled ? 1 : 0.4f) : Fade(Text, 0.03f + 0.05f * Math.Min(1, e + d));
-                using (var b = new SolidBrush(Fade(fill, alpha))) g.FillPath(b, p);
-                if (!primary)
-                    using (var pen = new Pen(Fade(Fade(Text, enabled ? 0.45f + 0.35f * Math.Min(1, e + d) : 0.2f), alpha), Math.Max(1, s))) g.DrawPath(pen, p);
+                var p = new GraphicsPath();
+                p.AddPolygon(new[] { new PointF(x + k - by, y - by), new PointF(x + w + by * 1.2f, y - by), new PointF(x + w - k + by, y + h + by), new PointF(x - by * 1.2f, y + h + by) });
+                return p;
+            }
+            if (e > 0) using (var p = Slant(o + 3.5f * s * e)) using (var b = new SolidBrush(Fade(primary ? Color.White : Color.FromArgb(255, 255, 204, 40), alpha * e))) g.FillPath(b, p);
+            using (var p = Slant(o)) using (var b = new SolidBrush(Fade(Color.Black, alpha * (enabled ? 1 : 0.35f)))) g.FillPath(b, p);
+            using (var p = Slant(0))
+            {
+                Color fill = primary ? Color.FromArgb(255, 253, 228, 62) : Second;
+                fill = Mix(fill, primary ? Color.White : Color.Black, primary ? 0.25f * e - 0f : 0.25f * e);
+                if (d > 0) fill = Mix(fill, Color.Black, 0.18f * d);
+                using (var b = new SolidBrush(Fade(enabled ? fill : Mix(fill, Color.Gray, 0.6f), alpha))) g.FillPath(b, p);
             }
             // (a label too long for its button: smaller, down to three quarters, then cut)
-            float px = textPx > 0 ? textPx : 14 * s, room = w - 16 * s;
+            float px = textPx > 0 ? textPx : 14 * s, room = w - 24 * s;
             Font f = Body(px, true);
             float tw = TextWidth(g, label, f);
             if (tw > room) { f.Dispose(); f = Body(px * Math.Max(0.75f, MathF.Floor(room / tw * 20) / 20), true); }
-            Color ink = primary ? Fade(OnAccent, enabled ? 1 : 0.6f) : enabled ? Text : Dim;
+            Color ink = Fade(primary ? Color.FromArgb(255, 60, 40, 8) : Color.White, enabled ? 1 : 0.6f);
             DrawFitted(g, label, f, Fade(ink, alpha), x, y, w, h, room);
             f.Dispose();
         }

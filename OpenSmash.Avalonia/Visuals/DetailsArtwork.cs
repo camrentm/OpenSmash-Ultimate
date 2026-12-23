@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
         {
             float s = _s, navX = Gutter * s, navW = W - 2 * navX;
             float x = SettingsPageX(navX, navW), cw = navX + navW - x;   // (the page, right of the list of tabs)
-            PaintSectionHead(g, "Settings");
+            _bandPage = "Settings"; PaintSectionHead(g, _settingsTabs.Length == 0 ? "" : TabLabel(Math.Clamp(_settingsTab, 0, _settingsTabs.Length - 1))); _bandPage = "";
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
             _settingsScrollScale = s;
@@ -25,24 +25,24 @@ public sealed partial class ClassicSurface
             // (A window narrower than 16:9 - Windows Snap's halves: the scale comes from the height, so a long name ran under
             // its control. The controls give up width, down to 42% of the page, until the longest name fits beside them; a name
             // that still does not fit shrinks, then takes two lines (FitName). Same in OpenSmash.Launcher's LauncherForm.Paint.cs.)
-            Font nameFont = FB(20 * s, true);
-            float nameGap = 24 * s, longestName = 0, ctlW = 248 * s;
+            Font nameFont = FB(19 * s, true);
+            float nameGap = 40 * s, longestName = 0, ctlW = 250 * s;
             foreach (var set in vis.Skip(pageStart).Take(pageCount))
                 if (!string.IsNullOrEmpty(set.Label)) longestName = Math.Max(longestName, ArtworkTheme.TextWidth(g, set.Label, nameFont));
-            if (cw - nameGap - ctlW < longestName)
-                ctlW = Math.Max(Math.Min(ctlW, cw * 0.42f), cw - nameGap - longestName);
-            float ctlX = x + cw - ctlW, ctlH = 40 * s;
+            if (cw - nameGap - 28 * s - ctlW < longestName)
+                ctlW = Math.Max(Math.Min(ctlW, cw * 0.42f), cw - nameGap - 28 * s - longestName);
+            float inset = 14 * s, ctlX = x + cw - ctlW - inset, ctlH = 32 * s;
 
             // Each row's name, with its help line under it where it has one. The rows of a page are one height: 66, or what the
             // tallest needs when a narrow window wraps its help line.
             Font helpFont = FB(14.5f * s);
-            float textRoom = ctlX - nameGap - x, nameH = 24 * s, helpGap = 3 * s, rowH = 66 * s;
+            float textRoom = ctlX - nameGap - x - 14 * s, nameH = 24 * s, helpGap = 3 * s, rowH = 60 * s;
             var rowText = new (string[] Lines, Font Font, float Width, float HelpH)[vis.Length];
             for (int i = pageStart; i < pageStart + pageCount && i < vis.Length; i++)
             {
                 var set = vis[i];
                 var (lines, font, _, width) = FitName(g, set.Label, nameFont, 0, textRoom);
-                string help = OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key));
+                string help = "";   // (in the bar along the bottom: PaintHelpBar)
                 float helpH = 0;
                 if (!string.IsNullOrEmpty(help))
                 {
@@ -54,6 +54,7 @@ public sealed partial class ClassicSurface
             }
             _settingsRowH = rowH;
             _settingRowRects.Clear();
+            bool rowHover = _hover.StartsWith("set:") || _hover.StartsWith("vol:");
 
             var rowTops = new float[vis.Length];
             var rowHeads = new string[vis.Length];   // (the section heading over a row, null: none)
@@ -113,7 +114,7 @@ public sealed partial class ClassicSurface
 
             _volTrackValid = false;
             var clip = g.Save();
-            g.SetClip(new RectangleF(x - 12 * s, listTop, cw + 24 * s, viewH));
+            g.SetClip(new RectangleF(x - 12 * s, listTop - 10 * s, cw + 24 * s, viewH + 10 * s));
             int openIdx = -1;
             cursor = pageStart;
             if (tab < _settingsTabs.Length)
@@ -129,27 +130,37 @@ public sealed partial class ClassicSurface
                     bool isOpen = _openDropdownKey == set.Key;
                     if (isOpen) openIdx = i;
                     bool enabled = SettingOn(set);
-                    bool on = enabled && (_hover == id || _hover == id + ":dd" || isOpen || (_keys && _sel == i));
+                    bool on = enabled && (_hover == id || _hover == id + ":dd" || _hover == "vol:" + set.Key || isOpen || (!rowHover && _openDropdownKey == null && _sel == i));
+                    if (on) _help = OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key)) is { Length: > 0 } h ? h : "";
                     float e = ArtworkTheme.Ease(Hov(id, on));
                     float ry = listTop + (rowTops[i] - _settingsScroll), rh = rowH;
                     bool inView = ry + rh > listTop && ry < listTop + viewH;
                     var st = PushReveal(g, i + 1);
 
                     if (rowHeads[i] != null)   // (small and muted: a label for the rows under it, not a title; no hit, no highlight)
-                        ArtworkTheme.Label(g, rowHeads[i], FB(14 * s, true), A(ArtworkTheme.Muted), x, ry - 26 * s, 26 * s);
-                    if (e > 0)
-                    {   // (the row pointed at, or picked with the keys: those get the accent's bar too)
-                        using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.05f * e)))) g.FillRectangle(b, x - 12 * s, ry, cw + 24 * s, rh);
-                        if (_keys && _sel == i) using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Accent, e)))) g.FillRectangle(b, x - 12 * s, ry, 3 * s, rh);
+                        ArtworkTheme.Label(g, rowHeads[i], FB(14 * s, true), A(ArtworkTheme.Muted), x + 2 * s, ry - 28 * s, 26 * s);
+                    // the row: dark with its name, a slanted cut, and a pale end with its value; the selected one in the
+                    // page's colour with a yellow and orange frame
+                    float bh = rh - 9 * s, cut = 22 * s, split = ctlX - nameGap + 30 * s;
+                    using var white = new Scheme(ArtworkTheme, Slate, Color.White, Slate);
+                    if (on) SelectFrame(g, x, ry, cw, bh);
+                    else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, x - 1.5f * s, ry - 1.5f * s, cw + 3 * s, bh + 3 * s);
+                    using (var b = new SolidBrush(A(on ? Color.White : Pale))) g.FillRectangle(b, x, ry, cw, bh);
+                    Color dark = !enabled ? ArtworkTheme.Mix(Slate, Pale, .35f) : on ? ArtworkTheme.Accent : Slate;
+                    using (var lp = PolyPath((x, ry), (split, ry), (split - cut, ry + bh), (x, ry + bh)))
+                    {
+                        using (var b = new SolidBrush(A(dark))) g.FillPath(b, lp);
+                        var hs = g.Save(); g.SetClip(lp, CombineMode.Intersect); Hatch(g, x, ry, split - x, bh, .06f); g.Restore(hs);
                     }
+                    rh = bh;
 
                     var (names, nf, nw, helpH) = rowText[i];
                     float textH = names.Length * nameH + (helpH > 0 ? helpGap + helpH : 0), ny = ry + (rh - textH) / 2;
                     for (int li = 0; li < names.Length; li++)
-                        ArtworkTheme.Label(g, names[li], nf, A(enabled ? ArtworkTheme.Text : ArtworkTheme.Dim), x, ny + li * nameH, nameH);
+                        ArtworkTheme.Label(g, names[li], nf, A(ArtworkTheme.Fade(Color.White, enabled ? 1 : .55f)), x + 20 * s, ny + li * nameH, nameH);
                     if (helpH > 0)   // (a paragraph starts a sixth of its size in: back to the name's edge)
                         ArtworkTheme.DrawWrapped(g, SettingHelp(set.Key), helpFont, A(enabled ? ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, .5f) : ArtworkTheme.Dim), x - helpFont.Size / 6, ny + names.Length * nameH + helpGap, textRoom, helpH + 2 * s);
-                    if (inView) _settingRowRects.Add((set.Key, new RectangleF(x, ny, nw, names.Length * nameH), new RectangleF(ctlX, ry + (rh - ctlH) / 2, ctlW, ctlH)));
+                    if (inView) _settingRowRects.Add((set.Key, new RectangleF(x + 20 * s, ny, nw, names.Length * nameH), new RectangleF(ctlX, ry + (rh - ctlH) / 2, ctlW, ctlH)));
 
                     float cy = ry + (rh - ctlH) / 2;
                     string val = ShownValue(set);
@@ -164,9 +175,11 @@ public sealed partial class ClassicSurface
                         if (inView) PaintVolume(g, ctlX, cy, ctlW, ctlH);
                     }
                     else if (IsSwitch(set))   // (an On / Off row: a switch, flipped by a click, instead of a list of two)
-                        SettingsSwitch(g, ctlX + ctlW, cy, ctlH, _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0], e, enabled);
+                        PaintPills(g, ["Off", "On"], _iniValues.GetValueOrDefault(set.Key, set.Values[0]) == set.Values[0] ? 1 : 0, ctlX, cy, ctlW, ctlH, enabled);
+                    else if (!set.Text) PaintPill(g, val, ctlX, cy, ctlW, ctlH, true, enabled, arrow: true);
                     else
                     {
+                        using var field = new Scheme(ArtworkTheme, Color.White, Color.FromArgb(255, 22, 27, 32), Slate);
                         float fh = Hov(id + ":dd", enabled && (_hover == id + ":dd" || isOpen));
                         bool editing = set.Text && _editingKey == set.Key;
                         SettingsBox(g, ctlX, cy, ctlW, ctlH, fh, isOpen || editing, enabled);
@@ -185,12 +198,11 @@ public sealed partial class ClassicSurface
                     }
                     if (enabled && inView)
                     {
-                        AddHit(id, x - 12 * s, Math.Max(ry, listTop), cw + 24 * s, Math.Min(ry + rh, listTop + viewH) - Math.Max(ry, listTop));
+                        AddHit(id, x, Math.Max(ry, listTop), cw, Math.Min(ry + rh, listTop + viewH) - Math.Max(ry, listTop));
                         // (a control half under the list's bottom edge: only its visible part, not the status bar under it)
                         float hitY = Math.Max(cy, listTop), hitH = Math.Min(cy + ctlH, listTop + viewH) - hitY;
                         if (hitH > 0) AddHit(set.Slider ? "vol:" + set.Key : id + ":dd", ctlX, hitY, ctlW, hitH);
                     }
-                    SettingsLine(g, x, x + cw, ry + rh);
                     PopFade(g, st);
                 }
             }
@@ -315,25 +327,22 @@ public sealed partial class ClassicSurface
             var st = g.Save();
             float shown = listH * e;
             g.SetClip(new RectangleF(fx - 2 * s, up ? ly + listH - shown : ly - 2 * s, fw + 4 * s, shown + 4 * s), CombineMode.Intersect);
-            using (var p = ArtworkTheme.RoundRect(fx, ly, fw, listH, 5 * s))
-            {
-                using (var b = new SolidBrush(ArtworkTheme.Bg2)) g.FillPath(b, p);
-                using (var pen = new Pen(ArtworkTheme.Fade(ArtworkTheme.Text, 0.35f), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
+            using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, fx - 2 * s, ly - 2 * s, fw + 4 * s, listH + 4 * s);
+            using (var b = new SolidBrush(ArtworkTheme.Bg2)) g.FillRectangle(b, fx, ly, fw, listH);
             for (int r = 0; r < count; r++)
             {
                 int vi = _ddFirst + r;
                 float iy = ly + 4 * s + r * itemH;
                 bool hot = _dropdownHoverIndex == vi, sel = vals[vi] == current;
-                if (hot)
-                    using (var b = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.1f))) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
+                if (sel || hot)
+                    using (var b = new SolidBrush(sel ? Color.FromArgb(255, 255, 204, 64) : Pale)) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
                 string opt = set.Labels != null && vi < set.Labels.Length ? set.Labels[vi] : vals[vi];
                 var optClip = g.Save();
                 g.SetClip(new RectangleF(fx + 14 * s, iy, Math.Max(1, fw - 48 * s), itemH), CombineMode.Intersect);
                 ArtworkTheme.Label(g, opt, FB(15 * s), hot || sel ? ArtworkTheme.Text : ArtworkTheme.Muted, fx + 16 * s, iy, itemH);
                 g.Restore(optClip);
                 if (sel)
-                    using (var pen = new Pen(ArtworkTheme.Accent, Math.Max(1.6f, 2 * s)))
+                    using (var pen = new Pen(Color.Black, Math.Max(1.6f, 2 * s)))
                         g.DrawLines(pen, new[] { new PointF(fx + fw - 28 * s, iy + itemH / 2), new PointF(fx + fw - 23 * s, iy + itemH / 2 + 5 * s), new PointF(fx + fw - 14 * s, iy + itemH / 2 - 5 * s) });
                 AddHit($"set:{idx}:opt:{vi}", fx, iy, fw, itemH);
             }
@@ -585,7 +594,6 @@ public sealed partial class ClassicSurface
                     ArtworkTheme.Label(g, "Open folder", hf, A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, lh)), lx, hy, hh, sp);
                     AddHit("act:open", lx - 8 * s, hy, lw + 16 * s, hh);
                 }
-                HLine(g, x, x + cw, top);
                 PopFade(g, st);
             }
 
@@ -628,8 +636,10 @@ public sealed partial class ClassicSurface
                 string removeId = "modremove:" + i;
                 bool over = _hover == id || _hover == removeId || _hover == "modtoggle:" + i || _hover == "modpick:dd:" + i;
                 float e = ArtworkTheme.Ease(Math.Max(Hov(id, over), sel ? 1 : 0));
-                RowWash(g, x, ry, cw, rowH, e, sel ? 0.1f : 0.06f);
-                if (sel) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x, ry, 3 * s, rowH);
+                float line0 = m.Child ? 40 * s : 0;
+                RowBar(g, x + line0, ry + 5 * s, cw - line0, rowH - 7 * s, over || (sel && _keys), (SwitchW + 40) * s, e, m.Enabled || m.Mixed || over ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+                using var onRow = new Scheme(ArtworkTheme, Slate, Color.White, Slate);
+                ry += s;
                 float indent = m.Child ? 60 * s : 0;   // (under its mod's name)
                 float thumb = m.Child ? 0 : 24 * s;
                 float tx = x + 14 * s + indent;   // (2026-12-19) a hovered row no longer slides right
@@ -670,14 +680,14 @@ public sealed partial class ClassicSurface
                 float pickW = m.Pick ? 150 * s : 0;
                 // (2026-12-20) the row's own remove, an x left of its switch (and of a colors list): shown on the row the pointer
                 // is on and on the picked one, so it is next to the mod it deletes. It asks first, as DEL does.
-                float removeW = 28 * s, removeX = (m.Pick ? typeX - pickW - 8 * s : typeX) - removeW - 8 * s;
+                float removeW = 28 * s, removeX = (m.Pick ? typeX - pickW - 34 * s : typeX - 26 * s) - removeW - 8 * s;
                 float filesRight = removeX - 4 * s;
                 // (2026-12-20) one line per mod so a long list fits: name, then category/author and warning chips beside it
                 float textW = Math.Max(40 * s, filesRight - tx - 24 * s);
                 float limit = tx + textW;
                 var titleFont = FB(15 * s, true);
                 float titleW = Math.Min(textW, g.MeasureString(m.Title, titleFont).Width + 6 * s);
-                ArtworkTheme.DrawText(g, m.Title, titleFont, A(m.Enabled || m.Mixed ? ArtworkTheme.Text : ArtworkTheme.Dim), tx, ry, titleW, rowH);
+                ArtworkTheme.DrawText(g, m.Title, titleFont, A(m.Enabled || m.Mixed ? ArtworkTheme.Text : ArtworkTheme.Muted), tx, ry, titleW, rowH);
                 float bx = tx + titleW + 14 * s;
                 string meta = !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta;
                 if (!string.IsNullOrEmpty(meta) && bx < limit - 40 * s)
@@ -686,7 +696,7 @@ public sealed partial class ClassicSurface
                     float mw = Math.Min(limit - bx, ArtworkTheme.TextWidth(g, meta, mf) + 4 * s);
                     var mc = g.Save();
                     g.SetClip(new RectangleF(bx, ry, Math.Max(1, mw), rowH), CombineMode.Intersect);
-                    ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Dim), bx, ry, rowH);
+                    ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Muted), bx, ry, rowH);
                     g.Restore(mc);
                     bx += mw + 10 * s;
                 }
@@ -698,11 +708,11 @@ public sealed partial class ClassicSurface
                         if (bx >= limit - 40 * s) return;
                         bx += Badge(g, text, bx, cy, bg, fg, outline) + 6 * s;
                     }
-                    if (m.Online == "unsafe") Chip("Not online safe", Color.FromArgb(56, 255, 59, 48), ArtworkTheme.Bad);
-                    else if (m.Online == "same") Chip("Everyone needs it", Color.FromArgb(48, 255, 194, 26), ArtworkTheme.Warn);
-                    else if (m.Online == "caution") Chip("Check before online", Color.FromArgb(48, 255, 194, 26), ArtworkTheme.Warn);
-                    if (m.Code == "waiting") Chip("Plugin not built", Color.FromArgb(56, 255, 59, 48), ArtworkTheme.Bad);
-                    if (m.Skipped > 0) Chip(m.Skipped + " not loaded", Color.FromArgb(56, 255, 59, 48), ArtworkTheme.Bad);
+                    if (m.Online == "unsafe") Chip("Not online safe", Color.FromArgb(255, 200, 40, 32), Color.White);
+                    else if (m.Online == "same") Chip("Everyone needs it", Color.FromArgb(255, 255, 204, 64), Color.FromArgb(255, 34, 30, 20));
+                    else if (m.Online == "caution") Chip("Check before online", Color.FromArgb(255, 255, 204, 64), Color.FromArgb(255, 34, 30, 20));
+                    if (m.Code == "waiting") Chip("Plugin not built", Color.FromArgb(255, 200, 40, 32), Color.White);
+                    if (m.Skipped > 0) Chip(m.Skipped + " not loaded", Color.FromArgb(255, 200, 40, 32), Color.White);
                 }
                 if ((over || sel) && !Busy)
                 {
@@ -715,7 +725,7 @@ public sealed partial class ClassicSurface
                 float tw = SwitchW * s, txx = typeX, tyy = ry + (rowH - 24 * s) / 2;
                 if (m.Pick && m.Variants.Length > 0)
                 {
-                    float ddH = 26 * s, ddX = typeX - pickW - 8 * s, ddY = ry + (rowH - ddH) / 2;
+                    float ddH = 26 * s, ddX = typeX - pickW - 34 * s, ddY = ry + (rowH - ddH) / 2;
                     string pickKey = "modpick:" + m.GroupKey;
                     bool isOpen = _openDropdownKey == pickKey;
                     string ddId = "modpick:dd:" + i;
@@ -733,7 +743,6 @@ public sealed partial class ClassicSurface
                     if (isOpen) { openPick = i; openPickX = ddX; openPickY = ddY; openPickW = pickW; openPickH = ddH; }
                 }
                 SettingsSwitch(g, txx + tw, ry, rowH, m.Enabled, Hov("modtoggle:" + i, _hover == "modtoggle:" + i), mixed: m.Mixed);
-                HLine(g, x, x + cw, ry + rowH);
                 float hitTop = Math.Max(ry, top), hitH = Math.Min(ry + rowH, listBottom) - hitTop;
                 if (hitH > 0)
                 {
@@ -862,7 +871,7 @@ public sealed partial class ClassicSurface
                 PopFade(g, st);
             }
 
-            float logY = barY + 26 * s, logH = H - 104 * s - logY;
+            float logY = barY + 26 * s, logH = H - 122 * s - logY;
             if (logH > 30 * s)
             {
                 var st = PushReveal(g, 3);
@@ -880,7 +889,7 @@ public sealed partial class ClassicSurface
 
             {
                 var st = PushReveal(g, 4);
-                float bx = x, by = H - 84 * s, bh = 42 * s;
+                float bx = x, by = H - 100 * s, bh = 42 * s;
                 var f = FB(14 * s, true);
                 string a = "Download missing", b = "Download again", cbtn = "Add plugins", d = "Rebuild plugins";
                 float wa = ArtworkTheme.TextWidth(g, a, f) + 52 * s;

@@ -61,8 +61,8 @@ public sealed partial class ClassicSurface
         ModsRefilter(true);e.Handled=true;
     }
     static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share","act:presets"];   // (the toolbar, in the order the keys walk it)
-    float ModListTop=>(PresetNote()==""?296:322)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
-    float ModListView=>Math.Max(68,(ClientSize.Height-24*_s-ModListTop)/_s);
+    float ModListTop=>(PresetNote()==""?266:292)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
+    float ModListView=>Math.Max(68,(ClientSize.Height-(StatusH+12)*_s-ModListTop)/_s);
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
     string _storageText="",_updateState="",_updateMessage="",_updateDetail="",_updateLocal="",_updateHead="";
     bool _storageBusy,_updateApplying,_updateChecking;

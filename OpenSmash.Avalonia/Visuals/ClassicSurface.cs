@@ -75,7 +75,7 @@ public sealed partial class ClassicSurface : Control
     bool Busy => GameRunning || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
-    const float HeaderH=64, StatusH=40, SectionTitleTop=108, ContentTop=196;
+    const float HeaderH=64, StatusH=40, SectionTitleTop=76, ContentTop=164;
     readonly List<ModInfo> _mods=[];
     readonly Dictionary<(int,int),Font> _fontCache=new();
     readonly Dictionary<(string,int),GraphicsPath> _pathCache=new();
@@ -204,6 +204,7 @@ public sealed partial class ClassicSurface : Control
         LeaveSticks();if(view=="sticks")EnterSticks(); // sticks page (StickArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
+        _playOpen="";   // (Play opens on its panels: PlayArtwork.cs)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
@@ -284,19 +285,19 @@ public sealed partial class ClassicSurface : Control
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
             g.GridFit=IsInstaller;
-            using(var page=new SolidBrush(ArtworkTheme.Bg))g.FillRectangle(page,0,0,W,H);
+            if(_smash)ArtworkTheme.Accent=PageColor();_help="";PaintBackdrop(g,W,H);
             _hits.Clear();_tips.Clear();_hovOn.Clear();
             if(IsInstaller)
             {
                 if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
-                PaintFooter(g,W,H);PaintWindowButtons(g,W);
+                PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
             }
             else
             {
                 if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
                 else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
                 else PaintDetails(g,W,H);
-                PaintHeader(g,W,H);PaintStatus(g,W,H);
+                PaintHelpBar(g,W,H);using(OnBlack())PaintHeader(g,W,H);PaintStatus(g,W,H);
             }
             if(_pluginPrompt)PaintPluginPrompt(g,W,H);
             if(_newModsPrompt)PaintNewModsPrompt(g,W,H);
@@ -388,7 +389,7 @@ public sealed partial class ClassicSurface : Control
         if(_view=="rooms"&&e.Key==Key.Escape&&_modal==null){Navigate("settings");e.Handled=true;return;}   // rooms: back to Settings, where Online mode's Yuzu room is
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="mods"&&ModsSearchOff()){e.Handled=true;return;}   // (Escape empties the Mods search first)
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view!="play")Navigate(ParentView);e.Handled=true; }
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true; }
         if(_modal!=null){e.Handled=true;return;}
         if(!IsInstaller&&_view=="mods"&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)

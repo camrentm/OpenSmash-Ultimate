@@ -65,10 +65,10 @@ public sealed partial class ClassicSurface
     // The Modded card's line: what its Play starts.
     string ModdedLine()
     {
-        if (_presets.Find(_presets.Default) is { } preset) return UiLocale.Format("OpenSmash with preset \"{0}\"", preset.Name);
+        if (_presets.Find(_presets.Default) is { } preset) return UiLocale.Format("Preset \"{0}\"", preset.Name);
         var installed = InstalledMods();
         int on = _presets.Base?.Mods.Count(installed.ContainsKey) ?? installed.Count(m => m.Value);   // (Base: the player's own set, put back by this Play)
-        return installed.Count == 0 ? "OpenSmash with your mods on" : on == 1 ? "OpenSmash with 1 mod on" : UiLocale.Format("OpenSmash with {0} mods on", on);
+        return installed.Count == 0 ? "No mods yet" : on == 1 ? "1 mod on" : UiLocale.Format("{0} mods on", on);
     }
 
     // The Mods page's line while a preset's mods are the ones on; "" once a mod is turned on or off by hand.
@@ -158,6 +158,7 @@ public sealed partial class ClassicSurface
                 _presetName.Resources["TextControlBorderBrush" + state] = Avalonia.Media.Brushes.Transparent;
             }
             _presetName.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Escape) { PresetAskKey(e.Key); e.Handled = true; } };
+            _presetName.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));   // (as the other boxes: LauncherTheme.cs)
             LogicalChildren.Add(_presetName); VisualChildren.Add(_presetName);
         }
         _presetAsk = kind; _presetAskAt = Now;
@@ -289,7 +290,7 @@ public sealed partial class ClassicSurface
 
     void PaintPresets(Graphics g, int W, int H)
     {
-        float s = _s, x = Gutter * s, cw = W - 2 * x, top = (ContentTop - 14) * s, bottom = H - 24 * s;
+        float s = _s, x = Gutter * s, cw = W - 2 * x, top = (ContentTop - 14) * s, bottom = H - (StatusH + 14) * s;
         _presetFocusables.Clear();
         void Focusable(string id, float fx, float fy, float fw, float fh) { AddHit(id, fx, fy, fw, fh); _presetFocusables.Add((id, new RectangleF(fx, fy, fw, fh))); }
         bool KeyHot(string id) => _keys && _presetFocus == id;
@@ -320,7 +321,7 @@ public sealed partial class ClassicSurface
         // the presets, and the button for another one under them
         {
             var st = PushReveal(g, 0);
-            float rowGap = 6 * s, itemH = 54 * s, rowH = itemH + rowGap, newH = 38 * s;   // (the rows look as News' list does)
+            float rowGap = 12 * s, itemH = 54 * s, rowH = itemH + rowGap, newH = 38 * s;   // (the rows look as News' list does)
             int n = _presets.Presets.Count;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - newH - 16 * s - top) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
@@ -332,8 +333,7 @@ public sealed partial class ClassicSurface
                 bool sel = p.Id == _presetEdit;
                 float ry = top + k * rowH;
                 float hv = ArtworkTheme.Ease(Hov(id, _hover == id || KeyHot(id)));
-                using (var path = ArtworkTheme.RoundRect(x, ry, lw, itemH, 5 * s))
-                using (var b = new SolidBrush(A(sel ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, 0.08f * hv)))) g.FillPath(b, path);
+                RowBar(g, x, ry, lw, itemH, sel, 0, 0, sel ? null : ArtworkTheme.Mix(Pale, Color.White, hv));
                 ArtworkTheme.DrawText(g, p.Name, FB(15.5f * s, true), A(sel ? OnAccent : ArtworkTheme.Text), x + 14 * s, ry + 6 * s, lw - 28 * s, 22 * s, localize: false);
                 int missing = _modsChecked ? p.Mods.Count(m => !installed.ContainsKey(m)) : 0;
                 string line = missing > 0 ? UiLocale.Format("{0} missing", missing) : p.Mods.Count == 1 ? UiLocale.Text("1 mod") : UiLocale.Format("{0} mods", p.Mods.Count);
@@ -404,7 +404,6 @@ public sealed partial class ClassicSurface
         float hh = 38 * s, modH = 42 * s;
         ArtworkTheme.Label(g, UiLocale.Format("{0} of {1} mods", mods.Count(m => !m.Missing && cur.Mods.Contains(m.Name)), mods.Count(m => !m.Missing)), FB(13.5f * s), A(ArtworkTheme.Muted), rx, y, hh);
         y += hh;
-        HLine(g, rx, rx + rw, y);
         if (mods.Count == 0) ArtworkTheme.Label(g, _modsChecked ? "No mods yet" : "Loading\u2026", FB(15 * s), A(ArtworkTheme.Muted), rx, y + 12 * s, 24 * s);
         _presetModRows = Math.Max(1, (int)((bottom - y) / modH));
         _presetModFirst = Math.Clamp(_presetModFirst, 0, Math.Max(0, mods.Count - _presetModRows));
@@ -414,21 +413,21 @@ public sealed partial class ClassicSurface
             var m = mods[i];
             string id = "ps:mod:" + i;
             bool on = cur.Mods.Contains(m.Name);
-            float ry = y + k * modH, hv = Hov(id, _hover == id || KeyHot(id)), right = rx + rw - (SwitchW + 14) * s;
-            RowWash(g, rx, ry, rw, modH, ArtworkTheme.Ease(hv));
-            SettingsSwitch(g, rx + rw, ry, modH, on, hv);
+            float ry = y + k * modH, hv = Hov(id, _hover == id || KeyHot(id)), right = rx + rw - (SwitchW + 56) * s;
+            RowBar(g, rx, ry, rw, modH - 7 * s, KeyHot(id) || _hover == id, (SwitchW + 36) * s, 0, on || KeyHot(id) || _hover == id ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+            using var onRow = new Scheme(ArtworkTheme, Slate, Color.White, Slate);
+            ry -= 3.5f * s;
+            SettingsSwitch(g, rx + rw - 12 * s, ry, modH, on, hv);
             if (m.Missing)
             {
                 float bw = ArtworkTheme.TextWidth(g, "Not installed", FB(11.5f * s, true)) + 16 * s;
                 right -= bw;
-                Badge(g, "Not installed", right, ry + (modH - 20 * s) / 2, Color.FromArgb(48, ArtworkTheme.Warn), ArtworkTheme.Warn);
+                Badge(g, "Not installed", right, ry + (modH - 20 * s) / 2, Color.FromArgb(255, 255, 204, 64), Color.FromArgb(255, 34, 30, 20));
                 right -= 10 * s;
             }
             else if (m.Plugin)
-                right -= ArtworkTheme.Label(g, "Plugin", FB(13 * s), A(ArtworkTheme.Dim), rx, ry, modH, 0, StringAlignment.Far, right - rx) + 10 * s;
-            ArtworkTheme.DrawText(g, m.Title, FB(15 * s, true), A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), rx - 2 * s, ry, right - rx, modH, localize: false);
-            HLine(g, rx, rx + rw, ry + modH);
-            if (KeyHot(id)) FocusRing(g, rx, ry, rw, modH);
+                right -= ArtworkTheme.Label(g, "Plugin", FB(13 * s), A(ArtworkTheme.Muted), rx, ry, modH, 0, StringAlignment.Far, right - rx) + 10 * s;
+            ArtworkTheme.DrawText(g, m.Title, FB(15 * s, true), A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), rx + 14 * s, ry, right - rx - 16 * s, modH, localize: false);
             Focusable(id, rx, ry, rw, modH);
         }
         PaintListBar(g, rx + rw + 6 * s, y, _presetModRows * modH, _presetModFirst, _presetModRows, mods.Count);

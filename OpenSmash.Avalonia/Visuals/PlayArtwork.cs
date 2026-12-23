@@ -1,5 +1,6 @@
-// The Play page, the launcher's first: its cards start the game without or with mods, host or join a private room, or hand
-// over to SSBU Arena (Windows only).
+// The Play page, the launcher's first, as the game's main menu: one large panel for each way to play (without mods, with
+// them and in SSBU Arena, the last on Windows only). A panel opens that way's own
+// menu, where its choices are: play, a private room, install and so on.
 using System.Drawing;
 using System.Globalization;
 using Avalonia.Input;
@@ -9,26 +10,66 @@ namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
 {
-    internal bool ArenaSupported = OperatingSystem.IsWindows();   // (SSBU Arena has no Linux or macOS build)
+    /// <summary>one choice in a panel's menu (with no Id only shown, as how far a job is); Help is the line about it in the help bar</summary>
+    readonly record struct PlayItem(string Id, string Label, string Help, bool Main = false, bool On = true);
+    /// <summary>a panel and its menu: Short is the panel's line, Line what the menu says; Percent below 0 is no bar</summary>
+    sealed record PlayMenu(string Id, string Title, string Help, string Short, string Line, PlayItem[] Items, string Detail = "", int Percent = -1);
 
-    // (2026-12-20, as the Windows Play page) Every control the arrows reach, in reading order: the VANILLA and MODDED
-    // cards' PRIVATE ROOM and PLAY buttons, then the COMPETITIVE card.
-    string[] PlayChoices => CompetitiveOn
-        ? ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods", "play:arena"]
-        : ["play:vanilla:room", "play:vanilla", "play:mods:room", "play:mods"];
+    string _playOpen = "";   // (the panel whose menu is open; "": all of them)
+    double _playOpenAt;
+    bool _playRows;   // (a narrow window: the panels one under the other)
+    internal bool ArenaSupported = OperatingSystem.IsWindows();   // (SSBU Arena has no Linux or macOS build)
+    bool RankedShown => CompetitiveOn && ArenaSupported;
+
+    PlayMenu[] PlayMenus()
+    {
+        const string together = "Play with friends by sharing a room code.";
+        var menus = new List<PlayMenu>
+        {
+            new("vanilla", "Vanilla", "Play without mods.", "", "OpenSmash without mods",
+                [new("play:vanilla", "Play", "Start the game without mods.", true, !Busy), new("play:vanilla:room", "Private room", together, On: !Busy)]),
+            new("mods", "Modded", "Play with your mods on.", ModdedLine(), ModdedLine(),
+                [new("play:mods", "Play", "Start the game with your mods on.", true, !Busy), new("play:mods:room", "Private room", together, On: !Busy)]),
+        };
+        if (RankedShown) menus.Add(RankedMenu());
+        return menus.ToArray();
+    }
+
+    // Every control the arrows reach, in reading order: the panels, or the open menu's choices.
+    string[] PlayChoices => PlayMenus() is var menus && menus.FirstOrDefault(m => m.Id == _playOpen) is { } open
+        ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : menus.Select(m => "play:open:" + m.Id).ToArray();
+    static bool OnPlayCard(string id) => id.StartsWith("play:");
+
+    // SSBU Arena's ranked 1v1, with the player's own tier and rating once they are on the board.
+    PlayMenu RankedMenu()
+    {
+        bool there = Community.ArenaExe != null;
+        string standing = MyRankedRow() is { } mine ? (mine.Tier != "" ? mine.Tier : UiLocaleText("Unranked")) + "  \u00B7  " + RankedBoard.RatingShown(mine) : "";
+        return new("arena", "Ranked", "Play ranked 1v1 in SSBU Arena.", standing != "" ? standing : there ? "SSBU Arena" : "Not installed", "Ranked 1v1 in SSBU Arena",
+            [new("play:arena", there ? "Open SSBU Arena" : "Get SSBU Arena", there ? "Open SSBU Arena's own window." : "Open SSBU Arena's website.", true)], standing);
+    }
+
+    internal void OpenPlayMenu(string id)
+    {
+        string from = _playOpen;
+        _playOpen = id; _playOpenAt = Now; _hover = ""; _sel = 0;
+        if (id == "") _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + from));   // (back on the panel it came from)
+    }
 
     void OpenPlayPage()
     {
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
         if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
-        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:" + _launchMode));   // (the last of the two started)
+        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + _launchMode));   // (the last one started)
     }
 
     bool ActivatePlayHit(string id)
     {
+        if (id.StartsWith("play:open:")) { OpenPlayMenu(id[10..]); return true; }
         switch (id)
         {
+            case "play:back": OpenPlayMenu(""); return true;
             case "play:vanilla":
             case "play:mods":
                 if (!Busy) { SetLaunchMode(id == "play:vanilla" ? "vanilla" : "mods"); ActionRequested?.Invoke("play"); }
@@ -51,7 +92,7 @@ public sealed partial class ClassicSurface
         try
         {
             Directory.CreateDirectory(Project.PathIn("build"));
-            File.WriteAllText(Project.PathIn("build", "launch_mode.txt"), _launchMode + "\n");
+            File.WriteAllText(Project.PathIn("build", "launch_mode.txt"), mode + "\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (not remembered; still plays)
     }
@@ -59,36 +100,209 @@ public sealed partial class ClassicSurface
     bool HandlePlayKey(Key key)
     {
         var choices = PlayChoices;
-        int n = choices.Length;
+        int n = choices.Length, at = Math.Clamp(_sel, 0, n - 1);
+        bool stacked = _playOpen != "" || _playRows || n < 3;   // (else two over two)
         switch (key)
         {
-            case Key.Left: _sel = (_sel + n - 1) % n; break;
-            case Key.Right: _sel = (_sel + 1) % n; break;
-            case Key.Up: if (_sel >= 4) _sel = 1; break;   // (from COMPETITIVE to VANILLA's PLAY)
-            case Key.Down: if (_sel < 4) _sel = Math.Min(n - 1, 4); break;
-            case Key.Enter: Activate(_hover.StartsWith("play:") ? _hover : choices[Math.Min(_sel, n - 1)]); return true;
+            case Key.Escape or Key.Back or Key.Left when _playOpen != "": OpenPlayMenu(""); break;
+            case Key.Left: _sel = Math.Max(0, at - 1); break;
+            case Key.Right: _sel = _playOpen != "" ? at : Math.Min(n - 1, at + 1); break;
+            case Key.Up: _sel = stacked ? Math.Max(0, at - 1) : at >= 2 ? at - 2 : at; break;
+            case Key.Down: _sel = stacked ? Math.Min(n - 1, at + 1) : at < 2 ? Math.Min(n - 1, at + 2) : at; break;
+            case Key.Enter: Activate(OnPlayCard(_hover) ? _hover : choices[at]); break;
             default: return false;
         }
         _keys = true; _hover = "";
         return true;
     }
 
-    // VANILLA and MODDED side by side, each with its name, one line and its buttons (PLAY, and a smaller PRIVATE ROOM left of
-    // it, as on the Windows Play page); SSBU Arena's ranked 1v1 below. How many players are online is at the page's top right.
+    static Color PanelColor(string id) => id switch { "vanilla" => VanillaRed, "mods" => ModdedBlue, "hdr" => HdrGreen, _ => RankedOrange };
+    static string UiLocaleText(string t) => OpenSmash.Launcher.UiLocale.Text(t);
+
     void PaintPlayPage(Graphics g, int W, int H)
     {
-        float s = _s, x = Gutter * s, y = ContentTop * s;
-        float gap = 20 * s, cw = (W - 2 * x - gap) / 2, ch = Math.Min(248 * s, H - y - 24 * s - (CompetitiveOn ? 136 * s : 0));
-        PaintSectionHead(g, "Play");
-        PaintOnlineLine(g, W - x, SectionTitleTop * s + 26 * s, 28 * s);
-        var choices = PlayChoices;
-        string keyHot = _keys && !_hover.StartsWith("play:") && _sel < choices.Length ? choices[_sel] : "";
-        bool stacked = W < 1000 * s;   // (a narrow window: the cards one under the other)
-        if (stacked) { gap = 14 * s; cw = W - 2 * x; ch = Math.Min(156 * s, (H - y - 24 * s - (CompetitiveOn ? 130 * s : 0) - gap) / 2); }
-        PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot);
-        if (stacked) y += ch + gap;
-        PaintModeCard(g, "mods", "Modded", ModdedLine(), stacked ? x : x + cw + gap, y, cw, ch, 1, keyHot);
-        if (CompetitiveOn) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
+        float s = _s, top = HeaderH * s, bottom = H - StatusH * s;
+        using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, top, W, H - top);
+        _playRows = W < 1050 * s;
+        var menus = PlayMenus();
+        if (menus.FirstOrDefault(m => m.Id == _playOpen) is { } open) PaintPlayMenu(g, open, W, top, bottom);
+        else PaintPlayPanels(g, menus, W, top, bottom);
+    }
+
+    // A slanted panel takes clicks where it is drawn: in slices, since a hit is a rectangle.
+    void AddPolyHit(string id, (float X, float Y)[] at)
+    {
+        const int slices = 12;
+        float y0 = at.Min(p => p.Y), h = (at.Max(p => p.Y) - y0) / slices;
+        (float L, float R) At(float y)
+        {
+            float l = float.MaxValue, r = float.MinValue;
+            for (int k = 0; k < at.Length; k++)
+            {
+                var (p, q) = (at[k], at[(k + 1) % at.Length]);
+                if (p.Y > y == q.Y > y) continue;
+                float x = p.X + (y - p.Y) / (q.Y - p.Y) * (q.X - p.X);
+                l = Math.Min(l, x); r = Math.Max(r, x);
+            }
+            return (l, r);
+        }
+        for (int i = 0; i < slices; i++)
+        {   // (no wider than the panel at the slice's top and bottom, so that it never reaches the next panel)
+            var (a, b) = (At(y0 + (i + .01f) * h), At(y0 + (i + .99f) * h));
+            float l = Math.Max(a.L, b.L), r = Math.Min(a.R, b.R);
+            if (r > l) AddHit(id, l, y0 + i * h, r - l, h);
+        }
+    }
+
+    // The panels: two over two round the emblem, or one under the other in a narrow window.
+    void PaintPlayPanels(Graphics g, PlayMenu[] menus, int W, float top, float bottom)
+    {
+        float s = _s, gap = 9 * s, t = (float)(Now - Math.Max(_viewAt, _playOpenAt)), full = bottom - top;
+        int n = menus.Length;
+        string at = _hover.StartsWith("play:open:") ? _hover : "play:open:" + menus[Math.Clamp(_sel, 0, n - 1)].Id;
+        float mid = top + full * (n < 3 ? 1 : .5f), cx = W * .5f, cy = n < 3 ? top + full / 2 : mid, r = 92 * s;
+        var shapes = new List<(float X, float Y)[]>();
+        var rooms = new List<RectangleF>();   // (where a panel's words go)
+        if (_playRows)
+        {
+            float h = (full - gap * (n - 1)) / n, k = 14 * s;
+            for (int i = 0; i < n; i++)
+            {
+                float y = top + i * (h + gap), u = i == 0 ? 0 : k, d = i == n - 1 ? 0 : k;
+                shapes.Add([(0, y + u), (W, y - u), (W, y + h - d), (0, y + h + d)]);
+                rooms.Add(new(40 * s, y, W - 80 * s, h));
+            }
+        }
+        else
+        {
+            float a = cx + 34 * s, b = n < 3 ? cx - 34 * s : cx + 4 * s, d = cx - 26 * s, y1 = mid - (n < 3 ? 0 : gap / 2), y2 = mid + gap / 2;
+            shapes.Add([(0, top), (a - gap, top), (b - gap, y1), (0, y1)]);
+            shapes.Add([(a, top), (W, top), (W, y1), (b, y1)]);
+            if (n == 3) shapes.Add([(0, y2), (W, y2), (W, bottom), (0, bottom)]);
+            if (n >= 4) { shapes.Add([(0, y2), (b - gap, y2), (d - gap, bottom), (0, bottom)]); shapes.Add([(b, y2), (W, y2), (W, bottom), (d, bottom)]); }
+            float side = cx - r - 20 * s;
+            rooms.AddRange([new(24 * s, top, side - 24 * s, y1 - top), new(W - side, top, side - 24 * s, y1 - top),
+                n == 3 ? new(24 * s, y2 + r * .7f, W - 48 * s, bottom - y2 - r * .7f) : new(24 * s, y2, side - 24 * s, bottom - y2), new(W - side, y2, side - 24 * s, bottom - y2)]);
+        }
+        for (int i = 0; i < n; i++)
+        {
+            var m = menus[i];
+            string id = "play:open:" + m.Id;
+            bool on = id == at;
+            if (on) _help = UiLocaleText(m.Help);
+            float e = ArtworkTheme.Ease(Hov(id, on)), up = ArtworkTheme.Ease(Clamp01((t - i * .05f) / .35f));
+            var st = g.Save(); g.TranslateTransform((i % 2 == 0 ? -1 : 1) * 60 * s * (1 - up), 0);
+            PaintPanel(g, shapes[i], PanelColor(m.Id), 11 + i * 7, e);
+            using (new Scheme(ArtworkTheme, PanelColor(m.Id), Color.White, Slate)) PaintPanelName(g, m, rooms[i], _playRows, e);
+            g.Restore(st);
+            AddPolyHit(id, shapes[i]);
+        }
+        if (_playRows) return;
+        void Disc(float rr, Color c) { using var b = new SolidBrush(c); g.FillEllipse(b, cx - rr, cy - rr, 2 * rr, 2 * rr); }
+        Disc(r + gap, Color.Black); Disc(r, FrameOrange); Disc(r - 4 * s, Color.White); Disc(r - 15 * s, Color.FromArgb(255, 22, 27, 33));
+        if (_logo != null) { float m = 98 * s; g.DrawImage(_logo, new RectangleF((int)(cx - m / 2), (int)(cy - m / 2), (int)m, (int)m), 1); }
+    }
+
+    // The panel's mark, very large and faint behind its name, cut off by the panel's edges.
+    void PaintPanelMark(Graphics g, string id, (float X, float Y)[] at, Color c)
+    {
+        using var path = PolyPath(at);
+        var box = path.GetBounds();
+        float size = Math.Max(box.Height, Math.Min(box.Width, box.Height * 1.2f)) * 1.05f, inset = 24 * _s;
+        var st = g.Save();
+        g.SetClip(new RectangleF(box.X + inset / 2, box.Y + inset / 2, box.Width - inset, box.Height - inset)); g.SetClip(path, CombineMode.Intersect);
+        PanelIcon(g, id, box.Right - size * .86f, box.Y + (box.Height - size) / 2 + size * .08f, size, ArtworkTheme.Mix(c, Color.White, .13f));
+        g.Restore(st);
+    }
+
+    // A panel's mark and name in the middle of it, larger while it is selected, and its line under them.
+    void PaintPanelName(Graphics g, PlayMenu m, RectangleF room, bool row, float e)
+    {
+        float s = _s, px = (row ? 44 : 60) * s * (1 + .05f * e), mark = px * 1.05f, space = px * .3f, lineH = 26 * s;
+        float w = ArtworkTheme.TextWidth(g, m.Title, FB(px, true));
+        float fit = Math.Min(1, room.Width / (mark + space + w)); px *= fit; mark *= fit; space *= fit; w *= fit;
+        float cap = ArtworkTheme.Caps(FB(px, true)).Cap, x = row ? room.X : room.X + (room.Width - mark - space - w) / 2, y = room.Y + (room.Height - cap) / 2 - 12 * s;
+        PanelIcon(g, m.Id, x, y + (cap - mark) / 2, mark);
+        BigName(g, m.Title, x + mark + space, y, px);
+        if (m.Short == "") return;
+        var (f, text) = FitNav(g, m.Short, 17 * s, room.Width);
+        ArtworkTheme.Label(g, text, f, A(Color.White), row ? x + mark + space : room.X, y + cap + 18 * s, lineH, 0, row ? StringAlignment.Near : StringAlignment.Center, row ? 0 : room.Width);
+        if (m.Percent < 0) return;
+        float bw = Math.Min(300 * s, room.Width), bx = row ? x + mark + space : room.X + (room.Width - bw) / 2;
+        PaintPanelBar(g, m.Percent, bx, y + cap + 48 * s, Math.Min(bw, room.Right - bx));
+    }
+
+    void PaintPanelBar(Graphics g, int percent, float x, float y, float w)
+    {
+        float h = 10 * _s, k = 2.5f * _s;
+        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
+        using (var b = new SolidBrush(A(FrameYellow))) g.FillRectangle(b, x, y, w * Math.Clamp(percent, 0, 100) / 100f, h);
+    }
+
+    // A panel's own menu: the panel at the left with what there is to know, and its choices as slanted bars beside it (under
+    // it in a narrow window), the main one the largest.
+    void PaintPlayMenu(Graphics g, PlayMenu m, int W, float top, float bottom)
+    {
+        float s = _s, gap = 9 * s, t = (float)(Now - _playOpenAt), full = bottom - top, grow = ArtworkTheme.Ease(Clamp01(t / .3f));
+        Color c = PanelColor(m.Id);
+        int n = m.Items.Length;
+        // the panel's edge towards the choices, at a height y
+        float split = n == 0 ? W * 1.2f : W * .46f, lean = 120 * s;
+        float Edge(float y) => split + lean / 2 - lean * (y - top) / full;
+        float headH = _playRows ? full * (n > 2 ? .36f : .42f) : full, k = 14 * s;
+        (float X, float Y)[] shape = _playRows ? [(0, top), (W, top), (W, top + headH - k), (0, top + headH + k)] : [(0, top), (Edge(top), top), (Edge(bottom), bottom), (0, bottom)];
+        var st = PushFade(g, grow, 0);
+        PaintPanel(g, shape, c, 11, 0);
+        if (!_playRows) PaintPanelMark(g, m.Id, shape, c);
+        var room = _playRows ? new RectangleF(40 * s, top + 40 * s, W - 80 * s, headH - 50 * s) : new RectangleF(Math.Min(Gutter, 72) * s, top, (n == 0 ? W * .6f : split) - lean / 2 - Math.Min(Gutter, 72) * s - 10 * s, full);
+        using (new Scheme(ArtworkTheme, c, Color.White, Slate)) PaintPlayAbout(g, m, room);
+        PopFade(g, st);
+
+        // the way back, in the corner as on the other pages
+        float hv = ArtworkTheme.Ease(Hov("play:back", _hover == "play:back" || n == 0 && _keys)), bw = 64 * s, bh = 46 * s;
+        Poly(g, ArtworkTheme.Mix(Color.Black, c, .9f * hv), (0, top), (bw, top), (bw - 14 * s, top + bh), (0, top + bh));
+        PaintBackArrow(g, (bw - 14 * s) / 2, top + bh / 2);
+        AddHit("play:back", 0, top, bw, bh);
+        if (n == 0) return;
+
+        var choices = m.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray();
+        string at = choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(_sel, 0, choices.Length - 1)];
+        float from = _playRows ? top + headH + gap : top, all = bottom - from - gap * (n - 1), weights = m.Items.Sum(i => i.Main ? 1.7f : 1f), y = from;
+        for (int i = 0; i < n; i++)
+        {
+            var item = m.Items[i];
+            float h = all * (item.Main ? 1.7f : 1f) / weights, tilt = _playRows ? k : 0, up = ArtworkTheme.Ease(Clamp01((t - .06f - i * .06f) / .3f));
+            bool on = item.Id != "" && item.Id == at;
+            if (on) _help = UiLocaleText(item.Help);
+            float e = item.On && item.Id != "" ? ArtworkTheme.Ease(Hov(item.Id, on)) : 0, last = i == n - 1 ? 0 : tilt;
+            (float X, float Y)[] bar = _playRows ? [(0, y + tilt), (W, y - tilt), (W, y + h - last), (0, y + h + last)] : [(Edge(y) + gap, y), (W, y), (W, y + h), (Edge(y + h) + gap, y + h)];
+            var move = g.Save(); g.TranslateTransform(120 * s * (1 - up), 0);
+            Color fill = !item.On ? Color.FromArgb(255, 70, 76, 82) : item.Main ? c : ArtworkTheme.Mix(c, Color.Black, .34f);
+            PaintPanel(g, bar, fill, 23 + i * 5, e);
+            float left = _playRows ? 40 * s : Edge(y + h / 2) + 58 * s, px = Math.Min((item.Main ? 58 : 36) * s, h * .5f) * (1 + .05f * e);
+            float cap = ArtworkTheme.Caps(FB(px, true)).Cap;
+            var dim = PushFade(g, item.On ? 1 : .5f, 0);
+            BigName(g, item.Label, left, y + (h - cap) / 2, px, W - left - 40 * s);
+            PopFade(g, dim);
+            g.Restore(move);
+            if (item.On && item.Id != "") AddPolyHit(item.Id, bar);
+            y += h + gap;
+        }
+    }
+
+    // The open panel's name and what there is to know about it: a line or two, how far a job is.
+    void PaintPlayAbout(Graphics g, PlayMenu m, RectangleF room)
+    {
+        float s = _s, px = (_playRows ? 64 : 84) * s, mark = 60 * s;
+        float cap = ArtworkTheme.Caps(FB(px, true)).Cap, lineW = room.Width, lineH = g.MeasureString(m.Line, FB(18 * s), (int)lineW).Height, detailH = m.Detail == "" ? 0 : g.MeasureString(m.Detail, FB(15 * s), (int)lineW).Height + 8 * s;
+        float all = cap + 24 * s + lineH + detailH + (m.Percent >= 0 ? 26 * s : 0), y = room.Y + Math.Max(0, (room.Height - all) / 2), x = room.X;
+        if (_playRows) { PanelIcon(g, m.Id, x, y + (cap - mark) / 2, mark); BigName(g, m.Title, x + mark + 18 * s, y, px, room.Width - mark - 18 * s); }
+        else BigName(g, m.Title, x, y, px, room.Width);
+        y += cap + 24 * s;
+        ArtworkTheme.DrawWrapped(g, m.Line, FB(18 * s), A(Color.White), x - 2 * s, y, lineW + 4 * s, lineH + 4 * s);
+        y += lineH + 8 * s;
+        if (m.Detail != "") { ArtworkTheme.DrawWrapped(g, m.Detail, FB(15 * s), A(ArtworkTheme.Muted), x - 2 * s, y, lineW + 4 * s, detailH); y += detailH; }
+        if (m.Percent >= 0) PaintPanelBar(g, m.Percent, x, y + 6 * s, Math.Min(360 * s, lineW));
     }
 
     // "1,204 players online  ·  38 open rooms", its right end at right.
@@ -97,7 +311,7 @@ public sealed partial class ClassicSurface
         var c = Community;
         if (!c.Enabled || !c.Asked) return;
         float s = _s;
-        var st = PushReveal(g, 0);
+        var st = PushFade(g, 1, 0);
         string text = "Lobby offline";
         if (c.Up)
         {
@@ -108,65 +322,6 @@ public sealed partial class ClassicSurface
         var f = FB(15 * s);
         float w = ArtworkTheme.Label(g, text, f, A(c.Up ? ArtworkTheme.Text : ArtworkTheme.Muted), 0, y, h, 0, StringAlignment.Far, right), d = 9 * s;
         using (var b = new SolidBrush(A(c.Up ? ArtworkTheme.Ready : ArtworkTheme.Dim))) g.FillEllipse(b, right - w - 20 * s, y + (h - d) / 2, d, d);
-        PopFade(g, st);
-    }
-
-    void PaintModeCard(Graphics g, string mode, string title, string line, float x, float y, float w, float h, int reveal, string keyHot)
-    {
-        bool low = h < 200 * _s;
-        float s = _s, pad = 28 * s, vpad = (low ? 18 : 28) * s;
-        var st = PushReveal(g, reveal);
-        bool live = !Busy;
-        string play = "play:" + mode, room = play + ":room";
-        ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-        PaintCardTitle(g, title, x + pad, y + (low ? 18 : 30) * s, w - 2 * pad);
-        ArtworkTheme.DrawText(g, line, FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + (low ? 60 : 78) * s, w - pad * 2, 24 * s);
-        float bh = (low ? 42 : 48) * s, bw = 150 * s, by = y + h - vpad - bh, bx = x + w - pad - bw;
-        void Button(string id, string label, float px, float width, bool primary)
-        {
-            ArtworkTheme.ButtonAnimated(g, label, px, by, width, bh, s, primary, Hov(id, live && _hover == id), live, (primary ? 17 : 14.5f) * s, _alpha, press: Press(id));
-            if (!live) return;
-            if (keyHot == id) FocusRing(g, px, by, width, bh);
-            AddHit(id, px, by, width, bh);
-        }
-        Button(play, "Play", bx, bw, true);
-        float rw = Math.Min(150 * s, bx - 12 * s - (x + pad));   // (left out when the card is too narrow for both)
-        if (rw >= 90 * s) Button(room, "Private room", bx - 12 * s - rw, rw, false);
-        PopFade(g, st);
-    }
-
-    void PaintCardTitle(Graphics g, string title, float x, float y, float w)
-    {
-        float s = _s;
-        string text = OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant();
-        float px = 38 * s, tw = ArtworkTheme.TextWidth(g, text, FD(px), 0, false);
-        if (tw > w) px *= Math.Max(0.5f, w / tw);
-        ArtworkTheme.Label(g, text, FD(px), A(ArtworkTheme.Text), x, y, 34 * s);
-    }
-
-    // SSBU Arena's ranked 1v1: the player's own tier and rating once they are on the board, and the button that opens it.
-    void PaintRankedCard(Graphics g, float x, float y, float w, float h, string keyHot)
-    {
-        float s = _s, pad = 28 * s;
-        var st = PushReveal(g, 2);
-        ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-        string label = Community.ArenaExe != null ? "Open SSBU Arena" : "Get SSBU Arena";
-        float bh = 48 * s, bw = 190 * s, bx = x + w - pad - bw, by = y + (h - bh) / 2;
-        float textW = (ArenaSupported ? bx : x + w) - x - 2 * pad;
-        PaintCardTitle(g, "Ranked", x + pad, y + 24 * s, textW);
-        ArtworkTheme.DrawText(g, ArenaSupported ? "Ranked 1v1 in SSBU Arena" : "Ranked 1v1 in SSBU Arena. Windows only for now.", FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + 66 * s, textW, 24 * s);
-        if (ArenaSupported)
-        {
-            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, false, Hov("play:arena", _hover == "play:arena"), true, 14.5f * s, _alpha, press: Press("play:arena"));
-            if (keyHot == "play:arena") FocusRing(g, bx, by, bw, bh);
-            AddHit("play:arena", bx, by, bw, bh);
-            if (MyRankedRow() is { } mine)
-            {
-                float right = bx - 28 * s;
-                float rw = ArtworkTheme.Label(g, RankedBoard.RatingShown(mine), FB(24 * s, true), A(ArtworkTheme.Text), 0, y, h, 0, StringAlignment.Far, right);
-                PaintTier(g, mine, right - rw - 16 * s, y, h, 14 * s, true);
-            }
-        }
         PopFade(g, st);
     }
 }

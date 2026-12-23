@@ -15,7 +15,7 @@ enum FontStyle { Regular, Bold }
 enum GraphicsUnit { Pixel }
 enum CombineMode { Intersect }
 enum LinearGradientMode { Horizontal, Vertical }
-enum LineJoin { Miter }
+enum LineJoin { Miter, Round }
 sealed class StringFormat : IDisposable
 {
     public StringAlignment Alignment, LineAlignment;
@@ -94,7 +94,7 @@ sealed class Pen(Color color, float width = 1) : IDisposable
     public float Width=>width;
     public LineJoin LineJoin;
     internal SKPaint Paint() => new() { Color = Graphics.C(color), StrokeWidth = width,
-        Style = SKPaintStyle.Stroke, StrokeJoin = SKStrokeJoin.Miter, IsAntialias = true };
+        Style = SKPaintStyle.Stroke, StrokeJoin = LineJoin == LineJoin.Round ? SKStrokeJoin.Round : SKStrokeJoin.Miter, IsAntialias = true };
     public void Dispose() { }
 }
 sealed class GraphicsPath : IDisposable
