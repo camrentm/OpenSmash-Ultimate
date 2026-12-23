@@ -119,7 +119,10 @@ static class HdrChecks
         {
             foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (1100, 720), (960, 1040), (800, 1000) })
             {
-                window.Width = w; window.Height = h; surface.OpenPlayMenu(""); Frame($"play-hdr-{name}-{w}x{h}-panels"); surface.OpenPlayMenu("hdr"); Frame($"play-hdr-{name}-{w}x{h}");
+                window.Width = w; window.Height = h; surface.OpenPlayMenu(""); Frame($"play-hdr-{name}-{w}x{h}-panels");
+                var panels = hits.Where(x => x.Id.StartsWith("play:open:")).ToList();
+                Check(panels.Select(x => x.Id).Distinct().Count() == 4 && panels.All(a => panels.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), $"HDR, {name}: Play's four panels are clear of each other at {w}x{h}");
+                surface.OpenPlayMenu("hdr"); Frame($"play-hdr-{name}-{w}x{h}");
                 var cards = hits.Where(x => x.Id.StartsWith("play:") || x.Id.StartsWith("hdr:")).ToList();
                 Check(ids.All(id => cards.Any(c => c.Id == id)) && cards.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Bottom <= h && cards.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))),
                     $"HDR card, {name}: its buttons are there, in the window and clear of each other at {w}x{h}");

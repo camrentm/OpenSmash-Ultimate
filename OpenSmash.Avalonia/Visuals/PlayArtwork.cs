@@ -665,18 +665,11 @@ public sealed partial class ClassicSurface
     }
 
     // The way back and the open menu's name, in the corner.
-    float MenuNameWidth(PlayMenu m) => 58 * _s + 26 * _s + 26 * _s + 11 * _s + NameWidth(m.Title, 23 * _s) + 40 * _s;
+    float MenuNameWidth(PlayMenu m) => CornerWidth(m.Title, true);
     void PaintMenuName(Graphics g, PlayMenu m, float top, float shown, float over)
     {
-        float s = _s, h = 46 * s, z = 26 * s, back = 58 * s, hv = ArtworkTheme.Ease(over);
-        Color c = PanelColor(m.Id);
-        float px = 23 * s, w = MenuNameWidth(m), a = _alpha; _alpha = a * shown;
-        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
-        Poly(g, ArtworkTheme.Mix(ArtworkTheme.Mix(c, Color.Black, .1f), Color.White, .3f * hv), (0, top), (back + 8 * s, top), (back - 6 * s, top + h), (0, top + h));
-        PaintBackArrow(g, 26 * s, top + h / 2);
-        var at = new Turn(z / 48, 0, back + 24 * s, top + (h - z) / 2);
-        DrawMark(g, m.Id, at.At, Color.White);
-        PaintName(g, m.Title, back + 24 * s + z + 11 * s + NameWidth(m.Title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
+        float a = _alpha; _alpha = a * shown;
+        PaintCorner(g, m.Title, m.Id, top, PanelColor(m.Id), over);
         _alpha = a;
     }
 
@@ -700,7 +693,8 @@ public sealed partial class ClassicSurface
         if (!lit) Fill(at, ArtworkTheme.Fade(dark, .95f));
         else using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(ArtworkTheme.Mix(bright, Color.Black, .1f)), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
         var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-        if (job && percent >= 0) {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
+        if (job && percent >= 0)
+        {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
             float far = Math.Clamp(percent, 0, 100) / 100f;
             (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
             if (at.Length == 4) Fill([at[0], Along(at[0], at[1]), Along(at[3], at[2]), at[3]], bright);
@@ -731,12 +725,12 @@ public sealed partial class ClassicSurface
         var fills = MarkBox(job ? "note" : kind);   // (laid out by what is seen of a mark: a pad is wide and low, a bolt narrow and high)
         bool tall = !_playRows && w < h * 1.75f;
         string label = UiLocaleText(item.Label);
-        float px = tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s), z = job ? 0 : tall ? Math.Min(h * .5f, px * 3) : Math.Min(h * .62f, px * 1.45f);
+        float px = tall ? Math.Min(h * .22f, (item.Main ? 68 : 46) * s) : Math.Min(h * (item.Main ? .5f : .36f), (item.Main ? 124 : 52) * s), z = job ? 0 : tall ? Math.Min(h * .45f, px * (item.Main ? 2.6f : 2.1f)) : Math.Min(h * .62f, px * 1.45f);
         string[] lines = [label];
         if (tall && NameWidth(label, px) > w - 16 * s && label.Contains(' '))
         {   // (in two lines, cut where they come out most alike)
             int cut = Enumerable.Range(0, label.Length).Where(i => label[i] == ' ').MinBy(i => Math.Max(NameWidth(label[..i], px), NameWidth(label[(i + 1)..], px)));
-            lines = [label[..cut], label[(cut + 1)..]]; if (!job) z = Math.Min(h * .4f, z);
+            lines = [label[..cut], label[(cut + 1)..]];
         }
         float deep = tall ? z * fills.Height / 48 : z, broad = tall ? z : z * fills.Width / 48, wide = lines.Max(q => NameWidth(q, px)), between = job ? 0 : px * (tall ? .36f : .38f), fit = Math.Min(1, (w - 16 * s) / (tall ? wide : broad + between + wide));
         px *= fit; wide *= fit; if (!tall) { z *= fit; broad *= fit; between *= fit; }
