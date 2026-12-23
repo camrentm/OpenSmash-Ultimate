@@ -33,12 +33,16 @@ static class ThemeChecks
         string saved = File.ReadAllText(ini);
         if(OperatingSystem.IsWindows())
         {
-            // GDI+ must draw the bold face itself: a thickened regular face is narrower than it.
+            // GDI+ must draw each weight's own face: another one, or a thickened regular one, has other widths.
             var body=((OpenSmash.Visuals.ArtworkTheme)typeof(OpenSmash.Visuals.ClassicSurface).GetField("ArtworkTheme",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!);
-            using var bold=body.Body(100,true);using var paint=bold.Paint(System.Drawing.Color.White);
             using var bitmap=new System.Drawing.Bitmap(8,8);using var g=System.Drawing.Graphics.FromImage(bitmap);
-            float drawn=g.MeasureString("Display and Graphics",bold.Windows,100000,System.Drawing.StringFormat.GenericTypographic).Width,meant=paint.MeasureText("Display and Graphics");
-            Check(Math.Abs(drawn-meant)<meant*.02f, $"Windows draws Inter Bold for bold text ({drawn:0} wide, the face is {meant:0})");
+            foreach(var (face,font) in new[]{("Medium",body.Body(100)),("ExtraBold",body.Body(100,true)),("Black",body.Heavy(100))})
+            {
+                using var paint=font.Paint(System.Drawing.Color.White);
+                float drawn=g.MeasureString("Display and Graphics",font.Windows,100000,System.Drawing.StringFormat.GenericTypographic).Width,meant=paint.MeasureText("Display and Graphics");
+                Check(Math.Abs(drawn-meant)<meant*.02f, $"Windows draws M PLUS 1p {face} itself ({drawn:0} wide, the face is {meant:0})");
+                font.Dispose();
+            }
         }
         surface.ChangeSetting("theme_preset","builtin:Solarized Light");
         Check(OpenSmash.Visuals.ArtworkTheme.Luminance(((OpenSmash.Visuals.ArtworkTheme)typeof(OpenSmash.Visuals.ClassicSurface).GetField("ArtworkTheme",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Ready)<.3f, "status text is dark on a light palette");

@@ -143,8 +143,9 @@ public sealed partial class ClassicSurface
         void PaintOption(Graphics g, string id, string label, bool on, float x, float y, float w, float h, string tip)
         {
             float s = _s, room = w - (SwitchW + 16) * s;
-            var f = FB(14.5f * s);
-            float th = Math.Min(h, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(label), f, (int)room).Height);
+            float px = 14.5f * s, th;
+            while ((th = g.MeasureString(OpenSmash.Launcher.UiLocale.Text(label), FB(px), (int)room).Height) > h + 2 * s && px > 12 * s) px -= .5f * s;
+            var f = FB(px); th = Math.Min(h, th);
             ArtworkTheme.DrawWrapped(g, label, f, ArtworkTheme.Text, x - 2 * s, y + (h - th) / 2, room, th + 2 * s);
             SettingsSwitch(g, x + w, y, h, on, _hover == id ? 1 : 0);
             Hit(id, x, y, w, h);

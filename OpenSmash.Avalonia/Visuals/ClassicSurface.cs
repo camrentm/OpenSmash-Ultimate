@@ -205,6 +205,7 @@ public sealed partial class ClassicSurface : Control
         if(view!="mods")ModsFilterOff();
         _playOpen="";   // (Play opens on its panels: PlayArtwork.cs)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
+        KeepPage(view);   // (PageWipe.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
@@ -295,6 +296,7 @@ public sealed partial class ClassicSurface : Control
                 if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
                 else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
                 else PaintDetails(g,W,H);
+                PaintWipe(g,W,H);   // (PageWipe.cs)
                 PaintHelpBar(g,W,H);using(OnBlack())PaintHeader(g,W,H);PaintStatus(g,W,H);
             }
             if(_pluginPrompt)PaintPluginPrompt(g,W,H);
@@ -362,6 +364,7 @@ public sealed partial class ClassicSurface : Control
         if(_view=="profile"&&FighterWheel(e.Delta.Y)){e.Handled=true;return;}   // (ProfileArtwork.cs)
         if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)(e.Delta.Y*3));
         else if(_view=="settings")_settingsScroll=Math.Clamp(_settingsScroll-(float)e.Delta.Y*40*_s,0,_settingsMaxScroll);
+        else if(_view=="news")NewsWheel(e.Delta.Y);   // (NewsArtwork.cs)
         else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)(e.Delta.Y*40),0,_modMaxScroll);
         InvalidateVisual();base.OnPointerWheelChanged(e);
     }
@@ -384,6 +387,7 @@ public sealed partial class ClassicSurface : Control
         if(_view=="rooms"&&e.Key==Key.Escape&&_modal==null){Navigate("settings");e.Handled=true;return;}   // rooms: back to Settings, where Online mode's Yuzu room is
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="mods"&&ModsSearchOff()){e.Handled=true;return;}   // (Escape empties the Mods search first)
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
+        if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
         if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true; }
         if(_modal!=null){e.Handled=true;return;}
         if(!IsInstaller&&_view=="mods"&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
@@ -454,7 +458,8 @@ public sealed partial class ClassicSurface : Control
     static double? Num(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out double n)?n:null;
     static bool? Bool(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind is JsonValueKind.True or JsonValueKind.False?v.GetBoolean():null;
     static float Clamp01(float v)=>Math.Clamp(v,0,1);
-    float Up(float t,float delay,float dur=.8f)=>ArtworkTheme.Ease(Clamp01((t-delay)/dur));
+    // (a sixth of the times given: a page is there by the time the band has passed over it, PageWipe.cs)
+    float Up(float t,float delay,float dur=.8f)=>ArtworkTheme.Ease(Clamp01((t*6-delay)/dur));
     Color A(Color c)=>ArtworkTheme.Fade(c,_alpha);
     static Color White(int alpha)=>Color.FromArgb(Math.Clamp(alpha,0,255),255,255,255);
     float Hov(string id,bool on) {if(on)_hovOn.Add(id);if(!_hov.TryGetValue(id,out float value)){if(!on)return 0;_hov[id]=0;return 0;}return value;}
