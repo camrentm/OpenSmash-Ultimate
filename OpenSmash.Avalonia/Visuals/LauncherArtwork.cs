@@ -43,7 +43,8 @@ public sealed partial class ClassicSurface
             string[] ids = ["nav:play", "nav:mods", "nav:news", "nav:settings"], names = ["Play", "Mods", "News", "Settings"];
             float gap = 46 * s, navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1);
             float brandX = 40 * s, mark = 32 * s, wx = brandX + mark + 10 * s;
-            float w1 = ArtworkTheme.TextWidth(g, "OPENSMASH", FD(22 * s)), w2 = ArtworkTheme.TextWidth(g, "-ULTIMATE", FD(22 * s));
+            var brandFont = Fnt(5, 22 * s);   // (the name is drawn in Anton in every language)
+            float w1 = ArtworkTheme.TextWidth(g, "OPENSMASH", brandFont), w2 = ArtworkTheme.TextWidth(g, "-ULTIMATE", brandFont);
 
             // the player: their picture (or first letter) and name; signed out, the way to sign in
             bool profile = _view == "profile", signedIn = Community.SignedIn;
@@ -71,14 +72,19 @@ public sealed partial class ClassicSurface
             float bh = ArtworkTheme.Ease(Hov("brand", _hover == "brand"));
             if (_logo != null) g.DrawImage(_logo, new RectangleF((int)brandX, (int)(cy - mark / 2), (int)mark, (int)mark), _alpha);
             bool brand = navW + 24 * s <= navRoom;   // (a window narrower still: only the emblem)
-            if (brand) ArtworkTheme.Label(g, "OPENSMASH", FD(22 * s), A(ArtworkTheme.Text), wx, 0, h);
-            if (whole) ArtworkTheme.Label(g, "-ULTIMATE", FD(22 * s), A(ArtworkTheme.Mix(ArtworkTheme.Dim, ArtworkTheme.Text, 0.4f * bh)), wx + w1, 0, h);
+            if (brand) ArtworkTheme.Label(g, "OPENSMASH", brandFont, A(ArtworkTheme.Text), wx, 0, h);
+            if (whole) ArtworkTheme.Label(g, "-ULTIMATE", brandFont, A(ArtworkTheme.Mix(ArtworkTheme.Dim, ArtworkTheme.Text, 0.4f * bh)), wx + w1, 0, h);
             float brandR = whole ? wx + w1 + w2 : brand ? wx + w1 : brandX + mark;
             AddHit("brand", brandX, cy - mark / 2, brandR - brandX, mark);
 
             // the pages, in the middle of the window where they fit there, else of the room between brand and player
             float lo = brandR + 24 * s, hi = px - 24 * s;
-            if (navW > hi - lo) { gap = Math.Max(12 * s, gap - (navW - (hi - lo)) / (names.Length - 1)); navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1); }
+            if (navW > hi - lo) { gap = Math.Max(16 * s, gap - (navW - (hi - lo)) / (names.Length - 1)); navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1); }
+            if (navW > hi - lo)   // (long names in a narrow window: smaller ones, not names over the emblem and the picture)
+            {
+                nf = FB(MathF.Floor(17 * (hi - lo - gap * (names.Length - 1)) / (navW - gap * (names.Length - 1)) * 4) / 4 * s, true);
+                navW = names.Sum(n => ArtworkTheme.TextWidth(g, n, nf)) + gap * (names.Length - 1);
+            }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
             string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "remap" or "sticks" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
@@ -161,6 +167,7 @@ public sealed partial class ClassicSurface
                     1 => ArtworkTheme.Body(px),
                     2 => ArtworkTheme.Body(px, true),
                     3 => ArtworkTheme.Mono(px),
+                    5 => ArtworkTheme.Display(px, false),
                     _ => ArtworkTheme.Mono(px, true),
                 };
                 _fontCache[key] = f;
@@ -168,13 +175,18 @@ public sealed partial class ClassicSurface
             return f;
         }
 
+        // A page title's path, a little smaller in a CJK face, whose characters are as tall as the whole line.
+        GraphicsPath TitlePath(string title, float px) => TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), ArtworkTheme.OwnFaces ? px : px * 0.84f);
+        // Where its letters start: a capital's top, so that an accent (PARAMÈTRES) does not push the title down.
+        float TitleTop(float px) => TextPath("H", ArtworkTheme.OwnFaces ? px : px * 0.84f).GetBounds().Top;
+
         GraphicsPath TextPath(string text, float px)
         {
             var key = (text, (int)MathF.Round(px * 4));
             if (!_pathCache.TryGetValue(key, out var p))
             {
                 p = new GraphicsPath();
-                p.AddString(text, FD(px).FontFamily, (int)FontStyle.Regular, px, PointF.Empty, ArtworkTheme.Typo);
+                p.AddString(text, FD(px).FontFamily, (int)FD(px).Style, px, PointF.Empty, ArtworkTheme.Typo);
                 _pathCache[key] = p;
             }
             return p;
@@ -199,9 +211,9 @@ public sealed partial class ClassicSurface
                 AddHit("nav:back", x, by, bw, bh);
             }
             // (smaller on a page with a Back button, which leaves room between the button, the title and the content)
-            var path = TextPath(OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant(), (sub ? 46 : 66) * s);
+            var path = TitlePath(title, (sub ? 46 : 66) * s);
             var ts = g.Save();
-            g.TranslateTransform(x, (SectionTitleTop + (sub ? 6 : 0)) * s - path.GetBounds().Top);
+            g.TranslateTransform(x, (SectionTitleTop + (sub ? 6 : 0)) * s - TitleTop((sub ? 46 : 66) * s));
             using (var b = new SolidBrush(A(ArtworkTheme.Text))) g.FillPath(b, path);
             g.Restore(ts);
             PopFade(g, st);

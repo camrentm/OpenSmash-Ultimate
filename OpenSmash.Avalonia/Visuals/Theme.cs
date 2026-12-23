@@ -65,7 +65,10 @@ namespace OpenSmash.Visuals
                 return family;
             }
         }
-        public Font Display(float px, bool localize = true) => new Font(localize && UiFontFamily(false) is { } family ? family : Anton, px);
+        // Anton and Inter have the language's letters
+        public bool OwnFaces => UiFontFamily(true) == null;
+        // (a system face stands in for Anton in its bold: the regular one is far lighter than Anton)
+        public Font Display(float px, bool localize = true) => localize && UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(Anton, px);
         public Font Body(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? (bold ? InterBold : InterRegular), px, bold ? FontStyle.Bold : FontStyle.Regular);
         public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono, px, bold ? FontStyle.Bold : FontStyle.Regular);
 
