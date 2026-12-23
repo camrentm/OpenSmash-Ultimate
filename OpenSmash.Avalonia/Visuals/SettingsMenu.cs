@@ -209,14 +209,7 @@ public sealed partial class ClassicSurface
         text = UiLocaleText(text);
         string key = OpenSmash.Launcher.UiLocale.Language + text;
         if (_spaced.TryGetValue(key, out var known)) return known;
-        var f = FH(100); var p = new GraphicsPath(); int n = 0;
-        for (var e = System.Globalization.StringInfo.GetTextElementEnumerator(text); e.MoveNext(); n++)
-        {   // (the letter's place in the whole word, so that pairs keep their fit)
-            string c = e.GetTextElement();
-            if (c.Trim() != "") p.AddString(c, f.FontFamily, (int)f.Style, 100, new PointF(Wide(text[..(e.ElementIndex + c.Length)]) - Wide(c) + n * 5, 0), ArtworkTheme.Typo);
-        }
-        return _spaced[key] = (p, p.GetBounds().Right);
-        float Wide(string part) { using var q = new GraphicsPath(); q.AddString(part, f.FontFamily, (int)f.Style, 100, PointF.Empty, ArtworkTheme.Typo); return q.GetBounds().Right; }
+        return _spaced[key] = SpacedName(text, 4);   // (Lettering.cs)
     }
     float WordWidth(string text, float px) => SpacedPath(text).W * px / 100;
     void PaintWord(Graphics g, string text, float cx, float cy, float px, Color c, float line = 0)

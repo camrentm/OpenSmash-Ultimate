@@ -53,14 +53,7 @@ public sealed partial class ClassicSurface
             string key = (apart ? "+" : "") + name;
             if (_rowNames.TryGetValue(key, out var known)) return known;
             if (_rowNames.Count > 800) { foreach (var old in _rowNames.Values) old.Path.Dispose(); _rowNames.Clear(); }
-            var f = FH(100); var p = new GraphicsPath(); float x = 0;
-            using (var measure = new Bitmap(1, 1)) using (var g = Graphics.FromImage(measure))
-                foreach (char k in name)
-                {
-                    p.AddString(k.ToString(), f.FontFamily, (int)f.Style, 100, new PointF(x, 0), ArtworkTheme.Typo);
-                    x += g.MeasureString(k.ToString(), f, 100000, ArtworkTheme.Typo).Width + (apart ? 6 : 0);
-                }
-            return _rowNames[key] = (p, x - (apart ? 6 : 0));
+            return _rowNames[key] = SpacedName(name, apart ? 5 : 0);   // (Lettering.cs)
         }
 
         // A mod's own name in the heavy face, its left end at x; one with letters that face lacks in the body face. Never translated.
@@ -111,8 +104,8 @@ public sealed partial class ClassicSurface
             float left = room - gap * (n - 1) - side * n;
             if (Names() + pad * n > left) { gap = 10 * s; side = 38 * s; pad = 18 * s; left = room - gap * (n - 1) - side * n; }
             // (long names in a narrow window: the mark over the name)
-            bool over = Names() * .68f + pad * n > left;
-            if (over) { side = 0; pad = 14 * s; left = room - gap * (n - 1); px = 14.5f * s; }
+            bool over = Names() * .62f + pad * n > left;
+            if (over) { side = 0; pad = 20 * s; left = room - gap * (n - 1); px = 14.5f * s; }
             if (Names() + pad * n > left) px *= (left - pad * n) / Names();
             float extra = Math.Max(0, left - pad * n - Names()) / n;
             var at = new RectangleF[n];

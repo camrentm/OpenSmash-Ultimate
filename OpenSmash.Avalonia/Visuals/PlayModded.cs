@@ -47,7 +47,7 @@ public sealed partial class ClassicSurface
         [
             [.. End(a, b), .. Round(a, b)],
             First(c, d, 826), [(826 + gap, c), .. End(c, d), (826 + gap, d)],
-            First(e, f, 752), [(752 + gap, e), .. End(e, f), (752 + gap, f)],
+            First(e, f, 716), [(716 + gap, e), .. End(e, f), (716 + gap, f)],
         ];
     }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 64, 384, 552), .46f, new(334, 552, 800, 60), .05f, ModdedSky, Big: .7f, Narrow: (w, from, to) =>
     {
