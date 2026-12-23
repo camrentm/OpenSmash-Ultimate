@@ -97,7 +97,7 @@ class IcacheTests(unittest.TestCase):
     def lifter(self, xfer=False):
         from types import SimpleNamespace
         import lift
-        return lift, SimpleNamespace(xfer=xfer, base=0x7100000000, landing=lambda ret, s: s)
+        return lift, SimpleNamespace(xfer=xfer, base=0x7100000000, landing=lambda ret, before, target, after="": f"{before} {target}(c);{after}")
 
     def test_sites_are_tagged_and_marked(self):
         lift, me = self.lifter()
