@@ -841,6 +841,8 @@
     "This update recompiles the game once: about {0} min on a 6-core PC, longer on slower ones. Leave OpenSmash open: it carries on at the next start if it is closed.": "Esta actualización recompila el juego una vez: unos {0} min en un PC de 6 núcleos, más en los más lentos. Deja OpenSmash abierto. Si lo cierras, sigue en el próximo inicio.",
     "A short update: about a minute.": "Una actualización corta: alrededor de un minuto.",
     "A short update: only the files that changed.": "Una actualización corta: solo los archivos que cambiaron.",
+    "What's new in {0}": "Novedades de la {0}",
+    "What's new": "Novedades",
     "Update did not finish": "La actualización no terminó",
     "Continue opens the version you had. OpenSmash tries again at the next start.": "«Continuar» abre la versión que tenías. OpenSmash lo intentará de nuevo en el próximo inicio.",
     "Try again": "Reintentar",

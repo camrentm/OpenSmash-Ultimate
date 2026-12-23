@@ -1,6 +1,7 @@
 // The start screen of the forced update (StartUpdate.cs): the brand where the header has it, the window's buttons, and one
 // column with what happens now, a bar and, when there is a choice, its buttons. No page can be reached under it.
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Text.RegularExpressions;
 using Avalonia.Input;
 using OpenSmash.Launcher;
@@ -13,6 +14,19 @@ public sealed partial class ClassicSurface
     double _startAt;
     const string KeepOpen = "Keep OpenSmash open. If you close it, the update carries on at the next start.";
     TaskCompletionSource<bool>? _startChoice;
+
+    // what the new version brings, under the update's progress; what does not fit scrolls
+    List<(bool Heading, string Text)> _startNew = [];
+    string _startNewTitle = "";
+    float _startScroll, _startMaxScroll;
+    double _startNewAt;
+
+    public void SetStartNotes(string version, List<(bool Heading, string Text)> lines)
+    {
+        _startNew = lines; _startScroll = 0; _startNewAt = Now;
+        _startNewTitle = version.Length > 0 ? UiLocale.Format("What's new in {0}", version) : UiLocale.Text("What's new");
+    }
+    void ScrollStartNotes(float by) { _startScroll = Math.Clamp(_startScroll + by, 0, _startMaxScroll); InvalidateVisual(); }
 
     public bool StartScreenOn => _start != null;
     public string StartScreenState => _start ?? "";
@@ -28,7 +42,7 @@ public sealed partial class ClassicSurface
     public void EndStartScreen()
     {
         if (_start == null) return;
-        _start = null; _startChoice = null; _viewAt = Now;   // (the page comes in as after a navigation)
+        _start = null; _startChoice = null; _startNew = []; _viewAt = Now;   // (the page comes in as after a navigation)
         UpdateNativeControls(); InvalidateVisual();
     }
     /// <summary>the player's choice on this screen: true = Try again, false = Continue</summary>
@@ -72,6 +86,7 @@ public sealed partial class ClassicSurface
 
     void StartScreenKey(Key key)
     {
+        if (key is Key.Down or Key.Up) ScrollStartNotes((key == Key.Down ? 48 : -48) * _s);
         if (_start is not ("failed" or "nocheck")) return;
         if (key == Key.Enter) StartChoose(_start == "failed");
         else if (key == Key.Escape) StartChoose(false);
@@ -88,7 +103,9 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Label(g, "-ULTIMATE", brand, A(ArtworkTheme.Dim), wx + ArtworkTheme.TextWidth(g, "OPENSMASH", brand), 0, head);
 
         var st = PushFade(g, Up((float)(Now - _startAt), 0, 0.35f), 0);
-        float w = Math.Min(640 * s, W - 2 * bx), x = (W - w) / 2, y = H * 0.36f;
+        float w = Math.Min(640 * s, W - 2 * bx), x = (W - w) / 2, y;
+        bool notes = _startNew.Count > 0 && _start is ("work" or "done");
+        y = notes ? Math.Max(head + 40 * s, H * 0.17f) : H * 0.36f;
         bool work = _start == "work", choice = _start is "failed" or "nocheck", bar = !choice && _start != "wait";
         float progress = _start == "done" ? 1 : work ? _loadProgress : -1;
 
@@ -137,6 +154,55 @@ public sealed partial class ClassicSurface
             }
             if (_start == "failed") { Button("start:retry", "Try again", true); Button("start:continue", "Continue", false); Button("start:logs", "Open logs", false); }
             else Button("start:continue", "Continue", true);
+        }
+        PopFade(g, st);
+        if (notes) PaintStartNotes(g, x, y + 32 * s, w, H - 40 * s);
+    }
+
+    // (the release's own words, drawn as they are, never looked up for a translation)
+    void PaintStartNotes(Graphics g, float x, float y, float w, float bottom)
+    {
+        float s = _s, dot = 5 * s, indent = 18 * s;
+        var st = PushFade(g, Up((float)(Now - _startNewAt), 0.15f, 0.5f), 0);
+        using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.16f)), Math.Max(1, s))) g.DrawLine(pen, x, y, x + w, y);
+        y += 24 * s;
+        ArtworkTheme.Label(g, ArtworkTheme.FitText(g, _startNewTitle, FB(18 * s, true), 0, w), FB(18 * s, true), A(ArtworkTheme.Text), x, y, 24 * s);
+        y += 38 * s;
+        var body = FB(15 * s); var head = FB(15 * s, true);
+        float tw = w - indent - 16 * s, all = 0;
+        var heights = new float[_startNew.Count];
+        for (int i = 0; i < heights.Length; i++)
+        {
+            var (heading, text) = _startNew[i];
+            heights[i] = g.MeasureString(text, heading ? head : body, (int)(heading ? w - 16 * s : tw)).Height + (heading ? 6 : 8) * s + (heading && i > 0 ? 10 * s : 0);
+            all += heights[i];
+        }
+        float room = bottom - y;
+        _startMaxScroll = Math.Max(0, all - room); _startScroll = Math.Clamp(_startScroll, 0, _startMaxScroll);
+        if (room < 40 * s) { PopFade(g, st); return; }
+        using var format = new StringFormat();
+        var saved = g.Save();
+        using (var clip = ArtworkTheme.RoundRect(x - 4 * s, y, w + 8 * s, room, 1)) g.SetClip(clip, CombineMode.Intersect);
+        float ty = y - _startScroll, line = g.MeasureString("Ag", body, 1000).Height;
+        // (where more follows, above or below, the line at that edge fades out rather than being cut)
+        float Edge(float inside, float more) => 1 - (1 - Math.Clamp((inside - 0.4f * line) / (1.6f * line), 0, 1)) * Math.Min(1, more / (24 * s));
+        for (int i = 0; i < heights.Length; ty += heights[i++])
+        {
+            if (ty + heights[i] < y || ty > bottom) continue;
+            var (heading, text) = _startNew[i];
+            float seen = Edge(bottom - ty, _startMaxScroll - _startScroll) * Edge(ty + heights[i] - y, _startScroll);
+            using var ink = new SolidBrush(A(ArtworkTheme.Fade(heading ? ArtworkTheme.Text : ArtworkTheme.Muted, seen)));
+            if (heading) { g.DrawString(text, head, ink, new RectangleF(x - 2 * s, ty + (i > 0 ? 10 * s : 0), w - 16 * s, heights[i]), format); continue; }
+            using (var mark = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Dim, seen)))) g.FillEllipse(mark, x, ty + (line - dot) / 2, dot, dot);
+            g.DrawString(text, body, ink, new RectangleF(x + indent - 2 * s, ty, tw, heights[i]), format);
+        }
+        g.Restore(saved);
+        if (_startMaxScroll > 0)
+        {
+            float bar = Math.Max(28 * s, room * room / all), by = y + (room - bar) * (_startScroll / _startMaxScroll);
+            using var p = ArtworkTheme.RoundRect(x + w - 4 * s, by, 4 * s, bar, 2 * s);
+            using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.3f)));
+            g.FillPath(b, p);
         }
         PopFade(g, st);
     }

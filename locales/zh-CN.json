@@ -1590,6 +1590,8 @@
     "This update recompiles the game once: about {0} min on a 6-core PC, longer on slower ones. Leave OpenSmash open: it carries on at the next start if it is closed.": "此更新会重新编译一次游戏：6 核电脑约 {0} 分钟，较慢的电脑更久。请保持 OpenSmash 打开。如果关闭，会在下次启动时继续。",
     "A short update: about a minute.": "小更新：约一分钟。",
     "A short update: only the files that changed.": "小更新：只下载有变化的文件。",
+    "What's new in {0}": "{0} 新内容",
+    "What's new": "新内容",
     "Update did not finish": "更新未完成",
     "Continue opens the version you had. OpenSmash tries again at the next start.": "“继续”会打开你原来的版本。OpenSmash 会在下次启动时重试。",
     "Try again": "重试",

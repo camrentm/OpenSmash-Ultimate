@@ -63,12 +63,13 @@ static class StartUpdateChecks
         string? release = Environment.GetEnvironmentVariable("OPENSMASH_RELEASE_DIR");
         string manifest = Path.Combine(temporary, "start-update-release"); Directory.CreateDirectory(manifest);
         File.WriteAllText(Path.Combine(manifest, Releases.ManifestName), "{\"schema\":1,\"version\":\"9.1.0\",\"commit\":\"" + New + "\",\"game_build\":\"recompile\",\"game_build_minutes\":12}");
+        File.WriteAllText(Path.Combine(manifest, "release-notes.md"), Notes);
         Environment.SetEnvironmentVariable("OPENSMASH_RELEASE_DIR", manifest);
         SetupReport.UseLimiter(new SetupReport.Limiter(null, 100));
         try
         {
             Where(temporary);
-            Restart();
+            Restart(); NoteText();
             Offline(temporary);
             if (!OperatingSystem.IsWindows())
             {
@@ -120,6 +121,7 @@ static class StartUpdateChecks
         Until(() => surface.StartScreenState == "work" && Field<float>(surface, "_loadProgress") > .26f, "start screen: the update starts by itself and shows the build's percent");
         Check(Field<string>(surface, "_startTitle") == "Updating to 9.1.0" && Field<string>(surface, "_startNote").StartsWith("Keep OpenSmash open."), "start screen: the version, and that it goes on if it is closed");
         Check(Field<string>(surface, "_loadLabel") == "Recompiling the game" && Field<string>(surface, "_loadLeft") == "about 22 min left", "start screen: what is built and the time left");
+        Check(Field<string>(surface, "_startNewTitle") == "What's new in 9.1.0" && Field<List<(bool, string)>>(surface, "_startNew").Count == 13, "start screen: the release's notes to read meanwhile");
         File.Delete(p.PathIn("holdbuild")); Until(() => start.IsCompleted, "start screen: the update ends");
         Check(!surface.StartScreenOn && !surface.HasPrompt && surface.CurrentView == "play", "start screen: the launcher opens after the update, with no message to close");
         Check(File.ReadAllText(p.PathIn("tools", "source_version.txt")).StartsWith(New) && !File.Exists(UpdateState.GameMarker(p)), "start screen: the copy is the release's, its game rebuilt");
@@ -198,12 +200,51 @@ static class StartUpdateChecks
         File.Delete(p.PathIn("hold"));
     }
 
+    const string Notes = """
+        <!-- made by hand -->
+        # OpenSmash
+
+        Windows: download OpenSmash.exe only.
+
+        ## Online
+        - **Better direct connections** for routers that change ports ([#412](https://example.com/412))
+        - The Lobby page shows every room again (#418, #420)
+        - Quickplay finds a match faster when few players are searching,
+          and says how many there are
+
+        ## Play
+        - Experimental run-ahead for one frame less input delay
+        - `Low latency` is on by default
+        - The character select screen fits any number of fighters
+
+        ## Launcher
+        1. Check your mods for problems before you start
+        2. Share a mod list with a code
+        3. The installer says which folder it needs
+        4. Shaders are prepared at the start, so the first match does not stutter
+
+        ## Empty
+
+        **Full Changelog**: https://example.com/compare
+        """;
+    static void NoteText()
+    {
+        var lines = UpdateText.NoteLines(Notes);
+        Check(lines.Count(l => l.Heading) == 3 && lines.Count == 13 && lines[1].Text == "Better direct connections for routers that change ports" && lines[2].Text == "The Lobby page shows every room again"
+            && lines[3].Text.EndsWith("searching, and says how many there are") && lines[6].Text == "Low latency is on by default", "release notes: the list, in plain words");
+        Check(UpdateText.NoteLines("OpenSmash 0.6.4. Windows: download OpenSmash.exe only.").Count == 0 && UpdateText.NoteLines(null).Count == 0, "release notes: no list, nothing shown");
+        Check(UpdateText.NoteLines("## What's Changed\n* Fix rooms by @someone in https://example.com/pull/1").SequenceEqual([(false, "Fix rooms")]), "release notes: GitHub's own list");
+    }
+
     internal static void Pictures(string temporary, string? folder)
     {
         var window = Open(Copy(temporary, "start-pictures")); var surface = window.Surface; surface.FrozenTime = 40;
         string note = UiLocale.Format(UpdateText.RecompileNote, 12);
         void Show(string state)
         {
+            bool notes = state.StartsWith("notes");
+            surface.SetStartNotes("0.6.4", !notes ? [] : UpdateText.NoteLines(state == "notes" ? Notes : "- A new Play page with presets.\n- HDR from the launcher, with its own Quickplay queue.\n- A complete save.\n- Online needs this version: update before you play."));
+            if (notes) state = "work";
             surface.OperationRunning = state == "work"; surface.SetOperationLabel("Rebuilding the game");
             switch (state)
             {
@@ -223,12 +264,16 @@ static class StartUpdateChecks
             var hits = Field<List<(string Id, RectangleF R)>>(surface, "_hits");
             if (!hits.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Bottom <= h && hits.All(b => a.Id == b.Id || !RectangleF.Inflate(a.R, -1, -1).IntersectsWith(b.R)))) throw new Exception(name + ": a button is cut off or under another");
         }
-        foreach (string state in new[] { "check", "work", "wait", "nocheck", "failed" })
+        foreach (string state in new[] { "check", "work", "wait", "nocheck", "failed", "notes", "notes-short" })
         {
             Show(state);
             foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (960, 1040), (800, 1000) }) Draw($"start-{state}-{w}x{h}", w, h);
         }
         Check(true, "start screen: every button in the window at every size");
+        Show("notes"); Draw("start-notes-1440x810", 1440, 810);
+        for (int i = 0; i < 20; i++) typeof(OpenSmash.Visuals.ClassicSurface).GetMethod("StartScreenKey", Hidden)!.Invoke(surface, [Avalonia.Input.Key.Down]);
+        Draw("start-notes-end", 1440, 810);
+        Check(Field<float>(surface, "_startScroll") > 0 && Field<float>(surface, "_startScroll") == Field<float>(surface, "_startMaxScroll"), "start screen: long release notes scroll to their end");
         // the questions over it, and Settings > Update afterwards
         Show("work"); surface.Confirm("Close OpenSmash?", MainWindow.CloseQuestion, () => { });
         surface.FrozenTime += 2; Draw("start-close", 1440, 810); Draw("start-close-narrow", 800, 1000); surface.Activate("modal:no");
@@ -238,7 +283,7 @@ static class StartUpdateChecks
         foreach (string code in UiLocale.Codes.Skip(1))
         {
             UiLocale.Select(code);
-            foreach (string state in new[] { "work", "nocheck", "failed" }) { Show(state); Draw($"start-{state}-{code}", 800, 1000); }
+            foreach (string state in new[] { "work", "nocheck", "failed", "notes" }) { Show(state); Draw($"start-{state}-{code}", 800, 1000); }
         }
         UiLocale.Select(was); surface.OperationRunning = false; surface.EndStartScreen();
         surface.Navigate("settings"); surface.Activate("tab:" + Array.FindIndex(Field<object[]>(surface, "_settingsTabs"), tab => (string)tab.GetType().GetField("Name")!.GetValue(tab)! == "Update"));

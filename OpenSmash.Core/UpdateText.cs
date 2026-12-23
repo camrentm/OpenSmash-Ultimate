@@ -3,6 +3,7 @@
 // LauncherForm.cs, OpenSmash.Avalonia's StartUpdate.cs): the forced update's switch, how long the game's rebuild takes, the
 // build's percent and time left, and the folder it still needs. No window code.
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -44,6 +45,42 @@ namespace OpenSmash.Core
             var percent = Regex.Match(line ?? "", @"(?:^LOG percent (\d{1,3})$)|(?:\]\s+(\d{1,3})%)|(?: — (\d{1,3})%,)");
             if (!percent.Success) return -1;
             return int.TryParse(percent.Groups.Cast<Group>().Skip(1).First(g => g.Success).Value, out int pct) ? Math.Clamp(pct, 0, 100) : -1;
+        }
+
+        /// <summary>The list in a release's Markdown text: its bullets, with the headings that have some. A text with no list
+        /// (the release workflow's own line on what to download) gives nothing.</summary>
+        public static List<(bool Heading, string Text)> NoteLines(string markdown)
+        {
+            var lines = new List<(bool Heading, string Text)>();
+            bool inBullet = false;
+            foreach (string raw in Regex.Replace(markdown ?? "", @"<!--.*?-->", "", RegexOptions.Singleline).Replace("\r", "").Split('\n'))
+            {
+                var heading = Regex.Match(raw, @"^\s{0,3}#{1,6}\s+(.+?)\s*#*$");
+                var bullet = Regex.Match(raw, @"^\s*(?:[-*+]|\d+[.)])\s+(.+)$");
+                if (heading.Success || bullet.Success)
+                {
+                    inBullet = bullet.Success;
+                    string text = PlainText(heading.Success ? heading.Groups[1].Value : bullet.Groups[1].Value);
+                    if (heading.Success && lines.Count > 0 && lines[^1].Heading) lines.RemoveAt(lines.Count - 1);   // (nothing under it)
+                    if (text.Length > 0) lines.Add((heading.Success, text)); else inBullet = false;
+                }
+                else if (inBullet && raw.StartsWith("  ", StringComparison.Ordinal) && raw.Trim().Length > 0)   // (a bullet's next line)
+                    lines[^1] = (false, lines[^1].Text + " " + PlainText(raw));
+                else inBullet = false;
+                if (lines.Count >= 60) break;
+            }
+            if (lines.Count > 0 && lines[^1].Heading) lines.RemoveAt(lines.Count - 1);
+            if (lines.Count > 0 && lines[0].Heading) { if (lines.Count(l => l.Heading) == 1) lines.RemoveAt(0); }   // (the screen has a title)
+            return lines;
+        }
+
+        static string PlainText(string markdown)
+        {
+            string text = Regex.Replace(markdown, @"!\[[^\]]*\]\([^)]*\)", "");
+            text = Regex.Replace(text, @"\[([^\]]+)\]\([^)]*\)", "$1");
+            text = Regex.Replace(text, @"\s+by @\S+ in https?://\S+$", "");   // (GitHub's own list of pull requests)
+            text = Regex.Replace(text, @"\s*\((?:#\d+(?:,\s*)?)+\)", "");
+            return Regex.Replace(text, @"\*\*|`", "").Trim();
         }
 
         /// <summary>The folder the update's build stopped for ("game" or "keys": tools/build_game.py need_folder), or null.</summary>

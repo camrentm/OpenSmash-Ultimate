@@ -36,6 +36,8 @@ namespace OpenSmash.Core
     public sealed class Release
     {
         public string Tag, Page, Commit, Channel, Lobby;
+        /// <summary>the release's text on GitHub (Markdown); null when the API did not give it</summary>
+        public string Notes;
         public SemVer Version;
         public bool PreRelease;
         public int MinClientLevel;
@@ -111,6 +113,8 @@ namespace OpenSmash.Core
                 var r = ParseManifest(await File.ReadAllTextAsync(Path.Combine(local, ManifestName), cancel),
                                       name => new Uri(Path.GetFullPath(Path.Combine(local, name))).AbsoluteUri);
                 r.Tag ??= "v" + r.Version; r.Page = local;
+                string notes = Path.Combine(local, "release-notes.md");
+                if (File.Exists(notes)) r.Notes = await File.ReadAllTextAsync(notes, cancel);
                 return r;
             }
             LastCheckError = null;
@@ -222,6 +226,7 @@ namespace OpenSmash.Core
                 r.Tag = root.GetProperty("tag_name").GetString();
                 r.Page = root.TryGetProperty("html_url", out var h) ? h.GetString() : null;
                 r.PreRelease = root.TryGetProperty("prerelease", out var p) && p.GetBoolean();
+                r.Notes = root.TryGetProperty("body", out var text) ? text.GetString() : null;
                 return r;
             }
         }

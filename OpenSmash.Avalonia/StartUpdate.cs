@@ -91,6 +91,8 @@ public sealed partial class MainWindow
             if (_closed) return;
             string version = release?.Version.ToString() ?? "";
             Updater.Log(p.Root, "start screen: update to " + (version.Length > 0 ? version : _releaseCommit));
+            Surface.SetStartNotes(version, await WhatsNew(release));
+            if (_closed) return;
             Surface.ShowStartScreen("work", version.Length > 0 ? UiLocale.Format("Updating to {0}", version) : "Updating OpenSmash", "",
                 release?.GameBuild == "recompile" ? RecompileNote(release.GameBuildMinutes) : UpdateText.GameBuildNote(release?.GameBuild, 0));
             await ApplyUpdate();
@@ -120,6 +122,23 @@ public sealed partial class MainWindow
             return await Releases.LatestAsync(Updater.Channel(p.Root), limit.Token) is { } r && r.Commit == _releaseCommit ? r : null;
         }
         catch (Exception error) { Updater.Log(p.Root, "start screen: the release's details are not known: " + error.Message); return null; }
+    }
+
+    /// <summary>what the new version brings, to read while it installs: the list in the release's text, else the news post
+    /// about it (notices/launcher.json, "opensmash-0.6.0"), else nothing</summary>
+    async Task<List<(bool Heading, string Text)>> WhatsNew(Release? release)
+    {
+        if (release == null) return [];
+        var lines = UpdateText.NoteLines(release.Notes);
+        if (lines.Count > 0 || !_backgroundActions) return lines;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            string? json = await Notices.Fetch(Http, limit.Token);
+            var post = json == null ? null : Notices.Current(Notices.Parse(json), DateTime.UtcNow).FirstOrDefault(n => n.Id == "opensmash-" + release.Version);
+            return post == null ? [] : [.. post.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => (false, l))];
+        }
+        catch (Exception error) { Updater.Log(RequireProject().Root, "start screen: no news post: " + error.Message); return []; }
     }
 
     static string RecompileNote(int minutes) => UiLocale.Format(UpdateText.RecompileNote, minutes > 0 ? minutes : 10);

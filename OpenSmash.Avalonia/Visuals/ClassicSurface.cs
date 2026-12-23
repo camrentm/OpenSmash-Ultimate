@@ -357,6 +357,7 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        if(StartScreenOn){if(_modal==null)ScrollStartNotes(-(float)e.Delta.Y*48*_s);e.Handled=true;return;}   // (StartScreenArtwork.cs)
         if(ScrollSettingsDropdown(e.Delta.Y)){e.Handled=true;InvalidateVisual();return;}
         if(_view=="profile"&&FighterWheel(e.Delta.Y)){e.Handled=true;return;}   // (ProfileArtwork.cs)
         if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)(e.Delta.Y*3));
