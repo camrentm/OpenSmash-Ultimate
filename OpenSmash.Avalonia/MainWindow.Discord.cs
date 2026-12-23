@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         {
             _communityRoot = _project.Root;
             c.HasApp = DiscordAccount.AppId(_communityRoot) != "";
-            c.Account = null; c.Avatar = null; c.Rank = 0; c.Records = new(); c.FighterRanks = new(); c.Open = false; c.Error = "";
+            c.Account = null; c.Avatar = null; c.Rank = 0; c.Records = new(); c.FighterRanks = new(); c.Error = "";
             AccountInit(_communityRoot);   // (v0.5.0: MainWindow.Account.cs; the account replaces the Discord token)
             c.Shown = AccountMode || DiscordAccount.ShowsName(_communityRoot);   // (a signed-in account is listed by default)
             bool discord = c.HasApp && !AccountMode, region = _backgroundActions;
@@ -71,6 +71,7 @@ public sealed partial class MainWindow
         }
         _ = CommunityRefresh();
         _ = ServiceRefresh();   // (the first load, at once)
+        _ = NewsRefresh();   // (MainWindow.News.cs)
         PresenceStart();
     }
 
@@ -80,6 +81,7 @@ public sealed partial class MainWindow
         if (region) await RegionMeasure(root);
         await CommunityRefresh();
         await ServiceRefresh();
+        await NewsRefresh();
     }
 
     // the window is on screen: not minimized, not hidden (while the game runs)
@@ -134,7 +136,7 @@ public sealed partial class MainWindow
             var c0 = Surface.Community;
             // (the top mastery at most every CommunityPoll.BoardInterval: the service keeps that board for an hour)
             var top = Mastery.UiOn && Mastery.TopOn && _project != null && CommunityPoll.BoardDue(_boardAt, DateTime.UtcNow, CommunityPoll.BoardInterval)
-                ? Mastery.TopAsync(_account, Http, OfficialLobby.All(_project.Root), CancellationToken.None, 5) : null;
+                ? Mastery.TopAsync(_account, Http, OfficialLobby.All(_project.Root), CancellationToken.None, 10) : null;
             if (top != null)
             {
                 var rows = await top;
@@ -144,10 +146,10 @@ public sealed partial class MainWindow
         }
         finally { _serviceBusy = false; }
         Surface.InvalidateVisual();
-        if (Surface.CurrentView == "competitive") await RankedRefresh();   // (asked again with the rest while shown)
+        if (Surface.CurrentView is "profile" or "play") await RankedRefresh();   // (asked again with the rest while shown)
     }
 
-    // The COMPETITIVE page's board (Visuals/CompetitiveArtwork.cs): SSBU Arena's ranked top 10 for the region picked there.
+    // The Profile page's Ranked board (Visuals/ProfileArtwork.cs): SSBU Arena's ranked top 10 for the region picked there.
     bool _rankedBusy;
     DateTime _rankedAt = DateTime.MinValue;
     DateTime _boardAt = DateTime.MinValue;   // (the top mastery's last answer, ServiceRefresh)
@@ -168,6 +170,20 @@ public sealed partial class MainWindow
             _rankedAt = DateTime.UtcNow;
         }
         finally { _rankedBusy = false; }
+        Surface.InvalidateVisual();
+    }
+
+    // The mastery board of the fighter picked on the Profile page (the accounts service's; one ask per pick).
+    async Task FighterRefresh()
+    {
+        var c = Surface.Community;
+        if (c.BoardFighter is not { } fighter || _account == null) return;
+        List<MasteryRow>? rows = null;
+        try { rows = await Mastery.ServiceBoardAsync(_account, 10, fighter); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        if (fighter != c.BoardFighter) return;   // (another was picked meanwhile: its own answer follows)
+        c.FighterRows = rows;
+        c.FighterAsked = true;
         Surface.InvalidateVisual();
     }
 
@@ -217,7 +233,11 @@ public sealed partial class MainWindow
         switch (id)
         {
             case "community:board": Commands.OpenPath(CommunityFeed.SitePage); break;
-            case "community:competitive": await RankedRefresh(); break;   // (the COMPETITIVE page was opened)
+            case "community:profile":   // (the Profile page was opened)
+                if (root != null && c.SignedIn) await (AccountMode ? AccountLoadGsp(root) : DiscordLoadGsp(root));
+                await RankedRefresh();
+                break;
+            case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)
             case "community:arena-board": Commands.OpenPath(RankedBoard.LeaderboardPage); break;
             case var region when region.StartsWith("community:region:") && int.TryParse(region["community:region:".Length..], out int r) && r >= 0 && r < RankedBoard.Regions.Length:
                 if (r != c.RankedRegion) { c.RankedRegion = r; c.RankedRows = null; c.RankedAsked = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); }
@@ -227,10 +247,6 @@ public sealed partial class MainWindow
                 else ArenaEdition.Open(Commands.OpenPath);
                 break;
             case "community:cancel": _discordCancel?.Cancel(); break;
-            case "community:me":
-                c.Open = !c.Open; c.Error = "";
-                if (c.Open && root != null) await (AccountMode ? AccountLoadGsp(root) : DiscordLoadGsp(root));
-                break;
             case "community:signin" when root != null && !c.Busy:
                 c.Busy = true; c.Error = "";
                 _discordCancel = new CancellationTokenSource();
@@ -263,7 +279,7 @@ public sealed partial class MainWindow
                 if (c.Shown) _ = DiscordAccount.SetShown(root, c.Account, false, CancellationToken.None);
                 c.Shown = false;
                 DiscordAccount.SignOut(root);
-                c.Account = null; c.Avatar = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Open = false; c.Error = "";
+                c.Account = null; c.Avatar = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = "";
                 break;
         }
         Surface.InvalidateVisual();

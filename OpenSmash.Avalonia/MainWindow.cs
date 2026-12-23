@@ -43,13 +43,13 @@ public sealed partial class MainWindow : Window
         else Resized+=(_,e)=>{if(e.Reason==WindowResizeReason.User)Dispatcher.UIThread.Post(KeepAspect);};
         if(enableBackgroundActions)Surface.RegionChangedRequested+=()=>_=RegionChanged();   // (MainWindow.Discord.cs)
         if(enableBackgroundActions)Surface.MarketplaceMessage+=async message=>await MarketplaceMessage(message);
-        Surface.InputRequested+=answer=> {if(_shaderPriority!=null){_shaderPriority.TrySetResult(answer);return;}try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("INPUT FAILED",error.Message);} };
+        Surface.InputRequested+=answer=> {if(_shaderPriority!=null){_shaderPriority.TrySetResult(answer);return;}try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("Input failed",error.Message);} };
         Closing+=(_,e)=>
         {
-            if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("CLOSE THE GAME","Close the game before exiting the launcher.");}
-            else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("CANCEL THE DOWNLOAD?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;_bootstrapCancel?.Cancel();});}
-            else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("STOP THE BUILD?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;_installerCancel?.Cancel();});}
-            else if(Surface.OperationRunning){e.Cancel=true;Surface.Alert("WORKING","Wait for the current mod operation to finish before closing.");}
+            if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("Close the game","Close the game before exiting the launcher.");}
+            else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;_bootstrapCancel?.Cancel();});}
+            else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;_installerCancel?.Cancel();});}
+            else if(Surface.OperationRunning){e.Cancel=true;Surface.Alert("Working","Wait for the current mod operation to finish before closing.");}
         };
         Opened+=(_,_)=>
         {
@@ -67,6 +67,7 @@ public sealed partial class MainWindow : Window
         };
         Closed+=(_,_)=>{_closed=true;CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
         if(enableBackgroundActions)Activated+=(_,_)=>{if(_opened)_=CheckExternalChanges();};
+        Activated+=(_,_)=>Surface.NewsReadReload();   // (the game's own news may have marked some read)
         Activated+=(_,_)=>Surface.ReloadSettingsIfChanged();   // (the game's Esc menu or an editor changed the settings files: SettingsDefinitions.cs)
         string? root=null;int at=Array.IndexOf(args,"--project");if(at>=0&&at+1<args.Length)root=args[at+1];
         try
@@ -75,7 +76,7 @@ public sealed partial class MainWindow : Window
             else root??=Project.AtLauncherLocation(launcherDirectory??AppContext.BaseDirectory);
             if(root!=null)SetProject(root,args.Contains("--installer"));
         }
-        catch(Exception error){Surface.Alert("COULD NOT OPEN PROJECT",error.Message);}
+        catch(Exception error){Surface.Alert("Could not open project",error.Message);}
         if(_project==null)Surface.ShowFirstRun(DefaultBootstrapParent());
         if(args.Contains("--play")&&_project?.IsBuilt==true)Opened+=async(_,_)=>await Play();
     }
@@ -144,12 +145,14 @@ public sealed partial class MainWindow : Window
         try
         {
             if(_checkingChanges&&id=="play"){_playQueued=true;return;}
-            if((_checkingChanges||_playPreflight)&&id is not ("close" or "min"))return;
+            if((_checkingChanges||_playPreflight)&&id is not ("close" or "min" or "max"))return;
             switch(id)
             {
                 case "close":Close();break;
                 case var community when community.StartsWith("community:"):await CommunityAction(community);break;   // (MainWindow.Discord.cs)
                 case "min":MinimizeWindow();break;
+                case "max":WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;break;
+                case "newslink":if(Surface.NewsLink.Length>0)Commands.OpenPath(Surface.NewsLink);break;   // (the News page's button)
                 case "project:ready":await CheckExternalChanges(atBoot:true);break;
                 case "project:choose":await ChooseProject();break;
                 case "bootstrap:browse":await ChooseBootstrapParent();break;
@@ -166,7 +169,7 @@ public sealed partial class MainWindow : Window
                 case "clear:firmware":Surface.SetFolder("firmware","");break;
                 case "act:check" when Surface.IsInstaller:await CheckFiles();break;
                 case "act:install":case "act:resume":await Install();break;
-                case "act:stop":Surface.Confirm("STOP THE BUILD?","Nothing that finished is lost. You can resume from this screen.",()=>_installerCancel?.Cancel());break;
+                case "act:stop":Surface.Confirm("Stop the build?","Nothing that finished is lost. You can resume from this screen.",()=>_installerCancel?.Cancel());break;
                 case "act:logs":
                     string log=RequireProject().PathIn("build","logs");Directory.CreateDirectory(log);Commands.OpenPath(log);break;
                 case "mods:refresh":case "act:refresh":await CheckExternalChanges(force:true);break;
@@ -187,7 +190,7 @@ public sealed partial class MainWindow : Window
                     catch{Surface.PluginActivity(false,failed:true);throw;}break;
                 case "setup_add":await AddPluginFiles();break;
                 case "act:remove":
-                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("REMOVE MODS?","Remove "+string.Join(", ",names)+" from this project?",async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("COULD NOT REMOVE",error.Message);}});break;
+                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?","Remove "+string.Join(", ",names)+" from this project?",async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}});break;
                 case "act:build":await ModCommand("build");break;
                 case "act:rebuild":
                     string rebuild=await Surface.ShowRebuildPrompt();
@@ -202,7 +205,7 @@ public sealed partial class MainWindow : Window
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":
                     var targets=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title="Choose a destination for dump and build",AllowMultiple=false});
-                    if(targets.FirstOrDefault()?.TryGetLocalPath() is string target)Surface.Confirm("MOVE GAME FILES?","Move dump and build into "+target+"? Close the game first. This can take a while; links are left in their place.",async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("MOVE STOPPED",error.Message);}});break;
+                    if(targets.FirstOrDefault()?.TryGetLocalPath() is string target)Surface.Confirm("Move game files?","Move dump and build into "+target+"? Close the game first. This can take a while; links are left in their place.",async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}});break;
                 default:
                     if(id.StartsWith("modtoggle:")&&int.TryParse(id[10..],out int row))await ModCommand(Surface.ModEnabled(row)?"disable":"enable",Surface.ModNames(row));
                     else if(id.StartsWith("modvariant:"))await ModCommand("enable",[id[11..]]);
@@ -215,7 +218,7 @@ public sealed partial class MainWindow : Window
 
     async Task CheckFiles()
     {
-        if(!Surface.CheckFolders()){Surface.Alert("FIX THESE FOLDERS","Choose your game files and keys. Firmware can be left empty.");return;}
+        if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. Firmware can be left empty.");return;}
         await EnsureToolsPython();
         var p=RequireProject();var output=new StringBuilder();
         await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","gamefiles.py"),Surface.GameFolder,"--keys",Surface.KeysFolder,"--json"],p.Root),line=>output.AppendLine(line),CancellationToken.None);
@@ -226,9 +229,9 @@ public sealed partial class MainWindow : Window
     {
         if(Surface.IsInstalling)return;
         var p=RequireProject();
-        if(!Surface.CheckFolders()){Surface.Alert("FIX THESE FOLDERS","Choose your game files and keys. The line under each folder says what is missing.");return;}
-        if(Surface.Username==""){Surface.Alert("TYPE A USERNAME","Type a username before the build can start.");return;}
-        if(p.Platform==DesktopPlatform.Windows&&!Surface.AcceptLicense){Surface.Alert("LICENSE TERMS","Accept Microsoft's license terms in Options before installing the compiler, or install the build tools yourself first.");return;}
+        if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. The line under each folder says what is missing.");return;}
+        if(Surface.Username==""){Surface.Alert("Type a username","Type a username before the build can start.");return;}
+        if(p.Platform==DesktopPlatform.Windows&&!Surface.AcceptLicense){Surface.Alert("License terms","Accept Microsoft's license terms in Options before installing the compiler, or install the build tools yourself first.");return;}
         var options=new Commands.InstallOptions(Surface.GameFolder,Surface.KeysFolder,Surface.FirmwareFolder,Surface.Username,Surface.Jobs,
             Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
         Directory.CreateDirectory(p.PathIn("build","logs"));
@@ -337,7 +340,7 @@ public sealed partial class MainWindow : Window
     {
         if(Surface.ModsRunning)throw new InvalidOperationException("Close the mod manager before changing mods here.");
         if(Surface.OperationRunning)throw new InvalidOperationException("Wait for the current mod operation to finish.");
-        Surface.SetOperationLabel(command switch {"fetch"=>"DOWNLOADING PLUGINS","install"=>"INSTALLING MODS","remove"=>"REMOVING MODS","build"=>"UPDATING PLUGINS","refresh"=>"REFRESHING PLUGINS","apply"=>"PREPARING MODS","vanilla"=>"PREPARING VANILLA",_=>"UPDATING MODS"});
+        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla",_=>"Updating mods"});
         _modMutationVersion++;
         Surface.OperationRunning=true;Surface.InvalidateVisual();
         bool pluginJob=command is "enable" or "disable" or "refresh" or "build";

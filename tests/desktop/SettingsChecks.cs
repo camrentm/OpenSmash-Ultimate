@@ -368,9 +368,9 @@ static class SettingsChecks
             void Press(PhysicalKey key, bool focus = true) { if (focus) s.Focus(); window.KeyPressQwerty(key, RawInputModifiers.None); Frame(); }
             bool DownTo(string key) { for (int i = 0; i < 12 && SelKey() != key; i++) Press(PhysicalKey.ArrowUp); for (int i = 0; i < 12 && SelKey() != key; i++) Press(PhysicalKey.ArrowDown); return SelKey() == key; }
 
-            s.Navigate("home"); Frame();
-            Press(PhysicalKey.ArrowRight); Press(PhysicalKey.ArrowRight); Press(PhysicalKey.Enter);
-            Check(s.CurrentView == "settings" && Sel() == Start(0), "keys: Settings from the home menu starts on the tab's first row, not the menu's third");
+            s.Navigate("play"); Frame();
+            Press(PhysicalKey.ArrowRight); Press(PhysicalKey.ArrowRight); s.Activate("nav:settings"); Frame();
+            Check(s.CurrentView == "settings" && Sel() == Start(0), "keys: Settings starts on the tab's first row, not where the Play page's selection was");
 
             // (a tab without rows keeps no row of the last tab: Enter opened its list unseen, Left / Right moved its slider)
             int storage = Tab("Storage");

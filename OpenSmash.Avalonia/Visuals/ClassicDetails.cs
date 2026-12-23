@@ -61,8 +61,8 @@ public sealed partial class ClassicSurface
         ModsRefilter(true);e.Handled=true;
     }
     static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share"];   // (the toolbar, in the order the keys walk it)
-    float ModListTop=>262*_s;   // (2026-12-20: under the row of buttons; 368 under the cards)
-    float ModListView=>Math.Max(68,(ClientSize.Height-(StatusH+14)*_s-ModListTop)/_s);
+    float ModListTop=>296*_s;
+    float ModListView=>Math.Max(68,(ClientSize.Height-24*_s-ModListTop)/_s);
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
     string _storageText="",_updateState="",_updateMessage="",_updateDetail="",_updateLocal="",_updateHead="";
     bool _storageBusy,_updateApplying,_updateChecking;
@@ -78,7 +78,7 @@ public sealed partial class ClassicSurface
     }
     void PaintDetails(Graphics g,int W,int H)
     {
-        if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="competitive")PaintCompetitive(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else PaintMods(g,W,H);
+        if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else PaintMods(g,W,H);
     }
     GraphicsState PushReveal(Graphics g,int i,bool repeat=true)=>PushFade(g,ArtworkTheme.Ease(Clamp01(((float)(Now-_viewAt)-.2f-(repeat?i%6:i)*.07f)/.9f)),40*_s);
     Rectangle _editFitted;
@@ -102,9 +102,9 @@ public sealed partial class ClassicSurface
         string lobby=GameLobby(),code=GetSetting("code").Replace(" ",""),host=GetSetting("server").Trim();
         string missing=OpenSmash.Core.OnlineSettings.Missing(lobby,code,host);   // (OpenSmash.Core.OnlineSettings: a code, a host:port)
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
-        if(missing=="code"){Alert("TYPE A LOBBY CODE","Type a lobby code: a word your friends type too.");return false;}
-        if(missing=="server"){Alert("CHECK YOUR SERVER","Type your friend's room code, or a server as host:port.");return false;}
-        try{WriteSettingsFiles();return true;}catch(Exception error){Alert("COULD NOT SAVE",error.Message);return false;}
+        if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
+        if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
+        try{WriteSettingsFiles();return true;}catch(Exception error){Alert("Could not save",error.Message);return false;}
     }
     public void ChangeSetting(string key,string value)
     {
@@ -120,7 +120,7 @@ public sealed partial class ClassicSurface
             if(GetSetting("lobby")!=YuzuLobby)
             {
                 try{OpenSmash.Core.OnlineSettings.SaveRoomMode(Project.ConfigFile("launcher.ini"),true);}
-                catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("COULD NOT SAVE",error.Message);return;}
+                catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",error.Message);return;}
                 _lobbyUnderRoom=GameLobby();_iniValues["lobby"]=YuzuLobby;   // (online_server.txt keeps the game's line, untouched)
             }
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,YuzuLobby)){_editingKey=null;_settingEdit.IsVisible=false;}
@@ -130,15 +130,15 @@ public sealed partial class ClassicSurface
         if(key is "room_server" or "room_nickname" or "room_format")
         {
             _iniValues[key]=value;_changedSettings.Add(key);
-            try { WriteSettingsFiles(); }catch(Exception error){Alert("COULD NOT SAVE",error.Message);}
+            try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
             InvalidateVisual();return;
         }
         if(key.StartsWith("theme_")) return;   // (the three colors follow the chosen palette only: ThemePresetControls.cs)
-        if(GameRunning) { Alert("CLOSE THE GAME","Close the game before changing its settings.");return; }
+        if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
         // (written at once and only on a choice here: closing after a game keeps the game's own language choice)
         if(key=="ui_language")
         {
-            try{SetIni(Project.ConfigFile("display.ini"),"",key,value);}catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("COULD NOT SAVE",UiLocale.Format("Could not save interface language: {0}",error.Message));return;}
+            try{SetIni(Project.ConfigFile("display.ini"),"",key,value);}catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",UiLocale.Format("Could not save interface language: {0}",error.Message));return;}
             _iniValues[key]=value;UiLocale.Select(value);InvalidateVisual();return;
         }
         if(key=="lobby")
@@ -148,7 +148,7 @@ public sealed partial class ClassicSurface
             if(GetSetting("lobby")==YuzuLobby)
             {   // (leaving Yuzu room: launcher.ini forgets it, and the choice goes on from the game's own line)
                 try{OpenSmash.Core.OnlineSettings.SaveRoomMode(Project.ConfigFile("launcher.ini"),false);}
-                catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("COULD NOT SAVE",error.Message);return;}
+                catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",error.Message);return;}
                 _iniValues["lobby"]=before;_lobbyUnderRoom=null;
             }
             _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
@@ -156,13 +156,13 @@ public sealed partial class ClassicSurface
             if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
             {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,value)){_editingKey=null;_settingEdit.IsVisible=false;}
-            try { WriteSettingsFiles(); }catch(Exception error){Alert("COULD NOT SAVE",error.Message);}
+            try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
             InvalidateVisual();return;
         }
         _changedSettings.Add(key);
         _iniValues[key]=value;
         if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
-        try { WriteSettingsFiles(); }catch(Exception error){Alert("COULD NOT SAVE",error.Message);}
+        try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
         InvalidateVisual();
     }
     void ScrollDetailsTo(float y)
@@ -238,7 +238,7 @@ public sealed partial class ClassicSurface
         if(Project==null)return;
         bool on=!SaveDiskOn;
         try{OpenSmash.Core.DiskSpace.SetSaving(Project.Root,on);_saveDisk=on;}
-        catch(Exception e) when (e is IOException or UnauthorizedAccessException){Alert("COULD NOT SAVE",e.Message);}
+        catch(Exception e) when (e is IOException or UnauthorizedAccessException){Alert("Could not save",e.Message);}
     }
     public void SetUpdateResult(string state,string message,string local="",string head="",int behind=0)
     {_updateState=state;_updateMessage=message;_updateLocal=local;_updateHead=head;_updateBehind=behind;_updateChecking=state=="checking";_updateApplying=state=="updating";InvalidateVisual();}
@@ -275,6 +275,6 @@ public sealed partial class ClassicSurface
         if(problem!="")lines.Add(problem);
         _gameOk=result.TryGetProperty("program",out var program)&&program.ValueKind==JsonValueKind.Object;
         _gameStatus=_gameOk==true?"Game files checked and ready":problem!=""?problem:"No supported game program found";
-        Alert(_gameOk==true?"FILES READY":"CHECK YOUR GAME FILES",string.Join("\n",lines));
+        Alert(_gameOk==true?"Files ready":"Check your game files",string.Join("\n",lines));
     }
 }

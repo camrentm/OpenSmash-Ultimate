@@ -24,13 +24,13 @@ public sealed partial class MainWindow
             await PrepareExternalChanges(forPlay:false,force);
 
         }
-        catch(Exception error){if(!_closed)Surface.Alert("COULD NOT CHECK MODS",error.Message);}
+        catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}
         finally{_checkingChanges=false;}
         if(_playQueued){_playQueued=false;if(!_closed&&!Surface.HasPrompt)await Action("play");}
         if(atBoot&&!_closed&&!Surface.IsInstaller&&!Surface.HasPrompt)
         {
             try{await AskShaders();if(!_closed)await CheckUpdates(atBoot:true);}
-            catch(Exception error){if(!_closed)Surface.Alert("STARTUP CHECK",error.Message);}
+            catch(Exception error){if(!_closed)Surface.Alert("Startup check",error.Message);}
         }
     }
     async Task<bool> PrepareExternalChanges(bool forPlay,bool force=false)

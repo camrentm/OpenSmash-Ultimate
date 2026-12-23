@@ -236,16 +236,16 @@ public sealed partial class ClassicSurface
     void PaintRemap(Graphics g, int W, int H)
     {
         float s = _s, x = Gutter * s, cw = W - 2 * x, colW = (cw - 24 * s) / 2;
-        PaintSectionHead(g, "04 / SETTINGS", "BUTTON LAYOUT");
+        PaintSectionHead(g, "Button layout", sub: true);
         var r = _remap;
         var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
-        float top = ContentTop * s - 4 * s;
+        float top = ContentTop * s - 14 * s;
         void Btn(string id, string label, float bx, float by, float bw, float bh, bool primary, bool enabled, bool selected = false)
         {
             ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary || selected, Hov(id, enabled && _hover == id), enabled, 12 * s, _alpha, press: Press(id));
             if (enabled && _keys && _remapFocus == id)
             {   // (the arrows' button: an accent edge; the hover's dimming read as disabled)
-                using var path = ArtworkTheme.Para(bx, by, bw, bh, Math.Min(12 * s, bh * 0.24f));
+                using var path = ArtworkTheme.RoundRect(bx, by, bw, bh, ArtworkTheme.ControlRadius * s);
                 var clip = g.Save();
                 g.SetClip(path, CombineMode.Intersect);
                 using (var pen = new Pen(A(ArtworkTheme.Accent), 4 * s)) g.DrawPath(pen, path);
@@ -256,7 +256,7 @@ public sealed partial class ClassicSurface
         var pads = r?.Pads ?? Array.Empty<PadDevice>();
         var sel = r?.Selected;
         if (pads.Count == 0)
-            ArtworkTheme.Label(g, "NO CONTROLLER CONNECTED", FM(12 * s), A(ArtworkTheme.Muted), x, top, 38 * s, 12 * s * 0.16f);
+            ArtworkTheme.Label(g, "No controller connected", FB(12 * s), A(ArtworkTheme.Muted), x, top, 38 * s, 0);
         float pw = (cw - 3 * 10 * s) / 4;
         using (var padFont = ArtworkTheme.Body(12 * s, true))
             for (int i = 0; i < Math.Min(4, pads.Count); i++)   // (names cut to the button: a long one ran into the next)
@@ -279,17 +279,17 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.DrawText(g, shown + (from == "" || own ? "" : "  (" + from + ")"), FB(12 * s), A(from == "" ? ArtworkTheme.Muted : ArtworkTheme.Accent),
                     rx + 140 * s, ry, colW - 350 * s, rowH, localize: false);
                 bool capturing = r.Capturing == b;
-                Btn("remap:set:" + b, capturing ? "PRESS..." : "SET", rx + colW - 196 * s, ry, 84 * s, rowH, false, r.Ready, capturing);
-                Btn("remap:clear:" + b, "DEFAULT", rx + colW - 106 * s, ry, 106 * s, rowH, false, r.Ready);
+                Btn("remap:set:" + b, capturing ? "Press..." : "Set", rx + colW - 196 * s, ry, 84 * s, rowH, false, r.Ready, capturing);
+                Btn("remap:clear:" + b, "Default", rx + colW - 106 * s, ry, 106 * s, rowH, false, r.Ready);
             }
         }
         float by = rowsTop + 8 * step + 12 * s, bh = 38 * s, half = (colW - 12 * s) / 2, right = x + colW + 24 * s;
         bool ready = r?.Ready == true;
-        string Switch(string key) => sel == null || r == null ? "OFF" : r.Effective(key).ToUpperInvariant();
-        Btn("remap:dpad_moves", "D-PAD MOVES: " + Switch("dpad_moves"), x, by, half, bh, false, ready);   // (two under each column)
-        Btn("remap:stick_taunts", "STICK TAUNTS: " + Switch("stick_taunts"), x + half + 12 * s, by, half, bh, false, ready);
-        Btn("remap:reset", "RESET CONTROLLER", right, by, half, bh, false, ready);
-        Btn("settings:pads", "OPEN CONTROLLERS.INI", right + half + 12 * s, by, half, bh, false, Project != null);
+        string Switch(string key) => sel == null || r == null ? "Off" : r.Effective(key).ToUpperInvariant();
+        Btn("remap:dpad_moves", "D-pad moves: " + Switch("dpad_moves"), x, by, half, bh, false, ready);   // (two under each column)
+        Btn("remap:stick_taunts", "Stick taunts: " + Switch("stick_taunts"), x + half + 12 * s, by, half, bh, false, ready);
+        Btn("remap:reset", "Reset controller", right, by, half, bh, false, ready);
+        Btn("settings:pads", "Open controllers.ini", right + half + 12 * s, by, half, bh, false, Project != null);
         string status = r?.Status is { Length: > 0 } text ? text : "Changes apply the next time the game starts.";
         ArtworkTheme.DrawWrapped(g, status, FB(13 * s), A(r?.StatusBad == true ? ArtworkTheme.Bad : ArtworkTheme.Muted), x, by + bh + 14 * s, cw, 40 * s);
         PopFade(g, st);

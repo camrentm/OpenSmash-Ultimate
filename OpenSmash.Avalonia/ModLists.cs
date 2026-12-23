@@ -24,7 +24,7 @@ public sealed partial class MainWindow
 
     async Task CheckMods()
     {
-        CheckModIdle(); Surface.SetOperationLabel("CHECKING MODS"); Surface.OperationRunning = true;
+        CheckModIdle(); Surface.SetOperationLabel("Checking mods"); Surface.OperationRunning = true;
         try
         {
             var conflicts = ModResult(await Python("os_mods.py", "conflicts"));
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         if(choice=="link")Directory.CreateSymbolicLink(destination,path);
         else
         {
-            Surface.SetOperationLabel("COPYING MOD");Surface.OperationRunning=true;
+            Surface.SetOperationLabel("Copying mod");Surface.OperationRunning=true;
             try{await Task.Run(()=>CopyModFolder(path,destination));}
             finally{Surface.OperationRunning=false;}
         }
@@ -112,25 +112,25 @@ public sealed partial class MainWindow
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             { Title = "Share mods", SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [json] });
         if (file?.TryGetLocalPath() is not string path) return;
-        CheckModIdle(); Surface.SetOperationLabel("SAVING THE LIST"); Surface.OperationRunning = true;
+        CheckModIdle(); Surface.SetOperationLabel("Saving the list"); Surface.OperationRunning = true;
         try
         {
             var result = ModResult(await Python("os_mods.py", "export-list", path));
-            Surface.Alert("SHARE MODS", "Saved: " + path + ModListLocalNote(result));
+            Surface.Alert("Share mods", "Saved: " + path + ModListLocalNote(result));
         }
         finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
     }
 
     async Task CopyModCode()
     {
-        CheckModIdle(); Surface.SetOperationLabel("MAKING THE CODE"); Surface.OperationRunning = true;
+        CheckModIdle(); Surface.SetOperationLabel("Making the code"); Surface.OperationRunning = true;
         try
         {
             var result = ModResult(await Python("os_mods.py", "export-code"));
-            if (result.GetProperty("count").GetInt32() == 0) { Surface.Alert("SHARE MODS", "No mods to share yet."); return; }
+            if (result.GetProperty("count").GetInt32() == 0) { Surface.Alert("Share mods", "No mods to share yet."); return; }
             if (Clipboard == null) throw new InvalidOperationException("The clipboard is not available.");
             await Clipboard.SetTextAsync(result.GetProperty("code").GetString() ?? "");
-            Surface.Alert("SHARE MODS", "Code copied. Send it to a friend: they pick Share mods, then Paste code." + ModListLocalNote(result));
+            Surface.Alert("Share mods", "Code copied. Send it to a friend: they pick Share mods, then Paste code." + ModListLocalNote(result));
         }
         finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
     }
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
     {
         CheckModIdle();
         string? code = OpenSmash.Core.ModListCode.Find(Clipboard == null ? "" : await Clipboard.TryGetTextAsync() ?? "");
-        if (code == null) { Surface.Alert("SHARE MODS", "Copy a friend's mod list code first, then pick Paste code."); return; }
+        if (code == null) { Surface.Alert("Share mods", "Copy a friend's mod list code first, then pick Paste code."); return; }
         string path = Path.Combine(Path.GetTempPath(), "opensmash-pasted-mod-list.txt");
         File.WriteAllText(path, code);
         await InstallSharedList(path);
@@ -152,25 +152,25 @@ public sealed partial class MainWindow
         var plan = ModResult(await Python("os_mods.py", "plan-list", path));
         string[] install = ModListNames(plan, "install"), already = ModListNames(plan, "already"), missing = ModListNames(plan, "missing");
         string notHere = missing.Length == 0 ? "" : "\n\nNot on GameBanana (ask your friend for them): " + string.Join(", ", missing);
-        if (install.Length + already.Length == 0) { Surface.Alert("SHARE MODS", "This list has no mods to install." + notHere); return; }
-        Surface.Confirm("INSTALL THESE MODS?", $"Download {install.Length} mods from GameBanana? {already.Length} are already here.\n\nYour mods are turned on or off, and put in order, as the list has them." + notHere, async () =>
+        if (install.Length + already.Length == 0) { Surface.Alert("Share mods", "This list has no mods to install." + notHere); return; }
+        Surface.Confirm("Install these mods?", $"Download {install.Length} mods from GameBanana? {already.Length} are already here.\n\nYour mods are turned on or off, and put in order, as the list has them." + notHere, async () =>
         {
             try
             {
-                CheckModIdle(); Surface.SetOperationLabel("INSTALLING THE LIST"); Surface.OperationRunning = true;
+                CheckModIdle(); Surface.SetOperationLabel("Installing the list"); Surface.OperationRunning = true;
                 try
                 {
                     var result = ModResult(await Python("os_mods.py", "import-list", path));
                     if (result.TryGetProperty("installed", out var installed)) new OpenSmash.Core.ModChanges(RequireProject()).Remember(installed.EnumerateArray().Select(n => n.GetString()!));
                     await RefreshMods();
                     string[] failed = ModListNames(result, "failed"), left = ModListNames(result, "missing");
-                    Surface.Alert("SHARE MODS", $"{ModListNames(result, "installed").Length} installed, {ModListNames(result, "already").Length} already here."
+                    Surface.Alert("Share mods", $"{ModListNames(result, "installed").Length} installed, {ModListNames(result, "already").Length} already here."
                         + (failed.Length == 0 ? "" : "\n\nDid not download (try again later): " + string.Join(", ", failed))
                         + (left.Length == 0 ? "" : "\n\nNot on GameBanana (ask your friend for them): " + string.Join(", ", left)));
                 }
                 finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
             }
-            catch (Exception error) { Surface.Alert("COULD NOT INSTALL", error.Message); }
+            catch (Exception error) { Surface.Alert("Could not install", error.Message); }
         });
     }
 }

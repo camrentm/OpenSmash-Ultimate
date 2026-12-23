@@ -223,9 +223,9 @@ try
     Check(surface.IsInstaller,"failed installation stays in installer for resume");
     Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!);File.WriteAllText(project.GameExecutable,"synthetic fixture");
     surface.Navigate("setup");surface.SetProject(project);
-    Check(!surface.IsInstaller&&surface.CurrentView=="home","built projects open the regular launcher");
+    Check(!surface.IsInstaller&&surface.CurrentView=="play","built projects open the regular launcher");
     surface.FrozenTime=10;
-    Capture("launcher-home");
+    Capture("launcher-play-first");
     foreach(string mode in new[]{"mods","vanilla"})
     {
         surface.InvalidateVisual();
@@ -236,10 +236,10 @@ try
         Check(hits.Where(hit=>hit.Id.StartsWith("nav:")).All(hit=>hit.R.Right<minimize.Left),
             mode+": header navigation leaves the minimize button clear");
     }
-    // PLAY opens the Play page and starts nothing; the cards start the game.
+    // Play in the header opens its page and starts nothing; the cards start the game.
     string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "community:arena")asked=id;}
-    surface.Activate("nav:play");
-    Check(surface.CurrentView=="play"&&asked==null,"PLAY opens the Play page without starting the game");
+    surface.Navigate("mods");surface.Activate("nav:play");
+    Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
     surface.Activate("play:vanilla");Check(asked=="play"&&surface.LaunchMode=="vanilla"&&File.ReadAllText(project.PathIn("build","launch_mode.txt")).Trim()=="vanilla","Play vanilla starts without mods and is remembered");
     asked=null;surface.Activate("play:mods");Check(asked=="play"&&surface.LaunchMode=="mods","Play modded starts with mods");
@@ -251,8 +251,8 @@ try
     surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");
     surface.ArenaSupported=true;surface.Activate("play:arena");Check(asked=="community:arena","SSBU Arena card hands over");
     surface.ArenaSupported=OperatingSystem.IsWindows();surface.ActionRequested-=Asked;
-    surface.FrozenTime=10;surface.Activate("nav:back");Check(surface.CurrentView=="home","BACK leaves the Play page");
-    surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
+    surface.FrozenTime=10;
+    surface.Navigate("play");surface.FrozenTime=14;surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
     Check(surface.StartingGame,"Play exposes the Starting game state while readiness is pending");
     surface.GameRunning=false;surface.StartingGame=false;
     surface.Navigate("settings");surface.FrozenTime=15;
@@ -313,6 +313,7 @@ try
     string[] Found()=>Rows().Distinct().ToArray();
     void TypeText(string text)=>surface.RaiseEvent(new Avalonia.Input.TextInputEventArgs{RoutedEvent=Avalonia.Input.InputElement.TextInputEvent,Text=text});
     Check(Found().Length==4,"mods search: every mod is listed before a letter is typed");
+    surface.FrozenTime=24;Capture("launcher-mods-list");surface.FrozenTime=20;
     TypeText("blue");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: typing keeps the mods whose name holds the text");
     surface.Activate("modfind:clear");TypeText("ann");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: an author's name finds the mod");
     surface.Activate("modfind:clear");TypeText("dusk");Check(Found().SequenceEqual(new[]{"pack-a","pack-b"}),"mods search: a part's name keeps its whole group");
@@ -321,10 +322,10 @@ try
     surface.Activate("modshow:off");Check(Found().SequenceEqual(new[]{"night-stage","pack-a","pack-b"}),"mods filter: OFF keeps the mods off and a group with a part off");
     surface.Activate("modshow:warn");Check(Found().SequenceEqual(new[]{"night-stage"}),"mods filter: WARNINGS keeps the mods with a warning");
     TypeText("zzz");Check(Found().Length==0,"mods search: no row when nothing fits");
-    surface.Navigate("home");surface.Navigate("mods");Check(Found().Length==4,"mods search: the text and the filter do not outlive the page");
+    surface.Navigate("play");surface.Navigate("mods");Check(Found().Length==4,"mods search: the text and the filter do not outlive the page");
     surface.SetMods("{\"mods\":[]}");surface.FrozenTime=20;
 
-    surface.Navigate("home");surface.FrozenTime=30;
+    surface.Navigate("play");surface.FrozenTime=30;
     var prompt=surface.ShowNewMods(["Synthetic mod"]);surface.FrozenTime=31;Capture("launcher-new-mod");
     surface.Activate("nav:play");Check(!prompt.IsCompleted,"new-mod prompt blocks background actions");
     surface.Activate("newmods:build");Check(prompt.Result=="enable","original new-mod button enables the discovered mod");
@@ -335,19 +336,22 @@ try
     Check(surface.UpdatePromptEnabled,"update notifications default to enabled with no preference file");
     surface.SetUpdateResult("available","Synthetic update available.");prompt=surface.ShowUpdatePrompt();surface.FrozenTime=36;Capture("launcher-update-prompt");surface.Activate("update_prompt:dont");surface.Activate("update_prompt:later");Check(prompt.Result=="later"&&!surface.UpdatePromptEnabled,"original update opt-out persists in project configuration");
     var importChoice=surface.ChooseModImport();surface.Activate("modal:mid");Check(importChoice.Result=="link","Add mod preserves symbolic-link option");
-    surface.Navigate("home");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
+    surface.Navigate("play");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
     Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
-    surface.Navigate("home");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
+    surface.Navigate("play");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
     // Avalonia reads DrawImage's source rect in pixels; a DPI-scaled frame was cropped and magnified on a 175% monitor.
     var frameDpi=((Avalonia.Media.Imaging.WriteableBitmap)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Dpi;
     Check(frameDpi==new Vector(96,96),"the launcher frame is drawn 1:1 at every monitor scaling");
-    window.MouseDown(new Avalonia.Point(1142,36),Avalonia.Input.MouseButton.Left);
-    window.MouseUp(new Avalonia.Point(1142,36),Avalonia.Input.MouseButton.Left);
-    Check(surface.CurrentView=="settings","original header hit targets navigate through real pointer events");
+    {   // (the header's Settings, wherever it is)
+        var hits=(List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
+        var link=hits.Single(hit=>hit.Id=="nav:settings").R;var at=new Avalonia.Point(link.X+link.Width/2,link.Y+link.Height/2);
+        window.MouseDown(at,Avalonia.Input.MouseButton.Left);window.MouseUp(at,Avalonia.Input.MouseButton.Left);
+    }
+    Check(surface.CurrentView=="settings","header hit targets navigate through real pointer events");
     {
         var settingRows=(Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settings",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
         int gameRow=-1;for(int i=0;i<settingRows.Length;i++)if((string?)settingRows.GetValue(i)!.GetType().GetField("Key")!.GetValue(settingRows.GetValue(i))=="game_files")gameRow=i;
@@ -357,7 +361,7 @@ try
         surface.Navigate("setup");
         Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","adding DLC reopens setup for a built game");
         surface.Activate("act:home");
-        Check(!surface.IsInstaller&&surface.CurrentView=="home","setup opened from Settings has a way back to the launcher");
+        Check(!surface.IsInstaller&&surface.CurrentView=="play","setup opened from Settings has a way back to the launcher");
     }
     surface.SetProject(project,forceInstaller:true);
     Check(surface.IsInstaller,"explicit installer mode still opens setup for built projects");
@@ -377,7 +381,7 @@ try
     var moved=new MainWindow([],empty,enableBackgroundActions:false);
     Check(moved.Surface.IsFirstRun,"moving the launcher to an empty folder shows download setup, regardless of working directory or remembered projects");moved.Close();
     var local=new MainWindow([],root,enableBackgroundActions:false);
-    Check(local.Surface.CurrentView=="home","placing the launcher beside a built game shows the regular launcher");local.Close();
+    Check(local.Surface.CurrentView=="play","placing the launcher beside a built game shows the regular launcher");local.Close();
     string fresh=Path.Combine(root,"new-project");Directory.CreateDirectory(Path.Combine(fresh,"runtime"));Directory.CreateDirectory(Path.Combine(fresh,"tools"));File.WriteAllText(Path.Combine(fresh,"tools","os_mods.py"),"");
     var unbuilt=new MainWindow([],fresh,enableBackgroundActions:false);
     Check(unbuilt.Surface.CurrentView=="installer:setup","placing the launcher beside an unbuilt project shows the installer");unbuilt.Close();
@@ -391,6 +395,7 @@ try
     StickChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

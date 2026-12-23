@@ -133,7 +133,7 @@ public sealed partial class MainWindow
                 await _account.SignOutAsync();
                 _standingPass?.Dispose(); _standingPass = null;
                 new OnlinePass(_account, root).Remove();
-                c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Open = false; c.Error = ""; c.Shown = true;
+                c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
                 c.Mastery = null; c.MasteryAsked = false;
                 _ = CommunityRefresh();
                 break;

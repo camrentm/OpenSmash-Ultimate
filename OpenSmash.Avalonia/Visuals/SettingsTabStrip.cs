@@ -102,14 +102,8 @@ public sealed partial class ClassicSurface
     // ---------------------------------------------------------------------------
     // What a settings page is drawn with: thin lines, rounded outlines and the body font in sentence case
 
-    /// <summary>text and marks on the accent: white, or near-black where the theme's accent is a light one</summary>
-    Color OnAccent => Luminance(ArtworkTheme.Accent) > 0.3f ? Color.FromArgb(255, 16, 16, 18) : Color.White;
-
-    static float Luminance(Color c)
-    {
-        static float L(byte v) { float f = v / 255f; return f <= 0.04045f ? f / 12.92f : MathF.Pow((f + 0.055f) / 1.055f, 2.4f); }
-        return 0.2126f * L(c.R) + 0.7152f * L(c.G) + 0.0722f * L(c.B);
-    }
+    Color OnAccent => ArtworkTheme.OnAccent;
+    static float Luminance(Color c) => Visuals.ArtworkTheme.Luminance(c);
 
     void SettingsLine(Graphics g, float x1, float x2, float y)
     {
@@ -141,34 +135,28 @@ public sealed partial class ClassicSurface
 
     // A button of a settings page: outlined, or filled with the accent for the page's main action.
     void SettingsButton(Graphics g, string label, float x, float y, float w, float h, bool primary, float hover, bool enabled, float px, float press = 0)
-    {
-        float s = _s, e = enabled ? ArtworkTheme.Ease(hover) : 0;
-        if (primary)
-        {
-            using var p = ArtworkTheme.RoundRect(x, y, w, h, 5 * s);
-            Color fill = ArtworkTheme.Mix(ArtworkTheme.Accent, OnAccent, 0.14f * e + 0.1f * (enabled ? press : 0));
-            using var b = new SolidBrush(A(ArtworkTheme.Fade(fill, enabled ? 1 : 0.4f)));
-            g.FillPath(b, p);
-        }
-        else SettingsBox(g, x, y, w, h, Math.Min(1, e + press), enabled: enabled);
-        Font font = FB(px, true);
-        float room = w - 20 * s, tw = ArtworkTheme.TextWidth(g, label, font);
-        if (tw > room) font = FB(px * Math.Max(0.75f, MathF.Floor(room / tw * 20) / 20), true);
-        Color ink = primary ? ArtworkTheme.Fade(OnAccent, enabled ? 1 : 0.6f) : enabled ? ArtworkTheme.Text : ArtworkTheme.Dim;
-        ArtworkTheme.Label(g, FitValue(g, label, font, 0, room), font, A(ink), x, y, h, 0, StringAlignment.Center, w);
-    }
+        => ArtworkTheme.ButtonAnimated(g, label, x, y, w, h, _s, primary, hover, enabled, px, _alpha, press);
 
     // An On / Off switch, its right end at right. (The knob sits on the saved value even when the row is dimmed, and only
     // the colour fades.)
     const float SwitchW = 46, SwitchH = 24;
-    void SettingsSwitch(Graphics g, float right, float y, float h, bool on, float hover, bool enabled = true)
+    // (mixed: a mod whose parts are not all on or all off; its knob is in the middle)
+    void SettingsSwitch(Graphics g, float right, float y, float h, bool on, float hover, bool enabled = true, bool mixed = false)
     {
         float s = _s, w = SwitchW * s, sh = SwitchH * s, x = right - w, sy = y + (h - sh) / 2, d = sh - 6 * s;
         Color track = on ? ArtworkTheme.Fade(ArtworkTheme.Accent, enabled ? 1 - 0.12f * hover : 0.4f) : ArtworkTheme.Fade(ArtworkTheme.Text, enabled ? 0.32f + 0.1f * hover : 0.14f);
         using (var p = ArtworkTheme.RoundRect(x, sy, w, sh, sh / 2))
         using (var b = new SolidBrush(A(track))) g.FillPath(b, p);
         Color knob = on ? OnAccent : Luminance(ArtworkTheme.Bg) > 0.5f ? ArtworkTheme.Bg : ArtworkTheme.Text;
-        using (var b = new SolidBrush(A(ArtworkTheme.Fade(knob, enabled ? 1 : 0.5f)))) g.FillEllipse(b, on ? right - d - 3 * s : x + 3 * s, sy + 3 * s, d, d);
+        using (var b = new SolidBrush(A(ArtworkTheme.Fade(knob, enabled ? 1 : 0.5f)))) g.FillEllipse(b, mixed ? x + (w - d) / 2 : on ? right - d - 3 * s : x + 3 * s, sy + 3 * s, d, d);
+    }
+
+    // The mark of the chosen line of a list.
+    void PaintTick(Graphics g, float cx, float cy)
+    {
+        float s = _s;
+        using var pen = new Pen(A(ArtworkTheme.Accent), Math.Max(1.4f, 2 * s));
+        g.DrawLines(pen, new[] { new PointF(cx - 5 * s, cy), new PointF(cx - 1.5f * s, cy + 3.5f * s), new PointF(cx + 5 * s, cy - 4 * s) });
     }
 
     // The list's icons, drawn as lines in a 20 x 20 box.

@@ -234,31 +234,6 @@ namespace OpenSmash.Visuals
             return p;
         }
 
-        // The site's slanted shape: clip-path polygon(cut 0, 100% 0, calc(100% - cut) 100%, 0 100%).
-        public GraphicsPath Para(float x, float y, float w, float h, float cut)
-        {
-            var p = new GraphicsPath();
-            p.AddPolygon(new[] { new PointF(x + cut, y), new PointF(x + w, y), new PointF(x + w - cut, y + h), new PointF(x, y + h) });
-            return p;
-        }
-
-        // A card with its top-right corner cut off (.card).
-        public GraphicsPath CutCorner(float x, float y, float w, float h, float cut)
-        {
-            var p = new GraphicsPath();
-            p.AddPolygon(new[] { new PointF(x, y), new PointF(x + w - cut, y), new PointF(x + w, y + cut), new PointF(x + w, y + h), new PointF(x, y + h) });
-            return p;
-        }
-
-        // Top-right and bottom-left corners cut (.status, dialogs).
-        public GraphicsPath CutCorners(float x, float y, float w, float h, float cut)
-        {
-            var p = new GraphicsPath();
-            p.AddPolygon(new[] { new PointF(x, y), new PointF(x + w - cut, y), new PointF(x + w, y + cut), new PointF(x + w, y + h),
-                                 new PointF(x + cut, y + h), new PointF(x, y + h - cut) });
-            return p;
-        }
-
         // The red bar that fades out to the right (the running install step).
         public void FillAccentBar(Graphics g, float x, float y, float w, float h, float r, int alpha)
         {
@@ -268,169 +243,58 @@ namespace OpenSmash.Visuals
             g.FillRectangle(b, x, y, Math.Max(2, h / 12), h);
         }
 
-        // A dark card with the standard hairline border and the cut corner.
-        public void Card(Graphics g, float x, float y, float w, float h, float r, float s, int fillAlpha = 242)
+        /// <summary>corner radii at 720 lines: controls (as Settings' lists and buttons) and panels</summary>
+        public const float ControlRadius = 5, PanelRadius = 8;
+
+        // A panel: a slightly lighter surface with a thin outline and round corners.
+        public void Card(Graphics g, float x, float y, float w, float h, float s, float alpha = 1, float hover = 0, Color? edge = null)
         {
-            float cut = 16 * s;
-            using var p = CutCorner(x, y, w, h, cut);
-            using (var b = new SolidBrush(Color.FromArgb(fillAlpha, Bg2)))
-                g.FillPath(b, p);
-            using (var pen = new Pen(Line, Math.Max(1, s)))
-            {
-                g.DrawPath(pen, p);
-            }
-            using (var pen = new Pen(Fade(Dim, 0.8f), Math.Max(1, 1.5f * s)))
-                g.DrawLine(pen, x + w - cut, y, x + w, y + cut);
+            using var p = RoundRect(x, y, w, h, PanelRadius * s);
+            using (var b = new SolidBrush(Fade(Mix(Bg2, Bg3, hover), alpha))) g.FillPath(b, p);
+            using var pen = new Pen(Fade(edge ?? Fade(Text, 0.16f + 0.3f * hover), alpha), Math.Max(1, s));
+            g.DrawPath(pen, p);
         }
 
-        // Primary (white; dims on hover; Accent red while pressed) or ghost (outlined; dims on hover).
+        /// <summary>text and marks on the accent: white, or near-black where the theme's accent is a light one</summary>
+        public Color OnAccent => Luminance(Accent) > 0.3f ? Color.FromArgb(255, 16, 16, 18) : Color.White;
+
+        public static float Luminance(Color c)
+        {
+            static float L(byte v) { float f = v / 255f; return f <= 0.04045f ? f / 12.92f : MathF.Pow((f + 0.055f) / 1.055f, 2.4f); }
+            return 0.2126f * L(c.R) + 0.7152f * L(c.G) + 0.0722f * L(c.B);
+        }
+
+        // Primary: filled with the accent, for a page's main action. Otherwise outlined.
         public void Button(Graphics g, string label, float x, float y, float w, float h, float s, bool primary, bool hot, bool enabled = true, float textPx = 0)
             => ButtonAnimated(g, label, x, y, w, h, s, primary, hot ? 1 : 0, enabled, textPx);
 
         public void ButtonAnimated(Graphics g, string label, float x, float y, float w, float h, float s, bool primary, float hover,
-            bool enabled = true, float textPx = 0, float alpha = 1, Action<Graphics, Color, float, float>? icon = null, float press = 0)
+            bool enabled = true, float textPx = 0, float alpha = 1, float press = 0)
         {
-            if (!enabled) { hover = 0; press = 0; alpha *= 0.45f; }
-            float e = Ease(hover);
-            float p = Ease(press);
-            // (2026-12-19) Hover and press change the colors only: the button no longer lifts.
-            float cut = Math.Min(12 * s, h * 0.24f);
-            using var path = Para(x, y, w, h, cut);
-            var state = g.Save();
-            g.SetClip(path, CombineMode.Intersect);
-
-            Color baseFill;
-            Color fg;
-            if (primary)
+            float e = enabled ? Ease(hover) : 0, d = enabled ? press : 0;
+            using (var p = RoundRect(x, y, w, h, ControlRadius * s))
             {
-                // Idle white → clearly dimmer grey on hover → SMASH Accent while held.
-                Color idle = Text;
-                Color dimmed = Color.FromArgb(255, 150, 150, 148);
-                baseFill = Mix(idle, dimmed, e * (1 - p));
-                baseFill = Mix(baseFill, Accent, p);
-                fg = Mix(Bg, Color.White, Math.Max(e * 0.35f, p));
+                Color fill = primary ? Fade(Mix(Accent, OnAccent, 0.14f * e + 0.1f * d), enabled ? 1 : 0.4f) : Fade(Text, 0.03f + 0.05f * Math.Min(1, e + d));
+                using (var b = new SolidBrush(Fade(fill, alpha))) g.FillPath(b, p);
+                if (!primary)
+                    using (var pen = new Pen(Fade(Fade(Text, enabled ? 0.45f + 0.35f * Math.Min(1, e + d) : 0.2f), alpha), Math.Max(1, s))) g.DrawPath(pen, p);
             }
-            else
-            {
-                // Outlined: darken on hover / press (visible dim, not a brighten).
-                baseFill = Color.FromArgb(16, 255, 255, 255);
-                fg = Mix(Text, Color.FromArgb(255, 120, 120, 118), Math.Max(e * 0.7f, p * 0.45f));
-            }
-            using (var b = new SolidBrush(Fade(baseFill, alpha))) g.FillPath(b, path);
-            if (!primary)
-            {
-                int edge = 140 - (int)(70 * e) - (int)(30 * p);
-                using (var pen = new Pen(Fade(Color.FromArgb(Math.Clamp(edge, 50, 140), 255, 255, 255), alpha), 4 * s))
-                    g.DrawPath(pen, path);
-            }
-            if (e > 0 || p > 0)
-            {
-                // Shared dark wash so both primary and ghost clearly dim under the pointer.
-                int a = primary ? (int)((55 * e + 0 * p) * alpha * (1 - p)) : (int)((70 * e + 50 * p) * alpha);
-                if (a > 0)
-                {
-                    using var wash = new SolidBrush(Color.FromArgb(Math.Clamp(a, 0, 255), 0, 0, 0));
-                    g.FillPath(wash, path);
-                }
-            }
-            g.Restore(state);
-
-            using var f = Body(textPx > 0 ? textPx : 14 * s, true);
-            float sp = f.Size * 0.1f;
-            string text = label.ToUpperInvariant();
-            if (icon == null)
-            {
-                Label(g, text, f, Fade(fg, alpha), x, y, h, sp, StringAlignment.Center, w);
-            }
-            else
-            {
-                float iconW = h * 0.36f, gap = 10 * s;
-                float tw = TextWidth(g, text, f, sp);
-                float tx = x + (w - tw - gap - iconW) / 2;
-                Label(g, text, f, Fade(fg, alpha), tx, y, h, sp);
-                icon(g, Fade(fg, alpha), tx + tw + gap, y + h / 2);
-            }
+            // (a label too long for its button: smaller, down to three quarters, then cut)
+            float px = textPx > 0 ? textPx : 14 * s, room = w - 16 * s;
+            Font f = Body(px, true);
+            float tw = TextWidth(g, label, f);
+            if (tw > room) { f.Dispose(); f = Body(px * Math.Max(0.75f, MathF.Floor(room / tw * 20) / 20), true); }
+            Color ink = primary ? Fade(OnAccent, enabled ? 1 : 0.6f) : enabled ? Text : Dim;
+            DrawFitted(g, label, f, Fade(ink, alpha), x, y, w, h, room);
+            f.Dispose();
         }
 
-        // ---------------------------------------------------------------------------
-        // Background: near-black, a red glow upper right, a faint white glow lower left,
-        // scanlines; optionally the two slashes of the site's install section.
-        public Bitmap MakeBackground(int W, int H, Bitmap? logo, bool slashes = true)
+        void DrawFitted(Graphics g, string label, Font f, Color ink, float x, float y, float w, float h, float room)
         {
-            var bmp = Glows(W, H);
-            using var g = Graphics.FromImage(bmp);
-
-            if (slashes)
-            {
-                var st = g.Save();
-                g.TranslateTransform(W / 2f, H / 2f);
-                g.RotateTransform(-14);
-                g.TranslateTransform(-W / 2f, -H / 2f);
-                using (var b = new SolidBrush(Color.FromArgb(64, 255, 255, 255)))
-                    g.FillRectangle(b, -W * 0.2f, H * 0.18f, W * 1.4f, Math.Max(1, H / 360f));
-                using (var b = new SolidBrush(Color.FromArgb(8, 255, 255, 255)))
-                    g.FillRectangle(b, -W * 0.2f, H * 0.78f - H / 6f, W * 1.4f, H / 6f);
-                g.Restore(st);
-            }
-
-            using (var b = new SolidBrush(Color.FromArgb(3, 255, 255, 255)))
-                for (int y = 0; y < H; y += 3)
-                    g.FillRectangle(b, 0, y, W, 1);
-
-            return bmp;
-        }
-
-        // Bg under two radial-gradient(ellipse rx ry at cx cy, color, transparent 70%) glows,
-        // computed per pixel and dithered: a gradient brush this faint bands into visible rings.
-        Bitmap Glows(int W, int H)
-        {
-            var glows = new (float Cx, float Cy, float Rx, float Ry, float R, float G, float B, float A)[]
-            {
-                (W * 0.70f, H * 0.40f, W * 0.60f * 0.7f, H * 0.50f * 0.7f, Accent.R, Accent.G, Accent.B, 0.16f),
-                (W * 0.10f, H * 1.00f, W * 0.80f * 0.7f, H * 0.60f * 0.7f, 255, 255, 255, 0.06f),
-            };
-            var bmp = new Bitmap(W, H);
-            var data = bmp.Native.GetPixels();
-            var row = new byte[W * 4];
-            uint seed = 2463534242;
-            for (int y = 0; y < H; y++)
-            {
-                for (int x = 0; x < W; x++)
-                {
-                    float r = Bg.R, gr = Bg.G, b = Bg.B;
-                    foreach (var gl in glows)
-                    {
-                        float dx = (x + 0.5f - gl.Cx) / gl.Rx, dy = (y + 0.5f - gl.Cy) / gl.Ry;
-                        float d = MathF.Sqrt(dx * dx + dy * dy);
-                        if (d >= 1) continue;
-                        float a = gl.A * (1 - d);
-                        r += (gl.R - r) * a; gr += (gl.G - gr) * a; b += (gl.B - b) * a;
-                    }
-                    seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
-                    float n = (seed & 0xFFFF) / 65536f;
-                    int i = x * 4;
-                    row[i] = (byte)Math.Min(255, (int)(b + n));
-                    row[i + 1] = (byte)Math.Min(255, (int)(gr + n));
-                    row[i + 2] = (byte)Math.Min(255, (int)(r + n));
-                    row[i + 3] = 255;
-                }
-                System.Runtime.InteropServices.Marshal.Copy(row, 0, data + y * bmp.Native.RowBytes, row.Length);
-            }
-            return bmp;
-        }
-
-        // ---------------------------------------------------------------------------
-        // Window chrome shared by both forms
-        public void CloseButton(Graphics g, int W, float s, bool hot, out RectangleF hit)
-        {
-            float size = 34 * s;
-            float x = W - 24 * s - size;
-            float y = 22 * s;
-            float c = size / 2f, a = size * 0.22f;
-            using var pen = new Pen(hot ? Accent : Muted, Math.Max(1.4f, 1.6f * s));
-            g.DrawLine(pen, x + c - a, y + c - a, x + c + a, y + c + a);
-            g.DrawLine(pen, x + c + a, y + c - a, x + c - a, y + c + a);
-            hit = new RectangleF(x - 4 * s, y - 4 * s, size + 8 * s, size + 8 * s);
+            string text = FitText(g, label, f, 0, room);
+            var (cap, top) = Caps(f);
+            using var b = new SolidBrush(ink);
+            g.DrawString(text, f, b, x + (w - TextWidth(g, text, f, 0, false)) / 2, y + (h - cap) / 2 - top, Typo);
         }
 
     }

@@ -77,8 +77,8 @@ public sealed partial class MainWindow
         var window = Box(rows);
         var code = new TextBox { Text = lastCode, PlaceholderText = "XXXXX-XXXXX", MaxLength = 16 };
         var wrong = Words("");
-        var host = Wide("HOST");
-        var join = Wide("JOIN");
+        var host = Wide("Host");
+        var join = Wide("Join");
         host.Click += (_, _) => window.Close(((bool, string)?)(true, code.Text ?? ""));
         void Join()
         {

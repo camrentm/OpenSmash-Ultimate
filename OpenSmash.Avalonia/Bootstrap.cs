@@ -40,7 +40,7 @@ public sealed partial class MainWindow
                     using var child = Process.Start(start) ?? throw new IOException("The installed launcher did not start.");
                     _closeAfterBootstrap = true;
                 }
-                catch (Exception error) { Surface.Alert("OPENSMASH IS READY", "The project was installed. Setup can continue in this window.\n\n" + error.Message); }
+                catch (Exception error) { Surface.Alert("OpenSmash is ready", "The project was installed. Setup can continue in this window.\n\n" + error.Message); }
             }
         }
         catch (OperationCanceledException) { Surface.FinishBootstrap("Download cancelled. No existing project files were changed."); }
@@ -49,7 +49,7 @@ public sealed partial class MainWindow
             string line = ReportSetup(new SetupFailure { Kind = "install_error", Where = "first start: download of the project", Error = SetupReport.Describe(error), Detail = error.ToString() },
                                       (before, now) => Surface.ShowReportLine(before, now));
             string shown = error.Message + (line.Length > 0 ? "\n\n" + line : "");
-            if(Surface.IsFirstRun)Surface.FinishBootstrap(shown);else Surface.Alert("SETUP",shown);
+            if(Surface.IsFirstRun)Surface.FinishBootstrap(shown);else Surface.Alert("Setup",shown);
         }
         finally
         {

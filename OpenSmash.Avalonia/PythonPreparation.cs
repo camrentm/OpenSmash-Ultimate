@@ -22,7 +22,7 @@ public sealed partial class MainWindow
             if(ready==0)return;
         }
         bool ownsBusy=!Surface.OperationRunning;
-        if(ownsBusy){Surface.SetOperationLabel("SETTING UP PYTHON");Surface.OperationRunning=true;}
+        if(ownsBusy){Surface.SetOperationLabel("Setting up Python");Surface.OperationRunning=true;}
         try
         {
             int code=await ProcessRunner.Run(new Command("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",script,"-PythonOnly"],p.Root),_=>{},CancellationToken.None,logPath:p.PathIn("build","logs","python_setup.log"));

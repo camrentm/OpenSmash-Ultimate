@@ -13,18 +13,6 @@ static class ThemeChecks
         return bitmap.GetPixel(x,y);
     }
 
-    static object WarmSlashCache(ClassicSurface surface)
-    {
-        var assembly = typeof(ClassicSurface).Assembly;
-        var bitmapType = assembly.GetType("OpenSmash.Visuals.Bitmap")!;
-        var graphicsType = assembly.GetType("OpenSmash.Visuals.Graphics")!;
-        using var bitmap = (IDisposable)Activator.CreateInstance(bitmapType, [320, 180])!;
-        using var graphics = (IDisposable)graphicsType.GetMethod("FromImage")!.Invoke(null, [bitmap])!;
-        typeof(ClassicSurface).GetMethod("DrawSlashes", BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface, [graphics, 320, 180, 5f]);
-        return typeof(ClassicSurface).GetField("_slashCache", BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)
-            ?? throw new Exception("Settled diagonal artwork did not populate its cache.");
-    }
-
     public static void Run(string temporary)
     {
         string root = Path.Combine(temporary, "theme-checks");
@@ -37,11 +25,7 @@ static class ThemeChecks
         var window = new MainWindow([],root,enableBackgroundActions:false);
         var surface = window.Surface;
         Check(surface.GetSetting("theme_accent")=="#FF3B30" && surface.GetSetting("theme_preset")=="builtin:OpenSmash", "invalid saved color falls back to the OpenSmash palette");
-        var previous = WarmSlashCache(surface);
         surface.ChangeSetting("theme_preset", "builtin:Tokyo Night");
-        Check(typeof(ClassicSurface).GetField("_slashCache", BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface) == null,
-            "a palette choice immediately invalidates cached diagonal artwork");
-        Check(!ReferenceEquals(previous, WarmSlashCache(surface)), "a palette choice redraws diagonal artwork without restarting");
         Check(LogoPixel(surface,170,100)==new SkiaSharp.SKColor(0x7A,0xA2,0xF7), "logo cross follows the palette's accent");
         Check(LogoPixel(surface,300,100)==new SkiaSharp.SKColor(0xC0,0xCA,0xF5), "logo mark follows the palette's text color");
         Check(LogoPixel(surface,0,0).Alpha==0, "themed logo preserves transparency");

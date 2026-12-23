@@ -45,14 +45,14 @@ public sealed partial class ClassicSurface
     void PaintBootstrap(Graphics g, int W, int H)
     {
         float s = _s, x = 96 * s, width = W - 2 * x;
-        PaintHeader(g, W, "WELCOME TO OPENSMASH", _bootstrapBusy ? "GETTING OPENSMASH" : "CHOOSE YOUR FOLDER",
+        PaintSetupHead(g, W, _bootstrapBusy ? "Getting OpenSmash" : "Choose your folder",
             "Pick a location. OpenSmash will create its own folder there and take you to setup.");
-        SectionLabel(g, "INSTALL LOCATION", x, 142 * s);
-        ArtworkTheme.Card(g, x, 166 * s, width, 158 * s, 12 * s, s);
+        SectionLabel(g, "Install location", x, 142 * s);
+        ArtworkTheme.Card(g, x, 166 * s, width, 158 * s, s);
         ArtworkTheme.Label(g, "OPENSMASH", FD(24 * s), ArtworkTheme.Text, x + 24 * s, 187 * s, 28 * s, .24f * s);
-        ArtworkTheme.DrawWrapped(g, BootstrapTarget, FM(14 * s), ArtworkTheme.Text, x + 24 * s, 226 * s, width - 210 * s, 56 * s);
+        ArtworkTheme.DrawWrapped(g, BootstrapTarget, FB(14 * s), ArtworkTheme.Text, x + 24 * s, 226 * s, width - 210 * s, 56 * s);
         ArtworkTheme.DrawText(g, "Your OpenSmash project and game build will live here.", FB(13 * s), ArtworkTheme.Muted, x + 24 * s, 289 * s, width - 48 * s, 22 * s);
-        Pill(g, "bootstrap:browse", "BROWSE", W - x - 136 * s, 230 * s, 112 * s, 32 * s, !_bootstrapBusy);
+        Pill(g, "bootstrap:browse", "Browse", W - x - 136 * s, 230 * s, 112 * s, 32 * s, !_bootstrapBusy);
 
         if (_bootstrapBusy)
         {
@@ -61,31 +61,31 @@ public sealed partial class ClassicSurface
             string amount = _bootstrapPhase == "download" && _bootstrapTotal <= 0 ? $"{_bootstrapDone / 1048576d:N1} MB" : $"{shown * 100:0}%";
             ArtworkTheme.DrawText(g, amount, FD(58 * s), ArtworkTheme.Text, x - 4 * s, 352 * s, 400 * s, 72 * s);
             float barY = 430 * s, barH = 10 * s;
-            using (var track = ArtworkTheme.Para(x, barY, width, barH, barH * .5f))
+            using (var track = ArtworkTheme.RoundRect(x, barY, width, barH, barH * .5f))
             using (var brush = new SolidBrush(Color.FromArgb(26, 255, 255, 255))) g.FillPath(brush, track);
             float fill = _bootstrapPhase == "download" && _bootstrapTotal <= 0
                 ? (float)(width * .8 * (1 - Math.Exp(-_bootstrapDone / 20e6))) : (float)(width * shown);
             if (fill >= barH)
-                using (var bar = ArtworkTheme.Para(x, barY, fill, barH, barH * .5f))
+                using (var bar = ArtworkTheme.RoundRect(x, barY, fill, barH, barH * .5f))
                 using (var brush = new SolidBrush(ArtworkTheme.Accent)) g.FillPath(brush, bar);
             string detail = _bootstrapPhase == "extract" ? $"Unpacking {_bootstrapDone:N0} / {_bootstrapTotal:N0} files"
                 : _bootstrapPhase == "download" ? _bootstrapTotal > 0 ? $"Downloading {_bootstrapDone / 1048576d:N1} / {_bootstrapTotal / 1048576d:N1} MB" : $"Downloading {_bootstrapDone / 1048576d:N1} MB"
                 : _status;
             ArtworkTheme.DrawText(g, detail, FB(14 * s, true), ArtworkTheme.Text, x, 454 * s, width, 28 * s);
-            ActionButton(g, "bootstrap:cancel", "CANCEL", x, 574 * s, false);
+            ActionButton(g, "bootstrap:cancel", "Cancel", x, 574 * s, false);
         }
         else
         {
             if (_bootstrapError.Length > 0)
             {
-                ArtworkTheme.Card(g, x, 352 * s, width, 126 * s, 10 * s, s);
-                ArtworkTheme.Label(g, "WHAT STOPPED IT", FD(19 * s), ArtworkTheme.Bad, x + 24 * s, 369 * s, 28 * s, .2f * s);
+                ArtworkTheme.Card(g, x, 352 * s, width, 126 * s, s);
+                ArtworkTheme.Label(g, "What stopped it", FD(19 * s), ArtworkTheme.Bad, x + 24 * s, 369 * s, 28 * s, .2f * s);
                 ArtworkTheme.DrawWrapped(g, _bootstrapError, FB(14 * s), ArtworkTheme.Text, x + 24 * s, 408 * s, width - 48 * s, 56 * s);
             }
             else ArtworkTheme.DrawWrapped(g, "The next screen installs the tools and builds the game from your own game files. You do not need to download the source or build the launcher yourself.",
                 FB(16 * s), ArtworkTheme.Muted, x, 364 * s, Math.Min(width, 880 * s), 80 * s);
-            float next = ActionButton(g, "bootstrap:download", _bootstrapError.Length > 0 ? "RETRY" : "DOWNLOAD & CONTINUE", x, 574 * s, true);
-            ArtworkTheme.Button(g, "USE EXISTING COPY", next, 579 * s, 210 * s, 36 * s, s, false, _hover == "project:choose", true, 13 * s);
+            float next = ActionButton(g, "bootstrap:download", _bootstrapError.Length > 0 ? "Retry" : "Download & continue", x, 574 * s, true);
+            ArtworkTheme.Button(g, "Use existing copy", next, 579 * s, 210 * s, 36 * s, s, false, _hover == "project:choose", true, 13 * s);
             Hit("project:choose", next, 579 * s, 210 * s, 36 * s);
         }
     }

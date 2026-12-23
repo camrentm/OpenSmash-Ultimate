@@ -13,8 +13,8 @@ public sealed partial class ClassicSurface
 
     public void ShowGameFailure(string reason, Action openLogs)
     {
-        _modal = new Prompt { Title = "GAME CLOSED UNEXPECTEDLY", Body = reason,
-            Yes = "OPEN LOGS", No = "CLOSE", OnYes = openLogs };
+        _modal = new Prompt { Title = "Game closed unexpectedly", Body = reason,
+            Yes = "Open logs", No = "Close", OnYes = openLogs };
         UpdateNativeControls(); InvalidateVisual();
     }
 

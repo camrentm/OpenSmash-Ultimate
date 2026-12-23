@@ -1,6 +1,7 @@
-// The PLAY page, as main's LauncherForm.PlayMenu.cs: PLAY (the header's and the home page's) opens it, and its cards start
-// the game without or with mods, hand over to SSBU Arena (Windows only), or host / join a private room.
+// The Play page, the launcher's first: its cards start the game without or with mods, host or join a private room, or hand
+// over to SSBU Arena (Windows only).
 using System.Drawing;
+using System.Globalization;
 using Avalonia.Input;
 using OpenSmash.Core;
 
@@ -18,7 +19,7 @@ public sealed partial class ClassicSurface
 
     void OpenPlayPage()
     {
-        if (!_built || Busy) return;
+        if (!_built) return;
         if (ArenaSupported) Community.ArenaExe = ArenaEdition.Find();
         Navigate("play");
         _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:" + _launchMode));   // (the last of the two started)
@@ -66,60 +67,103 @@ public sealed partial class ClassicSurface
             case Key.Up: if (_sel >= 4) _sel = 1; break;   // (from COMPETITIVE to VANILLA's PLAY)
             case Key.Down: if (_sel < 4) _sel = Math.Min(n - 1, 4); break;
             case Key.Enter: Activate(_hover.StartsWith("play:") ? _hover : choices[Math.Min(_sel, n - 1)]); return true;
-            case Key.Back: Navigate("home"); return true;
             default: return false;
         }
         _keys = true; _hover = "";
         return true;
     }
 
-    // (2026-12-20) As the Windows Play page's cards (OpenSmash.Launcher LauncherForm.PlayMenu.cs): VANILLA and MODDED side by
-    // side, each with its name at the top and a filled PLAY at the bottom right, PRIVATE ROOM an outlined, smaller button
-    // left of it; COMPETITIVE below, the whole card a link as before.
+    // VANILLA and MODDED side by side, each with its name, one line and its buttons (PLAY, and a smaller PRIVATE ROOM left of
+    // it, as on the Windows Play page); SSBU Arena's ranked 1v1 below. How many players are online is at the page's top right.
     void PaintPlayPage(Graphics g, int W, int H)
     {
-        float s = _s, x = Gutter * s, y = ContentTop * s + 16 * s;
-        float gap = 18 * s, cw = (W - 2 * x - gap) / 2, ch = 180 * s;
-        PaintSectionHead(g, "01 / PLAY", "PLAY");
+        float s = _s, x = Gutter * s, y = ContentTop * s;
+        float gap = 20 * s, cw = (W - 2 * x - gap) / 2, ch = Math.Min(248 * s, H - y - 24 * s - (CompetitiveOn ? 136 * s : 0));
+        PaintSectionHead(g, "Play");
+        PaintOnlineLine(g, W - x, SectionTitleTop * s + 26 * s, 28 * s);
         var choices = PlayChoices;
-        string KeyHot() => _keys && !_hover.StartsWith("play:") && _sel < choices.Length ? choices[_sel] : "";
-        PaintModeCard(g, "vanilla", "VANILLA", "OpenSmash without mods", x, y, cw, ch, 0, KeyHot());
-        PaintModeCard(g, "mods", "MODDED", "OpenSmash with mods enabled", x + cw + gap, y, cw, ch, 1, KeyHot());
-        if (!CompetitiveOn) return;
-        string desc = !ArenaSupported ? "Ranked and tournament play. Windows only for now."
-            : Community.ArenaExe != null ? "Ranked and tournament play. Opens SSBU Arena."
-            : "Ranked and tournament play. Opens its download page.";
-        PaintCard(g, ArenaSupported ? "play:arena" : "", x, y + ch + gap, W - 2 * x, 150 * s, 2, KeyHot() == "play:arena",
-            "", Color.Empty, ArtworkTheme.Text, "COMPETITIVE", desc);
+        string keyHot = _keys && !_hover.StartsWith("play:") && _sel < choices.Length ? choices[_sel] : "";
+        PaintModeCard(g, "vanilla", "Vanilla", "OpenSmash without mods", x, y, cw, ch, 0, keyHot);
+        int on = _mods.Count(m => m.Enabled);
+        string mods = _mods.Count == 0 ? "OpenSmash with your mods on" : on == 1 ? "OpenSmash with 1 mod on" : OpenSmash.Launcher.UiLocale.Format("OpenSmash with {0} mods on", on);
+        PaintModeCard(g, "mods", "Modded", mods, x + cw + gap, y, cw, ch, 1, keyHot);
+        if (CompetitiveOn) PaintRankedCard(g, x, y + ch + gap, W - 2 * x, 116 * s, keyHot);
     }
 
-    // A VANILLA or MODDED card: the card itself is not a button, its PLAY and PRIVATE ROOM are.
+    // "1,204 players online  ·  38 open rooms", its right end at right.
+    void PaintOnlineLine(Graphics g, float right, float y, float h)
+    {
+        var c = Community;
+        if (!c.Enabled || !c.Asked) return;
+        float s = _s;
+        var st = PushReveal(g, 0);
+        string text = "Lobby offline";
+        if (c.Up)
+        {
+            string players = OpenSmash.Launcher.UiLocale.Format(c.Lobby!.Online == 1 ? "{0} player online" : "{0} players online", c.Lobby.Online.ToString("N0", CultureInfo.InvariantCulture));
+            string rooms = OpenSmash.Launcher.UiLocale.Format(c.Lobby.OpenRooms == 1 ? "{0} open room" : "{0} open rooms", c.Lobby.OpenRooms.ToString("N0", CultureInfo.InvariantCulture));
+            text = players + "  \u00B7  " + rooms;
+        }
+        var f = FB(15 * s);
+        float w = ArtworkTheme.Label(g, text, f, A(c.Up ? ArtworkTheme.Text : ArtworkTheme.Muted), 0, y, h, 0, StringAlignment.Far, right), d = 9 * s;
+        using (var b = new SolidBrush(A(c.Up ? ArtworkTheme.Ready : ArtworkTheme.Dim))) g.FillEllipse(b, right - w - 20 * s, y + (h - d) / 2, d, d);
+        PopFade(g, st);
+    }
+
     void PaintModeCard(Graphics g, string mode, string title, string line, float x, float y, float w, float h, int reveal, string keyHot)
     {
-        float s = _s, pad = 24 * s, cut = 22 * s;
+        float s = _s, pad = 28 * s;
         var st = PushReveal(g, reveal);
         bool live = !Busy;
         string play = "play:" + mode, room = play + ":room";
-        using (var path = ArtworkTheme.CutCorner(x, y, w, h, cut))
+        ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
+        PaintCardTitle(g, title, x + pad, y + 30 * s, w - 2 * pad);
+        ArtworkTheme.DrawText(g, line, FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + 78 * s, w - pad * 2, 24 * s);
+        float bh = 48 * s, bw = 150 * s, by = y + h - pad - bh, bx = x + w - pad - bw;
+        void Button(string id, string label, float px, float width, bool primary)
         {
-            using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillPath(b, path);
-            using (var pen = new Pen(A(ArtworkTheme.Line), Math.Max(1, s))) g.DrawPath(pen, path);
+            ArtworkTheme.ButtonAnimated(g, label, px, by, width, bh, s, primary, Hov(id, live && _hover == id), live, (primary ? 17 : 14.5f) * s, _alpha, press: Press(id));
+            if (!live) return;
+            if (keyHot == id) FocusRing(g, px, by, width, bh);
+            AddHit(id, px, by, width, bh);
         }
-        using (var pen = new Pen(A(ArtworkTheme.Dim), Math.Max(1, 1.5f * s))) g.DrawLine(pen, x + w - cut, y, x + w, y + cut);
-        float titleY = y + 28 * s;
-        ArtworkTheme.Label(g, title, FD(30 * s), A(ArtworkTheme.Text), x + pad, titleY, 26 * s, 0.3f * s);
-        using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x + pad, titleY + 34 * s, 28 * s, 3 * s);
-        if (line != "") ArtworkTheme.DrawText(g, line, FB(14 * s), A(ArtworkTheme.Muted), x + pad, y + 80 * s, w - pad * 2, 20 * s);
-        // PLAY: the card's main button; PRIVATE ROOM a little lower and outlined, left out when the card is too narrow for both.
-        float bh = 44 * s, bw = 130 * s, by = y + h - pad - bh;
-        float bx = x + w - pad - bw;
-        ArtworkTheme.ButtonAnimated(g, "PLAY", bx, by, bw, bh, s, true, Hov(play, live && (_hover == play || keyHot == play)), live, 14 * s, _alpha, press: Press(play));
-        if (live) AddHit(play, bx, by, bw, bh);
-        float rh = bh * 0.8f, rw = 160 * s, rx = bx - 10 * s - rw;
-        if (rx >= x + pad)
+        Button(play, "Play", bx, bw, true);
+        float rw = Math.Min(150 * s, bx - 12 * s - (x + pad));   // (left out when the card is too narrow for both)
+        if (rw >= 90 * s) Button(room, "Private room", bx - 12 * s - rw, rw, false);
+        PopFade(g, st);
+    }
+
+    void PaintCardTitle(Graphics g, string title, float x, float y, float w)
+    {
+        float s = _s;
+        string text = OpenSmash.Launcher.UiLocale.Text(title).ToUpperInvariant();
+        float px = 38 * s, tw = ArtworkTheme.TextWidth(g, text, FD(px), 0, false);
+        if (tw > w) px *= Math.Max(0.5f, w / tw);
+        ArtworkTheme.Label(g, text, FD(px), A(ArtworkTheme.Text), x, y, 34 * s);
+    }
+
+    // SSBU Arena's ranked 1v1: the player's own tier and rating once they are on the board, and the button that opens it.
+    void PaintRankedCard(Graphics g, float x, float y, float w, float h, string keyHot)
+    {
+        float s = _s, pad = 28 * s;
+        var st = PushReveal(g, 2);
+        ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
+        string label = Community.ArenaExe != null ? "Open SSBU Arena" : "Get SSBU Arena";
+        float bh = 48 * s, bw = 190 * s, bx = x + w - pad - bw, by = y + (h - bh) / 2;
+        float textW = (ArenaSupported ? bx : x + w) - x - 2 * pad;
+        PaintCardTitle(g, "Ranked", x + pad, y + 24 * s, textW);
+        ArtworkTheme.DrawText(g, ArenaSupported ? "Ranked 1v1 in SSBU Arena" : "Ranked 1v1 in SSBU Arena. Windows only for now.", FB(15.5f * s), A(ArtworkTheme.Muted), x + pad - 2 * s, y + 66 * s, textW, 24 * s);
+        if (ArenaSupported)
         {
-            ArtworkTheme.ButtonAnimated(g, "PRIVATE ROOM", rx, by + (bh - rh) / 2, rw, rh, s, false, Hov(room, live && (_hover == room || keyHot == room)), live, 11 * s, _alpha, press: Press(room));
-            if (live) AddHit(room, rx, by + (bh - rh) / 2, rw, rh);
+            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, false, Hov("play:arena", _hover == "play:arena"), true, 14.5f * s, _alpha, press: Press("play:arena"));
+            if (keyHot == "play:arena") FocusRing(g, bx, by, bw, bh);
+            AddHit("play:arena", bx, by, bw, bh);
+            if (MyRankedRow() is { } mine)
+            {
+                float right = bx - 28 * s;
+                float rw = ArtworkTheme.Label(g, RankedBoard.RatingShown(mine), FB(24 * s, true), A(ArtworkTheme.Text), 0, y, h, 0, StringAlignment.Far, right);
+                PaintTier(g, mine, right - rw - 16 * s, y, h, 14 * s, true);
+            }
         }
         PopFade(g, st);
     }

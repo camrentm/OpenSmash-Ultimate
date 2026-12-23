@@ -58,7 +58,7 @@ public sealed partial class ClassicSurface
             File.Move(temporary, path, true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { Alert("COULD NOT SAVE", error.Message); return; }
+        { Alert("Could not save", error.Message); return; }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         _iniValues["theme_accent"] = preset.Accent.ToUpperInvariant();
         _iniValues["theme_background"] = preset.Background.ToUpperInvariant();

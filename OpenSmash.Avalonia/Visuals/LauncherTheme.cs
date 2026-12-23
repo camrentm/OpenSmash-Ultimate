@@ -51,8 +51,6 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Accent2 = defaults ? Color.FromArgb(212,42,32) : ArtworkTheme.Mix(ArtworkTheme.Accent, ArtworkTheme.Bg, .2f);
         ApplyLogoTheme();
         ApplyWindowIcon();
-        _bg?.Dispose(); _bg = null;
-        _slashCache?.Dispose(); _slashCache = null;
         _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
         _settingEdit.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         if (_marketplaceReady) _ = MarketplaceScript(ThemeScript());

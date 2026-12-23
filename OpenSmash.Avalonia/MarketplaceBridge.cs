@@ -56,7 +56,7 @@ public sealed partial class MainWindow
             }
             if (_checkingChanges || _playPreflight || Surface.HasPrompt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning)
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
-            Surface.SetOperationLabel(type=="remove"?"REMOVING MOD":"INSTALLING "+name.ToUpperInvariant());
+            Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name.ToUpperInvariant());
             Surface.OperationRunning = true;
             try
             {
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
             finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
         }
         catch (JsonException) { /* Malformed web messages must not close the launcher. */ }
-        catch (Exception error) { Surface.Alert("MOD BROWSER", error.Message); }
+        catch (Exception error) { Surface.Alert("Mod browser", error.Message); }
     }
 
     static void OpenExternal(string url)
