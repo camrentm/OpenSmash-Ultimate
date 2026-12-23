@@ -28,14 +28,14 @@ public sealed partial class ClassicSurface
 
     void PaintStorageSettings(Graphics g, int W, float x, float cw)
     {
-        float s = _s, top = (W < TabsNarrow * s ? 194 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
+        float s = _s, top = (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
         // (tools/data_location.py: "dump: D:\...", "build: ...")
         var facts = new List<(string, string)>(); var rest = new List<string>();
         foreach (string line in _storageText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (line.StartsWith("dump: ")) facts.Add(("Game files", line[6..])); else if (line.StartsWith("build: ")) facts.Add(("Compiled game", line[7..])); else rest.Add(line);
         string text = rest.Count > 0 ? string.Join("\n", rest) : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
         var st = PushIn(g, 0);
-        float y = PaintInstallCard(g, x, top, w, "opt:drive", "Location", facts.ToArray(), text) + 30 * s;
+        float y = PaintInstallCard(g, x, top, w, "opt:drive", "Location", facts.ToArray(), text) + (W < TabsNarrow * s ? 24 : 30) * s;
         PopFade(g, st);
         bool can = !_storageBusy;
         _corner = ("storage:move", _storageBusy ? "Working…" : "Move to another drive", "opt:drive", can);
@@ -63,7 +63,7 @@ public sealed partial class ClassicSurface
 
     void PaintUpdateSettings(Graphics g, int W, float x, float cw)
     {
-        float s = _s, top = (W < TabsNarrow * s ? 194 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
+        float s = _s, top = (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
         var F = OpenSmash.Launcher.UiLocale.Format;
         string status = _updateState switch
         {

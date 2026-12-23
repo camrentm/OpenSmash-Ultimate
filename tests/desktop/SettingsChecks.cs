@@ -101,7 +101,7 @@ static class SettingsChecks
         void Entries(string what, string[] pages, bool group)
         {
             var list = hits.Where(hit => hit.Id.StartsWith("tab:") || hit.Id.StartsWith("tabg:")).ToArray();
-            Check(list.All(hit => hit.R.Left >= 0 && hit.R.Right <= window.Width && hit.R.Bottom < window.Height * 680 / 720) && list.All(a => list.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), what + ": they are apart and in the window");
+            Check(list.All(hit => hit.R.Left >= 0 && hit.R.Right <= window.Width && hit.R.Bottom < window.Height * 672 / 720) && list.All(a => list.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), what + ": they are apart and in the window");
             Check(list.Length == pages.Length + (group ? 1 : 0) && pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == (group ? 1 : 0), what + ": " + string.Join(", ", pages) + (group ? " and Manage install" : ""));
         }
         string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();

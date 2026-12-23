@@ -166,7 +166,7 @@ public sealed partial class ClassicSurface
         {
             bool online = _view == "play" && W > 1050 * s;
             float corner = CornerWidth(W), room = W - corner - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
-            var (f, text) = FitNav(g, _help, 19 * s, room, false);
+            var (f, text) = FitNav(g, _help, 21 * s, room, false);
             ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
         }
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
