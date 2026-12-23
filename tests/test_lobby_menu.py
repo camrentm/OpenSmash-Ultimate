@@ -172,9 +172,10 @@ class Menu:
         return self.ask('toast')[len('toast '):]
 
     def toast_when(self, text, wait=5.0):
-        """The message, waiting up to `wait` s for that one: match_follow says it on a later frame than the row's value."""
-        got = []
-        until(lambda: got.append(self.toast()) or got[-1] == text, wait)
+        """The message, waiting up to `wait` s for that one: match_follow says it on a later frame than the row's value
+        when the lobby's answer comes between the two, and "toast" runs no frame, so frames go on here."""
+        got = [self.toast()]
+        until(lambda: got[-1] == text or self.frames(0.02) or got.append(self.toast()), wait)
         return got[-1]
 
     def net(self, wait=5):
