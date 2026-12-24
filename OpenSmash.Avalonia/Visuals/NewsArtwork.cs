@@ -245,15 +245,17 @@ public sealed partial class ClassicSurface
         string key = OpenSmash.Launcher.UiLocale.Language + text;
         if (_newsNames.TryGetValue(key, out var known)) return known;
         if (_newsNames.Count > 300) { foreach (var old in _newsNames.Values) old.Path.Dispose(); _newsNames.Clear(); }
-        // (a little more between words than in the short names of the menus: these are read as sentences, and small)
-        const float Words = 7; var f = FH(100); var path = new GraphicsPath(); var (at, w) = Spaced(text); int from = 0, words = 0;
+        // (a little more between words than in the short names of the menus: these are read as sentences, and small. Two upright
+        // stems, as in "1v1 is", need more than two round letters to look as far apart)
+        const float Words = 10, Stems = 9; var f = FH(100); var path = new GraphicsPath(); var (at, w) = Spaced(text); int from = 0; float more = 0; string last = "";
         foreach (var (c, x) in at)
         {
-            int i = text.IndexOf(c, from, StringComparison.Ordinal); if (i > from && from > 0) words++;
-            from = i + c.Length;
-            path.AddString(c, f.FontFamily, (int)f.Style, 100, new PointF(x + words * Words, 0), ArtworkTheme.Typo);
+            int i = text.IndexOf(c, from, StringComparison.Ordinal);
+            if (i > from && last != "") more += Words + Stems * Math.Max(0, 1 - (LetterOf(last).Right[10..24].Average() + LetterOf(c).Left[10..24].Average()) / 5);
+            from = i + c.Length; last = c;
+            path.AddString(c, f.FontFamily, (int)f.Style, 100, new PointF(x + more, 0), ArtworkTheme.Typo);
         }
-        return _newsNames[key] = (path, w + words * Words);
+        return _newsNames[key] = (path, w + more);
     }
     float NewsNameWidth(Graphics g, string text, float px) => NewsName(text)?.W * px / 100 ?? ArtworkTheme.TextWidth(g, text, FB(px, true), 0, false);
     void DrawNewsName(Graphics g, string text, float px, Color ink, float x, float y, float h, float middle = 0)
