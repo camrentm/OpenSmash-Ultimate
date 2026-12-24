@@ -89,8 +89,7 @@ public sealed partial class ClassicSurface
         float was = _alpha; _alpha = e;
         using (var edge = new SolidBrush(A(Color.Black))) g.FillRectangle(edge, x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k);
         using (var paper = new SolidBrush(A(OptPale))) g.FillRectangle(paper, x, y, w, h);
-        using (var head = new SolidBrush(A(OptSlate))) g.FillRectangle(head, x, y, w, 54 * k); Hatch(g, x, y, w, 54 * k, .055f);
-        float tpx = 24 * k; PaintWord(g, b.Title, x + 26 * k + WordWidth(b.Title, tpx) / 2, y + 27 * k, tpx, Color.White);
+        PromptHead(g, b.Title, x, y, w, k, 54);
 
         // what is typed, its end always in sight
         float fx = x + 26 * k, fy = y + 72 * k, fw = w - 52 * k, fh = 54 * k;

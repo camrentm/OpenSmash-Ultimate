@@ -175,7 +175,7 @@ public sealed partial class ClassicSurface
         var st = PushFade(g, e, 24 * s);
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - 4 * s, y - 4 * s, w + 8 * s, h + 8 * s);
         using (var b = new SolidBrush(A(Color.FromArgb(255, 240, 243, 247)))) g.FillRectangle(b, x, y, w, h);
-        PromptHead(g, f.Title, x, y, w);
+        PromptHead(g, f.Title, x, y, w, s);
 
         // where it is, and that it holds what is looked for
         float top = y + 60 * s, left = x + pad, inner = w - 2 * pad; var pf = FB(18 * s); string found = f.Marked.Count > 0 ? OpenSmash.Launcher.UiLocale.Format("{0} chosen", f.Marked.Count) : f.AtFits ? OpenSmash.Launcher.UiLocale.Text(f.FitText) : "";

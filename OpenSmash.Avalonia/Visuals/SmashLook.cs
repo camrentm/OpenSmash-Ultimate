@@ -170,9 +170,9 @@ public sealed partial class ClassicSurface
     }
 
     // The black top of a question's box, with the page's colour cut in at its right.
-    void PromptHead(Graphics g, string title, float x, float y, float w)
+    void PromptHead(Graphics g, string title, float x, float y, float w, float s, float high = 60)
     {
-        float s = _s, h = 60 * s;
+        float h = high * s;
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x, y, w, h);
         Poly(g, ArtworkTheme.Accent, (x + w * .74f, y), (x + w, y), (x + w, y + h), (x + w * .74f - 26 * s, y + h));
         var st = g.Save(); g.SetClip(new RectangleF(x, y, w * .7f, h), CombineMode.Intersect); Hatch(g, x, y, w * .7f, h, .06f); g.Restore(st);
