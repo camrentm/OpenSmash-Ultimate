@@ -1790,6 +1790,8 @@
     "Reset the keyboard?": "키보드를 초기화할까요?",
     "Every key goes back to default.": "모든 키를 기본값으로 되돌립니다.",
     "Mod X": "Mod X",
-    "Mod Y": "Mod Y"
+    "Mod Y": "Mod Y",
+    "Sticks": "스틱",
+    "Dead zone, range and calibration.": "데드존, 범위, 보정."
   }
 }

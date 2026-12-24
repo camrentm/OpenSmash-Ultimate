@@ -9,8 +9,8 @@ internal enum PadKind { Pro, Cube, Xbox, Sony, SonyBlack }   // (SonyBlack: the 
 public sealed partial class ClassicSurface
 {
     // Height to width with the triggers, and how far those stand over the body.
-    static float PadTall(PadKind kind) => (kind == PadKind.Cube ? 454 : 474) / 600f;
-    static float PadAbove(PadKind kind) => kind == PadKind.Cube ? 4 : 46;
+    static float PadTall(PadKind kind) => kind switch { PadKind.Cube => 454, PadKind.Xbox => 456, PadKind.Pro => 450, _ => 474 } / 600f;
+    static float PadAbove(PadKind kind) => kind switch { PadKind.Cube => 4, PadKind.Xbox => 40, PadKind.Pro => 32, _ => 46 };
 
     // An outline in the letters of an SVG path (M, L, C and Z, all absolute) as the points of a line.
     static (float X, float Y)[] Curve(string path)
@@ -56,13 +56,13 @@ public sealed partial class ClassicSurface
         internal static readonly (float X, float Y)[] CubePlate = Through("122.4 47.6 146.4 51.2 178.4 66 202.4 86 218.4 112 225.2 144 230.4 172 237.6 193.2 244 212 252.8 228 264.4 244 270.4 260 273.6 274 272 292 256 324 232.4 342.8 202.4 348.8 172.4 342.4 154.4 328.8 142.4 313.6 130.4 294.8 117.6 278 102.4 262 66.4 236 42.4 214 28.4 184 20.8 148 22.4 120 32.4 94 52.4 72 82.4 54.8 122.4 47.6");
         internal static readonly (float X, float Y)[] CubeTrigger = [.. Through("60 64.8 62.4 40 70.4 22 86.4 8 110.4 2 126.4 5.6 143.2 24.8"), (120, 60)];
         internal static readonly (float X, float Y)[] CubeZ = [.. Through("450.4 20 466.4 14.6 490.4 20.2 510.4 29 530.4 41 543.2 60"), (500, 80), (450, 60)];
-        internal static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 18 C 262 18 236 16 206 10 C 176 4 150 2 124 10 C 84 22 58 52 46 94 C 28 156 10 226 4 296 C -2 372 14 420 54 420 C 88 420 106 392 126 354 C 146 316 168 300 208 300 L 300 300"));
-        internal static readonly (float X, float Y)[] ProGrip = Curve("M 46 94 C 28 156 10 226 4 296 C -2 372 14 420 54 420 C 88 420 106 392 126 354 C 132 343 138 334 145 326 C 104 300 78 262 66 214 C 56 174 50 134 46 94 Z");
-        internal static readonly (float X, float Y)[] ProBumper = Curve("M 38 108 C 48 38 84 -4 138 -12 C 172 -17 206 -12 230 -2 C 238 2 241 12 238 24 L 120 60 Z");
-        internal static readonly (float X, float Y)[] ProTrigger = Curve("M 80 34 C 82 0 104 -26 140 -30 C 172 -33 192 -24 198 -2 L 180 20 Z");
-        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 30 C 270 30 250 26 226 18 C 186 4 140 4 112 24 C 80 46 58 82 46 124 C 28 188 8 262 4 326 C 0 386 20 420 52 420 C 88 420 114 384 142 348 C 164 320 188 306 222 306 L 300 306"));
-        internal static readonly (float X, float Y)[] XboxBumper = Curve("M 44 112 C 54 46 88 2 138 -10 C 172 -18 212 -10 240 4 L 240 40 L 120 60 Z");
-        internal static readonly (float X, float Y)[] XboxTop = Both(Curve("M 300 12 C 272 12 254 9 236 2 L 236 40 L 300 44"));   // (the strip between the bumpers)
+        internal static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 11 C 250 11 206 13 168 20 C 118 29 82 48 63 80 C 50 102 43 118 37 138 C 19 204 6 260 3 320 C 0 376 18 414 55 414 C 88 414 104 390 116 358 C 128 324 135 300 141 286 C 147 272 155 267 168 267 L 300 267"));
+        internal static readonly (float X, float Y)[] ProGrip = Curve("M 37 138 C 19 204 6 260 3 320 C 0 376 18 414 55 414 C 88 414 104 390 116 358 C 128 324 135 300 141 286 C 143 281 145 277 148 274 Z");
+        internal static readonly (float X, float Y)[] ProBumper = Curve("M 76 66 C 88 28 122 2 164 -5 C 186 -9 206 -8 214 -2 C 219 3 219 12 218 26 L 120 62 Z");
+        internal static readonly (float X, float Y)[] XboxTrigger = Curve("M 92 22 C 96 -12 112 -30 142 -33 C 170 -35 186 -26 194 -6 L 180 20 Z");
+        internal static readonly (float X, float Y)[] ProTrigger = Curve("M 100 30 C 108 0 130 -21 160 -25 C 184 -28 199 -20 203 -4 L 184 16 Z");
+        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 16 L 216 14 C 202 13 190 11 176 11 C 148 11 120 14 100 25 C 78 37 64 62 54 96 C 36 156 14 232 4 306 C -3 354 10 390 44 404 C 62 411 78 408 92 392 C 112 368 130 344 166 340 C 174 339 182 339 190 339 L 300 339"));
+        internal static readonly (float X, float Y)[] XboxBumper = Curve("M 58 88 C 68 34 96 6 134 -4 C 160 -11 186 -11 203 -7 C 212 -4 212 6 220 16 L 200 40 L 100 60 Z");
         internal static readonly (float X, float Y)[] SonyBody = Both(Curve("M 300 10 L 150 12 C 120 12 104 14 88 20 C 58 32 44 54 36 78 C 20 130 2 210 2 276 C 2 330 14 384 40 408 C 48 416 56 418 66 418 L 84 418 C 94 418 98 410 102 396 C 112 352 118 318 134 298 C 144 286 156 282 172 282 L 300 282"));
         internal static readonly (float X, float Y)[] SonySide = Curve("M 150 12 C 120 12 104 14 88 20 C 58 32 44 54 36 78 C 20 130 2 210 2 276 C 2 330 14 384 40 408 C 48 416 55 416 58 408 C 62 390 62 364 66 338 C 72 298 86 266 108 234 C 130 202 154 178 166 148 C 173 124 164 72 160 32 C 159 18 157 12 150 12 Z");
         internal static readonly (float X, float Y)[] SonyPlate = Both(Curve("M 300 8 L 176 9 C 169 9 166 13 167 20 L 181 118 C 184 138 194 148 212 149 L 300 150"));
@@ -127,8 +127,7 @@ public sealed partial class ClassicSurface
             if (cube) { Pair(d, l, t, "L", "R", CubeTrigger, pale); Behind(d, l, t, "ZR", CubeZ, Color.FromArgb(255, 84, 92, 214)); }
             else
             {
-                Pair(d, l, t, "ZL", "ZR", sony ? SonyTrigger : ProTrigger, white ? Color.FromArgb(255, 52, 60, 69) : Dim(shell, .38f));
-                if (xbox) Fill(d, l, t, XboxTop, part, 3.5f);
+                Pair(d, l, t, "ZL", "ZR", sony ? SonyTrigger : xbox ? XboxTrigger : ProTrigger, white ? Color.FromArgb(255, 52, 60, 69) : Dim(shell, .38f));
                 Pair(d, l, t, "L", "R", sony ? SonyBumper : xbox ? XboxBumper : ProBumper, white ? Dim(shell, .13f) : Lit(shell, .12f));
             }
             Fill(d, l, t, body, sony ? part : shell, 3.5f);
@@ -152,19 +151,19 @@ public sealed partial class ClassicSurface
             }
             else if (xbox)
             {
-                Well(d, l, t, 137, 124, 45); Well(d, l, t, 384, 218, 45);
-                Disc(d, l, t, 216, 218, 52, Lit(shell, .1f)); Fill(d, l, t, Cross(216, 218, 41, 14), part, 2.5f);
-                Fill(d, l, t, Box(300, 156, 11, 6.5f, 4), part);   // (its Share: not one of the console's)
-                Disc(d, l, t, 300, 72, 25, Color.White);
-                DrawMark(d, "vanilla", (px, py) => new(l + (300 + (px - 24) * .62f) * u, t + (72 + (py - 24) * .62f) * u), shell);
+                Well(d, l, t, 122, 128, 47); Well(d, l, t, 390, 246, 47);
+                Disc(d, l, t, 210, 246, 56, edge); Disc(d, l, t, 210, 246, 53, Lit(shell, .06f)); Fill(d, l, t, Cross(210, 246, 48, 17), part, 2);
+                Fill(d, l, t, Box(300, 176, 17, 9.5f, 9), part);   // (its Share: not one of the console's)
+                Disc(d, l, t, 300, 66, 28, edge); Disc(d, l, t, 300, 66, 25, Color.White);
+                DrawMark(d, "vanilla", (px, py) => new(l + (300 + (px - 24) * .62f) * u, t + (66 + (py - 24) * .62f) * u), shell);
             }
             else
             {
                 foreach (var grip in new[] { ProGrip, Mirrored(ProGrip) }) Fill(d, l, t, grip, Dim(shell, .24f));
-                Well(d, l, t, 126, 122, 46); Well(d, l, t, 392, 212, 46);
-                Fill(d, l, t, Cross(208, 212, 43, 15), part, 2.5f);
-                Fill(d, l, t, Box(252, 112, 10, 10, 4), part); Disc(d, l, t, 348, 112, 12, part);   // (Capture and Home)
-                DrawMark(d, "vanilla", (px, py) => new(l + (300 + (px - 24) * .8f) * u, t + (66 + (py - 24) * .8f) * u), Lit(shell, .26f));
+                Well(d, l, t, 130, 108, 45); Well(d, l, t, 376, 192, 45);
+                Fill(d, l, t, Cross(214, 192, 43, 15), part, 2.5f);
+                Fill(d, l, t, Box(256, 108, 10, 10, 4), part); Disc(d, l, t, 344, 108, 12, part);   // (Capture and Home)
+                DrawMark(d, "vanilla", (px, py) => new(l + (300 + (px - 24) * .8f) * u, t + (56 + (py - 24) * .8f) * u), Lit(shell, .26f));
             }
         });
 
@@ -247,17 +246,17 @@ public sealed partial class ClassicSurface
         }
         else if (xbox)
         {
-            Stick("LSTICK", 137, 124, 35, 13, left, stick); Stick("RSTICK", 384, 218, 35, 13, right, stick);
-            Arms(216, 218, 41, 14);
-            foreach (var (b, px, py, c) in new[] { ("X", 463f, 81f, Color.FromArgb(255, 252, 204, 56)), ("B", 463, 167, Color.FromArgb(255, 122, 206, 88)), ("Y", 420, 124, Color.FromArgb(255, 96, 172, 250)), ("A", 506, 124, Color.FromArgb(255, 250, 98, 90)) }) Button(b, px, py, 22.5f, part, c, 28, printed(b));
-            Button("MINUS", 257, 122, 12.5f, part, Color.White, 0, ""); Button("PLUS", 343, 122, 12.5f, part, Color.White, 0, "");
+            Stick("LSTICK", 122, 128, 37, 12, left, stick); Stick("RSTICK", 390, 246, 37, 12, right, stick);
+            Arms(210, 246, 48, 17);
+            foreach (var (b, px, py, c) in new[] { ("X", 478f, 95f, Color.FromArgb(255, 252, 204, 56)), ("B", 478, 187, Color.FromArgb(255, 122, 206, 88)), ("Y", 432, 141, Color.FromArgb(255, 96, 172, 250)), ("A", 524, 141, Color.FromArgb(255, 250, 98, 90)) }) Button(b, px, py, 22.5f, part, c, 28, printed(b));
+            Button("MINUS", 249, 136, 15, part, Color.White, 0, ""); Button("PLUS", 351, 136, 15, part, Color.White, 0, "");
         }
         else
         {
-            Stick("LSTICK", 126, 122, 35, 13, left, stick); Stick("RSTICK", 392, 212, 35, 13, right, stick);
-            Arms(208, 212, 43, 15);
-            foreach (var (b, px, py) in new[] { ("X", 474f, 78f), ("B", 474, 166), ("Y", 430, 122), ("A", 518, 122) }) Button(b, px, py, 22.5f, part, Color.White, 28, b);
-            Button("MINUS", 212, 66, 13, part, Color.White, 0, "-"); Button("PLUS", 388, 66, 13, part, Color.White, 0, "+");
+            Stick("LSTICK", 130, 108, 35, 12, left, stick); Stick("RSTICK", 376, 192, 35, 12, right, stick);
+            Arms(214, 192, 43, 15);
+            foreach (var (b, px, py) in new[] { ("X", 466f, 65f), ("B", 466, 151), ("Y", 423, 108), ("A", 509, 108) }) Button(b, px, py, 22.5f, part, Color.White, 28, b);
+            Button("MINUS", 218, 62, 13, part, Color.White, 0, "-"); Button("PLUS", 382, 62, 13, part, Color.White, 0, "+");
         }
     }
 }

@@ -160,6 +160,8 @@ public sealed partial class ClassicSurface
             case "community:shown": return (T("Show me on leaderboards"), tick, Community.Shown);
             case "storage:save_disk": return (T("Save disk space"), tick, SaveDiskOn);
             case "update_prompt:dont": return (T("Don't show this again"), tick, _updateDontShow);
+            case "sticks:open": return (T("Sticks"), button, null);
+            case "sticks:done": return (T("Done"), button, null);
             case "keys:player": return (Joined(T("Keyboard player"), _keyMap?.Player is { } who ? who == "0" ? T("None") : who : ""), AutomationControlType.Spinner, null);
             case "keys:less": return (Joined(T("Keyboard player"), "-"), button, null);
             case "ps:ask:name": return (T("Presets"), AutomationControlType.Edit, null);

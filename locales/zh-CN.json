@@ -2445,6 +2445,7 @@
     "Reset the keyboard?": "重置键盘？",
     "Every key goes back to default.": "所有按键都将恢复为默认。",
     "Mod X": "Mod X",
-    "Mod Y": "Mod Y"
+    "Mod Y": "Mod Y",
+    "Dead zone, range and calibration.": "死区、范围和校准。"
   }
 }

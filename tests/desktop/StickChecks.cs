@@ -213,6 +213,7 @@ static class StickChecks
             Action("settings:remap");
             using (window.CaptureRenderedFrame()) { }
             surface.Focus();
+            surface.Activate("sticks:open"); using (window.CaptureRenderedFrame()) { }
             void To(string id) { surface.Activate("remap:set:LSTICK"); surface.Remap!.CancelCapture(); typeof(OpenSmash.Visuals.ClassicSurface).GetField("_remapFocus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(surface, id); }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             To("remap:set:LSTICK");
@@ -249,8 +250,8 @@ static class StickChecks
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Sticks?.Measuring == true && surface.Sticks.Cal.Stick == 0, "sticks: Enter presses Calibrate: the left stick measured");
             Key(Avalonia.Input.PhysicalKey.Escape);
-            Key(Avalonia.Input.PhysicalKey.Escape);
-            Check(surface.CurrentView == "settings", "sticks: Esc twice goes back");
+            Key(Avalonia.Input.PhysicalKey.Escape); Check(surface.OnPadPage && !surface.InColumn && surface.RemapFocus == "sticks:open", "sticks: Esc stops it, then closes the sticks (" + surface.RemapFocus + ")");
+            Key(Avalonia.Input.PhysicalKey.Escape); Check(surface.InColumn, "sticks: then goes back");
         }
         finally
         {

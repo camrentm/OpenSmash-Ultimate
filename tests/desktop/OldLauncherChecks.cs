@@ -26,7 +26,8 @@ static class OldLauncherChecks
         Write("online_server.txt", "10.0.0.2:39420\n"); Write("complete_save.txt", "off\n"); Write("telemetry.txt", "off\n"); Write("update_channel.txt", "testing\n");
         var project = new Project(root, Project.CurrentPlatform);
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface;
-        Check(s.GetSetting("window") == "borderless" && s.GetSetting("window_size") == "1920x1080" && s.GetSetting("volume") == "60" && s.GetSetting("keyboard_player") == "2" && s.GetSetting("background") == "1", "from the old launcher: display and controller settings");
+        Check(s.GetSetting("window") == "borderless" && s.GetSetting("window_size") == "1920x1080" && s.GetSetting("volume") == "60" && s.GetSetting("keyboard_player") == "2", "from the old launcher: display and controller settings");
+        Check(IniFile.Value(At("controllers.ini"), "general", "background") == "1", "from the old launcher: controllers work in the background, whatever was saved");
         Check(s.GetSetting("renderer") == "vulkan", "from the old launcher: under its renderer = d3d11 the game's own choice is shown, as the game starts with it");
         Check(s.GetSetting("complete_save") == "off" && s.GetSetting("unlock_fighters") == "on", "from the old launcher: Complete save stays off");
         Check(MainWindow.JoinedCode(project) == "0123456789", "from the old launcher: the room code last joined");

@@ -79,7 +79,8 @@ public sealed partial class ClassicSurface
             if (moved) _menuMoved = sticks;
             if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
-        _menuHeld = held;
+        // (Controls opened with the mouse: every button can be tried there, until a direction shows that the controller is to be used)
+        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; _menuWay = ""; pressed.Clear(); }
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
         bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
@@ -242,6 +243,7 @@ public sealed partial class ClassicSurface
         }
         if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
         if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
+        if (_stickEdit != "" && OnPadPage) return [([Sign(Key.Enter)], "Done"), ([Sign(Key.Escape)], "Cancel")];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         if (_editRow != null && !HasPrompt) return [([Sign(Key.Enter)], "Done"), ([Sign(Key.Escape)], "Cancel")];   // (SettingsEdit.cs)
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
@@ -256,7 +258,7 @@ public sealed partial class ClassicSurface
         if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
         if (CanReset) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Reset"));
-        if (pad && OnPadPage && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
+        if (pad && OnPadPage && !_sticksOpen && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
         if (pad && FighterSearchHere) hints.Add(([Sign(Key.Space)], "Search"));
         if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
         if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
