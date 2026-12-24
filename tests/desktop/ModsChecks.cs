@@ -81,6 +81,16 @@ static class ModsChecks
             Press(Key.Down); s.ChooseModImport(); Frame(1).Dispose(); Frame(.1).Dispose();
             Check((string)Get("_hover")! == "modal:yes", "mods: Add starts on the file, not on Cancel"); s.Activate("modal:no");
 
+            // (three switches while something else runs, one of them back again: one run for the two that are left)
+            var sets = new List<string>(); void Asked(string id) { if (id == "mods:set") { var want = ((string[] Names, bool On))typeof(ClassicSurface).GetProperty("ModWanted", Any)!.GetValue(s)!; sets.Add(want.On + ":" + string.Join(",", want.Names)); } }
+            s.ActionRequested += Asked; s.OperationRunning = true;
+            int Row(string name) => Enumerable.Range(0, ((IList)Get("_modLines")!).Count).First(i => s.ModNames(i).SequenceEqual([name]));
+            foreach (string name in new[] { "Mod 03", "Mod 04", "Mod 05", "Mod 04" }) s.Activate("modtoggle:" + Row(name));
+            s.OperationRunning = false;
+            for (var until = DateTime.UtcNow.AddSeconds(10); (bool)Get("_modsWorking")! && DateTime.UtcNow < until; Thread.Sleep(5)) Dispatcher.UIThread.RunJobs();
+            s.ActionRequested -= Asked;
+            Check(sets.SequenceEqual(["False:Mod 03,Mod 05"]), "mods: switches that wait go over together (" + string.Join(" ", sets) + ")");
+
             s.PluginActivity(false); s.Navigate("setup_modding");
             string PluginsSay(params bool[] here)
             {

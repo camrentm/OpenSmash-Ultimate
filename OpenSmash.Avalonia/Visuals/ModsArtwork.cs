@@ -79,7 +79,7 @@ public sealed partial class ClassicSurface
             return _modShown += left * (1 - MathF.Exp(-dt / .03f));
         }
 
-        // A mod's switch goes over at once; the work behind it follows, one mod after the other.
+        // A mod's switch goes over at once; the work behind it follows, all that were switched the same way meanwhile together.
         readonly List<(string[] Names, bool On)> _modWant = [];
         (string[] Names, bool On) _modWanted; bool _modsWorking; string[] _modFlipped = []; double _modFlippedAt = -9;
         internal (string[] Names, bool On) ModWanted => _modWanted;
@@ -103,15 +103,20 @@ public sealed partial class ClassicSurface
                 {
                     while (OperationRunning) await Task.Delay(20);
                     if (_modWant.Count == 0) break;
-                    var next = _modWanted = _modWant[0];
-                    var parts = _mods.Where(m => next.Names.Contains(m.Name)).ToArray();
                     // (switched there and back again: nothing to do)
-                    if (parts.Length > 0 && (parts[0].Pick ? parts.Any(m => m.Enabled) != next.On : parts.Any(m => m.Enabled != next.On)))
+                    bool Needs((string[] Names, bool On) want) => _mods.Where(m => want.Names.Contains(m.Name)).ToArray() is { Length: > 0 } parts
+                        && (parts[0].Pick ? parts.Any(m => m.Enabled) != want.On : parts.Any(m => m.Enabled != want.On));
+                    bool Alone((string[] Names, bool On) want) => _mods.Any(m => m.Pick && want.Names.Contains(m.Name));   // (of these only one part goes on)
+                    var next = _modWant[0];
+                    var now = Alone(next) ? [next] : _modWant.Where(w => w.On == next.On && !Alone(w)).ToList();
+                    string[] names = [.. now.Where(Needs).SelectMany(w => w.Names).Distinct()];
+                    if (names.Length > 0)
                     {
+                        _modWanted = (names, next.On);
                         ActionRequested?.Invoke("mods:set");
                         while (OperationRunning) await Task.Delay(20);
                     }
-                    _modWant.Remove(next);
+                    foreach (var done in now) _modWant.Remove(done);
                 }
             }
             finally { _modsWorking = false; InvalidateVisual(); }
