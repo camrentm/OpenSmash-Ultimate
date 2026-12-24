@@ -25,7 +25,9 @@ static class ProfileChecks
         c.TopMastery=Players.Select((p,i)=>new MasteryRow{Id="p"+i,Name=p.Name,Points=48200-i*3170,Veteran=1000,Pos=i+1,MainFighter=keys[i]}).ToList();
         void Frame(string name)
         {
-            surface.FrozenTime+=5;surface.InvalidateVisual();using var frame=window.CaptureRenderedFrame();
+            // (the first draw picks what is selected; a second later its flash and the slide are over)
+            surface.FrozenTime+=5;surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();
+            surface.FrozenTime+=1;surface.InvalidateVisual();using var frame=window.CaptureRenderedFrame();
             if(screenshotDir!=null)frame!.Save(Path.Combine(screenshotDir,name+".png"));
         }
         void Clear(string what,int w,int h)
@@ -33,19 +35,46 @@ static class ProfileChecks
             var there=hits.Where(x=>x.Id.StartsWith("comp:")||x.Id.StartsWith("community:")).ToList();
             Check(there.Count>3&&there.All(a=>a.R.Left>=0&&a.R.Right<=w&&a.R.Bottom<=h&&there.All(b=>a.Id==b.Id||!a.R.IntersectsWith(b.R))),$"Profile, {what}: everything to press is in the window and clear of the rest at {w}x{h}");
         }
+        var type=typeof(OpenSmash.Visuals.ClassicSurface);
+        string Selected()=>(string)type.GetField("_profSel",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)!;
+        // everything to press can be selected with the arrows alone, from where the page starts
+        void Reach(string what,int w,int h)
+        {
+            var move=type.GetMethod("ProfileMove",BindingFlags.Instance|BindingFlags.NonPublic)!;var select=type.GetMethod("SelectProfile",BindingFlags.Instance|BindingFlags.NonPublic)!;
+            var want=hits.Select(x=>x.Id).Where(id=>id.StartsWith("comp:")||id.StartsWith("community:")).ToHashSet();
+            string tab=(string)type.GetField("_profTab",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)!,start=Selected();
+            var seen=new HashSet<string>{start};var next=new Queue<string>(seen);
+            while(next.TryDequeue(out var from))foreach(var key in new[]{Avalonia.Input.Key.Left,Avalonia.Input.Key.Right,Avalonia.Input.Key.Up,Avalonia.Input.Key.Down})
+            {
+                if(from.StartsWith("comp:tab:")&&from!="comp:tab:"+tab)continue;   // (it opened: another page's things are there)
+                select.Invoke(surface,[from]);move.Invoke(surface,[key]);if(seen.Add(Selected()))next.Enqueue(Selected());
+                if(Selected().StartsWith("comp:tab:")){surface.Activate("comp:tab:"+tab);surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();}
+            }
+            // (the tabs: Right opens one after the other)
+            var tabs=want.Where(id=>id.StartsWith("comp:tab:")).ToList();
+            if(tabs.Count>0){surface.Activate(tabs[0]);for(int i=0;i<tabs.Count;i++){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();seen.Add(Selected());move.Invoke(surface,[Avalonia.Input.Key.Right]);}surface.Activate("comp:tab:"+tab);}
+            select.Invoke(surface,[start]);surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();want.ExceptWith(seen);
+            Check(want.Count==0,$"Profile, {what}: the arrows reach everything at {w}x{h}{(want.Count>0?" but "+string.Join(", ",want):"")}");
+        }
         foreach(var (w,h) in new[]{(1440,810),(1280,720),(960,540),(960,1040),(800,1000)})
         {
             window.Width=w;window.Height=h;c.Me=null;c.Mastery=null;
-            surface.Navigate("profile");surface.Activate("comp:tab:me");Frame($"profile-new-out-{w}x{h}");Clear("signed out",w,h);
+            surface.Navigate("profile");surface.Activate("comp:tab:me");Frame($"profile-new-out-{w}x{h}");Clear("signed out",w,h);Check(Selected()=="community:signin","Profile: signing in is selected first");Reach("signed out",w,h);
             c.Me=new Profile{Username="Player",Tag=7};
             c.Mastery=Mastery.ParseServiceMe("[{\"fighter\":\"gamewatch\",\"points\":8300,\"veteran\":1000,\"total\":12400,\"games\":131,\"wins\":80},{\"fighter\":\"trail\",\"points\":6000,\"veteran\":1000,\"total\":7150,\"games\":84,\"wins\":45},{\"fighter\":\"kirby\",\"points\":2100,\"veteran\":0,\"total\":2100,\"games\":37,\"wins\":15},{\"fighter\":\"snake\",\"points\":900,\"veteran\":0,\"total\":900,\"games\":12,\"wins\":7},{\"fighter\":\"yoshi\",\"points\":310,\"veteran\":0,\"total\":310,\"games\":6,\"wins\":2}]")!;
             c.Mastery.Rank=Mastery.ParseServiceRank("[{\"pos\":12,\"id\":\"me\",\"total\":22860,\"total_count\":340,\"main_fighter\":\"gamewatch\"}]");
-            surface.Activate("comp:tab:me");Frame($"profile-new-me-{w}x{h}");Clear("the account",w,h);
-            surface.Activate("comp:tab:ranked");Frame($"profile-new-ranked-{w}x{h}");Clear("ranked",w,h);
-            surface.Activate("comp:tab:mastery");Frame($"profile-new-mastery-{w}x{h}");Clear("mastery",w,h);
+            surface.Activate("comp:tab:me");Frame($"profile-new-me-{w}x{h}");Clear("the account",w,h);Reach("the account",w,h);
+            surface.Activate("comp:tab:ranked");Frame($"profile-new-ranked-{w}x{h}");Clear("ranked",w,h);Reach("ranked",w,h);
+            surface.Activate("comp:tab:mastery");Frame($"profile-new-mastery-{w}x{h}");Clear("mastery",w,h);Reach("mastery",w,h);
             surface.Activate("comp:fighter");Frame($"profile-new-fighters-{w}x{h}");
             Check(hits.Any(x=>x.Id.StartsWith("comp:pick:"))&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"Profile: the fighter list stays in the window at {w}x{h}");
             surface.Activate("comp:fighter");
+            // no board: on its way, none yet, and not to be had
+            surface.Activate("comp:tab:ranked");var rows=c.RankedRows;c.RankedRows=null;c.RankedAsked=false;Frame($"profile-new-wait-{w}x{h}");
+            c.RankedAsked=true;c.RankedRows=[];Frame($"profile-new-none-{w}x{h}");Clear("no players",w,h);
+            c.RankedFailed=true;Frame($"profile-new-failed-{w}x{h}");Clear("no answer",w,h);Reach("no answer",w,h);
+            Check(hits.Any(x=>x.Id=="community:retry:ranked"),$"Profile: a leaderboard that did not come can be asked for again at {w}x{h}");
+            c.RankedFailed=false;c.RankedRows=rows;
         }
         window.Close();
     }

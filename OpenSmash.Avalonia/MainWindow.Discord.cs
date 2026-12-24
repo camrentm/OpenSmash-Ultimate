@@ -234,6 +234,10 @@ public sealed partial class MainWindow
                 await RankedRefresh();
                 break;
             case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)
+            // (a leaderboard that did not come: asked for again)
+            case "community:retry:ranked": c.RankedAsked = c.RankedFailed = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); break;
+            case "community:retry:mastery": c.TopMasteryAsked = false; _boardAt = DateTime.MinValue; Surface.InvalidateVisual(); await ServiceRefresh(); break;
+            case "community:retry:fighter": c.FighterAsked = false; Surface.InvalidateVisual(); await FighterRefresh(); break;
             case "community:arena-board": Commands.OpenPath(RankedBoard.LeaderboardPage); break;
             case var region when region.StartsWith("community:region:") && int.TryParse(region["community:region:".Length..], out int r) && r >= 0 && r < RankedBoard.Regions.Length:
                 if (r != c.RankedRegion) { c.RankedRegion = r; c.RankedRows = null; c.RankedAsked = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); }
