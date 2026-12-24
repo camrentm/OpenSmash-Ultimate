@@ -161,8 +161,8 @@ public sealed partial class ClassicSurface
         }
         if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); return; }
         if (!into) e = 1 - e;
-        if (H <= 1500) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
-        // (a very large window has four times the points to fill: what is under way is painted at half the size, which the eye does
+        if (H <= 1500 || g.OnCard) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
+        // (without a graphics card a very large window has four times the points to fill: what is under way is painted at half the size, which the eye does
         // not catch in a third of a second, and it keeps pace)
         int hw = (W + 1) / 2, hh = (int)MathF.Ceiling((bottom - top) / 2);
         if (_flight == null || _flight.Width != hw || _flight.Height != hh) { _flight?.Dispose(); _flight = new Bitmap(hw, hh); }

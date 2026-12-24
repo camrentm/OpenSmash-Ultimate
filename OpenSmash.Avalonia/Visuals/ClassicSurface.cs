@@ -63,7 +63,7 @@ public sealed partial class ClassicSurface : Control
         Background=Avalonia.Media.Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(1,0), MinHeight=0, VerticalContentAlignment=Avalonia.Layout.VerticalAlignment.Center };
     readonly Stopwatch _clock = Stopwatch.StartNew();
     bool _animating;
-    WriteableBitmap? _frame;
+    WindowFrame? _frame;
     double _pixelScale=1;
     Bitmap? _logo;
     float _s=1, _alpha=1;
@@ -286,34 +286,30 @@ public sealed partial class ClassicSurface : Control
         _pixelScale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
-        if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WriteableBitmap(new PixelSize(W,H),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul); }
-        using(var fb=_frame.Lock())
-        using(var surface=SKSurface.Create(new SKImageInfo(W,H,SKColorType.Bgra8888,SKAlphaType.Premul),fb.Address,fb.RowBytes))
-        using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
-        {
-            g.GridFit=IsInstaller;_screen=g;
-            ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
-            _hits.Clear();_tips.Clear();_hovOn.Clear();
-            if(IsInstaller)
-            {
-                if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
-                PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
-            }
-            else
-            {
-                if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
-                else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
-                else PaintDetails(g,W,H);
-                g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
-            }
-            PaintQuestions(g,W,H);   // (Questions.cs)
-            SelectionSound();   // (MenuSounds.cs)
-            surface.Canvas.Flush();
-        }
+        if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
+        _frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H));   // (WindowFrame.cs)
         if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
-        // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
-        context.DrawImage(_frame,new Rect(0,0,Bounds.Width,Bounds.Height));
+    }
+    void PaintWindow(Graphics g,int W,int H)
+    {
+        g.GridFit=IsInstaller;_screen=g;
+        ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
+        _hits.Clear();_tips.Clear();_hovOn.Clear();
+        if(IsInstaller)
+        {
+            if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
+            PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
+        }
+        else
+        {
+            if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
+            else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
+            else PaintDetails(g,W,H);
+            g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
+            PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
+        }
+        PaintQuestions(g,W,H);   // (Questions.cs)
+        SelectionSound();   // (MenuSounds.cs)
     }
     // The window has no system frame, so its outer few pixels act as the resize border.
     WindowEdge? EdgeAt(Avalonia.Point p)

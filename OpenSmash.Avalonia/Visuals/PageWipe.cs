@@ -1,8 +1,6 @@
 // From one page to the next: a slanted band in the new page's colour runs across, the page before it still ahead of the band
 // and the new one behind it. Within Play, the menus are flown into instead (PlayArtwork.cs).
 using System.Drawing;
-using Avalonia.Platform;
-using SkiaSharp;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
@@ -22,15 +20,7 @@ public sealed partial class ClassicSurface
         _leaving = CopyFrame(); _wipeBack = PagePlace(next) < PagePlace(_view);
     }
 
-    // The window as it was last drawn.
-    Bitmap CopyFrame()
-    {
-        int w = _frame!.PixelSize.Width, h = _frame.PixelSize.Height; var copy = new Bitmap(w, h);
-        using var from = _frame.Lock();
-        using var pixels = new SKPixmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), from.Address, from.RowBytes);
-        pixels.ReadPixels(copy.Native.Info, copy.Native.GetPixels(), copy.Native.RowBytes);
-        return copy;
-    }
+    Bitmap CopyFrame() => _frame!.Copy();   // (WindowFrame.cs)
 
     // Where the band is, measured from the side that it runs to: the right one on the way back to an earlier page.
     (float At, float Wide, float Lean) Band(int W)

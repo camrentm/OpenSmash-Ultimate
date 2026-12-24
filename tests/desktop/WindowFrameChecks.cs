@@ -1,0 +1,51 @@
+using System.Reflection;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Visuals;
+using SkiaSharp;
+
+// A frame that is written down for the graphics card (Visuals/WindowFrame.cs) shows what the processor paints.
+static class WindowFrameChecks
+{
+    static void Check(bool ok, string what) { if (!ok) throw new Exception("FAIL " + what); Console.WriteLine("PASS " + what); }
+
+    public static void Run(string root)
+    {
+        string home = Path.Combine(root, "windowframe");
+        foreach (string folder in new[] { "runtime", "tools", "mods" }) Directory.CreateDirectory(Path.Combine(home, folder));
+        File.WriteAllText(Path.Combine(home, "tools", "os_mods.py"), "");
+        var project = new Project(home, Project.CurrentPlatform);
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic fixture");
+        SKBitmap[] Pictures(bool card)
+        {
+            WindowFrame.UseCard(card);
+            var window = new MainWindow([], home, enableBackgroundActions: false); window.Show(); window.Width = 1280; window.Height = 720;
+            var s = window.Surface; double start = 100; s.FrozenTime = start; s.WipeWhenFrozen = true; var all = new List<SKBitmap>();
+            void At(double t)
+            {
+                s.FrozenTime = start + t; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); window.CaptureRenderedFrame()?.Dispose();
+                using var frame = window.CaptureRenderedFrame(); using var png = new MemoryStream(); frame!.Save(png); all.Add(SKBitmap.Decode(png.ToArray()));
+            }
+            s.Navigate("play"); At(2); s.Activate("play:open:vanilla"); At(2.1); At(2.3); At(4);
+            foreach (string page in new[] { "mods", "news", "settings", "profile" })
+            {
+                double t = s.FrozenTime!.Value - start; s.Navigate(page); At(t + .08); s.Navigate("play"); At(t + .16);   // (left again while it comes in: a frame within a frame)
+                s.Navigate(page); At(t + 2);
+            }
+            window.Close(); return all.ToArray();
+        }
+        try
+        {
+            var mine = Pictures(false); var card = Pictures(true);
+            for (int i = 0; i < mine.Length; i++)
+            {
+                var a = mine[i].Pixels; var b = card[i].Pixels;
+                int far = a.Zip(b).Count(p => Math.Max(Math.Abs(p.First.Red - p.Second.Red), Math.Max(Math.Abs(p.First.Green - p.Second.Green), Math.Abs(p.First.Blue - p.Second.Blue))) > 48);
+                Check(a.Length == b.Length && far < a.Length / 500, $"a frame for the graphics card shows what the processor paints ({i + 1}: {far} points differ)");
+            }
+        }
+        finally { WindowFrame.UseCard(false); }
+    }
+}

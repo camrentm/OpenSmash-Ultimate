@@ -34,7 +34,7 @@ static class FeelChecks
             Frame(2); Frame();
             byte[] Page()
             {
-                s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } using var spots = ((Avalonia.Media.Imaging.WriteableBitmap)Get("_frame")!).Lock();
+                s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } using var spots = ((WindowFrame)Get("_frame")!).Pixels.Lock();
                 var all = new byte[spots.RowBytes * spots.Size.Height]; System.Runtime.InteropServices.Marshal.Copy(spots.Address, all, 0, all.Length); return all;
             }
             var opened = Page(); typeof(ClassicSurface).GetMethod("DropPictures", Any)!.Invoke(s, null);
@@ -61,7 +61,7 @@ static class FeelChecks
             Check(s.CurrentView == "play", "Page Up goes back to Play");
 
             // during a page change only what shows of the new page is painted: no spot of the window may be left out
-            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = (Avalonia.Media.Imaging.WriteableBitmap)Get("_frame")!;
+            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = ((WindowFrame)Get("_frame")!).Pixels;
             int[] all = new int[frame.PixelSize.Width * frame.PixelSize.Height];
             foreach (string page in new[] { "settings", "play" })
             {
@@ -141,8 +141,8 @@ static class FeelChecks
         }
         finally { MenuSounds.Heard = null; window.Close(); }
 
-        // (GDI+ finds such letters itself, and a system without any Japanese font has none to show)
-        if (!OperatingSystem.IsWindows() && SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
+        // (a system without any Japanese font has none to show)
+        if (SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
         {
             using var picture = new OpenSmash.Visuals.Bitmap(200, 60); using var g = OpenSmash.Visuals.Graphics.FromImage(picture);
             var theme = new ArtworkTheme(); using var font = theme.Body(24, true);

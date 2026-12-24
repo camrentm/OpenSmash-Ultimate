@@ -26,6 +26,8 @@ internal static class Program
         Arguments = args;
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)
         AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
+            // (room on the graphics card for the pages' pictures: WindowFrame.cs)
+            .With(new SkiaOptions{MaxGpuResourceSizeBytes=512L<<20})
             .StartWithClassicDesktopLifetime(args);
     }
 }
