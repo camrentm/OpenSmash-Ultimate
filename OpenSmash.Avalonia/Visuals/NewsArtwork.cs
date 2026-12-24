@@ -506,15 +506,15 @@ public sealed partial class ClassicSurface
     static readonly System.Text.RegularExpressions.Regex VersionNumber = new(@"\b\d+(\.\d+){1,3}\b");
     static (string Word, string Mark, Color Ground)[] NewsMarks =>   // (not a stored list: the colours of SmashLook.cs may be set later than this)
     [
-        ("hdr", "hdr", HdrGreen), ("preset", "presets", ModdedBlue), ("mod", "mods", ModdedBlue), ("ranked", "arena", RankedOrange), ("arena", "arena", RankedOrange),
+        ("hdr", "hdr", HdrGreen), ("preset", "presets", ModdedBlue), ("mod", "mods", ModdedBlue), ("ranked", "arena", PlayRed), ("arena", "arena", PlayRed),
         ("controller", "pad", Slate), ("room", "room", Color.FromArgb(255, 118, 66, 178)), ("discord", "room", Color.FromArgb(255, 88, 101, 242)), ("community", "room", Color.FromArgb(255, 118, 66, 178)),
     ];
     (Color Ground, string Mark, string Version) NewsOwn(Notice post)
     {
-        if (post.Page == "ranked") return (RankedOrange, "arena", "");
+        if (post.Page == "ranked") return (PlayRed, "arena", "");
         if (VersionNumber.Match(post.Title) is { Success: true } number) return (Color.FromArgb(255, 22, 23, 25), "", number.Value);
         foreach (var (word, mark, ground) in NewsMarks) if (System.Text.RegularExpressions.Regex.IsMatch(post.Title, $@"\b{word}s?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return (ground, mark, "");
-        return (VanillaRed, "vanilla", "");
+        return (Color.FromArgb(255, 0, 134, 148), "vanilla", "");   // (none of the places' colours)
     }
     // Drawn straight on the window at any size. A living one lands `since` seconds after it was chosen and then floats a little (Feel.cs).
     void PaintNewsOwn(Graphics g, Notice post, RectangleF r, bool living, float since = 9)
