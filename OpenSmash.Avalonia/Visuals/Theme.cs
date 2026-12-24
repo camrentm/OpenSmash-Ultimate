@@ -30,10 +30,7 @@ namespace OpenSmash.Visuals
         public Color Ready   = Color.FromArgb(255, 14, 122, 62);
         public Color Bad     = Color.FromArgb(255, 196, 36, 28);
         public Color Warn    = Color.FromArgb(255, 148, 92, 0);
-        public Color Info    = Color.FromArgb(255, 59, 224, 255);    // --cyan
-        static readonly Color SlateLine = Color.FromArgb(255, 24, 31, 36);
         public Color Second  = Color.FromArgb(255, 46, 58, 66);      // the other buttons
-        public Color Line    = Color.FromArgb(35, 22, 27, 32);    // --line
 
         // ---------------------------------------------------------------------------
         // Fonts: M PLUS 1p in three weights, for text, bold text and names (Assets/README.md).
@@ -117,19 +114,6 @@ namespace OpenSmash.Visuals
         }
 
         // Paths are long; trim the middle so the drive and the file name both stay visible.
-        public void DrawPath(Graphics g, string text, Font font, Color color, float x, float y, float w, float h)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-            using var sf = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisPath, FormatFlags = StringFormatFlags.NoWrap };
-            using var b = new SolidBrush(color);
-            g.DrawString(text, font, b, new RectangleF(x, y, Math.Max(1, w), Math.Max(1, h)), sf);
-        }
-
-        public void DrawTextSpaced(Graphics g, string text, Font font, Color color, float x, float y, float extra)
-        {
-            using var b = new SolidBrush(color);
-            DrawSpaced(g, text, font, b, x, y, extra);
-        }
 
         // Typographic layout (no GDI+ padding) that still measures spaces.
         public readonly StringFormat Typo = MakeTypo();
@@ -233,16 +217,6 @@ namespace OpenSmash.Visuals
             p.AddArc(x, y + h - d, d, d, 90, 90);
             p.CloseFigure();
             return p;
-        }
-
-        /// <summary>corner radii at 720 lines: controls (as Settings' lists and buttons) and panels</summary>
-        public const float ControlRadius = 5, PanelRadius = 8;
-
-        // A panel: a slightly lighter surface with a thin outline and round corners.
-        public void Card(Graphics g, float x, float y, float w, float h, float s, float alpha = 1, float hover = 0, Color? edge = null)
-        {
-            using (var b = new SolidBrush(Fade(edge ?? SlateLine, alpha))) g.FillRectangle(b, x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s);
-            using (var b = new SolidBrush(Fade(Mix(Bg2, Bg3, hover), alpha))) g.FillRectangle(b, x, y, w, h);
         }
 
         /// <summary>text and marks on the accent: white, or near-black where the theme's accent is a light one</summary>

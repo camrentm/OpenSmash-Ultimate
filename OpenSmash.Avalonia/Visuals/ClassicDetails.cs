@@ -24,8 +24,8 @@ public sealed partial class ClassicSurface
     string? _openDropdownKey,_editingKey;
     bool _settingsLoaded,_volTrackValid;
     float _settingsRowH,_settingsViewTop,_settingsViewH,_settingsMaxScroll,_settingsScroll,_settingsTrackTop,_settingsTrackH,_settingsThumbH;
-    float[] _sectionTop=[],_rowTop=[],_rowHeadH=[];   // (_rowHeadH: the height of the section heading over a row, 0: none)
-    float _volTrackX,_volTrackW,_volTrackY,_volTrackH;
+    float[] _rowTop=[],_rowHeadH=[];   // (_rowHeadH: the height of the section heading over a row, 0: none)
+    float _volTrackX,_volTrackW;
     double _ddAt;
     List<ModLine> _modLines=[];
     readonly HashSet<string> _knownGroups=[],_openGroups=[];
@@ -43,12 +43,6 @@ public sealed partial class ClassicSurface
     int[] _modCounts=new int[4];
     static readonly string[] ModShowKeys=["all","on","off","warn"],ModShowNames=["All","On","Off","Warnings"];
     void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount){(_modBar,_modPart)=(_modLines.Count>0||_modFind==""?"":"modfind","");_sel=_modLines.Count>0?ModActionCount:0;}InvalidateVisual();}
-    void ModsShowStep(int step)
-    {
-        var keys=ModShowKeys.Where((k,i)=>i<3||_modCounts[3]>0||_modShow=="warn").ToArray();
-        int at=Math.Clamp(Array.IndexOf(keys,_modShow)+step,0,keys.Length-1);
-        if(keys[at]!=_modShow){_modShow=keys[at];ModsRefilter(false);}
-    }
     bool ModsSearchOff(){if(_openDropdownKey?.StartsWith("modpick:")==true){_openDropdownKey=null;InvalidateVisual();return true;}if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
     void ModsFilterOff(){if(_modFind.Length==0&&!_modFindOn&&_modShow=="all")return;_modFind="";_modFindOn=false;_modShow="all";BuildModLines();}   // (they do not outlive the page)
     // (typing on the Mods page searches its list: no box to click first. Not under a prompt or an open list)
@@ -83,7 +77,6 @@ public sealed partial class ClassicSurface
         PageSeen();   // (ModsArtwork.cs)
         if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
     }
-    GraphicsState PushReveal(Graphics g,int i,bool repeat=true)=>PushFade(g,ArtworkTheme.Ease(Clamp01(((float)(Now-_viewAt)-.05f-(repeat?i%6:i)*.02f)/.2f)),26*_s);
     Rectangle _editFitted;
     void FitSettingEdit(Rectangle rect)
     {
@@ -178,7 +171,7 @@ public sealed partial class ClassicSurface
             InvalidateVisual();return;
         }
         _changedSettings.Add(key);
-        _iniValues[key]=value;
+        _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
         if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
         try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
         if(OpenSmash.Core.Arena.ArenaShared.ArenaIdOf(key)!=null)ArenaSharedChanged?.Invoke(key);
@@ -270,7 +263,6 @@ public sealed partial class ClassicSurface
     public void SetMods(string json)
     {
         using var doc=JsonDocument.Parse(json);
-        _plugins=Project!=null?PluginFiles(Project):0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
         _modPictures.Clear();   // (only where they are: ModPictures.cs reads the one that is looked at)
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
@@ -278,9 +270,9 @@ public sealed partial class ClassicSurface
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
         {
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
-            bool on=Bool(item,"enabled")??true;int files=(int)(Num(item,"files")??0);
+            bool on=Bool(item,"enabled")??true;
             string group=Str(item,"group");
-            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
+            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Skipped=(int)(Num(item,"skipped")??0)});
             string picture=Str(item,"picture"),image=Str(item,"image");long written=0;
             try{if(picture!="")written=File.GetLastWriteTimeUtc(picture).Ticks;}catch(IOException){}
             _modPictures[name]=new(picture,image,Str(item,"thumb"),written);
@@ -289,10 +281,8 @@ public sealed partial class ClassicSurface
         BuildModLines();ModsArrived();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];
-    public bool ModEnabled(int index)=>index>=0&&index<_modLines.Count&&_modLines[index].Enabled;
     public string[] SelectedModNames=>ModNames(_sel-ModActionCount);
     const string PluginsReady="Community plugins are ready";
     public void PluginActivity(bool running,string text="",bool failed=false)
     {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":PluginsReady;if(running&&text==""){_setupLog="";_setupProgress=0;}_setupSaid=text;if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
-    public void SelectMod(string id) {if(int.TryParse(id.Split(':').Last(),out int row))_sel=row;InvalidateVisual();}
 }

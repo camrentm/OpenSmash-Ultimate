@@ -57,7 +57,7 @@ public sealed partial class ClassicSurface
                 if (heads[i - pageStart] != "") content += rowHeadH[i] = i == pageStart ? headH - 10 * s : headH;
                 rowTops[i] = content; content += rowH;
             }
-            _sectionTop = new[] { 0f }; _rowTop = rowTops; _rowHeadH = rowHeadH;
+            _rowTop = rowTops; _rowHeadH = rowHeadH;
 
             float listTop = side ? SideTop(W) - (pageCount > 0 ? rowHeadH[pageStart] : 0) : 156 * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
             if (content < viewH && !side) listTop += Math.Min(48 * s, (viewH - content) * .3f);   // (a short page stands a little lower)
@@ -208,7 +208,7 @@ public sealed partial class ClassicSurface
             DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72));
             float trackX = l + z + 12 * s, trackW = Math.Max(30 * s, r - z * 1.2f - 18 * s - trackX);
             OptSlider(g, trackX, y, trackW, h, Glide("volume", vol / 100f, 30, _pressed == "vol:volume"), on, enabled);
-            (_volTrackX, _volTrackW, _volTrackY, _volTrackH, _volTrackValid) = (trackX, trackW, y, h, true);
+            (_volTrackX, _volTrackW, _volTrackValid) = (trackX, trackW, true);
         }
 
         void PaintDropdown(Graphics g, int W, int H, Setting set, int idx, float fx, float fy, float fw, float fh, bool open)
@@ -323,17 +323,5 @@ public sealed partial class ClassicSurface
                 g.FillRectangle(b, fx + fw - 5 * s, thumbY, 2 * s, thumbH);
             }
             g.Restore(st);
-        }
-
-        void DrawBar(Graphics g, float x, float y, float w, float h, float frac, Color fill)
-        {
-            using (var p = ArtworkTheme.RoundRect(x, y, w, h, h * 0.5f))
-            using (var b = new SolidBrush(A(White(26))))
-                g.FillPath(b, p);
-            frac = Clamp01(frac);
-            if (frac <= 0) return;
-            using (var p = ArtworkTheme.RoundRect(x, y, Math.Max(h, w * frac), h, h * 0.5f))
-            using (var b = new SolidBrush(A(fill)))
-                g.FillPath(b, p);
         }
 }

@@ -39,7 +39,6 @@ public sealed partial class ClassicSurface
     // Every control the arrows reach, in reading order: the panels, or the open menu's choices.
     string[] PlayChoices => PlayMenus() is var menus && (_playOpen == "" ? null : MenuOf(_playOpen, menus)) is { } open
         ? open.Items.Any(i => i.Id != "") ? open.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray() : ["play:back"] : menus.Select(m => "play:open:" + m.Id).ToArray();
-    static bool OnPlayCard(string id) => id.StartsWith("play:") || id.StartsWith("hdr:") || id.StartsWith("arena:");
 
     internal void OpenPlayMenu(string id)
     {

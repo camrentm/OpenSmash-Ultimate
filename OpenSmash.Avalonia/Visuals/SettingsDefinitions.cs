@@ -8,8 +8,6 @@ namespace OpenSmash.Visuals;
     {
         public string Name;
         public string Title;
-        public long Size;
-        public int Files;
         public bool Plugin;
         public bool Enabled = true;
         public string GamebananaId;
@@ -21,11 +19,10 @@ namespace OpenSmash.Visuals;
         public string Kind = "";   // (skins, stages...: from its files, tools/modmanager/describe.py)
         public string About = "";
         public string Online = "";
-        public bool NewSlots;
         public string Code = "";
         public bool Pick;
         public string Variant = "";
-        public int Added, Merged, Skipped, KeptShared;
+        public int Skipped;
     }
 
     class ModLine
@@ -39,7 +36,6 @@ namespace OpenSmash.Visuals;
         public bool Mixed;
         public string Title;
         public string Sub;
-        public int Files;
         public string Thumb;
         public string GroupKey = "";
         public string[] Names = Array.Empty<string>();
@@ -48,9 +44,8 @@ namespace OpenSmash.Visuals;
         public string Meta = "";
         public string About = "";
         public string Online = "";
-        public bool NewSlots;
         public string Code = "";
-        public int Added, Merged, Skipped, KeptShared;
+        public int Skipped;
         public int RowH = 40;
         public bool HasChips => Online is "unsafe" or "same" or "caution" || Code == "waiting" || Skipped > 0;   // (2026-12-20: only what needs attention)
     }
@@ -61,7 +56,6 @@ namespace OpenSmash.Visuals;
         public string[] SettingKeys;
         public string Group;   // (tabs with the same Group share one entry of the list; null: the tab is its own)
         public string Label;   // (its name under its group, when that differs from Name)
-        public bool Side;       // (under the everyday tabs, apart from them: Manage Install)
     }
 
     class Setting
@@ -73,7 +67,6 @@ namespace OpenSmash.Visuals;
         public bool Text;
         public bool Slider;
         public string Action;
-        public bool IsResolution = false; // when true, value is "WxH" from Values
     }
 
 
@@ -93,9 +86,9 @@ void InitializeSettings() {
                 Rows("Online"),   // (Online mode's "Yuzu room" choice, Windows only, lists the room's rows: RoomsArtwork.cs; "region": v0.5.0; "net_ping": v0.5.4)
                 Rows("Privacy"),   // (crash and setup error reports, as the Windows launcher's: OpenSmash.Core CrashReport.cs, SetupReport.cs)
             };
-            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
-            tabs.Add(new SettingTab { Name = "DLC", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });   // (DlcArtwork.cs)
-            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "DLC", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });   // (DlcArtwork.cs)
+            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow).ToArray();
@@ -133,9 +126,19 @@ void InitializeSettings() {
         // lobby has no code, no server of one's own, no Direct connections; a server of one's own has no region; a Yuzu room
         // has its own rows and none of the netplay ones)
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
-            ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null)
+            ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
             : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
-            : key!="preload_shaders"||_shaderUi||ShadersPending();
+            : key!="preload_shaders"||_shaderUi||ShadersWanted();
+        // What the rows ask of the files (the shaders' marker, the server an install names as its own official one): looked up
+        // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
+        (double At, bool Own, bool Shaders)? _fileAnswers;
+        (double At, bool Own, bool Shaders) FileAnswers()
+        {
+            if (_fileAnswers is not { } a || Math.Abs(Now - a.At) > 3) _fileAnswers = a = (Now, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null, !_shaderUi && ShadersPending());
+            return a;
+        }
+        bool OwnOfficial() => FileAnswers().Own;
+        bool ShadersWanted() => FileAnswers().Shaders;
 
         bool SettingOn(Setting s)
         {
@@ -147,7 +150,7 @@ void InitializeSettings() {
             // only: no Direct connections; the official lobby has no code and no server of one's own; the region is the
             // official lobby's - an install that names its own official server has none)
             if (s.Key is "name" or "net_ping" or "online_delay" or "direct" or "code" or "server" or "region" || s.Key.StartsWith("room_"))
-                return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null);
+                return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, OwnOfficial());
             return true;
         }
 
@@ -274,7 +277,7 @@ void InitializeSettings() {
             // (the room's password is this run's only, and a room row not yet complete enough to save is kept: read again, they stay)
             string roomPassword = _iniValues.GetValueOrDefault("room_password", "");
             var roomPending = RoomFileKeys.Where(_changedSettings.Contains).ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
-            _iniValues.Clear();_changedSettings.Clear();
+            _iniValues.Clear();_changedSettings.Clear();_fileAnswers=null;
             _iniValues["room_password"] = roomPassword;
             string display = Project.ConfigFile("display.ini");
             string pads = Project.ConfigFile("controllers.ini");

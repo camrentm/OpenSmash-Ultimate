@@ -23,7 +23,9 @@ public sealed partial class MainWindow
         if(OperatingSystem.IsMacOS())return true;
         var p=RequireProject();string marker=p.PathIn("dump","shadercache","complete.txt"),header=p.PathIn("runtime","gpu_shader_cache.h");
         if(!File.Exists(marker)||!File.Exists(header))return false;
-        string source=File.ReadAllText(header),text=File.ReadAllText(marker);
+        string source,text;
+        try{source=File.ReadAllText(header);text=File.ReadAllText(marker);}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException){return false;}   // (just being written: asked while painting, where it would end the launcher)
         var version=Regex.Match(source,@"#define SHADER_CACHE_VERSION (\d+)");
         if(!version.Success||!Regex.IsMatch(text,@"\bversion "+version.Groups[1].Value+@"\b"))return false;
         // An older SPIR-V version's files have other names (#330), so only this version's "spirv g<version>." counts.
