@@ -94,6 +94,9 @@ static class StabilityChecks
             }
             finally { MainWindow.ModStatusPatience = patience; File.WriteAllText(tool, ""); s.Activate("modal:yes"); }
 
+            // a folder that the system opens with nothing (no xdg-open, or it is gone)
+            if (!OperatingSystem.IsMacOS()) { string gone = Path.Combine(root, "no such folder"), was = Environment.GetEnvironmentVariable("PATH")!; try { if (OperatingSystem.IsLinux()) Environment.SetEnvironmentVariable("PATH", ""); s.OpenOrSay(gone); } finally { Environment.SetEnvironmentVariable("PATH", was); } Check(s.HasPrompt, "a folder that can't be opened is named"); s.Activate("modal:yes"); }
+
             // left open for days, with an error now and then; and an error with every picture
             long now = 0; bool closed = false; for (int i = 0; i < 100; i++) closed |= LauncherCrash.TooMany(now += 10_000); bool loop = false; for (int i = 0; i < 30; i++) loop |= LauncherCrash.TooMany(now += 16);
             Check(!closed && loop, "single errors never add up to closing the launcher, one that keeps coming back does");

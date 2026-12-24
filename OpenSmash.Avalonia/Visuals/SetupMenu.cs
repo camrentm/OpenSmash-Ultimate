@@ -145,7 +145,7 @@ public sealed partial class ClassicSurface
         if (id == "opt:save_disk") { ToggleSaveDisk(); return true; }
         if (id == "bootstrap:download" && _bootstrapPlace == FolderState.Taken) { _setupSel = "bootstrap:browse"; Bump(Key.Down); return true; }
         if (id is "act:install" or "act:check" && _view == "setup" && SetupNeeds(id == "act:install")) return true;
-        if (id == "setup:terms") { OpenSmash.Core.Commands.OpenPath("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
+        if (id == "setup:terms") { OpenOrSay("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
         if (id != "setup:name") return false;
         if (_used == UsedLast.Pad) OpenBoard("Username", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
         else { _username.Focus(); _username.SelectAll(); }
