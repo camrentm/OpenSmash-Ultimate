@@ -58,6 +58,8 @@ namespace OpenSmash.Launcher
                     Help = "Applies the next time you press Play." },
             new() { Key = "volume", Tab = "Game", Section = "General", Label = "Volume", GameLabel = "Volume", Kind = SettingKind.Slider,
                     Help = "Applies the next time you press Play." },
+            new() { Key = "menu_sounds", Tab = "Game", Section = "General", Label = "Menu sounds", In = SettingLaunchers.Avalonia,   // (the launcher's own: Visuals/MenuSounds.cs)
+                    Values = OnOff, Labels = OnOffLabels },
             new() { Key = "complete_save", Tab = "Game", Section = "Save data", Label = "Complete save", In = SettingLaunchers.WinForms,
                     Values = OnOff, Labels = OnOffLabels,
                     Help = "Your save is backed up first." },
@@ -144,6 +146,11 @@ namespace OpenSmash.Launcher
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" } },
             new() { Key = "remap", Tab = "Controls", Section = "Controllers", Label = "Button layout", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Remap" } },
+            // (for every controller; the Windows launcher has them on its Button layout page, for each kind of controller)
+            new() { Key = "dpad_moves", Tab = "Controls", Section = "Controllers", Label = "D-pad moves", GameLabel = "D-pad moves", In = SettingLaunchers.Avalonia,
+                    Values = OnOff, Labels = OnOffLabels },
+            new() { Key = "stick_taunts", Tab = "Controls", Section = "Controllers", Label = "Stick taunts", GameLabel = "Stick taunts", In = SettingLaunchers.Avalonia,
+                    Values = OnOff, Labels = OnOffLabels },
             new() { Key = "sticks", Tab = "Controls", Section = "Controllers", Label = "Calibrate sticks", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (dead zone and outer zone for the pad: StickPage.cs; in Avalonia they are on the Button layout page)
                     Values = new[] { "open" }, Labels = new[] { "Start" } },
             new() { Key = "pads", Tab = "Controls", Section = "Controllers", Label = "Controller file", GameLabel = "Open controllers.ini", Kind = SettingKind.Button,   // (a name, not a file name: the button names the file)

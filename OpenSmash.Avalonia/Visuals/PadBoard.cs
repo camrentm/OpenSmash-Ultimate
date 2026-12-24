@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
             AddHit(id, cx, cy, wide, ch);
         }
         for (int r = 0; r < 4; r++) for (int i = 0; i < 10; i++) Cap("key:" + BoardSmall[r][i], (b.Shift ? BoardLarge : BoardSmall)[r][i].ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw);
-        string[] low = ["key:shift", "key:space", "key:delete", "key:cancel", "key:done"], names = [b.Shift ? "abc" : "ABC", "Space", "Delete", "Cancel", "Done"];
+        string[] low = ["key:shift", "key:space", "key:delete", "key:cancel", "key:done"], names = [b.Shift ? "abc" : "ABC", "Space bar", "Delete", "Cancel", "Done"];
         float bw = (fw - 4 * gap) / 5;
         for (int i = 0; i < 5; i++) Cap(low[i], names[i], fx + i * (bw + gap), top + 4 * (ch + gap), bw);
         _alpha = was;

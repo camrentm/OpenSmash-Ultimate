@@ -207,7 +207,7 @@ static class RemapChecks
             To("remap:set:DOWN");
             using (window.CaptureRenderedFrame()) { }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:dpad_moves" && surface.CurrentView == "remap", "remap: Down from the D-pad reaches the switch under it (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "remap:reset" && surface.CurrentView == "remap", "remap: Down from the D-pad reaches the buttons at the bottom (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.CurrentView == "settings", "remap: Esc goes back after the arrows");
 
@@ -219,14 +219,14 @@ static class RemapChecks
             Check(!new PadLayout("[device gamecube]\nstyle = pro\n", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb")).GameCube, "remap: style = pro makes it a Pro Controller");
             Check(new PadLayout("[device default]\nlayout = labels\n", new PadDevice(1, "XInput Controller #1", "xbox360", "cc")).Shown("A") == "A", "remap: layout = labels: an Xbox pad's A is A");
 
-            // No pad connected: only OPEN CONTROLLERS.INI can be pressed, and the keys do not fail.
+            // No pad connected: the keyboard (KeyboardChecks.cs).
             pads.List.Clear();
             Action("settings:remap");
             using (window.CaptureRenderedFrame()) { }
             surface.Focus();
             foreach (var k in new[] { Avalonia.Input.PhysicalKey.ArrowDown, Avalonia.Input.PhysicalKey.ArrowUp, Avalonia.Input.PhysicalKey.ArrowLeft, Avalonia.Input.PhysicalKey.ArrowRight })
                 Key(k);
-            Check(surface.Remap?.Selected == null && surface.Remap?.Status == RemapState.NoPads && surface.RemapFocus == "settings:pads", "remap: no pads: the arrows land on the one button left");
+            Check(surface.Remap?.Selected == null && surface.OnKeyboard && surface.RemapFocus.StartsWith("keys:"), "remap: no pads: the page is about the keyboard, and the arrows move there (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.CurrentView == "settings", "remap: no pads: Esc goes back");
         }

@@ -16,7 +16,49 @@ public sealed partial class ClassicSurface
     // How long this frame has spent on new pictures. A page that comes in for the first time has many: its rows are then drawn a
     // few in each frame, and the ones further down follow, instead of all of them holding up the first frame.
     double _drawing;
-    bool Later => _drawing > 5 && Now - Math.Max(_settingsPageAt, _viewAt) < .6 && (FrozenTime == null || WipeWhenFrozen);
+    bool Later => _drawing > 5 && (_warming || Now - Math.Max(_settingsPageAt, _viewAt) < .6) && (FrozenTime == null || WipeWhenFrozen);
+
+    // The pages one press away have their pictures drawn while nothing moves, a few in each frame, so that opening one does not
+    // wait for them: the chosen tile's page, or the ones before and after the open page.
+    readonly HashSet<string> _warmed = [];
+    bool _warming; string _warmFor = ""; double _warmFrom;
+    void WarmSettings(Graphics g, int W, int H)
+    {
+        if (_view != "settings" || HasPrompt || _settingsTabs.Length == 0 || FrozenTime != null && !WipeWhenFrozen) return;
+        string here = $"{_settingsOpen}:{_settingsTab}:{_sel}:{_hover}:{_openDropdownKey}:{_pressed}:{_editingKey}:{_settingsScroll}";
+        if (here != _warmFor) { (_warmFor, _warmFrom) = (here, Now); return; }
+        if (_pressed != "" || _openDropdownKey != null || _editingKey != null || Now - Math.Max(_warmFrom, Math.Max(_viewAt, _settingsPageAt)) < .2) return;
+        int[] pages = SettingsTiles().SelectMany(SettingsGroupMembers).ToArray(); int at = Array.IndexOf(pages, _settingsTab);
+        int[] next = !_settingsOpen ? [_settingsTab] : [.. new[] { at + 1, at - 1 }.Where(i => i >= 0 && i < pages.Length).Select(i => pages[i])];
+        string Name(int t) => $"{t}:{W}x{H}:{PageColor().ToArgb()}:{OpenSmash.Launcher.UiLocale.Language}";
+        int tab = next.FirstOrDefault(t => !_warmed.Contains(Name(t)) && (_settingsTabs[t].Name != "Storage" || _storageText.Length > 0), -1);
+        if (tab < 0) { if (_settingsOpen && _settingsTabs[_settingsTab].Name == "Controls") WarmRemap(g, W, H); return; }
+        // (the page is painted as it will be, into nothing; what it leaves behind, the frame that follows sets again)
+        var was = (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _settingsMaxScroll, _settingsScrollScale, _optId, _optAt, _corner);
+        (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _warming, _drawing) = (tab, true, SectionStart(tab), "", 0, true, 0);
+        var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
+        try { PaintSettings(g, W, H); if (_drawing == 0) { _settingsTab = was._settingsTab; _warmed.Add(Name(tab)); } }
+        finally { g.Restore(st); _warming = false; (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _settingsMaxScroll, _settingsScrollScale, _optId, _optAt, _corner) = was; }
+    }
+
+    // Button layout, one press away from Controls, the same way: in one go, once the pads are open.
+    void WarmRemap(Graphics g, int W, int H)
+    {
+        string name = $"remap:{W}x{H}:{_usedPad?.Id}:{_menuList.Count}:{OpenSmash.Launcher.UiLocale.Language}";
+        if (_menuPads == null || Now - _warmFrom < .5 || !_warmed.Add(name)) return;
+        string help = _help; var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
+        EnterRemap();
+        try { PollPads(); PaintRemap(g, W, H); }
+        finally { LeaveRemap(); g.Restore(st); _help = help; }
+    }
+
+    // The first frame of a page can still take a moment. What moves on it starts with that frame, not while it is being drawn.
+    double _viewShown = -10, _pageShown = -10;
+    void StartMotions()
+    {
+        if (_viewAt != _viewShown) { if (Now - _viewAt is > 0 and < 1) _viewAt = Now; _viewShown = _viewAt; }
+        if (_settingsPageAt != _pageShown) { if (Now - _settingsPageAt is > 0 and < 1) _settingsPageAt = Now; _pageShown = _settingsPageAt; }
+    }
 
     // A value on its way to where it should be; there at once when it was not on the page a moment ago.
     readonly Dictionary<string, (float Value, double At)> _glides = [];

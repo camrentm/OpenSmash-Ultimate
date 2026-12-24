@@ -421,6 +421,7 @@ try
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);
+    KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
     SetupChecks.Run(root);
     CommunityChecks.Run(root);

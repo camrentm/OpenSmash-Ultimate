@@ -128,6 +128,7 @@ public sealed partial class ClassicSurface
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,YuzuLobby)){_editingKey=null;_settingEdit.IsVisible=false;}
             InvalidateVisual();return;
         }
+        if(key=="menu_sounds"){SoundsOn=value=="on";_iniValues[key]=value;_openDropdownKey=null;InvalidateVisual();return;}   // (the launcher's own: MenuSounds.cs)
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
