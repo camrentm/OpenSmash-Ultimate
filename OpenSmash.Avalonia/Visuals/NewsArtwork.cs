@@ -215,6 +215,8 @@ public sealed partial class ClassicSurface
         else if (key == Key.Down) at = at + cols < _news.Count ? at + cols : at / cols < (_news.Count - 1) / cols ? _news.Count - 1 : at;
         else if (key == Key.Enter) { Activate("news:" + at); return true; }
         else return false;
+        if (WayBack("news:" + _newsSel, key, _ => true) is { } back && int.TryParse(back.AsSpan(5), out int came) && came < _news.Count) at = came;   // (from the last post of a short row back up)
+        if (at != _newsSel) _lastMove = ("news:" + _newsSel, "news:" + at, key);
         if (at != _newsSel && at >= 0 && at < _news.Count) SelectNews(at); else Bump(key);
         return true;
     }

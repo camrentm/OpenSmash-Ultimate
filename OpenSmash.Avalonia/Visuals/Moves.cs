@@ -9,6 +9,9 @@ public sealed partial class ClassicSurface
     (string From, string To, Key Way) _lastMove;
     static Key Opposite(Key key) => key switch { Key.Left => Key.Right, Key.Right => Key.Left, Key.Up => Key.Down, _ => Key.Up };
 
+    // Straight back to where one came from, whatever lies nearer: one press the wrong way costs one press.
+    string? WayBack(string id, Key key, Func<string, bool> there) => _lastMove.To == id && _lastMove.Way == Opposite(key) && there(_lastMove.From) ? _lastMove.From : null;
+
     // The neighbour of `id` that way, or null where nothing lies there.
     string? Neighbour(IReadOnlyList<(string Id, (float X, float Y)[] At)> spots, string id, Key key)
     {

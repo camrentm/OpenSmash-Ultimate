@@ -2551,6 +2551,17 @@ const pick = (() => {
   }
   return {
     go, key, byPad,
+    find() { if (area() === el.browse) bridge.post("type", { text: el.search.value }); },
+    jump(way) {
+      const all = things(), box = now && now.closest(".scroll");
+      if (!all.includes(now) || !box) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
+      const c = now.getBoundingClientRect(), off = r => Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
+      const rects = all.filter(node => box.contains(node)).map(node => ({ node, r: node.getBoundingClientRect() })).filter(i => way > 0 ? i.r.top >= c.bottom - 2 : i.r.bottom <= c.top + 2);
+      if (!rects.length) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
+      const far = i => way > 0 ? i.r.bottom - c.bottom : c.top - i.r.top, room = Math.max(box.clientHeight - c.height * .5, c.height);
+      const near = Math.min(...rects.map(far)), reach = Math.max(near, ...rects.map(far).filter(f => f <= room));
+      moved = true; sound("move"); go(rects.filter(i => far(i) > reach - 4 && far(i) <= reach + 4).sort((a, b) => off(a.r) - off(b.r))[0].node);
+    },
     remove() { if (area() === el.detail) removeMod(); },
     leave(selector) { left = selector; moved = false; },
     back() { go(el.grid.querySelector(left) || first(), true); },
@@ -2565,6 +2576,9 @@ const pick = (() => {
   };
 })();
 window.__osm.key = (k, pad) => { pick.byPad(!!pad); pick.key(k, null); };
+/* A controller's triggers: about as far as the page shows, in one go; and its button for the search. */
+window.__osm.jump = way => { pick.byPad(true); pick.jump(way); };
+window.__osm.find = () => { pick.byPad(true); pick.find(); };
 window.__osm.remove = () => { pick.byPad(true); pick.remove(); };
 /* The search from the launcher's keyboard on the screen; without a text the box itself takes the keys. */
 window.__osm.type = text => {

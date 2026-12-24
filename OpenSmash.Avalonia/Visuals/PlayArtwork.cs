@@ -16,6 +16,7 @@ public sealed partial class ClassicSurface
     sealed record PlayMenu(string Id, string Title, string Help, string Line, PlayItem[] Items, string Detail = "", int Percent = -1);
 
     string _playOpen = "";   // (the panel whose menu is open; "": all of them)
+    string _playWas = "";    // (the panel chosen when Play was left)
     string _playFrom = "";   // (the menu that is being left)
     double _playOpenAt = -9;
     bool _playRows;   // (a narrow window: the panels one under the other)
@@ -59,7 +60,7 @@ public sealed partial class ClassicSurface
         }
         Navigate("play");
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
-        _sel = !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started, at first the large one)
+        if (_playWas == "") _sel = !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started, at first the large one)
     }
 
     bool ActivatePlayHit(string id)
@@ -86,7 +87,7 @@ public sealed partial class ClassicSurface
     {
         if (PrivatePlay != null) return;   // (a private room's start leaves the choice as it was)
         _lastHdr = mode == "hdr";   // (only remembered: Play's own mode stays as it was, as on Windows)
-        _launched = true;
+        _launched = true; _playWas = "";
         if (!_lastHdr) _launchMode = mode;
         if (Project == null) return;
         try

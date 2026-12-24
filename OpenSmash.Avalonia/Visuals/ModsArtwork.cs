@@ -14,6 +14,7 @@ public sealed partial class ClassicSurface
         // What is picked: one of the tiles or of the mods (_sel), or a control over the list (_modBar: the search, a tab, the
         // folder), and in a mod's row its switch or one of the smaller things beside it (_modPart). The pointer picks what it
         // moves onto, as the game's cursor does, and that stays picked when the pointer leaves; the arrow keys go on from there.
+        string _modWas = "";   // (the mod chosen when the page was left)
         string _modBar = "", _modPart = "", _modHover = "", _modsBefore = "";
         bool _modFresh;
         bool _pageNew = true; string _pageSeen = "";
@@ -39,15 +40,19 @@ public sealed partial class ClassicSurface
         {
             PageSeen();
             if (_pageNew)
-            {   // (the page opens on its first mod, or on the tile of the page it was left for)
+            {   // (the page opens on the mod that was chosen last, else its first, or on the tile of the page it was left for)
                 _pageNew = false; (_modBar, _modPart, _modHover, _modFresh) = ("", "", "", _sel == 0);
-                if (_sel == 0) _modScroll = 0;   // (so its first mod shows, however far the list was left)
+                if (_sel == 0) _modScroll = 0;   // (the chosen mod is brought into view from there)
                 _modShown = _modScroll;
                 int back = Array.IndexOf(["mods_browser", "", "", "setup_modding", "", "presets"], _modsBefore);
                 if (back >= 0 && _modsBefore != "" && _sel == 0) { _sel = back; _modFresh = false; }
             }
-            if (_modFresh && _modLines.Count > 0) { _sel = ModActionCount; _modFresh = false; }
-            if (_modLines.Count == 0 && _sel >= ModActionCount) { _sel = 0; if (_modFind != "") _modBar = "modfind"; }
+            if (_modFresh && _modLines.Count > 0)
+            {
+                int was = _modWas == "" ? 0 : Math.Max(0, _modLines.FindIndex(m => m.Names.Contains(_modWas)));
+                _sel = ModActionCount + was; _modFresh = false; if (was > 0) { ModShowRow(was); _modShown = _modScroll; }
+            }
+            if (_modLines.Count == 0 && _sel >= ModActionCount) { _sel = 0; if (_modFind != "") _modBar = ModSearchBar; }
             if (_modArrived != "" && _view == "mods") PickArrived();
             string hover = _hover ?? "";
             if (hover != _modHover)
@@ -72,7 +77,9 @@ public sealed partial class ClassicSurface
         // controller has a button that removes (PadModKey), so nothing is in the way between the mods.
         bool ByPad => _used == UsedLast.Pad;
         string[] ModParts(ModLine m) => [.. m.Header ? ["open"] : HasFolder(m) && !ByPad ? ["folder"] : Array.Empty<string>(), .. Busy || ByPad ? Array.Empty<string>() : ["remove"], .. m.Pick ? ["pick"] : Array.Empty<string>(), ""];
-        string[] ModBarIds() => ["modfind", .. ModShowKeys.Where((_, i) => i < 3 || _modCounts[3] > 0 || _modShow == "warn").Select(k => "modshow:" + k), "act:open"];
+        // (nor are the search and the mods folder: a button searches, and the folder's window is nothing for a controller)
+        string ModSearchBar => ByPad ? "modshow:" + _modShow : "modfind";
+        string[] ModBarIds() => _mods.Count == 0 ? ByPad ? [] : ["act:open"] : [.. ByPad ? Array.Empty<string>() : ["modfind"], .. ModShowKeys.Where((_, i) => i < 3 || _modCounts[3] > 0 || _modShow == "warn").Select(k => "modshow:" + k), .. ByPad ? Array.Empty<string>() : ["act:open"]];
 
         // The list goes to where it was scrolled to in a tenth of a second.
         float _modShown; double _modShownAt;
@@ -644,6 +651,12 @@ public sealed partial class ClassicSurface
                         using var caret = new SolidBrush(A(ArtworkTheme.Accent));
                         g.FillRectangle(caret, fx + shown + s, hy + 5 * s, Math.Max(1, 1.5f * s), hh - 10 * s);
                     }
+                    if (ByPad && _usedPad != null && _modFind.Length == 0 && PadLayout.PrintedOn(_usedPad, PadSearch(_usedPad)) is { Length: > 0 } sign)
+                    {   // (the button that searches)
+                        float z = 22 * s, wide = Math.Max(z, NameWidth(sign, 12 * s) + 12 * s), bx = hx + fw - wide - 7 * s;
+                        using (var p = ArtworkTheme.RoundRect(bx, hy + (hh - z) / 2, wide, z, z / 2)) using (var b = new SolidBrush(A(ModEdge))) g.FillPath(b, p);
+                        PaintName(g, sign, bx + wide / 2, hy + hh / 2, 12 * s, Color.White, 0, Color.Transparent);
+                    }
                     AddHit("modfind", hx, hy, fw - 28 * s, hh);
                     if (_modFind.Length > 0)
                     {
@@ -685,6 +698,7 @@ public sealed partial class ClassicSurface
                 }
                 else { bar = true; Poly(g, ModEdge, (x - 2 * s, hy - s), (x + cw + 2 * s, hy - s), (x + cw + 2 * s, hy + hh + s), (x - 2 * s, hy + hh + s)); }
                 // (the mods folder: a link here, where the ON column's name was - the switches say ON / OFF themselves)
+                if (!ByPad)
                 {
                     float lw = ArtworkTheme.TextWidth(g, "Open folder", hf, sp), lx = x + cw - lw - (bar ? 14 * s : 0);
                     var link = new RectangleF(lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s); bool down = Down("act:open"); var held = PushDown(g, down, link, s);

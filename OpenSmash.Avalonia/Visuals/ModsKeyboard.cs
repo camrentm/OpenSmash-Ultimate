@@ -12,6 +12,25 @@ public sealed partial class ClassicSurface
         if(before==(_sel,_modBar,_modPart))Bump(key);   // (nothing further that way: Feel.cs)
         return true;
     }
+    // The next row stays in view too: it says that the list goes on, and a held key never runs out of the list.
+    void ModShowRow(int row)
+    {
+        int top=_modLines.Take(row).Sum(m=>m.RowH),bottom=top+_modLines[row].RowH,view=(int)ModListView;
+        if(row>0)top-=_modLines[row-1].RowH;if(row+1<_modLines.Count)bottom+=_modLines[row+1].RowH;
+        if(top<_modScroll)_modScroll=top;else if(bottom>_modScroll+view)_modScroll=Math.Max(0,bottom-view);
+    }
+    // As many rows further as the page shows; from the first one up to the tiles, and from the tiles or the tabs into the list.
+    bool JumpMods(int way)
+    {
+        int picked=PickedMod(),last=_modLines.Count-1;if(last<0)return false;
+        _hover=_modHover="";bool above=_modBar!=""||_sel<ModActionCount;
+        if(above&&way<0){if(_modBar=="")return false;(_modBar,_sel)=("",_modTile);return true;}
+        if(!above&&way<0&&picked<=0){(_modPart,_sel)=("",_modTile);return true;}
+        if(!above&&way>0&&picked>=last)return false;
+        if(above&&_modBar=="")_modTile=_sel;
+        int rows=Math.Max(1,(int)(ModListView/Math.Max(1,_modLines[Math.Max(0,picked)].RowH))-1),to=above?0:Math.Clamp(picked+way*rows,0,last);
+        (_modBar,_modPart,_sel)=("","",ModActionCount+to);ModShowRow(to);return true;
+    }
     bool ModsKey(Key key)
     {
         if(_openDropdownKey?.StartsWith("modpick:")==true)
@@ -36,7 +55,7 @@ public sealed partial class ClassicSurface
         {
             _keys=true;_hover=_modHover="";
             bool level=key is Key.Left or Key.Right;int way=key is Key.Right or Key.Down?1:-1;
-            var bar=_mods.Count>0?ModBarIds():["act:open"];
+            var bar=ModBarIds();
             if(_modBar!="")
             {
                 if(level)_modBar=bar[Math.Clamp(Array.IndexOf(bar,_modBar)+way,0,bar.Length-1)];
@@ -46,7 +65,7 @@ public sealed partial class ClassicSurface
             else if(_sel<ModActionCount)
             {
                 if(level)_modTile=_sel=Math.Clamp(_sel+way,0,ModActionCount-1);
-                else if(way>0){_modTile=_sel;_modBar=_mods.Count>0?"modshow:"+_modShow:"act:open";}
+                else if(way>0&&bar.Length>0){_modTile=_sel;_modBar=_mods.Count>0?"modshow:"+_modShow:"act:open";}
             }
             else if(level)
             {
@@ -55,14 +74,7 @@ public sealed partial class ClassicSurface
             }
             else if(way<0&&picked<=0){_modPart="";_modBar="modshow:"+_modShow;}
             else {_sel=ModActionCount+Math.Clamp(picked+way,0,_modLines.Count-1);if(!ModParts(_modLines[_sel-ModActionCount]).Contains(_modPart))_modPart="";}
-            if(_modBar==""&&_sel>=ModActionCount&&_modLines.Count>0)
-            {
-                int row=Math.Clamp(_sel-ModActionCount,0,_modLines.Count-1);
-                int top=_modLines.Take(row).Sum(m=>m.RowH),bottom=top+_modLines[row].RowH,view=(int)ModListView;
-                // The next row stays in view too: it says that the list goes on, and a held key never runs out of the list.
-                if(row>0)top-=_modLines[row-1].RowH;if(row+1<_modLines.Count)bottom+=_modLines[row+1].RowH;
-                if(top<_modScroll)_modScroll=top;else if(bottom>_modScroll+view)_modScroll=Math.Max(0,bottom-view);
-            }
+            if(_modBar==""&&_sel>=ModActionCount&&_modLines.Count>0)ModShowRow(Math.Clamp(_sel-ModActionCount,0,_modLines.Count-1));
             return true;
         }
         if(key==Key.Back&&_modFind.Length>0){_modFind=_modFind[..^1];ModsRefilter(true);return true;}

@@ -1,6 +1,7 @@
 // The launcher with a controller: any connected pad moves through its pages as the keys do. The D-pad or the left stick is the
-// arrows, the pad's own confirm and back buttons are Enter and Esc, the shoulder buttons go from page to page. Text is typed
-// on a keyboard on the screen. The help bar shows the buttons of whatever was used last. The pads are open only while no
+// arrows, the pad's own confirm and back buttons are Enter and Esc. On every page the shoulder buttons go from page to page, the
+// triggers or the right stick jump inside it (PadJump), the upper button does something to what is chosen and the left one
+// searches. Text is typed on a keyboard on the screen. The help bar shows the buttons of whatever was used last. The pads are open only while no
 // game runs or starts and nothing is being set up, so the game finds them free.
 using System.Drawing;
 using Avalonia.Controls;
@@ -18,7 +19,8 @@ public sealed partial class ClassicSurface
     int[] _menuMoved = []; HashSet<string> _menuHeld = [];
     string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
     double _menuWayAt, _menuScanAt;
-    bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
+    int _menuFar; double _menuFarAt;  // (the way the right stick is held)
+    bool _menuSkip, _padKey, _padStill, _menuSetup;   // (_padStill: the way is still held from an earlier step. _menuSetup: opened for the setup pages, which read them another way on Windows)
 
     internal void StartMenuPads()
     {
@@ -92,11 +94,17 @@ public sealed partial class ClassicSurface
         }
         foreach (var (pad, c) in pressed)
             if (PadMeaning(pad, c) is { } key) { PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
+        int far = 0;
+        foreach (var pad in _menuList)
+            if (_menuPads!.Stick(pad.Id, true) is var (rx, ry) && Math.Abs(ry) > (_menuFar == 0 ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx)) { far = Math.Sign(ry); from ??= pad; break; }
+        if (far != 0 && way == "" && _board == null && (far != _menuFar || Now >= _menuFarAt)) { _menuFarAt = Now + (far != _menuFar ? .4 : .2); PadKey(from!, far < 0 ? Key.Home : Key.End); }
+        _menuFar = far;
         if (way == "") { _menuWay = ""; return; }
-        if (way != _menuWay) (_menuWay, _menuWayAt) = (way, Now + .36);
+        _padStill = way == _menuWay;
+        if (!_padStill) (_menuWay, _menuWayAt) = (way, Now + .36);
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
-        PadKey(from!, Enum.Parse<Key>(way));
+        try { PadKey(from!, Enum.Parse<Key>(way)); } finally { _padStill = false; }
     }
 
     // The way a pad is held, after the way it was held before. A thumb on Right easily touches Up as well, and a stick is
@@ -121,8 +129,11 @@ public sealed partial class ClassicSurface
         var (yes, back) = PadConfirm(pad);
         if (control == yes) return Key.Enter;
         if (control == back) return Key.Escape;
-        return control switch { "leftshoulder" or "lefttrigger" => Key.PageUp, "rightshoulder" or "righttrigger" => Key.PageDown, "start" => Key.F10, "north" => Key.Space, _ => null };
+        return control switch { "leftshoulder" => Key.PageUp, "rightshoulder" => Key.PageDown, "start" => Key.F10, "north" => Key.Space,
+            // (a GameCube controller has only its two triggers for the pages: it jumps with the C-stick)
+            "lefttrigger" => IsGameCube(pad) ? Key.PageUp : Key.Home, "righttrigger" => IsGameCube(pad) ? Key.PageDown : Key.End, _ => control == PadSearch(pad) ? Key.F3 : null };
     }
+    static string PadSearch(PadDevice pad) => IsGameCube(pad) ? "east" : "west";
 
     void PadKey(PadDevice pad, Key key)
     {
@@ -130,7 +141,18 @@ public sealed partial class ClassicSurface
         if (SkipOpening()) return;   // (InstallerArtwork.cs)
         if (!_keys) { _keys = true; _hover = ""; }
         if (_modPart is "folder" or "remove") _modPart = "";   // (the pointer was on one of the mouse's own: ModParts)
+        if (_modBar is "modfind" or "act:open") _modBar = _mods.Count > 0 ? "modshow:" + _modShow : "";
         if (_presetFocus == "ps:delete") _presetFocus = "";
+        if (_editRow != null && key is Key.Home or Key.End or Key.PageUp or Key.PageDown) return;   // (a setting is being changed: SettingsEdit.cs)
+        if (key is Key.Home or Key.End)
+        {
+            if (_board == null && _folders == null && !IsInstaller) { if (!HasPrompt && !StartingGame) PadJump(key == Key.End ? 1 : -1); InvalidateVisual(); return; }
+            key = key == Key.Home ? Key.PageUp : Key.PageDown;   // (capitals, a list of files, the setup's pages)
+        }
+        if (key == Key.F3) { if (_board == null && _folders == null && !IsInstaller && !HasPrompt && !StartingGame) PadFind(); InvalidateVisual(); return; }
+        // (out of a category of Settings too: only its own list and a text box keep them)
+        if (key is Key.PageUp or Key.PageDown && _board == null && _folders == null && !IsInstaller && !HasPrompt && _view == "settings" && (InColumn || !OnPadPage) && _openDropdownKey == null)
+        { _inputAt = Now; if (_settingEdit.IsFocused) { CommitEdit(); Focus(); } StepTopBar(key); InvalidateVisual(); return; }
         if (_board == null && _folders == null)
         {
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
@@ -139,7 +161,6 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
-                else if (key == Key.Space && FighterSearchHere) { SearchFighters(); InvalidateVisual(); }   // (ProfileArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
             }
@@ -162,6 +183,50 @@ public sealed partial class ClassicSurface
         if (_modBar != "" || row < 0 || row >= _modLines.Count || Busy || _openDropdownKey != null) return;
         if (key == Key.Space) ActionRequested?.Invoke("act:remove");
         else if (_modLines[row].Pick) { Activate("modpick:dd:" + row); _dropdownHoverIndex = 0; }
+    }
+
+    // The left button: the search, wherever a page has one.
+    bool PadFindHere => !IsInstaller && !HasPrompt && _openDropdownKey == null && (FighterSearchHere || _view == "mods" && _mods.Count > 0 || _view == "mods_browser" && _marketplaceReady && _marketplaceError == "");
+    void PadFind()
+    {
+        if (!PadFindHere) return;
+        if (_view == "profile") SearchFighters();   // (ProfileArtwork.cs)
+        else if (_view == "mods") { _padKey = true; try { Activate("modfind"); } finally { _padKey = false; } }
+        else _ = MarketplaceScript("window.__osm&&window.__osm.find()");
+    }
+
+    // The triggers and the right stick: as far as the page shows of a long list, or to the part of the page after or before this one.
+    bool PadJumps => !IsInstaller && _editRow == null && !HasPrompt && !StartingGame && _openDropdownKey == null && _view switch
+    {
+        "settings" => _settingsOpen && (InColumn || !OnPadPage || !SettingsSide),
+        "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
+        "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, _ => false,
+    };
+    void PadJump(int way)
+    {
+        if (!PadJumps) return;
+        _inputAt = Now; Key along = way > 0 ? Key.Down : Key.Up;
+        switch (_view)
+        {
+            case "settings":
+                StepSettingsPage(way);
+                if (SettingsSide && OnPadPage) _sideColumn = true;   // (inside Controls the triggers light up on the drawing: past it from the column)
+                break;
+            case "mods": if (!JumpMods(way)) Bump(along); break;   // (ModsKeyboard.cs)
+            case "presets": if (!JumpPresets(way)) Bump(along); break;   // (PresetsArtwork.cs)
+            case "mods_browser": _ = MarketplaceScript($"window.__osm&&window.__osm.jump({way})"); break;
+            case "news":
+                if (_newsOpen) { TurnNewsPost(way); break; }
+                int to = Math.Clamp(_newsSel + way * NewsColumns * Math.Max(1, (int)(NewsRoom / (NewsCardSize.H + NewsGap))), 0, _news.Count - 1);
+                if (to != _newsSel) SelectNews(to); else Bump(along);
+                break;
+            case "profile" when _fighterPickOpen: FighterPickKey(way > 0 ? Key.Right : Key.Left); break;
+            case "profile":
+                var boards = _profIds.Where(i => i.StartsWith("comp:tab:")).ToArray(); int next = Array.IndexOf(boards, "comp:tab:" + _profTab) + way;
+                if (next < 0 || next >= boards.Length) { Bump(way > 0 ? Key.Right : Key.Left); break; }
+                SelectProfile(boards[next]); Activate(boards[next]); _fired = "";
+                break;
+        }
     }
 
     // The page after or before this one, in the order of the tiles.
@@ -220,7 +285,7 @@ public sealed partial class ClassicSurface
         var me = items[at]; bool sideways = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1;
         static PointF Middle(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
         string? to = !sideways ? null : items.Where(i => i.Id != me.Id && (me.R.Contains(Middle(i.R)) || i.R.Contains(Middle(me.R))) && (Middle(i.R).X - Middle(me.R).X) * way > 1).Select(i => i.Id).FirstOrDefault();
-        to ??= Neighbour(items.Select(i => (i.Id, Corners(i.R))).ToList(), me.Id, key);
+        to ??= WayBack(me.Id, key, id => items.Any(i => i.Id == id)) ?? Neighbour(items.Select(i => (i.Id, Corners(i.R))).ToList(), me.Id, key);
         if (to == null && !sideways)
         {
             var c = me.R;
@@ -241,7 +306,7 @@ public sealed partial class ClassicSurface
         {
             if (!pad) return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.Delete => "Del", _ => "PgDn" };
             var (yes, back) = PadConfirm(_usedPad!); bool cube = IsGameCube(_usedPad!);
-            return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
+            return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", Key.Home => "lefttrigger", Key.End => "righttrigger", Key.F3 => PadSearch(_usedPad!), _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
         if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
         if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
@@ -256,11 +321,10 @@ public sealed partial class ClassicSurface
             return [.. hints];
         }
         if (!_newModsPrompt && (_view != "play" || _playOpen != "" || HasPrompt)) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first; the box about new mods has one answer and no way back)
-        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
         if (CanReset) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Reset"));
         if (pad && OnPadPage && !_sticksOpen && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
-        if (pad && FighterSearchHere) hints.Add(([Sign(Key.Space)], "Search"));
         if (pad && PresetToDelete != "") hints.Add(([Sign(Key.Space)], "Delete"));
         if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
         if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
@@ -268,6 +332,8 @@ public sealed partial class ClassicSurface
             hints.Add(([Sign(Key.Space)], "Remove"));
             if (_modLines[_sel - ModActionCount].Pick) hints.Add(([Sign(Key.F10)], "Versions"));
         }
+        if (pad && PadFindHere && _view != "mods") hints.Add(([Sign(Key.F3)], "Search"));   // (Mods has the button in its search box)
+        if (pad && PadJumps && !IsGameCube(_usedPad!)) hints.Add(([Sign(Key.Home), Sign(Key.End)], "Page"));
         return [.. hints];
     }
     // Paints them and returns where they end.
