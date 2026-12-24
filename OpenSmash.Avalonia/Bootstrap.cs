@@ -20,6 +20,17 @@ public sealed partial class MainWindow
         if (await PickFolder("Choose where to create the OpenSmash folder", "Install location", Surface.BootstrapParent) is { } parent) Surface.SetBootstrapParent(parent);
     }
 
+    // What stopped the first download, in words that say what to do. The report and the log keep the system's own.
+    internal static string DownloadTrouble(Exception error) => error is HttpRequestException { StatusCode: { } code }
+        ? OpenSmash.Launcher.UiLocale.Format("GitHub answered with an error ({0}). Try again later.", (int)code) : OpenSmash.Launcher.UiLocale.Text(error switch
+    {
+        HttpRequestException or HttpIOException or IOException { InnerException: System.Net.Sockets.SocketException } => "The connection to GitHub was lost. Check your internet connection and try again.",
+        OperationCanceledException => "GitHub took too long to answer. Try again.",
+        UnauthorizedAccessException => "OpenSmash can't write to this folder. Choose another one.",
+        IOException when (error.HResult & 0xffff) is var full && (OperatingSystem.IsWindows() ? full is 0x70 or 0x27 : full == 28) => "The drive is full. Free some space or choose another folder.",
+        _ => error.Message,
+    });
+
     async Task DownloadProject()
     {
         if (_bootstrapCancel != null) return;
@@ -42,12 +53,12 @@ public sealed partial class MainWindow
                 catch (Exception error) { Surface.Alert("OpenSmash is ready", "The project was installed. Setup can continue in this window.\n\n" + error.Message); }
             }
         }
-        catch (OperationCanceledException) { Surface.FinishBootstrap("Download cancelled. No existing project files were changed."); }
+        catch (OperationCanceledException) when (_bootstrapCancel.IsCancellationRequested) { Surface.FinishBootstrap("Download cancelled. No existing project files were changed."); }
         catch (Exception error)
         {   // (v0.5.5) the first download stopped: reported on its own, its code shown (MainWindow.SetupReports.cs)
             string line = ReportSetup(new SetupFailure { Kind = "install_error", Where = "first start: download of the project", Error = SetupReport.Describe(error), Detail = error.ToString() },
                                       (before, now) => Surface.ShowReportLine(before, now));
-            string shown = error.Message + (line.Length > 0 ? "\n\n" + line : "");
+            string shown = DownloadTrouble(error) + (line.Length > 0 ? "\n\n" + line : "");
             if(Surface.IsFirstRun)Surface.FinishBootstrap(shown);else Surface.Alert("Setup",shown);
         }
         finally

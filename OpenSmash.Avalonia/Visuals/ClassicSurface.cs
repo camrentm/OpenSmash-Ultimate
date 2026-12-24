@@ -117,7 +117,8 @@ public sealed partial class ClassicSurface : Control
     bool Installed => Project?.IsBuilt==true;
     sealed class Prompt
     {
-        public string Title="",Body="",Yes="OK",Mid="",No="";
+        public string Title="",Body="",Small="",Yes="OK",Mid="",No="";
+        public List<FoundFile>? Files;   // (FileCheck.cs)
         public Action? OnYes,OnMid,OnNo;
     }
     Prompt? _modal;

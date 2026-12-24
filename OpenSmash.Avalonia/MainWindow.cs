@@ -229,7 +229,10 @@ public sealed partial class MainWindow : Window
         }
         finally{Surface.CheckingFiles=false;}
         string json=output.ToString();
-        using var doc=JsonDocument.Parse(json);Surface.ShowFileCheck(doc.RootElement);
+        JsonDocument doc;
+        try{doc=JsonDocument.Parse(json);}   // (the check itself stopped: its last line says why)
+        catch(JsonException){string last=json.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).LastOrDefault()??"";Surface.Alert("The check stopped",last==""?"The files could not be checked. Try again.":last);return;}
+        using(doc)Surface.ShowFileCheck(doc.RootElement);
     }
     async Task Install()
     {

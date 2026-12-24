@@ -274,13 +274,4 @@ public sealed partial class ClassicSurface
     public void PluginActivity(bool running,string text="",bool failed=false)
     {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
     public void SelectMod(string id) {if(int.TryParse(id.Split(':').Last(),out int row))_sel=row;InvalidateVisual();}
-    public void ShowFileCheck(JsonElement result)
-    {
-        string problem=Str(result,"problem");
-        var lines=result.TryGetProperty("summary",out var summary)&&summary.ValueKind==JsonValueKind.Array?summary.EnumerateArray().Select(v=>v.GetString()??"").ToList():new List<string>();
-        if(problem!="")lines.Add(problem);
-        _gameOk=result.TryGetProperty("program",out var program)&&program.ValueKind==JsonValueKind.Object;
-        _gameStatus=_gameOk==true?"Game files checked and ready":problem!=""?problem:"No supported game program found";
-        Alert(_gameOk==true?"Files ready":"Check your game files",string.Join("\n",lines));
-    }
 }

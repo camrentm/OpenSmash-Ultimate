@@ -111,7 +111,9 @@ public sealed partial class ClassicSurface
         float High(string text, Font f, float limit) => text == "" ? 0 : Math.Min(limit, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), f, (int)iw).Height + 4 * s);
         // (a compiler's error can be long: smaller then, and cut at a word when that is not enough; the log has all of it)
         float limit = most - 90 * s; float Tall(string text) => g.MeasureString(text, ef, (int)iw).Height + 4 * s;
-        error = OpenSmash.Launcher.UiLocale.Text(error); if (Tall(error) > limit) ef = FB(14.5f * s);
+        error = OpenSmash.Launcher.UiLocale.Text(error);
+        if (System.Text.RegularExpressions.Regex.IsMatch(error, "^[a-z]+ ")) error = char.ToUpperInvariant(error[0]) + error[1..];   // (the build's own begin small: they follow a name in its log)
+        if (Tall(error) > limit) ef = FB(14.5f * s);
         if (Tall(error) > limit)
         {
             var words = error.Split(' '); int from = 1, to = words.Length;

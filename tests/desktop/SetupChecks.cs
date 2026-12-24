@@ -98,6 +98,11 @@ static class SetupChecks
     {
         p.S.SetBootstrapParent(temporary); p.Step();
         Check(p.Chosen == "bootstrap:download", "setup: the first start has Download chosen");
+        Check(MainWindow.DownloadTrouble(new System.Net.Http.HttpRequestException("No such host is known.")).Contains("internet connection")
+            && MainWindow.DownloadTrouble(new System.Net.Http.HttpRequestException("", null, System.Net.HttpStatusCode.NotFound)).Contains("404")
+            && MainWindow.DownloadTrouble(new UnauthorizedAccessException("Access to the path is denied.")).Contains("Choose another")
+            && MainWindow.DownloadTrouble(new IOException("full", OperatingSystem.IsWindows() ? unchecked((int)0x80070070) : 28)).Contains("drive is full")
+            && MainWindow.DownloadTrouble(new InvalidDataException("The download was interrupted. Try again.")) == "The download was interrupted. Try again.", "setup: a stopped download says what to do");
         Opening(p); p.Set("_setupSel", "bootstrap:download"); p.Step();
         p.S.SpaceForTest = _ => 5; p.Step(); p.Clear("folder without room"); p.S.SpaceForTest = _ => 500; p.Step();
         p.Clear("folder"); p.Reach("folder", w => p.Key(Arrow(w))); p.Reach("folder with a pad", w => p.Press("dp" + w));
@@ -163,6 +168,14 @@ static class SetupChecks
         // what is missing is chosen instead of a box that says so
         void Need(string row, string what) { p.S.Activate("act:install"); p.Step(); Check(p.Chosen == row && !p.S.HasPrompt && !p.Asked.Contains("act:install"), "setup: Build goes to " + what); }
         p.Asked.Clear(); p.Key(PhysicalKey.PageDown); p.S.SetFolder("game", Path.Combine(games, "gone")); Need("pick:game", "the missing game files"); p.S.SetFolder("game", games);
+        void Scan(string json) { using var doc = System.Text.Json.JsonDocument.Parse(json); p.S.ShowFileCheck(doc.RootElement); p.Step(); }
+        string Rows() => string.Join(", ", ((System.Collections.IEnumerable)p.Get<object>("_modal").GetType().GetField("Files")!.GetValue(p.Get<object>("_modal"))!).Cast<object>().Select(f => $"{Part(f, "Label")} {Part(f, "Value")} {Part(f, "File")} {Part(f, "Ok")}"));
+        static object? Part(object f, string name) => f.GetType().GetProperty(name)!.GetValue(f);
+        Scan("""{"program":{},"summary":["the game (base): 1.0.0 - abc.nca in Game [1].nsp (encrypted, will be decrypted)","the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)","DLC: 11 add-on contents"]}""");
+        Check(Rows() == "Game 1.0.0 Game [1].nsp True, Update 13.0.5 Update.nsp True, DLC 11  True", "setup: Check files lists the game, its update and its DLC: " + Rows()); p.Key(PhysicalKey.Enter);
+        Scan("""{"program":null,"problem":"there is the game's update here, but not the game itself.","summary":["the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)"]}""");
+        Check(Rows() == "Game Missing  False, Update 13.0.5 Update.nsp True", "setup: Check files says what is missing: " + Rows()); p.Key(PhysicalKey.Enter); Check(p.Chosen == "pick:game", "setup: after a check that failed, the game's folder is chosen");
+        p.S.SetFolder("game", games);
         p.S.SetFolder("keys", games); Need("pick:keys", "the missing keys"); p.S.SetFolder("keys", keys); p.Get<Avalonia.Controls.TextBox>("_username").Text = ""; Need("setup:name", "the missing username"); p.Get<Avalonia.Controls.TextBox>("_username").Text = "Player";
         p.Set("_setupSel", "act:install"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("act:install"), "setup: a pad starts the build");
     }
