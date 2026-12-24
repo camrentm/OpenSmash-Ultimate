@@ -104,7 +104,7 @@ static class StabilityChecks
     // Every page, at sizes that change, again and again: what is kept to draw them has a limit. (Linux, and only when asked for: --stress memory)
     public static void Memory(string root, int rounds)
     {
-        long early = 0, late = 0; Install(root);
+        var read = new List<long>(); Install(root);
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show(); var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
         s.SetNews([new Notice { Id = "a", Title = "Post", Text = "Text", Button = "Open the page", Url = "https://ssbuarena.com/" }, new Notice { Id = "b", Title = "Post", Text = "Text" }]);
         for (int r = 0; r < rounds; r++)
@@ -112,9 +112,10 @@ static class StabilityChecks
             (window.Width, window.Height) = r % 3 == 0 ? (960, 540) : r % 3 == 1 ? (1440, 810) : (640 + r * 37 % 900, 360 + r * 23 % 500);
             foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup_modding" }) { s.Navigate(page); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
             foreach (string menu in new[] { "vanilla", "modded", "hdr", "arena" }) { s.Navigate("play"); s.Activate("play:open:" + menu); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } } }
-            if (r % 5 == 4) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); late = Private(); if (r == 14) early = late; Console.WriteLine($"  round {r + 1}: {late} MB"); }
+            if (r % 5 == 4) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); read.Add(Private()); Console.WriteLine($"  round {r + 1}: {read[^1]} MB"); }
         }
-        window.Close(); Check(late - early < 60, $"memory stays level over {rounds} rounds through every page: {early} MB, then {late} MB");
+        window.Close(); int third = read.Count / 3; double early = read.Skip(third).Take(third).Average(), late = read.TakeLast(third).Average();   // (single readings differ by 40 MB)
+        Check(late - early < 40, $"memory stays level over {rounds} rounds through every page: {early:0} MB in the middle third, {late:0} MB in the last");
         static long Private() => long.Parse(File.ReadLines("/proc/self/smaps_rollup").First(l => l.StartsWith("Private_Dirty")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
     }
 
