@@ -137,10 +137,11 @@ public sealed partial class ClassicSurface
             g.FillRectangle(b, x - t, y - t, w + 2 * t, t); g.FillRectangle(b, x - t, y + h, w + 2 * t, t);
             g.FillRectangle(b, x - t, y, t, h); g.FillRectangle(b, x + w, y, t, h);
         }
-        void KindBlock(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on)
+        void KindBlock(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on, float hop = 0)
         {
             float cut = Math.Min(h * .4f, 16 * _s), z = Math.Min(h * .62f, 24 * _s);
             Poly(g, lit ? ArtworkTheme.Mix(KindColor(kind), Color.Black, .22f) : KindTint(kind, on), (x, y), (x + w + cut / 2, y), (x + w - cut / 2, y + h), (x, y + h));
+            z *= 1 + .3f * hop;
             PaintKindMark(g, kind, x + (w - z) / 2, y + (h - z) / 2, z, Color.White);
         }
         // Its switch: yellow while on, else white with a blue edge.
@@ -172,6 +173,14 @@ public sealed partial class ClassicSurface
             using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .16f)))); g.FillRectangle(b, x, y, w, h);
         }
         // A mod was switched: yellow runs through its row to the switch when it goes on, a pale light back from it when it goes off.
+        // ... and its switch, its mark and its picture jump up a little, or go down for off.
+        static float Hop(float since, bool on) => since >= .24f ? 0 : (float)Math.Sin(Math.PI * since / .24f) * (on ? 1 : -.7f);
+        static GraphicsState PushHop(Graphics g, float cx, float cy, float size)
+        {
+            var st = g.Save();
+            if (size != 0) { g.TranslateTransform(cx, cy); g.ScaleTransform(1 + size, 1 + size); g.TranslateTransform(-cx, -cy); }
+            return st;
+        }
         void ModSweep(Graphics g, float x, float y, float w, float h, float since, bool on)
         {
             if (since >= .3f) return;
@@ -323,12 +332,12 @@ public sealed partial class ClassicSurface
             _modThumbs.TryGetValue(m.Child || string.IsNullOrEmpty(m.Thumb) ? "" : m.Thumb, out var image);
             // (another picture comes in from the right; the shape for mods without one stays while it is the same)
             string scene = KindOf(m.Names), shown = image == null ? scene : m.Thumb; if (shown != _modPicture) (_modPicture, _modPictureAt) = (shown, Now);
-            PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt));
+            PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt), m.Names.Length > 0 && m.Names.All(_modFlipped.Contains) ? (float)(Now - _modFlippedAt) : 9, ModShownOn(m));
         }
 
         // A page's side: a picture (or a scene drawn from a mark) in a black frame, and under it a name and what there is to say.
         // Returns where the text starts and the room it has.
-        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string scene, string title, string meta, string about, float since)
+        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string scene, string title, string meta, string about, float since, float flipped = 9, bool flippedOn = true)
         {
             float s = _s, top = ModTilesTop * s, bottom = H - (StatusH + 14) * s, x = (Gutter + ModsListWidth) * s + 58 * s, room = W - Gutter * .62f * s - x;
             float w = room, h = Math.Min(w * 9 / 16, (bottom - top) * .56f), edge = 4 * s;
@@ -338,6 +347,7 @@ public sealed partial class ClassicSurface
             PlateEdge(g, ModEdge, x, top, w, h, edge);
             var clip = g.Save(); g.SetClip(new RectangleF(x, top, w, h), CombineMode.Intersect);
             float slide = (1 - ArtworkTheme.Ease(Clamp01(since / .13f))) * 34 * s;
+            PushHop(g, x + w / 2, top + h / 2, .05f * Math.Max(0, Hop(flipped, flippedOn)));   // (undone with the clip)
             if (image != null && image.Width > 0 && image.Height > 0)
             {
                 // (sized once: a mod's own picture can be far larger than this)
@@ -685,7 +695,7 @@ public sealed partial class ClassicSurface
                 {   // (the same block on every row, so that the names line up)
                     float block = (m.Child ? 22 : 54) * s;
                     if (m.Child) Poly(g, lit ? ArtworkTheme.Mix(KindColor(kind), Color.Black, .22f) : KindTint(kind, isOn), (barX, barY), (barX + block + 6 * s, barY), (barX + block - 6 * s, barY + barH), (barX, barY + barH));
-                    else KindBlock(g, kind, barX, barY, block, barH, lit, isOn || mixed);
+                    else KindBlock(g, kind, barX, barY, block, barH, lit, isOn || mixed, Hop(flipped, isOn));
                     tx = barX + block + 16 * s;
                 }
                 if (m.Header)
@@ -751,7 +761,9 @@ public sealed partial class ClassicSurface
                     g.Restore(ddClip);
                     PaintChevron(g, ddX + pickW - 18 * s, ddY + ddH / 2, isOpen);
                 }
+                var hop = PushHop(g, txx + tw / 2, ry + rowH / 2, .16f * Hop(flipped, isOn));
                 ModSwitch(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, isOn || mixed);
+                g.Restore(hop);
                 ModsFlash(g, txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, flipped);
                 }
                 // A row at rest is drawn once, and as a picture until something about it changes.

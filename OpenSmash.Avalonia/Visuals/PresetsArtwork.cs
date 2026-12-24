@@ -505,10 +505,13 @@ public sealed partial class ClassicSurface
             string kind = KindOf([m.Name]);
             RowPlate(g, kind, rx, ry, rw, barH, hot, on);
             if (id == _presetFlipped) ModSweep(g, rx, ry, rw, barH, (float)(Now - _presetFlippedAt), on);
-            KindBlock(g, kind, rx, ry, pic, barH, hot, on);
+            float jump = id == _presetFlipped ? Hop((float)(Now - _presetFlippedAt), on) : 0;
+            KindBlock(g, kind, rx, ry, pic, barH, hot, on, jump);
             using (new Scheme(ArtworkTheme, ModFill(kind, hot, on), ModInk(kind, hot, on), Slate))
             {
+                var hop = PushHop(g, rx + rw - (14 + PillW / 2) * s, ry + barH / 2, .16f * jump);
                 ModSwitch(g, on ? "On" : "Off", rx + rw - (14 + PillW) * s, ry + (barH - SwitchH * s) / 2, PillW * s, SwitchH * s, on);
+                g.Restore(hop);
                 if (id == _presetFlipped) ModsFlash(g, rx + rw - (14 + PillW) * s, ry + (barH - SwitchH * s) / 2, PillW * s, SwitchH * s, (float)(Now - _presetFlippedAt));
                 if (under)
                     RowText(g, "Not installed", 13 * s, ArtworkTheme.Text, rx + pic + 10 * s, ry + barH - 18 * s, right - rx - pic - 12 * s, 14 * s);
