@@ -37,7 +37,8 @@ public static class GameFiles
 
     static string? AwayLink(string folder)
     {
-        try { return new DirectoryInfo(folder).LinkTarget is { Length: > 0 } to && !Directory.Exists(folder) ? Path.GetFullPath(to, Path.GetDirectoryName(folder)!) : null; }
+        // (the target is looked for, not the link: on Windows a link is there even when what it leads to is gone)
+        try { return new DirectoryInfo(folder).LinkTarget is { Length: > 0 } to && Path.GetFullPath(to, Path.GetDirectoryName(folder)!) is var target && !Directory.Exists(target) ? target : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 }

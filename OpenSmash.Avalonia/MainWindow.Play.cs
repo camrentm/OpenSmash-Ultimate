@@ -157,10 +157,12 @@ public sealed partial class MainWindow
     {
         if (_closed) return;
         var (state, hidden) = (_stateBefore ?? WindowState, _stateBefore != null); _stateBefore = null;
-        if (state == WindowState.Minimized) state = WindowState.Normal;
+        bool minimized = state == WindowState.Minimized;
+        if (minimized) state = WindowState.Normal;
         Show();
         if (WindowState != state) WindowState = state;
-        if (hidden && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
+        // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
+        if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
         Activate(); Surface.InvalidateVisual();
     }
 
