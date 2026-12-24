@@ -58,7 +58,7 @@ static class RealWindowChecks
         string In(string file) => Path.Combine(root, file.Replace('/', '\\'));
         File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}"); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
         File.WriteAllText(In("config/version.ini"), "1");
-        WindowsStandIn.Make(In("build/ssbu.exe"));
+        WindowsStandIn.Make(In("build/ssbu.exe")); if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SDL") is { Length: > 0 } sdl) File.Copy(sdl, In("build/SDL3.dll"));
         OpenSmash.Program.Builder().SetupWithoutStarting();
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
         Task Act(string id) => (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!;
@@ -87,6 +87,28 @@ static class RealWindowChecks
             Check(Place() == before && IsZoomed(hwnd) == zoomed && !IsIconic(hwnd), $"{name}: as large and where it was ({before}, zoomed {zoomed}; now {Place()}, zoomed {IsZoomed(hwnd)})");
             if (toFront) Check(GetForegroundWindow() == hwnd, name + ": in front");
         }
+        // a virtual Xbox controller, where the ViGEm driver and Python's vgamepad are installed (and the game's SDL3.dll: OPENSMASH_TEST_SDL)
+        async Task Controller()
+        {
+            File.WriteAllText(In("tools/pad.py"), "import sys,time,vgamepad as v\nB=v.XUSB_BUTTON\nk=dict(a=B.XUSB_GAMEPAD_A,b=B.XUSB_GAMEPAD_B,right=B.XUSB_GAMEPAD_DPAD_RIGHT,left=B.XUSB_GAMEPAD_DPAD_LEFT,down=B.XUSB_GAMEPAD_DPAD_DOWN)\ng=v.VX360Gamepad()\nprint('there',flush=True)\nfor l in sys.stdin:\n c=l.strip()\n if c=='stick': g.left_joystick(32000,0);g.update();time.sleep(.12);g.left_joystick(0,0)\n else: g.press_button(k[c]);g.update();time.sleep(.12);g.release_button(k[c])\n g.update();print(c,flush=True)\n");
+            Process Plug() { var i = new ProcessStartInfo("python", [In("tools/pad.py")]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true }; return Process.Start(i)!; }
+            async Task Press(Process p, string what) { await p.StandardInput.WriteLineAsync(what); await p.StandardInput.FlushAsync(); await p.StandardOutput.ReadLineAsync(); await Task.Delay(700); }
+            List<PadDevice> List() => [.. Get<IReadOnlyList<PadDevice>>("_menuList")];
+            Console.WriteLine($"   before: {string.Join(", ", List())}");
+            using var pad = Plug(); if (await pad.StandardOutput.ReadLineAsync() != "there") { Console.WriteLine("SKIP controller: no virtual one here"); return; }
+            try
+            {
+                s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => List().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (List().Count == 0) return;
+                Console.WriteLine($"   {List()[0]}, called \"{PadNames.Of(List()[0], List())}\""); Check(!PadNames.Of(List()[0], List()).Contains('#'), "controller: called by its own name");
+                string Hover() => Get<string>("_hover"); await Press(pad, "left"); string one = Hover(); await Press(pad, "right"); Check(Hover() != one, $"controller: the D-pad moves ({one} to {Hover()})"); one = Hover(); await Press(pad, "left"); await Press(pad, "stick"); Check(Hover() == one, "controller: the stick moves as well");
+                await Press(pad, "a"); Check(Get<string>("_playOpen") != "", "controller: A opens"); await Press(pad, "b"); Check(Get<string>("_playOpen") == "", "controller: B goes back");
+                s.Navigate("remap"); await Task.Delay(1200); Picture("controller-page");
+                s.Navigate("play"); await Game("window", "with a controller"); await Task.Delay(1500); Check(await Until(() => List().Count == 1, 6), "controller: read again after the game"); await Press(pad, "a"); Check(Get<string>("_playOpen") != "", "controller: and works after the game"); await Press(pad, "b");
+            }
+            finally { pad.Kill(); pad.WaitForExit(); }
+            Check(await Until(() => List().Count == 0, 6), "controller: unplugged is noticed");
+            using var again = Plug(); await again.StandardOutput.ReadLineAsync(); try { Check(await Until(() => List().Count == 1, 6), "controller: plugged in again it is back"); if (List().Count == 1) { await Press(again, "a"); Check(Get<string>("_playOpen") != "", "controller: and works"); await Press(again, "b"); } } finally { again.Kill(); }
+        }
         async void Go()
         {
             try
@@ -111,6 +133,14 @@ static class RealWindowChecks
                     File.WriteAllText(In("game"), "crashes"); play = Act("play"); await play; await Task.Delay(600); Picture("crashed"); Check(s.HasPrompt && IsWindowVisible(hwnd) && GetForegroundWindow() == hwnd, "crash: said, in front"); s.Activate("modal:no"); await Task.Delay(300);
                     var before = Place(); File.WriteAllText(In("game"), "plays"); play = Act("play"); window.WindowState = WindowState.Minimized; await play; await Task.Delay(900); Picture("minimized-back"); Check(!IsIconic(hwnd) && IsWindowVisible(hwnd) && Place() == before, $"minimized while the game started: back in the open, where it was ({before}; now {Place()}, minimized {IsIconic(hwnd)})");
                 });
+                await Part("folders", async () =>
+                {
+                    Check(Directory.Exists(MainWindow.DownloadsFolder()), "folders: Downloads is found: " + MainWindow.DownloadsFolder());
+                    var chosen = s.ChooseFolder("Game files"); await Task.Delay(700); Picture("folders-places"); Key(0x0D); await Task.Delay(700); string at = s.FolderAt ?? ""; Picture("folders-in"); Check(Directory.Exists(at), "folders: Enter opens the first place: " + at);
+                    for (int i = 0; i < 9 && !chosen.IsCompleted; i++) { string was = s.FolderAt ?? ""; Key(0x1B); await Task.Delay(450); Console.WriteLine($"   up from \"{was}\" to \"{s.FolderAt}\""); }
+                    Check(chosen.IsCompleted && await chosen == null, "folders: Esc goes up over the drive to the places, and out");
+                });
+                await Part("controller", async () => await Controller());
                 await Part("private room", async () =>
                 {
                     var c = Stopwatch.StartNew(); bool open = await Task.Run(PrivatePlay.RouterOpensPorts); Console.WriteLine($"   router asked in {c.Elapsed.TotalSeconds:0.0} s: {open}");

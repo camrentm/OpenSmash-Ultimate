@@ -24,11 +24,15 @@ public sealed partial class MainWindow
         return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
     }
     /// <summary>where a file that was fetched most likely is; "" without one: the places of this computer</summary>
-    static string DownloadsFolder()
+    internal static string DownloadsFolder()
     {
         string at = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        // (Windows: it can be moved, to another drive or into OneDrive, and only Windows knows where to)
+        if (OperatingSystem.IsWindows() && SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out string moved) == 0) at = moved;
         return Directory.Exists(at) ? at : "";
     }
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
+    static extern int SHGetKnownFolderPath(in Guid folder, uint flags, IntPtr user, out string path);
 
     // Where the emulators keep the keys, for those that are there.
     static string[] KeyPlaces()
