@@ -419,6 +419,8 @@
     "Install 7-Zip or bsdtar to open this file (package 7zip, p7zip or libarchive-tools).": "このファイルを開くには、7-Zipまたはbsdtarをインストールしてください（パッケージ：7zip、p7zip、libarchive-tools）。",
     "There is no mod for the game in it.": "ゲーム用のMODが入っていません。",
     "Not added": "追加できませんでした",
+    "This is not a mod list. Your friend makes one with Share.": "これはMODリストではありません。友達が「共有」で作成できます。",
+    "The drive is full. Free some space, then try again.": "ドライブがいっぱいです。空き容量を増やして、もう一度お試しください。",
     "GameBanana did not answer": "GameBananaから応答がありません",
     "Check your internet connection, then try again.": "インターネット接続を確認して、もう一度お試しください。",
     "No mods found": "MODが見つかりません",

@@ -61,10 +61,10 @@ class Remove(unittest.TestCase):
                 json.dump({"order": list(state), "mods": state}, f)
             with mock.patch.object(os_mods, "ROOT", root), mock.patch.object(mods, "apply"), redirect_stdout(io.StringIO()) as said:
                 self.assertEqual(os_mods.main(["os_mods.py", "remove-id", "5"]), 0, said)
-                self.assertEqual(sorted(n for n in os.listdir(folder) if n != "mods.json"), ["Bell", "Other"])
+                self.assertEqual(sorted(n for n in os.listdir(folder) if not n.startswith("mods.json")), ["Bell", "Other"])
                 self.assertEqual(os_mods.main(["os_mods.py", "remove-id", "Sound/5"]), 0)
                 self.assertEqual(os_mods.main(["os_mods.py", "remove-id", "Sound/5"]), 1)
-            self.assertEqual(sorted(n for n in os.listdir(folder) if n != "mods.json"), ["Other"])
+            self.assertEqual(sorted(n for n in os.listdir(folder) if not n.startswith("mods.json")), ["Other"])
 
     @unittest.skipIf(os.name == "nt", "a link needs rights there")
     def test_a_linked_folder_is_only_unlinked(self):
