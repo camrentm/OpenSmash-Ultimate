@@ -1,0 +1,175 @@
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+using Avalonia;
+using Avalonia.Controls;
+
+namespace OpenSmash;
+
+// A start of OpenSmash's game from the press of Play to the launcher's return. The starting screen (Visuals/GameStart.cs
+// PaintStarting) comes with the press, not after the checks, and goes while something asks or a build of minutes runs. It can
+// be stopped until the game's window is there. Then this window hides, and comes back as it was.
+public sealed partial class MainWindow
+{
+    CancellationTokenSource? _startStop;
+    bool _closeAfterStart;
+    Task? _onlineFiles;
+
+    async Task Play()
+    {
+        if (Surface.RoomGameRunning) { Surface.Navigate("rooms"); return; }   // rooms: the room session owns the game
+        var p = RequireProject();
+        if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning) return;
+        if (_playPreflight || _checkingChanges || Surface.HasPrompt || ArenaInTheWay()) return;
+        if (GameMissing(p)) return;
+        if (Surface.RoomMode && !Surface.HdrLaunch) { Surface.PlayRoom(); return; }   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
+        using var stop = _startStop = new CancellationTokenSource();
+        _playPreflight = true; Surface.StartStopping = false; Surface.StartingGame = true;
+        Surface.FinishOpening();   // (the account, whose ticket the game takes along)
+        bool go = false;
+        try
+        {
+            if (await Task.Run(() => CompleteSave.GameRunning(p.Root)))
+            { Surface.Alert("The game is already open", "Close it first, then press Play again."); return; }
+            if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;
+            if (stop.IsCancellationRequested || !Surface.ValidateSettingsForPlay()) return;
+            if (_closed || await CheckStaleGame(p)) return;   // (v0.5.5: a game not rebuilt after an update said first; Play again starts it as it is)
+            go = !stop.IsCancellationRequested && !_closed;
+        }
+        finally { _playPreflight = false; if (!go) StartEnded(); }
+        if (!go) return;
+        Surface.StartingGame = true; Surface.GameRunning = true; Surface.InvalidateVisual();
+        bool opened = false;
+        try
+        {
+            if (!Surface.HdrLaunch && Directory.Exists(p.PathIn("mods")) && File.Exists(p.PathIn("mods", "mods.json"))) await ModCommand(Surface.LaunchMode == "vanilla" ? "vanilla" : "apply", refresh: false);
+            stop.Token.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(p.PathIn("build"));
+            // (#394: OnlineFiles.cs. A network that answers nothing does not hold the game back: what is fetched late is there next time)
+            if (_onlineFiles is not { IsCompleted: false }) _onlineFiles = EnsureOnlineFiles();
+            await Task.WhenAny(_onlineFiles, Task.Delay(TimeSpan.FromSeconds(15), stop.Token));
+            stop.Token.ThrowIfCancellationRequested();
+            string log = p.PathIn("build", "opensmash-play.log");
+            // (v0.5.0: the account's lobby ticket for the official lobbies, renewed while the game runs; MainWindow.Account.cs)
+            // (a slow accounts service: the game starts, and finds the ticket in the file it is told of once it is there)
+            var pass = AccountPassForGame(p.Root);
+            var ticket = await Task.WhenAny(pass, Task.Delay(TimeSpan.FromSeconds(8), stop.Token)) == pass ? await pass : AccountPassLater();
+            async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
+            stop.Token.ThrowIfCancellationRequested();
+            PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
+            int exit;
+            DateTime started = DateTime.UtcNow;
+            if (!StartedGameStops(p)) Surface.StartCanStop = false;
+            try
+            {
+                exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithHdr(WithPrivatePlay(ticket)) }, log,
+                    () => { opened = true; Surface.GameOpened(); _ = KeepTicket(); _ = HideForGame(); },
+                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default);
+            }
+            finally { AccountGameEnded(p.Root); }
+            string said = p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : log;
+            // (v0.5.5: the report the game wrote, or one made from its exit code when it crashed without one; MainWindow.Account.cs)
+            _ = AccountCrashReport(p.Root, started, exit, said);
+            // (a window this launcher did not see, in a game that ran for a minute, is no failed start)
+            RestoreAfterGame(exit, said, p.PathIn("build"), opened || DateTime.UtcNow - started > TimeSpan.FromMinutes(1), started);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { ShowAfterGame(); }   // (the player stopped it)
+        catch (Exception error)
+        {
+            string why = FetchError(error.Message);
+            if (SmartAppControl.Blocked(error)) why = SmartAppControl.Advice;
+            if (!_closed) Surface.ShowGameFailure(new("The game didn't start", why, ""), () => Commands.OpenPath(p.PathIn("build")), again: Surface.PrivatePlay == null);
+            ShowAfterGame();
+        }
+        finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
+    }
+
+    void StartEnded()
+    {
+        _startStop = null; Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
+        if (_closeAfterStart && !_closed) { _closeAfterStart = false; Close(); }
+    }
+
+    /// <summary>Cancel on the starting screen (or Esc): nothing more is prepared, and a game that has no window yet is ended</summary>
+    void StopStart()
+    {
+        _playQueued = "";
+        if (_arenaStarting) { ArenaStopStart(); return; }   // (Ranked: MainWindow.Arena.cs)
+        if (_startStop is not { } stop) { if (!_playPreflight) Surface.StartingGame = false; return; }
+        if (!Surface.StartCanStop || stop.IsCancellationRequested) return;
+        Surface.StartStopping = true; stop.Cancel();
+        Surface.CancelChangePrompt();   // (closing under a question)
+    }
+
+    // The start's own processes are this launcher's children, and end with it. Not the game macOS' `open` starts, nor one in a container.
+    static bool StartedGameStops(Project p) => p.Platform == DesktopPlatform.Windows || p.Platform == DesktopPlatform.Linux && !File.Exists(p.PathIn("build", "container.txt"));
+
+    /// <summary>work that takes minutes in the middle of a start (a build): the starting screen makes way for the page and the
+    /// job's own strip, and comes back after it</summary>
+    async Task InTheOpen(Func<Task> work)
+    {
+        bool was = Surface.StartingGame; Surface.StartingGame = false;
+        try { await work(); }
+        finally { Surface.StartingGame = was && !_closed && _startStop is not { IsCancellationRequested: true }; }
+    }
+
+    /// <summary>what the game is made of is not there: said, true</summary>
+    bool GameMissing(Project p)
+    {
+        if (GameFiles.Look(p) is not { } missing) return false;
+        if (missing.Away) Surface.Alert("Game files not found", AwayText(missing.Path));
+        else Surface.Confirm("Game files are missing", UiLocale.Format("This file is gone: {0}", Path.GetRelativePath(p.Root, missing.Path)) + "\n" + UiLocale.Text("Setup can put it back."), () => Surface.Navigate("setup"), "Open setup", "Close");
+        return true;
+    }
+    static string AwayText(string path) => UiLocale.Format("They are kept at {0}, which isn't there right now. If that is another drive, connect it and try again.", path);
+
+    // ---- the window, out of the way while a game runs (SSBU Arena's too: MainWindow.Arena.cs)
+
+    WindowState? _stateBefore; PixelPoint _placeBefore;
+
+    async Task HideForGame()
+    {
+        await Task.Delay(300);   // (the ring is seen closing under the game's own window as it opens)
+        if (Surface.GameRunning && !_closed) HideWindow();
+    }
+    void HideWindow()
+    {
+        if (!IsVisible) return;
+        (_stateBefore, _placeBefore) = (WindowState, Position);
+        Hide();
+    }
+
+    /// <summary>back as it was before the game: as large, and where it stood</summary>
+    void ShowAfterGame()
+    {
+        if (_closed) return;
+        var (state, hidden) = (_stateBefore ?? WindowState, _stateBefore != null); _stateBefore = null;
+        if (state == WindowState.Minimized) state = WindowState.Normal;
+        Show();
+        if (WindowState != state) WindowState = state;
+        if (hidden && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
+        Activate(); Surface.InvalidateVisual();
+    }
+
+    void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started)
+    {
+        Surface.GameRunning = false; Surface.StartingGame = false;
+        // (v0.5.5) a game that could not use its game library, or wrote nothing: reported, its code in the message
+        string line = exit != 0 ? ReportGameStart(_project?.Root, exit, log) : "";
+        if (!_closed && GameExitReport.Describe(exit, log, opened) is { } end)
+        {
+            if (line.Length > 0) end = end with { Small = (end.Small + "\n" + line).Trim() };
+            // (a crash in a mod's plugin: which mod, and its switch. OpenSmash.Core CrashBlame.cs)
+            var hint = _project == null ? (null, null) : CrashBlame.Hint(_project.Root, started);
+            string? mod = hint.Mod != null && Surface.ModIsOn(hint.Mod) ? hint.Mod : null;
+            if (hint.Text != null) { end = end with { Body = hint.Text }; Updater.Log(_project!.Root, "crash: " + hint.Text); }
+            Surface.ShowGameFailure(end, () => Commands.OpenPath(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: Surface.PrivatePlay == null);
+        }
+        ShowAfterGame();
+    }
+
+    async Task TurnOffAfterCrash(string mod)
+    {
+        try { await ModCommand("disable", [mod]); }
+        catch (Exception error) when (error is InvalidOperationException or IOException or System.ComponentModel.Win32Exception) { Surface.Alert("Could not switch mods", FetchError(error.Message)); }
+    }
+}

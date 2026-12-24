@@ -1,3 +1,4 @@
+using OpenSmash.Core;
 using OpenSmash.Launcher;
 
 namespace OpenSmash.Visuals;
@@ -34,10 +35,15 @@ public sealed partial class ClassicSurface
     public void ShowModCheck(string text, List<(string name, string file, string title)> updates)
     { _checkModsText = text; _checkModsUpdates = updates; _checkModsPrompt = true; InvalidateVisual(); }
 
-    public void ShowGameFailure(string reason, Action openLogs)
+    /// <param name="turnOff">turns off the mod the crash happened in; null: none was named, or it is off</param>
+    /// <param name="again">the same start can be tried again</param>
+    public void ShowGameFailure(GameEnd end, Action openLogs, Action? turnOff = null, bool again = false)
     {
-        _modal = new Prompt { Title = "Game closed unexpectedly", Body = reason,
-            Yes = "Open logs", No = "Close", OnYes = openLogs };
+        string start = HdrLaunch ? "hdr:play" : "play";
+        _modal = new Prompt { Title = end.Title, Body = end.Body, Small = end.Small, No = "Close" };
+        if (turnOff != null) (_modal.Yes, _modal.OnYes, _modal.Mid, _modal.OnMid) = ("Turn off the mod", turnOff, "Open logs", openLogs);
+        else if (again) (_modal.Yes, _modal.OnYes, _modal.Mid, _modal.OnMid) = ("Play again", () => ActionRequested?.Invoke(start), "Open logs", openLogs);
+        else (_modal.Yes, _modal.OnYes) = ("Open logs", openLogs);
         UpdateNativeControls(); InvalidateVisual();
     }
 

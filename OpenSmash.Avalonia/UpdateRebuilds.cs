@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     {
         if(!File.Exists(UpdateState.GameMarker(RequireProject())))return true;
         Surface.OperationRunning=true;
-        try{await EnsureToolsPython();await RebuildUpdatedGame();return true;}
+        try{await InTheOpen(async()=>{await EnsureToolsPython();await RebuildUpdatedGame();});return true;}
         finally{Surface.OperationRunning=false;Surface.InvalidateVisual();}
     }
     bool TryResumePendingLauncherBuild()
