@@ -200,9 +200,9 @@ public sealed partial class ClassicSurface
     static Color Lit(Color c) => c == PlayRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == PlayOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
     // The picture beside a menu: the launcher's mark, large and flat, as if printed on paper in the page's colour.
-    Bitmap SceneImage(Color c, float w, float h, float middle = .5f, float big = .86f) => Drawn("scene:" + c.ToArgb() + middle + big, w, h, (g, w, h) =>
+    Bitmap SceneImage(Color c, float w, float h, float middle = .5f, float big = .86f, bool mark = true) => Drawn((mark ? "scene:" : "paper:") + c.ToArgb() + middle + big, w, h, (g, w, h) =>
     {
-        float cx = w * middle, cy = h * (w < h ? .46f : .5f), unit = Math.Min(w, h), size = unit * big, lean = -.2f, u = size / 48;
+        float cx = w * middle, unit = Math.Min(w, h), size = unit * big;
         using (var b = new LinearGradientBrush(new RectangleF(0, 0, w, h), Color.White, ArtworkTheme.Mix(c, Color.White, .84f), LinearGradientMode.Vertical)) g.FillRectangle(b, 0, 0, w, h);
         // a broad slanted stripe behind the mark
         float sx = cx - size * .1f, half = size * .31f, over = h * .32f;
@@ -215,9 +215,17 @@ public sealed partial class ClassicSurface
                 float y = h - j * step, z = step * .46f * (1 - j * step / high);
                 if (z > .4f) for (int i = -1; i * step < w + step; i++) g.FillEllipse(b, i * step + j % 2 * step / 2 - z, y - z, 2 * z, 2 * z);
             }
-        Func<float, float, PointF> On(float o) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + o + px * MathF.Cos(lean) - py * MathF.Sin(lean), cy + o + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
-        DrawMark(g, "vanilla", On(size * .035f), ArtworkTheme.Mix(c, Color.FromArgb(255, 8, 4, 20), .8f));
-        using var ink = new LinearGradientBrush(new RectangleF(0, cy - size * .6f, w, size * 1.2f), Lit(c), c, LinearGradientMode.Vertical);
-        foreach (var p in MarkPaths("vanilla", On(0))) using (p) g.FillPath(ink, p);
+        if (mark) SceneMark(g, c, 0, 0, w, h, middle, big, 0);
     });
+    // The mark on that paper. `drift` lifts it off its shadow, from -1 to 1: where the picture is seen for a while it floats a little.
+    void SceneMark(Graphics g, Color c, float x0, float y0, float w, float h, float middle, float big, float drift)
+    {
+        float cx = x0 + w * middle, cy = y0 + h * (w < h ? .46f : .5f), size = Math.Min(w, h) * big, lean = -.2f + .012f * drift, u = size / 48, up = size * .016f * drift;
+        Func<float, float, PointF> On(float o, float dy) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + o + px * MathF.Cos(lean) - py * MathF.Sin(lean), cy + o + dy + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
+        DrawMark(g, "vanilla", On(size * .035f, up * .3f), ArtworkTheme.Mix(c, Color.FromArgb(255, 8, 4, 20), .8f));
+        using var ink = new LinearGradientBrush(new RectangleF(x0, cy - size * .6f, w, size * 1.2f), Lit(c), c, LinearGradientMode.Vertical);
+        foreach (var p in MarkPaths("vanilla", On(0, -up))) using (p) g.FillPath(ink, p);
+    }
+    // How far it has floated, `since` seconds after the page came to rest: it starts from where the kept pictures have it.
+    float Drift(float since) => Lively && since > 0 ? MathF.Sin(since * MathF.Tau / 4.2f) * Clamp01(since / 1.5f) : 0;
 }
