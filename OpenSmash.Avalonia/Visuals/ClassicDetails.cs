@@ -110,7 +110,6 @@ public sealed partial class ClassicSurface
     {
         if(Project==null)return;
         if(!_settingsLoaded)LoadSettings();
-        if(key=="theme_preset") { ApplyThemePreset(value); return; }
         // (Online mode's Yuzu room and its rows: the launcher's own files - launcher.ini, config/yuzu_client.json - not the
         // game's, so they change while a game runs too; RoomsArtwork.cs)
         if(key=="lobby"&&value==YuzuLobby)
@@ -133,7 +132,6 @@ public sealed partial class ClassicSurface
             try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
             InvalidateVisual();return;
         }
-        if(key.StartsWith("theme_")) return;   // (the three colors follow the chosen palette only: ThemePresetControls.cs)
         if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
         // (written at once and only on a choice here: closing after a game keeps the game's own language choice)
         if(key=="ui_language")

@@ -399,10 +399,11 @@ public sealed partial class ClassicSurface
         void Disc(float r, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - r, cy - r, 2 * r, 2 * r); }
         var (dx, dy) = live ? Nudge : (0, 0);
         var aside = g.Save(); g.TranslateTransform(Slide(sel, own) + dx, dy);
-        if (since > .3f && come)
-        {
+        if (come && live && !bare)
+        {   // (its picture comes in, lit up at first when it was not the selected one before)
             g.SetClip(new RectangleF(own[0].X - 6 * s, own[0].Y - 6 * s, own[1].X - own[0].X + 12 * s, own[2].Y - own[0].Y + 12 * s));
-            g.DrawImage(Alone(), page, _alpha);
+            g.DrawImage(Alone(), page, _alpha); float lit = .5f * (1 - since / .14f);
+            if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, lit)))) g.FillRectangle(b, own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y);
         }
         else Panel(g, since, bare);
         g.Restore(aside);
