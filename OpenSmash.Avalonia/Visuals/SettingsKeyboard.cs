@@ -40,9 +40,9 @@ public sealed partial class ClassicSurface
             var setting=_settings.FirstOrDefault(s=>s.Key==_openDropdownKey);
             if(key==Key.Escape){_openDropdownKey=null;return true;}
             if(setting!=null&&key is Key.Up or Key.Down)
-            {_dropdownHoverIndex=Math.Clamp(_dropdownHoverIndex+(key==Key.Up?-1:1),0,setting.Values.Length-1);return true;}
+            {int was=_dropdownHoverIndex;_dropdownHoverIndex=Math.Clamp(was+(key==Key.Up?-1:1),0,setting.Values.Length-1);if(_dropdownHoverIndex==was)Bump(key);return true;}
             if(setting!=null&&key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<setting.Values.Length)
-            {ChangeSetting(setting.Key,setting.Values[_dropdownHoverIndex]);_openDropdownKey=null;return true;}
+            {ChangeSetting(setting.Key,setting.Values[_dropdownHoverIndex]);_openDropdownKey=null;Sound(MenuSound.Choose);return true;}
         }
         if(key==Key.Escape){CloseSettingsPage();return true;}
         if(key is Key.Up or Key.Down)

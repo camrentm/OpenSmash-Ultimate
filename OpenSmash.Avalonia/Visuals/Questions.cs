@@ -119,7 +119,7 @@ public sealed partial class ClassicSurface
             float at = Math.Min(px, px * (w - 28 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
             var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
             ArtworkTheme.Label(g, text, f, A(ink), x + (w - tw) / 2, y, h);
-        });
+        }, on);
         if (a.On) AddHit(a.Id, x, y, w, h);
     }
 

@@ -106,7 +106,7 @@ static class MenuSounds
         {
             foreach (var (sound, loud) in Wanted.GetConsumingEnumerable())
             {
-                if (Wanted.Count > 1) continue;   // (more came meanwhile: only the newest)
+                if (Wanted.Count > 0) continue;   // (more came meanwhile: only the newest)
                 if (OperatingSystem.IsWindows()) PlayWindows(sound, loud);
                 else PlayFile(sound, loud);
             }
@@ -165,27 +165,58 @@ public sealed partial class ClassicSurface
     /// <summary>as loud as the game is set, and quiet beside it</summary>
     internal void Sound(MenuSound sound)
     {
+        _sounded = true;
         if (!Lively || !SoundsOn || GameRunning && !StartingGame) return;
         MenuSounds.Play(sound, .5 * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
     }
+    bool _sounded;   // (something was heard since the page was last painted)
 
     // Moving makes its sound on every page alike: when what is selected changed right after a key or a move of the pointer.
-    double _inputAt = -9, _backAt = -9; string _heardAt = "", _heardPage = "", _backFrom = "";
+    double _inputAt = -9, _backAt = -9, _movedAt = -9, _heardPageAt = -9; string _heardAt = "", _heardPage = "", _backFrom = "";
     string SoundPage => IsInstaller ? SetupPage + ":" + HasPrompt : _view + ":" + _newsOpen + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen && !SettingsSide ? _settingsTab : 0) + ":" + HasPrompt;
     /// <summary>what is chosen on a page that keeps it elsewhere than in _sel</summary>
     string _soundAt = "";
+    string SoundAt => HasPrompt ? Inert(_hover) ? "" : _hover : IsInstaller ? _setupSel : _view switch
+    {
+        "play" => _playSel,
+        "news" => _soundAt,   // (the help bar's line comes and goes with the wall, which a post slides over)
+        // (a value that the arrows change counts as well, and the buttons of the pages without rows)
+        "settings" => $"{_settingsTab}|{InColumn}|{_sel}|{_soundAt}|{_help}|{SelectedValue}|{_openDropdownKey}{(_openDropdownKey != null ? _dropdownHoverIndex : 0)}|{ButtonAt("update:", "dlc:", "storage:")}",
+        "rooms" => ButtonAt("rooms:"),
+        "profile" => $"{_profSel}|{_fighterPickOpen}{(_fighterPickOpen ? _fighterSel : 0)}",
+        _ => _sel + "|" + _soundAt + "|" + _help,
+    };
+    string ButtonAt(params string[] of) => of.Any(_hover.StartsWith) ? _hover : "";
+    string SelectedValue => !_settingsLoaded || InColumn || _pressed != "" || GetVisibleSettings() is var rows && (_sel < 0 || _sel >= rows.Length) ? "" : GetSetting(rows[_sel].Key);
     void SelectionSound()
     {
-        string page = SoundPage, now = HasPrompt ? _hover : IsInstaller ? _setupSel : _view == "play" ? _playSel : _sel + "|" + _soundAt + "|" + _help;
-        if (_backFrom != "" && Now - _backAt < .1 && page != _backFrom) Sound(MenuSound.Back);   // (Escape left a page, a menu or a question)
-        _backFrom = "";
-        bool same = page == _heardPage; string was = _heardAt; (_heardPage, _heardAt) = (page, now);
-        if (same && was != "" && now != "" && now != was && Now - _inputAt < .1 && Now - _firedAt > .05) Sound(MenuSound.Move);   // (a new page chooses its first one by itself)
+        string page = SoundPage, now = SoundAt, was = _heardAt; bool same = page == _heardPage;
+        if (!same) _heardPageAt = Now;
+        bool changed = same && now != "" && now != was && (was != "" || _inputAt > _heardPageAt);   // (a new page chooses its first one by itself)
+        if (_backFrom != "" && Now - _backAt < .1 && (page != _backFrom || changed)) { if (!_sounded) Sound(MenuSound.Back); }   // (Escape left a page, a menu, a list or a question)
+        else if (changed && !_sounded && Now - _inputAt < .1 && Now - _firedAt > .05 && Now - _movedAt > .04) { _movedAt = Now; Sound(MenuSound.Move); }
+        _backFrom = ""; (_heardPage, _heardAt) = (page, now); _sounded = false;
     }
-    void BackSound() => (_backFrom, _backAt) = (SoundPage, Now);
-    void ChoiceSound(string id)
+    void BackSound() => (_backFrom, _backAt, _sounded) = (SoundPage, Now, false);   // (what was heard before does not stand for it)
+
+    // A choice is heard once it has been carried out, and only if nothing that came of it had a sound of its own: a refusal is the
+    // bump alone, a game that starts its own sound alone, and one choice that makes another is one choice.
+    bool _choosing;
+    void Choose(string id, Action<string> carryOut)
     {
-        if (id is "close" or "min" or "max") return;
-        Sound(id.StartsWith("setup:tab:") || id.StartsWith("nav:") && id != "nav:back" || id == "brand" ? MenuSound.Page : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") ? MenuSound.Back : MenuSound.Choose);
+        if (_choosing) { carryOut(id); return; }
+        string place = ChoicePlace; bool starting = StartingGame;
+        (_choosing, _sounded) = (true, false);
+        try { carryOut(id); } finally { _choosing = false; }
+        if (!_sounded && !(StartingGame && !starting && !HasPrompt)) ChoiceSound(id, ChoicePlace != place);
+    }
+    string ChoicePlace => SoundPage + ":" + (_boardTab == "" ? _profTab : _boardTab) + ":" + InColumn + (IsInstaller ? _setupTab + ":" + _logTab : "");
+    static bool Inert(string id) => id.EndsWith(":block") || id is "modscroll" or "setscroll" or "comp:fighter:panel" || id.StartsWith("comp:bar:");   // (the dark round a question, a bar that was dragged)
+    void ChoiceSound(string id, bool elsewhere)
+    {
+        if (id is "close" or "min" or "max" || Inert(id)) return;
+        if (_backFrom != "") { _backFrom = ""; Sound(MenuSound.Back); return; }   // (Escape, on a page where that is one of its buttons)
+        if (id.StartsWith("setup:tab:") || id.StartsWith("comp:tab:") || id.StartsWith("nav:") && id != "nav:back" || id == "brand") { if (elsewhere) Sound(MenuSound.Page); return; }   // (the page that is open already: nothing happens)
+        Sound(id is "news:before" or "news:after" ? MenuSound.Move : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") || id.EndsWith(":later") || id.EndsWith(":close") ? MenuSound.Back : MenuSound.Choose);
     }
 }

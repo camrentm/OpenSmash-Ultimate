@@ -51,6 +51,12 @@ public sealed partial class ClassicSurface
     void OpenPlayPage()
     {
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
+        if (_view == "play" && !IsInstaller)
+        {   // (there already: out of the open menu the way Back goes, and nothing on the panels, which would all come in again)
+            if (RankedShown) ActionRequested?.Invoke("arena:look");
+            if (_playOpen == "") return;
+            _playOpen = PanelOf(_playOpen); OpenPlayMenu(""); return;
+        }
         Navigate("play");
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
         _sel = !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started, at first the large one)
