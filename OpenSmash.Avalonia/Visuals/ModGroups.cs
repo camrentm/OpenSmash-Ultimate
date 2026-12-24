@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
                         Find = string.Join("\n", parts.SelectMany(p => new[] { p.GroupTitle, p.Group, p.Name, p.Variant, p.Part, p.Category, p.Author })),
                         GroupKey = m.Group,
                         Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
-                        Sub = parts.Length + " colors",
+                        Sub = OpenSmash.Launcher.UiLocale.Format("{0} colors", parts.Length),
                         Files = activePart.Files,
                         Enabled = on > 0,
                         Thumb = "g:" + m.Group,

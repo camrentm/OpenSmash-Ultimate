@@ -5,6 +5,15 @@ public sealed partial class ClassicSurface
     int _modTile;   // (the tile Up goes back to)
     bool HandleModsKey(Key key)
     {
+        if(key is not(Key.Up or Key.Down or Key.Left or Key.Right)||_openDropdownKey!=null)return ModsKey(key);
+        if(_view=="mods")PickedMod();   // (the pointer may have picked something since)
+        var before=(_sel,_modBar,_modPart);
+        if(!ModsKey(key))return false;
+        if(before==(_sel,_modBar,_modPart))Bump(key);   // (nothing further that way: Feel.cs)
+        return true;
+    }
+    bool ModsKey(Key key)
+    {
         if(_openDropdownKey?.StartsWith("modpick:")==true)
         {
             var line=_modLines.FirstOrDefault(m=>"modpick:"+m.GroupKey==_openDropdownKey);
@@ -20,7 +29,7 @@ public sealed partial class ClassicSurface
             if(key==Key.Enter){string id=PluginActionIds[Math.Clamp(_sel,0,PluginActionIds.Length-1)];if(!_setupModding&&!(id=="act:rebuild"&&Busy))Activate(id);return true;}
             return key is Key.Up or Key.Down;
         }
-        int picked=PickedMod();   // (the pointer may have picked something since)
+        int picked=PickedMod();
         if(key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             _keys=true;_hover=_modHover="";

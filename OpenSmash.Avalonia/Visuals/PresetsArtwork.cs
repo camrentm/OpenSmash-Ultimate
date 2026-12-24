@@ -254,6 +254,13 @@ public sealed partial class ClassicSurface
 
     bool HandlePresetsKey(Key key)
     {
+        string before = _presetFocus == "" ? _presetFramed : _presetFocus;
+        if (!PresetsKey(key)) return false;
+        if (key != Key.Enter && _presetFocus == before) Bump(key);   // (nothing further that way: Feel.cs)
+        return true;
+    }
+    bool PresetsKey(Key key)
+    {
         if (key == Key.Enter)
         {
             if (_presetFocus != "") Activate(_presetFocus);
@@ -395,9 +402,9 @@ public sealed partial class ClassicSurface
                 Color ink = sel ? OnAccent : SlateEdge;
                 Bar(id, ry, itemH, sel ? ArtworkTheme.Accent : id == framed ? Color.White : Pale, sel ? Color.Black : Color.FromArgb(255, 188, 200, 212), "presets", sel ? Color.White : ArtworkTheme.Accent);
                 float tx = x + block + 8 * s, tw = lw - block - 20 * s;
-                RowText(g, p.Name, 21 * s, ink, tx, ry + 7 * s, tw, 27 * s, localize: false);
+                RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false);
                 string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => !installed.ContainsKey(m));
-                ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Pale, .25f)), tx - 2 * s, ry + 33 * s, tw + 4 * s, 18 * s, localize: false);
+                ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Pale, .25f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
                 PopFade(g, st);
             }
             g.Restore(list);
@@ -452,10 +459,10 @@ public sealed partial class ClassicSurface
             bool under = rw < 430 * s, on = framed.StartsWith("ps:code:");
             float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : 82 * s, end = under ? 0 : 3 * pw + 16 * s + 34 * s;
             if (on && !_presetFramedWas.StartsWith("ps:code:")) CloseIn(g, rx, y, rw, h, (float)(Now - _presetFramedAt));
-            if (!under) RowBar(g, rx, y, rw, h, on, end);
+            if (!under) RowPlate(g, rx, y, rw, h, on, end);
             else
             {
-                RowBar(g, rx, y, rw, h, on);
+                RowPlate(g, rx, y, rw, h, on);
                 using var b = new SolidBrush(A(on ? Color.White : Pale)); g.FillRectangle(b, rx, y + 40 * s, rw, h - 40 * s);
             }
             RowText(g, "Code patches", 20 * s, Color.White, rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
@@ -489,13 +496,13 @@ public sealed partial class ClassicSurface
             float ry = y + (i - modsShown) * modH, right = rx + rw - (SwitchW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
             var st = Enter(i - (int)modsShown + 2, 90);
             if (hot) CloseIn(g, rx, ry, rw, barH, (float)(Now - _presetFramedAt));
-            RowBar(g, rx, ry, rw, barH, hot, (SwitchW + 36) * s, 0, on || hot ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+            RowPlate(g, rx, ry, rw, barH, hot, (SwitchW + 36) * s, 0, on || hot ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
             PaintPresetPicture(g, m.Name, rx, ry, pic, barH, on || hot);
             using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
             {
                 SettingsSwitch(g, rx + rw - 14 * s, ry, barH, on, 0);
                 if (under)
-                    RowText(g, "Not installed", 13 * s, PillYellow, rx + pic + 10 * s, ry + 25 * s, right - rx - pic - 12 * s, 14 * s);
+                    RowText(g, "Not installed", 13 * s, PillYellow, rx + pic + 10 * s, ry + barH - 18 * s, right - rx - pic - 12 * s, 14 * s);
                 else if (m.Missing)
                 {
                     right -= ArtworkTheme.TextWidth(g, "Not installed", FB(11.5f * s, true)) + 16 * s;
@@ -504,7 +511,7 @@ public sealed partial class ClassicSurface
                 }
                 else if (m.Plugin && rw > 400 * s)
                     right -= ArtworkTheme.Label(g, "Plugin", FB(14 * s, true), A(ArtworkTheme.Muted), rx, ry, barH, 0, StringAlignment.Far, right - rx) + 12 * s;
-                RowText(g, m.Title, 20 * s, hot ? Color.White : on ? RowInk : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 4 * s : 0), right - rx - pic - 12 * s, under ? 22 * s : barH, localize: false);
+                RowText(g, m.Title, (under ? 17 : 20) * s, hot ? Color.White : on ? RowInk : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 5 * s : 0), right - rx - pic - 12 * s, under ? 18 * s : barH, localize: false);
             }
             Flash(id, rx, ry, rw, barH);
             Focusable(id, rx, ry, rw, barH);

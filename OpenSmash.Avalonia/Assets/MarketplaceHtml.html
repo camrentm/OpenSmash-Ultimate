@@ -2265,7 +2265,10 @@ const pick = (() => {
       const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
       if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { scrollBy(box, way * box.clientHeight * .4); return; }
     }
-    if (best) { if (now === el.search) el.search.blur(); go(best); }
+    if (best) { if (now === el.search) el.search.blur(); go(best); return; }
+    // (nothing further that way: a small nudge, as on the launcher's own pages)
+    const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
+    if (!now.getAnimations().length) now.animate([{ translate: "0 0" }, { translate: `${x}px ${y}px`, offset: .3 }, { translate: "0 0" }], 170);
   }
 
   document.addEventListener("pointermove", event => {
