@@ -179,6 +179,13 @@ static class PadMenuChecks
             s.Navigate("profile"); Step(); Press("dpdown"); string on = Hover(); Check(on.StartsWith("comp:") || on.StartsWith("community:"), "pad profile: Down chooses a button (" + on + ")"); Press("south"); Check(s.CurrentView == "play", "pad profile: back goes to Play");
             Check((int)Get("_used")! == 2, "pad menu: the signs stay the pad's from page to page");
 
+            // the private room's code (PlayRoom.cs)
+            s.Navigate("play"); Step(); s.OpenRoomMenu("vanilla"); Step(1); s.Activate("play:room:join"); Step(1);
+            Press("dpup"); Press("east"); Check(s.BoardText == "", "pad room: confirm on the code opens the keyboard, not the question of a wrong code");
+            foreach (char c in "abc12-3xyz9") s.Activate("key:" + c); Press("start"); Check(s.BoardText == null && s.RoomCode == "ABC12-3XYZ9" && (int)Get("_sel")! == 2, "pad room: what is typed is the code, and Join is next (" + s.RoomCode + ")");
+            Press("dpup"); Press("east"); Check(s.BoardText == "ABC12-3XYZ9", "pad room: the keyboard starts with the code (" + s.BoardText + ")"); s.Activate("key:delete"); s.Activate("key:0"); Press("start"); Check(s.RoomCode == "ABC12-3XYZ0", "pad room: and changes it (" + s.RoomCode + ")");
+            Press("south"); Check((string)Get("_playOpen")! == "vanilla/room", "pad room: back goes up a menu"); s.Navigate("play"); Step();
+
             // the pads are free while a game runs
             s.GameRunning = true; Step(); Check(pads.Disposed, "pad menu: closed while a game runs"); s.GameRunning = false; pads.Disposed = false; Step(); Step();
 

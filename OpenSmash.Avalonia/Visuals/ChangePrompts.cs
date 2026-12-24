@@ -7,7 +7,7 @@ public sealed partial class ClassicSurface
     string _pluginPromptKind="update",_pluginPromptText="";
     readonly List<string> _newMods=[];
     TaskCompletionSource<string>? _changeChoice;
-    public bool HasPrompt => _modal!=null||_board!=null||_folders!=null||_sharePrompt||_checkModsPrompt||_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt||_presetAsk!=""||_roomAsk;
+    public bool HasPrompt => _modal!=null||_board!=null||_folders!=null||_sharePrompt||_checkModsPrompt||_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt||_presetAsk!="";
     public string PluginBuildReason {get;private set;}="";
     public string VanillaBuildReason {get;private set;}="";
     public string PluginRefreshReason {get;private set;}="";
@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface
         _modal=new Prompt{Title="Add mod",Body="Copy a mod folder into this project, or add it as a symbolic link so changes to the original folder are shared. A link needs its original folder to stay in place. You choose the folder next.",Yes="Copy",Mid="Add as link",No="Cancel",OnYes=()=>_importChoice?.TrySetResult("copy"),OnMid=()=>_importChoice?.TrySetResult("link"),OnNo=()=>_importChoice?.TrySetResult("cancel")};
         UpdateNativeControls();InvalidateVisual();return _importChoice.Task;
     }
-    public void CancelChangePrompt(){RoomAskClose();_importChoice?.TrySetResult("cancel");FinishChangeChoice("cancel");}
+    public void CancelChangePrompt(){_importChoice?.TrySetResult("cancel");FinishChangeChoice("cancel");}
     void FinishChangeChoice(string choice)
     {
         if(_updatePrompt&&_updateDontShow&&Project!=null)SetIni(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt","off");

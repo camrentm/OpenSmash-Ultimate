@@ -161,7 +161,7 @@ public sealed partial class MainWindow : Window
                 case "bootstrap:download":await DownloadProject();break;
                 case "bootstrap:cancel":_bootstrapCancel?.Cancel();break;
                 case "play":await Play();break;
-                case "hostjoin:vanilla":case "hostjoin:mods":await HostJoin(withMods:id=="hostjoin:mods");break;   // (the Play cards' PRIVATE ROOM)
+                case "room:host":case "room:join":await StartRoom(host:id=="room:host");break;   // (the private room's menu: MainWindow.HostJoin.cs)
                 case var hdr when hdr.StartsWith("hdr:"):await HdrAction(hdr);break;   // (the Play page's HDR card: MainWindow.Hdr.cs)
                 case "settings:shaders":await CompileShaders("medium");break;
                 case "settings:game":Surface.Navigate("setup");break;   // the build re-reads the game folder's DLC; finished steps are skipped

@@ -26,7 +26,6 @@ public sealed partial class ClassicSurface
         if (_sharePrompt) PaintSharePrompt(g, W, H);
         if (_checkModsPrompt) PaintCheckModsPrompt(g, W, H);
         if (_presetAsk != "") PaintPresetAsk(g, W, H);
-        if (_roomAsk && _modal == null) PaintRoomAsk(g, W, H);   // (RoomPrompt.cs)
         if (_modal != null) PaintModal(g, W, H);
         foreach (var gone in _asked.Keys.Where(k => !_askedNow.Contains(k)).ToArray()) { _askedLast = (_asked[gone].Q, Now); _asked.Remove(gone); }
         if (_askedLast is not { } last) return;
