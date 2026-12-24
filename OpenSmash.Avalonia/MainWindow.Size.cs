@@ -32,7 +32,13 @@ public sealed partial class MainWindow
         _sizeToKeep = _openedSize = Width; _normal = (Width, Height, Position);
         maximized ??= width <= 0 && screen != null && Small(screen.Bounds.Size, screen.Scaling);
         _openedMaximized = maximized.Value;
-        if (_openedMaximized) WindowState = _stateToKeep = WindowState.Maximized;
+        if (_openedMaximized)
+        {
+            _stateToKeep = WindowState.Maximized;
+            // (macOS: asked for while the window is still opening, it only moved to the screen's corner, as small as before)
+            if (OperatingSystem.IsMacOS()) DispatcherTimer.RunOnce(() => { if (!_closed && WindowState == WindowState.Normal) WindowState = WindowState.Maximized; }, TimeSpan.FromMilliseconds(50));
+            else WindowState = WindowState.Maximized;
+        }
         // Looked at a moment later: while it is being maximized, the size may change before the state does.
         Resized += (_, _) => Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background);
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background); };

@@ -113,10 +113,11 @@ static class UnixWindowChecks
             Console.WriteLine($"window {Place()}, scale {window.RenderScaling}, screen {screen.Bounds}, working area {screen.WorkingArea}, drawn by {(WindowFrame.OnCard ? "the graphics card" : "the processor")}, {window.TryGetPlatformHandle()?.HandleDescriptor}");
             await Part("opening", async () =>
             {
-                await Picture("open"); var area = screen.WorkingArea; var size = PixelSize.FromSize(window.ClientSize, window.DesktopScaling);
+                Console.WriteLine($"   painted {s.Painted} times"); await Picture("open"); await Task.Delay(1500); await Picture("open-later"); Console.WriteLine($"   painted {s.Painted} times, {Place()}"); var area = screen.WorkingArea; var size = PixelSize.FromSize(window.ClientSize, window.DesktopScaling);
                 Check(window.IsActive, "open: in front"); Check(window.Position.X >= area.X && window.Position.Y >= area.Y && window.Position.X + size.Width <= area.Right && window.Position.Y + size.Height <= area.Bottom, "open: whole on the screen");
+                if (MainWindow.Small(screen.Bounds.Size, screen.Scaling)) Check(window.WindowState == WindowState.Maximized, "open: a small screen is filled"); else Check(Math.Abs(window.Position.X - area.X - (area.Width - size.Width) / 2) < 3, "open: in the middle");
                 s.Navigate("play"); s.Focus(); await Task.Delay(500); await Key("Return", 36); await Task.Delay(700); Check(Get<string>("_playOpen") != "", "keys: Enter opens a menu"); await Key("Escape", 53); await Task.Delay(500); Check(Get<string>("_playOpen") == "", "keys: Esc leaves it");
-                s.SetMods(Mods()); if (!Mouse) return; s.Navigate("mods"); await Task.Delay(900); var at = At(window.ClientSize.Width / 2, window.ClientSize.Height * .6); if (Mac) MacMouse(5, at); else await Tool("xdotool", "mousemove", $"{at.X:0}", $"{at.Y:0}"); await Task.Delay(300);
+                s.SetMods(Mods()); if (!Mouse) return; s.Navigate("mods"); await Task.Delay(900); var at = At(window.ClientSize.Width * .3, window.ClientSize.Height * .6); if (Mac) MacMouse(5, at); else await Tool("xdotool", "mousemove", $"{at.X:0}", $"{at.Y:0}"); await Task.Delay(300);
                 if (Mac)
                 {   // (as two fingers on a trackpad: a few points at a time)
                     int was = Get<int>("_modScroll"); for (int i = 0; i < 40; i++) { CGEventPost(0, CGEventCreateScrollWheelEvent2(IntPtr.Zero, 0, 1, -3, 0, 0)); await Task.Delay(10); }
@@ -136,7 +137,7 @@ static class UnixWindowChecks
                 await Act("min"); await Task.Delay(1500); Check(window.WindowState == WindowState.Minimized, "min: minimized"); await Picture("minimized");
                 window.WindowState = WindowState.Normal; window.Activate(); await Task.Delay(1200); Check(Place() == before && window.IsActive, $"min: back as it was ({before}; now {Place()})");
                 if (!Mouse) return;
-                var corner = At(window.ClientSize.Width - 2, window.ClientSize.Height - 2); var was = window.ClientSize; double far = Mac ? 1 : window.DesktopScaling; await Drag(corner.X, corner.Y, corner.X - 160 * far, corner.Y - 40 * far); await Task.Delay(500);
+                var corner = At(window.ClientSize.Width - 2, window.ClientSize.Height - 2); var was = window.ClientSize; double far = Mac ? 1 : window.DesktopScaling; await Drag(corner.X, corner.Y, corner.X - 160 * far, corner.Y - 90 * far); await Task.Delay(500);
                 Check(window.ClientSize.Width < was.Width - 100 && Math.Abs(window.ClientSize.Width * 9 / 16 - window.ClientSize.Height) < 2, $"corner: smaller, in the same shape ({was} to {window.ClientSize})"); await Picture("smaller");
                 var head = At(window.ClientSize.Width * .24, 24); var from = window.Position; await Drag(head.X, head.Y, head.X + 60, head.Y + 30); Check(window.Position != from, $"header: moves the window ({from} to {window.Position})");
             });

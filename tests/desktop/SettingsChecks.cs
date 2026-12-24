@@ -115,7 +115,7 @@ static class SettingsChecks
         }
         string[] everyday = tabs.Except(new[] { "Update", "DLC", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
-        s.SaveDiskSupported = true;   // (macOS has no Save disk space row; its place is checked on every OS)
+        s.SaveDiskSupported = s.ShaderRebuildSupported = true;   // (macOS has neither row; their place is checked on every OS)
         foreach (var (w, h) in new[] { (960, 1040), (1280, 1440), (800, 1000), (1440, 810) })
         {
             window.Width = w; window.Height = h;
