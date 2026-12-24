@@ -82,7 +82,7 @@ public sealed partial class ClassicSurface
             bool over = _hover == id || _hover == "" && !InColumn;
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
             for (int i = 0; i < 2; i++) OptPill(g, i == 0 ? "Off" : "On", x + w - inset - ctl + i * (pw + 14 * s), y + (h - ph) / 2, pw, ph, SaveDiskOn == (i == 1), px: side ? 16 * s : 0);
-            AddHit(id, x, y, w, h);
+            Says(id, "Save disk space"); AddHit(id, x, y, w, h);
             string note = OpenSmash.Launcher.UiLocale.Text("Saves about 14 GB, starting with the next build. Leave your game files where they are.");
             bool below = ArtworkTheme.TextWidth(g, note, FB(16 * s)) > W - CornerWidth(W) - 460 * s;   // (too long for what the corner's button and the pad's hints leave of the help bar)
             if (over && !below) _help = note;

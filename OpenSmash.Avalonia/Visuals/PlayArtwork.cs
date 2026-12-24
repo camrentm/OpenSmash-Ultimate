@@ -336,7 +336,7 @@ public sealed partial class ClassicSurface
     float Selected(string id, bool still)
     {   // (not `still`: on the way to a menu or back, when nothing lights up)
         if (!still) (_playSel, _playSelAt) = ("", Now);
-        else if (id != _playSel) (_playSelAt, _playSel) = (_playSel == "" ? -9 : Now, id);
+        else if (id != _playSel) (_playSelAt, _playSel) = (_playSel == "" || _calm ? -9 : Now, id);
         return still ? (float)(Now - _playSelAt) : 9;
     }
 

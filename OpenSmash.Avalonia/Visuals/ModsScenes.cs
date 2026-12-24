@@ -61,7 +61,7 @@ public sealed partial class ClassicSurface
         using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.White, .88f)))) g.FillRectangle(b, x, y, w, h);
         // (slow and small: a rise and fall of about four seconds, everything else in step with it)
         double time = Now;
-        float Wave(float seconds, float late = 0) => (float)Math.Sin((time - late) * 2 * Math.PI / seconds);
+        float Wave(float seconds, float late = 0) => Life * (float)Math.Sin((time - late) * 2 * Math.PI / seconds);   // (Pace.cs: it comes to rest with the page)
         float unit = Math.Min(w * .8f, h) * .0068f, cy = y + h * .5f, lift = Wave(4) * 1.6f, turn = Wave(5.4f) * .022f;
         float disc = unit * (62 + Wave(4, .4f) * .8f);
         using (var b = new SolidBrush(A(pale))) g.FillEllipse(b, cx - disc, cy - disc, 2 * disc, 2 * disc);

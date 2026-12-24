@@ -1,6 +1,10 @@
 {
   "name": "简体中文",
   "messages": {
+    "Maximize": "最大化",
+    "Minimize": "最小化",
+    "Restore": "还原",
+    "Capital letters": "大写字母",
     "File": "文件",
     "D-pad": "十字键",
     "Shoulders": "肩键",

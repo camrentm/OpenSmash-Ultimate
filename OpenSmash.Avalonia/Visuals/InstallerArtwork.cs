@@ -106,7 +106,7 @@ public sealed partial class ClassicSurface
                 using var b = new SolidBrush(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv)); g.FillPath(b, p);
             }
             PaintName(g, tabs[i], x + w / 2, y + h - th / 2 + 1 * s, px, on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
-            AddHit(id, x, y + h - th, w, th);
+            Says(id, tabs[i]); AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }
     }
@@ -199,6 +199,7 @@ public sealed partial class ClassicSurface
         {
             SinkPill(g, "clear:" + id, "Clear", end - pw, py, pw, ph, Sel("clear:" + id)); AddHit("clear:" + id, end - pw - 6 * s, y, pw + 6 * s + 22 * s, h); end -= pw + 14 * s;
         }
+        Says(pick, title, chosen ? path : UiLocaleText(status)); Says("clear:" + id, "Clear", UiLocaleText(title));
         SinkPill(g, pick, "Browse", end - pw, py, pw, ph, Sel(pick));
         AddHit(pick, x, y, (clear ? end + 7 * s : x + w) - x, h);
         // the folder, and under it what was found there
@@ -227,7 +228,7 @@ public sealed partial class ClassicSurface
             string shown = string.IsNullOrEmpty(_username.Text) ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : _username.Text;
             ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? Color.FromArgb(255, 94, 102, 109) : OptInk), from + 11 * s, y, bw, h, localize: false);
         }
-        AddHit("setup:name", x, y, w, h);
+        Says("setup:name", "Your name", _username.Text ?? ""); AddHit("setup:name", x, y, w, h);
         var r = new Avalonia.Rect((from + 12 * s) / _pixelScale, (y + (h - bh) / 2 + 4 * s) / _pixelScale, Math.Max(1, (bw - 24 * s) / _pixelScale), (bh - 8 * s) / _pixelScale);
         if (r != _nameRect || NameWritten != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
@@ -238,7 +239,7 @@ public sealed partial class ClassicSurface
         float s = _s, ph = 38 * s, pw = Math.Max(136 * s, Math.Max(WordWidth(no, 19 * s), WordWidth(yes, 19 * s)) + 30 * s), ctl = 2 * pw + 14 * s, cx = x + w - 24 * s - ctl;
         SetupRow(g, Sel(id), mark, label, x, y, w, h, cx - 40 * s, help);
         OptChoices(g, id, id, [no, yes], [0, 1], SetupOption(id) ? 1 : 0, cx, y + (h - ph) / 2, pw, ph, 14 * s, true);
-        AddHit(id, x, y, w, h);
+        Says(id, label); AddHit(id, x, y, w, h);
     }
 
     // How many compilers run at once: less and more, the number between them.
@@ -246,6 +247,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, ph = 38 * s, pw = 64 * s, ctl = 2 * 136 * s + 14 * s, cx = x + w - 24 * s - ctl; bool on = Sel("opt:jobs");
         SetupRow(g, on, "opt:chip", "Compiler jobs", x, y, w, h, cx - 40 * s, "Compilers running at once. Fewer leaves the PC usable.");
+        Says("opt:jobs", "Compiler jobs", _jobs.ToString(CultureInfo.CurrentCulture)); Says("jobs:-", "Compiler jobs", "-"); Says("jobs:+", "Compiler jobs", "+");
         AddHit("opt:jobs", x, y, cx - x - 8 * s, h);
         foreach (int way in new[] { -1, 1 })
         {

@@ -1,6 +1,10 @@
 {
   "name": "Español",
   "messages": {
+    "Maximize": "Maximizar",
+    "Minimize": "Minimizar",
+    "Restore": "Restaurar",
+    "Capital letters": "Mayúsculas",
     "File": "Archivo",
     "D-pad": "Cruceta",
     "Shoulders": "Gatillos",

@@ -249,7 +249,7 @@ public sealed partial class ClassicSurface
     // colour with a point towards what it opened when it is the open one (`lit`).
     void ProfileTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left = 0, float right = 0, bool low = false, Color? dark = null, bool stack = false)
     {
-        AddHit(id, x, y, w, h);
+        Says(id, label); AddHit(id, x, y, w, h);
         bool on = _profSel == id;
         if (on) _help = ProfileHelp(id);
         void Tile(Graphics to) => DrawTile(to, id, label, mark, x, y, w, h, lit, px, left, right, low, dark, stack);
@@ -856,6 +856,7 @@ public sealed partial class ClassicSurface
     // A slanted band of light across a box, at `run` of its way.
     void Sweep(Graphics g, float x, float y, float w, float h, float run, Color c, float strength)
     {
+        if (_calm) return;
         float wide = Math.Min(w * .5f, 260 * _s), lean = h * .35f, at = x - wide - lean + run * (w + 2 * wide + 2 * lean);
         var st = g.Save(); g.SetClip(new RectangleF(x, y, w, h), CombineMode.Intersect);
         for (int i = 0; i < 6; i++) { float d = wide * i / 12; Poly(g, ArtworkTheme.Fade(c, strength / 4), (at + d + lean, y), (at + wide - d + lean, y), (at + wide - d - lean, y + h), (at + d - lean, y + h)); }

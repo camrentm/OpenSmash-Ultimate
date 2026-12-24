@@ -337,7 +337,7 @@ public sealed partial class ClassicSurface
                 PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? Color.White : enabled ? ModInkOn : ArtworkTheme.Mix(ModInkOff, Color.White, .3f), on ? 1 : 0, Color.Transparent);
                 }
                 PopDown(g, held, down, r); PopFade(g, st);
-                if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
+                Says(id, tiles[i].Name); if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
                 if (on) _help = UiLocaleText(tiles[i].Help);
             }
         }
