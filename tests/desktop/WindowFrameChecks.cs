@@ -34,6 +34,9 @@ static class WindowFrameChecks
                 double t = s.FrozenTime!.Value - start; s.Navigate(page); At(t + .08); s.Navigate("play"); At(t + .16);   // (left again while it comes in: a frame within a frame)
                 s.Navigate(page); At(t + 2);
             }
+            // (a size whose top bar ends between two points: the parts of a page have to meet all the same)
+            window.Width = 1433; window.Height = 871; s.HdrSupported = s.ArenaSupported = true; double end = s.FrozenTime!.Value - start; s.Navigate("play");
+            foreach (string panel in new[] { "vanilla", "mods", "hdr" }) { typeof(ClassicSurface).GetField("_hover", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(s, "play:open:" + panel); At(end += 2); At(end += 2); }
             window.Close(); return all.ToArray();
         }
         try
@@ -42,7 +45,12 @@ static class WindowFrameChecks
             for (int i = 0; i < mine.Length; i++)
             {
                 var a = mine[i].Pixels; var b = card[i].Pixels;
-                int far = a.Zip(b).Count(p => Math.Max(Math.Abs(p.First.Red - p.Second.Red), Math.Max(Math.Abs(p.First.Green - p.Second.Green), Math.Abs(p.First.Blue - p.Second.Blue))) > 48);
+                static bool Far(SKColor p, SKColor q) => Math.Max(Math.Abs(p.Red - q.Red), Math.Max(Math.Abs(p.Green - q.Green), Math.Abs(p.Blue - q.Blue))) > 48;
+                // (the edge of a mark may lie a point beside: there a neighbour is alike. A line that belongs to neither has none)
+                int wide = mine[i].Width; bool under = i is 1 or 2;   // (on the way into the menu the large mark's edge is smoothed another way)
+                var differ = Enumerable.Range(0, a.Length).Where(k => Far(a[k], b[k])).ToArray();
+                int alone = differ.Count(k => !new[] { k - wide - 1, k - wide, k - wide + 1, k - 1, k + 1, k + wide - 1, k + wide, k + wide + 1 }.Any(j => j >= 0 && j < b.Length && (!Far(a[k], b[j]) || !Far(a[j], b[k])))), far = under ? alone : differ.Length;
+                if (i >= 16) Check(alone < 10, $"nothing shows between the parts of Play's page ({i + 1}: {alone} points)");
                 Check(a.Length == b.Length && far < a.Length / 500, $"a frame for the graphics card shows what the processor paints ({i + 1}: {far} points differ)");
             }
             // (the kept pictures of a page are only written down for the card, and hold no points of their own)

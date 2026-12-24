@@ -75,7 +75,12 @@ static class FrameRateChecks
                 }
                 await Scene("Play, at rest", 4);
                 await Scene("Play, moving about", 4, i => Press(i % 4 < 2 ? Key.Right : Key.Left));
-                await Scene("into Vanilla and back", 5, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 700); s.OpenPlayMenu("vanilla"); await Task.Delay(900);
+                foreach (string menu in s.HdrSupported ? new[] { "hdr", "vanilla" } : ["vanilla"])   // (the panel is chosen first: the moves above may have ended on another)
+                {
+                    typeof(ClassicSurface).GetField("_hover", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(s, "play:open:" + menu); s.InvalidateVisual(); await Task.Delay(100);
+                    await Scene($"into {(menu == "hdr" ? "HDR" : "Vanilla")} and back", 5, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 700); await Task.Delay(500);
+                }
+                s.OpenPlayMenu("vanilla"); await Task.Delay(900);
                 await Scene("Vanilla, at rest", 3);
                 await Scene("Vanilla, moving about", 4, i => Press(i % 4 < 2 ? Key.Down : Key.Up)); s.OpenPlayMenu("");
                 await Scene("page to page", 5, i => Press(i % 8 < 4 ? Key.PageDown : Key.PageUp), 600);
