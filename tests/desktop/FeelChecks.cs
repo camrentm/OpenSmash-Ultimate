@@ -147,7 +147,10 @@ static class FeelChecks
             using var picture = new OpenSmash.Visuals.Bitmap(200, 60); using var g = OpenSmash.Visuals.Graphics.FromImage(picture);
             var theme = new ArtworkTheme(); using var font = theme.Body(24, true);
             theme.DrawText(g, "\u3055\u304f\u3089", font, System.Drawing.Color.White, 0, 0, 200, 60);
-            Check(picture.Native.Pixels.Count(c => c.Alpha > 128) > 100 && theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false) > 60, "a name in Japanese is drawn in the English launcher");
+// (how much is there, not how dark: Windows' older Japanese fonts have strokes thinner than a point at this size)
+            float wide = theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false); int ink = picture.Native.Pixels.Sum(c => c.Alpha) / 255;
+            using var found = SkiaSharp.SKFontManager.Default.MatchCharacter(null, SkiaSharp.SKFontStyle.Bold, ["en"], '\u3055');
+            Check(ink > 60 && wide > 60 && found?.ContainsGlyph(0x3055) == true, $"a name in Japanese is drawn in the English launcher ({found?.FamilyName ?? "no font"}: {ink} points of ink, {wide} wide)");
         }
     }
 }
