@@ -26,7 +26,7 @@ namespace OpenSmash.Launcher
         public static IPadSource ForProject(string repo)
         {
             string game = OpenSmash.Core.Project.GameDirectory(repo);
-            if (OperatingSystem.IsWindows()) return new SdlPadSource(Path.Combine(game, "SDL3.dll"), repo);
+            if (OperatingSystem.IsWindows()) return new SdlPadSource(OwnCopy(Path.Combine(game, "SDL3.dll")), repo);
             if (OperatingSystem.IsMacOS())
             {
                 string app = Path.GetFullPath(Path.Combine(game, "..", "Frameworks", "SDL3.framework", "SDL3"));
@@ -35,6 +35,23 @@ namespace OpenSmash.Launcher
             }
             string own = Path.Combine(game, "lib", "libSDL2-2.0.so.0");
             return new Sdl2PadSource(File.Exists(own) ? own : "libSDL2-2.0.so.0", repo);
+        }
+
+        // Windows holds a library's file for as long as the launcher runs, and a build or a new runtime (tools/recomp.py,
+        // tools/runtime_fetch.py) writes build\SDL3.dll: the launcher reads a copy of it, one for each version.
+        internal static string OwnCopy(string library)
+        {
+            try
+            {
+                var from = new FileInfo(library); if (!from.Exists) return library;
+                string folder = Path.Combine(from.DirectoryName!, "cache", "launcher"), copy = Path.Combine(folder, $"SDL3-{from.Length:x}-{from.LastWriteTimeUtc.Ticks:x}.dll");
+                if (File.Exists(copy)) return copy;
+                Directory.CreateDirectory(folder);
+                foreach (string old in Directory.GetFiles(folder, "SDL3-*")) try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (one in use stays)
+                string part = copy + "." + Environment.ProcessId; from.CopyTo(part, true); File.Move(part, copy, true);
+                return copy;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return library; }
         }
 
         // SDL_GUIDToString's (SDL2: SDL_JoystickGetGUIDString's) text: the 16 bytes in order, two hex digits each.
