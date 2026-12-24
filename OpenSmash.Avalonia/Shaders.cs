@@ -76,10 +76,10 @@ public sealed partial class MainWindow
     // launcher), then all prepared again.
     void AskRebuildShaders()
     {
-        if(_shaderCancel!=null){Surface.Alert("Rebuild shaders","The shaders are being prepared. Wait for it to finish.");return;}
-        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before you rebuild the shaders.");return;}
+        if(_shaderCancel!=null){Surface.Alert("Rebuild shaders","The shaders are still being prepared. Try again when they are done.");return;}
+        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before rebuilding the shaders.");return;}
         if(Surface.OperationRunning||Surface.IsInstalling||_project?.IsBuilt!=true)return;
-        Surface.Confirm("Rebuild the shaders?","The compiled shaders are deleted and made again. This takes a while, and the first start after it is slower.",()=>_=RebuildShaders(),"Rebuild");
+        Surface.Confirm("Rebuild the shaders?","The shaders are deleted and compiled again. This takes a while, and the next start is slower.",()=>_=RebuildShaders(),"Rebuild");
     }
     async Task RebuildShaders()
     {

@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
         return new(id, "Private room", "", OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
         [
             new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
-            new("play:room:join", "Join", "Enter a friend's room code.", true, on),
+            new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),
         ], panel.Id == "mods" ? trust + "\n" + UiLocaleText("Everyone in the room needs the same mods.") : trust);
     }
 
@@ -103,7 +103,7 @@ public sealed partial class ClassicSurface
     {
         if (IsCode(_roomTyped)) { _roomWrong = false; _roomSays = ""; return true; }
         int left = CodeLetters - _roomTyped.Length; _roomWrong = left == 0; _hover = ""; _sel = 0;
-        _roomSays = left == CodeLetters ? "Enter a friend's room code." : left > 0 ? OpenSmash.Launcher.UiLocale.Format("A room code has {0} letters and digits.", CodeLetters) : "That is not a room code. Check it with your friend.";
+        _roomSays = left > 0 ? OpenSmash.Launcher.UiLocale.Format("A room code has {0} letters and digits.", CodeLetters) : "That is not a room code. Check it with your friend.";
         Bump(Key.Right); InvalidateVisual(); return false;
     }
 

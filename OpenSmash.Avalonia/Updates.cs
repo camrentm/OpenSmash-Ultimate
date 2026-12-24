@@ -52,7 +52,7 @@ public sealed partial class MainWindow
                 if(!gitCheckout&&await Task.Run(()=>BuildCommit.Behind(p.Root,local.ToLowerInvariant())))
                 {
                     UpdateState.Mark(UpdateState.GameMarker(p),local);
-                    _updateStatus="available";behind=1;message="The game was not rebuilt after the last update. Update builds it.";
+                    _updateStatus="available";behind=1;message="The game was not rebuilt after the last update. Press Update to build it.";
                 }
                 else{_updateStatus="uptodate";message="OpenSmash is up to date.";}
             }

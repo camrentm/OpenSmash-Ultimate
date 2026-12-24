@@ -149,7 +149,7 @@ public sealed partial class ClassicSurface
     // Why a choice can't be taken now, in the help bar in place of what it does.
     string WhyNot(PlayItem item) => (item.Icon ?? item.Id) switch
     {
-        "hdr:cancel" => "Finishing this step, then it stops.",
+        "hdr:cancel" => "It stops after this step.",
         "arena:signin" => "Finish in the browser.",
         "arena:update" when Arena.PlayBusy => "Close SSBU Arena's game first.",
         "arena:play" or "arena:offline" when Arena.PlayBusy => "Close SSBU Arena's window first.",

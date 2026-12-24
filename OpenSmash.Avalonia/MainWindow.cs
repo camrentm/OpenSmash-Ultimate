@@ -299,7 +299,7 @@ public sealed partial class MainWindow : Window
             if(project!=_project||_closed)return;
             using var patience=new CancellationTokenSource(ModStatusPatience);string output;
             try{output=await Python("os_mods.py",["status","--no-fetch"],null,patience.Token);}
-            catch(OperationCanceledException){throw new InvalidOperationException("The mods tool did not answer. Restart your computer if this happens again.");}
+            catch(OperationCanceledException){throw new InvalidOperationException("The mods tool did not answer. Restart your PC if this happens again.");}
             string json=output.Split('\n').Last(l=>l.TrimStart().StartsWith('{'));
             using var document=JsonDocument.Parse(json);
             if(document.RootElement.TryGetProperty("error",out var error))throw new InvalidOperationException(error.GetString());

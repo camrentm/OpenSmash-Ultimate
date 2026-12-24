@@ -155,7 +155,7 @@ public sealed partial class ClassicSurface
         bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
         // (before the first build there are no logs, but questions)
         if (Installed || BuildBegun || _failedBefore) bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
-        else bx = SetupButton(g, "setup:guide", "Guide", "about", bx, by, "What you need and which game files work, in your browser.");
+        else bx = SetupButton(g, "setup:guide", "Guide", "about", bx, by, "What you need and which game files work. Opens in your browser.");
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
         PopFade(g, last);
         if (_setupSel == _setupNeed && SetupMissing(_setupNeed)) _help = OpenSmash.Launcher.UiLocale.Text(_setupNeedText);
