@@ -57,6 +57,8 @@ public sealed partial class ClassicSurface
             {
                 int row=Math.Clamp(_sel-ModActionCount,0,_modLines.Count-1);
                 int top=_modLines.Take(row).Sum(m=>m.RowH),bottom=top+_modLines[row].RowH,view=(int)ModListView;
+                // The next row stays in view too: it says that the list goes on, and a held key never runs out of the list.
+                if(row>0)top-=_modLines[row-1].RowH;if(row+1<_modLines.Count)bottom+=_modLines[row+1].RowH;
                 if(top<_modScroll)_modScroll=top;else if(bottom>_modScroll+view)_modScroll=Math.Max(0,bottom-view);
             }
             return true;

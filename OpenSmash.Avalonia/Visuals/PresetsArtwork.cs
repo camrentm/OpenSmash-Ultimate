@@ -291,7 +291,12 @@ public sealed partial class ClassicSurface
             else (_presetFocus, _presetFirst) = ("ps:sel:" + _presetEdit, ScrollTo(_presetFirst, _presetRows, _presets.Presets.FindIndex(x => x.Id == _presetEdit)));
         }
         return true;
-        static int ScrollTo(int first, int rows, int row) => row < first ? row : row >= first + rows ? row - rows + 1 : first;
+        // (with the row after it in view too, as in the list of mods; the painting clamps the end)
+        static int ScrollTo(int first, int rows, int row)
+        {
+            int more = rows > 2 ? 1 : 0;
+            return row - more < first ? Math.Max(0, row - more) : row + more >= first + rows ? row + more - rows + 1 : first;
+        }
     }
 
     // The control drawn next in a direction: the closest that way, the gap to the side counting double.
