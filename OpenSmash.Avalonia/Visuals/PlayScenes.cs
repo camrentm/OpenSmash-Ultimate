@@ -163,7 +163,18 @@ public sealed partial class ClassicSurface
         var now = (_viewAt, _playOpenAt, (int)Bounds.Width, (int)Bounds.Height); if (now != _warmOnceFor) { _warmOnceFor = now; _warmOnce.Clear(); }
         return _warmOnce.Add(key);
     }
-    Bitmap PageImage(string id, int W, float top, float bottom, Action<Graphics> paint) => Drawn(id, W, bottom - top, (g, _, _) => { g.TranslateTransform(0, -top); paint(g); });
+    Bitmap PageImage(string id, int W, float top, float bottom, Action<Graphics> paint)
+    {
+        float h = bottom - top;
+        if (!_halfSize) return Drawn(id, W, h, (g, _, _) => { g.TranslateTransform(0, -top); paint(g); });
+        // (for a flight in a very large window, PlayArtwork.cs: from the picture itself where there is one)
+        return Drawn(id + "+half", (W + 1) / 2, h / 2, (g, w, half) =>
+        {
+            if (_scenes.TryGetValue((id, W, (int)MathF.Ceiling(h)), out var whole)) { g.Moving = true; g.DrawImage(whole.Image, new RectangleF(0, 0, w, half)); return; }
+            _halfSize = false; g.ScaleTransform(.5f, .5f); g.TranslateTransform(0, -top); paint(g); _halfSize = true;
+        });
+    }
+    bool _halfSize;
 
     // The large colour fields take longest: Play has them painted beside the window's own thread as soon as it opens, so that
     // nothing stops when a menu is first opened. (They use none of the page's state.)

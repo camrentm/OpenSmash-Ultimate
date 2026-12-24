@@ -157,6 +157,23 @@ public sealed partial class ClassicSurface
         if (at < 0 || p >= 1 && !into) { PaintPlayPanels(g, menus, W, top, bottom, true); return; }
         if (p >= 1) { PaintPlayMenu(g, menus[at], W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); return; }
         if (!into) e = 1 - e;
+        if (H <= 1500) { PaintFlight(g, menus, at, W, top, bottom, into, p, e); return; }
+        // (a very large window has four times the points to fill: what is under way is painted at half the size, which the eye does
+        // not catch in a third of a second, and it keeps pace)
+        int hw = (W + 1) / 2, hh = (int)MathF.Ceiling((bottom - top) / 2);
+        if (_flight == null || _flight.Width != hw || _flight.Height != hh) { _flight?.Dispose(); _flight = new Bitmap(hw, hh); }
+        using (var half = Graphics.FromImage(_flight))
+        {
+            half.ScaleTransform(.5f, .5f); half.TranslateTransform(0, -top);
+            using (var b = new SolidBrush(Color.Black)) half.FillRectangle(b, 0, top, W + 2, bottom - top + 2);
+            _halfSize = true; PaintFlight(half, menus, at, W, top, bottom, into, p, e); _halfSize = false;
+        }
+        g.DrawDoubled(_flight, 0, top);
+    }
+    Bitmap? _flight;
+
+    void PaintFlight(Graphics g, PlayMenu[] menus, int at, int W, float top, float bottom, bool into, float p, float e)
+    {
         // the way from the panel's mark to the mark behind the menu, about the one point that stays where it is
         var way = PanelMark(menus, at, W, top, bottom).Back.Then(MenuMark(menus[at].Id, W, top, bottom));
         float k = way.Scale, turn = MathF.Atan2(way.B, way.A), d = (1 - way.A) * (1 - way.A) + way.B * way.B;
