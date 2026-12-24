@@ -40,6 +40,8 @@ static class RealWindowChecks
         if (pictures == null) return; Directory.CreateDirectory(pictures);
         using var all = new System.Drawing.Bitmap(GetSystemMetrics(0), GetSystemMetrics(1)); using (var g = System.Drawing.Graphics.FromImage(all)) g.CopyFromScreen(0, 0, 0, 0, all.Size);
         all.Save(Path.Combine(pictures, $"real-{++pictured:00}-{name}.png"));
+        if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_LOG_PICTURES") != "1") return;   // (in the log itself, for one who can't fetch the files)
+        using var small = new MemoryStream(); all.Save(small, System.Drawing.Imaging.ImageFormat.Jpeg); Console.WriteLine($"PICTURE real-{pictured:00}-{name} {Convert.ToBase64String(small.ToArray())}");
     }
 
     public static void Run()
@@ -54,7 +56,7 @@ static class RealWindowChecks
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash real ' & é " + Guid.NewGuid().ToString("N")[..8]);
         foreach (string d in new[] { "tools", "runtime", "build", "config", "dump/modules" }) Directory.CreateDirectory(Path.Combine(root, d));
         string In(string file) => Path.Combine(root, file.Replace('/', '\\'));
-        File.WriteAllText(In("tools/os_mods.py"), ""); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
+        File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}"); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
         File.WriteAllText(In("config/version.ini"), "1");
         WindowsStandIn.Make(In("build/ssbu.exe"));
         OpenSmash.Program.Builder().SetupWithoutStarting();
@@ -62,6 +64,8 @@ static class RealWindowChecks
         Task Act(string id) => (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!;
         s.ActionRequested += id => _ = Act(id);
         T Get<T>(string field) => (T)typeof(ClassicSurface).GetField(field, Any)!.GetValue(s)!;
+        // (a question that stands: its title and text)
+        string Said() { var m = typeof(ClassicSurface).GetField("_modal", Any)!.GetValue(s); return m == null ? "" : $"{m.GetType().GetField("Title")!.GetValue(m)} / {m.GetType().GetField("Body")!.GetValue(m)}"; }
         IntPtr hwnd = IntPtr.Zero; Rect Place() { GetWindowRect(hwnd, out var r); return r; }
         async Task<bool> Until(Func<bool> done, double seconds) { var c = Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(20); } return true; }
         void Key(byte k) { keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); }
@@ -79,7 +83,7 @@ static class RealWindowChecks
             if (how == "restarts") Check(await Until(() => File.Exists(In("window")), 8) && !IsWindowVisible(hwnd), name + ": and stays away when the game starts itself again");
             await Task.Delay(400); Picture(name + "-game");
             Check(await Until(() => IsWindowVisible(hwnd), 15), name + ": it comes back"); await play; await Task.Delay(700); Picture(name + "-back");
-            Check(!s.HasPrompt, name + ": without a word");
+            Check(!s.HasPrompt, $"{name}: without a word ({Said()})"); if (s.HasPrompt) s.Activate("modal:no");
             Check(Place() == before && IsZoomed(hwnd) == zoomed && !IsIconic(hwnd), $"{name}: as large and where it was ({before}, zoomed {zoomed}; now {Place()}, zoomed {IsZoomed(hwnd)})");
             if (toFront) Check(GetForegroundWindow() == hwnd, name + ": in front");
         }
@@ -145,13 +149,13 @@ static class RealWindowChecks
                     await ProcessRunner.Run(new Command("python", [In("tools/say.py")], root), Line, CancellationToken.None); Check(lines.Contains("Pokémon ポケモン"), $"tools: their words arrive whole ({string.Join("|", lines)})");
                     FreeConsole(); lines.Clear();   // (as in the launcher, a program with windows)
                     await ProcessRunner.Run(new Command("python", [In("tools/say.py")], root), Line, CancellationToken.None); Check(lines.Contains("Pokémon ポケモン"), $"tools: and without a console ({string.Join("|", lines)})");
-                    File.WriteAllText(In("tools/install_opensmash.ps1"), "param([string]$Game,[string]$Keys,[string]$OnlineName,[int]$Jobs,[switch]$NoWizard,[switch]$NoFirmware,[switch]$Shortcut,[switch]$Firewall,[switch]$Shaders,[switch]$AcceptLicense)\nWrite-Host \"game=$Game\"\nWrite-Host \"name=$OnlineName\"\nWrite-Host ('gui=' + $env:SSBU_GUI_INSTALL)\n$c = Start-Process ping -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden\nWrite-Host \"child=$($c.Id)\"\n$a = [Console]::In.ReadLine()\nWrite-Host \"answer=$a\"\nStart-Sleep 60\n");
+                    File.WriteAllText(In("tools/install_opensmash.ps1"), "param([string]$Game,[string]$Keys,[string]$OnlineName,[int]$Jobs,[switch]$NoWizard,[switch]$NoFirmware,[switch]$Shortcut,[switch]$Firewall,[switch]$Shaders,[switch]$AcceptLicense)\nif ($env:SSBU_GUI_INSTALL -eq '1') { try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { } }\nWrite-Host \"game=$Game\"\nWrite-Host \"name=$OnlineName\"\nWrite-Host ('gui=' + $env:SSBU_GUI_INSTALL)\n$c = Start-Process ping -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden\nWrite-Host \"child=$($c.Id)\"\n$a = [Console]::In.ReadLine()\nWrite-Host \"answer=$a\"\nStart-Sleep 60\n");
                     lines.Clear(); StreamWriter? input = null; using var cancel = new CancellationTokenSource(); string folder = In("Jeux é & co");
                     var run = ProcessRunner.Run(Commands.Install(p, new(folder, "keys", "", "Zoë", 2)), Line, cancel.Token, logPath: In("build/logs/installer_window.log"), inputReady: w => input = w, environment: Commands.GuiEnvironment(p));
-                    string Said() { lock (lines) return string.Join("|", lines); }
-                    Check(await Until(() => Said().Contains("child="), 20), "installer: runs"); input?.WriteLine("high"); Check(await Until(() => Said().Contains("answer=high"), 5), "installer: hears an answer");
-                    Check(Said().Contains("game=" + folder) && Said().Contains("name=Zoë") && Said().Contains("gui=1"), $"installer: folder and name arrive and come back whole ({Said()})");
-                    int child = int.Parse(Said().Split("child=")[1].Split('|')[0]); var c = Stopwatch.StartNew(); cancel.Cancel(); try { await run; Check(false, "installer: stops"); } catch (OperationCanceledException) { Check(c.Elapsed.TotalSeconds < 5, $"installer: stops at once ({c.Elapsed.TotalSeconds:0.0} s)"); }
+                    string Told() { lock (lines) return string.Join("|", lines); }
+                    Check(await Until(() => Told().Contains("child="), 20), "installer: runs"); input?.WriteLine("high"); Check(await Until(() => Told().Contains("answer=high"), 5), "installer: hears an answer");
+                    Check(Told().Contains("game=" + folder) && Told().Contains("name=Zoë") && Told().Contains("gui=1"), $"installer: folder and name arrive and come back whole ({Told()})");
+                    int child = int.Parse(Told().Split("child=")[1].Split('|')[0]); var c = Stopwatch.StartNew(); cancel.Cancel(); try { await run; Check(false, "installer: stops"); } catch (OperationCanceledException) { Check(c.Elapsed.TotalSeconds < 5, $"installer: stops at once ({c.Elapsed.TotalSeconds:0.0} s)"); }
                     await Task.Delay(300); bool gone; try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; } Check(gone, "installer: and what it started stops with it");
                 });
                 await Part("mods from files", async () => await Mods(root, In));
@@ -174,13 +178,14 @@ static class RealWindowChecks
         string mod = In("work/Pokémon Skin"); Directory.CreateDirectory(Path.Combine(mod, "fighter", "mario", "model")); File.WriteAllText(Path.Combine(mod, "fighter", "mario", "model", "a.nutexb"), "x"); File.WriteAllText(Path.Combine(mod, "info.toml"), "display_name = \"Pokémon Skin\"\n");
         var files = new List<string> { In("work/Un skin é.zip") }; ZipFile.CreateFromDirectory(mod, files[0], CompressionLevel.Fastest, true, Encoding.UTF8);
         string seven = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe");
-        if (File.Exists(seven)) { files.Add(In("work/Un skin é.7z")); using var z = Process.Start(new ProcessStartInfo(seven, ["a", files[1], mod]) { RedirectStandardOutput = true, CreateNoWindow = true })!; await z.StandardOutput.ReadToEndAsync(); }
-        foreach (string file in files)
+        foreach (string name in File.Exists(seven) ? new[] { "Un skin é.7z", "マリオ.7z" } : []) { files.Add(In("work/" + name)); using var z = Process.Start(new ProcessStartInfo(seven, ["a", files[^1], mod]) { RedirectStandardOutput = true, CreateNoWindow = true })!; await z.StandardOutput.ReadToEndAsync(); }
+        // (the last ones again as on a PC without 7-Zip: with the tar that comes with Windows alone)
+        foreach (var (file, bare) in files.Select(f => (f, false)).Concat(files.Skip(1).Select(f => (f, true))))
         {
-            var said = new List<string>(); int exit = await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "add", file], root), l => { lock (said) said.Add(l); }, CancellationToken.None);
-            Check(exit == 0 && Directory.Exists(In("mods")) && Directory.GetFiles(In("mods"), "a.nutexb", SearchOption.AllDirectories).Length > 0, $"mods: {Path.GetExtension(file)} added ({exit}: {string.Join("|", said.TakeLast(4))})");
+            var said = new List<string>(); int exit = await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "add", file], root) { Environment = bare ? new Dictionary<string, string> { ["ProgramFiles"] = "C:\\none", ["ProgramFiles(x86)"] = "C:\\none" } : null }, l => { lock (said) said.Add(l); }, CancellationToken.None);
+            Check(exit == 0 && Directory.Exists(In("mods")) && Directory.GetFiles(In("mods"), "a.nutexb", SearchOption.AllDirectories).Length > 0, $"mods: {Path.GetFileName(file)} added{(bare ? " without 7-Zip" : "")} ({exit}: {string.Join("|", said.TakeLast(4))})");
             said.Clear(); await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "status"], root), l => { lock (said) said.Add(l); }, CancellationToken.None); Console.WriteLine("   " + string.Join("|", said)[..Math.Min(400, string.Join("|", said).Length)]);
-            foreach (string d in Directory.GetDirectories(In("mods"))) if (!Path.GetFileName(d).StartsWith('.')) try { Directory.Delete(d, true); } catch (IOException e) { Check(false, "mods: its folder is still held: " + e.Message); }
+            if (Directory.Exists(In("mods"))) foreach (string d in Directory.GetDirectories(In("mods"))) if (!Path.GetFileName(d).StartsWith('.')) try { Directory.Delete(d, true); } catch (IOException e) { Check(false, "mods: its folder is still held: " + e.Message); }
         }
     }
 }

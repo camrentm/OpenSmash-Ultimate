@@ -17,7 +17,7 @@ static class StartChecks
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
     static void Check(bool ok, string what) { if (!ok) throw new Exception("FAIL " + what); Console.WriteLine("PASS " + what); }
 
-    const string Mods = """
+    internal const string Mods = """
 import json,sys,pathlib,time
 root=pathlib.Path(__file__).resolve().parent.parent
 cmd=sys.argv[1]

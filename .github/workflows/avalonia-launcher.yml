@@ -34,9 +34,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      # (what tools/os_mods.py needs: some checks add mods with it)
+      - run: python -m pip install -q zstandard pycryptodomex
       - run: dotnet run --project tests/desktop -c Release -- ${{ inputs.windows_only }}
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
+          OPENSMASH_TEST_LOG_PICTURES: ${{ inputs.windows_only && '1' || '' }}
       # every page as this system draws it, to look over a change to the design
       - uses: actions/upload-artifact@v4
         if: always()
