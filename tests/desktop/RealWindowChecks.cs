@@ -200,9 +200,10 @@ static class RealWindowChecks
                 await Part("mods from files", async () => await Mods(root, In));
                 await Part("every page, maximized", async () =>
                 {
-                    foreach (string name in new[] { "Pokémon Skin", "A stage with a rather long name for its row", "Music" }) { Directory.CreateDirectory(In($"mods/{name}/ui/replace")); File.WriteAllText(In($"mods/{name}/ui/replace/a.bntx"), "x"); }
+                    // (a list as the tools give it: the real ones, copied in for the files before, want the game's data)
+                    File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); if (Directory.Exists(In("mods"))) Directory.Delete(In("mods"), true);
+                    File.WriteAllText(In("status.json"), "{\"mods\":[{\"name\":\"a\",\"title\":\"Pokémon Skin\",\"enabled\":true},{\"name\":\"b\",\"title\":\"A stage with a rather long name for its row\",\"enabled\":false},{\"name\":\"c\",\"title\":\"マリオ\",\"enabled\":true}],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
                     window.WindowState = WindowState.Maximized; await Task.Delay(700);
-                    s.Navigate("mods"); Check(await Until(() => s.HasPrompt, 8), "new mods in the folder are asked about"); await Task.Delay(400); Picture("large-new-mods"); s.Activate("newmods:build"); await Until(() => !s.HasPrompt && !s.OperationRunning, 15); if (s.HasPrompt) { Console.WriteLine("   then: " + Said()); s.Activate("modal:no"); }
                     async Task Look(string name) { await Task.Delay(1100); Picture("large-" + name); Check(!s.HasPrompt, $"{name}: opens without a question ({Said()})"); if (s.HasPrompt) s.Activate("modal:no"); }
                     foreach (string page in new[] { "play", "mods", "setup_modding", "presets", "mods_browser", "news", "profile", "rooms", "setup" }) { s.Navigate(page); await Look(page); }
                     s.Navigate("profile"); s.Activate("comp:tab:mastery"); await Look("mastery");
