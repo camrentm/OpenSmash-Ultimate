@@ -1,0 +1,75 @@
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Visuals;
+
+// How the menus answer: the keys along the top bar, the nudge where nothing lies, the sounds (Visuals/Feel.cs, MenuSounds.cs),
+// the question boxes (Questions.cs) and letters the launcher's font lacks (Faces.cs).
+static class FeelChecks
+{
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
+    static void Check(bool ok, string what) { if (!ok) throw new Exception("FAIL " + what); Console.WriteLine("PASS " + what); }
+
+    public static void Run(string temporary)
+    {
+        string root = Path.Combine(temporary, "feel-checks");
+        foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
+        window.Show();
+        var s = window.Surface; var heard = new List<MenuSound>();
+        s.FrozenTime = 50; s.WipeWhenFrozen = true; MenuSounds.Heard = heard.Add;
+        void Frame(double later = .5) { s.FrozenTime += later; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } }
+        void Press(Key key) { s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s }); Frame(.02); }
+        object? Get(string field) => typeof(ClassicSurface).GetField(field, Any)!.GetValue(s);
+        try
+        {
+            s.Navigate("play"); Frame(); Frame();
+            heard.Clear(); var pages = new List<string>();
+            for (int i = 0; i < 4; i++) { Press(Key.PageDown); pages.Add(s.CurrentView); Frame(); }
+            Check(pages.SequenceEqual(["mods", "news", "settings", "profile"]) && heard.Count(h => h == MenuSound.Page) == 4, "Page Down goes along the top bar, each page with its sound");
+            heard.Clear(); Press(Key.PageDown);
+            Check(s.CurrentView == "profile" && heard.SequenceEqual([MenuSound.Bump]), "after the last page there is only the nudge");
+            for (int i = 0; i < 4; i++) { Press(Key.PageUp); Frame(); }
+            Check(s.CurrentView == "play", "Page Up goes back to Play");
+
+            Press(Key.Right); string at = (string)Get("_playSel")!; Frame();
+            heard.Clear(); Press(Key.Right);
+            Check((string)Get("_playSel")! == at && heard.Contains(MenuSound.Bump) && !heard.Contains(MenuSound.Move), "an arrow with nothing that way keeps the selection and nudges it");
+            Frame(); heard.Clear(); Press(Key.Left);
+            Check((string)Get("_playSel")! != at && heard.SequenceEqual([MenuSound.Move]), "an arrow that moves makes the move sound once");
+
+            s.SoundsOn = false; heard.Clear(); Frame(); Press(Key.Right); Press(Key.PageDown); Frame();
+            Check(heard.Count == 0 && File.ReadAllText(Path.Combine(root, "build", "menu_sounds.txt")).Trim() == "off", "menu sounds switched off stay silent and are remembered");
+            s.SoundsOn = true;
+
+            // a box springs open from its first frame on, keeps the page from being pressed, and is gone after its answer
+            var hits = (System.Collections.IList)Get("_hits")!; bool said = false;
+            bool Can(string id) => hits.Cast<object>().Any(h => (string)h.GetType().GetField("Item1")!.GetValue(h)! == id);
+            s.Confirm("Delete preset", "Its mods stay installed.", () => said = true); Frame(.01);
+            Check(Can("modal:yes") && Can("modal:no") && !Can("nav:mods"), "a question can be answered at once and covers the page");
+            Frame(); s.Activate("modal:yes"); Frame(.03);
+            Check(said && !Can("modal:yes") && Can("nav:mods"), "an answered question gives the page back while it fades");
+            foreach (double width in new[] { 1280.0, 560 })
+            {
+                window.Width = width; s.ShowSharePrompt(); Frame();
+                Check(new[] { "share_prompt:copy", "share_prompt:share", "share_prompt:paste", "share_prompt:install", "share_prompt:cancel" }.All(Can), $"every answer of the largest box is there at a width of {width}");
+                s.Activate("share_prompt:cancel"); Frame();
+            }
+        }
+        finally { MenuSounds.Heard = null; window.Close(); }
+
+        // (GDI+ finds such letters itself, and a system without any Japanese font has none to show)
+        if (!OperatingSystem.IsWindows() && SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
+        {
+            using var picture = new OpenSmash.Visuals.Bitmap(200, 60); using var g = OpenSmash.Visuals.Graphics.FromImage(picture);
+            var theme = new ArtworkTheme(); using var font = theme.Body(24, true);
+            theme.DrawText(g, "\u3055\u304f\u3089", font, System.Drawing.Color.White, 0, 0, 200, 60);
+            Check(picture.Native.Pixels.Count(c => c.Alpha > 128) > 100 && theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false) > 60, "a name in Japanese is drawn in the English launcher");
+        }
+    }
+}
