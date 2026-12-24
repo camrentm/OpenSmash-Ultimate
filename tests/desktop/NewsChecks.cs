@@ -79,6 +79,18 @@ static class NewsChecks
         Frame("news-many-end");
         var last = hits.FirstOrDefault(h => h.Id == "news:9" || h.Id == "news:10").R;
         Check(last.Height > 100 && last.Bottom < 810, "the arrows bring the last posts into view");
+        // an opened post turns to its neighbours, by the arrows, the pointer and the wheel; the ends have no way on
+        surface.Activate("news:0"); Frame("news-turn-first");
+        Check(!hits.Any(h => h.Id == "news:before") && hits.Any(h => h.Id == "news:after"), "the first post turns only onwards");
+        Key(Avalonia.Input.PhysicalKey.ArrowUp); Key(Avalonia.Input.PhysicalKey.ArrowDown); Frame("news-turn");
+        Check(hits.Any(h => h.Id == "news:before") && Notices.Seen(read).IsSupersetOf(["many-0", "many-1"]) && !Notices.Seen(read).Contains("many-2"), "Down turns to the next post, which is read then");
+        var after = hits.First(h => h.Id == "news:after").R; window.MouseMove(new Avalonia.Point(after.X + 9, after.Y + 9)); window.MouseDown(new Avalonia.Point(after.X + 9, after.Y + 9), Avalonia.Input.MouseButton.Left); window.MouseUp(new Avalonia.Point(after.X + 9, after.Y + 9), Avalonia.Input.MouseButton.Left); Frame("news-turn");
+        window.MouseWheel(new Avalonia.Point(700, 400), new Avalonia.Vector(0, -1)); window.MouseWheel(new Avalonia.Point(700, 400), new Avalonia.Vector(0, -1)); Frame("news-turn");
+        Check(Notices.Seen(read).Contains("many-3") && !Notices.Seen(read).Contains("many-4"), "the pointer and the wheel turn one post each");
+        for (int i = 0; i < 20; i++) Key(Avalonia.Input.PhysicalKey.ArrowDown);
+        Frame("news-turn-last"); Check(!hits.Any(h => h.Id == "news:after") && hits.Any(h => h.Id == "news:ok"), "the last post turns only back");
+        Key(Avalonia.Input.PhysicalKey.Enter); Frame("news-turn-back");
+        Check(hits.Any(h => h.Id == "news:10"), "OK goes back to the wall at the post turned to");
         surface.SetNews([]);
         surface.Navigate("settings");
         GameCards(window, root, screenshotDir);

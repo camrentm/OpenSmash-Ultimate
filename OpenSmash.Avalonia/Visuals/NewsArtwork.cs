@@ -1,7 +1,7 @@
 // The News page: posts from the OpenSmash team (OpenSmash.Core/Notices.cs, fetched once at start by MainWindow.News.cs), laid
 // out as the game's own News: a black top with an envelope and a yellow line under it, a wall of pictures with their titles,
 // and a page for the opened post with its picture on the left, its text on the right, and OK beside the post's own button if it
-// has one. While the posts are on their way the wall shows blank cards. A post without a picture gets a white mark on a plain
+// has one; the arrows under the picture turn to the post before or after. While the posts are on their way the wall shows blank cards. A post without a picture gets a white mark on a plain
 // colour (its version in large figures, or what it is about). A post is read (config/news_read.txt, shared with the game) once
 // it is opened; until then it wears a "New" tag, and News in the header a dot.
 using System.Drawing;
@@ -137,6 +137,18 @@ public sealed partial class ClassicSurface
         if (Project != null && _newsRead.Add(id)) Notices.MarkRead(Project.ConfigFile(Notices.ReadFile), id);
     }
 
+    // From an opened post straight to the one before or after it, in the wall's order.
+    double _newsTurnAt = -9; int _newsTurnFrom, _newsTurnWay;
+    void TurnNewsPost(int way)
+    {
+        int from = _newsSel, to = from + way;
+        if (to < 0 || to >= _news.Count) { Bump(way < 0 ? Key.Up : Key.Down); return; }
+        double opened = _newsOpenAt;
+        OpenNewsPost(to);
+        _newsOpenAt = opened; _newsScrollShown = _newsScroll;   // (the page stays open; the wall behind it goes along)
+        (_newsTurnAt, _newsTurnFrom, _newsTurnWay) = (Now, from, way);
+    }
+
     /// <summary>from an opened post back to the wall; false when none is open</summary>
     bool NewsBack()
     {
@@ -157,6 +169,7 @@ public sealed partial class ClassicSurface
         if (!id.StartsWith("news:")) return false;
         if (id == "news:again") ActionRequested?.Invoke("newsagain");
         else if (id == "news:ok") NewsBack();
+        else if (id is "news:before" or "news:after") TurnNewsPost(id == "news:after" ? 1 : -1);
         else if (id == "news:open")
         {
             if (NewsOpensPage) OpenNewsPage(NewsPost!.Page);
@@ -179,7 +192,7 @@ public sealed partial class ClassicSurface
         if (_newsOpen)
         {
             if (key is Key.Left or Key.Right) { if (NewsHasButton && _newsOk != (key == Key.Right)) SelectNewsButton(key == Key.Right); else Bump(key); }   // (Feel.cs)
-            else if (key is Key.Up or Key.Down) Bump(key);
+            else if (key is Key.Up or Key.Down) TurnNewsPost(key == Key.Down ? 1 : -1);
             else if (key == Key.Enter) Activate(_newsOk ? "news:ok" : "news:open");
             else if (key == Key.Back) NewsBack();
             else return false;
@@ -204,7 +217,11 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
     }
 
-    void NewsWheel(double dy) { if (!_newsOpen) _newsScroll = Math.Clamp(_newsScroll - (float)dy * 60, 0, NewsScrollMax); }
+    void NewsWheel(double dy)
+    {
+        if (!_newsOpen) _newsScroll = Math.Clamp(_newsScroll - (float)dy * 60, 0, NewsScrollMax);
+        else if (Math.Abs(dy) >= .5 && Now - _newsTurnAt > .25 && _newsSel - Math.Sign(dy) is var to && to >= 0 && to < _news.Count) TurnNewsPost(-Math.Sign(dy));   // (one turn of a fast wheel is one post)
+    }
 
     // ---- where things are ----
     float NewsTop => HeaderH + NewsBand + NewsRule;
@@ -309,7 +326,7 @@ public sealed partial class ClassicSurface
         if (open * 1.5f < 1) PaintNewsWall(g, W, bottom, !_newsOpen);   // (from there on the post's page covers it)
         if (NewsPost is { } post && open > 0) PaintNewsPost(g, post, W, bottom, open);
         _alpha = 1;
-        _soundAt = _newsOpen ? "post:" + _newsOk : "wall:" + _newsSel;   // (MenuSounds.cs)
+        _soundAt = _newsOpen ? "post:" + _newsSel + _newsOk : "wall:" + _newsSel;   // (MenuSounds.cs)
     }
 
     void PaintNewsWall(Graphics g, int W, float bottom, bool live)
@@ -411,6 +428,7 @@ public sealed partial class ClassicSurface
                 PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), true, since + .1f);
                 if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s, r.Width < 320 * s ? .8f : 1);
             }
+            if (on && Lively) RunTitle();
             if (blank) NewsShine(g, new(r.X, r.Y, r.Width, ph));
             else if (_newsImageAt.TryGetValue(post.Id, out double shown) && Now - shown < .15) using (var b = new SolidBrush(A(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - shown) / .15f)))) g.FillRectangle(b, r.X, r.Y, r.Width, ph);
             if (on)
@@ -420,7 +438,27 @@ public sealed partial class ClassicSurface
                 if (since < .1f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .1f))))) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
             }
         }
+
+        // A selected card's title that was cut runs past once it has been looked at for a moment, and again after a pause.
+        void RunTitle()
+        {
+            var (px, room, narrow) = NewsTitleSize(r.Width); if (narrow) return;
+            float wide = NewsNameWidth(g, post.Title, px); if (wide <= room) return;
+            float gap = 70 * s, lap = wide + gap, speed = 95 * s, still = 1.1f, t = (since - still) % (lap / speed + still);
+            if (since < still) return;
+            float at = Math.Min(Math.Max(t, 0) * speed, lap), x = r.X + (r.Width - room) / 2, y = r.Y + ph + 5 * s, h = r.Height - ph - 10 * s, soft = 18 * s;
+            var clip = g.Save(); g.SetClip(new RectangleF(x - soft, y, room + 2 * soft, h), CombineMode.Intersect);
+            using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x - soft, y, room + 2 * soft, h);
+            foreach (float from in new[] { x - at, x - at + lap }) if (from < x + room + soft) DrawNewsName(g, post.Title, px, A(Color.FromArgb(255, 12, 12, 12)), from, r.Y + ph, r.Height - ph);
+            for (int k = 0; k < 6; k++) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .3f))))
+            {   // (its ends are soft)
+                float w = soft * (6 - k) / 6;
+                g.FillRectangle(b, x - soft, y, w, h); g.FillRectangle(b, x + room + soft - w, y, w, h);
+            }
+            g.Restore(clip);
+        }
     }
+    (float Px, float Room, bool Narrow) NewsTitleSize(float cardW) { bool narrow = cardW < 320 * _s; return ((NewsColumns == 3 || narrow ? 17 : 20) * _s, cardW - (narrow ? 32 : 48) * _s, narrow); }
     static (float X, float Y)[] Corners(RectangleF r, float off) => [(r.X - off, r.Y - off), (r.Right + off, r.Y - off), (r.Right + off, r.Bottom + off), (r.X - off, r.Bottom + off)];
     // (it breathes as the yellow frames of the other pages do: Feel.cs)
     Color NewsFrame => ArtworkTheme.Mix(NewsOrange, Color.White, .4f * Breath);
@@ -432,7 +470,7 @@ public sealed partial class ClassicSurface
         if (NewsPicture(post, r.Width, ph) is { } picture) g.DrawImage(picture, new RectangleF(r.X, r.Y, r.Width, MathF.Ceiling(ph)));
         else PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), false);
         if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s, r.Width < 320 * s ? .8f : 1);
-        bool narrow = r.Width < 320 * s; float px = (NewsColumns == 3 || narrow ? 17 : 20) * s, lh = 24 * s, room = r.Width - (narrow ? 32 : 48) * s;
+        var (px, room, narrow) = NewsTitleSize(r.Width); float lh = 24 * s;
         var title = narrow ? NewsLines(post.Title, t => NewsNameWidth(g, t, px), room) : [post.Title];
         if (title.Count > 2) title = [title[0], string.Join(' ', title.Skip(1))];
         float ty = r.Y + ph + (r.Height - ph - title.Count * lh) / 2;
@@ -655,7 +693,7 @@ public sealed partial class ClassicSurface
         if (hv > 0) using (var p = ArtworkTheme.RoundRect(bx, y + headH / 2 - size / 2, size, size, 4 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .2f * hv)))) g.FillPath(b, p);
         if (live) { PaintBackArrow(g, bx + size / 2, y + headH / 2); AddHit("nav:back", bx, y + headH / 2 - size / 2, size, size); }
         using (var b = new SolidBrush(A(NewsYellow))) g.FillRectangle(b, tx, y + 14 * s, 8 * s, headH - 28 * s);
-        float hx = tx + 24 * s, hw = W - x - hx, tpx = 28 * s, tw = NewsNameWidth(g, post.Title, tpx);
+        float hx = tx + 24 * s, hw = W - x - hx - (wide || _news.Count < 2 ? 0 : 164 * s), tpx = 28 * s, tw = NewsNameWidth(g, post.Title, tpx);
         if (tw > hw) tpx = Math.Max(tpx * hw / tw, 19 * s);
         List<string> title = NewsNameWidth(g, post.Title, tpx) > hw + 1 ? NewsLines(post.Title, l => NewsNameWidth(g, l, tpx), hw) : [post.Title];
         if (title.Count > 1)
@@ -676,8 +714,9 @@ public sealed partial class ClassicSurface
         var text = NewsText(g, post.Text, 21 * s, textW, foot - top - (wide ? 0 : Math.Min(ph, 120 * s) + 22 * s)); float high = text.High;
         if (!wide && top + ph + 22 * s + high > foot) ph = Math.Max(120 * s, foot - top - 22 * s - high);
         // (the words come once the wall is out of sight: they never lie over its cards)
-        float words = Clamp01((open - .55f) / .4f); _alpha = words;
-        DrawNewsText(g, text, textX, wide ? top : top + ph + 22 * s, textW, foot);
+        float turn = Lively ? ArtworkTheme.Ease(Clamp01((float)(Now - _newsTurnAt) / .2f)) : 1, words = Clamp01((open - .55f) / .4f);
+        _alpha = words * turn;
+        DrawNewsText(g, text, textX, (wide ? top : top + ph + 22 * s) + _newsTurnWay * 26 * s * (1 - turn), textW, foot);
         Picture();
 
         // OK, and the post's own button to its left: the two fill the text's column
@@ -688,8 +727,11 @@ public sealed partial class ClassicSurface
         float own = !NewsHasButton ? bw : Math.Clamp(NewsNameWidth(g, post.Button, 28 * s) + 48 * s, bw, 2 * bw - 150 * s); bw = 2 * bw - own;
         if (NewsHasButton) PaintNewsButton(g, "news:open", post.Button, left, by, own, bh, !_newsOk, _newsButtonAt, live);
         PaintNewsButton(g, "news:ok", UiLocaleText("OK"), W - x - bw, by, bw, bh, _newsOk || !NewsHasButton, _newsButtonAt, live);
+        if (_news.Count > 1) { if (wide) PaintNewsTurner(g, x + pw / 2, by + bh / 2, 0, words, live); else PaintNewsTurner(g, W - x + 12 * s, y + headH / 2, 1, words, live); }
         _help = _newsOk || !NewsHasButton ? UiLocaleText("Back to all news.") : NewsOpensPage ? UiLocaleText("Opens Ranked.") : UiLocaleText("Opens in your browser.");
         _alpha = 1;
+        // (the pictures of the posts beside it, one a frame while nothing moves: turning to them starts without a wait)
+        if (live && Now - Math.Max(_newsOpenAt, _newsTurnAt) is var still && still > .35) NewsPicture(_news[Math.Clamp(_newsSel + (still < .4 ? 1 : -1), 0, _news.Count - 1)], pw, ph);
 
         void Picture()
         {
@@ -699,10 +741,41 @@ public sealed partial class ClassicSurface
             _alpha = 1;
             using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .16f))) g.FillRectangle(b, place.X - s, place.Y - .5f * s, place.Width + 2.5f * s, place.Height + 3 * s);
             g.Moving = !live;
-            if (NewsPicture(post, pw, ph) is { } picture) g.DrawImage(picture, place); else PaintNewsOwn(g, post, place, true);
+            float pushed = Lively && live ? ArtworkTheme.Ease(Clamp01((float)(Now - _newsTurnAt) / .2f)) : 1;
+            if (pushed < 1 && _newsTurnFrom < _news.Count)
+            {   // (the next picture pushes the last one out)
+                var clip = g.Save(); g.SetClip(place, CombineMode.Intersect); g.Moving = true;
+                One(_news[_newsTurnFrom], new(place.X, place.Y - _newsTurnWay * place.Height * pushed, place.Width, place.Height));
+                One(post, new(place.X, place.Y + _newsTurnWay * place.Height * (1 - pushed), place.Width, place.Height));
+                g.Restore(clip);
+            }
+            else One(post, place);
             g.Moving = false;
+            void One(Notice n, RectangleF at) { if (NewsPicture(n, pw, ph) is { } picture) g.DrawImage(picture, at); else PaintNewsOwn(g, n, at, true); }
             if (_newsAwaited.Contains(post.Id)) NewsShine(g, place);
             else if (_newsImageAt.TryGetValue(post.Id, out double came) && Now - came < .15) using (var b = new SolidBrush(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - came) / .15f))) g.FillRectangle(b, place);
+        }
+    }
+
+    // Which post of how many this is, between two arrows to the ones beside it: about cx, or left of it where `end` is 1 (white on
+    // the page's black top).
+    void PaintNewsTurner(Graphics g, float cx, float cy, float end, float there, bool live)
+    {
+        float s = _s, px = 22 * s, size = 44 * s; string count = $"{_newsSel + 1} / {_news.Count}"; bool dark = end > 0;
+        float mid = NameWidth($"{_news.Count} / {_news.Count}", px) + 28 * s, w = mid + 2 * size, x = cx - w / 2 - end * w / 2;
+        _alpha = there;
+        PaintName(g, count, x + w / 2, cy, px, A(dark ? Color.White : Color.FromArgb(255, 60, 62, 64)), 0, Color.Transparent);
+        Arrow("news:before", x, -1); Arrow("news:after", x + size + mid, 1);
+        _alpha = 1;
+
+        void Arrow(string id, float at, int way)
+        {
+            bool can = _newsSel + way >= 0 && _newsSel + way < _news.Count; float mx = at + size / 2, a = 9 * s;
+            float hv = can ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0, go = _newsTurnWay == way && Lively ? Clamp01((float)(Now - _newsTurnAt) / .2f) : 1, y = cy + way * 5 * s * MathF.Sin(MathF.PI * go);
+            if (_bumpY == way && _news.Count > 0) y += Nudge.Y * .6f;
+            if (hv > 0) using (var p = ArtworkTheme.RoundRect(at, cy - size / 2, size, size, 4 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(dark ? Color.White : Color.Black, (dark ? .2f : .09f) * hv)))) g.FillPath(b, p);
+            using (var b = new SolidBrush(A(can ? dark ? NewsYellow : Color.FromArgb(255, 60, 62, 64) : dark ? Color.FromArgb(255, 78, 78, 78) : Color.FromArgb(255, 212, 213, 214)))) g.FillPolygon(b, [new(mx - a * 1.15f, y - way * a * .6f), new(mx + a * 1.15f, y - way * a * .6f), new(mx, y + way * a * .75f)]);
+            if (live && can) AddHit(id, at, cy - size / 2, size, size);
         }
     }
 
