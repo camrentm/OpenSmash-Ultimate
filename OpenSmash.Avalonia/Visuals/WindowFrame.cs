@@ -12,12 +12,14 @@ using SkiaSharp;
 namespace OpenSmash.Visuals;
 
 /// <summary>a frame written down; gone once nobody holds it (the window's render thread does, for a while)</summary>
-sealed class Shot(SKPicture picture, bool nested, SKPicture? ahead = null)
+sealed class Shot(SKPicture picture, bool nested, SKPicture? ahead = null, bool tidy = false)
 {
     int _held = 1;
     public SKPicture Picture => picture;
     /// <summary>a kept picture that a later frame needs, drawn under this one for the card to have it by then</summary>
     public SKPicture? Ahead => ahead;
+    /// <summary>whether there is time to clear up after it</summary>
+    public bool Tidy => tidy;
     /// <summary>whether another frame lies in it: one that lay in this one too would make a chain without an end</summary>
     public bool Nested => nested;
     public Shot Hold() { Interlocked.Increment(ref _held); return this; }
@@ -38,15 +40,15 @@ sealed class WindowFrame(PixelSize size) : IDisposable
 
     // The card makes a kept picture when it first draws it, which for one of a whole page can take longer than a frame lasts. Those
     // made ahead wait here, and each frame of the window takes one along: a single point of it, which the page then covers.
-    static readonly Queue<SKPicture> _ahead = [];
-    internal static int Waiting => _ahead.Count;   // (tests/desktop)
-    public static void Ahead(Bitmap kept)
+    static readonly Queue<SKPicture> _ahead = [], _soon = [];   // (_soon: needed in a moment, so they go along whatever is being pressed)
+    internal static int Waiting => _ahead.Count + _soon.Count;   // (tests/desktop)
+    public static void Ahead(Bitmap kept, bool soon = false)
     {
         if (!OnCard) return;
         using var recorder = new SKPictureRecorder(); recorder.BeginRecording(new SKRect(0, 0, 1, 1)).DrawImage(kept.Image(), new SKRect(0, 0, 1, 1));
-        _ahead.Enqueue(recorder.EndRecording());   // (it holds the picture, also when the page lets go of it meanwhile)
+        (soon ? _soon : _ahead).Enqueue(recorder.EndRecording());   // (it holds the picture, also when the page lets go of it meanwhile)
     }
-    public static void DropAhead() { while (_ahead.TryDequeue(out var one)) one.Dispose(); }
+    public static void DropAhead() { while (_ahead.TryDequeue(out var one) || _soon.TryDequeue(out one)) one.Dispose(); }
 
     // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
     // for a fifth of a second as it opened. No answer in half a second: it is painted without one)
@@ -69,7 +71,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         {
             using var recorder = new SKPictureRecorder(); bool nested;
             using (var g = Graphics.ForCard(recorder.BeginRecording(new SKRect(0, 0, w, h)))) { paint(g); nested = g.HoldsShot; }
-            _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested, quiet && _ahead.TryDequeue(out var ahead) ? ahead : null); _pixels?.Dispose(); _pixels = null;
+            _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested, _soon.TryDequeue(out var ahead) || quiet && _ahead.TryDequeue(out ahead) ? ahead : null, quiet); _pixels?.Dispose(); _pixels = null;
             context.Custom(new Operation(_shot.Hold(), bounds, scale, size));
             return true;
         }
@@ -115,7 +117,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); if (shot.Ahead != null) canvas.DrawPicture(shot.Ahead); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save);
             // (the outlines in a kept picture reach the card as pictures of their own, tens of MB for one of a whole page. Nobody asks for them
             // again, and left there they push out what was made before)
-            if (shot.Ahead != null && lease.GrContext is { } card) { card.Flush(); card.PurgeUnlockedResources(true); }
+            if (shot is { Ahead: not null, Tidy: true } && lease.GrContext is { } card) { card.Flush(); card.PurgeUnlockedResources(true); }
         }
     }
 }
