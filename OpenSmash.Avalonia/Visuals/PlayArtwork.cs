@@ -413,12 +413,12 @@ public sealed partial class ClassicSurface
             var now = (sel, at);
             foreach (var m in menus)
             {
-                at = "play:open:" + m.Id; if (_scenes.Keys.Any(k => k.Item1 == state + "+plate+" + at) || !WarmOnce(at)) continue;
+                at = "play:open:" + m.Id; if (!WindowFrame.OnCard && _scenes.Keys.Any(k => k.Item1 == state + "+plate+" + at) || !WarmOnce(at)) continue;   // (the card may have let go of it)
                 sel = Array.IndexOf(menus, m); if (WindowFrame.OnCard) CardPictures.Want(Chosen()); else Plate();
                 (sel, at) = now; return;
             }
             (sel, at) = now;
-            if (!_scenes.Keys.Any(k => k.Item1 == state + "+only+" + at) && WarmOnce("+only+" + at)) CardPictures.Want(Alone());   // (for when Play is come back to)
+            if (WarmOnce("+only+" + at)) CardPictures.Want(Alone());   // (for when Play is come back to)
         }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
         if (live && _entering && Lively && PlayRoom(W, bottom - top, 2)) { if (WindowFrame.OnCard) { Resting(); Named(); } else Whole(); }   // (made with the first frame, not in the middle of the opening)
@@ -567,12 +567,12 @@ public sealed partial class ClassicSurface
         try
         {
             Field(); Bitmap.ForCard(1, 1, g => PaintPlayMenu(g, m, W, top, bottom, false, 1)).Dispose();
-            if (!_warmLeft) foreach (var one in _shown.Distinct()) CardPictures.Want(one, soon);
+            if (!_warmLeft) foreach (var one in _menuShown = [.. _shown]) CardPictures.Want(one, soon);
         }
         finally { _shown = null; }
         void Field() => FieldImage("menu:" + PanelOf(m.Id), PanelColor(m.Id), W, bottom - top, 91, MenuShade(m.Id));   // (first: it lies in the others)
     }
-    double _sentFor = -1;
+    double _sentFor = -1; HashSet<Bitmap> _menuShown = [];
     string _discNow = "", _discOld = "";
 
     // One panel: its colour, light at the page's edge behind a wide curve. Selected, the curve is white like the frame, and

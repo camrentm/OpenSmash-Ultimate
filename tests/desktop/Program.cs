@@ -9,6 +9,7 @@ using OpenSmash.Visuals;
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
+if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
 if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
 if (args.Contains("--process-fixture"))
 {

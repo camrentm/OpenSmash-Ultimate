@@ -76,6 +76,13 @@ static class WindowFrameChecks
                 kept.Dispose(); CardPictures.Give(null); Check(there!.Handle != 0 && CardPictures.Held == with - 1, "and stays there as long as a frame shows it");
                 frame.Release(); CardPictures.Give(null); Check(there.Handle == 0, "and no longer");
             }
+            // (Memory.cs: what no frame showed for a while leaves the card, comes back when it is wanted, and what is about to be needed stays)
+            Bitmap Small() => Bitmap.ForCard(40, 30, g => { using var b = new SolidBrush(System.Drawing.Color.Blue); g.FillRectangle(b, 0, 0, 40, 30); });
+            void There(Bitmap one) { CardPictures.Want(one); for (int k = 0; k < 400 && one.OnCard == null; k++) { Thread.Sleep(5); CardPictures.Give(null); } }
+            using var seen = Small(); using var unseen = Small(); using var needed = Small(); There(seen); There(unseen); There(needed);
+            Thread.Sleep(60); CardPictures.Begin(40, 30); CardPictures.Shown(seen); CardPictures.Settle(30, one => one == needed);
+            Check(seen.OnCard != null && needed.OnCard != null && unseen.OnCard == null, "a picture nobody saw for a while leaves the card, one that is shown or needed next stays");
+            There(unseen); Check(unseen.OnCard != null, "and it comes back when it is wanted again");
         }
         finally { WindowFrame.UseCard(false); CardPictures.Pretend = false; }
     }
