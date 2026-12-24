@@ -115,6 +115,7 @@ sealed class GraphicsPath : IDisposable
     public void AddArc(float x, float y, float w, float h, float start, float sweep) {Path.ArcTo(new(x,y,x+w,y+h), start, sweep, false);Windows?.AddArc(x,y,w,h,start,sweep);}
     public void AddString(string text, FontFamily family, int style, float size, PointF point, StringFormat format)
     {
+        text=Faces.Stops(text);
         if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Name),style,size,point,f);return;}
         using var paint = new Font(family, size, (FontStyle)style).Paint(Color.White);
         using var textPath = paint.Outline(text, point.X, point.Y - paint.FontMetrics.Ascent);
@@ -179,13 +180,29 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public bool GridFit {get=>_gridFit;set{_gridFit=value;if(windows!=null)windows.TextRenderingHint=value?System.Drawing.Text.TextRenderingHint.AntiAliasGridFit:System.Drawing.Text.TextRenderingHint.AntiAlias;}}
     public static Graphics ForFrame(SKCanvas canvas,int w,int h,IntPtr pixels,int stride)
     {
-        if(!WindowsRasterizer.Enabled)return new(canvas);
+        if(!WindowsRasterizer.Enabled)return new(canvas){_frame=(w,h,pixels,stride)};
         var bitmap=new System.Drawing.Bitmap(w,h,stride,System.Drawing.Imaging.PixelFormat.Format32bppPArgb,pixels);
         return new(canvas,false,WindowsRasterizer.CreateGraphics(bitmap,false),bitmap);
     }
     /// <summary>images resized roughly but fast: for a picture that is on the move</summary>
     public bool Moving {get=>_moving;set{_moving=value;if(windows!=null)windows.InterpolationMode=value?System.Drawing.Drawing2D.InterpolationMode.Bilinear:System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;}}
     bool _moving;
+    (int W,int H,IntPtr Pixels,int Stride) _frame;
+    // A page that is moved and scaled, drawn to the window by all cores at once, each its own rows. (Skia; not under a curved clip)
+    bool DrawInBands(Bitmap image,RectangleF r,float alpha)
+    {
+        if(!_moving||_frame.Pixels==IntPtr.Zero||(long)image.Width*image.Height<500_000||!canvas.IsClipRect||!canvas.GetDeviceClipBounds(out var clip))return false;
+        int n=Math.Clamp(Environment.ProcessorCount,1,8);if(n<2)return false;
+        canvas.Flush();var matrix=canvas.TotalMatrix;var frame=_frame;using var pixels=image.Native.PeekPixels();using var source=SKImage.FromPixels(pixels);
+        Parallel.For(0,n,i=>
+        {
+            int from=clip.Top+clip.Height*i/n,to=clip.Top+clip.Height*(i+1)/n;if(to<=from)return;
+            using var surface=SKSurface.Create(new SKImageInfo(frame.W,to-from,SKColorType.Bgra8888,SKAlphaType.Premul),frame.Pixels+from*frame.Stride,frame.Stride);
+            using var p=new SKPaint{Color=SKColors.White.WithAlpha((byte)(255*alpha))};var c=surface.Canvas;
+            c.ClipRect(new SKRect(clip.Left,0,clip.Right,to-from));c.Translate(0,-from);c.Concat(in matrix);c.DrawImage(source,R(r),new SKSamplingOptions(SKFilterMode.Linear),p);c.Flush();
+        });
+        return true;
+    }
     public SKCanvas Canvas => canvas;
     public static SKColor C(Color c) => new(c.R,c.G,c.B,c.A);
     public static SKRect R(RectangleF r) => new(r.Left,r.Top,r.Right,r.Bottom);
@@ -233,11 +250,13 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             if(alpha>=1){windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel);return;}
             using var ia=new System.Drawing.Imaging.ImageAttributes();ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix33=alpha});windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel,ia);return;
         }
+        if(DrawInBands(image,r,alpha))return;
         using var p = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255*alpha)), FilterQuality=same?SKFilterQuality.None:_moving?SKFilterQuality.Low:SKFilterQuality.High }; canvas.DrawBitmap(!_moving&&Bitmap.Shrinks(image,dest)?image.Scaled(dest.Width,dest.Height):image.Native,same?R(dest):R(r),p);
     }
     public void DrawImage(Bitmap image,float x,float y,float w,float h)=>DrawImage(image,new RectangleF(x,y,w,h));
     public SizeF MeasureString(string text, Font font, int max=100000, StringFormat? format=null)
     {
+        text=Faces.Stops(text);
         if(windows!=null){var wf=WindowsRasterizer.Font(font);if(format==null)return windows.MeasureString(text,wf,max);using var sf=WindowsRasterizer.Format(format);return windows.MeasureString(text,wf,max,sf);}
         using var p=font.Paint(Color.White);p.SubpixelText=!GridFit;
         float pad=format?.Typographic==true?0:font.Size/3,lineH=p.FontSpacing+(format?.Typographic==true?0:font.Size/8);
@@ -284,6 +303,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         => DrawString(text,font,brush,rect,format,false);
     void DrawString(string text,Font font,Brush brush,RectangleF rect,StringFormat format,bool point)
     {
+        text=Faces.Stops(text);
         if(windows!=null)
         {
             var f=WindowsRasterizer.Font(font);using var b=WindowsRasterizer.Brush(brush);using var sf=WindowsRasterizer.Format(format);

@@ -151,10 +151,10 @@ public sealed partial class ClassicSurface
             if (open > 1) hole.AddEllipse(new RectangleF(cx - open, cy - open, 2 * open, 2 * open));
             g.FillPath(b, hole);
         }
-        float come = on ? Clamp01((t - .26f) / .22f) : 1 - Clamp01(t / .12f); if (!Lively) come = on ? 1 : 0;
+        float come = on ? Clamp01((t - .35f) / .2f) : 1 - Clamp01(t / .12f); if (!Lively) come = on ? 1 : 0;
         if (come > 0)
         {
-            float k = on ? .8f + .2f * Land(come) : 1; var st = PushFade(g, Clamp01(come * 1.6f), 0);
+            float k = on ? .8f + .2f * Land(come) : 1; var st = PushFade(g, Clamp01(come * (on ? 5 : 1.6f)), 0);   // (it comes once the hole is smaller than itself)
             g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
             void Disc(float q, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - q, cy - q, 2 * q, 2 * q); }
             float rim = 17 * s, wide = 9 * s; Disc(r + rim, Color.White);

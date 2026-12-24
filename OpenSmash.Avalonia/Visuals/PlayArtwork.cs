@@ -134,8 +134,10 @@ public sealed partial class ClassicSurface
         return best;
     }
 
-    static float LitShade(string id) => id == "arena" ? .15f : .34f;   // (how much darker the selected panel is towards the picture: gold turns brown sooner than the others)
-    static Color PanelColor(string id) => id switch { "vanilla" => VanillaRed, "mods" => ModdedBlue, "hdr" => HdrGreen, _ => RankedOrange };
+    // A panel's colour belongs to its place, whatever lies there: red for the large one, orange for the last.
+    Color PanelColor(string id) => id switch { "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when RankedShown => PlayOrange, _ => PlayRed };
+    float MenuShade(string id) => PanelColor(id) == PlayOrange ? .2f : LookOf(id).Shade;
+    static float LitShade(Color c) => c == PlayOrange ? .15f : .34f;   // (how much darker the selected panel is towards the picture: orange turns brown sooner than the others)
     static string UiLocaleText(string t) => OpenSmash.Launcher.UiLocale.Text(t);
 
     // Opening a menu flies into its panel's mark until the mark fills the page: the white shapes behind a menu are the
@@ -171,7 +173,7 @@ public sealed partial class ClassicSurface
         if (over > 0)
         {
             float alpha = _alpha; _alpha = over;
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, LookOf(menus[at].Id).Shade * .64f)))) g.FillRectangle(b, 0, top, W, bottom - top);
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, MenuShade(menus[at].Id) * .64f)))) g.FillRectangle(b, 0, top, W, bottom - top);
             _alpha = alpha;
             DrawMark(g, LookOf(menus[at].Id).Behind ?? menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
         }
@@ -253,8 +255,9 @@ public sealed partial class ClassicSurface
         else l = dx + (DiscBlack - 14) * s;
         h = b - t;
         // (the first way to play is the large one, as Smash is; everything is measured on the letters themselves, not on their lines)
-        bool main = i == 0 && menus.Length > 2;
-        float px = main ? Math.Min(100 * s, h * .3f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Percent < 0 ? 0 : 34 * s;
+        // (and the last of four, larger than the two beside it, has a larger name too)
+        bool main = i == 0 && menus.Length > 2, last = i == 3;
+        float px = main ? Math.Min(100 * s, h * .3f) : last ? Math.Min(86 * s, h * .27f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Percent < 0 ? 0 : 34 * s;
         float cx = (l + r) / 2 + (l < dx ? 10 : -4) * s, y = t + (h - mark - gap - cap - line) / 2 - 2 * s;
         return (new(mark / 48, 0, cx - mark / 2, y), cx, y + mark + gap + cap / 2, px, r - l - 40 * s, false);
     }
@@ -302,8 +305,8 @@ public sealed partial class ClassicSurface
                 for (int i = 0; i < n; i++)
                 {
                     var c = PanelColor(menus[i].Id); var box = PanelShape(i, n, W, top, bottom, s, _playRows);
-                    yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, LitShade(menus[i].Id));
-                    yield return ("menu:" + menus[i].Id, c, W, bottom - top, 91, LookOf(menus[i].Id).Shade);
+                    yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, LitShade(c));
+                    yield return ("menu:" + menus[i].Id, c, W, bottom - top, 91, MenuShade(menus[i].Id));
                 }
             }
             FieldsEarly(Fields().ToArray(), W + "x" + bottom + ":" + n + _playRows);
@@ -313,17 +316,49 @@ public sealed partial class ClassicSurface
         Bitmap Whole() => PageImage(state + "+" + at, W, top, bottom, to =>
         {   // (as it is once everything has come in, however far that is)
             var now = (t, come); (t, come) = (9, false);
-            to.DrawImage(Resting(), page); Front(to, 9);
+            to.DrawImage(Plate(), page); PaintPanelWords(to, menus, sel, W, top, bottom, true, 9); if (!_playRows) Pour(to, 9, DiscR * s, PanelShape(sel, n, W, top, bottom, s, _playRows));
             (t, come) = now;
         });
         Bitmap Alone() => PageImage(state + "+only+" + at, W, top, bottom, to => Panel(to, 9));
+        // (the same without the panel's name, for the moment after a move)
+        Bitmap Plate() => PageImage(state + "+plate+" + at, W, top, bottom, to =>
+        {
+            var now = (t, come); (t, come) = (9, false);
+            to.DrawImage(Resting(), page); Front(to, 9, true);
+            (t, come) = now;
+        });
+        void WarmPlates()
+        {   // (one at a time while nothing moves, so that no move waits for its picture)
+            if (!Lively) return;
+            var now = (sel, at);
+            foreach (var m in menus)
+            {
+                at = "play:open:" + m.Id; if (_scenes.ContainsKey((state + "+plate+" + at, W, (int)MathF.Ceiling(bottom - top)))) continue;
+                sel = Array.IndexOf(menus, m); Plate(); break;
+            }
+            (sel, at) = now;
+        }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
         bool still = !live || !Moving("play:open:" + menus[sel].Id);   // (Feel.cs)
         if (!come && since > .3f && still)
         {   // (at rest, or flown into: one picture of it all)
             g.DrawImage(Whole(), page, _alpha);
             if (live && !_playRows) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
-            if (live && since > .6f) WarmMenu(menus[sel], W, top, bottom);
+            if (live && chosen == null && since > .4f && !WarmMenu(menus[sel], W, top, bottom)) WarmPlates();   // (one thing a frame)
+            return;
+        }
+        if (!come && since <= .3f && live && Nudge == (0, 0) && !Down(at) && Flash(at) <= 0)
+        {   // (a move: only the name, the flash and the picture's colour change)
+            g.DrawImage(Plate(), page, _alpha);
+            var own = PanelShape(sel, n, W, top, bottom, s, _playRows); float white = .5f * (1 - since / .14f);
+            if (white > 0) using (var beside = new GraphicsPath()) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, white))))
+            {
+                var inside = g.Save(); g.SetClip(new RectangleF(own[0].X + k, own[0].Y + k, own[1].X - own[0].X - 2 * k, own[2].Y - own[0].Y - 2 * k));
+                beside.Holes(); beside.AddRectangle(new RectangleF(0, top, W, bottom - top)); if (!_playRows) beside.AddEllipse(new RectangleF(cx - (DiscWhite + 5) * s, cy - (DiscWhite + 5) * s, 2 * (DiscWhite + 5) * s, 2 * (DiscWhite + 5) * s));
+                g.FillPath(b, beside); g.Restore(inside);
+            }
+            PaintPanelWords(g, menus, sel, W, top, bottom, true, since);
+            if (!_playRows) Pour(g, since, DiscR * s, own);
             return;
         }
         if (!come) g.DrawImage(Resting(), page, _alpha);
@@ -337,13 +372,13 @@ public sealed partial class ClassicSurface
         }
         Front(g, since);
 
-        void Panel(Graphics g, float since)
+        void Panel(Graphics g, float since, bool bare = false)
         {
             PaintPanel(g, menus, sel, PanelShape(sel, n, W, top, bottom, s, _playRows), W, top, bottom, true, since, cx, cy);
-            PaintPanelWords(g, menus, sel, W, top, bottom, true, since);
+            if (!bare) PaintPanelWords(g, menus, sel, W, top, bottom, true, since);
         }
         // the selected panel, and the picture in the middle, its frame joined to the panel's
-        void Front(Graphics g, float since)
+        void Front(Graphics g, float since, bool bare = false)
         {
         var own = PanelShape(sel, n, W, top, bottom, s, _playRows);
         void Disc(float r, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - r, cy - r, 2 * r, 2 * r); }
@@ -354,7 +389,7 @@ public sealed partial class ClassicSurface
             g.SetClip(new RectangleF(own[0].X - 6 * s, own[0].Y - 6 * s, own[1].X - own[0].X + 12 * s, own[2].Y - own[0].Y + 12 * s));
             g.DrawImage(Alone(), page, _alpha);
         }
-        else Panel(g, since);
+        else Panel(g, since, bare);
         g.Restore(aside);
         if (_playRows) return;
         if (since > .3f && come && t >= .3f && In(sel) >= 1)
@@ -376,23 +411,13 @@ public sealed partial class ClassicSurface
             using (var ring = new GraphicsPath()) { ring.AddEllipse(new RectangleF(cx - DiscBlack * s, cy - DiscBlack * s, 2 * DiscBlack * s, 2 * DiscBlack * s)); foreach (int i in Enumerable.Range(0, n).Where(i => i != sel)) { var o = PanelShape(i, n, W, top, bottom, s, false); var keep = g.Save(); g.SetClip(new RectangleF(o[0].X, o[0].Y, o[1].X - o[0].X, o[2].Y - o[0].Y)); using (var b = new SolidBrush(Color.Black)) g.FillPath(b, ring); g.Restore(keep); } }
             g.Restore(st);
         }
-        Color rim = ArtworkTheme.Mix(PanelColor(menus[sel].Id), Color.FromArgb(255, 255, 60, 30), .35f);
+        Color rim = Rim(PanelColor(menus[sel].Id));
         Disc(DiscWhite * s + 4 * s, rim); Disc(DiscWhite * s, Color.White);
         if (In(sel) >= 1)
         {   // (the white of both frames run together: the rim shows only outside the panel)
             var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc(DiscWhite * s + 5 * s, Color.White); g.Restore(st);
         }
-        using (var round = new GraphicsPath())
-        {
-            round.AddEllipse(new RectangleF(cx - rr, cy - rr, 2 * rr, 2 * rr));
-            var st = g.Save(); g.SetClip(round, CombineMode.Intersect);
-            string before = _discOld; if (menus[sel].Id != _discNow) { (_discOld, _discNow) = (_discNow, menus[sel].Id); before = _discOld; }
-            float swap = Clamp01(since / .16f), z = 2 * rr;
-            if (swap < 1 && before != "") g.DrawImage(SceneImage(PanelColor(before), DiscR * 2 * s, DiscR * 2 * s), new RectangleF(cx - rr, cy - rr, z, z), _alpha);
-            float grow = 1 + .12f * (1 - ArtworkTheme.Ease(swap));
-            g.DrawImage(SceneImage(PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s), new RectangleF(cx - rr * grow, cy - rr * grow, z * grow, z * grow), _alpha * (before == "" ? 1 : swap));
-            g.Restore(st);
-        }
+        if (!bare) Pour(g, since, rr, own);
         // a small pointer in the frame, towards the selected panel
         float px = (own[0].X + own[1].X) / 2 - cx, py = (own[0].Y + own[2].Y) / 2 - cy, pl = MathF.Sqrt(px * px + py * py);
         if (pl > 1)
@@ -404,16 +429,38 @@ public sealed partial class ClassicSurface
         if (live && _lead > 0) LandingLight(g, cx, cy, DiscWhite * s);   // (Feel.cs)
         g.Restore(landing);
         }
+        // the picture in the middle, in the selected panel's colour
+        void Pour(Graphics g, float since, float rr, (float X, float Y)[] own)
+        {
+            using var round = new GraphicsPath();
+            round.AddEllipse(new RectangleF(cx - rr, cy - rr, 2 * rr, 2 * rr));
+            var st = g.Save(); g.SetClip(round, CombineMode.Intersect);
+            string before = _discOld; if (menus[sel].Id != _discNow) { (_discOld, _discNow) = (_discNow, menus[sel].Id); before = _discOld; }
+            float swap = Clamp01(since / .16f), z = 2 * rr;
+            var full = new RectangleF(cx - rr, cy - rr, z, z);
+            if (swap < 1 && before != "" && before != menus[sel].Id)
+            {   // (the new colour comes in from the selected panel's side, behind a white edge; one faded over the other turns grey halfway)
+                g.DrawImage(SceneImage(PanelColor(before), DiscR * 2 * s, DiscR * 2 * s), full, _alpha);
+                float ax = (own[0].X + own[1].X) / 2 - cx, ay = (own[0].Y + own[2].Y) / 2 - cy, al = Math.Max(1, MathF.Sqrt(ax * ax + ay * ay)); (ax, ay) = (ax / al, ay / al);
+                float at = rr * (1 - 2 * ArtworkTheme.Ease(swap)), far = 3 * rr;
+                PointF[] Side(float d) => [new(cx + ax * d - ay * far, cy + ay * d + ax * far), new(cx + ax * d + ay * far, cy + ay * d - ax * far), new(cx + ax * far + ay * far, cy + ay * far - ax * far), new(cx + ax * far - ay * far, cy + ay * far + ax * far)];
+                using (var white = new SolidBrush(A(Color.White))) g.FillPolygon(white, Side(at - 10 * s));
+                using var part = new GraphicsPath(); part.AddPolygon(Side(at)); g.SetClip(part, CombineMode.Intersect);
+            }
+            g.DrawImage(SceneImage(PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s), full, _alpha);
+            g.Restore(st);
+        }
     }
     // The selected panel's menu is drawn ahead, so that flying into it does not wait for it.
-    void WarmMenu(PlayMenu m, int W, float top, float bottom)
+    bool WarmMenu(PlayMenu m, int W, float top, float bottom)
     {
-        if (_warm == m.Id + W + m.Items.Length) return;
+        if (_warm == m.Id + W + m.Items.Length) return false;
         _warm = m.Id + W + m.Items.Length;
         var (help, on, at) = (_help, _playSel, _playSelAt);
         using var g = Graphics.FromImage(new Bitmap(1, 1));
         PaintPlayMenu(g, m, W, top, bottom, false, 1);
         (_help, _playSel, _playSelAt) = (help, on, at);   // (what is selected stays so: the next move has its light and its sound)
+        return true;
     }
     string _warm = "";
     string _discNow = "", _discOld = "";
@@ -427,18 +474,18 @@ public sealed partial class ClassicSurface
         bool left = x + w / 2 < cx - 1 || _playRows;
         if (on)
         {
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 60, 30), .35f)))) g.FillRectangle(b, x - 5 * s, y - 5 * s, w + 10 * s, h + 10 * s);
+            using (var b = new SolidBrush(A(Rim(c)))) g.FillRectangle(b, x - 5 * s, y - 5 * s, w + 10 * s, h + 10 * s);
             using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x, y, w, h);
             (x, y, w, h) = (x + k, y + k, w - 2 * k, h - 2 * k);
         }
         var box = new RectangleF(x, y, w, h);
         var st = g.Save(); g.SetClip(box);
-        g.DrawImage(FieldImage(m.Id + (on ? "+" : ""), on ? c : c, w, h, 40 + i * 13, on ? LitShade(m.Id) : 0), box, _alpha);
+        g.DrawImage(FieldImage(m.Id + (on ? "+" : ""), on ? c : c, w, h, 40 + i * 13, on ? LitShade(c) : 0), box, _alpha);
         var mark = PanelWords(menus, i, W, top, bottom).Mark.At(24, 24);
         if (on)
         {
             using var p = new GraphicsPath(); float r = 250 * s; p.AddEllipse(new RectangleF(mark.X - r, mark.Y - r, 2 * r, 2 * r));
-            using var b = new PathGradientBrush(p) { CenterColor = A(ArtworkTheme.Fade(ArtworkTheme.Mix(Lit(c), Color.FromArgb(255, 255, 120, 50), m.Id == "vanilla" ? .3f : 0), 1)), SurroundColors = [ArtworkTheme.Fade(c, 0)] };
+            using var b = new PathGradientBrush(p) { CenterColor = A(ArtworkTheme.Fade(ArtworkTheme.Mix(Lit(c), Color.FromArgb(255, 255, 120, 50), c == PlayRed ? .3f : 0), 1)), SurroundColors = [ArtworkTheme.Fade(c, 0)] };
             g.FillPath(b, p);
         }
         // the curve at the page's side
@@ -515,6 +562,8 @@ public sealed partial class ClassicSurface
         using (var pen = new Pen(A(c), px * .03f) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);   // (a little heavier)
         using (var b = new SolidBrush(A(c))) g.FillPath(b, path);
     }
+    // The thin line round what is selected: warm on red and orange, as in the game; blue and green would turn purple and brown.
+    Color Rim(Color c) => c.R > c.B && c.R > c.G ? ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 60, 30), .35f) : ArtworkTheme.Mix(Vivid(c), Color.White, .12f);
     static Color Vivid(Color c) => Color.FromArgb(255, Math.Min(255, c.R * 112 / 100 + 4), Math.Min(255, c.G * 104 / 100), Math.Min(255, c.B * 104 / 100));
 
     void PaintPanelBar(Graphics g, int percent, float x, float y, float w)
@@ -646,13 +695,39 @@ public sealed partial class ClassicSurface
         var page = new RectangleF(0, top, W, bottom - top);
         // (with the choice lit but without the picture and the name: what flies in and out)
         Bitmap Flying() => PageImage(state + "+fly+" + chosen, W, top, bottom, to => { to.DrawImage(PageImage(state, W, top, bottom, Still), page); Chosen(to, 9); });
+        Bitmap Open() => PageImage(state + "+open", W, top, bottom, to => { to.DrawImage(PageImage(state, W, top, bottom, Still), page); Beside(to, 1); });
+        // (one tile as it is when chosen, by itself)
+        RectangleF Round(int i)
+        {
+            var at = Page(tiles[i]); float far = 40 * s, l = MathF.Floor(at.Min(p => p.X) - far), t = MathF.Floor(at.Min(p => p.Y) - far);
+            return new(l, t, MathF.Ceiling(at.Max(p => p.X) + far - l), MathF.Ceiling(at.Max(p => p.Y) + far - t));
+        }
+        (string, int, int) LitKey(int i) { var r = Round(i); return (state + "+lit+" + i + "/" + W + "x" + bottom, (int)r.Width, (int)r.Height); }
+        void Lit(int i, Graphics? to)
+        {
+            var r = Round(i);
+            var image = Drawn(LitKey(i).Item1, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], Page(tiles[i]), c, look, true, m.Percent, 9, laid[i]); });
+            to?.DrawImage(image, r, _alpha);
+        }
+        void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
         if (since > .3f && live && shown >= 1 && back <= 0 && still)
         {
-            g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, to => { to.DrawImage(Flying(), page); Beside(to, 1); }), page, _alpha);
+            g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, Whole), page, _alpha);
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
+            if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i))) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
         else if (since > .3f && still) { g.DrawImage(Flying(), page, _alpha); Beside(g, shown); }
+        else if (live && shown >= 1 && back <= 0 && still)
+        {   // (a move: only the choice just taken changes)
+            g.DrawImage(Open(), page, _alpha);
+            if (sel < 0) return;
+            var at = Page(tiles[sel]); bool on = m.Items[sel].On; float o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s, white = .6f * (1 - since / .16f);
+            void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
+            if (on && o > .1f) { Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); }   // (the frame closes in)
+            Lit(sel, g);
+            if (on && white > 0) Fill(Wider(at, -6 * s), ArtworkTheme.Fade(Color.White, white));
+        }
         else { g.DrawImage(PageImage(state, W, top, bottom, Still), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
         if (live)
@@ -691,7 +766,7 @@ public sealed partial class ClassicSurface
     void PaintMenuField(Graphics g, string id, Color c, int W, float top, float bottom)
     {
         float s = _s, h = bottom - top;
-        g.DrawImage(FieldImage("menu:" + id, c, W, h, 91, LookOf(id).Shade), new RectangleF(0, top, W, h), _alpha);
+        g.DrawImage(FieldImage("menu:" + id, c, W, h, 91, MenuShade(id)), new RectangleF(0, top, W, h), _alpha);
         if (_playRows) return;
         var mark = MenuMark(id, W, top, bottom);
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, h));

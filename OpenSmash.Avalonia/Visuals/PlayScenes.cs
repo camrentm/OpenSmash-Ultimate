@@ -149,7 +149,7 @@ public sealed partial class ClassicSurface
     {
         if (_earlyFor == state || FrozenTime != null && !WipeWhenFrozen) return;
         _earlyFor = state;
-        var all = fields.Select(f => (f, Key: ("field:" + f.Id, Math.Max(1, (int)MathF.Ceiling(f.W)), Math.Max(1, (int)MathF.Ceiling(f.H))))).Where(f => !_scenes.ContainsKey(f.Key)).ToArray();
+        var all = fields.Select(f => (f, Key: ("field:" + f.Id + f.C.ToArgb(), Math.Max(1, (int)MathF.Ceiling(f.W)), Math.Max(1, (int)MathF.Ceiling(f.H))))).Where(f => !_scenes.ContainsKey(f.Key)).ToArray();
         foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();   // (the window had another size)
         Task.Run(() =>
         {
@@ -171,7 +171,7 @@ public sealed partial class ClassicSurface
     }
 
     // A colour field with shafts of light and shade across it, as behind the game's menus.
-    Bitmap FieldImage(string id, Color c, float w, float h, int seed, float dark) => Drawn("field:" + id, w, h, (g, w, h) => PaintField(g, w, h, c, seed, dark));
+    Bitmap FieldImage(string id, Color c, float w, float h, int seed, float dark) => Drawn("field:" + id + c.ToArgb(), w, h, (g, w, h) => PaintField(g, w, h, c, seed, dark));
     void PaintField(Graphics g, float w, float h, Color c, int seed, float dark)
     {
         bool calm = dark < .2f;   // (a panel nobody has selected: broad soft light, hardly any shade)
@@ -194,7 +194,7 @@ public sealed partial class ClassicSurface
     }
 
     // A colour towards its own light: red to orange, blue to sky, green to spring, orange to gold.
-    static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
+    static Color Lit(Color c) => c == PlayRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == PlayOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);
 
     // The picture beside a menu: the launcher's mark, large and flat, as if printed on paper in the page's colour.
     Bitmap SceneImage(Color c, float w, float h, float middle = .5f, float big = .86f) => Drawn("scene:" + c.ToArgb() + middle + big, w, h, (g, w, h) =>
