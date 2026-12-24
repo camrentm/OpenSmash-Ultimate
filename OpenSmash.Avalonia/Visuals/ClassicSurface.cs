@@ -157,11 +157,18 @@ public sealed partial class ClassicSurface : Control
         FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();}
         _paintedAt=Now;
     }
+    // What a file or a folder says, and something else while it can't be read (another program holds it, or it is somebody else's):
+    // that is no reason for a page, or the launcher, not to open.
+    static T Reading<T>(Func<T> read,T otherwise)
+    {
+        try{return read();}catch(Exception error) when(error is IOException or UnauthorizedAccessException){return otherwise;}
+    }
+    static int PluginFiles(Project project)=>Reading(()=>Directory.Exists(project.PathIn("skyline","plugins"))?Directory.GetFiles(project.PathIn("skyline","plugins"),"*.nro").Length:0,0);
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
     public string SavedModsFile(Project project)=>project.PathIn("build","work","launcher_mods.json");
     void ShowSavedMods(Project project)
     {
-        var folders=Directory.Exists(project.PathIn("mods"))?Directory.GetDirectories(project.PathIn("mods")).Select(path=>Path.GetFileName(path)).ToList():[];
+        var folders=Reading<List<string>>(()=>Directory.Exists(project.PathIn("mods"))?Directory.GetDirectories(project.PathIn("mods")).Select(path=>Path.GetFileName(path)).ToList():[],[]);
         try
         {
             string saved=SavedModsFile(project);
@@ -177,7 +184,7 @@ public sealed partial class ClassicSurface : Control
         }
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException){}
         _mods.Clear();
-        _plugins=Directory.Exists(project.PathIn("skyline","plugins"))?Directory.GetFiles(project.PathIn("skyline","plugins"),"*.nro").Length:0;
+        _plugins=PluginFiles(project);
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
@@ -203,9 +210,9 @@ public sealed partial class ClassicSurface : Control
         {
             if(changed)Launcher.UiLocale.Initialize(project.Root);
             string version=project.PathIn("version.txt");
-            _version=File.Exists(version)?File.ReadLines(version).FirstOrDefault(l=>l.Trim().Length>0 && !l.StartsWith('#') && !l.StartsWith(';'))?.Trim()??"":"";
+            _version=Reading(()=>File.Exists(version)?File.ReadLines(version).FirstOrDefault(l=>l.Trim().Length>0 && !l.StartsWith('#') && !l.StartsWith(';'))?.Trim()??"":"","");
             string launch=project.PathIn("build","launch_mode.txt");
-            if(changed && File.Exists(launch)) {string last=File.ReadAllText(launch).Trim();_launchMode=last=="vanilla"?"vanilla":"mods";_lastHdr=last=="hdr";_launched=true;}
+            if(changed && File.Exists(launch)) {string last=Reading(()=>File.ReadAllText(launch).Trim(),"");_launchMode=last=="vanilla"?"vanilla":"mods";_lastHdr=last=="hdr";_launched=true;}
             ShowSavedMods(project);PresetsReload();
             if(changed||!wasBuilt&&_built)LoadSettings();
         }
@@ -250,7 +257,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(Project==null) return;
         string saved=Project.PathIn("dump","build_folders.txt");
-        if(File.Exists(saved)) foreach(var line in File.ReadLines(saved))
+        if(File.Exists(saved)) foreach(var line in Reading(()=>File.ReadAllLines(saved),[]))
         { int i=line.IndexOf('='); if(i<0)continue; string key=line[..i],value=line[(i+1)..]; if(key=="game")_gamePath=value; if(key=="keys")_keysPath=value; if(key=="firmware")_fwPath=value; }
         string app=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var bases=new[]{app,Path.Combine(home,".local","share"),Path.Combine(home,"Library","Application Support")};
@@ -262,7 +269,7 @@ public sealed partial class ClassicSurface : Control
             foreach(string fw in new[]{Path.Combine(dir,"nand","system","Contents","registered"),Path.Combine(dir,"bis","system","Contents","registered")}) if(_fwPath==""&&Directory.Exists(fw))_fwPath=fw;
         }
         if(_keysPath==""&&File.Exists(Path.Combine(home,".switch","prod.keys")))_keysPath=Path.Combine(home,".switch");
-        string online=Project.ConfigFile("online_name.txt"); if(File.Exists(online))_username.Text=File.ReadAllText(online).Trim();
+        string online=Project.ConfigFile("online_name.txt"); if(File.Exists(online))_username.Text=Reading(()=>File.ReadAllText(online).Trim(),_username.Text);
         CheckFolders();
     }
     public bool CheckFolders()

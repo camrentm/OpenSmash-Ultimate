@@ -23,20 +23,27 @@ internal sealed class SharedPads(IPadSource pads) : IPadSource
 // controllers.ini as it is now, read again only when it has changed: the page asks for it many times a frame.
 internal sealed class PadFile(string path)
 {
-    (DateTime At, long Size) read; string text = "";
+    (DateTime At, long Size) read; string text = ""; bool unread;
     public string Text()
     {
         try
         {
             var file = new FileInfo(path);
+            unread = false;
             if (!file.Exists) { read = default; return text = ""; }
             var now = (file.LastWriteTimeUtc, file.Length);
             if (now != read) { text = File.ReadAllText(path); read = now; }
             return text;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unread = true; return text; }   // (another program holds it: as it was)
     }
-    public void Forget() => read = default;
+    // Written whole beside it, then put in its place. Not while it can't be read: what else is in it would be lost.
+    public void Write(string now)
+    {
+        if (unread) throw new IOException(UiLocale.Text("Another program is using this file."));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string half = path + ".tmp"; File.WriteAllText(half, now, new System.Text.UTF8Encoding(false)); File.Move(half, path, true); read = default;
+    }
 }
 
 // What each of the console's buttons is on a pad, as the game works it out (runtime/hle_pad.c dev_configure).

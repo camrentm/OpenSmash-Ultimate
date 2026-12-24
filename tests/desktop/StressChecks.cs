@@ -50,12 +50,12 @@ static class StressChecks
     public static void Run(string temporary, int seed = 1, int steps = 240)
     {
         string root = Path.Combine(temporary, "stress-checks");
-        foreach (string d in new[] { "tools", "runtime", "build", "config", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
+        foreach (string d in new[] { "tools", "runtime", "build", "build/work", "config", "mods/one", "dump", "skyline/plugins" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "config", "version.ini"), "1");
         var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         var random = new Random(seed); var last = new Queue<string>(); var pads = new Pads();
         T One<T>(IReadOnlyList<T> of) => of[random.Next(of.Count)];
-        string[] files = ["display.ini", "controllers.ini", "launcher.ini", "online_server.txt", "online_name.txt", "online_direct.txt", "online_delay.txt", "server_region.txt", "yuzu_client.json", "presets.json", "news_read.txt", "save_disk.txt"];
+        string[] files = ["display.ini", "controllers.ini", "launcher.ini", "online_server.txt", "online_name.txt", "online_direct.txt", "online_delay.txt", "server_region.txt", "yuzu_client.json", "launch_presets.json", "news_read.txt", "notices_seen.txt", "save_disk.txt", "crash_reports.txt", "../version.txt", "../build/launch_mode.txt", "../build/menu_sounds.txt", "../build/work/launcher_mods.json", "../dump/build_folders.txt", "../mods/one/info.toml"];
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; var s = window.Surface; s.PadSourceFactory = () => pads; window.Show();
         s.FrozenTime = 50; s.WipeWhenFrozen = true; s.HdrSupported = s.ArenaSupported = true;
         var hits = typeof(ClassicSurface).GetField("_hits", Any)!; var tick = typeof(ClassicSurface).GetMethod("Tick", Any)!; var ticked = typeof(ClassicSurface).GetField("_lastTick", Any)!; var pollPage = typeof(ClassicSurface).GetMethod("PollPads", Any)!;
@@ -71,9 +71,17 @@ static class StressChecks
         void Press(Key key) { var with = random.Next(12) == 0 ? RawInputModifiers.Control : RawInputModifiers.None; window.KeyPress(key, with, PhysicalKey.None, null); window.KeyRelease(key, with, PhysicalKey.None, null); }
         (string Id, System.Drawing.RectangleF R)[] Spots() => ((List<(string Id, System.Drawing.RectangleF R)>)hits.GetValue(s)!).Where(h => h.Id is not ("close" or "min" or "max")).ToArray();
         Avalonia.Point In(System.Drawing.RectangleF r) => new(r.X + r.Width * random.NextDouble(), r.Y + r.Height * random.NextDouble());
+        bool locked = false; FileStream? held = null;
         void Damage()
         {
-            string name = One(files), file = Path.Combine(root, "config", name); int how = random.Next(8); Did($"{name} damaged ({how})");
+            string name = One(files), file = Path.Combine(root, "config", name); int how = random.Next(10); Did($"{name} damaged ({how})");
+            if (how == 8 && !OperatingSystem.IsWindows())
+            {   // (a folder that can't be written to, or not even read, until the next time. Root may do both all the same: run this as another user)
+                locked = !locked; foreach (string folder in new[] { "config", "build", "mods" }) File.SetUnixFileMode(Path.Combine(root, folder), locked ? One([(UnixFileMode)0, UnixFileMode.UserRead | UnixFileMode.UserExecute]) : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); return;
+            }
+            if (locked) return;
+            held?.Dispose(); held = null;
+            if (how == 9) { if (File.Exists(file)) held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return; }   // (another program holds it, until the next time)
             if (Directory.Exists(file)) { Directory.Delete(file); return; }
             byte[] noise = new byte[random.Next(1, 3000)]; random.NextBytes(noise);
             string junk = name.EndsWith(".json") ? One(["{", "[]", "null", "{\"presets\":null}", "{\"presets\":[null,1,{}]}", "\"\"", "{\"Server\":null,\"Nickname\":null}"])
@@ -144,7 +152,7 @@ static class StressChecks
             }
         }
         catch (Exception e) { throw new Exception($"FAIL stress {seed} after: {string.Join(", ", last)}\n{(e as TargetInvocationException)?.InnerException ?? e}"); }
-        finally { s.GameRunning = s.StartingGame = s.OperationRunning = false; s.StopMenuPads(); try { window.Close(); } catch (Exception) when (last.Count > 0) { } }
+        finally { held?.Dispose(); if (!OperatingSystem.IsWindows()) foreach (string folder in new[] { "config", "build", "mods" }) File.SetUnixFileMode(Path.Combine(root, folder), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); s.GameRunning = s.StartingGame = s.OperationRunning = false; s.StopMenuPads(); try { window.Close(); } catch (Exception) when (last.Count > 0) { } }
         Console.WriteLine($"PASS stress {seed}: {steps} steps with controllers, damaged files, games and jobs; slowest {slowest * 1000:0} ms ({slow})");
     }
 }

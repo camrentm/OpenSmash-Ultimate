@@ -97,7 +97,23 @@ public sealed partial class ClassicSurface
         _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();InvalidateVisual();
         _ = MarketplaceScript(UiLocale.WebScript+"window.__opensmashSetLocale && window.__opensmashSetLocale(window.__opensmashLocale);");
     }
-    void LoadSettings() { if(Project!=null)ReadSettings(); }
+    // (a file that another program holds: the page opens with what was read last, and says so)
+    void LoadSettings()
+    {
+        if(Project!=null&&ReadSettingsOrKeep() is {} fault)
+            Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!HasPrompt)Alert("Could not read the settings",fault.Message);});   // (after the page has opened: Navigate closes what is open)
+    }
+    // (reading begins by forgetting what was read before: what a file refuses to give is put back)
+    Exception? ReadSettingsOrKeep()
+    {
+        var was=_iniValues.ToArray();var changed=_changedSettings.ToArray();
+        try{ReadSettings();return null;}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+        {
+            foreach(var (key,value) in was)_iniValues[key]=value;
+            _changedSettings.UnionWith(changed);return error;
+        }
+    }
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
     public bool ValidateSettingsForPlay()
     {
@@ -253,7 +269,7 @@ public sealed partial class ClassicSurface
     public void SetMods(string json)
     {
         using var doc=JsonDocument.Parse(json);
-        _plugins=Project!=null&&Directory.Exists(Project.PathIn("skyline","plugins"))?Directory.GetFiles(Project.PathIn("skyline","plugins"),"*.nro").Length:0;
+        _plugins=Project!=null?PluginFiles(Project):0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
         _modPictures.Clear();   // (only where they are: ModPictures.cs reads the one that is looked at)
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();

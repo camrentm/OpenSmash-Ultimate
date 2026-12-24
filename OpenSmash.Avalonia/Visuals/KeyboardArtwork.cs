@@ -86,7 +86,7 @@ internal sealed class KeyMap(string iniPath)
     void Write(string section, string key, string? value, string done) => Save(PadProfile.Set(file.Text(), section, key, value), done);
     void Save(string text, string done)
     {
-        try { Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!); File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget(); Status = done; }
+        try { file.Write(text); Status = done; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = "controllers.ini could not be written: " + e.Message; }
     }
 }

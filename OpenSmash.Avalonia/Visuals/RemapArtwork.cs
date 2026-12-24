@@ -150,11 +150,7 @@ internal sealed class RemapState
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("controllers.ini could not be written: " + e.Message, true); }
     }
 
-    void Save(string text)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
-        File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget();
-    }
+    void Save(string text) => file.Write(text);
 
     void SetStatus(string text, bool bad) { Status = text; StatusBad = bad; }
 }

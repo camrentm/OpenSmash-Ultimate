@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
 using OpenSmash;
 using OpenSmash.Core;
 using OpenSmash.Launcher;
@@ -45,10 +46,51 @@ static class StabilityChecks
             s.EndInstall(1); Check(true, "odd lines from a build are passed over"); s.SetProject(project);
 
             // a list whose choices have become fewer since one was pointed at
-            s.Navigate("settings"); Frame(); s.ChangeSetting("window", "windowed");
-            typeof(ClassicSurface).GetField("_openDropdownKey", Any)!.SetValue(s, "window"); typeof(ClassicSurface).GetField("_dropdownHoverIndex", Any)!.SetValue(s, 99); typeof(ClassicSurface).GetField("_sideColumn", Any)!.SetValue(s, false);
-            s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, Source = s });
-            Check(s.GetSetting("window") == "windowed", "a choice that a list no longer has chooses nothing");
+            s.Navigate("settings"); Frame(); s.ChangeSetting("window", "windowed"); void Set(string field, object value) => typeof(ClassicSurface).GetField(field, Any)!.SetValue(s, value);
+            void Choose(int at) { Set("_settingsTab", 0); Set("_sideColumn", false); Set("_openDropdownKey", "window"); Set("_dropdownHoverIndex", at); s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter, Source = s }); }
+            Choose(1); string chosen = s.GetSetting("window"); Choose(99);
+            Check(chosen != "windowed" && s.GetSetting("window") == chosen, "a choice that a list no longer has chooses nothing");
+
+            // files that another program holds, or that a folder stands in the place of: the launcher opens, every page does, and what is asked goes away
+            string[] files = ["config/display.ini", "config/controllers.ini", "config/launcher.ini", "config/online_server.txt", "config/online_name.txt", "config/online_direct.txt", "config/online_delay.txt", "config/server_region.txt", "config/crash_reports.txt", "config/yuzu_client.json",
+                "config/launch_presets.json", "config/news_read.txt", "config/notices_seen.txt", "config/save_disk.txt", "version.txt", "build/launch_mode.txt", "build/menu_sounds.txt", "build/work/launcher_mods.json", "dump/build_folders.txt"];
+            void Open()
+            {
+                var other = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; other.Show(); var t = other.Surface; t.FrozenTime = 50;
+                try
+                {
+                    void Settle() { Dispatcher.UIThread.RunJobs(); t.Activate("modal:yes"); if (t.HasPrompt) throw new Exception("a question stays open on " + t.CurrentView); }
+                    Settle();
+                    foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup" }) { t.Navigate(page); t.FrozenTime += .6; t.InvalidateVisual(); using (other.CaptureRenderedFrame()) { } Settle(); }
+                    t.Navigate("play"); _ = t.ShowUpdatePrompt(); t.Activate("update_prompt:dont"); t.Activate("update_prompt:later"); if (t.HasPrompt) throw new Exception("the update question stays");
+                    t.Navigate("settings"); t.SetProject(new Project(root, Project.CurrentPlatform)); Settle();
+                }
+                finally { t.StopMenuPads(); other.Close(); }
+            }
+            foreach (string name in files)
+            {
+                string file = Path.Combine(root, name); Directory.CreateDirectory(Path.GetDirectoryName(file)!); if (!File.Exists(file)) File.WriteAllText(file, "");
+                try { using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Open(); File.Delete(file); Directory.CreateDirectory(file); Open(); Directory.Delete(file); } catch (Exception e) { throw new Exception("FAIL with " + name + " held: " + e, e); }
+            }
+            string settings = Path.Combine(root, "config", "display.ini"); File.WriteAllText(settings, "volume=40\n"); s.Navigate("play"); s.Navigate("settings"); File.SetLastWriteTimeUtc(settings, DateTime.UtcNow.AddMinutes(1));
+            using (new FileStream(settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) s.ReloadSettingsIfChanged();
+            Check(s.GetSetting("volume") == "40", "settings that can't be read again keep their values");
+            Check(true, $"{files.Length} files held by another program, or a folder in their place: the launcher opens and so do its pages");
+
+            // a mods tool that never ends: what is clicked meanwhile is passed over, so the launcher must come back by itself
+            string tool = Path.Combine(root, "tools", "os_mods.py"); File.WriteAllText(tool, "import time\nprint('{', flush=True)\ntime.sleep(20)\n");
+            var patience = MainWindow.ModStatusPatience; MainWindow.ModStatusPatience = TimeSpan.FromSeconds(1); s.Navigate("mods");
+            try
+            {
+                var check = (Task)typeof(MainWindow).GetMethod("CheckExternalChanges", Any)!.Invoke(window, [false, true])!;
+                for (var waited = Stopwatch.StartNew(); !check.IsCompleted && waited.Elapsed.TotalSeconds < 10;) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(10); }
+                Check(check.IsCompleted && s.HasPrompt && !(bool)typeof(MainWindow).GetField("_checkingChanges", Any)!.GetValue(window)!, "a mods tool that hangs is ended, and said");
+            }
+            finally { MainWindow.ModStatusPatience = patience; File.WriteAllText(tool, ""); s.Activate("modal:yes"); }
+
+            // left open for days, with an error now and then; and an error with every picture
+            long now = 0; bool closed = false; for (int i = 0; i < 100; i++) closed |= LauncherCrash.TooMany(now += 10_000); bool loop = false; for (int i = 0; i < 30; i++) loop |= LauncherCrash.TooMany(now += 16);
+            Check(!closed && loop, "single errors never add up to closing the launcher, one that keeps coming back does");
         }
         finally { window.Close(); }
     }
@@ -63,5 +105,12 @@ static class StabilityChecks
     {
         File.WriteAllText(ini, "[keyboard]\nA = 0xffffffffff, , num\nB = f, 0x, f99\n");
         var map = new KeyMap(ini); Check(map.Keys("A").Length == 0 && map.Keys("B").SequenceEqual([(int)'F']), "keyboard settings with nothing between two commas are read");
+        // (held by another program while a button is changed: its other lines were lost)
+        var pads = new PadFile(ini); string was = pads.Text(); bool refused = false;
+        using (new FileStream(ini, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { File.SetLastWriteTimeUtc(ini, DateTime.UtcNow.AddMinutes(1)); if (pads.Text() != was) throw new Exception("FAIL a held file reads as empty"); }
+        using (new FileStream(ini, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { pads.Text(); }
+        try { pads.Write("[keyboard]\n"); } catch (IOException) { refused = true; }
+        Check(refused && File.ReadAllText(ini) == was, "controller settings that can't be read are not written over");
+        pads.Text(); pads.Write("[keyboard]\nA = G\n"); Check(pads.Text() == "[keyboard]\nA = G\n" && !File.Exists(ini + ".tmp"), "and are written once they can be");
     }
 }
