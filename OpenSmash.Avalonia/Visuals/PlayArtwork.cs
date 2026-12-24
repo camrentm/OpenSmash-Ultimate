@@ -382,11 +382,11 @@ public sealed partial class ClassicSurface
             foreach (var m in menus)
             {
                 at = "play:open:" + m.Id; if (_scenes.Keys.Any(k => k.Item1 == state + "+plate+" + at) || !WarmOnce(at)) continue;
-                sel = Array.IndexOf(menus, m); if (WindowFrame.OnCard) WindowFrame.Ahead(Chosen()); else Plate();
+                sel = Array.IndexOf(menus, m); if (WindowFrame.OnCard) CardPictures.Want(Chosen()); else Plate();
                 (sel, at) = now; return;
             }
             (sel, at) = now;
-            if (!_scenes.Keys.Any(k => k.Item1 == state + "+only+" + at) && WarmOnce("+only+" + at)) WindowFrame.Ahead(Alone());   // (for when Play is come back to)
+            if (!_scenes.Keys.Any(k => k.Item1 == state + "+only+" + at) && WarmOnce("+only+" + at)) CardPictures.Want(Alone());   // (for when Play is come back to)
         }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
         if (live && _entering && Lively && PlayRoom(W, bottom - top, 2)) { if (WindowFrame.OnCard) { Resting(); Named(); } else Whole(); }   // (made with the first frame, not in the middle of the opening)
@@ -397,7 +397,7 @@ public sealed partial class ClassicSurface
             DrawWhole(g); PaintPanelBars(g, menus, W, top, bottom, _ => 0);
             if (live && !_playRows && Drift(since - .5f) is var drift && drift != 0) Pour(g, since, DiscR * s, PanelShape(sel, n, W, top, bottom, s, false), drift);
             if (live && !_playRows) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
-            if (live && chosen == null && since > .4f && !WarmMenu(menus[sel], W, top, bottom)) WarmPlates();   // (one thing a frame)
+            if (live && chosen == null && since > (CardPictures.Ready ? .15f : .4f) && !WarmMenu(menus[sel], W, top, bottom)) WarmPlates();   // (one thing a frame)
             return;
         }
         if (!come && live && Nudge == (0, 0) && Down(at))
@@ -535,7 +535,7 @@ public sealed partial class ClassicSurface
         try
         {
             Field(); Bitmap.ForCard(1, 1, g => PaintPlayMenu(g, m, W, top, bottom, false, 1)).Dispose();
-            if (!_warmLeft) foreach (var one in _shown.Distinct()) WindowFrame.Ahead(one, soon);
+            if (!_warmLeft) foreach (var one in _shown.Distinct()) CardPictures.Want(one, soon);
         }
         finally { _shown = null; }
         void Field() => FieldImage("menu:" + PanelOf(m.Id), PanelColor(m.Id), W, bottom - top, 91, MenuShade(m.Id));   // (first: it lies in the others)
@@ -808,7 +808,7 @@ public sealed partial class ClassicSurface
         {
             var r = Round(i);
             var image = Drawn(LitKey(i).Item1, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], Page(tiles[i]), c, look, true, -1, 9, laid[i]); });
-            if (to == null && !_warming) WindowFrame.Ahead(image);
+            if (to == null && !_warming) CardPictures.Want(image);
             to?.DrawImage(image, r, _alpha);
         }
         // (what is being done: its tile when nothing is done and when all is, as far as it is, and the words over it)

@@ -18,20 +18,21 @@ static class WindowFrameChecks
         File.WriteAllText(Path.Combine(home, "tools", "os_mods.py"), "");
         var project = new Project(home, Project.CurrentPlatform);
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic fixture");
-        SKBitmap[] Pictures(bool card)
+        SKBitmap[] Pictures(bool card, bool given = false)
         {
-            WindowFrame.UseCard(card);
+            WindowFrame.UseCard(card); CardPictures.Pretend = given;
             var window = new MainWindow([], home, enableBackgroundActions: false); window.Show(); window.Width = 1280; window.Height = 720;
             var s = window.Surface; double start = 100; s.FrozenTime = start; s.WipeWhenFrozen = true; var all = new List<SKBitmap>();
-            void At(double t)
+            void At(double t, bool still = true)
             {
                 s.FrozenTime = start + t; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); window.CaptureRenderedFrame()?.Dispose();
+                for (int k = 0; given && still && (k < 4 || CardPictures.Waiting > 0) && k < 400; k++) { Thread.Sleep(CardPictures.Waiting > 0 ? 5 : 0); s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); window.CaptureRenderedFrame()?.Dispose(); }   // (until all of the page's pictures are there)
                 using var frame = window.CaptureRenderedFrame(); using var png = new MemoryStream(); frame!.Save(png); all.Add(SKBitmap.Decode(png.ToArray()));
             }
-            s.Navigate("play"); At(2); s.Activate("play:open:vanilla"); At(2.1); At(2.3); At(4);
+            s.Navigate("play"); At(2); s.Activate("play:open:vanilla"); At(2.1, false); At(2.3, false); At(4);
             foreach (string page in new[] { "mods", "news", "settings", "profile" })
             {
-                double t = s.FrozenTime!.Value - start; s.Navigate(page); At(t + .08); s.Navigate("play"); At(t + .16);   // (left again while it comes in: a frame within a frame)
+                double t = s.FrozenTime!.Value - start; s.Navigate(page); At(t + .08, false); s.Navigate("play"); At(t + .16, false);   // (left again while it comes in: a frame within a frame)
                 s.Navigate(page); At(t + 2);
             }
             // (a size whose top bar ends between two points: the parts of a page have to meet all the same)
@@ -41,7 +42,13 @@ static class WindowFrameChecks
         }
         try
         {
-            var mine = Pictures(false); var card = Pictures(true);
+            var mine = Pictures(false); var card = Pictures(true); var points = Pictures(true, true); int held = CardPictures.Held; CardPictures.Pretend = false;
+            Check(held > 10, $"the card is given what was painted beside the window ({held} pictures)");
+            for (int i = 0; i < mine.Length; i++)
+            {   // (painted by the processor both times: only the edge that lies between two points may differ)
+                var a = mine[i].Pixels; var b = points[i].Pixels; int far = Enumerable.Range(0, a.Length).Count(k => Math.Max(Math.Abs(a[k].Red - b[k].Red), Math.Max(Math.Abs(a[k].Green - b[k].Green), Math.Abs(a[k].Blue - b[k].Blue))) > 48);
+                Check(a.Length == b.Length && far < a.Length / (i is 1 or 2 ? 200 : 500), $"and shows it where it belongs ({i + 1}: {far} points differ)");
+            }
             for (int i = 0; i < mine.Length; i++)
             {
                 var a = mine[i].Pixels; var b = card[i].Pixels;
@@ -55,15 +62,21 @@ static class WindowFrameChecks
             }
             // (the kept pictures of a page are only written down for the card, and hold no points of their own)
             WindowFrame.UseCard(true); int asked = 0;
-            using var kept = Bitmap.ForCard(40, 30, g => { asked++; using var b = new SolidBrush(System.Drawing.Color.Red); g.FillRectangle(b, 10, 10, 20, 10); });
+            var kept = Bitmap.ForCard(40, 30, g => { asked++; using var b = new SolidBrush(System.Drawing.Color.Red); g.FillRectangle(b, 10, 10, 20, 10); });
             Check(asked == 1 && kept.Width == 40 && kept.Height == 30 && kept.Image().Width == 40 && ReferenceEquals(kept.Image(), kept.Image()), "a kept picture for the card is written down once");
             Check(kept.Native.GetPixel(20, 15) == SKColors.Red && kept.Native.GetPixel(2, 2).Alpha == 0, "and painted by the processor when its points are asked for");
             // (one made ahead goes along with a frame of the window, and nothing of it shows: the frames above had theirs. On News, where nothing more is made ahead)
-            WindowFrame.DropAhead(); WindowFrame.Ahead(kept); int waited = WindowFrame.Waiting;
-            var later = new MainWindow([], home, enableBackgroundActions: false); later.Show(); later.Surface.FrozenTime = 100; later.Surface.Navigate("news"); Dispatcher.UIThread.RunJobs(); later.CaptureRenderedFrame()?.Dispose(); int left = WindowFrame.Waiting; later.Close();
-            Check(waited == 1 && left == 0, "a picture made ahead goes to the card with the next frame");
-            WindowFrame.UseCard(false); WindowFrame.Ahead(kept); Check(WindowFrame.Waiting == 0, "without a card there is nothing to send ahead");
+            CardPictures.Want(kept); Check(!CardPictures.Ready && CardPictures.Waiting == 0, "without a card there is nothing to send ahead");
+            CardPictures.Pretend = true; CardPictures.Give(null); CardPictures.Want(kept); CardPictures.Want(kept, true);
+            for (int k = 0; k < 400 && kept.OnCard == null; k++) { Thread.Sleep(5); CardPictures.Give(null); }
+            var there = kept.OnCard; int with = CardPictures.Held; Check(there != null && CardPictures.Waiting == 0, "a picture made ahead goes to the card with the next frame, once");
+            using (var recorder = new SKPictureRecorder())
+            {   // (the page lets go of it while a frame that shows it is still being drawn)
+                CardPictures.Begin(40, 30); recorder.BeginRecording(new SKRect(0, 0, 40, 30)).DrawImage(CardPictures.Shown(kept)!, 0, 0); var frame = new Shot(recorder.EndRecording(), false); CardPictures.Written(frame);
+                kept.Dispose(); CardPictures.Give(null); Check(there!.Handle != 0 && CardPictures.Held == with - 1, "and stays there as long as a frame shows it");
+                frame.Release(); CardPictures.Give(null); Check(there.Handle == 0, "and no longer");
+            }
         }
-        finally { WindowFrame.UseCard(false); WindowFrame.DropAhead(); }
+        finally { WindowFrame.UseCard(false); CardPictures.Pretend = false; }
     }
 }

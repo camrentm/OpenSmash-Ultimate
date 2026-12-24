@@ -31,10 +31,10 @@ internal static class Program
     /// <summary>what Avalonia writes with where nothing else is said: the launcher's own font, so that no second one comes along</summary>
     internal static FontManagerOptions OwnFont=>new(){DefaultFamilyName="avares://OpenSmash.Avalonia/Assets/MPLUS1p-Medium.ttf#M PLUS 1p"};
     /// <summary>the launcher as it runs; tests/desktop --frame-rate measures with the same settings</summary>
-    // (room on the graphics card for the pages' pictures, WindowFrame.cs: Skia's own 28 MB do not hold one maximized page and the
-    // window's layer, and then the page is sent to the card again in every frame)
+    // (room on the graphics card beside the pages' pictures, which have their own: CardPictures.cs. Skia's own 28 MB do not hold the window's
+    // layer and a maximized page that is not there yet, and then the page is sent to the card again in every frame)
     internal static AppBuilder Builder()=>AppBuilder.Configure<App>().UsePlatformDetect().With(OwnFont).LogToTrace()
-        .With(new SkiaOptions{MaxGpuResourceSizeBytes=192L<<20})
+        .With(new SkiaOptions{MaxGpuResourceSizeBytes=96L<<20})
         // (Windows: how the frames get to the screen. Avalonia's first choice, WinUI's composition, showed one at every second refresh of the
         // screen: 82 a second at 165 Hz, a swap chain of the window's own 161 to 165, 2560x1600 on a Radeon 780M. OPENSMASH_PRESENT=winui,
         // direct or redirect chooses another)
