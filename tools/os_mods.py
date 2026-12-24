@@ -154,18 +154,33 @@ def thumb_for(folder, name, cache):
     return dest
 
 
-def url_thumb(url, cache, name):
+_no_answer = False   # (GameBanana did not answer in this run: url_thumb)
+
+
+def url_thumb(url, cache, name, fetch=True):
+    """The kept small copy of a mod's picture on GameBanana. Without one it is fetched (fetch), but a connection that fails
+    once is not tried again for this run's other pictures: the list, and a start of the game, waits for them."""
+    global _no_answer
     if not url:
         return ""
     dest = os.path.join(cache, mods.safe_name(name) + ".png")
     try:
         if not os.path.exists(dest) or os.path.getsize(dest) == 0:
+            if not fetch or _no_answer:
+                return ""
+            import urllib.error
             import urllib.request
             from PIL import Image
             import io
             req = urllib.request.Request(url, headers={"User-Agent": "OpenSmash"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                raw = r.read()
+            try:
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    raw = r.read()
+            except urllib.error.HTTPError:   # (this picture only)
+                return ""
+            except OSError:
+                _no_answer = True
+                return ""
             im = Image.open(io.BytesIO(raw)).convert("RGBA")
             im.thumbnail((128, 128))
             os.makedirs(cache, exist_ok=True)
@@ -270,7 +285,8 @@ def normalize_picks(tree, prefer=None):
     return changed
 
 
-def status(tree):
+def status(tree, fetch=True):
+    """What the launcher's Mods page shows. fetch=False (status --no-fetch): nothing is asked of the internet."""
     try:   # (an HDR replace that was stopped half way put right first: tools/hdr.py JOURNAL)
         if os.path.isfile(hdr.journal_path(tree)) and not hdr._job_running(tree):
             hdr.recover(tree)
@@ -284,7 +300,7 @@ def status(tree):
         annotate(tree, m)
     keys, picks, titles = annotate_groups(data)
     for key, g in titles.items():
-        g["thumb"] = url_thumb(g["image"], cache, key) or next(
+        g["thumb"] = url_thumb(g["image"], cache, key, fetch) or next(
             (m["thumb"] for m in data["mods"] if m.get("group") == key and m.get("thumb")), "")
     for m in data["mods"]:
         g = titles.get(m.get("group", ""))
@@ -376,7 +392,7 @@ def main(argv):
     cmd = argv[1] if len(argv) > 1 else "status"
     try:
         if cmd == "status":
-            return status(tree)
+            return status(tree, fetch="--no-fetch" not in argv[2:])
         if cmd in ("enable", "disable"):
             if len(argv) < 3:
                 raise mods.Error("name the mod's folder")

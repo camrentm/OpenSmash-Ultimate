@@ -51,17 +51,21 @@ public sealed partial class ClassicSurface
     const float AskPad = 36, AskHead = 64, AskButton = 54, AnswerPx = 20;
     void PaintBox(Graphics g, int W, int H, Question q, float seen, float size)
     {
-        float s = _s, mw = Math.Min(q.Wide * s, W - 40 * s), pad = AskPad * s, inner = mw - 2 * pad, gap = 16 * s, bh = AskButton * s;
+        float s = _s, pad = AskPad * s, gap = 16 * s, bh = AskButton * s, longest = q.Answers.Length == 0 ? 0 : q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s));
         using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
 
         // the answers, all as wide as the longest: beside each other, or above each other in a window too narrow for that
-        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s)) + 60 * s);
+        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, longest + 60 * s);
         int across = Math.Max(1, q.Answers.Length); bool stacked = false;
+        // (a box is a little wider for long answers, as other languages have them)
+        float mw = Math.Min(Within(across * wide + (across - 1) * gap + 2 * pad, q.Wide * s, q.Wide * 1.25f * s), W - 40 * s), inner = mw - 2 * pad;
+        // (a tall window has room for them above each other before their words get too small)
         if (across * wide + (across - 1) * gap > inner)
         {
             float fit = (inner - (across - 1) * gap) / across;
-            if (fit >= wide * .8f || fit >= 150 * s) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
+            if (fit >= wide * .8f || fit >= 150 * s && (W > H * 1.3f || fit - 28 * s >= longest * .74f)) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
         }
+        float px = Math.Min(1, (wide - 28 * s) / Math.Max(1, longest)) * AnswerPx * s;   // (all of them in one size)
         int down = stacked ? q.Answers.Length : q.Answers.Length > 0 ? 1 : 0;
         float answers = down * bh + Math.Max(0, down - 1) * gap;
 
@@ -95,7 +99,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < q.Answers.Length; i++)
         {
             var a = q.Answers[stacked ? q.Answers.Length - 1 - i : i];   // (the main one is the last beside the others, the first above them)
-            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, AnswerPx * s);
+            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, px);
         }
         PopFade(g, st);
     }

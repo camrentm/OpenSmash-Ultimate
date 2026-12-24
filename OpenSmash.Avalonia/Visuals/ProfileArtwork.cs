@@ -456,8 +456,12 @@ public sealed partial class ClassicSurface
         RowBar(g, x, ry, w, rowH, false, end, 0, shownOn ? Vivid(rc) : TileDark(rc));
         string show = UiLocale.Text("Show me on leaderboards");
         float spx = 19 * s, sw = NameWidth(show, spx), sroom = w - end - 48 * s;
+        int middle = sroom / sw < .75f ? Enumerable.Range(1, show.Length - 2).Where(i => show[i] == ' ').OrderBy(i => Math.Abs(2 * i - show.Length)).FirstOrDefault() : 0;
+        string[] lines = middle > 0 ? [show[..middle], show[(middle + 1)..]] : [show];   // (two lines before it gets too small to read)
+        if (lines.Length > 1) { spx = 15 * s; sw = lines.Max(l => NameWidth(l, spx)); }
         if (sw > sroom) { spx *= sroom / sw; sw = sroom; }
-        PaintName(g, show, x + 22 * s + sw / 2, ry + rowH / 2, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
+        for (int i = 0; i < lines.Length; i++)
+            PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 17 * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
         float px = x + w - pw - 14 * s, py = ry + 8 * s, ph = rowH - 16 * s;
         PillLands(g, "shown", c.Shown ? "On" : "Off", true, px, py, pw, ph, () => PaintPill(g, UiLocale.Text(c.Shown ? "On" : "Off"), px, py, pw, ph, c.Shown, true));
         }));
@@ -1108,8 +1112,9 @@ public sealed partial class ClassicSurface
             Color ink = on ? Color.White : current ? PillYellow : TilePale(PageColor());
             if (key != null) DrawFighter(g, key, rx + 7 * s, ry + (rowH - icon) / 2, icon);
             else DrawMark(g, "list", new Turn(18 * s / 48, 0, rx + 13 * s, ry + (rowH - 18 * s) / 2).At, ink);
-            var f = FB(15.5f * s, true);
-            DrawName(g, NewsFit(g, key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters"), f, rw - (current ? 82 : 58) * s), f, ink, rx + 44 * s, ry, rowH);
+            string name = key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters"); float space = rw - (current ? 82 : 58) * s;
+            var f = FB(15.5f * s * Within(space / Math.Max(1, ArtworkTheme.TextWidth(g, name, FB(15.5f * s, true), 0, false)), .8f, 1), true);   // (smaller before it is cut)
+            DrawName(g, NewsFit(g, name, f, space), f, ink, rx + 44 * s, ry, rowH);
             if (current) DrawMark(g, "check", new Turn(16 * s / 48, 0, rx + rw - 26 * s, ry + (rowH - 16 * s) / 2).At, ink);
             float ht = Math.Max(ry, ly), hb = Math.Min(ry + rowH, ly + shown * rowH);
             if (hb - ht > 1) AddHit("comp:pick:" + key, rx, ht, rw, hb - ht);

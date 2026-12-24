@@ -89,7 +89,7 @@ static class HdrChecks
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic fixture");
         string[] Calls()
         {
-            var calls = File.Exists(At("calls.txt")) ? File.ReadAllLines(At("calls.txt")).Where(l => l != "os_mods.py status").ToArray() : [];
+            var calls = File.Exists(At("calls.txt")) ? File.ReadAllLines(At("calls.txt")).Where(l => !l.StartsWith("os_mods.py status")).ToArray() : [];
             File.Delete(At("calls.txt"));
             return calls;
         }

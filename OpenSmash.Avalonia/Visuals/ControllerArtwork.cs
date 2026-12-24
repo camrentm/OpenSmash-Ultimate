@@ -504,6 +504,9 @@ public sealed partial class ClassicSurface
         ControlCell(g, "remap", b, label, layout?.Shown(b) ?? "", x, y, w, h, beside, layout != null, enabled, on, down, _remap?.Capturing == b, layout?.Changed(b) == true);
     void ControlCell(Graphics g, string kind, string b, string label, string text, float x, float y, float w, float h, bool beside, bool there, bool enabled, bool on, bool down, bool capturing, bool changed)
     {
+        // (what is printed on a controller is no word of the launcher's: with the space, "Options" is not looked up and stays as it is on the pad)
+        static string AsPrinted(string name) => name is "Start" or "Options" or "Share" ? name + " " : name;
+        (label, text) = (AsPrinted(label), AsPrinted(text));
         bool bare = label == ""; float s = _s, name = beside || bare ? 0 : 23 * s, bx = x, by = y + name, bw = w, bh = h - name;
         string id = $"{kind}:set:{b}", undo = $"{kind}:clear:{b}";
         bool hot = _hover == undo || _hover == "" && _keys && _remapFocus == undo;
@@ -511,7 +514,8 @@ public sealed partial class ClassicSurface
         if (capturing) KeepsMoving();
         float lit = Glide($"cell:{kind}:{b}", down ? 1 : 0, 40), beat = capturing ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 0;
         lit = MathF.Round(lit * 4) / 4; beat = MathF.Round(beat * 6) / 6;
-        bool undoable = changed && !capturing, corner = undoable && w < 84 * s;   // (corner: a small box has its Default on its corner, not in the room of its name)
+        float end = label is "-" or "+" ? 23 * s : !beside ? 0 : Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s));   // (- and + have the long names: Options)
+        bool undoable = changed && !capturing, corner = undoable && (w < 84 * s || beside && !text.StartsWith("dp") && WordWidth(text, 17 * s) > w - end - 28 * s);   // (corner: a small box, or one with a long name, has its Default on its corner, not in the room of the name)
         Still(g, $"cell:{label}:{text}:{beside}:{there}:{on}:{lit}:{capturing}:{beat}:{undoable}:{hot}", x, y, w, h, 8 * s, (d, l, t) =>
         {
             float top = t + name, k = 2 * s;
@@ -527,7 +531,7 @@ public sealed partial class ClassicSurface
             }
             if (beside)
             {   // (the name on a dark end of the box)
-                float end = Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s)); if (label is "-" or "+") { end = 23 * s; from -= 2 * s; room += 4 * s; }   // (theirs are the long names: Options)
+                if (label is "-" or "+") { from -= 2 * s; room += 4 * s; }
                 var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
                 using (var p = ArtworkTheme.RoundRect(l, top, w, bh, 4 * s)) using (var br = new SolidBrush(OptSlate)) d.FillPath(br, p);
                 d.Restore(clip); Name(l + end / 2, top + bh / 2, Color.White); from += end; room -= end + (undoable && !corner ? 18 * s : 0);
@@ -548,7 +552,7 @@ public sealed partial class ClassicSurface
             }
             else
             {
-                float vpx = 17 * s, vw = WordWidth(value, vpx); room = Math.Max(room, Math.Min(vw, room + 2 * s)); if (vw > room) vpx *= Math.Max(.5f, room / vw);
+                float vpx = 17 * s, vw = WordWidth(value, vpx), more = Within(vw - room, 0, 2 * s); room += more; from -= more / 2; if (vw > room) vpx *= Math.Max(.5f, room / vw);
                 string cut = UiLocaleText(value); for (int i = 0; i < 5 && WordWidth(cut, vpx) > room + 1; i++) vpx *= .97f;   // (small letters stand a little wider)
                 while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 PaintWord(d, cut, from + room / 2, top + bh / 2, vpx, ink);

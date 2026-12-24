@@ -42,6 +42,13 @@ if(args.Contains("--new-player"))
     try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--offline"))
+{   // (only without a connection, or with a bad one, OfflineChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-offline-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OfflineChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--starts"))
 {   // (only from Play to the game and back, StartChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
@@ -519,6 +526,7 @@ try
     PaceChecks.Run(root);
     StartChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
+    OfflineChecks.Run(root);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
     SetupReportChecks.Run(root);   // (v0.5.5)
