@@ -275,7 +275,7 @@ public sealed partial class ClassicSurface
         float s = _s, k = enabled ? 1 : .45f, end = arrow ? 26 * s : 0;
         if (on) PillPlate(g, ArtworkTheme.Fade(Color.Black, k), x, y, w, h, 2.5f * s);
         PillPlate(g, on ? ArtworkTheme.Fade(PillYellow, enabled ? 1 : .6f) : Color.FromArgb(255, 176, 184, 190), x, y, w, h);
-        PillWord(g, name, x + (arrow ? 4 * s : 0), y, w - end, h, on ? PillInk : Color.FromArgb(255, 96, 105, 112));
+        PillWord(g, name, x + (arrow ? 4 * s : 0), y, w - end, h, on ? PillInk : Color.FromArgb(255, 66, 73, 78));
         if (arrow) Poly(g, Color.FromArgb(255, 34, 30, 20), (x + w - 24 * s, y + h / 2 - 3.5f * s), (x + w - 12 * s, y + h / 2 - 3.5f * s), (x + w - 18 * s, y + h / 2 + 4 * s));
     }
     void PillPlate(Graphics g, Color c, float x, float y, float w, float h, float wider = 0)

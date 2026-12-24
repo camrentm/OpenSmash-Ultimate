@@ -35,7 +35,7 @@ port lands. Linux/macOS hardware, real-controller, Discord and old-install
 update checks remain necessary before any switch of production defaults.
 
 On a PC that cannot keep up (three quarters of its frames come late), pictures stay still and a page rests as soon as its moves are
-done; `OPENSMASH_MOTION=full` or `plain` chooses by hand. Where Windows has no usable graphics card, the processor paints the window
+done; `OPENSMASH_MOTION=full` or `plain` chooses by hand, and `less` is what a system set to less motion gets. Where Windows has no usable graphics card, the processor paints the window
 directly; `OPENSMASH_RENDERER=cpu` or `gpu` chooses. `dotnet run --project tests/desktop -c Release -- --frame-rate both two large`
 compares the two in turn, with two processors.
 

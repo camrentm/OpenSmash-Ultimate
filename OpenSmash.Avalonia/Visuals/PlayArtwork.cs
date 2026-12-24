@@ -336,7 +336,7 @@ public sealed partial class ClassicSurface
     float Selected(string id, bool still)
     {   // (not `still`: on the way to a menu or back, when nothing lights up)
         if (!still) (_playSel, _playSelAt) = ("", Now);
-        else if (id != _playSel) (_playSelAt, _playSel) = (_playSel == "" ? -9 : Now, id);
+        else if (id != _playSel) (_playSelAt, _playSel) = (_playSel == "" || _calm ? -9 : Now, id);
         return still ? (float)(Now - _playSelAt) : 9;
     }
 
@@ -426,7 +426,7 @@ public sealed partial class ClassicSurface
         });
         void WarmPlates()
         {   // (one at a time while nothing moves, so that no move waits for its picture)
-            if (!Lively || StartingGame || !PlayRoom(W, bottom - top, 2)) return;
+            if (!Awake || StartingGame || !PlayRoom(W, bottom - top, 2)) return;
             var now = (sel, at);
             foreach (var m in menus)
             {
@@ -438,7 +438,7 @@ public sealed partial class ClassicSurface
             if (WarmOnce("+only+" + at)) CardPictures.Want(Alone());   // (for when Play is come back to)
         }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
-        if (live && _entering && Lively && PlayRoom(W, bottom - top, 2)) { if (WindowFrame.OnCard) { Resting(); Named(); } else Whole(); }   // (made with the first frame, not in the middle of the opening)
+        if (live && _entering && Awake && PlayRoom(W, bottom - top, 2)) { if (WindowFrame.OnCard) { Resting(); Named(); } else Whole(); }   // (made with the first frame, not in the middle of the opening)
         bool still = !live || !Moving("play:open:" + menus[sel].Id);   // (Feel.cs)
         if (!come && since > .3f && still)
         {   // (at rest, or flown into: one picture of it all)
@@ -923,7 +923,7 @@ public sealed partial class ClassicSurface
             if (drift == 0 && !WindowFrame.OnCard) g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, Whole), page, _alpha);   // (a card puts the two together in no time, and has no copy of the page for each choice)
             else { Opened(); if (sel >= 0) Lit(sel, g); }
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
-            if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i)) && WarmOnce(m.Items[i].Id)) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
+            if (since > .4f && Awake) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i)) && WarmOnce(m.Items[i].Id)) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
         else if (since > .3f && still) { if (live) OnGround(); Fly(); Beside(g, shown); if (!live && shown >= 1) { if (WindowFrame.OnCard) foreach (float from in new[] { 0, .001f }) PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, from, Open); else Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too, and when the picture begins to float)
         else if (live && shown >= 1 && back <= 0 && still)

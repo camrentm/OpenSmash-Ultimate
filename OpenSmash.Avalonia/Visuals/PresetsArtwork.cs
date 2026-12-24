@@ -363,7 +363,7 @@ public sealed partial class ClassicSurface
         if (_hover != _presetHover) { _presetHover = _hover; if (_hover.StartsWith("ps:") && !HasPrompt) _presetFocus = _hover; }
         void Button(string id, string label, float bx, float by, float bw, float bh, bool primary, float px)
         {
-            if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
+            Says(id, label); if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
             Color second = ArtworkTheme.Second; ArtworkTheme.Second = PageColor();
             ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _presetFramed == id), true, px, _alpha, press: Press(id));
             ArtworkTheme.Second = second;
@@ -420,7 +420,7 @@ public sealed partial class ClassicSurface
                 }
             }
             var st = Enter(0, -90); var bar = new RectangleF(x, top, lw, newH); bool down = Down("ps:new"); var held = PushDown(g, down, bar, s);
-            Bar("ps:new", "preset:new", top, newH, Color.FromArgb(255, 253, 220, 62), Color.FromArgb(255, 34, 30, 20), "plus", Color.FromArgb(255, 253, 220, 62),
+            Says("ps:new", "New preset"); Bar("ps:new", "preset:new", top, newH, Color.FromArgb(255, 253, 220, 62), Color.FromArgb(255, 34, 30, 20), "plus", Color.FromArgb(255, 253, 220, 62),
                 (g, _) => RowText(g, "New preset", 21 * s, Color.FromArgb(255, 34, 30, 20), x + block + 8 * s, top, lw - block - 20 * s, newH));
             PopDown(g, held, down, bar); PopFade(g, st);
             float from = top + newH + rowGap + 4 * s;
@@ -447,7 +447,7 @@ public sealed partial class ClassicSurface
                 Bar(id, $"preset:{p.Name}|{namePx:0.0}|{about}|{missing}", ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White, (g, since) =>
                 {
                     RowText(g, p.Name, namePx, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: since, smaller: false);
-                    ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
+                    ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ink : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
                 });
                 PopDown(g, held, down, bar); PopFade(g, st);
             }
@@ -532,7 +532,7 @@ public sealed partial class ClassicSurface
         foreach (int i in Shown(modsShown, _presetModRows, mods.Count).OrderBy(i => "ps:mod:" + i == framed))
         {
             var m = mods[i];
-            string id = "ps:mod:" + i;
+            string id = "ps:mod:" + i; Says(id, m.Title, m.Missing ? UiLocaleText("Not installed") : "", chosen.Contains(m.Name));
             bool on = chosen.Contains(m.Name), hot = id == framed;
             bool under = m.Missing && rw <= 400 * s;   // "Not installed" under the name, where there is no room beside it
             float ry = MathF.Round(y + (i - modsShown) * modH), right = rx + rw - (PillW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;

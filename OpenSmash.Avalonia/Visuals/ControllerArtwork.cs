@@ -507,12 +507,13 @@ public sealed partial class ClassicSurface
         // (what is printed on a controller is no word of the launcher's: with the space, "Options" is not looked up and stays as it is on the pad)
         static string AsPrinted(string name) => name is "Start" or "Options" or "Share" ? name + " " : name;
         (label, text) = (AsPrinted(label), AsPrinted(text));
+        Says($"{kind}:set:{b}", KeyMap.Called(b), capturing ? UiLocaleText("Press...") : text switch { "dpup" => KeyMap.Called("UP"), "dpdown" => KeyMap.Called("DOWN"), "dpleft" => KeyMap.Called("LEFT"), "dpright" => KeyMap.Called("RIGHT"), "-" => "", _ => text.Trim() });
         bool bare = label == ""; float s = _s, name = beside || bare ? 0 : 23 * s, bx = x, by = y + name, bw = w, bh = h - name;
         string id = $"{kind}:set:{b}", undo = $"{kind}:clear:{b}";
         bool hot = _hover == undo || _hover == "" && _keys && _remapFocus == undo;
         var lean = g.Save(); Sink(g, id, bx, by, bw, bh, .94f); Sink(g, undo, bx, by, bw, bh, .94f); if (on) { if (!capturing) Lean(g); CellFrame(g, bx, by, bw, bh); }
         if (capturing) KeepsMoving();
-        float lit = Glide($"cell:{kind}:{b}", down ? 1 : 0, 40), beat = capturing ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 0;
+        float lit = Glide($"cell:{kind}:{b}", down ? 1 : 0, 40), beat = capturing ? _calm ? 1 : .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 0;
         lit = MathF.Round(lit * 4) / 4; beat = MathF.Round(beat * 6) / 6;
         float end = label is "-" or "+" ? 23 * s : !beside ? 0 : Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s));   // (- and + have the long names: Options)
         bool undoable = changed && !capturing, corner = undoable && (w < 84 * s || beside && !text.StartsWith("dp") && WordWidth(text, 17 * s) > w - end - 28 * s);   // (corner: a small box, or one with a long name, has its Default on its corner, not in the room of the name)
@@ -580,7 +581,7 @@ public sealed partial class ClassicSurface
         var (sx, sy) = k == 0 ? st?.Left ?? default : st?.Right ?? default;
         int push = StickCalibration.Percent(sx, sy);
         PadGroup(g, title, x * s, y * s, w * s, h * s, head * s);
-        if (layout != null) { string far = Math.Min(push, 100) + "%"; float px = 16 * s; PaintWord(g, far, (x + w - inset) * s - WordWidth(far, px) / 2, (y + head / 2) * s, px, push <= dead ? Color.FromArgb(255, 150, 164, 174) : push >= range ? Color.FromArgb(255, 255, 222, 66) : Color.White); }
+        if (layout != null) { string far = Math.Min(push, 100) + "%"; float px = 16 * s; PaintWord(g, far, (x + w - inset) * s - WordWidth(far, px) / 2, (y + head / 2) * s, px, push <= dead ? Color.FromArgb(255, 165, 178, 188) : push >= range ? Color.FromArgb(255, 255, 222, 66) : Color.White); }
 
         float R = rad * s, cx = (x + inset + rad) * s, cy = (y + head + 12 + rad) * s;
         Still(g, "padring", cx - R, cy - R, 2 * R, 2 * R, 4 * s, (d, l, t) =>
@@ -642,7 +643,7 @@ public sealed partial class ClassicSurface
     // A small dark button of a group.
     void PadButton(Graphics g, string id, string label, float x, float y, float w, float h, bool enabled, bool on)
     {
-        float s = _s; on &= enabled; var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
+        float s = _s; Says(id, label); on &= enabled; var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
         if (on) CellFrame(g, x, y, w, h);
         Still(g, $"padbutton:{label}:{enabled}:{on}", x, y, w, h, 4 * s, (d, l, t) =>
         {

@@ -249,7 +249,7 @@ public sealed partial class ClassicSurface
     // colour with a point towards what it opened when it is the open one (`lit`).
     void ProfileTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left = 0, float right = 0, bool low = false, Color? dark = null, bool stack = false)
     {
-        AddHit(id, x, y, w, h);
+        Says(id, label); AddHit(id, x, y, w, h);
         bool on = _profSel == id;
         if (on) _help = ProfileHelp(id);
         void Tile(Graphics to) => DrawTile(to, id, label, mark, x, y, w, h, lit, px, left, right, low, dark, stack);
@@ -543,7 +543,7 @@ public sealed partial class ClassicSurface
         else PaintMyGsp(g, x + pad, fy, w - 2 * pad, fb);
     }
 
-    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 122, 116, 112), PaperLine = Color.FromArgb(255, 212, 208, 200), PaperBad = Color.FromArgb(255, 190, 30, 40);
+    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 112, 107, 103), PaperLine = Color.FromArgb(255, 212, 208, 200), PaperBad = Color.FromArgb(255, 190, 30, 40);
 
     // A sheet of paper lying on another, its black corner with a name and the page's colour beside it.
     void PaintSheet(Graphics g, float x, float y, float w, float h, string name)
@@ -734,7 +734,7 @@ public sealed partial class ClassicSurface
                     PillLands(g, "region" + at, here ? "here" : "", here, left, y, pw, pillH, () =>
                     {
                         PaintPill(g, "", left, y, pw, pillH, here, true);
-                        DrawCentered(g, RegionName(at), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 84, 92, 98), left, y, pw, pillH);
+                        DrawCentered(g, RegionName(at), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 66, 73, 78), left, y, pw, pillH);
                     });
                 });
             }
@@ -856,6 +856,7 @@ public sealed partial class ClassicSurface
     // A slanted band of light across a box, at `run` of its way.
     void Sweep(Graphics g, float x, float y, float w, float h, float run, Color c, float strength)
     {
+        if (_calm) return;
         float wide = Math.Min(w * .5f, 260 * _s), lean = h * .35f, at = x - wide - lean + run * (w + 2 * wide + 2 * lean);
         var st = g.Save(); g.SetClip(new RectangleF(x, y, w, h), CombineMode.Intersect);
         for (int i = 0; i < 6; i++) { float d = wide * i / 12; Poly(g, ArtworkTheme.Fade(c, strength / 4), (at + d + lean, y), (at + wide - d + lean, y), (at + wide - d - lean, y + h), (at + d - lean, y + h)); }

@@ -166,7 +166,7 @@ public sealed partial class ClassicSurface
     internal void Sound(MenuSound sound)
     {
         _sounded = true;
-        if (!Lively || !SoundsOn || GameRunning && !StartingGame) return;
+        if (!Awake || !SoundsOn || GameRunning && !StartingGame) return;
         MenuSounds.Play(sound, .5 * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
     }
     bool _sounded;   // (something was heard since the page was last painted)

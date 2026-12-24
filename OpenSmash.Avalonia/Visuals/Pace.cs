@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     public new void InvalidateVisual() { _wokenAt = Now; base.InvalidateVisual(); if (_resting) { Rested(); NextFrame(); } }
 
     /// <summary>1 while what is selected breathes and pictures float, 0 once they rest</summary>
-    float Life => FrozenTime != null ? 1 : Plain ? 0 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
+    float Life => _calm ? 0 : FrozenTime != null ? 1 : Plain ? 0 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
 
     /// <summary>called while painting by what goes on by itself until its work is done (a bar that runs, a light over a job): it is
     /// not left standing when the rest of the page comes to rest</summary>
@@ -26,7 +26,7 @@ public sealed partial class ClassicSurface
     // the page is at rest as soon as they are done.
     /// <summary>nothing floats or breathes, and a menu is flown into at half the points where the processor paints it</summary>
     internal bool Plain { get; private set; }
-    /// <summary>OPENSMASH_MOTION=full or plain: chosen by hand. (tests/desktop: full, a test's own frames come as slowly as it makes them)</summary>
+    /// <summary>OPENSMASH_MOTION=full or plain: chosen by hand (and less: Calm.cs). (tests/desktop: full, a test's own frames come as slowly as it makes them)</summary>
     internal static string Motion = Environment.GetEnvironmentVariable("OPENSMASH_MOTION") ?? "";
     const int Judged = 40; const double Late = 1 / 45.0;
     int _frames, _late; double _frameAt = -9; bool _again;
