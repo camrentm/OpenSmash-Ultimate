@@ -74,6 +74,15 @@ public static partial class GameLaunch
         readonly SafeProcessHandle? _native;
         public Child(SafeProcessHandle handle, int id) { _native = handle; Id = id; }
         bool NativeExited => WaitForSingleObject(_native!, 0) != 258;
+        Task NativeExit()
+        {
+            var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var handle = new ProcessWait(_native!);
+            var wait = ThreadPool.RegisterWaitForSingleObject(handle, (_, _) => ended.TrySetResult(), null, Timeout.Infinite, true);
+            return ended.Task.ContinueWith(_ => { wait.Unregister(null); handle.Dispose(); }, TaskScheduler.Default);
+        }
+        // (the process itself as what is waited for; its handle stays the Child's)
+        sealed class ProcessWait : WaitHandle { public ProcessWait(SafeProcessHandle process) => SafeWaitHandle = new SafeWaitHandle(process.DangerousGetHandle(), false); }
         int NativeExitCode { get { if (!GetExitCodeProcess(_native!, out uint code)) throw new Win32Exception(Marshal.GetLastWin32Error()); return (int)code; } }
     }
 

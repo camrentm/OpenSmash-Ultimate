@@ -290,7 +290,7 @@ public sealed partial class ClassicSurface
                 if (game == null || game.HasExited) { _roomConnError = YuzuRoomLaunch.EarlyExitMessage(repo); SetRoomStatus(_roomConnError, true); return; }
                 SetRoomStatus("Game started. Waiting for the room connection\u2026", false);
                 _roomTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Background, (_, _) => PollRoomGame());
-                _roomTimer.Start(); PollRoomGame();
+                _roomTimer.Start(); ActionRequested?.Invoke("room:playing"); PollRoomGame();
             }
         }
         catch (Exception e)
@@ -317,7 +317,7 @@ public sealed partial class ClassicSurface
             }
             if (!RoomGameRunning)
             {
-                _roomTimer?.Stop(); _roomLog?.Dispose(); _roomLog = null;
+                _roomTimer?.Stop(); _roomLog?.Dispose(); _roomLog = null; ActionRequested?.Invoke("room:over");
                 SetRoomStatus(_roomConnError ?? "Game closed. You can change settings and connect again. See the connection log if it exited unexpectedly.", _roomConnError != null);
                 UpdateRoomControls();
             }

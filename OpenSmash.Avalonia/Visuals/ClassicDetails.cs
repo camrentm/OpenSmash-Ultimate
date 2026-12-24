@@ -206,6 +206,8 @@ public sealed partial class ClassicSurface
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
         if(id.StartsWith("modremove:")&&int.TryParse(id[10..],out int gone)&&gone>=0&&gone<_modLines.Count)
         {_sel=ModActionCount+gone;ActionRequested?.Invoke("act:remove");return true;}   // (the x on a mod's row: that row is picked, then removed as DEL removes it - it asks first)
+        if(id.StartsWith("modfolder:")&&int.TryParse(id[10..],out int mine)&&mine>=0&&mine<_modLines.Count)
+        {var of=_modLines[mine];if(!HasFolder(of))return true;_sel=ModActionCount+mine;ActionRequested?.Invoke("modfolder:"+of.Names[of.Pick?Math.Clamp(of.Active,0,of.Names.Length-1):0]);return true;}   // (of a mod with colors: the folder of the chosen one)
         if(id.StartsWith("modpick:dd:")&&int.TryParse(id[11..],out int pick)&&pick>=0&&pick<_modLines.Count)
         {_openDropdownKey="modpick:"+_modLines[pick].GroupKey;_ddAt=Now;_ddFirst=-1;_dropdownHoverIndex=-1;return true;}
         if(id.StartsWith("modpick:opt:")&&int.TryParse(id[12..],out int variant))

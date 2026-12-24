@@ -53,14 +53,14 @@ static class ModsChecks
         {
             object Mod(string name, string picture, string group = "") => new { name, title = name, enabled = true, category = "Stages", author = "Ann", group, group_title = group, part = name, picture };
             var mods = Enumerable.Range(0, 40).Select(i => Mod($"Mod {i:00}", i == 1 ? broken : i % 2 == 0 ? wide : tall)).ToList();
-            mods.InsertRange(0, [Mod("One", wide, "A pack"), Mod("Two", tall, "A pack")]);
+            mods.InsertRange(0, [Mod("One", wide, "A pack"), Mod("Two", tall, "A pack")]); mods.Add(Mod(":code_patches", ""));
             s.Navigate("mods"); s.SetMods(JsonSerializer.Serialize(new { mods }));
             Check(Read() == 0, "mods: no picture is read with the list");
             Frame(1).Dispose();
             bool Shown() { var one = typeof(ClassicSurface).GetMethod("PictureOf", Any)!; var line = ((IList)Get("_modLines")!)[0]; return ((IDictionary)Get("_picturesRead")!).Values.Cast<object>().Any(v => (bool)v.GetType().GetField("Item2")!.GetValue(v)!); }
             for (var until = DateTime.UtcNow.AddSeconds(20); !Shown(); Thread.Sleep(10)) { if (DateTime.UtcNow > until) throw new TimeoutException("the picture was not read"); Dispatcher.UIThread.RunJobs(); }
             Frame(1).Dispose(); using (var page = Frame(1, "mods-picture")) { var at = page.GetPixel(1010, 260); Check(at.Green > 100 && at.Red < 40, "mods: the picked pack shows its picture (" + at + ")"); }
-            Check(Read() <= 3, $"mods: only the pictures next to the picked mod are read ({Read()} of 42)");
+            Check(Read() <= 3, $"mods: only the pictures next to the picked mod are read ({Read()} of 43)");
             var pack = ((IList)Get("_modLines")!)[0]!; string meta = (string)pack.GetType().GetField("Meta")!.GetValue(pack)!;
             Check(meta.Contains("Stages") && meta.Contains("Ann"), "mods: a pack says what its parts have in common (" + meta + ")");
             for (int i = 0; i < 30; i++) { Press(Key.Down); Frame(.05).Dispose(); }
@@ -72,6 +72,18 @@ static class ModsChecks
                 int off = 0; for (int y = 280; y < 640; y++) for (int x = 60; x < 740; x++) { var (a, b) = (painted.GetPixel(x, y), kept.GetPixel(x, y)); if (Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 150) off++; }
                 Check(off < 60, $"mods: the picked row looks the same once it is a picture ({off} points differ)");
             }
+
+            // (the folder button: beside the x of the picked mod, and none on a pack, whose parts have their own)
+            string asked = ""; void Folder(string id) { if (id.StartsWith("modfolder:")) asked = id; }
+            s.ActionRequested += Folder;
+            string chosen = s.ModNames((int)Get("_sel")! - 6).Single();
+            Press(Key.Left); Press(Key.Left); Frame(1).Dispose(); Frame(1, "mods-folder").Dispose();
+            Check((string)Get("_modPart")! == "folder", "mods: the folder button is reached from the switch");
+            Press(Key.Enter);
+            Check(asked == "modfolder:" + chosen, "mods: ... and asks for that mod's folder (" + asked + ")");
+            typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [asked]); Check(s.HasPrompt, "mods: a folder that is gone is said, not opened"); Press(Key.Escape); Frame(1).Dispose();
+            Press(Key.Right); Press(Key.Right); asked = ""; s.Activate("modfolder:0"); s.Activate("modfolder:" + (((IList)Get("_modLines")!).Count - 1)); s.ActionRequested -= Folder;
+            Check(asked == "", "mods: a pack and the code patches have no folder of their own");
 
             string About() { Frame(1).Dispose(); return (string)Get("_modEmpty")!; }
             Search("zzz"); Check(About().StartsWith("Try another name"), "mods: a search without a match says what to do");

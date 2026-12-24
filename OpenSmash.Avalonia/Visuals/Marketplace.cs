@@ -111,22 +111,22 @@ public sealed partial class ClassicSurface
             view.WebMessageReceived += (_, e) => { if(e.Body is {} body) MarketplaceMessage?.Invoke(body); };
             view.NavigationCompleted += (_, e) =>
             {
-                if (!e.IsSuccess) MarketplaceFailed("The system web view could not load the mod browser.");
+                if (!e.IsSuccess && _marketplace == view) MarketplaceFailed("The system web view could not load the mod browser.");
             };
             view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
             _marketplace = view;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);
             InvalidateMeasure();
-            _ = CheckMarketplaceStartup();
+            _ = CheckMarketplaceStartup(view);
         }
         catch (Exception error) { MarketplaceFailed(error.Message); }
     }
 
-    async Task CheckMarketplaceStartup()
+    async Task CheckMarketplaceStartup(NativeWebView view)
     {
         await Task.Delay(TimeSpan.FromSeconds(15));
-        if(!_marketplaceReady) MarketplaceFailed("The system web view did not start.");
+        if(!_marketplaceReady&&_marketplace==view) MarketplaceFailed("The system web view did not start.");
     }
 
     void MarketplaceFailed(string message)
