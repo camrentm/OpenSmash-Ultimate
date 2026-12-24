@@ -62,6 +62,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
     public static void Run(string temporary, string? pictures)
     {
         string root = Path.Combine(temporary, "start-checks");
+        if (pictures != null) Directory.CreateDirectory(pictures);
         foreach (string d in new[] { "tools/linux", "runtime", "build", "mods/example", "config", "dump/modules", "dump/skyline" }) Directory.CreateDirectory(Path.Combine(root, d));
         string In(string file) => Path.Combine(root, file);
         void Put(string file, string text) => File.WriteAllText(In(file), text);
