@@ -49,7 +49,7 @@ if(args.Contains("--arena"))
     Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
     var built=new Project(only,Project.CurrentPlatform);Directory.CreateDirectory(Path.GetDirectoryName(built.GameExecutable)!);File.WriteAllText(built.GameExecutable,"synthetic test fixture");
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{ArenaChecks.Run(only,args[^1]=="--arena"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    try{ArenaChecks.Run(only,args[^1]=="--arena"?null:args[^1]);SettingsChecks.HeadingsLeave(only,args[^1]=="--arena"?null:args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--sounds"))

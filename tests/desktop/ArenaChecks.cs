@@ -108,7 +108,9 @@ static class ArenaChecks
             frame($"rows-{language}-{w}x{h}"); frame($"rows-{language}-{w}x{h}");
             var scroll = typeof(ClassicSurface).GetField("_settingsScroll", Any)!;
             scroll.SetValue(surface, (float)typeof(ClassicSurface).GetField("_settingsMaxScroll", Any)!.GetValue(surface)!);
-            frame($"rows-{language}-{w}x{h}-end"); scroll.SetValue(surface, 0f);
+            frame($"rows-{language}-{w}x{h}-end");
+            for (int at = 90; language == "en" && at <= 126; at += 6) { scroll.SetValue(surface, at * h / 810f); frame($"rows-{w}x{h}-by-{at}"); }   // (the first heading on its way out)
+            scroll.SetValue(surface, 0f);
         }
         UiLocale.Select("en"); window.Width = 1440; window.Height = 810;
         // Vibration: one row, its list has Off and the strengths

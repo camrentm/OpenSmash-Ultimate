@@ -41,6 +41,45 @@ static class SettingsChecks
         ClassicSurface.SettingsSide = true;
         try { NarrowWindows(temporary); } finally { ClassicSurface.SettingsSide = side; }
         OtherSizes(temporary);
+        HeadingsLeave(temporary, null);
+    }
+
+    // A section's name leaves the list at the top before the band's edge can cut it, on every page that scrolls and at every
+    // size (2026-12-24, seen on SSBU Arena's page in a real window: half of "Save replays" stuck out under the band).
+    public static void HeadingsLeave(string temporary, string? shots)
+    {
+        string root = Root(temporary, "settings-headings", true);
+        string exe = new OpenSmash.Core.Project(root, OpenSmash.Core.Project.CurrentPlatform).GameExecutable;
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!); File.WriteAllText(exe, "synthetic fixture");
+        var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
+        var s = window.Surface; s.FrozenTime = 5;
+        FieldInfo Private(string name) => typeof(ClassicSurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        int looked = 0, went = 0;
+        foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (800, 1000), (1000, 500) })
+        {
+            window.Width = w; window.Height = h; s.Navigate("settings"); s.FrozenTime += 10;
+            int tabs = ((Array)Private("_settingsTabs").GetValue(s)!).Length;
+            for (int t = 0; t < tabs; t++)
+            {
+                s.Activate("tab:" + t); s.FrozenTime += 10; Private("_settingsScroll").SetValue(s, 0f); Render("");
+                var heads = (List<(string Name, float Top, float Seen)>)Private("_headsShown").GetValue(s)!;
+                float scale = (float)Private("_s").GetValue(s)!, most = (float)Private("_settingsMaxScroll").GetValue(s)!, first = (w < 900 * scale ? 174 : 160) * scale - 33 * scale;
+                for (float at = 0; at < most; at += 5 * scale)
+                {
+                    var before = heads.Select(x => x.Name).ToArray();
+                    Private("_settingsScroll").SetValue(s, at); s.FrozenTime += 5; Render(shots != null && t == 1 && (int)(at / (5 * scale)) % 4 == 0 ? $"heads-{w}x{h}-{(int)at}" : "");
+                    if (heads.FirstOrDefault(x => x.Top < first - 8 * scale) is { Name: not null } cut) throw new Exception($"FAIL {cut.Name} is cut by the band at {w}x{h}, scrolled {at}");
+                    looked += heads.Count; went += before.Except(heads.Select(x => x.Name)).Count();
+                }
+            }
+        }
+        window.Close();
+        Check(looked > 100 && went >= 5, $"a heading leaves a scrolled page before the band cuts it ({looked} looked at, {went} left)");
+        void Render(string name)
+        {
+            s.InvalidateVisual(); using var f = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
+            if (name != "") f!.Save(Path.Combine(shots!, name + ".png"));
+        }
     }
 
     // (2026-12-19) The page at other window sizes (16:9 from 640 × 360 up, drawn from the height): a text box left open

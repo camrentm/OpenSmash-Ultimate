@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
             _settingsScrollScale = s;
-            _levelTracks.Clear(); _settingRowRects.Clear(); _pillRows.Clear();
+            _levelTracks.Clear(); _headsShown.Clear(); _settingRowRects.Clear(); _pillRows.Clear();
             if (_settingsTabs[tab].Name is "Storage" or "Update" or "DLC")
             {
                 _settingsMaxScroll = _settingsScroll = 0;
@@ -93,10 +93,14 @@ public sealed partial class ClassicSurface
                 // (beside the categories a row goes out as it leaves the list at the top: no sliver of it stays under the band)
                 float left = side ? 1 - Clamp01((listTop - ry) / (bh * .8f)) : 1; if (left <= 0) continue;
                 var st = PushIn(g, i - pageStart); _alpha *= left; if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
-                if (rowHeadH[i] > 0)
+                // (a heading is above its row, so it leaves the list first: gone before its letters reach the band)
+                float headLeft = side ? 1 - Clamp01((SideTop(W) - ry) / (8 * s)) : 1;
+                if (rowHeadH[i] > 0 && headLeft > 0)
                 {
+                    float rowAlpha = _alpha; _alpha *= headLeft;
                     string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);
                     Still(g, "head:" + head, x + 2 * s, ry - (side ? 33 : 40) * s, wide, 26 * s, 3 * s, (d, l, t) => PaintName(d, head, l + wide / 2, t + 13 * s, 17 * s, ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent));
+                    _alpha = rowAlpha; _headsShown.Add((head, ry - 33 * s, headLeft));
                 }
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
@@ -185,6 +189,7 @@ public sealed partial class ClassicSurface
         }
 
         Setting? _listLeaving; RectangleF _listAt; double _listShutAt = -1; float _scrollWas;
+        readonly List<(string Name, float Top, float Seen)> _headsShown = new();   // (this frame's headings: tests/desktop/SettingsChecks.cs)
         readonly List<(string Key, RectangleF Name, RectangleF Control)> _settingRowRects = new();   // (this frame's rows: tests/desktop/SettingsChecks.cs)
 
         // A value wider than its field (a long server address or name) ends in "…" instead of being cut through a letter.
