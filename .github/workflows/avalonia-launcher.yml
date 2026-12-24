@@ -46,7 +46,9 @@ jobs:
           if ((Get-FileHash ViGEmBus_1.22.0_x64_x86_arm64.exe).Hash -ne '89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a') { throw 'ViGEmBus' }
           if ((Get-FileHash SDL3-3.4.18-win32-x64.zip).Hash -ne '75c2c0fc74e7d1206aaedc22893a35887332f4f85f5c8b74fddc10d177985f2c') { throw 'SDL3' }
           Expand-Archive SDL3-3.4.18-win32-x64.zip sdl
-          python -m pip download vgamepad==0.2.0 --no-deps --no-binary :all: --no-build-isolation -q -d . ; tar -xf vgamepad-0.2.0.tar.gz
+          curl.exe -sLO https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz
+          if ((Get-FileHash vgamepad-0.2.0.tar.gz).Hash -ne '6ac247e6441e194a0277b46f6f9abc02d7995de5ed8dc495b67eddd214364a88') { throw 'vgamepad' }
+          tar -xf vgamepad-0.2.0.tar.gz
           Start-Process .\ViGEmBus_1.22.0_x64_x86_arm64.exe -ArgumentList '/exenoui','/qn' -Wait
           "OPENSMASH_TEST_SDL=$((Get-ChildItem sdl -Recurse -Filter SDL3.dll)[0].FullName)" >> $env:GITHUB_ENV
           "PYTHONPATH=$d\vgamepad-0.2.0" >> $env:GITHUB_ENV

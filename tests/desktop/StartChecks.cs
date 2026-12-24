@@ -222,6 +222,6 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             void Wait(double seconds) { var clock = Stopwatch.StartNew(); while (clock.Elapsed.TotalSeconds < seconds) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(8); } }
             Wait(8); Check(once.IsVisible && !once.Surface.GameRunning && !once.Surface.StartingGame && Calls().Split("apply").Length == 2, "start: --play plays once"); once.Close();
         }
-        finally { if (!closing && window.IsVisible) { s.GameRunning = s.StartingGame = false; window.Close(); } }
+        finally { if (!closing && window.IsVisible) { s.GameRunning = s.StartingGame = false; window.Close(); } if (windows && new DirectoryInfo(In("dump")).LinkTarget != null) Directory.Delete(In("dump")); }   // (.NET does not delete a folder with a junction in it)
     }
 }
