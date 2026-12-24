@@ -100,7 +100,10 @@ static class RealWindowChecks
             {
                 s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => List().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (List().Count == 0) return;
                 Console.WriteLine($"   {List()[0]}, called \"{PadNames.Of(List()[0], List())}\""); Check(!PadNames.Of(List()[0], List()).Contains('#'), "controller: called by its own name");
-                string Hover() => Get<string>("_hover"); await Press(pad, "left"); string one = Hover(); await Press(pad, "right"); Check(Hover() != one, $"controller: the D-pad moves ({one} to {Hover()})"); one = Hover(); await Press(pad, "left"); await Press(pad, "stick"); Check(Hover() == one, "controller: the stick moves as well");
+                int At() => Get<int>("_sel"); int first = At();
+                await Press(pad, "right"); int right = At(); Check(right != first, $"controller: the D-pad moves ({first} to {right})");
+                await Press(pad, "left"); Check(At() == first, $"controller: and back ({At()})");
+                await Press(pad, "stick"); Check(At() == right, $"controller: the stick moves as well ({At()})");
                 await Press(pad, "a"); Check(Get<string>("_playOpen") != "", "controller: A opens"); await Press(pad, "b"); Check(Get<string>("_playOpen") == "", "controller: B goes back");
                 s.Navigate("remap"); await Task.Delay(1200); Picture("controller-page");
                 s.Navigate("play"); await Game("window", "with a controller"); await Task.Delay(1500); Check(await Until(() => List().Count == 1, 6), "controller: read again after the game"); await Press(pad, "a"); Check(Get<string>("_playOpen") != "", "controller: and works after the game"); await Press(pad, "b");
