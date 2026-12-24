@@ -119,6 +119,7 @@ class OldInstallTests(unittest.TestCase):
         self.root.mkdir()
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), GitHub)
         self.server.asked = []
+        self.server.handle_error = lambda *_: None   # (a launcher that closes hangs up in the middle of an answer)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.server.server_port}'
         self.env = dict(os.environ, OPENSMASH_SETTINGS_DIR=str(self.dir / 'settings'), OPENSMASH_SETUP_REPORTS='0',
@@ -131,6 +132,7 @@ class OldInstallTests(unittest.TestCase):
             if p.poll() is None:
                 subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], capture_output=True)
         self.server.shutdown()
+        self.server.server_close()
         for _ in range(20):
             shutil.rmtree(self.dir, ignore_errors=True)
             if not self.dir.exists():
