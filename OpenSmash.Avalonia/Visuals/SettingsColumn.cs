@@ -17,9 +17,11 @@ public sealed partial class ClassicSurface
     const float SideRow = 45, SideStep = 58, SideHead = 38;
     (float X, float W, float OptX, float OptW) SideLayout(int W)
     {
-        float s = _s, edge = (W < 900 * s ? 28 : W < 1100 * s ? 40 : 68) * s, all = Math.Min(W - 2 * edge, 1240 * s), x = (W - all) / 2, w = (W < 900 * s ? 56 : W < 1100 * s ? 212 : 250) * s, gap = (W < 900 * s ? 28 : W < 1100 * s ? 36 : 54) * s;
+        float s = _s, edge = (W < 900 * s ? 28 : W < 1100 * s ? 40 : 68) * s, all = Math.Min(W - 2 * edge, 1240 * s), x = (W - all) / 2, w = (W < 900 * s ? 56 : W < 1100 * s ? 212 : Math.Clamp(SideName(19 * s) / s + 74, 250, 300)) * s, gap = (W < 900 * s ? 28 : W < 1100 * s ? 36 : 54) * s;
         return (x, w, x + w + gap, all - w - gap);
     }
+    // (the longest name of a category: in some languages the column is a little wider for it)
+    float SideName(float px) => SideTabs().Max(t => WordWidth(UiLocaleText(_settingsTabs[t].Name), px));
     // Every option's choices take the same width, so that they line up, one under the other.
     float SideChoices(float optW) => Math.Min(372 * _s, optW * .47f);
 
@@ -44,7 +46,7 @@ public sealed partial class ClassicSurface
         float top = SideTop(W), pitch = Math.Min(SideStep * s, (H - StatusH * s - 14 * s - top) / tabs.Length), h = Math.Min(SideRow * s, pitch - 8 * s);
         bool marks = w < 100 * s; int at = Array.IndexOf(tabs, _settingsTab);
         // (all names in one size: the longest's, unless that is much too long)
-        float room = w - 72 * s, px = Math.Clamp(21 * s * room / tabs.Max(t => WordWidth(_settingsTabs[t].Name, 21 * s)), 17 * s, 21 * s);
+        float room = w - 72 * s, px = Math.Clamp(21 * s * room / SideName(21 * s), 17 * s, 21 * s);
         float since = OptSinceIn("column:" + _settingsTab);
         foreach (int i in Enumerable.Range(0, tabs.Length).OrderBy(i => i == at))   // (the chosen one last: its frame lies over its neighbours)
         {
