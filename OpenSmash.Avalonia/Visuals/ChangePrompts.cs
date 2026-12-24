@@ -4,7 +4,6 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     bool _pluginPrompt,_newModsPrompt,_rebuildPrompt,_shaderPrompt,_updatePrompt,_updateDontShow;
-    double _pluginPromptAt,_newModsPromptAt,_rebuildPromptAt,_shaderPromptAt,_updatePromptAt;
     string _pluginPromptKind="update",_pluginPromptText="";
     readonly List<string> _newMods=[];
     TaskCompletionSource<string>? _changeChoice;
@@ -14,16 +13,16 @@ public sealed partial class ClassicSurface
     public string PluginRefreshReason {get;private set;}="";
     public string[] WaitingPlugins => _mods.Where(m=>m.Enabled&&m.Code=="waiting").Select(m=>m.Title).Distinct().ToArray();
     public Task<string> ShowNewMods(string[] names)
-    {_newMods.Clear();_newMods.AddRange(names);_newModsPromptAt=Now;_newModsPrompt=true;return ChangeChoice();}
+    {_newMods.Clear();_newMods.AddRange(names);_newModsPrompt=true;return ChangeChoice();}
     public Task<string> ShowPluginPrompt(bool refresh,string text)
-    {_pluginPromptKind=refresh?"refresh":"update";_pluginPromptText=text;_pluginPromptAt=Now;_pluginPrompt=true;return ChangeChoice();}
+    {_pluginPromptKind=refresh?"refresh":"update";_pluginPromptText=text;_pluginPrompt=true;return ChangeChoice();}
     public Task<string> ShowRebuildPrompt()
-    {_rebuildPromptAt=Now;_rebuildPrompt=true;return ChangeChoice();}
+    {_rebuildPrompt=true;return ChangeChoice();}
     public Task<string> ShowShaderPrompt()
-    {_shaderPromptAt=Now;_shaderPrompt=true;return ChangeChoice();}
+    {_shaderPrompt=true;return ChangeChoice();}
     public bool UpdatePromptEnabled=>Project!=null&&!string.Equals(IniValue(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt"),"off",StringComparison.OrdinalIgnoreCase);
     public Task<string> ShowUpdatePrompt()
-    {_updateDontShow=false;_updatePromptAt=Now;_updatePrompt=true;return ChangeChoice();}
+    {_updateDontShow=false;_updatePrompt=true;return ChangeChoice();}
     Task<string> ChangeChoice()
     {
         _changeChoice=new(TaskCreationOptions.RunContinuationsAsynchronously);
