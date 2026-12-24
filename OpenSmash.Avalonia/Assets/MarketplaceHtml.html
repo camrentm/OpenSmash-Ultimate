@@ -604,6 +604,15 @@
   .thumb img { transition: opacity .12s; }
   .stage img { transition: opacity .1s; }
 
+  /* a mod without a picture (scene) */
+  .thumb .fallback { opacity: 1; background: #e4efe6; }
+  .thumb .fallback.later { opacity: 0; }   /* (its picture is on the way) */
+  .thumb .fallback .scene, .stage .empty .scene { width: auto; height: 92%; stroke: none; opacity: 1; }
+  .stage .empty { background: #e4efe6; }
+  .scene g { transform-origin: 50px 50px; }
+  .card.picked .scene g, .stage .scene g { animation: float 4s ease-in-out infinite; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-2.2px) rotate(1.2deg); } 75% { transform: translateY(2.2px) rotate(-1.2deg); } }
+
   /* loading: the places of the cards, with a light running over them */
   .card.empty { box-shadow: 0 0 0 .15rem #c9d1d8; background: #e6eaef; cursor: default; pointer-events: none; }
   .card.empty .thumb { background: #d3dae1; }
@@ -1547,6 +1556,24 @@ function renderGrid() {
   pick.again();
 }
 
+/* A mod without a picture: one flat shape for its kind on a plain field, as on the launcher's own Mods page (ModsScenes.cs). */
+function scene(category) {
+  const c = String(category || "").toLowerCase(), has = (...any) => any.some(word => c.includes(word));
+  const G = "#268a34", D = "#153c1c", Y = "#ffce30", P = "#c2dfc6";
+  const box = (x, y, w, h, fill, r = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
+  const line = (fill, points) => `<path fill="${fill}" d="M${points}Z"/>`;
+  const spark = (x, y, r, fill) => line(fill, [...Array(8).keys()].map(i => { const a = Math.PI / 4 * i, q = i % 2 ? r * .3 : r; return (x + q * Math.sin(a)).toFixed(1) + " " + (y - q * Math.cos(a)).toFixed(1); }).join("L"));
+  const piece = (fill, dy) => `<path fill="${fill}" transform="rotate(-12 50 50) translate(22.2 ${dy}) scale(1.16)" d="M3 15L15.4 15A6.5 6.5 0 1 1 23.6 15L36 15L36 26.5L36.9 26.5A6.5 6.5 0 1 1 36.9 36.5L36 36.5L36 47L23.6 47A6.5 6.5 0 1 0 15.4 47L3 47Z"/>`;
+  const shape =
+    has("stage") ? line(D, "12 60L88 60L68 79L52 86L32 79") + box(4, 52, 92, 11, G, 3) + box(15, 34, 24, 6, Y, 2) + box(61, 34, 24, 6, Y, 2) + box(38, 16, 24, 6, Y, 2)
+    : has("skin", "costume") ? line(G, "33 13L41 19L50 21L59 19L67 13L76 40L76 88L24 88L24 40") + line(D, "33 13L24 46L15 51L3 30") + line(D, "67 13L76 46L85 51L97 30") + line(Y, "24 55L76 49L76 61L24 67")
+    : has("audio", "sound", "music", "voice") ? box(35, 24, 7, 52, G) + box(79, 16, 7, 52, G) + `<circle cx="29" cy="76" r="13" fill="${G}"/><circle cx="73" cy="68" r="13" fill="${G}"/>` + line(Y, "35 20L86 11L86 26L35 35")
+    : has("effect") ? spark(46, 53, 42, G) + spark(82, 22, 17, Y) + spark(84, 80, 11, D)
+    : c === "ui" || has("hud", "interface", "menu") ? box(4, 12, 92, 62, D, 6) + box(10, 18, 80, 50, "#fff", 2) + box(43, 74, 14, 9, D) + box(29, 82, 42, 6, D, 3) + box(17, 26, 28, 5, P) + box(17, 35, 20, 5, P) + box(17, 50, 30, 11, P, 2) + box(53, 50, 30, 11, P, 2) + box(17, 50, 24, 11, G, 2) + box(53, 50, 16, 11, Y, 2)
+    : piece(Y, 42) + piece(G, 1);
+  return `<svg class="scene" viewBox="-14 -14 128 128" aria-hidden="true"><circle cx="50" cy="50" r="62" fill="${P}"/><g>${shape}</g></svg>`;
+}
+
 function renderCard(mod) {
   const id = modId(mod);
   const name = modName(mod);
@@ -1556,10 +1583,8 @@ function renderCard(mod) {
   const likes = formatNumber(mod._nLikeCount);
   const category = modCategory(mod);
 
-  const thumbMarkup = thumb
-    ? '<img src="' + escapeAttr(thumb) + '" alt="" loading="lazy" data-thumb>' +
-      '<div class="fallback">' + ICON.image + "</div>"
-    : '<div class="fallback">' + ICON.image + "</div>";
+  const thumbMarkup = (thumb ? '<img src="' + escapeAttr(thumb) + '" alt="" loading="lazy" data-thumb>' : "") +
+    '<div class="fallback' + (thumb ? " later" : "") + '">' + scene(category) + "</div>";
 
   return (
     '<article class="card' + (installed ? " installed" : "") +
@@ -1591,6 +1616,7 @@ function wireCards() {
     }
     img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
     img.addEventListener("error", () => {
+      img.nextElementSibling?.classList.remove("later");
       img.remove();
     }, { once: true });
   });
@@ -1757,7 +1783,7 @@ function renderGallery() {
   el.nextImg.disabled = images.length < 2;
 
   if (!images.length) {
-    el.stageFrame.innerHTML = '<div class="empty">' + ICON.image + "</div>";
+    el.stageFrame.innerHTML = '<div class="empty">' + scene(modCategory(profile)) + "</div>";
     el.strip.innerHTML = "";
     return;
   }
