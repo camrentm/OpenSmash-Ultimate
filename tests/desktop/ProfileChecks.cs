@@ -69,6 +69,7 @@ static class ProfileChecks
             // (the tabs: Right opens one after the other)
             var tabs=want.Where(id=>id.StartsWith("comp:tab:")).ToList();
             if(tabs.Count>0){surface.Activate(tabs[0]);for(int i=0;i<tabs.Count;i++){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();seen.Add(Selected());move.Invoke(surface,[Avalonia.Input.Key.Right]);}surface.Activate("comp:tab:"+tab);}
+            if(tab!="me")MoveChecks.Walk(window,Selected,$"Profile, {what} at {w}x{h}",60);surface.Activate("comp:tab:"+tab);
             select.Invoke(surface,[start]);surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();want.ExceptWith(seen);
             Check(want.Count==0,$"Profile, {what}: the arrows reach everything at {w}x{h}{(want.Count>0?" but "+string.Join(", ",want):"")}");
         }
