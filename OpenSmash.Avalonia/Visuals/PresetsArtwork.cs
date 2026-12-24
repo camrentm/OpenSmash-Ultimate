@@ -39,7 +39,7 @@ public sealed partial class ClassicSurface
         _presetAsk = ""; _presetsFromPlay = false;
         if (view is not ("play" or "mods" or "presets")) return;
         PresetsReload();
-        _presetFocus = ""; _presetFramed = "";
+        _presetFocus = ""; _presetFramed = ""; _presetHover = _hover;
         if (view == "presets" && _presets.Find(_presetEdit) == null) PresetSelect(_presets.Default ?? _presets.Presets.FirstOrDefault()?.Id ?? "");
     }
 
@@ -54,7 +54,20 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    void PresetSelect(string id) { if (id != _presetEdit) _presetSelAt = Now; _presetEdit = id; _presetModFirst = 0; }
+    void PresetSelect(string id) { if (id != _presetEdit) { _presetSelAt = Now; _presetModGlide = default; } _presetEdit = id; _presetModFirst = 0; }
+
+    // Where a list is scrolled to, in rows: it goes to its first row in a tenth of a second.
+    struct Glide
+    {
+        float _at; double _seen;
+        public float To(float target, double now)
+        {
+            float left = target - _at, dt = (float)(now - _seen); _seen = now;
+            return _at = Math.Abs(left) < .01f || dt is > .1f or < 0 ? target : _at + left * (1 - MathF.Exp(-dt / .03f));
+        }
+    }
+    Glide _presetGlide, _presetModGlide;
+    static IEnumerable<int> Shown(float first, int rows, int count) => Enumerable.Range(0, count).Where(i => i > first - 1 && i < first + rows);
 
     void PresetsSave()
     {
@@ -243,13 +256,16 @@ public sealed partial class ClassicSurface
     {
         if (key == Key.Enter)
         {
-            string id = _hover.StartsWith("ps:") ? _hover : _presetFocus;
-            if (id != "") Activate(id);
+            if (_presetFocus != "") Activate(_presetFocus);
             return true;
         }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right) || _presetFocusables.Count == 0) return false;
-        _keys = true; _hover = "";
-        if (!_presetFocusables.Any(f => f.Id == _presetFocus)) { _presetFocus = (_presetFocusables.FirstOrDefault(f => f.Id == "ps:sel:" + _presetEdit).Id ?? _presetFocusables[0].Id); return true; }
+        _keys = true; _hover = _presetHover = "";
+        if (!_presetFocusables.Any(f => f.Id == _presetFocus)) 
+        {   // (from the preset that has the frame; scrolled out of sight, it comes back first)
+            _presetFocus = _presetFocusables.FirstOrDefault(f => f.Id == "ps:sel:" + _presetEdit).Id ?? "";
+            if (_presetFocus == "") { _presetFocus = _presetFocusables[0].Id; return true; }
+        }
         if (key is Key.Up or Key.Down)
         {
             // (a list scrolls under the focus: Up and Down go through its rows, the ones out of sight too)
@@ -302,24 +318,26 @@ public sealed partial class ClassicSurface
     // As the game's list of rulesets: at the left the yellow bar that makes a new one over the presets, at the right what is in
     // the chosen one. One thing at a time has the frame: what the pointer or the keys are on, else the chosen preset.
 
-    string _presetFramed = ""; double _presetFramedAt = -9, _presetSelAt = -9;
+    string _presetFramed = "", _presetFramedWas = "", _presetHover = ""; double _presetFramedAt = -9, _presetSelAt = -9;
 
     void PaintPresets(Graphics g, int W, int H)
     {
         float s = _s, x = Gutter * s, cw = W - 2 * x, top = (ContentTop - 8) * s, bottom = H - (StatusH + 22) * s;
         _presetFocusables.Clear();
         void Focusable(string id, float fx, float fy, float fw, float fh) { AddHit(id, fx, fy, fw, fh); _presetFocusables.Add((id, new RectangleF(fx, fy, fw, fh))); }
-        bool KeyHot(string id) => _keys && _presetFocus == id;
+        // (the pointer moves the same selection as the keys, and it stays where the pointer left it)
+        if (_hover != _presetHover) { _presetHover = _hover; if (_hover.StartsWith("ps:") && !HasPrompt) _presetFocus = _hover; }
         void Button(string id, string label, float bx, float by, float bw, float bh, bool primary, float px)
         {
-            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _hover == id || KeyHot(id)), true, px, _alpha, press: Press(id));
+            if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
+            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _presetFramed == id), true, px, _alpha, press: Press(id));
             Focusable(id, bx, by, bw, bh);
         }
         PaintBand(g, W, "Presets", _presetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
         if (_presets.Presets.Count == 0) { PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
 
-        string framed = _hover.StartsWith("ps:") ? _hover : _keys && _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;
-        if (framed != _presetFramed) (_presetFramed, _presetFramedAt) = (framed, _presetFramed == "" ? -9 : Now);
+        string framed = _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;
+        if (framed != _presetFramed) (_presetFramedWas, _presetFramed, _presetFramedAt) = (_presetFramed, framed, _presetFramed == "" ? -9 : Now);
         float flash = 1 - Clamp01((float)(Now - _presetFramedAt) / .16f);
         void Flash(string id, float fx, float fy, float fw, float fh) { if (id == framed && flash > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * flash)))) g.FillRectangle(b, fx, fy, fw, fh); }
         // (the columns come in from the page's edges, a row after the other)
@@ -347,7 +365,7 @@ public sealed partial class ClassicSurface
             void Bar(string id, float y, float h, Color fill, Color corner, string mark, Color markInk)
             {
                 bool on = id == framed;
-                if (on) SelectFrame(g, x, y, lw, h);
+                if (on) { CloseIn(g, x, y, lw, h, (float)(Now - _presetFramedAt)); SelectFrame(g, x, y, lw, h); }
                 else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, x - 1.5f * s, y - 1.5f * s, lw + 3 * s, h + 3 * s);
                 using (var b = new SolidBrush(A(fill))) g.FillRectangle(b, x, y, lw, h);
                 if (id == "ps:sel:" + _presetEdit) Hatch(g, x + block, y, lw - block, h, .06f);
@@ -364,14 +382,16 @@ public sealed partial class ClassicSurface
             float from = top + newH + rowGap + 4 * s;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - from + rowGap) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
+            float shown = _presetGlide.To(_presetFirst, Now);
+            var list = g.Save(); g.SetClip(new RectangleF(0, from - 9 * s, x + lw + 20 * s, _presetRows * rowH - rowGap + 18 * s), CombineMode.Intersect);
             // (the framed one last: its frame lies over the rows beside it)
-            foreach (int k in Enumerable.Range(0, _presetRows).OrderBy(k => "ps:sel:" + _presets.Presets[_presetFirst + k].Id == framed))
+            foreach (int i in Shown(shown, _presetRows, n).OrderBy(i => "ps:sel:" + _presets.Presets[i].Id == framed))
             {
-                var p = _presets.Presets[_presetFirst + k];
+                var p = _presets.Presets[i];
                 string id = "ps:sel:" + p.Id;
                 bool sel = p.Id == _presetEdit;
-                float ry = from + k * rowH;
-                st = Enter(k + 1, -90);
+                float ry = from + (i - shown) * rowH;
+                st = Enter(i - (int)shown + 1, -90);
                 Color ink = sel ? OnAccent : SlateEdge;
                 Bar(id, ry, itemH, sel ? ArtworkTheme.Accent : id == framed ? Color.White : Pale, sel ? Color.Black : Color.FromArgb(255, 188, 200, 212), "presets", sel ? Color.White : ArtworkTheme.Accent);
                 float tx = x + block + 8 * s, tw = lw - block - 20 * s;
@@ -380,7 +400,8 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Pale, .25f)), tx - 2 * s, ry + 33 * s, tw + 4 * s, 18 * s, localize: false);
                 PopFade(g, st);
             }
-            if (Now - _viewAt > .3) PaintListBar(g, x + lw + 10 * s, from, _presetRows * rowH - rowGap, _presetFirst, _presetRows, n);
+            g.Restore(list);
+            if (Now - _viewAt > .3) PaintListBar(g, x + lw + 10 * s, from, _presetRows * rowH - rowGap, shown, _presetRows, n);
         }
 
         if (_presets.Find(_presetEdit) is not { } cur) return;
@@ -430,6 +451,7 @@ public sealed partial class ClassicSurface
             int at = cur.CodePatches switch { null => 0, true => 1, _ => 2 };
             bool under = rw < 430 * s, on = framed.StartsWith("ps:code:");
             float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : 82 * s, end = under ? 0 : 3 * pw + 16 * s + 34 * s;
+            if (on && !_presetFramedWas.StartsWith("ps:code:")) CloseIn(g, rx, y, rw, h, (float)(Now - _presetFramedAt));
             if (!under) RowBar(g, rx, y, rw, h, on, end);
             else
             {
@@ -441,9 +463,8 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < 3; i++, px += pw + 8 * s)
             {
                 string id = "ps:code:" + keys[i];
-                if (id == framed && i != at) using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, px - 2.5f * s, py - 2.5f * s, pw + 5 * s, ph + 5 * s);
                 PaintPill(g, names[i], px, py, pw, ph, i == at, true);
-                if (KeyHot(id)) FocusRing(g, px - 2 * s, py - 2 * s, pw + 4 * s, ph + 4 * s);
+                if (id == framed) FocusRing(g, px - 2 * s, py - 2 * s, pw + 4 * s, ph + 4 * s);
                 Focusable(id, px - 4 * s, py - 6 * s, pw + 8 * s, ph + 12 * s);
             }
             y += h + (rowPitch - rowTall + 8) * s;
@@ -452,20 +473,22 @@ public sealed partial class ClassicSurface
 
         // its mods, each with its picture and a switch
         float modH = rowPitch * s, barH = rowTall * s;
-        if (mods.Count == 0) RowText(g, _modsChecked ? "No mods yet" : "Loading\u2026", 20 * s, ArtworkTheme.Muted, rx, y + 6 * s, rw, 30 * s);
+        if (mods.Count == 0) PaintEmptyRows(g, rx, y, rw, barH, modH, 5, _modsChecked ? "No mods yet" : "Loading\u2026", !_modsChecked);
         _presetModRows = Math.Max(1, (int)((bottom - y + modH - barH) / modH + .3f));
         // (the rows end at the bottom of the page: a little closer together or further apart)
         if (mods.Count >= _presetModRows) { float fit = Math.Clamp((bottom - y + 9 * s) / _presetModRows / modH, .8f, 1.12f); modH *= fit; barH = Math.Min(barH * 1.05f, modH - 8 * s); }
         _presetModFirst = Math.Clamp(_presetModFirst, 0, Math.Max(0, mods.Count - _presetModRows));
-        foreach (int k in Enumerable.Range(0, Math.Min(_presetModRows, mods.Count - _presetModFirst)).OrderBy(k => "ps:mod:" + (_presetModFirst + k) == framed))
+        float modsShown = _presetModGlide.To(_presetModFirst, Now);
+        var modList = g.Save(); if (mods.Count > 0) g.SetClip(new RectangleF(rx - 20 * s, y - 8 * s, rw + 60 * s, _presetModRows * modH - (modH - barH) + 16 * s), CombineMode.Intersect);
+        foreach (int i in Shown(modsShown, _presetModRows, mods.Count).OrderBy(i => "ps:mod:" + i == framed))
         {
-            int i = _presetModFirst + k;
             var m = mods[i];
             string id = "ps:mod:" + i;
             bool on = cur.Mods.Contains(m.Name), hot = id == framed;
             bool under = m.Missing && rw <= 400 * s;   // "Not installed" under the name, where there is no room beside it
-            float ry = y + k * modH, right = rx + rw - (SwitchW + 56) * s, pic = 58 * s;
-            var st = Enter(k + 2, 90);
+            float ry = y + (i - modsShown) * modH, right = rx + rw - (SwitchW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
+            var st = Enter(i - (int)modsShown + 2, 90);
+            if (hot) CloseIn(g, rx, ry, rw, barH, (float)(Now - _presetFramedAt));
             RowBar(g, rx, ry, rw, barH, hot, (SwitchW + 36) * s, 0, on || hot ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
             PaintPresetPicture(g, m.Name, rx, ry, pic, barH, on || hot);
             using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
@@ -481,13 +504,14 @@ public sealed partial class ClassicSurface
                 }
                 else if (m.Plugin && rw > 400 * s)
                     right -= ArtworkTheme.Label(g, "Plugin", FB(14 * s, true), A(ArtworkTheme.Muted), rx, ry, barH, 0, StringAlignment.Far, right - rx) + 12 * s;
-                RowText(g, m.Title, 20 * s, on || hot ? Color.White : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 4 * s : 0), right - rx - pic - 12 * s, under ? 22 * s : barH, localize: false);
+                RowText(g, m.Title, 20 * s, hot ? Color.White : on ? RowInk : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 4 * s : 0), right - rx - pic - 12 * s, under ? 22 * s : barH, localize: false);
             }
             Flash(id, rx, ry, rw, barH);
             Focusable(id, rx, ry, rw, barH);
             PopFade(g, st);
         }
-        if (Now - _viewAt > .3) PaintListBar(g, rx + rw + 11 * s, y, _presetModRows * modH - (modH - barH), _presetModFirst, _presetModRows, mods.Count);
+        g.Restore(modList);
+        if (Now - _viewAt > .3) PaintListBar(g, rx + rw + 11 * s, y, _presetModRows * modH - (modH - barH), modsShown, _presetModRows, mods.Count);
         PopFade(g, whole);
 
         _help = framed switch
@@ -528,7 +552,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(Color.Black))) using (var p = PolyPath(Wider(shape, 5 * s))) g.FillPath(b, p);
             using var path = PolyPath(shape);
             var clip = g.Save(); g.SetClip(path, CombineMode.Intersect);
-            g.DrawImage(SceneImage(PageColor(), w, h), new RectangleF(l, top, w, h), _alpha);
+            PaintModScene(g, "presets", l, top, w, h, l + w * .5f + lean * .2f);
             g.Restore(clip);
         }
         PopFade(g, st);
@@ -556,8 +580,11 @@ public sealed partial class ClassicSurface
     {
         if (localize) text = UiLocale.Text(text);
         if (w <= 0 || text == "") return;
-        float tw = ArtworkTheme.TextWidth(g, text, FH(px), 0, false);
+        bool heavy = text.All(k => k < 0x180 || k == '\u2026');
+        bool apart = heavy && px < 30 * _s && RowName(text, true).W * px / 100 <= w;   // (a little closer together before it gets smaller)
+        float tw = heavy ? RowName(text, apart).W * px / 100 : ArtworkTheme.TextWidth(g, text, FH(px), 0, false);
         if (tw > w) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
+        if (heavy) { ModName(g, text, x, y + h / 2, px, c, 0, w, apart); return; }   // (each letter pair spaced by its shape, as on Mods)
         var f = FH(px);
         if (ArtworkTheme.TextWidth(g, text, f, 0, false) > w)
         {
@@ -571,7 +598,7 @@ public sealed partial class ClassicSurface
     }
 
     // How far a list is scrolled: a thin bar beside it.
-    void PaintListBar(Graphics g, float x, float y, float h, int first, int rows, int count)
+    void PaintListBar(Graphics g, float x, float y, float h, float first, int rows, int count)
     {
         if (count <= rows) return;
         using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.4f)));

@@ -34,6 +34,7 @@ public sealed partial class ClassicSurface
     string _setupStep="",_setupLog="";
     bool _setupModding;
     readonly Dictionary<string,Bitmap> _modThumbs=new();
+    readonly Dictionary<string,string> _modThumbFiles=new();   // (the file each one was read from, and when that was written)
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
@@ -43,7 +44,7 @@ public sealed partial class ClassicSurface
     bool _modFindOn;   // (the search box was clicked: it shows its caret before a letter is typed)
     int[] _modCounts=new int[4];
     static readonly string[] ModShowKeys=["all","on","off","warn"],ModShowNames=["All","On","Off","Warnings"];
-    void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount)_sel=_modLines.Count>0?ModActionCount:0;InvalidateVisual();}
+    void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount){(_modBar,_modPart)=(_modLines.Count>0||_modFind==""?"":"modfind","");_sel=_modLines.Count>0?ModActionCount:0;}InvalidateVisual();}
     void ModsShowStep(int step)
     {
         var keys=ModShowKeys.Where((k,i)=>i<3||_modCounts[3]>0||_modShow=="warn").ToArray();
@@ -78,6 +79,7 @@ public sealed partial class ClassicSurface
     }
     void PaintDetails(Graphics g,int W,int H)
     {
+        PageSeen();   // (ModsArtwork.cs)
         if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
     }
     GraphicsState PushReveal(Graphics g,int i,bool repeat=true)=>PushFade(g,ArtworkTheme.Ease(Clamp01(((float)(Now-_viewAt)-.05f-(repeat?i%6:i)*.02f)/.2f)),26*_s);
@@ -182,6 +184,7 @@ public sealed partial class ClassicSurface
         if(_modal!=null)return false;
         if(id.StartsWith("modopen:")&&int.TryParse(id[8..],out int row)&&row>=0&&row<_modLines.Count)
         {string group=_mods.FirstOrDefault(m=>_modLines[row].Names.Contains(m.Name))?.Group??"";if(!_openGroups.Remove(group))_openGroups.Add(group);BuildModLines();return true;}
+        if(id.StartsWith("modrow:")||id.StartsWith("modtoggle:")){if(int.TryParse(id[(id.IndexOf(':')+1)..],out int switched))ModToggle(id[3]=='r'?switched-ModActionCount:switched);return true;}   // (anywhere on a mod's row: its switch)
         if(id=="modfind"){_modFindOn=true;return true;}
         if(id=="modfind:clear"){ModsSearchOff();return true;}
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
@@ -249,7 +252,8 @@ public sealed partial class ClassicSurface
         using var doc=JsonDocument.Parse(json);
         _plugins=Project!=null&&Directory.Exists(Project.PathIn("skyline","plugins"))?Directory.GetFiles(Project.PathIn("skyline","plugins"),"*.nro").Length:0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
-        foreach(var thumb in _modThumbs.Values)thumb.Dispose();_modThumbs.Clear();_modThumbsAt++;
+        // (a picture that is still the same file is kept: decoding them all again at every switch held the page up)
+        var had=_modThumbs.ToDictionary(p=>p.Key,p=>p.Value);_modThumbs.Clear();bool anew=false;
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
         if(doc.RootElement.TryGetProperty("plugins",out var plugins))foreach(var item in plugins.EnumerateArray())_stdPlugins.Add((Str(item,"name"),Str(item,"version"),Bool(item,"fetched")??false,Str(item,"status"),Str(item,"source")));
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
@@ -259,8 +263,15 @@ public sealed partial class ClassicSurface
             string group=Str(item,"group");
             _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
             foreach(var (key,path) in new[]{(name,Str(item,"thumb")),("g:"+group,Str(item,"group_thumb"))})
-                if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));}catch(IOException){}
+                if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try
+                {
+                    string file=path+"|"+File.GetLastWriteTimeUtc(path).Ticks;
+                    if(_modThumbFiles.GetValueOrDefault(key)==file&&had.Remove(key,out var same))_modThumbs[key]=same;
+                    else{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));_modThumbFiles[key]=file;anew=true;}
+                }
+                catch(IOException){}
         }
+        foreach(var gone in had.Values)gone.Dispose();if(anew||had.Count>0)_modThumbsAt++;
         BuildModLines();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];

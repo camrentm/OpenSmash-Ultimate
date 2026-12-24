@@ -20,6 +20,7 @@ public sealed partial class MainWindow
                 case "ready": Surface.MarketplaceLoaded(); await PushMarketplaceState(); return;
                 case "escape": Surface.Navigate("mods"); return;
                 case "detail": return;
+                case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;
             }
             if (type is not ("install" or "remove" or "install_component" or "install_plugin")) return;

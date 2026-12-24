@@ -337,10 +337,15 @@ try
     {   // (the keys on the Mods page: the actions are one row of tiles, the list is under them)
         int Picked()=>(int)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_sel",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
         void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
-        surface.Navigate("play");surface.Navigate("mods");
+        string At(){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();return (string)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_modBar",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;}
+        surface.Navigate("play");At();surface.Navigate("mods");
+        Check(At()==""&&Picked()==6,"mods keys: the page opens on its first mod");
+        Go(Avalonia.Input.Key.Up);Check(At()=="modshow:all","mods keys: Up from the first mod goes to the line over the list");
+        Go(Avalonia.Input.Key.Left);Check(At()=="modfind","mods keys: Left there goes to the search");
+        Go(Avalonia.Input.Key.Up);Check(At()==""&&Picked()==0,"mods keys: Up again goes to the actions");
         Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
-        Go(Avalonia.Input.Key.Down);Check(Picked()==6,"mods keys: Down goes from the actions to the first mod");
-        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Up);Go(Avalonia.Input.Key.Up);Check(Picked()==0,"mods keys: Up from the first mod goes back to the actions");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==7,"mods keys: Down goes through the line over the list to the mods");
+        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, its tile is picked");
     }
     TypeText("blue");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: typing keeps the mods whose name holds the text");
     surface.Activate("modfind:clear");TypeText("ann");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: an author's name finds the mod");

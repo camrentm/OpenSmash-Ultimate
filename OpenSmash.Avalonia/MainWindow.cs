@@ -182,6 +182,7 @@ public sealed partial class MainWindow : Window
                 case "act:browse":Surface.Navigate("mods_browser");Surface.EnsureMarketplace();break;
                 case "act:check":await CheckMods();break;
                 case "act:share":Surface.ShowSharePrompt();break;
+                case "mods:set":await ModCommand(Surface.ModWanted.On?"enable":"disable",Surface.ModWanted.Names);break;   // (a mod's switch: ModsArtwork.cs)
                 case "mods:copycode":await CopyModCode();break;
                 case "mods:pastecode":await PasteModCode();break;
                 case "mods:export":await ShareModList(true);break;

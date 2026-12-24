@@ -168,7 +168,6 @@
     cursor: pointer;
     transition: border-color .15s, background .15s;
   }
-  .card:hover, .card:focus-visible { border-color: var(--edge); background: color-mix(in srgb, var(--text) 7%, var(--bg)); }
 
   .thumb {
     position: relative;
@@ -522,24 +521,25 @@
   .search-icon { stroke: var(--accent); stroke-width: 3.4; }
   .sort-wrap::after { border-color: #161b20; }
 
-  .tabs { gap: .8rem; margin-top: 1.4rem; border-bottom: 0; padding: .3rem; margin-left: calc(var(--pad) - .3rem); margin-right: calc(var(--pad) - .3rem); }
+  .tabs { gap: .8rem; margin-top: .6rem; border-bottom: 0; padding: .8rem; margin-left: calc(var(--pad) - .8rem); margin-right: calc(var(--pad) - .8rem); }
+  .topbar, .detail-bar { padding-top: .8rem; }
+  .strip { padding: .8rem; margin: -.8rem; }
   .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: var(--off); color: var(--off-ink); font: 900 1.45rem/3rem var(--heavy); transition: none; }
-  .tab:hover { background: var(--pale); color: #161b20; }
   .tab.active { background: var(--pill); color: var(--pill-ink); box-shadow: 0 0 0 .25rem #000; }
 
-  .grid { gap: 1.8rem; padding-top: 1.4rem; padding-bottom: 1.4rem; }
+  .grid { gap: 1.8rem; padding-top: .9rem; padding-bottom: 1.4rem; }
   .card { background: var(--lines), var(--slate); border: 0; color: #fff; overflow: visible; box-shadow: 0 0 0 .15rem var(--slate-edge); transition: none; }
-  .card:hover, .card:focus-visible { outline: 0; box-shadow: none; position: relative; z-index: 1; }
-  .card:hover .body, .card:focus-visible .body { background: var(--lines), var(--accent); }
-  .card:hover::before, .card:focus-visible::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .18s ease-out; }
-  .card:hover::after, .card:focus-visible::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
-  @keyframes closein { from { inset: -1.7rem; } }
+  .card.picked { box-shadow: none; position: relative; z-index: 1; }
+  .card.picked .body { background: var(--lines), var(--accent); }
+  .card.picked::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .05s linear; }
+  .card.picked::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
+  @keyframes closein { from { inset: -1.7rem; padding: 1.3rem; } }
   @keyframes flash { from { opacity: .6; } }
   .body { padding: 1.1rem 1.4rem 1.2rem; }
   .title { font: 900 1.6rem/1.25 var(--heavy); }
   .author { color: #dbe2e6; }
   .stats { color: #b9c3c9; }
-  .card:hover .stats, .card:hover .author, .card:focus-visible .stats, .card:focus-visible .author { color: #fff; }
+  .card.picked .stats, .card.picked .author { color: #fff; }
   .badge { left: 0; top: 0; border-radius: 0; background: #0e1014; color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
   .badge.installed { right: 0; bottom: 0; background: var(--pill); color: var(--pill-ink); padding: .35rem 1rem .35rem 1.8rem; clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); }
 
@@ -571,7 +571,60 @@
   .toast { background: #0e1014; color: #fff; border: 0; border-left: .6rem solid var(--pill); }
   .toast small { color: #cbd3d8; }
   .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
-  @media (prefers-reduced-motion: reduce) { .card::before, .card::after { animation: none !important; } }
+
+  /* What the pointer or the keys are on has the frame; there is one of it at a time, and it stays when the pointer leaves. */
+  :focus-visible { outline: 0; }
+  .tab.picked, .search.picked, .sort.picked, .strip button.picked { outline: 0; box-shadow: 0 0 0 .3rem #000, 0 0 0 .7rem #ffcf32; animation: ring .05s linear; position: relative; z-index: 1; }
+  @keyframes ring { from { box-shadow: 0 0 0 .3rem #000, 0 0 0 1.5rem #ffcf32; } }
+  .tab.active.picked { box-shadow: 0 0 0 .3rem #000, 0 0 0 .7rem #f08a26; }
+  .tab.picked:not(.active) { background: #fff; color: #161b20; }
+  .btn.picked::before, .req-all.picked::before { inset: -.45rem; background: linear-gradient(90deg, #ffe23c, #f08022); box-shadow: inset 0 0 0 .4rem transparent; }
+  .btn.picked::after, .req-all.picked::after { inset: 0; box-shadow: inset 0 0 0 .25rem #000; background: var(--accent); }
+  .btn-primary.picked::after, .req-all.picked::after { background: #fff27a; }
+  .link.picked, .req button.picked, .umc-link.picked { background: #ffcf32; color: #161b20; box-shadow: 0 0 0 .4rem #ffcf32; text-decoration: none; }
+  .btn:not(:disabled):hover::after { background: var(--slate); }
+  .btn-primary:not(:disabled):hover::after, .req-all:not(:disabled):hover::after { background: #ffe23c; }
+  .btn.picked:not(:disabled):hover::after { background: var(--accent); }
+  .btn-primary.picked:not(:disabled):hover::after, .req-all.picked:not(:disabled):hover::after { background: #fff27a; }
+
+  /* the order: a button with its own list, as in the launcher's settings */
+  .sort { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; min-width: 19rem; height: 4rem; padding: 0 1.4rem; border: .2rem solid var(--slate-edge); background: var(--pale); color: #161b20; font: 700 1.45rem var(--body); cursor: pointer; }
+  .sort::after { content: ""; border: .55rem solid transparent; border-top: .75rem solid #161b20; border-bottom: 0; }
+  .sort-wrap::after { display: none; }
+  .sort-list { position: absolute; z-index: 20; right: 0; top: calc(100% + .5rem); min-width: 21rem; padding: .5rem; background: #fff; border: .3rem solid #000; }
+  .sort-list button { display: block; width: 100%; height: 3.4rem; padding: 0 1.2rem; border: 0; background: none; color: #161b20; font: 700 1.45rem var(--body); text-align: left; cursor: pointer; }
+  .sort-list button.current { background: var(--pill); }
+  .sort-list button.picked { background: var(--slate); color: #fff; }
+
+  /* coming in: a page of mods card after card, one mod's page from the right */
+  .grid.fresh .card { animation: arrive .15s ease-out backwards; animation-delay: calc(var(--i) * 12ms); }
+  @keyframes arrive { from { opacity: 0; transform: translateX(-2.4rem); } }
+  #detail:not([hidden]) .detail-inner, #detail:not([hidden]) .detail-bar { animation: beside .13s ease-out; }
+  @keyframes beside { from { opacity: 0; transform: translateX(3.6rem); } }
+  .thumb img { transition: opacity .12s; }
+  .stage img { transition: opacity .1s; }
+
+  /* loading: the places of the cards, with a light running over them */
+  .card.empty { box-shadow: 0 0 0 .15rem #c9d1d8; background: #e6eaef; cursor: default; pointer-events: none; }
+  .card.empty .thumb { background: #d3dae1; }
+  .card.empty .body { gap: .9rem; min-height: 8.4rem; }
+  .card.empty i { display: block; height: 1.3rem; background: #cbd3da; }
+  .card.empty i + i { width: 45%; height: 1rem; }
+  .grid.waiting { position: relative; overflow: hidden; }
+  .grid.waiting::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 60rem; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.7) 50%, transparent 62%); animation: sweep 1.3s linear infinite; }
+  @keyframes sweep { from { transform: translateX(-60rem); } to { transform: translateX(150rem); } }
+
+  /* nothing to show, or it could not be loaded */
+  .notice { grid-column: 1 / -1; display: flex; align-items: center; gap: 2.2rem; margin-top: 2rem; padding: 2.2rem 2.6rem; background: var(--lines), var(--slate); color: #fff; box-shadow: 0 0 0 .15rem var(--slate-edge); }
+  .notice svg { flex: 0 0 auto; width: 5rem; height: 5rem; stroke: #fff; stroke-width: 2; fill: none; }
+  .notice b { display: block; font: 900 2.2rem/1.2 var(--heavy); }
+  .notice span { display: block; margin-top: .5rem; font-size: 1.45rem; line-height: 1.5; color: #d3dbe0; }
+  .notice div { flex: 1 1 auto; }
+
+  .pager { position: relative; min-height: 5.6rem; }
+  .credit { position: absolute; right: var(--pad); color: var(--muted); font-size: 1.25rem; }
+  @media (max-aspect-ratio: 2/1) { .credit { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -586,13 +639,8 @@
     </div>
     <div class="sort-wrap">
       <span class="sort-label">Sort</span>
-      <select id="sort" class="select" title="Sort order">
-        <option value="Generic_Newest">Newest</option>
-        <option value="Generic_MostLiked">Most liked</option>
-        <option value="Generic_MostDownloaded">Most downloaded</option>
-        <option value="Generic_MostViewed">Most viewed</option>
-        <option value="Generic_LastUpdated">Last updated</option>
-      </select>
+      <button id="sort" class="sort" title="Sort order"></button>
+      <div class="sort-list" id="sortList" hidden></div>
     </div>
   </div>
 
@@ -606,12 +654,13 @@
     <button class="btn" id="prev" disabled>‹ Prev</button>
     <span class="info" id="pageInfo">Page 1</span>
     <button class="btn" id="next" disabled>Next ›</button>
+    <span class="credit">Powered by GameBanana</span>
   </div>
 </div>
 
 <div id="detail" hidden>
   <div class="detail-bar">
-    <button class="btn-text" id="backBtn" title="Back to the mod list">
+    <button class="btn" id="backBtn" title="Back to the mod list">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"></path><path d="m12 19-7-7 7-7"></path></svg>
       All mods
     </button>
@@ -744,6 +793,11 @@ const CATEGORIES = [
   { key: "wips",     label: "WiPs",     model: "Wip",  id: null }
 ];
 
+const SORTS = [
+  ["Generic_Newest", "Newest"], ["Generic_MostLiked", "Most liked"], ["Generic_MostDownloaded", "Most downloaded"],
+  ["Generic_MostViewed", "Most viewed"], ["Generic_LatestUpdated", "Last updated"]
+];
+
 const PER_PAGE = 20;
 
 const state = {
@@ -775,6 +829,7 @@ const el = {
   scroll:    document.getElementById("scroll"),
   search:    document.getElementById("search"),
   sort:      document.getElementById("sort"),
+  sortList:  document.getElementById("sortList"),
   prev:      document.getElementById("prev"),
   next:      document.getElementById("next"),
   pageInfo:  document.getElementById("pageInfo"),
@@ -866,7 +921,7 @@ function imageUrl(image, size) {
   const base = image._sBaseUrl || "";
   let file;
   if (size === "thumb") {
-    file = image._sFile220 || image._sFile100 || image._sFile530 || image._sFile;
+    file = image._sFile530 || image._sFile220 || image._sFile || image._sFile100;   // (220 is blurred on a card)
   } else {
     // Not every upload has the 530px rendition; fall back to the original.
     file = image._sFile530 || image._sFile220 || image._sFile;
@@ -1464,29 +1519,32 @@ function render() {
   }
 }
 
+function notice(icon, title, text, button) {
+  return '<div class="notice">' + icon + "<div><b>" + title + "</b><span>" + text + "</span></div>" + (button || "") + "</div>";
+}
+
+let shownFor = null;   // (the answer the cards were last drawn for: only a new one flies in)
+
 function renderGrid() {
+  el.grid.classList.toggle("waiting", state.loading);
+  el.grid.classList.remove("fresh");
   if (state.loading) {
-    el.grid.innerHTML =
-      '<div class="state"><div class="spinner"></div><div>Loading mods from GameBanana…</div></div>';
-    return;
+    el.grid.innerHTML = Array(12).fill('<div class="card empty"><div class="thumb"></div><div class="body"><i></i><i></i></div></div>').join("");
+  } else if (state.error) {
+    el.grid.innerHTML = notice(ICON.alert, "GameBanana did not answer", "Check your internet connection, then try again.",
+      '<button class="btn btn-primary" id="retry" title="' + escapeAttr(state.error) + '" onclick="window.__osmRetry()">Try again</button>');
+  } else if (!state.records.length) {
+    el.grid.innerHTML = notice(ICON.search, "No mods found", "Try another word or another category.");
+  } else {
+    el.grid.innerHTML = state.records.map(renderCard).join("");
+    if (shownFor !== state.records) {
+      shownFor = state.records;
+      el.grid.querySelectorAll(".card").forEach((card, i) => card.style.setProperty("--i", Math.min(i, 12)));
+      el.grid.classList.add("fresh");
+    }
+    wireCards();
   }
-
-  if (state.error) {
-    el.grid.innerHTML =
-      '<div class="state"><div class="icon">' + ICON.alert + "</div>" +
-      "<div>Couldn't load mods.<br><span style=\"color:var(--dim)\">" + escapeHtml(state.error) + "</span></div>" +
-      '<button class="btn btn-primary" style="flex:0 0 auto" onclick="window.__osmRetry()">Retry</button></div>';
-    return;
-  }
-
-  if (!state.records.length) {
-    el.grid.innerHTML =
-      '<div class="state"><div class="icon">' + ICON.search + "</div><div>No mods match this filter.</div></div>";
-    return;
-  }
-
-  el.grid.innerHTML = state.records.map(renderCard).join("");
-  wireCards();
+  pick.again();
 }
 
 function renderCard(mod) {
@@ -1542,12 +1600,6 @@ function wireCards() {
     if (!mod) return;
 
     card.addEventListener("click", () => openDetail(mod));
-    card.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        openDetail(mod);
-      }
-    });
   });
 }
 
@@ -1559,7 +1611,9 @@ function renderPager() {
       ? window.__opensmashFormat("Page {0} / {1} · {2} mods", state.page + 1, totalPages, formatNumber(state.total))
       : "Page " + (state.page + 1) + " / " + totalPages + "  ·  " + formatNumber(state.total) + " mods";
   el.prev.disabled = state.loading || state.page <= 0;
+  document.querySelector(".pager").style.visibility = state.error || (!state.loading && !state.records.length) ? "hidden" : "";
   el.next.disabled = state.loading || state.page >= totalPages - 1;
+  pick.again();
 }
 
 /* ------------------------------------------------------------------ *
@@ -1567,6 +1621,7 @@ function renderPager() {
  * ------------------------------------------------------------------ */
 function openDetail(mod) {
   state.browseScroll = el.scroll.scrollTop;
+  pick.leave("[data-mod-id=\"" + modId(mod) + "\"]");
   state.detail = {
     mod: mod,
     profile: null,
@@ -1590,6 +1645,7 @@ function closeDetail() {
   bridge.post("detail", { open: false });
   render();
   el.scroll.scrollTop = state.browseScroll || 0;
+  pick.back();
 }
 
 async function loadProfile(mod) {
@@ -1688,6 +1744,7 @@ function renderDetail() {
 
   // ---- files
   renderFiles();
+  pick.again();
 }
 
 function renderGallery() {
@@ -1951,12 +2008,13 @@ function openRequirementPrompt(missing, payload) {
     "</li>").join("");
 
   el.reqModal.hidden = false;
-  el.reqInstallAll.focus();
+  pick.go(el.reqInstallAll);
 }
 
 function closeRequirementPrompt() {
   el.reqModal.hidden = true;
   promptPending = null;
+  pick.again();
 }
 
 function announceInstall(payload) {
@@ -2082,11 +2140,27 @@ el.search.addEventListener("input", () => {
   searchTimer = setTimeout(load, 350);
 });
 
-el.sort.addEventListener("change", () => {
-  state.sort = el.sort.value;
+function renderSort() {
+  el.sort.textContent = SORTS.find(item => item[0] === state.sort)[1];
+  el.sortList.innerHTML = SORTS.map(item => '<button data-sort="' + item[0] + '"' + (item[0] === state.sort ? ' class="current"' : "") + ">" + item[1] + "</button>").join("");
+}
+function openSort(open) {
+  if (open === !el.sortList.hidden) return;
+  el.sortList.hidden = !open;
+  pick.go(open ? el.sortList.querySelector(".current") : el.sort);
+}
+el.sort.addEventListener("click", () => openSort(el.sortList.hidden));
+el.sortList.addEventListener("click", event => {
+  const chosen = event.target.dataset.sort;
+  if (!chosen) return;
+  openSort(false);
+  if (chosen === state.sort) return;
+  state.sort = chosen;
   state.page = 0;
+  renderSort();
   load();
 });
+document.addEventListener("pointerdown", event => { if (!el.sortList.hidden && !event.target.closest(".sort-wrap")) openSort(false); });
 
 el.prev.addEventListener("click", () => {
   if (state.page <= 0) return;
@@ -2103,43 +2177,152 @@ el.next.addEventListener("click", () => {
 
 window.__osmRetry = () => load();
 
-/* Keep the grid usable with the keyboard. */
-el.scroll.addEventListener("keydown", event => {
-  if (event.key === "ArrowDown") el.scroll.scrollTop += 80;
-  if (event.key === "ArrowUp") el.scroll.scrollTop -= 80;
-});
+/* ------------------------------------------------------------------ *
+ * What is picked
+ * ------------------------------------------------------------------ *
+ * One thing at a time has the frame. The pointer picks what it moves onto; the arrows (a keyboard's, or a controller's through
+ * the host's __osm.key) go on from there to what is nearest that way. Enter presses it.
+ */
+const pick = (() => {
+  let now = null, name = "", left = "", moved = false, anim = 0;
+  const THINGS = "button:not(:disabled):not(.nav), .card:not(.empty), input.search, a[data-umc-external]";
+  const HELP = [
+    [".card", "See this mod and its files."], [".tab", "Show only this kind of mod."], [".search", "Find a mod by its name."],
+    ["#sort, #sortList button", "Choose the order of the mods."], ["#prev", "Go to the page before."], ["#next", "Go to the next page."],
+    ["#backBtn", "Go back to the list of mods."], ["#externalBtn", "Open this mod in your web browser."], [".strip button", "Look at this picture."],
+    ["[data-download]", "Download this file and install the mod."], ["[data-remove]", "Remove this mod."], ["#retry", "Ask GameBanana again."],
+    ["#reqInstallAll", "Install everything the mod needs, then the mod."], ["#reqAnyway", "Install the mod without what it needs."]
+  ];
 
-/* Esc closes the detail view, then clears the search box, then asks the host to
- * go back to the menu. Left/Right step through the gallery while it is open. */
-window.addEventListener("keydown", event => {
-  // The requirement prompt owns the keyboard while it is open.
-  if (!el.reqModal.hidden) {
-    if (event.key === "Escape") { event.preventDefault(); closeRequirementPrompt(); }
-    return;
+  // Where the arrows can go now: an open question or list keeps them to itself.
+  const area = () => !el.reqModal.hidden ? el.reqModal : !el.sortList.hidden ? el.sortList : state.detail ? el.detail : el.browse;
+  const things = () => [...area().querySelectorAll(THINGS)].filter(node => node.getClientRects().length && (area() === el.sortList || !el.sortList.contains(node)));
+  const nameOf = node => node.id ? "#" + node.id : ["mod-id", "category", "sort", "index", "file-id", "req"].filter(k => node.hasAttribute("data-" + k))
+    .map(k => "[data-" + k + '="' + CSS.escape(node.getAttribute("data-" + k)) + '"]').join("");
+  const first = () => !el.reqModal.hidden ? el.reqInstallAll
+    : state.detail ? el.dFiles.querySelector("[data-download]:not(:disabled)") || el.backBtn
+    : el.grid.querySelector(".card:not(.empty), button") || el.tabs.querySelector(".active");
+
+  function go(node, quiet) {
+    if (!node) return;
+    if (now !== node) {
+      if (now) now.classList.remove("picked");
+      now = node;
+      node.classList.add("picked");
+      if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); node.click(); return; }
+    }
+    name = nameOf(node);
+    const help = HELP.find(item => node.matches(item[0]));
+    bridge.post("help", { text: help ? help[1] : "" });
+    if (!quiet) {
+      if (document.activeElement !== node && (node === el.search ? false : true)) node.focus({ preventScroll: true });
+      show(node);
+    }
   }
 
-  if (state.detail) {
-    if (event.key === "Escape") { event.preventDefault(); closeDetail(); return; }
-    if (event.key === "ArrowLeft") { event.preventDefault(); stepImage(-1); return; }
-    if (event.key === "ArrowRight") { event.preventDefault(); stepImage(1); return; }
-    return;
+  // Scrolled so that it is all in view, in a tenth of a second.
+  function scrollBy(box, by) {
+    cancelAnimationFrame(anim);
+    const from = box.scrollTop, start = performance.now();
+    const step = time => {
+      const t = Math.min(1, Math.max(0, time - start) / 100);
+      box.scrollTop = from + by * (1 - (1 - t) * (1 - t));
+      if (t < 1) anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  }
+  function show(node) {
+    const box = node.closest(".scroll");
+    if (!box) { node.scrollIntoView({ block: "nearest", inline: "nearest" }); return; }
+    const r = node.getBoundingClientRect(), b = box.getBoundingClientRect(), room = r.height * .06 + 14;
+    if (r.top - room < b.top) scrollBy(box, r.top - room - b.top);
+    else if (r.bottom + room > b.bottom) scrollBy(box, r.bottom + room - b.bottom);
   }
 
-  if (event.key !== "Escape") return;
-  if (el.search.value) {
+  function move(key) {
+    moved = true;
+    const all = things();
+    if (!all.includes(now)) { go(first()); return; }
+    const level = key === "ArrowLeft" || key === "ArrowRight", c = now.getBoundingClientRect();
+    const group = node => node.closest(".grid, .tabs, .topbar, .pager, .strip, .detail-bar, .sort-list, .sheet-actions") || document.body;
+    const gap = (a0, a1, b0, b1) => Math.max(0, a0 - b1, b0 - a1);
+    let best = null, least = Infinity, near = false;
+    for (const node of all) {
+      if (node === now) continue;
+      const r = node.getBoundingClientRect(), box = node.closest(".scroll"), same = group(node) === group(now);
+      const there = key === "ArrowLeft" ? r.right <= c.left + 2 : key === "ArrowRight" ? r.left >= c.right - 2 : key === "ArrowUp" ? r.bottom <= c.top + 2 : r.top >= c.bottom - 2;
+      if (!there || (level && !same && gap(r.top, r.bottom, c.top, c.bottom) > 0)) continue;
+      if (!same && box && !box.contains(now)) { const b = box.getBoundingClientRect(); if (r.bottom < b.top + r.height / 2 || r.top > b.bottom - r.height / 2) continue; }
+      const along = level ? Math.abs(r.left + r.width / 2 - c.left - c.width / 2) : Math.abs(r.top + r.height / 2 - c.top - c.height / 2);
+      const across = level ? gap(r.top, r.bottom, c.top, c.bottom) : gap(r.left, r.right, c.left, c.right) + .1 * Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
+      const far = along + 2 * across;
+      if ((same && !near) || (same === near && far < least)) { best = node; least = far; near = same; }
+    }
+    // (a long description has nothing to pick in it: it scrolls)
+    const box = state.detail && !level ? el.detailScroll : null;
+    if (box) {
+      const b = box.getBoundingClientRect(), r = best && best.getBoundingClientRect(), way = key === "ArrowDown" ? 1 : -1;
+      const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
+      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { scrollBy(box, way * box.clientHeight * .4); return; }
+    }
+    if (best) { if (now === el.search) el.search.blur(); go(best); }
+  }
+
+  document.addEventListener("pointermove", event => {
+    const node = event.target.closest && event.target.closest(THINGS);
+    if (node && node !== now && area().contains(node)) { moved = true; go(node, true); }
+  });
+  // (typing goes to the search from anywhere on the list)
+  function key(k, event) {
+    if (k.startsWith("Arrow")) {
+      if (now === el.search && document.activeElement === el.search && (k === "ArrowLeft" || k === "ArrowRight") && event && el.search.value) return false;
+      move(k); return true;
+    }
+    if (k === "Enter") {
+      if (!things().includes(now)) { go(first()); return true; }
+      if (now === el.search) { if (document.activeElement !== el.search) el.search.focus(); else if (state.records.length) { el.search.blur(); go(first()); } return true; }
+      now.click(); return true;
+    }
+    if (k === "Escape") { escape(); return true; }
+    if (event && k.length === 1 && k !== " " && !event.ctrlKey && !event.metaKey && !event.altKey && area() === el.browse && document.activeElement !== el.search) { go(el.search, true); el.search.focus(); }
+    return false;
+  }
+  return {
+    go, key,
+    leave(selector) { left = selector; moved = false; },
+    back() { go(el.grid.querySelector(left) || first(), true); },
+    // The page was drawn again: the same thing is picked, or the first one.
+    again() {
+      if (now && now.isConnected && things().includes(now) && (moved || now !== el.backBtn)) return;   // (a mod's page: on its files once they are there)
+      if (document.activeElement === el.search && area() === el.browse) { now = el.search; return; }
+      const same = name && (moved || !state.detail) && name !== "#retry" && area().querySelector(name);
+      if (state.loading && !state.detail) return;
+      go(same && things().includes(same) ? same : first(), true);
+    }
+  };
+})();
+window.__osm.key = k => pick.key(k, null);
+
+/* Esc closes the question, the list of orders, the mod's page, then clears the search, then asks the host to go back. */
+function escape() {
+  if (!el.reqModal.hidden) closeRequirementPrompt();
+  else if (!el.sortList.hidden) openSort(false);
+  else if (state.detail) closeDetail();
+  else if (el.search.value) {
     el.search.value = "";
     state.search = "";
     state.page = 0;
     load();
-    return;
   }
-  bridge.post("escape", {});
-});
+  else bridge.post("escape", {});
+}
+window.addEventListener("keydown", event => { if (pick.key(event.key, event)) event.preventDefault(); });
 
 /* ------------------------------------------------------------------ *
  * Boot
  * ------------------------------------------------------------------ */
 renderTabs();
+renderSort();
 load();
 
 // Tell the host we're ready so it can push the installed-mod list.

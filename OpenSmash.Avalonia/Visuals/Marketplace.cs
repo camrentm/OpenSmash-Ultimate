@@ -1,6 +1,7 @@
 using System.Drawing;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 
 namespace OpenSmash.Visuals;
@@ -10,7 +11,17 @@ public sealed partial class ClassicSurface
     NativeWebView? _marketplace;
     bool _marketplaceReady;
     public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ThemeScript());}
-    string _marketplaceError = "";
+    string _marketplaceError = "", _marketplaceHelp = "";
+    /// <summary>the page's own line for the help bar: what is picked in it</summary>
+    public void MarketplaceHelp(string text) { _marketplaceHelp = text; InvalidateVisual(); }
+    // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.
+    bool MarketplaceKey(Key key)
+    {
+        string name = key switch { Key.Up => "ArrowUp", Key.Down => "ArrowDown", Key.Left => "ArrowLeft", Key.Right => "ArrowRight", Key.Enter => "Enter", Key.Escape => "Escape", _ => "" };
+        if (name == "" || !_marketplaceReady || _marketplaceError.Length > 0) return false;
+        _ = MarketplaceScript($"window.__osm&&window.__osm.key('{name}')");
+        return true;
+    }
     public event Action<string>? MarketplaceMessage;
     public string[] InstalledModIds => _mods.Where(m => !string.IsNullOrEmpty(m.GamebananaId)).Select(m => m.GamebananaId).Distinct().ToArray();
     public string[] InstalledModFolders => _mods.Select(m => m.Name).ToArray();
@@ -134,9 +145,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, x = Gutter * s;
         PaintSectionHead(g, "Browse mods", sub: true);
-        var state = PushFade(g, Up((float)(Now - _viewAt), .4f), 16 * s);
-        ArtworkTheme.Label(g, "Powered by GameBanana", FB(12 * s), A(ArtworkTheme.Dim), 0, SectionTitleTop * s + 14 * s, 20 * s, 0, StringAlignment.Far, W - x);
-        PopFade(g, state);
+        _help = UiLocaleText(_marketplaceError.Length > 0 || _marketplaceHelp == "" ? "Powered by GameBanana" : _marketplaceHelp);
         if (_marketplaceError.Length > 0)
             ArtworkTheme.DrawText(g, _marketplaceError, FB(15 * s), ArtworkTheme.Bad, x, H / 2 - 40 * s, W - 2 * x, 90 * s, StringAlignment.Center, StringAlignment.Center);
     }
