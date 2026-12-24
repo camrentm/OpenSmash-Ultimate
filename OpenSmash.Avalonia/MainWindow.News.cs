@@ -12,6 +12,7 @@ public sealed partial class MainWindow
 {
     bool _newsAsked, _newsReady;
     string _newsFolder = "";
+    readonly Dictionary<string, string> _newsImageOf = new();   // (each post's picture, by its bytes)
     DispatcherTimer? _newsPageTimer;
 
     async Task NewsRefresh()
@@ -28,6 +29,7 @@ public sealed partial class MainWindow
         foreach (var post in posts.Where(n => n.Image.Length > 0))
         {
             byte[]? png = await Notices.FetchImage(Http, post.Image, CancellationToken.None);
+            _newsImageOf[post.Id] = png == null ? "" : NewsExport.Digest(png);
             var picture = await Task.Run(() => ClassicSurface.ReadNewsImage(png));
             if (_closed) return;
             Surface.ShowNewsImage(post.Id, picture);
@@ -45,11 +47,15 @@ public sealed partial class MainWindow
         if (folder == _newsFolder) return;
         _newsFolder = folder;
         var posts = Surface.NewsForGame();
+        var (w, h) = Screens.All.Select(m => NewsExport.CardSize(m.Bounds.Width, m.Bounds.Height)).DefaultIfEmpty((W: 1920, H: 1080)).MaxBy(c => c.H);
+        // (the cards take the window's thread a twentieth of a second and more each: only drawn when something in them is new)
+        string made = NewsMade(posts, w, h);
+        var drawn = OperatingSystem.IsMacOS() ? [] : posts.Take(NewsExport.MaxCards).Select(n => n.Id).ToArray();
+        if (await Task.Run(() => NewsExport.Kept(folder, made, drawn)) || _closed) return;
         var cards = new Dictionary<string, NewsExport.Card>();
         // (macOS: the words only. Its game draws no card yet, runtime/gpu_menu.c news_card, and shows them in its own letters)
         if (!OperatingSystem.IsMacOS())
         {
-            var (w, h) = Screens.All.Select(m => NewsExport.CardSize(m.Bounds.Width, m.Bounds.Height)).DefaultIfEmpty((W: 1920, H: 1080)).MaxBy(c => c.H);
             for (int i = 0; i < Math.Min(posts.Count, NewsExport.MaxCards); i++)
             {
                 cards[posts[i].Id] = Surface.NewsCard(posts, i, w, h);
@@ -57,7 +63,15 @@ public sealed partial class MainWindow
                 if (_closed) return;
             }
         }
-        await Task.Run(() => NewsExport.Write(folder, posts, cards));
+        await Task.Run(() => { if (NewsExport.Write(folder, posts, cards)) NewsExport.Keep(folder, made); });
+    }
+
+    // Everything the cards are made from: the posts, their pictures, the size, the language and this build of the launcher.
+    string NewsMade(IEnumerable<Notice> posts, int w, int h)
+    {
+        var parts = new List<string> { typeof(MainWindow).Module.ModuleVersionId.ToString(), OpenSmash.Launcher.UiLocale.Language, $"{w}x{h}" };
+        foreach (var n in posts) parts.AddRange([n.Id, n.Title, n.Subtitle, n.Text, n.Button, n.Url, n.Page, _newsImageOf.GetValueOrDefault(n.Id, "")]);
+        return NewsExport.Digest(System.Text.Encoding.UTF8.GetBytes(string.Join('\0', parts)));
     }
 
     // The game's news button for a launcher page (runtime/gpu_news.c news_open_page): a file, looked for twice a second.

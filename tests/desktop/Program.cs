@@ -20,7 +20,7 @@ if (args.Contains("--process-fixture"))
 if(args.Contains("--moves"))
 {   // (only where the arrows lead, MoveChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
-    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
@@ -169,7 +169,7 @@ try
     Check(earlyExit==9&&earlyReady==0,"startup crashes retain their exit code without hiding the launcher");
 
     OpenSmash.Visuals.WindowFrame.UseCard(false);   // (no window opens on a black frame to ask for one: WindowFrameChecks.cs)
-    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions {
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions {
         UseHeadlessDrawing = false }).SetupWithoutStarting();
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
     var window = new MainWindow(["--project", root], root,enableBackgroundActions:false);

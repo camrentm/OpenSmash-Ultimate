@@ -184,6 +184,13 @@ public sealed partial class ClassicSurface : Control
     public void StartEntrance(){StartEntranceClock();_entering=true;UpdateNativeControls();}
     // (the first frame makes the page's pictures, which takes longest: what moves starts after it, so that none of it is missed)
     bool _entering;
+    /// <summary>done once the first page is there and has stopped coming in: what has to be asked for over the network would hold up the one
+    /// and make the other jerk</summary>
+    public void OnceOpen(Action work)=>_onceOpen+=work;
+    Action? _onceOpen;
+    void AfterOpening(){if(_onceOpen!=null)DispatcherTimer.RunOnce(FinishOpening,TimeSpan.FromSeconds(_lead+.35));}
+    /// <summary>that work now, for a game that starts at once</summary>
+    public void FinishOpening(){var work=_onceOpen;_onceOpen=null;work?.Invoke();}
     void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
@@ -294,8 +301,9 @@ public sealed partial class ClassicSurface : Control
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
         if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
         if(!_frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H),FrozenTime==null&&_animating,FrozenTime!=null||Now-_wokenAt>.6))return;   // (WindowFrame.cs)
+        StartTimes.Mark("painted");if(!WindowFrame.OnCard)StartTimes.Drawn();
         StartMotions();   // (SettingsMotion.cs)
-        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
+        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);AfterOpening();}
     }
     void PaintWindow(Graphics g,int W,int H)
     {
@@ -492,7 +500,7 @@ public sealed partial class ClassicSurface : Control
         var next=AddStep("shaders","Prepare the shaders",600);SetStepState(next,"run",null,"");_jsonSeen=false;
     }
     // the build prints its bar again and again ("[####----]  40%  about 25 min left  (...)"): the log keeps the newest, and the footer has only the words, as the page has a bar
-    static readonly System.Text.RegularExpressions.Regex ConsoleBar=new(@"^\s*\[[#-]{8,}\]\s*\d+%\s*",System.Text.RegularExpressions.RegexOptions.Compiled);
+    static readonly System.Text.RegularExpressions.Regex ConsoleBar=new(@"^\s*\[[#-]{8,}\]\s*\d+%\s*");   // (not Compiled: that costs every start more than it saves in a build)
     static string WithoutBar(string line)
     {
         string words=ConsoleBar.Replace(line,"");

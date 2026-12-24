@@ -172,6 +172,10 @@ public sealed partial class ClassicSurface
         float fx = ((1 - way.A) * way.X - way.B * way.Y) / d, fy = ((1 - way.A) * way.Y + way.B * way.X) / d;
         float now = MathF.Pow(k, e), ca = now * MathF.Cos(turn * e), sa = now * MathF.Sin(turn * e);
         var eye = new Turn(ca, sa, fx - ca * fx + sa * fy, fy - sa * fx - ca * fy);
+        if (into && WindowFrame.OnCard && _sentFor != _playOpenAt)
+        {   // (all of them in the frame where the menu appears took the card a tenth of a second)
+            _sentFor = _playOpenAt; var (help, on, at) = (_help, _playSel, _playSelAt); _warmLeft = false; SendMenu(menu, W, top, bottom, true); (_help, _playSel, _playSelAt) = (help, on, at);
+        }
         var clip = g.Save();
         g.SetClip(new RectangleF(0, top, W, bottom - top)); g.Moving = true;
         // (the panel's light gives way to the menu's darker colour, with the mark still white in it)
@@ -375,7 +379,7 @@ public sealed partial class ClassicSurface
             foreach (var m in menus)
             {
                 at = "play:open:" + m.Id; if (_scenes.Keys.Any(k => k.Item1 == state + "+plate+" + at) || !WarmOnce(at)) continue;
-                sel = Array.IndexOf(menus, m); if (WindowFrame.OnCard) { WindowFrame.Ahead(Chosen()); WindowFrame.Ahead(Named()); } else Plate();
+                sel = Array.IndexOf(menus, m); if (WindowFrame.OnCard) WindowFrame.Ahead(Chosen()); else Plate();
                 (sel, at) = now; return;
             }
             (sel, at) = now;
@@ -511,7 +515,7 @@ public sealed partial class ClassicSurface
         (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
         try
         {   // (into nothing, which with a graphics card has to be written down too: painted by the processor, it would work out every picture itself)
-            if (WindowFrame.OnCard) Bitmap.ForCard(1, 1, g => PaintPlayMenu(g, m, W, top, bottom, false, 1)).Dispose();
+            if (WindowFrame.OnCard) SendMenu(m, W, top, bottom, false);
             else { using var none = new Bitmap(1, 1); using var g = Graphics.FromImage(none); PaintPlayMenu(g, m, W, top, bottom, false, 1); }
         }
         finally { _warming = false; }
@@ -520,6 +524,20 @@ public sealed partial class ClassicSurface
         return true;
     }
     string _warm = "";
+    // A menu's pictures, sent to the card one a frame. Also when they were written down long ago: the card has no room for those of
+    // every menu, and may have let these go. One it still has costs nothing.
+    void SendMenu(PlayMenu m, int W, float top, float bottom, bool soon)
+    {
+        _shown = [];
+        try
+        {
+            Field(); Bitmap.ForCard(1, 1, g => PaintPlayMenu(g, m, W, top, bottom, false, 1)).Dispose();
+            if (!_warmLeft) foreach (var one in _shown.Distinct()) WindowFrame.Ahead(one, soon);
+        }
+        finally { _shown = null; }
+        void Field() => FieldImage("menu:" + PanelOf(m.Id), PanelColor(m.Id), W, bottom - top, 91, MenuShade(m.Id));   // (first: it lies in the others)
+    }
+    double _sentFor = -1;
     string _discNow = "", _discOld = "";
 
     // One panel: its colour, light at the page's edge behind a wide curve. Selected, the curve is white like the frame, and
@@ -806,12 +824,18 @@ public sealed partial class ClassicSurface
         void Fly()
         {
             if (!WindowFrame.OnCard) { g.DrawImage(Flying(), page, _alpha); return; }
-            if (!live) g.DrawImage(Ground(), page, _alpha); if (sel >= 0) Lit(sel, g);
+            if (!live) JustTiles(); if (sel >= 0) Lit(sel, g);
         }
         void OnGround()
         {
             if (!WindowFrame.OnCard || !live) { g.DrawImage(Ground(), page, _alpha); return; }
-            PaintMenuField(g, m.Id, c, W, top, bottom); g.DrawImage(PageImage(state + "+tiles", W, top, bottom, Tiles), page, _alpha);   // (both are there from the flight)
+            PaintMenuField(g, m.Id, c, W, top, bottom); JustTiles();   // (both are there from the flight)
+        }
+        void JustTiles()
+        {   // (no larger than they are)
+            var all = Enumerable.Range(0, n).Where(i => m.Items[i].Id != "").Select(Round).Append(RectangleF.Inflate(strip, 4 * s, 4 * s)).Aggregate(RectangleF.Union);
+            float l = MathF.Floor(all.X), u = MathF.Floor(all.Y); var of = new RectangleF(l, u, MathF.Ceiling(all.Right - l), MathF.Ceiling(all.Bottom - u));
+            g.DrawImage(Drawn(state + "+tiles", of.Width, of.Height, (to, _, _) => { to.TranslateTransform(-l, -u); Tiles(to); }), of, _alpha);
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
