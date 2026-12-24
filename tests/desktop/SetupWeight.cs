@@ -23,7 +23,7 @@ static class SetupWeight
         foreach (string d in new[] { "tools", "runtime" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         MenuSounds.Heard = _ => { };
-        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+        AppBuilder.Configure<App>().UsePlatformDetect().With(OpenSmash.Program.OwnFont).SetupWithoutStarting();
         var first = new MainWindow(["--first-run"], root, enableBackgroundActions: false); var setup = new MainWindow(["--project", root], root, enableBackgroundActions: false);
         using var stop = new CancellationTokenSource(); var self = Process.GetCurrentProcess();
         async Task Scene(string name, ClassicSurface s, double wait, double seconds, Action<int>? every = null, int apart = 100)

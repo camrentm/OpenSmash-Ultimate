@@ -42,7 +42,8 @@ namespace OpenSmash.Visuals
             using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/" + file));
             return new FontFamily(SKTypeface.FromStream(stream), file);
         }
-        readonly FontFamily TextFace = LoadFont("MPLUS1p-Medium.ttf"), BoldFace = LoadFont("MPLUS1p-ExtraBold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
+        readonly FontFamily TextFace = LoadFont("MPLUS1p-Medium.ttf"), BoldFace = LoadFont("MPLUS1p-ExtraBold.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
+        readonly Lazy<FontFamily> CascadiaMono = new(() => LoadFont("CascadiaMono.ttf"));   // (only the build's log)
         // M PLUS (as it is here) and Cascadia have no CJK glyphs: those languages draw with a system face that has them.
         static readonly Dictionary<(string, bool), FontFamily?> LocalFaces = new();
         static FontFamily? UiFontFamily(bool bold)
@@ -67,7 +68,7 @@ namespace OpenSmash.Visuals
         // (the large names on Play)
         public Font Heavy(float px, bool localize = true) => localize && UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(MPlusBlack, px);
         public Font Body(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? (bold ? BoldFace : TextFace), px, bold && !OwnFaces ? FontStyle.Bold : FontStyle.Regular);
-        public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono, px, bold ? FontStyle.Bold : FontStyle.Regular);
+        public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono.Value, px, bold ? FontStyle.Bold : FontStyle.Regular);
 
         // cubic-bezier(.2, .8, .2, 1): the site's --ease
         public float Ease(float t)

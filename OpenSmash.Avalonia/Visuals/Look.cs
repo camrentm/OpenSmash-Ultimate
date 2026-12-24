@@ -9,18 +9,19 @@ public sealed partial class ClassicSurface
     void ColorLogo()
     {
         using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/emblem-white.png"));
-        using var source = SkiaSharp.SKBitmap.Decode(stream);
-        var pixels = source.Pixels;
+        using var file = SkiaSharp.SKCodec.Create(stream);
+        var colored = SkiaSharp.SKBitmap.Decode(file, new SkiaSharp.SKImageInfo(file.Info.Width, file.Info.Height, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul));
+        // (in place: Pixels copies them out and in again one by one, which every start waited for. Mixing two colours is the same with the coverage multiplied in)
+        var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(colored.GetPixelSpan());
         for (int i = 0; i < pixels.Length; i++)
         {
-            var pixel = pixels[i];
+            SkiaSharp.SKColor pixel = pixels[i];
             // Separate the original white mark from its red cross, keeping edge coverage.
             int white = Math.Min(pixel.Red, Math.Min(pixel.Green, pixel.Blue));
             int red = pixel.Red - white;
-            byte Channel(byte cross) => (byte)((white * 255 + red * cross + 127) / 255);
-            pixels[i] = new SkiaSharp.SKColor(Channel(255), Channel(204), Channel(40), pixel.Alpha);
+            byte Channel(byte cross) => (byte)(white + (red * cross + 127) / 255);
+            pixels[i] = (uint)new SkiaSharp.SKColor(Channel(255), Channel(204), Channel(40), pixel.Alpha);
         }
-        var colored = new SkiaSharp.SKBitmap(source.Width, source.Height, source.ColorType, source.AlphaType) { Pixels = pixels };
         _logo = new Bitmap(colored);
     }
 
