@@ -122,7 +122,7 @@ public sealed partial class ClassicSurface
 
     void MarketplaceFailed(string message)
     {
-        _marketplaceError = "Mod browser unavailable: " + message + "\n" +
+        _marketplaceError = message + "\n" +
             (OperatingSystem.IsLinux() ? "Install GTK 3, WebKitGTK 4.1 and libsoup 3, then restart OpenSmash." :
              OperatingSystem.IsWindows() ? "Install the Microsoft Edge WebView2 Runtime, then restart OpenSmash." : "Restart OpenSmash and check your system WebKit installation.");
         UpdateMarketplace();
@@ -155,6 +155,39 @@ public sealed partial class ClassicSurface
         PaintSectionHead(g, "Browse mods", sub: true);
         _help = UiLocaleText(_marketplaceError.Length > 0 || _marketplaceHelp == "" ? "Powered by GameBanana" : _marketplaceHelp);
         if (_marketplaceError.Length > 0)
-            ArtworkTheme.DrawText(g, _marketplaceError, FB(15 * s), ArtworkTheme.Bad, x, H / 2 - 40 * s, W - 2 * x, 90 * s, StringAlignment.Center, StringAlignment.Center);
+        {   // (the slab that the page itself shows when GameBanana does not answer)
+            float y = 206 * s, w = W - 2 * x, h = 112 * s;
+            var st = PushModsIn(g, 1);
+            RowPlate(g, x, y, w, h, false);
+            RowText(g, "Could not open Browse mods", 22 * s, Color.White, x + 28 * s, y + 18 * s, w - 56 * s, 28 * s);
+            ArtworkTheme.DrawWrapped(g, _marketplaceError.Replace("\n", " "), FB(15 * s), A(Color.FromArgb(255, 211, 219, 224)), x + 26 * s, y + 52 * s, w - 52 * s, h - 58 * s);
+            PopFade(g, st);
+            return;
+        }
+        // The places of what the page brings, until the web view is there (and while a question hides it): where its own search,
+        // kinds and cards will be, with the light that runs over them while they load.
+        float u = (H - (176 + StatusH + 1) * s) / 503, top = 176 * s, gap = 18 * u;
+        float pad = Math.Clamp(96 - (1000 - W / u) * .18f, 28, 96) * u, wide = W - 2 * pad, run = (float)(Now * 1.1 % 1.6) - .3f;
+        void Place(float px, float py, float pw, float ph, Color c) { using var b = new SolidBrush(A(c)); g.FillRectangle(b, px, py, pw, ph); }
+        Color edge = Color.FromArgb(255, 201, 209, 216), fill = Color.FromArgb(255, 230, 234, 239), dark = Color.FromArgb(255, 211, 218, 225);
+        float sort = 190 * u;
+        Place(pad, top + 8 * u, wide - sort - 56 * u, 40 * u, edge); Place(pad + 2 * u, top + 10 * u, wide - sort - 60 * u, 36 * u, fill);
+        Place(W - pad - sort, top + 8 * u, sort, 40 * u, edge); Place(W - pad - sort + 2 * u, top + 10 * u, sort - 4 * u, 36 * u, fill);
+        float tx = pad;
+        foreach (float tab in new[] { 51f, 72, 102, 82, 84, 88, 104, 46, 71, 67 }) { if (tx + tab * u > W - pad) break; Place(tx, top + 62 * u, tab * u, 30 * u, dark); tx += (tab + 8) * u; }
+        int across = Math.Max(1, (int)((wide + gap) / (230 * u + gap)));
+        float cw = (wide - gap * (across - 1)) / across, thumb = cw * 9 / 16, ch = thumb + 84 * u, from = top + 109 * u, end = H - (StatusH + 1) * s - 56 * u;
+        var clip = g.Save(); g.SetClip(new RectangleF(0, top + 100 * u, W, end - top - 100 * u), CombineMode.Intersect);
+        for (float cy = from; cy < end; cy += ch + gap)
+            for (int i = 0; i < across; i++)
+            {
+                float cx = pad + i * (cw + gap);
+                Place(cx - 1.5f * u, cy - 1.5f * u, cw + 3 * u, ch + 3 * u, edge); Place(cx, cy, cw, ch, fill); Place(cx, cy, cw, thumb, dark);
+                Place(cx + 16 * u, cy + thumb + 14 * u, cw - 32 * u, 13 * u, edge); Place(cx + 16 * u, cy + thumb + 36 * u, (cw - 32 * u) * .45f, 10 * u, edge);
+            }
+        float at = pad + wide * run, lean = 60 * u;
+        g.SetClip(new RectangleF(pad, from, wide, Math.Max(1, end - from)), CombineMode.Intersect);
+        Poly(g, ArtworkTheme.Fade(Color.White, .35f), (at + lean, from), (at + lean + 130 * u, from), (at - lean + 130 * u, end), (at - lean, end));
+        g.Restore(clip);
     }
 }
