@@ -130,11 +130,12 @@ public sealed partial class ClassicSurface
     void OpenNewsPost(int i)
     {
         if (_news.Count == 0) return;
+        if (!_newsOpen) _newsJustRead.Clear();
         SelectNews(i);
         _newsOpen = true; _newsOk = true; _newsOpenAt = _newsButtonAt = Now; _newsHover = _hover;
         string id = _news[_newsSel].Id;
         if (Project != null && _newsSeen.Add(id)) Notices.MarkSeen(Project.ConfigFile(Notices.SeenFile), id);
-        if (Project != null && _newsRead.Add(id)) Notices.MarkRead(Project.ConfigFile(Notices.ReadFile), id);
+        if (Project != null && _newsRead.Add(id)) { Notices.MarkRead(Project.ConfigFile(Notices.ReadFile), id); _newsJustRead.Add(id); }
     }
 
     // From an opened post straight to the one before or after it, in the wall's order.
@@ -149,11 +150,15 @@ public sealed partial class ClassicSurface
         (_newsTurnAt, _newsTurnFrom, _newsTurnWay) = (Now, from, way);
     }
 
+    // (posts read since the wall was last left: back on it, their "New" tags are seen to go)
+    readonly HashSet<string> _newsJustRead = []; double _newsBackAt = -9;
+    const float TagStays = .22f, TagGoes = .2f;
+
     /// <summary>from an opened post back to the wall; false when none is open</summary>
     bool NewsBack()
     {
         if (!_newsOpen) return false;
-        _newsOpen = false; _newsOpenAt = Now; _newsHover = _hover;
+        _newsOpen = false; _newsOpenAt = _newsBackAt = Now; _newsHover = _hover;
         InvalidateVisual();
         return true;
     }
@@ -430,6 +435,17 @@ public sealed partial class ClassicSurface
                 if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s, r.Width < 320 * s ? .8f : 1);
             }
             if (on && Lively) RunTitle();
+            if (Lively && _newsJustRead.Contains(post.Id) && (float)(Now - _newsBackAt) - TagStays is var gone && gone < TagGoes)
+            {   // (it swells a little and shrinks to nothing)
+                float p = Clamp01(gone / TagGoes), k = p < .3f ? 1 + .15f * p / .3f : 1.15f * (1 - (p - .3f) / .7f) * (1 + (p - .3f) * .4f);
+                if (k > .03f)
+                {
+                    float z = r.Width < 320 * s ? .8f : 1, tx = r.Right - 12 * s - NewsTagWidth(z) / 2, ty = r.Y + 12 * s + 12.5f * s * z;
+                    var small = g.Save(); g.TranslateTransform(tx, ty); g.ScaleTransform(k, k);
+                    PaintNewsTag(g, NewsTagWidth(z) / 2, -12.5f * s * z, z);
+                    g.Restore(small);
+                }
+            }
             if (blank) NewsShine(g, new(r.X, r.Y, r.Width, ph));
             else if (_newsImageAt.TryGetValue(post.Id, out double shown) && Now - shown < .15) using (var b = new SolidBrush(A(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - shown) / .15f)))) g.FillRectangle(b, r.X, r.Y, r.Width, ph);
             if (on)
@@ -519,10 +535,11 @@ public sealed partial class ClassicSurface
     }
 
     // The tag of a post not read yet, its top right corner at (right, y).
+    float NewsTagWidth(float size) => NameWidth(UiLocaleText("New").ToUpperInvariant(), 15 * _s * size) + 26 * _s * size;
     void PaintNewsTag(Graphics g, float right, float y, float size)
     {
         string text = UiLocaleText("New").ToUpperInvariant();
-        float s = _s * size, px = 15 * s, h = 25 * s, w = NameWidth(text, px) + 26 * s;
+        float s = _s * size, px = 15 * s, h = 25 * s, w = NewsTagWidth(size);
         using (var p = ArtworkTheme.RoundRect(right - w, y, w, h, h / 2)) using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 222, 88)))) g.FillPath(b, p);
         PaintName(g, text, right - w / 2, y + h / 2, px, Color.FromArgb(255, 140, 98, 12), 0, Color.Transparent);
     }
@@ -790,6 +807,10 @@ public sealed partial class ClassicSurface
             else One(post, place);
             g.Moving = false;
             void One(Notice n, RectangleF at) { if (NewsPicture(n, pw, ph) is { } picture) g.DrawImage(picture, at); else PaintNewsOwn(g, n, at, true); }
+            if (Lively && (!_newsRead.Contains(post.Id) || _newsJustRead.Contains(post.Id)) && open < 1)
+            {   // (its tag stays on it on the way, fading as it leaves the wall and back as it returns)
+                _alpha = 1 - open; PaintNewsTag(g, place.Right - 12 * s, place.Y + 12 * s, from.Width < 320 * s ? .8f : 1); _alpha = 1;
+            }
             if (_newsAwaited.Contains(post.Id)) NewsShine(g, place);
             else if (_newsImageAt.TryGetValue(post.Id, out double came) && Now - came < .15) using (var b = new SolidBrush(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - came) / .15f))) g.FillRectangle(b, place);
         }
