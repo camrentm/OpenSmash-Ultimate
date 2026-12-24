@@ -67,7 +67,7 @@ public sealed partial class ClassicSurface
     // The frame of the selected row or tile: light runs along it, between yellow and orange.
     void OptFrame(Graphics g, float x, float y, float w, float h, float since)
     {
-        float s = _s, o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 10 * s, wave = .5f + .5f * MathF.Sin((float)(Now % 100) * 2.4f);
+        float s = _s, o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 10 * s, wave = .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
         Color gold = Color.FromArgb(255, 255, 232, 74), copper = Color.FromArgb(255, 206, 122, 34);
         for (int i = 4; i > 0; i--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .045f)))) { float k = 12 * s + o + i * 1.6f * s; g.FillRectangle(b, x - k, y - k + 2 * s, w + 2 * k, h + 2 * k); }
         float d = 12 * s + o;
