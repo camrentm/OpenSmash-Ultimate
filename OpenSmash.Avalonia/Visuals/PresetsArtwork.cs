@@ -392,7 +392,7 @@ public sealed partial class ClassicSurface
                 Color ink = sel ? OnAccent : SlateEdge;
                 Bar(id, ry, itemH, sel ? ArtworkTheme.Accent : id == framed ? Color.White : Pale, sel ? Color.Black : Color.FromArgb(255, 188, 200, 212), "presets", sel ? Color.White : ArtworkTheme.Accent);
                 float tx = x + block + 8 * s, tw = lw - block - 20 * s;
-                RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false);
+                RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: id == framed ? (float)(Now - _presetFramedAt) : 0);
                 string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => !installed.ContainsKey(m));
                 ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Pale, .25f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
                 PopFade(g, st);
@@ -503,7 +503,7 @@ public sealed partial class ClassicSurface
                 }
                 else if (m.Plugin && rw > 400 * s)
                     right -= ArtworkTheme.Label(g, "Plugin", FB(14 * s, true), A(ArtworkTheme.Muted), rx, ry, barH, 0, StringAlignment.Far, right - rx) + 12 * s;
-                RowText(g, m.Title, (under ? 17 : 20) * s, hot ? Color.White : on ? RowInk : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 5 * s : 0), right - rx - pic - 12 * s, under ? 18 * s : barH, localize: false);
+                RowText(g, m.Title, (under ? 17 : 20) * s, hot ? Color.White : on ? RowInk : ArtworkTheme.Mix(Slate, Color.White, .82f), rx + pic + 10 * s, ry + (under ? 5 * s : 0), right - rx - pic - 12 * s, under ? 18 * s : barH, localize: false, since: hot ? (float)(Now - _presetFramedAt) : 0);
             }
             Flash(id, rx, ry, rw, barH);
             Focusable(id, rx, ry, rw, barH);
@@ -575,7 +575,7 @@ public sealed partial class ClassicSurface
     }
 
     // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
-    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true)
+    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0)
     {
         if (localize) text = UiLocale.Text(text);
         if (w <= 0 || text == "") return;
@@ -583,7 +583,7 @@ public sealed partial class ClassicSurface
         bool apart = heavy && px < 30 * _s && RowName(text, true).W * px / 100 <= w;   // (a little closer together before it gets smaller)
         float tw = heavy ? RowName(text, apart).W * px / 100 : ArtworkTheme.TextWidth(g, text, FH(px), 0, false);
         if (tw > w) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
-        if (heavy) { ModName(g, text, x, y + h / 2, px, c, 0, w, apart); return; }   // (each letter pair spaced by its shape, as on Mods)
+        if (heavy) { ModName(g, text, x, y + h / 2, px, c, 0, w, apart, since); return; }   // (each letter pair spaced by its shape, as on Mods)
         var f = FH(px);
         if (ArtworkTheme.TextWidth(g, text, f, 0, false) > w)
         {

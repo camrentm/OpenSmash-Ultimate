@@ -451,7 +451,7 @@
     background: rgba(0,0,0,.67);
   }
   .sheet {
-    width: 62rem;
+    width: 72rem;
     max-width: 100%;
     max-height: 100%;
     overflow-y: auto;
@@ -595,7 +595,8 @@
   .sort-list { position: absolute; z-index: 20; right: 0; top: calc(100% + .5rem); min-width: 21rem; padding: .5rem; background: #fff; border: .3rem solid #000; }
   .sort-list button { display: block; width: 100%; height: 3.4rem; padding: 0 1.2rem; border: 0; background: none; color: #161b20; font: 700 1.45rem var(--body); text-align: left; cursor: pointer; }
   .sort-list button.current { background: var(--pill); }
-  .sort-list button.picked { background: var(--slate); color: #fff; }
+  .sort-list button.picked { background: var(--pale); }
+  .sort-list button.current.picked { background: var(--pill); box-shadow: inset 0 0 0 .2rem #000; }
 
   /* coming in: a page of mods card after card, one mod's page from the right */
   .grid.fresh .card { animation: arrive .15s ease-out backwards; animation-delay: calc(var(--i) * 12ms); }

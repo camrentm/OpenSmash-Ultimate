@@ -152,11 +152,15 @@ public sealed partial class ClassicSurface
         }
 
         // A mod's own name in the heavy face, its left end at x; one with letters that face lacks in the body face. Never translated.
-        float ModName(Graphics g, string name, float x, float cy, float px, Color c, float line, float room, bool apart = true)
+        float ModName(Graphics g, string name, float x, float cy, float px, Color c, float line, float room, bool apart = true, float since = 0)
         {
             bool heavy = name.All(k => k < 0x180 || k == '\u2026');
             float Wide(string q) => heavy ? RowName(q, apart).W * px / 100 : ArtworkTheme.TextWidth(g, q, FB(px, true), 0, false);
-            if (Wide(name) > room)
+            bool cut = Wide(name) > room;
+            float slid = NameSlid(since, Wide(name) - room, px);
+            var window = g.Save();
+            if (slid > 0) { g.SetClip(new RectangleF(x - 2 * _s, cy - px, room + 2 * _s, 2 * px), CombineMode.Intersect); x -= slid; }
+            else if (cut)
             {
                 int keep = name.Length;
                 while (keep > 1 && Wide(name[..keep].TrimEnd() + "\u2026") > room) keep--;
@@ -171,7 +175,16 @@ public sealed partial class ClassicSurface
                 g.Restore(st);
             }
             else { using var b = new SolidBrush(A(c)); var f = FB(px, true); var (cap, top) = ArtworkTheme.Caps(f); g.DrawString(name, f, b, x, cy - cap / 2 - top, ArtworkTheme.Typo); }
-            return w;
+            g.Restore(window);
+            return cut ? Math.Max(room, 0) : w;   // (what is beside a cut name stays put while it slides)
+        }
+        // The picked row's name, where it is too long for its row: after a moment it slides to its end, waits there and starts over.
+        static float NameSlid(float since, float over, float px)
+        {
+            const float before = .8f, after = 1.4f;
+            if (since <= 0 || over <= 0) return 0;
+            float moves = over / (3.4f * px), t = since % (before + moves + after);
+            return t <= before ? 0 : Math.Min(over, (t - before) * 3.4f * px);
         }
         static readonly Color RowInk = Color.FromArgb(255, 226, 233, 238);   // (a row's name and mark: a little off white, only the picked one is white)
 
@@ -342,12 +355,14 @@ public sealed partial class ClassicSurface
                 new("setup_add", "Add", "add", "Add plugin files of your own.", !busy),
                 new("act:rebuild", "Rebuild", "build", "Build the plugins that your mods bring.", !busy && !Busy)], lit, since);
 
-            float y = 222 * s, bottom = H - (StatusH + 14) * s, rowH = 38 * s;
+            float y = 222 * s, bottom = H - (StatusH + 14) * s;
             if (!ModsWide)
             {
                 if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y += 52 * s; }
                 else { ArtworkTheme.Label(g, about, FB(16 * s), A(ArtworkTheme.Muted), x, y, 24 * s); y += 32 * s; }
             }
+            // (taller rows while they leave the log its place, so that they do not jump when it opens)
+            float rowH = Math.Clamp((bottom - y - 176 * s) / Math.Max(4, items.Length), 38 * s, 48 * s);
             // (the log has its place while there is one: the rows keep clear of it)
             float logH = log ? Math.Clamp(bottom - y - items.Length * rowH - 12 * s, 84 * s, 260 * s) : 0;
             float rows = Math.Min(rowH, items.Length == 0 ? rowH : (bottom - y - (log ? logH + 12 * s : 0)) / items.Length);
@@ -361,23 +376,23 @@ public sealed partial class ClassicSurface
                 {
                     DrawMark(g, "plug", (a, b) => new(x + 16 * s + a * z / 48, cy - z / 2 + b * z / 48), ready ? RowInk : ArtworkTheme.Muted);
                     float room = cw - end - 80 * s;
-                    float w = ModName(g, items[i].Name.Replace(".nro", ""), x + 48 * s, cy, Math.Min(17.5f * s, rows * .5f), ready ? RowInk : ArtworkTheme.Muted, 0, room);
+                    float w = ModName(g, items[i].Name.Replace(".nro", ""), x + 48 * s, cy, Math.Min(19 * s, rows * .46f), ready ? RowInk : ArtworkTheme.Muted, 0, room);
                     if (w + 60 * s < room) ArtworkTheme.Label(g, ArtworkTheme.FitText(g, items[i].Version, FB(14 * s), 0, room - w - 14 * s), FB(14 * s), A(ArtworkTheme.Muted), x + 62 * s + w, cy - 12 * s, 24 * s);
                 }
-                PaintPill(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, y + 8 * s, end - 12 * s, rows - 15 * s, ready, true);
+                PaintPill(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, cy - Math.Min(26 * s, rows - 15 * s) / 2, end - 12 * s, Math.Min(26 * s, rows - 15 * s), ready, true);
                 PopFade(g, st);
                 y += rows;
             }
-            if (items.Length == 0 && !log) PaintEmptyRows(g, x, y + 4 * s, cw, 31 * s, rowH, 6, _modsChecked ? "Nothing here yet. Download gets them all." : "Loading\u2026", !_modsChecked);
+            if (items.Length == 0 && !log) PaintEmptyRows(g, x, y + 4 * s, cw, rowH - 7 * s, rowH, 6, _modsChecked ? "Nothing here yet. Download gets them all." : "Loading\u2026", !_modsChecked);
             if (!log) return;
             {
                 y = bottom - logH;
                 using (var b = new SolidBrush(A(Color.FromArgb(255, 14, 16, 20)))) g.FillRectangle(b, x, y, cw, logH);
-                float lh = 17 * s;
+                float lh = 22 * s;
                 var lines = _setupLog.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
-                int n = Math.Max(1, (int)((logH - 20 * s) / lh)), from = Math.Max(0, lines.Length - n);
+                int n = Math.Max(1, (int)((logH - 22 * s) / lh)), from = Math.Max(0, lines.Length - n);
                 for (int i = from; i < lines.Length; i++)
-                    ArtworkTheme.DrawText(g, lines[i], FM(12.5f * s), A(Color.FromArgb(255, 200, 208, 212)), x + 14 * s, y + 10 * s + (i - from) * lh, cw - 28 * s, lh);
+                    ArtworkTheme.DrawText(g, lines[i], FB(14 * s, i == lines.Length - 1), A(i == lines.Length - 1 ? Color.White : Color.FromArgb(255, 158, 168, 176)), x + 14 * s, y + 11 * s + (i - from) * lh, cw - 28 * s, lh);
             }
         }
 
@@ -598,7 +613,7 @@ public sealed partial class ClassicSurface
                 while (chips.Count > 1 && ChipsW() > textW * .55f) chips.RemoveAt(chips.Count - 1);
                 if (chips.Count > 0) textW = Math.Max(40 * s, textW - ChipsW() + 10 * s);
                 float limit = tx + textW;
-                float titleW = ModName(g, m.Title, tx, ry + rowH / 2, 17.5f * s, lit ? Color.White : isOn || mixed ? RowInk : ArtworkTheme.Muted, lit ? 1 : 0, textW);
+                float titleW = ModName(g, m.Title, tx, ry + rowH / 2, 17.5f * s, lit ? Color.White : isOn || mixed ? RowInk : ArtworkTheme.Muted, lit ? 1 : 0, textW, since: lit ? since : 0);
                 float bx = tx + titleW + 14 * s;
                 string meta = !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta;
                 if (!string.IsNullOrEmpty(meta) && bx < limit - 40 * s)
