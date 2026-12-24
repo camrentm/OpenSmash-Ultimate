@@ -439,11 +439,18 @@ public sealed partial class ClassicSurface
             bool busy = _setupModding, log = !string.IsNullOrWhiteSpace(_setupLog);
             string about = "Plugins that some movesets and new fighters need.", step = string.IsNullOrEmpty(_setupStep) ? "" : UiLocaleText(_setupStep);
             var items = _stdPlugins.Where(p => p.Status == "runs").ToArray();
+            bool stopped = !busy && _setupStep == "Download stopped";
+            // (a download that stopped is red as far as it got)
+            void Bar(float bx, float by, float bw)
+            {
+                PaintPanelBar(g, _setupProgress, bx, by, bw);
+                if (stopped) using (var b = new SolidBrush(A(KindColor("skins")))) g.FillRectangle(b, bx, by, bw * Math.Clamp(_setupProgress, 0, 100) / 100f, 10 * s);
+            }
             void Progress(float px, float py, float pw, Color ink)
             {
                 ArtworkTheme.Label(g, step, FB(15 * s), A(ink), px, py, 20 * s);
                 ArtworkTheme.Label(g, _setupProgress + "%", FB(15 * s, true), A(ink), 0, py, 20 * s, 0, StringAlignment.Far, px + pw);
-                PaintPanelBar(g, _setupProgress, px, py + 28 * s, pw);
+                Bar(px, py + 28 * s, pw);
             }
             if (ModsWide)
             {
@@ -451,7 +458,7 @@ public sealed partial class ClassicSurface
                 if (step != "")
                 {
                     ArtworkTheme.Label(g, _setupProgress + "%", FB(16 * s, true), A(ArtworkTheme.Text), tx, ty, 22 * s);
-                    PaintPanelBar(g, _setupProgress, tx, ty + 32 * s, room);
+                    Bar(tx, ty + 32 * s, room);
                 }
             }
             PaintSectionHead(g, "Plugins", sub: true);
@@ -476,7 +483,7 @@ public sealed partial class ClassicSurface
             // (taller rows while they leave the log its place, so that they do not jump when it opens)
             float rowH = Math.Clamp((bottom - y - 176 * s) / Math.Max(4, items.Length), 38 * s, 48 * s);
             // (the log has its place while there is one: the rows keep clear of it)
-            float logH = log ? Math.Clamp(bottom - y - items.Length * rowH - 12 * s, 84 * s, 260 * s) : 0;
+            float logH = !log ? 0 : items.Length == 0 ? bottom - y - 4 * s : Math.Clamp(bottom - y - items.Length * rowH - 12 * s, 84 * s, 260 * s);
             float rows = Math.Min(rowH, items.Length == 0 ? rowH : (bottom - y - (log ? logH + 12 * s : 0)) / items.Length);
             for (int i = 0; i < items.Length; i++)
             {
@@ -504,7 +511,7 @@ public sealed partial class ClassicSurface
                 var lines = _setupLog.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
                 int n = Math.Max(1, (int)((logH - 22 * s) / lh)), from = Math.Max(0, lines.Length - n);
                 for (int i = from; i < lines.Length; i++)
-                    ArtworkTheme.DrawText(g, lines[i], FB(14 * s, i == lines.Length - 1), A(i == lines.Length - 1 ? Color.White : Color.FromArgb(255, 158, 168, 176)), x + 14 * s, y + 11 * s + (i - from) * lh, cw - 28 * s, lh);
+                    ArtworkTheme.DrawText(g, lines[i], FB(14 * s, i == lines.Length - 1), A(i < lines.Length - 1 ? Color.FromArgb(255, 158, 168, 176) : stopped ? Color.FromArgb(255, 255, 128, 120) : Color.White), x + 14 * s, y + 11 * s + (i - from) * lh, cw - 28 * s, lh);
             }
         }
 
