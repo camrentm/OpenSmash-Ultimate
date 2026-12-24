@@ -32,7 +32,7 @@ else:print('RESULT '+json.dumps({'ok':True}))
     const string Game = """
 cd "$(dirname "$0")/../.."
 case "$(cat game)" in
- plays) sleep .3; echo "[gfx] window ready (stand-in)"; sleep .9; exit 0;;
+ plays) sleep .3; echo "[gfx] window ready (stand-in)"; sleep 2; exit 0;;
  crashes) sleep .1; echo "[gfx] window ready (stand-in)"; sleep .6; mkdir -p reports; echo "*** host exception c0000005 at 1 - in plugin example (example+0x10)" > reports/crash_1.txt; exit 139;;
  stops) echo "*** stopped during start: cannot open the game's RomFS at /gone/data.arc"; exit 3;;
  refuses) echo "Some libraries the game needs are not installed:"; echo "libexample.so"; exit 1;;
@@ -53,8 +53,8 @@ if [ -f shaders ]; then
  say progress '"phase":"shaders","title":"Compiling the shaders","percent":10,"eta_s":729'; while [ -f shaders ]; do sleep .1; done
  say progress '"phase":"shaders","title":"Compiling the shaders","percent":98.5,"eta_s":3'; sleep .6
 fi
-say progress '"phase":"launch","title":"Starting SSBU Arena","percent":null'; sleep 1.2
-say play '"state":"game_started","online":false,"pid":1'; sleep 1
+say progress '"phase":"launch","title":"Starting SSBU Arena","percent":null'; sleep 1.2; while [ -f hold ]; do sleep .1; done
+say play '"state":"game_started","online":false,"pid":1'; sleep 2
 say play '"state":"game_exited","exit_code":0'; sleep .4
 say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
 """;
@@ -193,8 +193,8 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             play = Ranked(); Check(s.StartingGame && s.StartRanked, "ranked: the starting screen is there with the press"); For(1.6); Frame("ranked");
             Until(() => !window.IsVisible, "hidden while Ranked runs"); Check(!s.StartingGame, "ranked: the launcher hides behind the game");
             Until(() => window.IsVisible, "back after Ranked"); Over(play, "ranked over"); Check(!s.StartingGame && !s.StartRanked && !s.HasPrompt && s.CurrentView == "play", "ranked: back on its menu"); For(.5); Frame("ranked-back");
-            Put("ssbu-arena/shaders", ""); play = Ranked(); Until(() => s.Arena.State.Progress?.Phase == "shaders", "shaders"); For(.8); Frame("ranked-shaders");
-            Check(!s.StartingGame && !s.GameRunning, "ranked: minutes of shaders leave the launcher free"); File.Delete(In("ssbu-arena/shaders")); Until(() => s.StartingGame, "the start goes on"); Over(play, "played after the shaders");
+            Put("ssbu-arena/shaders", ""); Put("ssbu-arena/hold", ""); play = Ranked(); Until(() => s.Arena.State.Progress?.Phase == "shaders", "shaders"); For(.8); Frame("ranked-shaders");
+            Check(!s.StartingGame && !s.GameRunning, "ranked: minutes of shaders leave the launcher free"); File.Delete(In("ssbu-arena/shaders")); Until(() => s.StartingGame, "the start goes on"); File.Delete(In("ssbu-arena/hold")); Over(play, "played after the shaders");
             Check(true, "ranked: and the starting screen is back for the start itself");
             Put("ssbu-arena/fail", ""); play = Ranked(); Over(play, "ranked failed"); For(.4); Frame("ranked-failed"); Check(!s.StartingGame && s.Arena.State.Kind == ArenaStateKind.Error, "ranked: a start that failed says why on its menu"); File.Delete(In("ssbu-arena/fail"));
             Put("ssbu-arena/hang", ""); play = Ranked(); Until(() => File.Exists(In("ssbu-arena/child")), "ranked hangs"); For(.5); child = int.Parse(File.ReadAllText(In("ssbu-arena/child")));
@@ -209,7 +209,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             // started with --play: one game, not one after another
             Put("game", "plays"); File.Delete(In("calls.txt")); var once = new MainWindow(["--play"], root, enableBackgroundActions: false); once.Show();
             void Wait(double seconds) { var clock = Stopwatch.StartNew(); while (clock.Elapsed.TotalSeconds < seconds) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(8); } }
-            Wait(5); Check(once.IsVisible && !once.Surface.GameRunning && !once.Surface.StartingGame && Calls().Split("apply").Length == 2, "start: --play plays once"); once.Close();
+            Wait(8); Check(once.IsVisible && !once.Surface.GameRunning && !once.Surface.StartingGame && Calls().Split("apply").Length == 2, "start: --play plays once"); once.Close();
         }
         finally { if (!closing && window.IsVisible) { s.GameRunning = s.StartingGame = false; window.Close(); } }
     }
