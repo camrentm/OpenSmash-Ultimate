@@ -761,7 +761,7 @@ public sealed partial class ClassicSurface
                 Job(i, done);
                 if (open && m.Items[i].Main && m.Items[i].Label != "Playing") WorkingLight(g, look.Sloped && !_playRows ? Corners(Page(tiles[i])) : Page(tiles[i]), Page(tiles[i]), done);   // (Feel.cs)
             }
-            if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); }
+            if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => { if (since > .18f) Lit(sel, g); else Chosen(g, since); }); }
             if (!open) PaintMenuName(g, m, top, shown, back);
             if (open && sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
         }
@@ -782,6 +782,10 @@ public sealed partial class ClassicSurface
             if (on && o > .1f) { Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); }   // (the frame closes in)
             Lit(sel, g);
             if (on && white > 0) Fill(Wider(at, -6 * s), ArtworkTheme.Fade(Color.White, white));
+        }
+        else if (since > .18f && live && shown >= 1 && back <= 0)
+        {   // (held down, just confirmed or nudged: the choice's own picture moves)
+            g.DrawImage(Open(), page, _alpha); Float(); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Lit(sel, g));
         }
         else { g.DrawImage(Ground(), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
