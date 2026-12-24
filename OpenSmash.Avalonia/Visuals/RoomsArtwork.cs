@@ -43,7 +43,7 @@ public sealed partial class ClassicSurface
         {
             var box = new TextBox { Name = name, PlaceholderText = placeholder, MaxLength = max, IsVisible = false,
                 PasswordChar = secret ? '\u2022' : default, FontFamily = _settingEdit.FontFamily,
-                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk)), PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 122, 132, 140))),
+                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk)), PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 110, 119, 127))),
                 BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0), Padding = new Thickness(1, 0), MinHeight = 0,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
             box.CaretBrush = box.Foreground; Bare(box);

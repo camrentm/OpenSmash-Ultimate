@@ -8,7 +8,8 @@ public sealed partial class ClassicSurface
 {
     // (a stopped clock shows a page at rest, unless pictures of a move are taken: PageWipe.cs)
     Graphics? _screen;   // (what the window is painted on, not one of the kept pictures)
-    bool Lively => FrozenTime == null || WipeWhenFrozen;
+    bool Lively => Awake && !_calm;   // (Calm.cs)
+    bool Awake => FrozenTime == null || WipeWhenFrozen;
 
     // ---- nowhere to go ----
     double _bumpAt = -9, _bumpAsked = -9; float _bumpX, _bumpY;
@@ -88,7 +89,7 @@ public sealed partial class ClassicSurface
         if (_job is not { } last) return null;
         if (_jobLeft < 0) { _jobLeft = Now; _jobDone = last.Frac >= .995f && !HasPrompt; if (_jobDone) Sound(MenuSound.Done); }   // (a question that comes with the end may say that it failed)
         float gone = (float)(Now - _jobLeft), stay = _jobDone ? 1.6f : 0;
-        if (!Lively || gone >= stay + .15f) { _job = null; _jobUp = 0; return null; }
+        if (!Awake || gone >= stay + .15f) { _job = null; _jobUp = 0; return null; }
         _jobUp = 1 - ArtworkTheme.Ease(Clamp01((gone - stay) / .15f));
         return _jobDone ? ("Done", 1, "", _jobUp, gone + .001f) : (last.Detail, last.Frac, last.Eta, _jobUp, 0);
     }

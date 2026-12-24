@@ -72,7 +72,7 @@ public sealed partial class ClassicSurface
     void PaintController(Graphics g, float x, float y, float w, PadKind kind, Func<string, bool> asked, bool beat, Func<string, bool> down, Func<string, string> printed, (int X, int Y) left, (int X, int Y) right)
     {
         bool cube = kind == PadKind.Cube, sony = kind is PadKind.Sony or PadKind.SonyBlack, white = kind == PadKind.Sony, xbox = kind == PadKind.Xbox;
-        float u = w / 600, glow = beat ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1; y += PadAbove(kind) * u;
+        float u = w / 600, glow = beat && !_calm ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1; y += PadAbove(kind) * u;
         Color ink = Color.FromArgb(255, 17, 21, 26), shell = xbox ? Color.FromArgb(255, 46, 52, 59) : white ? Color.FromArgb(255, 226, 231, 236) : Color.FromArgb(255, 58, 67, 77), pale = Color.FromArgb(255, 192, 199, 207), grey = Color.FromArgb(255, 150, 160, 170), black = Color.FromArgb(255, 42, 48, 56);
         Color lamp = Vivid(PageColor()), amber = Color.FromArgb(255, 250, 190, 36), yellow = Color.FromArgb(255, 255, 208, 40);
         Color Lit(Color c, float k) => ArtworkTheme.Mix(c, Color.White, k);

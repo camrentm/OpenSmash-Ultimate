@@ -33,7 +33,7 @@ public sealed partial class ClassicSurface
         // (the page draws the boxes to write in: SettingsTabStrip.cs, Bare)
         _settingEdit.Foreground = _settingEdit.CaretBrush = _username.Foreground = _username.CaretBrush = Avalonia.Media.Brush.Parse(Hex(OptInk));
         _settingEdit.SelectionBrush = _username.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));
-        _settingEdit.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 110, 120, 128)));
+        _settingEdit.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 94, 102, 109)));
         Bare(_settingEdit); Bare(_username);
     }
 

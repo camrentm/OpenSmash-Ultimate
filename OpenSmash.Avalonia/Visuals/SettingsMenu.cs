@@ -33,7 +33,7 @@ public sealed partial class ClassicSurface
     void MoveSettings(int way)
     {
         _settingsLeaving?.Dispose();
-        _settingsLeaving = SettingsSide || _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
+        _settingsLeaving = SettingsSide || _calm || _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
         (_settingsPageAt, _settingsWay) = (Now, way);
     }
     void PaintSettingsLeaving(Graphics g, int W, int H)
@@ -291,7 +291,7 @@ public sealed partial class ClassicSurface
         string shown = UiLocaleText(text);
         for (int i = 0; i < 4 && WordWidth(shown, px) > room; i++) px *= .985f;   // (the width does not shrink quite as the size does)
         while (shown.Length > 1 && WordWidth(shown, px) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
-        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 112, 123, 131));
+        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 72, 79, 85));
         if (arrow) Poly(g, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .5f), (x + w - 30 * s, y + h / 2 - 4 * s), (x + w - 14 * s, y + h / 2 - 4 * s), (x + w - 22 * s, y + h / 2 + 6 * s));
     }
 
@@ -399,13 +399,13 @@ public sealed partial class ClassicSurface
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         if (white > 0) Poly(g, ArtworkTheme.Fade(Color.White, white), (x + k, y), (W, y), (W, H), (x, H));
         g.Restore(at);
-        if (c.On) AddHit(c.Id, x, y, w, h);
+        Says(c.Id, c.Label); if (c.On) AddHit(c.Id, x, y, w, h);
     }
 
     // A smaller button: pale with a dark end that holds its mark.
     void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false, string beside = "")   // (beside: what the button next to it says; both in one size)
     {
-        focus |= enabled && _keys && _hover == id;
+        Says(id, label); focus |= enabled && _keys && _hover == id;
         float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
         hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
         var st = g.Save(); if (focus && !IsInstaller) Lean(g); Sink(g, id, x, y, w, h, .94f);

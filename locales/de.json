@@ -1,6 +1,10 @@
 {
   "name": "Deutsch",
   "messages": {
+    "Maximize": "Maximieren",
+    "Minimize": "Minimieren",
+    "Restore": "Verkleinern",
+    "Capital letters": "Großbuchstaben",
     "File": "Datei",
     "D-pad": "Steuerkreuz",
     "Shoulders": "Schultertasten",

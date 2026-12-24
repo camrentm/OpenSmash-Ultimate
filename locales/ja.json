@@ -1,6 +1,10 @@
 {
   "name": "日本語",
   "messages": {
+    "Maximize": "最大化",
+    "Minimize": "最小化",
+    "Restore": "元のサイズに戻す",
+    "Capital letters": "大文字",
     "File": "ファイル",
     "D-pad": "十字ボタン",
     "Shoulders": "L・Rボタン",

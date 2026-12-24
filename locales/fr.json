@@ -1,6 +1,10 @@
 {
   "name": "Français",
   "messages": {
+    "Maximize": "Agrandir",
+    "Minimize": "Réduire",
+    "Restore": "Restaurer",
+    "Capital letters": "Majuscules",
     "File": "Fichier",
     "D-pad": "Croix directionnelle",
     "Shoulders": "Gâchettes",
