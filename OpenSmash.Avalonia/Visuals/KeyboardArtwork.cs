@@ -140,7 +140,6 @@ public sealed partial class ClassicSurface
             }
             return true;
         }
-        if (_keys && _hover == "" && _remapFocus == "keys:player" && !_padsOpen && key is Key.Left or Key.Right) { StepKeyboardPlayer(key == Key.Right ? 1 : -1); return true; }
         return key is Key.Space or Key.Tab or Key.Back;   // (they only light up)
     }
     void StepKeyboardPlayer(int way) => Said(() => { _keyMap!.StepPlayer(way); _iniValues["keyboard_player"] = _keyMap.Player; });
@@ -236,7 +235,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < 2; i++)
         {
             float ax = (cx + (i == 0 ? 12 : choose - 12)) * s, ay = (y + h / 2) * s, a = (Down(i == 0 ? "keys:less" : "keys:player") ? 6.4f : 8) * s * (i == 0 ? -1 : 1); bool hot = _hover == (i == 0 ? "keys:less" : "keys:player");
-            Poly(g, hot ? Vivid(PageColor()) : OptInk, (ax + a, ay), (ax - a * .6f, ay - 9 * s), (ax - a * .6f, ay + 9 * s));
+            Poly(g, hot || _editRow == "keys:player" ? Vivid(PageColor()) : OptInk, (ax + a, ay), (ax - a * .6f, ay - 9 * s), (ax - a * .6f, ay + 9 * s));
         }
         g.Restore(row);
         AddHit("keys:player", x * s, y * s, w * s, h * s); AddHit("keys:less", (cx - 4) * s, y * s, 34 * s, h * s);

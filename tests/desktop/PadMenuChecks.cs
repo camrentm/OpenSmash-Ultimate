@@ -108,7 +108,7 @@ static class PadMenuChecks
 
             // rows: a switch or choice, the slider, a list
             s.Activate("tab:" + Tab("Game")); Step(); for (int i = 0; i < 12; i++) Press("dpup"); for (int i = 0; i < 12 && Row() != "volume"; i++) Press("dpdown");
-            string volume = s.GetSetting("volume"); Press("dpleft"); Check(Row() == "volume" && s.GetSetting("volume") != volume, "pad menu: Left moves the volume"); Press("dpright");
+            string volume = s.GetSetting("volume"); Press("dpleft"); Press("dpright"); Check(Row() == "volume" && s.GetSetting("volume") == volume, "pad menu: the arrows alone leave the volume as it is"); Press("south"); Press("dpleft"); Press("south"); Check(Row() == "volume" && s.GetSetting("volume") != volume, "pad menu: confirm, Left and confirm move it"); s.ChangeSetting("volume", volume);
             s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "pacing"; i++) Press("dpdown");
             Press("south"); bool open = (string?)Get("_openDropdownKey") == "pacing"; Press("east");
             Check(open && Get("_openDropdownKey") == null && Open() == "Display & Graphics", "pad menu: confirm opens a list, back only closes the list");
@@ -164,7 +164,7 @@ static class PadMenuChecks
             foreach (var (at, way, to) in new[] { ("UP", "dpdown", "DOWN"), ("DOWN", "dpup", "UP"), ("UP", "dpleft", "LEFT"), ("UP", "dpright", "RIGHT"), ("DOWN", "dpleft", "LEFT"), ("DOWN", "dpright", "RIGHT"), ("LEFT", "dpup", "UP"), ("LEFT", "dpdown", "DOWN"), ("LEFT", "dpright", "RIGHT"), ("RIGHT", "dpleft", "LEFT"), ("RIGHT", "dpup", "UP"), ("RIGHT", "dpdown", "DOWN") })
             { Set("_remapFocus", "remap:set:" + at); Press(way); Check(s.RemapFocus == "remap:set:" + to, $"pad layout: {way} from the D-pad's {at}: {to} ({s.RemapFocus})"); }
             foreach (string id in new[] { "remap:clear:X", "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "sticks:calibrate:0", "sticks:calibrate:1", "remap:reset", "settings:pads" }) To(id);
-            To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 1, "pad layout: Right moves a slider");
+            To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("east"); Press("dpright"); Press("south"); Check(s.Sticks.Deadzone[0] == dz && s.OnPadPage && !s.InColumn, "pad layout: back puts a slider back"); Press("east"); Press("dpright"); Press("east"); Check(s.Sticks.Deadzone[0] == dz + 1, "pad layout: Right moves a slider");
             Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
             string focus = s.RemapFocus; pads.L = (0, 30000); Step(); Step(); pads.L = (30000, 0); Step(); Check(s.RemapFocus == focus, "pad layout: rolling the stick moves nothing else");
             pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.OnPadPage, "pad layout: back stops the calibration first");
@@ -182,7 +182,7 @@ static class PadMenuChecks
             if (s.BoardText != null) s.Activate("key:cancel"); s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
             string leans = string.Join(" ", new[] { "dpup", "dpleft", "dpright", "dpright" }.Select(Leans)); Check(leans == "True True False True", "pad settings: a tile leans at the edge, and only there (" + s.CurrentView + " " + Hover() + " " + leans + ")");
             Press("dpleft"); Press("east"); Check(Open() == "Game" && Leans("dpup") && !Leans("dpdown"), "pad settings: so does the first row");
-            for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "unlock_fighters" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); Press("dpleft"); Check(Leans("dpleft") && !Leans("dpright"), "pad settings: and a choice at its end"); Press("south");
+            for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "unlock_fighters" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); string unlocked = s.GetSetting("unlock_fighters"); Check(Leans("dpleft") && Leans("dpright") && s.GetSetting("unlock_fighters") == unlocked, "pad settings: and a switch, which the arrows do not turn"); Press("south");
 
             // the pages outside Settings
             s.Navigate("play"); Step(); Step();
@@ -237,6 +237,7 @@ static class PadMenuChecks
                 s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); string at = Row();
                 Check(!Column() && Open() == "Display & Graphics", "column: right goes to the options"); Press("dpdown"); Check(Row() != at && !Column(), "column: down goes through them");
                 Press("dpleft"); Check(Column() && Open() == "Display & Graphics", "column: left on a list goes back to the column");
+                BackToTheCategories();
                 Press("east"); Press("south"); Check(Column() && s.CurrentView == "settings", "column: back leaves the options first"); Press("south"); Check(s.CurrentView == "play", "column: then Settings");
                 With(pro); s.Activate("tab:" + Tab("Storage")); Step(); Check(Hover() == "", "column: Storage's buttons wait"); Press("dpright"); Step(); Check(Hover().StartsWith("storage:"), "column: right goes to them");
                 With(pro); s.Activate("tab:" + Tab("Controls")); Step(); Check(s.OnPadPage && Column() && s.Remap?.Selected == pro, "column: Controls shows the controller beside the categories");
@@ -247,6 +248,45 @@ static class PadMenuChecks
                 foreach (string c in new[] { "south", "east", "dpdown", "leftshoulder" }) { Press(c); Check(s.OnPadPage && !Column() && (int)Get("_used")! == 0, "column: opened with the mouse, " + c + " only lights up"); }
                 With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a shoulder in the options shows the next category");
                 With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the column goes along the top bar"); With(pro);
+                // Left from any row, whatever is chosen on it, is the way back and changes nothing (2026-12-24: it chose the left one of two first)
+                void BackToTheCategories()
+                {
+                    string page = Open(); var rows = ((Array)Get("_settings")!).Cast<object>().ToArray(); T Of<T>(object row, string name) => (T)row.GetType().GetField(name)!.GetValue(row)!;
+                    int switches = 0, choices = 0; s.ChangeSetting("lobby", "auto");
+                    foreach (string tab in tabs.Where(t => t is not ("Controls" or "Update" or "DLC" or "Storage")))
+                        foreach (bool byPad in new[] { true, false })
+                        {
+                            void Go(string pad, PhysicalKey key) { if (byPad) Press(pad); else Key(key); }
+                            s.Activate("tab:" + Tab(tab)); Step(); if (!Column()) Press("south"); Press("dpright"); int first = (int)Get("_sel")!, n = 0;
+                            while (true)
+                            {
+                                string key = Row(); var row = rows.First(r => Of<string>(r, "Key") == key); var values = Of<string[]>(row, "Values"); string kept = s.GetSetting(key);
+                                bool pills = ((HashSet<string>)Get("_pillRows")!).Contains(key), onOff = (bool)typeof(ClassicSurface).GetMethod("IsSwitch", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [row])!;
+                                if (onOff)
+                                {
+                                    switches++; Go("dpright", PhysicalKey.ArrowRight); if (s.GetSetting(key) != kept || Column()) throw new Exception("FAIL Right turns the switch " + key);
+                                    Go("east", PhysicalKey.Enter); if (s.GetSetting(key) == kept) throw new Exception("FAIL confirm does not turn the switch " + key);
+                                }
+                                bool level = Of<bool>(row, "Slider");
+                                if (pills || level)
+                                {   // (held by the confirm: back puts it back, the confirm again keeps it)
+                                    if (pills) choices++; if (level) { s.ChangeSetting(key, "5"); kept = "5"; values = ["0", "5"]; } string far = kept == values[0] ? values[^1] : values[0]; int steps = values.Length;
+                                    void Far() { Go("east", PhysicalKey.Enter); for (int i = 0; i < steps; i++) Go(kept == values[0] ? "dpright" : "dpleft", kept == values[0] ? PhysicalKey.ArrowRight : PhysicalKey.ArrowLeft); Go("dpdown", PhysicalKey.ArrowDown); }
+                                    Go("dpright", PhysicalKey.ArrowRight); if (s.GetSetting(key) != kept || Column()) throw new Exception("FAIL Right alone changes " + key);
+                                    Far(); if (Row() != key || Column() || s.GetSetting(key) != kept) throw new Exception("FAIL " + key + " is not held");
+                                    Go("south", PhysicalKey.Escape); if (Row() != key || Column() || s.GetSetting(key) != kept) throw new Exception("FAIL back does not put back " + key);
+                                    Far(); Go("east", PhysicalKey.Enter); if (Row() != key || Column() || s.GetSetting(key) != far) throw new Exception($"FAIL {key} is {s.GetSetting(key)}, not {far}");
+                                }
+                                string now = s.GetSetting(key); Go("dpleft", PhysicalKey.ArrowLeft);
+                                if (!Column() || Open() != tab || s.GetSetting(key) != now) throw new Exception($"FAIL Left on {key} ({(byPad ? "pad" : "keys")}): {now} is {s.GetSetting(key)}, on the categories: {Column()}");
+                                if (values.Length > 0) s.ChangeSetting(key, level ? volume : kept);
+                                Press("dpright"); n++; for (int i = 0; i < n; i++) Press("dpdown"); if ((int)Get("_sel")! < first + n) break;
+                            }
+                            Press("dpleft");
+                        }
+                    Check(switches >= 10 && choices >= 2, $"column: Left goes back from every row and changes none, by pad and keys ({switches} switches, {choices} with choices)");
+                    s.Activate("tab:" + Tab(page)); Step(); if (!Column()) Press("south");
+                }
                 // the pointer: a category shows its options while it is on it, and the options keep them
                 void Point(string id) { var r = ((System.Collections.IEnumerable)Get("_hits")!).Cast<(string Id, System.Drawing.RectangleF R)>().Last(h => h.Id == id).R; window.MouseMove(new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2)); Step(); Step(); }
                 Point("tab:" + Tab("Online")); Check(Open() == "Online" && Column(), "column: a category that is pointed at shows its options");

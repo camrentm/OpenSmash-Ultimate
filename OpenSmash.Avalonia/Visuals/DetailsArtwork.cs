@@ -69,7 +69,7 @@ public sealed partial class ClassicSurface
             float scrolled = _settingsMaxScroll == 0 ? 0 : MathF.Round(Glide("scroll:" + tab, _settingsScroll, 24, _pressed == "setscroll"));   // (whole pixels: the letters stay sharp)
 
             // (the row pointed at stays the selected one when the pointer moves off it)
-            for (int i = pageStart; !_keys && _openDropdownKey == null && i < pageStart + pageCount; i++)
+            for (int i = pageStart; !_keys && _editRow == null && _openDropdownKey == null && i < pageStart + pageCount; i++)
                 if (SettingOn(vis[i]) && ($"{_hover}:".StartsWith($"set:{Array.IndexOf(_settings, vis[i])}:") || _hover == "vol:" + vis[i].Key)) _sel = i;
             var clip = g.Save();
             g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));   // (the list runs under the band at the top and the help bar)
@@ -105,10 +105,11 @@ public sealed partial class ClassicSurface
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
                 const float gap = 14; float inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
-                int[] order = IsSwitch(set) ? [1, 0] : Enumerable.Range(0, set.Values.Length).ToArray();
+                bool onOff = IsSwitch(set); int[] order = Enumerable.Range(0, set.Values.Length).ToArray();
                 float pw = 0, ctlW = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f);
                 bool pills = false;
-                if (side && set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
+                if (onOff) { if (!side) ctlW = Math.Min(200 * s, cw * .3f); }
+                else if (side && set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
                     pw = (ctlW - gap * s * (order.Length - 1)) / order.Length;
                     pills = set.Labels.Max(l => WordWidth(l, optPx)) * .8f <= pw - 16 * s;   // (a little smaller, or a list)
@@ -116,8 +117,7 @@ public sealed partial class ClassicSurface
                 else if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
                     pw = Math.Max((side ? 130 : 158) * s, set.Labels.Max(l => WordWidth(l, 19 * s)) + 26 * s);
-                    float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * (IsSwitch(set) ? .34f : .42f));
-                    if (all > room && IsSwitch(set)) { pw = Math.Max(64 * s, (room - gap * s) / 2); all = pw * 2 + gap * s; }
+                    float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * .42f);
                     if (pills = all <= room) ctlW = all;
                 }
                 if (cards) (ctlW, inset) = side ? (ctlW + inset, 0) : (Math.Min(392 * s, cw * .4f), 0);
@@ -135,11 +135,13 @@ public sealed partial class ClassicSurface
                 Hit(id, x, ry, cw, bh);
                 if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
                 else if (set.Slider) { if (inView) PaintLevel(g, set, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
+                else if (onOff) OptSwitch(g, set.Key, SwitchedOn(set), ctlX, cy, ctlW, ctlH, enabled, Hov(id, enabled && _hover == id), optPx);   // (the whole row turns it)
                 else if (pills)
                 {
                     _pillRows.Add(set.Key);
-                    string current = _iniValues.GetValueOrDefault(set.Key, set.Values[0]);
-                    OptChoices(g, set.Key, id, set.Labels!, order, Array.IndexOf(set.Values, current), ctlX, cy, pw, ctlH, gap * s, enabled, optPx);
+                    int current = Array.IndexOf(set.Values, HeldValue(set));
+                    OptChoices(g, set.Key, id, set.Labels!, order, current, ctlX, cy, pw, ctlH, gap * s, enabled, optPx);
+                    if (_editRow == set.Key && current >= 0) EditArrows(g, ctlX + current * (pw + gap * s) - 3 * s, ctlX + current * (pw + gap * s) + pw + 3 * s, cy + ctlH / 2, current > 0, current < order.Length - 1);
                     for (int n = 0; n < order.Length; n++) Hit($"{id}:opt:{order[n]}", ctlX + n * (pw + gap * s), cy, pw, ctlH);
                 }
                 else if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)
@@ -207,13 +209,14 @@ public sealed partial class ClassicSurface
         void PaintLevel(Graphics g, Setting set, float x, float y, float w, float h, float split, bool on, bool enabled)
         {
             float s = _s, cut = h * .42f, end = 84 * s, z = 20 * s;
-            int.TryParse(_iniValues.GetValueOrDefault(set.Key, set.Max.ToString()), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume";
+            int.TryParse(HeldValue(set), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume";
             Poly(g, on ? Color.Black : OptBlock, (x + w - end + cut / 2, y), (x + w, y), (x + w, y + h), (x + w - end - cut / 2, y + h));
             string number = vol.ToString(); PaintName(g, number, x + w - 14 * s - NameWidth(number, 24 * s) / 2, y + h / 2, 24 * s, on ? Color.White : OptInk, 0, Color.Transparent);
             float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s;
             if (sound) { DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72)); }
             float trackX = sound ? l + z + 12 * s : l, trackW = Math.Max(30 * s, r - (sound ? z * 1.2f + 18 * s : 8 * s) - trackX);
             OptSlider(g, trackX, y, trackW, h, Glide("level:" + set.Key, (vol - set.Min) / (float)(set.Max - set.Min), 30, _pressed == "vol:" + set.Key), on, enabled);
+            if (_editRow == set.Key) { float at = trackX + trackW * (vol - set.Min) / (set.Max - set.Min); EditArrows(g, at - 11 * s, at + 11 * s, y + h / 2, vol > set.Min, vol < set.Max); }
             _levelTracks[set.Key] = (trackX, trackW);
         }
 

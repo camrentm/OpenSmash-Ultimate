@@ -224,7 +224,9 @@ static class StickChecks
             Check(surface.RemapFocus == "sticks:range:0", "sticks: its Range under it (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowUp);
             int before = surface.Sticks!.Deadzone[0];
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            Key(Avalonia.Input.PhysicalKey.Enter); Key(Avalonia.Input.PhysicalKey.ArrowRight); Key(Avalonia.Input.PhysicalKey.ArrowRight); Key(Avalonia.Input.PhysicalKey.Escape);
+            Check(surface.OnPadPage && surface.RemapFocus == "sticks:dz:0" && surface.Sticks!.Deadzone[0] == before, "sticks: a slider that was chosen is put back by Esc, which stays on the page");
+            Key(Avalonia.Input.PhysicalKey.Enter); Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "sticks:dz:0" && surface.Sticks!.Deadzone[0] == before + 1 && surface.Sticks!.Deadzone[1] == 0, "sticks: Up from its Range: back on the left Dead zone slider, Right moves it alone (" + surface.RemapFocus + ")");
             var heard = new List<MenuSound>(); (MenuSounds.Heard, surface.WipeWhenFrozen) = (heard.Add, true);
             try
@@ -236,6 +238,7 @@ static class StickChecks
                 for (int i = 0; i <= before; i++) Key(Avalonia.Input.PhysicalKey.ArrowRight);
             }
             finally { (MenuSounds.Heard, surface.WipeWhenFrozen) = (null, false); }
+            Key(Avalonia.Input.PhysicalKey.Enter);
             // (dragged: shown at once, written when it is let go)
             string written = File.ReadAllText(ini);
             surface.Sticks!.SetDeadzone(0, before + 9, save: false);

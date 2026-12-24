@@ -109,8 +109,8 @@ static class KeyboardChecks
             File.WriteAllText(ini, "[device default]\nstick_taunts = on\nA = east\n[device aa]\ndpad_moves = on\n"); pads.List.Add(new PadDevice(1, "Pro Controller", "switchpro", "aa"));
             s.Navigate("remap"); Step(); s.Activate("remap:background:0"); Check(File.ReadAllText(ini).Contains("background = 0") && File.ReadAllText(ini).Contains("dpad_moves = on") && File.ReadAllText(ini).Contains("stick_taunts = on"), "controls: another change leaves them alone");
             s.Activate("remap:reset"); string text = File.ReadAllText(ini); Check(!text.Contains("dpad_moves") && !text.Contains("stick_taunts") && text.Contains("A = east"), "controls: Reset takes them out\n" + text);
-            To("remap:background"); Key(PhysicalKey.ArrowRight); Check(s.GetSetting("background") == "1", "controls: Right turns Controllers in background on"); Key(PhysicalKey.Enter); Check(s.GetSetting("background") == "0", "controls: Enter switches it");
-            Key(PhysicalKey.ArrowLeft); Check(s.InColumn, "controls: Left from its first choice goes to the categories");
+            To("remap:background"); Key(PhysicalKey.Enter); Check(s.GetSetting("background") == "1", "controls: Enter switches Controllers in background");
+            Key(PhysicalKey.ArrowLeft); Check(s.InColumn && s.GetSetting("background") == "1", "controls: Left goes to the categories and leaves it on"); s.ChangeSetting("background", "0");
             bool was = s.SoundsOn; s.ChangeSetting("menu_sounds", "off"); Check(!s.SoundsOn, "game: Menu sounds switches them off"); s.SoundsOn = was;
         }
         finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); if (!built) File.Delete(project.GameExecutable); }
