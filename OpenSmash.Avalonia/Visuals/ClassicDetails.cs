@@ -116,7 +116,13 @@ public sealed partial class ClassicSurface
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
         if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
         if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
-        try{WriteSettingsFiles();return true;}catch(Exception error){Alert("Could not save",error.Message);return false;}
+        return SaveSettings();
+    }
+    /// <summary>the changed settings written; false, said and in the launcher's log when a file could not be</summary>
+    bool SaveSettings()
+    {
+        try{WriteSettingsFiles();return true;}
+        catch(Exception error){OpenSmash.Core.Updater.Log(Project.Root,"settings: not saved ("+error.Message+")");Alert("Could not save",error.Message);return false;}
     }
     public void ChangeSetting(string key,string value)
     {
@@ -142,7 +148,7 @@ public sealed partial class ClassicSurface
         if(key is "room_server" or "room_nickname" or "room_format")
         {
             _iniValues[key]=value;_changedSettings.Add(key);
-            try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
+            SaveSettings();
             InvalidateVisual();return;
         }
         if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
@@ -167,13 +173,13 @@ public sealed partial class ClassicSurface
             if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
             {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,value)){_editingKey=null;_settingEdit.IsVisible=false;}
-            try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
+            SaveSettings();
             InvalidateVisual();return;
         }
         _changedSettings.Add(key);
         _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
         if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
-        try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
+        SaveSettings();
         if(OpenSmash.Core.Arena.ArenaShared.ArenaIdOf(key)!=null)ArenaSharedChanged?.Invoke(key);
         InvalidateVisual();
     }

@@ -1762,6 +1762,14 @@
     "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "MODを使うと必ず読み込まれるプラグイン {0} から呼び出されたゲームのコード内でゲームが落ちました。",
     "{0} chosen": "{0}件選択中",
     "Nothing to choose in here.": "ここには選べるものがありません。",
-    "Close OpenSmash?": "OpenSmashを閉じますか？"
+    "Close OpenSmash?": "OpenSmashを閉じますか？",
+    "Rebuild shaders": "シェーダーを再コンパイル",
+    "Rebuild the shaders?": "シェーダーを再コンパイルしますか？",
+    "The compiled shaders are deleted and made again. This takes a while, and the first start after it is slower.": "コンパイル済みのシェーダーを削除して、もう一度コンパイルします。しばらくかかり、その後の最初の起動は遅くなります。",
+    "The shaders are being prepared. Wait for it to finish.": "シェーダーを準備しています。終わるまでお待ちください。",
+    "Close the game before you rebuild the shaders.": "シェーダーを再コンパイルする前にゲームを終了してください。",
+    "Some shaders could not be deleted": "一部のシェーダーを削除できませんでした",
+    "Close the game, then try again.": "ゲームを終了してから、もう一度お試しください。",
+    "The game was not rebuilt after the last update. Update builds it.": "前回の更新後、ゲームが再ビルドされていません。「更新」で再ビルドします。"
   }
 }

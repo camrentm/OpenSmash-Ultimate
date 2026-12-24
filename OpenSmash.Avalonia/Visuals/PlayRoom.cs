@@ -88,8 +88,7 @@ public sealed partial class ClassicSurface
 
     void OpenRoomCode()
     {   // (with the code that was last joined)
-        string kept = Project?.ConfigFile("join_code.txt") ?? "";
-        if (_roomTyped.Length != CodeLetters || _roomWrong) try { _roomTyped = File.Exists(kept) ? CodeOnly(File.ReadAllText(kept)) : ""; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _roomTyped = ""; }
+        if (_roomTyped.Length != CodeLetters || _roomWrong) _roomTyped = Project == null ? "" : CodeOnly(MainWindow.JoinedCode(Project));
         _roomWrong = false; _roomSays = ""; OpenPlayMenu(PanelOf(_playOpen) + "/room/code");
         _roomKept = _roomTyped.Length == CodeLetters;
         if (_roomKept) _sel = 2;

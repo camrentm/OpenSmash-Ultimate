@@ -180,7 +180,7 @@ static class PadMenuChecks
             if (s.BoardText != null) s.Activate("key:cancel"); s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
             string leans = string.Join(" ", new[] { "dpup", "dpleft", "dpright", "dpright" }.Select(Leans)); Check(leans == "True True False True", "pad settings: a tile leans at the edge, and only there (" + s.CurrentView + " " + Hover() + " " + leans + ")");
             Press("dpleft"); Press("east"); Check(Open() == "Game" && Leans("dpup") && !Leans("dpdown"), "pad settings: so does the first row");
-            for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "menu_sounds" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); Press("dpleft"); Check(Leans("dpleft") && !Leans("dpright"), "pad settings: and a choice at its end"); Press("south");
+            for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "unlock_fighters" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); Press("dpleft"); Check(Leans("dpleft") && !Leans("dpright"), "pad settings: and a choice at its end"); Press("south");
 
             // the pages outside Settings
             s.Navigate("play"); Step(); Step();

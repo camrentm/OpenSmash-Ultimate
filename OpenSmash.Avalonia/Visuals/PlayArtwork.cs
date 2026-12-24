@@ -318,7 +318,17 @@ public sealed partial class ClassicSurface
         bool main = i == 0 && menus.Length > 2, last = i == 3;
         float px = main ? Math.Min(100 * s, h * .3f) : last ? Math.Min(86 * s, h * .27f) : Math.Min(68 * s, h * .25f), cap = px * .73f, mark = px * (main ? 1.25f : 1.35f), gap = px * (main ? .34f : .3f), line = menus[i].Percent < 0 ? 0 : 34 * s;
         float cx = (l + r) / 2 + (main ? 22 : last ? -14 : l < dx ? 10 : -4) * s, y = t + (h - mark - gap - cap - line) / 2 - 2 * s;
-        return (new(mark / 48, 0, cx - mark / 2, y), cx, y + mark + gap + cap / 2, px, r - l - 40 * s, false);
+        float middle = y + mark + gap + cap / 2, room = r - l - 40 * s;
+        if (main)
+        {   // (its name ends clear of the black ring: at the letters' height nearest to the picture's middle)
+            float w = Math.Min(room, NameWidth(menus[i].Title, px)), off = Math.Max(0, Math.Abs(middle - DiscAt(menus.Length, W, top, bottom).Y) - cap / 2), ring = dx - MathF.Sqrt(Math.Max(0, DiscBlack * DiscBlack * s * s - off * off));
+            float over = cx + w / 2 + 18 * s - ring;
+            if (over > 0)
+            {   // (mostly smaller: on its other side lies the white of the panel, when it is chosen)
+                float move = over * .3f; cx -= move; room = Math.Min(room, Math.Max(w * .8f, w - 2 * (over - move)));
+            }
+        }
+        return (new(mark / 48, 0, cx - mark / 2, y), cx, middle, px, room, false);
     }
     Turn PanelMark(PlayMenu[] menus, int i, float W, float top, float bottom) => PanelWords(menus, i, W, top, bottom).Mark;
 
