@@ -63,7 +63,7 @@ public sealed partial class ClassicSurface : Control
         Background=Avalonia.Media.Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(1,0), MinHeight=0, VerticalContentAlignment=Avalonia.Layout.VerticalAlignment.Center };
     readonly Stopwatch _clock = Stopwatch.StartNew();
     bool _animating;
-    WriteableBitmap? _frame;
+    WindowFrame? _frame;
     double _pixelScale=1;
     Bitmap? _logo;
     float _s=1, _alpha=1;
@@ -132,26 +132,27 @@ public sealed partial class ClassicSurface : Control
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
         ApplyLook();InitializeDetails();   // (Look.cs)
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
-        AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;NextFrame();}};
-        DetachedFromVisualTree+=(_,_)=>_animating=false;
+        AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;_resting=false;NextFrame();}};
+        foreach(var input in new Avalonia.Interactivity.RoutedEvent[]{KeyDownEvent,KeyUpEvent,PointerWheelChangedEvent,PointerReleasedEvent})
+            AddHandler(input,(EventHandler<Avalonia.Interactivity.RoutedEventArgs>)((_,_)=>InvalidateVisual()),Avalonia.Interactivity.RoutingStrategies.Bubble,true);   // (whatever a key or the wheel changed is seen at once)
+        DetachedFromVisualTree+=(_,_)=>{_animating=false;_rest?.Stop();};   // (Pace.cs)
     }
 
-    void NextFrame()=>TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_=>{if(!_animating)return;Tick();NextFrame();});
     void Tick()
     {
         UpdateNativeControls();
         _loadOn=StartingGame||OperationRunning||GameRunning||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
-        if(GameRunning&&!StartingGame&&!IsEffectivelyVisible&&_scenes.Count>0)DropPictures();   // (PlayScenes.cs)
         double now=Now;
         if(StartingGame)_loadProgress=Math.Min(.92f,.08f+(float)(now-_startingAt)/45f);
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
         if(TopLevel.GetTopLevel(this) is Window window)
-        {if(window.WindowState==WindowState.Minimized){_pendingDt=0;return;}if(!window.IsActive&&_pendingDt<.05)return;}
+        if(window.WindowState==WindowState.Minimized||!IsEffectivelyVisible||GameRunning&&!StartingGame&&!window.IsActive){_pendingDt=0;if(_scenes.Count>0&&Now-_wokenAt>2)DropPictures();return;}   // (nobody looks: PlayScenes.cs)
         float dt=(float)Math.Min(.1,_pendingDt);_pendingDt=0;
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
-        if(FrozenTime==null)InvalidateVisual();
+        if(FrozenTime==null)base.InvalidateVisual();
+        _paintedAt=Now;
     }
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
     public string SavedModsFile(Project project)=>project.PathIn("build","work","launcher_mods.json");
@@ -208,7 +209,7 @@ public sealed partial class ClassicSurface : Control
         LeaveSticks();if(view=="sticks")EnterSticks(); // sticks page (StickArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
-        _playOpen="";   // (Play opens on its panels: PlayArtwork.cs)
+        _playOpen=_playFrom="";_roomAsking=null;   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
@@ -267,7 +268,6 @@ public sealed partial class ClassicSurface : Control
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
-        UpdateRoomCode();   // RoomPrompt.cs
         float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
         _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
     }
@@ -278,43 +278,39 @@ public sealed partial class ClassicSurface : Control
     static Rect UsernameBox(double width,double s)=>new(216*s,517*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();ArrangeRoomCode();return final;
+        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
     {
-        base.Render(context);
+        base.Render(context);Painted++;
         _pixelScale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
-        if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WriteableBitmap(new PixelSize(W,H),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul); }
-        using(var fb=_frame.Lock())
-        using(var surface=SKSurface.Create(new SKImageInfo(W,H,SKColorType.Bgra8888,SKAlphaType.Premul),fb.Address,fb.RowBytes))
-        using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
-        {
-            g.GridFit=IsInstaller;_screen=g;
-            ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
-            _hits.Clear();_tips.Clear();_hovOn.Clear();
-            if(IsInstaller)
-            {
-                if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
-                PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
-            }
-            else
-            {
-                if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
-                else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
-                else PaintDetails(g,W,H);
-                g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
-            }
-            PaintQuestions(g,W,H);   // (Questions.cs)
-            SelectionSound();   // (MenuSounds.cs)
-            surface.Canvas.Flush();
-        }
+        if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
+        _frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H));   // (WindowFrame.cs)
         if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
-        // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
-        context.DrawImage(_frame,new Rect(0,0,Bounds.Width,Bounds.Height));
+    }
+    void PaintWindow(Graphics g,int W,int H)
+    {
+        g.GridFit=IsInstaller;_screen=g;
+        ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
+        _hits.Clear();_tips.Clear();_hovOn.Clear();
+        if(IsInstaller)
+        {
+            if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
+            PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
+        }
+        else
+        {
+            if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
+            else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
+            else PaintDetails(g,W,H);
+            g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
+            PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
+        }
+        PaintQuestions(g,W,H);   // (Questions.cs)
+        SelectionSound();   // (MenuSounds.cs)
     }
     // The window has no system frame, so its outer few pixels act as the resize border.
     WindowEdge? EdgeAt(Avalonia.Point p)
@@ -344,7 +340,7 @@ public sealed partial class ClassicSurface : Control
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
         InvalidateVisual();
     }
-    protected override void OnPointerExited(PointerEventArgs e) { _hover="";base.OnPointerExited(e); }
+    protected override void OnPointerExited(PointerEventArgs e) { _hover="";base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
@@ -386,7 +382,6 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(_presetAsk!=""){if(!_presetName!.IsFocused)PresetAskKey(e.Key);e.Handled=true;return;}
-        if(_roomAsk&&_modal==null){RoomAskKey(e.Key);e.Handled=true;return;}   // (RoomPrompt.cs)
         if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
         if(e.Key==Key.Escape&&(_sharePrompt||_checkModsPrompt)){_sharePrompt=_checkModsPrompt=false;InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // remap page (RemapArtwork.cs)
@@ -398,10 +393,11 @@ public sealed partial class ClassicSurface : Control
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true; }
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){e.Handled=true;return;}
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
+        if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
         if(!IsInstaller&&_view=="news"&&!HasPrompt&&HandleNewsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (NewsArtwork.cs)
         if(!IsInstaller&&!HasPrompt&&!StartingGame&&StepTopBar(e.Key)){e.Handled=true;InvalidateVisual();}   // (Feel.cs)
@@ -412,7 +408,6 @@ public sealed partial class ClassicSurface : Control
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
-        if(_modal==null&&ActivateRoomAsk(id))return;   // (RoomPrompt.cs)
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)
         if(!IsInstaller&&_view=="sticks"&&_modal==null&&ActivateSticks(id)) { InvalidateVisual();return; } // sticks page (StickArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
