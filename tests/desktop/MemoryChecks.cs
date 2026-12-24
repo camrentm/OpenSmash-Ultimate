@@ -93,7 +93,7 @@ static class MemoryChecks
                 window.Activate(); await Task.Delay(1000);
                 double k = window.RenderScaling; Console.WriteLine($"{window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, on a card: {WindowFrame.OnCard}");
                 await Report("Play, after 1 s"); await Task.Delay(2 * Wait); await Report("Play");
-                foreach (string menu in new[] { "vanilla", "mods", "hdr", "ranked" }) { s.OpenPlayMenu(menu); await Task.Delay(Wait); await Report("Play, " + menu); }
+                foreach (string menu in new[] { "vanilla", "mods", "hdr", "ranked" }) { s.OpenPlayMenu(menu); s.InvalidateVisual(); await Task.Delay(Wait); await Report("Play, " + menu); }
                 s.OpenPlayMenu("");
                 foreach (string page in new[] { "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
                 await Task.Delay(20000); await Report("20 s later");
