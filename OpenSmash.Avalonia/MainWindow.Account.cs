@@ -205,6 +205,9 @@ public sealed partial class MainWindow
         return await _pass.WriteAsync() ? new Dictionary<string, string> { ["SSBU_ONLINE_TICKET_FILE"] = _pass.File } : null;
     }
 
+    /// <summary>the ticket's file for a game that starts before the ticket has come</summary>
+    IReadOnlyDictionary<string, string>? AccountPassLater() => _pass == null || !AccountMode ? null : new Dictionary<string, string> { ["SSBU_ONLINE_TICKET_FILE"] = _pass.File };
+
     /// <summary>signed in: the ticket written now and kept fresh while the launcher is open, so a game started without the
     /// launcher has one too (before this, only Play here wrote it: a player signed in here and starting Play SSBU had
     /// none, "the relay refused: sign in to OpenSmash (the launcher)")</summary>

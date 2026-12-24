@@ -28,7 +28,7 @@ public sealed partial class ClassicSurface : Control
     public bool StartingGame
     {
         get=>_startingGame;
-        set{if(value&&!_startingGame){_startingAt=Now;_loadProgress=.05f;}_startingGame=value;_loadOn=value||GameRunning||ModsRunning;_loadLabel=value?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";InvalidateVisual();}
+        set{if(value&&!_startingGame)StartBegins();_startingGame=value;_loadOn=value||GameRunning||ModsRunning;_loadLabel=value?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";InvalidateVisual();}
     }
     public bool ModsRunning { get; set; }
     public bool OperationRunning { get; set; }
@@ -145,7 +145,6 @@ public sealed partial class ClassicSurface : Control
         UpdateNativeControls();
         _loadOn=StartingGame||OperationRunning||GameRunning||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
         double now=Now;
-        if(StartingGame)_loadProgress=Math.Min(.92f,.08f+(float)(now-_startingAt)/45f);
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
         if(TopLevel.GetTopLevel(this) is Window window)
         if(window.WindowState==WindowState.Minimized||!IsEffectivelyVisible||GameRunning&&!StartingGame&&!window.IsActive){_pendingDt=0;if(_scenes.Count>0&&Now-_wokenAt>2)DropPictures();return;}   // (nobody looks: PlayScenes.cs)
@@ -318,7 +317,7 @@ public sealed partial class ClassicSurface : Control
         {
             PaintDetails(g,W,H);
             g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-            PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
+            PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs)
         }
         PaintQuestions(g,W,H);   // (Questions.cs)
         PaintPageFocus(g);PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
@@ -418,6 +417,7 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
+        if(StartingGame&&!HasPrompt){if(e.Key==Key.Escape)Activate("play:stop");e.Handled=true;return;}   // (GameStart.cs)
         if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else HandleFocusKey(e.Key);InvalidateVisual();e.Handled=true;return;}
         if(OnPadPage&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
@@ -430,7 +430,7 @@ public sealed partial class ClassicSurface : Control
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
         if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
-        if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();e.Handled=true;return;}
+        if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter&&_modal is{No:"",Mid:""})Activate("modal:yes");e.Handled=true;return;}   // (one that only tells something: Enter closes it)
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)
@@ -442,7 +442,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
-        if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
+        if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;

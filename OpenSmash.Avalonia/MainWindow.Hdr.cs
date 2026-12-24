@@ -194,6 +194,7 @@ public sealed partial class MainWindow
     async Task HdrPlay(bool skipUpdate)
     {
         Surface.SetLaunchMode("hdr");
+        if (HdrCanWork && !Surface.HasPrompt && GameMissing(RequireProject())) return;   // (MainWindow.Play.cs)
         if (!await HdrReadyToStart(skipUpdate)) return;
         Surface.HdrLaunch = true;
         try { await Play(); }
@@ -263,7 +264,7 @@ public sealed partial class MainWindow
         catch (InvalidOperationException) { return true; }   // (the check itself did not run)
         string root = RequireProject().Root, failed = "";
         Updater.Log(root, "HDR: its plugins aren't ready (" + why + "): updating them before the start");
-        await HdrJob("Updating HDR's plugins", async cancel =>
+        await InTheOpen(() => HdrJob("Updating HDR's plugins", async cancel =>
         {
             try { await HdrTool("os_mods.py", ["build"], cancel, 0, 100); _hdrPluginsChecked = true; }
             catch (OperationCanceledException) { }
@@ -272,7 +273,7 @@ public sealed partial class MainWindow
                 failed = e.Message;
                 Updater.Log(root, "HDR: the plugin update before the start failed: " + e.Message);
             }
-        });
+        }));
         if (failed != "" && !_closed) Surface.Alert("HDR couldn't start", UiLocale.Text("Its plugins couldn't be updated, and it doesn't run on the old ones.") + "\n\n" + why + "\n\n" + failed);
         return _hdrPluginsChecked && !_closed;
     }

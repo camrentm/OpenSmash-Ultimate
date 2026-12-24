@@ -16,7 +16,8 @@ public sealed partial class MainWindow
     async Task StartRoom(bool host)
     {
         var p = RequireProject();
-        if (!p.IsBuilt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning || Surface.HasPrompt || ArenaInTheWay()) return;
+        if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning || Surface.HasPrompt || ArenaInTheWay()) return;
+        if (GameMissing(p)) return;   // (MainWindow.Play.cs)
         string way = Surface.RoomPanel, code = Surface.RoomCode;   // ("vanilla", "mods" or "hdr")
         // (the last code joined and the router warning: files of their own, launcher.ini being the settings page's)
         string codeFile = p.ConfigFile("join_code.txt"), quietFile = p.ConfigFile("upnp_warn_off.txt");

@@ -24,6 +24,7 @@ public sealed partial class ClassicSurface
         if (_modByNameFor != (_modsAt, _mods.Count)) { _modByName.Clear(); foreach (var m in _mods) _modByName.TryAdd(m.Name, m); _modByNameFor = (_modsAt, _mods.Count); }
         return _modByName.GetValueOrDefault(name);
     }
+    internal bool ModIsOn(string name) => ModByName(name) is { Enabled: true };
     string KindOf(IEnumerable<string> names) => KindOf(names.Select(ModByName).FirstOrDefault(m => m != null));
     static string KindName(string kind) => kind switch
     {
