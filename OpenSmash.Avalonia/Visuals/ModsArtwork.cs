@@ -280,16 +280,16 @@ public sealed partial class ClassicSurface
                 var r = at[i];
                 bool enabled = tiles[i].On, on = id == lit && enabled;
                 var st = PushModsIn(g, i);
-                float whole = _alpha; if (!enabled) _alpha *= .45f;
+                Color block = enabled ? ModOn : Color.FromArgb(255, 150, 214, 166);   // (pale while it cannot be used)
                 if (on) { CloseIn(g, r.X, r.Y, r.Width, r.Height, since); SelectFrame(g, r.X, r.Y, r.Width, r.Height); }
-                else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, r.X - 1.5f * s, r.Y - 1.5f * s, r.Width + 3 * s, r.Height + 3 * s);
-                using (var b = new SolidBrush(A(on ? ModPicked : Color.White))) g.FillRectangle(b, r);
-                if (!over) Poly(g, on ? PillInk : ModOn, (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
+                else using (var b = new SolidBrush(A(enabled ? ModEdge : block))) g.FillRectangle(b, r.X - 1.5f * s, r.Y - 1.5f * s, r.Width + 3 * s, r.Height + 3 * s);
+                using (var b = new SolidBrush(A(on ? ModPicked : enabled ? Color.White : ModOff))) g.FillRectangle(b, r);
+                if (!over) Poly(g, on ? PillInk : block, (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
                 if (on) { ModsFlash(g, r.X, r.Y, r.Width, r.Height, since); }
                 float z = over ? 22 * s : side * .6f, mx = r.X + ((over ? r.Width : side) - z) / 2, my = over ? r.Y + 6 * s : r.Y + (h - z) / 2;
-                DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), over ? (on ? PillInk : ModOn) : on ? ModPicked : Color.White);
-                PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? PillInk : ModOffInk, 0, Color.Transparent);
-                _alpha = whole; PopFade(g, st);
+                DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), over ? (on ? PillInk : block) : on ? ModPicked : Color.White);
+                PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? PillInk : enabled ? ModOffInk : Color.FromArgb(255, 92, 158, 108), 0, Color.Transparent);
+                PopFade(g, st);
                 if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
                 if (on) _help = UiLocaleText(tiles[i].Help);
             }
