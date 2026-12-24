@@ -331,44 +331,4 @@ public sealed partial class ClassicSurface
             using (var f = ArtworkTheme.Body(13.5f * s))
                 ArtworkTheme.DrawText(g, text, f, col, left + 15 * s, bottom, W - 2 * left - 15 * s, 28 * s);
         }
-
-        void PaintModal(Graphics g, int W, int H)
-        {
-            var m = _modal!;
-            float s = _s;
-            _hits.Clear();
-            using (var b = new SolidBrush(Color.FromArgb(180, 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
-
-            float mw = (m.Mid != "" ? 720 : 540) * s, pad = 26 * s;
-            float bodyH;
-            using (var f = ArtworkTheme.Body(13.5f * s))
-                bodyH = Math.Min(260 * s, g.MeasureString(m.Body, f, (int)(mw - 2 * pad)).Height + 4 * s);
-            float mh = 60 * s + 22 * s + bodyH + 24 * s + 44 * s + pad;
-            float mx = (W - mw) / 2, my = (H - mh) / 2;
-
-            ArtworkTheme.Card(g, mx, my, mw, mh, s);
-            PromptHead(g, m.Title, mx, my, mw);
-            using (var f = ArtworkTheme.Body(13.5f * s))
-                ArtworkTheme.DrawWrapped(g, m.Body, f, ArtworkTheme.Muted, mx + pad, my + 82 * s, mw - 2 * pad, bodyH);
-
-            float gap = 12 * s, bh = 44 * s, by = my + mh - pad - bh;
-            int nBtn = 1 + (m.Mid != "" ? 1 : 0) + (m.No != "" ? 1 : 0);
-            float bw = Math.Min(190 * s, (mw - 2 * pad - gap * (nBtn - 1)) / nBtn);
-            float yesX = mx + mw - pad - bw;
-            ArtworkTheme.Button(g, m.Yes, yesX, by, bw, bh, s, primary: true, hot: _hover == "modal:yes");
-            Hit("modal:yes", yesX, by, bw, bh);
-            float left = yesX;
-            if (m.Mid != "")
-            {
-                left -= gap + bw;
-                ArtworkTheme.Button(g, m.Mid, left, by, bw, bh, s, primary: false, hot: _hover == "modal:mid");
-                Hit("modal:mid", left, by, bw, bh);
-            }
-            if (m.No != "")
-            {
-                left -= gap + bw;
-                ArtworkTheme.Button(g, m.No, left, by, bw, bh, s, primary: false, hot: _hover == "modal:no");
-                Hit("modal:no", left, by, bw, bh);
-            }
-        }
 }
