@@ -42,8 +42,7 @@
 
   html, body { height: 100%; background: transparent; color-scheme: normal; }
 
-  /* Transparent: the launcher paints its own background behind this view, and
-   * the marketplace has to sit on it rather than inside its own box. */
+  /* (its background is the launcher's, below: not every system's web view lets it through) */
   body {
     font: 1.4rem var(--body);
     color: var(--text);
@@ -514,6 +513,12 @@
     --row-edge: #0e1014; --teal: #148eb0;   /* (as the rows of the launcher's list of mods) */
     --round: 0; --round-card: 0;
   }
+  /* the two wide curves at the sides of every page (PaintBackdrop), going on from where the launcher draws them: this page begins
+   * 176 of the window's 720 units down and is 504 high */
+  html { --side: color-mix(in srgb, var(--bg) 94%, #07182c); background: var(--bg); }
+  body { background:
+    radial-gradient(circle 214.3vh at 221vh 43.65vh, var(--bg) calc(100% - .5px), var(--side) 100%) 0 0 / 50.1% 100% no-repeat,
+    radial-gradient(circle 214.3vh at calc(100% - 221vh) 43.65vh, var(--bg) calc(100% - .5px), var(--side) 100%) 100% 0 / 50.1% 100% no-repeat; }
   .search, .select { height: 4rem; border: .2rem solid var(--slate-edge); background-color: #fff; color: #161b20; }
   .select { font-weight: 700; background-color: var(--pale); }
   .search:hover, .select:hover { border-color: var(--slate-edge); }
