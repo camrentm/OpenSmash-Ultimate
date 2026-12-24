@@ -32,6 +32,7 @@ public sealed class CommunityView
     // the Profile page's Ranked board (ProfileArtwork.cs): SSBU Arena's ranked top 10 for a region (an index of
     // OpenSmash.Core.RankedBoard.Regions), filled by MainWindow.Discord.cs; null with RankedAsked: no answer yet
     public List<OpenSmash.Core.RankedRow>? RankedRows;
+    public OpenSmash.Core.RankedRow? RankedMine;   // (the player's own row over every region, wherever it is)
     public bool RankedAsked, RankedFailed;
     public int RankedRegion;
     // the mastery board of one fighter (null: every fighter, TopMastery); its rows null with FighterAsked: no answer yet

@@ -33,6 +33,7 @@ public sealed partial class ClassicSurface
     {
         if (string.IsNullOrEmpty(fighter)) return;
         if (FighterIcon(fighter) is { } img) { g.DrawImage(img, new RectangleF(x, y, size, size), _alpha); return; }
+        x += size * .08f; y += size * .08f; size *= .84f;
         using (var b = new SolidBrush(A(ArtworkTheme.Bg3))) g.FillEllipse(b, x, y, size, size);
         string name = Fighters.Name(fighter);
         ArtworkTheme.Label(g, name.Length > 0 ? name[..1].ToUpperInvariant() : "?", FB(size * 0.42f, true), A(ArtworkTheme.Muted), x, y, size, 0, StringAlignment.Center, size);
@@ -45,9 +46,25 @@ public sealed partial class ClassicSurface
         catch (FormatException) { return Color.FromArgb(255, 0x8C, 0x9A, 0xAD); }
     }
 
-    /// <summary>the signed-in player's own row of the ranked board shown, once they have played their placements</summary>
+    /// <summary>the signed-in player's own ranked row, once they have played their placements: from the board shown, or found by name</summary>
     RankedRow? MyRankedRow() => Community.Me is { Username.Length: > 0 } me
-        ? Community.RankedRows?.FirstOrDefault(r => string.Equals(r.Username, me.Username, StringComparison.OrdinalIgnoreCase) && r.Tag == me.Tag && r.Placed) : null;
+        ? RankedBoard.Player(Community.RankedRows, me.Username, me.Tag) ?? RankedBoard.Player(Community.RankedMine is { } mine ? [mine] : null, me.Username, me.Tag) : null;
+
+    /// <summary>the place of that row on the ranked board shown; 0 on a region's board that it isn't on</summary>
+    long MyRankedPlace(RankedRow? mine)
+    {
+        var c = Community; string region = RankedBoard.Regions[c.RankedRegion];
+        if (mine == null || region != null && mine.Region != region) return 0;
+        // (a region's rows are numbered as the service numbers them: within the region, or over all)
+        return region != null && c.RankedRows is { } rows && rows.All(r => r.RegionRank == 0 || r.Rank == r.RegionRank) ? mine.RegionRank : mine.Rank;
+    }
+    /// <summary>the player is on the board shown, but further down than its rows go</summary>
+    bool MeBelow(string tab)
+    {
+        var c = Community;
+        if (tab == "ranked") return c.RankedRows is { Count: > 0 } rows && MyRankedRow() is { } mine && !rows.Contains(mine) && MyRankedPlace(mine) > rows.Count;
+        return tab == "mastery" && c.AccountMode && c.SignedIn && c.BoardFighter == null && c.TopMastery is { Count: > 0 } top && c.Mastery?.Rank is { } my && my.Pos > top.Count && top.All(r => r.Id != my.Id);
+    }
 
     // A tier: its diamond and its name, in its colour. x is its left end, or its right end with fromRight.
     void PaintTier(Graphics g, RankedRow r, float x, float y, float h, float px, bool fromRight = false, float room = 0, Color? ink = null)
@@ -55,7 +72,7 @@ public sealed partial class ClassicSurface
         float s = _s, d = px * 0.55f, cy = y + h / 2;
         var f = FB(px, true);
         string name = r.Tier != "" ? r.Tier : UiLocale.Text("Unranked");
-        if (room > 0) name = Fit(g, name, f, room - 2 * d - 8 * s);
+        if (room > 0) name = NewsFit(g, name, f, room - 2 * d - 8 * s);
         if (fromRight) x -= ArtworkTheme.TextWidth(g, name, f, 0, false) + 2 * d + 8 * s;
         var c = TierColor(r);
         using (var b = new SolidBrush(A(c))) g.FillPolygon(b, new[] { new PointF(x + d, cy - d * 1.15f), new PointF(x + 2 * d, cy), new PointF(x + d, cy + d * 1.15f), new PointF(x, cy) });
@@ -75,7 +92,7 @@ public sealed partial class ClassicSurface
         return tabs;
     }
 
-    // The page as the game's Vault: the player's card over rays of the page's colour at the left, and the leaderboard as dark
+    // The page as the game's Vault: the player's card on a plain pale ground at the left, and the leaderboard as dark
     // tiles on the coloured field at the right. A narrow window has the card as a tab of its own.
     void PaintProfile(Graphics g, int W, int H)
     {
@@ -84,105 +101,266 @@ public sealed partial class ClassicSurface
         var tabs = BoardTabs();
         bool me = Community.AccountMode || Community.HasApp || Community.SignedIn, narrow = W < 860 * s;
         if (me && tabs.Count > 0 && narrow) tabs.Insert(0, "me");
-        float split = narrow || !me ? 0 : tabs.Count == 0 ? W : Math.Clamp(W * .342f, 400 * s, 460 * s), margin = (narrow ? 30 : 40) * s;
+        ProfileSelect(tabs, me, narrow);
+        float split = ProfileSplit(W), margin = (narrow ? 30 : 40) * s;
         g.DrawImage(PageImage("profile:" + (int)split, W, top, bottom, q => PaintProfileField(q, W, top, bottom, split, c)), new RectangleF(0, top, W, bottom - top));
         PaintCorner(g, "Profile", "person", top);
         if (split > 0)
         {
-            var st = ProfileIn(g, 0, -1);
+            CardShows();
+            var st = ProfileIn(g, 0, -1, _cardAt);
             float w = Math.Min(split - 2 * margin, 420 * s);
             PaintAccount(g, tabs.Count == 0 ? (W - w) / 2 : margin, top + 72 * s, w, bottom - 30 * s);
             PopFade(g, st);
         }
         if (tabs.Count == 0) return;
-        float x = split + margin, y = top + (split > 0 ? 34 : 72) * s;
+        float x = split + margin, y = top + (split > 0 ? 32 : 70) * s;
         using (new Scheme(ArtworkTheme, TileDark(c), Color.White, Slate)) PaintBoard(g, x, W - x - margin, y, bottom - 30 * s, tabs);
     }
 
+    // How wide the card's side is: none in a narrow window, all of it without a leaderboard.
+    float ProfileSplit(int W) => W < 860 * _s || !(Community.AccountMode || Community.HasApp || Community.SignedIn) ? 0 : BoardTabs().Count == 0 ? W : Math.Clamp(W * .342f, 400 * _s, 460 * _s);
     Color TileDark(Color c) => ArtworkTheme.Mix(c, Color.Black, .84f);
     Color TilePale(Color c) => ArtworkTheme.Mix(c, Color.White, .84f);
 
     // A part of the page coming in: a short slide from the side it lies on.
-    GraphicsState ProfileIn(Graphics g, int i, int side = 1)
+    GraphicsState ProfileIn(Graphics g, int i, int side = 1, double at = 0)
     {
-        float e = ArtworkTheme.Ease(Clamp01(((float)(Now - _viewAt) - i * .015f) / .16f));
+        float e = ArtworkTheme.Ease(Clamp01(((float)(Now - Math.Max(at, _viewAt)) - i * .008f) / .15f));
         var st = PushFade(g, e, 0);
         g.TranslateTransform(side * 46 * _s * (1 - e), 0);
         return st;
     }
 
-    // What lies still behind the page: rays in the page's colour made light, and the field with its round corner.
+    // What the arrows and the pointer both move: one thing on the page is selected, wears the frame and is told about along
+    // the bottom. It stays selected when the pointer leaves.
+    string _profSel = "", _profHover = "", _profTab = "";   // (_profTab: the open tab, one that is there)
+    double _profSelAt, _profViewAt = -1;
+    bool _profNarrow;
+    List<string> _profIds = [];
+
+    void ProfileSelect(List<string> tabs, bool me, bool narrow)
+    {
+        var c = Community;
+        if (narrow != _profNarrow) { _profNarrow = narrow; if (_boardTab == "" && _profViewAt == _viewAt) _boardTab = _profTab; }   // (the window was made narrow or wide: the same board stays)
+        string tab = tabs.Contains(_boardTab) ? _boardTab : tabs.Count > 0 ? tabs[0] : "";
+        _profTab = tab;
+        var ids = tabs.Select(t => "comp:tab:" + t).ToList();
+        if (me && (!narrow || tab == "me" || tabs.Count == 0))
+        {
+            if (!c.SignedIn) ids.Add(c.Busy ? "community:cancel" : "community:signin");
+            else { if (c.AccountMode && c.AccountPage) ids.Add("community:manage"); ids.AddRange(["community:signout", "community:shown"]); if (CardOpens && c.Mastery is { } my) ids.AddRange(my.Fighters.Where(f => Mastery.FighterKeys.Contains(f.Fighter)).Select(f => "comp:mine:" + f.Fighter)); }
+        }
+        if (tab == "ranked") ids.AddRange(RankedBoard.Regions.Select((_, i) => "community:region:" + i.ToString(CultureInfo.InvariantCulture)));
+        if (tab == "mastery" && c.AccountMode) ids.Add("comp:fighter");
+        if (tab == "ranked" && c.RankedAsked && c.RankedFailed && c.RankedRows is not { Count: > 0 }) ids.Add("community:retry:ranked");
+        if (tab == "mastery" && !(c.AccountMode && c.BoardFighter != null) && c.TopMasteryAsked && c.TopMastery is not { Count: > 0 }) ids.Add("community:retry:mastery");
+        if (tab == "mastery" && c.AccountMode && c.BoardFighter != null && c.FighterAsked && c.FighterRows == null) ids.Add("community:retry:fighter");
+        if (tab is not ("" or "me")) ids.Add(tab == "ranked" ? "community:arena-board" : "community:board");
+        _profIds = ids;
+        if (_profViewAt != _viewAt) { _profViewAt = _viewAt; _profSel = ""; _profHover = _hover; }
+        if (_hover != _profHover) { _profHover = _hover; if (!_fighterPickOpen && ids.Contains(_hover)) SelectProfile(_hover); }
+        if (ids.Contains(_profSel)) return;
+        if (_profSel.StartsWith("community:retry:") && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)
+        // (signing in comes first; its place is kept while the browser has it)
+        SelectProfile(ids.FirstOrDefault(i => i is "community:signin" or "community:cancel") ?? (tab != "" ? "comp:tab:" + tab : ids.FirstOrDefault() ?? ""));
+    }
+    // A fighter on the player's card leads to its best players, where there is a board of them.
+    bool CardOpens => Community.AccountMode && Mastery.UiOn && Mastery.TopOn;
+    void SelectProfile(string id) { if (_profSel != id) (_profSel, _profSelAt) = (id, Now); }
+
+    // From the selected thing to the nearest one in the arrow's direction; up and down to the tabs or the regions: to the open one.
+    bool ProfileMove(Key key)
+    {
+        var at = _hits.LastOrDefault(h => h.Id == _profSel).R;
+        if (at.Width <= 0) { SelectProfile("comp:tab:" + _profTab); return true; }   // (it is not on the page any more)
+        bool across = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1;
+        (string Id, float Far) best = ("", float.MaxValue);
+        foreach (var (id, q) in _hits)
+        {
+            if (id == _profSel || !_profIds.Contains(id)) continue;
+            float ahead = way * (across ? q.X + q.Width / 2 - at.X - at.Width / 2 : q.Y + q.Height / 2 - at.Y - at.Height / 2);
+            float clear = across ? way > 0 ? q.X - at.Right : at.X - q.Right : way > 0 ? q.Y - at.Bottom : at.Y - q.Bottom;
+            float beside = across ? Math.Max(0, Math.Max(q.Y - at.Bottom, at.Y - q.Bottom)) : Math.Max(0, Math.Max(q.X - at.Right, at.X - q.Right));
+            if (ahead <= 0 || clear < -2) continue;
+            float off = Math.Abs(across ? q.Y + q.Height / 2 - at.Y - at.Height / 2 : q.X + q.Width / 2 - at.X - at.Width / 2);
+            float far = clear + (beside > 0 ? 700 * _s + beside * 4 : 0) + off * .1f;   // (what lies straight ahead comes first)
+            if (far < best.Far) best = (id, far);
+        }
+        if (best.Id == "") return false;
+        string kind(string id) => id[..(id.LastIndexOf(':') + 1)];
+        if (!across && kind(best.Id) == "comp:tab:") best.Id = _profIds.FirstOrDefault(i => i == "comp:tab:" + _profTab) ?? best.Id;
+        if (!across && kind(best.Id) == "community:region:") best.Id = "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture);
+        // (from a fighter on the card: to what its board is chosen by, not to the far end of the page)
+        if (key == Key.Right && _profSel.StartsWith("comp:mine:")) best.Id = _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profIds.Contains("comp:fighter") ? "comp:fighter" : best.Id;
+        bool next = across && kind(best.Id) == "comp:tab:" && kind(_profSel) == "comp:tab:";
+        SelectProfile(best.Id);
+        if (next) { Activate(best.Id); _fired = ""; }   // (from one tab to the next: it opens at once, and flashes as selected, not as confirmed)
+        return true;
+    }
+
+    string ProfileHelp(string id) => UiLocale.Text(id switch
+    {
+        "comp:tab:me" => "Your rank and mastery.",
+        "comp:tab:ranked" => "The best players in SSBU Arena's ranked matches.",
+        "comp:tab:mastery" => "The players with the most mastery points.",
+        "comp:tab:gsp" => "The players with the highest GSP.",
+        "community:signin" => Community.AccountMode ? "Sign in with your OpenSmash account." : "Sign in with Discord.",
+        "community:cancel" => "Stop signing in.",
+        "community:manage" => "Open your account page in your browser.",
+        "community:signout" => "Sign out on this computer.",
+        "community:shown" => "Let other players see your name on the leaderboards.",
+        "comp:fighter" => "Choose a fighter to see its best players.",
+        "community:board" or "community:arena-board" => "Open the whole list in your browser.",
+        "community:region:0" => "The best players of every region.",
+        "community:retry:ranked" or "community:retry:mastery" or "community:retry:fighter" => "Ask for the leaderboard again.",
+        _ when id.StartsWith("comp:mine:") => UiLocale.Format("The best players of {0}.", Mastery.FighterName(id[10..])),
+        _ => id.StartsWith("community:region:") ? "The best players of this region." : "",
+    });
+
+    // The frame round what is selected, closing in on it: a dark halo, gold, yellow and black, `k` times as thick as on Play.
+    void ProfileFrame(Graphics g, (float X, float Y)[] at, float k)
+    {
+        float s = _s * k, o = (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _profSelAt) / .12f))) * 12 * s;
+        void Fill(float d, Color c) { using var p = PolyPath(Wider(at, d)); using var b = new SolidBrush(A(c)); g.FillPath(b, p); }
+        using (var p = PolyPath(Wider(at, 13 * s + o))) Glow(g, p, Color.Black, 11 * s, .6f);
+        Fill(14 * s + o, Color.FromArgb(255, 214, 178, 0)); Fill(12 * s + o, Color.FromArgb(255, 255, 244, 58)); Fill(3.5f * s, Color.FromArgb(255, 226, 196, 16)); Fill(1.5f * s, Color.Black);
+    }
+
+    // What lies still behind the page: plain light ground with one large disc behind the card, and the leaderboard's plain
+    // field with its round corner.
     void PaintProfileField(Graphics g, int W, float top, float bottom, float split, Color c)
     {
-        float s = _s, cx = split * .5f, cy = top + (bottom - top) * .4f, far = 1500 * s;
+        float s = _s;
         if (split > 0)
         {
-            var light = ArtworkTheme.Mix(c, Color.White, .7f);
-            using (var b = new LinearGradientBrush(new RectangleF(0, top, W, bottom - top), light, ArtworkTheme.Mix(c, Color.White, .42f), LinearGradientMode.Vertical)) g.FillRectangle(b, 0, top, W, bottom - top);
-            for (int i = 0; i < 14; i++)
-            {
-                float a = i * MathF.PI / 7 + .1f;
-                Poly(g, ArtworkTheme.Fade(Color.White, .34f), (cx, cy), (cx + far * MathF.Cos(a), cy + far * MathF.Sin(a)), (cx + far * MathF.Cos(a + .22f), cy + far * MathF.Sin(a + .22f)));
-            }
+            float cx = split / 2, cy = top + (bottom - top) * .5f, disc = 290 * s;
+            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .87f))) g.FillRectangle(b, 0, top, W, bottom - top);
+            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .72f))) g.FillEllipse(b, cx - disc, cy - disc, 2 * disc, 2 * disc);
             if (split >= W) return;
         }
         (float X, float Y)[] at = [(split, top - 1), (W + 1, top - 1), (W + 1, bottom + 1), (split, bottom + 1)];
-        if (split > 0)
-        {
-            at = Rounded(at, 0, 0, 0, 150 * s);
-            using var edge = PolyPath(at);
-            Glow(g, edge, ArtworkTheme.Mix(c, Color.Black, .6f), 16 * s, .5f);
-        }
-        using var path = PolyPath(at);
-        var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-        g.DrawImage(FieldImage("profile", c, W - split, bottom - top, 23, .34f), new RectangleF(split, top, W - split, bottom - top));
-        g.Restore(st);
+        if (split > 0) at = Rounded(at, 0, 0, 0, 150 * s);
+        Poly(g, ArtworkTheme.Mix(c, Color.Black, .16f), at);
     }
 
-    // A dark tile with its mark and name in the middle; bright when it is the chosen one, and in the yellow frame with `frame`.
-    void ProfileTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, bool frame, float px, float left = 0, float right = 0, bool low = false)
+    // A dark tile with its mark and name in the middle; bright in the yellow frame when it is selected, and in the page's
+    // colour with a point towards what it opened when it is the open one (`lit`).
+    void ProfileTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left = 0, float right = 0, bool low = false, Color? dark = null, bool stack = false)
     {
-        float s = _s, hv = _hover == id ? 1 : 0, since = (float)(Now - Math.Max(_viewAt, _boardTabAt));
-        Color c = PageColor(), bright = Vivid(c);
+        AddHit(id, x, y, w, h);
+        bool on = _profSel == id;
+        if (on) _help = ProfileHelp(id);
+        void Tile(Graphics to) => DrawTile(to, id, label, mark, x, y, w, h, lit, px, left, right, low, dark, stack);
+        if (!on) { Tile(g); return; }
+        var at = TileShape(x, y, w, h, left, right, low);
+        Pressable(g, id, at, () =>
+        {   // (its glow and shades are the page's dearest part: once they stand still, one picture; Feel.cs has the rest)
+            if (Now - _profSelAt < .2 || _alpha < 1) { Tile(g); return; }
+            float edge = 32 * _s, ox = MathF.Floor(x - edge), oy = MathF.Floor(y - edge);
+            var still = Drawn($"profile:tile:{UiLocale.Language}{id}{label}{lit}{x - ox}{y - oy}", x + w + edge - ox, y + h + edge - oy, (to, _, _) => { to.TranslateTransform(-ox, -oy); Tile(to); });
+            g.DrawImage(still, new RectangleF(ox, oy, still.Width, still.Height));
+        });
+        if (!Moving(id)) BreatheFrame(g, at, (h < 60 * _s ? 4.5f : 7.75f) * _s, (h < 60 * _s ? 3.5f : 6) * _s);
+    }
+    static (float X, float Y)[] TileShape(float x, float y, float w, float h, float left, float right, bool low)
+    {
         (float X, float Y)[] at = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-        at = left + right == 0 ? at : low ? Rounded(at, 0, 0, right, left) : Rounded(at, left, right);
-        void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
-        if (frame)
+        return left + right == 0 ? at : low ? Rounded(at, 0, 0, right, left) : Rounded(at, left, right);
+    }
+    // The size at which every one of these names fits a tile this wide: tiles side by side are lettered alike.
+    float TileSize(float px, float w, params string[] labels) => px * labels.Min(l => Math.Min(1, (w - 48 * _s) / (px * 1.9f + NameWidth(UiLocale.Text(l), px))));
+    void DrawTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left, float right, bool low, Color? dark, bool stack)
+    {
+        float s = _s, since = (float)(Now - _profSelAt);
+        bool on = _profSel == id, small = h < 60 * s;
+        Color c = PageColor(), bright = Vivid(c);
+        var at = TileShape(x, y, w, h, left, right, low);
+        if (lit) Poly(g, on ? Color.FromArgb(255, 255, 244, 58) : bright, (x + w / 2 - 15 * s, y + h + (on ? 13 : -1) * s), (x + w / 2 + 15 * s, y + h + (on ? 13 : -1) * s), (x + w / 2, y + h + (on ? 25 : 12) * s));
+        if (on) ProfileFrame(g, at, small ? .58f : 1);
+        using (var path = PolyPath(on ? Wider(at, (small ? -3.5f : -6) * s) : at))
         {
-            float o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s;
-            using (var p = PolyPath(Wider(at, 13 * s + o))) Glow(g, p, Color.Black, 11 * s, .6f);
-            Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); Fill(Wider(at, 3.5f * s), Color.FromArgb(255, 226, 196, 16)); Fill(Wider(at, 1.5f * s), Color.Black);
-        }
-        using (var path = PolyPath(frame ? Wider(at, -6 * s) : at))
-        {
-            using (var b = new SolidBrush(A(lit ? bright : ArtworkTheme.Fade(ArtworkTheme.Mix(TileDark(c), c, .3f * hv), .95f)))) g.FillPath(b, path);
-            if (lit)
+            var box = path.GetBounds();
+            if (on) using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(ArtworkTheme.Mix(bright, Color.Black, .1f)), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
+            else using (var b = new SolidBrush(A(lit ? bright : dark ?? ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillPath(b, path);
+            if (lit || on)
             {
                 var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
                 Hatch(g, x, y, w, h, .045f, 5);
-                if (frame)
+                if (on)
                 {
-                    for (int i = 1; i <= 5; i++) using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .05f)), i * 5 * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
+                    for (int i = 1; i <= 5; i++) using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .05f)), i * (small ? 3 : 5) * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
                     if (since < .16f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .16f))))) g.FillPath(b, path);
                 }
                 g.Restore(st);
             }
         }
         label = UiLocale.Text(label);
-        float z = px * 1.4f, gap = px * .5f, nw = NameWidth(label, px), fit = Math.Min(1, (w - 32 * s) / (z + gap + nw));
-        px *= fit; z *= fit; gap *= fit; nw *= fit;
-        float mx = x + (w - z - gap - nw) / 2, cy = y + h / 2;
-        Color ink = lit ? Color.White : ArtworkTheme.Mix(TilePale(c), Color.White, hv);
-        var put = new Turn(z / 48, 0, mx, cy - z / 2);
-        if (frame) foreach (var p in MarkPaths(mark, put.At)) using (p) Glow(g, p, ArtworkTheme.Mix(c, Color.White, .4f), 9 * s, .6f);
+        float z = px * 1.4f, gap = px * .5f, nw = NameWidth(label, px), fit = Math.Min(1, (w - 48 * s) / (z + gap + nw));
+        if (stack)
+        {   // (a narrow tile has its mark above its name, as the Vault's small ones)
+            fit = Math.Min(1, (w - 28 * s) / nw); z = 40 * s; gap = 0;
+        }
+        px *= fit; z *= stack ? 1 : fit; gap *= fit; nw *= fit;
+        float mx = x + (w - z - gap - nw) / 2 + (left - right) * .08f, cy = y + h / 2;   // (away from a round corner)
+        Color ink = lit || on ? Color.White : TilePale(c);
+        float nx = mx + z + gap + nw / 2, my = cy;
+        if (stack) (mx, my, nx, cy) = (x + (w - z) / 2, y + h * .36f, x + w / 2, y + h * .77f);
+        var put = new Turn(z / 48, 0, mx, my - z / 2);
+        if (on) foreach (var p in MarkPaths(mark, put.At)) using (p) Glow(g, p, ArtworkTheme.Mix(c, Color.White, .4f), 9 * s, .6f);
         DrawMark(g, mark, put.At, ink);
-        PaintName(g, label, mx + z + gap + nw / 2, cy, px, ink, frame ? 1 : 0, Color.Transparent);
-        AddHit(id, x, y, w, h);
+        PaintName(g, label, nx, cy, px, ink, on ? 1 : 0, Color.Transparent);
     }
-    double _boardTabAt;
+
+    readonly Dictionary<string, (string Says, double At)> _pills = [];
+    // A pill lands with a flash when what it says was just chosen; one that is only left (`lands` is false) goes grey at once.
+    void PillLands(Graphics g, string id, string says, bool lands, float x, float y, float w, float h, Action paint)
+    {
+        if (!_pills.TryGetValue(id, out var was)) _pills[id] = was = (says, -9);
+        if (was.Says != says) _pills[id] = was = (says, lands ? Now : -9);
+        float t = Lively ? (float)(Now - was.At) : 9, k = t < .2f ? 1 - 11 * _s / w * (1 - Land(t / .2f)) : 1;
+        var st = g.Save(); float cx = x + w / 2, cy = y + h / 2;
+        g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
+        paint();
+        if (t < .14f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .8f * (1 - t / .14f))))) g.FillRectangle(b, x, y, w, h);
+        g.Restore(st);
+    }
+    // A pill, a box or a row that can be selected: its frame round it, and what it answers when it is pressed.
+    void ProfileChoice(Graphics g, string id, float x, float y, float w, float h, float out_, Action paint, float k = .54f)
+    {
+        AddHit(id, x, y, w, h);
+        if (_profSel != id || _fighterPickOpen) { paint(); return; }   // (an open list has the frame)
+        (float X, float Y)[] at = [(x - out_, y - out_), (x + w + out_, y - out_), (x + w + out_, y + h + out_), (x - out_, y + h + out_)];
+        Pressable(g, id, at, () => { ProfileFrame(g, at, k); paint(); });
+        if (!Moving(id)) BreatheFrame(g, at, 7.8f * k * _s, 5.9f * k * _s);
+        _help = ProfileHelp(id);
+    }
+
+    // The board's part of the page comes in again when it shows something else: from the side its tab lies on.
+    string _boardShown = "";
+    double _vaultAt;
+    int _boardSide = 1;
+    bool _boardWaited;   // (what shows now was waited for: its rows come over the ones that stood for them)
+    int _boardHad, _boardLeft;   // (how many rows there are, and how many the board before it had)
+    void BoardShows(string what, int had)
+    {
+        if (what == _boardShown) { _boardHad = had; return; }
+        (_boardLeft, _boardHad) = (_boardHad, had);
+        _boardWaited = _boardShown.EndsWith('?');
+        (_boardShown, _vaultAt) = (what, Now);
+    }
 
     // The player's card, as the game shows a save file: a sheet of paper over another, a black corner with the name, a picture
     // and lines of numbers; under it the leaderboard choice and what the account can do.
+    bool? _cardIn; bool _cardRated, _cardPoints; double _cardAt, _ratedAt, _pointsAt;
+    // Whose card it is changes when the player signs in or out: the new one comes in like a page. A number that arrives runs up.
+    void CardShows()
+    {
+        var c = Community; bool rated = MyRankedRow() != null, points = c.Mastery != null;
+        if (_cardIn != c.SignedIn) (_cardIn, _cardAt) = (c.SignedIn, Now);
+        if (rated != _cardRated) (_cardRated, _ratedAt) = (rated, Now);
+        if (points != _cardPoints) (_cardPoints, _pointsAt) = (points, Now);
+    }
     void PaintAccount(Graphics g, float x, float y, float w, float bottom)
     {
         float s = _s, gap = 14 * s;
@@ -191,38 +369,54 @@ public sealed partial class ClassicSurface
         {
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
-            float mark = Math.Min(150 * s, sh * .4f), my = y + 44 * s + (sh - 44 * s - mark - 70 * s) / 2;
-            DrawMark(g, "person", new Turn(mark / 48, 0, x + (w - mark) / 2, my).At, ArtworkTheme.Mix(PageColor(), Color.White, .5f));
             string line = c.Busy ? "Finish in the browser." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
-            var lines = Wrap2(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? ArtworkTheme.Bad : PaperInk, x, my + mark + (24 + 24 * i) * s, w, 24 * s);
+            var lines = ProfileLines(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
+            if (lines.Count > 3) lines = [lines[0], lines[1], NewsFit(g, string.Join(' ', lines.Skip(2)), FB(16 * s), w - 48 * s)];
+            float said = lines.Count * 24 * s, disc = Math.Min(108 * s, (sh - 46 * s - said - 76 * s) / 2), mark = disc * 1.35f, my = y + 46 * s + (sh - 46 * s - 2 * disc - said - 22 * s) / 2 + disc - mark / 2;
+            Color c0 = PageColor();
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(c0, Color.White, .8f)))) g.FillEllipse(b, x + w / 2 - disc, my + mark / 2 - disc, 2 * disc, 2 * disc);
+            LivingMark(g, "vanilla", x + w / 2, my + mark / 2, mark * .92f, c0, (float)(Now - _viewAt) - .12f);   // (Feel.cs)
+            if (c.Busy)
+            {   // (a piece of the ring runs round while the browser has the sign-in)
+                float turn = (float)(Now % 1.2 / 1.2 * 360);
+                Poly(g, PageColor(), ArcBand(x + w / 2, my + mark / 2, disc + 9 * s, 7 * s, turn, 80));
+            }
+            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? PaperBad : PaperInk, x, my + mark / 2 + disc + (22 + 24 * i) * s, w, 24 * s);
             string id = c.Busy ? "community:cancel" : "community:signin";
-            ProfileTile(g, id, c.Busy ? "Cancel" : "Sign in", c.Busy ? "cancel" : "person", x, bottom - th, w, th, true, true, 44 * s, 46 * s, 46 * s, true);
-            _help = UiLocale.Text(c.Busy ? "Stop signing in." : c.AccountMode ? "Sign in with your OpenSmash account." : "Sign in with Discord.");
+            ProfileTile(g, id, c.Busy ? "Cancel" : "Sign in", c.Busy ? "cancel" : "person", x, bottom - th, w, th, false, 44 * s, 46 * s, 46 * s, true);
             return;
         }
 
         // from the bottom up: the account's tiles, the leaderboard choice, the card in the room left
-        float bh = 52 * s, by = bottom - bh, rowH = 44 * s, half = (w - gap) / 2;
+        bool low = bottom - y < 400 * s;   // (a narrow window)
+        if (low) gap = 11 * s;
+        float bh = (low ? 46 : 52) * s, by = bottom - bh, rowH = (low ? 40 : 44) * s, half = (w - gap) / 2;
         bool manage = c.AccountMode && c.AccountPage;
-        if (manage) ProfileTile(g, "community:manage", "Account", "person", x, by, half, bh, false, false, 23 * s, 26 * s, 0, true);
-        ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + half + gap : x, by, manage ? half : w, bh, false, false, 23 * s, manage ? 0 : 26 * s, 26 * s, true);
+        // (the two are as wide as each other, until one's name in this language needs more room)
+        float Needs(string label) => 21 * s * 1.9f + NameWidth(UiLocale.Text(label), 21 * s) + 48 * s;
+        float mw = Needs("Sign out") <= half && Needs("Account") <= half ? half : (w - gap) * Needs("Account") / (Needs("Account") + Needs("Sign out"));
+        float bpx = manage ? Math.Min(TileSize(21 * s, mw, "Account"), TileSize(21 * s, w - gap - mw, "Sign out")) : 21 * s;
+        if (manage) ProfileTile(g, "community:manage", "Account", "person", x, by, mw, bh, false, bpx, 26 * s, 0, true);
+        ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + mw + gap : x, by, manage ? w - gap - mw : w, bh, false, bpx, manage ? 0 : 26 * s, 26 * s, true);
         float ry = by - gap - rowH;
-        float hv = Hov("community:shown", _hover == "community:shown"), end = 112 * s;
+        bool shownOn = _profSel == "community:shown";
+        float word = Math.Max(ArtworkTheme.TextWidth(g, "On", FB(15.5f * s, true)), ArtworkTheme.TextWidth(g, "Off", FB(15.5f * s, true))), pw = Math.Clamp(word + 12 * s, 76 * s, (w > 480 * s ? 130 : 88) * s), end = pw + 36 * s;
         Color rc = PageColor();
-        RowBar(g, x, ry, w, rowH, false, end, 0, ArtworkTheme.Mix(TileDark(rc), rc, .3f * hv));
+        ProfileChoice(g, "community:shown", x, ry, w, rowH, 0, () => {
+        RowBar(g, x, ry, w, rowH, false, end, 0, shownOn ? Vivid(rc) : TileDark(rc));
         string show = UiLocale.Text("Show me on leaderboards");
-        float spx = 19 * s, sw = NameWidth(show, spx), sroom = w - end - 34 * s;
+        float spx = 19 * s, sw = NameWidth(show, spx), sroom = w - end - 48 * s;
         if (sw > sroom) { spx *= sroom / sw; sw = sroom; }
-        PaintName(g, show, x + 16 * s + sw / 2, ry + rowH / 2, spx, TilePale(rc), 0, Color.Transparent);
-        PaintPill(g, UiLocale.Text(c.Shown ? "On" : "Off"), x + w - 90 * s, ry + 8 * s, 76 * s, rowH - 16 * s, c.Shown, true);
-        AddHit("community:shown", x, ry, w, rowH);
-        _help = _hover switch { "community:manage" => UiLocale.Text("Open your account page in your browser."), "community:signout" => UiLocale.Text("Sign out on this computer."), "community:shown" => UiLocale.Text("Let other players see your name on the leaderboards."), _ => _help };
+        PaintName(g, show, x + 22 * s + sw / 2, ry + rowH / 2, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
+        float px = x + w - pw - 14 * s, py = ry + 8 * s, ph = rowH - 16 * s;
+        PillLands(g, "shown", c.Shown ? "On" : "Off", true, px, py, pw, ph, () => PaintPill(g, UiLocale.Text(c.Shown ? "On" : "Off"), px, py, pw, ph, c.Shown, true));
+        });
 
         float h = ry - gap - 6 * s - y, head = 46 * s, pad = 22 * s;
         bool wide = w > 480 * s;   // (the lines in two columns)
         PaintSheet(g, x, y, w, h, c.ShownName ?? "You");
-        float cy = y + head + 22 * s, a = (wide ? 78 : 96) * s;
+        float cy = y + head + 24 * s, a = (wide ? 78 : 96) * s;
+        x += 5 * s;   // (the ring's edge on the line of the text)
         using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad - 5 * s, cy - 5 * s, a + 10 * s, a + 10 * s);
         using (var b = new SolidBrush(A(Color.White))) g.FillEllipse(b, x + pad - 2 * s, cy - 2 * s, a + 4 * s, a + 4 * s);
         string called = c.ShownName ?? "";
@@ -231,32 +425,43 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad + 2 * s, cy + 2 * s, a - 4 * s, a - 4 * s);
             PaintName(g, called[..1].ToUpperInvariant(), x + pad + a / 2, cy + a / 2, 56 * s, Color.White, 0, ArtworkTheme.Mix(PageColor(), Color.Black, .35f));
         }
+        else if (AvatarImage() == null && called != "")
+        {
+            string first = StringInfo.GetNextTextElement(called); var f = FB(44 * s, true);
+            using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad + 2 * s, cy + 2 * s, a - 4 * s, a - 4 * s);
+            DrawCentered(g, first, f, Color.White, x + pad, cy, a, a);
+        }
         else PaintAvatar(g, x + pad + 2 * s, cy + 2 * s, a - 4 * s);
 
-        float lx = x + pad + a + 20 * s, lr = x + w - pad, lh = 27 * s, ly = cy - 6 * s, lt = ly + (wide ? 6 * s : 0), second = (lx + lr) / 2 + 12 * s, end2 = lr;
+        x -= 5 * s;
+        float lx = x + pad + a + 28 * s, lr = x + w - pad, lh = 27 * s, ly = cy - 6 * s, lt = ly + (wide ? 6 * s : 0), second = (lx + lr) / 2 + 12 * s, end2 = lr;
         if (wide) { lr = second - 24 * s; lh = 34 * s; ly = lt; }
         void Line(string label, string value, RankedRow? tier = null)
         {
             var lf = FB(14 * s);
+            float lw = ArtworkTheme.TextWidth(g, label, lf, 0);
             float vw = tier != null ? 0 : ArtworkTheme.Label(g, value, FB(17.5f * s, true), A(PaperInk), 0, ly, lh, 0, StringAlignment.Far, lr);
             if (tier != null) PaintTier(g, tier, lr, ly, lh, 15.5f * s, true, lr - lx - 44 * s, PaperInk);
-            else ArtworkTheme.Label(g, ArtworkTheme.FitText(g, label, lf, 0, lr - lx - vw - 8 * s), lf, A(PaperMuted), lx, ly, lh);
+            if (lw > lr - lx - vw - 8 * s) lf = FB(14 * s * Math.Max(.78f, (lr - lx - vw - 8 * s) / lw));   // (smaller before it is cut)
+            if (tier == null) ArtworkTheme.Label(g, ArtworkTheme.FitText(g, label, lf, 0, lr - lx - vw - 8 * s), lf, A(PaperMuted), lx, ly, lh);
             if (tier != null) ArtworkTheme.Label(g, label, lf, A(PaperMuted), lx, ly, lh);
             using (var pen = new Pen(A(PaperLine), Math.Max(1, s))) g.DrawLine(pen, lx, ly + lh, lr, ly + lh);
             ly += lh;
         }
         var m = c.Mastery;
+        // (the numbers run up to what they are while the page comes in, or when they arrive)
+        float Up(double at) => !Lively ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(at, Math.Max(_viewAt + .1, _cardAt))) / .3f));
         bool points = Mastery.UiOn && c.AccountMode;
         if (CompetitiveOn)
         {
             var mine = MyRankedRow();
             Line("Rank", "\u2013", mine);
-            Line("Rating", mine != null ? RankedBoard.RatingShown(mine) : "\u2013");
+            Line("Rating", mine != null ? Up(_ratedAt) is < 1 and var part ? N((long)(mine.Rating * part)) : RankedBoard.RatingShown(mine) : "\u2013");
         }
         if (wide && CompetitiveOn) { lx = second; lr = end2; ly = lt; }
         if (points)
         {
-            Line("Mastery", m != null && m.Fighters.Count > 0 ? N(m.Total) : "\u2013");
+            Line("Mastery", m != null && m.Fighters.Count > 0 ? N((long)(m.Total * Up(_pointsAt))) : "\u2013");
             Line("Mastery place", m?.Rank != null ? Mastery.Place(m.Rank) : "\u2013");
         }
         else
@@ -264,43 +469,64 @@ public sealed partial class ClassicSurface
             int place = c.Mine?.Rank > 0 ? c.Mine.Rank : c.Rank;
             Line("Place", place > 0 ? "#" + place.ToString(CultureInfo.InvariantCulture) : "\u2013");
         }
-        float fy = Math.Max(cy + a, ly) + 22 * s, fb = y + h - 12 * s;
-        if (c.Error != "") { fb -= 22 * s; ArtworkTheme.Label(g, Fit(g, UiLocale.Text(c.Error), FB(13 * s), w - 2 * pad), FB(13 * s), A(ArtworkTheme.Bad), x + pad, fb, 20 * s); }
+        float fy = Math.Max(cy + a, ly) + 20 * s, fb = y + h - 10 * s;
+        if (c.Error != "")
+        {
+            var said = Wrap2(g, UiLocale.Text(c.Error), FB(13.5f * s), w - 2 * pad);
+            fb -= said.Count * 19 * s + 4 * s;
+            for (int i = 0; i < said.Count; i++) DrawName(g, said[i], FB(13.5f * s), PaperBad, x + pad, fb + (2 + 19 * i) * s, 19 * s);
+        }
         if (points) PaintMyMastery(g, x + pad, fy, w - 2 * pad, fb);
         else PaintMyGsp(g, x + pad, fy, w - 2 * pad, fb);
     }
 
-    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 122, 116, 112), PaperLine = Color.FromArgb(255, 212, 208, 200);
+    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 122, 116, 112), PaperLine = Color.FromArgb(255, 212, 208, 200), PaperBad = Color.FromArgb(255, 190, 30, 40);
 
     // A sheet of paper lying on another, its black corner with a name and the page's colour beside it.
     void PaintSheet(Graphics g, float x, float y, float w, float h, string name)
+    {
+        float edge = 14 * _s, ox = MathF.Floor(x - edge), oy = MathF.Floor(y - edge);
+        var sheet = Drawn($"profile:sheet:{UiLocale.Language}{name}{x - ox}{y - oy}", x + w + edge - ox, y + h + edge - oy, (to, _, _) => { to.TranslateTransform(-ox, -oy); DrawSheet(to, x, y, w, h, name); });
+        g.DrawImage(sheet, new RectangleF(ox, oy, sheet.Width, sheet.Height), _alpha);
+    }
+    void DrawSheet(Graphics g, float x, float y, float w, float h, string name)
     {
         float s = _s, head = 46 * s, k = 2 * s;
         Poly(g, ArtworkTheme.Fade(Color.Black, .22f), (x - 4 * s, y + 12 * s), (x + w + 10 * s, y - 6 * s), (x + w + 7 * s, y + h + 3 * s), (x + 5 * s, y + h + 11 * s));
         Poly(g, Color.FromArgb(255, 30, 24, 28), (x - k, y - k), (x + w + k, y - k), (x + w + k, y + h + k), (x - k, y + h + k));
         using (var b = new SolidBrush(A(Paper))) g.FillRectangle(b, x, y, w, h);
-        var st = g.Save(); g.SetClip(new RectangleF(x, y, w, h), CombineMode.Intersect);
-        for (int i = 0; i < 3; i++)
-        {
-            float r = (150 + 95 * i) * s;
-            using var pen = new Pen(A(ArtworkTheme.Fade(Color.FromArgb(255, 226, 222, 212), .3f)), 34 * s);
-            g.DrawEllipse(pen, x + w / 2 - r, y + head + (h - head) / 2 - r, 2 * r, 2 * r);
-        }
-        g.Restore(st);
         float room = w * .72f - 40 * s;
         bool heavy = Lettered(name);
         float px = 24 * s, nw = heavy ? NameWidth(name, px) : ArtworkTheme.TextWidth(g, name, FB(px, true), 0, false);
-        if (nw > room) { px *= room / nw; nw = room; }
+        if (nw > room) { px *= Math.Max(.66f, room / nw); nw = room; }
         float cut = Math.Max(w * .56f, nw + 46 * s);
         using (var b = new SolidBrush(A(PageColor()))) g.FillRectangle(b, x, y, w, head);
-        st = g.Save(); g.SetClip(new RectangleF(x, y, w, head)); Hatch(g, x, y, w, head, .07f); g.Restore(st);
+        var st = g.Save(); g.SetClip(new RectangleF(x, y, w, head)); Hatch(g, x, y, w, head, .07f); g.Restore(st);
         Poly(g, Color.Black, (x, y), (x + cut + 22 * s, y), (x + cut, y + head), (x, y + head));
-        if (heavy) PaintName(g, name, x + 20 * s + nw / 2, y + head / 2, px, Color.White, 0, Color.Transparent);
-        else DrawName(g, name, FB(px, true), Color.White, x + 20 * s, y, head);
+        // (smaller at first, then cut; the player's number stays)
+        int tag = name.LastIndexOf('#'); string end = tag > 0 ? name[tag..] : "", start = tag > 0 ? name[..tag] : name, shown = name;
+        float Wide(string text) => heavy ? NameWidth(text, px) : ArtworkTheme.TextWidth(g, text, FB(px, true), 0, false);
+        while (start.Length > 1 && Wide(shown) > room + s) { start = start[..^1]; shown = start.TrimEnd() + "..." + end; }
+        if (heavy) PaintName(g, shown, x + 22 * s + Wide(shown) / 2, y + head / 2, px, Color.White, 0, Color.Transparent);
+        else DrawName(g, shown, FB(px, true), Color.White, x + 22 * s, y, head);
     }
 
     // The heavy face has only Latin letters: a player's name in others is drawn in the text's face, which finds them.
     static bool Lettered(string name) => name.All(k => k <= 0xFF);
+    // A text in as many lines as it needs; one without spaces (Japanese, Chinese) breaks between letters.
+    List<string> ProfileLines(Graphics g, string text, Font f, float room)
+    {
+        var lines = new List<string>(); string line = "";
+        bool spaced = text.Contains(' ');
+        foreach (string part in spaced ? text.Split(' ') : text.EnumerateRunes().Select(q => q.ToString()))
+        {
+            string longer = line == "" || !spaced ? line + part : line + " " + part;
+            if (line != "" && ArtworkTheme.TextWidth(g, longer, f, 0, false) > room && !(part.Length == 1 && "、。，．！？」』）".Contains(part[0]))) { lines.Add(line); line = part; }
+            else line = longer;
+        }
+        if (line != "") lines.Add(line);
+        return lines;
+    }
     void PaintHeading(Graphics g, string text, float x, float y, float h, float px, Color c)
     {
         text = UiLocale.Text(text);
@@ -317,45 +543,83 @@ public sealed partial class ClassicSurface
         var m = Community.Mastery;
         if (m == null || m.Fighters.Count == 0)
         {
-            string note = UiLocale.Text(!Community.MasteryAsked ? "Loading..." : m == null ? "Not available now." : "No mastery points yet. You get them by playing online.");
-            var lines = Wrap2(g, note, FB(15 * s), w);
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(15 * s), PaperMuted, x, y + (bottom - y - lines.Count * 22 * s) / 2 + i * 22 * s, w, 22 * s);
+            if (!Community.MasteryAsked)
+            {
+                for (int i = 0; y + (i + 1) * rowH <= bottom; i++)
+                {
+                    using var faint = new SolidBrush(A(ArtworkTheme.Mix(Paper, PaperLine, .7f)));
+                    g.FillEllipse(faint, x, y + i * rowH + 3 * s, icon, icon); g.FillRectangle(faint, x + 36 * s, y + i * rowH + 11 * s, (70 + i * 37 % 50) * s, 8 * s); g.FillRectangle(faint, x + w - 50 * s, y + i * rowH + 11 * s, 50 * s, 8 * s);
+                }
+                Sweep(g, x, y, w, bottom - y, (float)(Now % 1.1 / 1.1), Paper, .9f);
+                return;
+            }
+            CardNote(g, x, y, w, bottom, m == null ? "plug" : "medal", m == null ? "Not available now." : "No mastery points yet. You get them by playing online.");
             return;
         }
-        float cWins = x + w, cGames = cWins - 44 * s, cPoints = cGames - 52 * s;
+        // (each column is as wide as its name needs in this language)
         var hf = FB(12.5f * s);
+        float Named(string name) => ArtworkTheme.TextWidth(g, name, hf, 0) + 10 * s;
+        float all = Named("Points") + Named("Games") + Named("Wins"), space = Math.Min(142 * s, w - NameWidth("Fighters", 18 * s) - 8 * s);
+        if (all > space) hf = FB(Math.Max(10.5f, 12.5f * space / all) * s);
+        float cWins = x + w, cGames = cWins - Math.Max(38 * s, Named("Wins")), cPoints = cGames - Math.Max(49 * s, Named("Games"));
         PaintHeading(g, "Fighters", x, y - 2 * s, 18 * s, 18 * s, PaperInk);
         foreach (var (name, right) in new[] { ("Points", cPoints), ("Games", cGames), ("Wins", cWins) }) ArtworkTheme.Label(g, name, hf, A(PaperMuted), 0, y, 16 * s, 0, StringAlignment.Far, right);
-        y += 22 * s;
-        foreach (var r in m.Fighters.Take(Math.Max(1, (int)((bottom - y) / rowH))))
-        {
-            using (var pen = new Pen(A(PaperLine), Math.Max(1, s))) g.DrawLine(pen, x, y, x + w, y);
-            DrawFighter(g, r.Fighter, x, y + (rowH - icon) / 2, icon);
-            float pw = ArtworkTheme.Label(g, N(r.Total), FB(15 * s, true), A(PaperInk), 0, y, rowH, 0, StringAlignment.Far, cPoints);
-            string name = Mastery.FighterName(r.Fighter);
-            float room = cPoints - pw - 10 * s - x - icon - 9 * s, nw = ArtworkTheme.TextWidth(g, name, FB(15 * s, true), 0, false);
-            var nf = FB(15 * s * Math.Clamp(room / nw * .98f, .8f, 1), true);
-            DrawName(g, Fit(g, name, nf, room), nf, PaperInk, x + icon + 9 * s, y, rowH);
-            ArtworkTheme.Label(g, N(r.Games), FB(14 * s), A(PaperMuted), 0, y, rowH, 0, StringAlignment.Far, cGames);
-            ArtworkTheme.Label(g, N(r.Wins), FB(14 * s), A(PaperMuted), 0, y, rowH, 0, StringAlignment.Far, cWins);
-            y += rowH;
+        y += 24 * s;
+        var list = m.Fighters.Take(Math.Max(1, (int)((bottom - y) / (24.5f * s)))).ToList();
+        rowH = Math.Min((bottom - y) / list.Count, 32 * s); icon = Math.Min(rowH - s, 28 * s);
+        // (the names all alike: as large as the longest fits beside its points; one that is far too long gets smaller by itself)
+        float npx = 15 * s * list.Min(r => Math.Clamp((cPoints - ArtworkTheme.TextWidth(g, N(r.Total), FB(15 * s, true), 0, false) - 10 * s - x - icon - 6 * s) / ArtworkTheme.TextWidth(g, Mastery.FighterName(r.Fighter), FB(15 * s, true), 0, false) * .98f, .88f, 1));
+        float whole = _alpha, listTop = y;
+        foreach (int row in Enumerable.Range(0, list.Count).OrderBy(n => "comp:mine:" + list[n].Fighter == _profSel))
+        {   // (one after the other when they arrive)
+            var r = list[row]; float ry = listTop + row * rowH;
+            float e = !Lively ? 1 : ArtworkTheme.Ease(Clamp01(((float)(Now - _pointsAt) - row * .025f) / .15f));
+            var st = PushFade(g, whole * e, 0); g.TranslateTransform(-24 * s * (1 - e), 0);
+            using (var pen = new Pen(A(PaperLine), Math.Max(1, s))) g.DrawLine(pen, x, ry, x + w, ry);
+            string id = "comp:mine:" + r.Fighter;
+            void Row()
+            {
+                if (_profSel == id) using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x - 6 * s, ry + 2.5f * s, w + 12 * s, rowH - 4 * s);
+                DrawFighter(g, r.Fighter, x, ry + (rowH - icon) / 2, icon);
+                float pw = ArtworkTheme.Label(g, N(r.Total), FB(15 * s, true), A(PaperInk), 0, ry, rowH, 0, StringAlignment.Far, cPoints);
+                string name = Mastery.FighterName(r.Fighter);
+                float room = cPoints - pw - 10 * s - x - icon - 6 * s;
+                float nw = ArtworkTheme.TextWidth(g, name, FB(npx, true), 0, false);
+                var nf = FB(nw > room ? npx * Math.Max(.78f, room / nw * .98f) : npx, true);
+                DrawName(g, NewsFit(g, name, nf, room), nf, PaperInk, x + icon + 6 * s, ry, rowH);
+                ArtworkTheme.Label(g, N(r.Games), FB(14 * s), A(PaperMuted), 0, ry, rowH, 0, StringAlignment.Far, cGames);
+                ArtworkTheme.Label(g, N(r.Wins), FB(14 * s), A(PaperMuted), 0, ry, rowH, 0, StringAlignment.Far, cWins);
+            }
+            if (_profIds.Contains(id)) ProfileChoice(g, id, x - 6 * s, ry + 2.5f * s, w + 12 * s, rowH - 4 * s, 0, Row, .38f); else Row();
+            PopFade(g, st); _alpha = whole;
         }
+    }
+
+    // The card with nothing to list: a small mark and what is the case.
+    void CardNote(Graphics g, float x, float y, float w, float bottom, string mark, string note)
+    {
+        float s = _s; var f = FB(15 * s); var lines = Wrap2(g, UiLocale.Text(note), f, w);
+        float text = lines.Count * 22 * s, z = Math.Min(46 * s, bottom - y - text - 14 * s), ty = y + (bottom - y - z - 14 * s - text) / 2;
+        if (z > 20 * s) LivingMark(g, mark, x + w / 2, ty + z / 2, z, ArtworkTheme.Mix(PageColor(), Paper, .45f), (float)(Now - Math.Max(_viewAt, _cardAt)) - .1f);
+        for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], f, PaperMuted, x, ty + z + 14 * s + i * 22 * s, w, 22 * s);
     }
 
     void PaintMyGsp(Graphics g, float x, float y, float w, float bottom)
     {
         float s = _s, rowH = 30 * s;
         var c = Community;
+        if (c.Records.Count == 0) { CardNote(g, x, y, w, bottom, "medal", "No online matches yet."); return; }
         PaintHeading(g, "GSP per fighter", x, y - 2 * s, 18 * s, 18 * s, PaperInk);
         y += 22 * s;
-        if (c.Records.Count == 0) { ArtworkTheme.Label(g, "No online matches yet.", FB(15 * s), A(PaperMuted), x, y + 8 * s, 20 * s); return; }
         foreach (var r in c.Records.Take(Math.Max(1, (int)((bottom - y) / rowH))))
         {
             using (var pen = new Pen(A(PaperLine), Math.Max(1, s))) g.DrawLine(pen, x, y, x + w, y);
             string gsp = N(r.Gsp);
             if (c.FighterRanks.TryGetValue(r.Fighter, out int fr) && fr > 0) gsp = $"#{fr}   " + gsp;
             float gw = ArtworkTheme.Label(g, gsp, FB(15 * s, true), A(PaperInk), x, y, rowH, 0, StringAlignment.Far, w);
-            ArtworkTheme.Label(g, Fit(g, DiscordAccount.FighterName(r.Fighter), FB(14.5f * s, true), w - gw - 10 * s), FB(14.5f * s, true), A(PaperInk), x, y, rowH);
+            string name = DiscordAccount.FighterName(r.Fighter); float icon = 28 * s;
+            using (new Scheme(ArtworkTheme, Paper, PaperInk, Slate)) DrawFighter(g, name, x, y + (rowH - icon) / 2, icon);
+            DrawName(g, NewsFit(g, name, FB(14.5f * s, true), w - gw - icon - 16 * s), FB(14.5f * s, true), PaperInk, x + icon + 6 * s, y, rowH);
             y += rowH;
         }
     }
@@ -363,22 +627,28 @@ public sealed partial class ClassicSurface
     // One leaderboard: its tabs as the page's large tiles, the filter, ten rows, and the way to the whole list.
     void PaintBoard(Graphics g, float x, float cw, float top, float bottom, List<string> tabs)
     {
-        float s = _s, gap = 18 * s, tabH = (tabs.Count > 2 ? 64 : 80) * s;
+        float s = _s, gap = 18 * s, tabH = (tabs.Count > 2 ? 88 : 76) * s;
+        bool stack = tabs.Count > 2;
         var c = Community;
         string tab = tabs.Contains(_boardTab) ? _boardTab : tabs[0];
         var st = ProfileIn(g, 1);
-        bool asks = !c.SignedIn && (tab == "me" || !tabs.Contains("me") && (c.AccountMode || c.HasApp));   // (the frame is on Sign in then)
         float tw = (cw - gap * (tabs.Count - 1)) / tabs.Count;
-        foreach (int i in Enumerable.Range(0, tabs.Count).OrderBy(i => tabs[i] == tab))   // (the chosen one last: its frame lies over the others)
+        static (string Name, string Mark) Tab(string tab) => tab switch { "me" => ("You", "person"), "ranked" => ("Ranked", "arena"), "mastery" => ("Mastery", "medal"), _ => ("GSP", "board") };
+        string[] names = tabs.Select(t => Tab(t).Name).ToArray();
+        float tpx = stack ? 24 * s * Math.Min(1, (tw - 28 * s) / names.Max(n => NameWidth(UiLocale.Text(n), 24 * s))) : TileSize(40 * s, tw, names);
+        foreach (int i in Enumerable.Range(0, tabs.Count).OrderBy(i => "comp:tab:" + tabs[i] == _profSel))   // (the selected one last: its frame lies over the others)
         {
-            var (name, icon) = tabs[i] switch { "me" => ("You", "person"), "ranked" => ("Ranked", "arena"), "mastery" => ("Mastery", "medal"), _ => ("GSP", "board") };
+            var (name, icon) = Tab(tabs[i]);
             string id = "comp:tab:" + tabs[i];
-            ProfileTile(g, id, name, icon, x + i * (tw + gap), top, tw, tabH, tabs[i] == tab, tabs[i] == tab && !asks, (tabs.Count > 2 ? 23 : 42) * s, i == 0 ? 54 * s : 0, i == tabs.Count - 1 ? 54 * s : 0);
-            if (id == _hover || _help == "" && tabs[i] == tab) _help = UiLocale.Text(tabs[i] switch { "me" => "Your rank and mastery.", "ranked" => "The best players in SSBU Arena's ranked matches.", "mastery" => "The players with the most mastery points.", _ => "The players with the highest GSP." });
+            ProfileTile(g, id, name, icon, x + i * (tw + gap), top, tw, tabH, tabs[i] == tab, tpx, i == 0 ? 54 * s : 0, i == tabs.Count - 1 ? 54 * s : 0, stack: stack);
         }
         PopFade(g, st);
-        float y = top + tabH + 28 * s;
-        if (tab == "me") { PaintAccount(g, x, y, cw, bottom); return; }
+        float y = top + tabH + (stack ? 29 : 34) * s;
+        bool asked = tab == "ranked" ? c.RankedAsked : tab == "gsp" ? c.Asked : tab != "mastery" || (c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked);
+        int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : tab == "gsp" ? c.Top.Count : 1;
+        BoardShows(tab + (tab == "ranked" ? c.RankedRegion : tab == "mastery" ? c.BoardFighter : "") + (had > 0 ? "." : asked ? "0" : "?"), tab == "me" ? 0 : had);
+        OwnBelow(MeBelow(tab));
+        if (tab == "me") { CardShows(); st = ProfileIn(g, 0, _boardSide, Math.Max(_vaultAt, _cardAt)); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
 
         st = ProfileIn(g, 2);
         float pillH = 30 * s, boxW = Math.Min(250 * s, cw * .6f), boxX = x + cw - boxW;
@@ -389,18 +659,22 @@ public sealed partial class ClassicSurface
             float pg = 10 * s, pw = cw > 640 * s ? 104 * s : (cw - pg * (n - 1)) / n, px = x + cw - n * pw - (n - 1) * pg;
             for (int i = 0; i < n; i++, px += pw + pg)
             {
-                string id = "community:region:" + i.ToString(CultureInfo.InvariantCulture);
                 bool here = i == c.RankedRegion;
-                PaintPill(g, "", px, y, pw, pillH, here, true);
-                DrawCentered(g, RegionName(i), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 84, 92, 98), px, y, pw, pillH);
-                AddHit(id, px, y, pw, pillH);
+                int at = i; float left = px;
+                ProfileChoice(g, "community:region:" + i.ToString(CultureInfo.InvariantCulture), px, y, pw, pillH, 2 * s, () =>
+                {
+                    PillLands(g, "region" + at, here ? "here" : "", here, left, y, pw, pillH, () =>
+                    {
+                        PaintPill(g, "", left, y, pw, pillH, here, true);
+                        DrawCentered(g, RegionName(at), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 84, 92, 98), left, y, pw, pillH);
+                    });
+                });
             }
         }
         else if (pick)
         {
-            PaintPill(g, c.BoardFighter != null ? Mastery.FighterName(c.BoardFighter) : UiLocale.Text("All fighters"), boxX, y, boxW, pillH, true, true, arrow: true);
-            AddHit("comp:fighter", boxX, y, boxW, pillH);
-            if (_hover == "comp:fighter") _help = UiLocale.Text("Choose a fighter to see its best players.");
+            ProfileChoice(g, "comp:fighter", boxX, y, boxW, pillH, 2 * s, () => PillLands(g, "fighter", c.BoardFighter ?? "", true, boxX, y, boxW, pillH, () => PaintPill(g, c.BoardFighter != null ? Mastery.FighterName(c.BoardFighter) : UiLocale.Text("All fighters"), boxX, y, boxW, pillH, true, true, arrow: true)));
+            if (FighterIcon(c.BoardFighter) is { }) DrawFighter(g, c.BoardFighter, boxX + 8 * s, y + s, pillH - 2 * s);
         }
         if (cw > 640 * s || tab != "ranked") PaintHeading(g, "Top 10", x, y, pillH, 26 * s, Color.White);
         PopFade(g, st);
@@ -409,14 +683,19 @@ public sealed partial class ClassicSurface
         float fh = 44 * s, fy = bottom - fh;
         {
             string id = tab == "ranked" ? "community:arena-board" : "community:board";
-            ProfileTile(g, id, "Full leaderboard", "board", x, fy, Math.Min(270 * s, cw), fh, false, false, 21 * s, 26 * s, 0, true);
-            if (_hover == id) _help = UiLocale.Text("Open the whole list in your browser.");
+            ProfileTile(g, id, "Full leaderboard", "board", x, fy, Math.Min(270 * s, cw), fh, false, 21 * s, 26 * s, 0, true);
             if (tab != "gsp" && cw > 520 * s) ArtworkTheme.Label(g, "Stock icons by Max_Hamm", FB(12.5f * s), A(ArtworkTheme.Fade(Color.White, .75f)), x, fy, fh, 0, StringAlignment.Far, cw);
         }
         float rowsTop = y + pillH + 34 * s, rowsBottom = fy - 16 * s;
         if (tab == "ranked") PaintRankedRows(g, x, cw, rowsTop, rowsBottom);
         else PaintPointsRows(g, x, cw, rowsTop, rowsBottom, tab == "mastery");
-        if (_fighterPickOpen && pick) PaintFighterPick(g, boxX, y + pillH + 5 * s, boxW, bottom);
+        if (_fighterPickOpen && pick) { _fighterShutAt = Now; PaintFighterPick(g, boxX, y + pillH + 5 * s, boxW, bottom); }
+        else if (pick && Lively && Now - _fighterShutAt < .1)
+        {   // (it rolls up again; by then it answers nothing)
+            int hits = _hits.Count; string help = _help;
+            PaintFighterPick(g, boxX, y + pillH + 5 * s, boxW, bottom);
+            _hits.RemoveRange(hits, _hits.Count - hits); _help = help;
+        }
     }
 
     void PaintChevron(Graphics g, float cx, float cy, bool open)
@@ -428,27 +707,121 @@ public sealed partial class ClassicSurface
 
     void BoardHead(Graphics g, float top, params (string Name, float X, bool Right)[] columns)
     {
-        foreach (var (name, x, right) in columns)
-            ArtworkTheme.Label(g, name, FB(13 * _s, true), A(ArtworkTheme.Fade(Color.White, .82f)), right ? 0 : x, top - 23 * _s, 18 * _s, 0, right ? StringAlignment.Far : StringAlignment.Near, right ? x : 0);
+        for (int i = 0; i < columns.Length; i++)
+        {
+            var (name, x, right) = columns[i]; var f = FB(13 * _s, true);
+            // (a long name gets smaller before it touches the next one)
+            float room = !right && i + 1 < columns.Length && !columns[i + 1].Right ? columns[i + 1].X - x - 12 * _s : float.MaxValue, wide = ArtworkTheme.TextWidth(g, name, f, 0);
+            if (wide > room) f = FB(13 * _s * room / wide, true);
+            ArtworkTheme.Label(g, name, f, A(ArtworkTheme.Fade(Color.White, .82f)), right ? 0 : x, top - 23 * _s, 18 * _s, 0, right ? StringAlignment.Far : StringAlignment.Near, right ? x : 0);
+        }
     }
 
-    void BoardNote(Graphics g, float x, float top, float bottom, float cw, string text)
+    // A board with nothing to show: its mark, what is the case and what to do about it; after a failure, the way to ask again.
+    void BoardNote(Graphics g, float x, float top, float bottom, float cw, string mark, string title, string line, string again = "")
     {
-        var st = ProfileIn(g, 3);
-        using (var b = new SolidBrush(A(TileDark(PageColor())))) g.FillRectangle(b, x, top, cw, bottom - top);
+        float s = _s, px = 28 * s, th = 48 * s, cx = x + cw / 2, room = cw - 60 * s;
+        var lines = Wrap2(g, UiLocale.Text(line), FB(16.5f * s), Math.Min(room, 520 * s));
+        float under = 54 * s + lines.Count * 24 * s + (again != "" ? th + 30 * s : 0);   // (what stands below the disc)
+        float disc = Math.Min(Math.Min(74 * s, (bottom - top) * .19f), (bottom - top - under - 48 * s) / 2), z = disc * 1.06f;
+        Color c = PageColor();
+        float first = top + 18 * s; var (rowH, gap) = TenRows(bottom - first);   // (the rows' places, below their headings)
+        BoardBlanksGo(g, x, cw, first, rowH, gap);
+        var st = ProfileIn(g, 1, _boardWaited ? 0 : _boardSide, _vaultAt);
+        using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, top, cw, bottom - top);
         Hatch(g, x, top, cw, bottom - top, .035f);
-        ArtworkTheme.Label(g, text, FB(19 * _s, true), A(ArtworkTheme.Muted), x, top, bottom - top, 0, StringAlignment.Center, cw);
+        float y = top + (bottom - top - 2 * disc - under) / 2;
+        using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.Black, .56f)))) g.FillEllipse(b, cx - disc, y, 2 * disc, 2 * disc);
+        LivingMark(g, mark, cx, y + disc, z, mark == "plug" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_vaultAt, _viewAt)));   // (Feel.cs)
+        y += 2 * disc + 30 * s;
+        title = UiLocale.Text(title);
+        PaintName(g, title, cx, y, px * Math.Min(1, room / NameWidth(title, px)), Color.White, 0, Color.Transparent);
+        y += 24 * s;
+        foreach (string l in lines) { DrawCentered(g, l, FB(16.5f * s), TilePale(c), x, y, cw, 24 * s); y += 24 * s; }
+        if (again != "") ProfileTile(g, again, "Try again", "retry", cx - 120 * s, y + 30 * s, 240 * s, th, false, 21 * s, dark: ArtworkTheme.Mix(c, Color.Black, .5f));
         PopFade(g, st);
     }
 
+    // A board on its way: its ten rows still empty, a light running over them.
+    void BoardWait(Graphics g, float x, float cw, float top, float bottom)
+    {
+        var (rowH, gap) = TenRows(bottom - top); float run = (float)(Now - _vaultAt) % 1.1f / 1.1f;
+        Color c = PageColor();
+        BoardPlaces(g, x, cw, top, rowH, gap);
+        BoardBlanksGo(g, x, cw, top, rowH, gap);
+        var st = ProfileIn(g, 0, 0, _vaultAt);
+        for (int i = 0; i < 10; i++) BoardBlank(g, i, x, top + i * (rowH + gap), cw, rowH);
+        Sweep(g, x, top, cw, bottom - top, run, Color.White, .1f);
+        PopFade(g, st);
+    }
+    // The row that stands for one still to come.
+    void BoardBlank(Graphics g, int i, float x, float y, float cw, float rowH, bool lines = true)
+    {
+        float s = _s, dot = 24 * s, bar = 9 * s; Color c = PageColor();
+        using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, y, cw, rowH);
+        Poly(g, ArtworkTheme.Mix(c, Color.Black, .58f), (x, y), (x + 58 * s, y), (x + 48 * s, y + rowH), (x, y + rowH));
+        if (!lines) return;
+        using var faint = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .1f)));
+        g.FillEllipse(faint, x + 72 * s, y + (rowH - dot) / 2, dot, dot);
+        g.FillRectangle(faint, x + 110 * s, y + (rowH - bar) / 2, (90 + i * 53 % 80) * s, bar);
+        g.FillRectangle(faint, x + cw - 74 * s, y + (rowH - bar) / 2, 56 * s, bar);
+    }
+    // The rows that were waited with, or the last board's without their names, as they make way for what comes.
+    void BoardBlanksGo(Graphics g, float x, float cw, float top, float rowH, float gap)
+    {
+        int left = _boardWaited ? 10 : Math.Min(10, _boardLeft);
+        for (int i = 0; i < left; i++)
+        {
+            float gone = Clamp01(((float)(Now - _vaultAt) - i * .008f) / .15f);
+            if (gone >= 1) continue;
+            var st = PushFade(g, 1 - gone, 0); BoardBlank(g, i, x, top + i * (rowH + gap), cw, rowH, _boardWaited); PopFade(g, st);
+        }
+    }
+    // A slanted band of light across a box, at `run` of its way.
+    void Sweep(Graphics g, float x, float y, float w, float h, float run, Color c, float strength)
+    {
+        float wide = Math.Min(w * .5f, 260 * _s), lean = h * .35f, at = x - wide - lean + run * (w + 2 * wide + 2 * lean);
+        var st = g.Save(); g.SetClip(new RectangleF(x, y, w, h), CombineMode.Intersect);
+        for (int i = 0; i < 6; i++) { float d = wide * i / 12; Poly(g, ArtworkTheme.Fade(c, strength / 4), (at + d + lean, y), (at + wide - d + lean, y), (at + wide - d - lean, y + h), (at + d - lean, y + h)); }
+        g.Restore(st);
+    }
+
+    // The player's own row under the ten when it is further down: they move closer together for it.
+    bool _ownBelow; double _ownAt = -9;
+    float OwnRoom() { float e = Lively ? ArtworkTheme.Ease(Clamp01((float)(Now - _ownAt) / .15f)) : 1; return _ownBelow ? e : 1 - e; }
+    void OwnBelow(bool on)
+    {
+        if (on == _ownBelow) return;
+        _ownBelow = on; _ownAt = Now - _vaultAt < .05 ? -9 : Now;   // (there from the start when it comes with its board)
+    }
+
+    // How high ten rows are in this room, and what lies between them: closer together before one has to go.
+    (float Row, float Gap) TenRows(float room)
+    {
+        float s = _s; room -= OwnRoom() * 34 * s;
+        float gap = Math.Clamp((room - 220 * s) / 9, 3 * s, 5 * s);
+        return (Math.Clamp((room + gap) / 10 - gap, 20.5f * s, 46 * s), gap);
+    }
+    // The ten places, faint: they stay while one board goes and the next comes, and show the ones that nobody has yet.
+    void BoardPlaces(Graphics g, float x, float cw, float top, float rowH, float gap)
+    {
+        var st = ProfileIn(g, 2);
+        using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(PageColor()), .16f)))) for (int i = 0; i < 10; i++) g.FillRectangle(b, x, top + i * (rowH + gap), cw, rowH);
+        PopFade(g, st);
+    }
     // ten rows, or as many as are there: what draws one gets its top and height. The player's own is bright and framed.
     void BoardRows(Graphics g, int count, int own, float x, float cw, float top, float bottom, Action<int, float, float> row)
-    {
-        float s = _s, gap = 5 * s, rowH = Math.Clamp((bottom - top + gap) / 10 - gap, 22 * s, 46 * s);
-        foreach (int i in Enumerable.Range(0, count).Where(i => top + (i + 1) * rowH + i * gap <= bottom + 2 * s).OrderBy(i => i == own))
+    {   // (row number `count` is the player's own from further down, when _ownBelow says there is one)
+        float s = _s; var (rowH, gap) = TenRows(bottom - top);
+        BoardPlaces(g, x, cw, top, rowH, gap);
+        BoardBlanksGo(g, x, cw, top, rowH, gap);
+        // (a light runs down the three medals once the rows are in, and again now and then)
+        float shine = (float)(Now - Math.Max(_vaultAt, _viewAt)) - .35f, glint = !Lively || shine < 0 ? -1 : shine % 6 / .55f;
+        if (_ownBelow) own = count;
+        foreach (int i in Enumerable.Range(0, count + (_ownBelow ? 1 : 0)).Where(i => i == own || top + (i + 1) * rowH + i * gap <= bottom + 2 * s).OrderBy(i => i == own))
         {
-            var st = ProfileIn(g, 3 + i);
-            float ry = top + i * (rowH + gap);
+            var st = ProfileIn(g, 1 + i, _boardSide, i == count ? Math.Max(_vaultAt, _ownAt) : _vaultAt);
+            float ry = top + i * (rowH + gap) + (i == count ? 6 * s : 0);
             Color c = PageColor();
             if (i == own) using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x - 2.5f * s, ry - 2.5f * s, cw + 5 * s, rowH + 5 * s);
             using (var b = new SolidBrush(A(i == own ? Vivid(c) : ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, ry, cw, rowH);
@@ -458,14 +831,25 @@ public sealed partial class ClassicSurface
                 using (new Scheme(ArtworkTheme, Vivid(c), Color.White, Slate)) row(i, ry, rowH);
             }
             else row(i, ry, rowH);
+            if (i < Medals.Length && glint - i * .22f is > 0 and < 1 and var run)
+            {
+                var clip = g.Save(); using var slab = PolyPath((x, ry), (x + 58 * s, ry), (x + 48 * s, ry + rowH), (x, ry + rowH)); g.SetClip(slab, CombineMode.Intersect);
+                float at = x - 40 * s + 130 * s * run; Poly(g, ArtworkTheme.Fade(Color.White, .75f), (at + 9 * s, ry), (at + 25 * s, ry), (at + 16 * s, ry + rowH), (at, ry + rowH));
+                g.Restore(clip);
+            }
             PopFade(g, st);
         }
     }
 
+    static readonly Color[] Medals = [Color.FromArgb(255, 255, 208, 56), Color.FromArgb(255, 206, 214, 224), Color.FromArgb(255, 222, 148, 92)];
+    // A row's place at its left end, slanted off: gold, silver, bronze, then dark.
     void PaintPlace(Graphics g, long place, float x, float y, float h)
     {
+        float s = _s; Color c = PageColor(); bool medal = place >= 1 && place <= Medals.Length;
+        Poly(g, medal ? Medals[place - 1] : ArtworkTheme.Bg == Vivid(c) ? ArtworkTheme.Mix(c, Color.Black, .34f) : ArtworkTheme.Mix(c, Color.Black, .58f), (x, y), (x + 58 * s, y), (x + 48 * s, y + h), (x, y + h));
         string text = place.ToString(CultureInfo.InvariantCulture);
-        PaintName(g, text, x, y + h / 2, 21 * _s, place == 1 ? FrameYellow : place <= 3 || ArtworkTheme.Bg == Vivid(PageColor()) ? Color.White : TilePale(PageColor()), 0, Color.Transparent);
+        float px = 21 * s; px *= Math.Min(1, 38 * s / NameWidth(text, px));
+        PaintName(g, text, x + 26 * s, y + h / 2, px, medal ? Color.FromArgb(255, 34, 18, 24) : Color.White, 0, Color.Transparent);
     }
 
     void PaintRankedRows(Graphics g, float x, float cw, float top, float bottom)
@@ -473,22 +857,30 @@ public sealed partial class ClassicSurface
         float s = _s;
         var c = Community;
         var rows = c.RankedRows ?? new List<RankedRow>();
-        if (rows.Count == 0) { BoardNote(g, x, top - 24 * s, bottom, cw, !c.RankedAsked ? "Loading..." : c.RankedFailed ? "Not available now." : "No ranked results yet."); return; }
+        if (rows.Count == 0)
+        {
+            if (!c.RankedAsked) BoardWait(g, x, cw, top, bottom);
+            else if (c.RankedFailed) BoardFailed(g, x, top, bottom, cw, "ranked");
+            else BoardNote(g, x, top - 18 * s, bottom, cw, "arena", "No ranked results yet", "Players show up here after their placement matches.");
+            return;
+        }
         bool narrow = cw < 560 * s;
-        float icon = 24 * s, cPlace = x + 30 * s, cIcons = x + 58 * s, cName = cIcons + (narrow ? 1 : 3) * (icon + 4 * s) + 8 * s;
-        float cRating = x + cw - 18 * s, cWl = cRating - 74 * s, cTier = (narrow ? cRating - 70 * s : cWl - 70 * s) - 138 * s;
+        int icons = narrow ? 1 : cw < 700 * s ? 2 : 3;   // (the names come first)
+        float icon = Math.Min(28 * s, TenRows(bottom - top).Row), cIcons = x + 68 * s, cName = cIcons + (icons == 2 ? 2.2f : icons) * (icon + 2 * s) + 10 * s;
+        float cRating = x + cw - 18 * s, cWl = cRating - Math.Max(74 * s, ArtworkTheme.TextWidth(g, "Rating", FB(13 * s, true), 0) + 16 * s), cTier = (narrow ? cRating - 70 * s : cWl - 80 * s) - 138 * s;
         BoardHead(g, top, narrow ? [("Player", cName, false), ("Tier", cTier, false), ("Rating", cRating, true)]
             : [("Fighters", cIcons, false), ("Player", cName, false), ("Tier", cTier, false), ("W / L", cWl, true), ("Rating", cRating, true)]);
         var mine = MyRankedRow();
+        long place = MyRankedPlace(mine);
         BoardRows(g, rows.Count, mine == null ? -1 : rows.IndexOf(mine), x, cw, top, bottom, (i, y, h) =>
         {
-            var r = rows[i];
-            PaintPlace(g, r.Rank > 0 ? r.Rank : i + 1, cPlace, y, h);
+            var r = i < rows.Count ? rows[i] : mine!;
+            PaintPlace(g, i == rows.Count ? place : r.Rank > 0 ? r.Rank : i + 1, x, y, h);
             float ix = cIcons;
-            foreach (var f in r.Fighters.Take(narrow ? 1 : 3)) { DrawFighter(g, f.Fighter, ix, y + (h - icon) / 2, icon); ix += icon + 4 * s; }
+            foreach (var f in r.Fighters.Take(icons)) { DrawFighter(g, f.Fighter, ix, y + (h - icon) / 2, icon); ix += icon + 2 * s; }
             var nf = FB(16.5f * s, true);
             float room = cTier - cName - 12 * s;
-            string name = Fit(g, r.Username, nf, room), tag = "#" + r.Tag.ToString("0000", CultureInfo.InvariantCulture);
+            string name = NewsFit(g, r.Username, nf, room), tag = "#" + r.Tag.ToString("0000", CultureInfo.InvariantCulture);
             float nw = ArtworkTheme.TextWidth(g, name, nf, 0, false);
             DrawName(g, name, nf, ArtworkTheme.Text, cName, y, h);
             if (nw + 5 * s + ArtworkTheme.TextWidth(g, tag, FB(13 * s), 0, false) <= room) ArtworkTheme.Label(g, tag, FB(13 * s), A(r == mine ? ArtworkTheme.Muted : ArtworkTheme.Dim), cName + nw + 5 * s, y, h);
@@ -509,10 +901,13 @@ public sealed partial class ClassicSurface
         g.DrawString(name, f, b, x, y + (h - cap) / 2 - top, ArtworkTheme.Typo);
     }
 
+    void BoardFailed(Graphics g, float x, float top, float bottom, float cw, string board) =>
+        BoardNote(g, x, top - 18 * _s, bottom, cw, "plug", "Can't load the leaderboard", "Check your internet connection, then try again.", board == "" ? "" : "community:retry:" + board);
+
     // The top mastery (each row with its main fighter) or, with OPENSMASH_MASTERY_UI=0, the GSP top 10.
     void PaintPointsRows(Graphics g, float x, float cw, float top, float bottom, bool mastery)
     {
-        float s = _s, icon = 24 * s, cPlace = x + 30 * s, cIcon = x + 58 * s, cPoints = x + cw - 18 * s;
+        float s = _s, icon = Math.Min(28 * s, TenRows(bottom - top).Row), cIcon = x + 70 * s, cPoints = x + cw - 18 * s;
         var c = Community;
         string? only = mastery && c.AccountMode ? c.BoardFighter : null;
         var rows = only != null ? c.FighterRows : c.TopMastery;
@@ -520,34 +915,37 @@ public sealed partial class ClassicSurface
         if (count == 0)
         {
             bool asked = !mastery ? c.Asked : only != null ? c.FighterAsked : c.TopMasteryAsked;
-            BoardNote(g, x, top - 24 * s, bottom, cw, !asked ? "Loading..." : only != null && rows != null ? "No one yet." : "Not available now.");
+            if (!asked) BoardWait(g, x, cw, top, bottom);
+            else if (only != null && rows != null) BoardNote(g, x, top - 18 * s, bottom, cw, "medal", "No one yet", "Play online as this fighter to be the first.");
+            else BoardFailed(g, x, top, bottom, cw, !mastery ? "" : only != null ? "fighter" : "mastery");
             return;
         }
         float cName = mastery ? cIcon + icon + 12 * s : cIcon;
         BoardHead(g, top, ("Player", cName, false), (mastery ? "Points" : "GSP", cPoints, true));
-        BoardRows(g, count, mastery || c.Mine == null ? -1 : c.Top.FindIndex(r => r.Id == c.Mine.Id), x, cw, top, bottom, (i, y, h) =>
+        int own = mastery ? c.Mastery?.Rank is { Id.Length: > 0 } me ? rows!.FindIndex(r => r.Id == me.Id) : -1 : c.Mine == null ? -1 : c.Top.FindIndex(r => r.Id == c.Mine.Id);
+        BoardRows(g, count, own, x, cw, top, bottom, (i, y, h) =>
         {
             string who, points; long place;
             if (mastery)
             {
-                var r = rows![i];
-                (who, points, place) = (Mastery.Who(r), N(r.Total), r.Pos > 0 ? r.Pos : i + 1);
-                if ((only ?? r.MainFighter) is { Length: > 0 } fighter) DrawFighter(g, fighter, cIcon, y + (h - icon) / 2, icon);
+                var r = i < count ? rows![i] : null; var my = c.Mastery?.Rank;
+                (who, points, place) = r == null ? (c.Me?.Username ?? "", N(my!.Total), my.Pos) : (Mastery.Who(r), N(r.Total), r.Pos > 0 ? r.Pos : i + 1);
+                if ((r == null ? my!.MainFighter : only ?? r.MainFighter) is { Length: > 0 } fighter) DrawFighter(g, fighter, cIcon, y + (h - icon) / 2, icon);
             }
             else
             {
                 var r = c.Top[i];
                 (who, points, place) = (CommunityFeed.Who(r), N(r.Gsp), r.Rank);
             }
-            PaintPlace(g, place, cPlace, y, h);
+            PaintPlace(g, place, x, y, h);
             float pw = ArtworkTheme.Label(g, points, FB(17.5f * s, true), A(ArtworkTheme.Text), 0, y, h, 0, StringAlignment.Far, cPoints);
             var nf = FB(16.5f * s, true);
-            DrawName(g, Fit(g, who, nf, cPoints - pw - 16 * s - cName), nf, ArtworkTheme.Text, cName, y, h);
+            DrawName(g, NewsFit(g, who, nf, cPoints - pw - 16 * s - cName), nf, ArtworkTheme.Text, cName, y, h);
         });
     }
 
     // ---- the mastery board's list of fighters: typing narrows it, the wheel and Up / Down move through it
-    bool _fighterPickOpen;
+    bool _fighterPickOpen; double _fighterShutAt = -9;
     string _fighterQuery = "";
     int _fighterSel, _fighterFirst, _fighterShown = 1;
 
@@ -556,57 +954,110 @@ public sealed partial class ClassicSurface
     {
         var rows = new List<string?>();
         if (_fighterQuery == "") rows.Add(null);
-        rows.AddRange(Mastery.FighterKeys.Where(k => Mastery.FighterName(k).Contains(_fighterQuery, StringComparison.OrdinalIgnoreCase)));
+        rows.AddRange(Mastery.FighterKeys.Where(k => Mastery.FighterName(k).Contains(_fighterQuery, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(k => !Mastery.FighterName(k).StartsWith(_fighterQuery, StringComparison.OrdinalIgnoreCase)));   // (the ones that begin with it first)
         return rows;
     }
 
+    double _fighterOpenAt, _fighterDrawnAt, _fighterSelAt;
+    float _fighterScroll;
+    string _fighterHover = "";
+
     void PaintFighterPick(Graphics g, float x, float y, float w, float bottom)
     {
-        float s = _s, rowH = 32 * s, searchH = 36 * s;
+        float s = _s, rowH = 34 * s, searchH = 40 * s, inset = 8 * s;
         var rows = FighterEntries();
-        int shown = _fighterShown = Math.Clamp((int)((bottom - y - searchH - 8 * s) / rowH), 1, Math.Max(1, rows.Count));
+        int tall = Math.Clamp((int)((bottom - y - searchH - 2 * inset) / rowH), 1, Mastery.FighterKeys.Count + 1);   // (as high while a search leaves a few)
+        int shown = _fighterShown = Math.Min(tall, Math.Max(1, rows.Count));
+        if (_fighterPickOpen && _pressed.StartsWith("comp:bar:") && (_hover.StartsWith("comp:bar:") ? _hover : _pressed) is var place && int.TryParse(place[9..], out int dragged))
+        {
+            _fighterFirst = dragged; PickFighterLine(Math.Clamp(_fighterSel, dragged, dragged + shown - 1));
+        }
         _fighterFirst = Math.Clamp(_fighterFirst, 0, Math.Max(0, rows.Count - shown));
+        if (_fighterPickOpen && _hover != _fighterHover)
+        {   // (the pointer moves the same selection as the arrows)
+            _fighterHover = _hover;
+            if (_hover.StartsWith("comp:pick:") && rows.FindIndex(k => "comp:pick:" + k == _hover) is >= 0 and var under) PickFighterLine(under);
+        }
         _fighterSel = Math.Clamp(_fighterSel, 0, Math.Max(0, rows.Count - 1));
-        float h = searchH + shown * rowH + 6 * s;
+        float dt = (float)Math.Clamp(Now - _fighterDrawnAt, 0, 1); _fighterDrawnAt = Now;
+        _fighterScroll += (_fighterFirst - _fighterScroll) * (1 - MathF.Exp(-dt * 40));
+        if (Math.Abs(_fighterFirst - _fighterScroll) < .02f) _fighterScroll = _fighterFirst;
+
+        // (it unrolls from under its box)
+        float h = searchH + tall * rowH + 2 * inset, open = ArtworkTheme.Ease(Clamp01((float)(Now - _fighterOpenAt) / .13f)) * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _fighterShutAt) / .1f))), k = 3 * s;
+        var roll = g.Save(); g.SetClip(new RectangleF(x - 30 * s, y - k, w + 60 * s, (h + 30 * s) * open + k), CombineMode.Intersect);
+        using (var p = PolyPath((x - k, y - k), (x + w + k, y - k), (x + w + k, y + h + k), (x - k, y + h + k))) Glow(g, p, Color.Black, 14 * s, .6f);
         ListBox(g, x, y, w, h);
         AddHit("comp:fighter:panel", x, y, w, h);
-        if (_fighterQuery == "") ArtworkTheme.Label(g, "Type to search", FB(14 * s), A(ArtworkTheme.Dim), x + 14 * s, y, searchH);
-        else
+        float tx = x + 20 * s, fz = 17 * s;
+        DrawMark(g, "find", new Turn(fz / 48, 0, tx, y + (searchH - fz) / 2).At, TilePale(PageColor()));
+        if (_fighterQuery == "") ArtworkTheme.Label(g, "Type to search", FB(15 * s), A(ArtworkTheme.Muted), tx + 28 * s, y, searchH);
+        else DrawName(g, _fighterQuery, FB(15 * s, true), ArtworkTheme.Text, tx + 28 * s, y, searchH);
+        if (_fighterQuery != "" && Now % 1 < .6)
         {
-            DrawName(g, _fighterQuery, FB(14 * s), ArtworkTheme.Text, x + 14 * s, y, searchH);
-            float qw = ArtworkTheme.TextWidth(g, _fighterQuery, FB(14 * s), 0, false);
-            using var b = new SolidBrush(A(ArtworkTheme.Accent)); g.FillRectangle(b, x + 16 * s + qw, y + 10 * s, Math.Max(1, 1.5f * s), searchH - 20 * s);
+            float qw = ArtworkTheme.TextWidth(g, _fighterQuery, FB(15 * s, true), 0, false);
+            using var b = new SolidBrush(A(PillYellow)); g.FillRectangle(b, tx + 31 * s + qw, y + 11 * s, 2 * s, searchH - 22 * s);
         }
-        SettingsLine(g, x, x + w, y + searchH);
-        float ly = y + searchH + 3 * s;
-        if (rows.Count == 0) { ArtworkTheme.Label(g, "No fighter by that name.", FB(14 * s), A(ArtworkTheme.Muted), x + 14 * s, ly, rowH); return; }
+        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x, y + searchH, w, 2 * s);
+        float ly = y + searchH + inset + s;
+        if (rows.Count == 0)
+        {
+            var said = ProfileLines(g, UiLocale.Text("No fighter by that name."), FB(15 * s), w - 40 * s);
+            float z = 44 * s, my = ly + (tall * rowH - z - 14 * s - said.Count * 21 * s) * .42f;
+            if (my > ly) DrawMark(g, "find", new Turn(z / 48, 0, x + (w - z) / 2, my).At, ArtworkTheme.Fade(TilePale(PageColor()), .45f)); else my = ly - z;
+            for (int i = 0; i < said.Count; i++) DrawCentered(g, said[i], FB(15 * s), ArtworkTheme.Text, x, my + z + (14 + 21 * i) * s, w, 21 * s);
+            g.Restore(roll); _help = UiLocale.Text("Choose a fighter to see its best players."); return;
+        }
         bool bar = rows.Count > shown;
-        for (int i = 0; i < shown; i++)
+        float rw = w - (bar ? 34 : 20) * s, rx = x + 10 * s;
+        var list = g.Save(); g.SetClip(new RectangleF(x, ly - 6 * s, w, shown * rowH + 12 * s), CombineMode.Intersect);
+        int first = (int)MathF.Floor(_fighterScroll);
+        foreach (int at in Enumerable.Range(first, shown + 1).Where(i => i >= 0 && i < rows.Count && i - _fighterScroll < shown).OrderBy(i => i == _fighterSel))
         {
-            int at = _fighterFirst + i;
             string? key = rows[at];
-            string id = "comp:pick:" + key;
-            float ry = ly + i * rowH, icon = 22 * s;
-            bool on = key == Community.BoardFighter;
-            ListLine(g, x, ry, w, rowH, on, _hover == id || _keys && at == _fighterSel);
-            if (key != null) DrawFighter(g, key, x + 12 * s, ry + (rowH - icon) / 2, icon);
-            var f = FB(14 * s, on);
-            string name = key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters");
-            DrawName(g, Fit(g, name, f, w - 62 * s), f, on ? PillInk : ArtworkTheme.Text, key != null ? x + 44 * s : x + 14 * s, ry, rowH);
-            AddHit(id, x, ry, w, rowH);
+            float ry = ly + (at - _fighterScroll) * rowH + (at == _fighterSel ? Nudge.Y * .5f : 0), icon = 29 * s, bh = rowH - 4 * s;
+            bool current = key == Community.BoardFighter, on = at == _fighterSel;
+            if (on)
+            {
+                float o = 5 * s + (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _fighterSelAt) / .1f))) * 4 * s;
+                using (var b = new SolidBrush(A(Color.FromArgb(255, 255, 244, 58)))) g.FillRectangle(b, rx - o, ry - o + 2 * s, rw + 2 * o, bh + 2 * o);
+                using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, rx - 2 * s, ry, rw + 4 * s, bh + 4 * s);
+                using (var b = new SolidBrush(A(Vivid(PageColor())))) g.FillRectangle(b, rx, ry + 2 * s, rw, bh);
+            }
+            Color ink = on ? Color.White : current ? PillYellow : TilePale(PageColor());
+            if (key != null) DrawFighter(g, key, rx + 7 * s, ry + (rowH - icon) / 2, icon);
+            else DrawMark(g, "list", new Turn(18 * s / 48, 0, rx + 13 * s, ry + (rowH - 18 * s) / 2).At, ink);
+            var f = FB(15.5f * s, true);
+            DrawName(g, NewsFit(g, key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters"), f, rw - (current ? 82 : 58) * s), f, ink, rx + 44 * s, ry, rowH);
+            if (current) DrawMark(g, "check", new Turn(16 * s / 48, 0, rx + rw - 26 * s, ry + (rowH - 16 * s) / 2).At, ink);
+            float ht = Math.Max(ry, ly), hb = Math.Min(ry + rowH, ly + shown * rowH);
+            if (hb - ht > 1) AddHit("comp:pick:" + key, rx, ht, rw, hb - ht);
         }
+        g.Restore(list);
         if (bar)
         {
-            float bh = shown * rowH, th = Math.Max(24 * s, bh * shown / rows.Count);
-            using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.4f)));
-            g.FillRectangle(b, x + w - 6 * s, ly + (bh - th) * _fighterFirst / (rows.Count - shown), 3 * s, th);
+            float bh = shown * rowH - 4 * s, th = Math.Max(24 * s, bh * shown / rows.Count), bx = x + w - 15 * s;
+            using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, bx, ly + 2 * s, 7 * s, bh);
+            using (var b = new SolidBrush(A(PillYellow))) g.FillRectangle(b, bx + 1.5f * s, ly + 3.5f * s + (bh - th - 3 * s) * _fighterScroll / (rows.Count - shown), 4 * s, th);
+            // (dragged: each place along it is one hit, over the window's whole width while it is held)
+            int last = rows.Count - shown; float step = (bh - th) / last; bool held = _pressed.StartsWith("comp:bar:");
+            for (int i = 0; i <= last; i++)
+            {
+                float from = i == 0 ? held ? -9999 * s : ly : ly + 2 * s + th / 2 + (i - .5f) * step, to = i == last ? held ? 99999 * s : ly + shown * rowH : ly + 2 * s + th / 2 + (i + .5f) * step;
+                AddHit("comp:bar:" + i.ToString(CultureInfo.InvariantCulture), held ? 0 : bx - 8 * s, from, held ? 99999 * s : 23 * s, to - from);
+            }
         }
+        g.Restore(roll);
+        _help = _fighterSel < rows.Count && rows[_fighterSel] is { } who ? UiLocale.Format("The best players of {0}.", Mastery.FighterName(who)) : UiLocale.Text("The players with the most mastery points.");
     }
+    void PickFighterLine(int to) { if (to != _fighterSel) (_fighterSel, _fighterSelAt) = (to, Now); }
 
     bool FighterWheel(double delta)
     {
         if (!_fighterPickOpen) return false;
-        _fighterFirst = Math.Max(0, _fighterFirst - Math.Sign(delta) * 3);   // (PaintFighterPick keeps it inside the list)
+        _fighterFirst = Math.Clamp(_fighterFirst - Math.Sign(delta) * 3, 0, Math.Max(0, FighterEntries().Count - _fighterShown));
+        PickFighterLine(Math.Clamp(_fighterSel, _fighterFirst, _fighterFirst + _fighterShown - 1));   // (the selected one stays in sight)
         InvalidateVisual();
         return true;
     }
@@ -615,22 +1066,20 @@ public sealed partial class ClassicSurface
     bool FighterPickKey(Key key)
     {
         if (!_fighterPickOpen)
-        {   // (Left and Right: the tabs, as the game's menus; Enter signs in)
-            var tabs = BoardTabs();
-            if (_hits.Any(h => h.Id == "comp:tab:me")) tabs.Insert(0, "me");
-            int to = Math.Max(0, tabs.IndexOf(_boardTab)) + (key == Key.Right ? 1 : key == Key.Left ? -1 : 0);
-            if (key is Key.Left or Key.Right) { if (to >= 0 && to < tabs.Count) Activate("comp:tab:" + tabs[to]); return true; }
-            if (key == Key.Enter && _hits.Any(h => h.Id == "community:signin")) { Activate("community:signin"); return true; }
+        {
+            if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!ProfileMove(key)) Bump(key); return true; }
+            if (key == Key.Enter && _profSel != "") { Activate(_profSel); return true; }
             return false;
         }
         var rows = FighterEntries();
         char typed = key is >= Key.A and <= Key.Z ? (char)('a' + (key - Key.A)) : key is >= Key.D0 and <= Key.D9 ? (char)('0' + (key - Key.D0)) : key == Key.Space ? ' ' : '\0';
-        if (key is Key.Up or Key.Down)
-        {
+        if (key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {   // (Left and Right: a whole list's height at a time)
             _keys = true;
-            _fighterSel = Math.Clamp(_fighterSel + (key == Key.Down ? 1 : -1), 0, Math.Max(0, rows.Count - 1));
-            if (_fighterSel < _fighterFirst) _fighterFirst = _fighterSel;
-            if (_fighterSel >= _fighterFirst + _fighterShown) _fighterFirst = _fighterSel - _fighterShown + 1;
+            if (key is Key.Up or Key.Left ? _fighterSel == 0 : _fighterSel >= rows.Count - 1) Bump(key);
+            PickFighterLine(Math.Clamp(_fighterSel + key switch { Key.Down => 1, Key.Up => -1, Key.Right => _fighterShown, _ => -_fighterShown }, 0, Math.Max(0, rows.Count - 1)));
+            int ahead = _fighterShown > 3 ? 1 : 0;   // (the next one shows before it is reached, and a held key never outruns the list)
+            _fighterFirst = Math.Clamp(Math.Clamp(_fighterFirst, _fighterSel - _fighterShown + 1 + ahead, _fighterSel - ahead), 0, Math.Max(0, rows.Count - _fighterShown));
         }
         else if (key == Key.Enter) { if (_fighterSel < rows.Count) Activate("comp:pick:" + rows[_fighterSel]); }
         else if (key == Key.Escape) _fighterPickOpen = false;
@@ -641,18 +1090,27 @@ public sealed partial class ClassicSurface
 
     bool ActivateProfile(string id)
     {
+        if (_profIds.Contains(id)) SelectProfile(id);
+        if (id == "community:signout") { _fighterPickOpen = false; _modal = new Prompt { Title = "Sign out?", Body = "Your rank and mastery stay with your account.", Yes = "Sign out", No = "Cancel", OnYes = () => ActionRequested?.Invoke(id) }; return true; }
         if (!id.StartsWith("comp:")) { if (id.StartsWith("community:")) _fighterPickOpen = false; return false; }
-        if (id == "comp:fighter:panel") return true;
+        if (id == "comp:fighter:panel" || id.StartsWith("comp:bar:")) return true;
         bool open = _fighterPickOpen;
         _fighterPickOpen = false;
         if (id == "comp:fighter")
         {   // (opened at its top each time, nothing searched)
-            _fighterPickOpen = !open; _fighterQuery = ""; _fighterSel = _fighterFirst = 0;
+            _fighterPickOpen = !open;
+            if (open) return true;
+            _fighterQuery = ""; _fighterSel = _fighterFirst = 0; _fighterScroll = 0; _fighterOpenAt = _fighterDrawnAt = Now; _fighterHover = _hover;
         }
-        else if (id.StartsWith("comp:tab:")) { if (_boardTab != id[9..]) _boardTabAt = Now; _boardTab = id[9..]; }
-        else if (id.StartsWith("comp:pick:"))
+        else if (id.StartsWith("comp:tab:")) { _boardSide = _profIds.IndexOf(id) < _profIds.IndexOf("comp:tab:" + _profTab) ? -1 : 1; _boardTab = id[9..]; SelectProfile(id); }
+        else if (id.StartsWith("comp:pick:") || id.StartsWith("comp:mine:"))
         {
             string? key = id.Length > 10 ? id[10..] : null;
+            if (id.StartsWith("comp:mine:"))
+            {
+                if (_profTab != "mastery") (_boardSide, _boardTab) = (1, "mastery");
+                if (_profNarrow) SelectProfile("comp:fighter");   // (the card made way for the board)
+            }
             if (key != Community.BoardFighter)
             {
                 Community.BoardFighter = key; Community.FighterRows = null; Community.FighterAsked = false;
