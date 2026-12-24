@@ -130,9 +130,7 @@ public sealed partial class ClassicSurface : Control
         _settingEdit.FontFamily=_username.FontFamily;
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
-        InitializeDetails();
-        using(var image=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/emblem-white.png")))
-        {using var bytes=new MemoryStream();image.CopyTo(bytes);_logo=new Bitmap(bytes.ToArray());}
+        ApplyLook();InitializeDetails();   // (Look.cs)
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;NextFrame();}};
         DetachedFromVisualTree+=(_,_)=>_animating=false;
@@ -291,7 +289,7 @@ public sealed partial class ClassicSurface : Control
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
             g.GridFit=IsInstaller;_screen=g;
-            if(_smash)ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
+            ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
             _hits.Clear();_tips.Clear();_hovOn.Clear();
             if(IsInstaller)
             {
