@@ -2389,7 +2389,7 @@ const pick = (() => {
       if (node === now) continue;
       const r = node.getBoundingClientRect(), box = node.closest(".scroll"), same = group(node) === group(now);
       const there = key === "ArrowLeft" ? r.right <= c.left + 2 : key === "ArrowRight" ? r.left >= c.right - 2 : key === "ArrowUp" ? r.bottom <= c.top + 2 : r.top >= c.bottom - 2;
-      if (!there || (level && !same && gap(r.top, r.bottom, c.top, c.bottom) > 0)) continue;
+      if (!there || (level && gap(r.top, r.bottom, c.top, c.bottom) > 0)) continue;   // (Left and Right stay in their row: at the end of a short last row Right went up)
       if (!same && box && !box.contains(now)) { const b = box.getBoundingClientRect(); if (r.bottom < b.top + r.height / 2 || r.top > b.bottom - r.height / 2) continue; }
       const along = level ? Math.abs(r.left + r.width / 2 - c.left - c.width / 2) : Math.abs(r.top + r.height / 2 - c.top - c.height / 2);
       const across = level ? gap(r.top, r.bottom, c.top, c.bottom) : gap(r.left, r.right, c.left, c.right) + .1 * Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
