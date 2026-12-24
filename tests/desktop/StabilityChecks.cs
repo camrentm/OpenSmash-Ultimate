@@ -27,7 +27,7 @@ static class StabilityChecks
         string root = Path.Combine(temporary, "stability-checks");
         var project = Install(root);
         Presets(); Keyboard(Path.Combine(root, "keys.ini")); Silence();
-        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show();
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; var pads = new StressChecks.Pads(); window.Surface.PadSourceFactory = () => pads; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
         void Frame() { s.FrozenTime += .6; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } }
         try
@@ -41,6 +41,19 @@ static class StabilityChecks
                 Check(true, $"every page is drawn at {w}x{h}");
             }
             (window.Width, window.Height) = (960, 540);
+
+            // Controls, narrower than its columns have room for: the arrows from every button, with each kind of controller
+            var parts = typeof(ClassicSurface).GetMethod("PadItems", Any)!; int presses = 0;
+            void Focus(string id) { foreach (var (field, value) in new (string, object)[] { ("_remapFocus", id), ("_keys", true), ("_sideColumn", false), ("_hover", "") }) typeof(ClassicSurface).GetField(field, Any)!.SetValue(s, value); }
+            foreach (var (w, h) in new[] { (960, 540), (640, 360), (400, 1500), (200, 200), (1, 1) })
+                foreach (var kind in StressChecks.Pads.Kinds)
+                {
+                    pads.List = [kind]; (window.Width, window.Height) = (w, h); s.Navigate("play"); Frame(); s.Navigate("remap"); s.PollMenuPads(); typeof(ClassicSurface).GetMethod("PollPads", Any)!.Invoke(s, null); Frame(); Frame();
+                    var items = (List<(string Id, System.Drawing.RectangleF R)>)parts.Invoke(s, null)!;
+                    foreach (var (id, _) in items) foreach (var key in new[] { Key.Up, Key.Down, Key.Left, Key.Right }) { Focus(id); s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s }); presses++; if (!s.OnPadPage) { s.Navigate("remap"); Frame(); } }
+                }
+            Check(presses > 500, $"the arrows go on from every button of Controls at any size ({presses} presses)");
+            pads.List = []; (window.Width, window.Height) = (960, 540);
 
             // a post without a space, as in Japanese
             var clock = Stopwatch.StartNew(); s.Navigate("news"); s.SetNews([new Notice { Id = "c", Title = "Post", Text = new string('漢', Notices.MaxText) }]); Frame(); s.Activate("news:0"); Frame(); Frame();
@@ -104,7 +117,7 @@ static class StabilityChecks
         finally { window.Close(); }
     }
 
-    // Every page, at sizes that change, again and again: what is kept to draw them has a limit. (Linux, and only when asked for: --stress memory)
+    // Every page, at sizes that change, again and again: what is kept to draw them has a limit. (Only when asked for: --stress memory)
     public static void Memory(string root, int rounds)
     {
         var read = new List<long>(); Install(root);
@@ -119,7 +132,7 @@ static class StabilityChecks
         }
         window.Close(); int third = read.Count / 3; double early = read.Skip(third).Take(third).Average(), late = read.TakeLast(third).Average();   // (single readings differ by 40 MB)
         Check(late - early < 40, $"memory stays level over {rounds} rounds through every page: {early:0} MB in the middle third, {late:0} MB in the last");
-        static long Private() => long.Parse(File.ReadLines("/proc/self/smaps_rollup").First(l => l.StartsWith("Private_Dirty")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
+        static long Private() => !OperatingSystem.IsLinux() ? Process.GetCurrentProcess().PrivateMemorySize64 >> 20 : long.Parse(File.ReadLines("/proc/self/smaps_rollup").First(l => l.StartsWith("Private_Dirty")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
     }
 
     // A network that drops in the middle of a download: the connection stays, and nothing comes any more.
