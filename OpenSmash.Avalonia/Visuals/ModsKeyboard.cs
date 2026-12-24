@@ -26,7 +26,9 @@ public sealed partial class ClassicSurface
         if(_view=="setup_modding")
         {
             if(key is Key.Left or Key.Right){_keys=true;_hover="";_sel=Math.Clamp(_sel+(key==Key.Right?1:-1),0,PluginActionIds.Length-1);return true;}
-            if(key==Key.Enter){string id=PluginActionIds[Math.Clamp(_sel,0,PluginActionIds.Length-1)];if(!_setupModding&&!(id=="act:rebuild"&&Busy))Activate(id);return true;}
+            if(key==Key.Enter){string id=PluginActionIds[Math.Clamp(_sel,0,PluginActionIds.Length-1)];if(id=="setup_log"||!_setupModding&&!(id=="act:rebuild"&&Busy))Activate(id);return true;}
+            if(key==Key.Down&&HasSetupLog)(_keys,_hover,_sel)=(true,"",PluginTiles.Length);
+            if(key==Key.Up&&_sel>=PluginTiles.Length)(_keys,_hover,_sel)=(true,"",0);
             return key is Key.Up or Key.Down;
         }
         int picked=PickedMod();

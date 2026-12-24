@@ -31,7 +31,7 @@ public sealed partial class ClassicSurface
     readonly HashSet<string> _knownGroups=[],_openGroups=[];
     readonly List<(string Name,string Version,bool Fetched,string Status,string Source)> _stdPlugins=[];
     int _setupProgress;
-    string _setupStep="",_setupLog="";
+    string _setupStep="",_setupLog="",_setupSaid="";
     bool _setupModding;
     readonly Dictionary<string,Bitmap> _modThumbs=new();
     readonly Dictionary<string,string> _modThumbFiles=new();   // (the file each one was read from, and when that was written)
@@ -183,6 +183,7 @@ public sealed partial class ClassicSurface
         if(id.StartsWith("modopen:")&&int.TryParse(id[8..],out int row)&&row>=0&&row<_modLines.Count)
         {string group=_mods.FirstOrDefault(m=>_modLines[row].Names.Contains(m.Name))?.Group??"";if(!_openGroups.Remove(group))_openGroups.Add(group);BuildModLines();return true;}
         if(id.StartsWith("modrow:")||id.StartsWith("modtoggle:")){if(int.TryParse(id[(id.IndexOf(':')+1)..],out int switched))ModToggle(id[3]=='r'?switched-ModActionCount:switched);return true;}   // (anywhere on a mod's row: its switch)
+        if(id=="setup_log"){Alert("Log",string.Join("\n",_setupLog.Split('\n',StringSplitOptions.RemoveEmptyEntries).TakeLast(12)));return true;}
         if(id=="modfind"){_modFindOn=true;return true;}
         if(id=="modfind:clear"){ModsSearchOff();return true;}
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
@@ -276,7 +277,7 @@ public sealed partial class ClassicSurface
     public bool ModEnabled(int index)=>index>=0&&index<_modLines.Count&&_modLines[index].Enabled;
     public string[] SelectedModNames=>ModNames(_sel-ModActionCount);
     public void PluginActivity(bool running,string text="",bool failed=false)
-    {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
+    {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}_setupSaid=text;if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
     public void SelectMod(string id) {if(int.TryParse(id.Split(':').Last(),out int row))_sel=row;InvalidateVisual();}
     public void ShowFileCheck(JsonElement result)
     {

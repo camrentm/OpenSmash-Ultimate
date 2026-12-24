@@ -377,6 +377,14 @@ try
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
     Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
+    {   // (what a download says stands on the page in words; the log only opens when it is asked for)
+        void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}
+        surface.PluginActivity(true);surface.PluginActivity(true,"libsmashline_hook.nro 2.1: fetched");surface.PluginActivity(false,"Check your internet connection, then try again.",true);
+        Frame(26);Capture("launcher-plugins-stopped");
+        Key(Avalonia.Input.Key.Down);Frame(27);Check((string?)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_help",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)=="The log shows up here.","plugins: Down picks the log button");
+        Key(Avalonia.Input.Key.Enter);Frame(28);Check(surface.HasPrompt,"plugins: the log opens in a box");Capture("launcher-plugins-log");
+        surface.Activate("modal:yes");Frame(29);Check(!surface.HasPrompt,"plugins: the log closes again");
+    }
     surface.Navigate("play");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
     // Avalonia reads DrawImage's source rect in pixels; a DPI-scaled frame was cropped and magnified on a 175% monitor.
     var frameDpi=((Avalonia.Media.Imaging.WriteableBitmap)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Dpi;

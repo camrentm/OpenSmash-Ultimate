@@ -192,7 +192,13 @@ public sealed partial class MainWindow : Window
                 case "setup_start":case "setup_again":
                     Surface.PluginActivity(true);
                     try{await ModCommand("fetch",id=="setup_again"?["--again"]:[]);Surface.PluginActivity(false);}
-                    catch{Surface.PluginActivity(false,failed:true);throw;}break;
+                    catch(Exception error)
+                    {   // (the page says it in words; elsewhere a box does)
+                        string cause=FetchError(error.Message),why=PlainCause(cause);
+                        if(why!=cause)Surface.PluginActivity(true,cause);   // (for the log)
+                        Surface.PluginActivity(false,why,true);
+                        if(Surface.CurrentView!="setup_modding")Surface.Alert("Download stopped",why);
+                    }break;
                 case "setup_add":await AddPluginFiles();break;
                 case "act:remove":
                     string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?","Remove "+string.Join(", ",names)+" from this project?",async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}});break;
@@ -341,6 +347,15 @@ public sealed partial class MainWindow : Window
         }
         finally{_modStatusGate.Release();}
     }
+    /// <summary>why the plugins could not be downloaded, without what else the tool wrote</summary>
+    static string FetchError(string output)
+    {
+        string why=output.Trim();
+        string? line=output.Split('\n').LastOrDefault(l=>l.StartsWith("RESULT "));
+        if(line!=null)try{using var result=JsonDocument.Parse(line[7..]);if(result.RootElement.TryGetProperty("error",out var error))why=error.GetString()??why;}catch(JsonException){}
+        return why;
+    }
+    static string PlainCause(string why)=>new[]{"urlopen","timed out","getaddrinfo","Connection","SSL"}.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase))?"Check your internet connection, then try again.":why;
     async Task ModCommand(string command,string[]? names=null,bool refresh=true)
     {
         if(Surface.ModsRunning)throw new InvalidOperationException("Close the mod manager before changing mods here.");

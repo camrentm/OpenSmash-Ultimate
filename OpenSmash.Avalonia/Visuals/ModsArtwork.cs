@@ -431,12 +431,14 @@ public sealed partial class ClassicSurface
             }
         }
 
-        static readonly string[] PluginActionIds = ["setup_start", "setup_again", "setup_add", "act:rebuild"];
+        static readonly string[] PluginTiles = ["setup_start", "setup_again", "setup_add", "act:rebuild"];
+        bool HasSetupLog => !string.IsNullOrWhiteSpace(_setupLog);
+        string[] PluginActionIds => HasSetupLog ? [.. PluginTiles, "setup_log"] : PluginTiles;
         // The Plugins page: what can be done as tiles, a row for each community plugin, and the download's progress on the side's plate.
         void PaintSetupModding(Graphics g, int W, int H)
         {
             float s = _s, x = Gutter * s, cw = ModsListWidth * s, end = 128 * s;
-            bool busy = _setupModding, log = !string.IsNullOrWhiteSpace(_setupLog);
+            bool busy = _setupModding, log = HasSetupLog;
             string about = "Plugins that some movesets and new fighters need.", step = string.IsNullOrEmpty(_setupStep) ? "" : UiLocaleText(_setupStep);
             var items = _stdPlugins.Where(p => p.Status == "runs").ToArray();
             bool stopped = !busy && _setupStep == "Download stopped";
@@ -446,6 +448,17 @@ public sealed partial class ClassicSurface
                 PaintPanelBar(g, _setupProgress, bx, by, bw);
                 if (stopped) using (var b = new SolidBrush(A(KindColor("skins")))) g.FillRectangle(b, bx, by, bw * Math.Clamp(_setupProgress, 0, 100) / 100f, 10 * s);
             }
+            // What it is doing, or why it stopped, in words. Returns where that ends.
+            float Said(float px, float py, float pw)
+            {
+                if (_setupSaid == "") return py;
+                Font f = FB(16 * s, stopped); Color ink = stopped ? ArtworkTheme.Bad : ArtworkTheme.Text; float line = 24 * s;
+                bool two = ArtworkTheme.TextWidth(g, _setupSaid, f) > pw;
+                if (two && !busy) { ArtworkTheme.DrawWrapped(g, _setupSaid, f, A(ink), px - 2 * s, py, pw + 4 * s, 3 * line); return py + 3 * line; }
+                ArtworkTheme.Label(g, ArtworkTheme.FitText(g, _setupSaid, f, 0, pw), f, A(ink), px, py, line);
+                return py + line;
+            }
+            float logX = x, logY = 0;
             void Progress(float px, float py, float pw, Color ink)
             {
                 ArtworkTheme.Label(g, step, FB(15 * s), A(ink), px, py, 20 * s);
@@ -457,9 +470,10 @@ public sealed partial class ClassicSurface
                 var (tx, ty, room) = PaintSidePicture(g, W, H, null, "plugins", UiLocaleText(step != "" ? step : "Community plugins"), "", step != "" ? "" : UiLocaleText(about), 9);
                 if (step != "")
                 {
-                    ArtworkTheme.Label(g, _setupProgress + "%", FB(16 * s, true), A(ArtworkTheme.Text), tx, ty, 22 * s);
-                    Bar(tx, ty + 32 * s, room);
+                    if (busy || stopped) { Bar(tx, ty + 4 * s, room); ty += 26 * s; }   // (nothing to show once they are ready)
+                    ty = Said(tx, ty, room);
                 }
+                (logX, logY) = (tx + 3 * s, ty + 14 * s);
             }
             PaintSectionHead(g, "Plugins", sub: true);
 
@@ -477,14 +491,10 @@ public sealed partial class ClassicSurface
             float y = 222 * s, bottom = H - (StatusH + 14) * s;
             if (!ModsWide)
             {
-                if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y += 52 * s; }
+                if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y = Said(x, y + 48 * s, cw - (log ? 110 * s : 0)); if (log) { (logX, logY) = (x + cw - ArtworkTheme.TextWidth(g, "Log", FB(14.5f * s, true)) - 47 * s, y - 24 * s); y += 14 * s; } y += 8 * s; }
                 else { ArtworkTheme.Label(g, about, FB(16 * s), A(ArtworkTheme.Muted), x, y, 24 * s); y += 32 * s; }
             }
-            // (taller rows while they leave the log its place, so that they do not jump when it opens)
-            float rowH = Math.Clamp((bottom - y - 176 * s) / Math.Max(4, items.Length), 38 * s, 48 * s);
-            // (the log has its place while there is one: the rows keep clear of it)
-            float logH = !log ? 0 : items.Length == 0 ? bottom - y - 4 * s : Math.Clamp(bottom - y - items.Length * rowH - 12 * s, 84 * s, 260 * s);
-            float rows = Math.Min(rowH, items.Length == 0 ? rowH : (bottom - y - (log ? logH + 12 * s : 0)) / items.Length);
+            float rowH = 48 * s, rows = Math.Min(rowH, (bottom - y) / Math.Max(1, items.Length));
             for (int i = 0; i < items.Length; i++)
             {
                 var st = PushModsIn(g, 4 + i);
@@ -502,16 +512,16 @@ public sealed partial class ClassicSurface
                 PopFade(g, st);
                 y += rows;
             }
-            if (items.Length == 0 && !log) PaintEmptyRows(g, x, y + 4 * s, cw, rowH - 7 * s, rowH, 6, _modsChecked ? "Nothing here yet. Download gets them all." : "Loading\u2026", !_modsChecked);
-            if (!log) return;
-            {
-                y = bottom - logH;
-                using (var b = new SolidBrush(A(Color.FromArgb(255, 14, 16, 20)))) g.FillRectangle(b, x, y, cw, logH);
-                float lh = 22 * s;
-                var lines = _setupLog.Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).ToArray();
-                int n = Math.Max(1, (int)((logH - 22 * s) / lh)), from = Math.Max(0, lines.Length - n);
-                for (int i = from; i < lines.Length; i++)
-                    ArtworkTheme.DrawText(g, lines[i], FB(14 * s, i == lines.Length - 1), A(i < lines.Length - 1 ? Color.FromArgb(255, 158, 168, 176) : stopped ? Color.FromArgb(255, 255, 128, 120) : Color.White), x + 14 * s, y + 11 * s + (i - from) * lh, cw - 28 * s, lh);
+            if (items.Length == 0) PaintEmptyRows(g, x, y + 4 * s, cw, rowH - 7 * s, rowH, 6, busy || !_modsChecked ? "Loading\u2026" : "Nothing here yet. Download gets them all.", busy || !_modsChecked);
+            if (log)
+            {   // (all that was said while it ran, in a box: only for who asks)
+                float bw = ArtworkTheme.TextWidth(g, "Log", FB(14.5f * s, true)) + 44 * s, bh = 36 * s; bool on = lit == "setup_log";
+                if (on) CloseIn(g, logX, logY, bw, bh, since);
+                Color second = ArtworkTheme.Second; ArtworkTheme.Second = PageColor();
+                ArtworkTheme.ButtonAnimated(g, "Log", logX, logY, bw, bh, s, false, on ? 1 : 0, true, 14.5f * s, _alpha, press: Press("setup_log"));
+                ArtworkTheme.Second = second;
+                AddHit("setup_log", logX, logY, bw, bh);
+                if (on) _help = "The log shows up here.";
             }
         }
 
