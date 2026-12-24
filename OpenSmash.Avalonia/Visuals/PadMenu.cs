@@ -20,13 +20,21 @@ public sealed partial class ClassicSurface
     double _menuWayAt, _menuScanAt;
     bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
 
-    void StartMenuPads()
+    internal void StartMenuPads()
     {
         _menuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _menuTimer.Tick += (_, _) => PollMenuPads();
+        _menuTimer.Tick += (_, _) =>
+        {
+            PollMenuPads(); if (_menuTimer == null) return;
+            var next = TimeSpan.FromMilliseconds(MenuPadsWait()); if (_menuTimer.Interval != next) _menuTimer.Interval = next;
+        };
         _menuTimer.Start();
     }
-    void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
+    // Milliseconds to the next reading: four a second look for a pad, or for the window to come back to the front; with one in
+    // use every frame, and every other while the page rests (Pace.cs), which no press is too short for.
+    internal int MenuPadsWait() => _menuPads == null || _menuList.Count == 0 || TopLevel.GetTopLevel(this) is Window { IsActive: false } ? 250
+        : _remap == null && Now - _wokenAt > Living ? 32 : 16;
+    internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
     void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
     SharedPads MenuPads(string root)
     {

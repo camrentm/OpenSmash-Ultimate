@@ -44,6 +44,10 @@ static class PaceChecks
                 pads.Held.Add(control); int pressed = Painted(.5); pads.Held.Clear(); Painted(.1);
                 Check(still <= 1 && pressed > 4, $"a controller wakes it at once ({control}: {still} times in the second before, {pressed} in the half second after)");
             }
+            s.InvalidateVisual(); int used = s.MenuPadsWait(); Rest(); int idle = s.MenuPadsWait();
+            void Pads(PadMenuChecks.FakePads of) { s.PadSourceFactory = () => of; typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []); Painted(.2); }
+            Pads(new()); int none = s.MenuPadsWait(); Pads(pads);
+            Check(used == 16 && idle == 32 && none == 250, $"the controllers are read every frame in use, less at rest, and next to never without one ({used}, {idle}, {none} ms)");
             s.Navigate("remap"); Painted(1); Rest(); int quiet = Painted(1); pads.L = (12000, 0); int stirred = Painted(.4); pads.L = (0, 0);
             Check(quiet <= 1 && stirred > 3, $"the button layout wakes when a stick moves ({quiet}, {stirred})"); s.Navigate("play");
             // (asked, not waited for: without a real screen nothing slows the frames down, and they would never end)
