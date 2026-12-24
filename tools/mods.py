@@ -171,8 +171,15 @@ class Tree:
         taken for empty, the next save would lose every switch, the order and where the mods came from."""
         for path in (self.state_path, self.state_path + ".bak"):
             try:
-                with open(path, encoding="utf-8") as f:
-                    state = json.load(f)
+                for left in range(5, -1, -1):
+                    try:
+                        with open(path, encoding="utf-8") as f:
+                            state = json.load(f)
+                        break
+                    except PermissionError:   # (held for a moment, by the game's settings menu or a virus scanner: the copy
+                        if not left:          # may be older than what is in it)
+                            raise
+                        time.sleep(0.1)
                 if isinstance(state, dict):
                     return state
             except FileNotFoundError:
@@ -424,6 +431,34 @@ def safe_name(name):
     return name[:80]
 
 
+def move_folder(src, dest, tries=10, wait=0.3):
+    """os.rename, tried again for a moment: Windows refuses it while a virus scanner still reads a file that was just written."""
+    for left in range(tries - 1, -1, -1):
+        try:
+            os.rename(src, dest)
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(wait)
+
+
+def put_in_place(new, dest, aside):
+    """`new` becomes `dest`. A folder already there is moved to `aside` first and only deleted once the new one is in its
+    place: when Windows refuses either step (the game has one of its files open), the old one is still there, whole."""
+    if not os.path.isdir(dest):
+        move_folder(new, dest)
+        return
+    shutil.rmtree(aside, ignore_errors=True)
+    move_folder(dest, aside)
+    try:
+        move_folder(new, dest)
+    except OSError:
+        move_folder(aside, dest)
+        raise
+    shutil.rmtree(aside, ignore_errors=True)
+
+
 def install(tree, archive, name=None, meta=None):
     """Unpack `archive` and add each mod folder in it; returns the names added."""
     os.makedirs(tree.mods, exist_ok=True)
@@ -462,9 +497,7 @@ def install(tree, archive, name=None, meta=None):
             shutil.rmtree(part, ignore_errors=True)
             try:
                 shutil.copytree(root, part, ignore=lambda d, names: [n for n in names if os.path.normcase(os.path.join(d, n)) in inner])
-                if old:
-                    shutil.rmtree(os.path.join(tree.mods, final))
-                os.rename(part, os.path.join(tree.mods, final))
+                put_in_place(part, os.path.join(tree.mods, final), os.path.join(tree.mods, ".old-mod"))
             except OSError:
                 shutil.rmtree(part, ignore_errors=True)
                 raise

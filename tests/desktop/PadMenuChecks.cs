@@ -29,11 +29,11 @@ static class PadMenuChecks
     {
         public readonly HashSet<int> Threads = []; public int Wait; public bool Disposed; public string Problem { get; init; } = "";
         public readonly List<PadDevice> List = [new(7, "Slow pad", "xboxone", "")];
-        void Asked() { Threads.Add(Environment.CurrentManagedThreadId); Thread.Sleep(Wait); }
+        void Asked() { Threads.Add(Environment.CurrentManagedThreadId); Thread.Sleep(Wait); if (Fail) throw new IOException("unplugged"); }
         public IReadOnlyList<PadDevice> Pads() { Asked(); return List.ToList(); }
         public ISet<string> Pressed(uint id) { Asked(); return new HashSet<string> { "south" }; }
         public (int X, int Y) Stick(uint id, bool right) { Asked(); return right ? (3, 4) : (1, 2); }
-        public void Dispose() { Asked(); Disposed = true; }
+        public void Dispose() { Asked(); Disposed = true; } public volatile bool Fail;
     }
     // PadThread.cs: opening a pad does not hold the window up.
     static void OwnThread()
@@ -49,6 +49,8 @@ static class PadMenuChecks
         Check(during.Count == 1 && held && took < 400, $"controllers: while another is opened the first answers as it was ({took:0} ms)");
         slow.Wait = 0; int seen = 1; for (int i = 0; i < 400 && seen == 1; i++) { Thread.Sleep(5); seen = pads.Pads().Count; }
         Check(seen == 2, "controllers: then it is there");
+        slow.Fail = true; pads.Pads(); Thread.Sleep(20); slow.Fail = false;
+        Check(Reads() && pads.Pads().Count == 2, "controllers: an error while they are read neither ends the launcher nor the reading");
         pads.Dispose(); pads.Dispose();
         Check(slow.Disposed && slow.Threads.Count == 1 && !slow.Threads.Contains(Environment.CurrentManagedThreadId), "controllers: opened, read and closed on one thread, closed when Dispose is back");
         using var none = new PadThread(() => new SlowPads { Problem = "not there" }); Check(none.Problem == "not there", "controllers: why there are none is passed on");
