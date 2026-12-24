@@ -901,7 +901,7 @@ public sealed partial class ClassicSurface
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
             if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i)) && WarmOnce(m.Items[i].Id)) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
-        else if (since > .3f && still) { if (live) OnGround(); Fly(); Beside(g, shown); if (!live && shown >= 1) { if (WindowFrame.OnCard) PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, 0, Open); else Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
+        else if (since > .3f && still) { if (live) OnGround(); Fly(); Beside(g, shown); if (!live && shown >= 1) { if (WindowFrame.OnCard) foreach (float from in new[] { 0, .001f }) PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, from, Open); else Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too, and when the picture begins to float)
         else if (live && shown >= 1 && back <= 0 && still)
         {   // (a move: only the choice just taken changes)
             Opened();
@@ -979,6 +979,15 @@ public sealed partial class ClassicSurface
         using var path = new GraphicsPath(); path.Holes();
         foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
         bool behind = g.OnCard && shown >= 1 && around != null;   // (the page itself, with a hole in it, goes over the floating mark: no curved clip, which is dear in every frame)
+        var cut = Rectangle.FromLTRB((int)MathF.Floor(room.X), (int)MathF.Floor(room.Y), (int)MathF.Ceiling(room.Right), (int)MathF.Ceiling(room.Bottom));
+        int Of() { _drawingIn++; try { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(around!()); } finally { _drawingIn--; } }   // (the page itself is only written down, for the frame: the card needs none of it)
+        Bitmap Frame() => Drawn("around:" + Of() + cut, cut.Width, cut.Height, (to, w, h) =>
+        {
+            using var outside = new GraphicsPath(); outside.Holes(); outside.AddRectangle(new RectangleF(cut.X - 1, cut.Y - 1, cut.Width + 2, cut.Height + 2));
+            foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) outside.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
+            to.TranslateTransform(-cut.X, -cut.Y); to.SetClip(outside, CombineMode.Intersect); to.DrawImage(around!(), new RectangleF(0, top, W, bottom - top));
+        });
+        if (behind && !CardPictures.Has(Frame())) behind = false;   // (not there yet: the clip is dear, but the card working out the page takes longer)
         var clip = g.Save(); g.SetClip(room); if (!behind) g.SetClip(path, CombineMode.Intersect);
         var image = SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big, drift == 0);
         var at = new RectangleF(MathF.Round(room.X - 15 * s), MathF.Round(room.Y), image.Width, image.Height);   // (its own size, so that it is only copied)
@@ -986,14 +995,7 @@ public sealed partial class ClassicSurface
         if (drift != 0) FloatingMark(g, c, at.X, at.Y, at.Width, at.Height, look.Middle, look.Big, drift);
         g.Restore(clip);
         if (!behind) return;
-        var cut = Rectangle.FromLTRB((int)MathF.Floor(room.X), (int)MathF.Floor(room.Y), (int)MathF.Ceiling(room.Right), (int)MathF.Ceiling(room.Bottom));
-        var frame = Drawn("around:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(around!()) + cut, cut.Width, cut.Height, (to, w, h) =>
-        {
-            using var outside = new GraphicsPath(); outside.Holes(); outside.AddRectangle(new RectangleF(cut.X - 1, cut.Y - 1, cut.Width + 2, cut.Height + 2));
-            foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) outside.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
-            to.TranslateTransform(-cut.X, -cut.Y); to.SetClip(outside, CombineMode.Intersect); to.DrawImage(around!(), new RectangleF(0, top, W, bottom - top));
-        });
-        g.DrawImage(frame, new RectangleF(cut.X, cut.Y, cut.Width, cut.Height), _alpha);
+        g.DrawImage(Frame(), new RectangleF(cut.X, cut.Y, cut.Width, cut.Height), _alpha);
     }
 
     // The way back and the open menu's name, in the corner.
