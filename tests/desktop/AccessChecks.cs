@@ -20,7 +20,7 @@ static class AccessChecks
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
-        Motion(root); Keyboard(root); Reader(root);
+        Motion(root); Keyboard(root); Reader(root, false); Reader(root, true);
     }
 
     static MainWindow Open(string root, double at)
@@ -86,9 +86,9 @@ static class AccessChecks
         finally { window.Close(); }
     }
 
-    static void Reader(string root)
-    {
-        var window = Open(root, 50); var s = window.Surface;
+    static void Reader(string root, bool ranked)
+    {   // (Ranked, on Windows only, has the first panel in Vanilla's place)
+        var window = Open(root, 50); var s = window.Surface; s.ArenaSupported = ranked; string first = ranked ? "Ranked" : "Vanilla";
         int Things() => s.GetVisualChildrenCount();
         void Painted() { for (int i = 0; i < 2; i++) { s.FrozenTime += 2; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
         try
@@ -117,8 +117,8 @@ static class AccessChecks
                 Check(bare.Length == 0 && all.Count >= 3 && all.All(p => p.GetName() != "" && p.GetBoundingRectangle().Width >= 1), $"everything on {page} has a name and a place ({all.Count} things{(bare.Length > 0 ? ", not " + string.Join(" ", bare) : "")})");
                 if (page == "a question") Check(all[0].GetName() == "Delete it? It can't be undone." && all.Skip(1).Select(p => p.GetName()).SequenceEqual(["Cancel", "Delete"]), "a question is read with its answers, and nothing under it");
             }
-            s.Navigate("play"); Look(); Check(Focused()?.GetName().StartsWith("Vanilla") == true, "the chosen panel has the keyboard: " + Focused()?.GetName());
-            Press(PhysicalKey.ArrowRight); string second = Focused()?.GetName() ?? ""; Check(second != "" && !second.StartsWith("Vanilla"), "it goes along with the arrows: " + second);
+            s.Navigate("play"); Look(); Check(Focused()?.GetName().StartsWith(first) == true, "the chosen panel has the keyboard: " + Focused()?.GetName());
+            Press(PhysicalKey.ArrowRight); string second = Focused()?.GetName() ?? ""; Check(second != "" && !second.StartsWith(first), "it goes along with the arrows: " + second);
             Press(PhysicalKey.PageDown);
             var mod = Focused(); Check(mod?.GetName().StartsWith("First mod") == true && mod.GetAutomationControlType() == AutomationControlType.CheckBox && mod.GetProvider<IToggleProvider>()?.ToggleState == ToggleState.On, "a mod is a switch, and is said to be on");
             string asked = ""; s.ActionRequested += id => asked = id; mod!.GetProvider<IInvokeProvider>()!.Invoke(); Look();
