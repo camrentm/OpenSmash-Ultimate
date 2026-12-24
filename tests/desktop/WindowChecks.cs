@@ -21,7 +21,7 @@ static class WindowChecks
         var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("launcher.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         static void Jobs() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        MainWindow Open() { var w = new MainWindow([], root, enableBackgroundActions: false); w.Show(); Jobs(); return w; }
+        MainWindow Open() { var w = new MainWindow([], root, enableBackgroundActions: false); w.Show(); Jobs(); if (OperatingSystem.IsMacOS()) { Thread.Sleep(80); Jobs(); } return w; }   // (maximized a moment later there)
 
         var window = Open(); double usual = window.Width; window.Close();
         Check(!File.Exists(ini) || !File.ReadAllText(ini).Contains("window_"), "window: a size nobody chose is not kept");
