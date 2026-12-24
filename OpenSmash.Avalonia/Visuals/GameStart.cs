@@ -34,6 +34,9 @@ public sealed partial class ClassicSurface
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>shown although the game runs (its news asked for a page): the shutter opens</summary>
+    internal void InFrontOfGame() => _behindGame = false;
+
     // How much of the ring is filled: nine tenths in the time the last start took, then ever slower, and full once the window is there.
     // It never goes back.
     float StartShare()

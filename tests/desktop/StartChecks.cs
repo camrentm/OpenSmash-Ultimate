@@ -156,6 +156,12 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
                 Check(!window.IsVisible && s.GameRunning, "start: a game that starts itself again keeps the launcher away"); Over(play, "the second one ended"); Check(!Alive(again) && window.IsVisible && !s.HasPrompt, "end: the launcher is back when the second one ends");
             }
 
+            // the game's news asks for a page of the launcher: that page is seen, not the starting screen, and the game keeps the controllers
+            play = Play("plays"); Until(() => !window.IsVisible, "hidden for the news"); Directory.CreateDirectory(NewsExport.Folder(p.PathIn("build"))); File.WriteAllText(Path.Combine(NewsExport.Folder(p.PathIn("build")), NewsExport.PageRequestFile), "ranked\n");
+            window.NewsPageRequest(); For(.7); Frame("news-page");
+            Check(window.IsVisible && s.GameRunning && !Get<bool>("_startOn") && Get<string>("_playOpen") == "arena" && Get<object?>("_menuPads") == null, "news: a page the game asks for is seen while it runs");
+            Over(play, "over after the news"); Check(window.IsVisible && !s.HasPrompt, "news: and the launcher stays after the game");
+
             // stopped: while it is prepared, and while the game hangs
             Put("slow", "60"); play = Play("plays"); For(.9); Press(Key.Escape); Check(s.StartStopping, "start: Esc stops it"); For(.2); Frame("stopping"); File.Delete(In("slow")); Over(play, "stopped");
             Check(!s.StartingGame && !s.HasPrompt && !Calls().Contains("apply"), "start: stopped before anything was changed, without a word");

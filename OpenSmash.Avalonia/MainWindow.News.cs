@@ -93,6 +93,6 @@ public sealed partial class MainWindow
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Topmost = true; Topmost = false;
         Activate();
-        Surface.OpenNewsPage(page);
+        Surface.InFrontOfGame(); Surface.OpenNewsPage(page);
     }
 }
