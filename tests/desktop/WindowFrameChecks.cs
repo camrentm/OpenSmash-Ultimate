@@ -38,6 +38,7 @@ static class WindowFrameChecks
             // (a size whose top bar ends between two points: the parts of a page have to meet all the same)
             window.Width = 1433; window.Height = 871; s.HdrSupported = s.ArenaSupported = true; double end = s.FrozenTime!.Value - start; s.Navigate("play");
             foreach (string panel in new[] { "vanilla", "mods", "hdr" }) { typeof(ClassicSurface).GetField("_hover", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(s, "play:open:" + panel); At(end += 2); At(end += 2); }
+            s.OpenPlayMenu("arena"); At(end += 2); At(end += 2);   // (its ground ends where the window does)
             window.Close(); return all.ToArray();
         }
         try
@@ -60,6 +61,11 @@ static class WindowFrameChecks
                 if (i >= 16) Check(alone < 10, $"nothing shows between the parts of Play's page ({i + 1}: {alone} points)");
                 Check(a.Length == b.Length && far < a.Length / 500, $"a frame for the graphics card shows what the processor paints ({i + 1}: {far} points differ)");
             }
+            // (Ranked's red ground reaches the window's right side and the bar at the bottom, whose first row is found as the first dark one from below the middle)
+            var ranked = card[^1]; int wideR = ranked.Width, bar = Enumerable.Range(ranked.Height / 2, ranked.Height / 2).First(y => ranked.GetPixel(wideR / 2 + 100, y).Red < 40 && ranked.GetPixel(wideR / 2 + 100, y + 3).Red < 40 && y > ranked.Height * 9 / 10);
+            static bool Alike(SKColor p, SKColor q) => Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue) < 60;
+            int light = Enumerable.Range(300, bar - 400).Count(y => !Alike(ranked.GetPixel(wideR - 1, y), ranked.GetPixel(wideR - 3, y))) + Enumerable.Range(wideR / 2, wideR / 3).Count(x => !Alike(ranked.GetPixel(x, bar - 1), ranked.GetPixel(x, bar - 3)));
+            Check(light < 100, $"Ranked's ground reaches its ends without a lighter line ({light} points)");
             // (the kept pictures of a page are only written down for the card, and hold no points of their own)
             WindowFrame.UseCard(true); int asked = 0;
             var kept = Bitmap.ForCard(40, 30, g => { asked++; using var b = new SolidBrush(System.Drawing.Color.Red); g.FillRectangle(b, 10, 10, 20, 10); });

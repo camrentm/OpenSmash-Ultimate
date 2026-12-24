@@ -56,7 +56,7 @@ public sealed partial class ClassicSurface
         void Add(string at, string name = "") { if (at != "" && Directory.Exists(at) && seen.Add(Path.TrimEndingDirectorySeparator(at))) rows.Add(new(at, name != "" ? name : Path.GetFileName(Path.TrimEndingDirectorySeparator(at)), f.Fits?.Invoke(at) == true, false)); }
         foreach (string at in f.Places) Add(at, at);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Add(home); Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); Add(Path.Combine(home, "Downloads")); Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)); Add(Path.Combine(home, "Games"));
+        Add(home); Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); Add(MainWindow.DownloadsFolder()); Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)); Add(Path.Combine(home, "Games"));
         try
         {
             foreach (var drive in DriveInfo.GetDrives())
@@ -175,7 +175,7 @@ public sealed partial class ClassicSurface
         var st = PushFade(g, e, 24 * s);
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - 4 * s, y - 4 * s, w + 8 * s, h + 8 * s);
         using (var b = new SolidBrush(A(Color.FromArgb(255, 240, 243, 247)))) g.FillRectangle(b, x, y, w, h);
-        PromptHead(g, f.Title, x, y, w);
+        PromptHead(g, f.Title, x, y, w, s);
 
         // where it is, and that it holds what is looked for
         float top = y + 60 * s, left = x + pad, inner = w - 2 * pad; var pf = FB(18 * s); string found = f.Marked.Count > 0 ? OpenSmash.Launcher.UiLocale.Format("{0} chosen", f.Marked.Count) : f.AtFits ? OpenSmash.Launcher.UiLocale.Text(f.FitText) : "";
@@ -215,8 +215,8 @@ public sealed partial class ClassicSurface
         // the answers
         float aw = Math.Min(250 * s, (inner - 16 * s) / 2), ah = 50 * s, ay = y + h - ah - 24 * s;
         bool alone = f.Files != null && !f.Many;   // (one file: confirm on it is the answer)
-        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - (alone ? aw : 2 * aw + 16 * s), ay, aw, ah, 18 * s);
-        if (!alone) PaintAnswer(g, new("folder:use", f.Files != null ? "Add" : "Use this folder", true, f.Ready), left + inner - aw, ay, aw, ah, 18 * s);
+        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - (alone ? aw : 2 * aw + 16 * s), ay, aw, ah, AnswerPx * s);
+        if (!alone) PaintAnswer(g, new("folder:use", f.Files != null ? "Add" : "Use this folder", true, f.Ready), left + inner - aw, ay, aw, ah, AnswerPx * s);
         PopFade(g, st);
     }
 }

@@ -8,6 +8,7 @@ using OpenSmash.Visuals;
 
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
+if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else Console.WriteLine("SKIP --real-window: Windows only"); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
 if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
@@ -44,8 +45,9 @@ if(args.Contains("--starts"))
 {   // (only from Play to the game and back, StartChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}finally{Directory.Delete(only,true);}
-    return;
+    try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}
+    catch(Exception error){Console.WriteLine(error);Environment.ExitCode=1;return;}   // (Windows: what still runs holds the folder, and that would be said instead)
+    Directory.Delete(only,true);return;
 }
 if(args.Contains("--stress"))
 {   // (longer than the suite's own round: StressChecks.cs)

@@ -105,7 +105,7 @@ public sealed partial class ClassicSurface
         {
             float w = 190 * s, h = 46 * s, x = cx - w / 2, y = Math.Min(H - h - 26 * s, cy + r + 160 * s);
             AddHit("play:stop", x, y, w, h);
-            var st = PushFade(g, Lively ? Clamp01((t - .55f) / .12f) : 1, 0); PaintAnswer(g, new("play:stop", "Cancel"), x, y, w, h, 18 * s); PopFade(g, st);
+            var st = PushFade(g, Lively ? Clamp01((t - .55f) / .12f) : 1, 0); PaintAnswer(g, new("play:stop", "Cancel"), x, y, w, h, AnswerPx * s); PopFade(g, st);
         }
         g.Restore(clip);
     }

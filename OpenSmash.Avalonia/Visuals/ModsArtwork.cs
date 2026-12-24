@@ -161,12 +161,8 @@ public sealed partial class ClassicSurface
         {
             if (on) { PaintPill(g, name, x, y, w, h, true, true); return; }
             Color ink = alarm ? Color.FromArgb(255, 200, 40, 32) : ModInkOff;   // (red where something is not there)
-            float k = 2 * _s, px = 15.5f * _s, room = w - 12 * _s, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
-            if (tw > room) px *= Math.Max(.62f, room / tw);
-            var (f, text) = FitNav(g, name, px, room);
-            using (var b = new SolidBrush(A(alarm ? ink : ArtworkTheme.Mix(ink, Color.White, .35f)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
-            using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x, y, w, h);
-            ArtworkTheme.Label(g, text, f, A(ink), x, y, h, 0, StringAlignment.Center, w);
+            PillPlate(g, alarm ? ink : ArtworkTheme.Mix(ink, Color.White, .35f), x, y, w, h, 2 * _s);
+            PillPlate(g, Color.White, x, y, w, h); PillWord(g, name, x, y, w, h, ink);
         }
 
         // A row at rest: painted once, then a picture until something about it changes (`look` says all there is to it).
@@ -312,7 +308,7 @@ public sealed partial class ClassicSurface
             // (a narrower page: less room round the names, then only the marks' ends get smaller too, then the names)
             float Names() => Enumerable.Range(0, n).Sum(i => NameWidth(tiles[i].Name, px));
             float left = room - gap * (n - 1) - side * n;
-            if (Names() + pad * n > left) { gap = 10 * s; side = 38 * s; pad = 18 * s; left = room - gap * (n - 1) - side * n; }
+            if (Names() + pad * n > left) { gap = 8 * s; side = 36 * s; pad = 15 * s; left = room - gap * (n - 1) - side * n; }
             // (long names in a narrow window: the mark over the name)
             bool over = Names() * .62f + pad * n > left;
             if (over) { side = 0; pad = 20 * s; left = room - gap * (n - 1); px = 14.5f * s; }
