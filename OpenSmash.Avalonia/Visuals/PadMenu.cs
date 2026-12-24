@@ -92,6 +92,7 @@ public sealed partial class ClassicSurface
     void PadKey(PadDevice pad, Key key)
     {
         (_used, _usedPad) = (UsedLast.Pad, pad);
+        if (SkipOpening()) return;   // (InstallerArtwork.cs)
         if (!_keys) { _keys = true; _hover = ""; }
         if (_board == null && _folders == null)
         {

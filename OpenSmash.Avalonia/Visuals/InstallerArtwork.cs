@@ -15,6 +15,47 @@ public sealed partial class ClassicSurface
         SetupKeep();
     }
 
+    // Setup opens as Play does: the mark lands on black. Then a round hole opens round it and the first page comes in behind.
+    const float SetupLead = .85f, SetupOpens = .34f;
+    bool NameStill => !Lively || SettingsIn(3) >= 1 && !Opening;
+    bool Opening => IsInstaller && _lead > 0 && Lively && Lead >= 0 && Lead < _lead + SetupOpens;
+    /// <summary>a press while the first page is still covered opens it at once, and does nothing on the page</summary>
+    bool SkipOpening()
+    {
+        if (!Opening || Lead >= _lead) return false;
+        _shownAt = Now - _lead; _viewAt = Now; InvalidateVisual(); return true;
+    }
+    void PaintSetupOpening(Graphics g, int W, int H)
+    {
+        if (!Opening) return;
+        float t = Lead, s = _s, cx = W / 2f, cy = H * .45f, r = 104 * s, rim = 14 * s, p = Clamp01((t - _lead) / SetupOpens), land = Land(t / .34f), k = Math.Max(.01f, .3f + .7f * land + .5f * p * p);
+        float open = p <= 0 ? 0 : r + (MathF.Sqrt(cx * cx + H * H) - r) * p * p * (3 - 2 * p);
+        using (var b = new SolidBrush(Color.Black))
+        using (var hole = new GraphicsPath())
+        {
+            hole.Holes(); hole.AddRectangle(new RectangleF(-2, -2, W + 4, H + 4));
+            if (open > 1) hole.AddEllipse(new RectangleF(cx - open, cy - open, 2 * open, 2 * open));
+            g.FillPath(b, hole);
+        }
+        float seen = p > 0 ? 1 - Clamp01(p / .55f) : Clamp01(t / .1f); if (seen <= 0) return;
+        using (OnBlack())
+        {
+            var st = PushFade(g, seen, 0); var turn = g.Save(); g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
+            void Disc(float q, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - q, cy - q, 2 * q, 2 * q); }
+            Disc(r + rim, Color.White);
+            using (var round = new GraphicsPath())
+            {
+                round.AddEllipse(new RectangleF(cx - r, cy - r, 2 * r, 2 * r)); var inner = g.Save(); g.SetClip(round, CombineMode.Intersect);
+                g.DrawImage(SceneImage(PageColor(), 2 * r, 2 * r), new RectangleF(cx - r, cy - r, 2 * r, 2 * r), _alpha); g.Restore(inner);
+            }
+            LandingLight(g, cx, cy, r); g.Restore(turn);
+            // (the name follows the mark, and leaves with it)
+            float word = Clamp01((t - .2f) / .16f); var name = PushFade(g, word * (1 - Clamp01(p / .12f)), (1 - ArtworkTheme.Ease(word)) * 14 * s);
+            PaintName(g, "OpenSmash Ultimate", cx, cy + r + 74 * s, 36 * s, Color.White, 0, Color.Transparent); PopFade(g, name);
+            PopFade(g, st);
+        }
+    }
+
     // The black bar at the top: the brand, and the steps of setup where the other pages have their names.
     void PaintSetupHeader(Graphics g, int W)
     {
@@ -168,14 +209,14 @@ public sealed partial class ClassicSurface
         float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Username", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
         using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, from, y + (h - bh) / 2, bw, bh, 0, _username.IsFocused);
         if (SetupMissing("setup:name")) using (var pen = new Pen(A(SetupRed), 3 * s)) g.DrawRectangle(pen, from, y + (h - bh) / 2, bw, bh);
-        if (Lively && SettingsIn(k) < 1)   // (the box itself comes when the row stands still)
+        if (!NameStill || string.IsNullOrEmpty(_username.Text))   // (the box itself comes when the row stands still)
         {
             string shown = Username == "" ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : Username;
-            ArtworkTheme.DrawText(g, shown, FB(17 * s, Username != ""), A(Username == "" ? ArtworkTheme.Dim : OptInk), from + 11 * s, y, bw, h, localize: false);
+            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(Username == "" ? ArtworkTheme.Dim : OptInk), from + 11.5f * s, y, bw, h, localize: false);
         }
         AddHit("setup:name", x, y, w, h);
         var r = new Avalonia.Rect((from + 12 * s) / _pixelScale, (y + (h - bh) / 2 + 4 * s) / _pixelScale, Math.Max(1, (bw - 24 * s) / _pixelScale), (bh - 8 * s) / _pixelScale);
-        if (r != _nameRect) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
+        if (r != _nameRect || NameStill != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
 
     // Off and On beside each other, as in Settings.

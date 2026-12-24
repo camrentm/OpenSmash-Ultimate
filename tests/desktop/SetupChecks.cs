@@ -82,10 +82,23 @@ static class SetupChecks
         Check(XInputPadSource.Controls(0x1000 | 0x0002, 0, 200).SetEquals(["south", "dpdown", "righttrigger"]) && XInputPadSource.Controls(0, 0, 0).Count == 0, "setup: XInput's bits are the right buttons");
     }
 
+    // The mark lands first; a press then opens the page at once and does nothing on it.
+    static void Opening(Page p)
+    {
+        p.S.WipeWhenFrozen = true; p.S.StartEntrance(); p.S.FrozenTime += .5; p.Step(); int asked = p.Asked.Count;
+        try
+        {
+            p.Key(PhysicalKey.Enter); Check(p.Asked.Count == asked && p.S.CurrentView == "installer:bootstrap", "setup opening: a press while the mark is there chooses nothing");
+            string chosen = p.Chosen; p.S.FrozenTime += .5; p.Step(); p.Key(PhysicalKey.ArrowUp); Check(p.Chosen != chosen, "setup opening: the page takes the keys right after it");
+        }
+        finally { p.S.WipeWhenFrozen = false; p.S.FrozenTime += 5; p.Step(); }
+    }
+
     static void FirstStart(Page p, string temporary)
     {
         p.S.SetBootstrapParent(temporary); p.Step();
         Check(p.Chosen == "bootstrap:download", "setup: the first start has Download chosen");
+        Opening(p); p.Set("_setupSel", "bootstrap:download"); p.Step();
         p.S.SpaceForTest = _ => 5; p.Step(); p.Clear("folder without room"); p.S.SpaceForTest = _ => 500; p.Step();
         p.Clear("folder"); p.Reach("folder", w => p.Key(Arrow(w))); p.Reach("folder with a pad", w => p.Press("dp" + w));
         p.Press("east"); Check(!p.Asked.Contains("close"), "setup: a pad's back does not close the launcher");

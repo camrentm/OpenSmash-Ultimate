@@ -59,7 +59,7 @@ public sealed partial class ClassicSurface : Control
         set {_frozenTime=value;if(value.HasValue){_lastTick=value.Value;_pendingDt=0;}}
     }
 
-    readonly TextBox _username = new() { PlaceholderText="Shown to other players online", MaxLength=32,
+    readonly TextBox _username = new() { MaxLength=32,
         Background=Avalonia.Media.Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(1,0), MinHeight=0, VerticalContentAlignment=Avalonia.Layout.VerticalAlignment.Center };
     readonly Stopwatch _clock = Stopwatch.StartNew();
     bool _animating;
@@ -134,7 +134,6 @@ public sealed partial class ClassicSurface : Control
         using(var image=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/emblem-white.png")))
         {using var bytes=new MemoryStream();image.CopyTo(bytes);_logo=new Bitmap(bytes.ToArray());}
         ApplyLogoTheme();   // (the first start has no project yet, whose colors would do it)
-        _username.PlaceholderForeground=Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Muted));
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;NextFrame();}};
         DetachedFromVisualTree+=(_,_)=>_animating=false;
@@ -181,7 +180,7 @@ public sealed partial class ClassicSurface : Control
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
-    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;if(_lead>0)Sound(MenuSound.Land);}   // (Feel.cs)
+    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;if(_lead>0)Sound(MenuSound.Land);UpdateNativeControls();}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -266,8 +265,7 @@ public sealed partial class ClassicSurface : Control
     {
         SetupMoved();   // (SetupMenu.cs)
         UpdateMarketplace();
-        _username.PlaceholderText=OpenSmash.Launcher.UiLocale.Text("Shown to other players online");
-        _username.IsVisible=IsInstaller&&_view=="setup"&&_setupTab==0&&!HasPrompt&&(!Lively||SettingsIn(3)>=1);   // (not while its row slides in)
+        _username.IsVisible=IsInstaller&&_view=="setup"&&_setupTab==0&&!HasPrompt;_username.Opacity=NameStill?1:0;   // (not seen while its row slides in, but ready)
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
@@ -308,7 +306,7 @@ public sealed partial class ClassicSurface : Control
                 PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
             PaintQuestions(g,W,H);   // (Questions.cs)
-            PaintPageFocus(g);PaintFolders(g,W,H);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
+            PaintPageFocus(g);PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
             SelectionSound();   // (MenuSounds.cs)
             surface.Canvas.Flush();
         }
@@ -351,6 +349,7 @@ public sealed partial class ClassicSurface : Control
         base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
         var p=e.GetPosition(this);
         if(_modal==null&&EdgeAt(p) is { } edge){ResizeRequested?.Invoke(edge,e);return;}
+        if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
         _pressed=HitAt(p);
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
         if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
@@ -379,6 +378,7 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
         _inputAt=Now;if(e.Key==Key.Escape&&_board==null&&_folders==null)BackSound();   // (MenuSounds.cs)
         base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown)_used=UsedLast.Keys;
         if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
