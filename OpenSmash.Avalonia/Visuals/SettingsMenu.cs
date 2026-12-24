@@ -350,6 +350,9 @@ public sealed partial class ClassicSurface
         g.DrawImage(image, new RectangleF(x - cut / 2, y, image.Width, image.Height), _alpha);
     }
 
+    // A tab that isn't open: white letters, dark ones once the pointer has turned it light.
+    static Color TabInk(float hover) => hover < .5f ? Color.White : Color.FromArgb(255, 34, 36, 44);
+
     // ---- round the page ----
     // A group's own pages as tabs hanging in the band at the top, the open one joined to the page.
     const float TabsNarrow = 760;   // (a window narrower than this has them under the band, on a strip of its colour)
@@ -369,7 +372,7 @@ public sealed partial class ClassicSurface
                 p.AddPolygon([.. ArcLine(x + 18 * s, y + h - th + 16 * s, 16 * s, 186, 84, 10).Select(q => new PointF(q.X, q.Y)), .. ArcLine(x + w - 18 * s, y + h - th + 16 * s, 16 * s, 270, 84, 10).Select(q => new PointF(q.X, q.Y)), new(x + w + 4 * s, y + h), new(x - 4 * s, y + h)]);
                 using var b = new SolidBrush(A(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv))); g.FillPath(b, p);
             }
-            PaintName(g, TabLabel(m), x + w / 2, y + h - th / 2 + 1 * s, Math.Min(px, px * (w - 24 * s) / NameWidth(TabLabel(m), px)), on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
+            PaintName(g, TabLabel(m), x + w / 2, y + h - th / 2 + 1 * s, Math.Min(px, px * (w - 24 * s) / NameWidth(TabLabel(m), px)), on ? OptInk : TabInk(hv), 0, Color.Transparent);
             AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }

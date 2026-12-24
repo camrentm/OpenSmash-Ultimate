@@ -105,7 +105,7 @@ public sealed partial class ClassicSurface
                 p.AddPolygon([.. ArcLine(x + 18 * s, y + h - th + 16 * s, 16 * s, 186, 84, 10).Select(q => new PointF(q.X, q.Y)), .. ArcLine(x + w - 18 * s, y + h - th + 16 * s, 16 * s, 270, 84, 10).Select(q => new PointF(q.X, q.Y)), new(x + w + 4 * s, y + h), new(x - 4 * s, y + h)]);
                 using var b = new SolidBrush(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv)); g.FillPath(b, p);
             }
-            PaintName(g, tabs[i], x + w / 2, y + h - th / 2 + 1 * s, px, on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
+            PaintName(g, tabs[i], x + w / 2, y + h - th / 2 + 1 * s, px, on ? OptInk : TabInk(hv), 0, Color.Transparent);
             Says(id, tabs[i]); AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }

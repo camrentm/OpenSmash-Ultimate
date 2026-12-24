@@ -551,7 +551,7 @@ public sealed partial class ClassicSurface
         string text = UiLocaleText("New").ToUpperInvariant();
         float s = _s * size, px = 15 * s, h = 25 * s, w = NewsTagWidth(size);
         using (var p = ArtworkTheme.RoundRect(right - w, y, w, h, h / 2)) using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 222, 88)))) g.FillPath(b, p);
-        PaintName(g, text, right - w / 2, y + h / 2, px, Color.FromArgb(255, 140, 98, 12), 0, Color.Transparent);
+        PaintName(g, text, right - w / 2, y + h / 2, px, Color.FromArgb(255, 120, 82, 8), 0, Color.Transparent);
     }
 
     // ---- a post's picture ----
@@ -859,7 +859,8 @@ public sealed partial class ClassicSurface
     }
 
     // A button as in the game's notices: the selected one orange in an orange and black frame, white letters with a black
-    // outline; the other one flat grey with pale letters.
+    // outline; the other one flat grey with dark letters (the game's are pale there, and hard to read).
+    static readonly Color NewsButtonInk = Color.FromArgb(255, 58, 60, 56);
     void PaintNewsButton(Graphics g, string id, string text, float x, float y, float w, float h, bool on, double since, bool live)
     {
         float s = _s, px = 28 * s, tw = NewsNameWidth(g, text, px), room = w - 48 * s;
@@ -881,10 +882,10 @@ public sealed partial class ClassicSurface
                 float k = px / 100; var (cap, top) = ArtworkTheme.Caps(FH(100));
                 var st = g.Save();
                 g.TranslateTransform(x + (w - name.W * k) / 2, y + h / 2 - (top + cap / 2) * k); g.ScaleTransform(k, k);
-                InkName(g, name.Path, 100, on ? Color.White : Color.FromArgb(255, 226, 227, 222), on ? 1 : 0, Color.Transparent);
+                InkName(g, name.Path, 100, on ? Color.White : NewsButtonInk, on ? 1 : 0, Color.Transparent);
                 g.Restore(st);
             }
-            else DrawNewsLine(g, text, FB(px, true), A(Color.White), x, y, h, w);
+            else DrawNewsLine(g, text, FB(px, true), A(on ? Color.White : NewsButtonInk), x, y, h, w);
         }
     }
 }
