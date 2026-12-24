@@ -888,6 +888,7 @@ const state = {
   records: [],
   loading: false,
   error: "",
+  old: false,            // (the list shown is an older answer: a newer one did not come)
   errorStatus: 0,        // (what GameBanana answered instead, 0 for no answer)
   requestSeq: 0,
   detail: null,
@@ -1100,6 +1101,7 @@ const UMC = {
   index: null,             // [entry] from /movesets
   pending: null,
   error: "",
+  failedAt: 0,             // (a failure is not kept: asked again with the next mod, a minute later at the soonest)
   details: new Map(),      // movesetId -> Promise<detail|null>
   matches: new Map()       // modId -> detail entry
 };
@@ -1110,6 +1112,7 @@ function umcSiteUrl(movesetId) {
 
 function ensureUmcIndex() {
   if (UMC.pending) return UMC.pending;
+  if (Date.now() - UMC.failedAt < 60000) return Promise.resolve([]);   // (no answer a moment ago)
 
   UMC.pending = fetch(UMC.api + "/movesets?pageSize=1000", { cache: "no-store" })
     .then(response => {
@@ -1122,9 +1125,10 @@ function ensureUmcIndex() {
       return UMC.index;
     })
     .catch(error => {
-      UMC.index = UMC.index || [];
+      UMC.pending = null;
+      UMC.failedAt = Date.now();
       UMC.error = error && error.message ? error.message : String(error);
-      return UMC.index;
+      return [];
     });
 
   return UMC.pending;
@@ -1135,8 +1139,11 @@ function umcDetail(movesetId) {
   if (UMC.details.has(key)) return UMC.details.get(key);
 
   const promise = fetch(UMC.api + "/movesets/" + encodeURIComponent(key), { cache: "no-store" })
-    .then(response => (response.ok ? response.json() : null))
-    .catch(() => null);
+    .then(response => {
+      if (response.status >= 500) throw new Error("UMC returned HTTP " + response.status);
+      return response.ok ? response.json() : null;
+    })
+    .catch(() => { UMC.details.delete(key); return null; });
 
   UMC.details.set(key, promise);
   return promise;
@@ -1560,43 +1567,77 @@ async function ask(url, stop) {
 const answers = new Map();
 let asking = null;   // (the list that is on its way: not waited for once another one is wanted)
 
-async function load() {
+/* What GameBanana did not answer is asked for again by itself, while the page is looked at: as soon as there is a connection again,
+ * else after 15 seconds, then twice as long each time, up to 5 minutes. The page keeps what it shows until there is an answer. */
+const again = (() => {
+  let timer = 0, tries = 0, due = false;
+  const trouble = () => state.detail ? !state.detail.loading && state.detail.error && state.detail.errorStatus : !state.loading && (state.error || state.old) && state.errorStatus;
+  const wanted = () => { const status = trouble(); return status === 0 || status === 429 || status >= 500; };
+  function now() {
+    clearTimeout(timer); timer = 0; due = false;
+    if (!wanted()) return;
+    if (state.detail) loadProfile(state.detail.mod, true); else load(true);
+  }
+  function later() {
+    clearTimeout(timer); timer = 0;
+    if (!wanted()) return;
+    timer = setTimeout(() => { if (document.hidden) due = true; else now(); }, Math.min(300, Math.max(trouble() === 429 ? 60 : 0, 15 * 2 ** Math.min(tries++, 5))) * 1000);
+  }
+  const back = () => { tries = 0; if (document.hidden) due = true; else now(); };
+  window.addEventListener("online", () => setTimeout(back, 1000));   // (a connection is there a moment before the way out is)
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && due) now(); });
+  return { later, back, done() { clearTimeout(timer); timer = tries = 0; } };
+})();
+window.__osm.again = again.back;   // (the launcher saw the connection come back)
+
+async function load(quiet) {
   const seq = ++state.requestSeq, url = buildQuery(), known = answers.get(url);
   clearTimeout(searchTimer);
   if (asking) asking.abort();
   asking = null;
-  state.error = "";
+  if (!quiet) { state.error = ""; state.old = false; again.done(); }
   if (known && Date.now() - known.at < 300000) {
     Object.assign(state, known.shown, { loading: false });
     render();
     return;
   }
-  state.loading = true;
-  state.records = [];
-  render();
+  if (!quiet) {
+    state.loading = true;
+    state.records = [];
+    render();
+  }
 
   try {
     const data = await ask(url, asking = new AbortController());
     if (seq !== state.requestSeq) return; // a newer request superseded this one
 
+    if (!data || !data._aMetadata && !Array.isArray(data._aRecords)) throw Object.assign(new Error("GameBanana sent something else"), { status: 502 });
     const meta = data._aMetadata || {};
+    const before = state.old && JSON.stringify(state.records);
+    state.error = ""; state.old = false; again.done();
     state.total = Number(meta._nRecordCount || 0);
     state.perPage = Number(meta._nPerpage || PER_PAGE) || PER_PAGE;
     state.records = Array.isArray(data._aRecords) ? data._aRecords : [];
     answers.delete(url);
     answers.set(url, { at: Date.now(), shown: { total: state.total, perPage: state.perPage, records: state.records } });
     if (answers.size > 12) answers.delete(answers.keys().next().value);
+    if (before && before === JSON.stringify(state.records)) shownFor = state.records;   // (nothing new: the cards stay as they are)
   } catch (error) {
     if (seq !== state.requestSeq) return;
-    state.error = error && error.message ? error.message : String(error);
+    const same = quiet && state.errorStatus === (error && error.status || 0);
     state.errorStatus = error && error.status || 0;
-    state.total = 0;
-  } finally {
-    if (seq === state.requestSeq) {
-      state.loading = false;
-      render();
+    if (known) {   // (an older answer is better than none: shown, and asked for again)
+      Object.assign(state, known.shown);
+      state.error = ""; state.old = true;
+    } else {
+      state.error = error && error.message ? error.message : String(error);
+      state.total = 0;
     }
+    if (same) { again.later(); return; }
   }
+  state.loading = false;
+  render();
+  if (state.error || state.old) again.later();
 }
 
 /* ------------------------------------------------------------------ *
@@ -1796,9 +1837,10 @@ function closeDetail() {
   render();
   el.scroll.scrollTop = state.browseScroll || 0;
   pick.back();
+  again.later();
 }
 
-async function loadProfile(mod) {
+async function loadProfile(mod, quiet) {
   const id = modId(mod);
   const model = modModel(mod);
   const url = "https://gamebanana.com/apiv12/" + model + "/" + mod._idRow + "/ProfilePage";
@@ -1808,6 +1850,9 @@ async function loadProfile(mod) {
 
     // The user may have gone back (or opened another mod) while this was in flight.
     if (!state.detail || modId(state.detail.mod) !== id) return;
+    if (!profile || !profile._sName && !profile._aFiles) throw Object.assign(new Error("GameBanana sent something else"), { status: 502 });
+
+    again.done();
 
     state.detail.profile = profile;
     state.detail.loading = false;
@@ -1815,10 +1860,12 @@ async function loadProfile(mod) {
     renderDetail();
   } catch (error) {
     if (!state.detail || modId(state.detail.mod) !== id) return;
+    const same = quiet && state.detail.errorStatus === (error && error.status || 0);
     state.detail.loading = false;
     state.detail.error = error && error.message ? error.message : String(error);
     state.detail.errorStatus = error && error.status || 0;
-    renderDetail();
+    if (!same) renderDetail();
+    again.later();
   }
 }
 

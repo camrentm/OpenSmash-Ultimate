@@ -271,6 +271,20 @@ namespace OpenSmash.Core
             return null;
         }
 
+        /// <summary>the icons were asked for and none came: no connection, or no release that has them</summary>
+        public static bool IconsFailed
+        {
+            get { lock (PackLock) return PackOn && packLoad is { IsCompleted: true } t && (t.Status != TaskStatus.RanToCompletion || t.Result.Count == 0); }
+        }
+
+        /// <summary>after a failure: the next icon that is painted asks for them once more</summary>
+        public static void AskAgain()
+        {
+            if (!IconsFailed) return;
+            lock (PackLock) packLoad = null;
+            foreach (string asked in Asked.Keys) if (asked.StartsWith("pack:", StringComparison.Ordinal)) Asked.TryRemove(asked, out _);
+        }
+
         static void CallWaiting()
         {
             while (PackWaiting.TryDequeue(out var a)) { try { a(); } catch { } }
