@@ -64,7 +64,7 @@ internal sealed class PadLayout
         }
     }
 
-    public PadKind Kind => GameCube ? PadKind.Cube : type.StartsWith("xbox") ? PadKind.Xbox : type.StartsWith("ps") ? PadKind.Sony : PadKind.Pro;
+    public PadKind Kind => GameCube ? PadKind.Cube : type.StartsWith("xbox") ? PadKind.Xbox : type == "ps5" ? PadKind.Sony : type.StartsWith("ps") ? PadKind.SonyBlack : PadKind.Pro;
     public bool Itself => !GameCube && (Kind != PadKind.Pro || type == "switchpro");   // (the drawing is of this very controller)
     public bool Has(string button, string control) => buttons[button].Controls.Contains(control);
     public bool Changed(string button) => buttons[button].Own;
@@ -123,7 +123,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _padShown = ("", -9); _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -301,6 +301,15 @@ public sealed partial class ClassicSurface
         _padReveal = false;
     }
 
+    // Another controller than the one shown before slides up to where that was: units under its place.
+    (string What, double At) _padShown = ("", -9);
+    float ComesUp(string what)
+    {
+        if (_warming) return 0;   // (SettingsMotion.cs)
+        if (what != _padShown.What) _padShown = (what, _padShown.What == "" ? -9 : Now);   // (the first one comes with the page)
+        float left = 1 - Clamp01((float)((Now - _padShown.At) / .22)); return 12 * left * left * left;
+    }
+
     // Everything in units; returns where it ends.
     float PaintPads(Graphics g, int W, float left, float wide, float top, float bottom)
     {
@@ -368,7 +377,7 @@ public sealed partial class ClassicSurface
         }
         else { padW = Math.Min(padW, 340); padEnd = padTop + padW * PadTall(kind) + 18; }
         bool Asked(string b) => focus != "" && (layout?.Itself == true ? layout.Has(focus, PadProfile.Positional[b]) : focus == b);
-        PaintController(g, (midX + (midW - padW) / 2) * s, padTop * s, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
+        PaintController(g, (midX + (midW - padW) / 2) * s, (padTop + ComesUp($"{sel?.Id} {sel?.Name} {kind}")) * s, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
 
         // the columns: a stick and four buttons in each
         float colTop = roomy ? top : padEnd, title = 28, inset = 13, slide = 37, rad = roomy ? 45 : 43, space = 16, stickH = title + 26 + 2 * rad + 2 * slide, foursH = roomy ? strip - 16 - colTop - stickH - space : 176;
@@ -376,7 +385,7 @@ public sealed partial class ClassicSurface
         // (the four of the D-pad where they are on it, on a dark cross; the place says which is which. The four letters the same way, each with its own.)
         void Cross(string head, float x, float y, bool letters = false)
         {
-            PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s);
+            PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s, false);
             float gp = letters ? 8 : 5, ch = (foursH - title - 22 - 2 * gp) / 3, cw = Math.Min(letters ? 76 : 66, (side - 2 * inset - 2 * gp) / 3), k = 4;
             float cx = x + (side - 3 * cw - 2 * gp) / 2, cy = y + title + 11, w3 = 3 * cw + 2 * gp, h3 = 3 * ch + 2 * gp, mx = cx + cw + gp, my = cy + ch + gp;
             if (letters)
@@ -465,9 +474,8 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(OptPale)) d.FillRectangle(b, l, t, w, h);
             using (var b = new SolidBrush(OptSlate)) d.FillRectangle(b, l, t, w, head);
             Hatch(d, l, t, w, head, .055f, 7);
-            var (names, px, tw) = OptName(title, 17 * s, w - 84 * s);
-            if (!number) { (names, px) = ([title], 17 * s); px *= Math.Min(1, (w - 24 * s) / WordWidth(title, px)); tw = WordWidth(title, px); }
-            PaintWord(d, names[0], l + (number ? 14 : 12) * s + tw / 2, t + head / 2, px, Color.White);
+            float px = 17 * s; px *= Math.Min(1, (w - (number ? 84 : 26) * s) / WordWidth(title, px));
+            PaintWord(d, title, l + 14 * s + WordWidth(title, px) / 2, t + head / 2, px, Color.White);
         });
 
     // One console button: its name, and the control that presses it. Lit while it is pressed.
@@ -498,7 +506,8 @@ public sealed partial class ClassicSurface
             }
             if (beside)
             {   // (the name on a dark end of the box)
-                float end = Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s)); var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
+                float end = Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s)); if (label is "-" or "+") { end = 23 * s; from -= 2 * s; room += 4 * s; }   // (theirs are the long names: Options)
+                var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
                 using (var p = ArtworkTheme.RoundRect(l, top, w, bh, 4 * s)) using (var br = new SolidBrush(OptSlate)) d.FillPath(br, p);
                 d.Restore(clip); Name(l + end / 2, top + bh / 2, Color.White); from += end; room -= end + (undoable && !corner ? 18 * s : 0);
             }
