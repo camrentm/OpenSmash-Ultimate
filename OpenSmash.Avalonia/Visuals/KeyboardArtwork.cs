@@ -213,7 +213,7 @@ public sealed partial class ClassicSurface
         else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](left + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }
 
         float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
-        PaintKeys(g, map, left, boardY, room, bottom - boardY, focus, held, At);
+        float under = ComesUp("keyboard"); PaintKeys(g, map, left, boardY + under, room, bottom - boardY, focus, held, At);
         foreach (var paint in later) paint();
         if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
     }

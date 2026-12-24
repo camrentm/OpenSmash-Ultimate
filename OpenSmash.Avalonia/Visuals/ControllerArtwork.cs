@@ -123,7 +123,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _padShown = ("", -9); _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -301,6 +301,15 @@ public sealed partial class ClassicSurface
         _padReveal = false;
     }
 
+    // Another controller than the one shown before slides up to where that was: units under its place.
+    (string What, double At) _padShown = ("", -9);
+    float ComesUp(string what)
+    {
+        if (_warming) return 0;   // (SettingsMotion.cs)
+        if (what != _padShown.What) _padShown = (what, _padShown.What == "" ? -9 : Now);   // (the first one comes with the page)
+        float left = 1 - Clamp01((float)((Now - _padShown.At) / .22)); return 12 * left * left * left;
+    }
+
     // Everything in units; returns where it ends.
     float PaintPads(Graphics g, int W, float left, float wide, float top, float bottom)
     {
@@ -368,7 +377,7 @@ public sealed partial class ClassicSurface
         }
         else { padW = Math.Min(padW, 340); padEnd = padTop + padW * PadTall(kind) + 18; }
         bool Asked(string b) => focus != "" && (layout?.Itself == true ? layout.Has(focus, PadProfile.Positional[b]) : focus == b);
-        PaintController(g, (midX + (midW - padW) / 2) * s, padTop * s, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
+        PaintController(g, (midX + (midW - padW) / 2) * s, (padTop + ComesUp($"{sel?.Id} {sel?.Name} {kind}")) * s, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
 
         // the columns: a stick and four buttons in each
         float colTop = roomy ? top : padEnd, title = 28, inset = 13, slide = 37, rad = roomy ? 45 : 43, space = 16, stickH = title + 26 + 2 * rad + 2 * slide, foursH = roomy ? strip - 16 - colTop - stickH - space : 176;
