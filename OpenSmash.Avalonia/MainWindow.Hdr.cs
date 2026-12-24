@@ -21,13 +21,14 @@ public sealed partial class MainWindow
         switch (id)
         {
             case "hdr:about": Commands.OpenPath(HdrPage); break;
+            case "hdr:details": Surface.Alert(Visuals.ClassicSurface.HdrFailedTitle(Surface.HdrStatus().InstalledVersion != null).TrimEnd('.'), UiLocale.Message(Surface.HdrError ?? "")); break;
             case "hdr:install": await HdrInstallOrUpdate(); break;
             case "hdr:cancel": HdrStop(); break;
             case "hdr:play": await HdrPlay(skipUpdate: false); break;
             case "hdr:skip": await HdrPlay(skipUpdate: true); break;
             case "hdr:room":
                 Surface.SetLaunchMode("hdr");
-                if (await HdrReadyToStart(skipUpdate: false)) { if (Surface.CurrentView == "play") Surface.OpenRoomMenu("hdr"); }   // (both need the same HDR: the pinned one)
+                if (await HdrReadyToStart(skipUpdate: false)) { if (Surface.HdrMenuOpen) Surface.OpenRoomMenu("hdr"); }   // (both need the same HDR: the pinned one)
                 break;
             case "hdr:uninstall":
                 Surface.Confirm("Uninstall HDR?", "This removes HewDraw Remix from this PC. Your other mods stay.", () => _ = HdrUninstall(), "Uninstall");

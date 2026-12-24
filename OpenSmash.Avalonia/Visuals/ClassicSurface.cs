@@ -389,7 +389,8 @@ public sealed partial class ClassicSurface : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);var p=e.GetPosition(this);string hit=HitAt(p);
-        string pressed=_pressed;_pressed="";e.Pointer.Capture(null);DropSliders();if(hit!=""&&hit==pressed)Activate(hit);InvalidateVisual();
+        string pressed=_pressed;_pressed="";e.Pointer.Capture(null);DropSliders();if(hit!=""&&hit==pressed&&!JustChanged(hit))Activate(hit);   // (JustChanged: PlayArtwork.cs)
+        InvalidateVisual();
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);DropSliders();}
     StandardCursorType? _cursorShape;

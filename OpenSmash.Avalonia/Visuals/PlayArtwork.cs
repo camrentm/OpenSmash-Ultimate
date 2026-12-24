@@ -111,12 +111,45 @@ public sealed partial class ClassicSurface
                 if (_sel == at) Bump(key);   // (Feel.cs)
                 else _lastMove = (choices[at], choices[_sel], key);
                 break;
-            case Key.Enter: Activate(choices.Contains(_hover) ? _hover : choices[at]); break;
+            case Key.Enter:
+                string taken = choices.Contains(_hover) ? _hover : choices[at];
+                if (JustChanged(taken)) break;
+                if (_playOpen != "" && MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == taken && !i.On) == true) Bump(Key.Right);   // (not now: the help bar says why)
+                else Activate(taken);
+                break;
             default: return false;
         }
         _keys = true; _hover = "";
         return true;
     }
+
+    // A menu changes by itself when a job gets to its end: Cancel turns into Play. What is selected stays so as long as it is
+    // there, else it is the first choice, and a press meant for what was there a moment ago does nothing.
+    string _hadMenu = ""; string[] _hadIds = [], _hadMarks = []; double _hadChanged = -9;
+    void KeepChoice(PlayMenu[] menus)
+    {
+        var open = _playOpen != "" && !_playOpen.Contains('/') ? MenuOf(_playOpen, menus) : null;   // (the private room's pages see to it themselves)
+        var items = open?.Items.Where(i => i.Id != "").ToArray() ?? [];
+        string[] ids = items.Select(i => i.Id).ToArray(), marks = items.Select(ItemMark).ToArray();
+        if (open != null && _hadMenu == open.Id && !(ids.SequenceEqual(_hadIds) && marks.SequenceEqual(_hadMarks)))
+        {
+            string was = _hadIds.Length == 0 ? "" : _hadIds[Math.Clamp(_sel, 0, _hadIds.Length - 1)];
+            _sel = Math.Max(0, Array.IndexOf(ids, was)); _hadChanged = Now;
+            if (_playSel == was && Array.IndexOf(_hadIds, was) is >= 0 and var old && Array.IndexOf(ids, was) is >= 0 and var now && _hadMarks[old] != marks[now]) _playSelAt = Now;   // (Ranked's first tile keeps its id: it lights up as a new one all the same)
+        }
+        (_hadMenu, _hadIds, _hadMarks) = (open?.Id ?? "", ids, marks);
+    }
+    bool JustChanged(string id) => _view == "play" && !HasPrompt && Now - _hadChanged < .4 && _hadIds.Contains(id);
+
+    // Why a choice can't be taken now, in the help bar in place of what it does.
+    string WhyNot(PlayItem item) => (item.Icon ?? item.Id) switch
+    {
+        "hdr:cancel" => "Finishing this step, then it stops.",
+        "arena:signin" => "Finish in the browser.",
+        "arena:update" when Arena.PlayBusy => "Close SSBU Arena's game first.",
+        "arena:play" or "arena:offline" when Arena.PlayBusy => "Close SSBU Arena's window first.",
+        _ => GameRunning ? "Close the game first." : "OpenSmash is busy: wait for it to finish.",
+    };
 
     // Where the panels or the open menu's choices were last drawn.
     readonly List<(string Id, (float X, float Y)[] At)> _playSpots = [];
@@ -138,7 +171,7 @@ public sealed partial class ClassicSurface
         using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, top, W, H - top);
         _playRows = W < 1050 * s;
         _playSpots.Clear();
-        var menus = PlayMenus();
+        var menus = PlayMenus(); KeepChoice(menus);
         bool into = _playFrom == "";
         var menu = (into ? _playOpen : _playFrom) is { Length: > 0 } id ? MenuOf(id, menus) : null;
         float p = Clamp01(t / (into ? FlyIn : FlyOut)), e = p * p * (3 - 2 * p);
@@ -780,7 +813,7 @@ public sealed partial class ClassicSurface
         float since = Selected(chosen, live);
         var (look, tiles, strip, laid) = LayMenu(m, W, top, bottom);
         int sel = Array.FindIndex(m.Items, i => i.Id != "" && i.Id == chosen);
-        if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].Help);
+        if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].On ? m.Items[sel].Help : WhyNot(m.Items[sel]));
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
         string state = "page:" + m.Id + c.ToArgb() + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
@@ -819,7 +852,7 @@ public sealed partial class ClassicSurface
             g.DrawImage(Ground(m.Items[i].Main && done >= 0 ? 0 : -1), r, _alpha);
             if (m.Items[i].Main && done > 0)
             {
-                using var part = Done(look.Sloped && !_playRows ? Corners(at) : at, done); var st = g.Save(); g.SetClip(part, CombineMode.Intersect);
+                using var part = Done(at, done, look.Sloped && !_playRows); var st = g.Save(); g.SetClip(part, CombineMode.Intersect);
                 g.DrawImage(Ground(100), r, _alpha); g.Restore(st);
             }
             g.DrawImage(Drawn(key + m.Items[i].Label, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], at, c, look, false, -1, 9, laid[i], ground: false); }), r, _alpha);
@@ -853,7 +886,7 @@ public sealed partial class ClassicSurface
             {
                 if (m.Items[i].Id != "") continue;
                 Job(i, done);
-                if (open && (m.Items[i].Main || RoomLooking) && m.Items[i].Label != "Playing") WorkingLight(g, look.Sloped && !_playRows ? Corners(Page(tiles[i])) : Page(tiles[i]), Page(tiles[i]), done);   // (Feel.cs)
+                if (open && (m.Items[i].Main || RoomLooking) && m.Items[i].Label != "Playing") WorkingLight(g, Page(tiles[i]), done, look.Sloped && !_playRows);   // (Feel.cs)
             }
             if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => { if (since > .18f) Lit(sel, g); else Chosen(g, since); }); }
             if (!open) PaintMenuName(g, m, top, shown, back);
@@ -1041,7 +1074,7 @@ public sealed partial class ClassicSurface
 
         (TileText Text, bool Fits) Try(string[] lines, float px)
         {
-            float z = job ? 0 : tall ? Math.Min(h * (lines.Length > 1 ? .4f : .45f), item.Main ? full * 2.6f : Math.Max(full * 2.1f, h * .36f)) : Math.Min(h * .62f, px * 1.45f);
+            float z = job ? 0 : tall ? Math.Min(h * (lines.Length > 1 ? .32f : .45f), item.Main ? full * 2.6f : Math.Max(full * 2.1f, h * .36f)) : Math.Min(h * .62f, px * 1.45f);
             float deep = z * fills.Height / 48, broad = z * fills.Width / 48, wide = lines.Max(q => NameWidth(q, px)), between = job ? 0 : px * (tall ? .42f : .46f), step = px * (job ? 1.2f : 1);
             float under = tall && lines[^1].IndexOfAny(['g', 'j', 'p', 'q', 'y']) >= 0 ? px * .1f : 0;   // (measured on the capitals; a tail below the line counts a little)
             float left = tall ? 0 : -(broad + between + wide) / 2, my = tall ? (h - deep - between - px * .73f - step * (lines.Length - 1)) / 2 - under : (h - deep) / 2;
@@ -1099,6 +1132,10 @@ public sealed partial class ClassicSurface
             Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); Fill(Wider(at, 3.5f * s), Color.FromArgb(255, 226, 196, 16)); Fill(Wider(at, 1.5f * s), Color.Black);
             inside = Wider(at, -6 * s);
         }
+        else if (on)
+        {   // (selected, but not to be taken now: a frame without the gold, so that the arrows are never lost)
+            Fill(Wider(at, 7 * s), ArtworkTheme.Mix(c, Color.White, .62f)); Fill(Wider(at, 1.5f * s), Color.Black);
+        }
         if (ground)
         {
             using var path = PolyPath(inside);
@@ -1107,7 +1144,7 @@ public sealed partial class ClassicSurface
             else using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(above), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
             var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
             if (look.Sloped && !_playRows) at = Corners(at);   // (from here on: what lies on the tile)
-            if (job && item.Main && percent >= 0)
+            if (job && item.Main && percent > 0)
             {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
                 float far = Math.Clamp(percent, 0, 100) / 100f;
                 (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);

@@ -37,13 +37,21 @@ public sealed partial class ClassicSurface
     {
         var buttons = ArenaText.Buttons(Arena.State, new ArenaButtonInputs
         {
-            CanPlay = ArenaBlocked == "", CanInstall = !_updateApplying, CanVerify = !Busy, PlayBusy = Arena.PlayBusy,
+            CanPlay = ArenaBlocked == "" && !Arena.PlayBusy, CanInstall = !_updateApplying, CanVerify = !Busy, PlayBusy = Arena.PlayBusy,
             AccountMode = Community.AccountMode, SignedIn = Community.SignedIn, SignInBusy = Community.Busy,
         });
-        for (int i = 0; i < buttons.Count; i++)   // (this launcher checks OpenSmash's files on its setup page)
-            if (buttons[i].Id == "arena:verify") buttons[i] = buttons[i] with { Label = "Open setup" };
+        for (int i = 0; i < buttons.Count; i++)
+        {
+            if (buttons[i].Id == "arena:verify") buttons[i] = buttons[i] with { Label = "Open setup" };   // (this launcher checks OpenSmash's files on its setup page)
+            else if (buttons[i].Id == "arena:signin") buttons[i] = buttons[i] with { Label = "Sign in" };   // (what for is said below the tiles)
+            else if (buttons[i].Id == "arena:play" && Community.AccountMode && !Community.SignedIn) buttons[i] = ("arena:signin", "Sign in", false, !Community.Busy);   // (beside an update: the way to play, not a Play that can't be pressed)
+        }
+        if (DiskTooSmall(Arena.State)) buttons.Add(("arena:folder", "Choose a folder", false, !_updateApplying));
         return buttons;
     }
+
+    // SSBU Arena isn't there and would not fit on the drive that it goes to by itself.
+    static bool DiskTooSmall(ArenaState s) => s.Kind == ArenaStateKind.NotInstalled && s.HintDrive != null && s.HintFreeGb is double free && free < ArenaState.NeedGbNew;
 
     bool ActivateRanked(string id)
     {
@@ -71,8 +79,8 @@ public sealed partial class ClassicSurface
             case ArenaStateKind.Checking: return UiLocale.Text("Looking for SSBU Arena on this PC\u2026");
             case ArenaStateKind.NotSupported: return UiLocale.Text("SSBU Arena runs on Windows only.");
             case ArenaStateKind.NotInstalled:
-                return s.HintDrive != null && s.HintFreeGb is double free && free < ArenaState.NeedGbNew
-                    ? UiLocale.Format("Needs {0} GB free on {1} ({2} GB free)", ArenaState.NeedGbNew, s.HintDrive.TrimEnd('\\'), Math.Floor(free))
+                return DiskTooSmall(s)
+                    ? UiLocale.Format("Needs {0} GB free on {1} ({2} GB free)", ArenaState.NeedGbNew, s.HintDrive!.TrimEnd('\\'), Math.Floor(s.HintFreeGb!.Value))
                     : UiLocale.Text("About 4 GB and 20 to 40 minutes. You can keep playing meanwhile.");
             case ArenaStateKind.Incomplete:
                 return UiLocale.Text(s.Cancelled ? "The install was cancelled. It goes on where it stopped." : "The install of SSBU Arena did not finish. It goes on where it stopped.");
@@ -114,7 +122,7 @@ public sealed partial class ClassicSurface
             detail = (mine.Tier != "" ? mine.Tier : UiLocale.Text("Unranked")) + "  \u00B7  " + RankedBoard.RatingShown(mine);
             if (line == "") (line, detail) = (detail, "");
         }
-        var items = RankedButtons().Select((b, i) => new PlayItem(i == 0 ? RankedMain : b.Id, b.Label, RankedHelp(b.Id), i == 0 && b.Primary, b.On, b.Id)).ToList();
+        var items = RankedButtons().Select((b, i) => new PlayItem(i == 0 ? RankedMain : b.Id, b.Label, state.Kind == ArenaStateKind.Starting && b.Id == "arena:cancel" ? "Go back without starting the game." : RankedHelp(b.Id), i == 0 && b.Primary, b.On, b.Id)).ToList();
         if (state.Kind is ArenaStateKind.Installing or ArenaStateKind.Starting)
         {   // (how far the job is, its choices, and what it does now)
             items = [new("", percent >= 0 ? percent + "%" : state.Kind == ArenaStateKind.Starting ? "Starting" : "Installing", "", true), .. items, new("", detail == "" ? line : line + "\n" + detail, "")];
