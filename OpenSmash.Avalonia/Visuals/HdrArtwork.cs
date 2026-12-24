@@ -81,7 +81,7 @@ public sealed partial class ClassicSurface
     PlayMenu HdrMenu()
     {
         var hdr = HdrStatus();
-        bool live = !Busy;
+        bool live = !Taken;
         string version = VersionText(HdrFiles?.ShownVersion(hdr.InstalledVersion) ?? hdr.PinnedVersion);   // (as the game's title shows it)
         string line = version == "" ? "HewDraw Remix" : "HewDraw Remix  \u00B7  " + version, detail = "";
         int percent = -1;

@@ -74,8 +74,10 @@ public sealed partial class ClassicSurface
     {
         if (e <= 0) return;
         float s = _s, o = 7 * s, k = 3 * s;
+        var (dx, dy) = ReferenceEquals(g, _screen) ? Nudge : (0, 0); (x, y) = (x + dx, y + dy);   // (Feel.cs; a kept picture stays at rest)
         using (var b = new LinearGradientBrush(new RectangleF(x - o, y - o, w + 2 * o, h + 2 * o), A(ArtworkTheme.Fade(FrameYellow, e)), A(ArtworkTheme.Fade(FrameOrange, e)), LinearGradientMode.Horizontal))
             g.FillRectangle(b, x - o, y - o, w + 2 * o, h + 2 * o);
+        if (ReferenceEquals(g, _screen) && Breath is > .02f and var light) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .5f * light * e)))) g.FillRectangle(b, x - o, y - o, w + 2 * o, h + 2 * o);
         using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, e)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
     }
 
@@ -154,7 +156,7 @@ public sealed partial class ClassicSurface
         float s = _s, h = 60 * s;
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x, y, w, h);
         Poly(g, ArtworkTheme.Accent, (x + w * .74f, y), (x + w, y), (x + w, y + h), (x + w * .74f - 26 * s, y + h));
-        Hatch(g, x, y, w * .7f, h, .06f);
+        var st = g.Save(); g.SetClip(new RectangleF(x, y, w * .7f, h), CombineMode.Intersect); Hatch(g, x, y, w * .7f, h, .06f); g.Restore(st);
         var (f, text) = FitNav(g, title, 24 * s, w * .7f - 40 * s);
         ArtworkTheme.Label(g, text, f, A(Color.White), x + 32 * s, y, h);
     }
@@ -172,7 +174,7 @@ public sealed partial class ClassicSurface
     // The line about what is selected, along the bottom of every page; who is online at its right end on Play.
     void PaintHelpBar(Graphics g, int W, int H)
     {
-        float s = _s, h = StatusH * s, y = H - h;
+        float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
         using var _ = OnBlack();
         using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, y, W, h);
         Hatch(g, 0, y, W, h, .07f);
