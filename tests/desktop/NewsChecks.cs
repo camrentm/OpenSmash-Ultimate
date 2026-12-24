@@ -151,6 +151,10 @@ static class NewsChecks
         try
         {
             Check(NewsExport.Write(folder, posts, cards) && File.ReadAllText(Path.Combine(folder, NewsExport.TextFile)).Contains("hit\tact ") && Directory.GetFiles(folder, "*.rgba").Length == 3, "game news: written");
+            string[] ids = [.. cards.Keys]; bool before = NewsExport.Kept(folder, "a", ids); NewsExport.Keep(folder, "a");
+            Check(!before && NewsExport.Kept(folder, "a", ids) && !NewsExport.Kept(folder, "b", ids) && !NewsExport.Kept(folder, "a", [.. ids, "another"]), "game news: not drawn again while nothing in it is new");
+            File.AppendAllText(Path.Combine(folder, NewsExport.TextFile), "\n");
+            Check(!NewsExport.Kept(folder, "a", ids), "game news: drawn again after the other launcher wrote its own");
             string request = Path.Combine(folder, NewsExport.PageRequestFile);
             File.WriteAllText(request, "ranked\n");
             window.Hide(); window.NewsPageRequest();

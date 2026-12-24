@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow(string[] args,string? launcherDirectory=null,bool enableBackgroundActions=true)
     {
-        _backgroundActions=enableBackgroundActions;
+        _backgroundActions=enableBackgroundActions;StartTimes.Mark("surface");
         Title="OpenSmash";WindowDecorations=Avalonia.Controls.WindowDecorations.None;CanResize=true;MinWidth=640;MinHeight=360;
         Background=Avalonia.Media.Brush.Parse("#050505");Width=1440;Height=810;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=Surface;
@@ -54,9 +54,10 @@ public sealed partial class MainWindow : Window
         };
         Opened+=(_,_)=>
         {
+            StartTimes.Mark("opened");
             Surface.StartEntrance();
             _opened=true;
-            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();_=GameSoundsStart();if(_project!=null)ArenaInit(_project.Root);}
+            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);_=GameSoundsStart();Surface.OnceOpen(()=>{if(_closed)return;CommunityStart();if(_project!=null)ArenaInit(_project.Root);});}
             Surface.Focus();
             if(Screens.Primary is { } screen)
             {
@@ -81,6 +82,7 @@ public sealed partial class MainWindow : Window
         }
         catch(Exception error){Surface.Alert("Could not open project",error.Message);}
         if(_project==null)Surface.ShowFirstRun(DefaultBootstrapParent());
+        StartTimes.Mark("window");
         if(args.Contains("--play")&&_project?.IsBuilt==true)Opened+=async(_,_)=>await Play();
     }
 
@@ -272,7 +274,7 @@ public sealed partial class MainWindow : Window
         var p=RequireProject();if(!p.IsBuilt||Surface.GameRunning||Surface.IsInstalling||Surface.ModsRunning||Surface.OperationRunning)return;
         if(_playPreflight||_checkingChanges||Surface.HasPrompt||ArenaInTheWay())return;
         if(Surface.RoomMode&&!Surface.HdrLaunch){Surface.PlayRoom();return;}   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
-        _playPreflight=true;
+        _playPreflight=true;Surface.FinishOpening();   // (the account, whose ticket the game takes along)
         try
         {
             if(!await PrepareExternalChanges(forPlay:true))return;

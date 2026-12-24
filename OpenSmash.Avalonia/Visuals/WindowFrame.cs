@@ -108,13 +108,13 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         public void Render(ImmediateDrawingContext context)
         {
             using var lease = context.TryGetFeature<ISkiaSharpApiLeaseFeature>()?.Lease();
-            if (shot == null) { if (_card == 0) _card = lease?.GrContext != null ? 1 : -1; return; }
+            if (shot == null) { if (_card == 0) { _card = lease?.GrContext != null ? 1 : -1; StartTimes.Mark(_card > 0 ? "card" : "no-card"); } return; }
             if (lease == null) return;
             var canvas = lease.SkCanvas; int save = canvas.Save(); canvas.Scale((float)(1 / scale));
             // (point for point: a window scaled by 125 % comes out as good as 1, which would soften every edge)
             var m = canvas.TotalMatrix;
             if (Math.Abs(m.ScaleX - 1) < .002f && Math.Abs(m.ScaleY - 1) < .002f && m.SkewX == 0 && m.SkewY == 0) canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(m.TransX), MathF.Round(m.TransY)));
-            canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); if (shot.Ahead != null) canvas.DrawPicture(shot.Ahead); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save);
+            canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); if (shot.Ahead != null) canvas.DrawPicture(shot.Ahead); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save); StartTimes.Drawn();
             // (the outlines in a kept picture reach the card as pictures of their own, tens of MB for one of a whole page. Nobody asks for them
             // again, and left there they push out what was made before)
             if (shot is { Ahead: not null, Tidy: true } && lease.GrContext is { } card) { card.Flush(); card.PurgeUnlockedResources(true); }

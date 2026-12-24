@@ -12,6 +12,7 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        StartTimes.Mark("main");
         if(args.Contains("--licenses")) { Core.LegalNotices.Open(); return; }
         if(args.Contains("--source-info")) { Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Core.BootstrapSource.Bundled())); return; }
         // (no window) --online-pass --project <folder>: a fresh lobby ticket in <folder>/build/cache/online_pass.txt from
@@ -27,10 +28,12 @@ internal static class Program
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)
         Builder().StartWithClassicDesktopLifetime(args);
     }
+    /// <summary>what Avalonia writes with where nothing else is said: the launcher's own font, so that no second one comes along</summary>
+    internal static FontManagerOptions OwnFont=>new(){DefaultFamilyName="avares://OpenSmash.Avalonia/Assets/MPLUS1p-Medium.ttf#M PLUS 1p"};
     /// <summary>the launcher as it runs; tests/desktop --frame-rate measures with the same settings</summary>
     // (room on the graphics card for the pages' pictures, WindowFrame.cs: Skia's own 28 MB do not hold one maximized page and the
     // window's layer, and then the page is sent to the card again in every frame)
-    internal static AppBuilder Builder()=>AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
+    internal static AppBuilder Builder()=>AppBuilder.Configure<App>().UsePlatformDetect().With(OwnFont).LogToTrace()
         .With(new SkiaOptions{MaxGpuResourceSizeBytes=192L<<20})
         // (Windows: how the frames get to the screen. Avalonia's first choice, WinUI's composition, showed one at every second refresh of the
         // screen: 82 a second at 165 Hz, a swap chain of the window's own 161 to 165, 2560x1600 on a Radeon 780M. OPENSMASH_PRESENT=winui,
@@ -46,10 +49,12 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
+        StartTimes.Mark("avalonia");
         RequestedThemeVariant = ThemeVariant.Dark;
         var theme = new FluentTheme();
         theme.Palettes[ThemeVariant.Dark] = new ColorPaletteResources { Accent = Color.Parse("#FF3B30") };
         Styles.Add(theme);
+        StartTimes.Mark("theme");
     }
 
     public override void OnFrameworkInitializationCompleted()
