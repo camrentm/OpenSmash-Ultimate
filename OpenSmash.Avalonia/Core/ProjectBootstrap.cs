@@ -57,26 +57,31 @@ public sealed class ProjectBootstrap(HttpClient client)
             throw new IOException("An OpenSmash folder with other files already exists here. Choose another location, or use an existing OpenSmash project.");
     }
 
-    async Task Download(BootstrapSource source, string archive, Action<BootstrapProgress> progress, CancellationToken ct)
+    /// <summary>A connection that says nothing for this long is given up (the client's own limit is for the whole download).</summary>
+    public TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(60);
+
+    async Task Download(BootstrapSource source, string archive, Action<BootstrapProgress> progress, CancellationToken cancellation)
     {
+        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(cancellation); quiet.CancelAfter(Silence);
+        var ct = quiet.Token;
         using var request = new HttpRequestMessage(HttpMethod.Get, source.ArchiveUrl);
         request.Headers.UserAgent.ParseAdd("OpenSmash-Setup/1.0");
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
-        long total = response.Content.Headers.ContentLength ?? -1;
+        long total = response.Content.Headers.ContentLength ?? -1, expected = total >= 0 ? total : source.Size;
         if (total > MaxDownload) throw new InvalidDataException("The project download is unexpectedly large.");
         await using var input = await response.Content.ReadAsStreamAsync(ct);
         await using var output = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[81920]; long done = 0; var clock = Stopwatch.StartNew();
-        progress(new("download", 0, total));
+        progress(new("download", 0, expected));
         int read;
         while ((read = await input.ReadAsync(buffer, ct)) > 0)
         {
-            done += read;
+            done += read; quiet.CancelAfter(Silence);
             if (done > MaxDownload) throw new InvalidDataException("The project download is unexpectedly large.");
             await output.WriteAsync(buffer.AsMemory(0, read), ct); hash.AppendData(buffer.AsSpan(0, read));
-            if (clock.ElapsedMilliseconds >= 100) { progress(new("download", done, total)); clock.Restart(); }
+            if (clock.ElapsedMilliseconds >= 100) { progress(new("download", done, expected)); clock.Restart(); }
         }
         if (total >= 0 && total != done) throw new InvalidDataException("The download was interrupted. Try again.");
         progress(new("verify", done, done));

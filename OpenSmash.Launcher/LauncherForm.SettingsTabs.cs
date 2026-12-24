@@ -6,13 +6,13 @@ using System.Linq;
 namespace OpenSmash.Launcher;
 
 // Settings' list of tabs, down the left side of the page, and what its pages are drawn with. The everyday tabs come first
-// (Game, Display & Graphics, Controls, Online, Privacy); Manage install sits apart under them. Tabs that share a Group are
-// one entry, with their own names listed under it while the group is open (Manage install: Update, DLC, Storage).
+// (Game, Display & Graphics, Controls, Online, Privacy); Manage Install sits apart under them. Tabs that share a Group are
+// one entry, with their own names listed under it while the group is open (Manage Install: Update, DLC, Storage).
 // _settingsTabs stays one flat list, so Left / Right, "tab:N" and the panels found by a tab's Name work as before.
 // (Same in OpenSmash.Avalonia's SettingsTabStrip.cs.)
 public partial class LauncherForm
 {
-    const string ManageInstallGroup = "Manage install";
+    const string ManageInstallGroup = "Manage Install";
 
     string TabGroup(int t) => _settingsTabs[t].Group ?? _settingsTabs[t].Name;
     string TabLabel(int t) => _settingsTabs[t].Label ?? _settingsTabs[t].Name;
@@ -51,7 +51,7 @@ public partial class LauncherForm
         foreach (int t in SettingsGroupStarts())
         {
             if (_settingsTabs[t].Side && !side)
-            {   // (Manage install: tools, not settings, so a gap and a short line before it)
+            {   // (Manage Install: tools, not settings, so a gap and a short line before it)
                 side = true;
                 SettingsLine(g, x, x + w, y + 5 * s);
                 y += 16 * s;

@@ -4,11 +4,11 @@ using System.Linq;
 namespace OpenSmash.Visuals;
 
 // Settings' pages and their groups, and what boxes and switches are drawn with. Each page has a tile on Settings' first
-// screen (SettingsMenu.cs); pages that share a Group have one tile, and tabs on the page itself (Manage install: Update,
+// screen (SettingsMenu.cs); pages that share a Group have one tile, and tabs on the page itself (Manage Install: Update,
 // Storage). _settingsTabs stays one flat list, so "tab:N" and the panels found by a page's Name work as before.
 public sealed partial class ClassicSurface
 {
-    const string ManageInstallGroup = "Manage install";
+    const string ManageInstallGroup = "Manage Install";
 
     string TabGroup(int t) => _settingsTabs[t].Group ?? _settingsTabs[t].Name;
     string TabLabel(int t) => _settingsTabs[t].Label ?? _settingsTabs[t].Name;
@@ -47,6 +47,17 @@ public sealed partial class ClassicSurface
     }
 
     // The outline of a list, a text box or a button (active: open or being typed in).
+    // A text box in such a field: only its letters. (While it has the focus or the pointer, the theme would draw a dark box of its own over it.)
+    static void Bare(Avalonia.Controls.TextBox box)
+    {
+        box.Background = Avalonia.Media.Brushes.Transparent;
+        foreach (string state in new[] { "PointerOver", "Focused" })
+        {
+            box.Resources["TextControlForeground" + state] = box.Foreground;
+            foreach (string part in new[] { "TextControlBackground", "TextControlBorderBrush" }) box.Resources[part + state] = Avalonia.Media.Brushes.Transparent;
+        }
+        box.Resources["TextControlBorderThemeThicknessFocused"] = new Avalonia.Thickness(0);
+    }
     void SettingsBox(Graphics g, float x, float y, float w, float h, float hover, bool active = false, bool enabled = true)
     {
         float s = _s;

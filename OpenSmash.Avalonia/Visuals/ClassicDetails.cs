@@ -57,6 +57,7 @@ public sealed partial class ClassicSurface
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
+        if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
         if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){RoomType(e.Text);e.Handled=true;return;}   // (PlayRoom.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
@@ -72,6 +73,7 @@ public sealed partial class ClassicSurface
 
     void InitializeDetails()
     {
+        AttachedToVisualTree+=(_,_)=>StartMenuPads();DetachedFromVisualTree+=(_,_)=>StopMenuPads();   // (PadMenu.cs)
         InitializeSettings();LogicalChildren.Add(_settingEdit);VisualChildren.Add(_settingEdit);
         AttachedToVisualTree+=(_,_)=>ApplyWindowIcon();
         AttachedToVisualTree+=(_,_)=>UiLocale.Changed+=OnUiLanguageChanged;DetachedFromVisualTree+=(_,_)=>UiLocale.Changed-=OnUiLanguageChanged;
@@ -88,7 +90,7 @@ public sealed partial class ClassicSurface
     void FitSettingEdit(Rectangle rect)
     {
         _editFitted=rect;
-        _settingEdit.FontSize=15*_s/_pixelScale;_settingEdit.Width=Math.Max(1,(rect.Width-24*_s)/_pixelScale);_settingEdit.Height=Math.Max(1,(rect.Height-8*_s)/_pixelScale);
+        _settingEdit.FontSize=17*_s/_pixelScale;_settingEdit.Width=Math.Max(1,(rect.Width-24*_s)/_pixelScale);_settingEdit.Height=Math.Max(1,(rect.Height-8*_s)/_pixelScale);
         var r=new Rect((rect.X+12*_s)/_pixelScale,(rect.Y+4*_s)/_pixelScale,_settingEdit.Width,_settingEdit.Height);if(r!=_settingRect){_settingRect=r;InvalidateArrange();}
     }
     // A new language: fonts (CJK faces) and text outlines are rebuilt, and the mod browser gets the same catalog.
@@ -128,6 +130,7 @@ public sealed partial class ClassicSurface
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,YuzuLobby)){_editingKey=null;_settingEdit.IsVisible=false;}
             InvalidateVisual();return;
         }
+        if(key=="menu_sounds"){SoundsOn=value=="on";_iniValues[key]=value;_openDropdownKey=null;InvalidateVisual();return;}   // (the launcher's own: MenuSounds.cs)
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
@@ -206,10 +209,12 @@ public sealed partial class ClassicSurface
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
+            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+            if(setting.Text&&_padKey){string key=setting.Key;OpenBoard(setting.Label,_iniValues.GetValueOrDefault(key,""),longest,key=="room_password",v=>ChangeSetting(key,key=="room_password"?v:v.Trim()));return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
              // (Room password: masked; a room's address can be a long host name, its nickname 20 characters - YuzuRoomSettings)
-             _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+             _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=longest;
              _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
             if(IsSwitch(setting)){if(SettingOn(setting))ChangeSetting(setting.Key,_iniValues.GetValueOrDefault(setting.Key,setting.Values[0])==setting.Values[0]?setting.Values[1]:setting.Values[0]);return true;}   // (On / Off: flipped, no list)
             if(_pillRows.Contains(setting.Key)){StepSetting(setting,1,true);return true;}   // (every choice is on the row: the next one)
@@ -280,13 +285,4 @@ public sealed partial class ClassicSurface
     public void PluginActivity(bool running,string text="",bool failed=false)
     {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}_setupSaid=text;if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
     public void SelectMod(string id) {if(int.TryParse(id.Split(':').Last(),out int row))_sel=row;InvalidateVisual();}
-    public void ShowFileCheck(JsonElement result)
-    {
-        string problem=Str(result,"problem");
-        var lines=result.TryGetProperty("summary",out var summary)&&summary.ValueKind==JsonValueKind.Array?summary.EnumerateArray().Select(v=>v.GetString()??"").ToList():new List<string>();
-        if(problem!="")lines.Add(problem);
-        _gameOk=result.TryGetProperty("program",out var program)&&program.ValueKind==JsonValueKind.Object;
-        _gameStatus=_gameOk==true?"Game files checked and ready":problem!=""?problem:"No supported game program found";
-        Alert(_gameOk==true?"Files ready":"Check your game files",string.Join("\n",lines));
-    }
 }

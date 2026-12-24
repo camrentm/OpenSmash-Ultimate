@@ -849,6 +849,8 @@ static class Program
                   "ranked board: rows read (no name skipped, 3 fighters at most, colours checked, numeric ratings)");
             Check(RankedBoard.Parse("{\"message\":\"x\"}") == null && RankedBoard.Parse("[]")?.Count == 0, "ranked board: an error is no answer, an empty board is one");
             Check(await RankedBoard.TopAsync(null, null) == null, "ranked board: no accounts service, no answer");
+            Check(RankedBoard.Player(rb, "vex", 7) == rb[0] && RankedBoard.Player(rb, "Vex", 8) == null && RankedBoard.Player(rb, "Ann", 0) == null && RankedBoard.Player(null, "Vex", 7) == null
+                  && await RankedBoard.PlayerAsync(null, "Vex", 7) == null, "ranked board: a player's own row by name and number, once placed");
         }
         // ---- the fighter icons kept on disk (Fighters.Icon): a made-up PNG from a fake address, the requests counted
         {

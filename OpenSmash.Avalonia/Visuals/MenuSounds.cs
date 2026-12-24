@@ -1,5 +1,7 @@
 // The menus' sounds: short ones for moving, choosing, going back, changing page and bumping the edge, one when the launcher opens and
-// one when the game starts. All of them are made here from plain tones and noise; none comes from a file or from the game.
+// one when the game starts. Once the player's own game is installed they are the game's own menu sounds, read from its files on
+// this PC (Core/GameSounds.cs); until then, and for any the game's files lack, they are made here from plain tones and noise.
+// None of the game's comes with the launcher.
 using System.Runtime.InteropServices;
 using Avalonia.Input;
 namespace OpenSmash.Visuals;
@@ -11,8 +13,19 @@ enum MenuSound { Move, Choose, Back, Page, Bump, Land, Start, Done }
 static class MenuSounds
 {
     public const int Rate = 44100;
+    /// <summary>the track of the game's that is heard for each, by the game's name for it. Chosen by those names: the cursor,
+    /// "fixed" (a choice confirmed), a page change, the beep of a refusal, a panel sliding in, Ready to Fight, a save.</summary>
+    internal static readonly IReadOnlyDictionary<MenuSound, string> GameTracks = new Dictionary<MenuSound, string>
+    {
+        [MenuSound.Move] = "se_system_cursor", [MenuSound.Choose] = "se_system_fixed", [MenuSound.Back] = "se_system_cancel", [MenuSound.Page] = "se_system_page_change",
+        [MenuSound.Bump] = "se_system_beep", [MenuSound.Land] = "se_system_slide_in", [MenuSound.Start] = "se_system_r2f_fixed", [MenuSound.Done] = "se_system_save",
+    };
+    static volatile IReadOnlyDictionary<string, OpenSmash.Core.GameSound> _game = new Dictionary<string, OpenSmash.Core.GameSound>();
+    /// <summary>from now on these tracks of the game's (by name) are heard in place of the sounds made here</summary>
+    internal static void UseGame(IReadOnlyDictionary<string, OpenSmash.Core.GameSound> tracks) => _game = tracks;
+    internal static OpenSmash.Core.GameSound? FromGame(MenuSound sound) => _game.GetValueOrDefault(GameTracks[sound]);
     static readonly Dictionary<MenuSound, short[]> Made = [];
-    /// <summary>the sound's samples, one channel</summary>
+    /// <summary>the samples of the sound made here, one channel</summary>
     public static short[] Samples(MenuSound sound)
     {
         lock (Made) { if (Made.TryGetValue(sound, out var known)) return known; }
@@ -64,11 +77,12 @@ static class MenuSounds
         var done = mix.Select((v, i) => (short)(Math.Tanh(v) * 26000 * Math.Min(1, (mix.Length - i) / (double)fade))).ToArray();
         lock (Made) return Made[sound] = done;
     }
-    /// <summary>the sound as a wave file at this loudness (0 to 1)</summary>
-    public static byte[] Wave(MenuSound sound, double loud)
+    /// <summary>the sound as a wave file at this loudness (0 to 1): the game's where there is one, else the one made here</summary>
+    public static byte[] Wave(MenuSound sound, double loud) => Wave(FromGame(sound) ?? new(Samples(sound), Rate, 1), loud);
+    static byte[] Wave(OpenSmash.Core.GameSound sound, double loud)
     {
-        var at = Samples(sound); var to = new MemoryStream(); using var w = new BinaryWriter(to);
-        w.Write("RIFF"u8); w.Write(36 + at.Length * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(Rate); w.Write(Rate * 2); w.Write((short)2); w.Write((short)16);
+        var (at, rate, channels) = sound; var to = new MemoryStream(); using var w = new BinaryWriter(to);
+        w.Write("RIFF"u8); w.Write(36 + at.Length * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)channels); w.Write(rate); w.Write(rate * channels * 2); w.Write((short)(channels * 2)); w.Write((short)16);
         w.Write("data"u8); w.Write(at.Length * 2); foreach (short v in at) w.Write((short)(v * loud));
         w.Flush(); return to.ToArray();
     }
@@ -100,11 +114,11 @@ static class MenuSounds
         catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) { _broken = true; }
     }
     [DllImport("winmm.dll", EntryPoint = "PlaySoundW", ExactSpelling = true)] static extern bool PlaySound(IntPtr wave, IntPtr module, uint how);
-    static readonly Dictionary<(MenuSound, int), IntPtr> Waves = [];   // (they stay where they are for as long as the launcher runs: Windows reads them while it plays)
+    static readonly Dictionary<(MenuSound, int, OpenSmash.Core.GameSound?), IntPtr> Waves = [];   // (they stay where they are for as long as the launcher runs: Windows reads them while it plays)
     static void PlayWindows(MenuSound sound, double loud)
     {
-        var key = (sound, (int)Math.Round(loud * 20));
-        if (!Waves.TryGetValue(key, out var at)) { var wave = Wave(sound, key.Item2 / 20.0); at = Marshal.AllocHGlobal(wave.Length); Marshal.Copy(wave, 0, at, wave.Length); Waves[key] = at; }
+        var key = (sound, (int)Math.Round(loud * 20), FromGame(sound));   // (the game's may come after the one made here was heard)
+        if (!Waves.TryGetValue(key, out var at)) { var wave = Wave(key.Item3 ?? new(Samples(sound), Rate, 1), key.Item2 / 20.0); at = Marshal.AllocHGlobal(wave.Length); Marshal.Copy(wave, 0, at, wave.Length); Waves[key] = at; }
         PlaySound(at, IntPtr.Zero, 0x0001 | 0x0002 | 0x0004);   // (without waiting, nothing if it cannot, from memory)
     }
     static string? _folder, _player;
@@ -113,8 +127,8 @@ static class MenuSounds
         _folder ??= Directory.CreateTempSubdirectory("opensmash-sounds").FullName;
         _player ??= (OperatingSystem.IsMacOS() ? ["/usr/bin/afplay"] : new[] { "/usr/bin/pw-play", "/usr/bin/paplay", "/usr/bin/aplay" }).FirstOrDefault(File.Exists) ?? "";
         if (_player == "") { _broken = true; return; }
-        int level = (int)Math.Round(loud * 20); string file = Path.Combine(_folder, $"{sound}-{level}.wav");
-        if (!File.Exists(file)) File.WriteAllBytes(file, Wave(sound, level / 20.0));
+        var game = FromGame(sound); int level = (int)Math.Round(loud * 20); string file = Path.Combine(_folder, $"{sound}-{level}{(game == null ? "" : "-game")}.wav");
+        if (!File.Exists(file)) File.WriteAllBytes(file, Wave(game ?? new(Samples(sound), Rate, 1), level / 20.0));
         var how = new System.Diagnostics.ProcessStartInfo(_player) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }; how.ArgumentList.Add(file);
         using var run = System.Diagnostics.Process.Start(how);
     }
@@ -144,18 +158,18 @@ public sealed partial class ClassicSurface
     /// <summary>as loud as the game is set, and quiet beside it</summary>
     internal void Sound(MenuSound sound)
     {
-        if (!Lively || !SoundsOn || IsInstaller || GameRunning && !StartingGame) return;
+        if (!Lively || !SoundsOn || GameRunning && !StartingGame) return;
         MenuSounds.Play(sound, .5 * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
     }
 
     // Moving makes its sound on every page alike: when what is selected changed right after a key or a move of the pointer.
     double _inputAt = -9, _backAt = -9; string _heardAt = "", _heardPage = "", _backFrom = "";
-    string SoundPage => _view + ":" + _newsOpen + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen ? _settingsTab : 0) + ":" + HasPrompt;
+    string SoundPage => IsInstaller ? SetupPage + ":" + HasPrompt : _view + ":" + _newsOpen + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen && !SettingsSide ? _settingsTab : 0) + ":" + HasPrompt;
     /// <summary>what is chosen on a page that keeps it elsewhere than in _sel</summary>
     string _soundAt = "";
     void SelectionSound()
     {
-        string page = SoundPage, now = HasPrompt ? _hover : _view == "play" ? _playSel : _sel + "|" + _soundAt + "|" + _help;
+        string page = SoundPage, now = HasPrompt ? _hover : IsInstaller ? _setupSel : _view == "play" ? _playSel : _sel + "|" + _soundAt + "|" + _help;
         if (_backFrom != "" && Now - _backAt < .1 && page != _backFrom) Sound(MenuSound.Back);   // (Escape left a page, a menu or a question)
         _backFrom = "";
         bool same = page == _heardPage; string was = _heardAt; (_heardPage, _heardAt) = (page, now);
@@ -165,6 +179,6 @@ public sealed partial class ClassicSurface
     void ChoiceSound(string id)
     {
         if (id is "close" or "min" or "max") return;
-        Sound(id.StartsWith("nav:") && id != "nav:back" || id == "brand" ? MenuSound.Page : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") ? MenuSound.Back : MenuSound.Choose);
+        Sound(id.StartsWith("setup:tab:") || id.StartsWith("nav:") && id != "nav:back" || id == "brand" ? MenuSound.Page : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") ? MenuSound.Back : MenuSound.Choose);
     }
 }

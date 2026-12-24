@@ -8,14 +8,21 @@ public sealed partial class ClassicSurface
         readonly HashSet<string> _pillRows = new();   // (the rows that show all their choices: a click steps to the next one)
         void PaintSettings(Graphics g, int W, int H)
         {
+            bool side = SettingsSide && _settingsTabs.Length > 0;   // (the version with a column: SettingsColumn.cs)
+            if (side) _settingsOpen = true;
             PaintSettingsLeaving(g, W, H);
             if (!_settingsOpen || _settingsTabs.Length == 0) { PaintSettingsTiles(g, W, H); return; }   // (SettingsMenu.cs)
             float s = _s, cw = Math.Min(980 * s, W - 2 * Math.Min(Gutter, 40) * s), x = (W - cw) / 2;
+            if (side) { (_, _, x, cw) = SideLayout(W); PaintSettingsColumn(g, W, H); }
             int tab = _settingsTab = Math.Clamp(_settingsTab, 0, _settingsTabs.Length - 1);
-            bool strip = W < TabsNarrow * s && SettingsGroupMembers(tab).Length > 1;
+            bool strip = !side && W < TabsNarrow * s && SettingsGroupMembers(tab).Length > 1;
             if (strip) using (var b = new SolidBrush(PageColor())) g.FillRectangle(b, 0, HeaderH * s, W, 106 * s);
-            (_bandPage, _bandEnd) = ("Settings", SettingsGroupMembers(tab).Length > 1 ? 54 : 40); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 40); PaintBack(g);
-            PaintSettingsTabs(g, W, tab);
+            void Head()
+            {
+                if (side) { PaintSectionHead(g, "Settings"); return; }
+                (_bandPage, _bandEnd) = ("Settings", SettingsGroupMembers(tab).Length > 1 ? 54 : 40); PaintSectionHead(g, TabLabel(tab)); (_bandPage, _bandEnd) = ("", 40); PaintBack(g);
+                PaintSettingsTabs(g, W, tab);
+            }
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
             _settingsScrollScale = s;
@@ -23,15 +30,19 @@ public sealed partial class ClassicSurface
             if (_settingsTabs[tab].Name is "Storage" or "Update")
             {
                 _settingsMaxScroll = _settingsScroll = 0;
-                if (_settingsTabs[tab].Name == "Update") { PaintUpdateSettings(g, W, x, cw); return; }
+                if (_settingsTabs[tab].Name == "Update") { PaintUpdateSettings(g, W, x, cw); Head(); return; }
                 if (_storageText.Length == 0 && !_storageBusy) Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = StorageStatusAsync());
-                PaintStorageSettings(g, W, x, cw); return;
+                PaintStorageSettings(g, W, x, cw); Head(); return;
             }
 
             var vis = GetVisibleSettings();
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
-            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0;
+            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? 16 * s : 0;
+            if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
+            // (a page that is only a little too long for the window stands closer instead of scrolling)
+            int headed = SettingCatalog.Headings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
+            if (!side && pageCount * rowH + headed * headH - 10 * s > seen && pageCount * 72 * s + headed * 40 * s - 10 * s <= seen) (bh, rowH, headH) = (58 * s, 72 * s, 40 * s);
             _settingsRowH = rowH;
             // (a section's name over its first listed row - SettingCatalog.Headings: the rows a choice hides - Online mode's -
             // take their heading with them only when the whole section is hidden)
@@ -44,51 +55,69 @@ public sealed partial class ClassicSurface
             }
             _sectionTop = new[] { 0f }; _rowTop = rowTops; _rowHeadH = rowHeadH;
 
-            float listTop = 156 * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
-            if (content < viewH) listTop += Math.Min(48 * s, (viewH - content) * .3f);   // (a short page stands a little lower)
+            float listTop = side ? SideTop(W) - (pageCount > 0 ? rowHeadH[pageStart] : 0) : 156 * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
+            if (content < viewH && !side) listTop += Math.Min(48 * s, (viewH - content) * .3f);   // (a short page stands a little lower)
             viewH = Math.Max(rowH, H - StatusH * s - listTop);
             _settingsViewTop = listTop; _settingsViewH = viewH;
             _settingsMaxScroll = content > viewH ? content + 6 * s - viewH : 0;   // (rows that just fit need no scrollbar)
             _settingsScroll = Math.Min(_settingsScroll, _settingsMaxScroll);
+            float scrolled = _settingsMaxScroll == 0 ? 0 : MathF.Round(Glide("scroll:" + tab, _settingsScroll, 24, _pressed == "setscroll"));   // (whole pixels: the letters stay sharp)
 
-            bool rowHover = _hover.StartsWith("set:") || _hover.StartsWith("vol:");
+            // (the row pointed at stays the selected one when the pointer moves off it)
+            for (int i = pageStart; !_keys && _openDropdownKey == null && i < pageStart + pageCount; i++)
+                if (SettingOn(vis[i]) && ($"{_hover}:".StartsWith($"set:{Array.IndexOf(_settings, vis[i])}:") || _hover == "vol:" + vis[i].Key)) _sel = i;
             var clip = g.Save();
-            g.SetClip(new RectangleF(0, listTop - 14 * s, W, viewH + 14 * s));
+            g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));   // (the list runs under the band at the top and the help bar)
             int openIdx = -1; RectangleF openAt = default;
-            bool Lit(int i) { string id = $"set:{Array.IndexOf(_settings, vis[i])}"; return SettingOn(vis[i]) && (_hover == id || _hover.StartsWith(id + ":") || _hover == "vol:" + vis[i].Key || _openDropdownKey == vis[i].Key || !rowHover && _openDropdownKey == null && _sel == i); }
+            bool Lit(int i) { return SettingOn(vis[i]) && (_openDropdownKey == vis[i].Key || _openDropdownKey == null && _sel == i && !InColumn); }
             foreach (int i in Enumerable.Range(pageStart, pageCount).OrderBy(Lit))   // (the selected one last: its frame lies over its neighbours)
             {
                 var set = vis[i];
                 int idx = Array.IndexOf(_settings, set);
                 string id = $"set:{idx}", val = ShownValue(set);
                 bool enabled = SettingOn(set), on = Lit(i), cards = set.Action != null && set.Key is not ("preload_shaders" or "arena_update" or "arena_remove" or "arena_cancel");
-                float ry = listTop + rowTops[i] - _settingsScroll, since = on ? OptSince("row:" + set.Key) : 1;
-                bool inView = ry + bh > listTop && ry < listTop + viewH;
+                float ry = listTop + rowTops[i] - scrolled, since = on ? OptSince("row:" + set.Key) : 1;
+                bool inView = ry + bh > HeaderH * s && ry < listTop + viewH;
                 if (on)
                 {
                     _help = OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key));
+                    if (_help == "" && set.Key is "remap") _help = OpenSmash.Launcher.UiLocale.Text("Buttons, dead zones and stick calibration.");
+                    if (_help == "" && set.Key is "dpad_moves" or "stick_taunts") _help = OpenSmash.Launcher.UiLocale.Text(set.Key == "dpad_moves" ? "Use the D-pad to move, not to taunt." : "Use the left stick to taunt, not to move.");
                     if (_help == "" && set.Key is "pads") _help = OpenSmash.Launcher.UiLocale.Text(val);   // (the file it opens)
                 }
-                if (!inView && ry - rowHeadH[i] > listTop + viewH) continue;
-                var st = PushIn(g, i - pageStart);
-                if (rowHeadH[i] > 0) PaintName(g, heads[i - pageStart], x + 2 * s + NameWidth(heads[i - pageStart], 17 * s) / 2, ry - 27 * s, 17 * s, ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent);
+                if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
+                { float ew = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - (side ? 14 : 24) * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - ctlH) / 2), (int)ew, (int)ctlH); }
+                if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
+                // (beside the categories a row goes out as it leaves the list at the top: no sliver of it stays under the band)
+                float left = side ? 1 - Clamp01((listTop - ry) / (bh * .8f)) : 1; if (left <= 0) continue;
+                var st = PushIn(g, i - pageStart); _alpha *= left; if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
+                if (rowHeadH[i] > 0)
+                {
+                    string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);
+                    Still(g, "head:" + head, x + 2 * s, ry - (side ? 33 : 40) * s, wide, 26 * s, 3 * s, (d, l, t) => PaintName(d, head, l + wide / 2, t + 13 * s, 17 * s, ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent));
+                }
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
-                const float gap = 14; float ctlH = 38 * s, inset = 24 * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, 25 * s), gapName = 46 * s;
+                const float gap = 14; float inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
                 int[] order = IsSwitch(set) ? [1, 0] : Enumerable.Range(0, set.Values.Length).ToArray();
-                float pw = 0, ctlW = Math.Min(330 * s, cw * .46f);
+                float pw = 0, ctlW = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f);
                 bool pills = false;
-                if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
+                if (side && set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
-                    pw = Math.Max(158 * s, set.Labels.Max(l => WordWidth(l, 19 * s)) + 26 * s);
-                    float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * .42f);
+                    pw = (ctlW - gap * s * (order.Length - 1)) / order.Length;
+                    pills = set.Labels.Max(l => WordWidth(l, optPx)) * .8f <= pw - 16 * s;   // (a little smaller, or a list)
+                }
+                else if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
+                {
+                    pw = Math.Max((side ? 130 : 158) * s, set.Labels.Max(l => WordWidth(l, 19 * s)) + 26 * s);
+                    float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * (IsSwitch(set) ? .34f : .42f));
                     if (all > room && IsSwitch(set)) { pw = Math.Max(64 * s, (room - gap * s) / 2); all = pw * 2 + gap * s; }
                     if (pills = all <= room) ctlW = all;
                 }
-                if (cards) (ctlW, inset) = (Math.Min(392 * s, cw * .4f), 0);
-                if (set.Slider) ctlW = Math.Min(620 * s, cw * .56f);
-                float ctlX = x + cw - ctlW - inset, cy = ry + (bh - ctlH) / 2, split = cards ? ctlX : ctlX - 34 * s;
-                var (names, npx, shownW) = OptName(set.Label, 25 * s, split - x - nameLeft - 26 * s);
+                if (cards) (ctlW, inset) = side ? (ctlW + inset, 0) : (Math.Min(392 * s, cw * .4f), 0);
+                if (set.Slider && !side) ctlW = Math.Min(620 * s, cw * .56f);
+                float ctlX = x + cw - ctlW - inset, cy = ry + (bh - ctlH) / 2, split = cards ? ctlX - (side ? 24 * s : 0) : ctlX - (side ? 24 : 34) * s;
+                var (names, npx, shownW) = OptName(set.Label, namePx, split - x - nameLeft - 26 * s);
                 OptRow(g, x, ry, cw, bh, split, RowMark(set.Key), names, npx, on, since, enabled);
                 var control = new RectangleF(ctlX, cy, ctlW, ctlH);
                 if (inView) _settingRowRects.Add((set.Key, new RectangleF(x + nameLeft, ry + bh / 2 - names.Length * npx * .55f, shownW, names.Length * npx * 1.1f), control));
@@ -98,19 +127,14 @@ public sealed partial class ClassicSurface
                 float Top(float y) => Math.Max(y, listTop);
                 void Hit(string hit, float hx, float hy, float hw, float hh) { float t = Top(hy), b = Math.Min(hy + hh, listTop + viewH); if (live && b > t) AddHit(hit, hx, t, hw, b - t); }
                 Hit(id, x, ry, cw, bh);
-                if (set.Text && inView) _editRects[set.Key] = new Rectangle((int)ctlX, (int)cy, (int)ctlW, (int)ctlH);
                 if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
                 else if (set.Slider) { if (inView) PaintVolume(g, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
                 else if (pills)
                 {
                     _pillRows.Add(set.Key);
                     string current = _iniValues.GetValueOrDefault(set.Key, set.Values[0]);
-                    for (int n = 0; n < order.Length; n++)
-                    {
-                        int vi = order[n]; string opt = $"{id}:opt:{vi}"; float px = ctlX + n * (pw + gap * s);
-                        OptPill(g, set.Labels![vi], px, cy, pw, ctlH, set.Values[vi] == current, enabled, false, Hov(opt, enabled && _hover == opt));
-                        Hit(opt, px, cy, pw, ctlH);
-                    }
+                    OptChoices(g, set.Key, id, set.Labels!, order, Array.IndexOf(set.Values, current), ctlX, cy, pw, ctlH, gap * s, enabled, optPx);
+                    for (int n = 0; n < order.Length; n++) Hit($"{id}:opt:{order[n]}", ctlX + n * (pw + gap * s), cy, pw, ctlH);
                 }
                 else if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)
                     PaintWord(g, val, ctlX + ctlW / 2, cy + ctlH / 2, 22 * s, OptInk);
@@ -126,14 +150,15 @@ public sealed partial class ClassicSurface
                     }
                     Hit(id + ":dd", ctlX, cy, ctlW, ctlH);
                 }
-                else { OptPill(g, val, ctlX, cy, ctlW, ctlH, true, enabled, set.Action == null, Hov(id + ":dd", enabled && _hover == id + ":dd")); Hit(id + ":dd", ctlX, cy, ctlW, ctlH); }
+                else { var pill = g.Save(); Sink(g, id + ":dd", ctlX, cy, ctlW, ctlH); OptPill(g, val, ctlX, cy, ctlW, ctlH, true, enabled, set.Action == null, Hov(id + ":dd", enabled && _hover == id + ":dd"), optPx); g.Restore(pill); Hit(id + ":dd", ctlX, cy, ctlW, ctlH); }
                 PopFade(g, st);
             }
             g.Restore(clip);
+            Head();
 
             if (_settingsMaxScroll > 0)
             {
-                float trackX = Math.Min(x + cw + 26 * s, W - 12 * s), thumbH = Math.Max(36 * s, viewH * viewH / content), trackH = viewH - 14 * s, thumbY = listTop + (trackH - thumbH) * (_settingsScroll / _settingsMaxScroll);
+                float trackX = Math.Min(x + cw + 26 * s, W - 12 * s), thumbH = Math.Max(36 * s, viewH * viewH / content), trackH = viewH - 14 * s, thumbY = listTop + (trackH - thumbH) * (scrolled / _settingsMaxScroll);
                 (_settingsTrackTop, _settingsTrackH, _settingsThumbH) = (listTop, trackH, thumbH);
                 using (var p = ArtworkTheme.RoundRect(trackX, listTop, 7 * s, trackH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(OptInk, .14f))) g.FillPath(b, p);
                 using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(_pressed == "setscroll" ? Vivid(PageColor()) : OptMark)) g.FillPath(b, p);
@@ -147,9 +172,14 @@ public sealed partial class ClassicSurface
                 string key = _editingKey;
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_editingKey == key) FitSettingEdit(editAt); });
             }
-            if (openIdx >= 0) PaintDropdown(g, W, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), openAt.X, openAt.Y, openAt.Width, openAt.Height);
+            // (a list goes the way it came when it is closed)
+            if (openIdx >= 0) { (_listLeaving, _listAt) = (vis[openIdx], openAt); PaintDropdown(g, W, H, vis[openIdx], Array.IndexOf(_settings, vis[openIdx]), openAt.X, openAt.Y, openAt.Width, openAt.Height, true); }
+            else if (_listLeaving is { } gone) PaintDropdown(g, W, H, gone, Array.IndexOf(_settings, gone), _listAt.X, _listAt.Y, _listAt.Width, _listAt.Height, false);
+            if (scrolled != MathF.Round(_settingsScroll) || _scrollWas != scrolled) HoverFollows();
+            _scrollWas = scrolled;
         }
 
+        Setting? _listLeaving; RectangleF _listAt; double _listShutAt = -1; float _scrollWas;
         readonly List<(string Key, RectangleF Name, RectangleF Control)> _settingRowRects = new();   // (this frame's rows: tests/desktop/SettingsChecks.cs)
 
         // A value wider than its field (a long server address or name) ends in "…" instead of being cut through a letter.
@@ -173,13 +203,20 @@ public sealed partial class ClassicSurface
             float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s;
             DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72));
             float trackX = l + z + 12 * s, trackW = Math.Max(30 * s, r - z * 1.2f - 18 * s - trackX);
-            OptSlider(g, trackX, y, trackW, h, vol / 100f, on, enabled);
+            OptSlider(g, trackX, y, trackW, h, Glide("volume", vol / 100f, 30, _pressed == "vol:volume"), on, enabled);
             (_volTrackX, _volTrackW, _volTrackY, _volTrackH, _volTrackValid) = (trackX, trackW, y, h, true);
         }
 
-        void PaintDropdown(Graphics g, int W, int H, Setting set, int idx, float fx, float fy, float fw, float fh)
+        void PaintDropdown(Graphics g, int W, int H, Setting set, int idx, float fx, float fy, float fw, float fh, bool open)
         {
-            float s = _s;
+            float s = _s, e;
+            if (open) { _listShutAt = -1; e = ArtworkTheme.Ease(Clamp01((float)(Now - _ddAt) / .13f)); }
+            else
+            {
+                if (_listShutAt < 0) _listShutAt = FrozenTime != null && !WipeWhenFrozen ? Now - 1 : Now;
+                e = 1 - (float)(Now - _listShutAt) / .08f;
+                if (e <= 0 || e > 1) { _listLeaving = null; _listShutAt = -1; return; }
+            }
             var vals = set.Values;
             const int MaxRows = SettingsDropdownRows;
             int count = Math.Min(vals.Length, MaxRows);
@@ -203,39 +240,38 @@ public sealed partial class ClassicSurface
             float ly = fy + fh + 9 * s;
             bool up = ly + listH > H - StatusH * s - 8 * s;
             if (up) ly = fy - 9 * s - listH;
-            float e = ArtworkTheme.Ease(Clamp01((float)(Now - _ddAt) / 0.16f));
-
             var st = g.Save();
-            float shown = listH * e;
+            float shown = listH * (.35f + .65f * e); _alpha = Math.Min(1, e * 1.4f);   // (it grows out of its field and is there at once)
             g.SetClip(new RectangleF(fx - 4 * s, up ? ly + listH - shown : ly - 4 * s, fw + 8 * s, shown + 8 * s), CombineMode.Intersect);
-            using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, fx - 3.5f * s, ly - 3.5f * s, fw + 7 * s, listH + 7 * s);
-            using (var b = new SolidBrush(ArtworkTheme.Bg2)) g.FillRectangle(b, fx, ly, fw, listH);
-            for (int r = 0; r < count; r++)
+            using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, fx - 3.5f * s, ly - 3.5f * s, fw + 7 * s, listH + 7 * s);
+            using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, fx, ly, fw, listH);
+            // (a long list glides from line to line)
+            float first = Glide("list:" + set.Key, _ddFirst, 24);
+            var inside = g.Save(); g.SetClip(new RectangleF(fx, ly + 4 * s, fw, count * itemH), CombineMode.Intersect);
+            for (int vi = Math.Max(0, (int)MathF.Floor(first)); vi < vals.Length && vi < first + count; vi++)
             {
-                int vi = _ddFirst + r;
-                float iy = ly + 4 * s + r * itemH;
-                bool hot = _dropdownHoverIndex == vi, sel = vals[vi] == current;
+                float iy = ly + 4 * s + (vi - first) * itemH;
+                bool hot = open && _dropdownHoverIndex == vi, sel = vals[vi] == current;
                 if (sel || hot)
-                    using (var b = new SolidBrush(sel ? Color.FromArgb(255, 248, 202, 66) : OptPale)) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
+                    using (var b = new SolidBrush(A(hot ? Vivid(PageColor()) : Color.FromArgb(255, 248, 202, 66)))) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
                 string opt = set.Labels != null && vi < set.Labels.Length ? set.Labels[vi] : vals[vi];
-                var optClip = g.Save();
-                g.SetClip(new RectangleF(fx + 14 * s, iy, Math.Max(1, fw - 48 * s), itemH), CombineMode.Intersect);
-                float opx = 19 * s, ow = WordWidth(opt, opx), oroom = fw - 60 * s; if (ow > oroom) { opx *= Math.Max(.6f, oroom / ow); ow = WordWidth(opt, opx); }
-                PaintWord(g, opt, fx + 18 * s + ow / 2, iy + itemH / 2, opx, hot || sel ? OptInk : ArtworkTheme.Mix(OptInk, Color.White, .25f));
-                g.Restore(optClip);
+                float opx = 19 * s, ow = WordWidth(opt, opx), oroom = fw - 66 * s; if (ow > oroom) { opx *= Math.Max(.6f, oroom / ow); ow = Math.Min(oroom, WordWidth(opt, opx)); }
+                Color ink = hot ? Color.White : sel ? OptInk : ArtworkTheme.Mix(OptInk, Color.White, .25f);
+                Still(g, $"line:{opt}:{opx}:{ink.ToArgb()}", fx + 20 * s, iy, ow, itemH, 3 * s, (d, l, t) => PaintWord(d, opt, l + ow / 2, t + itemH / 2, opx, ink));
                 if (sel)
-                    using (var pen = new Pen(Color.Black, Math.Max(1.6f, 2 * s)))
-                        g.DrawLines(pen, new[] { new PointF(fx + fw - 28 * s, iy + itemH / 2), new PointF(fx + fw - 23 * s, iy + itemH / 2 + 5 * s), new PointF(fx + fw - 14 * s, iy + itemH / 2 - 5 * s) });
-                AddHit($"set:{idx}:opt:{vi}", fx, iy, fw, itemH);
+                    using (var pen = new Pen(A(ink), Math.Max(1.6f, 2.6f * s)))
+                        g.DrawLines(pen, new[] { new PointF(fx + fw - 30 * s, iy + itemH / 2), new PointF(fx + fw - 25 * s, iy + itemH / 2 + 5 * s), new PointF(fx + fw - 16 * s, iy + itemH / 2 - 5 * s) });
+                if (open) { float t = Math.Max(iy, ly), b = Math.Min(iy + itemH, ly + listH); if (b > t) AddHit($"set:{idx}:opt:{vi}", fx, t, fw, b - t); }
             }
+            g.Restore(inside);
             if (vals.Length > MaxRows)
             {
                 float trackH = count * itemH, thumbH = trackH * MaxRows / vals.Length;
-                float thumbY = ly + 4 * s + (trackH - thumbH) * _ddFirst / (vals.Length - MaxRows);
-                using var b = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.4f));
-                g.FillRectangle(b, fx + fw - 5 * s, thumbY, 2 * s, thumbH);
+                float thumbY = ly + 4 * s + (trackH - thumbH) * first / (vals.Length - MaxRows);
+                using var b = new SolidBrush(A(ArtworkTheme.Fade(OptInk, .45f)));
+                g.FillRectangle(b, fx + fw - 5 * s, thumbY, 3 * s, thumbH);
             }
-            g.Restore(st);
+            g.Restore(st); _alpha = 1;
         }
 
         void PaintModPickDropdown(Graphics g, int H, ModLine line, float fx, float fy, float fw, float fh)

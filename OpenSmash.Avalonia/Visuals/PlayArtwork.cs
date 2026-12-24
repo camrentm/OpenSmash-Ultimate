@@ -500,10 +500,11 @@ public sealed partial class ClassicSurface
     bool WarmMenu(PlayMenu m, int W, float top, float bottom)
     {
         if (_warm == m.Id + W + m.Items.Length || !PlayRoom(W, bottom - top, 4)) return false;
-        _warm = m.Id + W + m.Items.Length;
         var (help, on, at) = (_help, _playSel, _playSelAt);
         using var g = Graphics.FromImage(new Bitmap(1, 1));
-        PaintPlayMenu(g, m, W, top, bottom, false, 1);
+        (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
+        try { PaintPlayMenu(g, m, W, top, bottom, false, 1); } finally { _warming = false; }
+        if (!_warmLeft) _warm = m.Id + W + m.Items.Length;
         (_help, _playSel, _playSelAt) = (help, on, at);   // (what is selected stays so: the next move has its light and its sound)
         return true;
     }

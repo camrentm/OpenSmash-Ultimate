@@ -114,13 +114,22 @@ namespace OpenSmash.Core
         }
 
         /// <summary>the board's first rows for a region (null: every region); null when the service did not answer with one</summary>
-        public static async Task<List<RankedRow>> TopAsync(Account account, string region, int limit = 10)
+        public static Task<List<RankedRow>> TopAsync(Account account, string region, int limit = 10) => AskAsync(account, region, null, limit);
+
+        /// <summary>one player's own row over every region, found by name and number; null when there is none, or no answer</summary>
+        public static async Task<RankedRow> PlayerAsync(Account account, string username, int tag) =>
+            string.IsNullOrEmpty(username) ? null : Player(await AskAsync(account, null, username, 50), username, tag);
+
+        public static RankedRow Player(List<RankedRow> rows, string username, int tag) =>
+            rows?.FirstOrDefault(r => r.Placed && r.Tag == tag && string.Equals(r.Username, username, StringComparison.OrdinalIgnoreCase));
+
+        static async Task<List<RankedRow>> AskAsync(Account account, string region, string search, int limit)
         {
             if (account == null || !account.Service.Configured) return null;
             if (region != null && !Regions.Contains(region)) region = null;
             try
             {
-                string body = JsonSerializer.Serialize(new Dictionary<string, object> { ["p_region"] = region, ["p_search"] = null, ["p_fighter"] = null, ["p_limit"] = Math.Clamp(limit, 1, 50), ["p_offset"] = 0 });
+                string body = JsonSerializer.Serialize(new Dictionary<string, object> { ["p_region"] = region, ["p_search"] = search, ["p_fighter"] = null, ["p_limit"] = Math.Clamp(limit, 1, 50), ["p_offset"] = 0 });
                 return Parse(await account.AnonRpcAsync(Rpc, body))?.Take(Math.Max(0, limit)).ToList();
             }
             catch (Exception e) when (e is AccountException || e is HttpRequestException || e is TaskCanceledException || e is InvalidOperationException) { return null; }

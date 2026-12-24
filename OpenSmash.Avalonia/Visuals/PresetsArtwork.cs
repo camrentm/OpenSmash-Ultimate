@@ -132,6 +132,7 @@ public sealed partial class ClassicSurface
         {
             if (id is "ps:ask:save" or "ps:ask:empty" or "ps:ask:current") PresetAskDone(id[7..]);
             else if (id == "ps:ask:cancel") PresetAskClose();
+            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v); else _presetName!.Focus(); }   // (PadBoard.cs)
             else if (id is "close" or "min" or "max") return false;
             return true;
         }
@@ -219,7 +220,7 @@ public sealed partial class ClassicSurface
     }
 
     // Called from UpdateNativeControls and ArrangeOverride.
-    void UpdatePresetControls() { if (_presetName != null) _presetName.IsVisible = _presetAsk != "" && _modal == null; }
+    void UpdatePresetControls() { if (_presetName != null) _presetName.IsVisible = _presetAsk != "" && _modal == null && _board == null; }
     void ArrangePresets()
     {
         if (_presetName == null) return;
@@ -237,7 +238,7 @@ public sealed partial class ClassicSurface
                 if (_presetName == null) return;
                 float s = _s;
                 SettingsBox(d, x, y, w, 50 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name");
-                AddHit("ps:ask:name", x, y, w, 50 * s);   // (a controller stops on it to type)
+                AddHit("ps:ask:name", x, y, w, 50 * s);   // (PadMenu.cs: the on-screen keyboard)
                 var r = new Rect((x + 16 * s) / _pixelScale, (y + 10 * s) / _pixelScale, Math.Max(1, (w - 32 * s) / _pixelScale), 30 * s / _pixelScale);
                 double font = 18 * s / _pixelScale;
                 if (r != _presetNameRect || Math.Abs(_presetName.FontSize - font) > .01)

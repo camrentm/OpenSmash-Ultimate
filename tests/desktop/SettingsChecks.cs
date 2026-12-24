@@ -36,9 +36,11 @@ static class SettingsChecks
         CommentsKept(temporary);
         Language(temporary);
         GameMenuSettings(temporary);
-        Keyboard(temporary);
+        bool side = ClassicSurface.SettingsSide; ClassicSurface.SettingsSide = false;   // (the tiles' keys; the column's: PadMenuChecks.cs)
+        try { Keyboard(temporary); NarrowWindows(temporary); } finally { ClassicSurface.SettingsSide = side; }
+        ClassicSurface.SettingsSide = true;
+        try { NarrowWindows(temporary); } finally { ClassicSurface.SettingsSide = side; }
         OtherSizes(temporary);
-        NarrowWindows(temporary);
     }
 
     // (2026-12-19) The page at other window sizes (16:9 from 640 × 360 up, drawn from the height): a text box left open
@@ -61,6 +63,12 @@ static class SettingsChecks
         var box = ((Avalonia.Controls.TextBox)Private("_settingEdit").GetValue(s)!).Bounds;
         var field = ((Dictionary<string, System.Drawing.Rectangle>)Private("_editRects").GetValue(s)!)["name"];
         Check(box.X >= field.X && box.Right <= field.Right && box.Y >= field.Y && box.Bottom <= field.Bottom, $"resized while typing a name: the box {box} stays in its field {field}");
+        using (var typing = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)!)
+        {   // (the theme's own dark box over the field hid the letters)
+            var pixel = new byte[4]; var hold = System.Runtime.InteropServices.GCHandle.Alloc(pixel, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { typing.CopyPixels(new Avalonia.PixelRect((int)box.Right - 6, (int)box.Center.Y, 1, 1), hold.AddrOfPinnedObject(), 4, 4); } finally { hold.Free(); }
+            Check(pixel.Take(3).All(c => c > 200), "the field stays light while a name is typed in it");
+        }
         s.Activate("tab:" + Array.IndexOf(tabs, "Display & Graphics")); Render();
         float max = (float)Private("_settingsMaxScroll").GetValue(s)!;
         Private("_settingsScroll").SetValue(s, max); Render();
@@ -78,7 +86,7 @@ static class SettingsChecks
     // under its control, and the Update and Storage cards' buttons stay inside their card without overlapping.
     static void NarrowWindows(string temporary)
     {
-        string root = Root(temporary, "settings-narrow", true);
+        string root = Root(temporary, "settings-narrow" + ClassicSurface.SettingsSide, true);
         string exe = new OpenSmash.Core.Project(root, OpenSmash.Core.Project.CurrentPlatform).GameExecutable;
         Directory.CreateDirectory(Path.GetDirectoryName(exe)!); File.WriteAllText(exe, "synthetic fixture");
         var window = new MainWindow([], root, enableBackgroundActions: false);
@@ -100,9 +108,10 @@ static class SettingsChecks
         // tiles or tabs: each once, inside the window, over the help bar and clear of each other
         void Entries(string what, string[] pages, bool group)
         {
+            if (ClassicSurface.SettingsSide) (what, pages, group) = ("column, " + what, tabs, false);   // (every category, on every page)
             var list = hits.Where(hit => hit.Id.StartsWith("tab:") || hit.Id.StartsWith("tabg:")).ToArray();
             Check(list.All(hit => hit.R.Left >= 0 && hit.R.Right <= window.Width && hit.R.Bottom < window.Height * 672 / 720) && list.All(a => list.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), what + ": they are apart and in the window");
-            Check(list.Length == pages.Length + (group ? 1 : 0) && pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == (group ? 1 : 0), what + ": " + string.Join(", ", pages) + (group ? " and Manage install" : ""));
+            Check(list.Length == pages.Length + (group ? 1 : 0) && pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == (group ? 1 : 0), what + ": " + string.Join(", ", pages) + (group ? " and Manage Install" : ""));
         }
         string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
@@ -112,6 +121,8 @@ static class SettingsChecks
             window.Width = w; window.Height = h;
             Render();
             float scale = h / 720f, x = (float)typeof(ClassicSurface).GetProperty("Gutter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)! * scale, right = w - x;
+            if (ClassicSurface.SettingsSide)   // (the options' side has its own)
+            { var side = ((float X, float W, float OptX, float OptW))typeof(ClassicSurface).GetMethod("SideLayout", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, [w])!; (x, right) = (side.OptX, side.OptX + side.OptW); }
             s.Navigate("play"); s.Navigate("settings"); s.FrozenTime += 1; Render(); Render();
             Entries($"{w} × {h}: the tiles", everyday, true);
             Shot($"settings-{w}x{h}-tiles");
@@ -130,7 +141,7 @@ static class SettingsChecks
                 var buttons = ids.Select(id => hits.Single(hit => hit.Id == id).R).ToArray();
                 bool inside = ids.Zip(buttons).All(b => b.Second.Left >= x - 0.5f && b.Second.Right <= (b.Second.Bottom > h - 1 ? w : right) + 0.5f);   // (the main action is in the window's corner)
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
-                Check(inside && apart, $"{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
+                Check(inside && apart, $"{(ClassicSurface.SettingsSide ? "column, " : "")}{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
                 Entries($"{w} × {h}, {tab}: the group's tabs", ["Update", "Storage"], false);
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }

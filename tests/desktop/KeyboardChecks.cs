@@ -1,0 +1,112 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Input;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+// The keyboard on the Button layout page (Visuals/KeyboardArtwork.cs), and the two switches that went to the Controls page.
+static class KeyboardChecks
+{
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
+
+    sealed class NoPads : IPadSource
+    {
+        public string Problem => "";
+        public List<PadDevice> List = [];
+        public IReadOnlyList<PadDevice> Pads() => List.ToList();
+        public ISet<string> Pressed(uint id) => new HashSet<string>();
+        public void Dispose() { }
+    }
+
+    public static void Run(string root)
+    {
+        Map(Path.Combine(root, "keyboard"));
+        Page(root);
+    }
+
+    static void Map(string folder)
+    {
+        Directory.CreateDirectory(folder); string ini = Path.Combine(folder, "controllers.ini");
+        var map = new KeyMap(ini);
+        Check(map.Shown("A") == "Z" && map.Shown("ZL") == "Q" && map.Shown("UP") == "" && map.Player == "0" && !KeyMap.Buttons.Any(map.Changed), "keyboard: without a file, the game's own keys (hle_pad.c KB_DEFAULT)");
+        File.WriteAllText(ini, "; mine\n[general]\nkeyboard_player = 2\n[keyboard]\nA = G, num5, return\nB = none\nSTICK_L = 0x41\n[device default]\nA = east\n");
+        map = new KeyMap(ini);
+        Check(map.Player == "2" && map.Keys("A").SequenceEqual([(int)'G', 0x65, 13]) && map.Keys("B").Length == 0 && map.Keys("LSTICK").SequenceEqual([(int)'A']), "keyboard: lists, other names of a key, none, a code and the older name of a stick click are read");
+        Check(map.Changed("A") && map.Changed("B") && !map.Changed("X") && map.On('A').SequenceEqual(["LSTICK", "L"]), "keyboard: what was changed, and all a key does");
+        map.Begin("X", [13]); map.Pressed(13); Check(map.Capturing == "X", "keyboard: the Enter still held from choosing is not the answer");
+        map.LetGo(13); map.Pressed(0x70); Check(map.Capturing == "X" && map.Status.Contains("another"), "keyboard: F1 is the game's own");
+        map.Pressed(13); Check(map.Capturing == null && map.Shown("X") == "Enter", "keyboard: Enter pressed anew is");
+        string text = File.ReadAllText(ini); Check(text.StartsWith("; mine\n") && text.Contains("X = Enter") && text.Contains("A = east"), "keyboard: the rest of the file stays");
+        map.Default("X"); Check(map.Shown("X") == "C" && !File.ReadAllText(ini).Contains("X = Enter"), "keyboard: Default takes the line out");
+        map.StepPlayer(-1); map.StepPlayer(-1); Check(map.Player == "0", "keyboard: no player before the first"); map.StepPlayer(-1); Check(map.Player == "8", "keyboard: and round to the last");
+        map.Reset(); Check(!KeyMap.Buttons.Any(map.Changed) && File.ReadAllText(ini).Contains("A = east") && map.Player == "8", "keyboard: Reset leaves the controllers and the player");
+    }
+
+    static void Page(string root)
+    {
+        var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("controllers.ini"); string? saved = File.Exists(ini) ? File.ReadAllText(ini) : null;
+        Directory.CreateDirectory(Path.GetDirectoryName(ini)!); File.WriteAllText(ini, "[device default]\nA = east\n[device aa]\ndpad_moves = on\n");
+        var pads = new NoPads { List = [new PadDevice(1, "Pro Controller", "switchpro", "aa")] };
+        bool built = File.Exists(project.GameExecutable); if (!built) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, ""); }
+        var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; s.PadSourceFactory = () => pads; s.FrozenTime = 5;
+        try
+        {
+            window.Show(); window.Width = 1280; window.Height = 720; void Step() { s.FrozenTime += .1; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } }
+            void Down(PhysicalKey k) { window.KeyPressQwerty(k, RawInputModifiers.None); Step(); }
+            void Up(PhysicalKey k) { window.KeyReleaseQwerty(k, RawInputModifiers.None); Step(); }
+            void Key(PhysicalKey k) { Down(k); Up(k); }
+            var held = (HashSet<int>)typeof(ClassicSurface).GetField("_keysHeld", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
+            void To(string id) { typeof(ClassicSurface).GetField("_remapFocus", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(s, id); Step(); }
+
+            s.Navigate("remap"); Step(); s.Focus();
+            Check(!s.OnKeyboard && s.Remap!.Selected != null, "keyboard page: a connected controller comes first");
+            // (every button sinks while it is held down, and comes back up)
+            byte[] Seen()
+            {
+                s.InvalidateVisual(); using var f = window.CaptureRenderedFrame()!; var all = new byte[f.PixelSize.Width * f.PixelSize.Height * 4]; var hold = System.Runtime.InteropServices.GCHandle.Alloc(all, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try { f.CopyPixels(new PixelRect(f.PixelSize), hold.AddrOfPinnedObject(), all.Length, f.PixelSize.Width * 4); } finally { hold.Free(); }
+                return all;
+            }
+            void Sinks(params string[] ids)
+            {
+                var pressed = typeof(ClassicSurface).GetField("_pressed", BindingFlags.Instance | BindingFlags.NonPublic)!; var over = typeof(ClassicSurface).GetField("_hover", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                foreach (string id in ids)
+                {
+                    over.SetValue(s, id); for (int i = 0; i < 12; i++) Step(); var up = Seen(); pressed.SetValue(s, id); bool sank = !Seen().SequenceEqual(up); pressed.SetValue(s, "");
+                    Check(sank && Seen().SequenceEqual(up), $"{id} sinks while it is held down"); over.SetValue(s, "");
+                }
+            }
+            for (int i = 0; i < 12; i++) Step();
+            Sinks("remap:set:X", "remap:set:UP", "remap:pads", "sticks:calibrate:0", "remap:reset");
+            s.Activate("remap:pads"); Step(); s.Activate("remap:pad:keyboard"); Step();
+            Check(s.OnKeyboard, "keyboard page: chosen in the same list");
+            Sinks("keys:set:X", "keys:player", "keys:less", "keys:key:88");
+            Down(PhysicalKey.G); Check(held.Contains('G'), "keyboard page: a pressed key lights up"); Up(PhysicalKey.G); Check(held.Count == 0, "keyboard page: and goes out");
+            Key(PhysicalKey.ArrowDown); To("keys:set:X"); Down(PhysicalKey.Enter); Check(s.Keyboard!.Capturing == "X", "keyboard page: Enter waits for X's key");
+            Down(PhysicalKey.Enter); Check(s.Keyboard.Capturing == "X", "keyboard page: Enter held down is not the answer"); Up(PhysicalKey.Enter);
+            Key(PhysicalKey.Escape); Check(s.Keyboard.Capturing == null && s.CurrentView == "remap", "keyboard page: Esc only cancels");
+            Key(PhysicalKey.Enter); Key(PhysicalKey.G); Check(File.ReadAllText(ini).Contains("[keyboard]") && s.Keyboard.Shown("X") == "G", "keyboard page: the next key is X's");
+            Key(PhysicalKey.Enter); s.Activate("keys:key:" + (int)'H'); Check(s.Keyboard.Shown("X") == "H", "keyboard page: a key can be clicked on the drawing");
+            To("keys:set:X"); Key(PhysicalKey.ArrowRight); Check(s.RemapFocus == "keys:clear:X", "keyboard page: Right reaches the changed button's Default (" + s.RemapFocus + ")"); Key(PhysicalKey.Enter); Check(s.Keyboard.Shown("X") == "C", "keyboard page: which is pressed with Enter");
+            foreach (var (at, k, to) in new[] { ("LSTICK_UP", PhysicalKey.ArrowDown, "LSTICK"), ("LSTICK", PhysicalKey.ArrowDown, "LSTICK_DOWN"), ("LSTICK", PhysicalKey.ArrowLeft, "LSTICK_LEFT"), ("LSTICK_UP", PhysicalKey.ArrowRight, "LSTICK_RIGHT"), ("LSTICK_RIGHT", PhysicalKey.ArrowRight, "LEFT"), ("UP", PhysicalKey.ArrowDown, "DOWN"), ("RSTICK_DOWN", PhysicalKey.ArrowUp, "RSTICK") })
+            { To("keys:set:" + at); Key(k); Check(s.RemapFocus == "keys:set:" + to, $"keyboard page: {k} from {at}: {to} ({s.RemapFocus})"); }
+            var seen = new HashSet<string>(); var from = new Queue<string>(["keys:set:A"]);
+            while (from.TryDequeue(out var f)) foreach (var k in new[] { PhysicalKey.ArrowUp, PhysicalKey.ArrowDown, PhysicalKey.ArrowLeft, PhysicalKey.ArrowRight }) { To(f); Key(k); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
+            var all = KeyMap.Buttons.Select(b => "keys:set:" + b).Concat(["keys:player", "keys:reset", "settings:pads", "remap:pads"]).Where(id => !seen.Contains(id)).ToList(); Check(all.Count == 0, "keyboard page: the arrows reach every button " + string.Join(", ", all));
+            File.WriteAllText(ini, File.ReadAllText(ini).Replace("keyboard_player", "; keyboard_player")); s.Activate("keys:less"); s.Activate("keys:player"); s.Activate("keys:player"); Check(File.ReadAllText(ini).Contains("keyboard_player = 1"), "keyboard page: the player is chosen there too");
+            To("remap:pads"); Key(PhysicalKey.Enter); Check(s.RemapFocus == "remap:pad:keyboard", "keyboard page: the list opens on the one that is used"); Key(PhysicalKey.ArrowUp); Key(PhysicalKey.Enter); Check(!s.OnKeyboard, "keyboard page: Up and Enter go back to the controller");
+            pads.List.Clear(); Key(PhysicalKey.Escape); s.Navigate("remap"); Step(); Check(s.OnKeyboard, "keyboard page: shown at once when no controller is connected");
+
+            // D-pad moves and Stick taunts: rows for every controller
+            s.Navigate("settings"); Step(); var values = (Dictionary<string, string>)typeof(ClassicSurface).GetField("_iniValues", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
+            Check(values["dpad_moves"] == "on" && values["stick_taunts"] == "off", "controls: On when a controller has it on");
+            s.ChangeSetting("dpad_moves", "off"); s.ChangeSetting("stick_taunts", "on"); s.Navigate("play"); s.Navigate("settings"); Step(); string text = File.ReadAllText(ini); var sections = PadProfile.Sections(text);
+            Check(sections["device default"]["dpad_moves"] == "off" && sections["device default"]["stick_taunts"] == "on" && sections.GetValueOrDefault("device aa")?.ContainsKey("dpad_moves") != true && sections["device default"]["A"] == "east", "controls: written for every controller\n" + text);
+            bool was = s.SoundsOn; s.ChangeSetting("menu_sounds", "off"); Check(!s.SoundsOn, "game: Menu sounds switches them off"); s.SoundsOn = was;
+        }
+        finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); if (!built) File.Delete(project.GameExecutable); }
+    }
+}
