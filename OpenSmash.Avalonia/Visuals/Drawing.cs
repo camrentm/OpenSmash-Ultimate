@@ -117,7 +117,7 @@ sealed class GraphicsPath : IDisposable
     {
         if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Name),style,size,point,f);return;}
         using var paint = new Font(family, size, (FontStyle)style).Paint(Color.White);
-        using var textPath = paint.GetTextPath(text, point.X, point.Y - paint.FontMetrics.Ascent);
+        using var textPath = paint.Outline(text, point.X, point.Y - paint.FontMetrics.Ascent);
         Path.AddPath(textPath);
     }
     /// <summary>every point moved, as text drawn on a tilted surface</summary>
@@ -242,7 +242,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         using var p=font.Paint(Color.White);p.SubpixelText=!GridFit;
         float pad=format?.Typographic==true?0:font.Size/3,lineH=p.FontSpacing+(format?.Typographic==true?0:font.Size/8);
         var lines=max<100000&&!((format?.FormatFlags.HasFlag(StringFormatFlags.NoWrap))??false)?Wrap(text,p,Math.Max(1,max-pad)):text.Split('\n').ToList();
-        return new(lines.Max(p.MeasureText)+pad,lineH*lines.Count);
+        return new(lines.Max(p.Wide)+pad,lineH*lines.Count);
     }
     static List<string> Wrap(string text,SKPaint paint,float width)
     {
@@ -253,7 +253,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             foreach(var (word,space) in Words(paragraph))
             {
                 string next=line+(space&&line.Length>0?" ":"")+word;
-                if(paint.MeasureText(next)>width&&line.Length>0){lines.Add(line);line=word;}else line=next;
+                if(paint.Wide(next)>width&&line.Length>0){lines.Add(line);line=word;}else line=next;
             }
             lines.Add(line);
         }
@@ -308,18 +308,18 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         foreach(string raw in lines)
         {
             string line=raw;
-            if(!point && p.MeasureText(line)>rect.Width)
+            if(!point && p.Wide(line)>rect.Width)
             {
                 if(format.Trimming==StringTrimming.EllipsisPath)
                 {
                     int n=line.Length/2;
-                    while(n>0 && p.MeasureText(line[..n]+"…"+line[^n..])>rect.Width) n--;
-                    line=n==0?"…":line[..n]+"…"+line[^n..];
+                    while(n>0 && p.Wide(line[..n]+Faces.Dots+line[^n..])>rect.Width) n--;
+                    line=n==0?Faces.Dots:line[..n]+Faces.Dots+line[^n..];
                 }
-                else { while(line.Length>0 && p.MeasureText(line+"…")>rect.Width) line=line[..^1]; line+="…"; }
+                else { while(line.Length>0 && p.Wide(line+Faces.Dots)>rect.Width) line=line[..^1]; line+=Faces.Dots; }
             }
-            float x=rect.X+(format.Alignment==StringAlignment.Center?(rect.Width-p.MeasureText(line))/2:format.Alignment==StringAlignment.Far?rect.Width-p.MeasureText(line):0);
-            canvas.DrawText(line,x,top-p.FontMetrics.Ascent,p); top+=lineH;
+            float x=rect.X+(format.Alignment==StringAlignment.Center?(rect.Width-p.Wide(line))/2:format.Alignment==StringAlignment.Far?rect.Width-p.Wide(line):0);
+            canvas.Write(line,x,top-p.FontMetrics.Ascent,p); top+=lineH;
         }
         canvas.RestoreToCount(save);
     }
