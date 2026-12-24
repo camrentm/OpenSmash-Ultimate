@@ -39,16 +39,19 @@ public sealed partial class ClassicSurface
     void PaintSettingsLeaving(Graphics g, int W, int H)
     {
         if (_settingsLeaving == null) return;
-        float s = _s, t = (float)(Now - _settingsPageAt) / (SetupTabbed ? .08f : .11f), top = (HeaderH + (SetupTabbed ? 84 : 0)) * s, bottom = H - (StatusH + (SetupTabbed ? 112 : 0)) * s;
+        float s = _s, t = (float)(Now - _settingsPageAt) / (IsInstaller ? .06f : .11f), top = (HeaderH + (IsInstaller ? 84 : 0)) * s, bottom = H - (StatusH + (SetupTabbed ? 112 : 0)) * s;
         if (t >= 1 || _settingsLeaving.Width != W || _settingsLeaving.Height != H) { _settingsLeaving.Dispose(); _settingsLeaving = null; return; }
-        var st = g.Save(); g.SetClip(new RectangleF(0, top, W, bottom - top));
+        // (setup's large corner button stands in the bar too, which stays: it goes at once, not in half)
+        float notch = IsInstaller && !SetupTabbed ? Math.Min(520 * s, W * .66f) : 0, low = bottom - 64 * s; using var seen = PolyPath((0, top), (W, top), (W, low), (W - notch, low), (W - notch, bottom), (0, bottom));
+        var st = g.Save(); g.SetClip(seen, CombineMode.Intersect);
         g.DrawImage(_settingsLeaving, new RectangleF(-_settingsWay * 130 * s * t * t, 0, W, H), 1 - t);
         g.Restore(st);
     }
 
     // How far a part of the page has come in: as one piece in the game, in a sixth of a second, from the right on the way in and
     // from the left on the way back; here each part is a hair behind the one over it.
-    float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - Math.Min(i, 9) * .006) / .17f));
+    // (in setup the page before has gone by then: never one over the other)
+    float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - (IsInstaller ? .045 : 0) - Math.Min(i, 9) * .006) / .17f));
     // (the chosen row or tile leans the way it was pushed and could not go: Feel.cs; by whole pixels, its letters stay sharp)
     void Lean(Graphics g) { var (dx, dy) = Nudge; if (_keys) g.TranslateTransform(MathF.Round(dx), MathF.Round(dy)); }
     GraphicsState PushIn(Graphics g, int i)
