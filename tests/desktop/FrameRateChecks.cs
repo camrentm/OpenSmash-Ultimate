@@ -19,6 +19,7 @@ static class FrameRateChecks
     {
         if (args.Contains("both")) { InTurn(args); return; }
         if (args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw) Environment.SetEnvironmentVariable("OPENSMASH_RENDERER", draw[5..]);
+        ClassicSurface.Motion = Environment.GetEnvironmentVariable("OPENSMASH_MOTION") ?? "";
         var thread = new Thread(() => Measure(args.Contains("sounds"), args.Contains("large"), args.Contains("rest"), args.Where(a => a.StartsWith("only=")).Select(a => a[5..]).ToArray()));
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start(); thread.Join();
@@ -27,6 +28,13 @@ static class FrameRateChecks
     // (each in a program of its own, for how the window is drawn is settled once; "two": with two processors only, as in a weak PC)
     static void InTurn(string[] args)
     {
+        // ("screen=1920x1080": Windows' screen is set to that first, and stays so until the user signs out; for a machine in the cloud, whose screen is small)
+        if (args.FirstOrDefault(a => a.StartsWith("screen="))?[7..].Split('x') is [var wide, var high] && OperatingSystem.IsWindows())
+        {
+            var mode = new byte[220]; BitConverter.GetBytes((short)220).CopyTo(mode, 68);   // (DEVMODEW: dmSize, dmFields, dmPelsWidth, dmPelsHeight)
+            BitConverter.GetBytes(0x180000).CopyTo(mode, 72); BitConverter.GetBytes(int.Parse(wide)).CopyTo(mode, 172); BitConverter.GetBytes(int.Parse(high)).CopyTo(mode, 176);
+            Console.WriteLine($"screen {wide} x {high}: {(ChangeDisplaySettingsW(mode, 0) == 0 ? "set" : "refused")}");
+        }
         foreach (string draw in new[] { "cpu", "gpu", "cpu", "gpu" })
         {
             var start = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true };
@@ -36,6 +44,8 @@ static class FrameRateChecks
             Console.WriteLine($"---- {draw}: {(NoCard.OnWindows() ? "no usable graphics card" : "a graphics card, or not Windows")}"); Console.WriteLine(one.StandardOutput.ReadToEnd()); one.WaitForExit();
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int ChangeDisplaySettingsW(byte[] mode, uint flags);
 
     static void Measure(bool sounds, bool large, bool rest, string[] only)
     {
@@ -48,7 +58,7 @@ static class FrameRateChecks
         if (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") == "gpu") app = app.With(new X11PlatformOptions { GlxRendererBlacklist = [] });   // (Mesa's software card stands for one, as in MemoryChecks.cs)
         app.SetupWithoutStarting();
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
-        var clock = Stopwatch.StartNew(); var frames = new List<double>(); var busy = new List<double>(); int inactive = 0; bool counting = false; double last = 0;
+        var clock = Stopwatch.StartNew(); var frames = new List<double>(); var busy = new List<double>(); int inactive = 0; bool counting = false; double last = 0; TimeSpan used = default;
         void Frame(TimeSpan _)
         {
             double at = clock.Elapsed.TotalMilliseconds;
@@ -61,11 +71,12 @@ static class FrameRateChecks
         async Task Scene(string name, double seconds, Action<int>? every = null, int apart = 250)
         {
             if (only.Length > 0 && !only.Any(name.Contains)) return;
-            frames.Clear(); busy.Clear(); inactive = 0; last = 0; counting = true; double end = clock.Elapsed.TotalSeconds + seconds;
+            frames.Clear(); busy.Clear(); inactive = 0; last = 0; counting = true; int painted = s.Painted; Process.GetCurrentProcess().Refresh(); used = Process.GetCurrentProcess().TotalProcessorTime; double began = clock.Elapsed.TotalSeconds, end = clock.Elapsed.TotalSeconds + seconds;
             for (int i = 0; clock.Elapsed.TotalSeconds < end; i++) { every?.Invoke(i); await Task.Delay(apart); }
+            double part = (Process.GetCurrentProcess().TotalProcessorTime - used).TotalSeconds / (clock.Elapsed.TotalSeconds - began); painted = s.Painted - painted;
             counting = false; var f = frames.Order().ToArray(); var b = busy.Order().ToArray();
             if (f.Length < 2 || b.Length < 2) { Console.WriteLine($"{name,-28} no frames"); return; }
-            Console.WriteLine($"{name,-28} {1000 / f.Average(),6:0.0} fps   between frames: middle {f[f.Length / 2],6:0.0} ms, slowest 5% {f[f.Length * 95 / 100],6:0.0} ms, longest {f[^1],6:0.0} ms   own work: middle {b[b.Length / 2],6:0.0} ms, slowest 5% {b[b.Length * 95 / 100],6:0.0} ms" + (inactive > 0 ? $"   ({inactive} frames not in front)" : ""));
+            Console.WriteLine($"{name,-28} {1000 / f.Average(),6:0.0} fps   between frames: middle {f[f.Length / 2],6:0.0} ms, slowest 5% {f[f.Length * 95 / 100],6:0.0} ms, longest {f[^1],6:0.0} ms   own work: middle {b[b.Length / 2],6:0.0} ms, slowest 5% {b[b.Length * 95 / 100],6:0.0} ms   {part * 100:0}% of a processor, painted {painted} times{(s.Plain ? ", plain" : "")}" + (inactive > 0 ? $"   ({inactive} frames not in front)" : ""));
         }
         void Press(Key key) => s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s });
         async Task AtRest(string name)

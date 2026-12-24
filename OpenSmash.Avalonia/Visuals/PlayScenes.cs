@@ -186,7 +186,7 @@ public sealed partial class ClassicSurface
             finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
-        _scenes[key] = (image, ++_sceneUse);
+        _scenes[key] = (image, ++_sceneUse); _madeAt = Now;
         if (_drawingIn == 0) { if (_shown != null) _shown.Add(image); else if (_warming) CardPictures.Want(image); }
         return image;
     }
