@@ -60,10 +60,10 @@ namespace OpenSmash.Launcher
                     Help = "Applies the next time you press Play." },
             new() { Key = "menu_sounds", Tab = "Game", Section = "General", Label = "Menu sounds", In = SettingLaunchers.Avalonia,   // (the launcher's own: Visuals/MenuSounds.cs)
                     Values = OnOff, Labels = OnOffLabels },
-            new() { Key = "complete_save", Tab = "Game", Section = "Save data", Label = "Complete save", In = SettingLaunchers.WinForms,
+            new() { Key = "complete_save", Tab = "Game", Section = "Save data", Label = "Complete save",
                     Values = OnOff, Labels = OnOffLabels,
                     Help = "Your save is backed up first." },
-            new() { Key = "unlock_fighters", Tab = "Game", Section = "Save data", Label = "Unlock all fighters", In = SettingLaunchers.WinForms,
+            new() { Key = "unlock_fighters", Tab = "Game", Section = "Save data", Label = "Unlock all fighters",
                     Values = OnOff, Labels = OnOffLabels,
                     Help = "Base-game fighters only." },
 

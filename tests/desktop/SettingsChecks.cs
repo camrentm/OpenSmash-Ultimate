@@ -134,7 +134,7 @@ static class SettingsChecks
                 Entries($"{w} × {h}, {tab}: no tabs", [], false);
                 Shot($"settings-{w}x{h}-{tab.Split(' ')[0].ToLowerInvariant()}");
             }
-            foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:move" }) })
+            foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:report", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:report", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:shaders", "storage:move" }) })
             {
                 s.SetUpdateResult(state, state == "" ? "" : "A newer OpenSmash is on GitHub.", "0123456789", "abcdef0123", 3);
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
@@ -487,8 +487,10 @@ static class SettingsChecks
             var heads = ((float[])Get("_rowHeadH")!).Skip(Start(display)).Take(rows).ToArray();
             var headed = Visible().Skip(Start(display)).Take(rows).Where((_, i) => heads[i] > 0).Select(r => SettingCatalog.Get(Field<string>(r, "Key")).Section).ToArray();
             Check(headed.SequenceEqual(new[] { "Window", "Graphics", "Interface" }), "sections: Display & Graphics lists its rows under Window, Graphics and Interface");
+            s.Activate("tab:" + Tab("Privacy")); Frame();
+            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Privacy"))).Take(2).All(h => h == 0), "sections: a tab with one section (Privacy, here) has no heading");
             s.Activate("tab:" + Tab("Game")); Frame();
-            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Game"))).Take(4).All(h => h == 0), "sections: a tab with one section (Game, here) has no heading");
+            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Game"))).Take(6).Count(h => h > 0) == 2, "sections: Game's save switches stand under a heading of their own");
 
             // (an open list: the highlight starts on the current choice, Down steps from it, Esc closes it unchanged)
             s.ChangeSetting("lobby", "lan");

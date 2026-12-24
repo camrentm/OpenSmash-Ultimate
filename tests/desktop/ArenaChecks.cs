@@ -197,7 +197,7 @@ static class ArenaChecks
         Check(kept == null && surface.HasPrompt, "Remove everything asks once more");
         surface.Activate("modal:yes"); Check(kept == false, "Remove everything, confirmed");
         var shared = surface.ArenaSharedValues();
-        Check(shared.ContainsKey("region") && shared.ContainsKey("volume") && !shared.ContainsKey("complete_save"), "the settings both games have are sent, only those this launcher has");
+        Check(shared.ContainsKey("region") && shared.ContainsKey("volume") && shared.ContainsKey("complete_save") && !shared.ContainsKey("unlock_fighters"), "the settings both games have are sent, and no other");
         string? changed = null; surface.ArenaSharedChanged += key => changed = key;
         string volume = surface.GetSetting("volume"); surface.ChangeSetting("volume", "55");
         Check(changed == "volume", "a changed volume is sent to SSBU Arena"); surface.ChangeSetting("volume", volume);
