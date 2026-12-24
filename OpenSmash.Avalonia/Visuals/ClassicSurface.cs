@@ -131,7 +131,7 @@ public sealed partial class ClassicSurface : Control
         _settingEdit.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-ExtraBold.ttf#M PLUS 1p ExtraBold");   // (as the row shows it when it is not being typed)
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
-        ApplyLook();InitializeDetails();InitializeSetup();   // (ApplyLook: Look.cs)
+        ApplyLook();LettersEarly();InitializeDetails();InitializeSetup();   // (ApplyLook: Look.cs)
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;_resting=false;NextFrame();}};
         foreach(var input in new Avalonia.Interactivity.RoutedEvent[]{KeyDownEvent,KeyUpEvent,PointerWheelChangedEvent,PointerReleasedEvent})

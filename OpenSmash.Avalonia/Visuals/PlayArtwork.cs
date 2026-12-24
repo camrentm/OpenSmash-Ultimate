@@ -487,9 +487,13 @@ public sealed partial class ClassicSurface
     {
         if (_warm == m.Id + W + m.Items.Length || !PlayRoom(W, bottom - top, 4)) return false;
         var (help, on, at) = (_help, _playSel, _playSelAt);
-        using var g = Graphics.FromImage(new Bitmap(1, 1));
         (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
-        try { PaintPlayMenu(g, m, W, top, bottom, false, 1); } finally { _warming = false; }
+        try
+        {   // (into nothing, which with a graphics card has to be written down too: painted by the processor, it would work out every picture itself)
+            if (WindowFrame.OnCard) Bitmap.ForCard(1, 1, g => PaintPlayMenu(g, m, W, top, bottom, false, 1)).Dispose();
+            else { using var none = new Bitmap(1, 1); using var g = Graphics.FromImage(none); PaintPlayMenu(g, m, W, top, bottom, false, 1); }
+        }
+        finally { _warming = false; }
         if (!_warmLeft) _warm = m.Id + W + m.Items.Length;
         (_help, _playSel, _playSelAt) = (help, on, at);   // (what is selected stays so: the next move has its light and its sound)
         return true;

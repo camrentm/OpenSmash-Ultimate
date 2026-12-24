@@ -57,7 +57,7 @@ static class FrameRateChecks
                 Console.WriteLine($"drawn with {(WindowsRasterizer.Enabled ? "GDI+" : "Skia")}, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
                 await Scene("Play, at rest", 4);
                 await Scene("Play, moving about", 4, i => Press(i % 4 < 2 ? Key.Right : Key.Left));
-                await Scene("into Vanilla and back", 5, i => s.OpenPlayMenu(i % 2 == 0 ? "vanilla" : ""), 700); s.OpenPlayMenu("vanilla"); await Task.Delay(900);
+                await Scene("into Vanilla and back", 5, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 700); s.OpenPlayMenu("vanilla"); await Task.Delay(900);
                 await Scene("Vanilla, at rest", 3);
                 await Scene("Vanilla, moving about", 4, i => Press(i % 4 < 2 ? Key.Down : Key.Up)); s.OpenPlayMenu("");
                 await Scene("page to page", 5, i => Press(i % 8 < 4 ? Key.PageDown : Key.PageUp), 600);
