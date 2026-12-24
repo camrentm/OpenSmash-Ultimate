@@ -2429,6 +2429,13 @@
     "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "游戏在插件 {0} 调用的游戏代码中崩溃，只要使用模组就会加载该插件。",
     "{0} chosen": "已选择 {0} 个",
     "Nothing to choose in here.": "这里没有可选择的内容。",
-    "Close OpenSmash?": "要关闭 OpenSmash 吗？"
+    "Close OpenSmash?": "要关闭 OpenSmash 吗？",
+    "Rebuild the shaders?": "要重新编译着色器吗？",
+    "The compiled shaders are deleted and made again. This takes a while, and the first start after it is slower.": "将删除已编译的着色器并重新生成。这需要一些时间，之后的首次启动会较慢。",
+    "The shaders are being prepared. Wait for it to finish.": "正在准备着色器。请等待完成。",
+    "Close the game before you rebuild the shaders.": "重新编译着色器前请先关闭游戏。",
+    "Some shaders could not be deleted": "部分着色器无法删除",
+    "Close the game, then try again.": "请关闭游戏，然后重试。",
+    "The game was not rebuilt after the last update. Update builds it.": "上次更新后游戏尚未重新构建。点击“更新”即可构建。"
   }
 }

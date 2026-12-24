@@ -45,13 +45,23 @@ public sealed partial class MainWindow
             var p=RequireProject();
             bool gitCheckout=Directory.Exists(p.PathIn(".git"))||File.Exists(p.PathIn(".git"));
             if(!gitCheckout&&!updateRef.Equals("main",StringComparison.OrdinalIgnoreCase))_releaseCommit=head.ToLowerInvariant();
-            if(local.Equals(head,StringComparison.OrdinalIgnoreCase)){_updateStatus="uptodate";message="OpenSmash is up to date.";}
+            if(local.Equals(head,StringComparison.OrdinalIgnoreCase))
+            {
+                // (the sources are the release's, the game built from older ones: an update whose build was skipped or failed.
+                // Update, and Play's retry, build it: as the Windows launcher's check, OpenSmash.Core BuildCommit.cs)
+                if(!gitCheckout&&await Task.Run(()=>BuildCommit.Behind(p.Root,local.ToLowerInvariant())))
+                {
+                    UpdateState.Mark(UpdateState.GameMarker(p),local);
+                    _updateStatus="available";behind=1;message="The game was not rebuilt after the last update. Update builds it.";
+                }
+                else{_updateStatus="uptodate";message="OpenSmash is up to date.";}
+            }
             else
             {
                 using var comparison=await GitHub("/compare/"+local+"..."+head+"?per_page=1&page=2");   // (which is newer, and by how much. The changed files, megabytes, come with the first page only)
                 string status=comparison.RootElement.GetProperty("status").GetString()??"";
                 behind=comparison.RootElement.TryGetProperty("ahead_by",out var count)?count.GetInt32():0;
-                (_updateStatus,message,behind)=UpdateDecision(updateRef,status,behind,gitCheckout,NewerThanTag(updateRef));
+                (_updateStatus,message,behind)=UpdateDecision(updateRef,status,behind,gitCheckout,UpdateChannel(p)!="testing"&&NewerThanTag(updateRef));   // (testing goes by the commit: Updater.NewerThanRelease)
             }
         }
         catch(Exception error)
@@ -95,11 +105,22 @@ public sealed partial class MainWindow
     public static bool NewerThanTag(string updateRef)=>SemVer.TryParse(Uri.UnescapeDataString(updateRef).TrimStart('v','V'),out var tag)&&Updater.Current>tag;
     // Update channel (issue #329, as tools/install_opensmash.ps1): the newest versioned release by default; main commit
     // by commit is opt-in for testers (OPENSMASH_UPDATE_CHANNEL=main, or "main" in tools/update_channel.txt). No release yet: main.
-    async Task<string> UpdateRef()
+    // config/update_channel.txt too ("testing", "main"), as the Windows launcher: a tester stays a tester here.
+    internal static string UpdateChannel(Project p)
     {
-        string channel=Environment.GetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL")??"",file=RequireProject().PathIn("tools","update_channel.txt");
+        string channel=(Environment.GetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL")??"").Trim(),file=p.PathIn("tools","update_channel.txt"),own=p.PathIn("config","update_channel.txt");
         if(channel.Length==0&&File.Exists(file))channel=File.ReadAllText(file).Trim();
         if(channel.Equals("main",StringComparison.OrdinalIgnoreCase))return "main";
+        channel=File.Exists(own)?File.ReadAllText(own).Trim().ToLowerInvariant():"";
+        return channel is "main" or "testing"?channel:"stable";
+    }
+    async Task<string> UpdateRef()
+    {
+        var p=RequireProject();string channel=UpdateChannel(p);
+        if(channel=="main")return "main";
+        _staleRelease=LatestRelease(p);
+        // (pre-releases too; no answer: the newest stable one, as Releases.LatestAsync falls back)
+        if(channel=="testing"&&await _staleRelease is {Tag.Length:>0} testing)return Uri.EscapeDataString(testing.Tag);
         string problem="its answer names no release";Exception? cause=null;
         try{using var release=await GitHub("/releases/latest");string tag=release.RootElement.TryGetProperty("tag_name",out var name)?name.GetString()?.Trim()??"":"";if(tag.Length>0)return Uri.EscapeDataString(tag);}
         catch(HttpRequestException error) when(error.StatusCode==System.Net.HttpStatusCode.NotFound){return "main";}   // (no release yet)

@@ -56,7 +56,7 @@ public sealed partial class MainWindow
             Directory.CreateDirectory(p.PathIn("build"));
             await Task.WhenAny(ticketThere ? _onlineFiles : Task.WhenAll(_onlineFiles, pass), Task.Delay(NetworkPatience, stop.Token));
             stop.Token.ThrowIfCancellationRequested();
-            string log = p.PathIn("build", "opensmash-play.log");
+            string log = GameLog(p);
             var ticket = pass.IsCompletedSuccessfully ? pass.Result : AccountPassLater(p.Root);
             async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
             PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
@@ -99,6 +99,18 @@ public sealed partial class MainWindow
         if (answer == "yes") Surface.ChangeSetting("keyboard_player", "1");
         else try { Directory.CreateDirectory(Path.GetDirectoryName(quiet)!); File.WriteAllText(quiet, ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (asked again next time)
         return !Surface.HasPrompt;   // (it could not be saved)
+    }
+
+    // The file the game's words go to. On Windows build/play.log, as the Windows launcher writes it: the game's own Esc menu opens it,
+    // and the crash, setup and shader tools read the last game there. Elsewhere the script that starts the game writes play.log
+    // itself (tools/linux/bundle/run.sh, tools/mac/launch.sh), and this launcher keeps its own copy beside it.
+    // The game before is kept as play.prev.log: a player who starts again before sending it still has it.
+    internal static string GameLog(Project p)
+    {
+        string log = p.PathIn("build", "play.log");
+        try { if (new FileInfo(log) is { Exists: true, Length: > 0 }) File.Copy(log, p.PathIn("build", "play.prev.log"), true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (a start is not held up by it)
+        return p.Platform == DesktopPlatform.Windows ? log : p.PathIn("build", "opensmash-play.log");
     }
 
     void StartEnded()

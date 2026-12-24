@@ -1774,6 +1774,14 @@
     "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "El juego se cerró por un error en su propio código, llamado desde el plugin {0}, que carga todo juego con mods.",
     "{0} chosen": "{0} seleccionados",
     "Nothing to choose in here.": "Aquí no hay nada que elegir.",
-    "Close OpenSmash?": "¿Cerrar OpenSmash?"
+    "Close OpenSmash?": "¿Cerrar OpenSmash?",
+    "Rebuild shaders": "Recompilar shaders",
+    "Rebuild the shaders?": "¿Recompilar los shaders?",
+    "The compiled shaders are deleted and made again. This takes a while, and the first start after it is slower.": "Los shaders compilados se borran y se compilan de nuevo. Tarda un rato, y el primer inicio después es más lento.",
+    "The shaders are being prepared. Wait for it to finish.": "Se están preparando los shaders. Espera a que termine.",
+    "Close the game before you rebuild the shaders.": "Cierra el juego antes de recompilar los shaders.",
+    "Some shaders could not be deleted": "No se pudieron borrar algunos shaders",
+    "Close the game, then try again.": "Cierra el juego e inténtalo de nuevo.",
+    "The game was not rebuilt after the last update. Update builds it.": "El juego no se recompiló tras la última actualización. Actualizar lo hace."
   }
 }

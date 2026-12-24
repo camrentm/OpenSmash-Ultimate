@@ -19,6 +19,19 @@ public sealed partial class MainWindow
 
     static void ReportLog(string? root,string s)=>Updater.Log(root,s);
 
+    /// <summary>the newest release of this copy's channel, its lobby noted for the game as the Windows launcher's check does; null: no answer</summary>
+    static Task<Release?> LatestRelease(Project p)=>Task.Run(async()=>
+    {
+        try
+        {
+            using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var release=await Releases.LatestAsync(Updater.Channel(p.Root),cts.Token);
+            if(!Updater.DevCopy(p.Root))Updater.WriteLobby(release,p.Root);
+            return (Release?)release;
+        }
+        catch(Exception e) when(e is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or IOException){return null;}
+    });
+
     /// <summary>f sent in the background; show gets the first line (its code) at once, and later (on the window's thread) the
     /// first line again with the result's</summary>
     string ReportSetup(SetupFailure f,Action<string?,string>? show=null)
@@ -84,7 +97,7 @@ public sealed partial class MainWindow
         try
         {
             // (the window's background actions off - the tests - : no network, the build's record only)
-            if(_backgroundActions)_staleRelease??=Task.Run(async()=>{try{using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(8));return await Releases.LatestAsync(Updater.Channel(p.Root),cts.Token);}catch(Exception e) when(e is HttpRequestException or TaskCanceledException or OperationCanceledException or System.Text.Json.JsonException or IOException){return null;}});
+            if(_backgroundActions)_staleRelease??=LatestRelease(p);
             // (no waiting at Play for a slow network: the release of a check started before, else none this time)
             if(_staleRelease!=null)release=await Task.WhenAny(_staleRelease,Task.Delay(1500))==_staleRelease?_staleRelease.Result:null;
         }

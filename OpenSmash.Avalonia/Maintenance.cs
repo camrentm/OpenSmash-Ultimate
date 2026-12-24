@@ -2,6 +2,22 @@ using OpenSmash.Core;
 namespace OpenSmash;
 public sealed partial class MainWindow
 {
+    const string BugReportUrl="https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/issues/new?template=bug_report.yml";
+    internal static string BugReport(string version)=>BugReportUrl+(version.Length>0?"&version="+Uri.EscapeDataString(version):"");
+    // Settings > Update > Report a problem: the folder with the game's log (on Windows with play.log selected) and the
+    // project's bug form in the browser, the version filled in. As the Windows launcher's.
+    void ReportProblem()
+    {
+        var p=RequireProject();string folder=p.PathIn("build"),log=Path.Combine(folder,"play.log");
+        try
+        {
+            if(p.Platform==DesktopPlatform.Windows&&File.Exists(log))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe"){Arguments="/select,\""+log+"\""})?.Dispose();
+            else if(Directory.Exists(folder))Commands.OpenPath(folder);
+        }
+        catch(Exception error) when(error is System.ComponentModel.Win32Exception or InvalidOperationException){}   // (the form is the part that counts)
+        Commands.OpenPath(BugReport(VersionInfo.Launcher));
+    }
+
     // Settings > Update > BUILD GAME + LAUNCHER (main's update:build). The game is built in place
     // (Windows: tools/rebuild-all.ps1 -GameOnly; elsewhere tools/build_game.py), then the launcher is rebuilt and
     // restarted by the same helper an update uses, when the .NET SDK is installed.
