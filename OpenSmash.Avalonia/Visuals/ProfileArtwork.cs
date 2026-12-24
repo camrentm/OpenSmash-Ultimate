@@ -191,6 +191,8 @@ public sealed partial class ClassicSurface
         string kind(string id) => id[..(id.LastIndexOf(':') + 1)];
         if (!across && kind(best.Id) == "comp:tab:") best.Id = _profIds.FirstOrDefault(i => i == "comp:tab:" + _profTab) ?? best.Id;
         if (!across && kind(best.Id) == "community:region:") best.Id = "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture);
+        // (from a fighter on the card: to what its board is chosen by, not to the far end of the page)
+        if (key == Key.Right && _profSel.StartsWith("comp:mine:")) best.Id = _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profIds.Contains("comp:fighter") ? "comp:fighter" : best.Id;
         bool next = across && kind(best.Id) == "comp:tab:" && kind(_profSel) == "comp:tab:";
         SelectProfile(best.Id);
         if (next) { Activate(best.Id); _fired = ""; }   // (from one tab to the next: it opens at once, and flashes as selected, not as confirmed)
