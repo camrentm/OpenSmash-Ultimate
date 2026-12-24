@@ -180,6 +180,7 @@ static class PadTourChecks
                 var hits = Hits(); var me = hits.LastOrDefault(h => Row(h.Id) == on).R; var there = hits.LastOrDefault(h => Row(h.Id) == to).R;
                 float dx = there.X + there.Width / 2 - me.X - me.Width / 2, dy = there.Y + there.Height / 2 - me.Y - me.Height / 2;
                 string[] order = there.Width == 0 ? ways : [.. ways.OrderByDescending(d => d switch { "dpright" => dx, "dpleft" => -dx, "dpdown" => dy, _ => -dy })];
+                if (on.StartsWith("set:") && to.StartsWith("set:")) order = [.. order.Where(d => d is "dpdown" or "dpup")];   // (Left goes to the categories from every row)
                 string? way = null; var from = new Queue<(string At, string First)>(order.Select(d => (on, d))); var been = new HashSet<string> { on };
                 while (way == null && from.TryDequeue(out var q))
                     foreach (string d in q.At == on ? [q.First] : order)
