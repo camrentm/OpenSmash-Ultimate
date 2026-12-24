@@ -10,7 +10,7 @@ public sealed partial class ClassicSurface
             _steps.Clear(); _stepSeen.Clear();
             _overallProgress = 0;
             _jsonSeen = false; _fallbackN = 0; _stepNames = null; _lists.Clear(); _outer = null;
-            _errMsg = _errHint = _errAction = _doneMsg = "";
+            _errMsg = _errShown = _errHint = _errAction = _doneMsg = "";
             _doneOk = null;
         }
 
@@ -72,10 +72,11 @@ public sealed partial class ClassicSurface
 
         void SetStepState(Step s, string state, double? secs, string msg)
         {
+            if (s.State != state) InvalidateVisual();   // (a step that begins or ends is worth a look: the page moves again)
             s.State = state;
             if (state == "run" && s.T0 == null) s.T0 = DateTime.Now;
             if (secs is double v && v > 0) s.Secs = v;
-            else if ((state is "done" or "fail") && s.T0 != null && s.Secs <= 0) s.Secs = (DateTime.Now - s.T0.Value).TotalSeconds;
+            else if ((state is "done" or "fail" or "stop") && s.T0 != null && s.Secs <= 0) s.Secs = (DateTime.Now - s.T0.Value).TotalSeconds;
             if (msg != "") s.Msg = msg;
             if (state == "done" && s.Total > 0) s.Done = s.Total;
         }

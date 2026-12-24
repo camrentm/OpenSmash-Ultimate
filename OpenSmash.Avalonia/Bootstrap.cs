@@ -34,6 +34,7 @@ public sealed partial class MainWindow
     async Task DownloadProject()
     {
         if (_bootstrapCancel != null) return;
+        if (Surface.BootstrapHere) { SetProject(Surface.BootstrapTarget); return; }
         _bootstrapCancel = new CancellationTokenSource(); Surface.StartBootstrap();
         try
         {
@@ -53,7 +54,7 @@ public sealed partial class MainWindow
                 catch (Exception error) { Surface.Alert("OpenSmash is ready", "The project was installed. Setup can continue in this window.\n\n" + error.Message); }
             }
         }
-        catch (OperationCanceledException) when (_bootstrapCancel.IsCancellationRequested) { Surface.FinishBootstrap("Download cancelled. No existing project files were changed."); }
+        catch (OperationCanceledException) when (_bootstrapCancel.IsCancellationRequested) { Surface.FinishBootstrap(note: "Download cancelled. Nothing was changed."); }
         catch (Exception error)
         {   // (v0.5.5) the first download stopped: reported on its own, its code shown (MainWindow.SetupReports.cs)
             string line = ReportSetup(new SetupFailure { Kind = "install_error", Where = "first start: download of the project", Error = SetupReport.Describe(error), Detail = error.ToString() },
