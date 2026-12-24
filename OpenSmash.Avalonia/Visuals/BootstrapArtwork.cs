@@ -84,15 +84,39 @@ public sealed partial class ClassicSurface
         else
         {
             double? free = FreeSpace(_bootstrapParent); bool tight = free < BuildSpace(null);
-            PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", $"{Math.Floor(gb):N0}"))] : [("Folder", BootstrapTarget)],
+            float end = PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", $"{Math.Floor(gb):N0}"))] : [("Folder", BootstrapTarget)],
                 tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : "");
+            PopFade(g, st); st = PushIn(g, 1); PaintNeeds(g, x, end, w, by - end);
         }
-        PopFade(g, st); st = PushIn(g, 1);
+        PopFade(g, st); st = PushIn(g, 2);
         float bx = x + 4 * s; if (!failed) bx = SetupButton(g, "bootstrap:browse", "Change folder", "folder", bx, by, "OpenSmash makes its own folder in the one you choose.");
         SetupButton(g, "project:choose", "Use existing copy", "check", bx, by, "Choose the folder of an OpenSmash you already have.");
         PopFade(g, st);
         _corner = ("bootstrap:download", failed ? "Retry" : "Download", failed ? "retry" : "get", true);
         if (Sel("bootstrap:download")) _help = OpenSmash.Launcher.UiLocale.Text("Downloads OpenSmash from GitHub into this folder.");
+    }
+
+    static readonly (string Mark, string Name, string Text)[] HaveReady =
+    [
+        ("opt:card", "Game files", "Your own dump, 13.0.5"), ("opt:key", "Keys", "prod.keys from your console"), ("opt:watch", "Time", "30 minutes to a few hours"),
+    ];
+
+    // What the next steps ask for, said before anything is downloaded. Flat on the page: nothing here is pressed.
+    void PaintNeeds(Graphics g, float x, float top, float w, float room)
+    {
+        float s = _s, disc = 48 * s, off = disc + 14 * s, name = 21 * s, text = 16.5f * s; if (room < disc + 40 * s) return;
+        float Wide((string Mark, string Name, string Text) n) => Math.Max(NameWidth(n.Name, name), ArtworkTheme.TextWidth(g, n.Text, FB(text)) + 2 * s);
+        float words = HaveReady.Sum(Wide), fit = Math.Min(1, (w - 8 * s - 3 * off - 2 * 26 * s) / words);
+        if (fit < 1) { name *= fit; text *= fit; words = HaveReady.Sum(Wide); }
+        float gap = Math.Min(70 * s, (w - 8 * s - 3 * off - words) / 2), y = top + (room - disc) / 2 + 4 * s, at = x + 4 * s;
+        foreach (var n in HaveReady)
+        {
+            using (var b = new SolidBrush(A(OptSlate))) g.FillEllipse(b, at, y, disc, disc);
+            DrawMarkIn(g, n.Mark, at + disc / 2 - 13 * s, y + disc / 2 - 13 * s, 26 * s, A(Color.White));
+            PaintName(g, n.Name, at + off + NameWidth(n.Name, name) / 2, y + 12 * s, name, BareInk, 0, Color.Transparent);
+            ArtworkTheme.Label(g, n.Text, FB(text), A(ArtworkTheme.Muted), at + off - 1 * s, y + 25 * s, 24 * s);
+            at += off + Wide(n) + gap;
+        }
     }
 
     void PaintDownload(Graphics g, int W, float x, float w, float down, float foot)
