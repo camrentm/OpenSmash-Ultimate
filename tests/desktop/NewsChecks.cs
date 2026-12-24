@@ -45,7 +45,25 @@ static class NewsChecks
         Check(surface.CurrentView == "play", "a post about ranked opens the Play page where SSBU Arena is available");
         surface.ArenaSupported = OperatingSystem.IsWindows();
         surface.Activate("nav:news"); surface.Activate("news:1"); Frame("news-second");
+        Check(hits.Any(h => h.Id == "news:ok") && !hits.Any(h => h.Id == "news:open"), "a post without a link has only OK");
         Check(Notices.Seen(read).SetEquals(["test-one", "test-two"]) && !Unseen(), "with every post opened nothing is marked unread");
+        // the arrows and Enter alone: OK is selected first, Left goes to the post's own button
+        void Key(Avalonia.Input.PhysicalKey key) => window.KeyPressQwerty(key, Avalonia.Input.RawInputModifiers.None);
+        surface.ArenaSupported = false; asked = null; surface.ActionRequested += Asked;
+        surface.Activate("nav:back"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Key(Avalonia.Input.PhysicalKey.Enter); Frame("news-keys");
+        Key(Avalonia.Input.PhysicalKey.ArrowLeft); Frame("news-keys-link"); Key(Avalonia.Input.PhysicalKey.Enter); Frame("news-keys-link");
+        Check(asked == "newslink" && hits.Any(h => h.Id == "news:open"), "Left and Enter use the post's button");
+        Key(Avalonia.Input.PhysicalKey.ArrowRight); Key(Avalonia.Input.PhysicalKey.Enter); Frame("news-keys-ok");
+        Check(surface.CurrentView == "news" && hits.Any(h => h.Id == "news:1") && !hits.Any(h => h.Id == "news:ok"), "Right and Enter on OK go back to the wall");
+        // before the posts are there, and when they can't be fetched
+        surface.SetNews([]); surface.SetNewsAnswer(OpenSmash.Visuals.ClassicSurface.NewsAnswer.Loading); Frame("news-loading");
+        Check(!hits.Any(h => h.Id.StartsWith("news:")), "nothing to press while the posts load");
+        surface.SetNewsAnswer(OpenSmash.Visuals.ClassicSurface.NewsAnswer.Failed); Frame("news-failed"); asked = null;
+        Key(Avalonia.Input.PhysicalKey.Enter);
+        Check(asked == "newsagain" && hits.Any(h => h.Id == "news:again"), "a failed fetch can be tried again");
+        surface.SetNews([new Notice { Id = "test-one", Title = "A post with a picture", Text = "Made-up text.", Image = "images/test.png" }], pictures: true); Frame("news-picture-loading");
+        surface.SetNewsImage("test-one", null); Frame("news-picture-missing");
+        surface.ActionRequested -= Asked; surface.ArenaSupported = OperatingSystem.IsWindows();
         // more posts than fit: the list scrolls to the one the arrows reach
         surface.SetNews(Enumerable.Range(0, 11).Select(i => new Notice { Id = "many-" + i, Title = i % 3 == 0 ? $"OpenSmash 0.{9 - i / 3}.0 is out" : i % 3 == 1 ? "Ranked 1v1 is on SSBU Arena" : "A made-up post with a title too long for its card", Subtitle = "Made-up line " + i, Text = "Made-up text.", Page = i % 3 == 1 ? "ranked" : "" }).ToList());
         surface.Activate("nav:news"); Frame("news-many");

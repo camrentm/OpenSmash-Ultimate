@@ -1,7 +1,7 @@
 // The News page: posts from the OpenSmash team (OpenSmash.Core/Notices.cs, fetched once at start by MainWindow.News.cs), laid
 // out as the game's own News: a black top with an envelope and a yellow line under it, a wall of pictures with their titles,
-// and a page for the opened post with its picture on the left, its text on the right and at most one button. A post without a
-// picture gets one drawn here (its version in large figures, or a mark). A post is read (config/news_read.txt, shared with
+// and a page for the opened post with its picture on the left, its text on the right, and OK beside the post's own button if it
+// has one. While the posts are on their way the wall shows blank cards. A post without a picture gets one drawn here (its version in large figures, or a mark). A post is read (config/news_read.txt, shared with
 // the game) once it is opened; until then it wears a "New" tag, and News in the header a dot.
 using System.Drawing;
 using Avalonia.Input;
@@ -20,21 +20,61 @@ public sealed partial class ClassicSurface
     Notice? NewsPost => _newsSel >= 0 && _newsSel < _news.Count ? _news[_newsSel] : null;
     bool NewsUnseen => _news.Any(n => !_newsRead.Contains(n.Id));
 
-    public void SetNews(List<Notice> posts)
+    /// <summary>what the page shows while there are no posts: nothing yet, a failed fetch, or that there are none</summary>
+    public enum NewsAnswer { Here, Loading, Failed }
+    NewsAnswer _newsAnswer;
+    readonly HashSet<string> _newsAwaited = [];   // (posts whose picture is on its way)
+    readonly Dictionary<string, double> _newsImageAt = [];
+
+    public void SetNewsAnswer(NewsAnswer answer)
     {
-        _news = posts;
+        if (_newsAnswer == answer) return;
+        _newsAnswer = answer; _newsAt = Now;
+        InvalidateVisual();
+    }
+
+    /// <param name="pictures">their pictures follow: SetNewsImage is called for each post that names one</param>
+    public void SetNews(List<Notice> posts, bool pictures = false)
+    {
+        _news = posts; _newsAnswer = NewsAnswer.Here;
+        _newsAwaited.Clear();
+        if (pictures) _newsAwaited.UnionWith(posts.Where(n => n.Image.Length > 0).Select(n => n.Id));
         NewsReadReload();
         if (_view == "news") NewsEnter();
         InvalidateVisual();
     }
 
-    /// <summary>a post's picture (a PNG of a checked size: Notices.FetchImage)</summary>
-    public void SetNewsImage(string id, byte[] png)
+    /// <summary>a post's picture (a PNG of a checked size: Notices.FetchImage), or null when it could not be fetched</summary>
+    public void SetNewsImage(string id, byte[]? png)
     {
-        if (SKBitmap.Decode(png) is not { } decoded) return;
+        if (_newsAwaited.Remove(id)) _newsImageAt[id] = Now;
+        InvalidateVisual();
+        if (png == null || SKBitmap.Decode(png) is not { } decoded) return;
         if (_newsImages.Remove(id, out var old)) old.Dispose();
         _newsImages[id] = new Bitmap(decoded);
-        InvalidateVisual();
+        _newsCut[id] = NewsCut(decoded);
+    }
+
+    // The part of a picture to show: all of it, or less where a plain background leaves its subject off to one side (the
+    // pictures are made for the game's card, whose text covers the other side).
+    readonly Dictionary<string, RectangleF> _newsCut = [];
+    static RectangleF NewsCut(SKBitmap picture)
+    {
+        const int W = 96, H = 54; const float Least = .62f;
+        var all = new RectangleF(0, 0, 1, 1);
+        using var small = picture.Resize(new SKImageInfo(W, H), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        if (small == null) return all;
+        SKColor At(int x, int y) => small.GetPixel(x, y);
+        static int Apart(SKColor a, SKColor b) => Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue);
+        var ground = At(0, 0);
+        for (int x = 0; x < W; x++) if (Apart(At(x, 0), ground) > 60 || Apart(At(x, H - 1), ground) > 60) return all;
+        for (int y = 0; y < H; y++) if (Apart(At(0, y), ground) > 60 || Apart(At(W - 1, y), ground) > 60) return all;
+        int l = W, r = 0, t = H, b = 0;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (Apart(At(x, y), ground) > 170) { l = Math.Min(l, x); r = Math.Max(r, x + 1); t = Math.Min(t, y); b = Math.Max(b, y + 1); }
+        if (r <= l) return all;
+        float cx = (l + r) / 2f / W, cy = (t + b) / 2f / H, size = Math.Clamp(2 * Math.Min(cx, 1 - cx), Least, 1);
+        if (size < (r - l) * 1.12f / W || size < (b - t) * 1.12f / H) return all;
+        return new(Math.Clamp(cx - size / 2, 0, 1 - size), Math.Clamp(cy - size / 2, 0, 1 - size), size, size);
     }
 
     /// <summary>which posts were read, from the files again: the game's own news writes them too</summary>
@@ -48,9 +88,9 @@ public sealed partial class ClassicSurface
 
     // ---- the wall and the opened post ----
     static readonly Color NewsYellow = Color.FromArgb(255, 255, 241, 0), NewsOrange = Color.FromArgb(255, 255, 146, 22);
-    const float NewsBand = 56, NewsRule = 6, NewsGap = 10, NewsMove = .24f;
-    bool _newsOpen;
-    double _newsOpenAt = -9;
+    const float NewsBand = 56, NewsRule = 6, NewsGap = 10, NewsMove = .15f;
+    bool _newsOpen, _newsOk;   // (_newsOk: OK is the selected one of an opened post's two buttons)
+    double _newsOpenAt = -9, _newsAt = -9, _newsButtonAt = -9;
     float _newsScroll, _newsScrollShown;
     double _newsScrollAt;
     string _newsHover = "";
@@ -58,7 +98,8 @@ public sealed partial class ClassicSurface
     // the first post not read yet, else the one last looked at
     void NewsEnter()
     {
-        _newsOpen = false; _newsOpenAt = -9; _newsHover = _hover;
+        _newsOpen = false; _newsOpenAt = -9; _newsHover = _hover; _newsAt = Now;
+        if (_newsAnswer == NewsAnswer.Failed) ActionRequested?.Invoke("newsagain");   // (coming back asks again)
         int unread = _news.FindIndex(n => !_newsRead.Contains(n.Id));
         SelectNews(unread >= 0 ? unread : _newsSel);
         _newsScrollShown = _newsScroll;
@@ -76,9 +117,8 @@ public sealed partial class ClassicSurface
     void OpenNewsPost(int i)
     {
         if (_news.Count == 0) return;
-        bool turned = _newsOpen;   // (from one post to the next: no flight from the wall)
         SelectNews(i);
-        _newsOpen = true; if (!turned) _newsOpenAt = Now;
+        _newsOpen = true; _newsOk = true; _newsOpenAt = _newsButtonAt = Now; _newsHover = _hover;
         string id = _news[_newsSel].Id;
         if (Project != null && _newsSeen.Add(id)) Notices.MarkSeen(Project.ConfigFile(Notices.SeenFile), id);
         if (Project != null && _newsRead.Add(id)) Notices.MarkRead(Project.ConfigFile(Notices.ReadFile), id);
@@ -102,7 +142,9 @@ public sealed partial class ClassicSurface
     {
         if (id == "nav:back" && _view == "news") return NewsBack();
         if (!id.StartsWith("news:")) return false;
-        if (id == "news:open")
+        if (id == "news:again") ActionRequested?.Invoke("newsagain");
+        else if (id == "news:ok") NewsBack();
+        else if (id == "news:open")
         {
             if (NewsOpensPage) OpenNewsPage(NewsPost!.Page);
             else if (NewsHasButton) ActionRequested?.Invoke("newslink");
@@ -123,12 +165,14 @@ public sealed partial class ClassicSurface
     {
         if (_newsOpen)
         {
-            if (key is Key.Left or Key.Right) { int to = _newsSel + (key == Key.Left ? -1 : 1); if (to >= 0 && to < _news.Count) OpenNewsPost(to); }
-            else if (key == Key.Enter) Activate("news:open");
+            if (key is Key.Left or Key.Right) { if (NewsHasButton) SelectNewsButton(key == Key.Right); }
+            else if (key is Key.Up or Key.Down) { }
+            else if (key == Key.Enter) Activate(_newsOk ? "news:ok" : "news:open");
             else if (key == Key.Back) NewsBack();
             else return false;
             return true;
         }
+        if (_newsAnswer == NewsAnswer.Failed && key == Key.Enter) { Activate("news:again"); return true; }
         int cols = NewsColumns, at = _newsSel;
         if (key == Key.Left) at--;
         else if (key == Key.Right) at++;
@@ -138,6 +182,13 @@ public sealed partial class ClassicSurface
         else return false;
         if (at != _newsSel && at >= 0 && at < _news.Count) SelectNews(at);
         return true;
+    }
+
+    void SelectNewsButton(bool ok)
+    {
+        if (_newsOk == ok) return;
+        _newsOk = ok; _newsButtonAt = Now;
+        InvalidateVisual();
     }
 
     void NewsWheel(double dy) { if (!_newsOpen) _newsScroll = Math.Clamp(_newsScroll - (float)dy * 60, 0, NewsScrollMax); }
@@ -156,11 +207,13 @@ public sealed partial class ClassicSurface
         }
     }
     float NewsRoom => ClientSize.Height / _s - StatusH - NewsTop;
+    // (a single row that leaves room stands in the middle of it)
+    float NewsFirst => _news.Count > NewsColumns ? 18 : Math.Max(18, (NewsRoom - NewsCardSize.H) / 2);
     float NewsScrollMax => _news.Count == 0 ? 0 : Math.Max(0, 18 + ((_news.Count - 1) / NewsColumns + 1) * (NewsCardSize.H + NewsGap) - NewsGap + 18 - NewsRoom);
     RectangleF NewsCardPlace(int i)
     {
         float s = _s; var (w, _, h) = NewsCardSize; int cols = NewsColumns;
-        return new((Gutter + i % cols * (w + NewsGap)) * s, (NewsTop + 18 + i / cols * (h + NewsGap) - _newsScrollShown) * s, w * s, h * s);
+        return new((Gutter + i % cols * (w + NewsGap)) * s, (NewsTop + NewsFirst + i / cols * (h + NewsGap) - _newsScrollShown) * s, w * s, h * s);
     }
     void NewsShowSelected()
     {
@@ -170,10 +223,44 @@ public sealed partial class ClassicSurface
     }
 
     // ---- painting ----
-    // (a post's own words are drawn as they are, never looked up for a translation; a letter the heavy face lacks: all bold)
-    Font NewsHeavy(string text, float px) => FH(px) is var f && f.FontFamily.Face.ContainsGlyphs(text) ? f : FB(px, true);
-    string NewsFit(Graphics g, string text, Font f, float max)
+    // (a post's own words are drawn as they are, never looked up for a translation; a letter the heavy face lacks: all in bold)
+    // A heavy line's letters, spaced as the launcher's names are (Lettering.cs); null where the face lacks one of them.
+    readonly Dictionary<string, (GraphicsPath Path, float W)> _newsNames = [];
+    (GraphicsPath Path, float W)? NewsName(string text)
+    {
+        if (!FH(100).FontFamily.Face.ContainsGlyphs(text)) return null;
+        string key = OpenSmash.Launcher.UiLocale.Language + text;
+        if (_newsNames.TryGetValue(key, out var known)) return known;
+        if (_newsNames.Count > 300) { foreach (var old in _newsNames.Values) old.Path.Dispose(); _newsNames.Clear(); }
+        // (a little more between words than in the short names of the menus: these are read as sentences, and small)
+        const float Words = 7; var f = FH(100); var path = new GraphicsPath(); var (at, w) = Spaced(text); int from = 0, words = 0;
+        foreach (var (c, x) in at)
+        {
+            int i = text.IndexOf(c, from, StringComparison.Ordinal); if (i > from && from > 0) words++;
+            from = i + c.Length;
+            path.AddString(c, f.FontFamily, (int)f.Style, 100, new PointF(x + words * Words, 0), ArtworkTheme.Typo);
+        }
+        return _newsNames[key] = (path, w + words * Words);
+    }
+    float NewsNameWidth(Graphics g, string text, float px) => NewsName(text)?.W * px / 100 ?? ArtworkTheme.TextWidth(g, text, FB(px, true), 0, false);
+    void DrawNewsName(Graphics g, string text, float px, Color ink, float x, float y, float h, float middle = 0)
+    {
+        if (NewsName(text) is not { } name) { DrawNewsLine(g, text, FB(px, true), ink, x, y, h, middle); return; }
+        float k = px / 100; var (cap, top) = ArtworkTheme.Caps(FH(100));
+        if (middle > 0) x += (middle - name.W * k) / 2;
+        var st = g.Save();
+        g.TranslateTransform(x, y + (h - cap * k) / 2 - top * k); g.ScaleTransform(k, k);
+        using (var b = new SolidBrush(ink)) g.FillPath(b, name.Path);
+        g.Restore(st);
+    }
+    string NewsNameFit(Graphics g, string text, float px, float max)
     {   // (with three full stops: the heavy face draws "…" at half height)
+        if (NewsNameWidth(g, text, px) <= max) return text;
+        while (text.Length > 1 && NewsNameWidth(g, text + "...", px) > max) text = text[..^1];
+        return text.TrimEnd() + "...";
+    }
+    string NewsFit(Graphics g, string text, Font f, float max)
+    {
         if (ArtworkTheme.TextWidth(g, text, f, 0, false) <= max) return text;
         while (text.Length > 1 && ArtworkTheme.TextWidth(g, text + "...", f, 0, false) > max) text = text[..^1];
         return text.TrimEnd() + "...";
@@ -192,7 +279,7 @@ public sealed partial class ClassicSurface
         // the wall follows the wheel and the arrows quickly, not at once
         float dt = (float)Math.Clamp(Now - _newsScrollAt, 0, 1); _newsScrollAt = Now;
         _newsScroll = Math.Clamp(_newsScroll, 0, NewsScrollMax);
-        _newsScrollShown += (_newsScroll - _newsScrollShown) * (1 - MathF.Exp(-dt * 18));
+        _newsScrollShown += (_newsScroll - _newsScrollShown) * (1 - MathF.Exp(-dt * 32));
         if (Math.Abs(_newsScroll - _newsScrollShown) < .3f) _newsScrollShown = _newsScroll;
 
         float move = Clamp01((float)(Now - _newsOpenAt) / NewsMove), open = ArtworkTheme.Ease(_newsOpen ? move : 1 - move);
@@ -205,7 +292,8 @@ public sealed partial class ClassicSurface
     {
         float s = _s, top = NewsTop * s;
         using (var b = new SolidBrush(Color.FromArgb(255, 235, 235, 235))) g.FillRectangle(b, 0, HeaderH * s, W, bottom - HeaderH * s);
-        if (_news.Count == 0) PaintNoNews(g, W, top, bottom);
+        if (_news.Count == 0 && _newsAnswer == NewsAnswer.Loading) PaintNewsBlank(g, W, top, bottom);
+        else if (_news.Count == 0) PaintNoNews(g, W, top, bottom);
         else
         {
             if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover.StartsWith("news:") && int.TryParse(_hover.AsSpan(5), out int under) && under != _newsSel) SelectNews(under, false); }
@@ -214,7 +302,7 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < _news.Count; i++) if (i != _newsSel) PaintNewsCard(g, i, top, bottom, live);
             PaintNewsCard(g, _newsSel, top, bottom, live);   // (last: its frame lies over its neighbours)
             g.Restore(st);
-            if (live && NewsPost is { } post) _help = post.Subtitle;
+            if (live && NewsPost is { } post) _help = post.Subtitle != "" ? post.Subtitle : post.Text.Split('\n')[0];
         }
         PaintNewsBand(g, W);
     }
@@ -254,32 +342,87 @@ public sealed partial class ClassicSurface
     {
         float s = _s; var r = NewsCardPlace(i); var post = _news[i]; bool on = i == _newsSel;
         if (r.Bottom < top - 12 * s || r.Y > bottom + 12 * s) return;
-        float t = (float)(Now - _viewAt), late = .03f + Math.Min(5, i - (int)(_newsScrollShown / (NewsCardSize.H + NewsGap)) * NewsColumns) * .03f;
-        var st = PushFade(g, ArtworkTheme.Ease(Clamp01((t - late) / .2f)), 26 * s);
-        float since = (float)(Now - _newsSelAt), ph = NewsCardSize.Picture * s;
-        for (int k = 3; k > 0; k--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .07f)))) g.FillRectangle(b, r.X - k * .6f * s, r.Y + .5f * s, r.Width + k * 1.2f * s, r.Height + k * .9f * s);
+        float late = .02f + Math.Min(5, i - (int)(_newsScrollShown / (NewsCardSize.H + NewsGap)) * NewsColumns) * .022f;
+        var st = PushFade(g, ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _newsAt) - late) / .15f)), 20 * s);
+        float since = (float)(Now - _newsSelAt), ph = NewsCardSize.Picture * s, edge = 4 * s;
+        r = new(MathF.Round(r.X), MathF.Round(r.Y), MathF.Round(r.Width), MathF.Round(r.Height));
         if (on)
         {   // (the frame closes in on it)
-            float o = (8 + 9 * (1 - ArtworkTheme.Ease(Clamp01(since / .18f)))) * s;
+            float o = (8 + 10 * (1 - ArtworkTheme.Ease(Clamp01(since / .07f)))) * s;
             using var b = new SolidBrush(A(NewsOrange)); g.FillRectangle(b, r.X - o, r.Y - o, r.Width + 2 * o, r.Height + 2 * o);
         }
-        using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
-        g.DrawImage(NewsPicture(post, r.Width, ph), new RectangleF(r.X, r.Y, MathF.Ceiling(r.Width), MathF.Ceiling(ph)), _alpha);
-        bool narrow = r.Width < 320 * s; float px = (NewsColumns == 3 || narrow ? 17 : 20) * s, lh = 24 * s; var f = NewsHeavy(post.Title, px);
-        List<string> title = narrow ? NewsLines(g, post.Title, f, r.Width - 28 * s) : [post.Title];
-        if (title.Count > 2) title = [title[0], string.Join(' ', title.Skip(1))];
-        float ty = r.Y + ph + (r.Height - ph - title.Count * lh) / 2;
-        foreach (string line in title) { DrawNewsLine(g, NewsFit(g, line, f, r.Width - 28 * s), f, A(Color.FromArgb(255, 12, 12, 12)), r.X, ty, lh, r.Width); ty += lh; }
-        if (!_newsRead.Contains(post.Id)) PaintNewsTag(g, r.Right - 9 * s, r.Y + 9 * s);
+        // the whole card is one picture, moved and faded as such
+        bool blank = _newsAwaited.Contains(post.Id), unread = !_newsRead.Contains(post.Id);
+        string look = $"news:card:{OpenSmash.Launcher.UiLocale.Language}:{post.Id}:{post.Title}:{i}/{_news.Count}:{unread}:{blank}:{_newsImages.GetValueOrDefault(post.Id)?.GetHashCode()}";
+        edge = MathF.Ceiling(edge);
+        var card = Drawn(look, r.Width + 2 * edge, r.Height + 2 * edge, (to, _, _) => DrawNewsCard(to, post, new(edge, edge, r.Width, r.Height), ph, unread));
+        g.DrawImage(card, new RectangleF(r.X - edge, r.Y - edge, card.Width, card.Height), _alpha);
+        if (blank) NewsShine(g, new(r.X, r.Y, r.Width, ph));
+        else if (_newsImageAt.TryGetValue(post.Id, out double came) && Now - came < .15) using (var b = new SolidBrush(A(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - came) / .15f)))) g.FillRectangle(b, r.X, r.Y, r.Width, ph);
         if (on)
         {
             float k = 5 * s;
             using (var pen = new Pen(A(Color.Black), k)) g.DrawRectangle(pen, r.X + k / 2, r.Y + k / 2, r.Width - k, r.Height - k);
-            if (since < .16f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .7f * (1 - since / .16f))))) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
+            if (since < .1f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .1f))))) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
         }
         PopFade(g, st);
         var seen = RectangleF.Intersect(r, new RectangleF(0, top, ClientSize.Width, bottom - top));
         if (live && seen.Height > 1) AddHit("news:" + i, seen.X, seen.Y, seen.Width, seen.Height);
+    }
+    void DrawNewsCard(Graphics g, Notice post, RectangleF r, float ph, bool unread)
+    {
+        float s = _s;
+        for (int k = 3; k > 0; k--) using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .07f))) g.FillRectangle(b, r.X - k * .6f * s, r.Y + .5f * s, r.Width + k * 1.2f * s, r.Height + k * .9f * s);
+        using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
+        g.DrawImage(NewsPicture(post, r.Width, ph), new RectangleF(r.X, r.Y, r.Width, MathF.Ceiling(ph)));
+        bool narrow = r.Width < 320 * s; float px = (NewsColumns == 3 || narrow ? 17 : 20) * s, lh = 24 * s, room = r.Width - (narrow ? 32 : 48) * s;
+        var title = narrow ? NewsLines(post.Title, t => NewsNameWidth(g, t, px), room) : [post.Title];
+        if (title.Count > 2) title = [title[0], string.Join(' ', title.Skip(1))];
+        float ty = r.Y + ph + (r.Height - ph - title.Count * lh) / 2;
+        foreach (string line in title) { DrawNewsName(g, NewsNameFit(g, line, px, room), px, Color.FromArgb(255, 12, 12, 12), r.X, ty, lh, r.Width); ty += lh; }
+        if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
+    }
+
+    // ---- on its way ----
+    static readonly Color NewsGrey = Color.FromArgb(255, 216, 217, 219);
+    Bitmap NewsBlankPicture(float w, float h) => Drawn("news:blank", w, h, (g, w, h) =>
+    {
+        using (var b = new SolidBrush(NewsGrey)) g.FillRectangle(b, 0, 0, w, h);
+        float u = h * .42f / 48;
+        DrawMark(g, "news", (a, b) => new(w / 2 + (a - 24) * u, h / 2 + (b - 24) * u), Color.FromArgb(255, 234, 235, 236));
+    });
+    // a slanted light that passes over, once a second and a bit
+    void NewsShine(Graphics g, RectangleF r)
+    {
+        float at = (float)(Now % 1.2 / .8), half = r.Height * .22f, lean = r.Height * .3f;
+        if (at > 1) return;
+        float x = r.X - half - lean + (r.Width + 2 * (half + lean)) * at;
+        var st = g.Save(); g.SetClip(r, CombineMode.Intersect);
+        for (int i = 0; i < 3; i++)
+        {
+            float d = half * (1 - i * .3f);
+            using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .2f)));
+            g.FillPolygon(b, [new(x - d + lean, r.Y), new(x + d + lean, r.Y), new(x + d - lean, r.Bottom), new(x - d - lean, r.Bottom)]);
+        }
+        g.Restore(st);
+    }
+    // The wall before the posts are there: blank cards where they will stand. Not drawn for the first moment, so that a quick answer doesn't flicker.
+    void PaintNewsBlank(Graphics g, int W, float top, float bottom)
+    {
+        float s = _s, wait = (float)(Now - Math.Max(_viewAt, _newsAt)) - .1f;
+        _help = UiLocaleText("Loading...");
+        if (wait <= 0) return;
+        float ph = NewsCardSize.Picture * s;
+        for (int i = 0; i < NewsColumns; i++)
+        {
+            var r = NewsCardPlace(i);
+            _alpha = ArtworkTheme.Ease(Clamp01(wait / .15f));
+            using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
+            g.DrawImage(NewsBlankPicture(r.Width, ph), new RectangleF(r.X, r.Y, MathF.Ceiling(r.Width), MathF.Ceiling(ph)), _alpha);
+            using (var p = ArtworkTheme.RoundRect(r.X + r.Width * .24f, (r.Y + ph + r.Bottom) / 2 - 7 * s, r.Width * .52f, 14 * s, 7 * s)) using (var b = new SolidBrush(A(Color.FromArgb(255, 228, 229, 230)))) g.FillPath(b, p);
+            NewsShine(g, r);
+        }
+        _alpha = 1;
     }
 
     // The tag of a post not read yet, its top right corner at (right, y).
@@ -294,13 +437,17 @@ public sealed partial class ClassicSurface
     // A post's picture at this size: its own, cut to fill, or one drawn for it.
     Bitmap NewsPicture(Notice post, float w, float h)
     {
+        if (_newsAwaited.Contains(post.Id)) return NewsBlankPicture(w, h);
         if (_newsImages.TryGetValue(post.Id, out var img)) return Drawn("news:image:" + post.Id + img.GetHashCode(), w, h, (g, w, h) =>
         {
-            float k = Math.Max(w / img.Width, h / img.Height), iw = img.Width * k, ih = img.Height * k;
-            g.DrawImage(img, new RectangleF((w - iw) / 2, (h - ih) / 2, iw, ih));
+            var cut = _newsCut.GetValueOrDefault(post.Id, new(0, 0, 1, 1)); float cw = img.Width * cut.Width, ch = img.Height * cut.Height;
+            float k = Math.Max(w / cw, h / ch);
+            g.DrawImage(img, new RectangleF((w - cw * k) / 2 - img.Width * cut.X * k, (h - ch * k) / 2 - img.Height * cut.Y * k, img.Width * k, img.Height * k));
         });
         if (VersionNumber.Match(post.Title) is { Success: true } number) return Drawn("news:version:" + number.Value, w, h, (g, w, h) => PaintVersion(g, number.Value, w, h));
-        return SceneImage(post.Page == "ranked" ? RankedOrange : VanillaRed, w, h);
+        // (the others take turns, counted from the oldest: a new post on top leaves theirs as they are)
+        Color[] turns = [VanillaRed, ModdedBlue, HdrGreen];
+        return SceneImage(post.Page == "ranked" ? RankedOrange : turns[Math.Max(0, _news.Count - 1 - _news.IndexOf(post)) % turns.Length], w, h);
     }
 
     // "Ver. 0.6.0" in large white letters over a slanted line, on black stripes.
@@ -319,42 +466,45 @@ public sealed partial class ClassicSurface
         g.FillPolygon(white, [new(l + thick, y), new(r + thick, y), new(r - thick * .4f, y + thick), new(l - thick * .4f, y + thick)]);
     }
 
+    // No posts: there are none, or they could not be fetched, which has a button to try again.
     void PaintNoNews(Graphics g, int W, float top, float bottom)
     {
-        float s = _s, cx = W / 2f, cy = (top + bottom) / 2 - 30 * s, u = 120 * s / 48; Color grey = Color.FromArgb(255, 186, 188, 190), ink = Color.FromArgb(255, 40, 42, 44);
-        var st = PushFade(g, ArtworkTheme.Ease(Clamp01((float)(Now - _viewAt - .03f) / .2f)), 26 * s);
-        DrawMark(g, "news", (a, b) => new(cx + (a - 24) * u, cy - 30 * s + (b - 24) * u), grey);
-        PaintName(g, "No news right now", cx, cy + 56 * s, 30 * s, ink, 0, Color.Transparent);
-        ArtworkTheme.Label(g, "Updates from the OpenSmash team show up here.", FB(17 * s), A(ink), 0, cy + 84 * s, 26 * s, 0, StringAlignment.Center, W);
+        bool failed = _newsAnswer == NewsAnswer.Failed;
+        float s = _s, cx = W / 2f, cy = (top + bottom) / 2 - (failed ? 48 : 12) * s, u = 128 * s / 48; string text = failed ? "Couldn't load the news" : "No news right now";
+        var st = PushFade(g, ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _newsAt) - .02f) / .15f)), 20 * s);
+        DrawMark(g, "news", (a, b) => new(cx + (a - 24) * u, cy - 40 * s + (b - 24) * u), Color.FromArgb(255, 190, 192, 194));
+        float px = 30 * s; px *= Math.Min(1, (W - 48 * s) / NameWidth(text, px));
+        PaintName(g, text, cx, cy + 50 * s, px, Color.FromArgb(255, 40, 42, 44), 0, Color.Transparent);
+        if (failed) PaintNewsButton(g, "news:again", UiLocaleText("Retry"), cx - 120 * s, cy + 100 * s, 240 * s, 58 * s, true, Math.Max(_viewAt, _newsAt), true);
+        _help = UiLocaleText(failed ? "Check your internet connection, then press Retry." : "Updates from the OpenSmash team show up here.");
         PopFade(g, st);
     }
 
-    List<string> NewsLines(Graphics g, string text, Font f, float w)
+    static List<string> NewsLines(string text, Func<string, float> wide, float w)
     {
-        var lines = new List<string>();
-        foreach (string part in text.Split('\n'))
+        var lines = new List<string>(); string line = "";
+        foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            string line = "";
-            foreach (string word in part.Split(' '))
-            {
-                string next = line == "" ? word : line + " " + word;
-                if (line != "" && ArtworkTheme.TextWidth(g, next, f, 0, false) > w) { lines.Add(line); next = word; }
-                while (next.Length > 1 && ArtworkTheme.TextWidth(g, next, f, 0, false) > w)
-                {   // (a word, or a line without spaces, longer than the column)
-                    int n = next.Length - 1; while (n > 1 && ArtworkTheme.TextWidth(g, next[..n], f, 0, false) > w) n--;
-                    lines.Add(next[..n]); next = next[n..];
-                }
-                line = next;
+            string next = line == "" ? word : line + " " + word;
+            if (line != "" && wide(next) > w) { lines.Add(line); next = word; }
+            while (next.Length > 1 && wide(next) > w)
+            {   // (a word, or a line without spaces, longer than the column)
+                int n = next.Length - 1; while (n > 1 && wide(next[..n]) > w) n--;
+                lines.Add(next[..n]); next = next[n..];
             }
-            lines.Add(line);
+            line = next;
         }
+        if (line != "") lines.Add(line);
+        // (no short word alone on the last line: the one before it comes down too)
+        if (lines.Count > 1 && !lines[^1].Contains(' ') && lines[^2].LastIndexOf(' ') is > 0 and var cut && wide(lines[^2][(cut + 1)..] + " " + lines[^1]) <= w)
+        { lines[^1] = lines[^2][(cut + 1)..] + " " + lines[^1]; lines[^2] = lines[^2][..cut]; }
         return lines;
     }
 
     // An opened post. `open` runs from 0 (its card on the wall) to 1: the picture flies from the card to its place here.
     void PaintNewsPost(Graphics g, Notice post, int W, float bottom, float open)
     {
-        float s = _s, x = Gutter * s, cw = W - 2 * x, y = HeaderH * s - 1, headH = 88 * s, top = y + headH + 32 * s;
+        float s = _s, x = Gutter * s, cw = W - 2 * x, y = HeaderH * s - 1, headH = 88 * s, top = y + headH + 36 * s;
         bool wide = cw >= 760 * s, live = open >= 1;
         if (open < .12f) return;   // (the top changes at once: two titles never lie over each other)
         _alpha = Math.Min(1, open * 1.5f);
@@ -377,57 +527,78 @@ public sealed partial class ClassicSurface
         if (hv > 0) using (var p = ArtworkTheme.RoundRect(bx, y + headH / 2 - size / 2, size, size, 4 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .2f * hv)))) g.FillPath(b, p);
         if (live) { PaintBackArrow(g, bx + size / 2, y + headH / 2); AddHit("nav:back", bx, y + headH / 2 - size / 2, size, size); }
         using (var b = new SolidBrush(A(NewsYellow))) g.FillRectangle(b, tx, y + 14 * s, 8 * s, headH - 28 * s);
-        float hx = tx + 26 * s, hw = W - x - hx, tpx = 27 * s; var tf = NewsHeavy(post.Title, tpx);
-        float tw = ArtworkTheme.TextWidth(g, post.Title, tf, 0, false);
-        if (tw > hw) { tpx = Math.Max(tpx * hw / tw, 18 * s); tf = NewsHeavy(post.Title, tpx); }
+        float hx = tx + 24 * s, hw = W - x - hx, tpx = 28 * s, tw = NewsNameWidth(g, post.Title, tpx);
+        if (tw > hw) tpx = Math.Max(tpx * hw / tw, 18 * s);
         bool sub = post.Subtitle != "";
-        DrawNewsLine(g, NewsFit(g, post.Title, tf, hw), tf, A(Color.White), hx, y + (sub ? 16 : 26) * s, 36 * s);
+        DrawNewsName(g, NewsNameFit(g, post.Title, tpx, hw), tpx, A(Color.White), hx, y + (sub ? 15 : 26) * s, 36 * s);
         if (sub) DrawNewsLine(g, NewsFit(g, post.Subtitle, FB(17 * s), hw), FB(17 * s), A(Color.FromArgb(255, 176, 176, 176)), hx, y + 50 * s, 24 * s);
 
         // the text's place, then the picture's
-        float bh = 58 * s, foot = bottom - 28 * s - (NewsHasButton ? bh + 22 * s : 0), pw = wide ? cw * .485f : cw, ph = pw * 9 / 16, gap = 34 * s;
-        float textX = wide ? x + pw + gap : x, textW = wide ? cw - pw - gap : cw, fpx = 20 * s;
-        List<string> lines; float lh;
+        float bh = 58 * s, foot = bottom - 28 * s - bh - 22 * s, pw = wide ? cw * .515f : cw, ph = pw * 9 / 16, gap = 40 * s;
+        float textX = wide ? x + pw + gap : x, textW = wide ? cw - pw - gap : cw, fpx = 21 * s;
+        List<List<string>> parts; float lh, between, high;
         while (true)
         {   // (long texts: smaller letters, then in a narrow window a smaller picture, before anything is cut)
-            var f = FB(fpx); lines = post.Text == "" ? [] : NewsLines(g, post.Text, f, textW); lh = fpx * 1.55f;
-            float room = foot - top - (wide ? 0 : Math.Min(ph, 150 * s) + 22 * s);
-            if (lines.Count * lh <= room || fpx <= 14 * s) break;
+            var f = FB(fpx); lh = fpx * 1.55f; between = lh * .4f;
+            parts = post.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(p => NewsLines(p, l => ArtworkTheme.TextWidth(g, l, f, 0, false), textW)).Where(p => p.Count > 0).ToList();
+            high = parts.Sum(p => p.Count) * lh + Math.Max(0, parts.Count - 1) * between;
+            if (high <= foot - top - (wide ? 0 : Math.Min(ph, 150 * s) + 22 * s) || fpx <= 14 * s) break;
             fpx -= s;
         }
-        if (!wide && top + ph + 22 * s + lines.Count * lh > foot) ph = Math.Max(150 * s, foot - top - 22 * s - lines.Count * lh);
-        float textY = wide ? top - (lh - fpx) / 2 : top + ph + 22 * s, turn = _newsOpen ? ArtworkTheme.Ease(Clamp01((float)(Now - _newsSelAt) / .2f)) : 1;
-        _alpha = open * turn;
-        for (int i = 0; i < lines.Count && textY + lh <= foot + 4 * s; i++, textY += lh)
-            DrawNewsLine(g, textY + 2 * lh > foot + 4 * s && i < lines.Count - 1 ? NewsFit(g, lines[i] + " " + lines[i + 1], FB(fpx), textW) : lines[i], FB(fpx), A(Color.FromArgb(255, 20, 20, 20)), textX, textY, lh);
+        if (!wide && top + ph + 22 * s + high > foot) ph = Math.Max(150 * s, foot - top - 22 * s - high);
+        float textY = wide ? top - (lh - fpx) / 2 : top + ph + 22 * s;
+        _alpha = open; bool full = false;
+        for (int p = 0; p < parts.Count && !full; p++, textY += between)
+            for (int i = 0; i < parts[p].Count && !full; i++, textY += lh)
+            {
+                full = textY + 2 * lh > foot + 4 * s && (i < parts[p].Count - 1 || p < parts.Count - 1);
+                DrawNewsLine(g, full ? NewsFit(g, parts[p][i] + " " + (i < parts[p].Count - 1 ? parts[p][i + 1] : parts[p + 1][0]), FB(fpx), textW) : parts[p][i], FB(fpx), A(Color.FromArgb(255, 20, 20, 20)), textX, textY, lh);
+            }
 
         var from = NewsCardPlace(_newsSel); float fh = NewsCardSize.Picture * s;
         float L(float a, float b) => a + (b - a) * open;
-        var place = new RectangleF(L(from.X, x), L(from.Y, top), L(from.Width, pw), L(fh, ph));
-        _alpha = live ? turn : 1;
-        using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .16f)))) g.FillRectangle(b, place.X - s, place.Y - .5f * s, place.Width + 2.5f * s, place.Height + 3 * s);
+        var place = live ? new RectangleF(x, top, MathF.Ceiling(pw), MathF.Ceiling(ph)) : new RectangleF(L(from.X, x), L(from.Y, top), L(from.Width, pw), L(fh, ph));
+        _alpha = 1;
+        using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .16f))) g.FillRectangle(b, place.X - s, place.Y - .5f * s, place.Width + 2.5f * s, place.Height + 3 * s);
         g.Moving = !live;
-        g.DrawImage(NewsPicture(post, pw, ph), live ? new RectangleF(x, top, MathF.Ceiling(pw), MathF.Ceiling(ph)) : place, _alpha);
+        g.DrawImage(NewsPicture(post, pw, ph), place);
         g.Moving = false;
+        if (_newsAwaited.Contains(post.Id)) NewsShine(g, place);
+        else if (_newsImageAt.TryGetValue(post.Id, out double came) && Now - came < .15) using (var b = new SolidBrush(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - came) / .15f))) g.FillRectangle(b, place);
 
+        // OK, and the post's own button to its left: the two fill the text's column
         _alpha = open;
-        if (NewsHasButton) PaintNewsButton(g, post.Button, W - x, bottom - 28 * s - bh, bh, wide ? cw * .3f : cw * .5f, cw, live);
-        if (live && NewsHasButton && !NewsOpensPage) _help = UiLocaleText("Opens in your browser.");
+        if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover is "news:ok" or "news:open") SelectNewsButton(_hover == "news:ok"); }
+        float by = bottom - 28 * s - bh, split = 22 * s, left = wide ? textX : x, bw = (W - x - left - split) / 2;
+        if (NewsHasButton) PaintNewsButton(g, "news:open", post.Button, left, by, bw, bh, !_newsOk, _newsButtonAt, live);
+        PaintNewsButton(g, "news:ok", UiLocaleText("OK"), W - x - bw, by, bw, bh, _newsOk || !NewsHasButton, _newsButtonAt, live);
+        _help = _newsOk || !NewsHasButton ? UiLocaleText("Back to all news.") : NewsOpensPage ? UiLocaleText("Opens Ranked.") : UiLocaleText("Opens in your browser.");
         _alpha = 1;
     }
 
-    // The post's button, as the game's OK: orange in an orange and black frame, white letters with a black outline.
-    void PaintNewsButton(Graphics g, string text, float right, float y, float h, float least, float most, bool live)
+    // A button as in the game's notices: the selected one orange in an orange and black frame, white letters with a black
+    // outline; the other one flat grey with pale letters.
+    void PaintNewsButton(Graphics g, string id, string text, float x, float y, float w, float h, bool on, double since, bool live)
     {
-        float s = _s, px = 28 * s, o = 7 * s, k = 4 * s; bool heavy = FH(px).FontFamily.Face.ContainsGlyphs(text);
-        float tw = heavy ? NameWidth(text, px) : ArtworkTheme.TextWidth(g, text, FB(px, true), 0, false), w = Math.Clamp(tw + 72 * s, least, most);
-        if (tw > w - 32 * s) { px *= (w - 32 * s) / tw; }
-        float x = right - w, hv = ArtworkTheme.Ease(Hov("news:open", _hover == "news:open")), down = Press("news:open");
-        void Box(float d, Color c) { using var b = new SolidBrush(A(c)); g.FillRectangle(b, x - d, y - d, w + 2 * d, h + 2 * d); }
-        Color face = ArtworkTheme.Mix(Color.FromArgb(255, 232, 112, 0), Color.White, .14f * hv);
-        Box(0, NewsOrange); Box(-o, Color.Black); Box(-o - k, down > 0 ? ArtworkTheme.Mix(face, Color.Black, .15f) : face);
-        if (heavy) PaintName(g, text, x + w / 2, y + h / 2, px, Color.White, 1, Color.Transparent);
+        float s = _s, px = 28 * s, tw = NewsNameWidth(g, text, px), room = w - 48 * s, down = Press(id);
+        if (tw > room) px *= room / tw;
+        if (on)
+        {
+            float o = 6 * s, k = 4 * s, wide = 10 * s * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - since) / .07f)));
+            void Box(float d, Color c) { using var b = new SolidBrush(A(c)); g.FillRectangle(b, x - d, y - d, w + 2 * d, h + 2 * d); }
+            var face = Color.FromArgb(255, 232, 112, 0);
+            Box(o + wide, NewsOrange); Box(0, Color.Black); Box(-k, down > 0 ? ArtworkTheme.Mix(face, Color.Black, .15f) : face);
+        }
+        else using (var b = new SolidBrush(A(Color.FromArgb(255, 176, 177, 168)))) g.FillRectangle(b, x, y, w, h);
+        if (NewsName(text) is { } name)
+        {
+            float k = px / 100; var (cap, top) = ArtworkTheme.Caps(FH(100));
+            var st = g.Save();
+            g.TranslateTransform(x + (w - name.W * k) / 2, y + h / 2 - (top + cap / 2) * k); g.ScaleTransform(k, k);
+            InkName(g, name.Path, 100, on ? Color.White : Color.FromArgb(255, 226, 227, 222), on ? 1 : 0, Color.Transparent);
+            g.Restore(st);
+        }
         else DrawNewsLine(g, text, FB(px, true), A(Color.White), x, y, h, w);
-        if (live) AddHit("news:open", x, y, w, h);
+        if (live) AddHit(id, x, y, w, h);
     }
 }

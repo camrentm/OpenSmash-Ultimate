@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using OpenSmash.Core;
+using OpenSmash.Visuals;
 
 namespace OpenSmash;
 
@@ -18,15 +19,17 @@ public sealed partial class MainWindow
         NewsPageWatch();
         if (_newsAsked) { if (_newsReady) await NewsExportWrite(); return; }   // (another project: its game gets them too)
         _newsAsked = true;
+        Surface.SetNewsAnswer(ClassicSurface.NewsAnswer.Loading);
         string? json = await Notices.Fetch(Http, CancellationToken.None);
-        if (json == null || _closed) { _newsAsked = json != null; return; }   // (no answer: asked again with the next project)
+        if (_closed) return;
+        if (json == null) { _newsAsked = false; Surface.SetNewsAnswer(ClassicSurface.NewsAnswer.Failed); return; }   // (asked again with the next project, or from the page: "newsagain")
         var posts = Notices.Current(Notices.Parse(json), DateTime.UtcNow);
-        Surface.SetNews(posts);
+        Surface.SetNews(posts, pictures: true);
         foreach (var post in posts.Where(n => n.Image.Length > 0))
         {
             byte[]? png = await Notices.FetchImage(Http, post.Image, CancellationToken.None);
             if (_closed) return;
-            if (png != null) Surface.SetNewsImage(post.Id, png);
+            Surface.SetNewsImage(post.Id, png);
         }
         _newsReady = true;
         await NewsExportWrite();
