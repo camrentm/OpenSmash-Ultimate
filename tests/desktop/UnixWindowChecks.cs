@@ -95,6 +95,7 @@ static class UnixWindowChecks
     static async Task Go(MainWindow window, IClassicDesktopStyleApplicationLifetime life, Func<string, string> In)
     {
         var s = window.Surface; s.ActionRequested += id => _ = Act(id);
+        s.MarketplaceMessage += m => { if (m.Contains("\"ready\"")) s.MarketplaceLoaded(); };   // (MainWindow hears it only with its background work, which is off here)
         Task Act(string id) => (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!;
         T Get<T>(string field) => (T)typeof(ClassicSurface).GetField(field, Any)!.GetValue(s)!;
         async Task<bool> Until(Func<bool> done, double seconds) { var c = Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(20); } return true; }
@@ -174,7 +175,7 @@ static class UnixWindowChecks
             {
                 foreach (string page in new[] { "mods", "presets", "setup_modding", "news", "profile", "settings", "remap", "setup" }) { s.Navigate(page); await Task.Delay(1000); await Picture("page-" + page); }
                 foreach (string menu in new[] { "", "vanilla", "mods", "vanilla/room" }) { s.Navigate("play"); if (menu != "") s.OpenPlayMenu(menu); await Task.Delay(1000); await Picture("menu-" + menu.Replace('/', '-')); }
-                s.Navigate("mods_browser"); s.EnsureMarketplace(); await Task.Delay(5000); await Picture("browse"); s.Navigate("play"); await Task.Delay(500);
+                s.Navigate("mods_browser"); s.EnsureMarketplace(); if (await Until(() => s.MarketplaceIsReady, 14)) await Task.Delay(3000); else if (Mac) Check(false, "Browse mods: its page is there"); await Picture("browse"); s.Navigate("play"); await Task.Delay(500);
             });
             await Part("closing", async () =>
             {
