@@ -1089,7 +1089,7 @@ public sealed partial class ClassicSurface
     bool ActivateProfile(string id)
     {
         if (_profIds.Contains(id)) SelectProfile(id);
-        if (id == "community:signout") { _fighterPickOpen = false; Confirm("Sign out?", "Your rank and mastery stay with your account.", () => ActionRequested?.Invoke(id)); return true; }
+        if (id == "community:signout") { _fighterPickOpen = false; _modal = new Prompt { Title = "Sign out?", Body = "Your rank and mastery stay with your account.", Yes = "Sign out", No = "Cancel", OnYes = () => ActionRequested?.Invoke(id) }; return true; }
         if (!id.StartsWith("comp:")) { if (id.StartsWith("community:")) _fighterPickOpen = false; return false; }
         if (id == "comp:fighter:panel" || id.StartsWith("comp:bar:")) return true;
         bool open = _fighterPickOpen;
