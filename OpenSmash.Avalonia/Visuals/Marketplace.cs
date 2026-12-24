@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -21,6 +22,13 @@ public sealed partial class ClassicSurface
         if (_view != "mods_browser") return;
         Fired("web");   // (so that its new help line does not count as another move: MenuSounds.cs)
         Sound(name switch { "choose" => MenuSound.Choose, "back" => MenuSound.Back, "bump" => MenuSound.Bump, _ => MenuSound.Move });
+    }
+    /// <summary>the page's search was confirmed from outside it: a pad gets the keyboard on the screen, the keys go into the page's own box</summary>
+    public void MarketplaceType(string text)
+    {
+        if (_view != "mods_browser" || HasPrompt) return;
+        if (_used != UsedLast.Pad) { _marketplace?.Focus(); _ = MarketplaceScript("window.__osm&&window.__osm.type()"); return; }
+        OpenBoard("Search", text, 60, false, typed => _ = MarketplaceScript($"window.__osm&&window.__osm.type({JsonSerializer.Serialize(typed.Trim())})"), fresh: true);
     }
     public void MarketplaceLeave() { BackSound(); Navigate("mods"); }
     // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.

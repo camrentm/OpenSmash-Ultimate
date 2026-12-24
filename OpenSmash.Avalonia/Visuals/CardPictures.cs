@@ -37,6 +37,8 @@ static class CardPictures
         }
         new Thread(Paint) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "pictures" }.Start();
     }
+    /// <summary>whether it can be shown without the card working it out first. If not, it is on its way</summary>
+    public static bool Has(Bitmap kept) { if (!Ready || kept.OnCard != null) return true; Want(kept, true); return false; }
     static void Paint()
     {
         while (true)
@@ -92,8 +94,15 @@ static class CardPictures
     }
     static long Size(Bitmap b) => 4L * b.Width * b.Height;
 
+    /// <summary>what no frame has shown for so many milliseconds leaves the card, but for what keep names. (Counted back from the last frame: at rest there is
+    /// one every few seconds)</summary>
+    public static void Settle(int unseen, Func<Bitmap, bool> keep)
+    {
+        lock (_lock) for (int i = _held.Count - 1; i >= 0; i--) if (_begun - _held[i].Of.Shown > unseen && !keep(_held[i].Of)) Drop(i);
+    }
+    static long _begun;
     /// <summary>a frame is about to be written down, in a window of this size</summary>
-    public static void Begin(int w, int h) { lock (_lock) (_open, _room) = ([], Math.Clamp(40L * w * h, 48L << 20, 256L << 20)); }
+    public static void Begin(int w, int h) { _begun = Environment.TickCount64; lock (_lock) (_open, _room) = ([], Math.Clamp(40L * w * h, 48L << 20, 256L << 20)); }
     // (one that holds another shows what that one does: taken from all there are, it is only for the moment of a wipe)
     public static void Written(Shot frame) { lock (_lock) { if (frame.Nested) foreach (var other in _frames.Values) _open.UnionWith(other); _frames[frame] = _open; _open = []; } }
     public static void End(Shot frame) { lock (_lock) _frames.Remove(frame); }

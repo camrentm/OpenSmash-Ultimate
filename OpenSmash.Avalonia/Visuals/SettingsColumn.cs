@@ -92,7 +92,7 @@ public sealed partial class ClassicSurface
         {
             if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter)) return false;
             _keys = true; _hover = "";
-            if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = Math.Max(SectionStart(_settingsTab), FirstOn()); _settingsScroll = 0; _remapFocus = FirstPadItem(); return true; }
+            if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = Math.Max(SectionStart(_settingsTab), FirstOn()); _settingsScroll = 0; _remapFocus = FirstPadItem(); _padReveal = true; return true; }
             int to = key == Key.Up ? at - 1 : key == Key.Down ? at + 1 : -1;
             if (to < 0 || to >= tabs.Length) Bump(key); else SideShow(tabs[to]);
             return true;

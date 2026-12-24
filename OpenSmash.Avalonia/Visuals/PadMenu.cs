@@ -18,7 +18,7 @@ public sealed partial class ClassicSurface
     int[] _menuMoved = []; HashSet<string> _menuHeld = [];
     string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
     double _menuWayAt, _menuScanAt;
-    bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
+    bool _menuSkip, _padKey, _padStill, _menuSetup;   // (_padStill: the way is still held from an earlier step. _menuSetup: opened for the setup pages, which read them another way on Windows)
 
     internal void StartMenuPads()
     {
@@ -86,10 +86,11 @@ public sealed partial class ClassicSurface
         foreach (var (pad, c) in pressed)
             if (PadMeaning(pad, c) is { } key) { PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
         if (way == "") { _menuWay = ""; return; }
-        if (way != _menuWay) (_menuWay, _menuWayAt) = (way, Now + .36);
+        _padStill = way == _menuWay;
+        if (!_padStill) (_menuWay, _menuWayAt) = (way, Now + .36);
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
-        PadKey(from!, Enum.Parse<Key>(way));
+        try { PadKey(from!, Enum.Parse<Key>(way)); } finally { _padStill = false; }
     }
 
     // The way a pad is held, after the way it was held before. A thumb on Right easily touches Up as well, and a stick is
@@ -126,7 +127,9 @@ public sealed partial class ClassicSurface
         {
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
             {
-                if (_view == "mods" && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
+                if (_view == "mods" && !IsInstaller && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
+                else if (key == Key.Space && FighterSearchHere) { SearchFighters(); InvalidateVisual(); }   // (ProfileArtwork.cs)
+                else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
             }
         }
@@ -137,6 +140,9 @@ public sealed partial class ClassicSurface
         finally { _padKey = false; }
         InvalidateVisual();
     }
+
+    // The window's own x is out of a pad's reach: start asks to close it, on the pages that back does not lead on from.
+    bool PadQuits => !HasPrompt && !StartingGame && (IsInstaller ? SetupBack == "" : _view == "play" && _playOpen == "");
 
     // The mod chosen: the pad's upper button removes it (it asks first), start opens the list of its variants.
     void PadModKey(Key key)
@@ -169,7 +175,7 @@ public sealed partial class ClassicSurface
     {
         if (!_keys) return;
         if (OnPadPage && !InColumn && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
-        { _remapFocus = FirstPadItem(); if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
+        { _remapFocus = FirstPadItem(); _padReveal = true; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
@@ -225,17 +231,20 @@ public sealed partial class ClassicSurface
             return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
         if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
-        if (_folders is { } folders) return [([Sign(Key.Enter)], folders.Chosen.StartsWith("folder:row:") ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.At != "" ? new[] { (new[] { Sign(Key.F10) }, "Use this folder") } : []];
+        if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
         if (IsInstaller)
         {
             if (HasPrompt || SetupBack != "") hints.Add(([Sign(Key.Escape)], _running && !HasPrompt ? "Stop" : _bootstrapBusy ? "Cancel" : "Back"));
             if (!IsFirstRun && !HasPrompt) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+            if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
             return [.. hints];
         }
-        if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first)
+        if (!_newModsPrompt && (_view != "play" || _playOpen != "" || HasPrompt)) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first; the box about new mods has one answer and no way back)
         if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
+        if (pad && FighterSearchHere) hints.Add(([Sign(Key.Space)], "Search"));
         if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
             hints.Add(([Sign(Key.Space)], "Remove"));

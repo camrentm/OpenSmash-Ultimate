@@ -195,6 +195,8 @@ static class RemapChecks
             var rest = new Avalonia.Point(window.Width * .8, window.Height * .5); window.MouseMove(rest); To("remap:set:X"); Key(Avalonia.Input.PhysicalKey.ArrowDown); string chosen = surface.RemapFocus;
             window.MouseMove(rest); Check(ByKeys() && surface.RemapFocus == chosen, "remap: a pointer that rests does not take the highlight from the arrows");
             window.MouseMove(rest + new Avalonia.Vector(3, 0)); Check(!ByKeys(), "remap: one that moves does"); Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            To("remap:pads"); Key(Avalonia.Input.PhysicalKey.ArrowRight); Check(surface.RemapFocus == "remap:set:X", "remap: Right from the list of controllers: the buttons beside it (" + surface.RemapFocus + ")");
+            To("remap:pads"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Check(surface.RemapFocus == "remap:set:LSTICK" && !surface.InColumn, "remap: Left from it: the left stick (" + surface.RemapFocus + ")");
             To("remap:set:X");
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "remap:set:A", "remap: Right from X: A (" + surface.RemapFocus + ")");
