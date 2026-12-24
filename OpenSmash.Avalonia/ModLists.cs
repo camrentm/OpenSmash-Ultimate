@@ -71,9 +71,7 @@ public sealed partial class MainWindow
         string choice=await Surface.ChooseModImport();if(choice=="cancel"||_closed)return;
         if(choice=="file")
         {
-            var files=await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                {Title=UiLocale.Text("Choose the mods you downloaded"),AllowMultiple=true,FileTypeFilter=[new FilePickerFileType(UiLocale.Text("Mods")+" (*.zip, *.7z, *.rar)"){Patterns=["*.zip","*.7z","*.rar"]}]});
-            string[] picked=[..files.Select(f=>f.TryGetLocalPath()).OfType<string>()];
+            string[] picked=await PickFiles(UiLocale.Text("Choose the mods you downloaded"),"Add mod",UiLocale.Text("Mods")+" (*.zip, *.7z, *.rar)",[".zip",".7z",".rar"],many:true);
             if(picked.Length>0)await AddMods(picked);
             return;
         }
@@ -102,20 +100,27 @@ public sealed partial class MainWindow
         return local.Length == 0 ? "" : "\n\n" + UiLocale.Format("Not from GameBanana, so a friend has to get these another way: {0}", string.Join(", ", local));
     }
 
+    // (nobody is asked for a name with a controller: a list that is there already is kept)
+    static string FreeName(string folder, string name, string ending)
+    {
+        string path = Path.Combine(folder, name + ending);
+        for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"{name}-{n}{ending}");
+        return path;
+    }
+
     async Task ShareModList(bool export)
     {
         CheckModIdle();
-        var json = new FilePickerFileType(UiLocale.Text("Mod list")+" (*.json)") { Patterns = ["*.json"] };
         if (!export)
         {
-            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                { Title = UiLocale.Text("Install shared mods"), AllowMultiple = false, FileTypeFilter = [json] });
-            if (files.FirstOrDefault()?.TryGetLocalPath() is string list) await InstallSharedList(list);
+            if ((await PickFiles(UiLocale.Text("Install shared mods"), "Install shared mods", UiLocale.Text("Mod list") + " (*.json)", [".json"], many: false)).FirstOrDefault() is { } list) await InstallSharedList(list);
             return;
         }
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            { Title = UiLocale.Text("Share mods"), SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [json] });
-        if (file?.TryGetLocalPath() is not string path) return;
+        string? path;
+        if (Surface.FoldersHere) path = await PickFolder(UiLocale.Text("Share mods"), "Share mods", DownloadsFolder()) is { } folder ? FreeName(folder, "opensmash-mods", ".json") : null;
+        else path = (await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            { Title = UiLocale.Text("Share mods"), SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [new FilePickerFileType(UiLocale.Text("Mod list") + " (*.json)") { Patterns = ["*.json"] }] }))?.TryGetLocalPath();
+        if (path == null) return;
         CheckModIdle(); Surface.SetOperationLabel("Saving the list"); Surface.OperationRunning = true;
         try
         {

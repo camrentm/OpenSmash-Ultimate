@@ -169,7 +169,7 @@ static class PadMenuChecks
             s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); Check(s.HasPrompt, "pad presets: a new one asks its name");
             for (int i = 0; i < 4 && Hover() != "ps:ask:name"; i++) Press("dpup"); Check(Hover() == "ps:ask:name", "pad presets: the name is reached (" + Hover() + ")");
             Press("east"); string named = s.BoardText ?? ""; Check(named != "", "pad presets: it opens the keyboard"); s.Activate("key:q"); Press("start");
-            Check(s.BoardText == null && s.HasPrompt && ((Avalonia.Controls.TextBox)Get("_presetName")!).Text == named + "q", "pad presets: what is typed is its name"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "presets", "pad presets: back closes the question");
+            Check(s.BoardText == null && s.HasPrompt && ((Avalonia.Controls.TextBox)Get("_presetName")!).Text == "q", "pad presets: what is typed takes the place of the suggested name"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "presets", "pad presets: back closes the question");
             Press("south"); Check(s.CurrentView != "presets", "pad presets: then leaves the page");
 
             s.Navigate("news"); Step(); Press("dpright"); Press("south"); Check(s.CurrentView == "play", "pad news: back goes to Play");

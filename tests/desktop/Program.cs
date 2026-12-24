@@ -41,6 +41,13 @@ if(args.Contains("--stress"))
     if(args.Contains("memory")){string only=Directory.CreateTempSubdirectory("opensmash-memory-").FullName;try{StabilityChecks.Memory(only,args.Select(a=>int.TryParse(a,out int n)?n:0).Append(60).First(n=>n>15));}finally{Directory.Delete(only,true);}return;}
     StressChecks.Longer(args);return;
 }
+if(args.Contains("--pad-tour"))
+{   // (only the walk over every page with a controller, PadTourChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-pads-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--input-fixture"))
 {
     Console.WriteLine("PROMPT");Console.WriteLine(Console.ReadLine());Console.WriteLine(Environment.GetEnvironmentVariable("SSBU_GUI_INSTALL"));return;
@@ -476,6 +483,7 @@ try
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
+    PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

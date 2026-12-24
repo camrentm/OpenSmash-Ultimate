@@ -249,7 +249,7 @@ public sealed partial class ClassicSurface
         bool shown = _keys;
         _keys = true; _hover = "";
         if (items.Count == 0) return true;
-        if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; return true; }
+        if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; _padReveal = true; return true; }
         // (between the four of the D-pad as on the cross itself, a changed one's Default to its right first; every other step is the nearest item, PadMenu.cs)
         // (the keyboard page has three such crosses, two with the stick's click in the middle)
         string mine = _remapFocus.Replace(":set:", ":clear:"), on = _remapFocus.Replace(":clear:", ":set:"), arm = new[] { "UP", "DOWN", "LEFT", "RIGHT" }.FirstOrDefault(a => on.EndsWith(":" + a) || on.EndsWith("_" + a)) ?? "", stem = on[..^arm.Length];

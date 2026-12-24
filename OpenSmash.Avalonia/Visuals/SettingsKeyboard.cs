@@ -62,7 +62,8 @@ public sealed partial class ClassicSurface
             if(selected?.Slider==true)
             {int.TryParse(GetSetting(selected.Key),out int value);if(value==(key==Key.Left?0:100))Bump(key);ChangeSetting(selected.Key,Math.Clamp(value+(key==Key.Left?-5:5),0,100).ToString());}
             else if(selected!=null)   // (a row with its choices beside each other; a list is opened with Enter: stepping through Online mode would empty the server of one's own)
-            {if(SettingOn(selected)&&_pillRows.Contains(selected.Key)){string was=GetSetting(selected.Key);StepSetting(selected,key==Key.Left?-1:1);if(GetSetting(selected.Key)==was)Bump(key);}else Bump(key);}
+            {if(SettingOn(selected)&&_pillRows.Contains(selected.Key)){string was=GetSetting(selected.Key);StepSetting(selected,key==Key.Left?-1:1);if(GetSetting(selected.Key)==was){if(key==Key.Left&&SettingsSide&&!_padStill)CloseSettingsPage();else Bump(key);}}else Bump(key);}   // (left of the first choice is the column, but not while Left is held to get to that choice)
+            else if(SettingsSide)Bump(key);   // (the categories are in the column, SettingsColumn.cs: Right went on to the next one)
             else   // (a group's pages: Update, Storage)
             {
                 var pages=SettingsGroupMembers(_settingsTab);int to=Array.IndexOf(pages,_settingsTab)+(key==Key.Left?-1:1);
