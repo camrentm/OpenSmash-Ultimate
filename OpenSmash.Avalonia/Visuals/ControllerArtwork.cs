@@ -547,7 +547,8 @@ public sealed partial class ClassicSurface
             else
             {
                 float vpx = 17 * s, vw = WordWidth(value, vpx); room = Math.Max(room, Math.Min(vw, room + 2 * s)); if (vw > room) vpx *= Math.Max(.5f, room / vw);
-                string cut = UiLocaleText(value); while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
+                string cut = UiLocaleText(value); for (int i = 0; i < 5 && WordWidth(cut, vpx) > room + 1; i++) vpx *= .97f;   // (small letters stand a little wider)
+                while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 PaintWord(d, cut, from + room / 2, top + bh / 2, vpx, ink);
             }
             if (undoable)
