@@ -305,7 +305,6 @@ public sealed partial class ClassicSurface
     {
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
         "remap" => ["pad", "retry", "opt:stick", "opt:keys", "opt:page"],
-        "arena_open" => ["gear", "arena", "opt:window", "opt:sound", "pad"],
         "pads" => ["opt:page", "pad", "opt:wrench", "opt:stick", "opt:keys"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
     };

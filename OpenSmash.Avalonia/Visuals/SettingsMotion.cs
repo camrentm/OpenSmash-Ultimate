@@ -77,18 +77,21 @@ public sealed partial class ClassicSurface
     PointF? _pointerAt;
     void HoverFollows() { if (_pointerAt is { } p && !_keys && _pressed == "" && !HasPrompt) _hover = _hits.LastOrDefault(h => h.R.Contains(p)).Id ?? ""; }
 
-    // The Volume slider under the pointer: shown at once, written to its file when it is let go, not for every step of the way.
-    bool _volumeHeld;
-    void DragVolume(float x)
+    // A row's level under the pointer: shown at once, written when it is let go, not for every step of the way.
+    string _levelHeld = "";
+    void DragLevel(float x)
     {
-        string value = Math.Clamp((int)Math.Round((x - _volTrackX) / _volTrackW * 100), 0, 100).ToString();
-        if (value == _iniValues.GetValueOrDefault("volume", "")) return;
-        if (GameRunning) { ChangeSetting("volume", value); return; }   // (says that the game has to be closed first)
-        _iniValues["volume"] = value; _volumeHeld = true;
+        string key = _pressed[4..];
+        if (!_levelTracks.TryGetValue(key, out var track) || _settings.FirstOrDefault(r => r.Key == key) is not { } row) return;
+        string value = LevelAt(row, row.Min + (x - track.X) / track.W * (row.Max - row.Min));
+        if (value == _iniValues.GetValueOrDefault(key, "")) return;
+        if (GameRunning && !IsArenaRow(key)) { ChangeSetting(key, value); return; }   // (says that the game has to be closed first)
+        _iniValues[key] = value; _levelHeld = key;
     }
+    static string LevelAt(Setting row, float value) => Math.Clamp(row.Min + (int)Math.Round((value - row.Min) / row.Step) * row.Step, row.Min, row.Max).ToString();
     void DropSliders()
     {
-        if (_volumeHeld) { _volumeHeld = false; ChangeSetting("volume", _iniValues["volume"]); }
+        if (_levelHeld is { Length: > 0 } key) { _levelHeld = ""; ChangeSetting(key, _iniValues[key]); }
         _sticks?.Drop();
     }
 

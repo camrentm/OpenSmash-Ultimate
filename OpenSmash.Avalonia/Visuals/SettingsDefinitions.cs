@@ -72,6 +72,7 @@ namespace OpenSmash.Visuals;
         public string[] Labels;
         public bool Text;
         public bool Slider;
+        public int Min, Max = 100, Step = 1;   // (a slider's)
         public string Action;
         public bool IsResolution = false; // when true, value is "WxH" from Values
     }
@@ -122,7 +123,7 @@ void InitializeSettings() {
             return row;
         }
 
-        string SettingHelp(string key) => key.StartsWith("arena_") ? ArenaSettingHelp(key) : SettingCatalog.Help(key);
+        string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : SettingCatalog.Help(key);
         // An On / Off row: drawn as a switch and flipped by a click (DetailsArtwork.cs, ClassicDetails.cs)
         static bool IsSwitch(Setting s) => !s.Text && !s.Slider && s.Action == null && s.Values.Length == 2 && s.Labels is { Length: 2 } l && l[0] == "On" && l[1] == "Off";
         public Func<bool> ShadersPending {get;set;}=()=>false;
@@ -140,7 +141,7 @@ void InitializeSettings() {
 
         bool SettingOn(Setting s)
         {
-            if (s.Key.StartsWith("arena_")) return ArenaSettingOn(s.Key);
+            if (s.Key.StartsWith("arena")) return ArenaSettingOn(s.Key);
             if (s.Key == "preload_shaders") return Project?.IsBuilt == true;
             if (s.Key == "game_files") return Project?.IsBuilt == true && !Busy;
             string lobby = _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official);
@@ -156,7 +157,7 @@ void InitializeSettings() {
         {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
-            if (s.Key.StartsWith("arena_")) return ArenaSettingButton(s.Key);
+            if (s.Key.StartsWith("arena_") || IsArenaRow(s.Key) && s.Action != null) return ArenaSettingButton(s.Key);
             if (s.Key is "remap" or "pads") return SettingCatalog.Get(s.Key).Labels![0];
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
@@ -359,6 +360,7 @@ void InitializeSettings() {
                     row.Labels = row.Labels.Append(_iniValues[key]).ToArray();
                 }
             }
+            ArenaFillValues();   // (SSBU Arena's rows: not from a file of OpenSmash's)
             _settingsLoaded = true;
             _settingsStamp = SettingsFilesStamp();
             var size = _settings.First(s => s.Key == "window_size");
