@@ -80,6 +80,7 @@ static class FrameRateChecks
                     typeof(ClassicSurface).GetField("_hover", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(s, "play:open:" + menu); s.InvalidateVisual(); await Task.Delay(100);
                     await Scene($"into {(menu == "hdr" ? "HDR" : "Vanilla")} and back", 8, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 1300)   /* (the picture beside a menu begins to float .85 s after Enter) */; await Task.Delay(500);
                 }
+                await Scene("a game's start and back", 6, i => { s.StartingGame = i % 2 == 0; s.InvalidateVisual(); }, 1000); s.StartingGame = false; await Task.Delay(500);   // (only its screen: no game is started)
                 s.OpenPlayMenu("vanilla"); await Task.Delay(900);
                 await Scene("Vanilla, at rest", 3);
                 await Scene("Vanilla, moving about", 4, i => Press(i % 4 < 2 ? Key.Down : Key.Up)); s.OpenPlayMenu("");
