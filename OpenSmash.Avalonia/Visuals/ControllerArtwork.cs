@@ -14,6 +14,7 @@ internal sealed class SharedPads(IPadSource pads) : IPadSource
     int left = 1;
     public SharedPads Share() { left++; return this; }
     public string Problem => pads.Problem;
+    public bool Opening => pads is PadThread { Opening: true };
     public IReadOnlyList<PadDevice> Pads() => pads.Pads();
     public ISet<string> Pressed(uint id) => pads.Pressed(id);
     public (int X, int Y) Stick(uint id, bool right) => pads.Stick(id, right);

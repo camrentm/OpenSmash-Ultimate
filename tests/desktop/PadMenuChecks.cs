@@ -24,8 +24,40 @@ static class PadMenuChecks
         public void Dispose() => Disposed = true;
     }
 
+    // Pads that take their time, as SDL does on Windows, and note which thread asks them.
+    sealed class SlowPads : IPadSource
+    {
+        public readonly HashSet<int> Threads = []; public int Wait; public bool Disposed; public string Problem { get; init; } = "";
+        public readonly List<PadDevice> List = [new(7, "Slow pad", "xboxone", "")];
+        void Asked() { Threads.Add(Environment.CurrentManagedThreadId); Thread.Sleep(Wait); }
+        public IReadOnlyList<PadDevice> Pads() { Asked(); return List.ToList(); }
+        public ISet<string> Pressed(uint id) { Asked(); return new HashSet<string> { "south" }; }
+        public (int X, int Y) Stick(uint id, bool right) { Asked(); return right ? (3, 4) : (1, 2); }
+        public void Dispose() { Asked(); Disposed = true; }
+    }
+    // PadThread.cs: opening a pad does not hold the window up.
+    static void OwnThread()
+    {
+        SlowPads slow = new(); using var go = new ManualResetEventSlim();
+        var clock = System.Diagnostics.Stopwatch.StartNew(); double Took() { double ms = clock.Elapsed.TotalMilliseconds; clock.Restart(); return ms; }
+        var pads = new PadThread(() => { go.Wait(); return slow; });
+        Check(pads.Opening && pads.Pads().Count == 0 && pads.Pressed(7).Count == 0, "controllers: while they are being opened there are none, without waiting");
+        go.Set(); Check(pads.Problem == "" && !pads.Opening && pads.Pads().Count == 1, "controllers: a page that asks why waits until they are open");
+        bool Reads() { for (int i = 0; i < 200; i++) { if (pads.Pressed(7).Contains("south")) return true; Thread.Sleep(5); } return false; }
+        Check(Reads() && pads.Stick(7, false) == (1, 2) && pads.Stick(7, true) == (3, 4), "controllers: buttons and both sticks are read");
+        slow.List.Add(new(8, "Another", "xboxone", "")); slow.Wait = 600; Took(); var during = pads.Pads(); bool held = pads.Pressed(7).Contains("south"); double took = Took();
+        Check(during.Count == 1 && held && took < 400, $"controllers: while another is opened the first answers as it was ({took:0} ms)");
+        slow.Wait = 0; int seen = 1; for (int i = 0; i < 400 && seen == 1; i++) { Thread.Sleep(5); seen = pads.Pads().Count; }
+        Check(seen == 2, "controllers: then it is there");
+        pads.Dispose(); pads.Dispose();
+        Check(slow.Disposed && slow.Threads.Count == 1 && !slow.Threads.Contains(Environment.CurrentManagedThreadId), "controllers: opened, read and closed on one thread, closed when Dispose is back");
+        using var none = new PadThread(() => new SlowPads { Problem = "not there" }); Check(none.Problem == "not there", "controllers: why there are none is passed on");
+        using var broken = new PadThread(() => throw new ArgumentException("x")); Check(broken.Problem.EndsWith("x") && broken.Pads().Count == 0, "controllers: a project folder that is gone is a reason, not a crash");
+    }
+
     public static void Run(string root)
     {
+        OwnThread();
         var project = new Project(root, Project.CurrentPlatform);
         if (!project.IsBuilt) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture"); }
         string ini = project.ConfigFile("controllers.ini"); string? saved = File.Exists(ini) ? File.ReadAllText(ini) : null;
