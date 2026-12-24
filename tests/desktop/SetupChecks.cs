@@ -135,6 +135,17 @@ static class SetupChecks
         p.Press("east"); Check(p.S.CurrentView == "installer:setup", "setup: back goes to the files");
         var project = p.S.Project!; Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture");
         p.S.BeginInstall(); p.S.EndInstall(0); p.Step(); Check(p.Chosen == "act:continue", "setup: a finished build has Continue chosen"); p.Clear("finished build");
+        // the page rests during a build, and is heard like the other menus
+        p.S.BeginInstall(); p.Step(); double Rest(bool front) => (double)typeof(ClassicSurface).GetMethod("SetupRest", any)!.Invoke(p.S, [front])!;
+        p.Key(PhysicalKey.ArrowRight); Check(Rest(true) == 0, "setup: the build page is drawn in full while it is used"); p.S.FrozenTime += 4; Check(Rest(true) > 0 && Rest(false) > Rest(true), "setup: and less often once it is left alone, less still behind other windows");
+        var heard = new List<MenuSound>(); MenuSounds.Heard = heard.Add; p.S.WipeWhenFrozen = true;
+        try
+        {
+            p.S.FrozenTime += 1; p.Key(PhysicalKey.ArrowLeft); Check(heard.SequenceEqual([MenuSound.Move]), "setup: moving is heard once (" + string.Join(" ", heard) + ")");
+            heard.Clear(); p.S.FrozenTime += 1; p.Key(PhysicalKey.PageDown); Check(heard.SequenceEqual([MenuSound.Page]), "setup: another tab is heard (" + string.Join(" ", heard) + ")");
+            heard.Clear(); p.S.FrozenTime += 1; p.S.EndInstall(0); p.Step(); Check(heard.SequenceEqual([MenuSound.Land]), "setup: the end of the build is heard (" + string.Join(" ", heard) + ")");
+        }
+        finally { MenuSounds.Heard = null; p.S.WipeWhenFrozen = false; }
         p.S.Navigate("setup"); p.Step(); p.Clear("rebuild"); p.Reach("rebuild", w => p.Key(Arrow(w)));
         p.Press("east"); Check(!p.S.IsInstaller && p.S.CurrentView == "play", "setup: back leaves the rebuild page for Play");
     }

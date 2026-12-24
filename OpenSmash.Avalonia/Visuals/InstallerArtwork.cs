@@ -104,6 +104,7 @@ public sealed partial class ClassicSurface
         float by = foot - 100 * s, bx = x + 4 * s;
         var last = PushIn(g, n);
         if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
+        PopFade(g, last); last = PushRound(g, n);
         bx = SetupButton(g, "act:check", "Check files", "check", bx, by, "Checks your game files, without building.");
         bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
@@ -165,7 +166,7 @@ public sealed partial class ClassicSurface
         using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, from, y + (h - bh) / 2, bw, bh, 0, _username.IsFocused);
         if (Lively && SettingsIn(k) < 1)   // (the box itself comes when the row stands still)
         {
-            string shown = Username == "" ? OpenSmash.Launcher.UiLocale.Text("Enter name") : Username;
+            string shown = Username == "" ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : Username;
             ArtworkTheme.DrawText(g, shown, FB(17 * s, Username != ""), A(Username == "" ? ArtworkTheme.Dim : OptInk), from + 11 * s, y, bw, h, localize: false);
         }
         AddHit("setup:name", x, y, w, h);

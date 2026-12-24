@@ -160,7 +160,7 @@ public sealed partial class ClassicSurface
     {
         if (_presetName == null)
         {
-            _presetName = new TextBox { MaxLength = LaunchPresets.MaxName, IsVisible = false, FontFamily = _username.FontFamily,
+            _presetName = new TextBox { MaxLength = LaunchPresets.MaxName, IsVisible = false, FontFamily = _settingEdit.FontFamily,
                 Background = Avalonia.Media.Brushes.Transparent, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
                 Padding = new Thickness(1, 0), MinHeight = 0, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
             // (the theme's own field, drawn inside ours while it has the focus or the pointer)

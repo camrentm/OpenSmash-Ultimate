@@ -125,8 +125,8 @@ public sealed partial class ClassicSurface : Control
     {
         Focusable=true;
         SizeChanged+=(_,_)=>UpdateNativeControls();
-        _username.FontFamily=new Avalonia.Media.FontFamily(OperatingSystem.IsWindows()?"Segoe UI":"avares://OpenSmash.Avalonia/Assets/Inter-Regular.ttf#Inter");
-        _settingEdit.FontFamily=_username.FontFamily;
+        _settingEdit.FontFamily=new Avalonia.Media.FontFamily(OperatingSystem.IsWindows()?"Segoe UI":"avares://OpenSmash.Avalonia/Assets/Inter-Regular.ttf#Inter");
+        _username.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-Medium.ttf#M PLUS 1p");   // (as the row round it)
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
         InitializeDetails();InitializeSetup();
@@ -149,7 +149,7 @@ public sealed partial class ClassicSurface : Control
         if(StartingGame)_loadProgress=Math.Min(.92f,.08f+(float)(now-_startingAt)/45f);
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
         if(TopLevel.GetTopLevel(this) is Window window)
-        {if(window.WindowState==WindowState.Minimized){_pendingDt=0;return;}if(!window.IsActive&&_pendingDt<.05)return;}
+        {if(window.WindowState==WindowState.Minimized){_pendingDt=0;return;}if(_pendingDt<SetupRest(window.IsActive))return;}
         float dt=(float)Math.Min(.1,_pendingDt);_pendingDt=0;
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.3f):Math.Max(0,value-dt/.3f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
@@ -452,7 +452,7 @@ public sealed partial class ClassicSurface : Control
     }
     public void EndInstall(int exit)
     {
-        _modal=null;_running=false;_jobEnd=DateTime.Now;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;
+        _modal=null;_running=false;_jobEnd=DateTime.Now;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;Sound(_succeeded?MenuSound.Land:MenuSound.Bump);   // (MenuSounds.cs)
         foreach(var step in _steps.Where(s=>s.State=="run"))SetStepState(step,_succeeded?"done":"fail",null,"");
         if(!_succeeded&&_errMsg=="")_errMsg=$"Setup stopped (exit {exit}). See the log, fix the problem, then resume.";
         _status=_succeeded?"The game is built. Press Continue to open the launcher.":_errMsg;InvalidateVisual();

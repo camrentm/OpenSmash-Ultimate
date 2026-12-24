@@ -141,18 +141,18 @@ public sealed partial class ClassicSurface
     /// <summary>as loud as the game is set, and quiet beside it</summary>
     internal void Sound(MenuSound sound)
     {
-        if (!Lively || !SoundsOn || IsInstaller || GameRunning && !StartingGame) return;
+        if (!Lively || !SoundsOn || GameRunning && !StartingGame) return;
         MenuSounds.Play(sound, .5 * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
     }
 
     // Moving makes its sound on every page alike: when what is selected changed right after a key or a move of the pointer.
     double _inputAt = -9, _backAt = -9; string _heardAt = "", _heardPage = "", _backFrom = "";
-    string SoundPage => _view + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen ? _settingsTab : 0) + ":" + HasPrompt;
+    string SoundPage => IsInstaller ? SetupPage + ":" + HasPrompt : _view + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen ? _settingsTab : 0) + ":" + HasPrompt;
     /// <summary>what is chosen on a page that keeps it elsewhere than in _sel</summary>
     string _soundAt = "";
     void SelectionSound()
     {
-        string page = SoundPage, now = HasPrompt ? _hover : _view == "play" ? _playSel : _sel + "|" + _soundAt + "|" + _help;
+        string page = SoundPage, now = HasPrompt ? _hover : IsInstaller ? _setupSel : _view == "play" ? _playSel : _sel + "|" + _soundAt + "|" + _help;
         if (_backFrom != "" && Now - _backAt < .1 && page != _backFrom) Sound(MenuSound.Back);   // (Escape left a page, a menu or a question)
         _backFrom = "";
         bool same = page == _heardPage; string was = _heardAt; (_heardPage, _heardAt) = (page, now);
@@ -162,6 +162,6 @@ public sealed partial class ClassicSurface
     void ChoiceSound(string id)
     {
         if (id is "close" or "min" or "max") return;
-        Sound(id.StartsWith("nav:") && id != "nav:back" || id == "brand" ? MenuSound.Page : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") ? MenuSound.Back : MenuSound.Choose);
+        Sound(id.StartsWith("setup:tab:") || id.StartsWith("nav:") && id != "nav:back" || id == "brand" ? MenuSound.Page : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") ? MenuSound.Back : MenuSound.Choose);
     }
 }

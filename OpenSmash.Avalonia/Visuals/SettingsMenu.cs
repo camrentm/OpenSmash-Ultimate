@@ -38,7 +38,7 @@ public sealed partial class ClassicSurface
     void PaintSettingsLeaving(Graphics g, int W, int H)
     {
         if (_settingsLeaving == null) return;
-        float s = _s, t = (float)(Now - _settingsPageAt) / .11f, top = HeaderH * s, bottom = H - StatusH * s;
+        float s = _s, t = (float)(Now - _settingsPageAt) / (SetupTabbed ? .08f : .11f), top = (HeaderH + (SetupTabbed ? 84 : 0)) * s, bottom = H - (StatusH + (SetupTabbed ? 112 : 0)) * s;
         if (t >= 1 || _settingsLeaving.Width != W || _settingsLeaving.Height != H) { _settingsLeaving.Dispose(); _settingsLeaving = null; return; }
         var st = g.Save(); g.SetClip(new RectangleF(0, top, W, bottom - top));
         g.DrawImage(_settingsLeaving, new RectangleF(-_settingsWay * 130 * s * t * t, 0, W, H), 1 - t);
@@ -358,7 +358,7 @@ public sealed partial class ClassicSurface
         if (_corner is not { } c) return;
         float s = _s, w = CornerWidth(W); _corner = null;
         if (w == 0) return;
-        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
+        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = SetupTabbed ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
         bool chosen = c.On && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
         px *= Math.Min(1, (w - 120 * s) / tw);

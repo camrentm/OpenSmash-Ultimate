@@ -7,7 +7,7 @@ public sealed partial class ClassicSurface
 {
         void ResetSteps()
         {
-            _steps.Clear();
+            _steps.Clear(); _stepSeen.Clear();
             _overallProgress = 0;
             _jsonSeen = false; _fallbackN = 0;
             _errMsg = _errHint = _errAction = _doneMsg = "";

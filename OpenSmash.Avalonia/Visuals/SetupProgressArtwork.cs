@@ -77,6 +77,10 @@ public sealed partial class ClassicSurface
             if (!wait) { var clip = d.Save(); d.SetClip(p, CombineMode.Intersect); Hatch(d, l, t, w - end + cut, h, state == "run" ? .1f : .055f, 7); d.Restore(clip); }
         });
         float cy = y + h / 2, z = h * .5f, mx = x + h * .72f, cut = h * .42f;
+        // (a step that has just begun or ended flashes, and its mark lands)
+        string key = n + ":" + step.Title; if (!_stepSeen.TryGetValue(key, out var seen) || seen.State != state) _stepSeen[key] = seen = (state, seen.State == null ? -9 : Now);
+        float fresh = Lively ? Clamp01((float)(Now - seen.At) / .25f) : 1, pop = state == "run" ? 1 : .4f + .6f * Land(fresh);
+        if (fresh < 1) { using var p = PolyPath((x, y), (split + cut / 2, y), (split - cut / 2, y + h), (x, y + h)); using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .55f * (1 - fresh)))); g.FillPath(b, p); }
         if (state == "run" && step.Share > 0)
         {   // (how far this step is, lighter over its name)
             float share = Glide("setup:step" + n, Math.Clamp(step.Share, 0, 1), 8), to = x + (split - x) * share;
@@ -90,7 +94,7 @@ public sealed partial class ClassicSurface
             float turn = Lively ? (float)(Now % 4 / 4 * Math.Tau) : 0, a = z * 1.1f / 48 * MathF.Cos(turn), b = z * 1.1f / 48 * MathF.Sin(turn);
             DrawMark(g, "gear", new Turn(a, b, mx - 24 * a + 24 * b, cy - 24 * b - 24 * a).At, A(ink));
         }
-        else DrawMarkIn(g, state switch { "fail" => "opt:warn", "skip" => "skip", "dry" => "about", _ => "check" }, mx - z / 2, cy - z / 2, z, A(state == "done" ? Color.FromArgb(255, 104, 224, 134) : ink));
+        else DrawMarkIn(g, state switch { "fail" => "opt:warn", "skip" => "skip", "dry" => "about", _ => "check" }, mx - z * pop / 2, cy - z * pop / 2, z * pop, A(state == "done" ? Color.FromArgb(255, 104, 224, 134) : ink));
         float left = x + h * 1.4f, npx = 19 * s, room = split - left - 16 * s; string title = UiLocaleText(step.Title);
         npx *= Math.Clamp(room / Math.Max(1, WordWidth(title, npx)), .74f, 1);
         while (title.Length > 2 && WordWidth(title, npx) > room) title = title.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
@@ -143,7 +147,7 @@ public sealed partial class ClassicSurface
             });
         }
 
-        var last = PushIn(g, 5); float bx = x + 4 * s;
+        var last = PushRound(g, 5); float bx = x + 4 * s;
         if (_running) bx = SetupButton(g, "act:stop", "Stop", "cancel", bx, by, "You can pick up later. Nothing that finished is lost.");
         else if (failed || !game) bx = SetupButton(g, "act:back", "Back to files", "folder", bx, by, "Choose other files or options.");
         if (failed && _errAction == "msvc") bx = SetupButton(g, "act:msvc", "Install build tools", "opt:wrench", bx, by, "Installs Microsoft's compiler.");

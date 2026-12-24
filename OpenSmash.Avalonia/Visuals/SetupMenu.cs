@@ -10,6 +10,13 @@ public sealed partial class ClassicSurface
     int _setupTab;             // (files, options)
     bool _logTab;            // (the build page's second tab)
     double _setupEndAt = -9;   // (when the work ended, well or not)
+    readonly Dictionary<string, (string State, double At)> _stepSeen = [];   // (each step's state, and since when)
+    /// <summary>the build goes on for hours beside its own page: once nothing has been touched for a moment, that page is drawn less often, and seldom behind other windows</summary>
+    double SetupRest(bool front) => !IsInstaller || !_running ? front ? 0 : .05 : !front ? .1 : Now - Math.Max(_inputAt, Math.Max(_viewAt, _settingsPageAt)) > 3 && !HasPrompt ? .03 : 0;
+
+    // (another tab of the same page: only the rows change, and what stands round them stays where it is)
+    bool _setupTabbed; bool SetupTabbed => IsInstaller && _setupTabbed;
+    GraphicsState PushRound(Graphics g, int i) { if (!SetupTabbed) return PushIn(g, i); _alpha = 1; return g.Save(); }
 
     string SetupPage => _view == "setup" ? "setup" + _setupTab : _view == "build" ? _logTab ? "log" : "build" : _bootstrapBusy ? "download" : "bootstrap";
     static int SetupPlace(string page) => Array.IndexOf(["bootstrap", "download", "setup0", "setup1", "build", "log"], page);
@@ -24,6 +31,7 @@ public sealed partial class ClassicSurface
         if (page == _setupShown) return;
         bool first = _setupShown == "", back = !first && SetupPlace(page) < SetupPlace(_setupShown);
         if (Lively && !first) MoveSettings(back ? -1 : 1); else (_settingsPageAt, _settingsWay) = (Lively ? Now : -10, 1);
+        _setupTabbed = (_setupShown, page) is ("setup0", "setup1") or ("setup1", "setup0") or ("build", "log") or ("log", "build");
         (_setupWas, _setupShown) = (_setupShown, page); (_logScroll, _optId) = (0, "");
         _setupSel = SetupFirst(page); _hover = "";
     }
@@ -55,8 +63,9 @@ public sealed partial class ClassicSurface
     string SetupBack => _view == "setup" ? Installed ? "act:home" : "" : _view == "build" ? _running ? "act:stop" : _jobKind == "bootstrap" ? "" : "act:back" : _bootstrapBusy ? "bootstrap:cancel" : "";
     void SetupTab(int way)
     {
-        if (_view == "setup") { int to = _setupTab + way; if (to is < 0 or > 1) Bump(way < 0 ? Key.Left : Key.Right); else _setupTab = to; }
-        else if (_view == "build") { if (_logTab == way > 0) Bump(way < 0 ? Key.Left : Key.Right); else _logTab = way > 0; }
+        if (_view == "setup") { int to = _setupTab + way; if (to is < 0 or > 1) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _setupTab = to); }
+        else if (_view == "build") { if (_logTab == way > 0) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _logTab = way > 0); }
+        void SwitchTo(Action to) { to(); if (_keys) Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
         UpdateNativeControls();
     }
 
