@@ -92,7 +92,7 @@ namespace OpenSmash.Launcher
                     Help = "F1 toggles it while playing." },
             new() { Key = "hide_cursor", Tab = "Display & Graphics", Section = "Interface", Label = "Hide mouse cursor", GameLabel = "Hide mouse cursor",
                     Values = new[] { "1", "0" }, Labels = new[] { "When idle", "Never" } },
-            // (last: the launcher's own colors, not the game's;: one list of ThemePresets.BuiltIns(), filled by the launcher - LauncherForm.Theme.cs. The Avalonia launcher has one look)
+            // (last: the launcher's own colors, not the game's;: one list of ThemePresets.BuiltIns(), filled by LauncherForm.Theme.cs; the Avalonia launcher has one look only)
             new() { Key = "theme_preset", Tab = "Display & Graphics", Section = "Interface", Label = "Theme", In = SettingLaunchers.WinForms,
                     Values = new[] { "builtin:OpenSmash" }, Labels = new[] { "OpenSmash" } },
 

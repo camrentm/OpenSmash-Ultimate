@@ -11,10 +11,6 @@ public sealed partial class ClassicSurface
     int _settingsWay = 1;
     static readonly Color OptInk = Color.FromArgb(255, 45, 57, 66), OptSlate = Color.FromArgb(255, 47, 60, 69), OptPale = Color.FromArgb(255, 222, 229, 237), OptBlock = Color.FromArgb(255, 197, 209, 217);
     Color OptMark => ArtworkTheme.Mix(PageColor(), Color.Black, .38f);
-    // What stands on the page itself, not on a row or a card: pale where the theme's background is dark.
-    bool DarkPage => ArtworkTheme.Luminance(ArtworkTheme.Bg) < .5f;
-    Color BareInk => DarkPage ? Color.FromArgb(255, 232, 236, 243) : OptInk;
-    Color BareMark => DarkPage ? ArtworkTheme.Mix(PageColor(), Color.White, .55f) : OptMark;
 
     void OpenSettingsPage(int tab)
     {
@@ -357,7 +353,7 @@ public sealed partial class ClassicSurface
                 p.AddPolygon([.. ArcLine(x + 18 * s, y + h - th + 16 * s, 16 * s, 186, 84, 10).Select(q => new PointF(q.X, q.Y)), .. ArcLine(x + w - 18 * s, y + h - th + 16 * s, 16 * s, 270, 84, 10).Select(q => new PointF(q.X, q.Y)), new(x + w + 4 * s, y + h), new(x - 4 * s, y + h)]);
                 using var b = new SolidBrush(A(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv))); g.FillPath(b, p);
             }
-            PaintName(g, TabLabel(m), x + w / 2, y + h - th / 2 + 1 * s, Math.Min(px, px * (w - 24 * s) / NameWidth(TabLabel(m), px)), on ? BareInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
+            PaintName(g, TabLabel(m), x + w / 2, y + h - th / 2 + 1 * s, Math.Min(px, px * (w - 24 * s) / NameWidth(TabLabel(m), px)), on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
             AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }
@@ -436,7 +432,7 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Label(g, label, FB(16 * s), A(ArtworkTheme.Muted), x, y, h);
         float px = 19 * s, room = Math.Max(40 * s, w - ArtworkTheme.TextWidth(g, label, FB(16 * s)) - 24 * s), tw = NameWidth(value, px); if (tw > room) px *= Math.Max(.68f, room / tw);
         while (value.Length > 4 && NameWidth(value, px) > room) value = "\u2026" + value.TrimStart('\u2026')[1..];   // (a path keeps its end)
-        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, BareInk, 0, Color.Transparent);
-        using var pen = new Pen(A(ArtworkTheme.Fade(BareInk, .25f)), Math.Max(1, 1.2f * s)); g.DrawLine(pen, x, y + h, x + w, y + h);
+        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, OptInk, 0, Color.Transparent);
+        using var pen = new Pen(A(ArtworkTheme.Fade(OptInk, .25f)), Math.Max(1, 1.2f * s)); g.DrawLine(pen, x, y + h, x + w, y + h);
     }
 }

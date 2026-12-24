@@ -147,7 +147,7 @@ public sealed partial class ClassicSurface
             ArtworkTheme.DrawWrapped(g, text, f, A(c), tx - 2 * s, ty, tw, Math.Min(h, end - ty)); ty += h + after * s; return h;
         }
         float said = 16.5f; while (said > 12.5f && High(_roomStatus, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
-        Para(_roomStatus, said, _roomError, _roomError ? DarkPage ? Color.FromArgb(255, 255, 128, 120) : Color.FromArgb(255, 176, 32, 28) : BareInk, 14);
+        Para(_roomStatus, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
         if (_roomRecent.Count > 0)
         {
             int fit = Math.Max(0, (int)((end - ty) / (18 * s)));
@@ -158,7 +158,7 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < steps.Length; i++)
             {
                 var p = steps[i]; if (p.Bold && ty + High(p.Text, p.Size, true, tw) + High(steps[i + 1].Text, 15, false, tw) - 4 * s > end) break;   // (a step with its line, or not at all)
-                Para(p.Text, p.Size, p.Bold, p.Bold ? BareInk : ArtworkTheme.Muted, p.After, true);
+                Para(p.Text, p.Size, p.Bold, p.Bold ? OptInk : ArtworkTheme.Muted, p.After, true);
             }
         }
         float lh = 38 * s, lw = tight ? side : pile ? all : (all - 14 * s) / 2, foot = cardY + cardH - (tight ? 8 : 16) * s - lh;

@@ -5,8 +5,8 @@ namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
 {
-    WindowIcon? _themeWindowIcon;
-    byte[] MakeThemeIcon()
+    WindowIcon? _windowIcon;
+    byte[] MakeWindowIcon()
     {
         if (_logo == null) return [];
         var images = new List<(int Size, byte[] Data)>();
@@ -34,12 +34,12 @@ public sealed partial class ClassicSurface
     void ApplyWindowIcon()
     {
         if (_logo == null || TopLevel.GetTopLevel(this) is not Window window) return;
-        if (_themeWindowIcon == null)
+        if (_windowIcon == null)
         {
-            using var stream = new MemoryStream(MakeThemeIcon());
-            _themeWindowIcon = new WindowIcon(stream);
+            using var stream = new MemoryStream(MakeWindowIcon());
+            _windowIcon = new WindowIcon(stream);
         }
-        window.Icon = _themeWindowIcon;
-        foreach (var owned in window.OwnedWindows) owned.Icon = _themeWindowIcon;
+        window.Icon = _windowIcon;
+        foreach (var owned in window.OwnedWindows) owned.Icon = _windowIcon;
     }
 }

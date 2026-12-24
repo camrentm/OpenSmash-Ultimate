@@ -72,14 +72,14 @@ public sealed partial class ClassicSurface
         float s = _s, z = 27 * s, mid = marks ? w / 2 : 29 * s;
         if (on || hover > 0)
         {
-            using (var b = new SolidBrush(A(on ? Vivid(PageColor()) : ArtworkTheme.Fade(DarkPage ? Color.White : OptBlock, (DarkPage ? .12f : .7f) * hover)))) g.FillRectangle(b, x, y, w, h);
+            using (var b = new SolidBrush(A(on ? Vivid(PageColor()) : ArtworkTheme.Fade(OptBlock, .7f * hover)))) g.FillRectangle(b, x, y, w, h);
             if (on) Hatch(g, x, y, w, h, .1f, 7);
         }
-        DrawMarkIn(g, PageMark(name), x + mid - z / 2, y + (h - z) / 2, z, on ? Color.White : BareMark);
+        DrawMarkIn(g, PageMark(name), x + mid - z / 2, y + (h - z) / 2, z, on ? Color.White : OptMark);
         if (marks) return;
         var (lines, size, _) = OptName(name, px, w - 70 * s);
         for (int i = 0; i < lines.Length; i++)
-            PaintWord(g, lines[i], x + 60 * s + WordWidth(lines[i], size) / 2, y + h / 2 + (i - (lines.Length - 1) / 2f) * size * 1.1f, size, on ? Color.White : BareInk, 0);
+            PaintWord(g, lines[i], x + 60 * s + WordWidth(lines[i], size) / 2, y + h / 2 + (i - (lines.Length - 1) / 2f) * size * 1.1f, size, on ? Color.White : OptInk, 0);
     }
 
     // The arrows: up and down through the categories, right or Enter into the options, left or Back out of them again.

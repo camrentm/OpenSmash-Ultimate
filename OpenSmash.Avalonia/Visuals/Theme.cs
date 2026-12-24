@@ -25,15 +25,15 @@ namespace OpenSmash.Visuals
         public Color Text    = Color.FromArgb(255, 22, 27, 32);
         public Color Muted   = Color.FromArgb(255, 70, 80, 88);
         public Color Dim     = Color.FromArgb(255, 110, 120, 128);
-        public Color Accent  = Color.FromArgb(255, 36, 106, 212);
-        public Color Accent2 = Color.FromArgb(255, 24, 78, 160);
+        public Color Accent  = Color.FromArgb(255, 124, 36, 226);
+        public Color Accent2 = Color.FromArgb(255, 98, 24, 186);
         public Color Ready   = Color.FromArgb(255, 14, 122, 62);
         public Color Bad     = Color.FromArgb(255, 196, 36, 28);
         public Color Warn    = Color.FromArgb(255, 148, 92, 0);
         public Color Info    = Color.FromArgb(255, 59, 224, 255);    // --cyan
         static readonly Color SlateLine = Color.FromArgb(255, 24, 31, 36);
         public Color Second  = Color.FromArgb(255, 46, 58, 66);      // the other buttons
-        public Color Line    = Color.FromArgb(36, 255, 255, 255);    // --line
+        public Color Line    = Color.FromArgb(35, 22, 27, 32);    // --line
 
         // ---------------------------------------------------------------------------
         // Fonts: M PLUS 1p in three weights, for text, bold text and names (Assets/README.md).

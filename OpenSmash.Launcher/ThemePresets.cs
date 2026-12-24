@@ -8,7 +8,7 @@ public sealed record ThemePreset(string Name, string Accent, string Background, 
         && new[] { Accent, Background, Text }.All(color => color != null && color.Length == 7 && Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$"));
 }
 
-// The palettes Settings > Theme lists, in both launchers (linked into OpenSmash.Launcher). The first is the default.
+// The palettes Settings > Theme lists (LauncherForm.Theme.cs). The first is the default. OpenSmash.Avalonia has one look only.
 public static class ThemePresets
 {
     public static ThemePreset[] BuiltIns() =>

@@ -107,7 +107,7 @@ void InitializeSettings() {
             lobbyList.Labels = LobbyLabels(false);
 }
 
-        // A Settings row from SettingCatalog.cs, drawn this launcher's way: a button row runs its action.
+        // A Settings row from SettingCatalog.cs, drawn this launcher's way: a button row runs its action
         static Setting SettingRow(SettingSpec spec)
         {
             var row = new Setting { Key = spec.Key, Label = spec.Label, Values = spec.Values, Labels = spec.Labels, Text = spec.Kind == SettingKind.Text, Slider = spec.Kind == SettingKind.Slider };
@@ -358,7 +358,6 @@ void InitializeSettings() {
                     row.Labels = row.Labels.Append(_iniValues[key]).ToArray();
                 }
             }
-            ApplyTheme();
             _settingsLoaded = true;
             _settingsStamp = SettingsFilesStamp();
             var size = _settings.First(s => s.Key == "window_size");
