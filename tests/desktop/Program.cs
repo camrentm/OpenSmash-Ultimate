@@ -448,6 +448,7 @@ try
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
+    ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     WindowFrameChecks.Run(root);

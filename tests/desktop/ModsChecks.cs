@@ -1,0 +1,83 @@
+using System.Collections;
+using System.Reflection;
+using System.Text.Json;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Visuals;
+using SkiaSharp;
+
+// The Mods page: pictures are read when they are looked at (Visuals/ModPictures.cs), a row at rest is a picture of itself, and a
+// list without rows says why. With made-up mods.
+static class ModsChecks
+{
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
+    static void Check(bool ok, string what) { if (!ok) throw new Exception("FAIL " + what); Console.WriteLine("PASS " + what); }
+
+    static string Painted(string file, int w, int h, SKColor color)
+    {
+        using var image = new SKBitmap(w, h); image.Erase(color); using var data = image.Encode(SKEncodedImageFormat.Png, 90);
+        File.WriteAllBytes(file, data.ToArray()); return file;
+    }
+
+    public static void Run(string temporary, string? pictures)
+    {
+        string root = Path.Combine(temporary, "mods-checks");
+        foreach (string d in new[] { "tools", "runtime", "build", "pictures" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string At(string name) => Path.Combine(root, "pictures", name);
+        string wide = Painted(At("wide.png"), 1600, 700, SKColors.Teal), tall = Painted(At("tall.png"), 300, 900, SKColors.Orange), broken = At("broken.png"); File.WriteAllText(broken, "not a picture");
+
+        using (var fit = ClassicSurface.FitPicture(wide, 480, 270)!) Check(fit.Width == 480 && fit.Height == 270 && fit.GetPixel(1, 1).Alpha == 255 && fit.GetPixel(478, 268).Alpha == 255, "mods: a wide picture fills its place");
+        using (var fit = ClassicSurface.FitPicture(tall, 480, 270)!) Check(fit.GetPixel(5, 135).Alpha == 0 && fit.GetPixel(240, 3).Alpha == 255 && fit.GetPixel(240, 266).Alpha == 255, "mods: a tall one stands whole in the middle");
+        Check(ClassicSurface.FitPicture(broken, 480, 270) == null && ClassicSurface.FitPicture(At("none.png"), 480, 270) == null, "mods: a damaged or missing picture is none");
+        Check(ClassicSurface.PictureHost("https://images.gamebanana.com/img/ss/mods/a.jpg") && !ClassicSurface.PictureHost("http://images.gamebanana.com/a.jpg")
+            && !ClassicSurface.PictureHost("https://gamebanana.com.example.org/a.jpg") && !ClassicSurface.PictureHost("file:///etc/hosts"), "mods: pictures are fetched from GameBanana only");
+
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
+        window.Show(); var s = window.Surface; s.FrozenTime = 10;
+        object? Get(string name) => typeof(ClassicSurface).GetField(name, Any)!.GetValue(s);
+        SKBitmap Frame(double later, string? name = null)
+        {
+            Dispatcher.UIThread.RunJobs(); s.FrozenTime += later; s.InvalidateVisual(); using var frame = window.CaptureRenderedFrame()!;
+            if (name != null && pictures != null) frame.Save(Path.Combine(pictures, name + ".png"));
+            using var stream = new MemoryStream(); frame.Save(stream); return SKBitmap.Decode(stream.ToArray());
+        }
+        void Press(Key key) => s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s });
+        void Search(string text) => s.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = text });
+        int Read() => ((IDictionary)Get("_picturesRead")!).Count;
+        try
+        {
+            object Mod(string name, string picture, string group = "") => new { name, title = name, enabled = true, category = "Stages", author = "Ann", group, group_title = group, part = name, picture };
+            var mods = Enumerable.Range(0, 40).Select(i => Mod($"Mod {i:00}", i == 1 ? broken : i % 2 == 0 ? wide : tall)).ToList();
+            mods.InsertRange(0, [Mod("One", wide, "A pack"), Mod("Two", tall, "A pack")]);
+            s.Navigate("mods"); s.SetMods(JsonSerializer.Serialize(new { mods }));
+            Check(Read() == 0, "mods: no picture is read with the list");
+            Frame(1).Dispose();
+            bool Shown() { var one = typeof(ClassicSurface).GetMethod("PictureOf", Any)!; var line = ((IList)Get("_modLines")!)[0]; return ((IDictionary)Get("_picturesRead")!).Values.Cast<object>().Any(v => (bool)v.GetType().GetField("Item2")!.GetValue(v)!); }
+            for (var until = DateTime.UtcNow.AddSeconds(20); !Shown(); Thread.Sleep(10)) { if (DateTime.UtcNow > until) throw new TimeoutException("the picture was not read"); Dispatcher.UIThread.RunJobs(); }
+            Frame(1).Dispose(); using (var page = Frame(1, "mods-picture")) { var at = page.GetPixel(1010, 260); Check(at.Green > 100 && at.Red < 40, "mods: the picked pack shows its picture (" + at + ")"); }
+            Check(Read() <= 3, $"mods: only the pictures next to the picked mod are read ({Read()} of 42)");
+            var pack = ((IList)Get("_modLines")!)[0]!; string meta = (string)pack.GetType().GetField("Meta")!.GetValue(pack)!;
+            Check(meta.Contains("Stages") && meta.Contains("Ann"), "mods: a pack says what its parts have in common (" + meta + ")");
+            for (int i = 0; i < 30; i++) { Press(Key.Down); Frame(.05).Dispose(); }
+            Check(Read() <= 13, $"mods: the pictures seen longest ago are let go ({Read()} kept)");
+
+            // (the frame, then the picture of the same row: nothing may move or change its color)
+            Press(Key.Up); Frame(.01).Dispose(); Frame(.18).Dispose(); using (var painted = Frame(0)) using (var kept = Frame(.3))
+            {
+                int off = 0; for (int y = 280; y < 640; y++) for (int x = 60; x < 740; x++) { var (a, b) = (painted.GetPixel(x, y), kept.GetPixel(x, y)); if (Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 150) off++; }
+                Check(off < 60, $"mods: the picked row looks the same once it is a picture ({off} points differ)");
+            }
+
+            string About() { Frame(1).Dispose(); return (string)Get("_modEmpty")!; }
+            Search("zzz"); Check(About().StartsWith("Try another name"), "mods: a search without a match says what to do");
+            Press(Key.Escape); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "mods: Escape clears the search and stays");
+            s.Activate("modshow:off"); Check(About() == "Every mod is on.", "mods: an empty Off list says that every mod is on"); s.Activate("modshow:all");
+        }
+        finally { window.Close(); }
+    }
+}
