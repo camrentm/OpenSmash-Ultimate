@@ -25,7 +25,8 @@ public sealed partial class MainWindow
 
     async Task CheckMods()
     {
-        CheckModIdle(); Surface.SetOperationLabel("Checking mods"); Surface.OperationRunning = true;
+        CheckModIdle(); if (!Surface.HasMods) { Surface.Alert("Check mods", "No mods to check yet."); return; }
+        Surface.SetOperationLabel("Checking mods"); Surface.OperationRunning = true;
         try
         {
             var conflicts = ModResult(await Python("os_mods.py", "conflicts"));

@@ -32,6 +32,7 @@ public sealed partial class MainWindow
             { Surface.Alert("The game is already open", "Close it first, then press Play again."); return; }
             if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;
             if (stop.IsCancellationRequested || !Surface.ValidateSettingsForPlay()) return;
+            if (!await SomethingToPlayWith(p) || stop.IsCancellationRequested) return;
             if (_closed || await CheckStaleGame(p)) return;   // (v0.5.5: a game not rebuilt after an update said first; Play again starts it as it is)
             go = !stop.IsCancellationRequested && !_closed;
         }
@@ -81,6 +82,19 @@ public sealed partial class MainWindow
             ShowAfterGame();
         }
         finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
+    }
+
+    /// <summary>The keyboard plays for nobody until it is given a player (runtime/hle_pad.c), so without a controller the game
+    /// would open and answer to nothing. Asked until one of the two is chosen; "Start anyway" is remembered.</summary>
+    async Task<bool> SomethingToPlayWith(Project p)
+    {
+        string quiet = p.ConfigFile("no_controller_ok.txt");
+        if (!IsVisible || !Surface.NothingToPlayWith || File.Exists(quiet)) return true;
+        string answer = await Surface.RoomWarn("No controller connected", "Connect one now, or play as player 1 with the keyboard.", "Use the keyboard", "Start anyway", "Its keys are in Settings > Controls.", main: true);
+        if (answer == "no" || _closed) return false;
+        if (answer == "yes") Surface.ChangeSetting("keyboard_player", "1");
+        else try { Directory.CreateDirectory(Path.GetDirectoryName(quiet)!); File.WriteAllText(quiet, ""); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (asked again next time)
+        return !Surface.HasPrompt;   // (it could not be saved)
     }
 
     void StartEnded()

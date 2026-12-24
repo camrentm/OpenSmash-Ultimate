@@ -147,23 +147,21 @@ public sealed partial class ClassicSurface
     void PaintPluginPrompt(Graphics g, int W, int H)
     {
         AddHit("plugin_prompt:block", 0, 0, W, H);
-        string title = _pluginPromptKind == "refresh" ? "Refresh plugin" : "Update plugins";
+        string title = _pluginPromptKind switch { "refresh" => "Refresh plugin", "game" => "Update the game", _ => "Update plugins" };
         Ask(g, W, H, new("plugin", title, [(_pluginPromptText, 18)],
-            [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)], 760));
+            _pluginPromptPlays ? [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)] : [new("plugin_prompt:cancel", "Later"), new("plugin_prompt:build", title, true)], 760));
     }
 
     void PaintNewModsPrompt(Graphics g, int W, int H)
     {
         AddHit("newmods:block", 0, 0, W, H);
         int count = _newMods.Count;
-        bool build = _newMods.Any(n => !ModHasPlugin(n));
         string names = string.Join(", ", _newMods.Take(4));
         if (count > 4) names += OpenSmash.Launcher.UiLocale.Format(" and {0} more", count - 4);
         string body = OpenSmash.Launcher.UiLocale.Format(count == 1 ? "{0} is new in the mods folder." : "{0} are new in the mods folder.", names);
-        string then = build
-            ? count == 1 ? "Build its plugin now, or your other mods break. Only the plugin is built, not the game." : "Build their plugins now, or your other mods break. Only the plugins are built, not the game."
-            : count == 1 ? "Add it now, or your other mods break." : "Add them now, or your other mods break.";
-        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18), (then, 18)], [new("newmods:build", build ? "Build plugin" : "Add mod", true)], 700));
+        // (this only switches them on; a plugin that must be built has a question of its own afterwards: PrepareExternalChanges)
+        string then = count == 1 ? "Adding it turns it on. You can switch it off on the Mods page." : "Adding them turns them on. You can switch them off on the Mods page.";
+        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18), (then, 18)], [new("newmods:build", count == 1 ? "Add mod" : "Add mods", true)], 700));
     }
 
     void PaintRebuildPrompt(Graphics g, int W, int H)

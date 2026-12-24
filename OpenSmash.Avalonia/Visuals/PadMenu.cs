@@ -42,6 +42,9 @@ public sealed partial class ClassicSurface
         return _menuPads;
     }
 
+    /// <summary>nothing the game could be played with: the controllers were read, there is none, and the keyboard is no player</summary>
+    internal bool NothingToPlayWith => _menuPads is { Opening: false, Problem: "" } && _menuScanAt >= 0 && _menuList.Count == 0 && GetSetting("keyboard_player") is "" or "0";
+
     // One reading of the pads (the timer's; the tests call it with their own pads and clock).
     internal void PollMenuPads()
     {
@@ -180,10 +183,12 @@ public sealed partial class ClassicSurface
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }
+    // Enter where nothing is marked yet (the mouse was used last): what it would press is shown first, as an arrow does.
+    void ShowFocus() { _keys = true; _hover = ""; KeepFocus(); }
     bool HandleFocusKey(Key key)
     {
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter)) return false;

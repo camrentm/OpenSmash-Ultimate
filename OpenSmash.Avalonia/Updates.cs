@@ -97,7 +97,8 @@ public sealed partial class MainWindow
             if(path.TrimEnd('/').EndsWith("/releases",StringComparison.OrdinalIgnoreCase))return "main";   // (no release: the list)
         }
         catch(Exception error) when(error is HttpRequestException or TaskCanceledException){}
-        throw new InvalidOperationException("Could not check for updates: GitHub did not say which release is the latest ("+problem+").");
+        Updater.Log(RequireProject().Root,"update check: "+problem);
+        throw new InvalidOperationException("GitHub did not answer. Check your internet connection, or try again later.");
     }
     async Task<string> LocalSourceCommit()
     {

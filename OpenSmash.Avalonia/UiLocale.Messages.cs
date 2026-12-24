@@ -24,7 +24,6 @@ public static partial class UiLocale
         ("The launcher was updated to {0}, but the game was not: it is still another version's ({1}). Press Update to bring the game up to date and rebuild it.", []),
         ("This launcher ({0}) is older than the game ({1}). Press Update to get the new launcher.", []),
         ("The game was not rebuilt after the update: it was built from {0} and the sources are {1}. Press Update (or Rebuild in Settings) to build it again.", []),
-        ("Could not check for updates: GitHub did not say which release is the latest ({0}).", []),
         ("Update step stopped (exit {0}).", []),
         ("{0} failed (exit {1}).", []),
         ("Setup stopped (exit {0}). See the log, fix the problem, then resume.", []),
