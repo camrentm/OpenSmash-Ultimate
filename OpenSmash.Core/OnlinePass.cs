@@ -40,12 +40,13 @@ namespace OpenSmash.Core
             return p.Length >= 4 && long.TryParse(p[3], out long i) ? i : 0;
         }
 
-        /// <summary>a fresh ticket in the file; false (the file removed) when not signed in or the server cannot be reached</summary>
+        /// <summary>a fresh ticket in the file; false when there is none now: signed out (the file removed), or the server cannot
+        /// be reached (the last ticket stays while it is good)</summary>
         public async Task<bool> WriteAsync()
         {
             try
             {
-                if (!account.SignedIn) { Remove(); return false; }
+                if (!account.SignedIn) { if (!account.HasSession || !Good()) Remove(); return false; }
                 string t = await account.LobbyTicketAsync();
                 Directory.CreateDirectory(Path.GetDirectoryName(File));
                 string tmp = File + ".tmp";
@@ -56,6 +57,12 @@ namespace OpenSmash.Core
                 return true;
             }
             catch (Exception e) { Log("online pass not renewed: " + e.Message); return false; }
+        }
+
+        bool Good()
+        {
+            try { return Expiry(System.IO.File.ReadAllText(File).Trim()) > DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
         }
 
         public void Remove() { try { System.IO.File.Delete(File); } catch { } }
@@ -82,19 +89,21 @@ namespace OpenSmash.Core
             return 0;
         }
 
-        /// <summary>renews the ticket at half its life until Dispose (the game exited)</summary>
+        /// <summary>renews the ticket at half its life until Dispose (the game exited); one that could not be had is asked for
+        /// again after a minute, then after twice as long each time, up to 10 minutes</summary>
         public void KeepFresh()
         {
             var token = stop.Token;
             Task.Run(async () =>
             {
+                int failed = 0;
                 while (!token.IsCancellationRequested)
                 {
                     long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), exp = 0;
                     try { exp = Expiry(System.IO.File.ReadAllText(File).Trim()); } catch { }
-                    long wait = exp > now ? Math.Max((exp - now) / 2, 30) : 60;
+                    long wait = exp > now ? Math.Max((exp - now) / 2, 30) : Math.Min(60 << Math.Min(failed, 4), 600);
                     try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(wait, 3600)), token); } catch (OperationCanceledException) { return; }
-                    await WriteAsync();   /* (half of what was left has gone by) */
+                    failed = await WriteAsync() ? 0 : failed + 1;   /* (half of what was left has gone by) */
                 }
             }, token);
         }

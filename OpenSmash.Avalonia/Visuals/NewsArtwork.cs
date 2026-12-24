@@ -38,16 +38,19 @@ public sealed partial class ClassicSurface
     public void SetNews(List<Notice> posts, bool pictures = false)
     {
         if (_newsAnswer == NewsAnswer.Loading && _view == "news" && posts.Count > 0) _newsCameAt = Now;   // (the blank cards turn into them)
+        string open = _newsOpen && _view == "news" ? NewsPost?.Id ?? "" : "";
         _news = posts; _newsAnswer = NewsAnswer.Here;
         _newsAwaited.Clear();
-        if (pictures) _newsAwaited.UnionWith(posts.Where(n => n.Image.Length > 0).Select(n => n.Id));
+        if (pictures) _newsAwaited.UnionWith(posts.Where(n => n.Image.Length > 0 && !_newsImages.ContainsKey(n.Id)).Select(n => n.Id));
         NewsReadReload();
-        if (_view == "news") NewsEnter();
+        if (open != "" && posts.FindIndex(n => n.Id == open) is >= 0 and var at) _newsSel = at;   // (it is being read: it stays)
+        else if (_view == "news") NewsEnter();
         InvalidateVisual();
     }
 
     /// <summary>a post's picture (a PNG of a checked size: Notices.FetchImage), or null when it could not be fetched</summary>
     public void SetNewsImage(string id, byte[]? png) => ShowNewsImage(id, ReadNewsImage(png));
+    internal bool HasNewsImage(string id) => _newsImages.ContainsKey(id);
     internal void ShowNewsImage(string id, Bitmap? picture)
     {
         if (_newsAwaited.Remove(id)) _newsImageAt[id] = Now;

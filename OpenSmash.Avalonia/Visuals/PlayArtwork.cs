@@ -1201,7 +1201,7 @@ public sealed partial class ClassicSurface
         if (!c.Enabled || !c.Asked) return;
         float s = _s;
         var st = PushFade(g, 1, 0);
-        string text = "Lobby offline";
+        string text = c.NoInternet ? "No internet connection" : "Lobby offline";
         if (c.Up)
         {
             string players = OpenSmash.Launcher.UiLocale.Format(c.Lobby!.Online == 1 ? "{0} player online" : "{0} players online", c.Lobby.Online.ToString("N0", CultureInfo.InvariantCulture));

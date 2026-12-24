@@ -135,8 +135,15 @@ namespace OpenSmash.Core
             string rt = LoadRefresh();
             if (rt == null || !Service.Configured) return false;
             try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = rt }); await LoadProfileAsync(); return true; }
-            catch (AccountException e) when (e.Status == 400 || e.Status == 401) { SignOutLocal(); return false; }
+            // (only the accounts server itself ends a session: a sign-in page or a filter of the network that says 401 does not)
+            catch (AccountException e) when ((e.Status == 400 || e.Status == 401) && IsObject(e.Body)) { SignOutLocal(); return false; }
             catch (Exception e) { error?.Invoke(e.Message); return false; }
+        }
+
+        static bool IsObject(string text)
+        {
+            try { using var d = JsonDocument.Parse(text ?? ""); return d.RootElement.ValueKind == JsonValueKind.Object; }
+            catch (JsonException) { return false; }
         }
 
         /// <summary>sign-in in the browser (the accounts site: Discord or e-mail; without a sign-in page, Discord straight
@@ -251,7 +258,9 @@ namespace OpenSmash.Core
             string again = ticketKept;
             if (again != null && Reusable(again, Me?.Id, ticketKeptAt, DateTime.UtcNow, TicketReuse)) return again;
             await EnsureAccessAsync();
-            string t = JsonSerializer.Deserialize<string>(await RequestAsync("POST", "/rest/v1/rpc/lobby_ticket", "{}", access));
+            string answer = await RequestAsync("POST", "/rest/v1/rpc/lobby_ticket", "{}", access), t = null;
+            try { t = JsonSerializer.Deserialize<string>(answer); } catch (JsonException) { }
+            if (OnlinePass.Expiry(t) == 0) throw new AccountException("The accounts server answered with something that is no ticket");
             ticketKept = t; ticketKeptAt = DateTime.UtcNow;
             return t;
         }

@@ -247,8 +247,11 @@ namespace OpenSmash.Core.Arena
                 // (mastery only online: SSBU Arena writes mastery.txt only for an online play, OsPlay.cs; the avatar goes to the save both ways)
                 Task<IReadOnlyList<string>> mt = online && o.SendMastery ? Quiet(() => account.MasteryLinesAsync(default), "mastery") : Task.FromResult<IReadOnlyList<string>>(null);
                 Task<string> at = o.SendAvatar ? Quiet(() => account.AvatarAsync(default), "avatar") : Task.FromResult<string>(null);
-                try { await Task.WhenAll(mt, at).WaitAsync(playStop.Token); mastery = await mt; avatar = await at; }
+                // (they are extras: a start waits for them a moment, not the minute that a connection with no answer takes)
+                try { await Task.WhenAny(Task.WhenAll(mt, at), Task.Delay(online ? ExtrasWait : OfflineExtrasWait, playStop.Token)).WaitAsync(playStop.Token); }
                 catch (OperationCanceledException) when (playCancelled) { }     // (the first try below ends it)
+                if (mt.IsCompletedSuccessfully) mastery = mt.Result;
+                if (at.IsCompletedSuccessfully) avatar = at.Result;
             }
             for (int attempt = 1; ; attempt++)
             {
@@ -258,6 +261,9 @@ namespace OpenSmash.Core.Arena
                 Set(ArenaCard.BeginPlay(State, mode, online));
             }
         }
+
+        /// <summary>how long a start waits for the mastery points and the profile icon, which it can go without</summary>
+        static readonly TimeSpan ExtrasWait = TimeSpan.FromSeconds(6), OfflineExtrasWait = TimeSpan.FromSeconds(1.5);
 
         async Task<T> Quiet<T>(Func<Task<T>> f, string what) where T : class
         {
