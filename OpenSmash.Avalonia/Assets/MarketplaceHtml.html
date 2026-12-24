@@ -531,6 +531,7 @@
   .tabs { gap: .4rem; margin: 1rem var(--pad) .4rem; padding: .4rem .8rem; border-bottom: 0; background: var(--row-edge); }
   .topbar, .detail-bar { padding-top: .8rem; }
   .strip { padding: .8rem; margin: -.8rem; }
+  .strip:empty { display: none; }
   .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: none; color: #fff; font: 900 1.45rem/3rem var(--heavy); transition: none; }
   .tab:hover { color: #fff; }
   .tab.active { background: linear-gradient(100deg, transparent .5rem, var(--pill) .55rem, var(--pill) calc(100% - .55rem), transparent calc(100% - .5rem)); color: var(--pill-ink); }
@@ -1872,6 +1873,7 @@ function renderGallery(way) {
     });
   }
 
+  if (images.length < 2) { el.strip.innerHTML = ""; return; }   // (one picture is there already)
   const along = el.strip.scrollLeft;
   el.strip.innerHTML = images.map((image, i) =>
     '<button data-index="' + i + '"' + (i === index ? ' class="active"' : "") +
