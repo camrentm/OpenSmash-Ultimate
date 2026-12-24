@@ -27,8 +27,12 @@ internal static class Program
         }
         Arguments = args;
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)
-        Builder().StartWithClassicDesktopLifetime(args);
+        int code = Builder().StartWithClassicDesktopLifetime(args);
+        if (OperatingSystem.IsLinux() && Visuals.ClassicSurface.WebViewUsed) AppDomain.CurrentDomain.ProcessExit += (_, _) => EndNow(code);   // (the last of .NET's own steps)
     }
+    /// <summary>Linux: WebKitGTK aborts while it is cleared away at the end of a program, and the desktop would report a crash of the
+    /// launcher each time Browse mods had been open. By now everything is saved and closed: the program ends without that.</summary>
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "_exit")] internal static extern void EndNow(int code);
     /// <summary>what Avalonia writes with where nothing else is said: the launcher's own font, so that no second one comes along</summary>
     internal static FontManagerOptions OwnFont=>new(){DefaultFamilyName="avares://OpenSmash.Avalonia/Assets/MPLUS1p-Medium.ttf#M PLUS 1p"};
     /// <summary>the launcher as it runs; tests/desktop --frame-rate measures with the same settings</summary>
@@ -50,6 +54,8 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
+        Name = "OpenSmash Launcher";   // (macOS: Hide in the menu bar says it)
+        MacMenu.ForApp(this);
         StartTimes.Mark("avalonia");
         RequestedThemeVariant = ThemeVariant.Dark;
         var theme = new FluentTheme();

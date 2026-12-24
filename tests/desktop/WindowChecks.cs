@@ -21,7 +21,7 @@ static class WindowChecks
         var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("launcher.ini");
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         static void Jobs() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        MainWindow Open() { var w = new MainWindow([], root, enableBackgroundActions: false); w.Show(); Jobs(); return w; }
+        MainWindow Open() { var w = new MainWindow([], root, enableBackgroundActions: false); w.Show(); Jobs(); if (OperatingSystem.IsMacOS()) { Thread.Sleep(80); Jobs(); } return w; }   // (maximized a moment later there)
 
         var window = Open(); double usual = window.Width; window.Close();
         Check(!File.Exists(ini) || !File.ReadAllText(ini).Contains("window_"), "window: a size nobody chose is not kept");
@@ -50,8 +50,22 @@ static class WindowChecks
         s.Navigate("settings"); for (int tab = 0; tab < 8; tab++) { s.Activate("tab:" + tab); Frame(); if (Value("_settingsMaxScroll") > 0) break; }
         window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame(); float at = Scrolled();
         Check(at > 0, "window: the wheel scrolls Settings");
+        s.SetMods("{\"mods\":[" + string.Join(",", Enumerable.Range(1, 60).Select(i => $"{{\"name\":\"m{i}\",\"title\":\"Mod {i}\",\"enabled\":true}}")) + "]}"); s.Navigate("mods"); Frame();
+        int Mods() => (int)typeof(ClassicSurface).GetField("_modScroll", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
+        void Stroke(double by, int parts) { for (int i = 0; i < parts; i++) { s.FrozenTime += .01; window.MouseWheel(new Point(500, 500), new Vector(0, by)); } Jobs(); }
+        Stroke(-.02, 100); Check(Mods() is >= 79 and <= 80, "window: a slow stroke on a trackpad moves the mods by as much as a wheel's two steps: " + Mods());
+        Stroke(.02, 100); Check(Mods() is 0 or 1, "window: and back: " + Mods()); window.MouseWheel(new Point(500, 500), new Vector(0, -1)); Check(Mods() is 40 or 41, "window: a wheel's step is what it was: " + Mods());
+        foreach (var (edge, dx, dy, w) in new[] { (WindowEdge.SouthEast, 160.0, 0.0, 1120), (WindowEdge.SouthEast, -160, -40, 889), (WindowEdge.West, -80, 500, 1040), (WindowEdge.North, 300, 90, 800), (WindowEdge.NorthWest, 900, 900, 640) })
+            Check(MainWindow.Sized(new Size(960, 540), edge, dx, dy, 640) is var now && now.Width == w && Math.Abs(now.Width * 9 / 16 - now.Height) <= .5, $"window: {edge} dragged by {dx}, {dy}: {now}");
+        s.Navigate("settings"); Frame();
         s.Confirm("Question", "Text", () => { }); Frame(); window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame();
         Check(Scrolled() == at, "window: under a question the page stays where it is"); s.Activate("modal:no");
+
+        // Linux: Downloads by the name it has in the desktop's language
+        string home = Path.Combine(root, "home é"); Directory.CreateDirectory(Path.Combine(home, "Téléchargements"));
+        Check(MainWindow.NamedDownloads(home, home) == null, "folders: no list of names, none taken");
+        File.WriteAllText(Path.Combine(home, "user-dirs.dirs"), "# x\nXDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n");
+        Check(MainWindow.NamedDownloads(home, home) == home + "/Téléchargements", "folders: Downloads is found under its own name: " + MainWindow.NamedDownloads(home, home));
 
         // on a very wide screen the picture of an opened post ends above the count of the posts, as everywhere
         s.SetNews(Enumerable.Range(0, 3).Select(i => new Notice { Id = "w" + i, Title = "Post", Text = "Words." }).ToList());

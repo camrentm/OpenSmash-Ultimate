@@ -10,7 +10,7 @@ MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
 ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the launcher)
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
-if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else Console.WriteLine("SKIP --real-window: Windows only"); return; }
+if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else UnixWindowChecks.Run(); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
 if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }

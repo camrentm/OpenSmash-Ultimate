@@ -214,6 +214,7 @@
     "Choose the folder with your game files.": "请选择包含游戏文件的文件夹。",
     "Choose your game files, keys and firmware.": "请选择你的游戏文件、密钥和固件。",
     "Close": "关闭",
+    "Minimize": "最小化",
     "Close the current game before starting a room session.": "请先关闭正在运行的游戏，再连接房间。",
     "Closes the game. A match in progress is lost.": "关闭游戏。正在进行的对局将丢失。",
     "Community plugins are ready": "社区插件已就绪",

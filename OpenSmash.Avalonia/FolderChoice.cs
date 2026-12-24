@@ -29,7 +29,19 @@ public sealed partial class MainWindow
         string at = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         // (Windows: it can be moved, to another drive or into OneDrive, and only Windows knows where to)
         if (OperatingSystem.IsWindows() && SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out string moved) == 0) at = moved;
+        if (OperatingSystem.IsLinux() && NamedDownloads(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)) is { } named) at = named;
         return Directory.Exists(at) ? at : "";
+    }
+    /// <summary>Linux: the folder has a name in the desktop's language (Téléchargements), written down in user-dirs.dirs; null without it</summary>
+    internal static string? NamedDownloads(string home, string config)
+    {
+        try
+        {
+            string? line = File.ReadLines(Path.Combine(config, "user-dirs.dirs")).Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("XDG_DOWNLOAD_DIR="));
+            string at = line?[(line.IndexOf('=') + 1)..].Trim('"').Replace("$HOME", home) ?? "";
+            return Path.IsPathRooted(at) && Directory.Exists(at) ? at : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
     [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true)]
     static extern int SHGetKnownFolderPath(in Guid folder, uint flags, IntPtr user, out string path);

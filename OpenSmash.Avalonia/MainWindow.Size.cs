@@ -18,7 +18,8 @@ public sealed partial class MainWindow
     void OpenAtSize()
     {
         var (width, maximized) = KeptSize();
-        if (Screens.Primary is { } screen)
+        var screen = MainScreen();
+        if (screen != null)
         {
             int h = Math.Min((int)(screen.WorkingArea.Height * .88), (int)(810 * screen.Scaling)), w = (int)(h * 16d / 9);
             if (width > 0) { w = (int)(width * screen.Scaling); h = (int)(w * 9d / 16); }
@@ -28,14 +29,37 @@ public sealed partial class MainWindow
             Width = w / screen.Scaling; Height = h / screen.Scaling;
             Position = new PixelPoint(screen.WorkingArea.X + (screen.WorkingArea.Width - w) / 2, screen.WorkingArea.Y + (screen.WorkingArea.Height - h) / 2);
         }
-        _sizeToKeep = _openedSize = Width;
-        maximized ??= width <= 0 && Screens.Primary is { } main && Small(main.Bounds.Size, main.Scaling);
+        _sizeToKeep = _openedSize = Width; _normal = (Width, Height, Position);
+        maximized ??= width <= 0 && screen != null && Small(screen.Bounds.Size, screen.Scaling);
         _openedMaximized = maximized.Value;
-        if (_openedMaximized) WindowState = _stateToKeep = WindowState.Maximized;
+        if (_openedMaximized)
+        {
+            _stateToKeep = WindowState.Maximized;
+            // (macOS: asked for while the window is still opening, it only moved to the screen's corner, as small as before)
+            if (OperatingSystem.IsMacOS()) DispatcherTimer.RunOnce(() => { if (!_closed && WindowState == WindowState.Normal) WindowState = WindowState.Maximized; }, TimeSpan.FromMilliseconds(50));
+            else WindowState = WindowState.Maximized;
+        }
         // Looked at a moment later: while it is being maximized, the size may change before the state does.
         Resized += (_, _) => Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background);
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background); };
+        // Linux: a window that was maximized as it opened, or as it came back after a game, can come out of it as large as the screen and
+        // partly off it: the desktop never saw the smaller size. Then it gets that size here.
+        if (!OperatingSystem.IsWindows()) PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty && e.OldValue is WindowState.Maximized && WindowState == WindowState.Normal) DispatcherTimer.RunOnce(SmallerThanScreen, TimeSpan.FromMilliseconds(120));
+        };
     }
+    (double Width, double Height, PixelPoint At) _normal;
+    void SmallerThanScreen()
+    {
+        if (_closed || WindowState != WindowState.Normal || _normal.Width >= ClientSize.Width || MainScreen() is not { } screen) return;
+        var now = PixelSize.FromSize(ClientSize, DesktopScaling);   // (a panel's height may be missing)
+        if (now.Width >= screen.WorkingArea.Width - 8 && now.Height >= screen.WorkingArea.Height * .85) (Width, Height, Position) = _normal;
+    }
+
+    // (Linux: many desktops name no screen as the main one, a Wayland desktop's XWayland among them. Then it is the one the window
+    // is on. Without this the window stayed at 1440 x 810, larger than a small screen.)
+    internal Avalonia.Platform.Screen? MainScreen() => Screens.Primary ?? Screens.ScreenFromWindow(this) ?? Screens.All.FirstOrDefault();
 
     /// <summary>800 lines or fewer, or so much scaling that no more than 640 are left: a window with a margin round it would be hard to read</summary>
     internal static bool Small(PixelSize screen, double scaling) => screen.Height <= 800 || screen.Height / scaling <= 640;
@@ -44,7 +68,9 @@ public sealed partial class MainWindow
     {
         if (_closed || !IsVisible || WindowState == WindowState.Minimized) return;
         _stateToKeep = WindowState;
-        if (WindowState == WindowState.Normal) _sizeToKeep = ClientSize.Width;
+        if (WindowState != WindowState.Normal) return;
+        _sizeToKeep = ClientSize.Width;
+        if (MainScreen() is not { } screen || ClientSize.Width * DesktopScaling < screen.WorkingArea.Width - 8) _normal = (ClientSize.Width, ClientSize.Height, Position);
     }
 
     // (Maximized: null as long as the player has not chosen)

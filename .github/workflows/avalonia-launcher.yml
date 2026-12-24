@@ -15,15 +15,37 @@ on:
         description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts), or old-install; empty runs everything
         type: string
         default: ''
+      mac_only:
+        description: Only on macOS (several kinds of machine, as one is often not free), and there also the launcher in a real window with pictures of it
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  # the launcher in a real window on a Mac, with pictures of the screen in the log
+  mac-window:
+    if: inputs.mac_only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet run --project tests/desktop -c Release -- --real-window
+        env:
+          OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/window.png
+          OPENSMASH_TEST_LOG_PICTURES: '1'
   build:
     strategy:
       fail-fast: false
       matrix:
         include: >-
           ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","rid":"win-x64"}]' ||
+          inputs.mac_only && '[{"os":"macos-15","rid":"osx-arm64"},{"os":"macos-26","rid":"osx-arm64"},{"os":"macos-15-intel","rid":"osx-x64"}]' ||
           '[{"os":"windows-latest","rid":"win-x64"},{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -48,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Launcher-pages-${{ matrix.rid }}
+          name: Launcher-pages-${{ inputs.mac_only && matrix.os || matrix.rid }}
           path: ${{ runner.temp }}/pages/*.png
           retention-days: 14
       - if: ${{ !inputs.windows_only }}
@@ -74,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.windows_only }}
         with:
-          name: Experimental-Avalonia-${{ matrix.rid }}
+          name: Experimental-Avalonia-${{ inputs.mac_only && matrix.os || matrix.rid }}
           path: |
             dist/avalonia/*.zip
             dist/avalonia/*.tar.gz

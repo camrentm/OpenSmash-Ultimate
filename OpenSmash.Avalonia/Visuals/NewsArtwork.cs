@@ -226,8 +226,15 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
     }
 
+    double _newsStrokeAt = -9; bool _newsStroked;   // (a trackpad: one stroke, however long it runs on, is one post)
     void NewsWheel(double dy)
     {
+        if (_newsOpen && dy != Math.Truncate(dy))
+        {
+            if (Now - _newsStrokeAt > .3) _newsStroked = false;
+            _newsStrokeAt = Now; if (_newsStroked || (dy = WheelWhole(dy)) == 0) return;
+            _newsStroked = true;
+        }
         if (!_newsOpen) _newsScroll = Math.Clamp(_newsScroll - (float)dy * 60, 0, NewsScrollMax);
         else if (Math.Abs(dy) >= .5 && Now - _newsTurnAt > .25 && _newsSel - Math.Sign(dy) is var to && to >= 0 && to < _news.Count) TurnNewsPost(-Math.Sign(dy));   // (one turn of a fast wheel is one post)
     }
