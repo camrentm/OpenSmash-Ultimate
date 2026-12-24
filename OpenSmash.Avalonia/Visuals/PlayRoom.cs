@@ -34,13 +34,13 @@ public sealed partial class ClassicSurface
         ], panel.Id == "mods" && _roomAsking == null ? "Everyone in the room needs the same mods." : "");
     }
 
-    // Two panels as large as the page takes, leaning towards each other, over the two people of the room's mark.
+    // Two buttons of the size of Vanilla's, one over the other, beside the logo in a head of the room's mark. The code's page is laid out alike, with its own mark whole.
     static MenuLook RoomLook => new(_ =>
-        [[(74, 104), (632, 66), (590, 520), (44, 490)], [(662, 64), (1222, 108), (1244, 494), (620, 522)]],
-        (13.5f, 17), (250, 250), (35, 17), (1010, 190), 0, default, 0, new(66, 548, 1000, 60), Above: 2.4f, Behind: "room", Tall: 92);
+        [[(168, 118), (708, 156), (702, 328), (138, 304)], [(136, 326), (700, 350), (680, 510), (112, 508)]],
+        (13.5f, 17), (1022, 272), (35, 17), (1702, 240), 0, new(800, 40, 444, 464), .5f, new(66, 548, 770, 60), Big: .7f, Behind: "room");
     static MenuLook CodeLook => new(_ =>
-        [[(74, 96), (1226, 72), (1206, 330), (48, 344)], [(48, 366), (560, 360), (532, 534), (62, 526)], [(588, 359), (1204, 352), (1218, 542), (560, 535)]],
-        (16, 20), (-60, 330), (46, 24), (1330, 250), 0, default, 0, new(66, 548, 1000, 60), Behind: "join");
+        [[(158, 130), (836, 160), (826, 316), (134, 306)], [(132, 328), (470, 333), (452, 458), (114, 460)], [(496, 333), (824, 338), (814, 454), (478, 458)]],
+        (23, 24), (1040, 292), (44, 24), (1181, 287), 0, default, 0, new(66, 548, 770, 60), Behind: "join");
 
     // ---- the code ----
     const int CodeLetters = 10;

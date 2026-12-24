@@ -63,7 +63,7 @@ static class PlayRoomChecks
         // down from Vanilla's menu, and back up again
         Frame(); surface.Activate("play:open:vanilla"); Frame(); surface.Activate("play:vanilla:room"); Frame("room");
         Check(Menu() == "vanilla/room" && hits.Exists(h => h.Id == "play:room:host") && hits.Exists(h => h.Id == "play:room:join"), "private room: a menu of its own, Host and Join");
-        Key(PhysicalKey.ArrowRight); Frame("room-join"); Key(PhysicalKey.Enter); Frame("room-code");
+        Key(PhysicalKey.ArrowDown); Frame("room-join"); Key(PhysicalKey.Enter); Frame("room-code");
         Check(Menu() == "vanilla/room/code" && Typed() == "", "private room: Join leads to the code");
         Key(PhysicalKey.Enter);
         Check(Get<bool>("_roomWrong") && asked == null, "private room: Enter without a code says what one looks like"); Frame("room-code-wrong");
