@@ -88,6 +88,7 @@ public sealed partial class ClassicSurface
         }
     }
     static readonly Color SetupGreen = Color.FromArgb(255, 34, 142, 70), SetupRed = Color.FromArgb(255, 200, 38, 32);
+    Color BareRed => DarkPage ? Color.FromArgb(255, 255, 128, 120) : SetupRed;   // (on the page itself: SettingsMenu.cs, BareInk)
 
     // The band with the page's name, the way back when there is one, and the page's tabs hanging in it.
     void PaintSetupHead(Graphics g, int W, string title, string? under, string[] tabs, int tab)
@@ -105,7 +106,7 @@ public sealed partial class ClassicSurface
                 p.AddPolygon([.. ArcLine(x + 18 * s, y + h - th + 16 * s, 16 * s, 186, 84, 10).Select(q => new PointF(q.X, q.Y)), .. ArcLine(x + w - 18 * s, y + h - th + 16 * s, 16 * s, 270, 84, 10).Select(q => new PointF(q.X, q.Y)), new(x + w + 4 * s, y + h), new(x - 4 * s, y + h)]);
                 using var b = new SolidBrush(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv)); g.FillPath(b, p);
             }
-            PaintName(g, tabs[i], x + w / 2, y + h - th / 2 + 1 * s, px, on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
+            PaintName(g, tabs[i], x + w / 2, y + h - th / 2 + 1 * s, px, on ? BareInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
             AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }
@@ -149,7 +150,7 @@ public sealed partial class ClassicSurface
 
         float by = foot - 100 * s, bx = x + 4 * s;
         var last = PushIn(g, n);
-        if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(tight ? SetupRed : ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
+        if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(tight ? BareRed : ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
         PopFade(g, last); last = PushRound(g, n);
         bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
         bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
@@ -215,7 +216,7 @@ public sealed partial class ClassicSurface
         if (!NameWritten || string.IsNullOrEmpty(_username.Text))
         {
             string shown = string.IsNullOrEmpty(_username.Text) ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : _username.Text;
-            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? ArtworkTheme.Dim : OptInk), from + 11 * s, y, bw, h, localize: false);
+            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? Color.FromArgb(255, 110, 120, 128) : OptInk), from + 11 * s, y, bw, h, localize: false);
         }
         AddHit("setup:name", x, y, w, h);
         var r = new Avalonia.Rect((from + 12 * s) / _pixelScale, (y + (h - bh) / 2 + 4 * s) / _pixelScale, Math.Max(1, (bw - 24 * s) / _pixelScale), (bh - 8 * s) / _pixelScale);

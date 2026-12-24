@@ -45,13 +45,13 @@ public sealed partial class ClassicSurface
     void PaintSetupShare(Graphics g, float cx, float y, float w, string large, string line, string small)
     {
         float s = _s, px = 58 * s; px = Math.Min(px, px * w / Math.Max(1, NameWidth(large, px)));
-        PaintName(g, large, cx, y + 26 * s, px, OptInk, 0, Color.Transparent);
+        PaintName(g, large, cx, y + 26 * s, px, BareInk, 0, Color.Transparent);
         void Line(string text, float at, float size, Color c, bool bold)
         {
             if (text == "") return;
             var (f, shown) = FitNav(g, text, size, w, bold); ArtworkTheme.Label(g, shown, f, A(c), cx - w / 2, at, 24 * s, 0, StringAlignment.Center, w);
         }
-        Line(line, y + 66 * s, 18 * s, OptInk, true); Line(small, y + (line == "" ? 66 : 92) * s, 16 * s, ArtworkTheme.Muted, false);
+        Line(line, y + 66 * s, 18 * s, BareInk, true); Line(small, y + (line == "" ? 66 : 92) * s, 16 * s, ArtworkTheme.Muted, false);
     }
 
     // The steps in the room there is: those round the one under way when there are too many.
@@ -122,7 +122,7 @@ public sealed partial class ClassicSurface
         }
         float eh = High(error, ef, most - 50 * s - 40 * s), hh = High(hint, hf, Math.Max(0, most - 50 * s - 52 * s - eh)), h = 50 * s + 20 * s + eh + (hh > 0 ? 10 * s + hh : 0) + 20 * s;
         OptCard(g, x, y, w, h, "opt:warn", "What stopped it", SetupRed);
-        ArtworkTheme.DrawWrapped(g, error, ef, A(OptInk), x + pad - 2 * s, y + 70 * s, iw, eh);
+        ArtworkTheme.DrawWrapped(g, error, ef, A(BareInk), x + pad - 2 * s, y + 70 * s, iw, eh);
         if (hh > 0) ArtworkTheme.DrawWrapped(g, hint, hf, A(ArtworkTheme.Muted), x + pad - 2 * s, y + 80 * s + eh, iw, hh);
         return y + h;
     }

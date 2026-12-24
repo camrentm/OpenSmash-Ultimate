@@ -54,7 +54,7 @@ public sealed partial class ClassicSurface
             PaintName(g, f.Label, left + name / 2, y + h / 2, px, OptInk, 0, Color.Transparent);
             PaintName(g, f.Value, x + w - vw / 2, y + h / 2, px, f.Ok == true ? OptInk : SetupRed, 0, Color.Transparent);
             float from = left + Math.Max(name, 84 * s) + 18 * s, room = x + w - vw - 20 * s - from; var small = FB(15 * s);
-            if (f.File != "" && room > 60 * s) ArtworkTheme.Label(g, FolderPath(g, f.File, small, room), small, A(ArtworkTheme.Muted), from, y, h);
+            if (f.File != "" && room > 60 * s) ArtworkTheme.Label(g, FolderPath(g, f.File, small, room), small, A(Color.FromArgb(255, 96, 106, 116)), from, y, h);
             y += h;
         }
     }

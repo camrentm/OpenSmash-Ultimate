@@ -43,7 +43,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(Vivid(tone ?? PageColor())))) g.FillRectangle(b, x + pad, iy, pw, ph);
             iy += (ph - inner) / 2;
         }
-        foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw, label == bad ? SetupRed : null); iy += factH; }
+        foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw, label == bad ? BareRed : null); iy += factH; }
         if (th > 0) ArtworkTheme.DrawWrapped(g, text, tf, A(ArtworkTheme.Muted), ix - 2 * s, iy + (facts.Length > 0 ? 18 * s : 0), iw, th);
         return h;
     }
