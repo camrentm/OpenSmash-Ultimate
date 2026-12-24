@@ -130,6 +130,7 @@ public sealed partial class ClassicSurface
         if (SkipOpening()) return;   // (InstallerArtwork.cs)
         if (!_keys) { _keys = true; _hover = ""; }
         if (_modPart is "folder" or "remove") _modPart = "";   // (the pointer was on one of the mouse's own: ModParts)
+        if (_presetFocus == "ps:delete") _presetFocus = "";
         if (_board == null && _folders == null)
         {
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
@@ -137,6 +138,7 @@ public sealed partial class ClassicSurface
                 if (_view == "mods" && !IsInstaller && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
+                else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
                 else if (key == Key.Space && FighterSearchHere) { SearchFighters(); InvalidateVisual(); }   // (ProfileArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
@@ -260,6 +262,7 @@ public sealed partial class ClassicSurface
         if (CanReset) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Reset"));
         if (pad && OnPadPage && !_sticksOpen && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
         if (pad && FighterSearchHere) hints.Add(([Sign(Key.Space)], "Search"));
+        if (pad && PresetToDelete != "") hints.Add(([Sign(Key.Space)], "Delete"));
         if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
         if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
