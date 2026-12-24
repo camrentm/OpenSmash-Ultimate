@@ -25,11 +25,13 @@ internal static class Program
         }
         Arguments = args;
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)
-        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
-            // (room on the graphics card for the pages' pictures: WindowFrame.cs)
-            .With(new SkiaOptions{MaxGpuResourceSizeBytes=192L<<20})
-            .StartWithClassicDesktopLifetime(args);
+        Builder().StartWithClassicDesktopLifetime(args);
     }
+    /// <summary>the launcher as it runs; tests/desktop --frame-rate measures with the same settings</summary>
+    // (room on the graphics card for the pages' pictures, WindowFrame.cs: Skia's own 28 MB do not hold one maximized page and the
+    // window's layer, and then the page is sent to the card again in every frame)
+    internal static AppBuilder Builder()=>AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
+        .With(new SkiaOptions{MaxGpuResourceSizeBytes=192L<<20});
 }
 
 public sealed class App : Application
