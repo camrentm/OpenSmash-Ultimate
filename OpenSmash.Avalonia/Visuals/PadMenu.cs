@@ -38,7 +38,7 @@ public sealed partial class ClassicSurface
     void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
     SharedPads MenuPads(string root)
     {
-        if (_menuPads == null) { _menuSetup = IsInstaller; _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? (IsInstaller && OperatingSystem.IsWindows() ? new XInputPadSource() : PadSources.ForProject(root))); _menuScanAt = -1; _menuSkip = true; }
+        if (_menuPads == null) { _menuSetup = IsInstaller; _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? (IsInstaller && OperatingSystem.IsWindows() ? new XInputPadSource() : OperatingSystem.IsMacOS() ? PadSources.ForProject(root) : new PadThread(() => PadSources.ForProject(root)))); _menuScanAt = -1; _menuSkip = true; }
         return _menuPads;
     }
 
@@ -54,6 +54,7 @@ public sealed partial class ClassicSurface
             if (!active || FrozenTime == null && Now - Math.Max(_viewAt, _settingsPageAt) < .4) return;
             MenuPads(Project?.Root ?? AppContext.BaseDirectory);
         }
+        if (_menuPads!.Opening) return;   // (PadThread.cs)
         if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1) { _menuList = _menuPads!.Pads(); _menuScanAt = Now; }
 
         var held = new HashSet<string>(); string way = ""; PadDevice? from = null; var pressed = new List<(PadDevice Pad, string Control)>();
