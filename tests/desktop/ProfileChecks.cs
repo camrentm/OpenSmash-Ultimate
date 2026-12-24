@@ -39,12 +39,12 @@ static class ProfileChecks
         c.TopMastery=Players.Select((p,i)=>new MasteryRow{Id="p"+i,Name=p.Name,Points=new[]{48200,40730,32410,26050,21860,18300,14220,10980,7740,5150}[i],Veteran=1000,Pos=i+1,MainFighter=keys[i]}).ToList();
         Check(Mastery.FighterKeys.All(k=>Fighters.IconFolder(k)!=null),"Profile: every fighter of the list has a stock icon to ask for");
         var asked=new HashSet<string>();c.IconBytes=k=>{asked.Add(Fighters.IconFolder(k)!);return StandIn(k);};
-        void Frame(string name)
+        void Frame(string? name)
         {
             // (the first draw picks what is selected; a second later its flash and the slide are over)
             surface.FrozenTime+=5;surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();
             surface.FrozenTime+=1;surface.InvalidateVisual();using var frame=window.CaptureRenderedFrame();
-            if(screenshotDir!=null)frame!.Save(Path.Combine(screenshotDir,name+".png"));
+            if(screenshotDir!=null&&name!=null)frame!.Save(Path.Combine(screenshotDir,name+".png"));
         }
         void Clear(string what,int w,int h)
         {
@@ -99,6 +99,15 @@ static class ProfileChecks
                 bool held=Seen()&&Number("_fighterSel")==25;
                 for(int i=0;i<8;i++)type.GetMethod("FighterWheel",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,[-1.0]);
                 Check(held&&Seen()&&Number("_fighterSel")>25,$"Profile: the selected fighter stays in sight at {w}x{h}");
+            }
+            {   // (the list's bar is dragged: down to its end, sideways off it, and let go)
+                int First()=>(int)type.GetField("_fighterFirst",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)!;
+                bool Open()=>(bool)type.GetField("_fighterPickOpen",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)!;
+                Frame(null);var bars=hits.Where(x=>x.Id.StartsWith("comp:bar:")).ToList();var from=bars[0].R;var end=bars[^1].R;double z=window.RenderScaling;
+                window.MouseMove(new((from.X+from.Width/2)/z,(from.Y+1)/z));window.MouseDown(new((from.X+from.Width/2)/z,(from.Y+1)/z),Avalonia.Input.MouseButton.Left);Frame(null);int top=First();
+                window.MouseMove(new((end.X-60)/z,(end.Bottom+30)/z));Frame(null);int low=First();
+                window.MouseUp(new((end.X-60)/z,(end.Bottom+30)/z),Avalonia.Input.MouseButton.Left);Frame(null);
+                Check(top==0&&low==bars.Count-1&&Open(),$"Profile: the fighter list's bar can be dragged at {w}x{h}");
             }
             surface.Activate("comp:fighter");
             // the player further down than the ten: a row of their own under them, on the boards they are on

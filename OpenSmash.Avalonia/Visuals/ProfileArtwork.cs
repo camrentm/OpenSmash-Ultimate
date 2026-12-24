@@ -967,6 +967,10 @@ public sealed partial class ClassicSurface
         var rows = FighterEntries();
         int tall = Math.Clamp((int)((bottom - y - searchH - 2 * inset) / rowH), 1, Mastery.FighterKeys.Count + 1);   // (as high while a search leaves a few)
         int shown = _fighterShown = Math.Min(tall, Math.Max(1, rows.Count));
+        if (_fighterPickOpen && _pressed.StartsWith("comp:bar:") && (_hover.StartsWith("comp:bar:") ? _hover : _pressed) is var place && int.TryParse(place[9..], out int dragged))
+        {
+            _fighterFirst = dragged; PickFighterLine(Math.Clamp(_fighterSel, dragged, dragged + shown - 1));
+        }
         _fighterFirst = Math.Clamp(_fighterFirst, 0, Math.Max(0, rows.Count - shown));
         if (_fighterPickOpen && _hover != _fighterHover)
         {   // (the pointer moves the same selection as the arrows)
@@ -1034,6 +1038,13 @@ public sealed partial class ClassicSurface
             float bh = shown * rowH - 4 * s, th = Math.Max(24 * s, bh * shown / rows.Count), bx = x + w - 15 * s;
             using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, bx, ly + 2 * s, 7 * s, bh);
             using (var b = new SolidBrush(A(PillYellow))) g.FillRectangle(b, bx + 1.5f * s, ly + 3.5f * s + (bh - th - 3 * s) * _fighterScroll / (rows.Count - shown), 4 * s, th);
+            // (dragged: each place along it is one hit, over the window's whole width while it is held)
+            int last = rows.Count - shown; float step = (bh - th) / last; bool held = _pressed.StartsWith("comp:bar:");
+            for (int i = 0; i <= last; i++)
+            {
+                float from = i == 0 ? held ? -9999 * s : ly : ly + 2 * s + th / 2 + (i - .5f) * step, to = i == last ? held ? 99999 * s : ly + shown * rowH : ly + 2 * s + th / 2 + (i + .5f) * step;
+                AddHit("comp:bar:" + i.ToString(CultureInfo.InvariantCulture), held ? 0 : bx - 8 * s, from, held ? 99999 * s : 23 * s, to - from);
+            }
         }
         g.Restore(roll);
         _help = _fighterSel < rows.Count && rows[_fighterSel] is { } who ? UiLocale.Format("The best players of {0}.", Mastery.FighterName(who)) : UiLocale.Text("The players with the most mastery points.");
@@ -1080,7 +1091,7 @@ public sealed partial class ClassicSurface
         if (_profIds.Contains(id)) SelectProfile(id);
         if (id == "community:signout") { _fighterPickOpen = false; Confirm("Sign out?", "Your rank and mastery stay with your account.", () => ActionRequested?.Invoke(id)); return true; }
         if (!id.StartsWith("comp:")) { if (id.StartsWith("community:")) _fighterPickOpen = false; return false; }
-        if (id == "comp:fighter:panel") return true;
+        if (id == "comp:fighter:panel" || id.StartsWith("comp:bar:")) return true;
         bool open = _fighterPickOpen;
         _fighterPickOpen = false;
         if (id == "comp:fighter")
