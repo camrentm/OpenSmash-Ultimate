@@ -305,15 +305,7 @@ public sealed partial class ClassicSurface : Control
                 PaintWipe(g,W,H);   // (PageWipe.cs)
                 PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
-            if(_pluginPrompt)PaintPluginPrompt(g,W,H);
-            if(_newModsPrompt)PaintNewModsPrompt(g,W,H);
-            if(_rebuildPrompt)PaintRebuildPrompt(g,W,H);
-            if(_shaderPrompt)PaintShaderPrompt(g,W,H);
-            if(_updatePrompt)PaintUpdatePrompt(g,W,H);
-            if(_sharePrompt)PaintSharePrompt(g,W,H);
-            if(_checkModsPrompt)PaintCheckModsPrompt(g,W,H);
-            if(_presetAsk!="")PaintPresetAsk(g,W,H);
-            if(_modal!=null)PaintModal(g,W,H);
+            PaintQuestions(g,W,H);   // (Questions.cs)
             PaintPageFocus(g);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
             SelectionSound();   // (MenuSounds.cs)
             surface.Canvas.Flush();

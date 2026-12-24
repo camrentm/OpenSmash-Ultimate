@@ -3,13 +3,12 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     bool _sharePrompt, _checkModsPrompt;
-    double _sharePromptAt, _checkModsPromptAt;
     string _checkModsText = "";
     List<(string gb, string file, string title)> _checkModsUpdates = [];
     public IReadOnlyList<(string gb, string file, string title)> ModUpdates => _checkModsUpdates;
-    public void ShowSharePrompt() { _sharePromptAt = Now; _sharePrompt = true; InvalidateVisual(); }
+    public void ShowSharePrompt() { _sharePrompt = true; InvalidateVisual(); }
     public void ShowModCheck(string text, List<(string gb, string file, string title)> updates)
-    { _checkModsText = text; _checkModsUpdates = updates; _checkModsPromptAt = Now; _checkModsPrompt = true; InvalidateVisual(); }
+    { _checkModsText = text; _checkModsUpdates = updates; _checkModsPrompt = true; InvalidateVisual(); }
 
     public void ShowGameFailure(string reason, Action openLogs)
     {

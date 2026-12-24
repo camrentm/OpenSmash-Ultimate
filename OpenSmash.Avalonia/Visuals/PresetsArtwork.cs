@@ -22,7 +22,6 @@ public sealed partial class ClassicSurface
     float _presetSplit;                             // (where the right column starts: which list the wheel moves)
     readonly List<(string Id, RectangleF R)> _presetFocusables = [];
     string _presetAsk = "";                         // ("new" or "rename": the box that asks for a name)
-    double _presetAskAt;
     TextBox _presetName;
     Rect _presetNameRect;
 
@@ -174,7 +173,7 @@ public sealed partial class ClassicSurface
             _presetName.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));   // (as the other boxes: LauncherTheme.cs)
             LogicalChildren.Add(_presetName); VisualChildren.Add(_presetName);
         }
-        _presetAsk = kind; _presetAskAt = Now;
+        _presetAsk = kind;
         _presetName.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         _presetName.Text = name;
         UpdateNativeControls(); InvalidateVisual();
@@ -212,31 +211,21 @@ public sealed partial class ClassicSurface
 
     void PaintPresetAsk(Graphics g, int W, int H)
     {
-        float s = _s, e = ArtworkTheme.Ease(Clamp01((float)(Now - _presetAskAt) / 0.4f)), pad = 32 * s;
-        using (var b = new SolidBrush(Color.FromArgb((int)(170 * e), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
         AddHit("ps:ask:block", 0, 0, W, H);
-        var st = PushFade(g, e, 0);   // (it does not slide up as the others do: the text box over it would not follow)
         bool rename = _presetAsk == "rename";
-        float mw = Math.Min(560 * s, W - 40 * s), mh = PromptHeight(44 * s, H), mx = (W - mw) / 2, my = (H - mh) / 2, fy = my + 84 * s;
-        PaintPrompt(g, rename ? "Rename preset" : "New preset", mx, my, mw, mh);
-        SettingsBox(g, mx + pad, fy, mw - 2 * pad, 44 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name");
-        AddHit("ps:ask:name", mx + pad, fy, mw - 2 * pad, 44 * s);
-        var r = new Rect((mx + pad + 14 * s) / _pixelScale, (fy + 8 * s) / _pixelScale, Math.Max(1, (mw - 2 * pad - 28 * s) / _pixelScale), 28 * s / _pixelScale);
-        double font = 16 * s / _pixelScale;
-        if (r != _presetNameRect || Math.Abs(_presetName.FontSize - font) > .01)
-        { _presetNameRect = r; Dispatcher.UIThread.Post(() => { _presetName.FontSize = font; InvalidateArrange(); }); }
-        float bh = 46 * s, by = my + mh - bh - 28 * s, bx = mx + mw - pad;
-        var buttons = rename ? new[] { ("cancel", "Cancel", 120), ("save", "Save", 120) } : new[] { ("cancel", "Cancel", 110), ("empty", "Start empty", 150), ("current", "Use current mods", 190) };
-        for (int i = buttons.Length - 1; i >= 0; i--)
-        {
-            string id = "ps:ask:" + buttons[i].Item1;
-            float bw = buttons[i].Item3 * s;
-            bx -= bw;
-            ArtworkTheme.ButtonAnimated(g, buttons[i].Item2, bx, by, bw, bh, s, i == buttons.Length - 1, Hov(id, _hover == id), true, 13 * s, _alpha, press: Press(id));
-            AddHit(id, bx, by, bw, bh);
-            bx -= 12 * s;
-        }
-        PopFade(g, st);
+        Ask(g, W, H, new("preset:" + _presetAsk, rename ? "Rename preset" : "New preset", [],
+            rename ? [new("ps:ask:cancel", "Cancel"), new("ps:ask:save", "Save", true)]
+                : [new("ps:ask:cancel", "Cancel"), new("ps:ask:empty", "Start empty"), new("ps:ask:current", "Use current mods", true)], rename ? 600 : 740, 50, (d, x, y, w) =>
+            {
+                if (_presetName == null) return;
+                float s = _s;
+                SettingsBox(d, x, y, w, 50 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name");
+                AddHit("ps:ask:name", x, y, w, 50 * s);   // (PadMenu.cs: the on-screen keyboard)
+                var r = new Rect((x + 16 * s) / _pixelScale, (y + 10 * s) / _pixelScale, Math.Max(1, (w - 32 * s) / _pixelScale), 30 * s / _pixelScale);
+                double font = 18 * s / _pixelScale;
+                if (r != _presetNameRect || Math.Abs(_presetName.FontSize - font) > .01)
+                { _presetNameRect = r; Dispatcher.UIThread.Post(() => { _presetName.FontSize = font; InvalidateArrange(); }); }
+            }, true));
     }
 
     // ---- keys and wheel ----
