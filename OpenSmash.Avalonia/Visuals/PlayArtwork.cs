@@ -135,6 +135,7 @@ public sealed partial class ClassicSurface
         {
             string was = _hadIds.Length == 0 ? "" : _hadIds[Math.Clamp(_sel, 0, _hadIds.Length - 1)];
             _sel = Math.Max(0, Array.IndexOf(ids, was)); _hadChanged = Now;
+            if (_playSel == was && Array.IndexOf(_hadIds, was) is >= 0 and var old && Array.IndexOf(ids, was) is >= 0 and var now && _hadMarks[old] != marks[now]) _playSelAt = Now;   // (Ranked's first tile keeps its id: it lights up as a new one all the same)
         }
         (_hadMenu, _hadIds, _hadMarks) = (open?.Id ?? "", ids, marks);
     }
@@ -146,6 +147,7 @@ public sealed partial class ClassicSurface
         "hdr:cancel" => "Finishing this step, then it stops.",
         "arena:signin" => "Finish in the browser.",
         "arena:update" when Arena.PlayBusy => "Close SSBU Arena's game first.",
+        "arena:play" or "arena:offline" when Arena.PlayBusy => "Close SSBU Arena's window first.",
         _ => GameRunning ? "Close the game first." : "OpenSmash is busy: wait for it to finish.",
     };
 

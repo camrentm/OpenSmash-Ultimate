@@ -10,6 +10,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     internal bool HdrSupported = OperatingSystem.IsWindows();   // (tried on Windows only)
+    internal bool HdrMenuOpen => _view == "play" && _playOpen == "hdr";
     HdrInstall? _hdrFiles;
     internal HdrInstall? HdrFiles => Project == null ? null : _hdrFiles?.Root == Project.Root ? _hdrFiles : _hdrFiles = new HdrInstall(Project.Root);
 
@@ -125,7 +126,7 @@ public sealed partial class ClassicSurface
                 detail = _hdrQueueText;
                 break;
             case HdrPhase.UpdateAvailable:
-                items = [new("hdr:play", "Update & play", "Get the new version, then start the game.", true, live), skip];
+                items = [new("hdr:play", "Update & play", "Get the new version, then start the game.", true, live), skip, new("hdr:room", "Private room", "Get the new version, then play with friends.", On: live)];
                 line = UiLocale.Format("{0} is out ({1})", VersionText(hdr.PinnedVersion), SizeText(hdr.DownloadBytes));
                 break;
             case HdrPhase.Incomplete:

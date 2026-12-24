@@ -174,7 +174,7 @@ static class HdrChecks
         var newer = new HdrInstall(root).Look(null);
         Check(newer is { Phase: HdrPhase.UpdateAvailable, DownloadBytes: 73400320 }, "HDR: another pinned version is an update, by its smaller package");
         typeof(ClassicSurface).GetField("_hdrFiles", Hidden)!.SetValue(surface, null);
-        Sizes("update", "hdr:play", "hdr:skip");
+        Sizes("update", "hdr:play", "hdr:skip", "hdr:room");
         Pin("v0.50.12", "AA"); typeof(ClassicSurface).GetField("_hdrFiles", Hidden)!.SetValue(surface, null);
 
         // ---- the keys: across the cards, and down to Ranked ----

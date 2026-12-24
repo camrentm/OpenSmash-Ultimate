@@ -114,6 +114,8 @@ static class ArenaChecks
         Buttons("ready", "arena:signin", "arena:offline"); Buttons("update-available", "arena:update", "arena:signin");
         surface.Community.AccountMode = false;
         surface.GameRunning = true; Buttons("ready"); surface.GameRunning = false;
+        Show("ready"); surface.Arena.PlayBusy = true; Frame("wide-window-open"); asked.Clear(); foreach (var id in Shown()) surface.Activate(id);
+        Check(asked.Count == 0, "Ranked: no second start while SSBU Arena's window is open");
 
         // every size of the window: the main button is there and no two buttons overlap, in English and in the longest languages
         foreach (var language in new[] { "en", "de", "fr", "ja" })

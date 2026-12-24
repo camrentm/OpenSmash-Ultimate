@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
     {
         var buttons = ArenaText.Buttons(Arena.State, new ArenaButtonInputs
         {
-            CanPlay = ArenaBlocked == "", CanInstall = !_updateApplying, CanVerify = !Busy, PlayBusy = Arena.PlayBusy,
+            CanPlay = ArenaBlocked == "" && !Arena.PlayBusy, CanInstall = !_updateApplying, CanVerify = !Busy, PlayBusy = Arena.PlayBusy,
             AccountMode = Community.AccountMode, SignedIn = Community.SignedIn, SignInBusy = Community.Busy,
         });
         for (int i = 0; i < buttons.Count; i++)
