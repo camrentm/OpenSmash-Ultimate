@@ -56,6 +56,25 @@ static class FeelChecks
             Check(over > 40, "the pointer can go over everything on every page");
             window.MouseMove(new(2, 300)); Frame(); Frame();
 
+            // what can be pressed shows that it is: under the pointer, and again while it is held down
+            byte[] Seen(string id)
+            {
+                s.FrozenTime += .01; s.InvalidateVisual(); using var f = window.CaptureRenderedFrame()!; var r = Spot(id); int w = (int)r.Width, h = (int)r.Height; var all = new byte[w * h * 4];
+                var hold = System.Runtime.InteropServices.GCHandle.Alloc(all, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try { f.CopyPixels(new Avalonia.PixelRect((int)r.X, (int)r.Y, w, h), hold.AddrOfPinnedObject(), all.Length, w * 4); } finally { hold.Free(); }
+                return all;
+            }
+            System.Drawing.RectangleF Spot(string id) => ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Where(h => (string)h.GetType().GetField("Item1")!.GetValue(h)! == id).Select(h => (System.Drawing.RectangleF)h.GetType().GetField("Item2")!.GetValue(h)!).First();
+            var tick = typeof(ClassicSurface).GetMethod("Tick", Any)!; var last = typeof(ClassicSurface).GetField("_lastTick", Any)!;
+            foreach (string id in new[] { "nav:mods", "nav:profile", "close" })
+            {
+                window.MouseMove(new(2, 300)); Frame(); Frame(); var rest = Seen(id); var at2 = Spot(id); var point = new Avalonia.Point(at2.X + at2.Width / 2, at2.Y + at2.Height / 2);
+                window.MouseMove(point); Frame(.05); for (int i = 0; i < 5; i++) { last.SetValue(s, s.FrozenTime!.Value - .1); tick.Invoke(s, null); Frame(.05); }
+                var lit = Seen(id); window.MouseDown(point, MouseButton.Left); var held = Seen(id); window.MouseMove(new(2, 300)); window.MouseUp(new(2, 300), MouseButton.Left);
+                Check(!lit.SequenceEqual(rest) && !held.SequenceEqual(lit) && s.CurrentView == "play", $"{id} answers to the pointer and to being held down, and letting go elsewhere does nothing");
+            }
+            Frame(); Frame();
+
             s.SoundsOn = false; heard.Clear(); Frame(); Press(Key.Right); Press(Key.PageDown); Frame();
             Check(heard.Count == 0 && File.ReadAllText(Path.Combine(root, "build", "menu_sounds.txt")).Trim() == "off", "menu sounds switched off stay silent and are remembered");
             s.SoundsOn = true;
