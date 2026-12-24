@@ -216,6 +216,8 @@ public sealed partial class MainWindow : Window
                 case "update:check":await CheckUpdates();break;
                 case "update:apply":await ApplyUpdate();break;
                 case "update:build":await RebuildAll();break;   // Maintenance.cs
+                case "update:report":ReportProblem();break;   // Maintenance.cs
+                case "storage:shaders":AskRebuildShaders();break;   // Shaders.cs
                 case "dlc:files":case "dlc:folder":await DlcAdd(folder:id=="dlc:folder");break;   // MainWindow.Dlc.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":

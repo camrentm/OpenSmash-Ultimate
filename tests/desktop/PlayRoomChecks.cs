@@ -101,7 +101,7 @@ static class PlayRoomChecks
         Key(PhysicalKey.Enter);
         Check(asked == "room:join" && Asking() && !hits.Exists(h => h.Id == "play:room:go") && hits.Exists(h => h.Id == "play:room:stop"), "private room: nothing can be pressed twice while the host is asked, only Cancel"); Frame("room-code-asking");
         Until(() => Question() != null, "the host's silence"); Frame("room-code-silent");
-        Check(!File.Exists(project.ConfigFile("join_code.txt")), "private room: a code that led nowhere is not kept");
+        Check(MainWindow.JoinedCode(project) == "", "private room: a code that led nowhere is not kept");
         Click("modal:yes"); Check(Asking() && Question() == null && hits.Exists(h => h.Id == "play:room:stop"), "private room: Try again asks the host again");
         Until(() => Question() != null, "the host's silence again");
         Click("modal:no"); Until(() => !Asking(), "the code again");
@@ -125,7 +125,7 @@ static class PlayRoomChecks
         Key(PhysicalKey.Delete); window.KeyTextInput(code); Frame();
         var answering = Task.Run(async () => { while (true) { var got = await host.ReceiveAsync(); if (got.Buffer.Length > 3 && got.Buffer[3] == 1) await host.SendAsync(new byte[] { (byte)'S', (byte)'N', 0, 2 }, 4, got.RemoteEndPoint); } });
         Key(PhysicalKey.Enter); Until(() => started.IsCompleted, "the start after the host's answer");
-        Check(File.ReadAllText(project.ConfigFile("join_code.txt")).Trim() == code && !Asking(), "private room: a host that answers is joined, and its code kept");
+        Check(IniFile.Value(project.ConfigFile("launcher.ini"), "opensmash", "join_code") == code && !Asking(), "private room: a host that answers is joined, and its code kept");
         if (surface.HasPrompt) Key(PhysicalKey.Escape);
         surface.Navigate("play"); surface.OpenRoomMenu("mods"); Frame();
         Click("play:back"); Check(Menu() == "mods", "private room: Back by mouse");
