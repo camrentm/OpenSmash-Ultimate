@@ -50,7 +50,7 @@ public sealed partial class ClassicSurface
         float since = OptSinceIn("column:" + _settingsTab);
         foreach (int i in Enumerable.Range(0, tabs.Length).OrderBy(i => i == at))   // (the chosen one last: its frame lies over its neighbours)
         {
-            string name = _settingsTabs[tabs[i]].Name; bool on = i == at, here = on && _sideColumn;
+            string name = _settingsTabs[tabs[i]].Name; bool on = i == at, here = on && _sideColumn && _openDropdownKey == null && _editingKey == null;
             float y = MathF.Round(top + i * pitch), hover = on ? 0 : MathF.Round(Hov("tab:" + tabs[i], _hover == "tab:" + tabs[i]) * 5) / 5;
             var st = g.Save(); Sink(g, "tab:" + tabs[i], x, y, w, h); if (here) { Lean(g); OptFrame(g, x, y, w, h, since); }
             Still(g, $"category:{name}:{on}:{here}:{hover}:{marks}:{px}", x, y, w, h, 20 * s, (d, l, t) => PaintCategory(d, name, l, t, w, h, on, here, hover, marks, px));

@@ -127,7 +127,8 @@ public sealed partial class ClassicSurface : Control
         Focusable=true;
         SizeChanged+=(_,_)=>UpdateNativeControls();
         _username.FontFamily=new Avalonia.Media.FontFamily(OperatingSystem.IsWindows()?"Segoe UI":"avares://OpenSmash.Avalonia/Assets/Inter-Regular.ttf#Inter");
-        _settingEdit.FontFamily=_username.FontFamily;
+        _settingEdit.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-ExtraBold.ttf#M PLUS 1p ExtraBold");   // (as the row shows it when it is not being typed)
+        Bare(_username);Bare(_settingEdit);
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
         InitializeDetails();

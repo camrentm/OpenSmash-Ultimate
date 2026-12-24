@@ -87,7 +87,7 @@ public sealed partial class ClassicSurface
     void FitSettingEdit(Rectangle rect)
     {
         _editFitted=rect;
-        _settingEdit.FontSize=15*_s/_pixelScale;_settingEdit.Width=Math.Max(1,(rect.Width-24*_s)/_pixelScale);_settingEdit.Height=Math.Max(1,(rect.Height-8*_s)/_pixelScale);
+        _settingEdit.FontSize=17*_s/_pixelScale;_settingEdit.Width=Math.Max(1,(rect.Width-24*_s)/_pixelScale);_settingEdit.Height=Math.Max(1,(rect.Height-8*_s)/_pixelScale);
         var r=new Rect((rect.X+12*_s)/_pixelScale,(rect.Y+4*_s)/_pixelScale,_settingEdit.Width,_settingEdit.Height);if(r!=_settingRect){_settingRect=r;InvalidateArrange();}
     }
     // A new language: fonts (CJK faces) and text outlines are rebuilt, and the mod browser gets the same catalog.

@@ -61,6 +61,12 @@ static class SettingsChecks
         var box = ((Avalonia.Controls.TextBox)Private("_settingEdit").GetValue(s)!).Bounds;
         var field = ((Dictionary<string, System.Drawing.Rectangle>)Private("_editRects").GetValue(s)!)["name"];
         Check(box.X >= field.X && box.Right <= field.Right && box.Y >= field.Y && box.Bottom <= field.Bottom, $"resized while typing a name: the box {box} stays in its field {field}");
+        using (var typing = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)!)
+        {   // (the theme's own dark box over the field hid the letters)
+            var pixel = new byte[4]; var hold = System.Runtime.InteropServices.GCHandle.Alloc(pixel, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { typing.CopyPixels(new Avalonia.PixelRect((int)box.Right - 6, (int)box.Center.Y, 1, 1), hold.AddrOfPinnedObject(), 4, 4); } finally { hold.Free(); }
+            Check(pixel.Take(3).All(c => c > 200), "the field stays light while a name is typed in it");
+        }
         s.Activate("tab:" + Array.IndexOf(tabs, "Display & Graphics")); Render();
         float max = (float)Private("_settingsMaxScroll").GetValue(s)!;
         Private("_settingsScroll").SetValue(s, max); Render();

@@ -67,8 +67,8 @@ public sealed partial class ClassicSurface
         _smash = defaults; ArtworkTheme.Line = ArtworkTheme.Fade(ArtworkTheme.Text, .14f);
         ApplyLogoTheme();
         ApplyWindowIcon();
-        _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
-        _settingEdit.Foreground = _username.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
+        _settingEdit.Foreground = _settingEdit.CaretBrush = Avalonia.Media.Brush.Parse(Hex(OptInk));   // (its field is white in every theme)
+        _username.Foreground = _username.CaretBrush = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         _settingEdit.SelectionBrush = _username.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));
         _settingEdit.PlaceholderForeground = _username.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Dim));
         if (_marketplaceReady) _ = MarketplaceScript(ThemeScript());

@@ -47,6 +47,7 @@ public sealed partial class ClassicSurface
                 Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk)), PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 122, 132, 140))),
                 BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0), Padding = new Thickness(1, 0), MinHeight = 0,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            Bare(box); box.CaretBrush = box.Foreground;
             box.KeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter) { _ = RoomLaunch(false); e.Handled = true; }
