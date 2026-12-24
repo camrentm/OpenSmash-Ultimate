@@ -316,17 +316,17 @@ public sealed partial class ClassicSurface
         bool come = t <= .05f + (n - 1) * .04f + .35f;
         Bitmap Whole() => PageImage(state + "+" + at, W, top, bottom, to =>
         {   // (as it is once everything has come in, however far that is)
-            var now = (t, come); (t, come) = (9, false);
+            var now = (t, come, _lead); (t, come, _lead) = (9, false, 0);
             to.DrawImage(Plate(), page); PaintPanelWords(to, menus, sel, W, top, bottom, true, 9); if (!_playRows) Pour(to, 9, DiscR * s, PanelShape(sel, n, W, top, bottom, s, _playRows));
-            (t, come) = now;
+            (t, come, _lead) = now;
         });
         Bitmap Alone() => PageImage(state + "+only+" + at, W, top, bottom, to => Panel(to, 9));
         // (the same without the panel's name, for the moment after a move)
         Bitmap Plate() => PageImage(state + "+plate+" + at, W, top, bottom, to =>
         {
-            var now = (t, come); (t, come) = (9, false);
+            var now = (t, come, _lead); (t, come, _lead) = (9, false, 0);
             to.DrawImage(Resting(), page); Front(to, 9, true);
-            (t, come) = now;
+            (t, come, _lead) = now;
         });
         void WarmPlates()
         {   // (one at a time while nothing moves, so that no move waits for its picture)
@@ -341,6 +341,7 @@ public sealed partial class ClassicSurface
             if (!_scenes.ContainsKey((state + "+only+" + at, W, (int)MathF.Ceiling(bottom - top))) && WarmOnce("+only+" + at)) Alone();   // (for when Play is come back to)
         }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
+        if (live && _entering && Lively && PlayRoom(W, bottom - top, 2)) Whole();   // (made with the first frame, not in the middle of the opening)
         bool still = !live || !Moving("play:open:" + menus[sel].Id);   // (Feel.cs)
         if (!come && since > .3f && still)
         {   // (at rest, or flown into: one picture of it all)

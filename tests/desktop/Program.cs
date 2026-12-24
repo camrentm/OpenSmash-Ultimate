@@ -416,6 +416,7 @@ try
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
+    RandomChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);
@@ -427,6 +428,7 @@ try
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    RoomPromptChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
