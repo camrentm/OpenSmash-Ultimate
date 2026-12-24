@@ -139,6 +139,8 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
+                else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
+                else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
                 else if (key == Key.Space && FighterSearchHere) { SearchFighters(); InvalidateVisual(); }   // (ProfileArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
@@ -190,7 +192,7 @@ public sealed partial class ClassicSurface
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }
@@ -239,12 +241,13 @@ public sealed partial class ClassicSurface
         bool pad = _used == UsedLast.Pad && _usedPad != null;
         string Sign(Key key)
         {
-            if (!pad) return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.Delete => "Del", _ => "PgDn" };
+            if (!pad) return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.Delete => "Del", Key.H or Key.S => key.ToString(), _ => "PgDn" };
             var (yes, back) = PadConfirm(_usedPad!); bool cube = IsGameCube(_usedPad!);
             return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
         if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
         if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
+        if (ReplayReady && !HasPrompt) return [([Sign(Key.Enter)], _replayPlays ? "Pause" : "Play"), ([Sign(Key.Escape)], "Back"), ([Sign(pad ? Key.Space : Key.H)], "Hitboxes"), ([Sign(pad ? Key.F10 : Key.S)], "Stats"), ([Sign(Key.PageUp), Sign(Key.PageDown)], "Knockout"), (["\u2190", "\u2192"], _replayPlays ? "2 seconds" : "Frame by frame"), (["\u2191", "\u2193"], "Speed")];   // (ReplayArtwork.cs)
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         if (_editRow != null && !HasPrompt) return [([Sign(Key.Enter)], "Done"), ([Sign(Key.Escape)], "Cancel")];   // (SettingsEdit.cs)
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
@@ -262,6 +265,7 @@ public sealed partial class ClassicSurface
         if (pad && OnPadPage && !_sticksOpen && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
         if (pad && FighterSearchHere) hints.Add(([Sign(Key.Space)], "Search"));
         if (pad && PresetToDelete != "") hints.Add(([Sign(Key.Space)], "Delete"));
+        if (ReplayToDelete != null) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Delete"));
         if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
         if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {

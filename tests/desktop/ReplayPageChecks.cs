@@ -1,0 +1,136 @@
+using System.Reflection;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Core.Arena;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+// Profile's Replays tab and the page a recorded match is played on, with made-up matches (tests/core/ReplaySample.cs): by
+// mouse, keys and controller, at every size.
+static class ReplayPageChecks
+{
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    static void Check(bool ok, string message) { if (!ok) throw new Exception("FAIL " + message); Console.WriteLine("PASS " + message); }
+    static readonly PadDevice Pad = new(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801");
+    static readonly DateTime Day = new(2026, 3, 14);
+
+    /// <summary>an SSBU Arena install with nothing in it but recorded matches</summary>
+    internal static string Install(string folder, int matches = 18)
+    {
+        string replays = Path.Combine(folder, "build", "saves", "replays"); Directory.CreateDirectory(replays);
+        string[] names = ["Harbor", "Nine Lives", "okaeri", "A very long player name", "Juniper", "Tycho", "mossy", "Quill", "Vex"], fighters = ["wolf", "pickel", "samus", "kirby", "peach", "roy", "yoshi", "link", "jack"], stages = ["battle_field", "end", "poke_stadium2", "animal_village", "kalos_pokemon_league", "yoshi_story"];
+        ReplaySample.Side Me(int i) => new() { Name = "Player", Fighter = i % 4 == 3 ? "fox" : "gamewatch" };
+        for (int i = 0; i < matches; i++)
+        {
+            var when = Day.AddDays(-new[] { 0, 0, 0, 0, 1, 1, 1, 2, 2, 9, 9, 9, 40, 40, 40, 40, 90, 400 }[i % 18]).AddHours(21).AddMinutes(-9 * i); string path = Path.Combine(replays, $"m{i:00}.ssbv");
+            if (i == 5) ReplaySample.Write(path, Me(i), new() { Type = 1, Fighter = "link" }, when, seed: 50 + i, most: i == 0 ? 9000 : 300, kind: 0, winner: 0, stage: stages[i % 6]);
+            else if (i == 6) ReplaySample.Write(path, new() { Name = "Left", Fighter = "fox" }, new() { Name = "Right", Fighter = "wolf" }, when, seed: 50 + i, most: 300, kind: 0, winner: 1, stage: stages[i % 6]);
+            else ReplaySample.Write(path, i % 2 == 0 ? Me(i) : Other(i), i % 2 == 0 ? Other(i) : Me(i), when, seed: 4 + i, most: i == 0 ? 9000 : 300, me: i % 2, winner: i == 0 ? null : i % 3 == 0 ? 1 : 0, stage: stages[i % 6]);
+        }
+        File.WriteAllText(Path.Combine(replays, "notes.ssbv"), "not a replay");
+        return folder;
+        ReplaySample.Side Other(int i) => new() { Name = names[i % 9], Fighter = fighters[i % 9] };
+    }
+    internal static ArenaState State(string? install)
+    {
+        var s = new ArenaState(); typeof(ArenaState).GetProperty("InstallDir", Any)!.SetValue(s, install);
+        typeof(ArenaState).GetProperty("Kind", Any)!.SetValue(s, install == null ? ArenaStateKind.NotInstalled : ArenaStateKind.Ready); return s;
+    }
+
+    public static void Run(string temporary, string? pictures)
+    {
+        string root = Path.Combine(temporary, "replay-checks"), install = Install(Path.Combine(root, "arena"));
+        foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
+        var s = window.Surface; s.FrozenTime = 50; s.ArenaSupported = true; s.Community.AccountMode = s.Community.Enabled = true; s.Community.RankedAsked = s.Community.TopMasteryAsked = true; s.Community.IconBytes = ProfileChecks.StandIn;
+        var before = ClassicSurface.Today; ClassicSurface.Today = () => Day; var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;
+        object? Get(string field) => typeof(ClassicSurface).GetField(field, Any)!.GetValue(s);
+        void Set(string field, object? value) => typeof(ClassicSurface).GetField(field, Any)!.SetValue(s, value);
+        List<(string Id, System.Drawing.RectangleF R)> Hits() => ((List<(string, System.Drawing.RectangleF)>)Get("_hits")!).ToList();
+        string At() => (string)Get("_profSel")!; double Pos() => (double)Get("_replayPos")!; bool Plays() => (bool)Get("_replayPlays")!;
+        void Read() { for (int i = 0; i < 400 && !s.ReplayWork.IsCompleted; i++) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); } Dispatcher.UIThread.RunJobs(); if (!s.ReplayWork.IsCompleted) throw new Exception("FAIL a replay is still being read after 4 s"); s.ReplayWork.GetAwaiter().GetResult(); }
+        void Draw(double after) { s.FrozenTime += after; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
+        void Frame(string? name) { Draw(5); s.FrozenTime += 1; s.InvalidateVisual(); using var f = window.CaptureRenderedFrame(); if (pictures != null && name != null) f!.Save(Path.Combine(pictures, name + ".png")); }
+        void Press(Key key) { s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s }); Draw(.02); }
+        void Button(string control) { s.FrozenTime += .4; s.PollMenuPads(); pads.Held.Add(control); s.PollMenuPads(); pads.Held.Remove(control); s.PollMenuPads(); Dispatcher.UIThread.RunJobs(); Draw(.02); }
+        void Click(string id) { var r = Hits().Last(h => h.Id == id).R; double z = window.RenderScaling; var p = new Avalonia.Point((r.X + r.Width / 2) / z, (r.Y + r.Height / 2) / z); window.MouseMove(p); Draw(.02); window.MouseDown(p, MouseButton.Left); window.MouseUp(p, MouseButton.Left); Draw(.02); }
+        void Tab() { s.Navigate("profile"); Draw(1); s.Activate("comp:tab:replays"); Read(); Draw(1); }
+        void Fits(string what, int w, int h)
+        {
+            var there = Hits().Where(x => x.Id.StartsWith("comp:") || x.Id.StartsWith("replay:") && !x.Id.EndsWith(":block")).ToList();
+            var bad = there.Where(a => a.R.Left < 0 || a.R.Right > w + 1 || a.R.Bottom > h || there.Any(b => a.Id != b.Id && a.R.IntersectsWith(b.R))).Select(a => a.Id).ToList();
+            Check(there.Count > 3 && bad.Count == 0, $"replays, {what}: everything to press is in the window and clear of the rest at {w}x{h} {string.Join(", ", bad)}");
+        }
+
+        try
+        {
+            // what the tab says when there is nothing to list
+            (window.Width, window.Height) = (1280, 720);
+            s.Navigate("profile"); s.Activate("comp:tab:replays"); Frame("replays-checking"); Check(Hits().Any(h => h.Id == "comp:tab:replays"), "replays: a tab of Profile");
+            s.Arena.State = State(null); Tab(); Frame("replays-no-arena");
+            string empty = Path.Combine(root, "empty"); Directory.CreateDirectory(Path.Combine(empty, "build", "config")); s.Arena.State = State(empty); Tab(); Frame("replays-none");
+            File.WriteAllText(Path.Combine(empty, "build", "config", "launcher.ini"), "replay_matchmaking = off\nreplay_ldn = off\nreplay_local = off\n"); Tab(); Frame("replays-off"); Check(!(bool)Get("_replaysRecorded")!, "replays: recording that is switched off is said");
+            s.ArenaSupported = false; s.Navigate("profile"); Draw(1); Check(!Hits().Any(h => h.Id == "comp:tab:replays"), "replays: no tab where SSBU Arena cannot be"); s.ArenaSupported = true;
+
+            s.Arena.State = State(install);
+            foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (960, 1040), (800, 1000) })
+            {
+                (window.Width, window.Height) = (w, h); Set("_replayShow", "all"); Tab(); Frame($"replays-list-{w}x{h}"); Fits("the list", w, h);
+                // keys: down through the whole list, the row always in view, and back up to the choices and the tabs
+                Press(Key.Down); Check(At() == "comp:rshow:all", $"replays: Down from the tab goes to the choices at {w}x{h} ({At()})"); var seen = new List<string>();
+                for (int i = 0; i < 18; i++) { Press(Key.Down); seen.Add(At()); if (!Hits().Any(x => x.Id == At())) throw new Exception($"FAIL replays: {At()} is selected and not in view at {w}x{h}"); }
+                Check(seen.SequenceEqual(Enumerable.Range(0, 18).Select(i => "comp:replay:" + i)), $"replays: the arrows go through every match, always in view, at {w}x{h}"); Frame($"replays-end-{w}x{h}");
+                Press(Key.Down); Check(At() == "comp:replay:17", "replays: Down stops at the last match");
+                for (int i = 0; i < 17; i++) Press(Key.Up); Check(At() == "comp:replay:0" && (int)Get("_replayFirst")! == 0, "replays: and back up, with the first day's heading"); Press(Key.Up); Press(Key.Up); Check(At() == "comp:tab:replays", "replays: up to the tab");
+
+                // the page of a match
+                Press(Key.Down); Press(Key.Down); Press(Key.Enter); Read(); Draw(.5); Check(s.CurrentView == "replay" && Plays(), $"replays: Enter plays a match at {w}x{h}");
+                Set("_replayPos", 700.0); Press(Key.Enter); Check(!Plays(), "replays: Enter pauses it"); Frame($"replay-{w}x{h}"); Fits("a match", w, h);
+                Press(Key.S); Frame($"replay-stats-{w}x{h}"); Check(Hits().Any(x => x.Id == "replay:stats:block") && Hits().All(x => x.R.Bottom <= h + 1), $"replays: the numbers fit at {w}x{h}"); Press(Key.Escape); Check(s.CurrentView == "replay" && !Hits().Any(x => x.Id == "replay:stats:block"), "replays: Esc closes the numbers first");
+                Press(Key.Escape); Read(); Draw(1); Check(s.CurrentView == "profile" && At() == "comp:replay:0", $"replays: Esc goes back to its row {s.CurrentView} {At()} {Get("_replayAt")} {Get("_boardTab")} {Get("_hover")}"); Check(Get("_replay") == null, "replays: nothing of the match is kept");
+            }
+            (window.Width, window.Height) = (1280, 720);
+
+            // wins and losses
+            Tab(); int all = ((List<ReplayFile>)Get("_replayList")!).Count; Check(all == 18, "replays: every match is listed, a file that is none is not");
+            s.Activate("comp:rshow:won"); Draw(1); int won = ((List<ReplayFile>)Get("_replayList")!).Count; s.Activate("comp:rshow:lost"); Draw(1); int lost = ((List<ReplayFile>)Get("_replayList")!).Count; Frame("replays-lost");
+            Check(won > 0 && lost > 0 && won + lost == all - 1, $"replays: wins and losses ({won}, {lost}), and one match of two others is neither"); s.Activate("comp:rshow:all"); Draw(1);
+
+            // the time goes on as the clock does, at every speed
+            Press(Key.Down); if (At() != "comp:replay:0") Press(Key.Down); Press(Key.Enter); Read(); Draw(.1); double from = Pos();
+            for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 60) < 1.5, $"replays: a second of the match in a second ({Pos() - from:0.0} frames)");
+            Press(Key.Up); from = Pos(); for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 120) < 2.5, "replays: Up plays it twice as fast"); Press(Key.Down); Press(Key.Down); from = Pos(); for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 30) < 1.5, "replays: Down plays it slower"); Press(Key.Up);
+            Press(Key.Space); from = Math.Floor(Pos()); Press(Key.Right); Press(Key.Right); Check(!Plays() && Pos() == from + 2, "replays: paused, Right is one frame"); Press(Key.Left); Check(Pos() == from + 1, "replays: and Left one back");
+            var kos = ((ReplayStats)Get("_replayStats")!).Knockouts; Check(kos.Count > 2, "replays: the made-up match has knockouts");
+            Set("_replayPos", 0.0); Press(Key.PageDown); Check(Pos() == Math.Max(0, kos[0].At - 90), $"replays: Page Down goes to the next knockout ({Pos()}; {string.Join(" ", kos.Select(k => k.At))})"); Press(Key.PageDown); Check(Pos() == kos[1].At - 90, "replays: and the one after"); Press(Key.PageUp); Check(Pos() == Math.Max(0, kos[0].At - 90), "replays: Page Up to the one before");
+            if (pictures != null) { Set("_replayPos", (double)kos[0].At + 12); Frame("replay-ko"); for (int f = 0, n = 0; f < 9000 && n < 3; f++) { var fr = ((ReplayFile)Get("_replay")!).Frames; if (f >= fr.Count) break; if (fr[f].Main.Any(b => b?.Hits.Length > 0) || fr[f].Objects.Length > 0 && f % 200 == 0) { Set("_replayPos", (double)f + 1); Frame("replay-hit" + n++); f += 130; } } }
+            Set("_replayPos", 1e6); Draw(.1); Set("_replayPlays", true); Draw(.1); Draw(.1); Check(!Plays() && Pos() == ((ReplayFile)Get("_replay")!).Frames.Count - 1, "replays: it stops at the end"); Frame("replay-over"); Press(Key.Enter); Check(Plays() && Pos() < 10, "replays: and starts again from there");
+
+            // the mouse
+            Click("replay:play"); Check(!Plays(), "replays: the button pauses"); Click("replay:boxes"); Check(!(bool)Get("_replayBoxes")!, "replays: hitboxes off"); Click("replay:boxes"); Click("replay:speed"); Check((int)Get("_replaySpeed")! == 3, "replays: the speed's button"); Set("_replaySpeed", 2);
+            Click("replay:line"); int frames = ((ReplayFile)Get("_replay")!).Frames.Count; Check(Math.Abs(Pos() - (frames - 1) / 2.0) < frames * .01, "replays: a click on the line goes there");
+            var line = Hits().Last(x => x.Id == "replay:line").R; double zoom = window.RenderScaling; window.MouseDown(new((line.X + 5) / zoom, (line.Y + 8) / zoom), MouseButton.Left); window.MouseMove(new((line.Right + 40) / zoom, (line.Y - 90) / zoom)); Draw(.02); Check(Pos() == frames - 1, "replays: the line can be dragged, past its end too"); window.MouseUp(new((line.Right + 40) / zoom, (line.Y - 90) / zoom), MouseButton.Left);
+            Click("nav:back"); Read(); Draw(1); Check(s.CurrentView == "profile", "replays: Back goes to the list");
+
+            // a controller: its upper button deletes in the list (it asks first) and shows the hitboxes in a match
+            Button("dpdown"); while (At() != "comp:replay:0") Button("dpup"); Button("south"); Read(); Draw(.2); Check(s.CurrentView == "replay", "replays, controller: A opens a match"); Button("south"); Check(!Plays(), "replays, controller: A pauses"); Frame("replay-pad");
+            Button("north"); Check(!(bool)Get("_replayBoxes")!, "replays, controller: the upper button hides the hitboxes"); Button("north"); Button("start"); Check((bool)Get("_replayNumbers")!, "replays, controller: Start shows the numbers"); Button("start"); double here = Pos(); Button("righttrigger"); Check(Pos() > here, "replays, controller: a trigger goes to the next knockout");
+            Button("east"); Read(); Draw(1); Check(s.CurrentView == "profile" && At() == "comp:replay:0", "replays, controller: B goes back to the row"); Frame("replays-pad");
+            Button("dpdown"); string gone = ((List<ReplayFile>)Get("_replayList")!)[1].Path; Button("north"); Check(s.HasPrompt && File.Exists(gone), "replays, controller: the upper button asks before it deletes"); Frame("replays-delete"); Button("east"); Check(!s.HasPrompt && File.Exists(gone) && At() == "comp:replay:1", "replays: B keeps it");
+            Press(Key.Delete); Check(s.HasPrompt, "replays: Delete asks as well"); s.Activate("modal:yes"); Draw(1); Check(!File.Exists(gone) && ((List<ReplayFile>)Get("_replayList")!).Count == 17 && At() == "comp:replay:1", "replays: deleted, and the next one is selected");
+            var row = Hits().Last(x => x.Id == "comp:replay:2").R; window.MouseMove(new((row.X + 200) / zoom, (row.Y + 10) / zoom)); Draw(.1); Check(Hits().Any(x => x.Id == "comp:rdel:2"), "replays: the pointer finds a button to delete"); Frame("replays-hover"); Click("comp:rdel:2"); Check(s.HasPrompt, "replays: which asks too"); s.Activate("modal:no"); Draw(1);
+
+            // a match that comes in while the list is shown, and files that cannot be read
+            string replays = Path.Combine(install, "build", "saves", "replays"); ReplaySample.Write(Path.Combine(replays, "new.ssbv"), new() { Name = "Player" }, new() { Name = "Late" }, Day.AddHours(23), most: 200); string held = ((List<ReplayFile>)Get("_replayList")!)[(int)Get("_replayAt")!].Path;
+            s.ReplaysLook(); Read(); Draw(1); Check(((List<ReplayFile>)Get("_replayList")!).Count == 18, "replays: a new match is in the list");
+            string cut = ((List<ReplayFile>)Get("_replayList")!)[0].Path; File.WriteAllBytes(cut, File.ReadAllBytes(cut)[..900]); s.Activate("comp:replay:0"); Read(); Frame("replay-damaged"); Check(s.CurrentView == "replay" && (string)Get("_replayTrouble")! != "", "replays: a damaged file is said, not a crash"); Press(Key.Enter); Press(Key.Left); Press(Key.Escape); Read(); Check(s.CurrentView == "profile", "replays: and Esc leads on");
+            s.Activate("comp:replay:1"); s.Navigate("news"); Read(); Draw(1); Check(s.CurrentView == "news" && Get("_replay") == null, "replays: left while it is read, nothing of it stays");
+        }
+        finally { ClassicSurface.Today = before; window.Close(); }
+    }
+}
