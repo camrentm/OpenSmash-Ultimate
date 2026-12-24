@@ -18,6 +18,7 @@ namespace OpenSmash.Visuals;
         public string GroupTitle;
         public string Author = "";
         public string Category = "";
+        public string Kind = "";   // (skins, stages...: from its files, tools/modmanager/describe.py)
         public string About = "";
         public string Online = "";
         public bool NewSlots;

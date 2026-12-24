@@ -14,6 +14,15 @@ public sealed partial class ClassicSurface
             : Has("moveset", "gameplay", "fighter") ? "moves" : c == "ui" || Has("hud", "interface", "menu") ? "ui" : "mods";
     }
 
+    /// <summary>a mod's kind: what its files are, or else what its category says</summary>
+    static string KindOf(ModInfo mod) => mod == null ? "mods" : mod.Kind != "" ? mod.Kind : ModScene(mod.Category);
+    string KindOf(IEnumerable<string> names) => KindOf(_mods.FirstOrDefault(q => names.Contains(q.Name)));
+    static string KindName(string kind) => kind switch
+    {
+        "skins" => UiLocaleText("Skins"), "stages" => UiLocaleText("Stages"), "audio" => UiLocaleText("Sounds"), "effects" => UiLocaleText("Effects"),
+        "ui" => UiLocaleText("UI"), "moves" => UiLocaleText("Movesets"), _ => "",
+    };
+
     /// <summary>its color: each kind has its own, as in ARCropolis' list</summary>
     static Color KindColor(string kind) => kind switch
     {

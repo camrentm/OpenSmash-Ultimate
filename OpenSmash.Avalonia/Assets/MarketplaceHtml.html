@@ -568,9 +568,26 @@
   .strip button { border: .3rem solid #0e1014; opacity: 1; }
   .strip button.active { border-color: #ffe23c; }
   .nav { border-radius: 0; background: #0e1014; color: #fff; }
+  .detail-inner { grid-template-rows: auto 1fr; column-gap: 3.2rem; row-gap: 0; }
+  .info { grid-column: 2; grid-row: 1 / 3; position: sticky; align-self: start; }
+  .gallery { position: static; }
+  .about { min-width: 0; }
+  .about #dDesc { margin-top: 2rem; }
+  .desc { white-space: normal; line-height: 1.6; }
+  .desc h3 { font: 900 1.7rem/1.3 var(--heavy); margin: 1.4rem 0 .4rem; }
+  .desc h3:first-child { margin-top: 0; }
+  .desc div + div, .desc ul { margin-top: .6rem; }
+  .desc ul { padding-left: 1.8rem; list-style: square; }
+  .desc li::marker { color: var(--kind); }
+  .crumb .kind { background: var(--kind); color: var(--kind-ink); font: 900 1.35rem/2.6rem var(--heavy); padding: 0 2.2rem 0 1.2rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+  .crumb span { font-weight: 700; }
+  .stats-big { gap: 0 2.6rem; margin: 1.4rem 0 1.8rem; padding: .7rem 1.6rem; border: 0; background: #0e1014; color: #fff; }
+  .stats-big .stat { flex-direction: row; align-items: baseline; gap: .8rem; color: #c3ccd2; }
+  .stats-big .stat b { color: #fff; font: 900 1.6rem/1.4 var(--heavy); }
+  @media (max-aspect-ratio: 2/1) { .info { grid-column: 1; grid-row: auto; margin-top: 2rem; position: static; } }
   .file { background: #fff; color: #14181f; border: 0; box-shadow: 0 0 0 .2rem var(--row-edge); padding: 1rem 1.6rem 1rem 6.4rem; margin-top: .9rem; }
   .file .f-meta { color: #465058; }
-  .file .f-icon { position: absolute; inset: 0 auto 0 0; width: 5.4rem; padding-right: .8rem; color: #fff; background: var(--teal); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
+  .file .f-icon { position: absolute; inset: 0 auto 0 0; width: 5.4rem; padding-right: .8rem; color: var(--kind-ink, #fff); background: var(--kind, var(--teal)); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
   /* the file that is being downloaded fills up, and its button says how far it is */
   .file { position: relative; isolation: isolate; }
   .file .fill { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 0; background: #9adcf0; transition: width .18s linear; }
@@ -583,8 +600,8 @@
   .sheet { background: var(--bg-2); border: .3rem solid #000; padding-top: 0; }
   .sheet .sheet-title { margin: 0 -2.8rem 2rem; padding: 1.5rem 2.8rem; background: linear-gradient(105deg, #000 74%, var(--accent) 74.2%); color: #fff; }
   .toasts { right: auto; left: var(--pad); max-width: 32rem; }   /* (clear of the files, the pages' buttons and their words) */
-  .toast { background: #0e1014; color: #fff; border: 0; border-left: .6rem solid var(--pill); }
-  .toast small { color: #cbd3d8; }
+  .toast { background: #fff; color: #14181f; border: 0; border-left: 1rem solid var(--pill); box-shadow: 0 0 0 .2rem var(--row-edge), .5rem .6rem 0 .2rem rgba(0,0,0,.18); }
+  .toast small { color: #465058; }
   .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
 
   /* What the pointer or the keys are on has the frame; there is one of it at a time, and it stays when the pointer leaves. */
@@ -723,6 +740,9 @@
         <div class="stats-big" id="dStats"></div>
         <div id="dFiles"></div>
         <div id="dUmc"></div>
+      </div>
+
+      <div class="about">
         <div id="dDesc"></div>
         <div class="tags" id="dTags"></div>
       </div>
@@ -871,6 +891,7 @@ const el = {
   prev:      document.getElementById("prev"),
   next:      document.getElementById("next"),
   pageInfo:  document.getElementById("pageInfo"),
+  info:      document.querySelector("#detail .info"),
   toasts:    document.getElementById("toasts"),
 
   reqModal:     document.getElementById("reqModal"),
@@ -1013,31 +1034,23 @@ function modProfileUrl(mod) {
 /* GameBanana descriptions are HTML. Rather than trust third-party markup in our
  * own document, flatten it to readable plain text and render it with
  * white-space:pre-wrap. */
-function htmlToText(html) {
-  let text = String(html == null ? "" : html);
-  if (!text) return "";
-
-  text = text
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<img[^>]*>/gi, "")
-    .replace(/<[^>]+>/g, "");
-
-  text = text
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, "\"")
-    .replace(/&#0*39;/g, "'")
-    .replace(/&#x27;/gi, "'")
-    .replace(/&#(\d+);/g, (match, code) => String.fromCharCode(Number(code)));
-
-  return text
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/* A mod's description, made anew: only its words and a few plain tags without attributes, so nothing of its maker's can run or
+ * load here (DOMParser's document does neither). */
+function descriptionHtml(source) {
+  let from = String(source == null ? "" : source).trim();
+  if (!/<[a-z]/i.test(from)) from = from.replace(/\n/g, "<br>");
+  const blocks = { P: "div", DIV: "div", BLOCKQUOTE: "div", SECTION: "div", TR: "div", PRE: "div", UL: "ul", OL: "ul", LI: "li", B: "b", STRONG: "b", I: "i", EM: "i",
+    H1: "h3", H2: "h3", H3: "h3", H4: "h3", H5: "h3", H6: "h3" };
+  const walk = node => [...node.childNodes].map(child => {
+    if (child.nodeType === Node.TEXT_NODE) return escapeHtml(child.nodeValue.replace(/\s+/g, " "));
+    if (child.nodeType !== Node.ELEMENT_NODE || /^(SCRIPT|STYLE|IFRAME|TEMPLATE|SVG|OBJECT)$/i.test(child.tagName)) return "";
+    if (child.tagName === "BR") return "<br>";
+    const inner = walk(child), tag = blocks[child.tagName];
+    if (!inner.replace(/<[^>]*>|&nbsp;|\s/g, "")) return /<br>/.test(inner) ? "<br>" : tag ? "" : inner;
+    return tag ? "<" + tag + ">" + inner + "</" + tag + ">" : child.tagName === "TD" || child.tagName === "TH" ? inner + " &nbsp; " : inner;
+  }).join("");
+  return walk(new DOMParser().parseFromString(from, "text/html").body)
+    .replace(/(\s*<br>\s*){3,}/g, "<br><br>").replace(/^(\s*<br>)+|(<br>\s*)+$/g, "").trim();
 }
 
 /* Inline SVG icons render identically everywhere; emoji glyphs fall back to
@@ -1760,20 +1773,12 @@ function renderDetail() {
     bridge.post("open_external", { url: modProfileUrl(profile) });
   };
 
-  const crumbs = [];
-  const gameName = profile._aGame && profile._aGame._sName;
+  // (its kind on the color that its card has, then whose skin it is, say)
   const superCat = profile._aSuperCategory && profile._aSuperCategory._sName;
-  const cat = (profile._aCategory && profile._aCategory._sName) || modCategory(mod);
-
-  crumbs.push(modModel(mod));
-  if (superCat && superCat !== cat) crumbs.push(superCat);
-  if (cat) crumbs.push(cat);
-  if (gameName) crumbs.push(gameName);
-
-  el.dCrumb.innerHTML = crumbs
-    .filter(Boolean)
-    .map(part => "<span>" + escapeHtml(part) + "</span>")
-    .join("<i>/</i>");
+  const kind = superCat || modCategory(mod) || modModel(mod);
+  const cat = (profile._aCategory && profile._aCategory._sName) || "";
+  document.getElementById("detail").style.cssText = kindStyle(kind);
+  el.dCrumb.innerHTML = '<b class="kind say">' + escapeHtml(kind) + "</b>" + (cat && cat !== kind ? "<span>" + escapeHtml(cat) + "</span>" : "");
 
   el.dTitle.textContent = modName(profile);
   el.dTitle.classList.toggle("long", modName(profile).length > 48);
@@ -1785,7 +1790,7 @@ function renderDetail() {
     ["Views", profile._nViewCount],
     ["Downloads", profile._nDownloadCount]
   ].filter(item => item[1] != null)
-   .map(item => '<div class="stat"><b>' + escapeHtml(formatNumber(item[1])) + "</b><span class=\"say\">" + item[0] + "</span></div>")
+   .map(item => '<div class="stat"><span class="say">' + item[0] + "</span><b>" + escapeHtml(formatNumber(item[1])) + "</b></div>")
    .join("");
 
   // ---- gallery
@@ -1797,9 +1802,9 @@ function renderDetail() {
   } else if (detail.error) {
     el.dDesc.innerHTML = "";   // (the notice in the place of the files says it)
   } else {
-    const text = htmlToText(profile._sText);
+    const text = descriptionHtml(profile._sText);
     el.dDesc.innerHTML = text
-      ? '<div class="desc">' + escapeHtml(text) + "</div>"
+      ? '<div class="desc">' + text + "</div>"
       : '<div class="desc-placeholder">No description provided.</div>';
   }
 
@@ -1816,8 +1821,14 @@ function renderDetail() {
 
   // ---- files
   renderFiles();
+  holdInfo();
   pick.again();
 }
+
+/* The files stay in view beside a long description: held at the top, or higher when they are taller than the page. */
+function holdInfo() { el.info.style.top = Math.min(4, document.getElementById("detailScroll").clientHeight - el.info.offsetHeight - 16) + "px"; }
+new ResizeObserver(holdInfo).observe(el.info);
+window.addEventListener("resize", holdInfo);
 
 /* way: 1 or -1 when another of the mod's pictures was picked, which slides in from that side */
 function renderGallery(way) {
@@ -1852,11 +1863,15 @@ function renderGallery(way) {
     });
   }
 
+  const along = el.strip.scrollLeft;
   el.strip.innerHTML = images.map((image, i) =>
     '<button data-index="' + i + '"' + (i === index ? ' class="active"' : "") +
     ' title="Image ' + (i + 1) + '"><img src="' + escapeAttr(imageUrl(image, "thumb")) + '" alt="" loading="lazy"></button>'
   ).join("");
 
+  // (the one that is shown stays in view, with a bit of the next)
+  const small = el.strip.querySelector(".active"), room = small.offsetWidth * .6;
+  el.strip.scrollLeft = Math.min(Math.max(along, small.offsetLeft - el.strip.offsetLeft + small.offsetWidth + room - el.strip.clientWidth), small.offsetLeft - el.strip.offsetLeft - room);
   el.strip.querySelectorAll("button").forEach(button => {
     button.addEventListener("click", () => {
       const to = Number(button.dataset.index) || 0, way = to - state.detail.imageIndex;
@@ -2317,7 +2332,7 @@ const pick = (() => {
       if (now) now.classList.remove("picked");
       now = node;
       node.classList.add("picked");
-      if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); turning = true; node.click(); turning = false; return; }
+      if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); turning = true; node.click(); turning = false; go(el.strip.querySelector(".active"), quiet); return; }
     }
     name = nameOf(node);
     const help = HELP.find(item => node.matches(item[0]));
@@ -2365,6 +2380,11 @@ const pick = (() => {
       const across = level ? gap(r.top, r.bottom, c.top, c.bottom) : gap(r.left, r.right, c.left, c.right) + .1 * Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
       const far = along + 2 * across;
       if ((same && !near) || (same === near && far < least)) { best = node; least = far; near = same; }
+    }
+    // (between a mod's files and its small pictures, which are lower: to the picture shown, and back to the nearest file)
+    if (state.detail && level && !el.strip.contains(best) || el.strip.contains(best) && !el.strip.contains(now)) {
+      if (key === "ArrowLeft" && el.info.contains(now)) best = el.strip.querySelector("button + button") && el.strip.querySelector(".active") || best;
+      else if (key === "ArrowRight" && el.strip.contains(now)) best = all.filter(node => el.info.contains(node)).sort((a, b) => Math.abs(a.getBoundingClientRect().top - c.top) - Math.abs(b.getBoundingClientRect().top - c.top))[0] || best;
     }
     // (a long description has nothing to pick in it: it scrolls)
     const box = state.detail && !level ? el.detailScroll : null;

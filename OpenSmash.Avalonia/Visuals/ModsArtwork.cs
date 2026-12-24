@@ -123,7 +123,6 @@ public sealed partial class ClassicSurface
         static Color ModFill(string kind, bool lit, bool on) => lit ? KindColor(kind) : on ? Color.White : ModOff;
         static Color ModInk(string kind, bool lit, bool on) => lit ? kind == "effects" ? ModInkOn : Color.White : on ? ModInkOn : ModInkOff;
         Color KindTint(string kind, bool on) => on ? KindColor(kind) : ArtworkTheme.Mix(KindColor(kind), Color.White, .55f);
-        string KindOf(IEnumerable<string> names) => ModScene(_mods.FirstOrDefault(q => names.Contains(q.Name))?.Category);
         void RowPlate(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on = true)
         {
             if (lit) SelectFrame(g, x, y, w, h);
@@ -315,7 +314,7 @@ public sealed partial class ClassicSurface
             if (index < 0 && !_modsChecked) m = new ModLine { Title = UiLocaleText("Your mods") };
             _modThumbs.TryGetValue(m.Child || string.IsNullOrEmpty(m.Thumb) ? "" : m.Thumb, out var image);
             // (another picture comes in from the right; the shape for mods without one stays while it is the same)
-            string scene = ModScene(_mods.FirstOrDefault(q => m.Names.Contains(q.Name))?.Category), shown = image == null ? scene : m.Thumb; if (shown != _modPicture) (_modPicture, _modPictureAt) = (shown, Now);
+            string scene = KindOf(m.Names), shown = image == null ? scene : m.Thumb; if (shown != _modPicture) (_modPicture, _modPictureAt) = (shown, Now);
             PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt));
         }
 

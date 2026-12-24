@@ -111,7 +111,8 @@ public sealed partial class ClassicSurface
         ModLine DetailLine(ModInfo m, string title, string thumb, bool child = false)
         {
             var meta = new List<string>();
-            if (!string.IsNullOrEmpty(m.Category)) meta.Add(m.Category);
+            string kind = !string.IsNullOrEmpty(m.Category) ? m.Category : KindName(KindOf(m));
+            if (kind != "") meta.Add(kind);
             if (!string.IsNullOrEmpty(m.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", m.Author));
             return new ModLine
             {
