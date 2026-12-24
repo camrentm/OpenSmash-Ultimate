@@ -87,6 +87,7 @@ static class NewPlayerChecks
         window.Show(); typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []);
         Task<bool> Ask() { var asked = (Task<bool>)typeof(MainWindow).GetMethod("SomethingToPlayWith", Any)!.Invoke(window, [project])!; Dispatcher.UIThread.RunJobs(); return asked; }
         void Settle(Task<bool> asked) { var until = DateTime.UtcNow.AddSeconds(10); while (!asked.IsCompleted && DateTime.UtcNow < until) { Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } Thread.Sleep(5); } }
+        MainWindow.AsksForController = true;
         try
         {
             var asked = Ask(); Check(asked is { IsCompleted: true, Result: true } && !s.HasPrompt, "controllers not read yet: the start is not held up");
@@ -99,6 +100,6 @@ static class NewPlayerChecks
             asked = Ask(); s.Activate("modal:yes"); Settle(asked); Check(asked.Result && s.GetSetting("keyboard_player") == "1", "Use the keyboard makes it player 1");
             asked = Ask(); Check(asked is { IsCompleted: true, Result: true }, "with the keyboard as a player nothing is asked");
         }
-        finally { window.Close(); }
+        finally { MainWindow.AsksForController = false; window.Close(); }
     }
 }

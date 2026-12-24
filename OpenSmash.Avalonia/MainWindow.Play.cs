@@ -84,12 +84,13 @@ public sealed partial class MainWindow
         finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
     }
 
+    internal static bool AsksForController = true;   // (tests: a machine without one starts its stand-in games unasked)
     /// <summary>The keyboard plays for nobody until it is given a player (runtime/hle_pad.c), so without a controller the game
     /// would open and answer to nothing. Asked until one of the two is chosen; "Start anyway" is remembered.</summary>
     async Task<bool> SomethingToPlayWith(Project p)
     {
         string quiet = p.ConfigFile("no_controller_ok.txt");
-        if (!IsVisible || !Surface.NothingToPlayWith || File.Exists(quiet)) return true;
+        if (!AsksForController || !IsVisible || !Surface.NothingToPlayWith || File.Exists(quiet)) return true;
         string answer = await Surface.RoomWarn("No controller connected", "Connect one now, or play as player 1 with the keyboard.", "Use the keyboard", "Start anyway", "Its keys are in Settings > Controls.", main: true);
         if (answer == "no" || _closed) return false;
         if (answer == "yes") Surface.ChangeSetting("keyboard_player", "1");
