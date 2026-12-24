@@ -383,7 +383,7 @@ public sealed partial class ClassicSurface
             {
                 bool on = id == framed;
                 if (on) { CloseIn(g, x, y, lw, h, (float)(Now - _presetFramedAt)); SelectFrame(g, x, y, lw, h); }
-                else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, x - 1.5f * s, y - 1.5f * s, lw + 3 * s, h + 3 * s);
+                else PlateEdge(g, SlateEdge, x, y, lw, h, 1.5f * s);
                 using (var b = new SolidBrush(A(fill))) g.FillRectangle(b, x, y, lw, h);
                 if (id == "ps:sel:" + _presetEdit) Hatch(g, x + block, y, lw - block, h, .06f);
                 Poly(g, corner, (x, y), (x + block, y), (x + block - 12 * s, y + h), (x, y + h));

@@ -126,8 +126,16 @@ public sealed partial class ClassicSurface
         void RowPlate(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on = true)
         {
             if (lit) SelectFrame(g, x, y, w, h);
-            else using (var b = new SolidBrush(A(ModEdge))) g.FillRectangle(b, x - 2 * _s, y - 2 * _s, w + 4 * _s, h + 4 * _s);
+            else PlateEdge(g, ModEdge, x, y, w, h, 2 * _s);
             using (var b = new SolidBrush(A(ModFill(kind, lit, on)))) g.FillRectangle(b, x, y, w, h);
+        }
+        // The line round a plate. Only the line while the plate comes in: black behind a half clear white one made it grey.
+        void PlateEdge(Graphics g, Color c, float x, float y, float w, float h, float t)
+        {
+            using var b = new SolidBrush(A(c));
+            if (_alpha >= 1) { g.FillRectangle(b, x - t, y - t, w + 2 * t, h + 2 * t); return; }
+            g.FillRectangle(b, x - t, y - t, w + 2 * t, t); g.FillRectangle(b, x - t, y + h, w + 2 * t, t);
+            g.FillRectangle(b, x - t, y, t, h); g.FillRectangle(b, x + w, y, t, h);
         }
         void KindBlock(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on)
         {
@@ -289,7 +297,7 @@ public sealed partial class ClassicSurface
                 var st = PushModsIn(g, i);
                 Color block = enabled ? PageColor() : ArtworkTheme.Mix(PageColor(), Color.White, .6f);   // (pale while it cannot be used)
                 if (on) { CloseIn(g, r.X, r.Y, r.Width, r.Height, since); SelectFrame(g, r.X, r.Y, r.Width, r.Height); }
-                else using (var b = new SolidBrush(A(enabled ? ModEdge : block))) g.FillRectangle(b, r.X - 2 * s, r.Y - 2 * s, r.Width + 4 * s, r.Height + 4 * s);
+                else PlateEdge(g, enabled ? ModEdge : block, r.X, r.Y, r.Width, r.Height, 2 * s);
                 using (var b = new SolidBrush(A(on ? PageColor() : enabled ? Color.White : ModOff))) g.FillRectangle(b, r);
                 if (!over) Poly(g, on ? ArtworkTheme.Mix(block, Color.Black, .3f) : block, (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
                 if (on) { ModsFlash(g, r.X, r.Y, r.Width, r.Height, since); }
@@ -326,8 +334,8 @@ public sealed partial class ClassicSurface
             float w = room, h = Math.Min(w * 9 / 16, (bottom - top) * .56f), edge = 4 * s;
             float t = Clamp01((float)(Now - _viewAt - .05) / .25f), into = (1 - ArtworkTheme.Ease(t)) * 120 * s;
             var move = PushFade(g, Clamp01(t * 1.5f), 0); g.TranslateTransform(into, 0);
-            Poly(g, ArtworkTheme.Fade(Color.Black, .16f), (x + 5 * s, top + 7 * s), (x + w + 9 * s, top + 7 * s), (x + w + 9 * s, top + h + 9 * s), (x + 5 * s, top + h + 9 * s));
-            using (var b = new SolidBrush(A(ModEdge))) g.FillRectangle(b, x - edge, top - edge, w + 2 * edge, h + 2 * edge);
+            Poly(g, ArtworkTheme.Fade(Color.Black, .16f), (x + w + edge, top + 7 * s), (x + w + 9 * s, top + 7 * s), (x + w + 9 * s, top + h + 9 * s), (x + 5 * s, top + h + 9 * s), (x + 5 * s, top + h + edge), (x + w + edge, top + h + edge));
+            PlateEdge(g, ModEdge, x, top, w, h, edge);
             var clip = g.Save(); g.SetClip(new RectangleF(x, top, w, h), CombineMode.Intersect);
             float slide = (1 - ArtworkTheme.Ease(Clamp01(since / .13f))) * 34 * s;
             if (image != null && image.Width > 0 && image.Height > 0)
