@@ -7,7 +7,7 @@ namespace OpenSmash;
 
 public sealed partial class MainWindow
 {
-    async Task MarketplaceMessage(string message)
+    async Task MarketplaceMessage(string message, bool sure = false)
     {
         try
         {
@@ -29,7 +29,7 @@ public sealed partial class MainWindow
             string script = "os_mods.py";
             if (type is "install" or "remove")
             {
-                if (!Regex.IsMatch(id, @"^\d{1,12}$")) return;
+                if (!Regex.IsMatch(id, @"^(?:(?:Sound|Tool|Wip)/)?\d{1,12}$")) return;
                 string file = Get("fileId");
                 if (file.Length > 0 && !Regex.IsMatch(file, @"^\d{1,12}$")) return;
                 arguments = type == "remove" ? ["remove-id", id] : file.Length > 0 ? ["install", id, file] : ["install", id];
@@ -58,6 +58,11 @@ public sealed partial class MainWindow
             }
             if (_checkingChanges || _playPreflight || Surface.HasPrompt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning)
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
+            if (type == "remove" && !sure)
+            {   // (asked as on the Mods page)
+                Surface.Confirm("Remove mods?", "Remove " + name + " from this project?", () => _ = MarketplaceMessage(message, true), "Remove");
+                return;
+            }
             Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name);
             Surface.OperationRunning = true;
             try
@@ -83,7 +88,12 @@ public sealed partial class MainWindow
                 await PushMarketplaceState();
                 await MarketplaceStatus(id, "done", name + (type == "remove" ? " removed." : " installed."), 100);
             }
-            catch (Exception error) { await MarketplaceStatus(id, "error", error.Message, 0); }
+            catch (Exception error)
+            {
+                string why = PlainCause(FetchError(error.Message));
+                if (type == "install" && why.StartsWith("HTTP Error")) why = "GameBanana has a problem. Try again in a few minutes.";
+                await MarketplaceStatus(id, "error", why, 0, name);
+            }
             finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
         }
         catch (JsonException) { /* Malformed web messages must not close the launcher. */ }
@@ -95,10 +105,12 @@ public sealed partial class MainWindow
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") Commands.OpenPath(uri.AbsoluteUri);
     }
 
-    async Task PushMarketplaceState()
+    Task PushMarketplaceState() => RefreshMods();
+
+    /// <summary>what is installed, for the page's badges and buttons: after every change, also one made on the Mods page</summary>
+    async Task TellMarketplace(Project p)
     {
-        await RefreshMods();
-        var p = RequireProject();
+        if (!Surface.MarketplaceIsReady) return;
         string folder = p.PathIn("skyline", "plugins");
         var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.nro").Select(Path.GetFileNameWithoutExtension) : [];
         var plugins = files.Append("libparam_config").Distinct().ToArray();
@@ -106,6 +118,6 @@ public sealed partial class MainWindow
         await Surface.MarketplaceScript($"window.__osm && (window.__osm.setInstalled({JsonSerializer.Serialize(Surface.InstalledModIds)}), window.__osm.setInventory({JsonSerializer.Serialize(inventory)}));");
     }
 
-    Task MarketplaceStatus(string modId, string state, string message, double percent) =>
-        Surface.MarketplaceScript($"window.__osm && window.__osm.status({JsonSerializer.Serialize(new { modId, state, message, percent })});");
+    Task MarketplaceStatus(string modId, string state, string message, double percent, string detail = "") =>
+        Surface.MarketplaceScript($"window.__osm && window.__osm.status({JsonSerializer.Serialize(new { modId, state, message, percent, detail })});");
 }

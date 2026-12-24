@@ -81,6 +81,7 @@ import zlib
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -453,8 +454,15 @@ def gamebanana_get(path):
         return json.load(r), ctx
 
 
+GAMEBANANA_ITEM = re.compile(r"(?:(Sound|Tool|Wip)/)?(\d{1,12})")   # ("123" is a mod; "Sound/123" is in another section, with ids of its own)
+
+
 def gamebanana_install(tree, mod_id, file_id=None, progress=None):
-    data, ctx = gamebanana_get(f"/Mod/{int(mod_id)}?_csvProperties=_sName,_aFiles,_aPreviewMedia,_aSubmitter,_aCategory")
+    m = GAMEBANANA_ITEM.fullmatch(str(mod_id))
+    if not m:
+        raise Error(f"{mod_id} is not a GameBanana mod")
+    section, mod_id = m.group(1) or "Mod", int(m.group(2))
+    data, ctx = gamebanana_get(f"/{section}/{mod_id}?_csvProperties=_sName,_aFiles,_aPreviewMedia,_aSubmitter,_aCategory")
     files = data.get("_aFiles") or []
     if not files:
         raise Error("this mod has no files to download on GameBanana")
@@ -479,7 +487,9 @@ def gamebanana_install(tree, mod_id, file_id=None, progress=None):
                     progress(done, total)
         if f.get("_sMd5Checksum") and md5.hexdigest() != f["_sMd5Checksum"].lower():
             raise Error(f"{f['_sFile']} did not download whole (its checksum differs): try again")
-        meta = {"gamebanana": int(mod_id), "title": data.get("_sName", ""), "image": image,
+        # (update checks and shared lists ask for "gamebanana" as a mod, so what is none is kept under another name)
+        origin = {"gamebanana": mod_id} if section == "Mod" else {"gamebanana_item": f"{section}/{mod_id}"}
+        meta = {**origin, "title": data.get("_sName", ""), "image": image,
                 "author": (data.get("_aSubmitter") or {}).get("_sName", ""),
                 "category": (data.get("_aCategory") or {}).get("_sName", ""), "file": f["_sFile"], "file_id": f["_idRow"],
                 "md5": f.get("_sMd5Checksum", "")}
@@ -640,12 +650,22 @@ def updates(tree):
     counts as out of date)."""
     state = tree.load()
     out = []
-    for n in state["order"]:
+    names = [n for n in state["order"] if state["mods"][n].get("gamebanana") and state["mods"][n].get("file_id")]
+
+    def ask(page):
+        try:
+            return gamebanana_get(f"/Mod/{page}?_csvProperties=_aFiles")[0].get("_aFiles") or []
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404, 410):   # (taken down: it has nothing newer, and the others are still asked)
+                return []
+            raise
+
+    pages = sorted({int(state["mods"][n]["gamebanana"]) for n in names})
+    with ThreadPoolExecutor(4) as pool:   # (a few at a time: one after the other takes a minute with a hundred mods)
+        listed = dict(zip(pages, pool.map(ask, pages)))
+    for n in names:
         m = state["mods"][n]
-        if not m.get("gamebanana") or not m.get("file_id"):
-            continue
-        data, _ctx = gamebanana_get(f"/Mod/{int(m['gamebanana'])}?_csvProperties=_aFiles")
-        files = data.get("_aFiles") or []
+        files = listed[int(m["gamebanana"])]
         if not files:
             continue
         mine = next((f for f in files if str(f.get("_idRow")) == str(m["file_id"])), None)

@@ -77,6 +77,13 @@ static class ModsChecks
             Search("zzz"); Check(About().StartsWith("Try another name"), "mods: a search without a match says what to do");
             Press(Key.Escape); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "mods: Escape clears the search and stays");
             s.Activate("modshow:off"); Check(About() == "Every mod is on.", "mods: an empty Off list says that every mod is on"); s.Activate("modshow:all");
+
+            var shared = Enumerable.Range(0, 14).Select(_ => (new[] { "Mod 00", "Mod 01" }, "Mod 01")).Append((new[] { "Mod 02", "Mod 01" }, "Mod 01")).ToList();
+            string found = s.ModCheckText(shared, ["Mod 03"]);
+            Check(found.StartsWith("Mod 01 replaces 14 files of Mod 00.\nMod 01 replaces 1 file of Mod 02.\nIf something") && found.EndsWith("Newer on GameBanana:\nMod 03"), "mods: Check says which mod replaces another's files");
+            Check(s.ModCheckText([], null).EndsWith("GameBanana did not answer, so updates were not checked."), "mods: Check without an answer from GameBanana says so");
+            Check(s.ModCheckText([], [.. Enumerable.Range(0, 8).Select(i => "Mod " + i)]).EndsWith("Mod 4\n... and 3 more"), "mods: Check keeps a long list short");
+            s.ShowModCheck(found, [("1", "2", "Mod 03")]); Frame(1, "mods-check").Dispose(); s.Activate("check_prompt:close");
         }
         finally { window.Close(); }
     }

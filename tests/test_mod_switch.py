@@ -166,6 +166,24 @@ class OsMods(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.result(lines)['updates'][0]['gamebanana'], '1234')   # (install 1234 9 updates it)
 
+    def test_a_mod_taken_down_does_not_stop_the_update_check(self):
+        state = self.tree.load()
+        state['mods']['Alpha'].update(gamebanana=1, file_id=5)
+        state['mods']['Beta'].update(gamebanana=2, file_id=5)
+        self.tree.save(state)
+        error = os_mods.mods.urllib.error.HTTPError
+
+        def answer(code):
+            def get(path):
+                if path.startswith('/Mod/1?'):
+                    raise error(path, code, 'no', {}, None)
+                return {'_aFiles': [{'_idRow': 5, '_tsDateAdded': 1}, {'_idRow': 9, '_tsDateAdded': 2, '_sFile': 'new.zip'}]}, None
+            return unittest.mock.patch.object(os_mods.mods, 'gamebanana_get', get)
+        with answer(404):
+            self.assertEqual([(u['name'], u['file_id']) for u in os_mods.mods.updates(self.tree)], [('Beta', 9)])
+        with answer(503), self.assertRaises(error):   # (GameBanana itself is down: nothing is known)
+            os_mods.mods.updates(self.tree)
+
     def test_export_then_import_a_list(self):
         listed = os.path.join(self.dir, 'mine.json')
         code, lines = self.run_cmd('export-list', listed)

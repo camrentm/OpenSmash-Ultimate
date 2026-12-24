@@ -1,3 +1,5 @@
+using OpenSmash.Launcher;
+
 namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
@@ -7,6 +9,22 @@ public sealed partial class ClassicSurface
     List<(string gb, string file, string title)> _checkModsUpdates = [];
     public IReadOnlyList<(string gb, string file, string title)> ModUpdates => _checkModsUpdates;
     public void ShowSharePrompt() { _sharePrompt = true; InvalidateVisual(); }
+    /// <summary>What Check found, by the mods' names: whose files are replaced by whose, and what has a newer file (null: GameBanana did not say).</summary>
+    public string ModCheckText(IEnumerable<(string[] Mods, string Wins)> shared, string[]? newer)
+    {
+        const int most = 5;
+        string Title(string name) => ModByName(name)?.Title ?? name;
+        string Lines(List<string> all) => string.Join("\n", all.Take(most)) + (all.Count > most ? "\n" + UiLocale.Format("... and {0} more", all.Count - most) : "");
+        var pairs = shared.SelectMany(file => file.Mods.Where(m => m != file.Wins).Select(m => (file.Wins, Loses: m)))
+            .GroupBy(pair => pair).OrderByDescending(pair => pair.Count())
+            .Select(pair => UiLocale.Format(pair.Count() is 1 ? "{0} replaces 1 file of {1}." : "{0} replaces {2} files of {1}.", Title(pair.Key.Wins), Title(pair.Key.Loses), pair.Count())).ToList();
+        return (pairs.Count == 0 ? UiLocale.Text("No file is changed by two turned-on mods.")
+                : Lines(pairs) + "\n" + UiLocale.Text("If something looks wrong in the game, turn one of them off.")) + "\n\n"
+            + (newer == null ? UiLocale.Text("GameBanana did not answer, so updates were not checked.")
+                : newer.Length == 0 ? UiLocale.Text("Every GameBanana mod is up to date.")
+                : UiLocale.Text("Newer on GameBanana:") + "\n" + Lines(newer.ToList()));
+    }
+
     public void ShowModCheck(string text, List<(string gb, string file, string title)> updates)
     { _checkModsText = text; _checkModsUpdates = updates; _checkModsPrompt = true; InvalidateVisual(); }
 
