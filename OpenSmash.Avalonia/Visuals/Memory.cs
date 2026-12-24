@@ -5,6 +5,9 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     const int Unseen = 4000;   // (ms a picture stays on the card after it was last shown)
+    /// <summary>a PC with 6 GB or less, of which Windows and the game need nearly all: the processor's pictures, up to 144 MB, get the room of twelve
+    /// windows (44 MB in one of 1280x720), which is Play with its menus</summary>
+    internal static bool LittleMemory = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes <= 6L << 30;
     double _settledAt; long _clearedAt, _restedAt;
 
     /// <summary>once for every frame, or every few seconds at rest</summary>

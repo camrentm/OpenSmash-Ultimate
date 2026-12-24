@@ -29,18 +29,20 @@ public sealed partial class ClassicSurface
     /// <summary>OPENSMASH_MOTION=full or plain: chosen by hand. (tests/desktop: full, a test's own frames come as slowly as it makes them)</summary>
     internal static string Motion = Environment.GetEnvironmentVariable("OPENSMASH_MOTION") ?? "";
     const int Judged = 40; const double Late = 1 / 45.0;
-    int _frames, _late; double _frameAt = -9;
+    int _frames, _late; double _frameAt = -9; bool _again;
     // (every frame that follows on another at the screen's own pace. Not while the launcher opens, a game starts or something is being
     // built: then the computer is busy with that, however fast it is. Three quarters of them have to be late, so that a few pictures that are made do not count)
     void Judge()
     {
         double took = Now - _frameAt; _frameAt = Now;
-        if (Plain || Motion == "full" || FrozenTime != null) return;
+        if (Motion == "full" || FrozenTime != null) return;
         if (Motion == "plain") { Plain = true; return; }
         if (_loadOn || GameRunning || IsInstaller || Now - _shownAt < 3 || took > .5 || TopLevel.GetTopLevel(this) is not Window { IsActive: true }) return;
         _frames++; if (took > Late) _late++;
-        if (_frames < Judged) return;
-        Plain = _late * 4 >= _frames * 3; _frames = _late = 0;
+        if (_frames < (Plain ? 3 : 1) * Judged) return;
+        // (once it may have been something else that kept the PC busy, and it all comes back. A second time it stays: no to and fro)
+        if (!Plain) Plain = _late * 4 >= _frames * 3; else if (!_again && _late * 10 <= _frames) (Plain, _again) = (false, true);
+        _frames = _late = 0;
     }
     double _madeAt = -9;   // (when a kept picture was last made: more are waiting, one a frame, PlayArtwork.cs)
 

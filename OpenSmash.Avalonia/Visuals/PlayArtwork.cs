@@ -503,6 +503,10 @@ public sealed partial class ClassicSurface
             g.DrawImage(Alone(), WindowFrame.OnCard ? Around(false) : page, _alpha); float lit = .5f * (1 - since / .14f);
             if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, lit)))) g.FillRectangle(b, own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y);
         }
+        else if (live && !bare && since > .3f && !WindowFrame.OnCard && !Down(at) && Flash(at) <= 0)
+        {   // (nudged at the edge: its picture is moved, by whole points. Painted anew in each frame it took one processor 30 ms)
+            g.TranslateTransform(MathF.Round(dx) - dx, MathF.Round(dy) - dy); g.DrawImage(Alone(), page, _alpha);
+        }
         else Panel(g, since, bare);
         g.Restore(aside);
         if (_playRows) return;
