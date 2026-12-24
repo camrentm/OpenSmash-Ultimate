@@ -5,8 +5,8 @@ using Avalonia.Input;
 namespace OpenSmash.Visuals;
 
 /// <summary>Move: the selection goes on; Choose: a choice is confirmed; Back; Page: along the top bar; Bump: nothing that way;
-/// Land: the launcher opens; Start: the game starts</summary>
-enum MenuSound { Move, Choose, Back, Page, Bump, Land, Start }
+/// Land: the launcher opens; Start: the game starts; Done: a piece of work got to its end</summary>
+enum MenuSound { Move, Choose, Back, Page, Bump, Land, Start, Done }
 
 static class MenuSounds
 {
@@ -16,7 +16,7 @@ static class MenuSounds
     public static short[] Samples(MenuSound sound)
     {
         lock (Made) { if (Made.TryGetValue(sound, out var known)) return known; }
-        double length = sound switch { MenuSound.Move => .07, MenuSound.Choose => .34, MenuSound.Back => .2, MenuSound.Page => .26, MenuSound.Bump => .1, MenuSound.Land => 1.3, _ => 1.5 };
+        double length = sound switch { MenuSound.Move => .07, MenuSound.Choose => .34, MenuSound.Back => .2, MenuSound.Page => .26, MenuSound.Bump => .1, MenuSound.Land => 1.3, MenuSound.Done => .9, _ => 1.5 };
         var mix = new double[(int)(length * Rate)];
         // a tone that starts at once and rings out: `ring` is the time in which it falls to a third, `to` where its pitch ends up
         void Tone(double at, double hz, double loud, double ring, double to = 0, double bright = .25)
@@ -52,6 +52,9 @@ static class MenuSounds
                 Tone(0, 190, .55, .12, 62, .15); Air(0, .05, 2500, 700, .4, .05);
                 foreach (var (hz, at) in new[] { (659.3, .16), (987.8, .2), (1318.5, .24), (1975.5, .28) }) Tone(at, hz, .13, .3, bright: .2);
                 Air(.45, .3, 600, 3600, .28, .6); break;
+            case MenuSound.Done:
+                foreach (var (hz, at) in new[] { (784.0, 0.0), (1046.5, .08), (1318.5, .16), (1568, .24) }) Tone(at, hz, .22, at < .2 ? .09 : .24, bright: .3);
+                break;
             default:
                 Tone(0, 880, .24, .06, bright: .4); Tone(.06, 1318.5, .28, .1, bright: .35); Air(.05, .42, 3200, 260, .55, .5); Tone(.4, 120, .5, .16, 52, .1);
                 foreach (var (hz, at) in new[] { (440.0, .44), (659.3, .47), (880, .5), (1318.5, .53) }) Tone(at, hz, .13, .34, bright: .2);

@@ -202,7 +202,10 @@ public sealed partial class ClassicSurface
         float hints = PaintHints(g, 28 * s, y, h, Math.Min(460 * s, W - CornerWidth(W) - 40 * s));   // (PadMenu.cs)
         if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);
         else PaintHelpLine(g, _help, W, y, h, (fade - .3f) / .7f, hints);
-        if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
+        if (_view == "play" && W > 1050 * s && _jobUp < 1)   // (work that goes on takes its place: Feel.cs)
+        {
+            float was = _alpha; _alpha *= 1 - _jobUp; PaintOnlineLine(g, W - 28 * s, y, h); _alpha = was;
+        }
     }
     string _helpShown = "", _helpWas = ""; double _helpAt = -1;
     void PaintHelpLine(Graphics g, string help, int W, float y, float h, float alpha, float after = 0)

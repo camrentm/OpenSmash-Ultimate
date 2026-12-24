@@ -152,23 +152,29 @@ public sealed partial class ClassicSurface
         void PaintStatus(Graphics g, int W, int H)
         {
             float s = _s, h = StatusH * s, y = H - h, was = _ringWide; _ringWide = 0;
+            (string, float, string)? job = null;
             if (_shaderUi || _pluginBuildUi)
-                PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
+                job = (_shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
             else if (_loadOn && !_startOn && !StartingGame && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
-                PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
+                job = (_loadLabel, _loadProgress, "");
+            if (JobStrip(job) is { } shown)   // (Feel.cs)
+            {
+                var st = g.Save(); g.SetClip(new RectangleF(0, y, W, h)); g.TranslateTransform(0, h * (1 - shown.Up));
+                PaintJobStrip(g, W, y, h, s, shown.Detail, shown.Frac, shown.Eta, shown.Done); g.Restore(st);
+            }
             if (was != _ringWide) Avalonia.Threading.Dispatcher.UIThread.Post(InvalidateVisual);   // (the help line makes room)
         }
         float _ringWide;   // (what the ring takes of a short help bar)
 
         // Work that goes on while the launcher is used: a yellow line along the help bar, and at its right end a ring with what is
         // done and how long it takes. Only the ring and its number where the bar is short or ends in a page's button.
-        void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta)
+        void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta, float ready = 0)
         {
             using var dark = OnBlack();
             float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
             string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
             step = char.ToUpper(step[0]) + step[1..];
-            string done = frac < 0 ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
+            string done = frac < 0 || ready > 0 && !small ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
             Font big = FB(15 * s, true), low = FB((small ? 16 : 13.5f) * s, small);
             float z = 30 * s, pad = 22 * s, room = W * .31f - z - 2 * pad;
             string name = small ? "" : ArtworkTheme.FitText(g, step, big, 0, room);
@@ -176,6 +182,7 @@ public sealed partial class ClassicSurface
             float wide = pad + z + (words > 0 ? 12 * s + words : 0) + pad, x = right - wide;
             if (small) _ringWide = pad + z + 12 * s + ArtworkTheme.TextWidth(g, "100%", low);   // (one width all along: the help line stands still)
             using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, x - 6 * s, y, wide + 6 * s, h);
+            var under = g.Save(); g.SetClip(new RectangleF(x - 6 * s, y, wide + 6 * s, h), CombineMode.Intersect); Hatch(g, 0, y, W, h, .07f); g.Restore(under);   // (the bar's own lines go on)
 
             using (var track = new SolidBrush(ArtworkTheme.Fade(Color.White, .16f))) g.FillRectangle(track, 0, y, right, line);
             float turn = (float)(Now % 1.3 / 1.3), span = .28f * right, from = frac < 0 ? turn * (right + span) - span : 0, to = frac < 0 ? from + span : right * Clamp01(frac);
@@ -187,6 +194,12 @@ public sealed partial class ClassicSurface
             using (var pen = new Pen(ArtworkTheme.Fade(Color.White, .22f), thick)) g.DrawEllipse(pen, ring.X, ring.Y, ring.Width, ring.Height);
             using (var arc = new GraphicsPath()) using (var pen = new Pen(FrameYellow, thick))
             { arc.AddArc(ring.X, ring.Y, ring.Width, ring.Height, frac < 0 ? turn * 360 - 90 : -90, frac < 0 ? 100 : Math.Max(8, 360 * Clamp01(frac))); g.DrawPath(pen, arc); }
+            if (ready > 0)
+            {   // (all of it done: a tick in the ring, which shines up once)
+                float mx = cx + z / 2, my = cy + z / 2, k = z / 30 * (1 + .5f * MathF.Max(0, 1 - ready / .2f));
+                using (var b = new SolidBrush(FrameYellow)) g.FillEllipse(b, mx - 15 * k, my - 15 * k, 30 * k, 30 * k);
+                using var tick = new Pen(Color.Black, 4 * k); g.DrawLines(tick, [new PointF(mx - 7 * k, my), new PointF(mx - 2 * k, my + 5.5f * k), new PointF(mx + 7.5f * k, my - 5 * k)]);
+            }
             float tx = cx + z + 12 * s, top = y + line, tall = h - line;
             if (small) { if (left != "") ArtworkTheme.Label(g, left, low, Color.White, tx, top, tall); return; }
             ArtworkTheme.Label(g, name, big, Color.White, tx, top + (left == "" ? 0 : 1 * s), left == "" ? tall : tall * .54f);

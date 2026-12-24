@@ -17,7 +17,7 @@ public sealed partial class ClassicSurface
     const float SideRow = 45, SideStep = 58, SideHead = 38;
     (float X, float W, float OptX, float OptW) SideLayout(int W)
     {
-        float s = _s, edge = (W < 900 * s ? 28 : W < 1100 * s ? 40 : 68) * s, all = Math.Min(W - 2 * edge, 1240 * s), x = (W - all) / 2, w = (W < 900 * s ? 56 : W < 1100 * s ? 212 : Math.Clamp(SideName(19 * s) / s + 74, 250, 300)) * s, gap = (W < 900 * s ? 28 : W < 1100 * s ? 36 : 54) * s;
+        float s = _s, edge = (W < 900 * s ? 28 : W < 1100 * s ? 40 : 68) * s, all = Math.Min(W - 2 * edge, 1240 * s), x = (W - all) / 2, w = (W < 900 * s ? 56 : W < 1100 * s ? Math.Clamp(SideName(17.2f * s) / s + 73, 212, 240) : Math.Clamp(SideName(19 * s) / s + 74, 250, 300)) * s, gap = (W < 900 * s ? 28 : W < 1100 * s ? 36 : 54) * s;
         return (x, w, x + w + gap, all - w - gap);
     }
     // (the longest name of a category: in some languages the column is a little wider for it)
