@@ -33,8 +33,6 @@ public sealed partial class ClassicSurface
     int _setupProgress;
     string _setupStep="",_setupLog="",_setupSaid="";
     bool _setupModding;
-    readonly Dictionary<string,Bitmap> _modThumbs=new();
-    readonly Dictionary<string,string> _modThumbFiles=new();   // (the file each one was read from, and when that was written)
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
@@ -257,8 +255,7 @@ public sealed partial class ClassicSurface
         using var doc=JsonDocument.Parse(json);
         _plugins=Project!=null&&Directory.Exists(Project.PathIn("skyline","plugins"))?Directory.GetFiles(Project.PathIn("skyline","plugins"),"*.nro").Length:0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
-        // (a picture that is still the same file is kept: decoding them all again at every switch held the page up)
-        var had=_modThumbs.ToDictionary(p=>p.Key,p=>p.Value);_modThumbs.Clear();bool anew=false;
+        _modPictures.Clear();   // (only where they are: ModPictures.cs reads the one that is looked at)
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
         if(doc.RootElement.TryGetProperty("plugins",out var plugins))foreach(var item in plugins.EnumerateArray())_stdPlugins.Add((Str(item,"name"),Str(item,"version"),Bool(item,"fetched")??false,Str(item,"status"),Str(item,"source")));
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
@@ -267,16 +264,11 @@ public sealed partial class ClassicSurface
             bool on=Bool(item,"enabled")??true;int files=(int)(Num(item,"files")??0);
             string group=Str(item,"group");
             _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
-            foreach(var (key,path) in new[]{(name,Str(item,"thumb")),("g:"+group,Str(item,"group_thumb"))})
-                if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try
-                {
-                    string file=path+"|"+File.GetLastWriteTimeUtc(path).Ticks;
-                    if(_modThumbFiles.GetValueOrDefault(key)==file&&had.Remove(key,out var same))_modThumbs[key]=same;
-                    else{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));_modThumbFiles[key]=file;anew=true;}
-                }
-                catch(IOException){}
+            string picture=Str(item,"picture"),image=Str(item,"image");long written=0;
+            try{if(picture!="")written=File.GetLastWriteTimeUtc(picture).Ticks;}catch(IOException){}
+            _modPictures[name]=new(picture,image,Str(item,"thumb"),written);
+            if(group!=""&&(!_modPictures.TryGetValue("g:"+group,out var pack)||pack.File==""&&pack.Url==""))_modPictures["g:"+group]=new(picture,image,Str(item,"group_thumb"),written);
         }
-        foreach(var gone in had.Values)gone.Dispose();if(anew||had.Count>0)_modThumbsAt++;
         BuildModLines();ModsArrived();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];
