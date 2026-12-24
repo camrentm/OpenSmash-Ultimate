@@ -288,7 +288,7 @@ public sealed partial class ClassicSurface : Control
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
             g.GridFit=IsInstaller;
-            if(_smash)ArtworkTheme.Accent=PageColor();_help="";PaintBackdrop(g,W,H);
+            if(_smash)ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";PaintBackdrop(g,W,H);
             _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
             if(IsInstaller)
             {
@@ -314,6 +314,7 @@ public sealed partial class ClassicSurface : Control
             PaintPageFocus(g);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
             surface.Canvas.Flush();
         }
+        StartMotions();   // (SettingsMotion.cs)
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
         context.DrawImage(_frame,new Rect(0,0,Bounds.Width,Bounds.Height));
     }
