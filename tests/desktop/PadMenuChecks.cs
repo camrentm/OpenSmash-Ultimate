@@ -179,8 +179,13 @@ static class PadMenuChecks
             // the private room's code (PlayRoom.cs)
             s.Navigate("play"); Step(); s.OpenRoomMenu("vanilla"); Step(1); s.Activate("play:room:join"); Step(1);
             Press("dpup"); Press("east"); Check(s.BoardText == "", "pad room: confirm on the code opens the keyboard, not the question of a wrong code");
-            foreach (char c in "abc12-3xyz9") s.Activate("key:" + c); Press("start"); Check(s.BoardText == null && s.RoomCode == "ABC12-3XYZ9" && (int)Get("_sel")! == 2, "pad room: what is typed is the code, and Join is next (" + s.RoomCode + ")");
-            Press("dpup"); Press("east"); Check(s.BoardText == "ABC12-3XYZ9", "pad room: the keyboard starts with the code (" + s.BoardText + ")"); s.Activate("key:delete"); s.Activate("key:0"); Press("start"); Check(s.RoomCode == "ABC12-3XYZ0", "pad room: and changes it (" + s.RoomCode + ")");
+            Check(Hover() == "key:0", "pad room: with the letters a code has, the first one chosen (" + Hover() + ")");
+            s.Activate("key:z"); Check(s.BoardText == "", "pad room: the first letter is 0 to 7");
+            foreach (char c in "3z00003f4") s.Activate("key:" + c); Step(); Press("start"); Check(s.BoardText == null && s.RoomCode == "3Z00003F4" && (int)Get("_sel")! == 0, "pad room: a part of a code can wait (" + s.RoomCode + ")");
+            Press("east"); Check(s.BoardText == "3Z00003F4", "pad room: the keyboard goes on from there"); s.Activate("key:3"); Step(); Check(Hover() == "key:done", "pad room: the last letter leads to Done (" + Hover() + ")");
+            Press("east"); Check(s.BoardText == null && s.RoomCode == "3Z000-03F43" && (int)Get("_sel")! == 2, "pad room: what is typed is the code, and Join is next (" + s.RoomCode + ")");
+            Press("dpup"); Press("east"); Press("south"); s.Activate("key:4"); Press("start"); Check(s.RoomCode == "3Z000-03F44", "pad room: and changes it (" + s.RoomCode + ")");
+            Press("dpup"); Press("east"); s.Activate("key:5"); Check(s.BoardText == "5", "pad room: over a whole code a new one begins (" + s.BoardText + ")"); s.Activate("key:cancel"); Check(s.RoomCode == "3Z000-03F44", "pad room: Cancel leaves the code as it was");
             Press("south"); Check((string)Get("_playOpen")! == "vanilla/room", "pad room: back goes up a menu"); s.Navigate("play"); Step();
 
             // the pads are free while a game runs

@@ -20,40 +20,59 @@ public sealed partial class ClassicSurface
         if (menus.FirstOrDefault(m => m.Id == PanelOf(id)) is not { } panel) return null;
         if (id == panel.Id) return panel;
         bool on = !Taken && _roomAsking == null;
-        if (id.EndsWith("/code"))
-            return new(id, "Join", "", _roomAsking != null ? "Checking…" : _roomWrong ? "That is not a room code: it has 10 letters and digits, like XXXXX-XXXXX." : "",
+        // (while the host or the router is asked: what is being done, and a way to stop it)
+        bool host = !id.EndsWith("/code");   // (each as large as the tile it takes the place of)
+        PlayItem doing = new("", _roomDoing, "", host || !_playRows), stop = new("play:room:stop", "Cancel", "Go back without starting the game.", host, Icon: "cancel");
+        if (!host)
+        {
+            PlayItem code = new("play:room:code", "Room code", "Type or paste your friend's room code.", true, on);
+            return new(id, "Join", "", RoomLooking ? "" : _roomSays != "" ? _roomSays : _roomTyped == "" ? "Your friend gets the code when they host." : "", RoomLooking ? [code, doing, stop] :
             [
-                new("play:room:code", "Room code", "Type or paste your friend's room code.", true, on),
-                new("play:room:paste", "Paste code", "Type or paste your friend's room code.", On: on),
-                new("play:room:go", "Join", "In the game: Local Wireless > Rooms List, then the host's room.", On: on),
+                code,
+                new("play:room:paste", "Paste code", "A whole message with the code in it works too.", On: on),
+                new("play:room:go", "Join", "In the game: Local Wireless > Rooms List.", On: on),
             ]);
-        return new(id, "Private room", "", _roomAsking != null ? "Checking…" : "The room code holds your internet address. Only share it with people you trust.",
+        }
+        string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
+        return new(id, "Private room", "", OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
         [
             new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
             new("play:room:join", "Join", "Enter a friend's room code.", true, on),
-        ], panel.Id == "mods" && _roomAsking == null ? "Everyone in the room needs the same mods." : "");
+        ], panel.Id == "mods" ? trust + "\n" + UiLocaleText("Everyone in the room needs the same mods.") : trust);
     }
 
     // Two buttons of the size of Vanilla's, one over the other, beside the logo in a head of the room's mark. The code's page is laid out alike, with its own mark whole.
     static MenuLook RoomLook => new(_ =>
-        [[(168, 118), (708, 156), (702, 328), (138, 304)], [(136, 326), (700, 350), (680, 510), (112, 508)]],
-        (13.5f, 17), (1022, 272), (35, 17), (1702, 240), 0, new(800, 40, 444, 464), .5f, new(66, 548, 770, 60), Big: .7f, Behind: "room");
+        [[(168, 106), (708, 144), (702, 316), (138, 292)], [(136, 314), (700, 338), (680, 498), (112, 496)]],
+        (13.5f, 17), (1022, 272), (35, 17), (1702, 240), 0, new(800, 40, 444, 464), .5f, new(66, 530, 770, 76), Big: .7f, Behind: "room");
     static MenuLook CodeLook => new(_ =>
         [[(158, 130), (836, 160), (826, 316), (134, 306)], [(132, 328), (470, 333), (452, 458), (114, 460)], [(496, 333), (824, 338), (814, 454), (478, 458)]],
-        (23, 24), (1040, 292), (44, 24), (1181, 287), 0, default, 0, new(66, 548, 770, 60), Behind: "join");
+        (23, 24), (1040, 292), (44, 24), (1181, 287), 0, default, 0, new(106, 486, 720, 60), Behind: "join");
 
     // ---- the code ----
     const int CodeLetters = 10;
     string _roomTyped = ""; bool _roomWrong; object? _roomAsking;
+    string _roomSays = "";     // (what is wrong with the code or the paste, below it)
+    bool _roomKept;            // (the code is an earlier one or was tried, untouched since: what is typed takes its place)
+    string _roomDoing = ""; double _roomAskedAt;
+    // An answer that comes at once is not worth a change of the page.
+    bool RoomLooking => _roomAsking != null && !HasPrompt && Now - _roomAskedAt >= .2;
     bool CodeOpen => !IsInstaller && _view == "play" && _playOpen.EndsWith("/code");
 
     /// <summary>the way to play that the open room menu belongs to</summary>
     public string RoomPanel => PanelOf(_playOpen);
     public string RoomCode => _roomTyped.Length == CodeLetters ? _roomTyped[..5] + "-" + _roomTyped[5..] : _roomTyped;
-    /// <summary>the menu waits for the host's or the router's answer; it can be left meanwhile, and RoomAsked is false from then on</summary>
-    public object RoomAsk() { _roomAsking = new(); InvalidateVisual(); return _roomAsking; }
+    /// <summary>the menu waits for the host's or the router's answer and says what is being done; it can be stopped or left meanwhile, and RoomAsked is false from then on</summary>
+    public object RoomAsk(string doing) { _roomDoing = doing; _roomAsking = new(); RoomAskAgain(_roomAsking); return _roomAsking; }
+    public void RoomAskAgain(object asked)
+    {
+        if (!RoomAsked(asked)) return;
+        _roomKept = CodeOpen; _roomAskedAt = Now; _hover = ""; _sel = CodeOpen ? 2 : 0; InvalidateVisual();
+        Avalonia.Threading.DispatcherTimer.RunOnce(InvalidateVisual, TimeSpan.FromMilliseconds(220));
+    }
     public bool RoomAsked(object asked) => ReferenceEquals(asked, _roomAsking);
-    public void RoomAskEnd(object asked) { if (RoomAsked(asked)) { _roomAsking = null; InvalidateVisual(); } }
+    public void RoomAskEnd(object asked) { if (RoomAsked(asked)) RoomStop(); }
+    void RoomStop() { _roomAsking = null; _hover = ""; _sel = CodeOpen ? 2 : 0; InvalidateVisual(); }
 
     /// <summary>a question about the answer: "yes", "mid" or "no"</summary>
     public Task<string> RoomWarn(string title, string text, string yes, string mid = "")
@@ -70,43 +89,53 @@ public sealed partial class ClassicSurface
     void OpenRoomCode()
     {   // (with the code that was last joined)
         string kept = Project?.ConfigFile("join_code.txt") ?? "";
-        try { _roomTyped = File.Exists(kept) ? CodeOnly(File.ReadAllText(kept)) : ""; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _roomTyped = ""; }
-        _roomWrong = false; OpenPlayMenu(PanelOf(_playOpen) + "/room/code");
-        if (_roomTyped.Length == CodeLetters) _sel = 2;
+        if (_roomTyped.Length != CodeLetters || _roomWrong) try { _roomTyped = File.Exists(kept) ? CodeOnly(File.ReadAllText(kept)) : ""; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _roomTyped = ""; }
+        _roomWrong = false; _roomSays = ""; OpenPlayMenu(PanelOf(_playOpen) + "/room/code");
+        _roomKept = _roomTyped.Length == CodeLetters;
+        if (_roomKept) _sel = 2;
     }
 
-    static string CodeOnly(string text) => string.Concat(OpenSmash.Core.PrivatePlay.CleanCode(text).Where(char.IsAsciiLetterOrDigit).Take(CodeLetters));
+    // (O is written 0, and I and L are 1, as the game reads them: no code has these letters)
+    static string CodeOnly(string text) => string.Concat(OpenSmash.Core.PrivatePlay.CleanCode(text).Where(char.IsAsciiLetterOrDigit).Take(CodeLetters)).Replace('O', '0').Replace('I', '1').Replace('L', '1');
+    // The letters that cannot be right: U is in no code, and the first one is 0 to 7. With none of them it is all of it.
+    static bool BadLetter(string code, int i) => code[i] == 'U' || i == 0 && code[0] > '7';
+    static bool IsCode(string typed) => typed.Length == CodeLetters && OpenSmash.Core.PrivatePlay.ReadRoomCode(typed, out _, out _);
+    bool RoomRight()
+    {
+        if (IsCode(_roomTyped)) { _roomWrong = false; _roomSays = ""; return true; }
+        int left = CodeLetters - _roomTyped.Length; _roomWrong = left == 0; _hover = ""; _sel = 0;
+        _roomSays = left == CodeLetters ? "Enter a friend's room code." : left > 0 ? OpenSmash.Launcher.UiLocale.Format("A room code has {0} letters and digits.", CodeLetters) : "That is not a room code. Check it with your friend.";
+        Bump(Key.Right); InvalidateVisual(); return false;
+    }
 
     void RoomType(string text)
     {
         if (_roomAsking != null) return;
-        string more = CodeOnly(text), now = _roomTyped;
+        string more = CodeOnly(text), now = _roomKept ? "" : _roomTyped;
         if (more == "") return;
-        _roomTyped = CodeOnly(now.Length == CodeLetters ? now : now + more); _roomWrong = false; _hover = ""; _keys = true;
-        if (_roomTyped == now) { _sel = 2; Bump(Key.Right); return; }
-        _sel = _roomTyped.Length == CodeLetters ? 2 : 0;   // (a full code: on to Join)
+        _hover = ""; _keys = true;
+        if (now.Length == CodeLetters) { _sel = _roomWrong ? 0 : 2; Bump(Key.Right); return; }
+        _roomTyped = CodeOnly(now + more); _roomWrong = _roomKept = false; _roomSays = ""; _sel = 0;
+        if (_roomTyped.Length == CodeLetters && RoomRight()) _sel = 2;   // (a whole code: on to Join)
         InvalidateVisual();
     }
-    void RoomErase()
+    void RoomErase(bool all = false)
     {
         if (_roomAsking != null) return;
         if (_roomTyped == "") { Bump(Key.Left); return; }
-        _roomTyped = _roomTyped[..^1]; _roomWrong = false; _hover = ""; _sel = 0; InvalidateVisual();
+        _roomTyped = all ? "" : _roomTyped[..^1]; _roomWrong = _roomKept = false; _roomSays = ""; _hover = ""; _sel = 0; InvalidateVisual();
     }
     async void RoomPaste()
     {
         string copied = "";
         // (a clipboard that fails to answer must not end the launcher: this handler has no caller to catch it)
-        try { if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) copied = CodeOnly(await clipboard.TryGetTextAsync() ?? ""); }
+        try { if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) copied = await clipboard.TryGetTextAsync() ?? ""; }
         catch (Exception) { }
-        if (!CodeOpen || copied == "") return;
-        _roomTyped = ""; RoomType(copied);
+        if (!CodeOpen || HasPrompt || _roomAsking != null) return;   // (left, or already on the way, while the clipboard was read)
+        if (OpenSmash.Core.PrivatePlay.FindCode(copied) is { } code) { _roomTyped = ""; RoomType(code); return; }
+        _roomSays = "There is no room code to paste. Copy it first."; _hover = ""; _sel = 1; Bump(Key.Right); InvalidateVisual();
     }
-    void RoomGo()
-    {
-        if (OnlineSettings.IsRoomCode(RoomCode)) { ActionRequested?.Invoke("room:join"); return; }
-        _roomWrong = true; _hover = ""; _sel = 0; Bump(Key.Right); InvalidateVisual();
-    }
+    void RoomGo() { if (RoomRight()) ActionRequested?.Invoke("room:join"); }
 
     bool ActivateRoom(string id)
     {
@@ -114,8 +143,10 @@ public sealed partial class ClassicSurface
         {
             case "play:room:host": if (!Busy && _roomAsking == null) ActionRequested?.Invoke("room:host"); return true;
             case "play:room:join": if (_roomAsking == null) OpenRoomCode(); return true;
+            case "play:room:stop": if (Now - _roomAskedAt > .6) RoomStop(); return true;   // (not by the second half of a double click on what was there)
             case "play:room:code" when _padKey:   // (a controller has the keyboard on the screen: PadBoard.cs)
-                if (!Busy && _roomAsking == null) OpenBoard("Room code", RoomCode, CodeLetters + 1, false, v => { _roomTyped = ""; _roomWrong = false; RoomType(v); }); return true;
+                if (!Busy && _roomAsking == null) OpenCodeBoard(); return true;
+            case "play:room:code" when _used == UsedLast.Mouse: _hover = ""; _sel = 0; return true;   // (a click there is about to type)
             case "play:room:code":
             case "play:room:go": if (!Busy && _roomAsking == null) RoomGo(); return true;
             case "play:room:paste": RoomPaste(); return true;
@@ -124,7 +155,8 @@ public sealed partial class ClassicSurface
     }
 
     // The ten places of the code on their tile, turned the way it is: the letters like the names of the menus, the next place framed.
-    void PaintRoomCode(Graphics g, (float X, float Y)[] at, Color c, bool on)
+    void PaintRoomCode(Graphics g, (float X, float Y)[] at, Color c, bool on) => PaintCode(g, at, c, on, _roomTyped, _roomWrong);
+    void PaintCode(Graphics g, (float X, float Y)[] at, Color c, bool on, string typed, bool wrong)
     {
         float s = _s, w = (at[1].X - at[0].X + at[2].X - at[3].X) / 2, h = (at[3].Y - at[0].Y + at[2].Y - at[1].Y) / 2;
         var tile = new Perspective(w, h, new(at[0].X, at[0].Y), new(at[1].X, at[1].Y), new(at[2].X, at[2].Y), new(at[3].X, at[3].Y));
@@ -136,15 +168,15 @@ public sealed partial class ClassicSurface
         }
         for (int i = 0; i < CodeLetters; i++)
         {
-            bool full = i < _roomTyped.Length, next = on && i == _roomTyped.Length; float k = 5 * s;
+            bool full = i < typed.Length, next = on && i == typed.Length, bad = wrong && full && (BadLetter(typed, i) || !typed.Select((_, j) => BadLetter(typed, j)).Any(b => b)); float k = 5 * s;
             if (next) Box(x - k, y - k, x + one + k, y + high + k, Color.FromArgb(255, 255, 244, 58));
             Box(x, y, x + one, y + high, next || !full ? Color.FromArgb(next ? 255 : 150, 12, 9, 6) : Color.FromArgb(215, 12, 9, 6));
-            Box(x + one * .14f, y + high * .86f, x + one * .86f, y + high * .9f, full ? ArtworkTheme.Fade(Color.White, .35f) : ArtworkTheme.Mix(c, Color.White, .6f));
+            Box(x + one * .14f, y + high * .86f, x + one * .86f, y + high * .9f, bad ? Color.FromArgb(255, 255, 244, 58) : full ? ArtworkTheme.Fade(Color.White, .35f) : ArtworkTheme.Mix(c, Color.White, .6f));
             if (full)
             {
-                string letter = _roomTyped[i].ToString(); float px = high * .66f; var (_, nw, ntop, cap) = NamePath(letter); float q = px / 100; var f = FH(px);
+                string letter = typed[i].ToString(); float px = high * .66f; var (_, nw, ntop, cap) = NamePath(letter); float q = px / 100; var f = FH(px);
                 using var p = new GraphicsPath(); p.AddString(letter, f.FontFamily, (int)f.Style, px, new PointF(x + (one - nw * q) / 2, y + high * .46f - (ntop + cap / 2) * q), ArtworkTheme.Typo);
-                p.Warp(tile); InkName(g, p, px, _roomWrong ? Color.FromArgb(255, 255, 190, 176) : Color.White, 1, Color.Transparent);
+                p.Warp(tile); InkName(g, p, px, bad ? Color.FromArgb(255, 255, 244, 58) : Color.White, 1, Color.Transparent);
             }
             x += one + gap;
             if (i == CodeLetters / 2 - 1) { Box(x + dash * .12f - gap * .5f, y + high * .46f, x + dash * .88f - gap * .5f, y + high * .54f, ArtworkTheme.Mix(c, Color.White, .8f)); x += dash - gap; }
