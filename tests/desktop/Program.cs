@@ -7,6 +7,7 @@ using OpenSmash.Core;
 
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
+if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--process-fixture"))
 {
     Console.WriteLine("stdout fixture");
