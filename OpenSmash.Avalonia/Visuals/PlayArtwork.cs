@@ -286,7 +286,7 @@ public sealed partial class ClassicSurface
         var (cx, cy) = DiscAt(n, W, top, bottom);
         float In(int i) => ArtworkTheme.Ease(Clamp01((t - .05f - i * .04f) / .34f));   // (the panels come in from the page's edges)
         var page = new RectangleF(0, top, W, bottom - top);
-        string state = "panels:" + OpenSmash.Launcher.UiLocale.Language + _playRows + string.Join('|', menus.Select(m => m.Id + m.Percent));
+        string state = "panels:" + OpenSmash.Launcher.UiLocale.Language + _playRows + string.Join('|', menus.Select(m => m.Id + (m.Percent >= 0)));
         Bitmap Resting() => PageImage(state, W, top, bottom, to =>
         {
             using (var b = new SolidBrush(Color.Black)) to.FillRectangle(b, page);
@@ -342,7 +342,8 @@ public sealed partial class ClassicSurface
         bool still = !live || !Moving("play:open:" + menus[sel].Id);   // (Feel.cs)
         if (!come && since > .3f && still)
         {   // (at rest, or flown into: one picture of it all)
-            g.DrawImage(Whole(), page, _alpha);
+            g.DrawImage(Whole(), page, _alpha); PaintPanelBars(g, menus, W, top, bottom, _ => 0);
+            if (live && !_playRows && Drift(since - .5f) is var drift && drift != 0) Pour(g, since, DiscR * s, PanelShape(sel, n, W, top, bottom, s, false), drift);
             if (live && !_playRows) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
             if (live && chosen == null && since > .4f && !WarmMenu(menus[sel], W, top, bottom)) WarmPlates();   // (one thing a frame)
             return;
@@ -359,6 +360,7 @@ public sealed partial class ClassicSurface
             }
             PaintPanelWords(g, menus, sel, W, top, bottom, true, since);
             if (!_playRows) Pour(g, since, DiscR * s, own);
+            PaintPanelBars(g, menus, W, top, bottom, _ => 0);
             return;
         }
         if (!come) g.DrawImage(Resting(), page, _alpha);
@@ -371,6 +373,7 @@ public sealed partial class ClassicSurface
             g.DrawImage(Resting(), page, _alpha); g.Restore(st);
         }
         Front(g, since);
+        PaintPanelBars(g, menus, W, top, bottom, i => Slide(i, PanelShape(i, n, W, top, bottom, s, _playRows)) + (live && i == sel ? Nudge.X : 0));
 
         void Panel(Graphics g, float since, bool bare = false)
         {
@@ -430,7 +433,7 @@ public sealed partial class ClassicSurface
         g.Restore(landing);
         }
         // the picture in the middle, in the selected panel's colour
-        void Pour(Graphics g, float since, float rr, (float X, float Y)[] own)
+        void Pour(Graphics g, float since, float rr, (float X, float Y)[] own, float drift = 0)
         {
             using var round = new GraphicsPath();
             round.AddEllipse(new RectangleF(cx - rr, cy - rr, 2 * rr, 2 * rr));
@@ -447,7 +450,8 @@ public sealed partial class ClassicSurface
                 using (var white = new SolidBrush(A(Color.White))) g.FillPolygon(white, Side(at - 10 * s));
                 using var part = new GraphicsPath(); part.AddPolygon(Side(at)); g.SetClip(part, CombineMode.Intersect);
             }
-            g.DrawImage(SceneImage(PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s), full, _alpha);
+            g.DrawImage(SceneImage(PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s, mark: drift == 0), full, _alpha);
+            if (drift != 0) SceneMark(g, PanelColor(menus[sel].Id), full.X, full.Y, z, z, .5f, .86f, drift);
             g.Restore(st);
         }
     }
@@ -516,9 +520,18 @@ public sealed partial class ClassicSurface
         float w = NameWidth(m.Title, px); if (w > room) { px *= room / w; w = room; }
         float bounce = on ? 1 + .06f * (1 - ArtworkTheme.Ease(Clamp01(since / .2f))) : 1;
         PaintName(g, m.Title, row ? nx + w / 2 : nx, ny, px * bounce, pale, on ? 1 : 0, under);
-        if (m.Percent < 0) return;
-        float bw = Math.Min((row ? 280 : 150) * s, room);   // (between the curve and the dark wedge)
-        PaintPanelBar(g, m.Percent, row ? nx : nx - bw / 2, ny + px * .365f + (row ? 14 : 24) * s, bw);
+    }
+    // How far an install is, under the panel's name. (Not in the kept pictures: it moves.)
+    void PaintPanelBars(Graphics g, PlayMenu[] menus, float W, float top, float bottom, Func<int, float> aside)
+    {
+        float s = _s;
+        for (int i = 0; i < menus.Length; i++)
+        {
+            var m = menus[i]; if (m.Percent < 0) continue;
+            var (_, nx, ny, px, room, row) = PanelWords(menus, i, W, top, bottom); float w = NameWidth(m.Title, px); if (w > room) px *= room / w;
+            float bw = Math.Min((row ? 280 : 150) * s, room);   // (between the curve and the dark wedge)
+            PaintPanelBar(g, JobShown(m), (row ? nx : nx - bw / 2) + aside(i), ny + px * .365f + (row ? 14 : 24) * s, bw);
+        }
     }
 
     // ---- large names ----
@@ -566,7 +579,7 @@ public sealed partial class ClassicSurface
     Color Rim(Color c) => c.R > c.B && c.R > c.G ? ArtworkTheme.Mix(c, Color.FromArgb(255, 255, 60, 30), .35f) : ArtworkTheme.Mix(Vivid(c), Color.White, .12f);
     static Color Vivid(Color c) => Color.FromArgb(255, Math.Min(255, c.R * 112 / 100 + 4), Math.Min(255, c.G * 104 / 100), Math.Min(255, c.B * 104 / 100));
 
-    void PaintPanelBar(Graphics g, int percent, float x, float y, float w)
+    void PaintPanelBar(Graphics g, float percent, float x, float y, float w)
     {
         float h = 10 * _s, k = 2.5f * _s;
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
@@ -682,15 +695,15 @@ public sealed partial class ClassicSurface
         int sel = Array.FindIndex(m.Items, i => i.Id != "" && i.Id == chosen);
         if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].Help);
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
-        string state = "page:" + m.Id + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + m.Percent + string.Join('|', m.Items.Select(i => i.Label + i.On + i.Icon));
+        string state = "page:" + m.Id + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
         void Still(Graphics to)
         {
             PaintMenuField(to, m.Id, c, W, top, bottom);
-            for (int i = 0; i < n; i++) PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, look, false, m.Percent, 9, laid[i]);
+            for (int i = 0; i < n; i++) if (m.Items[i].Id != "") PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, look, false, -1, 9, laid[i]);
             PaintMenuStrip(to, m, strip, c);
         }
-        void Chosen(Graphics to, float late) { if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, look, true, m.Percent, late, laid[sel]); }
+        void Chosen(Graphics to, float late) { if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, look, true, -1, late, laid[sel]); }
         void Beside(Graphics to, float seen) { PaintMenuPicture(to, m.Id, c, W, top, bottom, seen); PaintMenuName(to, m, top, seen, back); }
         var page = new RectangleF(0, top, W, bottom - top);
         // (with the choice lit but without the picture and the name: what flies in and out)
@@ -706,21 +719,52 @@ public sealed partial class ClassicSurface
         void Lit(int i, Graphics? to)
         {
             var r = Round(i);
-            var image = Drawn(LitKey(i).Item1, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], Page(tiles[i]), c, look, true, m.Percent, 9, laid[i]); });
+            var image = Drawn(LitKey(i).Item1, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], Page(tiles[i]), c, look, true, -1, 9, laid[i]); });
             to?.DrawImage(image, r, _alpha);
+        }
+        // (what is being done: its tile when nothing is done and when all is, as far as it is, and the words over it)
+        void Job(int i, float done)
+        {
+            var r = Round(i); var at = Page(tiles[i]); string key = LitKey(i).Item1.Replace("+lit+", "+job+");
+            Bitmap Ground(float far) => Drawn(key + "+" + far, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], at, c, look, false, far, 9, laid[i], words: false); });
+            g.DrawImage(Ground(m.Items[i].Main && done >= 0 ? 0 : -1), r, _alpha);
+            if (m.Items[i].Main && done > 0)
+            {
+                using var part = Done(look.Sloped && !_playRows ? Corners(at) : at, done); var st = g.Save(); g.SetClip(part, CombineMode.Intersect);
+                g.DrawImage(Ground(100), r, _alpha); g.Restore(st);
+            }
+            g.DrawImage(Drawn(key + m.Items[i].Label, r.Width, r.Height, (on, _, _) => { on.TranslateTransform(-r.X, -r.Y); PaintMenuTile(on, m.Items[i], at, c, look, false, -1, 9, laid[i], ground: false); }), r, _alpha);
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
-        if (since > .3f && live && shown >= 1 && back <= 0 && still)
+        float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - _playOpenAt) - FlyIn - .4f) : 0;
+        void Float() { if (drift != 0) { PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, drift); PaintMenuName(g, m, top, 1, 0); } }
+        if (m.Items.Any(i => i.Id == ""))
+        {   // (something is being done: what says how far it is moves all the time, so it is in none of the pictures)
+            bool open = live && shown >= 1 && back <= 0; float done = JobShown(m);
+            g.DrawImage(open ? Open() : PageImage(state, W, top, bottom, Still), page, _alpha);
+            if (!open) PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); else Float();
+            for (int i = 0; i < n; i++)
+            {
+                if (m.Items[i].Id != "") continue;
+                Job(i, done);
+                if (open && m.Items[i].Main && m.Items[i].Label != "Playing") WorkingLight(g, look.Sloped && !_playRows ? Corners(Page(tiles[i])) : Page(tiles[i]), Page(tiles[i]), done);   // (Feel.cs)
+            }
+            if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); }
+            if (!open) PaintMenuName(g, m, top, shown, back);
+            if (open && sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
+        }
+        else if (since > .3f && live && shown >= 1 && back <= 0 && still)
         {
-            g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, Whole), page, _alpha);
+            if (drift == 0) g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, Whole), page, _alpha);
+            else { g.DrawImage(Open(), page, _alpha); Float(); if (sel >= 0) Lit(sel, g); }
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
             if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i))) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
-        else if (since > .3f && still) { g.DrawImage(Flying(), page, _alpha); Beside(g, shown); }
+        else if (since > .3f && still) { g.DrawImage(Flying(), page, _alpha); Beside(g, shown); if (!live && shown >= 1) { Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
         else if (live && shown >= 1 && back <= 0 && still)
         {   // (a move: only the choice just taken changes)
-            g.DrawImage(Open(), page, _alpha);
+            g.DrawImage(Open(), page, _alpha); Float();
             if (sel < 0) return;
             var at = Page(tiles[sel]); bool on = m.Items[sel].On; float o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s, white = .6f * (1 - since / .16f);
             void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
@@ -728,7 +772,7 @@ public sealed partial class ClassicSurface
             Lit(sel, g);
             if (on && white > 0) Fill(Wider(at, -6 * s), ArtworkTheme.Fade(Color.White, white));
         }
-        else { g.DrawImage(PageImage(state, W, top, bottom, Still), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
+        else { g.DrawImage(PageImage(state, W, top, bottom, Still), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
         if (live)
         {
@@ -773,7 +817,7 @@ public sealed partial class ClassicSurface
         DrawMark(g, LookOf(id).Behind ?? id, mark.At, Color.White);
         g.Restore(clip);
     }
-    void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, float shown)
+    void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, float shown, float drift = 0)
     {
         if (_playRows || shown <= 0) return;
         float s = _s, h = bottom - top;
@@ -784,8 +828,10 @@ public sealed partial class ClassicSurface
         using var path = new GraphicsPath(); path.Holes();
         foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
         var clip = g.Save(); g.SetClip(room); g.SetClip(path, CombineMode.Intersect);
-        var image = SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big);
-        g.DrawImage(image, new RectangleF(MathF.Round(room.X - 15 * s), MathF.Round(room.Y), image.Width, image.Height), _alpha * shown);   // (its own size, so that it is only copied)
+        var image = SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big, drift == 0);
+        var at = new RectangleF(MathF.Round(room.X - 15 * s), MathF.Round(room.Y), image.Width, image.Height);   // (its own size, so that it is only copied)
+        g.DrawImage(image, at, _alpha * shown);
+        if (drift != 0) SceneMark(g, c, at.X, at.Y, at.Width, at.Height, look.Middle, look.Big, drift);
         g.Restore(clip);
     }
 
@@ -911,7 +957,7 @@ public sealed partial class ClassicSurface
     }
 
     // One tile. Its mark and name lie on it, turned the way it is.
-    void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, MenuLook look, bool on, int percent, float since, TileText text)
+    void PaintMenuTile(Graphics g, PlayItem item, (float X, float Y)[] at, Color c, MenuLook look, bool on, float percent, float since, TileText text, bool ground = true, bool words = true)
     {
         float s = _s;
         Color bright = look.Lit ?? Vivid(c), above = ArtworkTheme.Mix(bright, Color.Black, .1f);   // (the selected tile runs from this down to bright)
@@ -927,28 +973,31 @@ public sealed partial class ClassicSurface
             Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); Fill(Wider(at, 3.5f * s), Color.FromArgb(255, 226, 196, 16)); Fill(Wider(at, 1.5f * s), Color.Black);
             inside = Wider(at, -6 * s);
         }
-        using var path = PolyPath(inside);
-        var box = path.GetBounds();
-        if (!lit) Fill(at, ArtworkTheme.Fade(dark, .95f));
-        else using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(above), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
-        var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-        if (look.Sloped && !_playRows) at = Corners(at);   // (from here on: what lies on the tile)
-        if (job && item.Main && percent >= 0)
-        {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
-            float far = Math.Clamp(percent, 0, 100) / 100f;
-            (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
-            if (at.Length == 4) Fill([(box.X, box.Y), Along(at[0], at[1]), Along(at[3], at[2]), (box.X, box.Bottom)], bright);
-            else using (var b = new SolidBrush(A(bright))) g.FillRectangle(b, box.X, box.Y, box.Width * far, box.Height);
+        if (ground)
+        {
+            using var path = PolyPath(inside);
+            var box = path.GetBounds();
+            if (!lit) Fill(at, ArtworkTheme.Fade(dark, .95f));
+            else using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(above), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
+            var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
+            if (look.Sloped && !_playRows) at = Corners(at);   // (from here on: what lies on the tile)
+            if (job && item.Main && percent >= 0)
+            {   // (how far it is: from the left side, its edge turning from that side's slope to the right one's)
+                float far = Math.Clamp(percent, 0, 100) / 100f;
+                (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
+                if (at.Length == 4) Fill([(box.X, box.Y), Along(at[0], at[1]), Along(at[3], at[2]), (box.X, box.Bottom)], bright);
+                else using (var b = new SolidBrush(A(bright))) g.FillRectangle(b, box.X, box.Y, box.Width * far, box.Height);
+            }
+            if (look.Pattern is { } pattern && !job && !_playRows && at.Length == 4) PaintTilePattern(g, pattern, at, lit ? ArtworkTheme.Fade(ArtworkTheme.Mix(c, Color.Black, .45f), .3f) : ArtworkTheme.Fade(bright, .11f), item.Main);
+            if (lit || job && item.Main) Hatch(g, box.X, box.Y, box.Width, box.Height, .045f, 5);
+            if (lit)
+            {   // (darker towards the frame)
+                for (int i = 1; i <= 6; i++) using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .05f)), i * 6 * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
+                if (since < .16f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .16f))))) g.FillPath(b, path);
+            }
+            g.Restore(st);
         }
-        if (look.Pattern is { } pattern && !job && !_playRows && at.Length == 4) PaintTilePattern(g, pattern, at, lit ? ArtworkTheme.Fade(ArtworkTheme.Mix(c, Color.Black, .45f), .3f) : ArtworkTheme.Fade(bright, .11f), item.Main);
-        if (lit || job && item.Main) Hatch(g, box.X, box.Y, box.Width, box.Height, .045f, 5);
-        if (lit)
-        {   // (darker towards the frame)
-            for (int i = 1; i <= 6; i++) using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .05f)), i * 6 * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
-            if (since < .16f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .16f))))) g.FillPath(b, path);
-        }
-        g.Restore(st);
-
+        if (!words) return;
         float dim = _alpha; if (!item.On) _alpha *= .4f;
         Color ink = lit || job && item.Main ? Color.White : pale;
         if (!job)

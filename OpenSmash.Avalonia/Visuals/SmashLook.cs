@@ -16,7 +16,7 @@ public sealed partial class ClassicSurface
         "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
-        "play" => Color.FromArgb(255, 226, 142, 32),
+        "play" => _playOpen != "" ? PanelColor(_playOpen) : PlayOrange,
         _ => Color.FromArgb(255, 36, 106, 212),
     };
 
@@ -110,8 +110,8 @@ public sealed partial class ClassicSurface
     void PaintBackArrow(Graphics g, float cx, float cy)
     {
         float s = _s;
-        using (var pen = new Pen(Color.White, 4 * s))
-        using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 3 * s, cy - 6 * s); }
+        using (var pen = new Pen(A(Color.White), 4 * s))
+        using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 4 * s, cy - 6 * s); }
         Poly(g, Color.White, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));
     }
 

@@ -35,6 +35,7 @@ public sealed partial class ClassicSurface
             float s = _s, h = HeaderH * s, cy = h / 2;
             var st = PushFade(g, _shownAt < 0 ? 0 : _lead > 0 ? 1 : Up((float)(Now - _shownAt), 0, 0.6f), 0); g.TranslateTransform(0, -h * BarAway);   // (Feel.cs)
             using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h * 2 * (BarAway > 0 ? 1 : .5f));
+            ArtworkTheme.Accent = BarColor();
 
             float right = PaintWindowButtons(g, W);
             using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s))) g.DrawLine(pen, right, cy - 15 * s, right, cy + 15 * s);
@@ -101,18 +102,27 @@ public sealed partial class ClassicSurface
                 if (lead > 0) { var at = new Turn(z / 48, 0, x, cy - z / 2); DrawMark(g, marks[i], at.At, ink); }
                 ArtworkTheme.Label(g, names[i], nf, A(ink), x + lead, 0, h);
                 if (on) NavPointer(g, NavPlace(x + w / 2), h);
-                if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);
+                if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(NewsYellow))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);   // (News' own colour)
                 AddHit(ids[i], x - gap / 2, 0, w + gap, h - s);
                 x += w + gap;
             }
+            ArtworkTheme.Accent = PageColor();
             PopFade(g, st);
+        }
+
+        // The page's colour in the header: a new one flashes up, as a selection does.
+        Color _barNow; double _barAt = -9;
+        Color BarColor()
+        {
+            var c = PageColor(); if (c != _barNow) (_barAt, _barNow) = (_barNow.A == 0 ? -9 : Now, c);
+            return Lively ? ArtworkTheme.Mix(c, Color.White, .7f * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _barAt) / .25f)))) : c;
         }
 
         // The open page in the header: a small arrow up at its name, in the page's colour.
         void NavPointer(Graphics g, float cx, float h)
         {
             float s = _s;
-            Poly(g, ArtworkTheme.Mix(PageColor(), Color.White, .12f), (cx, h - 11 * s), (cx + 11 * s, h), (cx - 11 * s, h));
+            Poly(g, ArtworkTheme.Mix(ArtworkTheme.Accent, Color.White, .12f), (cx, h - 11 * s), (cx + 11 * s, h), (cx - 11 * s, h));
         }
 
         // Work going on (the game starting, shaders, plugins, mods): a strip along the window's bottom. Nothing is there otherwise.
