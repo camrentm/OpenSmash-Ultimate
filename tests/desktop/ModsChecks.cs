@@ -78,6 +78,9 @@ static class ModsChecks
             Press(Key.Escape); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "mods: Escape clears the search and stays");
             s.Activate("modshow:off"); Check(About() == "Every mod is on.", "mods: an empty Off list says that every mod is on"); s.Activate("modshow:all");
 
+            Press(Key.Down); s.ChooseModImport(); Frame(1).Dispose(); Frame(.1).Dispose();
+            Check((string)Get("_hover")! == "modal:yes", "mods: Add starts on the file, not on Cancel"); s.Activate("modal:no");
+
             var shared = Enumerable.Range(0, 14).Select(_ => (new[] { "Mod 00", "Mod 01" }, "Mod 01")).Append((new[] { "Mod 02", "Mod 01" }, "Mod 01")).ToList();
             string found = s.ModCheckText(shared, ["Mod 03"]);
             Check(found.StartsWith("Mod 01 replaces 14 files of Mod 00.\nMod 01 replaces 1 file of Mod 02.\nIf something") && found.EndsWith("Newer on GameBanana:\nMod 03"), "mods: Check says which mod replaces another's files");

@@ -486,6 +486,16 @@ def main(argv):
             log("percent 100")
             log("installed: " + ", ".join(names))
             return result(True, names=names)
+        if cmd == "add":   # (what the player has on this PC: downloaded files as they are, or folders)
+            if len(argv) < 3:
+                raise mods.Error("name the mod's file or folder")
+            names = []
+            for path in argv[2:]:
+                names += mods.install(tree, path)
+                log("installed: " + os.path.basename(path))
+            normalize_picks(tree, prefer=names[:1])
+            mods.apply(tree, log)
+            return result(True, names=names)
         if cmd == "remove":
             if len(argv) < 3:
                 raise mods.Error("name the mod's folder")

@@ -395,18 +395,18 @@ def install(tree, archive, name=None, meta=None):
     state = tree.load()
     added = []
     with tempfile.TemporaryDirectory(prefix="opensmash-mod-") as tmp:
-        if os.path.isdir(archive):
-            shutil.copytree(archive, os.path.join(tmp, "x"))
-        else:
-            os.makedirs(os.path.join(tmp, "x"))
-            extract(archive, os.path.join(tmp, "x"))
-        roots = find_roots(os.path.join(tmp, "x"))
-        if not roots and plugins(os.path.join(tmp, "x")):   # (only code: a moveset or gameplay plugin, recompiled into the game)
-            roots = [os.path.join(tmp, "x")]
+        top = os.path.abspath(archive)   # (a folder is only read)
+        if not os.path.isdir(archive):
+            top = os.path.join(tmp, "x")
+            os.makedirs(top)
+            extract(archive, top)
+        roots = find_roots(top)
+        if not roots and plugins(top):   # (only code: a moveset or gameplay plugin, recompiled into the game)
+            roots = [top]
         if not roots:
             raise Error(f"{os.path.basename(archive)} has no files laid out as the game's (fighter/, ui/, sound/, stream;/ ...) "
                         "and no Skyline plugin (.nro)")
-        base = safe_name(name or os.path.splitext(os.path.basename(archive))[0])
+        base = safe_name(name or (os.path.basename(top) if os.path.isdir(archive) else os.path.splitext(os.path.basename(archive))[0]))
         on = []   # (the game files of each of this pack's mods turned on)
         for root in roots:
             leaf = os.path.basename(root)

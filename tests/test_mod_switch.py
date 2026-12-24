@@ -184,6 +184,28 @@ class OsMods(unittest.TestCase):
         with answer(503), self.assertRaises(error):   # (GameBanana itself is down: nothing is known)
             os_mods.mods.updates(self.tree)
 
+    def test_add_takes_a_file_and_a_folder(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as away:
+            packed = os.path.join(away, 'Red Suit.zip')
+            with zipfile.ZipFile(packed, 'w') as z:
+                z.writestr('Red Suit/fighter/mario/a.nutexb', b'x')
+            folder = os.path.join(away, 'Night v1.2')   # (the mod is one level down, as a download unpacks)
+            os.makedirs(os.path.join(folder, 'Night', 'stage'))
+            with open(os.path.join(folder, 'Night', 'stage', 'b.nutexb'), 'wb') as f:
+                f.write(b'x')
+            empty = os.path.join(away, 'notes')
+            os.makedirs(empty)
+            code, lines = self.run_cmd('add', packed, folder)
+            self.assertEqual((code, self.result(lines)['names']), (0, ['Red Suit', 'Night v1.2']))
+            self.assertIn('applied', lines)
+            self.assertTrue(os.path.isfile(os.path.join(self.dir, 'mods', 'Night v1.2', 'stage', 'b.nutexb')))
+            self.assertTrue(os.path.isfile(os.path.join(folder, 'Night', 'stage', 'b.nutexb')))   # (the player's own copy stays)
+            self.assertTrue(self.state()['mods']['Red Suit']['enabled'])
+            code, lines = self.run_cmd('add', empty)
+            self.assertEqual(code, 1)
+            self.assertIn('notes has no files', self.result(lines)['error'])
+
     def test_export_then_import_a_list(self):
         listed = os.path.join(self.dir, 'mine.json')
         code, lines = self.run_cmd('export-list', listed)
