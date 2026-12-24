@@ -6,7 +6,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     static readonly Color Slate = Color.FromArgb(255, 46, 58, 66), SlateEdge = Color.FromArgb(255, 24, 31, 36), Pale = Color.FromArgb(255, 220, 227, 234);
-    static readonly Color FrameYellow = Color.FromArgb(255, 255, 226, 60), FrameOrange = Color.FromArgb(255, 240, 128, 34);
+    internal static readonly Color FrameYellow = Color.FromArgb(255, 255, 226, 60), FrameOrange = Color.FromArgb(255, 240, 128, 34);
     static readonly Color PlayRed = Color.FromArgb(255, 208, 38, 26), ModdedBlue = Color.FromArgb(255, 34, 98, 222), HdrGreen = Color.FromArgb(255, 42, 152, 62), PlayOrange = Color.FromArgb(255, 228, 146, 30);
 
     /// <summary>each page's own colour, as the game's menus have</summary>
