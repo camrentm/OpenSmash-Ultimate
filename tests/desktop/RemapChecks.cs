@@ -197,8 +197,8 @@ static class RemapChecks
             Check(surface.RemapFocus == "remap:set:B", "remap: Down: B, which has no Default while it was not changed (" + surface.RemapFocus + ")");
             surface.Remap!.Write("B", "east"); surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
-            Key(Avalonia.Input.PhysicalKey.ArrowUp);
-            Check(surface.RemapFocus == "remap:clear:B", "remap: Up from B: its Default, once it was changed (" + surface.RemapFocus + ")");
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            Check(surface.RemapFocus == "remap:clear:B", "remap: Right from B: its Default, once it was changed (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(!File.ReadAllText(ini).Contains("B = east") && surface.RemapFocus == "remap:set:B", "remap: Enter presses it: B back to its default");
             Key(Avalonia.Input.PhysicalKey.Enter);

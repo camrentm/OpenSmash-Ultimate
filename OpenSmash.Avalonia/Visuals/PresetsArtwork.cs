@@ -219,7 +219,8 @@ public sealed partial class ClassicSurface
             {
                 if (_presetName == null) return;
                 float s = _s;
-                SettingsBox(d, x, y, w, 50 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name"); AddHit("ps:ask:name", x, y, w, 50 * s);
+                SettingsBox(d, x, y, w, 50 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name");
+                AddHit("ps:ask:name", x, y, w, 50 * s);   // (PadMenu.cs: the on-screen keyboard)
                 var r = new Rect((x + 16 * s) / _pixelScale, (y + 10 * s) / _pixelScale, Math.Max(1, (w - 32 * s) / _pixelScale), 30 * s / _pixelScale);
                 double font = 18 * s / _pixelScale;
                 if (r != _presetNameRect || Math.Abs(_presetName.FontSize - font) > .01)

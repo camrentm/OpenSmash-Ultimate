@@ -35,6 +35,9 @@ public sealed partial class ClassicSurface
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
             float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0;
+            // (a page that is only a little too long for the window stands closer instead of scrolling)
+            int headed = SettingCatalog.Headings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
+            if (pageCount * rowH + headed * headH - 10 * s > seen && pageCount * 72 * s + headed * 40 * s - 10 * s <= seen) (bh, rowH, headH) = (58 * s, 72 * s, 40 * s);
             _settingsRowH = rowH;
             // (a section's name over its first listed row - SettingCatalog.Headings: the rows a choice hides - Online mode's -
             // take their heading with them only when the whole section is hidden)
@@ -80,7 +83,7 @@ public sealed partial class ClassicSurface
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
                 { float ew = Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - 24 * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - 38 * s) / 2), (int)ew, (int)(38 * s)); }
                 if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
-                var st = PushIn(g, i - pageStart);
+                var st = PushIn(g, i - pageStart); if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
                 if (rowHeadH[i] > 0)
                 {
                     string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);
@@ -95,7 +98,7 @@ public sealed partial class ClassicSurface
                 if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
                     pw = Math.Max(158 * s, set.Labels.Max(l => WordWidth(l, 19 * s)) + 26 * s);
-                    float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * .42f);
+                    float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * (IsSwitch(set) ? .34f : .42f));
                     if (all > room && IsSwitch(set)) { pw = Math.Max(64 * s, (room - gap * s) / 2); all = pw * 2 + gap * s; }
                     if (pills = all <= room) ctlW = all;
                 }

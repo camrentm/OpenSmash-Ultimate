@@ -54,7 +54,7 @@ internal sealed class KeyMap(string iniPath)
         keys = Buttons.ToDictionary(b => b, b => (Line(b) ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray());
     }
     public int[] Keys(string button) { Read(); return keys[button]; }
-    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k == 8 ? "Back" : UiLocale.Text(Name(k))));   // (Back: as it is printed on the drawn key, and it fits)
+    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k == 8 ? "Back " : UiLocale.Text(Name(k))));   // (Back: as it is printed on the drawn key, and it fits)
     public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");
     public IEnumerable<string> On(int code) => Buttons.Where(b => Keys(b).Contains(code));
 
@@ -204,7 +204,7 @@ public sealed partial class ClassicSurface
         }
         void Cross(string head, string p, string? hub, float x, float y, float w)
         {
-            PadGroup(g, head, x * s, y * s, w * s, boxH * s, title * s);
+            PadGroup(g, head, x * s, y * s, w * s, boxH * s, title * s, false);
             float gp = 5, k = 4, ch = (boxH - title - 20 - 2 * gp) / 3, cw = Math.Min(80, (w - 22 - 2 * gp) / 3), cx = x + (w - 3 * cw - 2 * gp) / 2, cy = y + title + 10, mx = cx + cw + gp, my = cy + ch + gp;
             using (var br = new SolidBrush(A(OptSlate)))
             {
@@ -217,7 +217,7 @@ public sealed partial class ClassicSurface
         }
         void Pairs(string head, float x, float y, float w, (string Button, string Label)[] of)
         {
-            PadGroup(g, head, x * s, y * s, w * s, boxH * s, title * s);
+            PadGroup(g, head, x * s, y * s, w * s, boxH * s, title * s, false);
             int rows = (of.Length + 1) / 2; float gp = 8, ch = (boxH - title - 20 - gp * (rows - 1)) / rows, cw = (w - 24 - 10) / 2;
             for (int i = 0; i < of.Length; i++) Cell(of[i].Button, of[i].Label, x + 12 + i % 2 * (cw + 10), y + title + 10 + i / 2 * (ch + gp), i == of.Length - 1 && i % 2 == 0 ? w - 24 : cw, ch, true);
         }
@@ -249,12 +249,12 @@ public sealed partial class ClassicSurface
         var to = new List<(float, float, float, float, int, string)>(); float x = 0, y = 0;
         void K(string print, int code = 0, float w = 1, float h = 1) { to.Add((x, y, w, h, code, print)); x += w; }
         void Row(float at, float row) => (x, y) = (at, row);
-        Row(0, 0); K("`"); foreach (char c in "1234567890") K(c.ToString(), c); K("-"); K("="); K("Back", 8, 2);
+        Row(0, 0); K("`"); foreach (char c in "1234567890") K(c.ToString(), c); K("-"); K("="); K("Back ", 8, 2);   // (the space at the end: a key's name, not the launcher's word "Back", which is translated; so is "Home")
         Row(0, 1); K("Tab", 9, 1.5f); foreach (char c in "QWERTYUIOP") K(c.ToString(), c); K("["); K("]"); K("\\", 0, 1.5f);
         Row(0, 2); K("Caps", 0, 1.75f); foreach (char c in "ASDFGHJKL") K(c.ToString(), c); K(";"); K("'"); K("Enter", 13, 2.25f);
         Row(0, 3); K("Shift", 16, 2.25f); foreach (char c in "ZXCVBNM") K(c.ToString(), c); K(","); K("."); K("/"); K("Shift", 16, 2.75f);
         Row(0, 4); K("Ctrl", 17, 1.25f); K("", 0, 1.25f); K("Alt", 18, 1.25f); K("Space", 32, 6.25f); K("Alt", 18, 1.25f); K("", 0, 1.25f); K("", 0, 1.25f); K("Ctrl", 17, 1.25f);
-        Row(15.35f, 0); K("Ins"); K("Home"); K("PgUp"); Row(15.35f, 1); K("Del"); K("End"); K("PgDn"); Row(16.35f, 3); K("\u2191", 38); Row(15.35f, 4); K("\u2190", 37); K("\u2193", 40); K("\u2192", 39);
+        Row(15.35f, 0); K("Ins"); K("Home "); K("PgUp"); Row(15.35f, 1); K("Del"); K("End"); K("PgDn"); Row(16.35f, 3); K("\u2191", 38); Row(15.35f, 4); K("\u2190", 37); K("\u2193", 40); K("\u2192", 39);
         Row(18.7f, 0); K("Num"); K("/"); K("*"); K("-");
         for (int r = 0; r < 3; r++) { Row(18.7f, r + 1); for (int c = 0; c < 3; c++) K((7 - 3 * r + c).ToString(), 0x67 - 3 * r + c); }
         Row(21.7f, 1); K("+", 0, 1, 2); Row(21.7f, 3); K("Enter", 13, 1, 2); Row(18.7f, 4); K("0", 0x60, 2); K(".");
@@ -285,7 +285,7 @@ public sealed partial class ClassicSurface
             if (lit > 0 || chosen)
                 Still(g, $"key:{k.Print}:{k.X}:{string.Join(',', map.On(k.Code))}:{lit}:{chosen}:{waiting}", r.X, r.Y, r.Width, r.Height, 8 * s, (d, l, t) =>
                 {
-                    using (var p = ArtworkTheme.RoundRect(l - 2 * s, t - 2 * s, r.Width + 4 * s, r.Height + 4 * s, 6 * s)) using (var b = new SolidBrush(Color.FromArgb(255, 50, 54, 62))) d.FillPath(b, p);
+                    using (var p = ArtworkTheme.RoundRect(l - 2 * s, t - 2 * s, r.Width + 4 * s, r.Height + 4 * s, 6 * s)) using (var b = new SolidBrush(ArtworkTheme.Mix(Color.FromArgb(255, 74, 79, 88), Color.FromArgb(255, 38, 42, 49), (k.Y + k.H / 2) / 5))) d.FillPath(b, p);
                     KeyCap(d, new(l, t, r.Width, r.Height), k.Code, k.Print, map.On(k.Code).ToArray(), lit, chosen, waiting && usable, u);
                 });
             if (waiting ? usable : used) AddHit(id, r.X, r.Y, r.Width, r.Height);
@@ -312,7 +312,8 @@ public sealed partial class ClassicSurface
         }
         if (!used) { Print(face.X + face.Width / 2, face.Y + face.Height / 2, u * .3f * s, ink); return; }
         float small = u * .23f * s, pw = arrow ? small * .8f : Math.Min(WordWidth(print, small), face.Width - 8 * s);
-        Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .35f));
+        bool covered = does.Length == 1 && u < 26 && !arrow && face.Width < (does[0] == "WALK" ? 4.5f : 2) * u * s;   // (so small that the sign takes the key)
+        if (!covered) Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .35f));
         float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 + (does.Length == 1 ? u * .07f * s : 0) - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .63f;
         if (does.Length * step > face.Width) { z = face.Width / does.Length * .86f; step = z * 1.1f; cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2; }
         for (int i = 0; i < does.Length; i++) ButtonSign(g, does[i], cx0 + i * step, cy0, z);

@@ -435,7 +435,7 @@ public sealed partial class ClassicSurface
             g.FillPath(b, p);
         }
         // the curve at the page's side
-        float R = 1300 * s, reach = (_playRows ? 14 : on ? 76 : 44) * s, ex = left ? x + reach + R : x + w - reach - R, ey = cy + (y + h / 2 < cy ? 1 : -1) * 200 * s;
+        float R = 1300 * s, reach = (_playRows ? 22 : on ? 76 : 44) * s, ex = left ? x + reach + R : x + w - reach - R, ey = _playRows ? y + h / 2 : cy + (y + h / 2 < cy ? 1 : -1) * 200 * s;
         using (var p = new GraphicsPath())
         {
             var arc = Enumerable.Range(0, 33).Select(q => y - 4 + (h + 8) * q / 32f).Select(yy => { float dy = yy - ey, dx = MathF.Sqrt(Math.Max(0, R * R - dy * dy)); return new PointF(left ? ex - dx : ex + dx, yy); }).ToList();
