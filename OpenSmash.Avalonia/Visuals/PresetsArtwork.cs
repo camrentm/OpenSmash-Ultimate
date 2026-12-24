@@ -615,7 +615,6 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
     }
 
-    // The left end of a mod's row: its picture, filling a slanted block, or the mark of a mod.
     // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
     void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0, bool smaller = true)
     {

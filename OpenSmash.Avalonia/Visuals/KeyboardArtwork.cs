@@ -34,7 +34,7 @@ internal sealed class KeyMap(string iniPath)
         : Named.FirstOrDefault(k => k.Code == code).Name ?? $"0x{code:X2}";
     static int Code(string name)
     {
-        name = name.Trim();
+        name = name.Trim(); if (name == "") return 0;   // (a line left empty, or a comma too many: the game passes over it, hle_pad.c kb_line)
         if (name.Length == 1) { char c = char.ToUpperInvariant(name[0]); return c is >= 'A' and <= 'Z' or >= '0' and <= '9' ? c : 0; }
         name = name.ToLowerInvariant() switch { "return" => "Enter", "escape" => "Esc", "control" => "Ctrl", _ => name };
         if (Named.FirstOrDefault(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Code: > 0 } known) return known.Code;

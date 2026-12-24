@@ -42,6 +42,8 @@ static class KeyboardChecks
         string text = File.ReadAllText(ini); Check(text.StartsWith("; mine\n") && text.Contains("X = Enter") && text.Contains("A = east"), "keyboard: the rest of the file stays");
         map.Default("X"); Check(map.Shown("X") == "C" && !File.ReadAllText(ini).Contains("X = Enter"), "keyboard: Default takes the line out");
         map.StepPlayer(-1); map.StepPlayer(-1); Check(map.Player == "0", "keyboard: no player before the first"); map.StepPlayer(-1); Check(map.Player == "8", "keyboard: and round to the last");
+        string whole = File.ReadAllText(ini); File.WriteAllText(ini, "[keyboard]\nA = G,\nB =\n"); map = new KeyMap(ini);
+        Check(map.Keys("A").SequenceEqual([(int)'G']) && map.Keys("B").Length == 0, "keyboard: a line without a key, or with a comma too many, is read as the game reads it"); File.WriteAllText(ini, whole); map = new KeyMap(ini);
         map.Reset(); Check(!KeyMap.Buttons.Any(map.Changed) && File.ReadAllText(ini).Contains("A = east") && map.Player == "8", "keyboard: Reset leaves the controllers and the player");
     }
 

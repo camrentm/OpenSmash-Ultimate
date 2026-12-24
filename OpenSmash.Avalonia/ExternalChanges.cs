@@ -23,7 +23,6 @@ public sealed partial class MainWindow
             }
             if(_closed||Surface.IsInstaller||Surface.HasPrompt)return;
             await PrepareExternalChanges(forPlay:false,force);
-
         }
         catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}
         finally{_checkingChanges=false;}
