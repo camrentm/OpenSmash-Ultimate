@@ -173,7 +173,8 @@ public sealed partial class ClassicSurface
         if (over > 0)
         {
             float alpha = _alpha; _alpha = over;
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(PanelColor(menus[at].Id), Color.Black, MenuShade(menus[at].Id) * .64f)))) g.FillRectangle(b, 0, top, W, bottom - top);
+            // (the menu's own ground, which stays where it is while its tiles fly in: no edge of theirs is seen)
+            g.DrawImage(FieldImage("menu:" + menus[at].Id, PanelColor(menus[at].Id), W, bottom - top, 91, MenuShade(menus[at].Id)), new RectangleF(0, top, W, bottom - top), _alpha);
             _alpha = alpha;
             DrawMark(g, LookOf(menus[at].Id).Behind ?? menus[at].Id, PanelMark(menus, at, W, top, bottom).Then(eye).At, Color.White);
         }
@@ -706,17 +707,18 @@ public sealed partial class ClassicSurface
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
         string state = "page:" + m.Id + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
-        void Still(Graphics to)
+        void Still(Graphics to) { PaintMenuField(to, m.Id, c, W, top, bottom); Tiles(to); }
+        void Tiles(Graphics to)
         {
-            PaintMenuField(to, m.Id, c, W, top, bottom);
             for (int i = 0; i < n; i++) if (m.Items[i].Id != "") PaintMenuTile(to, m.Items[i], Page(tiles[i]), c, look, false, -1, 9, laid[i]);
             PaintMenuStrip(to, m, strip, c);
         }
         void Chosen(Graphics to, float late) { if (sel >= 0) PaintMenuTile(to, m.Items[sel], Page(tiles[sel]), c, look, true, -1, late, laid[sel]); }
         void Beside(Graphics to, float seen) { PaintMenuPicture(to, m.Id, c, W, top, bottom, seen); PaintMenuName(to, m, top, seen, back); }
         var page = new RectangleF(0, top, W, bottom - top);
-        // (with the choice lit but without the picture and the name: what flies in and out)
-        Bitmap Flying() => PageImage(state + "+fly+" + chosen, W, top, bottom, to => { to.DrawImage(PageImage(state, W, top, bottom, Still), page); Chosen(to, 9); });
+        // (with the choice lit but without the ground, the picture and the name: what flies in and out)
+        Bitmap Ground() => live ? PageImage(state, W, top, bottom, Still) : PageImage(state + "+tiles", W, top, bottom, Tiles);
+        Bitmap Flying() => PageImage(state + "+fly+" + chosen, W, top, bottom, to => { Tiles(to); Chosen(to, 9); });
         Bitmap Open() => PageImage(state + "+open", W, top, bottom, to => { to.DrawImage(PageImage(state, W, top, bottom, Still), page); Beside(to, 1); });
         // (one tile as it is when chosen, by itself)
         RectangleF Round(int i)
@@ -751,7 +753,7 @@ public sealed partial class ClassicSurface
         if (m.Items.Any(i => i.Id == ""))
         {   // (something is being done: what says how far it is moves all the time, so it is in none of the pictures)
             bool open = live && shown >= 1 && back <= 0; float done = JobShown(m);
-            g.DrawImage(open ? Open() : PageImage(state, W, top, bottom, Still), page, _alpha);
+            g.DrawImage(open ? Open() : Ground(), page, _alpha);
             if (!open) PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); else Float();
             for (int i = 0; i < n; i++)
             {
@@ -770,7 +772,7 @@ public sealed partial class ClassicSurface
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
             if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i))) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
-        else if (since > .3f && still) { g.DrawImage(Flying(), page, _alpha); Beside(g, shown); if (!live && shown >= 1) { Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
+        else if (since > .3f && still) { if (live) g.DrawImage(Ground(), page, _alpha); g.DrawImage(Flying(), page, _alpha); Beside(g, shown); if (!live && shown >= 1) { Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
         else if (live && shown >= 1 && back <= 0 && still)
         {   // (a move: only the choice just taken changes)
             g.DrawImage(Open(), page, _alpha); Float();
@@ -781,7 +783,7 @@ public sealed partial class ClassicSurface
             Lit(sel, g);
             if (on && white > 0) Fill(Wider(at, -6 * s), ArtworkTheme.Fade(Color.White, white));
         }
-        else { g.DrawImage(PageImage(state, W, top, bottom, Still), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
+        else { g.DrawImage(Ground(), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
         if (live)
         {
