@@ -737,7 +737,7 @@
     <div class="sheet-actions">
       <button class="btn btn-ghost" id="reqCancel">Cancel</button>
       <button class="btn btn-ghost" id="reqAnyway">Download mod only</button>
-      <button class="btn btn-primary" id="reqInstallAll">Install requirements + mod</button>
+      <button class="btn btn-primary" id="reqInstallAll">Install all</button>
     </div>
   </div>
 </div>
@@ -745,7 +745,10 @@
 <script>
 "use strict";
 
-window.addEventListener("opensmashlocalechange", () => renderPager());
+window.addEventListener("opensmashlocalechange", () => render());
+
+/* The launcher's words in its language, with what goes into them. */
+const say = (text, ...args) => (window.__opensmashText ? window.__opensmashText(text) : text).replace(/\{(\d+)\}/g, (_, i) => String(args[i]));
 
 /* ------------------------------------------------------------------ *
  * Bridge to the WinForms host (no-ops when opened in a plain browser)
@@ -930,7 +933,7 @@ function formatDate(unixSeconds) {
   if (!value) return "";
   const date = new Date(value * 1000);
   if (isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return date.toLocaleDateString(window.__opensmashLocale && window.__opensmashLocale.language || undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function currentCategory() {
@@ -1623,7 +1626,7 @@ function renderCard(mod) {
       "</div>" +
       '<div class="body">' +
         '<h3 class="title" title="' + escapeAttr(name) + '">' + escapeHtml(name) + "</h3>" +
-        '<p class="author">by ' + escapeHtml(modAuthor(mod)) + "</p>" +
+        '<p class="author">' + escapeHtml(say("By {0}", modAuthor(mod))) + "</p>" +
         '<div class="stats">' +
           '<span class="stat">' + ICON.eye + views + "</span>" +
           '<span class="stat">' + ICON.heart + likes + "</span>" +
@@ -1758,15 +1761,15 @@ function renderDetail() {
     .join("<i>/</i>");
 
   el.dTitle.textContent = modName(profile);
-  el.dByline.innerHTML = "by <b>" + escapeHtml(modAuthor(profile)) + "</b>" +
-    (profile._tsDateAdded ? " · added " + escapeHtml(formatDate(profile._tsDateAdded)) : "");
+  el.dByline.innerHTML = escapeHtml(say("By {0}", "\u0001")).replace("\u0001", () => "<b>" + escapeHtml(modAuthor(profile)) + "</b>") +
+    (profile._tsDateAdded ? " · " + escapeHtml(say("added {0}", formatDate(profile._tsDateAdded))) : "");
 
   el.dStats.innerHTML = [
     ["Likes", profile._nLikeCount],
     ["Views", profile._nViewCount],
     ["Downloads", profile._nDownloadCount]
   ].filter(item => item[1] != null)
-   .map(item => '<div class="stat"><b>' + escapeHtml(formatNumber(item[1])) + "</b>" + item[0] + "</div>")
+   .map(item => '<div class="stat"><b>' + escapeHtml(formatNumber(item[1])) + "</b><span class=\"say\">" + item[0] + "</span></div>")
    .join("");
 
   // ---- gallery
@@ -1868,7 +1871,7 @@ function renderFiles() {
   if (!profile) {
     el.dFiles.innerHTML =
       '<div class="sec-head"><h2>Files</h2></div>' +
-      '<div class="file"><div class="f-main"><div class="f-name" style="color:var(--dim)">Loading files…</div></div></div>';
+      '<div class="file"><div class="f-main"><div class="f-name say" style="color:var(--dim)">Loading files…</div></div></div>';
     return;
   }
 
@@ -1901,7 +1904,7 @@ function renderFiles() {
     const fileName = file._sFile || "download";
     const meta = [
       formatBytes(file._nFilesize),
-      file._nDownloadCount != null ? formatNumber(file._nDownloadCount) + " downloads" : "",
+      file._nDownloadCount != null ? say("{0} downloads", formatNumber(file._nDownloadCount)) : "",
       formatDate(file._tsDateAdded),
       archived ? "archived" : ""
     ].filter(Boolean).join("  ·  ");
@@ -1932,7 +1935,7 @@ function renderFiles() {
   el.dFiles.innerHTML =
     heading +
     (installed
-      ? '<div class="installed-note">' + ICON.check + "Installed — downloading a file again will replace it.</div>"
+      ? '<div class="installed-note">' + ICON.check + '<span class="say">Installed. Downloading a file again replaces it.</span></div>'
       : "") +
     rows +
     (detail.loading ? '<div class="f-meta" style="margin-top:10px">Fetching the latest file list…</div>' : "");
@@ -2065,9 +2068,7 @@ function openRequirementPrompt(missing, payload) {
   const detail = state.detail || {};
   el.reqTitle.textContent = modName(detail.profile || detail.mod || {});
   el.reqBody.textContent =
-    "This mod needs " + missing.length +
-    (missing.length === 1 ? " more thing" : " more things") +
-    " that aren't installed yet. Install them first?";
+    "This mod needs these too. Install them first?";
 
   el.reqList.innerHTML = missing.map(req =>
     "<li>" +
