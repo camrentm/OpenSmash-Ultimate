@@ -34,7 +34,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     public static bool OnCard => _card > 0;
 
     public PixelSize PixelSize => size;
-    WriteableBitmap? _pixels; Shot? _shot;
+    WriteableBitmap? _pixels, _before; Shot? _shot;   // (_before: the frame that the window may still be drawing. Painting into that one waited for it)
     internal WriteableBitmap Pixels => _pixels!;   // (tests/desktop: what the processor painted)
 
     // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
@@ -59,10 +59,11 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         {
             using var recorder = new SKPictureRecorder(); bool nested; CardPictures.Begin(w, h);
             using (var g = Graphics.ForCard(recorder.BeginRecording(new SKRect(0, 0, w, h)))) { paint(g); nested = g.HoldsShot; }
-            _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested); CardPictures.Written(_shot); _pixels?.Dispose(); _pixels = null;
+            _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested); CardPictures.Written(_shot); _pixels?.Dispose(); _before?.Dispose(); _pixels = _before = null;
             context.Custom(new Operation(_shot.Hold(), bounds, scale, size));
             return true;
         }
+        (_pixels, _before) = (_before, _pixels);
         _pixels ??= new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using (var fb = _pixels.Lock())
         using (var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), fb.Address, fb.RowBytes))
@@ -85,7 +86,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         return copy;
     }
 
-    public void Dispose() { _pixels?.Dispose(); _shot?.Release(); (_pixels, _shot) = (null, null); }
+    public void Dispose() { _pixels?.Dispose(); _before?.Dispose(); _shot?.Release(); (_pixels, _before, _shot) = (null, null, null); }
 
     sealed class Operation(Shot? shot, Rect bounds, double scale, PixelSize size) : ICustomDrawOperation
     {

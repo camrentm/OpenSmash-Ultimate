@@ -56,7 +56,7 @@ public sealed partial class ClassicSurface
         if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
         if (since < Full) return front ? 0 : 1 / 30.0;
         if (front && Plain && since < Living && Now - _madeAt < .1) return 1 / 30.0;
-        if (front && (busy || since < Living && !Plain)) return Plain ? 1 / 30.0 : 1 / 60.0;
+        if (front && (busy || since < Living && !Plain)) return Plain || !WindowFrame.OnCard ? 1 / 30.0 : 1 / 60.0;   // (painted by the processor, 60 took more than one of it)
         return busy ? .25 : front ? 2 : 10;
     }
 
@@ -70,7 +70,7 @@ public sealed partial class ClassicSurface
             // in is followed by the next only 1/60 s later: skipping those until it was time gave 33 a second in place of 60)
             _resting = true;
             if (_rest == null) { _rest = new DispatcherTimer(); _rest.Tick += (_, _) => Waken(); }
-            if (pace >= 2) GiveBack(_wokenAt);
+            if (pace >= 2 && (!Plain || Now - _wokenAt > Living)) GiveBack(_wokenAt);   // (a slow PC rests sooner, and needs what it freed at the next key)
             _rest.Interval = TimeSpan.FromSeconds(pace < .1 && OperatingSystem.IsWindows() ? pace - .005 : pace);   // (Windows' own timer goes in steps of 1/64 s, up from what is asked)
             _rest.Start(); return;
         }
