@@ -15,6 +15,10 @@ on:
         description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts); empty runs everything
         type: string
         default: ''
+      mac_only:
+        description: Only on macOS, and there also the launcher in a real window with pictures of it
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,6 +28,7 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","rid":"win-x64"}]' ||
+          inputs.mac_only && '[{"os":"macos-15","rid":"osx-arm64"}]' ||
           '[{"os":"windows-latest","rid":"win-x64"},{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
