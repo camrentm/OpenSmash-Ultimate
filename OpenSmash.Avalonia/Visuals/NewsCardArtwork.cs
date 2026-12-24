@@ -54,13 +54,13 @@ public sealed partial class ClassicSurface
             if (tw > hw) tpx = Math.Max(tpx * hw / tw, 18 * s);
             bool sub = post.Subtitle != "";
             DrawNewsName(g, NewsNameFit(g, title, tpx, hw), tpx, Color.White, hx, (sub ? 20 : 32) * s, 40 * s);
-            if (sub) DrawNewsLine(g, NewsFit(g, post.Subtitle, FB(18 * s), hw), FB(18 * s), Color.FromArgb(255, 176, 176, 176), hx, 60 * s, 26 * s);
+            if (sub) DrawNewsLine(g, NewsFit(g, post.Subtitle, FB(20 * s), hw), FB(20 * s), Color.FromArgb(255, 176, 176, 176), hx, 60 * s, 26 * s);
 
             using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .16f))) g.FillRectangle(b, left - s, top - .5f * s, pw + 2.5f * s, ph + 3 * s);
             var place = new RectangleF(left, top, MathF.Ceiling(pw), MathF.Ceiling(ph));
             if (NewsPicture(post, pw, ph) is { } picture) g.DrawImage(picture, place); else PaintNewsOwn(g, post, place, false);
 
-            DrawNewsText(g, NewsText(g, post.Text, 22 * s, textW, end - top), textX, top, textW, end);
+            DrawNewsText(g, NewsText(g, post.Text, 24 * s, textW, end - top), textX, top, textW, end);
         }
         _alpha = alpha;
 
