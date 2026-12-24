@@ -163,6 +163,7 @@ public sealed partial class ClassicSurface
         _presets.Remove(p.Id);
         PresetSelect(_presets.Presets.Count == 0 ? "" : _presets.Presets[Math.Clamp(at, 0, _presets.Presets.Count - 1)].Id);
         _presetFocus = "";
+        (_presetGoneFrom, _presetGoneAt) = (at, Now);   // (the ones under it move up)
         PresetsSave();
     }
 
@@ -172,7 +173,7 @@ public sealed partial class ClassicSurface
     {
         if (_presetName == null)
         {
-            _presetName = new TextBox { MaxLength = LaunchPresets.MaxName, IsVisible = false, FontFamily = _username.FontFamily,
+            _presetName = new TextBox { MaxLength = LaunchPresets.MaxName, IsVisible = false, FontFamily = new("avares://OpenSmash.Avalonia/Assets/MPLUS1p-Medium.ttf#M PLUS 1p"),
                 Background = Avalonia.Media.Brushes.Transparent, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
                 Padding = new Thickness(1, 0), MinHeight = 0, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
             // (the theme's own field, drawn inside ours while it has the focus or the pointer)
@@ -207,6 +208,7 @@ public sealed partial class ClassicSurface
             bool current = choice == "current";
             var mods = current ? InstalledMods().Where(m => m.Value).Select(m => m.Key).OrderBy(n => n, StringComparer.Ordinal) : Enumerable.Empty<string>();
             PresetSelect(_presets.Add(name, mods, current && Project != null ? LaunchPresets.CodePatchesSetting(Project.Root) : null).Id);
+            _presetFocus = "ps:sel:" + _presetEdit;
             _presetFirst = _presets.Presets.Count;   // (scrolled to it: the painting clamps this)
         }
         PresetAskClose();
@@ -253,7 +255,9 @@ public sealed partial class ClassicSurface
     {
         if (key == Key.Enter)
         {
-            if (_presetFocus != "") Activate(_presetFocus);
+            string on = _presetFocus == "" ? _presetFramed : _presetFocus;
+            if (on != "") Activate(on);
+            if (on == "ps:sel:" + _presetEdit && _presetFocusables.Any(f => f.Id == "ps:mod:" + _presetModFirst)) (_presetFocus, _keys, _hover, _presetHover) = ("ps:mod:" + _presetModFirst, true, "", "");   // (on into its mods)
             return true;
         }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right) || _presetFocusables.Count == 0) return false;
@@ -276,10 +280,16 @@ public sealed partial class ClassicSurface
             else if (_presetFocus.StartsWith("ps:sel:"))
             {
                 int next = _presets.Presets.FindIndex(x => x.Id == _presetFocus[7..]) + step;
-                if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = ScrollTo(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; return true; }
+                if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = ScrollTo(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
             }
         }
         _presetFocus = FocusStep(_presetFocusables, _presetFocus, key);
+        // (the keys show what is in each preset they come to; from the right they go back to the one that is shown)
+        if (_presetFocus.StartsWith("ps:sel:"))
+        {
+            if (key != Key.Left) PresetSelect(_presetFocus[7..]);
+            else (_presetFocus, _presetFirst) = ("ps:sel:" + _presetEdit, ScrollTo(_presetFirst, _presetRows, _presets.Presets.FindIndex(x => x.Id == _presetEdit)));
+        }
         return true;
         static int ScrollTo(int first, int rows, int row) => row < first ? row : row >= first + rows ? row - rows + 1 : first;
     }
@@ -315,6 +325,7 @@ public sealed partial class ClassicSurface
     // As the game's list of rulesets: at the left the yellow bar that makes a new one over the presets, at the right what is in
     // the chosen one. One thing at a time has the frame: what the pointer or the keys are on, else the chosen preset.
 
+    int _presetGoneFrom; double _presetGoneAt = -9;
     string _presetFramed = "", _presetFramedWas = "", _presetHover = "", _presetFlipped = ""; double _presetFlippedAt = -9, _presetFramedAt = -9, _presetSelAt = -9;
 
     void PaintPresets(Graphics g, int W, int H)
@@ -380,7 +391,7 @@ public sealed partial class ClassicSurface
             float from = top + newH + rowGap + 4 * s;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - from + rowGap) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
-            float shown = _presetGlide.To(_presetFirst, Now);
+            float shown = _presetGlide.To(_presetFirst, Now), gone = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _presetGoneAt) / .13f));
             var list = g.Save(); g.SetClip(new RectangleF(0, from - 9 * s, x + lw + 20 * s, _presetRows * rowH - rowGap + 18 * s), CombineMode.Intersect);
             // (the framed one last: its frame lies over the rows beside it)
             foreach (int i in Shown(shown, _presetRows, n).OrderBy(i => "ps:sel:" + _presets.Presets[i].Id == framed))
@@ -388,7 +399,7 @@ public sealed partial class ClassicSurface
                 var p = _presets.Presets[i];
                 string id = "ps:sel:" + p.Id;
                 bool sel = p.Id == _presetEdit;
-                float ry = from + (i - shown) * rowH;
+                float ry = from + (i - shown + (i >= _presetGoneFrom ? gone : 0)) * rowH;
                 st = Enter(i - (int)shown + 1, -90);
                 Color ink = sel ? OnAccent : SlateEdge;
                 Bar(id, ry, itemH, sel ? ArtworkTheme.Accent : id == framed ? Color.White : Pale, sel ? Color.Black : Color.FromArgb(255, 188, 200, 212), "presets", sel ? Color.White : ArtworkTheme.Accent);
@@ -406,7 +417,7 @@ public sealed partial class ClassicSurface
         bool isDefault = _presets.Default == cur.Id;
         var mods = PresetMods(cur);
         // (another preset: what is in it slides in, as the picture does in Play's menus)
-        float change = ArtworkTheme.Ease(Clamp01((float)(Now - _presetSelAt) / .18f));
+        float change = ArtworkTheme.Ease(Clamp01((float)(Now - _presetSelAt) / .13f));
         var whole = PushFade(g, .3f + .7f * change, 0); g.TranslateTransform((1 - change) * 26 * s, 0);
 
         // its name and what is in it, with its buttons at the right, or under them where the column is narrow
