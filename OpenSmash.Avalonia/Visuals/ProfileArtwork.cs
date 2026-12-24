@@ -1113,7 +1113,7 @@ public sealed partial class ClassicSurface
             if (key != null) DrawFighter(g, key, rx + 7 * s, ry + (rowH - icon) / 2, icon);
             else DrawMark(g, "list", new Turn(18 * s / 48, 0, rx + 13 * s, ry + (rowH - 18 * s) / 2).At, ink);
             string name = key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters"); float space = rw - (current ? 82 : 58) * s;
-            var f = FB(15.5f * s * Within(space / Math.Max(1, ArtworkTheme.TextWidth(g, name, FB(15.5f * s, true), 0, false)), .8f, 1), true);   // (smaller before it is cut)
+            var f = FB(15.5f * s * Within(space / Math.Max(1, ArtworkTheme.TextWidth(g, name, FB(15.5f * s, true), 0, false)), .72f, 1), true);   // (smaller before it is cut)
             DrawName(g, NewsFit(g, name, f, space), f, ink, rx + 44 * s, ry, rowH);
             if (current) DrawMark(g, "check", new Turn(16 * s / 48, 0, rx + rw - 26 * s, ry + (rowH - 16 * s) / 2).At, ink);
             float ht = Math.Max(ry, ly), hb = Math.Min(ry + rowH, ly + shown * rowH);
