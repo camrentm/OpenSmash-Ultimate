@@ -322,7 +322,7 @@ public sealed partial class ClassicSurface
     {
         if (what == _boardShown) { _boardHad = had; return; }
         (_boardLeft, _boardHad) = (_boardHad, had);
-        _boardWaited = _boardShown.EndsWith('?') && what.StartsWith(_boardShown[..^1], StringComparison.Ordinal);
+        _boardWaited = _boardShown.EndsWith('?');
         (_boardShown, _vaultAt) = (what, Now);
     }
 
