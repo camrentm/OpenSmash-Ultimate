@@ -104,16 +104,16 @@ public sealed partial class ClassicSurface
     {
         float s = _s, k = Math.Min(h * .24f, 13 * s);
         (float, float)[] shape = [(x + k, y), (x + w, y), (x + w - k, y + h), (x, y + h)];
-        bool on = a.On && _hover == a.Id;
+        bool on = a.On && _hover == a.Id; Color tint = ArtworkTheme.Accent;
         void Fill((float X, float Y)[] at, Color c) { using var p = PolyPath(at); using var b = new SolidBrush(A(c)); g.FillPath(b, p); }
         Pressable(g, a.Id, shape, () =>
         {
             if (on) { Fill(Wider(shape, 8 * s), FrameOrange); Fill(Wider(shape, 6.5f * s), FrameYellow); BreatheFrame(g, shape, 6 * s, 3.5f * s); }
             Fill(Wider(shape, 3 * s), a.On ? Color.Black : Color.FromArgb(255, 150, 156, 163));
-            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(ArtworkTheme.Accent) : Color.FromArgb(255, 47, 56, 66);
+            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(tint) : ArtworkTheme.Mix(tint, Color.White, .8f);   // (the page's colour: pale, and full once chosen)
             Fill(shape, fill);
-            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Main ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
-            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Main ? Color.FromArgb(255, 44, 32, 6) : Color.White;
+            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Main || !on ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
+            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Main ? Color.FromArgb(255, 44, 32, 6) : on && tint.R * .3f + tint.G * .59f + tint.B * .11f < 170 ? Color.White : ArtworkTheme.Mix(tint, Color.Black, .72f);
             string text = OpenSmash.Launcher.UiLocale.Text(a.Text);
             float at = Math.Min(px, px * (w - 28 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
             var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
