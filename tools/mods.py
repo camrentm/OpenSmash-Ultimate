@@ -166,14 +166,28 @@ class Tree:
         self.vanilla_cfg = os.path.join(self.modules, "romfs_vanilla.cfg")
         self.work = os.path.join(self.root, "dump", "mods")
 
+    def read_state(self):
+        """mods.json as saved, or its copy when it can't be read (cut off by a power loss, held by another program):
+        taken for empty, the next save would lose every switch, the order and where the mods came from."""
+        for path in (self.state_path, self.state_path + ".bak"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    state = json.load(f)
+                if isinstance(state, dict):
+                    return state
+            except FileNotFoundError:
+                if path == self.state_path:   # (no list yet, or the player took it away to start over)
+                    break
+            except (OSError, ValueError):
+                pass
+        return {}
+
     def load(self):
-        try:
-            with open(self.state_path, encoding="utf-8") as f:
-                state = json.load(f)
-        except (OSError, ValueError):
-            state = {}
-        state.setdefault("order", [])
-        state.setdefault("mods", {})
+        state = self.read_state()
+        if not isinstance(state.get("order"), list):
+            state["order"] = []
+        mods = state.get("mods")
+        state["mods"] = {n: m for n, m in mods.items() if isinstance(m, dict)} if isinstance(mods, dict) else {}
         present = [n for n in sorted(os.listdir(self.mods)) if os.path.isdir(os.path.join(self.mods, n)) and not n.startswith(".")
                    and not n.endswith(".hdr-old")   # (tools/hdr.py's copy from before while it swaps HDR's folders)
                    ] if os.path.isdir(self.mods) else []   # (.packs: the saved modpacks)
@@ -206,10 +220,17 @@ class Tree:
 
     def save(self, state):
         os.makedirs(self.mods, exist_ok=True)
-        tmp = self.state_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=1)
-        os.replace(tmp, self.state_path)
+        for path in (self.state_path, self.state_path + ".bak"):   # (the copy: read_state)
+            tmp = path + ".tmp"
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(state, f, indent=1)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, path)
+            except OSError:
+                if path == self.state_path:
+                    raise
 
     def applied(self):
         """The mods the game reads now (romfs.cfg's), or None for the game as it is."""
@@ -432,12 +453,21 @@ def install(tree, archive, name=None, meta=None):
                 # changing the same files: Knuckles' 914)
                 if (meta or {}).get("md5") and state["mods"].get(final, {}).get("md5") == meta["md5"]:
                     old = state["mods"][final]
-                    shutil.rmtree(os.path.join(tree.mods, final))
                     break
                 final, k = f"{label} ({k})", k + 1
             inner = {os.path.normcase(r) for r in nested_roots(root, roots)}
-            shutil.copytree(root, os.path.join(tree.mods, final),
-                            ignore=lambda d, names: [n for n in names if os.path.normcase(os.path.join(d, n)) in inner])
+            # (whole before it is in the list: a full drive or a file that can't be read leaves no half mod there, and
+            # not the old copy taken away)
+            part = os.path.join(tree.mods, ".new-mod")
+            shutil.rmtree(part, ignore_errors=True)
+            try:
+                shutil.copytree(root, part, ignore=lambda d, names: [n for n in names if os.path.normcase(os.path.join(d, n)) in inner])
+                if old:
+                    shutil.rmtree(os.path.join(tree.mods, final))
+                os.rename(part, os.path.join(tree.mods, final))
+            except OSError:
+                shutil.rmtree(part, ignore_errors=True)
+                raise
             # (a pack's choices - a moveset's Battle and Modern styles, one victory pose of several: a
             # mod most of whose files another of the pack's turned-on mods changes too is the other's
             # alternative, installed turned off; an add-on shares few. Both on, the later one's files
@@ -591,7 +621,7 @@ def read_list(path):
     except ValueError:
         data = None
     if not isinstance(data, dict) or data.get("format") != LIST_FORMAT or not isinstance(data.get("mods"), list):
-        raise Error(f"{os.path.basename(path)} is not a mod list (made with: mods.py export-list)")
+        raise Error(f"{os.path.basename(path)}: This is not a mod list. Your friend makes one with Share.")
     return data
 
 
