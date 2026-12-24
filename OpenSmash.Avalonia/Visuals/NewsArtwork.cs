@@ -131,8 +131,9 @@ public sealed partial class ClassicSurface
     {
         if (_news.Count == 0) return;
         if (!_newsOpen) _newsJustRead.Clear();
-        SelectNews(i);
+        if (i != _newsSel) SelectNews(i); else NewsShowSelected();
         _newsOpen = true; _newsOk = true; _newsOpenAt = _newsButtonAt = Now; _newsHover = _hover;
+        InvalidateVisual();
         string id = _news[_newsSel].Id;
         if (Project != null && _newsSeen.Add(id)) Notices.MarkSeen(Project.ConfigFile(Notices.SeenFile), id);
         if (Project != null && _newsRead.Add(id)) { Notices.MarkRead(Project.ConfigFile(Notices.ReadFile), id); _newsJustRead.Add(id); }
@@ -452,7 +453,13 @@ public sealed partial class ClassicSurface
             {
                 float k = 5 * s;
                 using (var pen = new Pen(A(Color.Black), k)) g.DrawRectangle(pen, r.X + k / 2, r.Y + k / 2, r.Width - k, r.Height - k);
-                if (since < .1f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .1f))))) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
+                if (since < .2f && Lively)
+                {   // (a white stripe crosses its picture, thinner as it goes: white over all of it would turn a dark picture grey)
+                    float at = since / .2f; at = 1 - (1 - at) * (1 - at); float lean = ph * .3f, wide = r.Width * .3f * (1 - at), x = r.X - lean + (r.Width + 2 * lean) * at;
+                    var clip = g.Save(); g.SetClip(new RectangleF(r.X + k, r.Y + k, r.Width - 2 * k, ph - k), CombineMode.Intersect);
+                    using (var b = new SolidBrush(A(Color.White))) g.FillPolygon(b, [new(x + lean - wide, r.Y), new(x + lean, r.Y), new(x - lean, r.Y + ph), new(x - lean - wide, r.Y + ph)]);
+                    g.Restore(clip);
+                }
             }
         }
 
