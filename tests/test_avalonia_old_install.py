@@ -122,7 +122,8 @@ class OldInstallTests(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.server.server_port}'
         self.env = dict(os.environ, OPENSMASH_SETTINGS_DIR=str(self.dir / 'settings'), OPENSMASH_SETUP_REPORTS='0',
-                        OPENSMASH_GITHUB_API=self.base + '/api', OPENSMASH_GITHUB_WEB=self.base + '/web', OPENSMASH_SUPABASE_URL=self.base)
+                        OPENSMASH_GITHUB_API=self.base + '/api', OPENSMASH_GITHUB_WEB=self.base + '/web', OPENSMASH_SUPABASE_URL=self.base,
+                        SSBU_BUILD_COMMIT_CHECK='0')   # (the made-up game does not say what it was built from)
         self.started = []
 
     def tearDown(self):
@@ -252,7 +253,14 @@ class OldInstallTests(unittest.TestCase):
         with (self.root / 'OpenSmash.exe').open('ab') as exe:
             exe.write(b'an older one')
         p = self.start('OpenSmash.Avalonia.exe')
-        time.sleep(4)
+        # (the made-up game lacks the plugin that mods need: that question comes first, and the update waits for its answer)
+        self.wait('Python is ready', 240, lambda: (self.root / 'deps/venv/.opensmash-ready').is_file())
+        time.sleep(8)
+        self.picture('5-asks')
+        user32.SetForegroundWindow(wintypes.HWND(windows_of(p.pid)[0]))
+        user32.keybd_event(0x1B, 0, 0, 0)   # (Escape: Later)
+        user32.keybd_event(0x1B, 0, 2, 0)
+        time.sleep(3)
         self.picture('5-updating')
         self.wait('the sources are the release', 240, lambda: (self.root / 'tools/source_version.txt').read_text().startswith(AFTER) or p.poll() is not None)
         self.wait('the build after it', 420, lambda: 'the stand-in build' in self.text('build/logs/update_game_build.log') or p.poll() is not None)
