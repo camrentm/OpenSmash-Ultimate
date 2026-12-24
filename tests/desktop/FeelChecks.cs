@@ -43,6 +43,19 @@ static class FeelChecks
             Frame(); heard.Clear(); Press(Key.Left);
             Check((string)Get("_playSel")! != at && heard.SequenceEqual([MenuSound.Move]), "an arrow that moves makes the move sound once");
 
+            // the pointer over everything on every page: nothing may ask for a new frame while one is painted
+            s.SetNews(Enumerable.Range(0, 4).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = "Text" }).ToList());
+            s.SetMods("{\"mods\":[{\"name\":\"a\",\"title\":\"A mod\",\"enabled\":true},{\"name\":\"b\",\"title\":\"Another\",\"enabled\":false}]}");
+            int over = 0;
+            foreach (string page in new[] { "mods", "presets", "news", "profile", "settings", "remap", "play" })
+            {
+                s.Navigate(page); Frame(); Frame();
+                foreach (var r in ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Select(h => (System.Drawing.RectangleF)h.GetType().GetField("Item2")!.GetValue(h)!).ToArray())
+                { window.MouseMove(new(r.X + r.Width / 2, r.Y + r.Height / 2)); Frame(.05); over++; }
+            }
+            Check(over > 40, "the pointer can go over everything on every page");
+            window.MouseMove(new(2, 300)); Frame(); Frame();
+
             s.SoundsOn = false; heard.Clear(); Frame(); Press(Key.Right); Press(Key.PageDown); Frame();
             Check(heard.Count == 0 && File.ReadAllText(Path.Combine(root, "build", "menu_sounds.txt")).Trim() == "off", "menu sounds switched off stay silent and are remembered");
             s.SoundsOn = true;
