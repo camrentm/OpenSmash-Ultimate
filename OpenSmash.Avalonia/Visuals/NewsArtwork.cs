@@ -47,27 +47,26 @@ public sealed partial class ClassicSurface
     }
 
     /// <summary>a post's picture (a PNG of a checked size: Notices.FetchImage), or null when it could not be fetched</summary>
-    public void SetNewsImage(string id, byte[]? png) => SetNewsImage(id, ReadNewsImage(png));
-    internal void SetNewsImage(string id, (Bitmap Whole, Bitmap Shown)? read)
+    public void SetNewsImage(string id, byte[]? png) => ShowNewsImage(id, ReadNewsImage(png));
+    internal void ShowNewsImage(string id, Bitmap? picture)
     {
         if (_newsAwaited.Remove(id)) _newsImageAt[id] = Now;
         InvalidateVisual();
-        if (read is not { } picture) return;
-        if (_newsImages.Remove(id, out var old)) { old.Dispose(); _newsShown[id].Dispose(); }
-        (_newsImages[id], _newsShown[id]) = picture;
+        if (picture == null) return;
+        if (_newsImages.Remove(id, out var old)) old.Dispose();
+        _newsImages[id] = picture;
     }
-    readonly Dictionary<string, Bitmap> _newsShown = [];   // (the part the News page shows, no larger than it needs)
-
-    /// <summary>reads one, on any thread: a large picture takes longer than a frame</summary>
-    internal static (Bitmap Whole, Bitmap Shown)? ReadNewsImage(byte[]? png)
+    /// <summary>reads one and cuts it (NewsCut), on any thread: a large picture takes longer than a frame</summary>
+    internal static Bitmap? ReadNewsImage(byte[]? png)
     {
-        if (png == null || SKBitmap.Decode(png) is not { } whole) return null;
-        var cut = NewsCut(whole); const float Wide = 1280;
+        if (png == null) return null;
+        using var whole = SKBitmap.Decode(png); if (whole == null) return null;
+        var cut = NewsCut(whole); const float Wide = 1920;
         float w = whole.Width * cut.Width, h = whole.Height * cut.Height, k = Math.Min(1, Wide / w);
         var shown = new Bitmap(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));
         using (var canvas = new SKCanvas(shown.Native)) using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
             canvas.DrawBitmap(whole, SKRect.Create(whole.Width * cut.X, whole.Height * cut.Y, w, h), SKRect.Create(shown.Width, shown.Height), paint);
-        return (new Bitmap(whole), shown);
+        return shown;
     }
 
     // The part of a picture to show: all of it, or less where a plain background leaves its subject off to one side (the
@@ -407,7 +406,7 @@ public sealed partial class ClassicSurface
             if (on && Lively && !blank && !_newsImages.ContainsKey(post.Id))
             {   // (only the selected one's mark moves)
                 PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), true, since + .1f);
-                if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
+                if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s, r.Width < 320 * s ? .8f : 1);
             }
             if (blank) NewsShine(g, new(r.X, r.Y, r.Width, ph));
             else if (_newsImageAt.TryGetValue(post.Id, out double shown) && Now - shown < .15) using (var b = new SolidBrush(A(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - shown) / .15f)))) g.FillRectangle(b, r.X, r.Y, r.Width, ph);
@@ -429,7 +428,7 @@ public sealed partial class ClassicSurface
         using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
         if (NewsPicture(post, r.Width, ph) is { } picture) g.DrawImage(picture, new RectangleF(r.X, r.Y, r.Width, MathF.Ceiling(ph)));
         else PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), false);
-        if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
+        if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s, r.Width < 320 * s ? .8f : 1);
         bool narrow = r.Width < 320 * s; float px = (NewsColumns == 3 || narrow ? 17 : 20) * s, lh = 24 * s, room = r.Width - (narrow ? 32 : 48) * s;
         var title = narrow ? NewsLines(post.Title, t => NewsNameWidth(g, t, px), room) : [post.Title];
         if (title.Count > 2) title = [title[0], string.Join(' ', title.Skip(1))];
@@ -478,10 +477,10 @@ public sealed partial class ClassicSurface
     }
 
     // The tag of a post not read yet, its top right corner at (right, y).
-    void PaintNewsTag(Graphics g, float right, float y)
+    void PaintNewsTag(Graphics g, float right, float y, float size)
     {
         string text = UiLocaleText("New").ToUpperInvariant();
-        float s = _s, px = 15 * s, h = 25 * s, w = NameWidth(text, px) + 26 * s;
+        float s = _s * size, px = 15 * s, h = 25 * s, w = NameWidth(text, px) + 26 * s;
         using (var p = ArtworkTheme.RoundRect(right - w, y, w, h, h / 2)) using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 222, 88)))) g.FillPath(b, p);
         PaintName(g, text, right - w / 2, y + h / 2, px, Color.FromArgb(255, 140, 98, 12), 0, Color.Transparent);
     }
@@ -491,7 +490,7 @@ public sealed partial class ClassicSurface
     Bitmap? NewsPicture(Notice post, float w, float h)
     {
         if (_newsAwaited.Contains(post.Id)) return NewsBlankPicture(w, h);
-        if (!_newsShown.TryGetValue(post.Id, out var img)) return null;
+        if (!_newsImages.TryGetValue(post.Id, out var img)) return null;
         return Drawn("news:image:" + post.Id + img.GetHashCode(), w, h, (g, w, h) =>
         {
             float k = Math.Max(w / img.Width, h / img.Height), iw = img.Width * k, ih = img.Height * k;
@@ -581,18 +580,50 @@ public sealed partial class ClassicSurface
         return lines;
     }
 
-    // The opened post's background and top, and how large its picture is there.
-    Bitmap NewsSheet(float w, float h, float headH) => Drawn("news:page", w, h, (to, w, h) =>
+    // A post's text at the largest size that fits a height: smaller letters first, then no room between its paragraphs.
+    (List<List<string>> Parts, float Px, float Line, float Between, float High) NewsText(Graphics g, string text, float px, float w, float room)
     {
-        float s = _s;
-        using (var b = new SolidBrush(Color.White)) to.FillRectangle(b, 0, 0, w, h);
-        NewsDots(to, w, h, Color.FromArgb(255, 244, 244, 244), 17 * s, (px, py) => 1.25f - MathF.Sqrt((w - px) * (w - px) + (h - py) * (h - py) * 1.7f) / (h * .95f));
-        using (var b = new SolidBrush(Color.FromArgb(255, 24, 24, 24))) to.FillRectangle(b, 0, 0, w, headH);
-        var st = to.Save(); to.SetClip(new RectangleF(0, 0, w, headH));
-        using (var pen = new Pen(Color.FromArgb(255, 38, 38, 38), 3.6f * s)) for (float at = -headH; at < w; at += 9 * s) to.DrawLine(pen, at, headH + 1, at + headH * .7f, -1);
-        to.Restore(st);
-        for (int i = 0; i < 4; i++) using (var b = new SolidBrush(Color.FromArgb(34 - 8 * i, 0, 0, 0))) to.FillRectangle(b, 0, headH + i * s, w, s);
-    });
+        float s = px / 21, loose = .4f;
+        while (true)
+        {
+            var f = FB(px); float line = px * 1.55f, between = line * loose;
+            var parts = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(p => NewsLines(p, l => ArtworkTheme.TextWidth(g, l, f, 0, false), w)).Where(p => p.Count > 0).ToList();
+            float high = parts.Sum(p => p.Count) * line + Math.Max(0, parts.Count - 1) * between;
+            if (high <= room || px <= 14 * s) return (parts, px, line, between, high);
+            if (px <= 17 * s && loose > 0) loose = 0; else px -= s;
+        }
+    }
+    // (what does not fit above `foot` is cut, and says so)
+    void DrawNewsText(Graphics g, (List<List<string>> Parts, float Px, float Line, float Between, float High) text, float x, float y, float w, float foot)
+    {
+        var f = FB(text.Px); bool full = false; y -= (text.Line - text.Px) / 2; foot += text.Px * .2f;
+        for (int p = 0; p < text.Parts.Count && !full; p++, y += text.Between)
+            for (int i = 0; i < text.Parts[p].Count && !full; i++, y += text.Line)
+            {
+                var part = text.Parts[p]; bool last = i == part.Count - 1;
+                full = y + 2 * text.Line > foot && !(last && p == text.Parts.Count - 1);
+                DrawNewsLine(g, full ? NewsFit(g, part[i] + " " + (last ? "..." : part[i + 1]), f, w) : part[i], f, A(Color.FromArgb(255, 20, 20, 20)), x, y, text.Line);
+            }
+    }
+
+    // An opened post's page: white with dots in its lower right corner, under a black striped top headH high.
+    void PaintNewsSheet(Graphics g, float w, float h, float headH, float s)
+    {
+        using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, 0, 0, w, h);
+        NewsDots(g, w, h, Color.FromArgb(255, 244, 244, 244), 17 * s, (x, y) => 1.25f - MathF.Sqrt((w - x) * (w - x) + (h - y) * (h - y) * 1.7f) / (h * .95f));
+        PaintNewsStripes(g, 0, w, headH, s);
+        for (int i = 0; i < 4; i++) using (var b = new SolidBrush(Color.FromArgb(34 - 8 * i, 0, 0, 0))) g.FillRectangle(b, 0, headH + i * s, w, s);
+    }
+    void PaintNewsStripes(Graphics g, float y, float w, float h, float s)
+    {
+        var st = g.Save(); g.SetClip(new RectangleF(0, y, w, h));
+        using (var b = new SolidBrush(Color.FromArgb(255, 24, 24, 24))) g.FillRectangle(b, 0, y, w, h);
+        using (var pen = new Pen(Color.FromArgb(255, 38, 38, 38), 3.6f * s)) for (float at = -h; at < w; at += 9 * s) g.DrawLine(pen, at, y + h + 1, at + h * .7f, y - 1);
+        g.Restore(st);
+    }
+
+    // The opened post's background and top, and how large its picture is there.
+    Bitmap NewsSheet(float w, float h, float headH) => Drawn("news:page", w, h, (to, w, h) => PaintNewsSheet(to, w, h, headH, _s));
     const float NewsHead = 88;
     (bool Wide, float W, float H) NewsPostPicture(int W) { float cw = W - 2 * Gutter * _s; bool wide = cw >= 760 * _s; float w = wide ? cw * .515f : cw; return (wide, w, w * 9 / 16); }
     // Both are drawn while the wall stands still, one a frame, so that opening the selected post starts without a wait.
@@ -638,27 +669,12 @@ public sealed partial class ClassicSurface
 
         // the text's place, then the picture's
         float bh = 58 * s, foot = bottom - 28 * s - bh - 22 * s, gap = 40 * s;
-        float textX = wide ? x + pw + gap : x, textW = wide ? cw - pw - gap : cw, fpx = 21 * s, loose = .4f;
-        List<List<string>> parts; float lh, between, high;
-        while (true)
-        {   // (long texts: smaller letters, then no room between paragraphs, then in a narrow window a smaller picture, before anything is cut)
-            var f = FB(fpx); lh = fpx * 1.55f; between = lh * loose;
-            parts = post.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(p => NewsLines(p, l => ArtworkTheme.TextWidth(g, l, f, 0, false), textW)).Where(p => p.Count > 0).ToList();
-            high = parts.Sum(p => p.Count) * lh + Math.Max(0, parts.Count - 1) * between;
-            if (high <= foot - top - (wide ? 0 : Math.Min(ph, 120 * s) + 22 * s) || fpx <= 14 * s) break;
-            if (fpx <= 17 * s && loose > 0) loose = 0; else fpx -= s;
-        }
+        float textX = wide ? x + pw + gap : x, textW = wide ? cw - pw - gap : cw;
+        var text = NewsText(g, post.Text, 21 * s, textW, foot - top - (wide ? 0 : Math.Min(ph, 120 * s) + 22 * s)); float high = text.High;
         if (!wide && top + ph + 22 * s + high > foot) ph = Math.Max(120 * s, foot - top - 22 * s - high);
-        float textY = wide ? top - (lh - fpx) / 2 : top + ph + 22 * s;
         // (the words come once the wall is out of sight: they never lie over its cards)
-        float words = Clamp01((open - .55f) / .4f); _alpha = words; bool full = false;
-        for (int p = 0; p < parts.Count && !full; p++, textY += between)
-            for (int i = 0; i < parts[p].Count && !full; i++, textY += lh)
-            {
-                full = textY + 2 * lh > foot + 4 * s && (i < parts[p].Count - 1 || p < parts.Count - 1);
-                DrawNewsLine(g, full ? NewsFit(g, parts[p][i] + " " + (i < parts[p].Count - 1 ? parts[p][i + 1] : "..."), FB(fpx), textW) : parts[p][i], FB(fpx), A(Color.FromArgb(255, 20, 20, 20)), textX, textY, lh);
-            }
-
+        float words = Clamp01((open - .55f) / .4f); _alpha = words;
+        DrawNewsText(g, text, textX, wide ? top : top + ph + 22 * s, textW, foot);
         Picture();
 
         // OK, and the post's own button to its left: the two fill the text's column

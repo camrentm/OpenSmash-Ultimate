@@ -30,7 +30,7 @@ public sealed partial class MainWindow
             byte[]? png = await Notices.FetchImage(Http, post.Image, CancellationToken.None);
             var picture = await Task.Run(() => ClassicSurface.ReadNewsImage(png));
             if (_closed) return;
-            Surface.SetNewsImage(post.Id, picture);
+            Surface.ShowNewsImage(post.Id, picture);
         }
         _newsReady = true;
         await NewsExportWrite();
