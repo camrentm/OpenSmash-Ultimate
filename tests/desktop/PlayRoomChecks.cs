@@ -31,6 +31,8 @@ static class PlayRoomChecks
         File.WriteAllText(Path.Combine(home, "tools", "os_mods.py"), "");
         var project = new Project(home, Project.CurrentPlatform);
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic fixture");
+        // (and the game's data, which a start looks for first: Core/GameFiles.cs)
+        Directory.CreateDirectory(Path.Combine(home, "dump", "modules")); File.WriteAllText(Path.Combine(home, "data.arc"), ""); File.WriteAllText(Path.Combine(home, "dump", "modules", "romfs.cfg"), Path.Combine(home, "data.arc") + "\n0\n");
         string language = OpenSmash.Launcher.UiLocale.Language;
         var window = new MainWindow([], home, enableBackgroundActions: false);
         window.Show(); window.Width = 1280; window.Height = 720;

@@ -133,7 +133,7 @@ public sealed partial class ClassicSurface
         if (m.Also != "") answers.Add(new("modal:also", m.Also));
         answers.Add(new("modal:yes", m.Yes, true, Loses: m.Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall"));
         int files = m.Files?.Count ?? 0;
-        Ask(g, W, H, new(m, m.Title, [(m.Body, 18), (m.Small, 15.5f)], [.. answers], m.Also != "" ? 900 : m.Mid != "" ? 780 : files > 0 ? 700 : 640,
+        Ask(g, W, H, new(m, m.Title, [(OpenSmash.Launcher.UiLocale.Message(m.Body), 18), (OpenSmash.Launcher.UiLocale.Message(m.Small), 15.5f)], [.. answers], m.Also != "" ? 900 : m.Mid != "" ? 780 : files > 0 ? 700 : 640,
             files > 0 ? files * FoundRow + 14 : 0, files > 0 ? (d, x, y, w) => PaintFoundFiles(d, m.Files!, x, y, w) : null));
     }
 
@@ -153,10 +153,10 @@ public sealed partial class ClassicSurface
         string names = string.Join(", ", _newMods.Take(4));
         if (count > 4) names += OpenSmash.Launcher.UiLocale.Format(" and {0} more", count - 4);
         string body = OpenSmash.Launcher.UiLocale.Format(count == 1 ? "{0} is new in the mods folder." : "{0} are new in the mods folder.", names);
-        body += OpenSmash.Launcher.UiLocale.Text(build
-            ? count == 1 ? " Build its plugin now, or your other mods break. Only the plugin is built, not the game." : " Build their plugins now, or your other mods break. Only the plugins are built, not the game."
-            : count == 1 ? " Add it now, or your other mods break." : " Add them now, or your other mods break.");
-        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18)], [new("newmods:build", build ? "Build plugin" : "Add mod", true)], 700));
+        string then = build
+            ? count == 1 ? "Build its plugin now, or your other mods break. Only the plugin is built, not the game." : "Build their plugins now, or your other mods break. Only the plugins are built, not the game."
+            : count == 1 ? "Add it now, or your other mods break." : "Add them now, or your other mods break.";
+        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18), (then, 18)], [new("newmods:build", build ? "Build plugin" : "Add mod", true)], 700));
     }
 
     void PaintRebuildPrompt(Graphics g, int W, int H)
@@ -178,7 +178,7 @@ public sealed partial class ClassicSurface
     void PaintUpdatePrompt(Graphics g, int W, int H)
     {
         AddHit("update_prompt:block", 0, 0, W, H);
-        Ask(g, W, H, new("update", "Update available", [(_updateMessage, 19), (_updateDetail ?? "", 16)],
+        Ask(g, W, H, new("update", "Update available", [(OpenSmash.Launcher.UiLocale.Message(_updateMessage), 19), (_updateDetail ?? "", 16)],
             [new("update_prompt:later", "Remind later"), new("update_prompt:update", "Update", true, !_updateApplying)], 700, 52, (d, x, y, w) =>
             {
                 float s = _s, z = 24 * s, by = y + 16 * s, h = 36 * s, top = by + (h - z) / 2; const string text = "Don't show this again";

@@ -53,7 +53,14 @@ static class PaceChecks
             s.Navigate("remap"); Painted(1); Rest(); int quiet = Painted(1); pads.L = (12000, 0); int stirred = Painted(.4); pads.L = (0, 0);
             Check(quiet <= 1 && stirred > 3, $"the button layout wakes when a stick moves ({quiet}, {stirred})"); pads.L = (780, 0); Painted(.3); Rest();
             int trembling = 0; for (int i = 0; i < 16; i++) { pads.L = (i % 2 == 0 ? 980 : 620, 0); trembling += Painted(.06); } pads.L = (0, 0);
-            Check(trembling <= 1, $"but not when a worn one trembles ({trembling})"); s.Navigate("play");
+            Check(trembling <= 1, $"but not when a worn one trembles ({trembling})");
+            // (files: counted over painting alone, not by the clock)
+            void Frames(int n) { for (int i = 0; i < n; i++) { s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(DispatcherPriority.Input); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); } }
+            s.StopMenuPads(); int from = s.Painted, looks = PadFile.Looked; Frames(20); int frames = s.Painted - from; looks = PadFile.Looked - looks; s.StartMenuPads();
+            Check(frames >= 10 && looks <= frames * 6, $"the controls page looks at its file a few times a frame, not for each button ({looks} times in {frames} frames)");
+            int asked = 0; var pending = s.ShadersPending; s.ShadersPending = () => { asked++; return pending(); };
+            s.Navigate("settings"); Frames(5); asked = 0; from = s.Painted; Frames(20); frames = s.Painted - from; s.ShadersPending = pending;
+            Check(frames >= 10 && asked <= 2, $"Settings does not read the shaders' files for every frame ({asked} times in {frames})"); s.Navigate("play");
             // (asked, not waited for: without a real screen nothing slows the frames down, and they would never end)
             double Pace() => (double)typeof(ClassicSurface).GetMethod("Pace", Any)!.Invoke(s, null)!;
             void Since(double seconds) => woken.SetValue(s, (double)typeof(ClassicSurface).GetProperty("Now", Any)!.GetValue(s)! - seconds);

@@ -20,12 +20,19 @@ internal sealed class SharedPads(IPadSource pads) : IPadSource
     public void Dispose() { if (--left == 0) pads.Dispose(); }
 }
 
-// controllers.ini as it is now, read again only when it has changed: the page asks for it many times a frame.
+// controllers.ini as it is now, read again only when it has changed. The page asks for it about 1,200 times a frame, so while a
+// frame is painted the file is looked at once; what writes it, between frames, always looks.
 internal sealed class PadFile(string path)
 {
+    static int frame; static bool painting; int seen = -1;
+    internal static int Looked;   // (tests/desktop/PaceChecks.cs)
+    public static void InOneFrame(Action paint) { frame++; painting = true; try { paint(); } finally { painting = false; } }
+
     (DateTime At, long Size) read; string text = ""; bool unread;
     public string Text()
     {
+        if (painting && seen == frame) return text;
+        seen = frame; Looked++;
         try
         {
             var file = new FileInfo(path);
@@ -345,7 +352,7 @@ public sealed partial class ClassicSurface
         {
             bool many = pads.Count > 0 && !measuring; var pickAt = g.Save(); Sink(g, "remap:pads", midX * s, top * s, midW * s, pickH * s);
             if (many && (_padsOpen || At("remap:pads"))) CellFrame(g, midX * s, top * s, midW * s, pickH * s);
-            OptPill(g, keys ? "Keyboard" : sel!.Name, midX * s, top * s, midW * s, pickH * s, true, true, arrow: many, Hov("remap:pads", many && _hover == "remap:pads")); g.Restore(pickAt);
+            OptPill(g, keys ? "Keyboard" : PadNames.Of(sel!, pads), midX * s, top * s, midW * s, pickH * s, true, true, arrow: many, Hov("remap:pads", many && _hover == "remap:pads")); g.Restore(pickAt);
             if (many) AddHit("remap:pads", midX * s, top * s, midW * s, pickH * s);
         }
 
@@ -355,7 +362,7 @@ public sealed partial class ClassicSurface
             if (!roomy) strip = top + pickH + 14 + 2 * 132 + 10 + 16 + wide / 18.35f * 5 + 28 + 14;
             PaintKeyboardPage(g, left, wide, top + pickH + 14, strip - 14);
             if (_keyMap?.Capturing != null) _help = UiLocaleText(_keyMap.Status);
-            else if (_help == "" && _keyMap != null) _help = UiLocaleText(_keyMap.Status != "" ? _keyMap.Status : r?.Status is { Length: > 0 } wrong && wrong != StickState.NoPads ? wrong : _keyMap.Player == "0" ? "Choose a player to play with the keyboard." : "Changes apply the next time the game starts.");
+            else if (_help == "" && _keyMap != null) _help = OpenSmash.Launcher.UiLocale.Message(_keyMap.Status != "" ? _keyMap.Status : r?.Status is { Length: > 0 } wrong && wrong != StickState.NoPads ? wrong : _keyMap.Player == "0" ? "Choose a player to play with the keyboard." : "Changes apply the next time the game starts.");
             Strip(); PadList(); return end;
         }
 
@@ -418,7 +425,7 @@ public sealed partial class ClassicSurface
         // the help line: what to do now, else what was just done
         string says = r?.Capturing != null ? r.Status : measuring ? StickCalibration.Prompt(st!.Cal.Now) : "";
         if (says != "") _help = UiLocaleText(says);
-        else if (_help == "") _help = UiLocaleText(_padSays != "" ? _padSays : "Changes apply the next time the game starts.");
+        else if (_help == "") _help = OpenSmash.Launcher.UiLocale.Message(_padSays != "" ? _padSays : "Changes apply the next time the game starts.");
         PadList();
         return end;
 
@@ -440,7 +447,7 @@ public sealed partial class ClassicSurface
             string reset = keys ? "keys:reset" : "remap:reset"; bool Focused(string id) => _keys && _hover == "" && !InColumn && _remapFocus == id;
             OptButton(g, reset, "Reset", "retry", bx * s, y2 * s, bw * s, stripH * s, keys || ready, Focused(reset), "controllers.ini");
             OptButton(g, "settings:pads", "controllers.ini", "opt:page", (bx + bw + gap) * s, y2 * s, bw * s, stripH * s, Project != null, Focused("settings:pads"), "Reset");
-            if (At("settings:pads") && _help == "") _help = UiLocaleText("Open controllers.ini"); if (At(reset) && _help == "" && !keys && _padSays == "") _help = UiLocaleText("Reset controller");
+            if (At("settings:pads") && _help == "") _help = UiLocaleText("Open the file with every controller setting."); if (At(reset) && _help == "" && !keys && _padSays == "") _help = UiLocaleText("Set all of this controller back to default.");
             end = y2 + stripH;
         }
 
@@ -451,7 +458,7 @@ public sealed partial class ClassicSurface
             ListBox(g, midX * s, ly * s, midW * s, ((pads.Count + 1) * itemH + 8) * s);
             for (int i = 0; i <= pads.Count; i++)   // (the keyboard last)
             {
-                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : pads[i].Name; float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
+                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : PadNames.Of(pads[i], pads); float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
                 bool hot = At(id); if (hot) using (var b = new SolidBrush(Vivid(PageColor()))) g.FillRectangle(b, (midX + 4) * s, iy, (midW - 8) * s, itemH * s);
                 else ListLine(g, midX * s, iy, midW * s, itemH * s, board ? keys : !keys && pads[i] == sel, false);
                 px *= Math.Min(1, (midW - 60) * s / WordWidth(called, px));
@@ -549,7 +556,7 @@ public sealed partial class ClassicSurface
         if (!enabled) return;
         AddHit(id, x, y, w, h);
         if (corner) AddHit(undo, x + w - 15 * s, by - 9 * s, 24 * s, 24 * s); else if (undoable) AddHit(undo, x + w - 26 * s, y - 4 * s, 30 * s, beside || bare ? h + 8 * s : name + 3 * s);
-        if (hot) _help = UiLocaleText("Default");
+        if (hot) _help = UiLocaleText("Set this back to default.");
     }
 
     // One stick: where it is now in its circle, the button in it, its calibration, dead zone and range.
@@ -589,7 +596,8 @@ public sealed partial class ClassicSurface
 
         // beside the circle: its button (what to do now, while it is measured), and Calibrate
         float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 90 ? 36 : 28;
-        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 90 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
+        bool tight = bw < 130 || high < 90;   // (the long sentence does not fit there: the bar at the bottom says all of it)
+        if (turn) ArtworkTheme.DrawWrapped(g, tight && cal!.Now == StickCalibration.Step.Roll ? "Roll it slowly." : StickCalibration.Prompt(cal!.Now), FB((tight ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
         else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", "Click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
         string calibrate = "sticks:calibrate:" + k;
         PadButton(g, calibrate, turn ? "Start over" : "Calibrate", bx * s, (by + (layout?.GameCube == true && !turn ? (high - btn) / 2 : high - btn)) * s, bw * s, btn * s, ready, Here(calibrate));

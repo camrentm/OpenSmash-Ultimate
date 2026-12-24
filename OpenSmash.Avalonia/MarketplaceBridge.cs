@@ -42,7 +42,7 @@ public sealed partial class MainWindow
                 if (component == "skyline")
                 {
                     // The native runtime already supplies Skyline's loader APIs.
-                    await MarketplaceStatus(id, "done", "Skyline is provided by the native game runtime.", 100);
+                    await MarketplaceStatus(id, "done", "OpenSmash has its own Skyline. There is nothing to install.", 100);
                     await PushMarketplaceState(); return;
                 }
                 if (type == "install_plugin")
@@ -50,9 +50,9 @@ public sealed partial class MainWindow
                     if (!Uri.TryCreate(Get("url"), UriKind.Absolute, out var uri) || uri.Scheme != "https" || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)) return;
                     string repo = string.Join('/', uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Take(2)).ToLowerInvariant();
                     plugin = repo switch { "hdr-development/smashline" => "libsmashline_plugin.nro", "ultimate-research/nro-hook-plugin" => "libnro_hook.nro", "raytwo/arcropolis" => "libarcropolis.nro", "csharpm7/lib_paramconfig" => "native", _ => "" };
-                    if (plugin == "native") { await MarketplaceStatus(id, "done", "ParamConfig is provided by the native game runtime.", 100); return; }
+                    if (plugin == "native") { await MarketplaceStatus(id, "done", "OpenSmash has its own ParamConfig. There is nothing to install.", 100); return; }
                 }
-                if (plugin.Length == 0) { await MarketplaceStatus(id, "error", "This plugin is not in the project's pinned release list.", 0); return; }
+                if (plugin.Length == 0) { await MarketplaceStatus(id, "error", "OpenSmash does not have this plugin yet.", 0); return; }
                 script = "std_plugins.py";
                 arguments = ["fetch", "--tree", RequireProject().Root, plugin];
             }
@@ -60,7 +60,7 @@ public sealed partial class MainWindow
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
             if (type == "remove" && !sure)
             {   // (asked as on the Mods page)
-                Surface.Confirm("Remove mods?", OpenSmash.Launcher.UiLocale.Format("Remove {0} from this project?", name), () => _ = MarketplaceMessage(message, true), "Remove");
+                Surface.Confirm("Remove mods?", OpenSmash.Launcher.UiLocale.Format("Remove {0} from your mods?", name), () => _ = MarketplaceMessage(message, true), "Remove");
                 return;
             }
             Surface.SetOperationLabel(type=="remove"?"Removing mod":OpenSmash.Launcher.UiLocale.Format("Installing {0}",name));
@@ -78,11 +78,8 @@ public sealed partial class MainWindow
                 });
                 if (script == "os_mods.py")
                 {
-                    string? line = result.Split('\n').LastOrDefault(l => l.StartsWith("RESULT "));
-                    if (line == null) throw new InvalidOperationException(result);
-                    using var response = JsonDocument.Parse(line[7..]);
-                    if (!response.RootElement.GetProperty("ok").GetBoolean()) throw new InvalidOperationException(result);
-                    if(type=="install"&&response.RootElement.TryGetProperty("names",out var added))
+                    var response = ModResult(result);   // (ModLists.cs)
+                    if(type=="install"&&response.TryGetProperty("names",out var added))
                         new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!));
                 }
                 await PushMarketplaceState();

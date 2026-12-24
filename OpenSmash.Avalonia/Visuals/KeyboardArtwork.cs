@@ -55,7 +55,7 @@ internal sealed class KeyMap(string iniPath)
         keys = Buttons.ToDictionary(b => b, b => (Line(b) ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray());
     }
     public int[] Keys(string button) { Read(); return keys[button]; }
-    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k == 8 ? "Back " : UiLocale.Text(Name(k))));   // (Back: as it is printed on the drawn key, and it fits)
+    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k switch { 8 => "Back ", 37 => "\u2190", 38 => "\u2191", 39 => "\u2192", 40 => "\u2193", _ => UiLocale.Text(Name(k)) }));   // (Back and the arrows: as they are printed on the drawn keys)
     public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");
     public IEnumerable<string> On(int code) => Buttons.Where(b => Keys(b).Contains(code));
 
@@ -215,7 +215,7 @@ public sealed partial class ClassicSurface
         float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
         float under = ComesUp("keyboard"); PaintKeys(g, map, left, boardY + under, room, bottom - boardY, focus, held, At);
         foreach (var paint in later) paint();
-        if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
+        if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = OpenSmash.Launcher.UiLocale.Format("{0}: {1}", KeyMap.Called(focus), map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
     }
 
     // Who the keyboard plays as: a row with a step at either side.
@@ -224,7 +224,7 @@ public sealed partial class ClassicSurface
         if (_keyMap is not { } map) return;
         float s = _s, choose = Math.Min(176, w * .42f), cx = x + w - choose - 12;
         bool on = _hover is "keys:player" or "keys:less" || _hover == "" && _keys && !InColumn && _remapFocus == "keys:player";
-        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 82) * s); var row = g.Save(); if (on) Lean(g);
+        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 104) * s); var row = g.Save(); if (on) Lean(g);
         OptRow(g, x * s, y * s, w * s, h * s, (cx - 20) * s, "opt:keys", names, px, on, on ? OptSince("keys:player") : 1);
         OptPill(g, map.Player == "0" ? "None" : map.Player, (cx + 30) * s, (y + 6) * s, (choose - 60) * s, (h - 12) * s, true, true, px: 16 * s);
         for (int i = 0; i < 2; i++)

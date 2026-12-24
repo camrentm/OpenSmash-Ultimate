@@ -162,7 +162,7 @@ public sealed partial class ClassicSurface
             RowPlate(g, "mods", x, y, w, h, false);
             Poly(g, PillYellow, (x, y), (x + 18 * s, y), (x + 8 * s, y + h), (x, y + h));
             RowText(g, "Could not open Browse mods", 22 * s, PillInk, x + 36 * s, y + 18 * s, w - 56 * s, 28 * s);
-            ArtworkTheme.DrawWrapped(g, _marketplaceError.Replace("\n", " "), FB(15 * s), A(PillInk), x + 34 * s, y + 52 * s, w - 60 * s, h - 58 * s);
+            ArtworkTheme.DrawWrapped(g, OpenSmash.Launcher.UiLocale.Message(_marketplaceError), FB(15 * s), A(PillInk), x + 34 * s, y + 52 * s, w - 60 * s, h - 58 * s);
             PopFade(g, st);
             return;
         }

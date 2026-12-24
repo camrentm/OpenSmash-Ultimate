@@ -46,7 +46,8 @@ public sealed partial class ClassicSurface
     internal void PollMenuPads()
     {
         if (_menuPads != null && _menuSetup != IsInstaller) DropMenuPads();
-        if (Project == null && !IsFirstRun || GameRunning || StartingGame || RoomGameRunning) { if (_menuPads != null) DropMenuPads(); return; }
+        if (Project == null && !IsFirstRun || GameRunning || RoomGameRunning) {   // (a start still asks, and can be stopped, until the game takes them)
+            if (_menuPads != null) DropMenuPads(); return; }
         bool active = FrozenTime != null || TopLevel.GetTopLevel(this) is Window { IsActive: true };
         if (_menuPads == null)
         {   // (opening them takes a moment: once the page has arrived)

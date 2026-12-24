@@ -110,7 +110,7 @@ static class StressChecks
                 case 2: Did("job"); s.OperationRunning = !s.OperationRunning; if (s.OperationRunning) s.SetOperationLabel("Working"); break;
                 case 3: Did("shaders"); s.ShaderActivity(random.Next(2) == 0, One(Texts)); break;
                 case 4: Did("plugins"); s.PluginActivity(random.Next(2) == 0, One(Texts), random.Next(3) == 0); break;
-                case 5: Did("game"); s.StartingGame = s.GameRunning = true; Frame(.1); s.StartingGame = false; Frame(1); window.Hide(); Frame(.5); s.GameRunning = false; window.Show(); if (random.Next(2) == 0) s.ShowGameFailure(One(Texts), () => { }); break;
+                case 5: Did("game"); s.StartingGame = s.GameRunning = true; Frame(.1); s.StartingGame = false; Frame(1); window.Hide(); Frame(.5); s.GameRunning = false; window.Show(); if (random.Next(2) == 0) s.ShowGameFailure(new(One(Texts), One(Texts), One(Texts)), () => { }); break;
                 case 6: Did("a question"); s.Confirm(One(Texts), One(Texts), () => { }); break;
                 case 7: Did("a message"); s.Alert(One(Texts), One(Texts)); break;
                 case 8: Did("a prompt"); _ = random.Next(5) switch { 0 => s.ShowPluginPrompt(true, One(Texts)), 1 => s.ShowRebuildPrompt(), 2 => s.ShowShaderPrompt(), 3 => s.ShowUpdatePrompt(), _ => s.ChooseModImport() }; break;

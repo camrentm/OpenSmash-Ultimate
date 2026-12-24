@@ -32,7 +32,7 @@ public sealed partial class ClassicSurface
                     if (active < 0) active = 0;
                     var activePart = parts[active];
                     var meta = new List<string>();
-                    if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(activePart.Category);
+                    if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(UiLocaleText(activePart.Category));
                     if (!string.IsNullOrEmpty(activePart.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", activePart.Author));
                     lines.Add(new ModLine
                     {
@@ -41,7 +41,6 @@ public sealed partial class ClassicSurface
                         GroupKey = m.Group,
                         Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
                         Sub = OpenSmash.Launcher.UiLocale.Format("{0} colors", parts.Length),
-                        Files = activePart.Files,
                         Enabled = on > 0,
                         Thumb = "g:" + m.Group,
                         Names = parts.Select(p => p.Name).ToArray(),
@@ -52,12 +51,8 @@ public sealed partial class ClassicSurface
                         Meta = string.Join("   ·   ", meta),
                         About = activePart.About ?? "",
                         Online = worst,
-                        NewSlots = parts.Any(p => p.NewSlots),
                         Code = parts.Any(p => p.Code == "waiting") ? "waiting" : parts.Any(p => p.Code == "built") ? "built" : "",
-                        Added = parts.Sum(p => p.Added),
-                        Merged = parts.Sum(p => p.Merged),
                         Skipped = parts.Sum(p => p.Skipped),
-                        KeptShared = parts.Sum(p => p.KeptShared),
                     });
                     continue;
                 }
@@ -70,15 +65,13 @@ public sealed partial class ClassicSurface
                     Open = open,
                     Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
                     Sub = OpenSmash.Launcher.UiLocale.Format("{0} parts", parts.Length) + (on == parts.Length ? "" : "  ·  " + OpenSmash.Launcher.UiLocale.Format("{0} on", on)),
-                    Files = parts.Sum(p => p.Files),
                     Enabled = on == parts.Length,
                     Mixed = on > 0 && on < parts.Length,
                     Thumb = "g:" + m.Group,
                     Names = parts.Select(p => p.Name).ToArray(),
-                    Meta = string.Join("   ·   ", new[] { Shared(p => !string.IsNullOrEmpty(p.Category) ? p.Category : KindName(KindOf(p))), Shared(p => p.Author) is { Length: > 0 } by ? OpenSmash.Launcher.UiLocale.Format("By {0}", by) : "" }.Where(q => q != "")),
+                    Meta = string.Join("   ·   ", new[] { Shared(p => !string.IsNullOrEmpty(p.Category) ? UiLocaleText(p.Category) : KindName(KindOf(p))), Shared(p => p.Author) is { Length: > 0 } by ? OpenSmash.Launcher.UiLocale.Format("By {0}", by) : "" }.Where(q => q != "")),
                     About = Shared(p => p.About),
                     Online = worst,
-                    NewSlots = parts.Any(p => p.NewSlots),
                     Code = parts.Any(p => p.Code == "waiting") ? "waiting" : parts.Any(p => p.Code == "built") ? "built" : "",
                 });
                 if (!open) continue;
@@ -116,7 +109,7 @@ public sealed partial class ClassicSurface
         ModLine DetailLine(ModInfo m, string title, string thumb, bool child = false)
         {
             var meta = new List<string>();
-            string kind = !string.IsNullOrEmpty(m.Category) ? m.Category : KindName(KindOf(m));
+            string kind = !string.IsNullOrEmpty(m.Category) ? UiLocaleText(m.Category) : KindName(KindOf(m));
             if (kind != "") meta.Add(kind);
             if (!string.IsNullOrEmpty(m.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", m.Author));
             return new ModLine
@@ -124,19 +117,14 @@ public sealed partial class ClassicSurface
                 Child = child,
                 Find = string.Join("\n", title, m.Name, m.Category, m.Author),
                 Title = title,
-                Files = m.Files,
                 Enabled = m.Enabled,
                 Thumb = thumb ?? "",
                 Names = new[] { m.Name },
                 Meta = string.Join("   ·   ", meta),
                 About = m.About ?? "",
                 Online = m.Online ?? "",
-                NewSlots = m.NewSlots,
                 Code = m.Code ?? "",
-                Added = m.Added,
-                Merged = m.Merged,
                 Skipped = m.Skipped,
-                KeptShared = m.KeptShared,
             };
         }
 
