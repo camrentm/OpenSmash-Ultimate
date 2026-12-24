@@ -156,7 +156,7 @@ static class PadTourChecks
         Tour("question", () => s.Confirm("Question", "Words", () => { }));
         Tour("question of four", () => typeof(ClassicSurface).GetMethod("ChooseModImport")!.Invoke(s, []));
         foreach (string box in new[] { "_checkModsPrompt", "_pluginPrompt", "_newModsPrompt", "_rebuildPrompt", "_shaderPrompt", "_updatePrompt" }) Tour("question " + box, () => { Set(box, true); s.InvalidateVisual(); });
-        Tour("keyboard", () => { s.Navigate("mods"); Call("OpenBoard", "Name", "abc", 32, false, (Action<string>)(_ => { })); });
+        Tour("keyboard", () => { s.Navigate("mods"); Call("OpenBoard", "Name", "abc", 32, false, (Action<string>)(_ => { }), false); });
         Tour("setup", () => s.Navigate("setup"));
 
         // ---- whole tasks, each from Play to its end, with nothing but the pad ----

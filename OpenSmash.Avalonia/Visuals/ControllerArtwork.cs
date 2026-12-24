@@ -271,8 +271,6 @@ public sealed partial class ClassicSurface
         {   // (up and down keep to what is right over or under it: the columns stand close together)
             var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
             to = NextItem(column, column.FindIndex(h => h.Id == from.Id), key) ?? NextItem(items, at, key);
-            // (nothing is level with the list of controllers: Right goes to what is nearest at its right, further down)
-            if (to == null && key == Key.Right && _remapFocus == "remap:pads" && !_padsOpen) to = items.Where(h => h.R.Left >= from.R.Right).OrderBy(h => h.R.Left - from.R.Right + Math.Abs(h.R.Top - from.R.Bottom)).Select(h => h.Id).FirstOrDefault();
         }
         // (the list of controllers stands above everything beside it: from there to the nearest of the column at that side)
         if (to == null && _remapFocus == "remap:pads" && !_padsOpen && key is Key.Left or Key.Right)
