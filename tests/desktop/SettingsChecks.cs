@@ -282,12 +282,12 @@ static class SettingsChecks
         Check(File.ReadAllText(file).Contains("ui_language = en"), "launcher does not overwrite a newer in-game language choice");
         window.Close();
         HeaderInEveryLanguage(root);
-        MessagesInEveryLanguage();
+        MessagesInEveryLanguage(root);
         UiLocale.Select("en");
     }
 
     // The launcher's own messages that carry a number or a path are translated where they are shown (UiLocale.Messages.cs).
-    static void MessagesInEveryLanguage()
+    static void MessagesInEveryLanguage(string temporary)
     {
         const string stopped = "The game did not report a specific cause. Exit code: 9 (0x00000009). Open the logs for more details.", path = "Missing internal setup script: C:\\{0}\\setup.py";
         UiLocale.Select("en");
@@ -299,9 +299,25 @@ static class SettingsChecks
         const string folder = "There are no game files here (.nsp, .xci, .nsz or .nca). ";
         Check(UiLocale.Message(folder + "Choose the folder with the game's .nsp or .xci and its 13.0.5 update.") == "Hier sind keine Spieldateien (.nsp, .xci, .nsz oder .nca). Wähle den Ordner mit der .nsp oder .xci des Spiels und dem Update 13.0.5.", "two sentences are translated one by one");
         Check(UiLocale.Message(folder + "Synthetic words.") == folder + "Synthetic words.", "a message is never half translated");
+        // (every way CrashBlame words it: the plugin and the mod keep their names)
+        string game = Path.Combine(temporary, "crash-words"), skyline = Path.Combine(game, "dump", "skyline"), at = " (libx_1+0x10)";
+        Directory.CreateDirectory(skyline);
+        File.WriteAllText(Path.Combine(skyline, "plugins.json"), """{"a.nro":{"mod":"Synthetic Mod 2.","module":"libx_1"},"b.nro":{"mod":"(standard) Hook","module":"libstd"}}""");
+        string[] crashes = [.. new[] { "libx_1", "libstd", "libunknown" }.SelectMany(plugin => new[] { $"in plugin {plugin}{at}", $"in code called from plugin {plugin}{at}, built for game 13.0.4", $"with plugin {plugin} (a known crash with it loaded: main+0x10)" })
+            .Select(where => OpenSmash.Core.CrashBlame.HintFor(game, "*** host exception - " + where).Text)];
+        // (and the mods that add characters through the CSK collection: one, two, more than are named)
+        foreach (int count in new[] { 1, 2, 8 })
+        {
+            string[] names = [.. Enumerable.Range(1, count).Select(i => "chara" + i)];
+            File.WriteAllText(Path.Combine(skyline, "plugins.json"), "{" + string.Join(",", names.Select(n => $"\"{n}.nro\":{{\"mod\":\"{n} mod\",\"module\":\"{n}\"}}")) + "}");
+            File.WriteAllText(Path.Combine(skyline, "csk.json"), "[" + string.Join(",", names.Select(n => $"{{\"plugin\":\"{n}\"}}")) + "]");
+            crashes = [.. crashes, OpenSmash.Core.CrashBlame.HintFor(game, "*** host exception - with plugin the_csk_collection (a known crash with it loaded: main+0x10)").Text];
+        }
+        Check(crashes.All(c => c != null) && crashes.Distinct().Count() == crashes.Length, "the crash words of the check are all there");
         foreach (string code in UiLocale.Codes.Where(c => c is not ("auto" or "en")))
         {
             UiLocale.Select(code);
+            Check(crashes.Select(UiLocale.Message).All(said => !said.Contains("crashed") && !said.Contains("happens again")), code + ": what a crash came from is said in this language");
             Check(UiLocale.MessageTemplates.All(t => UiLocale.Text(t) != t), code + ": every message template has a translation");
         }
     }

@@ -53,6 +53,18 @@ public static partial class UiLocale
         ("HDR's stage plugin {0} isn't among the plugins yet", []),
         ("{0} files could not be read: keys missing or too old?", []),
         ("{0} files under title keys that are not in title.keys, skipped", []),
+        // (what CrashBlame says about the plugin a crash came from)
+        ("The mod \"{0}\" adds characters through it.", []),
+        ("These mods add characters through it: {0}.", []),
+        ("These mods add characters through it: {0} and {1} more.", []),
+        ("The game crashed in a way seen so far only with the plugin {0} loaded (in the game's own code, as a match loads or right after one).", []),
+        ("The game crashed in a way seen so far only with the plugin {0} loaded (in the game's own code, as a match loads or right after one), from the mod \"{1}\".", []),
+        ("The game crashed in the plugin {0}.", []),
+        ("The game crashed in the plugin {0}, from the mod \"{1}\".", []),
+        ("The game crashed in the plugin {0}, one of the plugins every modded game loads.", []),
+        ("The game crashed in the game's code, called from the plugin {0}.", []),
+        ("The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".", []),
+        ("The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.", []),
         ("about {0} h {1} min left", []),
         ("about {0} min left", []),
     ];
@@ -80,6 +92,10 @@ public static partial class UiLocale
     {
         string text = Text(line);
         if (text != line || line.Length == 0) return text;
+        // Sentence by sentence first (a template's last part would take the next sentence too): all of them or none, never half
+        // of each language.
+        string[] sentences = sentenceEnd.Split(line), told = sentences.Length > 1 ? sentences.Select(MessageLine).ToArray() : [];
+        if (told.Length > 0 && sentences.Zip(told).All(s => s.First != s.Second)) return string.Join(Language is "ja" or "zh-CN" ? "" : " ", told);
         foreach (var (match, template, saidParts) in messageForms)
         {
             var found = match.Match(line);
@@ -87,9 +103,7 @@ public static partial class UiLocale
             return Format(template, Enumerable.Range(0, found.Groups.Count - 1)
                 .Select(i => found.Groups["p" + i].Value).Select((part, i) => (object)(saidParts.Contains(i) ? MessageLine(part) : part)).ToArray());
         }
-        // (what the check of a folder says is two sentences, each a message: both or none, never half of each language)
-        string[] sentences = sentenceEnd.Split(line), told = sentences.Length > 1 ? sentences.Select(MessageLine).ToArray() : [];
-        return told.Length > 0 && sentences.Zip(told).All(s => s.First != s.Second) ? string.Join(Language is "ja" or "zh-CN" ? "" : " ", told) : line;
+        return line;
     }
-    static readonly Regex sentenceEnd = new(@"(?<=[a-z)}][.:?!]) (?=[A-Z])", RegexOptions.CultureInvariant);
+    static readonly Regex sentenceEnd = new(@"(?<=[a-z0-9_)}""][.:?!]) (?=[A-Z])", RegexOptions.CultureInvariant);
 }

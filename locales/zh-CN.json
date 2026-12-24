@@ -2351,6 +2351,23 @@
     "1 file could not be read: keys missing or too old?": "有 1 个文件无法读取。密钥可能缺失或过旧。",
     "{0} files could not be read: keys missing or too old?": "有 {0} 个文件无法读取。密钥可能缺失或过旧。",
     "1 file under title keys that are not in title.keys, skipped": "已跳过 1 个文件：title.keys 中没有其标题密钥。",
-    "{0} files under title keys that are not in title.keys, skipped": "已跳过 {0} 个文件：title.keys 中没有其标题密钥。"
+    "{0} files under title keys that are not in title.keys, skipped": "已跳过 {0} 个文件：title.keys 中没有其标题密钥。",
+    "If it happens again, turn that mod off in Mods.": "如果再次发生，请在“模组”中关闭该模组。",
+    "If it happens again, try the game with some of them turned off.": "如果再次发生，请关闭其中一些再试。",
+    "If it happens again, try turning off the mods that add new characters.": "如果再次发生，请尝试关闭添加新角色的模组。",
+    "If it happens again, try the game with the mod that installs this plugin turned off.": "如果再次发生，请关闭安装此插件的模组再试。",
+    "If it happens again, try turning off the mods you added most recently.": "如果再次发生，请尝试关闭最近添加的模组。",
+    "This plugin was made for game version 13.0.4: an update of the mod made for 13.0.5 should not crash so.": "此插件是为游戏版本 13.0.4 制作的。模组更新到支持 13.0.5 的版本后，应该不会再这样崩溃。",
+    "The mod \"{0}\" adds characters through it.": "模组“{0}”通过它添加角色。",
+    "These mods add characters through it: {0}.": "以下模组通过它添加角色：{0}。",
+    "These mods add characters through it: {0} and {1} more.": "以下模组通过它添加角色：{0}，以及另外 {1} 个。",
+    "The game crashed in a way seen so far only with the plugin {0} loaded (in the game's own code, as a match loads or right after one).": "游戏以一种目前只在加载插件 {0} 时出现过的方式崩溃（在游戏自身的代码中，对战加载时或刚结束后）。",
+    "The game crashed in a way seen so far only with the plugin {0} loaded (in the game's own code, as a match loads or right after one), from the mod \"{1}\".": "游戏以一种目前只在加载模组“{1}”的插件 {0} 时出现过的方式崩溃（在游戏自身的代码中，对战加载时或刚结束后）。",
+    "The game crashed in the plugin {0}.": "游戏在插件 {0} 中崩溃。",
+    "The game crashed in the plugin {0}, from the mod \"{1}\".": "游戏在模组“{1}”的插件 {0} 中崩溃。",
+    "The game crashed in the plugin {0}, one of the plugins every modded game loads.": "游戏在插件 {0} 中崩溃，只要使用模组就会加载它。",
+    "The game crashed in the game's code, called from the plugin {0}.": "游戏在插件 {0} 调用的游戏代码中崩溃。",
+    "The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".": "游戏在模组“{1}”的插件 {0} 调用的游戏代码中崩溃。",
+    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "游戏在插件 {0} 调用的游戏代码中崩溃，只要使用模组就会加载该插件。"
   }
 }

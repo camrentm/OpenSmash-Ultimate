@@ -1401,7 +1401,7 @@
     "Choose another folder first.": "Elige antes otra carpeta.",
     "Download cancelled. Nothing was changed.": "Descarga cancelada. No se cambió nada.",
     "Clearing away what was downloaded...": "Eliminando lo descargado...",
-    "You can pick up later. Nothing that finished is lost.": "Puedes seguir más tarde. No se pierde nada de lo terminado.",
+    "You can pick up later. Nothing that finished is lost.": "Puedes seguir más tarde sin perder lo terminado.",
     "Installs Microsoft's compiler.": "Instala el compilador de Microsoft.",
     "Looks for a newer OpenSmash on GitHub before building.": "Busca un OpenSmash más nuevo en GitHub antes de compilar.",
     "Nothing yet.": "Nada todavía.",
@@ -1695,6 +1695,23 @@
     "1 file could not be read: keys missing or too old?": "No se pudo leer 1 archivo. ¿Faltan claves o son demasiado antiguas?",
     "{0} files could not be read: keys missing or too old?": "No se pudieron leer {0} archivos. ¿Faltan claves o son demasiado antiguas?",
     "1 file under title keys that are not in title.keys, skipped": "1 archivo omitido: su clave de título no está en title.keys.",
-    "{0} files under title keys that are not in title.keys, skipped": "{0} archivos omitidos: sus claves de título no están en title.keys."
+    "{0} files under title keys that are not in title.keys, skipped": "{0} archivos omitidos: sus claves de título no están en title.keys.",
+    "If it happens again, turn that mod off in Mods.": "Si vuelve a ocurrir, desactiva ese mod en Mods.",
+    "If it happens again, try the game with some of them turned off.": "Si vuelve a ocurrir, prueba el juego con algunos desactivados.",
+    "If it happens again, try turning off the mods that add new characters.": "Si vuelve a ocurrir, prueba a desactivar los mods que añaden personajes nuevos.",
+    "If it happens again, try the game with the mod that installs this plugin turned off.": "Si vuelve a ocurrir, prueba el juego sin el mod que instala este plugin.",
+    "If it happens again, try turning off the mods you added most recently.": "Si vuelve a ocurrir, prueba a desactivar los últimos mods que añadiste.",
+    "This plugin was made for game version 13.0.4: an update of the mod made for 13.0.5 should not crash so.": "Este plugin se hizo para la versión 13.0.4 del juego. Con una actualización del mod para la 13.0.5 no debería fallar así.",
+    "The mod \"{0}\" adds characters through it.": "El mod «{0}» añade personajes a través de él.",
+    "These mods add characters through it: {0}.": "Estos mods añaden personajes a través de él: {0}.",
+    "These mods add characters through it: {0} and {1} more.": "Estos mods añaden personajes a través de él: {0} y {1} más.",
+    "The game crashed in a way seen so far only with the plugin {0} loaded (in the game's own code, as a match loads or right after one).": "El juego se cerró de una forma vista hasta ahora solo con el plugin {0} cargado (en el código del propio juego, al cargar un combate o justo después).",
+    "The game crashed in a way seen so far only with the plugin {0} loaded (in the game's own code, as a match loads or right after one), from the mod \"{1}\".": "El juego se cerró de una forma vista hasta ahora solo con el plugin {0} del mod «{1}» cargado (en el código del propio juego, al cargar un combate o justo después).",
+    "The game crashed in the plugin {0}.": "El juego se cerró por un error en el plugin {0}.",
+    "The game crashed in the plugin {0}, from the mod \"{1}\".": "El juego se cerró por un error en el plugin {0} del mod «{1}».",
+    "The game crashed in the plugin {0}, one of the plugins every modded game loads.": "El juego se cerró por un error en el plugin {0}, que carga todo juego con mods.",
+    "The game crashed in the game's code, called from the plugin {0}.": "El juego se cerró por un error en su propio código, llamado desde el plugin {0}.",
+    "The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".": "El juego se cerró por un error en su propio código, llamado desde el plugin {0} del mod «{1}».",
+    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "El juego se cerró por un error en su propio código, llamado desde el plugin {0}, que carga todo juego con mods."
   }
 }
