@@ -40,6 +40,7 @@ public sealed partial class ClassicSurface
         PresetsReload();
         _presetFocus = ""; _presetFramed = ""; _presetHover = _hover;
         if (view == "presets" && _presets.Find(_presetEdit) == null) PresetSelect(_presets.Default ?? _presets.Presets.FirstOrDefault()?.Id ?? "");
+        else if (view == "presets") _presetHad = _presets.Find(_presetEdit)!.Mods.ToHashSet();
     }
 
     int _modThumbsAt;   // (counts how often the thumbnails were loaded: the same mod may have another one)
@@ -53,7 +54,8 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    void PresetSelect(string id) { if (id != _presetEdit) { _presetSelAt = Now; _presetModGlide = default; } _presetEdit = id; _presetModFirst = 0; }
+    HashSet<string> _presetHad = [];                // (its mods when it was chosen: they stand first, and stay in place when switched)
+    void PresetSelect(string id) { _presetHad = _presets.Find(id)?.Mods.ToHashSet() ?? []; if (id != _presetEdit) { _presetSelAt = Now; _presetModGlide = default; } _presetEdit = id; _presetModFirst = 0; }
 
     // Where a list is scrolled to, in rows: it goes to its first row in a tenth of a second.
     struct PresetGlide
@@ -102,14 +104,15 @@ public sealed partial class ClassicSurface
             : "Preset \"{0}\" is on. Your own mods come back when you play Modded without a default preset.", on.Name);
     }
 
-    // The preset's mods that are not installed any more (they keep it from being played), then the installed ones by title.
+    // The preset's mods that are not installed any more (they keep it from being played), then the installed ones by title,
+    // those it turns on before the others.
     List<(string Name, string Title, bool Plugin, bool Missing)> PresetMods(LaunchPreset p)
     {
         var mods = RealMods.GroupBy(m => m.Name).Select(g => g.First()).Select(m => (m.Name, Title: string.IsNullOrEmpty(m.Title) ? m.Name : m.Title, m.Plugin)).ToList();
         // (parts of one mod share its title: the folder's name tells them apart)
         var shared = mods.GroupBy(m => m.Title, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var list = mods.Select(m => (m.Name, shared.Contains(m.Title) && !m.Title.Equals(m.Name, StringComparison.OrdinalIgnoreCase) ? $"{m.Title} ({m.Name})" : m.Title, m.Plugin, false))
-            .OrderBy(m => m.Item2, StringComparer.OrdinalIgnoreCase).ToList();
+            .OrderBy(m => !_presetHad.Contains(m.Name)).ThenBy(m => m.Item2, StringComparer.OrdinalIgnoreCase).ToList();
         if (_modsChecked) list.InsertRange(0, p.Mods.Where(n => mods.All(m => m.Name != n)).Select(n => (n, n, false, true)));
         return list;
     }
@@ -523,7 +526,7 @@ public sealed partial class ClassicSurface
                 }
                 else if (m.Plugin && rw > 400 * s)
                     right -= ArtworkTheme.Label(g, "Plugin", FB(14 * s, true), A(ArtworkTheme.Muted), rx, ry, barH, 0, StringAlignment.Far, right - rx) + 12 * s;
-                RowText(g, m.Title, (under ? 17 : 20) * s, ArtworkTheme.Text, rx + pic + 10 * s, ry + (under ? 5 * s : 0), right - rx - pic - 12 * s, under ? 18 * s : barH, localize: false, since: hot ? (float)(Now - _presetFramedAt) : 0);
+                ModName(g, m.Title, rx + pic + 12 * s, ry + (under ? 14 * s : barH / 2), (under ? 15.5f : 18.5f) * s, hot ? Color.White : ArtworkTheme.Text, hot ? 1 : 0, right - rx - pic - 14 * s, since: hot ? (float)(Now - _presetFramedAt) : 0);
             }
             Flash(id, rx, ry, rw, barH);
             Focusable(id, rx, ry, rw, barH);
@@ -604,7 +607,7 @@ public sealed partial class ClassicSurface
     void PaintListBar(Graphics g, float x, float y, float h, float first, int rows, int count)
     {
         if (count <= rows) return;
-        using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.4f)));
-        g.FillRectangle(b, x, y + h * first / count, Math.Max(2, 3 * _s), h * rows / count);
+        using (var b = new SolidBrush(A(ArtworkTheme.Bg3))) g.FillRectangle(b, x, y, 5 * _s, h);
+        using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x, y + h * first / count, 5 * _s, h * rows / count);
     }
 }
