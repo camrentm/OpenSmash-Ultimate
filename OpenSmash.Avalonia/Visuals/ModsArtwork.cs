@@ -129,6 +129,13 @@ public sealed partial class ClassicSurface
             else PlateEdge(g, ModEdge, x, y, w, h, 2 * _s);
             using (var b = new SolidBrush(A(ModFill(kind, lit, on)))) g.FillRectangle(b, x, y, w, h);
         }
+        // What is held down sinks in and is darker (as Pressable in Feel.cs; a wide row by no more than a few pixels).
+        static GraphicsState PushDown(Graphics g, bool down, RectangleF r, float s) => PushHop(g, r.X + r.Width / 2, r.Y + r.Height / 2, down ? -Math.Min(.05f, 12 * s / r.Width) : 0);
+        void PopDown(Graphics g, GraphicsState st, bool down, RectangleF r)
+        {
+            if (down) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .16f)))) g.FillRectangle(b, r);
+            g.Restore(st);
+        }
         // The line round a plate. Only the line while the plate comes in: black behind a half clear white one made it grey.
         void PlateEdge(Graphics g, Color c, float x, float y, float w, float h, float t)
         {
@@ -304,7 +311,8 @@ public sealed partial class ClassicSurface
                 string id = tiles[i].Id, name = tiles[i].Name;
                 var r = at[i];
                 bool enabled = tiles[i].On, on = id == lit && enabled;
-                var st = PushModsIn(g, i);
+                bool down = enabled && Down(id);
+                var st = PushModsIn(g, i); var held = PushDown(g, down, r, s);
                 Color block = enabled ? PageColor() : ArtworkTheme.Mix(PageColor(), Color.White, .6f);   // (pale while it cannot be used)
                 if (on) { CloseIn(g, r.X, r.Y, r.Width, r.Height, since); SelectFrame(g, r.X, r.Y, r.Width, r.Height); }
                 else PlateEdge(g, enabled ? ModEdge : block, r.X, r.Y, r.Width, r.Height, 2 * s);
@@ -314,7 +322,7 @@ public sealed partial class ClassicSurface
                 float z = over ? 22 * s : side * .6f, mx = r.X + ((over ? r.Width : side) - z) / 2, my = over ? r.Y + 6 * s : r.Y + (h - z) / 2;
                 DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), over && !on ? block : Color.White);
                 PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? Color.White : enabled ? ModInkOn : ArtworkTheme.Mix(ModInkOff, Color.White, .3f), on ? 1 : 0, Color.Transparent);
-                PopFade(g, st);
+                PopDown(g, held, down, r); PopFade(g, st);
                 if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
                 if (on) _help = UiLocaleText(tiles[i].Help);
             }
@@ -599,7 +607,9 @@ public sealed partial class ClassicSurface
                         string id = "modshow:" + ModShowKeys[i];
                         bool on = _modShow == ModShowKeys[i];
                         bool there = _modBar == id;
+                        bool down = Down(id);
                         float tabW = ArtworkTheme.TextWidth(g, ModShowNames[i], tf) + ArtworkTheme.TextWidth(g, _modCounts[i].ToString(), hf) + 6 * s;
+                        var tabAt = new RectangleF(hx - 9 * s, hy + 3 * s, tabW + 18 * s, hh - 6 * s); var held = PushDown(g, down, tabAt, s);
                         if (there)
                         {
                             CloseIn(g, hx - 9 * s, hy + 3 * s, tabW + 18 * s, hh - 6 * s, since); SelectFrame(g, hx - 9 * s, hy + 3 * s, tabW + 18 * s, hh - 6 * s);
@@ -613,6 +623,7 @@ public sealed partial class ClassicSurface
                         }
                         float w1 = ArtworkTheme.Label(g, ModShowNames[i], tf, A(on || there ? PillInk : Color.White), hx, hy, hh, sp);
                         float w2 = ArtworkTheme.Label(g, _modCounts[i].ToString(), hf, A(on || there ? PillInk : faint), hx + w1 + 6 * s, hy, hh, sp);
+                        PopDown(g, held, down, tabAt);
                         AddHit(id, hx - 8 * s, hy, w1 + w2 + 22 * s, hh);
                         hx += w1 + w2 + gap;
                     }
@@ -620,6 +631,7 @@ public sealed partial class ClassicSurface
                 // (the mods folder: a link here, where the ON column's name was - the switches say ON / OFF themselves)
                 {
                     float lw = ArtworkTheme.TextWidth(g, "Open folder", hf, sp), lx = x + cw - lw - (bar ? 14 * s : 0);
+                    var link = new RectangleF(lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s); bool down = Down("act:open"); var held = PushDown(g, down, link, s);
                     if (_modBar == "act:open")
                     {
                         CloseIn(g, lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s, since); SelectFrame(g, lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s);
@@ -627,6 +639,7 @@ public sealed partial class ClassicSurface
                         _help = UiLocaleText("Open the folder that holds your mods.");
                     }
                     ArtworkTheme.Label(g, "Open folder", hf, A(_modBar == "act:open" ? PillInk : bar ? Color.White : ArtworkTheme.Muted), lx, hy, hh, sp);
+                    PopDown(g, held, down, link);
                     AddHit("act:open", lx - 8 * s, hy, lw + 16 * s, hh);
                 }
                 PopFade(g, st);
@@ -750,11 +763,13 @@ public sealed partial class ClassicSurface
                     bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : PillYellow, red ? Color.White : PillInk) + 6 * s;
                 if (lit && !Busy)
                 {
+                    bool gone = Down(removeId); var cross = new RectangleF(removeX, barY + 3 * s, removeW, barH - 6 * s); var held = PushDown(g, gone, cross, 2 * s);
                     if (_modPart == "remove") using (var b = new SolidBrush(A(Color.FromArgb(255, 200, 40, 32)))) g.FillRectangle(b, removeX, barY + 3 * s, removeW, barH - 6 * s);
                     float rcx = removeX + removeW / 2, rcy = ry + rowH / 2, ra = 4.5f * s;
                     using var pen = new Pen(A(_modPart == "remove" ? Color.White : ArtworkTheme.Muted), Math.Max(1.6f, 2 * s));
                     g.DrawLine(pen, rcx - ra, rcy - ra, rcx + ra, rcy + ra);
                     g.DrawLine(pen, rcx - ra, rcy + ra, rcx + ra, rcy - ra);
+                    PopDown(g, held, gone, cross);
                 }
                 if (picks)
                 {
@@ -769,13 +784,14 @@ public sealed partial class ClassicSurface
                     g.Restore(ddClip);
                     PaintChevron(g, ddX + pickW - 18 * s, ddY + ddH / 2, isOpen);
                 }
-                var hop = PushHop(g, txx + tw / 2, ry + rowH / 2, .16f * Hop(flipped, isOn));
+                var hop = PushHop(g, txx + tw / 2, ry + rowH / 2, Down("modtoggle:" + i) ? -.08f : .16f * Hop(flipped, isOn));
                 ModSwitch(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, isOn || mixed);
                 g.Restore(hop);
                 ModsFlash(g, txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, flipped);
                 }
                 // A row at rest is drawn once, and as a picture until something about it changes.
-                if (lit || flipped < .3f || isOpen || opens > 0) Row(g);
+                bool rowDown = Down(id) || Down("modopen:" + i); var whole = new RectangleF(barX, barY, barW, barH);
+                if (lit || flipped < .3f || isOpen || opens > 0) { var held = PushDown(g, rowDown, whole, s); Row(g); PopDown(g, held, rowDown, whole); }
                 else
                 {
                     float left = MathF.Floor(barX - 3 * s), above = ry;

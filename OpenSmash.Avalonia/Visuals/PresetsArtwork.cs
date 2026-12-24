@@ -395,10 +395,10 @@ public sealed partial class ClassicSurface
                 Flash(id, x, y, lw, h);
                 Focusable(id, x, y, lw, h);
             }
-            var st = Enter(0, -90);
+            var st = Enter(0, -90); var bar = new RectangleF(x, top, lw, newH); bool down = Down("ps:new"); var held = PushDown(g, down, bar, s);
             Bar("ps:new", top, newH, Color.FromArgb(255, 253, 220, 62), Color.FromArgb(255, 34, 30, 20), "plus", Color.FromArgb(255, 253, 220, 62));
             RowText(g, "New preset", 21 * s, Color.FromArgb(255, 34, 30, 20), x + block + 8 * s, top, lw - block - 20 * s, newH);
-            PopFade(g, st);
+            PopDown(g, held, down, bar); PopFade(g, st);
             float from = top + newH + rowGap + 4 * s;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - from + rowGap) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
@@ -411,14 +411,14 @@ public sealed partial class ClassicSurface
                 string id = "ps:sel:" + p.Id;
                 bool sel = p.Id == _presetEdit;
                 float ry = from + (i - shown + (i >= _presetGoneFrom ? gone : 0)) * rowH;
-                st = Enter(i - (int)shown + 1, -90);
+                st = Enter(i - (int)shown + 1, -90); bar = new(x, ry, lw, itemH); down = Down(id); held = PushDown(g, down, bar, s);
                 Color ink = sel ? Color.White : ModInkOn;
                 Bar(id, ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White);
                 float tx = x + block + 8 * s, tw = lw - block - 20 * s;
                 RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: id == framed ? (float)(Now - _presetFramedAt) : 0);
                 string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => !installed.ContainsKey(m));
                 ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
-                PopFade(g, st);
+                PopDown(g, held, down, bar); PopFade(g, st);
             }
             g.Restore(list);
             if (Now - _viewAt > .3) PaintListBar(g, x + lw + 10 * s, from, _presetRows * rowH - rowGap, shown, _presetRows, n);
@@ -478,9 +478,11 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < 3; i++, px += pw + 8 * s)
             {
                 string id = "ps:code:" + keys[i];
+                var part = new RectangleF(px, py, pw, ph); bool down = Down(id); var held = PushDown(g, down, part, s);
+                if (id == framed) using (var b = new SolidBrush(A(FrameYellow))) g.FillRectangle(b, px - 5 * s, py - 5 * s, pw + 10 * s, ph + 10 * s);
                 ModSwitch(g, names[i], px, py, pw, ph, i == at);
+                PopDown(g, held, down, part);
                 if (id == _presetFlipped) ModsFlash(g, px, py, pw, ph, (float)(Now - _presetFlippedAt));
-                if (id == framed) FocusRing(g, px - 2 * s, py - 2 * s, pw + 4 * s, ph + 4 * s);
                 Focusable(id, px - 4 * s, py - 6 * s, pw + 8 * s, ph + 12 * s);
             }
             y += h + (rowPitch - rowTall + 8) * s;
@@ -503,7 +505,7 @@ public sealed partial class ClassicSurface
             bool on = cur.Mods.Contains(m.Name), hot = id == framed;
             bool under = m.Missing && rw <= 400 * s;   // "Not installed" under the name, where there is no room beside it
             float ry = y + (i - modsShown) * modH, right = rx + rw - (PillW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
-            var st = Enter(i - (int)modsShown + 2, 90);
+            var st = Enter(i - (int)modsShown + 2, 90); var row = new RectangleF(rx, ry, rw, barH); bool down = Down(id); var held = PushDown(g, down, row, s);
             if (hot) CloseIn(g, rx, ry, rw, barH, (float)(Now - _presetFramedAt));
             string kind = KindOf([m.Name]);
             RowPlate(g, kind, rx, ry, rw, barH, hot, on);
@@ -530,7 +532,7 @@ public sealed partial class ClassicSurface
             }
             Flash(id, rx, ry, rw, barH);
             Focusable(id, rx, ry, rw, barH);
-            PopFade(g, st);
+            PopDown(g, held, down, row); PopFade(g, st);
         }
         g.Restore(modList);
         if (Now - _viewAt > .3) PaintListBar(g, rx + rw + 11 * s, y, _presetModRows * modH - (modH - barH), modsShown, _presetModRows, mods.Count);

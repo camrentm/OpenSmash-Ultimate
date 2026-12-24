@@ -629,6 +629,10 @@
   .btn.picked:not(:disabled):hover::after { background: #fff27a; }
   .btn-primary.picked:not(:disabled):hover::after, .req-all.picked:not(:disabled):hover::after { background: #fff27a; }
 
+  /* held down: it sinks in and is darker, as everything on the launcher's own pages */
+  .btn:not(:disabled):active, .req-all:not(:disabled):active, .tab:active, .sort:active, .sort-list button:active, .strip button:active { scale: .965; filter: brightness(.86); }
+  .card:not(.empty):active { scale: .98; filter: brightness(.86); }
+
   /* the order: a button with its own list, as in the launcher's settings */
   .sort { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; min-width: 19rem; height: 4rem; padding: 0 1.4rem; border: .2rem solid var(--slate-edge); background: #fff; color: #161b20; font: 700 1.45rem var(--body); cursor: pointer; }
   .sort::after { content: ""; border: .55rem solid transparent; border-top: .75rem solid #161b20; border-bottom: 0; }
