@@ -56,7 +56,7 @@ public sealed partial class ClassicSurface
         void Add(string at, string name = "") { if (at != "" && Directory.Exists(at) && seen.Add(Path.TrimEndingDirectorySeparator(at))) rows.Add(new(at, name != "" ? name : Path.GetFileName(Path.TrimEndingDirectorySeparator(at)), f.Fits?.Invoke(at) == true, false)); }
         foreach (string at in f.Places) Add(at, at);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        Add(home); Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); Add(Path.Combine(home, "Downloads")); Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)); Add(Path.Combine(home, "Games"));
+        Add(home); Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)); Add(MainWindow.DownloadsFolder()); Add(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)); Add(Path.Combine(home, "Games"));
         try
         {
             foreach (var drive in DriveInfo.GetDrives())
