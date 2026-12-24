@@ -59,10 +59,11 @@ public sealed partial class ClassicSurface
         int across = Math.Max(1, q.Answers.Length); bool stacked = false;
         // (a box is a little wider for long answers, as other languages have them)
         float mw = Math.Min(Within(across * wide + (across - 1) * gap + 2 * pad, q.Wide * s, q.Wide * 1.25f * s), W - 40 * s), inner = mw - 2 * pad;
+        // (a tall window has room for them above each other before their words get too small)
         if (across * wide + (across - 1) * gap > inner)
         {
             float fit = (inner - (across - 1) * gap) / across;
-            if (fit >= wide * .8f || fit >= 150 * s) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
+            if (fit >= wide * .8f || fit >= 150 * s && (W > H * 1.3f || fit - 28 * s >= longest * .74f)) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
         }
         float px = Math.Min(1, (wide - 28 * s) / Math.Max(1, longest)) * AnswerPx * s;   // (all of them in one size)
         int down = stacked ? q.Answers.Length : q.Answers.Length > 0 ? 1 : 0;
