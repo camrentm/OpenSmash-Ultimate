@@ -223,6 +223,11 @@ public sealed partial class MainWindow : Window
                 case "storage:move":
                     if(await PickFolder("Choose where the game's files go","Move game files") is { } target)Surface.Confirm("Move game files?",OpenSmash.Launcher.UiLocale.Format("Move the game's files to {0}? Close the game first. This can take a while.",target),async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}},"Move");break;
                 default:
+                    if(id.StartsWith("modfolder:"))
+                    {   // (deleted by hand since the list was read: opening it would do nothing, or show another folder)
+                        string mod=RequireProject().PathIn("mods",id[10..]);
+                        if(Directory.Exists(mod))Surface.OpenOrSay(mod);else Surface.Alert("Could not open this",mod);
+                    }
                     if(id.StartsWith("modvariant:"))await ModCommand("enable",[id[11..]]);
                     break;
             }
