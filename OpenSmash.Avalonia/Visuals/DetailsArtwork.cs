@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
                 if (rowHeadH[i] > 0)
                 {
                     string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);
-                    Still(g, "head:" + head, x + 2 * s, ry - (side ? 33 : 40) * s, wide, 26 * s, 3 * s, (d, l, t) => PaintName(d, head, l + wide / 2, t + 13 * s, 17 * s, ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent));
+                    Still(g, "head:" + head, x + 2 * s, ry - (side ? 33 : 40) * s, wide, 26 * s, 3 * s, (d, l, t) => PaintName(d, head, l + wide / 2, t + 13 * s, 17 * s, DarkPage ? BareMark : ArtworkTheme.Mix(OptMark, OptInk, .35f), 0, Color.Transparent));
                 }
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
@@ -160,8 +160,8 @@ public sealed partial class ClassicSurface
             {
                 float trackX = Math.Min(x + cw + 26 * s, W - 12 * s), thumbH = Math.Max(36 * s, viewH * viewH / content), trackH = viewH - 14 * s, thumbY = listTop + (trackH - thumbH) * (scrolled / _settingsMaxScroll);
                 (_settingsTrackTop, _settingsTrackH, _settingsThumbH) = (listTop, trackH, thumbH);
-                using (var p = ArtworkTheme.RoundRect(trackX, listTop, 7 * s, trackH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(OptInk, .14f))) g.FillPath(b, p);
-                using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(_pressed == "setscroll" ? Vivid(PageColor()) : OptMark)) g.FillPath(b, p);
+                using (var p = ArtworkTheme.RoundRect(trackX, listTop, 7 * s, trackH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(BareInk, .14f))) g.FillPath(b, p);
+                using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(_pressed == "setscroll" ? Vivid(PageColor()) : BareMark)) g.FillPath(b, p);
                 AddHit("setscroll", trackX - 9 * s, listTop, 25 * s, viewH);
             }
 

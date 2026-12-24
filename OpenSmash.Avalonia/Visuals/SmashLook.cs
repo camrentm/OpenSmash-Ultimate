@@ -50,7 +50,11 @@ public sealed partial class ClassicSurface
     {
         float s = _s, step = every * s;
         using var pen = new Pen(A(ArtworkTheme.Fade(Color.White, alpha)), Math.Max(1, 1.5f * s));
-        for (float at = x - h; at < x + w; at += step) g.DrawLine(pen, at, y + h, at + h, y);
+        for (float at = x - h; at < x + w; at += step)
+        {   // (each line ends at the sides)
+            float from = Math.Max(0, x - at), to = Math.Min(h, x + w - at);
+            if (to > from) g.DrawLine(pen, at + from, y + h - from, at + to, y + h - to);
+        }
     }
 
     // The light page behind everything but Play: two wide soft curves at the sides.

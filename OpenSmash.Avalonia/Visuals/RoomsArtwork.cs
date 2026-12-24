@@ -138,7 +138,7 @@ public sealed partial class ClassicSurface
             if (ty + Math.Min(h, size * 1.5f * s) > end) return 0;
             ArtworkTheme.DrawWrapped(g, text, f, A(c), tx - 2 * s, ty, tw, Math.Min(h, end - ty)); ty += h + after * s; return h;
         }
-        Para(_roomStatus, 16.5f, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
+        Para(_roomStatus, 16.5f, _roomError, _roomError ? DarkPage ? Color.FromArgb(255, 255, 128, 120) : Color.FromArgb(255, 176, 32, 28) : BareInk, 14);
         if (_roomRecent.Count > 0)
         {
             int fit = Math.Max(0, (int)((end - ty) / (18 * s)));
@@ -146,8 +146,8 @@ public sealed partial class ClassicSurface
         }
         else if (!_roomError)
         {
-            Para("1. Connect to the room", 17, true, OptInk, 0); Para("Use the same server as your friends.", 15, false, ArtworkTheme.Muted, 10);
-            Para("2. Open local wireless", 17, true, OptInk, 0); Para("Create a Room, or find a game in Rooms List.", 15, false, ArtworkTheme.Muted, 10);
+            Para("1. Connect to the room", 17, true, BareInk, 0); Para("Use the same server as your friends.", 15, false, ArtworkTheme.Muted, 10);
+            Para("2. Open local wireless", 17, true, BareInk, 0); Para("Create a Room, or find a game in Rooms List.", 15, false, ArtworkTheme.Muted, 10);
             Para("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", 15, false, ArtworkTheme.Muted, 0);
         }
         float lh = 38 * s, lw = tight ? side : pile ? all : (all - 14 * s) / 2, foot = cardY + cardH - (tight ? 8 : 16) * s - lh;
