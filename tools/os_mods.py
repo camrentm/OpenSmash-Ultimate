@@ -494,12 +494,18 @@ def main(argv):
         if cmd == "add":   # (what the player has on this PC: downloaded files as they are, or folders)
             if len(argv) < 3:
                 raise mods.Error("name the mod's file or folder")
-            names = []
-            for path in argv[2:]:
-                names += mods.install(tree, path)
-                log("installed: " + os.path.basename(path))
-            normalize_picks(tree, prefer=names[:1])
-            mods.apply(tree, log)
+            names, failed = [], []
+            for path in argv[2:]:   # (one that can't be read doesn't keep the others out)
+                try:
+                    names += mods.install(tree, path)
+                    log("installed: " + os.path.basename(path))
+                except mods.Error as e:
+                    failed.append(str(e))
+            if names:
+                normalize_picks(tree, prefer=names[:1])
+                mods.apply(tree, log)
+            if failed:
+                raise mods.Error("\n".join(failed))
             return result(True, names=names)
         if cmd == "remove":
             if len(argv) < 3:

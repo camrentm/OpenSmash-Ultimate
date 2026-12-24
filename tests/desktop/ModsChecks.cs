@@ -81,6 +81,15 @@ static class ModsChecks
             Press(Key.Down); s.ChooseModImport(); Frame(1).Dispose(); Frame(.1).Dispose();
             Check((string)Get("_hover")! == "modal:yes", "mods: Add starts on the file, not on Cancel"); s.Activate("modal:no");
 
+            string Plain(string why) => (string)typeof(MainWindow).GetMethod("PlainCause", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [why])!;
+            string language = OpenSmash.Launcher.UiLocale.Preference;
+            try
+            {
+                OpenSmash.Launcher.UiLocale.Select("de");
+                Check(Plain("a: b.zip: There is no mod for the game in it.\nc.zip: Something else") == "a: b.zip: Darin ist keine Mod für das Spiel.\nc.zip: Something else", "mods: why a file was not added, in the player's language");
+            }
+            finally { OpenSmash.Launcher.UiLocale.Select(language); }
+
             // (three switches while something else runs, one of them back again: one run for the two that are left)
             var sets = new List<string>(); void Asked(string id) { if (id == "mods:set") { var want = ((string[] Names, bool On))typeof(ClassicSurface).GetProperty("ModWanted", Any)!.GetValue(s)!; sets.Add(want.On + ":" + string.Join(",", want.Names)); } }
             s.ActionRequested += Asked; s.OperationRunning = true;

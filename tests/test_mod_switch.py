@@ -204,7 +204,15 @@ class OsMods(unittest.TestCase):
             self.assertTrue(self.state()['mods']['Red Suit']['enabled'])
             code, lines = self.run_cmd('add', empty)
             self.assertEqual(code, 1)
-            self.assertIn('notes has no files', self.result(lines)['error'])
+            self.assertEqual(self.result(lines)['error'], 'notes: There is no mod for the game in it.')
+            cut = os.path.join(away, 'cut.zip')
+            with open(packed, 'rb') as whole, open(cut, 'wb') as f:
+                f.write(whole.read()[:40])
+            os.rename(packed, os.path.join(away, 'Blue Suit.zip'))
+            code, lines = self.run_cmd('add', cut, os.path.join(away, 'Blue Suit.zip'))   # (the other one still comes in)
+            self.assertEqual(self.result(lines)['error'],
+                             'cut.zip: The file is damaged or did not finish downloading. Download it again.')
+            self.assertIn('Blue Suit', self.state()['mods'])
 
     def test_export_then_import_a_list(self):
         listed = os.path.join(self.dir, 'mine.json')

@@ -317,24 +317,36 @@ def nested_roots(root, roots):
 
 
 # ---- installing ------------------------------------------------------------------------------
+def damaged(archive):
+    return Error(f"{os.path.basename(archive)}: The file is damaged or did not finish downloading. Download it again.")
+
+
 def extract(archive, into):
     """A .zip with Python's own reader; .7z and .rar (and the rest) with macOS's bsdtar."""
+    if not os.path.isfile(archive):
+        raise Error(f"{os.path.basename(archive)}: The file is gone. Choose it again.")
+    can = sys.platform == "darwin"   # (something here opens .7z and .rar: a file that still fails is damaged)
     if zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as z:
             for m in z.infolist():
                 target = os.path.realpath(os.path.join(into, m.filename))
                 if not target.startswith(os.path.realpath(into) + os.sep) and target != os.path.realpath(into):
                     raise Error(f"{os.path.basename(archive)} has a file outside its folder ({m.filename}): not installed")
-            z.extractall(into)
+            try:
+                z.extractall(into)
+            except (zipfile.BadZipFile, zlib.error, EOFError):
+                raise damaged(archive)
         return
     r = subprocess.run(["tar", "-xf", archive, "-C", into], capture_output=True, text=True)
     if r.returncode and os.name == "nt":   # (Windows' tar may not read .7z or .rar: 7-Zip, when it's installed)
         for seven in (os.path.join(os.environ.get(v, ""), "7-Zip", "7z.exe") for v in ("ProgramFiles", "ProgramFiles(x86)")):
             if os.path.exists(seven):
+                can = True
                 r = subprocess.run([seven, "x", "-y", f"-o{into}", archive], capture_output=True, text=True)
                 break
     if r.returncode and os.name != "nt":   # (Linux's GNU tar reads neither .7z nor .rar: the unpackers it may have)
         for cmd in unpack_commands(archive, into):
+            can = True
             try:
                 r = subprocess.run(cmd, capture_output=True, text=True)
             except OSError:
@@ -347,22 +359,24 @@ def extract(archive, into):
         except ImportError:
             py7zr = None
         if py7zr:
-            with py7zr.SevenZipFile(archive) as z:
-                outside = [n for n in z.getnames() if not os.path.realpath(os.path.join(into, n)).startswith(
-                    os.path.realpath(into) + os.sep)]
-                if outside:
-                    raise Error(f"{os.path.basename(archive)} has a file outside its folder ({outside[0]}): not installed")
-                z.extractall(into)
+            try:
+                with py7zr.SevenZipFile(archive) as z:
+                    outside = [n for n in z.getnames() if not os.path.realpath(os.path.join(into, n)).startswith(
+                        os.path.realpath(into) + os.sep)]
+                    if outside:
+                        raise Error(f"{os.path.basename(archive)} has a file outside its folder ({outside[0]}): not installed")
+                    z.extractall(into)
+            except (py7zr.Bad7zFile, EOFError):
+                raise damaged(archive)
             return
     if r.returncode:
-        if os.name == "nt":
-            hint = " (install 7-Zip, from 7-zip.org, to open .7z and .rar files)"
-        elif sys.platform == "darwin":
-            hint = ""
-        else:
-            hint = (" (install 7-Zip or bsdtar from your distribution - the 7zip, p7zip or libarchive-tools package - to "
-                    "open .7z and .rar files)")
-        raise Error(f"cannot unpack {os.path.basename(archive)}{hint}: {(r.stderr or r.stdout).strip()[-400:]}")
+        with open(archive, "rb") as f:
+            packed = f.read(6) in (b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07")
+        if can or not packed:
+            raise damaged(archive)
+        raise Error(f"{os.path.basename(archive)}: " + (
+            "Install 7-Zip from 7-zip.org to open this file." if os.name == "nt" else
+            "Install 7-Zip or bsdtar to open this file (package 7zip, p7zip or libarchive-tools)."))
 
 
 # (unpacker, its arguments) for .7z, .rar and the rest where tar can't: libarchive's bsdtar, 7-Zip (7zz: 7-Zip's own
@@ -404,8 +418,7 @@ def install(tree, archive, name=None, meta=None):
         if not roots and plugins(top):   # (only code: a moveset or gameplay plugin, recompiled into the game)
             roots = [top]
         if not roots:
-            raise Error(f"{os.path.basename(archive)} has no files laid out as the game's (fighter/, ui/, sound/, stream;/ ...) "
-                        "and no Skyline plugin (.nro)")
+            raise Error(f"{os.path.basename(archive)}: There is no mod for the game in it.")
         base = safe_name(name or (os.path.basename(top) if os.path.isdir(archive) else os.path.splitext(os.path.basename(archive))[0]))
         on = []   # (the game files of each of this pack's mods turned on)
         for root in roots:

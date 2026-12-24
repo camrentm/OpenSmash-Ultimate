@@ -355,7 +355,9 @@ public sealed partial class MainWindow : Window
         if(line!=null)try{using var result=JsonDocument.Parse(line[7..]);if(result.RootElement.TryGetProperty("error",out var error))why=error.GetString()??why;}catch(JsonException){}
         return why;
     }
-    static string PlainCause(string why)=>new[]{"urlopen","timed out","getaddrinfo","Connection","SSL"}.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase))?"Check your internet connection, then try again.":why;
+    // (mods.py names the file first: "Red Suit.zip: The file is damaged ...", a line for each)
+    static string PlainCause(string why)=>string.Join("\n",why.Split('\n').Select(PlainLine));
+    static string PlainLine(string why)=>why.LastIndexOf(": ",StringComparison.Ordinal) is var at and >0&&OpenSmash.Launcher.UiLocale.Text(why[(at+2)..]) is var said&&said!=why[(at+2)..]?why[..(at+2)]+said:new[]{"urlopen","timed out","getaddrinfo","Connection","SSL"}.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase))?"Check your internet connection, then try again.":why;
     async Task ModCommand(string command,string[]? names=null,bool refresh=true)
     {
         if(Surface.ModsRunning)throw new InvalidOperationException("Close the mod manager before changing mods here.");
@@ -376,6 +378,11 @@ public sealed partial class MainWindow : Window
             new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!).Where(n=>n!=null));
         if(refresh)await RefreshMods();
         if(command is "enable" or "install" or "add" or "update")_dismissedPluginState=PluginPromptState();
+        }
+        catch when(command is "add" or "install" or "update" or "remove" or "enable" or "disable")
+        {   // (part of it may be done: the list shows what is there now)
+            try{await RefreshMods();}catch(Exception e) when(e is IOException or InvalidOperationException or JsonException){}
+            throw;
         }
         finally{if(pluginJob)Surface.PluginBuildActivity(false);Surface.OperationRunning=false;Surface.InvalidateVisual();}
     }
