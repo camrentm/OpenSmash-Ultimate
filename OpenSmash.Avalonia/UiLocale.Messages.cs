@@ -10,8 +10,6 @@ public static partial class UiLocale
     // else in a message (names, paths, what another program wrote) stays as it is.
     static readonly (string Text, int[] Said)[] messageTemplates =
     [
-        ("{0} Last error logged: {1} Exit code: {2} (0x{3}). Open the logs for more details.", [0]),
-        ("{0} Exit code: {1} (0x{2}). Open the logs for more details.", [0]),
         ("The game stopped before its window opened (exit {0}). See {1} for details.", []),
         ("The game could not start or could not be monitored. {0}", [0]),
         ("Error code {0} — this was sent to the developers. You can quote it on Discord or GitHub.", []),

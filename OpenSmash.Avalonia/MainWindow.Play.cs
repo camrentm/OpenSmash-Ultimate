@@ -147,10 +147,10 @@ public sealed partial class MainWindow
     {
         if (GameFiles.Look(p) is not { } missing) return false;
         if (missing.Away) Surface.Alert("Game files not found", AwayText(missing.Path));
-        else Surface.Confirm("Game files are missing", UiLocale.Format("This file is gone: {0}", Path.GetRelativePath(p.Root, missing.Path)) + "\n" + UiLocale.Text("Setup can put it back."), () => Surface.Navigate("setup"), "Open setup", "Close");
+        else Surface.Confirm("Game files are missing", UiLocale.Format("This file is missing: {0}", Path.GetRelativePath(p.Root, missing.Path)) + "\n" + UiLocale.Text("Setup can put it back."), () => Surface.Navigate("setup"), "Open setup", "Close");
         return true;
     }
-    static string AwayText(string path) => UiLocale.Format("They are kept at {0}, which isn't there right now. If that is another drive, connect it and try again.", path);
+    static string AwayText(string path) => UiLocale.Format("They should be at {0}. If that is on another drive, connect it and try again.", path);
 
     // ---- the window, out of the way while a game runs (SSBU Arena's too: MainWindow.Arena.cs)
 

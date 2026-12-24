@@ -164,7 +164,7 @@ public sealed partial class ClassicSurface
         if (count > 4) names += OpenSmash.Launcher.UiLocale.Format(" and {0} more", count - 4);
         string body = OpenSmash.Launcher.UiLocale.Format(count == 1 ? "{0} is new in the mods folder." : "{0} are new in the mods folder.", names);
         // (this only switches them on; a plugin that must be built has a question of its own afterwards: PrepareExternalChanges)
-        string then = count == 1 ? "Adding it turns it on. You can switch it off on the Mods page." : "Adding them turns them on. You can switch them off on the Mods page.";
+        string then = count == 1 ? "Adding it turns it on. You can turn it off on the Mods page." : "Adding them turns them on. You can turn them off on the Mods page.";
         Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18), (then, 18)], [new("newmods:build", count == 1 ? "Add mod" : "Add mods", true)], 700));
     }
 

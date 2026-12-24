@@ -289,11 +289,11 @@ static class SettingsChecks
     // The launcher's own messages that carry a number or a path are translated where they are shown (UiLocale.Messages.cs).
     static void MessagesInEveryLanguage(string temporary)
     {
-        const string stopped = "The game did not report a specific cause. Exit code: 9 (0x00000009). Open the logs for more details.", path = "Missing internal setup script: C:\\{0}\\setup.py";
+        const string stopped = "Could not start: Update step stopped (exit 9).", path = "Missing internal setup script: C:\\{0}\\setup.py";
         UiLocale.Select("en");
         Check(UiLocale.Message(stopped) == stopped && UiLocale.Message(null) == "", "messages stay as they are in English");
         UiLocale.Select("de");
-        Check(UiLocale.Message(stopped).StartsWith("Das Spiel hat keine genaue Ursache gemeldet. Exit-Code: 9 (0x00000009)."), "a message with numbers is translated, and so is the message inside it");
+        Check(UiLocale.Message(stopped) == "Start nicht möglich: Ein Schritt des Updates wurde abgebrochen (Exit 9).", "a message with numbers is translated, and so is the message inside it");
         Check(UiLocale.Message(path).EndsWith("C:\\{0}\\setup.py") && UiLocale.Message(path) != path, "a path in a message stays as it is");
         Check(UiLocale.Message("Not signed in.\nsynthetic words") == "Nicht angemeldet.\nsynthetic words", "a message is translated line by line, and another program's words are left alone");
         const string folder = "There are no game files here (.nsp, .xci, .nsz or .nca). ";

@@ -492,7 +492,7 @@ public sealed partial class ClassicSurface : Control
     }
     public void ReceiveInstallLine(string line)
     {
-        if(line.Trim()=="SHADER_PRIORITY?") { var ask=new Prompt{Title="Shader compile",Body="Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",Small="Without an answer it goes on with Low in a minute.",Yes="High",Mid="Medium",No="Low",OnYes=()=>InputRequested?.Invoke("high"),OnMid=()=>InputRequested?.Invoke("medium"),OnNo=()=>InputRequested?.Invoke("low")};if(_modal is{No:not ""})_modal.Under=ask;else _modal=ask;AnswerLater(ask);InvalidateVisual();return; }   // (not over "Stop the build?")
+        if(line.Trim()=="SHADER_PRIORITY?") { var ask=new Prompt{Title="Shader compile",Body="Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",Small="If you don't answer, it uses Low after a minute.",Yes="High",Mid="Medium",No="Low",OnYes=()=>InputRequested?.Invoke("high"),OnMid=()=>InputRequested?.Invoke("medium"),OnNo=()=>InputRequested?.Invoke("low")};if(_modal is{No:not ""})_modal.Under=ask;else _modal=ask;AnswerLater(ask);InvalidateVisual();return; }   // (not over "Stop the build?")
         if(line.StartsWith("##ssbu ")) { try {using var doc=JsonDocument.Parse(line[7..]);HandleEvent(doc.RootElement);}catch(JsonException){Log(line);} }
         else { Log(line);if(!_jsonSeen&&!ParseSetupLine(line.Trim()))ApplyMeasure(line.Trim());if(line.Trim().StartsWith("ERROR")||line.StartsWith("FAILED"))_errMsg=line;_status=WithoutBar(line); }
         UpdateOverallProgress();
