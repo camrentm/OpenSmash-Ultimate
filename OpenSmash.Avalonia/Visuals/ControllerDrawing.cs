@@ -56,16 +56,18 @@ public sealed partial class ClassicSurface
         internal static readonly (float X, float Y)[] CubePlate = Through("122.4 47.6 146.4 51.2 178.4 66 202.4 86 218.4 112 225.2 144 230.4 172 237.6 193.2 244 212 252.8 228 264.4 244 270.4 260 273.6 274 272 292 256 324 232.4 342.8 202.4 348.8 172.4 342.4 154.4 328.8 142.4 313.6 130.4 294.8 117.6 278 102.4 262 66.4 236 42.4 214 28.4 184 20.8 148 22.4 120 32.4 94 52.4 72 82.4 54.8 122.4 47.6");
         internal static readonly (float X, float Y)[] CubeTrigger = [.. Through("60 64.8 62.4 40 70.4 22 86.4 8 110.4 2 126.4 5.6 143.2 24.8"), (120, 60)];
         internal static readonly (float X, float Y)[] CubeZ = [.. Through("450.4 20 466.4 14.6 490.4 20.2 510.4 29 530.4 41 543.2 60"), (500, 80), (450, 60)];
-        internal static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 14 C 236 14 190 6 146 12 C 92 20 56 44 40 92 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 146 316 170 302 208 302 L 300 302"));
-        internal static readonly (float X, float Y)[] ProGrip = Curve("M 41 90 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 134 338 140 330 148 323 C 104 300 76 262 62 214 C 50 172 44 130 41 90 Z");
-        internal static readonly (float X, float Y)[] ProBumper = Curve("M 36 92 C 44 32 86 -8 148 -20 C 178 -24 208 -22 228 -16 C 241 -10 240 12 230 28 L 120 60 Z");
-        internal static readonly (float X, float Y)[] ProTrigger = Curve("M 68 30 C 72 -14 102 -46 148 -46 C 182 -46 202 -32 206 0 L 160 30 Z");
-        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 24 C 262 24 238 16 212 8 C 176 -4 136 2 110 20 C 78 37 56 68 44 112 C 25 180 6 266 4 334 C 2 388 22 420 54 420 C 92 420 118 382 146 346 C 168 318 190 304 222 304 L 300 304"));
+        internal static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 18 C 262 18 236 16 206 10 C 176 4 150 2 124 10 C 84 22 58 52 46 94 C 28 156 10 226 4 296 C -2 372 14 420 54 420 C 88 420 106 392 126 354 C 146 316 168 300 208 300 L 300 300"));
+        internal static readonly (float X, float Y)[] ProGrip = Curve("M 46 94 C 28 156 10 226 4 296 C -2 372 14 420 54 420 C 88 420 106 392 126 354 C 132 343 138 334 145 326 C 104 300 78 262 66 214 C 56 174 50 134 46 94 Z");
+        internal static readonly (float X, float Y)[] ProBumper = Curve("M 38 108 C 48 38 84 -4 138 -12 C 172 -17 206 -12 230 -2 C 238 2 241 12 238 24 L 120 60 Z");
+        internal static readonly (float X, float Y)[] ProTrigger = Curve("M 82 30 C 84 -8 104 -34 140 -38 C 172 -41 192 -30 198 -6 L 180 20 Z");
+        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 30 C 270 30 250 26 226 18 C 186 4 140 4 112 24 C 80 46 58 82 46 124 C 28 188 8 262 4 326 C 0 386 20 420 52 420 C 88 420 114 384 142 348 C 164 320 188 306 222 306 L 300 306"));
+        internal static readonly (float X, float Y)[] XboxBumper = Curve("M 44 112 C 54 46 88 2 138 -10 C 172 -18 212 -10 240 4 L 240 40 L 120 60 Z");
+        internal static readonly (float X, float Y)[] XboxTop = Both(Curve("M 300 12 C 272 12 254 9 236 2 L 236 40 L 300 44"));   // (the strip between the bumpers)
         internal static readonly (float X, float Y)[] SonyBody = Both(Curve("M 300 12 L 196 12 C 168 6 122 4 98 12 C 70 22 56 44 48 78 C 28 160 4 262 4 342 C 4 398 26 424 58 424 C 92 424 108 392 122 352 C 134 316 150 296 184 296 L 300 296"));
         internal static readonly (float X, float Y)[] SonyMiddle = Both(Curve("M 300 150 L 214 150 C 184 150 160 176 149 214 C 139 250 130 300 122 351 C 134 316 150 296 184 296 L 300 296"));
         internal static readonly (float X, float Y)[] SonyPlate = Both(Curve("M 300 14 L 194 14 L 206 132 C 208 146 216 152 230 152 L 300 152"));
-        internal static readonly (float X, float Y)[] SonyBumper = Curve("M 68 44 C 72 -4 100 -23 136 -23 C 170 -23 188 -12 192 34 Z");
-        internal static readonly (float X, float Y)[] SonyTrigger = Curve("M 80 10 C 84 -32 104 -48 136 -48 C 168 -48 184 -32 188 8 Z");
+        internal static readonly (float X, float Y)[] SonyBumper = Curve("M 74 44 C 76 2 98 -14 136 -14 C 170 -14 188 -5 192 30 Z");
+        internal static readonly (float X, float Y)[] SonyTrigger = Curve("M 86 10 C 90 -28 108 -40 136 -40 C 166 -40 182 -28 186 6 Z");
     }
 
     // Each part goes by the console's name for its place (ZL, X...). `printed`: what the controller itself has written there.

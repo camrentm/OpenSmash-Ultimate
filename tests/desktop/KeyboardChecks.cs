@@ -31,7 +31,13 @@ static class KeyboardChecks
     {
         Directory.CreateDirectory(folder); string ini = Path.Combine(folder, "controllers.ini");
         var map = new KeyMap(ini);
-        Check(map.Shown("A") == "Z" && map.Shown("ZL") == "Q" && map.Shown("UP") == "" && map.Player == "0" && !KeyMap.Buttons.Any(map.Changed), "keyboard: without a file, the game's own keys (hle_pad.c KB_DEFAULT)");
+        Check(map.Shown("A") == "U" && map.Shown("X") == "Space" && map.Shown("ZR") == ";" && map.Shown("LSTICK_UP") == "W" && map.Keys("UP").SequenceEqual([38]) && map.Shown("MODX") == "Shift" && map.Keys("MODY").Length == 0 && !map.Has("WALK") && map.Player == "0" && !KeyMap.Buttons.Any(map.Changed), "keyboard: without a file, the game's own keys (hle_pad.c KB_DEFAULT, the leverless set)");
+        map.Begin("B", []); map.Pressed(0xBC); string own = File.ReadAllText(ini); Check(map.Shown("B") == "," && own.Contains("[leverless]") && own.Contains("B = Comma") && !own.Contains("[keyboard]") && map.Changed("B"), "keyboard: a key of that set is written to its section, punctuation by its name");
+        File.AppendAllText(ini, "\n[keyboard]\nA = G\nmovement = leverless\n"); map = new KeyMap(ini); Check(map.Shown("A") == "U" && map.Shown("B") == ",", "keyboard: with movement = leverless, [keyboard]'s own keys are not used");
+        foreach (string how in new[] { "full", "ssf2", "else" }) { File.WriteAllText(ini, $"[keyboard]\nmovement = {how}\n[leverless]\nA = G\n"); map = new KeyMap(ini); Check(map.Shown("A") == "Z" && map.Shown("ZL") == "Q" && map.Shown("UP") == "" && map.Has("WALK") && !map.Has("MODX"), $"keyboard: movement = {how} has the keys of [keyboard]"); }
+        File.WriteAllText(ini, "[keyboard]\nA = G\n"); map = new KeyMap(ini); Check(map.Shown("A") == "G" && map.Shown("B") == "X", "keyboard: a file with keys from before there was a choice keeps that set");
+        map.Default("A"); map = new KeyMap(ini); Check(map.Shown("A") == "Z" && File.ReadAllText(ini).Contains("movement = full"), "keyboard: also when its last key goes back to default");
+        map.Reset(); Check(new KeyMap(ini).Shown("A") == "U" && !File.ReadAllText(ini).Contains("movement"), "keyboard: Reset brings the default set");
         File.WriteAllText(ini, "; mine\n[general]\nkeyboard_player = 2\n[keyboard]\nA = G, num5, return\nB = none\nSTICK_L = 0x41\n[device default]\nA = east\n");
         map = new KeyMap(ini);
         Check(map.Player == "2" && map.Keys("A").SequenceEqual([(int)'G', 0x65, 13]) && map.Keys("B").Length == 0 && map.Keys("LSTICK").SequenceEqual([(int)'A']), "keyboard: lists, other names of a key, none, a code and the older name of a stick click are read");
@@ -85,19 +91,19 @@ static class KeyboardChecks
             Sinks("remap:set:X", "remap:set:UP", "remap:pads", "sticks:calibrate:0", "remap:reset");
             s.Activate("remap:pads"); Step(); s.Activate("remap:pad:keyboard"); Step();
             Check(s.OnKeyboard, "keyboard page: chosen in the same list");
-            Sinks("keys:set:X", "keys:player", "keys:less", "keys:key:88");
+            Sinks("keys:set:X", "keys:player", "keys:less", "keys:key:85");
             Down(PhysicalKey.G); Check(held.Contains('G'), "keyboard page: a pressed key lights up"); Up(PhysicalKey.G); Check(held.Count == 0, "keyboard page: and goes out");
             Key(PhysicalKey.ArrowDown); To("keys:set:X"); Down(PhysicalKey.Enter); Check(s.Keyboard!.Capturing == "X", "keyboard page: Enter waits for X's key");
             Down(PhysicalKey.Enter); Check(s.Keyboard.Capturing == "X", "keyboard page: Enter held down is not the answer"); Up(PhysicalKey.Enter);
             Key(PhysicalKey.Escape); Check(s.Keyboard.Capturing == null && s.OnPadPage, "keyboard page: Esc only cancels");
-            Key(PhysicalKey.Enter); Key(PhysicalKey.G); Check(File.ReadAllText(ini).Contains("[keyboard]") && s.Keyboard.Shown("X") == "G", "keyboard page: the next key is X's");
+            Key(PhysicalKey.Enter); Key(PhysicalKey.G); Check(File.ReadAllText(ini).Contains("[leverless]") && s.Keyboard.Shown("X") == "G", "keyboard page: the next key is X's");
             Key(PhysicalKey.Enter); s.Activate("keys:key:" + (int)'H'); Check(s.Keyboard.Shown("X") == "H", "keyboard page: a key can be clicked on the drawing");
-            To("keys:set:X"); Key(PhysicalKey.ArrowRight); Check(s.RemapFocus == "keys:clear:X", "keyboard page: Right reaches the changed button's Default (" + s.RemapFocus + ")"); Key(PhysicalKey.Enter); Check(s.Keyboard.Shown("X") == "C", "keyboard page: which is pressed with Enter");
+            To("keys:set:X"); Key(PhysicalKey.ArrowRight); Check(s.RemapFocus == "keys:clear:X", "keyboard page: Right reaches the changed button's Default (" + s.RemapFocus + ")"); Key(PhysicalKey.Enter); Check(s.Keyboard.Shown("X") == "Space", "keyboard page: which is pressed with Enter");
             foreach (var (at, k, to) in new[] { ("LSTICK_UP", PhysicalKey.ArrowDown, "LSTICK"), ("LSTICK", PhysicalKey.ArrowDown, "LSTICK_DOWN"), ("LSTICK", PhysicalKey.ArrowLeft, "LSTICK_LEFT"), ("LSTICK_UP", PhysicalKey.ArrowRight, "LSTICK_RIGHT"), ("LSTICK_RIGHT", PhysicalKey.ArrowRight, "LEFT"), ("UP", PhysicalKey.ArrowDown, "DOWN"), ("RSTICK_DOWN", PhysicalKey.ArrowUp, "RSTICK") })
             { To("keys:set:" + at); Key(k); Check(s.RemapFocus == "keys:set:" + to, $"keyboard page: {k} from {at}: {to} ({s.RemapFocus})"); }
             var seen = new HashSet<string>(); var from = new Queue<string>(["keys:set:A"]);
             while (from.TryDequeue(out var f)) foreach (var k in new[] { PhysicalKey.ArrowUp, PhysicalKey.ArrowDown, PhysicalKey.ArrowLeft, PhysicalKey.ArrowRight }) { To(f); Key(k); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
-            var all = KeyMap.Buttons.Select(b => "keys:set:" + b).Concat(["keys:player", "keys:reset", "settings:pads", "remap:pads"]).Where(id => !seen.Contains(id)).ToList(); Check(all.Count == 0, "keyboard page: the arrows reach every button " + string.Join(", ", all));
+            var all = KeyMap.Buttons.Where(s.Keyboard!.Has).Select(b => "keys:set:" + b).Concat(["keys:player", "keys:reset", "settings:pads", "remap:pads"]).Where(id => !seen.Contains(id)).ToList(); Check(all.Count == 0, "keyboard page: the arrows reach every button " + string.Join(", ", all));
             To("keys:set:A"); MoveChecks.Walk(window, () => { if (s.InColumn) Key(PhysicalKey.ArrowRight); return s.RemapFocus; }, "Controls, keyboard");
             File.WriteAllText(ini, File.ReadAllText(ini).Replace("keyboard_player", "; keyboard_player")); s.Activate("keys:less"); s.Activate("keys:player"); s.Activate("keys:player"); Check(File.ReadAllText(ini).Contains("keyboard_player = 1"), "keyboard page: the player is chosen there too");
             To("remap:pads"); Key(PhysicalKey.Enter); Check(s.RemapFocus == "remap:pad:keyboard", "keyboard page: the list opens on the one that is used"); Key(PhysicalKey.ArrowUp); Key(PhysicalKey.Enter); Check(!s.OnKeyboard, "keyboard page: Up and Enter go back to the controller");
@@ -107,10 +113,11 @@ static class KeyboardChecks
             s.Navigate("settings"); Step(); var values = (Dictionary<string, string>)typeof(ClassicSurface).GetField("_iniValues", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
             Check(!values.ContainsKey("dpad_moves") && !values.ContainsKey("stick_taunts"), "controls: no D-pad moves and no Stick taunts");
             File.WriteAllText(ini, "[device default]\nstick_taunts = on\nA = east\n[device aa]\ndpad_moves = on\n"); pads.List.Add(new PadDevice(1, "Pro Controller", "switchpro", "aa"));
-            s.Navigate("remap"); Step(); s.Activate("remap:background:0"); Check(File.ReadAllText(ini).Contains("background = 0") && File.ReadAllText(ini).Contains("dpad_moves = on") && File.ReadAllText(ini).Contains("stick_taunts = on"), "controls: another change leaves them alone");
+            s.Navigate("remap"); Step(); s.Activate("sticks:calibrate:0"); s.Sticks!.Cancel(); s.Remap!.Write("X", "south"); Check(File.ReadAllText(ini).Contains("X = south") && File.ReadAllText(ini).Contains("dpad_moves = on") && File.ReadAllText(ini).Contains("stick_taunts = on"), "controls: another change leaves them alone");
             s.Activate("remap:reset"); string text = File.ReadAllText(ini); Check(!text.Contains("dpad_moves") && !text.Contains("stick_taunts") && text.Contains("A = east"), "controls: Reset takes them out\n" + text);
-            To("remap:background"); Key(PhysicalKey.ArrowRight); Check(s.GetSetting("background") == "1", "controls: Right turns Controllers in background on"); Key(PhysicalKey.Enter); Check(s.GetSetting("background") == "0", "controls: Enter switches it");
-            Key(PhysicalKey.ArrowLeft); Check(s.InColumn, "controls: Left from its first choice goes to the categories");
+            // (controllers always work in the background: no row for it, and an Off from the Windows launcher ends)
+            File.AppendAllText(ini, "\n[general]\nbackground = 0\n"); typeof(ClassicSurface).GetMethod("ReadSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null); s.Navigate("remap"); Step();
+            var hits = (System.Collections.IEnumerable)typeof(ClassicSurface).GetField("_hits", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!; Check(File.ReadAllText(ini).Contains("background = 1") && !hits.Cast<object>().Any(h => h.ToString()!.Contains("background")), "controls: controllers work in the background, without a setting for it");
             bool was = s.SoundsOn; s.ChangeSetting("menu_sounds", "off"); Check(!s.SoundsOn, "game: Menu sounds switches them off"); s.SoundsOn = was;
         }
         finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); if (!built) File.Delete(project.GameExecutable); }

@@ -1,6 +1,7 @@
 // The keyboard on the Controls page (ControllerArtwork.cs): chosen in the list of controllers, or shown when none is
 // connected. A drawn keyboard has on its keys what the game takes them for and lights up as they are pressed; over it is the
-// key for each button and stick direction. Written to controllers.ini as [keyboard], as the game's own menu does
+// key for each button and stick direction. Written to controllers.ini as [leverless] (the default: WASD and one modifier) or
+// [keyboard], whichever the game uses, as its own menu does
 // (runtime/hle_pad.c kb_line, runtime/gpu_menu.c R_KEYS); its player is [general] keyboard_player.
 using System.Drawing;
 using System.Text;
@@ -13,16 +14,26 @@ namespace OpenSmash.Visuals;
 internal sealed class KeyMap(string iniPath)
 {
     public static readonly string[] Buttons = ["LSTICK_UP", "LSTICK_LEFT", "LSTICK", "LSTICK_RIGHT", "LSTICK_DOWN", "UP", "LEFT", "RIGHT", "DOWN", "ZL", "ZR", "L", "R", "MINUS", "PLUS",
-        "X", "A", "Y", "B", "WALK", "RSTICK_UP", "RSTICK_LEFT", "RSTICK", "RSTICK_RIGHT", "RSTICK_DOWN"];
+        "X", "A", "Y", "B", "WALK", "MODX", "MODY", "RSTICK_UP", "RSTICK_LEFT", "RSTICK", "RSTICK_RIGHT", "RSTICK_DOWN"];
     static readonly Dictionary<string, string> Standard = new()
     {   // (hle_pad.c KB_DEFAULT)
         ["A"] = "Z", ["B"] = "X", ["X"] = "C", ["Y"] = "V", ["L"] = "A", ["R"] = "S", ["ZL"] = "Q", ["ZR"] = "W", ["PLUS"] = "Enter", ["MINUS"] = "Backspace", ["WALK"] = "Shift",
         ["LSTICK_LEFT"] = "Left", ["LSTICK_UP"] = "Up", ["LSTICK_RIGHT"] = "Right", ["LSTICK_DOWN"] = "Down", ["RSTICK_LEFT"] = "J", ["RSTICK_UP"] = "I", ["RSTICK_RIGHT"] = "L", ["RSTICK_DOWN"] = "K",
     };
-    static readonly (int Code, string Name)[] Named = [(37, "Left"), (38, "Up"), (39, "Right"), (40, "Down"), (13, "Enter"), (8, "Backspace"), (32, "Space"), (9, "Tab"), (16, "Shift"), (17, "Ctrl"), (18, "Alt"), (27, "Esc")];
+    static readonly Dictionary<string, string> Leverless = new()
+    {   // (the same for [leverless])
+        ["A"] = "U", ["B"] = "O", ["X"] = "Space", ["Y"] = "N", ["L"] = "Q", ["R"] = "P", ["ZL"] = "E", ["ZR"] = "Semicolon", ["PLUS"] = "Enter", ["MINUS"] = "Backspace", ["MODX"] = "Shift",
+        ["LSTICK_LEFT"] = "A", ["LSTICK_UP"] = "W", ["LSTICK_RIGHT"] = "D", ["LSTICK_DOWN"] = "S", ["RSTICK_LEFT"] = "J", ["RSTICK_UP"] = "I", ["RSTICK_RIGHT"] = "L", ["RSTICK_DOWN"] = "K",
+        ["LEFT"] = "Left", ["UP"] = "Up", ["RIGHT"] = "Right", ["DOWN"] = "Down",
+    };
+    static readonly (int Code, string Name)[] Named = [(37, "Left"), (38, "Up"), (39, "Right"), (40, "Down"), (13, "Enter"), (8, "Backspace"), (32, "Space"), (9, "Tab"), (16, "Shift"), (17, "Ctrl"), (18, "Alt"), (27, "Esc"),
+        .. Marks.Select(m => (m.Code, m.Name))];
+
+    // (the keys of punctuation: their name in the file, and what is printed on them)
+    static (int Code, string Name, string Print)[] Marks => [(0xBA, "Semicolon", ";"), (0xBB, "Equals", "="), (0xBC, "Comma", ","), (0xBD, "Minus", "-"), (0xBE, "Period", "."), (0xBF, "Slash", "/"), (0xC0, "Grave", "`"), (0xDB, "LBracket", "["), (0xDC, "Backslash", "\\"), (0xDD, "RBracket", "]"), (0xDE, "Quote", "'")];
 
     readonly PadFile file = new(iniPath);
-    string read = "\0"; Dictionary<string, int[]> keys = []; string player = "0";
+    string read = "\0"; Dictionary<string, int[]> keys = []; bool leverless, said; string player = "0";   // (said: the file has a movement line)
     public string? Capturing { get; private set; }
     public string Status { get; private set; } = "";
     public string About { get; private set; } = "";   // (the button that is about)
@@ -50,26 +61,42 @@ internal sealed class KeyMap(string iniPath)
         string text = file.Text(); if (text == read) return;
         read = text; var all = PadProfile.Sections(text);
         player = int.TryParse(all.GetValueOrDefault("general")?.GetValueOrDefault("keyboard_player"), out int n) && n is >= 1 and <= 8 ? n.ToString() : "0";
-        var own = all.GetValueOrDefault("keyboard") ?? [];
-        keys = Buttons.ToDictionary(b => b, b => KeysOf(own, b));
+        said = all.GetValueOrDefault("keyboard")?.ContainsKey("movement") == true;
+        (leverless, var own) = InUse(all);
+        keys = Buttons.ToDictionary(b => b, b => KeysOf(own, b, leverless));
     }
-    static int[] KeysOf(Dictionary<string, string> own, string b)
+    /// <summary>the set of keys the game uses with this file, and its lines (hle_pad.c config_set): [leverless], unless another
+    /// movement is chosen or the file is from before there was a choice and has keys of its own</summary>
+    public static (bool Leverless, Dictionary<string, string> Own) InUse(Dictionary<string, Dictionary<string, string>> all)
     {
-        string? line = own.GetValueOrDefault(b) ?? b switch { "LSTICK" => own.GetValueOrDefault("STICK_L"), "RSTICK" => own.GetValueOrDefault("STICK_R"), _ => null };
-        return (line ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray();
+        var old = all.GetValueOrDefault("keyboard") ?? [];
+        bool lever = old.TryGetValue("movement", out string? how) ? how.Trim().Equals("leverless", StringComparison.OrdinalIgnoreCase) : !Lines.Any(old.ContainsKey);
+        return (lever, lever ? all.GetValueOrDefault("leverless") ?? [] : old);
     }
-    /// <summary>each button's first key with these lines of [keyboard] (0: none; ArenaPads.cs)</summary>
-    public static IEnumerable<(string Button, int Key)> FirstKeys(Dictionary<string, string> own) => Buttons.Select(b => (b, KeysOf(own, b).FirstOrDefault()));
+    /// <summary>every name a key's line can have</summary>
+    public static IEnumerable<string> Lines => Buttons.Concat(["STICK_L", "STICK_R"]);
+    static bool Has(string b, bool leverless) => b switch { "WALK" => !leverless, "MODX" or "MODY" => leverless, _ => true };
+    /// <summary>whether the set in use has this button (Walk, or the modifiers)</summary>
+    public bool Has(string button) { Read(); return Has(button, leverless); }
+    static int[] KeysOf(Dictionary<string, string> own, string b, bool leverless)
+    {
+        if (!Has(b, leverless)) return [];
+        string? line = own.GetValueOrDefault(b) ?? b switch { "LSTICK" => own.GetValueOrDefault("STICK_L"), "RSTICK" => own.GetValueOrDefault("STICK_R"), _ => null };
+        return (line ?? (leverless ? Leverless : Standard).GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray();
+    }
+    /// <summary>each button's first key with these lines of its set (0: none; ArenaPads.cs)</summary>
+    public static IEnumerable<(string Button, int Key)> FirstKeys(Dictionary<string, string> own, bool leverless) => Buttons.Where(b => b is not ("WALK" or "MODX" or "MODY")).Select(b => (b, KeysOf(own, b, leverless).FirstOrDefault()));
     public int[] Keys(string button) { Read(); return keys[button]; }
-    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k switch { 8 => "Back ", 37 => "\u2190", 38 => "\u2191", 39 => "\u2192", 40 => "\u2193", _ => UiLocale.Text(Name(k)) }));   // (Back and the arrows: as they are printed on the drawn keys)
-    public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");
+    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k switch { 8 => "Back ", 37 => "\u2190", 38 => "\u2191", 39 => "\u2192", 40 => "\u2193", _ => Printed(k) }));   // (Back and the arrows: as they are printed on the drawn keys)
+    static string Printed(int code) => Marks.FirstOrDefault(m => m.Code == code).Print ?? UiLocale.Text(Name(code));
+    public bool Changed(string button) => Has(button) && string.Join(',', Keys(button).Select(Name)) != (leverless ? Leverless : Standard).GetValueOrDefault(button, "");
     public IEnumerable<string> On(int code) => Buttons.Where(b => Keys(b).Contains(code));
 
     public static string Called(string button) => UiLocale.Text(button switch
     {
         "LSTICK_UP" => "Left stick up", "LSTICK_DOWN" => "Left stick down", "LSTICK_LEFT" => "Left stick left", "LSTICK_RIGHT" => "Left stick right",
         "RSTICK_UP" => "Right stick up", "RSTICK_DOWN" => "Right stick down", "RSTICK_LEFT" => "Right stick left", "RSTICK_RIGHT" => "Right stick right",
-        "LSTICK" => "Left stick click", "RSTICK" => "Right stick click", "WALK" => "Walk", _ => PadProfile.ButtonLabel(button),
+        "LSTICK" => "Left stick click", "RSTICK" => "Right stick click", "WALK" => "Walk", "MODX" => "Mod X", "MODY" => "Mod Y", _ => PadProfile.ButtonLabel(button),
     });
 
     public void Begin(string button, IEnumerable<int> held, bool pad = false) { Capturing = About = button; before = [.. held]; Status = UiLocale.Format(pad ? "Choose a key for {0}." : "Press a key for {0}. Esc to cancel.", Called(button)); }
@@ -80,14 +107,21 @@ internal sealed class KeyMap(string iniPath)
     {
         if (Capturing is not { } button || before.Contains(code)) return;
         if (!Usable(code)) { Status = "The game keeps that key for itself. Press another one."; return; }
-        Capturing = null; Write("keyboard", button, Name(code), UiLocale.Format("{0} is now {1}.", Called(button), UiLocale.Text(Name(code))));
+        Capturing = null; WriteKey(button, Name(code), UiLocale.Format("{0} is now {1}.", Called(button), Printed(code)));
     }
-    public void Default(string button) { About = button; Write("keyboard", button, null, UiLocale.Format("{0} is back to default.", Called(button))); }
+    public void Default(string button) { About = button; WriteKey(button, null, UiLocale.Format("{0} is back to default.", Called(button))); }
     public void StepPlayer(int way) { About = ""; int to = ((int.Parse(Player) + way) % 9 + 9) % 9; Write("general", "keyboard_player", to.ToString(), to == 0 ? "The keyboard does not play." : UiLocale.Format("The keyboard plays as player {0}.", to)); }
     public void Reset()
     {
-        About = ""; string text = file.Text(); foreach (string b in Buttons.Concat(["STICK_L", "STICK_R"])) text = PadProfile.Set(text, "keyboard", b, null);
+        About = ""; string text = PadProfile.Set(file.Text(), "keyboard", "movement", null);   // (the default is [leverless], as without a file)
+        foreach (string part in new[] { "keyboard", "leverless" }) foreach (string b in Lines) text = PadProfile.Set(text, part, b, null);
         Save(text, "Keyboard reset.");
+    }
+    void WriteKey(string button, string? value, string done)
+    {
+        Read(); string text = PadProfile.Set(file.Text(), leverless ? "leverless" : "keyboard", button, value);
+        if (!leverless && !said) text = PadProfile.Set(text, "keyboard", "movement", "full");   // (or with its last key back to default, the file would mean the other set)
+        Save(text, done);
     }
     void Write(string section, string key, string? value, string done) => Save(PadProfile.Set(file.Text(), section, key, value), done);
     void Save(string text, string done)
@@ -109,7 +143,8 @@ public sealed partial class ClassicSurface
     {
         >= Key.A and <= Key.Z => 'A' + (key - Key.A), >= Key.D0 and <= Key.D9 => '0' + (key - Key.D0), >= Key.NumPad0 and <= Key.NumPad9 => 0x60 + (key - Key.NumPad0), >= Key.F1 and <= Key.F12 => 0x70 + (key - Key.F1),
         Key.Left => 37, Key.Up => 38, Key.Right => 39, Key.Down => 40, Key.Enter => 13, Key.Back => 8, Key.Space => 32, Key.Tab => 9, Key.Escape => 27,
-        Key.LeftShift or Key.RightShift => 16, Key.LeftCtrl or Key.RightCtrl => 17, Key.LeftAlt or Key.RightAlt => 18, _ => 0xFF,
+        Key.LeftShift or Key.RightShift => 16, Key.LeftCtrl or Key.RightCtrl => 17, Key.LeftAlt or Key.RightAlt => 18,
+        Key.OemSemicolon => 0xBA, Key.OemPlus => 0xBB, Key.OemComma => 0xBC, Key.OemMinus => 0xBD, Key.OemPeriod => 0xBE, Key.OemQuestion => 0xBF, Key.OemTilde => 0xC0, Key.OemOpenBrackets => 0xDB, Key.OemPipe => 0xDC, Key.OemCloseBrackets => 0xDD, Key.OemQuotes => 0xDE, _ => 0xFF,
     };
     protected override void OnKeyUp(KeyEventArgs e)
     {
@@ -208,7 +243,7 @@ public sealed partial class ClassicSurface
         [
             (x, y, w) => Cross("Left stick", "LSTICK_", "LSTICK", x, y, w), (x, y, w) => Cross("D-pad", "", null, x, y, w),
             (x, y, w) => Pairs("Shoulders", x, y, w, [("ZL", "ZL"), ("ZR", "ZR"), ("L", "L"), ("R", "R"), ("MINUS", "-"), ("PLUS", "+")]),
-            (x, y, w) => Pairs("Buttons", x, y, w, [("X", "X"), ("A", "A"), ("Y", "Y"), ("B", "B"), ("WALK", "Walk")]),
+            (x, y, w) => Pairs("Buttons", x, y, w, [("X", "X"), ("A", "A"), ("Y", "Y"), ("B", "B"), .. map.Has("WALK") ? new[] { ("WALK", "Walk") } : [("MODX", "Mod X"), ("MODY", "Mod Y")]]),
             (x, y, w) => Cross("Right stick", "RSTICK_", "RSTICK", x, y, w),
         ];
         if (roomy)
@@ -250,10 +285,10 @@ public sealed partial class ClassicSurface
         var to = new List<(float, float, float, float, int, string)>(); float x = 0, y = 0;
         void K(string print, int code = 0, float w = 1, float h = 1) { to.Add((x, y, w, h, code, print)); x += w; }
         void Row(float at, float row) => (x, y) = (at, row);
-        Row(0, 0); K("`"); foreach (char c in "1234567890") K(c.ToString(), c); K("-"); K("="); K("Back ", 8, 2);   // (the space at the end: a key's name, not the launcher's word "Back", which is translated; so is "Home")
-        Row(0, 1); K("Tab", 9, 1.5f); foreach (char c in "QWERTYUIOP") K(c.ToString(), c); K("["); K("]"); K("\\", 0, 1.5f);
-        Row(0, 2); K("Caps", 0, 1.75f); foreach (char c in "ASDFGHJKL") K(c.ToString(), c); K(";"); K("'"); K("Enter", 13, 2.25f);
-        Row(0, 3); K("Shift", 16, 2.25f); foreach (char c in "ZXCVBNM") K(c.ToString(), c); K(","); K("."); K("/"); K("Shift", 16, 2.75f);
+        Row(0, 0); K("`", 0xC0); foreach (char c in "1234567890") K(c.ToString(), c); K("-", 0xBD); K("=", 0xBB); K("Back ", 8, 2);   // (the space at the end: a key's name, not the launcher's word "Back", which is translated; so is "Home")
+        Row(0, 1); K("Tab", 9, 1.5f); foreach (char c in "QWERTYUIOP") K(c.ToString(), c); K("[", 0xDB); K("]", 0xDD); K("\\", 0xDC, 1.5f);
+        Row(0, 2); K("Caps", 0, 1.75f); foreach (char c in "ASDFGHJKL") K(c.ToString(), c); K(";", 0xBA); K("'", 0xDE); K("Enter", 13, 2.25f);
+        Row(0, 3); K("Shift", 16, 2.25f); foreach (char c in "ZXCVBNM") K(c.ToString(), c); K(",", 0xBC); K(".", 0xBE); K("/", 0xBF); K("Shift", 16, 2.75f);
         Row(0, 4); K("Ctrl", 17, 1.25f); K("", 0, 1.25f); K("Alt", 18, 1.25f); K("Space", 32, 6.25f); K("Alt", 18, 1.25f); K("", 0, 1.25f); K("", 0, 1.25f); K("Ctrl", 17, 1.25f);
         Row(15.35f, 0); K("Ins"); K("Home "); K("PgUp"); Row(15.35f, 1); K("Del"); K("End"); K("PgDn"); Row(16.35f, 3); K("\u2191", 38); Row(15.35f, 4); K("\u2190", 37); K("\u2193", 40); K("\u2192", 39);
         Row(18.7f, 0); K("Num"); K("/"); K("*"); K("-");
@@ -323,18 +358,19 @@ public sealed partial class ClassicSurface
         }
         if (!used) { Print(face.X + face.Width / 2, face.Y + face.Height / 2, u * .3f * s, ink); return; }
         float small = u * .23f * s, pw = arrow ? small * .8f : Math.Min(WordWidth(print, small), face.Width - 8 * s);
-        bool covered = does.Length == 1 && u < 26 && !arrow && face.Width < (does[0] == "WALK" ? 4.5f : 2) * u * s;   // (so small that the sign takes the key)
+        bool covered = does.Length == 1 && u < 26 && !arrow && face.Width < (Sign(does[0]).Length > 2 ? 4.5f : 2) * u * s;   // (so small that the sign takes the key)
         if (arrow && does is [var way] && (way.Contains("STICK_") || way is "UP" or "DOWN" or "LEFT" or "RIGHT")) covered = true;   // (an arrow with an arrow on it says it once)
         if (!covered) Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .2f));
         float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .63f;
         if (does.Length * step > face.Width) { z = face.Width / does.Length * .86f; step = z * 1.1f; cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2; }
         // (one sign: in the lower right corner, clear of what is printed on the key)
-        else if (does.Length == 1 && !covered) { z = u * .47f * s; cx0 = face.Right - 3 * s - (does[0] is "WALK" ? WordWidth("Walk", z * .58f) + z * .45f : does[0] is "ZL" or "ZR" ? WordWidth(does[0], z * .58f) + z * .45f : z * 1.05f) / 2; cy0 = face.Bottom - 2.5f * s - z / 2; }
+        else if (does.Length == 1 && !covered) { z = u * .47f * s; cx0 = face.Right - 3 * s - (Sign(does[0]) is { Length: > 1 } sign && !does[0].Contains("STICK") ? WordWidth(sign, z * .58f) + z * .45f : z * 1.05f) / 2; cy0 = face.Bottom - 2.5f * s - z / 2; }
         for (int i = 0; i < does.Length; i++) ButtonSign(g, does[i], cx0 + i * step, cy0, z);
     }
     void Arrow(Graphics g, int way, float cx, float cy, float a, Color c) => Poly(g, c, way switch
     { 0 => [(cx - a, cy), (cx + a * .7f, cy - a), (cx + a * .7f, cy + a)], 2 => [(cx + a, cy), (cx - a * .7f, cy - a), (cx - a * .7f, cy + a)], 1 => [(cx, cy - a), (cx + a, cy + a * .7f), (cx - a, cy + a * .7f)], _ => [(cx, cy + a), (cx + a, cy - a * .7f), (cx - a, cy - a * .7f)] });
 
+    static string Sign(string b) => b switch { "PLUS" => "+", "MINUS" => "-", "WALK" => "Walk", "MODX" => "Mod X", "MODY" => "Mod Y", _ => b };
     // The console's button as a sign: a round button with its letter, a stick with the way it is pushed, an arm of the D-pad.
     void ButtonSign(Graphics g, string b, float cx, float cy, float z)
     {
@@ -353,7 +389,7 @@ public sealed partial class ClassicSurface
         }
         else
         {
-            string name = b switch { "PLUS" => "+", "MINUS" => "-", "WALK" => "Walk", _ => b }; bool letter = name.Length == 1 && b is not ("L" or "R"); float px = z * .58f, w = letter ? z : Math.Max(z * 1.1f, WordWidth(name, px) + z * .45f);
+            string name = Sign(b); bool letter = name.Length == 1 && b is not ("L" or "R"); float px = z * .58f, w = letter ? z : Math.Max(z * 1.1f, WordWidth(name, px) + z * .45f);
             if (letter) Disc(z * .5f, dark); else using (var p = ArtworkTheme.RoundRect(cx - w / 2, cy - z * .42f, w, z * .84f, z * .26f)) using (var br = new SolidBrush(dark)) g.FillPath(br, p);
             PaintWord(g, name, cx, cy, px, Color.White);
         }

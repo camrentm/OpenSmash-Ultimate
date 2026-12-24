@@ -40,9 +40,11 @@ internal static class ArenaPads
             Zone("deadzone", Math.Max); Zone("outer_zone", Math.Min);
         }
         // The keyboard: once a key was changed, all of them as the page shows them (the two games' defaults are not the same keys).
-        if (all.TryGetValue("keyboard", out var own) && KeyMap.Buttons.Concat(["STICK_L", "STICK_R"]).Any(own.ContainsKey))
-            foreach (var (button, key) in KeyMap.FirstKeys(own))
-                if (button != "WALK") lines[("keyboard", Named(button))] = key == 0 ? "none" : $"0x{key:X2}";
+        // (of the set OpenSmash uses; Walk and the modifiers are only its own)
+        var (leverless, own) = KeyMap.InUse(all);
+        if (KeyMap.Lines.Any(own.ContainsKey))
+            foreach (var (button, key) in KeyMap.FirstKeys(own, leverless))
+                lines[("keyboard", Named(button))] = key == 0 ? "none" : $"0x{key:X2}";
         return lines;
     }
 

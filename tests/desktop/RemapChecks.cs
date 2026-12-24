@@ -222,7 +222,7 @@ static class RemapChecks
             To("remap:set:DOWN");
             using (window.CaptureRenderedFrame()) { }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:background" && surface.OnPadPage && !surface.InColumn, "remap: Down from the D-pad reaches the row at the bottom (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "remap:reset" && surface.OnPadPage && !surface.InColumn, "remap: Down from the D-pad reaches Reset at the bottom (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.OnPadPage && surface.InColumn, "remap: Esc goes back after the arrows");
 
