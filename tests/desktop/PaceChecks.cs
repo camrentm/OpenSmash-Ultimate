@@ -83,6 +83,8 @@ static class PaceChecks
             Come(120, .008); bool back = !s.Plain; Come(40, .03); Come(120, .008); Check(back && s.Plain, "it comes back once, if the PC was only busy with something else"); ClassicSurface.Motion = "full";
             byte[] About(uint maker, uint model, uint flags) { var one = new byte[312]; BitConverter.GetBytes(maker).CopyTo(one, 256); BitConverter.GetBytes(model).CopyTo(one, 260); BitConverter.GetBytes(flags).CopyTo(one, IntPtr.Size == 8 ? 304 : 292); return one; }
             Check(NoCard.Software(About(0x1414, 0x8c, 0)) && NoCard.Software(About(0x1234, 1, 2)) && !NoCard.Software(About(0x8086, 0x1916, 0)), "Windows' stand-in for a graphics card is known from a real one");
+            byte[] Screen(string card, uint flags) { var one = new byte[840]; System.Text.Encoding.Unicode.GetBytes(card).CopyTo(one, 68); BitConverter.GetBytes(flags).CopyTo(one, 324); return one; }
+            Check(NoCard.RealCard(Screen("AMD Radeon 780M Graphics", 5)) && !NoCard.RealCard(Screen("NVIDIA GeForce RTX 4060", 0)) && !NoCard.RealCard(Screen("Some mirror", 9)) && !NoCard.RealCard(Screen("Microsoft Basic Display Adapter", 5)) && !NoCard.RealCard(Screen("", 1)), "a screen on a real card is answer enough, without the longer question");
         }
         finally { window.Close(); }
     }
