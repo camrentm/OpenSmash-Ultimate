@@ -47,6 +47,7 @@ static class StandIn
         switch (how)
         {
             case "plays": Thread.Sleep(300); Say("[gfx] window ready (stand-in)"); Thread.Sleep(2000); return 0;
+            case "held": Say("[gfx] window ready (stand-in)"); while (File.Exists(Path.Combine(root, "held"))) Thread.Sleep(100); return 0;
             case "crashes":
                 Thread.Sleep(100); Say("[gfx] window ready (stand-in)"); Thread.Sleep(600);
                 Directory.CreateDirectory(Path.Combine(root, "reports"));
@@ -58,7 +59,8 @@ static class StandIn
             case "restarts":   // (as runtime/hle_settings.c settings_restart: a new process, then this one ends)
                 Say("[gfx] window ready (stand-in)"); Thread.Sleep(800); File.WriteAllText(Path.Combine(root, "game"), "window");
                 Say("[settings] starting the game again"); var i = new ProcessStartInfo(me); i.UseShellExecute = false; Process.Start(i); return 0;
-            case "window": Window(root); return 0;
+            case "window": Window(root, 2500); return 0;
+            case "long": Window(root, 9000); return 0;
         }
         return 9;
     }
@@ -98,13 +100,13 @@ static class StandIn
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(uint c);
     static Proc keep = (w, m, a, b) => DefWindowProcW(w, m, a, b);
-    static void Window(string root)
+    static void Window(string root, int lasts)
     {
         var c = new Class(); c.proc = keep; c.name = "ssbu"; c.back = CreateSolidBrush(0x804020); RegisterClassW(ref c);
         IntPtr w = CreateWindowExW(0, "ssbu", "Stand-in game", 0x90000000, 0, 0, GetSystemMetrics(0), GetSystemMetrics(1), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         SetForegroundWindow(w); File.WriteAllText(Path.Combine(root, "window"), Process.GetCurrentProcess().Id.ToString());
         var clock = Stopwatch.StartNew(); Msg m;
-        while (clock.ElapsedMilliseconds < 2500) { while (PeekMessageW(out m, IntPtr.Zero, 0, 0, 1)) DispatchMessageW(ref m); Thread.Sleep(10); }
+        while (clock.ElapsedMilliseconds < lasts) { while (PeekMessageW(out m, IntPtr.Zero, 0, 0, 1)) DispatchMessageW(ref m); Thread.Sleep(10); }
     }
 }
 """;

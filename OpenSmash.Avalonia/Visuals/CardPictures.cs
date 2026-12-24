@@ -21,12 +21,14 @@ static class CardPictures
     internal static int Held { get { lock (_lock) return _held.Count; } }
     /// <summary>whether there is a card to give them to (a window drawn for tests has none)</summary>
     public static bool Ready => _card != 0;
+    /// <summary>set while a game has the PC: the card is given nothing more, works out what is still shown by itself, and says when it has</summary>
+    internal static volatile Action? Resting;
     internal static int Waiting { get { lock (_lock) return _soon.Count + _wanted.Count + _painted.Count + _painters; } }
 
     /// <summary>paints it beside the window's thread, unless the card has it. soon: before the others that wait</summary>
     public static void Want(Bitmap kept, bool soon = false)
     {
-        if (!Ready) return;
+        if (!Ready || Resting != null) return;
         lock (_lock)
         {
             kept.Shown = Environment.TickCount64;
@@ -124,6 +126,7 @@ static class CardPictures
         for (long points = 0; points < 4_500_000;)   // (one of a whole page in each frame, or a few small ones)
         {
             (Bitmap Of, SKBitmap Points) one; lock (_lock) if (!_painted.TryDequeue(out one)) break;
+            if (Resting != null) { lock (_lock) one.Of.Wanted = false; one.Points.Dispose(); continue; }   // (it was still being painted)
             using var bitmap = one.Points; using var image = card != null ? SKImage.FromBitmap(bitmap) : null;
             if (one.Of.Gone || (card != null ? image!.ToTextureImage(card, false, false) : SKImage.FromPixelCopy(bitmap.PeekPixels())) is not { } there) continue;   // (refused: it stays Wanted, and the card works it out itself, as before)
             points += (long)bitmap.Width * bitmap.Height;
