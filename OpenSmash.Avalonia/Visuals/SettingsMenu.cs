@@ -50,8 +50,8 @@ public sealed partial class ClassicSurface
 
     // How far a part of the page has come in: as one piece in the game, in a sixth of a second, from the right on the way in and
     // from the left on the way back; here each part is a hair behind the one over it.
-    // (in setup the page before has gone by then: never one over the other)
-    float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - (IsInstaller ? .045 : 0) - Math.Min(i, 9) * .006) / .17f));
+    // (in setup, where the page before is seen to leave, that has gone by then: never one over the other)
+    float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - (IsInstaller && !SettingsSide ? .045 : 0) - Math.Min(i, 9) * .006) / .17f));
     // (the chosen row or tile leans the way it was pushed and could not go: Feel.cs; by whole pixels, its letters stay sharp)
     void Lean(Graphics g) { var (dx, dy) = Nudge; if (_keys) g.TranslateTransform(MathF.Round(dx), MathF.Round(dy)); }
     // Held down, a button is drawn a little smaller, about its middle (as Feel.cs Pressable, for what is painted here). Until the caller restores.
@@ -75,6 +75,17 @@ public sealed partial class ClassicSurface
     {
         if (id != _optId) { _optAt = Now - Math.Max(_settingsPageAt, _viewAt) < .3 || _optId == "" ? -10 : Now; _optId = id; }
         return (float)(Now - _optAt);
+    }
+
+    // The same for the buttons, which are not rows: they light up as the rows do when they are chosen, and blink when they are pressed.
+    string _buttonOn = ""; bool _buttonSeen; double _buttonAt = -10;
+    void ButtonsSeen() { if (!_buttonSeen) _buttonOn = ""; _buttonSeen = false; }   // (after each painting: by the frames, not by the time, as nothing is painted while the page rests)
+    float ButtonLight(string id, bool chosen)
+    {
+        if (!chosen || !Lively) return Flash(id);
+        if (id != _buttonOn) (_buttonOn, _buttonAt) = (id, Now - Math.Max(_settingsPageAt, _viewAt) < .3 ? -10 : Now);
+        _buttonSeen = true;
+        return Math.Max(Flash(id), .6f * (1 - Clamp01((float)(Now - _buttonAt) / .16f)));
     }
 
     // The frame of the selected row or tile: light runs along it, between yellow and orange.
@@ -372,10 +383,12 @@ public sealed partial class ClassicSurface
         if (_corner is not { } c) return;
         float s = _s, w = CornerWidth(W);
         if (w == 0) return;
-        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = SetupTabbed || !Lively ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
+        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s,
+            e = SetupTabbed || !Lively ? 1 : ArtworkTheme.Ease(Clamp01(Math.Min((float)(Now - _viewAt - .1) / .22f, (float)(Now - _settingsPageAt) / .17f))), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
         bool chosen = c.On && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
-        px *= Math.Min(1, (w - 120 * s) / tw);
+        px *= Math.Min(1, (w - 120 * s) / tw); float white = c.On ? ButtonLight(c.Id, chosen) : 0;
+        var at = g.Save(); if (chosen) { Lean(g); (W, H) = (W + (int)(8 * s), H + (int)(8 * s)); }   // (pushed to the left or up, it still reaches the window's edge)
         if (chosen) Poly(g, PillYellow, (x + k - 13 * s, y - 12 * s), (W, y - 12 * s), (W, H), (x - 15 * s, H));
         Poly(g, chosen ? Color.Black : Color.White, (x + k - 5 * s, y - 5 * s), (W, y - 5 * s), (W, H), (x - 6 * s, H));
         Poly(g, Color.FromArgb(255, 34, 34, 36), (x + k, y), (W, y), (W, H), (x, H));
@@ -384,7 +397,9 @@ public sealed partial class ClassicSurface
         DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
         PaintName(g, c.Label, x + (black + k / 2 + w) / 2, y + h / 2 + 3 * s, px, chosen ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
-        if (c.On) AddHit(c.Id, x, y, W - x, h);
+        if (white > 0) Poly(g, ArtworkTheme.Fade(Color.White, white), (x + k, y), (W, y), (W, H), (x, H));
+        g.Restore(at);
+        if (c.On) AddHit(c.Id, x, y, w, h);
     }
 
     // A smaller button: pale with a dark end that holds its mark.
@@ -393,8 +408,9 @@ public sealed partial class ClassicSurface
         focus |= enabled && _keys && _hover == id;
         float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
         hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
-        var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
+        var st = g.Save(); if (focus && !IsInstaller) Lean(g); Sink(g, id, x, y, w, h, .94f);
         Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}:{beside}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down, beside));
+        if (enabled && ButtonLight(id, focus) is > 0 and var white) using (var p = ArtworkTheme.RoundRect(x, y, w, h, 8 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, white)))) g.FillPath(b, p);
         g.Restore(st);
         if (enabled) AddHit(id, x, y, w, h);
     }

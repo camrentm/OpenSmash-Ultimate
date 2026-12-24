@@ -53,9 +53,9 @@ public sealed partial class ClassicSurface
     bool Moving(string id) => Down(id) || Flash(id) > 0 || Nudge != (0, 0);
 
     // Drawn about its middle: moved by the nudge, a little smaller while it is held down, and white as it is confirmed.
-    void Pressable(Graphics g, string id, (float X, float Y)[] at, Action paint)
+    void Pressable(Graphics g, string id, (float X, float Y)[] at, Action paint, bool chosen = true)
     {
-        var (dx, dy) = Nudge; float k = Down(id) ? .965f : 1, white = Flash(id);
+        var (dx, dy) = chosen ? Nudge : (0, 0); float k = Down(id) ? .965f : 1, white = Flash(id);
         float cx = (at.Min(p => p.X) + at.Max(p => p.X)) / 2, cy = (at.Min(p => p.Y) + at.Max(p => p.Y)) / 2;
         var st = g.Save();
         g.TranslateTransform(cx + dx - cx * k, cy + dy - cy * k); g.ScaleTransform(k, k);

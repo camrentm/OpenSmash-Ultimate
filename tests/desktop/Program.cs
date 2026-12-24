@@ -26,6 +26,13 @@ if(args.Contains("--moves"))
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--sounds"))
+{   // (only what a press sounds and looks like, MenuFeelChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--starts"))
 {   // (only from Play to the game and back, StartChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
@@ -492,6 +499,7 @@ try
     ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
+    MenuFeelChecks.Run(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

@@ -158,9 +158,9 @@ public sealed partial class ClassicSurface
     void StepSettingsPage(int way)
     {
         var pages = SettingsTiles().SelectMany(SettingsGroupMembers).ToArray(); int at = Array.IndexOf(pages, _settingsTab) + way;
-        if (at < 0 || at >= pages.Length) return;
+        if (at < 0 || at >= pages.Length) { Bump(way < 0 ? Key.Up : Key.Down); return; }
         bool same = TabGroup(pages[at]) == TabGroup(_settingsTab);
-        OpenSettingsPage(pages[at]);
+        OpenSettingsPage(pages[at]); Sound(MenuSound.Page);
         if (!same) MoveSettings(way);
     }
 
@@ -197,7 +197,7 @@ public sealed partial class ClassicSurface
         }
         bool shown = _keys; _keys = true;
         if (at < 0 || !shown) { if (key is Key.Left or Key.Right && !HasPrompt) return false; _hover = ""; KeepFocus(); return true; }
-        if (NextItem(items, at, key) is not { } to) return HasPrompt || key is Key.Up or Key.Down;
+        if (NextItem(items, at, key) is not { } to) { if (!HasPrompt && key is Key.Left or Key.Right) return false; Bump(key); return true; }   // (Feel.cs)
         _hover = to; return true;
     }
     // The item on that side (Moves.cs). Left and Right stay on their row; Up and Down go on to the nearest one in another

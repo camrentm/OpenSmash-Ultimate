@@ -226,6 +226,16 @@ static class StickChecks
             int before = surface.Sticks!.Deadzone[0];
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "sticks:dz:0" && surface.Sticks!.Deadzone[0] == before + 1 && surface.Sticks!.Deadzone[1] == 0, "sticks: Up from its Range: back on the left Dead zone slider, Right moves it alone (" + surface.RemapFocus + ")");
+            var heard = new List<MenuSound>(); (MenuSounds.Heard, surface.WipeWhenFrozen) = (heard.Add, true);
+            try
+            {
+                for (int i = 0; i <= before; i++) Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+                Check(surface.Sticks!.Deadzone[0] == 0 && heard.Count == before + 1 && heard.All(h => h == MenuSound.Move), "sticks: each step of a slider is heard");
+                heard.Clear(); Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+                Check(surface.Sticks!.Deadzone[0] == 0 && heard.SequenceEqual([MenuSound.Bump]), "sticks: at its end there is the nudge");
+                for (int i = 0; i <= before; i++) Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            }
+            finally { (MenuSounds.Heard, surface.WipeWhenFrozen) = (null, false); }
             // (dragged: shown at once, written when it is let go)
             string written = File.ReadAllText(ini);
             surface.Sticks!.SetDeadzone(0, before + 9, save: false);

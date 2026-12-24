@@ -234,8 +234,9 @@ public sealed partial class ClassicSurface
         }
         if (_keys && key is Key.Left or Key.Right && _sticks is { } r && StickSliderOf(_remapFocus) is { } sl)
         {
-            int step = key == Key.Right ? 1 : -1;
+            int step = key == Key.Right ? 1 : -1, was = sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick];
             Said(() => { if (sl.Dz) r.SetDeadzone(sl.Stick, r.Deadzone[sl.Stick] + step); else r.SetRange(sl.Stick, r.Range[sl.Stick] + step); });
+            if ((sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick]) == was) Bump(key); else Sound(MenuSound.Move);   // (at its end: the nudge)
             return true;
         }
         if (_keys && key is Key.Left or Key.Right && _remapFocus == "remap:background") { string to2 = key == Key.Left ? "0" : "1"; if (GetSetting("background") == to2) { if (key == Key.Left) { LeavePads(); return true; } Bump(key); } else SetBackground(to2); return true; }
