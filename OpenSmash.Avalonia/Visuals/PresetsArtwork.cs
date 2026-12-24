@@ -287,7 +287,9 @@ public sealed partial class ClassicSurface
                 if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = ScrollTo(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
             }
         }
-        _presetFocus = FocusStep(_presetFocusables, _presetFocus, key);
+        string from = _presetFocus;
+        _presetFocus = Neighbour(_presetFocusables.Select(f => (f.Id, new[] { (f.R.Left, f.R.Top), (f.R.Right, f.R.Top), (f.R.Right, f.R.Bottom), (f.R.Left, f.R.Bottom) })).ToList(), from, key) ?? FocusStep(_presetFocusables, from, key);   // (Moves.cs; else whatever is further that way)
+        if (_presetFocus != from) _lastMove = (from, _presetFocus, key);
         // (the keys show what is in each preset they come to; from the right they go back to the one that is shown)
         if (_presetFocus.StartsWith("ps:sel:"))
         {

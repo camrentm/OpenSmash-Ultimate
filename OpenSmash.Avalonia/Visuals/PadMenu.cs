@@ -53,9 +53,7 @@ public sealed partial class ClassicSurface
             var now = _menuPads!.Pressed(pad.Id); var (x, y) = _menuPads.Stick(pad.Id, false);
             foreach (string c in now) { held.Add(pad.Id + ":" + c); if (!_menuHeld.Contains(pad.Id + ":" + c)) pressed.Add((pad, c)); }
             if (way != "") continue;
-            int far = _menuWay == "" ? 20000 : 13000;   // (let go further in than it was taken: no flutter at the edge)
-            way = now.Contains("dpup") ? "Up" : now.Contains("dpdown") ? "Down" : now.Contains("dpleft") ? "Left" : now.Contains("dpright") ? "Right"
-                : Math.Max(Math.Abs(x), Math.Abs(y)) < far ? "" : Math.Abs(x) > Math.Abs(y) ? x < 0 ? "Left" : "Right" : y < 0 ? "Up" : "Down";
+            way = PadWay(now, x, y, _menuWay);
             if (way != "") from = pad;
         }
         if (_remap != null)
@@ -81,6 +79,19 @@ public sealed partial class ClassicSurface
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
         PadKey(from!, Enum.Parse<Key>(way));
+    }
+
+    // The way a pad is held, after the way it was held before. A thumb on Right easily touches Up as well, and a stick is
+    // seldom pushed quite straight: the way that was there first stays until it is let go or clearly left.
+    internal static string PadWay(ISet<string> held, int x, int y, string was)
+    {
+        var cross = new[] { ("dpup", "Up"), ("dpdown", "Down"), ("dpleft", "Left"), ("dpright", "Right") }.Where(d => held.Contains(d.Item1)).Select(d => d.Item2).ToArray();
+        if (cross.Length > 0) return cross.Contains(was) ? was : cross.Length == 1 ? cross[0] : "";   // (two at the same moment: neither, until one is left)
+        int far = was == "" ? 20000 : 13000;   // (let go further in than it was taken: no flutter at the edge)
+        int ax = Math.Abs(x), ay = Math.Abs(y);
+        if (Math.Max(ax, ay) < far) return "";
+        bool level = was is "Left" or "Right" ? ax * 3L > ay * 2L : was is "Up" or "Down" ? ax * 2L > ay * 3L : ax > ay;
+        return level ? x < 0 ? "Left" : "Right" : y < 0 ? "Up" : "Down";
     }
 
     static bool IsGameCube(PadDevice pad) => pad.Type.Equals("gamecube", StringComparison.OrdinalIgnoreCase) || pad.Name.Contains("gamecube", StringComparison.OrdinalIgnoreCase);
@@ -178,24 +189,24 @@ public sealed partial class ClassicSurface
         if (NextItem(items, at, key) is not { } to) return HasPrompt || key is Key.Up or Key.Down;
         _hover = to; return true;
     }
-    // The nearest item that way: Left and Right stay on their row, Up and Down try their own column first.
+    // The item on that side (Moves.cs). Left and Right stay on their row; Up and Down go on to the nearest one in another
+    // column where their own has nothing more.
     string? NextItem(List<(string Id, RectangleF R)> items, int at, Key key)
     {
-        var c = items[at].R;
-        float cx = c.X + c.Width / 2, cy = c.Y + c.Height / 2;
-        bool sideways = key is Key.Left or Key.Right;
-        var next = new List<(string Id, float Along, float Off)>();
-        foreach (var (id, r2) in items)
+        // (a small button that lies in a larger one, as a changed button's Default does: from the one to the other)
+        var me = items[at]; bool sideways = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1;
+        static PointF Middle(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+        string? to = !sideways ? null : items.Where(i => i.Id != me.Id && (me.R.Contains(Middle(i.R)) || i.R.Contains(Middle(me.R))) && (Middle(i.R).X - Middle(me.R).X) * way > 1).Select(i => i.Id).FirstOrDefault();
+        to ??= Neighbour(items.Select(i => (i.Id, Corners(i.R))).ToList(), me.Id, key);
+        if (to == null && !sideways)
         {
-            float dx = r2.X + r2.Width / 2 - cx, dy = r2.Y + r2.Height / 2 - cy;
-            float along = key switch { Key.Up => -dy, Key.Down => dy, Key.Left => -dx, _ => dx };
-            if (along <= 1 || sideways && (r2.Bottom <= c.Top || r2.Top >= c.Bottom)) continue;
-            if (!sideways && (r2.Right <= c.Left - 40 * _s || r2.Left >= c.Right + 40 * _s)) along += 2000 * _s;
-            next.Add((id, along, Math.Abs(sideways ? dy : dx)));
+            var c = me.R;
+            var on = items.Select(i => (i.Id, Along: Math.Max(0, key == Key.Up ? c.Top - i.R.Bottom : i.R.Top - c.Bottom), Past: (Middle(i.R).Y - Middle(c).Y) * way, Off: Math.Max(c.Left - i.R.Right, i.R.Left - c.Right))).Where(i => i.Id != me.Id && i.Past > 1).ToList();
+            if (on.Count > 0) { float near = on.Min(i => i.Along) + 10 * _s; to = on.Where(i => i.Along <= near).MinBy(i => i.Off).Id; }
         }
-        if (next.Count == 0) return null;
-        float near = next.Min(n => n.Along), band = sideways ? 1 : 10 * _s;
-        return next.Where(n => n.Along <= near + band).MinBy(n => n.Off).Id;
+        if (to != null) _lastMove = (me.Id, to, key);
+        return to;
+        static (float X, float Y)[] Corners(RectangleF r) => [(r.Left, r.Top), (r.Right, r.Top), (r.Right, r.Bottom), (r.Left, r.Bottom)];
     }
 
     // ---- the buttons at the left of the help bar ----

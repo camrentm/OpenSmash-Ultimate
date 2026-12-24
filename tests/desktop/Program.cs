@@ -16,6 +16,13 @@ if (args.Contains("--process-fixture"))
     Environment.ExitCode = 7;
     return;
 }
+if(args.Contains("--moves"))
+{   // (only where the arrows lead, MoveChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
+    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--input-fixture"))
 {
     Console.WriteLine("PROMPT");Console.WriteLine(Console.ReadLine());Console.WriteLine(Environment.GetEnvironmentVariable("SSBU_GUI_INSTALL"));return;
@@ -434,6 +441,7 @@ try
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
+    MoveChecks.Run(root);
     RandomChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);

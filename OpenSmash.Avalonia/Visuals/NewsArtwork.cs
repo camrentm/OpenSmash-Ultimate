@@ -206,8 +206,8 @@ public sealed partial class ClassicSurface
         }
         if (_newsAnswer == NewsAnswer.Failed && key == Key.Enter) { Activate("news:again"); return true; }
         int cols = NewsColumns, at = _newsSel;
-        if (key == Key.Left) at--;
-        else if (key == Key.Right) at++;
+        if (key == Key.Left) at = at % cols > 0 ? at - 1 : at;   // (they stay in their row)
+        else if (key == Key.Right) at = at % cols < cols - 1 ? at + 1 : at;
         else if (key == Key.Up) at = at >= cols ? at - cols : at;
         else if (key == Key.Down) at = at + cols < _news.Count ? at + cols : at / cols < (_news.Count - 1) / cols ? _news.Count - 1 : at;
         else if (key == Key.Enter) { OpenNewsPost(at); return true; }
