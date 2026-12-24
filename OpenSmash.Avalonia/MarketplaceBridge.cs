@@ -78,11 +78,8 @@ public sealed partial class MainWindow
                 });
                 if (script == "os_mods.py")
                 {
-                    string? line = result.Split('\n').LastOrDefault(l => l.StartsWith("RESULT "));
-                    if (line == null) throw new InvalidOperationException(result);
-                    using var response = JsonDocument.Parse(line[7..]);
-                    if (!response.RootElement.GetProperty("ok").GetBoolean()) throw new InvalidOperationException(result);
-                    if(type=="install"&&response.RootElement.TryGetProperty("names",out var added))
+                    var response = ModResult(result);   // (ModLists.cs)
+                    if(type=="install"&&response.TryGetProperty("names",out var added))
                         new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!));
                 }
                 await PushMarketplaceState();

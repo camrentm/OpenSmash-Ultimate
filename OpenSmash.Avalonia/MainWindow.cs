@@ -213,9 +213,7 @@ public sealed partial class MainWindow : Window
                 case "storage:move":
                     if(await PickFolder("Choose where the game's files go","Move game files") is { } target)Surface.Confirm("Move game files?",OpenSmash.Launcher.UiLocale.Format("Move the game's files to {0}? Close the game first. This can take a while.",target),async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}},"Move");break;
                 default:
-                    if(id.StartsWith("modtoggle:")&&int.TryParse(id[10..],out int row))await ModCommand(Surface.ModEnabled(row)?"disable":"enable",Surface.ModNames(row));
-                    else if(id.StartsWith("modvariant:"))await ModCommand("enable",[id[11..]]);
-                    else if(id.StartsWith("modrow:"))Surface.SelectMod(id);
+                    if(id.StartsWith("modvariant:"))await ModCommand("enable",[id[11..]]);
                     break;
             }
         }
@@ -365,12 +363,9 @@ public sealed partial class MainWindow : Window
         if(pluginJob)Surface.PluginBuildActivity(true);
         try
         {
-        string result=await Python("os_mods.py",new[]{command}.Concat(names??[]).ToArray(),line=>{if(line.StartsWith("LOG "))Dispatcher.UIThread.Post(()=>{if(command=="fetch")Surface.PluginActivity(true,line[4..]);if(pluginJob&&Surface.OperationRunning)Surface.PluginBuildActivity(true,line[4..]);});});
-        string? line=result.Split('\n').LastOrDefault(l=>l.StartsWith("RESULT "));
-        if(line==null)throw new InvalidOperationException(result);
-        using var document=JsonDocument.Parse(line[7..]);if(!document.RootElement.GetProperty("ok").GetBoolean())throw new InvalidOperationException(result);
+        var result=ModResult(await Python("os_mods.py",new[]{command}.Concat(names??[]).ToArray(),line=>{if(line.StartsWith("LOG "))Dispatcher.UIThread.Post(()=>{if(command=="fetch")Surface.PluginActivity(true,line[4..]);if(pluginJob&&Surface.OperationRunning)Surface.PluginBuildActivity(true,line[4..]);});}));   // (ModLists.cs)
         if(command=="enable"&&names!=null)new ModChanges(RequireProject()).Remember(names);
-        if(command is "install" or "add" or "update"&&document.RootElement.TryGetProperty("names",out var added))
+        if(command is "install" or "add" or "update"&&result.TryGetProperty("names",out var added))
             new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!).Where(n=>n!=null));
         if(refresh)await RefreshMods();
         if(command is "enable" or "install" or "add" or "update")_dismissedPluginState=PluginPromptState();
