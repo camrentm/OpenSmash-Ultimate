@@ -72,6 +72,8 @@ public sealed partial class ClassicSurface : Control
     string _view="setup", _hover="", _pressed="", _launchMode="mods", _version="";
     bool _built, _keys;
     int _sel, _plugins;
+    // (what the menus dim: not while the game starts, when the page is on its way out anyway)
+    bool Taken => Busy && !StartingGame;
     bool Busy => GameRunning || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
@@ -141,6 +143,7 @@ public sealed partial class ClassicSurface : Control
     {
         UpdateNativeControls();
         _loadOn=StartingGame||OperationRunning||GameRunning||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
+        if(GameRunning&&!StartingGame&&!IsEffectivelyVisible&&_scenes.Count>0)DropPictures();   // (PlayScenes.cs)
         double now=Now;
         if(StartingGame)_loadProgress=Math.Min(.92f,.08f+(float)(now-_startingAt)/45f);
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
@@ -176,7 +179,7 @@ public sealed partial class ClassicSurface : Control
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
-    public void StartEntrance(){_shownAt=_viewAt=_lastTick=Now;_pendingDt=0;}
+    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;if(_lead>0)Sound(MenuSound.Land);}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -212,7 +215,7 @@ public sealed partial class ClassicSurface : Control
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
-        _viewAt=Now;
+        _viewAt=Now;_lead=0;
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
@@ -287,7 +290,7 @@ public sealed partial class ClassicSurface : Control
         using(var surface=SKSurface.Create(new SKImageInfo(W,H,SKColorType.Bgra8888,SKAlphaType.Premul),fb.Address,fb.RowBytes))
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
-            g.GridFit=IsInstaller;
+            g.GridFit=IsInstaller;_screen=g;
             if(_smash)ArtworkTheme.Accent=PageColor();_help="";PaintBackdrop(g,W,H);
             _hits.Clear();_tips.Clear();_hovOn.Clear();
             if(IsInstaller)
@@ -301,7 +304,7 @@ public sealed partial class ClassicSurface : Control
                 else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
                 else PaintDetails(g,W,H);
                 PaintWipe(g,W,H);   // (PageWipe.cs)
-                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);using(OnBlack())PaintHeader(g,W,H);PaintStatus(g,W,H);
+                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
             if(_pluginPrompt)PaintPluginPrompt(g,W,H);
             if(_newModsPrompt)PaintNewModsPrompt(g,W,H);
@@ -312,6 +315,7 @@ public sealed partial class ClassicSurface : Control
             if(_checkModsPrompt)PaintCheckModsPrompt(g,W,H);
             if(_presetAsk!="")PaintPresetAsk(g,W,H);
             if(_modal!=null)PaintModal(g,W,H);
+            SelectionSound();   // (MenuSounds.cs)
             surface.Canvas.Flush();
         }
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
@@ -335,8 +339,8 @@ public sealed partial class ClassicSurface : Control
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;
-        _hover=HitAt(p);
+        _inputAt=Now;base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;
+        _hover=HitAt(p);if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
         Cursor=new Cursor(edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand);
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
@@ -376,6 +380,7 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        _inputAt=Now;if(e.Key==Key.Escape)BackSound();   // (MenuSounds.cs)
         base.OnKeyDown(e);if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
         if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
         {
@@ -403,11 +408,12 @@ public sealed partial class ClassicSurface : Control
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
         if(!IsInstaller&&_view=="news"&&!HasPrompt&&HandleNewsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (NewsArtwork.cs)
-
+        if(!IsInstaller&&!HasPrompt&&!StartingGame&&StepTopBar(e.Key)){e.Handled=true;InvalidateVisual();}   // (Feel.cs)
     }
     public void Activate(string id)
     {
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
+        Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)
