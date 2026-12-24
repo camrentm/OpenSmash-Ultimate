@@ -6,6 +6,8 @@
     os_mods.py switch <folder>|--all on|off   the game's settings menu: mods.json only, applied at the next start
     os_mods.py remove-id <gamebanana id>
     os_mods.py install <gamebanana id> [file id]
+    os_mods.py update <file id> <folder>...   the newer file of the GameBanana mod in these folders, in their place
+    os_mods.py add <file|folder>...    mods that are on this PC: downloaded files as they are, or folders
     os_mods.py apply
     os_mods.py vanilla
     os_mods.py fetch [--again]
@@ -458,8 +460,8 @@ def main(argv):
                 import arc_workspace
                 arc_workspace.activate(tree.root, argv[2] == "on", log)
             return result(True, changed=changed)
-        if cmd == "install":
-            if len(argv) < 3:
+        if cmd in ("install", "update"):
+            if len(argv) < (3 if cmd == "install" else 4):
                 raise mods.Error("name the GameBanana mod")
             file_id = argv[3] if len(argv) > 3 and argv[3] else None
             last = [0.0, -1]
@@ -478,13 +480,32 @@ def main(argv):
                 last[0], last[1] = now, pct
                 log(f"percent {pct}")
 
-            names = mods.gamebanana_install(tree, argv[2], file_id, progress)
+            if cmd == "update":
+                names = mods.gamebanana_update(tree, argv[3:], argv[2], progress)
+            else:
+                names = mods.gamebanana_install(tree, argv[2], file_id, progress)
             # Color packs unpack to many folders: keep one on so they don't all fight over ui/.
             normalize_picks(tree, prefer=names[:1] if names else None)
             log("percent 92")
             mods.apply(tree, log)
             log("percent 100")
             log("installed: " + ", ".join(names))
+            return result(True, names=names)
+        if cmd == "add":   # (what the player has on this PC: downloaded files as they are, or folders)
+            if len(argv) < 3:
+                raise mods.Error("name the mod's file or folder")
+            names, failed = [], []
+            for path in argv[2:]:   # (one that can't be read doesn't keep the others out)
+                try:
+                    names += mods.install(tree, path)
+                    log("installed: " + os.path.basename(path))
+                except mods.Error as e:
+                    failed.append(str(e))
+            if names:
+                normalize_picks(tree, prefer=names[:1])
+                mods.apply(tree, log)
+            if failed:
+                raise mods.Error("\n".join(failed))
             return result(True, names=names)
         if cmd == "remove":
             if len(argv) < 3:

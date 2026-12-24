@@ -34,6 +34,8 @@ static class PaceChecks
             Check(moving > 8, $"a page that opens is painted all the while ({moving} times in a second)");
             Rest(); int resting = Painted(1.5);
             Check(resting <= 1, $"a page that nobody touches is hardly painted ({resting} times in a second and a half)");
+            var at = new Avalonia.Point(640, 700); window.MouseMove(at); Painted(.3); Rest(); int still0 = Painted(.5); window.MouseMove(at); window.MouseMove(at); int same = Painted(.5); window.MouseMove(at + new Avalonia.Vector(4, 0)); int moved = Painted(.5);
+            Check(still0 + same <= 1 && moved > 4, $"a move of the mouse that nobody made does not wake it, a real one does ({same}, {moved})"); Rest();
             s.Navigate("settings"); int woke = Painted(.5);
             Check(woke > 4, $"it moves again at once ({woke} times in half a second)");
             var pads = new PadMenuChecks.FakePads(); pads.List.Add(new OpenSmash.Launcher.PadDevice(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));

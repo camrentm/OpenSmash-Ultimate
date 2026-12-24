@@ -79,7 +79,7 @@ public sealed partial class ClassicSurface
             return _modShown += left * (1 - MathF.Exp(-dt / .03f));
         }
 
-        // A mod's switch goes over at once; the work behind it follows, one mod after the other.
+        // A mod's switch goes over at once; the work behind it follows, all that were switched the same way meanwhile together.
         readonly List<(string[] Names, bool On)> _modWant = [];
         (string[] Names, bool On) _modWanted; bool _modsWorking; string[] _modFlipped = []; double _modFlippedAt = -9;
         internal (string[] Names, bool On) ModWanted => _modWanted;
@@ -103,15 +103,20 @@ public sealed partial class ClassicSurface
                 {
                     while (OperationRunning) await Task.Delay(20);
                     if (_modWant.Count == 0) break;
-                    var next = _modWanted = _modWant[0];
-                    var parts = _mods.Where(m => next.Names.Contains(m.Name)).ToArray();
                     // (switched there and back again: nothing to do)
-                    if (parts.Length > 0 && (parts[0].Pick ? parts.Any(m => m.Enabled) != next.On : parts.Any(m => m.Enabled != next.On)))
+                    bool Needs((string[] Names, bool On) want) => _mods.Where(m => want.Names.Contains(m.Name)).ToArray() is { Length: > 0 } parts
+                        && (parts[0].Pick ? parts.Any(m => m.Enabled) != want.On : parts.Any(m => m.Enabled != want.On));
+                    bool Alone((string[] Names, bool On) want) => _mods.Any(m => m.Pick && want.Names.Contains(m.Name));   // (of these only one part goes on)
+                    var next = _modWant[0];
+                    var now = Alone(next) ? [next] : _modWant.Where(w => w.On == next.On && !Alone(w)).ToList();
+                    string[] names = [.. now.Where(Needs).SelectMany(w => w.Names).Distinct()];
+                    if (names.Length > 0)
                     {
+                        _modWanted = (names, next.On);
                         ActionRequested?.Invoke("mods:set");
                         while (OperationRunning) await Task.Delay(20);
                     }
-                    _modWant.Remove(next);
+                    foreach (var done in now) _modWant.Remove(done);
                 }
             }
             finally { _modsWorking = false; InvalidateVisual(); }
@@ -363,6 +368,7 @@ public sealed partial class ClassicSurface
             PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt), m.Names.Length > 0 && m.Names.All(_modFlipped.Contains) ? (float)(Now - _modFlippedAt) : 9, ModShownOn(m), waits);
         }
         string _modEmpty = "";
+        string _pluginsSay = "";   // (what the Plugins page says beside its picture: for the checks)
         string _modPictureFor = ""; double _modPictureForAt = -9;
         (float W, float H) SidePictureSize(int W, int H)
         {
@@ -466,6 +472,10 @@ public sealed partial class ClassicSurface
             bool busy = _setupModding, log = HasSetupLog;
             string about = "Plugins that some movesets and new fighters need.", step = string.IsNullOrEmpty(_setupStep) ? "" : UiLocaleText(_setupStep);
             var items = _stdPlugins.Where(p => p.Status == "runs").ToArray();
+            // (never "ready" above a row that says Missing)
+            if (_setupStep == PluginsReady && items.Count(p => p.Source != "custom" && !p.Fetched) is > 0 and var missing)
+                step = missing == 1 ? UiLocaleText("1 plugin is missing") : OpenSmash.Launcher.UiLocale.Format("{0} plugins are missing", missing);
+            _pluginsSay = step;
             bool stopped = !busy && _setupStep == "Download stopped";
             // (a download that stopped is red as far as it got)
             void Bar(float bx, float by, float bw)
@@ -801,7 +811,7 @@ public sealed partial class ClassicSurface
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = meta.Split('\u00B7')[0].Trim();
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = "";
                     float mw = ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Muted), bx, ry, rowH);
-                    bx += mw + 10 * s;
+                    if (mw > 0) bx += mw + 10 * s; else bx -= 4 * s;
                 }
                 foreach (var (text, red) in chips)
                     bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : PillYellow, red ? Color.White : PillInk) + 6 * s;

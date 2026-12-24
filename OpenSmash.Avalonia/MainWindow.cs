@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow(string[] args,string? launcherDirectory=null,bool enableBackgroundActions=true)
     {
-        _backgroundActions=enableBackgroundActions;
+        _backgroundActions=enableBackgroundActions;StartTimes.Mark("surface");
         Title="OpenSmash";WindowDecorations=Avalonia.Controls.WindowDecorations.None;CanResize=true;MinWidth=640;MinHeight=360;
         Background=Avalonia.Media.Brush.Parse("#050505");Width=1440;Height=810;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=Surface;
@@ -54,9 +54,10 @@ public sealed partial class MainWindow : Window
         };
         Opened+=(_,_)=>
         {
+            StartTimes.Mark("opened");
             Surface.StartEntrance();
             _opened=true;
-            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();_=GameSoundsStart();if(_project!=null)ArenaInit(_project.Root);}
+            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);_=GameSoundsStart();Surface.OnceOpen(()=>{if(_closed)return;CommunityStart();if(_project!=null)ArenaInit(_project.Root);});}
             Surface.Focus();
             if(Screens.Primary is { } screen)
             {
@@ -81,6 +82,7 @@ public sealed partial class MainWindow : Window
         }
         catch(Exception error){Surface.Alert("Could not open project",error.Message);}
         if(_project==null)Surface.ShowFirstRun(DefaultBootstrapParent());
+        StartTimes.Mark("window");
         if(args.Contains("--play")&&_project?.IsBuilt==true)Opened+=async(_,_)=>await Play();
     }
 
@@ -188,7 +190,7 @@ public sealed partial class MainWindow : Window
                 case "mods:pastecode":await PasteModCode();break;
                 case "mods:export":await ShareModList(true);break;
                 case "mods:import":await ShareModList(false);break;
-                case "mods:update":foreach(var update in Surface.ModUpdates)await ModCommand("install",[update.gb,update.file]);break;
+                case "mods:update":await UpdateMods();break;   // (ModLists.cs)
                 case "act:add":await AddLocalMod();break;
                 case "setup_start":case "setup_again":
                     Surface.PluginActivity(true);
@@ -202,7 +204,7 @@ public sealed partial class MainWindow : Window
                     }break;
                 case "setup_add":await AddPluginFiles();break;
                 case "act:remove":
-                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?","Remove "+string.Join(", ",names)+" from this project?",async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}},"Remove");break;
+                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?",OpenSmash.Launcher.UiLocale.Format("Remove {0} from this project?",string.Join(", ",names)),async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}},"Remove");break;
                 case "act:build":await ModCommand("build");break;
                 case "act:rebuild":
                     string rebuild=await Surface.ShowRebuildPrompt();
@@ -272,7 +274,7 @@ public sealed partial class MainWindow : Window
         var p=RequireProject();if(!p.IsBuilt||Surface.GameRunning||Surface.IsInstalling||Surface.ModsRunning||Surface.OperationRunning)return;
         if(_playPreflight||_checkingChanges||Surface.HasPrompt||ArenaInTheWay())return;
         if(Surface.RoomMode&&!Surface.HdrLaunch){Surface.PlayRoom();return;}   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
-        _playPreflight=true;
+        _playPreflight=true;Surface.FinishOpening();   // (the account, whose ticket the game takes along)
         try
         {
             if(!await PrepareExternalChanges(forPlay:true))return;
@@ -355,12 +357,14 @@ public sealed partial class MainWindow : Window
         if(line!=null)try{using var result=JsonDocument.Parse(line[7..]);if(result.RootElement.TryGetProperty("error",out var error))why=error.GetString()??why;}catch(JsonException){}
         return why;
     }
-    static string PlainCause(string why)=>new[]{"urlopen","timed out","getaddrinfo","Connection","SSL"}.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase))?"Check your internet connection, then try again.":why;
+    // (mods.py names the file first: "Red Suit.zip: The file is damaged ...", a line for each)
+    static string PlainCause(string why)=>string.Join("\n",why.Split('\n').Select(PlainLine).Distinct());
+    static string PlainLine(string why)=>why.LastIndexOf(": ",StringComparison.Ordinal) is var at and >0&&OpenSmash.Launcher.UiLocale.Text(why[(at+2)..]) is var said&&said!=why[(at+2)..]?why[..(at+2)]+said:new[]{"urlopen","timed out","getaddrinfo","Connection","SSL"}.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase))?"Check your internet connection, then try again.":why;
     async Task ModCommand(string command,string[]? names=null,bool refresh=true)
     {
         if(Surface.ModsRunning)throw new InvalidOperationException("Close the mod manager before changing mods here.");
         if(Surface.OperationRunning)throw new InvalidOperationException("Wait for the current mod operation to finish.");
-        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
+        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","add"=>"Adding mod","update"=>"Updating mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
         _modMutationVersion++;
         Surface.OperationRunning=true;Surface.InvalidateVisual();
         bool pluginJob=command is "enable" or "disable" or "refresh" or "build";
@@ -372,10 +376,15 @@ public sealed partial class MainWindow : Window
         if(line==null)throw new InvalidOperationException(result);
         using var document=JsonDocument.Parse(line[7..]);if(!document.RootElement.GetProperty("ok").GetBoolean())throw new InvalidOperationException(result);
         if(command=="enable"&&names!=null)new ModChanges(RequireProject()).Remember(names);
-        if(command=="install"&&document.RootElement.TryGetProperty("names",out var added))
+        if(command is "install" or "add" or "update"&&document.RootElement.TryGetProperty("names",out var added))
             new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!).Where(n=>n!=null));
         if(refresh)await RefreshMods();
-        if(command is "enable" or "install")_dismissedPluginState=PluginPromptState();
+        if(command is "enable" or "install" or "add" or "update")_dismissedPluginState=PluginPromptState();
+        }
+        catch when(command is "add" or "install" or "update" or "remove" or "enable" or "disable")
+        {   // (part of it may be done: the list shows what is there now)
+            try{await RefreshMods();}catch(Exception e) when(e is IOException or InvalidOperationException or JsonException){}
+            throw;
         }
         finally{if(pluginJob)Surface.PluginBuildActivity(false);Surface.OperationRunning=false;Surface.InvalidateVisual();}
     }

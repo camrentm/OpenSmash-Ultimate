@@ -130,11 +130,11 @@ public sealed partial class ClassicSurface
 
     // ---- pictures, drawn once for each size ----
     readonly Dictionary<(string, int, int), (Bitmap Image, long Used)> _scenes = [];
-    long _sceneUse;
+    long _sceneUse; List<Bitmap>? _shown;   // (_shown: the pictures something is painted with, in their order, while that is wanted: SendMenu in PlayArtwork.cs)
     Bitmap Drawn(string id, float w, float h, Action<Graphics, float, float> paint)
     {
         var key = (id, Math.Max(1, (int)MathF.Ceiling(w)), Math.Max(1, (int)MathF.Ceiling(h)));
-        if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); return ready.Image; }
+        if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); if (_drawingIn == 0) _shown?.Add(ready.Image); return ready.Image; }
         // (a page being warmed, SettingsMotion.cs: what is too much for this frame waits for the next one)
         if (_warming && _drawing > 5 && _drawingIn == 0) { _warmLeft = true; return _nothing ??= new Bitmap(1, 1); }
         // (the ones not used for longest make room: the window was resized, or another menu is open)
@@ -154,6 +154,7 @@ public sealed partial class ClassicSurface
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         _scenes[key] = (image, ++_sceneUse);
+        if (_drawingIn == 0) { if (_shown != null) _shown.Add(image); else if (_warming) WindowFrame.Ahead(image); }
         return image;
     }
     // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
@@ -215,7 +216,7 @@ public sealed partial class ClassicSurface
     {
         foreach (var one in _scenes.Values) one.Image.Dispose();
         _scenes.Clear(); foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();
-        (_earlyFor, _warm) = ("", "");
+        (_earlyFor, _warm) = ("", ""); WindowFrame.DropAhead();
     }
 
     // A colour field with shafts of light and shade across it, as behind the game's menus.

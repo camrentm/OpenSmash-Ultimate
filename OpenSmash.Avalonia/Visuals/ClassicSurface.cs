@@ -117,9 +117,9 @@ public sealed partial class ClassicSurface : Control
     bool Installed => Project?.IsBuilt==true;
     sealed class Prompt
     {
-        public string Title="",Body="",Small="",Yes="OK",Mid="",No="";
+        public string Title="",Body="",Small="",Yes="OK",Mid="",Also="",No="";
         public List<FoundFile>? Files;   // (FileCheck.cs)
-        public Action? OnYes,OnMid,OnNo;
+        public Action? OnYes,OnMid,OnAlso,OnNo;
         public Prompt? Under;   // (a question that still waits for its answer: back once this one is turned down)
     }
     Prompt? _modal;
@@ -184,6 +184,13 @@ public sealed partial class ClassicSurface : Control
     public void StartEntrance(){StartEntranceClock();_entering=true;UpdateNativeControls();}
     // (the first frame makes the page's pictures, which takes longest: what moves starts after it, so that none of it is missed)
     bool _entering;
+    /// <summary>done once the first page is there and has stopped coming in: what has to be asked for over the network would hold up the one
+    /// and make the other jerk</summary>
+    public void OnceOpen(Action work)=>_onceOpen+=work;
+    Action? _onceOpen;
+    void AfterOpening(){if(_onceOpen!=null)DispatcherTimer.RunOnce(FinishOpening,TimeSpan.FromSeconds(_lead+.35));}
+    /// <summary>that work now, for a game that starts at once</summary>
+    public void FinishOpening(){var work=_onceOpen;_onceOpen=null;work?.Invoke();}
     void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
@@ -293,9 +300,10 @@ public sealed partial class ClassicSurface : Control
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
         if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
-        if(!_frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H),FrozenTime==null&&_animating))return;   // (WindowFrame.cs)
+        if(!_frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H),FrozenTime==null&&_animating,FrozenTime!=null||Now-_wokenAt>.6))return;   // (WindowFrame.cs)
+        StartTimes.Mark("painted");if(!WindowFrame.OnCard)StartTimes.Drawn();
         StartMotions();   // (SettingsMotion.cs)
-        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
+        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);AfterOpening();}
     }
     void PaintWindow(Graphics g,int W,int H)
     {
@@ -332,9 +340,13 @@ public sealed partial class ClassicSurface : Control
     };
     string HitAt(Avalonia.Point p)=>_hits.LastOrDefault(h=>h.R.Contains((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale))).Id??"";
 
+    (Avalonia.Point Here,PixelPoint OnScreen)? _pointerWas;
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        _inputAt=Now;base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
+        // (Windows tells of moves that nobody made: they neither wake the page nor take the highlight from the keys)
+        var p=e.GetPosition(this);var onScreen=TopLevel.GetTopLevel(this)==null?default:this.PointToScreen(p);
+        if(_pressed==""&&_pointerWas is { } was&&(was.Here==p||_keys&&was.OnScreen==onScreen))return;
+        _pointerWas=(p,onScreen);_inputAt=Now;base.OnPointerMoved(e);_keys=false;_used=UsedLast.Mouse;
         _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
         var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
@@ -345,7 +357,7 @@ public sealed partial class ClassicSurface : Control
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
         SideFollowPointer();InvalidateVisual();
     }
-    protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;base.OnPointerExited(e);InvalidateVisual(); }
+    protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;_pointerWas=null;base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
@@ -429,7 +441,7 @@ public sealed partial class ClassicSurface : Control
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
-        if(id.StartsWith("modal:")) { var prompt=_modal;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;} }
+        if(id.StartsWith("modal:")) { var prompt=_modal;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:also":prompt?.OnAlso?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;} }
         else if(id.StartsWith("opt:")) { switch(id){case "opt:shortcuts":_optShortcuts=!_optShortcuts;break;case "opt:firewall":_optFirewall=!_optFirewall;break;case "opt:shaders":_optShaders=!_optShaders;break;case "opt:updates":_optUpdates=!_optUpdates;break;case "opt:license":_optLicense=!_optLicense;break;} }
         else if(id=="jobs:-")_jobs=Math.Max(1,_jobs-1);
         else if(id=="jobs:+")_jobs=Math.Min(64,_jobs+1);
@@ -478,7 +490,7 @@ public sealed partial class ClassicSurface : Control
         var next=AddStep("shaders","Prepare the shaders",600);SetStepState(next,"run",null,"");_jsonSeen=false;
     }
     // the build prints its bar again and again ("[####----]  40%  about 25 min left  (...)"): the log keeps the newest, and the footer has only the words, as the page has a bar
-    static readonly System.Text.RegularExpressions.Regex ConsoleBar=new(@"^\s*\[[#-]{8,}\]\s*\d+%\s*",System.Text.RegularExpressions.RegexOptions.Compiled);
+    static readonly System.Text.RegularExpressions.Regex ConsoleBar=new(@"^\s*\[[#-]{8,}\]\s*\d+%\s*");   // (not Compiled: that costs every start more than it saves in a build)
     static string WithoutBar(string line)
     {
         string words=ConsoleBar.Replace(line,"");
