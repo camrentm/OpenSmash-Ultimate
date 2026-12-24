@@ -118,12 +118,14 @@ public sealed partial class ClassicSurface
         // Work going on (the game starting, shaders, plugins, mods): a strip along the window's bottom. Nothing is there otherwise.
         void PaintStatus(Graphics g, int W, int H)
         {
-            float s = _s, h = StatusH * s, y = H - h;
+            float s = _s, h = StatusH * s, y = H - h, was = _ringWide; _ringWide = 0;
             if (_shaderUi || _pluginBuildUi)
                 PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
             else if (_loadOn && !_startOn && !StartingGame && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
                 PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
+            if (was != _ringWide) Avalonia.Threading.Dispatcher.UIThread.Post(InvalidateVisual);   // (the help line makes room)
         }
+        float _ringWide;   // (what the ring takes of a short help bar)
 
         // Work that goes on while the launcher is used: a yellow line along the help bar, and at its right end a ring with what is
         // done and how long it takes. Only the ring and its number where the bar is short or ends in a page's button.
@@ -139,6 +141,7 @@ public sealed partial class ClassicSurface
             string name = small ? "" : ArtworkTheme.FitText(g, step, big, 0, room);
             float words = Math.Max(ArtworkTheme.TextWidth(g, name, big), left == "" ? 0 : ArtworkTheme.TextWidth(g, left, low));
             float wide = pad + z + (words > 0 ? 12 * s + words : 0) + pad, x = right - wide;
+            if (small) _ringWide = pad + z + 12 * s + ArtworkTheme.TextWidth(g, "100%", low);   // (one width all along: the help line stands still)
             using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, x - 6 * s, y, wide + 6 * s, h);
 
             using (var track = new SolidBrush(ArtworkTheme.Fade(Color.White, .16f))) g.FillRectangle(track, 0, y, right, line);

@@ -147,7 +147,7 @@ public sealed partial class ClassicSurface
 
     // Moving makes its sound on every page alike: when what is selected changed right after a key or a move of the pointer.
     double _inputAt = -9, _backAt = -9; string _heardAt = "", _heardPage = "", _backFrom = "";
-    string SoundPage => _view + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen ? _settingsTab : 0) + ":" + HasPrompt;
+    string SoundPage => _view + ":" + _newsOpen + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen ? _settingsTab : 0) + ":" + HasPrompt;
     /// <summary>what is chosen on a page that keeps it elsewhere than in _sel</summary>
     string _soundAt = "";
     void SelectionSound()
