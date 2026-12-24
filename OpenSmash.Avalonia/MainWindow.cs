@@ -167,6 +167,8 @@ public sealed partial class MainWindow : Window
                 case "play":await Play();break;
                 case "play:stop":StopStart();break;   // (MainWindow.Play.cs)
                 case "room:host":case "room:join":await StartRoom(host:id=="room:host");break;   // (the private room's menu: MainWindow.HostJoin.cs)
+                case "room:playing":PresenceStop();break;   // (the Yuzu room's game shows its own, as Play's does)
+                case "room:over":PresenceStart();break;
                 case var hdr when hdr.StartsWith("hdr:"):await HdrAction(hdr);break;   // (the Play page's HDR card: MainWindow.Hdr.cs)
                 case "settings:shaders":await CompileShaders("medium");break;
                 case "settings:game":Surface.Navigate("setup");break;   // the build re-reads the game folder's DLC; finished steps are skipped

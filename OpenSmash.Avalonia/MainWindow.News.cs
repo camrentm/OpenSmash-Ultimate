@@ -89,7 +89,7 @@ public sealed partial class MainWindow
         if (_project == null || _closed) return;
         if (NewsExport.TakePageRequest(NewsExport.Folder(_project.PathIn("build")), DateTime.UtcNow) is not { } page) return;
         // (hidden while the game runs: back now, over it; the game goes on)
-        if (!IsVisible) Show();
+        if (!IsVisible) { Surface.BackInSight(); Show(); }
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Topmost = true; Topmost = false;
         Activate();

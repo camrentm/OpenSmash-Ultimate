@@ -7,7 +7,7 @@ namespace OpenSmash;
 
 // The home page's right column and the Discord account (main's LauncherForm.Community.cs / LauncherForm.Discord.cs):
 // sign-in through the browser (DiscordAccount.SignIn, config/discord_token.txt shared with the game), sign out, the
-// leaderboard name choice sent to every lobby, the lobby's status and top 10 asked every minute (CommunityFeed), the
+// leaderboard name choice sent to every lobby, the lobby's status and top 10 asked every minute while the window is shown (CommunityFeed), the
 // accounts service's top mastery and COMPETITIVE board at most every 5 minutes and only while the window is shown
 // (OpenSmash.Core.CommunityPoll, OPENSMASH_COMMUNITY_POLL_S), and the launcher's own Rich Presence "In the launcher"
 // (DiscordPresence, Windows only: the SDK library is fetched there alone), stopped while the game runs. Painted by
@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     CancellationTokenSource? _discordCancel;
     bool _communityOn, _communityBusy, _serviceBusy, _shownHooked;
     string? _communityRoot;
-    DateTime _serviceAt = DateTime.MinValue;   // (the accounts service last asked)
+    DateTime _serviceAt = DateTime.MinValue, _communityAt = DateTime.MinValue;   // (the accounts service last asked, and the lobby)
 
     void CommunityStart()
     {
@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         if (_communityTimer == null)
         {
             _communityTimer = new DispatcherTimer { Interval = CommunityFeed.Every };
-            _communityTimer.Tick += (_, _) => _ = CommunityRefresh();
+            _communityTimer.Tick += (_, _) => { if (CommunityShown) _ = CommunityRefresh(); };   // (hidden: asked when shown again)
             _communityTimer.Start();
         }
         if (_serviceTimer == null)
@@ -129,10 +129,11 @@ public sealed partial class MainWindow
     // the window is on screen: not minimized, not hidden (while the game runs)
     bool CommunityShown => IsVisible && WindowState != Avalonia.Controls.WindowState.Minimized;
 
-    // shown again: the accounts service asked at once when its last answer is older than the interval
+    // shown again: the lobby and the accounts service asked at once when their last answer is older than the interval
     void CommunityShownAgain()
     {
         if (!_communityOn || _serviceTimer == null || !CommunityShown) return;
+        if (DateTime.UtcNow - _communityAt >= CommunityFeed.Every) _ = CommunityRefresh();
         if (CommunityPoll.Due(_serviceAt, DateTime.UtcNow, CommunityPoll.Interval)) _ = ServiceRefresh();
     }
 
@@ -150,6 +151,7 @@ public sealed partial class MainWindow
     {
         if (_communityBusy) return;
         _communityBusy = true;
+        _communityAt = DateTime.UtcNow;
         try
         {
             var (status, board) = await CommunityFeed.Fetch(Http, CancellationToken.None, _project?.Root);

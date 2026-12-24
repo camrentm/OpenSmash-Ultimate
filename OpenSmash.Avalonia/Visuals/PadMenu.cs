@@ -34,6 +34,8 @@ public sealed partial class ClassicSurface
     // use every frame, and every other while the page rests (Pace.cs), which no press is too short for.
     internal int MenuPadsWait() => _menuPads == null || _menuList.Count == 0 || TopLevel.GetTopLevel(this) is Window { IsActive: false } ? 250
         : _remap == null && Now - _wokenAt > Living ? 32 : 16;
+    // (Ranked: SSBU Arena starts its game in its step "launch", and an adapter for GameCube controllers can only be open once)
+    bool PadsTaken => GameIsUp || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
     internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
     void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
     SharedPads MenuPads(string root)
@@ -46,7 +48,7 @@ public sealed partial class ClassicSurface
     internal void PollMenuPads()
     {
         if (_menuPads != null && _menuSetup != IsInstaller) DropMenuPads();
-        if (Project == null && !IsFirstRun || GameRunning || RoomGameRunning) {   // (a start still asks, and can be stopped, until the game takes them)
+        if (Project == null && !IsFirstRun || PadsTaken) {   // (a start still asks, and can be stopped, until the game takes them)
             if (_menuPads != null) DropMenuPads(); return; }
         bool active = FrozenTime != null || TopLevel.GetTopLevel(this) is Window { IsActive: true };
         if (_menuPads == null)

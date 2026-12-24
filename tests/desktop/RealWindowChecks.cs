@@ -28,6 +28,7 @@ static class RealWindowChecks
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr w);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint process);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
     [DllImport("kernel32.dll")] static extern bool FreeConsole();
@@ -135,6 +136,22 @@ static class RealWindowChecks
                     Check(gone && !s.HasPrompt && IsWindowVisible(hwnd), "hanging: Cancel ends it and what it started");
                     File.WriteAllText(In("game"), "crashes"); play = Act("play"); await play; await Task.Delay(600); Picture("crashed"); Check(s.HasPrompt && IsWindowVisible(hwnd) && GetForegroundWindow() == hwnd, "crash: said, in front"); s.Activate("modal:no"); await Task.Delay(300);
                     var before = Place(); File.WriteAllText(In("game"), "plays"); play = Act("play"); window.WindowState = WindowState.Minimized; await play; await Task.Delay(900); Picture("minimized-back"); Check(!IsIconic(hwnd) && IsWindowVisible(hwnd) && Place() == before, $"minimized while the game started: back in the open, where it was ({before}; now {Place()}, minimized {IsIconic(hwnd)})");
+                });
+                await Part("behind the game", async () =>
+                {   // what the launcher costs while a game runs (Visuals/BehindGame.cs)
+                    using var me = Process.GetCurrentProcess();
+                    var others = Process.GetProcessesByName("msedgewebview2").Select(p => { using (p) return p.Id; }).ToHashSet();
+                    int Web() => Process.GetProcessesByName("msedgewebview2").Count(p => { using (p) return !others.Contains(p.Id); });
+                    string Holds() { me.Refresh(); return $"{me.PrivateMemorySize64 >> 20} MB private, {me.WorkingSet64 >> 20} in memory, {Web()} web view processes" + (MemoryChecks.CardMemory() is { } card ? $", the card {card.Own >> 20} + {card.Shared >> 20}" : ""); }
+                    s.Navigate("mods_browser"); s.EnsureMarketplace(); bool web = await Until(() => Web() > 0, 15); await Task.Delay(1500); s.Navigate("play"); await Task.Delay(2500); Console.WriteLine("   before: " + Holds());
+                    File.WriteAllText(In("game"), "long"); File.Delete(In("window")); s.SetLaunchMode("vanilla"); var play = Act("play");
+                    Check(await Until(() => !IsWindowVisible(hwnd), 15), "behind: out of the way"); await Task.Delay(2000);
+                    GetWindowThreadProcessId(GetForegroundWindow(), out uint front); Check(File.Exists(In("window")) && front == uint.Parse(File.ReadAllText(In("window"))), "behind: the game has the keys");
+                    me.Refresh(); var worked = me.TotalProcessorTime; var clock = Stopwatch.StartNew(); await Task.Delay(4000); me.Refresh();
+                    double share = (me.TotalProcessorTime - worked).TotalMilliseconds / clock.ElapsedMilliseconds * 100; Console.WriteLine($"   behind: {Holds()}, {share:0.00} % of a processor");
+                    Check(share < 2, $"behind: next to nothing is worked on ({share:0.00} %)"); if (web) Check(Web() == 0, "behind: the web view's processes are gone"); else Console.WriteLine("SKIP behind: no web view here");
+                    Check(await Until(() => IsWindowVisible(hwnd), 15), "behind: back"); clock.Restart(); int painted = s.Painted; await Until(() => s.Painted > painted + 1, 5); Console.WriteLine($"   painted again after {clock.ElapsedMilliseconds} ms"); await play; await Task.Delay(1500); Picture("behind-back"); Console.WriteLine("   after: " + Holds());
+                    if (web) { s.Navigate("mods_browser"); s.EnsureMarketplace(); Check(await Until(() => Web() > 0, 15), "behind: Browse mods opens again"); await Task.Delay(2500); Picture("browse-again"); s.Navigate("play"); await Task.Delay(400); }
                 });
                 await Part("folders", async () =>
                 {
