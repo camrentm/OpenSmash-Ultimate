@@ -271,12 +271,4 @@ public sealed partial class ClassicSurface
             using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, strength * e)));
             g.FillRectangle(b, x, y, w, h);
         }
-
-        // The box of a question over the page, and its heading.
-        void PaintPrompt(Graphics g, string title, float x, float y, float w, float h)
-        {
-            float s = _s;
-            ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-            PromptHead(g, title, x, y, w);
-        }
 }
