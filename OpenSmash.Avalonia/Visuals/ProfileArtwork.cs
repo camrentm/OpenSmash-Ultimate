@@ -895,7 +895,8 @@ public sealed partial class ClassicSurface
     {
         var rows = new List<string?>();
         if (_fighterQuery == "") rows.Add(null);
-        rows.AddRange(Mastery.FighterKeys.Where(k => Mastery.FighterName(k).Contains(_fighterQuery, StringComparison.OrdinalIgnoreCase)));
+        rows.AddRange(Mastery.FighterKeys.Where(k => Mastery.FighterName(k).Contains(_fighterQuery, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(k => !Mastery.FighterName(k).StartsWith(_fighterQuery, StringComparison.OrdinalIgnoreCase)));   // (the ones that begin with it first)
         return rows;
     }
 
@@ -907,7 +908,8 @@ public sealed partial class ClassicSurface
     {
         float s = _s, rowH = 34 * s, searchH = 40 * s, inset = 8 * s;
         var rows = FighterEntries();
-        int shown = _fighterShown = Math.Clamp((int)((bottom - y - searchH - 2 * inset) / rowH), 1, Math.Max(1, rows.Count));
+        int tall = Math.Clamp((int)((bottom - y - searchH - 2 * inset) / rowH), 1, Mastery.FighterKeys.Count + 1);   // (as high while a search leaves a few)
+        int shown = _fighterShown = Math.Min(tall, Math.Max(1, rows.Count));
         _fighterFirst = Math.Clamp(_fighterFirst, 0, Math.Max(0, rows.Count - shown));
         if (_fighterPickOpen && _hover != _fighterHover)
         {   // (the pointer moves the same selection as the arrows)
@@ -920,7 +922,7 @@ public sealed partial class ClassicSurface
         if (Math.Abs(_fighterFirst - _fighterScroll) < .02f) _fighterScroll = _fighterFirst;
 
         // (it unrolls from under its box)
-        float h = searchH + shown * rowH + 2 * inset, open = ArtworkTheme.Ease(Clamp01((float)(Now - _fighterOpenAt) / .13f)) * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _fighterShutAt) / .1f))), k = 3 * s;
+        float h = searchH + tall * rowH + 2 * inset, open = ArtworkTheme.Ease(Clamp01((float)(Now - _fighterOpenAt) / .13f)) * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _fighterShutAt) / .1f))), k = 3 * s;
         var roll = g.Save(); g.SetClip(new RectangleF(x - 30 * s, y - k, w + 60 * s, (h + 30 * s) * open + k), CombineMode.Intersect);
         using (var p = PolyPath((x - k, y - k), (x + w + k, y - k), (x + w + k, y + h + k), (x - k, y + h + k))) Glow(g, p, Color.Black, 14 * s, .6f);
         ListBox(g, x, y, w, h);
@@ -936,7 +938,14 @@ public sealed partial class ClassicSurface
         }
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x, y + searchH, w, 2 * s);
         float ly = y + searchH + inset + s;
-        if (rows.Count == 0) { ArtworkTheme.Label(g, "No fighter by that name.", FB(15 * s), A(ArtworkTheme.Muted), tx, ly, rowH); g.Restore(roll); return; }
+        if (rows.Count == 0)
+        {
+            var said = ProfileLines(g, UiLocale.Text("No fighter by that name."), FB(15 * s), w - 40 * s);
+            float z = 44 * s, my = ly + (tall * rowH - z - 14 * s - said.Count * 21 * s) * .42f;
+            if (my > ly) DrawMark(g, "find", new Turn(z / 48, 0, x + (w - z) / 2, my).At, ArtworkTheme.Fade(TilePale(PageColor()), .45f)); else my = ly - z;
+            for (int i = 0; i < said.Count; i++) DrawCentered(g, said[i], FB(15 * s), ArtworkTheme.Text, x, my + z + (14 + 21 * i) * s, w, 21 * s);
+            g.Restore(roll); _help = UiLocale.Text("Choose a fighter to see its best players."); return;
+        }
         bool bar = rows.Count > shown;
         float rw = w - (bar ? 34 : 20) * s, rx = x + 10 * s;
         var list = g.Save(); g.SetClip(new RectangleF(x, ly - 6 * s, w, shown * rowH + 12 * s), CombineMode.Intersect);
@@ -996,7 +1005,7 @@ public sealed partial class ClassicSurface
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {   // (Left and Right: a whole list's height at a time)
             _keys = true;
-            if (key == Key.Up && _fighterSel == 0 || key == Key.Down && _fighterSel >= rows.Count - 1) Bump(key);
+            if (key is Key.Up or Key.Left ? _fighterSel == 0 : _fighterSel >= rows.Count - 1) Bump(key);
             PickFighterLine(Math.Clamp(_fighterSel + key switch { Key.Down => 1, Key.Up => -1, Key.Right => _fighterShown, _ => -_fighterShown }, 0, Math.Max(0, rows.Count - 1)));
             if (_fighterSel < _fighterFirst) _fighterFirst = _fighterSel;
             if (_fighterSel >= _fighterFirst + _fighterShown) _fighterFirst = _fighterSel - _fighterShown + 1;
