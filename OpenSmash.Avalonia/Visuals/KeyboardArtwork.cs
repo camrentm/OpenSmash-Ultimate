@@ -224,7 +224,7 @@ public sealed partial class ClassicSurface
         if (_keyMap is not { } map) return;
         float s = _s, choose = Math.Min(176, w * .42f), cx = x + w - choose - 12;
         bool on = _hover is "keys:player" or "keys:less" || _hover == "" && _keys && !InColumn && _remapFocus == "keys:player";
-        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 82) * s); var row = g.Save(); if (on) Lean(g);
+        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 104) * s); var row = g.Save(); if (on) Lean(g);
         OptRow(g, x * s, y * s, w * s, h * s, (cx - 20) * s, "opt:keys", names, px, on, on ? OptSince("keys:player") : 1);
         OptPill(g, map.Player == "0" ? "None" : map.Player, (cx + 30) * s, (y + 6) * s, (choose - 60) * s, (h - 12) * s, true, true, px: 16 * s);
         for (int i = 0; i < 2; i++)

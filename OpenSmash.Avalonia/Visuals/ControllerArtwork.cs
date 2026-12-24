@@ -338,7 +338,7 @@ public sealed partial class ClassicSurface
         {
             bool many = pads.Count > 0 && !measuring; var pickAt = g.Save(); Sink(g, "remap:pads", midX * s, top * s, midW * s, pickH * s);
             if (many && (_padsOpen || At("remap:pads"))) CellFrame(g, midX * s, top * s, midW * s, pickH * s);
-            OptPill(g, keys ? "Keyboard" : sel!.Name, midX * s, top * s, midW * s, pickH * s, true, true, arrow: many, Hov("remap:pads", many && _hover == "remap:pads")); g.Restore(pickAt);
+            OptPill(g, keys ? "Keyboard" : PadNames.Of(sel!, pads), midX * s, top * s, midW * s, pickH * s, true, true, arrow: many, Hov("remap:pads", many && _hover == "remap:pads")); g.Restore(pickAt);
             if (many) AddHit("remap:pads", midX * s, top * s, midW * s, pickH * s);
         }
 
@@ -444,7 +444,7 @@ public sealed partial class ClassicSurface
             ListBox(g, midX * s, ly * s, midW * s, ((pads.Count + 1) * itemH + 8) * s);
             for (int i = 0; i <= pads.Count; i++)   // (the keyboard last)
             {
-                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : pads[i].Name; float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
+                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : PadNames.Of(pads[i], pads); float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
                 bool hot = At(id); if (hot) using (var b = new SolidBrush(Vivid(PageColor()))) g.FillRectangle(b, (midX + 4) * s, iy, (midW - 8) * s, itemH * s);
                 else ListLine(g, midX * s, iy, midW * s, itemH * s, board ? keys : !keys && pads[i] == sel, false);
                 px *= Math.Min(1, (midW - 60) * s / WordWidth(called, px));
