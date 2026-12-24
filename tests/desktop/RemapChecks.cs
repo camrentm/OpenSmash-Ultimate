@@ -225,6 +225,9 @@ static class RemapChecks
             var cube = new PadLayout("", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb"));
             Check(cube.GameCube && cube.Shown("A") == "A" && cube.Shown("X") == "X" && cube.Pressed("L", new HashSet<string> { "lefttrigger" }) && cube.Pressed("ZR", new HashSet<string> { "rightshoulder" }), "remap: a GameCube controller by its letters, L and R its triggers, Z the console's ZR");
             Check(!new PadLayout("[device gamecube]\nstyle = pro\n", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb")).GameCube, "remap: style = pro makes it a Pro Controller");
+            var xbox = new PadLayout("[device default]\nX = south\n", new PadDevice(1, "Xbox Wireless Controller", "xboxone", "dd"));
+            Check(xbox.Kind == PadKind.Xbox && xbox.Itself && xbox.Has("X", "south") && !xbox.Has("X", "north"), "remap: an Xbox pad is drawn as itself, and X points at the button that presses it");
+            Check(new PadLayout("", new PadDevice(1, "DualSense", "ps5", "ee")).Kind == PadKind.Sony && pro.Kind == PadKind.Pro && cube.Kind == PadKind.Cube && !cube.Itself, "remap: so are the others");
             Check(new PadLayout("[device default]\nlayout = labels\n", new PadDevice(1, "XInput Controller #1", "xbox360", "cc")).Shown("A") == "A", "remap: layout = labels: an Xbox pad's A is A");
 
             // No pad connected: the keyboard (KeyboardChecks.cs).

@@ -64,6 +64,9 @@ internal sealed class PadLayout
         }
     }
 
+    public PadKind Kind => GameCube ? PadKind.Cube : type.StartsWith("xbox") ? PadKind.Xbox : type.StartsWith("ps") ? PadKind.Sony : PadKind.Pro;
+    public bool Itself => !GameCube && (Kind != PadKind.Pro || type == "switchpro");   // (the drawing is of this very controller)
+    public bool Has(string button, string control) => buttons[button].Controls.Contains(control);
     public bool Changed(string button) => buttons[button].Own;
     public string From(string button) => buttons[button].From;
     public bool Pressed(string button, ISet<string> held) => buttons[button].Controls.Any(held.Contains);
@@ -309,6 +312,9 @@ public sealed partial class ClassicSurface
         var held = r?.Held ?? new HashSet<string>();
         bool Down(string b) => layout?.Pressed(b, held) == true;
         bool cube = layout?.GameCube ?? false;
+        var kind = layout?.Kind ?? PadKind.Pro;
+        // (a drawing of the controller in their hands lights up where it is pressed; any other shows what the console gets)
+        bool Lights(string b) => layout?.Itself == true ? held.Contains(PadProfile.Positional[b]) : Down(b);
         string focus = r?.Capturing ?? "";   // (the button the page is about: waited for, pointed at, or reached by the keys)
         foreach (string b in PadProfile.Buttons) if (focus == "" && (At("remap:set:" + b) || At("remap:clear:" + b))) focus = b;
 
@@ -357,11 +363,12 @@ public sealed partial class ClassicSurface
         float padTop = low + rowH + 8, padW = midW, padEnd;
         if (roomy)
         {
-            float room = strip - 18 - padTop; padW = Math.Min(padW, room / PadTall(cube)); padEnd = strip - 18;
-            padTop += (room - padW * PadTall(cube)) * .5f;
+            float room = strip - 18 - padTop; padW = Math.Min(padW, room / PadTall(kind)); padEnd = strip - 18;
+            padTop += (room - padW * PadTall(kind)) * .5f;
         }
-        else { padW = Math.Min(padW, 340); padEnd = padTop + padW * PadTall(cube) + 18; }
-        PaintController(g, (midX + (midW - padW) / 2) * s, padTop * s, padW * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
+        else { padW = Math.Min(padW, 340); padEnd = padTop + padW * PadTall(kind) + 18; }
+        bool Asked(string b) => focus != "" && (layout?.Itself == true ? layout.Has(focus, PadProfile.Positional[b]) : focus == b);
+        PaintController(g, (midX + (midW - padW) / 2) * s, padTop * s, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
 
         // the columns: a stick and four buttons in each
         float colTop = roomy ? top : padEnd, title = 28, inset = 13, slide = 37, rad = roomy ? 45 : 43, space = 16, stickH = title + 26 + 2 * rad + 2 * slide, foursH = roomy ? strip - 16 - colTop - stickH - space : 176;
