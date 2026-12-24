@@ -113,7 +113,6 @@ public sealed partial class ClassicSurface : Control
     bool? _doneOk;
     DateTime _jobStart,_jobEnd;
     string _status="Looking for your game files…";
-    Color _statusColor=Color.FromArgb(180,180,176);
     bool Installed => Project?.IsBuilt==true;
     sealed class Prompt
     {
@@ -130,9 +129,11 @@ public sealed partial class ClassicSurface : Control
         _settingEdit.FontFamily=_username.FontFamily;
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
-        InitializeDetails();
+        InitializeDetails();InitializeSetup();
         using(var image=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/emblem-white.png")))
         {using var bytes=new MemoryStream();image.CopyTo(bytes);_logo=new Bitmap(bytes.ToArray());}
+        ApplyLogoTheme();   // (the first start has no project yet, whose colors would do it)
+        _username.PlaceholderForeground=Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Muted));
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;NextFrame();}};
         DetachedFromVisualTree+=(_,_)=>_animating=false;
@@ -215,7 +216,7 @@ public sealed partial class ClassicSurface : Control
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
-        _viewAt=Now;_lead=0;if(!PadPage(_view))DropMenuPads();if(_keys)_hover="";   // (PadMenu.cs)
+        _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
@@ -252,31 +253,30 @@ public sealed partial class ClassicSurface : Control
     public bool CheckFolders()
     {
         _gameOk=Directory.Exists(_gamePath);_keysOk=File.Exists(Path.Combine(_keysPath,"prod.keys"));_fwOk=_fwPath==""||Directory.Exists(_fwPath);
-        _gameStatus=_gameOk==true?"Game folder selected — Check files verifies the dump":"Choose the folder containing your own dumped game";
-        _keysStatus=_keysOk==true?"prod.keys found":"prod.keys was not found in this folder";
-        _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder selected":"Folder not found";
+        _gameStatus=_gameOk==true?"Folder chosen. Check files looks inside.":"Choose the folder containing your own dumped game";
+        _keysStatus=_keysOk==true?"prod.keys found":_keysPath==""?"Choose the folder with your prod.keys":"prod.keys was not found in this folder";
+        _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder chosen":"Folder not found";
         _status=Installed?"Check the folders, then Rebuild. Steps already done are skipped.":"Choose your files, type a username, then Set up and build.";
         InvalidateVisual();return _gameOk==true&&_keysOk==true&&_fwOk==true;
     }
     void UpdateNativeControls()
     {
+        SetupMoved();   // (SetupMenu.cs)
         UpdateMarketplace();
         _username.PlaceholderText=OpenSmash.Launcher.UiLocale.Text("Shown to other players online");
-        _username.IsVisible=IsInstaller&&_view=="setup"&&!HasPrompt;
+        _username.IsVisible=IsInstaller&&_view=="setup"&&_setupTab==0&&!HasPrompt&&(!Lively||SettingsIn(3)>=1);   // (not while its row slides in)
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
         float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
-        _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
+        _username.FontSize=16*s;_username.Width=_nameRect.Width;_username.Height=_nameRect.Height;
     }
     protected override Avalonia.Size MeasureOverride(Avalonia.Size available) { _username.Measure(available);_settingEdit.Measure(available);_marketplace?.Measure(available);return new(double.IsInfinity(available.Width)?1280:available.Width,double.IsInfinity(available.Height)?720:available.Height); }
-    // One unit: 1/720 of the height. Setup has two columns that need their width, so a narrow window draws it smaller.
-    double PageScale(double width,double height)=>IsInstaller?Math.Min(height/720,width/1160):height/720;
-    // The setup page's username field (its frame is painted: InstallerArtwork.cs PaintSetup).
-    static Rect UsernameBox(double width,double s)=>new(216*s,517*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
+    // One unit: 1/720 of the height. Setup's rows need their width, so a narrow window draws them smaller.
+    double PageScale(double width,double height)=>IsInstaller?Math.Min(height/720,width/1000):height/720;
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
+        _username.Arrange(_nameRect);_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
@@ -295,8 +295,7 @@ public sealed partial class ClassicSurface : Control
             _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
             if(IsInstaller)
             {
-                if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
-                PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
+                PaintInstaller(g,W,H);   // (InstallerArtwork.cs)
             }
             else
             {
@@ -397,7 +396,7 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
-        if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
+        if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else HandleFocusKey(e.Key);InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
         if(!IsInstaller&&_view=="settings"&&_modal==null&&HandleSettingsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
@@ -420,6 +419,7 @@ public sealed partial class ClassicSurface : Control
         if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
+        if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
@@ -459,7 +459,7 @@ public sealed partial class ClassicSurface : Control
     }
     public void EndInstall(int exit)
     {
-        _modal=null;_running=false;_jobEnd=DateTime.Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;
+        _modal=null;_running=false;_jobEnd=DateTime.Now;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;
         foreach(var step in _steps.Where(s=>s.State=="run"))SetStepState(step,_succeeded?"done":"fail",null,"");
         if(!_succeeded&&_errMsg=="")_errMsg=$"Setup stopped (exit {exit}). See the log, fix the problem, then resume.";
         _status=_succeeded?"The game is built. Press Continue to open the launcher.":_errMsg;InvalidateVisual();

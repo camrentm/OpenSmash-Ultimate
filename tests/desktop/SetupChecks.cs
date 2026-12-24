@@ -1,0 +1,143 @@
+using System.Drawing;
+using System.Reflection;
+using Avalonia.Headless;
+using Avalonia.Input;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+// Setup's pages (SetupMenu.cs, InstallerArtwork.cs, SetupProgressArtwork.cs, BootstrapArtwork.cs) with the keys, a simulated controller
+// and the pointer: everything can be reached, and nothing lies over anything else, in narrow windows too.
+static class SetupChecks
+{
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
+    const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+    sealed class OnePad : IPadSource
+    {
+        public HashSet<string> Held = [];
+        public string Problem => "";
+        public IReadOnlyList<PadDevice> Pads() => [new(5, "XInput Controller #1", "xbox360", "")];
+        public ISet<string> Pressed(uint id) => new HashSet<string>(Held);
+        public (int X, int Y) Stick(uint id, bool right) => (0, 0);
+        public void Dispose() { }
+    }
+
+    sealed class Page
+    {
+        public readonly MainWindow Window; public readonly ClassicSurface S; public readonly OnePad Pad = new(); public readonly List<string> Asked = [];
+        public Page(string[] args, string root)
+        {
+            Window = new MainWindow(args, root, enableBackgroundActions: false); S = Window.Surface; S.PadSourceFactory = () => Pad;
+            Window.Show(); Window.Width = 1280; Window.Height = 720; S.FrozenTime = 5; S.ActionRequested += Asked.Add; Step();
+        }
+        public T Get<T>(string field) => (T)typeof(ClassicSurface).GetField(field, any)!.GetValue(S)!;
+        public void Set(string field, object? value) => typeof(ClassicSurface).GetField(field, any)!.SetValue(S, value);
+        public string Chosen => Get<string>("_setupSel");
+        public List<(string Id, RectangleF R)> Hits => Get<List<(string Id, RectangleF R)>>("_hits");
+        public void Step() { S.FrozenTime += 1 / 60.0; S.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (Window.CaptureRenderedFrame()) { } S.PollMenuPads(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (Window.CaptureRenderedFrame()) { } }
+        public void Key(PhysicalKey key) { S.Focus(); Window.KeyPressQwerty(key, RawInputModifiers.None); Step(); }
+        public void Press(string control) { Pad.Held.Add(control); Step(); Pad.Held.Remove(control); Step(); }
+        public static bool Choice(string id) => id.StartsWith("pick:") || id.StartsWith("clear:") || id.StartsWith("opt:") || id.StartsWith("act:") || id.StartsWith("bootstrap:") || id is "setup:name" or "setup:terms" or "project:choose" or "log";
+
+        /// <summary>every choice of the page is reached from the first one with the arrows, or with a pad's</summary>
+        public void Reach(string name, Action<string> go)
+        {
+            var all = Hits.Select(h => h.Id).Where(Choice).ToHashSet(); var seen = new HashSet<string> { Chosen }; var next = new Queue<string>(seen);
+            while (next.TryDequeue(out string? at))
+                foreach (string way in new[] { "up", "down", "left", "right" })
+                {
+                    if (at.StartsWith("opt:") && (way is "left" or "right")) continue;   // (these change the option)
+                    Set("_setupSel", at); go(way); if (seen.Add(Chosen)) next.Enqueue(Chosen);
+                }
+            Set("_setupSel", Hits.First(h => Choice(h.Id)).Id);
+            Check(all.IsSubsetOf(seen), $"setup, {name}: everything is reached" + (all.IsSubsetOf(seen) ? "" : ": not " + string.Join(", ", all.Except(seen))));
+        }
+        public void Clear(string name)
+        {
+            foreach (var (w, h) in new[] { (1280, 720), (960, 540), (960, 1040), (800, 1000) })
+            {
+                Window.Width = w; Window.Height = h; Step();
+                var hits = Hits.Where(x => x.Id.Contains(':')).ToList();
+                Check(hits.Count > 0 && hits.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Bottom <= h && hits.All(b => a.Id == b.Id || a.Id == "opt:jobs" || b.Id == "opt:jobs" || !RectangleF.Inflate(a.R, -1, -1).IntersectsWith(b.R))), $"setup, {name}: nothing overlaps at {w}x{h}");
+            }
+            Window.Width = 1280; Window.Height = 720; Step();
+        }
+    }
+
+    public static void Run(string temporary)
+    {
+        // a project of its own, not built yet
+        string root = Path.Combine(temporary, "setup-pages", "OpenSmash"), games = Path.Combine(temporary, "setup-pages", "game"), keys = Path.Combine(temporary, "setup-pages", "keys");
+        foreach (string folder in new[] { Path.Combine(root, "runtime"), Path.Combine(root, "tools"), Path.Combine(root, "config"), games, keys }) Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic");
+
+        var first = new Page(["--first-run"], root);
+        try { FirstStart(first, temporary); } finally { first.Window.Close(); }
+        var p = new Page(["--project", root], root);
+        try { Files(p, root, games, keys); Build(p, root); } finally { p.Window.Close(); }
+        Check(XInputPadSource.Controls(0x1000 | 0x0002, 0, 200).SetEquals(["south", "dpdown", "righttrigger"]) && XInputPadSource.Controls(0, 0, 0).Count == 0, "setup: XInput's bits are the right buttons");
+    }
+
+    static void FirstStart(Page p, string temporary)
+    {
+        p.S.SetBootstrapParent(temporary); p.Step();
+        Check(p.Chosen == "bootstrap:download", "setup: the first start has Download chosen");
+        p.Clear("folder"); p.Reach("folder", w => p.Key(Arrow(w))); p.Reach("folder with a pad", w => p.Press("dp" + w));
+        p.Press("east"); Check(!p.Asked.Contains("close"), "setup: a pad's back does not close the launcher");
+        p.Set("_setupSel", "bootstrap:browse"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("bootstrap:browse"), "setup: a pad's confirm asks for the folder");
+        p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step();
+        Check(p.Chosen == "bootstrap:cancel", "setup: the download has Cancel chosen"); p.Clear("download");
+        p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("bootstrap:cancel") && !p.Asked.Contains("close"), "setup: Esc cancels a download");
+        p.S.FinishBootstrap("Synthetic connection failure."); p.Step(); p.Clear("stopped download"); p.Reach("stopped download", w => p.Key(Arrow(w)));
+        p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("close"), "setup: Esc closes the first start");
+    }
+
+    static void Files(Page p, string root, string games, string keys)
+    {
+        Check(p.S.CurrentView == "installer:setup" && p.Chosen == "pick:game", "setup: the files begin at the game files");
+        p.Clear("files"); p.Reach("files", w => p.Key(Arrow(w))); p.Reach("files with a pad", w => p.Press("dp" + w));
+        p.S.SetFolder("game", games); p.S.SetFolder("keys", keys); p.S.SetFolder("firmware", games); p.Step(); p.Clear("chosen files"); p.Reach("chosen files", w => p.Key(Arrow(w)));
+        var here = p.S.Project!;
+        typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(root, DesktopPlatform.Windows)); p.Step(); p.Clear("files on Windows"); p.Reach("files on Windows", w => p.Key(Arrow(w)));
+        typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); p.Step();
+
+        p.Set("_setupSel", "setup:name"); p.Press("south"); Check(p.S.BoardText != null, "setup: a pad types the username on the on-screen keyboard"); p.Press("start"); p.Press("east"); p.Step();
+        Check(p.S.BoardText == null, "setup: the on-screen keyboard closes again");
+        p.Set("_setupSel", "setup:name"); p.Key(PhysicalKey.Enter); Check(p.Get<Avalonia.Controls.TextBox>("_username").IsFocused, "setup: Enter goes into the username's box");
+        p.Window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None); p.Step(); Check(!p.Get<Avalonia.Controls.TextBox>("_username").IsFocused && p.Chosen is "pick:firmware" or "clear:firmware", "setup: the arrows leave the username's box");
+
+        p.Key(PhysicalKey.PageDown); Check(p.Chosen == "opt:shortcuts", "setup: PgDn opens the options"); p.Clear("options"); p.Reach("options", w => p.Key(Arrow(w)));
+        p.Set("_setupSel", "opt:shaders"); bool was = p.Get<bool>("_optShaders");
+        p.Press("south"); Check(p.Get<bool>("_optShaders") != was, "setup: confirm changes an option"); p.Key(was ? PhysicalKey.ArrowRight : PhysicalKey.ArrowLeft); Check(p.Get<bool>("_optShaders") == was, "setup: Left and Right choose Off and On");
+        p.Key(was ? PhysicalKey.ArrowRight : PhysicalKey.ArrowLeft); Check(p.Get<bool>("_optShaders") == was, "setup: and stop at the ends");
+        p.Set("_jobs", 3); p.Set("_setupSel", "opt:jobs"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 4, "setup: Right is one more compiler job"); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); Check(p.Get<int>("_jobs") == 1, "setup: never fewer than one");
+        p.Press("leftshoulder"); Check(p.Chosen == "pick:game", "setup: a pad's L goes back to the files");
+        var row = p.Hits.First(h => h.Id == "pick:keys").R; p.Window.MouseMove(new Avalonia.Point(row.X + 40, row.Y + row.Height / 2)); p.Step(); p.Step(); Check(p.Chosen == "pick:keys", "setup: the pointer chooses the row under it");
+        p.Window.MouseMove(new Avalonia.Point(4, 400)); p.Step(); Check(p.Chosen == "pick:keys", "setup: the row stays chosen when the pointer leaves");
+        p.Set("_setupSel", "act:install"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("act:install"), "setup: a pad starts the build");
+    }
+
+    static void Build(Page p, string root)
+    {
+        p.S.BeginInstall(); p.Step(); Check(p.Chosen == "act:stop", "setup: the build has Stop chosen"); p.Clear("build without steps");
+        string[] titles = ["Check the tools", "Install the Python packages", "Your folders", "Copy the game's program", "The fonts: your firmware's", "Connect your game data", "Turn on your DLC", "Take out the fighters", "Build the game"];
+        for (int n = 0; n < titles.Length; n++) p.S.ReceiveInstallLine($"[{n + 1}/9] {titles[n]}");
+        for (int n = 0; n < 90; n++) p.S.ReceiveInstallLine($"synthetic line {n}");
+        p.Step(); p.Clear("build"); p.Reach("build", w => p.Key(Arrow(w)));
+        p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("act:stop"), "setup: Esc asks about stopping");
+        if (p.S.HasPrompt) { p.Key(PhysicalKey.Escape); Check(!p.S.HasPrompt && p.S.CurrentView == "installer:build", "setup: Esc answers no"); }
+        p.Press("rightshoulder"); Check(p.Chosen == "log", "setup: a pad's R opens the log"); p.Clear("log");
+        p.Press("dpup"); Check(p.Get<int>("_logScroll") == 3, "setup: Up scrolls the log"); p.Press("dpdown"); p.Press("dpdown"); Check(p.Chosen != "log", "setup: Down at the log's end goes to the buttons");
+        p.Key(PhysicalKey.PageUp); p.S.ReceiveInstallLine("ERROR synthetic failure"); p.S.EndInstall(1); p.Step();
+        Check(p.Chosen == "act:resume", "setup: a stopped build has Resume chosen"); p.Clear("stopped build"); p.Reach("stopped build", w => p.Key(Arrow(w)));
+        p.Press("east"); Check(p.S.CurrentView == "installer:setup", "setup: back goes to the files");
+        var project = p.S.Project!; Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture");
+        p.S.BeginInstall(); p.S.EndInstall(0); p.Step(); Check(p.Chosen == "act:continue", "setup: a finished build has Continue chosen"); p.Clear("finished build");
+        p.S.Navigate("setup"); p.Step(); p.Clear("rebuild"); p.Reach("rebuild", w => p.Key(Arrow(w)));
+        p.Press("east"); Check(!p.S.IsInstaller && p.S.CurrentView == "play", "setup: back leaves the rebuild page for Play");
+    }
+
+    static PhysicalKey Arrow(string way) => way switch { "up" => PhysicalKey.ArrowUp, "down" => PhysicalKey.ArrowDown, "left" => PhysicalKey.ArrowLeft, _ => PhysicalKey.ArrowRight };
+}

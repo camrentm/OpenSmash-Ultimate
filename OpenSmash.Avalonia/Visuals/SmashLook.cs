@@ -133,7 +133,7 @@ public sealed partial class ClassicSurface
         if (parent != null)   // (a long name in a narrow window: smaller, so that it keeps clear of the edge)
         { float all = ArtworkTheme.TextWidth(g, parent, FH(px)) + ArtworkTheme.TextWidth(g, title, FH(px)), room = W - Math.Max(Gutter * s, BackWidth + 12 * s) - 66 * s; if (all > room) px *= Math.Max(.6f, room / all); }
         // (a page of its own has its mark before its name; one under another has the way back in the corner)
-        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : "";
+        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
         float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
         var f = FH(px);
@@ -173,15 +173,6 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Label(g, text, f, A(Color.White), x + 32 * s, y, h);
     }
 
-    // The black top of the setup pages.
-    void PaintSetupBand(Graphics g, int W)
-    {
-        float s = _s;
-        Poly(g, ArtworkTheme.Accent, (0, 0), (W, 0), (W, 124 * s), (0, 149 * s));
-        Poly(g, ArtworkTheme.Mix(ArtworkTheme.Accent, Color.White, .2f), (W * .55f, 0), (W, 0), (W, 116 * s), (W * .55f, 126 * s));
-        Poly(g, Color.Black, (0, 0), (W, 0), (W, 106 * s), (0, 143 * s));
-    }
-
     string _help = "";
     // The line about what is selected, along the bottom of every page; who is online at its right end on Play.
     void PaintHelpBar(Graphics g, int W, int H)
@@ -192,7 +183,9 @@ public sealed partial class ClassicSurface
         // (one line fades into the next, over a tenth of a second)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
-        float hints = PaintHints(g, 28 * s, y, h, Math.Min(460 * s, W - CornerWidth(W) - 40 * s));   // (PadMenu.cs)
+        float most = Math.Min(460 * s, W - CornerWidth(W) - 40 * s);
+        if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
+        float hints = PaintHints(g, 28 * s, y, h, most);   // (PadMenu.cs)
         if (fade < 1) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade, hints);
         PaintHelpLine(g, _help, W, y, h, fade, hints);
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);

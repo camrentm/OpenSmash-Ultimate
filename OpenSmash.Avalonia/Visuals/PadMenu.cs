@@ -18,7 +18,7 @@ public sealed partial class ClassicSurface
     HashSet<string> _menuHeld = [];
     string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
     double _menuWayAt, _menuScanAt;
-    bool _menuSkip, _padKey;
+    bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
 
     void StartMenuPads()
     {
@@ -30,20 +30,20 @@ public sealed partial class ClassicSurface
     void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
     SharedPads MenuPads(string root)
     {
-        if (_menuPads == null) { _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? PadSources.ForProject(root)); _menuScanAt = -1; _menuSkip = true; }
+        if (_menuPads == null) { _menuSetup = IsInstaller; _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? (IsInstaller && OperatingSystem.IsWindows() ? new XInputPadSource() : PadSources.ForProject(root))); _menuScanAt = -1; _menuSkip = true; }
         return _menuPads;
     }
-    static bool PadPage(string view) => view is not ("setup" or "build");
 
     // One reading of the pads (the timer's; the tests call it with their own pads and clock).
     internal void PollMenuPads()
     {
-        if (Project == null || IsInstaller || !PadPage(_view) || GameRunning || StartingGame || RoomGameRunning) { if (_menuPads != null) DropMenuPads(); return; }
+        if (_menuPads != null && _menuSetup != IsInstaller) DropMenuPads();
+        if (Project == null && !IsFirstRun || GameRunning || StartingGame || RoomGameRunning) { if (_menuPads != null) DropMenuPads(); return; }
         bool active = FrozenTime != null || TopLevel.GetTopLevel(this) is Window { IsActive: true };
         if (_menuPads == null)
         {   // (opening them takes a moment: once the page has arrived)
             if (!active || FrozenTime == null && Now - Math.Max(_viewAt, _settingsPageAt) < .4) return;
-            MenuPads(Project.Root);
+            MenuPads(Project?.Root ?? AppContext.BaseDirectory);
         }
         if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1) { _menuList = _menuPads!.Pads(); _menuScanAt = Now; }
 
@@ -102,6 +102,7 @@ public sealed partial class ClassicSurface
             }
         }
         if (_settingEdit.IsFocused || RoomFieldFocused) { CommitEdit(); Focus(); }
+        if (_username.IsFocused) Focus();
         _padKey = true;
         try { RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = key, Source = this }); }
         finally { _padKey = false; }
@@ -193,7 +194,7 @@ public sealed partial class ClassicSurface
     // ---- the buttons at the left of the help bar ----
     (string[] Signs, string What)[] Hints()
     {
-        if (_used == UsedLast.Mouse || IsInstaller || !PadPage(_view) || _remap?.Capturing != null) return [];
+        if (_used == UsedLast.Mouse || _remap?.Capturing != null) return [];
         bool pad = _used == UsedLast.Pad && _usedPad != null;
         string Sign(Key key)
         {
@@ -204,6 +205,12 @@ public sealed partial class ClassicSurface
         if (_board != null) return pad ? [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space"), ([Sign(Key.F10)], "Done")] : [];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
+        if (IsInstaller)
+        {
+            if (HasPrompt || SetupBack != "") hints.Add(([Sign(Key.Escape)], _running && !HasPrompt ? "Stop" : _bootstrapBusy ? "Cancel" : "Back"));
+            if (!IsFirstRun && !HasPrompt) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+            return [.. hints];
+        }
         if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], "Back"));
         if (_view == "settings" && _settingsOpen && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)

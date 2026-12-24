@@ -70,7 +70,7 @@ public sealed partial class ClassicSurface
         _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
         _settingEdit.Foreground = _username.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         _settingEdit.SelectionBrush = _username.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));
-        _settingEdit.PlaceholderForeground = _username.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Dim));
+        _settingEdit.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Dim)); _username.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Muted));
         if (_marketplaceReady) _ = MarketplaceScript(ThemeScript());
         InvalidateVisual();
     }

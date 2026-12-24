@@ -359,7 +359,7 @@ public sealed partial class ClassicSurface
         float s = _s, w = CornerWidth(W); _corner = null;
         if (w == 0) return;
         float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
-        bool chosen = c.On && _keys && _hover == c.Id;   // (by the keys or a pad: in the page's colour, as every chosen thing)
+        bool chosen = c.On && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
         px *= Math.Min(1, (w - 120 * s) / tw);
         if (chosen) Poly(g, PillYellow, (x + k - 13 * s, y - 12 * s), (W, y - 12 * s), (W, H), (x - 15 * s, H));

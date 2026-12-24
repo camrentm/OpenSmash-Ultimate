@@ -191,23 +191,6 @@ public sealed partial class ClassicSurface
             return f;
         }
 
-        // A setup page title's path.
-        GraphicsPath TitlePath(string title, float px) => TextPath(OpenSmash.Launcher.UiLocale.Text(title), px * .8f);
-        // Where its letters start: a capital's top, so that an accent (PARAMÈTRES) does not push the title down.
-        float TitleTop(float px) => TextPath("H", px * .8f).GetBounds().Top;
-
-        GraphicsPath TextPath(string text, float px)
-        {
-            var key = (text, (int)MathF.Round(px * 4));
-            if (!_pathCache.TryGetValue(key, out var p))
-            {
-                p = new GraphicsPath();
-                p.AddString(text, FD(px).FontFamily, (int)FD(px).Style, px, PointF.Empty, ArtworkTheme.Typo);
-                _pathCache[key] = p;
-            }
-            return p;
-        }
-
         // A page's name. A page under another one (Plugins under Mods, Button layout under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
         static string Capital(string view) => view switch { "mods" => "Mods", "settings" => "Settings", _ => "Play" };

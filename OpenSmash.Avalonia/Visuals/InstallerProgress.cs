@@ -143,7 +143,7 @@ public sealed partial class ClassicSurface
             if (_steps.Count == 0 || _fallbackN != n)
             {
                 _steps.Clear(); _fallbackN = n;
-                for (int k = 1; k <= n; k++) AddStep("s" + k, "step " + k, 30);
+                for (int k = 1; k <= n; k++) AddStep("s" + k, OpenSmash.Launcher.UiLocale.Format("Step {0}", k), 30);
             }
             for (int k = 0; k < i - 1; k++)
                 if (_steps[k].State is "wait" or "run") SetStepState(_steps[k], "done", null, "");
@@ -228,11 +228,11 @@ public sealed partial class ClassicSurface
 
         static string FmtLeft(double secs)
         {
-            if (secs < 60) return "less than a minute left";
-            if (secs < 5400) return $"about {(int)Math.Round(secs / 60)} min left";
+            if (secs < 60) return OpenSmash.Launcher.UiLocale.Text("less than a minute left");
+            if (secs < 5400) return OpenSmash.Launcher.UiLocale.Format("about {0} min left", (int)Math.Round(secs / 60));
             double h = Math.Floor(secs / 3600);
             int m = (int)Math.Round((secs - h * 3600) / 60);
             if (m >= 60) { h += 1; m = 0; }
-            return $"about {(int)h} h {m} min left";
+            return OpenSmash.Launcher.UiLocale.Format("about {0} h {1} min left", (int)h, m);
         }
 }
