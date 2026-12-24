@@ -331,6 +331,7 @@ public sealed partial class ClassicSurface
     void PaintPresets(Graphics g, int W, int H)
     {
         float s = _s, x = Gutter * s, cw = W - 2 * x, top = (ContentTop - 8) * s, bottom = H - (StatusH + 22) * s;
+        FitPills(g);
         _presetFocusables.Clear();
         void Focusable(string id, float fx, float fy, float fw, float fh) { AddHit(id, fx, fy, fw, fh); _presetFocusables.Add((id, new RectangleF(fx, fy, fw, fh))); }
         // (the pointer moves the same selection as the keys, and it stays where the pointer left it)
@@ -496,15 +497,15 @@ public sealed partial class ClassicSurface
             string id = "ps:mod:" + i;
             bool on = cur.Mods.Contains(m.Name), hot = id == framed;
             bool under = m.Missing && rw <= 400 * s;   // "Not installed" under the name, where there is no room beside it
-            float ry = y + (i - modsShown) * modH, right = rx + rw - (SwitchW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
+            float ry = y + (i - modsShown) * modH, right = rx + rw - (PillW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
             var st = Enter(i - (int)modsShown + 2, 90);
             if (hot) CloseIn(g, rx, ry, rw, barH, (float)(Now - _presetFramedAt));
-            RowPlate(g, rx, ry, rw, barH, hot, (SwitchW + 36) * s, 0, on || hot ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+            RowPlate(g, rx, ry, rw, barH, hot, (PillW + 36) * s, 0, on || hot ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
             PaintPresetPicture(g, m.Name, rx, ry, pic, barH, on || hot);
             using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
             {
-                SettingsSwitch(g, rx + rw - 14 * s, ry, barH, on, 0);
-                if (id == _presetFlipped) ModsFlash(g, rx + rw - (14 + SwitchW) * s, ry + (barH - SwitchH * s) / 2, SwitchW * s, SwitchH * s, (float)(Now - _presetFlippedAt));
+                PaintPill(g, on ? "On" : "Off", rx + rw - (14 + PillW) * s, ry + (barH - SwitchH * s) / 2, PillW * s, SwitchH * s, on, true);
+                if (id == _presetFlipped) ModsFlash(g, rx + rw - (14 + PillW) * s, ry + (barH - SwitchH * s) / 2, PillW * s, SwitchH * s, (float)(Now - _presetFlippedAt));
                 if (under)
                     RowText(g, "Not installed", 13 * s, PillYellow, rx + pic + 10 * s, ry + barH - 18 * s, right - rx - pic - 12 * s, 14 * s);
                 else if (m.Missing)

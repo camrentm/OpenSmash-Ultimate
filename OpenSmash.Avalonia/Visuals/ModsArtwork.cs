@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
         {
             var now = RealMods.Select(m => m.Name).ToHashSet();
             if (_modsKnownIn == Project?.Root && _modsKnownIn != null && now.FirstOrDefault(n => !_modsKnown.Contains(n)) is { } first)
-            { _modsNew.UnionWith(now.Except(_modsKnown)); _modArrived = first; }
+            { if (_modsKnown.Count > 0) _modsNew.UnionWith(now.Except(_modsKnown)); _modArrived = first; }
             (_modsKnown, _modsKnownIn) = (now, Project?.Root);
         }
         void PickArrived()
@@ -152,6 +152,16 @@ public sealed partial class ClassicSurface
             (_modGap, _modGapFrom, _modGapAt) = (Math.Clamp(now.Length - _modRowsWere.Length, -8, 8), same, slides ? Now : -9);
             (_modRowsWere, _modRowsOf) = (now, of);
         }
+        // A row's switch, wider where its words are long ("Desactivado"): as wide on every row.
+        float _pillW = SwitchW; string _pillWFor = "";
+        float PillW => _pillW;
+        void FitPills(Graphics g)
+        {
+            if (_pillWFor == OpenSmash.Launcher.UiLocale.Language + _s) return;
+            _pillWFor = OpenSmash.Launcher.UiLocale.Language + _s;
+            float widest = new[] { "On", "Off", "Some" }.Max(word => ArtworkTheme.TextWidth(g, word, FB(15.5f * _s, true))) / _s;
+            _pillW = Math.Clamp(widest * .9f + 13, SwitchW, 88);
+        }
         // The page's parts come in from the left, one just after the other, all within .3 s.
         GraphicsState PushModsIn(Graphics g, int i)
         {
@@ -174,6 +184,8 @@ public sealed partial class ClassicSurface
         {
             bool heavy = name.All(k => k < 0x180 || k == '\u2026');
             float Wide(string q) => heavy ? RowName(q, apart).W * px / 100 : ArtworkTheme.TextWidth(g, q, FB(px, true), 0, false);
+            // (a little too long: a little smaller, rather than cut)
+            if (Wide(name) is var wide && wide > room && room > wide * .88f) px *= room / wide * .995f;
             bool cut = Wide(name) > room;
             float slid = NameSlid(since, Wide(name) - room, px);
             var window = g.Save();
@@ -430,6 +442,7 @@ public sealed partial class ClassicSurface
         void PaintMods(Graphics g, int W, int H)
         {
             float s = _s, x = Gutter * s, cw = ModsListWidth * s;
+            FitPills(g);
             int picked = PickedMod();
             string litAction = LitModAction();
             float since = ModsLitFor(litAction != "" ? litAction : _modBar != "" ? _modBar : "mod:" + (picked < 0 ? "" : string.Join("/", _modLines[picked].Names)) + _modPart);
@@ -453,7 +466,7 @@ public sealed partial class ClassicSurface
             foreach (var line in _modLines) content += line.RowH;
             int maxScroll = (int)Math.Max(0, content - view);
             if (_modScroll > maxScroll) _modScroll = maxScroll;
-            float typeX = x + cw - (SwitchW + 12) * s;
+            float typeX = x + cw - (PillW + 12) * s;
             {
                 var st = PushModsIn(g, 2);
                 var hf = FB(14 * s);
@@ -600,7 +613,7 @@ public sealed partial class ClassicSurface
                 bool lit = i == picked && _sel >= ModActionCount && _modBar == "";
                 float barX = x + line0, barY = ry + 5 * s, barW = cw - line0, barH = rowH - 7 * s;
                 if (lit) CloseIn(g, barX, barY, barW, barH, since);
-                RowPlate(g, barX, barY, barW, barH, lit, (SwitchW + 40) * s, 0, isOn || mixed || lit ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+                RowPlate(g, barX, barY, barW, barH, lit, (PillW + 40) * s, 0, isOn || mixed || lit ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
                 if (lit) ModsFlash(g, barX, barY, barW, barH, since);
                 if (lit) _help = UiLocaleText(_modPart switch { "remove" => "Remove this mod.", "pick" => "Choose a color.", "open" => "Open or close this pack.", _ => m.Header ? "Switch this pack on or off." : "Switch this mod on or off." });
                 using var onRow = new Scheme(ArtworkTheme, lit ? ArtworkTheme.Accent : Slate, Color.White, Slate);
@@ -633,7 +646,6 @@ public sealed partial class ClassicSurface
                 float textW = Math.Max(40 * s, filesRight - tx - 24 * s);
                 // (the warnings first: the name and what is beside it get the room they leave)
                 var chips = new List<(string Text, bool Red)>();
-                if (_modsNew.Count > 0 && m.Names.Any(_modsNew.Contains)) chips.Add(("Just added", false));
                 if (m.HasChips)
                 {
                     if (m.Online == "unsafe") chips.Add(("Not online safe", true));
@@ -642,6 +654,7 @@ public sealed partial class ClassicSurface
                     if (m.Code == "waiting") chips.Add(("Plugin not built", true));
                     if (m.Skipped > 0) chips.Add((OpenSmash.Launcher.UiLocale.Format("{0} not loaded", m.Skipped), true));
                 }
+                if (_modsNew.Count > 0 && m.Names.Any(_modsNew.Contains)) chips.Add(("Just added", false));
                 float ChipsW() => chips.Sum(c => ArtworkTheme.TextWidth(g, c.Text, FB(11.5f * s, true)) + 22 * s);
                 while (chips.Count > 1 && ChipsW() > textW * .55f) chips.RemoveAt(chips.Count - 1);
                 if (chips.Count > 0) textW = Math.Max(40 * s, textW - ChipsW() + 10 * s);
@@ -668,7 +681,7 @@ public sealed partial class ClassicSurface
                     g.DrawLine(pen, rcx - ra, rcy - ra, rcx + ra, rcy + ra);
                     g.DrawLine(pen, rcx - ra, rcy + ra, rcx + ra, rcy - ra);
                 }
-                float tw = SwitchW * s, txx = typeX, tyy = ry + (rowH - 24 * s) / 2;
+                float tw = PillW * s, txx = typeX, tyy = ry + (rowH - 24 * s) / 2;
                 if (m.Pick && m.Variants.Length > 0)
                 {
                     float ddH = 26 * s, ddX = typeX - pickW - 34 * s, ddY = ry + (rowH - ddH) / 2;
@@ -689,7 +702,7 @@ public sealed partial class ClassicSurface
                     if (ddHitH > 0) AddHit(ddId, ddX, ddHitTop, pickW, ddHitH);
                     if (isOpen) { openPick = i; openPickX = ddX; openPickY = ddY; openPickW = pickW; openPickH = ddH; }
                 }
-                SettingsSwitch(g, txx + tw, ry, rowH, isOn, 0, mixed: mixed);
+                PaintPill(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, isOn || mixed, true);
                 if (_modFlippedAt > Now - .16 && _modFlipped == string.Join("/", m.Names)) ModsFlash(g, txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, (float)(Now - _modFlippedAt));
                 float hitTop = Math.Max(ry, top), hitH = Math.Min(ry + rowH, listBottom) - hitTop;
                 if (hitH > 0)
