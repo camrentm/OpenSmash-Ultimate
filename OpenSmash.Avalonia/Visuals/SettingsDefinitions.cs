@@ -8,8 +8,6 @@ namespace OpenSmash.Visuals;
     {
         public string Name;
         public string Title;
-        public long Size;
-        public int Files;
         public bool Plugin;
         public bool Enabled = true;
         public string GamebananaId;
@@ -21,11 +19,10 @@ namespace OpenSmash.Visuals;
         public string Kind = "";   // (skins, stages...: from its files, tools/modmanager/describe.py)
         public string About = "";
         public string Online = "";
-        public bool NewSlots;
         public string Code = "";
         public bool Pick;
         public string Variant = "";
-        public int Added, Merged, Skipped, KeptShared;
+        public int Skipped;
     }
 
     class ModLine
@@ -39,7 +36,6 @@ namespace OpenSmash.Visuals;
         public bool Mixed;
         public string Title;
         public string Sub;
-        public int Files;
         public string Thumb;
         public string GroupKey = "";
         public string[] Names = Array.Empty<string>();
@@ -48,9 +44,8 @@ namespace OpenSmash.Visuals;
         public string Meta = "";
         public string About = "";
         public string Online = "";
-        public bool NewSlots;
         public string Code = "";
-        public int Added, Merged, Skipped, KeptShared;
+        public int Skipped;
         public int RowH = 40;
         public bool HasChips => Online is "unsafe" or "same" or "caution" || Code == "waiting" || Skipped > 0;   // (2026-12-20: only what needs attention)
     }
@@ -61,7 +56,6 @@ namespace OpenSmash.Visuals;
         public string[] SettingKeys;
         public string Group;   // (tabs with the same Group share one entry of the list; null: the tab is its own)
         public string Label;   // (its name under its group, when that differs from Name)
-        public bool Side;       // (under the everyday tabs, apart from them: Manage Install)
     }
 
     class Setting
@@ -74,7 +68,6 @@ namespace OpenSmash.Visuals;
         public bool Slider;
         public int Min, Max = 100, Step = 1;   // (a slider's)
         public string Action;
-        public bool IsResolution = false; // when true, value is "WxH" from Values
     }
 
 
@@ -83,7 +76,7 @@ public sealed partial class ClassicSurface
 void InitializeSettings() {
             // (the rows, their names, choices and help: OpenSmash.Launcher/SettingCatalog.cs, shared with the Windows launcher;
             // the tabs with no rows are this launcher's own pages)
-            // The everyday tabs at the left; Manage Install (Update, Storage) set apart at the right. Tabs that
+            // The everyday tabs at the left; Manage Install (Update, DLC, Storage) set apart at the right. Tabs that
             // share a Group are one entry of the list, with their own names under it (SettingsTabStrip.cs). As the Windows launcher's.
             SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.Avalonia) };
             var tabs = new List<SettingTab>
@@ -94,8 +87,9 @@ void InitializeSettings() {
                 Rows("Online"),   // (Online mode's "Yuzu room" choice, Windows only, lists the room's rows: RoomsArtwork.cs; "region": v0.5.0; "net_ping": v0.5.4)
                 Rows("Privacy"),   // (crash and setup error reports, as the Windows launcher's: OpenSmash.Core CrashReport.cs, SetupReport.cs)
             };
-            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
-            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "DLC", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });   // (DlcArtwork.cs)
+            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow).ToArray();
@@ -117,8 +111,6 @@ void InitializeSettings() {
             {
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
-                case "remap": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "settings:remap"; break;
-                case "pads": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "settings:pads"; break;   // (a button, not a list with one choice)
             }
             return row;
         }
@@ -135,9 +127,19 @@ void InitializeSettings() {
         // lobby has no code, no server of one's own, no Direct connections; a server of one's own has no region; a Yuzu room
         // has its own rows and none of the netplay ones)
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
-            ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null)
+            ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
             : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
-            : key!="preload_shaders"||_shaderUi||ShadersPending();
+            : key!="preload_shaders"||_shaderUi||ShadersWanted();
+        // What the rows ask of the files (the shaders' marker, the server an install names as its own official one): looked up
+        // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
+        (double At, bool Own, bool Shaders)? _fileAnswers;
+        (double At, bool Own, bool Shaders) FileAnswers()
+        {
+            if (_fileAnswers is not { } a || Math.Abs(Now - a.At) > 3) _fileAnswers = a = (Now, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null, !_shaderUi && ShadersPending());
+            return a;
+        }
+        bool OwnOfficial() => FileAnswers().Own;
+        bool ShadersWanted() => FileAnswers().Shaders;
 
         bool SettingOn(Setting s)
         {
@@ -149,7 +151,7 @@ void InitializeSettings() {
             // only: no Direct connections; the official lobby has no code and no server of one's own; the region is the
             // official lobby's - an install that names its own official server has none)
             if (s.Key is "name" or "net_ping" or "online_delay" or "direct" or "code" or "server" or "region" || s.Key.StartsWith("room_"))
-                return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null);
+                return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, OwnOfficial());
             return true;
         }
 
@@ -158,7 +160,6 @@ void InitializeSettings() {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
             if (s.Key.StartsWith("arena_") || IsArenaRow(s.Key) && s.Action != null) return ArenaSettingButton(s.Key);
-            if (s.Key is "remap" or "pads") return SettingCatalog.Get(s.Key).Labels![0];
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
             if (s.Slider) return v;
@@ -238,7 +239,8 @@ void InitializeSettings() {
         {
             var newest = DateTime.MinValue;
             var paths = SettingsFiles.Select(Project.ConfigFile)
-                .Concat(new[] { "server_region.txt", "server_region_auto.txt", "crash_reports.txt", OpenSmash.Core.SetupReport.SettingFile, "yuzu_client.json" }.Select(n => Path.Combine(Project.Root, "config", n)));
+                .Concat(new[] { "server_region.txt", "server_region_auto.txt", "crash_reports.txt", OpenSmash.Core.SetupReport.SettingFile, "yuzu_client.json",
+                    OpenSmash.Core.CompleteSave.SettingFile, OpenSmash.Core.CompleteSave.UnlockSettingFile }.Select(n => Path.Combine(Project.Root, "config", n)));
             foreach (string path in paths)
             {
                 try { if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > newest) newest = File.GetLastWriteTimeUtc(path); }
@@ -255,30 +257,19 @@ void InitializeSettings() {
             if (Project == null || !_settingsLoaded || _editingKey != null || _openDropdownKey != null) return;
             if (SettingsFilesStamp() == _settingsStamp) return;
             var pending = _changedSettings.ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
-            try { ReadSettings(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
+            if (ReadSettingsOrKeep() != null) return;
             foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); }
-            var size = _settings.First(s => s.Key == "window_size");   // (a size typed here and not yet written, still listed)
-            if (pending.ContainsKey("window_size") && !size.Values.Contains(_iniValues["window_size"]))
-            {
-                size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
-                if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
-            }
+            if (pending.ContainsKey("window_size")) ListWindowSize();   // (a size typed here and not yet written)
             InvalidateVisual();
         }
 
-        // D-pad moves and Stick taunts, one choice for every controller: written to [device default], and taken out of the
-        // sections of single controllers, which would go over it. On when any of them has it on.
-        static IEnumerable<string> PadSections(string text) => PadProfile.Sections(text).Keys.Where(k => k.StartsWith("device ", StringComparison.OrdinalIgnoreCase));
-        static string PadSwitch(string text, string key)
+        // A window size of the player's own stands first in its list.
+        void ListWindowSize()
         {
-            var all = PadProfile.Sections(text);
-            return PadSections(text).Any(k => all[k].GetValueOrDefault(key)?.ToLowerInvariant() is "on" or "yes" or "true" or "1") ? "on" : "off";
-        }
-        static string SetPadSwitch(string text, string key, string value)
-        {
-            foreach (string section in PadSections(text).ToList()) if (!PadProfile.SameName(section, "device default")) text = PadProfile.Set(text, section, key, null);
-            return PadProfile.Set(text, "device default", key, value);
+            var size = _settings.First(s => s.Key == "window_size");
+            if (size.Values.Contains(_iniValues["window_size"])) return;
+            size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
+            if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
         }
 
         bool PrivacyOff(string name)
@@ -292,7 +283,7 @@ void InitializeSettings() {
             // (the room's password is this run's only, and a room row not yet complete enough to save is kept: read again, they stay)
             string roomPassword = _iniValues.GetValueOrDefault("room_password", "");
             var roomPending = RoomFileKeys.Where(_changedSettings.Contains).ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
-            _iniValues.Clear();_changedSettings.Clear();
+            _iniValues.Clear();_changedSettings.Clear();_fileAnswers=null;
             _iniValues["room_password"] = roomPassword;
             string display = Project.ConfigFile("display.ini");
             string pads = Project.ConfigFile("controllers.ini");
@@ -303,7 +294,7 @@ void InitializeSettings() {
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "hide_cursor", "overlay", "net_ping", "volume" })
                 _iniValues[key] = D(key);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
-            _iniValues["renderer"] = SettingDefaults.Renderer(D("renderer"));
+            _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), IniValue(display, "", "renderer_menu"));   // (#429)
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
             _iniValues["language"] = SettingDefaults.Language(D("language"));
             _iniValues["aspect"] = D("aspect").Trim();
@@ -311,8 +302,6 @@ void InitializeSettings() {
             _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             foreach (string key in new[] { "keyboard_player", "background" })
                 _iniValues[key] = IniValue(pads, "general", key) ?? SettingDefaults.Of(key);
-            string padText = File.Exists(pads) ? File.ReadAllText(pads) : "";
-            foreach (string key in PadProfile.Switches) _iniValues[key] = PadSwitch(padText, key);
             _iniValues["menu_sounds"] = SoundsOn ? "on" : "off";   // (MenuSounds.cs)
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
             // code and the server typed here, for when that choice is picked again.
@@ -340,6 +329,9 @@ void InitializeSettings() {
             // (Privacy: config/crash_reports.txt and setup_reports.txt, "off" stops each; no file is on, as on Windows)
             _iniValues["reports"] = PrivacyOff(OpenSmash.Core.SetupReport.CrashSettingFile) ? "off" : "on";
             _iniValues["setup_reports"] = OpenSmash.Core.SetupReport.SettingOn(Project.Root) ? "on" : "off";
+            // (the save before each start: OpenSmash.Core CompleteSave.cs, on with no file)
+            _iniValues["complete_save"] = OpenSmash.Core.CompleteSave.SettingOn(Project.Root) ? "on" : "off";
+            _iniValues["unlock_fighters"] = OpenSmash.Core.CompleteSave.UnlockSettingOn(Project.Root) ? "on" : "off";
             // (what the lobby choice does not use, shown reset: an official lobby's leftover code, server or Direct
             // connections from an older launcher's files - the game's line has none of them; an unset line is written
             // below as the official lobby)
@@ -363,12 +355,7 @@ void InitializeSettings() {
             ArenaFillValues();   // (SSBU Arena's rows: not from a file of OpenSmash's)
             _settingsLoaded = true;
             _settingsStamp = SettingsFilesStamp();
-            var size = _settings.First(s => s.Key == "window_size");
-            if (!size.Values.Contains(_iniValues["window_size"]))
-            {
-                size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
-                if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
-            }
+            ListWindowSize();
             var scale = _settings.First(s => s.Key == "render_scale");
             if (!scale.Values.Contains(_iniValues["render_scale"]))
             {
@@ -392,15 +379,11 @@ void InitializeSettings() {
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "language", "aspect" })
                 if (_changedSettings.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
+            // (as the in-game menu writes it, so an older launcher's "renderer = d3d11" later still means this choice: runtime/gpu_display.c, #429)
+            if (_changedSettings.Contains("renderer")) SetIni(display, "", "renderer_menu", _iniValues.GetValueOrDefault("renderer", SettingDefaults.Of("renderer")));
             if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             foreach (string key in new[] { "keyboard_player", "background" })
                 if (_changedSettings.Contains(key)) SetIni(pads, "general", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
-            if (_changedSettings.Overlaps(PadProfile.Switches))
-            {
-                string text = File.Exists(pads) ? File.ReadAllText(pads) : "";
-                foreach (string key in PadProfile.Switches) if (_changedSettings.Contains(key)) text = SetPadSwitch(text, key, _iniValues.GetValueOrDefault(key, "off"));
-                Directory.CreateDirectory(Path.GetDirectoryName(pads)!); File.WriteAllText(pads, text, new System.Text.UTF8Encoding(false));
-            }
             bool serverChanged = _changedSettings.Overlaps(["lobby", "code", "server"]);
             if (serverReady && serverChanged) SetFirstLine(Project.ConfigFile("online_server.txt"), SettingDefaults.LineFromLobby(lobby, code, host));
             if (_changedSettings.Contains("name")) SetFirstLine(Project.ConfigFile("online_name.txt"), _iniValues.GetValueOrDefault("name", "").Trim());
@@ -411,6 +394,8 @@ void InitializeSettings() {
                 File.WriteAllText(Path.Combine(Project.Root, "config", OpenSmash.Core.SetupReport.CrashSettingFile), _iniValues.GetValueOrDefault("reports", "on") == "off" ? "off\n" : "on\n");
             }
             if (_changedSettings.Contains("setup_reports")) OpenSmash.Core.SetupReport.SetSetting(Project.Root, _iniValues.GetValueOrDefault("setup_reports", "on") != "off");
+            if (_changedSettings.Contains("complete_save")) OpenSmash.Core.CompleteSave.SetSetting(Project.Root, _iniValues.GetValueOrDefault("complete_save", "on") != "off");
+            if (_changedSettings.Contains("unlock_fighters")) OpenSmash.Core.CompleteSave.SetUnlockSetting(Project.Root, _iniValues.GetValueOrDefault("unlock_fighters", "on") != "off");
             bool regionChanged = _changedSettings.Contains("region");
             if (regionChanged) OpenSmash.Core.ServerRegion.SetSetting(Project.Root, _iniValues.GetValueOrDefault("region", OpenSmash.Core.ServerRegion.Auto));
             string launcherIni = Project.ConfigFile("launcher.ini");

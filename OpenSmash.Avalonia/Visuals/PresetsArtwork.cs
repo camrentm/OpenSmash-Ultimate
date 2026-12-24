@@ -30,6 +30,10 @@ public sealed partial class ClassicSurface
 
     /// <summary>the installed mods (folder -> on), without the code patches' switch</summary>
     internal Dictionary<string, bool> InstalledMods() => RealMods.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First().Enabled);
+    /// <summary>a mod is installed (the code patches' switch is none)</summary>
+    internal bool HasMods => RealMods.Any();
+    /// <summary>the list was read, and none is</summary>
+    internal bool NoModsYet => _modsChecked && !HasMods;
     IEnumerable<ModInfo> RealMods => _mods.Where(m => m.Name != LaunchPresets.CodePatchesName);
 
     // Called from Navigate.
@@ -43,7 +47,6 @@ public sealed partial class ClassicSurface
         else if (view == "presets") _presetHad = _presets.Find(_presetEdit)!.Mods.ToHashSet();
     }
 
-    int _modThumbsAt;   // (counts how often the thumbnails were loaded: the same mod may have another one)
     bool _presetsFromPlay;   // (opened from Modded's menu on Play: Back and Esc go there again)
     bool PresetsBack()
     {
@@ -93,7 +96,8 @@ public sealed partial class ClassicSurface
         if (_presets.Find(_presets.Default) is { } preset) return UiLocale.Format("Preset \"{0}\"", preset.Name);
         var installed = InstalledMods();
         int on = _presets.Base?.Mods.Count(installed.ContainsKey) ?? installed.Count(m => m.Value);   // (Base: the player's own set, put back by this Play)
-        return installed.Count == 0 ? "No mods yet" : on == 1 ? "1 mod on" : UiLocale.Format("{0} mods on", on);
+        return installed.Count == 0 ? _modsChecked ? "No mods yet" : ""   // (not said before the list was read)
+             : on == 1 ? "1 mod on" : UiLocale.Format("{0} mods on", on);
     }
 
     // The Mods page's line while a preset's mods are the ones on; "" once a mod is turned on or off by hand.
@@ -106,14 +110,23 @@ public sealed partial class ClassicSurface
 
     // The preset's mods that are not installed any more (they keep it from being played), then the installed ones by title,
     // those it turns on before the others.
+    // (kept until the installed mods, the preset or what it lacks changes: the page asks in every frame)
+    List<(string Name, string Title, bool Plugin, bool Missing)> _presetMods = []; (int, int, bool, string, int, object) _presetModsFor;
     List<(string Name, string Title, bool Plugin, bool Missing)> PresetMods(LaunchPreset p)
+    {
+        var now = (_modsAt, _mods.Count, _modsChecked, p.Id, p.Mods.Count, (object)_presetHad);
+        if (now != _presetModsFor) (_presetMods, _presetModsFor) = (PresetModsNow(p), now);
+        return _presetMods;
+    }
+    List<(string Name, string Title, bool Plugin, bool Missing)> PresetModsNow(LaunchPreset p)
     {
         var mods = RealMods.GroupBy(m => m.Name).Select(g => g.First()).Select(m => (m.Name, Title: string.IsNullOrEmpty(m.Title) ? m.Name : m.Title, m.Plugin)).ToList();
         // (parts of one mod share its title: the folder's name tells them apart)
         var shared = mods.GroupBy(m => m.Title, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var list = mods.Select(m => (m.Name, shared.Contains(m.Title) && !m.Title.Equals(m.Name, StringComparison.OrdinalIgnoreCase) ? $"{m.Title} ({m.Name})" : m.Title, m.Plugin, false))
             .OrderBy(m => !_presetHad.Contains(m.Name)).ThenBy(m => m.Item2, StringComparer.OrdinalIgnoreCase).ToList();
-        if (_modsChecked) list.InsertRange(0, p.Mods.Where(n => mods.All(m => m.Name != n)).Select(n => (n, n, false, true)));
+        var here = mods.Select(m => m.Name).ToHashSet();
+        if (_modsChecked) list.InsertRange(0, p.Mods.Where(n => !here.Contains(n)).Select(n => (n, n, false, true)));
         return list;
     }
 
@@ -132,7 +145,7 @@ public sealed partial class ClassicSurface
         {
             if (id is "ps:ask:save" or "ps:ask:empty" or "ps:ask:current") PresetAskDone(id[7..]);
             else if (id == "ps:ask:cancel") PresetAskClose();
-            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v); else _presetName!.Focus(); }   // (PadBoard.cs)
+            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
             else if (id is "close" or "min" or "max") return false;
             return true;
         }
@@ -287,7 +300,9 @@ public sealed partial class ClassicSurface
                 if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = ScrollTo(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
             }
         }
-        _presetFocus = FocusStep(_presetFocusables, _presetFocus, key);
+        string from = _presetFocus;
+        _presetFocus = Neighbour(_presetFocusables.Select(f => (f.Id, new[] { (f.R.Left, f.R.Top), (f.R.Right, f.R.Top), (f.R.Right, f.R.Bottom), (f.R.Left, f.R.Bottom) })).ToList(), from, key) ?? FocusStep(_presetFocusables, from, key);   // (Moves.cs; else whatever is further that way)
+        if (_presetFocus != from) _lastMove = (from, _presetFocus, key);
         // (the keys show what is in each preset they come to; from the right they go back to the one that is shown)
         if (_presetFocus.StartsWith("ps:sel:"))
         {
@@ -336,6 +351,7 @@ public sealed partial class ClassicSurface
 
     int _presetGoneFrom; double _presetGoneAt = -9;
     string _presetFramed = "", _presetFramedWas = "", _presetHover = "", _presetFlipped = ""; double _presetFlippedAt = -9, _presetFramedAt = -9, _presetSelAt = -9;
+    string _presetSlides = "";   // (the framed row, when its name slides)
 
     void PaintPresets(Graphics g, int W, int H)
     {
@@ -347,14 +363,14 @@ public sealed partial class ClassicSurface
         if (_hover != _presetHover) { _presetHover = _hover; if (_hover.StartsWith("ps:") && !HasPrompt) _presetFocus = _hover; }
         void Button(string id, string label, float bx, float by, float bw, float bh, bool primary, float px)
         {
-            if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
+            Says(id, label); if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
             Color second = ArtworkTheme.Second; ArtworkTheme.Second = PageColor();
             ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _presetFramed == id), true, px, _alpha, press: Press(id));
             ArtworkTheme.Second = second;
             Focusable(id, bx, by, bw, bh);
         }
         PaintBand(g, W, "Presets", _presetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
-        if (_presets.Presets.Count == 0) { PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
+        if (_presets.Presets.Count == 0) { if (_keys && _presetFocus == "") _presetFocus = _presetFramed = "ps:new"; PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
 
         string framed = _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;
         if (framed != _presetFramed) (_presetFramedWas, _presetFramed, _presetFramedAt) = (_presetFramed, framed, _presetFramed == "" ? -9 : Now);
@@ -370,10 +386,9 @@ public sealed partial class ClassicSurface
 
         float lw = Math.Clamp(cw * 0.3f, 194 * s, 310 * s), gap = Math.Clamp(cw * 0.05f, 24 * s, 48 * s), rx = x + lw + gap, rw = x + cw - rx;
         _presetSplit = rx - gap / 2;
-        var installed = InstalledMods();
         string About(LaunchPreset p, float room)
         {
-            int missing = _modsChecked ? p.Mods.Count(m => !installed.ContainsKey(m)) : 0;
+            int missing = _modsChecked ? p.Mods.Count(m => ModByName(m) == null) : 0;
             string line = missing > 0 ? UiLocale.Format("{0} missing", missing) : p.Mods.Count == 1 ? UiLocale.Text("1 mod") : UiLocale.Format("{0} mods", p.Mods.Count);
             string all = UiLocale.Text("Default") + "  \u00B7  " + line;
             return _presets.Default == p.Id && (missing == 0 || ArtworkTheme.TextWidth(g, all, FB(14 * s, true), 0, false) <= room - 8 * s) ? all : line;
@@ -383,26 +398,39 @@ public sealed partial class ClassicSurface
         {
             float rowGap = 12 * s, itemH = 58 * s, rowH = itemH + rowGap, newH = 48 * s, block = (lw < 230 * s ? 40 : 54) * s;
             int n = _presets.Presets.Count;
-            void Bar(string id, float y, float h, Color fill, Color corner, string mark, Color markInk)
+            // (at rest its plate, mark and words are a picture; the frame, which breathes, lies under it)
+            void Bar(string id, string look, float y, float h, Color fill, Color corner, string mark, Color markInk, Action<Graphics, float> words)
             {
-                bool on = id == framed;
-                if (on) { CloseIn(g, x, y, lw, h, (float)(Now - _presetFramedAt)); SelectFrame(g, x, y, lw, h); }
-                else PlateEdge(g, SlateEdge, x, y, lw, h, 1.5f * s);
+                bool on = id == framed; float at = (float)(Now - _presetFramedAt);
+                if (on) { CloseIn(g, x, y, lw, h, at); SelectFrame(g, x, y, lw, h); }
+                look = $"{look}|{on}|{id == "ps:sel:" + _presetEdit}";
+                if (Down(id) || on && (at < .2f || _presetSlides == look)) { _nameCut = false; Paint(g); if (on) _presetSlides = _nameCut ? look : ""; }
+                else Kept(g, look, x, y, lw, h, Paint);
+                Flash(id, x, y, lw, h);
+                Focusable(id, x, y, lw, h);
+                void Paint(Graphics g)
+                {
+                if (!on) PlateEdge(g, SlateEdge, x, y, lw, h, 1.5f * s);
                 using (var b = new SolidBrush(A(fill))) g.FillRectangle(b, x, y, lw, h);
                 if (id == "ps:sel:" + _presetEdit) Hatch(g, x + block, y, lw - block, h, .06f);
                 Poly(g, corner, (x, y), (x + block, y), (x + block - 12 * s, y + h), (x, y + h));
                 float z = Math.Min(28 * s, block - 18 * s);
                 DrawMark(g, mark, new Turn(z / 48, 0, x + (block - 6 * s - z) / 2, y + (h - z) / 2).At, markInk);
-                Flash(id, x, y, lw, h);
-                Focusable(id, x, y, lw, h);
+                words(g, on ? at : 0);
+                }
             }
             var st = Enter(0, -90); var bar = new RectangleF(x, top, lw, newH); bool down = Down("ps:new"); var held = PushDown(g, down, bar, s);
-            Bar("ps:new", top, newH, Color.FromArgb(255, 253, 220, 62), Color.FromArgb(255, 34, 30, 20), "plus", Color.FromArgb(255, 253, 220, 62));
-            RowText(g, "New preset", 21 * s, Color.FromArgb(255, 34, 30, 20), x + block + 8 * s, top, lw - block - 20 * s, newH);
+            Says("ps:new", "New preset"); Bar("ps:new", "preset:new", top, newH, Color.FromArgb(255, 253, 220, 62), Color.FromArgb(255, 34, 30, 20), "plus", Color.FromArgb(255, 253, 220, 62),
+                (g, _) => RowText(g, "New preset", 21 * s, Color.FromArgb(255, 34, 30, 20), x + block + 8 * s, top, lw - block - 20 * s, newH));
             PopDown(g, held, down, bar); PopFade(g, st);
             float from = top + newH + rowGap + 4 * s;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - from + rowGap) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
+            // (every name in one size, the one that the longest of them needs; what is far too long is cut, and slides once picked)
+            float nameX = x + block + 8 * s, nameRoom = lw - block - 20 * s, namePx = 21 * s;
+            float Needs(string name) => name.All(k => k < 0x180) ? RowName(name, false).W * .21f * s : ArtworkTheme.TextWidth(g, name, FH(21 * s), 0, false);
+            foreach (var p in _presets.Presets)
+                if (Needs(p.Name) is var need && need > nameRoom && nameRoom >= need * .6f) namePx = Math.Min(namePx, 21 * s * nameRoom / need * .99f);
             float shown = _presetGlide.To(_presetFirst, Now), gone = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _presetGoneAt) / .13f));
             var list = g.Save(); g.SetClip(new RectangleF(0, from - 9 * s, x + lw + 20 * s, _presetRows * rowH - rowGap + 18 * s), CombineMode.Intersect);
             // (the framed one last: its frame lies over the rows beside it)
@@ -411,14 +439,16 @@ public sealed partial class ClassicSurface
                 var p = _presets.Presets[i];
                 string id = "ps:sel:" + p.Id;
                 bool sel = p.Id == _presetEdit;
-                float ry = from + (i - shown + (i >= _presetGoneFrom ? gone : 0)) * rowH;
+                float ry = MathF.Round(from + (i - shown + (i >= _presetGoneFrom ? gone : 0)) * rowH);
                 st = Enter(i - (int)shown + 1, -90); bar = new(x, ry, lw, itemH); down = Down(id); held = PushDown(g, down, bar, s);
                 Color ink = sel ? Color.White : ModInkOn;
-                Bar(id, ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White);
-                float tx = x + block + 8 * s, tw = lw - block - 20 * s;
-                RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: id == framed ? (float)(Now - _presetFramedAt) : 0);
-                string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => !installed.ContainsKey(m));
-                ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
+                float tx = nameX, tw = nameRoom;
+                string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => ModByName(m) == null);
+                Bar(id, $"preset:{p.Name}|{namePx:0.0}|{about}|{missing}", ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White, (g, since) =>
+                {
+                    RowText(g, p.Name, namePx, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: since, smaller: false);
+                    ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ink : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
+                });
                 PopDown(g, held, down, bar); PopFade(g, st);
             }
             g.Restore(list);
@@ -427,7 +457,7 @@ public sealed partial class ClassicSurface
 
         if (_presets.Find(_presetEdit) is not { } cur) return;
         bool isDefault = _presets.Default == cur.Id;
-        var mods = PresetMods(cur);
+        var mods = PresetMods(cur); var chosen = cur.Mods.ToHashSet();
         // (another preset: what is in it slides in, as the picture does in Play's menus)
         float change = ArtworkTheme.Ease(Clamp01((float)(Now - _presetSelAt) / .13f));
         var whole = PushFade(g, .3f + .7f * change, 0); g.TranslateTransform((1 - change) * 26 * s, 0);
@@ -450,7 +480,7 @@ public sealed partial class ClassicSurface
             }
             float nameW = beside ? rw - all - 24 * s : rw;
             RowText(g, cur.Name, 32 * s, ArtworkTheme.Text, rx, y - 2 * s, nameW, 32 * s, localize: false);
-            string line = UiLocale.Format("{0} of {1} mods", mods.Count(m => !m.Missing && cur.Mods.Contains(m.Name)), mods.Count(m => !m.Missing));
+            string line = UiLocale.Format("{0} of {1} mods", mods.Count(m => !m.Missing && chosen.Contains(m.Name)), mods.Count(m => !m.Missing));
             string plays = line + "  \u00B7  " + UiLocale.Text("Modded plays this preset");
             if (isDefault && ArtworkTheme.TextWidth(g, plays, FB(15 * s), 0, false) <= nameW - 8 * s) line = plays;   // (the help bar says it too)
             ArtworkTheme.DrawText(g, line, FB(15 * s), A(ArtworkTheme.Muted), rx - 2 * s, y + 34 * s, nameW + 4 * s, 22 * s, localize: false);
@@ -471,7 +501,7 @@ public sealed partial class ClassicSurface
             string[] keys = ["auto", "on", "off"], names = ["Auto", "On", "Off"];
             int at = cur.CodePatches switch { null => 0, true => 1, _ => 2 };
             bool under = rw < 430 * s, on = framed.StartsWith("ps:code:");
-            float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : 82 * s, end = under ? 0 : 3 * pw + 16 * s + 34 * s;
+            float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : Within(names.Max(n => ArtworkTheme.TextWidth(g, n, FB(15.5f * s, true))) + 12 * s, 82 * s, 116 * s), end = under ? 0 : 3 * pw + 16 * s + 34 * s;
             if (on && !_presetFramedWas.StartsWith("ps:code:")) CloseIn(g, rx, y, rw, h, (float)(Now - _presetFramedAt));
             RowPlate(g, "presets", rx, y, rw, h, on);
             RowText(g, "Code patches", 20 * s, ModInk("presets", on, true), rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
@@ -502,14 +532,19 @@ public sealed partial class ClassicSurface
         foreach (int i in Shown(modsShown, _presetModRows, mods.Count).OrderBy(i => "ps:mod:" + i == framed))
         {
             var m = mods[i];
-            string id = "ps:mod:" + i;
-            bool on = cur.Mods.Contains(m.Name), hot = id == framed;
+            string id = "ps:mod:" + i; Says(id, m.Title, m.Missing ? UiLocaleText("Not installed") : "", chosen.Contains(m.Name));
+            bool on = chosen.Contains(m.Name), hot = id == framed;
             bool under = m.Missing && rw <= 400 * s;   // "Not installed" under the name, where there is no room beside it
-            float ry = y + (i - modsShown) * modH, right = rx + rw - (PillW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
+            float ry = MathF.Round(y + (i - modsShown) * modH), right = rx + rw - (PillW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
             var st = Enter(i - (int)modsShown + 2, 90); var row = new RectangleF(rx, ry, rw, barH); bool down = Down(id); var held = PushDown(g, down, row, s);
-            if (hot) CloseIn(g, rx, ry, rw, barH, (float)(Now - _presetFramedAt));
-            string kind = KindOf([m.Name]);
-            RowPlate(g, kind, rx, ry, rw, barH, hot, on);
+            float flipped = id == _presetFlipped ? (float)(Now - _presetFlippedAt) : 9, at = (float)(Now - _presetFramedAt);
+            string kind = KindOf(ModByName(m.Name)), look = $"pmod:{m.Title}|{kind}|{on}|{hot}|{m.Missing}|{m.Plugin}|{under}";
+            if (hot) { CloseIn(g, rx, ry, rw, barH, at); SelectFrame(g, rx, ry, rw, barH); }
+            if (down || flipped < .3f || hot && (at < .2f || _presetSlides == look)) { _nameCut = false; Row(g); if (hot) _presetSlides = _nameCut ? look : ""; }
+            else Kept(g, look, rx, ry, rw, barH, Row);
+            void Row(Graphics g)
+            {
+            RowPlate(g, kind, rx, ry, rw, barH, hot, on, framed: true);
             if (id == _presetFlipped) ModSweep(g, rx, ry, rw, barH, (float)(Now - _presetFlippedAt), on);
             float jump = id == _presetFlipped ? Hop((float)(Now - _presetFlippedAt), on) : 0;
             KindBlock(g, kind, rx, ry, pic, barH, hot, on, jump);
@@ -529,7 +564,8 @@ public sealed partial class ClassicSurface
                 }
                 else if (m.Plugin && rw > 400 * s)
                     right -= ArtworkTheme.Label(g, "Plugin", FB(14 * s, true), A(ArtworkTheme.Muted), rx, ry, barH, 0, StringAlignment.Far, right - rx) + 12 * s;
-                ModName(g, m.Title, rx + pic + 12 * s, ry + (under ? 14 * s : barH / 2), (under ? 15.5f : 18.5f) * s, hot ? Color.White : ArtworkTheme.Text, hot ? 1 : 0, right - rx - pic - 14 * s, since: hot ? (float)(Now - _presetFramedAt) : 0);
+                ModName(g, m.Title, rx + pic + 12 * s, ry + (under ? 14 * s : barH / 2), (under ? 15 : rw > 400 * s ? 18.5f : 16) * s, hot ? Color.White : ArtworkTheme.Text, hot ? 1 : 0, right - rx - pic - 14 * s, rw > 400 * s, hot ? (float)(Now - _presetFramedAt) : 0, rw > 400 * s ? .88f : .8f);   // (little room: closer together and smaller, before it is cut)
+            }
             }
             Flash(id, rx, ry, rw, barH);
             Focusable(id, rx, ry, rw, barH);
@@ -550,7 +586,7 @@ public sealed partial class ClassicSurface
             "ps:code:off" => UiLocale.Text("Code patches are always off with this preset."),
             _ when framed.StartsWith("ps:mod:") && int.TryParse(framed[7..], out int i) && i < mods.Count =>
                 UiLocale.Text(mods[i].Missing ? "This mod is no longer installed. Turn it off to play the preset." : cur.Mods.Contains(mods[i].Name) ? "This preset turns this mod on." : "This preset leaves this mod off."),
-            _ when framed == "ps:sel:" + _presetEdit => UiLocale.Text(isDefault ? "Modded plays this preset" : "Set it as default to play it with Modded"),
+            _ when framed == "ps:sel:" + _presetEdit => UiLocale.Text(isDefault ? "Modded plays this preset." : "Set it as default to play it with Modded."),
             _ when framed.StartsWith("ps:sel:") => UiLocale.Text("Choose this preset to see or change its mods."),
             _ => "",
         };
@@ -562,11 +598,12 @@ public sealed partial class ClassicSurface
         float s = _s, e = ArtworkTheme.Ease(Clamp01((float)(Now - _viewAt) / .25f));
         bool wide = cw > 760 * s;
         float tw = wide ? cw * .46f : cw;
-        const string about = "A preset is a set of mods. Playing one turns its mods on and the others off. Nothing is uninstalled.";
-        float ah = g.MeasureString(UiLocale.Text(about), FB(17 * s), (int)tw).Height, all = 44 * s + 16 * s + ah + 30 * s + 50 * s, y = wide ? top + (bottom - top - all) / 2 : top + 20 * s;
+        string about = UiLocale.Text("A preset is a set of mods. Playing one turns its mods on and the others off. Nothing is uninstalled.");
+        if (NoModsYet) about += "\n" + UiLocale.Text("No mods yet. Add some on the Mods page first.");
+        float ah = g.MeasureString(about, FB(17 * s), (int)tw).Height, all = 44 * s + 16 * s + ah + 30 * s + 50 * s, y = wide ? top + (bottom - top - all) / 2 : top + 20 * s;
         var st = PushFade(g, e, 0);
         RowText(g, "No presets yet", 40 * s, ArtworkTheme.Text, x, y, tw, 44 * s);
-        ArtworkTheme.DrawWrapped(g, about, FB(17 * s), A(ArtworkTheme.Muted), x - 2 * s, y + 60 * s, tw + 4 * s, ah + 4 * s);
+        ArtworkTheme.DrawWrapped(g, about, FB(17 * s), A(ArtworkTheme.Muted), x - 5 * s, y + 60 * s, tw + 4 * s, ah + 4 * s);
         button("ps:new", "New preset", x + 2 * s, y + 90 * s + ah, 190 * s, 50 * s, true, 18 * s);
         _help = UiLocale.Text("Make a preset from the mods that are on now, or an empty one.");
         if (wide)
@@ -583,16 +620,15 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
     }
 
-    // The left end of a mod's row: its picture, filling a slanted block, or the mark of a mod.
     // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
-    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0)
+    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0, bool smaller = true)
     {
         if (localize) text = UiLocale.Text(text);
         if (w <= 0 || text == "") return;
         bool heavy = text.All(k => k < 0x180 || k == '\u2026');
         bool apart = heavy && px < 30 * _s && RowName(text, true).W * px / 100 <= w;   // (a little closer together before it gets smaller)
         float tw = heavy ? RowName(text, apart).W * px / 100 : ArtworkTheme.TextWidth(g, text, FH(px), 0, false);
-        if (tw > w) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
+        if (tw > w && smaller) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
         if (heavy) { ModName(g, text, x, y + h / 2, px, c, 0, w, apart, since); return; }   // (each letter pair spaced by its shape, as on Mods)
         var f = FH(px);
         if (ArtworkTheme.TextWidth(g, text, f, 0, false) > w)

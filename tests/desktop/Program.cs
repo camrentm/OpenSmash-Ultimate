@@ -4,16 +4,95 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using OpenSmash;
 using OpenSmash.Core;
+using OpenSmash.Visuals;
 
+MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
+if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else Console.WriteLine("SKIP --real-window: Windows only"); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
+if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
+if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
 if (args.Contains("--process-fixture"))
 {
     Console.WriteLine("stdout fixture");
     Console.Error.WriteLine("stderr fixture");
     Console.WriteLine(args[^1]);
     Environment.ExitCode = 7;
+    return;
+}
+if(args.Contains("--moves"))
+{   // (only where the arrows lead, MoveChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--old-launcher"))
+{   // (only a player's files from the Windows launcher and back, OldLauncherChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-old-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OldLauncherChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--access"))
+{   // (only less motion and what a screen reader is told, AccessChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-access-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{AccessChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--arena"))
+{   // (only SSBU Arena's pages, ArenaChecks.cs; its pictures go to the folder named after it)
+    string only=Directory.CreateTempSubdirectory("opensmash-arena-").FullName;
+    Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
+    var built=new Project(only,Project.CurrentPlatform);Directory.CreateDirectory(Path.GetDirectoryName(built.GameExecutable)!);File.WriteAllText(built.GameExecutable,"synthetic test fixture");
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{ArenaChecks.Run(only,args[^1]=="--arena"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--sounds"))
+{   // (only what a press sounds and looks like, MenuFeelChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--new-player"))
+{   // (only what a first-time player meets, NewPlayerChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-new-player-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--offline"))
+{   // (only without a connection, or with a bad one, OfflineChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-offline-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OfflineChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--starts"))
+{   // (only from Play to the game and back, StartChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}
+    catch(Exception error){Console.WriteLine(error);Environment.ExitCode=1;return;}   // (Windows: what still runs holds the folder, and that would be said instead)
+    Directory.Delete(only,true);return;
+}
+if(args.Contains("--stress"))
+{   // (longer than the suite's own round: StressChecks.cs)
+    Environment.SetEnvironmentVariable("OPENSMASH_SETUP_REPORTS","0");WindowFrame.UseCard(false);
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
+    if(args.Contains("memory")){string only=Directory.CreateTempSubdirectory("opensmash-memory-").FullName;try{StabilityChecks.Memory(only,args.Select(a=>int.TryParse(a,out int n)?n:0).Append(60).First(n=>n>15));}finally{Directory.Delete(only,true);}return;}
+    StressChecks.Longer(args);return;
+}
+if(args.Contains("--pad-tour"))
+{   // (only the walk over every page with a controller, PadTourChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-pads-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--input-fixture"))
@@ -82,9 +161,9 @@ try
     ChangeChecks.Tracker(root);
     // (v0.5.7) a copy on main after the release (an older installer took main) is offered the release, as on Windows;
     // main's channel and a git checkout keep "newer than main" up to date (stale_game 00183F10, 02-03/12)
-    Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is available: this copy is not the release's sources.",1),"update: a copy ahead of the release is offered the release");
+    Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is ready to install.",1),"update: a copy ahead of the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","diverged",3,false).State=="available","update: a copy on another line than the release is offered the release");
-    Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer version is on GitHub: 4 new commit(s).",4),"update: a newer release, as before");
+    Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer OpenSmash is ready to install.",4),"update: a newer release, as before");
     Check(MainWindow.UpdateDecision("v0.5.6","identical",0,false).State=="uptodate","update: the release's own tree");
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false,newer:true).State=="uptodate","update: a launcher newer than the release is never taken back to it");
     Check(MainWindow.UpdateDecision("main","behind",0,false).State=="uptodate","update: the main channel ahead of main: up to date, as before");
@@ -150,9 +229,9 @@ try
     string crashRelease=Path.Combine(root,"release-crash");
     int crashExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-crash-fixture",crashRelease],root),crashLog,()=>{readyCount++;File.WriteAllText(crashRelease,"");});
     Check(readyCount==1&&crashExit==23,"game monitor waits beyond readiness and captures abnormal exit exactly once");
-    Check(GameExitReport.Describe(crashExit,crashLog).Contains("synthetic renderer failure"),"crash report includes the actual logged error");
-    Check(GameExitReport.Describe(unchecked((int)0xC0000005),Path.Combine(root,"missing.log")).Contains("access violation"),"Windows crash reason is available even without a log");
-    Check(GameExitReport.Describe(23,Path.Combine(root,"missing.log")).Contains("did not report a specific cause"),"unknown crash reasons are not invented");
+    Check(GameExitReport.Describe(crashExit,crashLog,true)!.Small.Contains("synthetic renderer failure"),"crash report includes the actual logged error");
+    Check(GameExitReport.Describe(unchecked((int)0xC0000005),Path.Combine(root,"missing.log"),true,windows:true)!.Small.Contains("0xC0000005"),"a Windows crash has its code even without a log");
+    Check(GameExitReport.Describe(23,Path.Combine(root,"missing.log"),true)!.Body=="Something went wrong in the game.","unknown crash reasons are not invented");
     string normalMarker=Path.Combine(root,"normal-game-marker");
     int normalExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-launch-fixture",normalMarker,"normal"],root),Path.Combine(root,"normal-game.log"),()=>File.WriteAllText(normalMarker+".release",""));
     Check(normalExit==0,"normal game exit is distinguished from a crash");
@@ -160,7 +239,8 @@ try
     int earlyExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-fail-fixture"],root),Path.Combine(root,"early-game.log"),()=>earlyReady++);
     Check(earlyExit==9&&earlyReady==0,"startup crashes retain their exit code without hiding the launcher");
 
-    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions {
+    OpenSmash.Visuals.WindowFrame.UseCard(false);   // (no window opens on a black frame to ask for one: WindowFrameChecks.cs)
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions {
         UseHeadlessDrawing = false }).SetupWithoutStarting();
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
     var window = new MainWindow(["--project", root], root,enableBackgroundActions:false);
@@ -168,19 +248,20 @@ try
     var surface=window.Surface;surface.FrozenTime=5;surface.HdrSupported=surface.ArenaSupported=true;   // (every panel, as on Windows, whatever this test runs on)
     var restoreAfterGame=typeof(MainWindow).GetMethod("RestoreAfterGame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
     surface.GameRunning=true;window.Hide();
-    restoreAfterGame.Invoke(window,[normalExit,crashLog,root]);
+    restoreAfterGame.Invoke(window,[normalExit,crashLog,root,true,DateTime.UtcNow]);
     Check(window.IsVisible&&window.WindowState==WindowState.Normal&&!surface.GameRunning&&!surface.StartingGame,"normal game exit restores the hidden launcher instead of closing it");
     Check(!surface.HasPrompt,"normal close such as Alt+F4 does not show a false crash warning");
     surface.GameRunning=true;window.Hide();
-    restoreAfterGame.Invoke(window,[crashExit,crashLog,root]);
+    restoreAfterGame.Invoke(window,[crashExit,crashLog,root,true,DateTime.UtcNow]);
     Check(window.IsVisible&&surface.HasPrompt&&!surface.GameRunning,"abnormal game exit restores the launcher with a crash popup");
     surface.Activate("modal:no");
     bool openedCrashLogs=false;
-    surface.ShowGameFailure("Synthetic crash",()=>openedCrashLogs=true);
+    var crashed=new GameEnd("The game stopped","Synthetic crash","");
+    surface.ShowGameFailure(crashed,()=>openedCrashLogs=true);
     Check(surface.HasPrompt,"unexpected game exit opens a popup");
     surface.Activate("modal:no");
     Check(!surface.HasPrompt&&!openedCrashLogs,"Close dismisses the crash popup without opening logs");
-    surface.ShowGameFailure("Synthetic crash",()=>openedCrashLogs=true);
+    surface.ShowGameFailure(crashed,()=>openedCrashLogs=true);
     surface.Activate("modal:yes");
     Check(!surface.HasPrompt&&openedCrashLogs,"Open logs opens logs and dismisses the crash popup");
     Check(window.WindowDecorations==(OperatingSystem.IsWindows()?WindowDecorations.Full:WindowDecorations.None),"Windows uses native shell decorations while other platforms keep borderless mode");
@@ -309,6 +390,9 @@ try
     Check(OpenSmash.Visuals.ClassicSurface.MarketplaceHtml().Contains("invokeCSharpAction(JSON.stringify(value))"),"original marketplace page uses the portable host transport");
     surface.SetMods("{\"mods\":[{\"name\":\"example\",\"gamebanana\":\"123\",\"enabled\":false}]}");
     Check(surface.InstalledModIds.Contains("123"),"marketplace recognizes installed mods even when switched off");
+    surface.SetMods("{\"mods\":[{\"name\":\"bell\",\"gamebanana_item\":\"Sound/123\",\"enabled\":true}]}");
+    Check(surface.InstalledModIds.SequenceEqual(["Sound/123"]),"a sound is not taken for the mod with its number");
+    surface.SetMods("{\"mods\":[{\"name\":\"example\",\"gamebanana\":\"123\",\"enabled\":false}]}");
     string savedMods=surface.SavedModsFile(project),savedA=Path.Combine(root,"mods","Saved A"),savedB=Path.Combine(root,"mods","Saved B");
     string[] Rows(){var rows=new List<string>();for(int i=0;surface.ModNames(i).Length>0;i++)rows.AddRange(surface.ModNames(i));return rows.Order().ToArray();}
     Directory.CreateDirectory(savedA);Directory.CreateDirectory(Path.GetDirectoryName(savedMods)!);
@@ -373,6 +457,8 @@ try
     Check(surface.UpdatePromptEnabled,"update notifications default to enabled with no preference file");
     surface.SetUpdateResult("available","Synthetic update available.");prompt=surface.ShowUpdatePrompt();surface.FrozenTime=36;Capture("launcher-update-prompt");surface.Activate("update_prompt:dont");surface.Activate("update_prompt:later");Check(prompt.Result=="later"&&!surface.UpdatePromptEnabled,"original update opt-out persists in project configuration");
     var importChoice=surface.ChooseModImport();surface.Activate("modal:mid");Check(importChoice.Result=="link","Add mod preserves symbolic-link option");
+    importChoice=surface.ChooseModImport();surface.FrozenTime=36.5;Capture("launcher-add-mod");surface.Activate("modal:also");Check(importChoice.Result=="copy","Add mod takes a folder");
+    importChoice=surface.ChooseModImport();surface.Activate("modal:yes");Check(importChoice.Result=="file","Add mod takes a downloaded file");
     surface.Navigate("play");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
@@ -383,7 +469,7 @@ try
         void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}
         surface.PluginActivity(true);surface.PluginActivity(true,"libsmashline_hook.nro 2.1: fetched");surface.PluginActivity(false,"Check your internet connection, then try again.",true);
         Frame(26);Capture("launcher-plugins-stopped");
-        Key(Avalonia.Input.Key.Down);Frame(27);Check((string?)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_help",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)=="The log shows up here.","plugins: Down picks the log button");
+        Key(Avalonia.Input.Key.Down);Frame(27);Check((string?)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_help",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)=="See what the download wrote.","plugins: Down picks the log button");
         Key(Avalonia.Input.Key.Enter);Frame(28);Check(surface.HasPrompt,"plugins: the log opens in a box");Capture("launcher-plugins-log");
         surface.Activate("modal:yes");Frame(29);Check(!surface.HasPrompt,"plugins: the log closes again");
     }
@@ -402,9 +488,9 @@ try
         int gameRow=-1;for(int i=0;i<settingRows.Length;i++)if((string?)settingRows.GetValue(i)!.GetType().GetField("Key")!.GetValue(settingRows.GetValue(i))=="game_files")gameRow=i;
         string? requested=null;void Seen(string id)=>requested=id;surface.ActionRequested+=Seen;
         surface.Navigate("settings");surface.Activate($"set:{gameRow}");surface.ActionRequested-=Seen;
-        Check(gameRow>=0&&requested=="settings:game","Settings offers adding DLC to a built game");
+        Check(gameRow>=0&&requested=="settings:game","Settings offers changing a built game's files");
         surface.Navigate("setup");
-        Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","adding DLC reopens setup for a built game");
+        Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","changing the game files reopens setup for a built game");
         surface.Activate("act:home");
         Check(!surface.IsInstaller&&surface.CurrentView=="play","setup opened from Settings has a way back to the launcher");
     }
@@ -433,12 +519,19 @@ try
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
+    MoveChecks.Run(root);
+    WindowChecks.Run(root);
     RandomChecks.Run(root);
+    StabilityChecks.Run(root);
+    StressChecks.Run(root);
     SettingsChecks.Run(root);
+    OldLauncherChecks.Run(root);
+    DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
+    PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
@@ -447,12 +540,18 @@ try
     ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
+    MenuFeelChecks.Run(root);
+    AccessChecks.Run(root);
+    NewPlayerChecks.Run(root);NewPlayerChecks.NoController(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
+    ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     WindowFrameChecks.Run(root);
     PaceChecks.Run(root);
+    StartChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
+    OfflineChecks.Run(root);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
     SetupReportChecks.Run(root);   // (v0.5.5)

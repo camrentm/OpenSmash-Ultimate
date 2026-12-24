@@ -38,16 +38,19 @@ public sealed partial class ClassicSurface
     public void SetNews(List<Notice> posts, bool pictures = false)
     {
         if (_newsAnswer == NewsAnswer.Loading && _view == "news" && posts.Count > 0) _newsCameAt = Now;   // (the blank cards turn into them)
+        string open = _newsOpen && _view == "news" ? NewsPost?.Id ?? "" : "";
         _news = posts; _newsAnswer = NewsAnswer.Here;
         _newsAwaited.Clear();
-        if (pictures) _newsAwaited.UnionWith(posts.Where(n => n.Image.Length > 0).Select(n => n.Id));
+        if (pictures) _newsAwaited.UnionWith(posts.Where(n => n.Image.Length > 0 && !_newsImages.ContainsKey(n.Id)).Select(n => n.Id));
         NewsReadReload();
-        if (_view == "news") NewsEnter();
+        if (open != "" && posts.FindIndex(n => n.Id == open) is >= 0 and var at) _newsSel = at;   // (it is being read: it stays)
+        else if (_view == "news") NewsEnter();
         InvalidateVisual();
     }
 
     /// <summary>a post's picture (a PNG of a checked size: Notices.FetchImage), or null when it could not be fetched</summary>
     public void SetNewsImage(string id, byte[]? png) => ShowNewsImage(id, ReadNewsImage(png));
+    internal bool HasNewsImage(string id) => _newsImages.ContainsKey(id);
     internal void ShowNewsImage(string id, Bitmap? picture)
     {
         if (_newsAwaited.Remove(id)) _newsImageAt[id] = Now;
@@ -206,11 +209,11 @@ public sealed partial class ClassicSurface
         }
         if (_newsAnswer == NewsAnswer.Failed && key == Key.Enter) { Activate("news:again"); return true; }
         int cols = NewsColumns, at = _newsSel;
-        if (key == Key.Left) at--;
-        else if (key == Key.Right) at++;
+        if (key == Key.Left) at = at % cols > 0 ? at - 1 : at;   // (they stay in their row)
+        else if (key == Key.Right) at = at % cols < cols - 1 ? at + 1 : at;
         else if (key == Key.Up) at = at >= cols ? at - cols : at;
         else if (key == Key.Down) at = at + cols < _news.Count ? at + cols : at / cols < (_news.Count - 1) / cols ? _news.Count - 1 : at;
-        else if (key == Key.Enter) { OpenNewsPost(at); return true; }
+        else if (key == Key.Enter) { Activate("news:" + at); return true; }
         else return false;
         if (at != _newsSel && at >= 0 && at < _news.Count) SelectNews(at); else Bump(key);
         return true;
@@ -330,7 +333,7 @@ public sealed partial class ClassicSurface
         if (Math.Abs(_newsScroll - _newsScrollShown) < .3f) _newsScrollShown = _newsScroll;
 
         float move = Clamp01((float)(Now - _newsOpenAt) / NewsMove), open = 1 - (1 - move) * (1 - move); if (!_newsOpen) open = 1 - open;   // (quick at first, slower as it arrives: both ways)
-        if (open * 1.5f < 1) PaintNewsWall(g, W, bottom, !_newsOpen);   // (from there on the post's page covers it)
+        if (open * 1.5f < 1 || !_newsOpen) PaintNewsWall(g, W, bottom, !_newsOpen);   // (from there on the post's page covers it)
         if (NewsPost is { } post && open > 0) PaintNewsPost(g, post, W, bottom, open);
         _alpha = 1;
         _soundAt = _newsOpen ? "post:" + _newsSel + _newsOk : "wall:" + _newsSel;   // (MenuSounds.cs)
@@ -512,7 +515,7 @@ public sealed partial class ClassicSurface
     // a slanted light that passes over, once a second and a bit
     void NewsShine(Graphics g, RectangleF r)
     {
-        KeepsMoving(); float at = (float)(Now % 1.2 / .8), half = r.Height * .22f, lean = r.Height * .3f;
+        if (_calm) return; KeepsMoving(); float at = (float)(Now % 1.2 / .8), half = r.Height * .22f, lean = r.Height * .3f;
         if (at > 1) return;
         float x = r.X - half - lean + (r.Width + 2 * (half + lean)) * at;
         var st = g.Save(); g.SetClip(r, CombineMode.Intersect);
@@ -661,7 +664,7 @@ public sealed partial class ClassicSurface
             if (line != "" && wide(next) > w) { lines.Add(line); next = word; }
             while (next.Length > 1 && wide(next) > w)
             {   // (a word, or a line without spaces, longer than the column)
-                int n = next.Length - 1; while (n > 1 && wide(next[..n]) > w) n--;
+                int n = 1, over = next.Length; while (over - n > 1) if (wide(next[..((n + over) / 2)]) > w) over = (n + over) / 2; else n = (n + over) / 2;   // (halved each time: letter by letter, a post in Japanese stood still for seconds)
                 lines.Add(next[..n]); next = next[n..];
             }
             line = next;
@@ -728,7 +731,13 @@ public sealed partial class ClassicSurface
     // The opened post's background and top, and how large its picture is there.
     Bitmap NewsSheet(float w, float h, float headH) => Drawn("news:page", w, h, (to, w, h) => PaintNewsSheet(to, w, h, headH, _s));
     const float NewsHead = 96;
-    (bool Wide, float W, float H) NewsPostPicture(int W) { float cw = W - 2 * Gutter * _s; bool wide = cw >= 760 * _s; float w = wide ? cw * .515f : cw; return (wide, w, w * 9 / 16); }
+    (bool Wide, float W, float H) NewsPostPicture(int W)
+    {
+        float cw = W - 2 * Gutter * _s; bool wide = cw >= 760 * _s; if (!wide) return (false, cw, cw * 9 / 16);
+        // (on a very wide screen its height is what there is room for: over the count of the posts)
+        float w = Math.Min(cw * .515f, Math.Max(200 * _s, ClientSize.Height - (HeaderH + NewsHead + 36 + StatusH + 28 + 58 + 22) * _s) * 16 / 9);
+        return (true, w, w * 9 / 16);
+    }
     // Both are drawn while the wall stands still, one a frame, so that opening the selected post starts without a wait.
     void NewsPrepare(int W, float bottom)
     {
@@ -743,12 +752,15 @@ public sealed partial class ClassicSurface
     {
         float s = _s, x = Gutter * s, cw = W - 2 * x, y = HeaderH * s - 1, headH = NewsHead * s, top = y + headH + 36 * s;
         bool live = open >= 1; var (wide, pw, ph) = NewsPostPicture(W);
-        if (open < .15f) { Picture(); return; }   // (the top changes at once: two titles never lie over each other)
+        bool leaving = !_newsOpen;
+        if (open < .15f && !leaving) { Picture(); return; }   // (the top changes at once, both ways: two titles never lie over each other)
+        var under = g.Save(); if (leaving) g.SetClip(new RectangleF(0, NewsTop * s, W, bottom - NewsTop * s), CombineMode.Intersect);
         _alpha = Math.Min(1, open * 1.5f);
         var page = NewsSheet(W, bottom - y, headH);
-        g.DrawImage(page, new RectangleF(0, y, W, bottom - y), _alpha);
+        float tall = leaving ? (bottom - NewsTop * s) / (1 - headH / (bottom - y)) : bottom - y;   // (on the way back what lies under its top reaches up to the wall's, which is lower)
+        g.DrawImage(page, new RectangleF(0, bottom - tall, W, tall), _alpha);
         _alpha = 1;
-        if (!live) { var st = g.Save(); g.SetClip(new RectangleF(0, y, W, headH)); g.DrawImage(page, new RectangleF(0, y, W, bottom - y)); g.Restore(st); }
+        if (!live && !leaving) { var st = g.Save(); g.SetClip(new RectangleF(0, y, W, headH)); g.DrawImage(page, new RectangleF(0, y, W, bottom - y)); g.Restore(st); }
 
         // the top: the way back, the yellow bar, the title and the line under it
         float bx = Math.Max(x - 52 * s, 6 * s), size = 40 * s, tx = Math.Max(x, bx + size + 12 * s), hv = ArtworkTheme.Ease(Hov("nav:back", _hover == "nav:back"));
@@ -786,12 +798,12 @@ public sealed partial class ClassicSurface
         if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover is "news:ok" or "news:open" && _newsOk != (_hover == "news:ok")) (_newsOk, _newsButtonAt) = (!_newsOk, Now); }
         float by = bottom - 28 * s - bh, split = 22 * s, left = wide ? textX : x, bw = (W - x - left - split) / 2;
         // (alike, unless the post's own words need more)
-        float own = !NewsHasButton ? bw : Math.Clamp(NewsNameWidth(g, post.Button, 28 * s) + 48 * s, bw, 2 * bw - 150 * s); bw = 2 * bw - own;
+        float own = !NewsHasButton ? bw : Within(NewsNameWidth(g, post.Button, 28 * s) + 48 * s, bw, Math.Max(bw, 2 * bw - 150 * s)); bw = 2 * bw - own;
         if (NewsHasButton) PaintNewsButton(g, "news:open", post.Button, left, by, own, bh, !_newsOk, _newsButtonAt, live);
         PaintNewsButton(g, "news:ok", UiLocaleText("OK"), W - x - bw, by, bw, bh, _newsOk || !NewsHasButton, _newsButtonAt, live);
         if (_news.Count > 1) { if (wide) PaintNewsTurner(g, x + pw / 2, by + bh / 2, 0, words, live); else PaintNewsTurner(g, W - x + 12 * s, y + headH / 2, 1, words, live); }
         _help = _newsOk || !NewsHasButton ? UiLocaleText("Back to all news.") : NewsOpensPage ? UiLocaleText("Opens Ranked.") : UiLocaleText("Opens in your browser.");
-        _alpha = 1;
+        _alpha = 1; g.Restore(under);
         // (the pictures of the posts beside it, one a frame while nothing moves: turning to them starts without a wait)
         if (live && Now - Math.Max(_newsOpenAt, _newsTurnAt) is var still && still > .35) NewsPicture(_news[Math.Clamp(_newsSel + (still < .4 ? 1 : -1), 0, _news.Count - 1)], pw, ph);
 
@@ -853,7 +865,7 @@ public sealed partial class ClassicSurface
         float s = _s, px = 28 * s, tw = NewsNameWidth(g, text, px), room = w - 48 * s;
         if (tw > room) px *= room / tw;
         if (on && live) Pressable(g, id, Corners(new(x, y, w, h), 6 * s), Button); else Button();
-        if (live) AddHit(id, x, y, w, h);
+        if (live) { Says(id, text); AddHit(id, x, y, w, h); }
 
         void Button()
         {

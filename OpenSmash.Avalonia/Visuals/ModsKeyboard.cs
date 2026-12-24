@@ -18,14 +18,14 @@ public sealed partial class ClassicSurface
         {
             var line=_modLines.FirstOrDefault(m=>"modpick:"+m.GroupKey==_openDropdownKey);
             if(line==null){_openDropdownKey=null;return true;}
-            if(key is Key.Up or Key.Down)_dropdownHoverIndex=Math.Clamp(_dropdownHoverIndex+(key==Key.Up?-1:1),0,line.Names.Length-1);
-            if(key==Key.Enter&&_dropdownHoverIndex>=0){ActionRequested?.Invoke("modvariant:"+line.Names[_dropdownHoverIndex]);_openDropdownKey=null;}
+            if(key is Key.Up or Key.Down){int was=_dropdownHoverIndex;_dropdownHoverIndex=Math.Clamp(was+(key==Key.Up?-1:1),0,line.Names.Length-1);if(_dropdownHoverIndex==was)Bump(key);}
+            if(key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<line.Names.Length){ActionRequested?.Invoke("modvariant:"+line.Names[_dropdownHoverIndex]);_openDropdownKey=null;Sound(MenuSound.Choose);}
             if(key==Key.Escape)_openDropdownKey=null;
             return true;
         }
         if(_view=="setup_modding")
         {
-            if(key is Key.Left or Key.Right){_keys=true;_hover="";_sel=Math.Clamp(_sel+(key==Key.Right?1:-1),0,PluginActionIds.Length-1);return true;}
+            if(key is Key.Left or Key.Right){(_keys,_hover)=(true,"");if(_sel<PluginTiles.Length)_sel=Math.Clamp(_sel+(key==Key.Right?1:-1),0,PluginTiles.Length-1);return true;}   // (the log's button is alone in its row)
             if(key==Key.Enter){string id=PluginActionIds[Math.Clamp(_sel,0,PluginActionIds.Length-1)];if(id=="setup_log"||!_setupModding&&!(id=="act:rebuild"&&Busy))Activate(id);return true;}
             if(key==Key.Down&&HasSetupLog)(_keys,_hover,_sel)=(true,"",PluginTiles.Length);
             if(key==Key.Up&&_sel>=PluginTiles.Length)(_keys,_hover,_sel)=(true,"",0);
@@ -73,7 +73,7 @@ public sealed partial class ClassicSurface
             else if(_sel<ModActionCount){if(ModActionIds[_sel]!="act:add"||!Busy)Activate(ModActionIds[_sel]);}
             else if(picked>=0)
             {
-                Activate(_modPart switch{"remove"=>"modremove:","pick"=>"modpick:dd:","open"=>"modopen:",_=>"modtoggle:"}+picked);
+                Activate(_modPart switch{"remove"=>"modremove:","folder"=>"modfolder:","pick"=>"modpick:dd:","open"=>"modopen:",_=>"modtoggle:"}+picked);
                 if(_modPart=="pick")_dropdownHoverIndex=_modLines[picked].Active;
             }
             return true;

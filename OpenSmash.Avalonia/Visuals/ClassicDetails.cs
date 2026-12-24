@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
     string? _openDropdownKey,_editingKey;
     bool _settingsLoaded;
     float _settingsRowH,_settingsViewTop,_settingsViewH,_settingsMaxScroll,_settingsScroll,_settingsTrackTop,_settingsTrackH,_settingsThumbH;
-    float[] _sectionTop=[],_rowTop=[],_rowHeadH=[];   // (_rowHeadH: the height of the section heading over a row, 0: none)
+    float[] _rowTop=[],_rowHeadH=[];   // (_rowHeadH: the height of the section heading over a row, 0: none)
     readonly Dictionary<string,(float X,float W)> _levelTracks=new();   // (this frame's rows with a level: where each one's track is)
     double _ddAt;
     List<ModLine> _modLines=[];
@@ -33,8 +33,6 @@ public sealed partial class ClassicSurface
     int _setupProgress;
     string _setupStep="",_setupLog="",_setupSaid="";
     bool _setupModding;
-    readonly Dictionary<string,Bitmap> _modThumbs=new();
-    readonly Dictionary<string,string> _modThumbFiles=new();   // (the file each one was read from, and when that was written)
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
@@ -45,12 +43,6 @@ public sealed partial class ClassicSurface
     int[] _modCounts=new int[4];
     static readonly string[] ModShowKeys=["all","on","off","warn"],ModShowNames=["All","On","Off","Warnings"];
     void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount){(_modBar,_modPart)=(_modLines.Count>0||_modFind==""?"":"modfind","");_sel=_modLines.Count>0?ModActionCount:0;}InvalidateVisual();}
-    void ModsShowStep(int step)
-    {
-        var keys=ModShowKeys.Where((k,i)=>i<3||_modCounts[3]>0||_modShow=="warn").ToArray();
-        int at=Math.Clamp(Array.IndexOf(keys,_modShow)+step,0,keys.Length-1);
-        if(keys[at]!=_modShow){_modShow=keys[at];ModsRefilter(false);}
-    }
     bool ModsSearchOff(){if(_openDropdownKey?.StartsWith("modpick:")==true){_openDropdownKey=null;InvalidateVisual();return true;}if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
     void ModsFilterOff(){if(_modFind.Length==0&&!_modFindOn&&_modShow=="all")return;_modFind="";_modFindOn=false;_modShow="all";BuildModLines();}   // (they do not outlive the page)
     // (typing on the Mods page searches its list: no box to click first. Not under a prompt or an open list)
@@ -85,7 +77,6 @@ public sealed partial class ClassicSurface
         PageSeen();   // (ModsArtwork.cs)
         if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
     }
-    GraphicsState PushReveal(Graphics g,int i,bool repeat=true)=>PushFade(g,ArtworkTheme.Ease(Clamp01(((float)(Now-_viewAt)-.05f-(repeat?i%6:i)*.02f)/.2f)),26*_s);
     Rectangle _editFitted;
     void FitSettingEdit(Rectangle rect)
     {
@@ -96,10 +87,26 @@ public sealed partial class ClassicSurface
     // A new language: fonts (CJK faces) and text outlines are rebuilt, and the mod browser gets the same catalog.
     void OnUiLanguageChanged()
     {
-        _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();InvalidateVisual();
+        _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();BuildModLines();InvalidateVisual();   // (the mods' rows hold words too)
         _ = MarketplaceScript(UiLocale.WebScript+"window.__opensmashSetLocale && window.__opensmashSetLocale(window.__opensmashLocale);");
     }
-    void LoadSettings() { if(Project!=null)ReadSettings(); }
+    // (a file that another program holds: the page opens with what was read last, and says so)
+    void LoadSettings()
+    {
+        if(Project!=null&&ReadSettingsOrKeep() is {} fault)
+            Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!HasPrompt)Alert("Could not read the settings",fault.Message);});   // (after the page has opened: Navigate closes what is open)
+    }
+    // (reading begins by forgetting what was read before: what a file refuses to give is put back)
+    Exception? ReadSettingsOrKeep()
+    {
+        var was=_iniValues.ToArray();var changed=_changedSettings.ToArray();
+        try{ReadSettings();return null;}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+        {
+            foreach(var (key,value) in was)_iniValues[key]=value;
+            _changedSettings.UnionWith(changed);return error;
+        }
+    }
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
     public bool ValidateSettingsForPlay()
     {
@@ -109,7 +116,13 @@ public sealed partial class ClassicSurface
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
         if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
         if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
-        try{WriteSettingsFiles();return true;}catch(Exception error){Alert("Could not save",error.Message);return false;}
+        return SaveSettings();
+    }
+    /// <summary>the changed settings written; false, said and in the launcher's log when a file could not be</summary>
+    bool SaveSettings()
+    {
+        try{WriteSettingsFiles();return true;}
+        catch(Exception error){OpenSmash.Core.Updater.Log(Project.Root,"settings: not saved ("+error.Message+")");Alert("Could not save",error.Message);return false;}
     }
     public void ChangeSetting(string key,string value)
     {
@@ -136,7 +149,7 @@ public sealed partial class ClassicSurface
         if(key is "room_server" or "room_nickname" or "room_format")
         {
             _iniValues[key]=value;_changedSettings.Add(key);
-            try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
+            SaveSettings();
             InvalidateVisual();return;
         }
         if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
@@ -161,13 +174,13 @@ public sealed partial class ClassicSurface
             if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
             {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,value)){_editingKey=null;_settingEdit.IsVisible=false;}
-            try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
+            SaveSettings();
             InvalidateVisual();return;
         }
         _changedSettings.Add(key);
-        _iniValues[key]=value;
+        _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
         if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
-        try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
+        SaveSettings();
         if(OpenSmash.Core.Arena.ArenaShared.ArenaIdOf(key)!=null)ArenaSharedChanged?.Invoke(key);
         InvalidateVisual();
     }
@@ -189,11 +202,13 @@ public sealed partial class ClassicSurface
         {string group=_mods.FirstOrDefault(m=>_modLines[row].Names.Contains(m.Name))?.Group??"";if(!_openGroups.Remove(group))_openGroups.Add(group);BuildModLines();return true;}
         if(id.StartsWith("modrow:")||id.StartsWith("modtoggle:")){if(int.TryParse(id[(id.IndexOf(':')+1)..],out int switched))ModToggle(id[3]=='r'?switched-ModActionCount:switched);return true;}   // (anywhere on a mod's row: its switch)
         if(id=="setup_log"){Alert("Log",string.Join("\n",_setupLog.Split('\n',StringSplitOptions.RemoveEmptyEntries).TakeLast(12)));return true;}
-        if(id=="modfind"){_modFindOn=true;return true;}
+        if(id=="modfind"){if(_padKey)OpenBoard("Search",_modFind,40,false,text=>{_modFind=text.Trim();ModsRefilter(true);},fresh:true);else _modFindOn=true;return true;}   // (PadBoard.cs)
         if(id=="modfind:clear"){ModsSearchOff();return true;}
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
         if(id.StartsWith("modremove:")&&int.TryParse(id[10..],out int gone)&&gone>=0&&gone<_modLines.Count)
         {_sel=ModActionCount+gone;ActionRequested?.Invoke("act:remove");return true;}   // (the x on a mod's row: that row is picked, then removed as DEL removes it - it asks first)
+        if(id.StartsWith("modfolder:")&&int.TryParse(id[10..],out int mine)&&mine>=0&&mine<_modLines.Count)
+        {var of=_modLines[mine];if(!HasFolder(of))return true;_sel=ModActionCount+mine;ActionRequested?.Invoke("modfolder:"+of.Names[of.Pick?Math.Clamp(of.Active,0,of.Names.Length-1):0]);return true;}   // (of a mod with colors: the folder of the chosen one)
         if(id.StartsWith("modpick:dd:")&&int.TryParse(id[11..],out int pick)&&pick>=0&&pick<_modLines.Count)
         {_openDropdownKey="modpick:"+_modLines[pick].GroupKey;_ddAt=Now;_ddFirst=-1;_dropdownHoverIndex=-1;return true;}
         if(id.StartsWith("modpick:opt:")&&int.TryParse(id[12..],out int variant))
@@ -227,16 +242,17 @@ public sealed partial class ClassicSurface
     }
     async Task StorageStatusAsync()
     {
-        if(Project==null||_storageBusy)return;_storageBusy=true;_storageText="Looking…";_saveDisk=null;
+        if(Project==null||_storageBusy)return;_storageBusy=true;_storageText="Looking…";_storageFailed=null;_saveDisk=null;bool ok=false;
         try
         {
             var lines=new List<string>();int code=await ProcessRunner.Run(new Command(Project.Python,[Project.PathIn("tools","data_location.py")],Project.Root),lines.Add,CancellationToken.None);
-            _storageText=(code==0?"":"Could not read where the folders are:\n")+string.Join("\n",lines);
+            _storageText=(code==0?"":"Could not read where the folders are:\n")+string.Join("\n",lines);ok=code==0;
         }
         catch(Exception error){_storageText=error.Message;}
-        finally{_storageBusy=false;InvalidateVisual();}
+        finally{_storageBusy=false;if(!ok)_storageFailed=_settingsPageAt;InvalidateVisual();}
     }
-    public void SetStorageResult(string text) { _storageText=text;_storageBusy=false;InvalidateVisual(); }
+    double? _storageFailed;   // (the page as it was opened when the folders could not be read)
+    public void SetStorageResult(string text) { _storageText=text;_storageFailed=null;_storageBusy=false;InvalidateVisual(); }
 
     // Storage's "Save disk space" (config/save_disk.txt, OpenSmash.Core DiskSpace.cs; the Windows launcher's
     // ToggleSaveDisk): read once, written at once like the other switches. Not on macOS (no in-place data there).
@@ -256,34 +272,28 @@ public sealed partial class ClassicSurface
     public void SetMods(string json)
     {
         using var doc=JsonDocument.Parse(json);
-        _plugins=Project!=null&&Directory.Exists(Project.PathIn("skyline","plugins"))?Directory.GetFiles(Project.PathIn("skyline","plugins"),"*.nro").Length:0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
-        // (a picture that is still the same file is kept: decoding them all again at every switch held the page up)
-        var had=_modThumbs.ToDictionary(p=>p.Key,p=>p.Value);_modThumbs.Clear();bool anew=false;
+        _modPictures.Clear();   // (only where they are: ModPictures.cs reads the one that is looked at)
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
         if(doc.RootElement.TryGetProperty("plugins",out var plugins))foreach(var item in plugins.EnumerateArray())_stdPlugins.Add((Str(item,"name"),Str(item,"version"),Bool(item,"fetched")??false,Str(item,"status"),Str(item,"source")));
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
         {
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
-            bool on=Bool(item,"enabled")??true;int files=(int)(Num(item,"files")??0);
+            bool on=Bool(item,"enabled")??true;
             string group=Str(item,"group");
-            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
-            foreach(var (key,path) in new[]{(name,Str(item,"thumb")),("g:"+group,Str(item,"group_thumb"))})
-                if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try
-                {
-                    string file=path+"|"+File.GetLastWriteTimeUtc(path).Ticks;
-                    if(_modThumbFiles.GetValueOrDefault(key)==file&&had.Remove(key,out var same))_modThumbs[key]=same;
-                    else{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));_modThumbFiles[key]=file;anew=true;}
-                }
-                catch(IOException){}
+            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Skipped=(int)(Num(item,"skipped")??0)});
+            string picture=Str(item,"picture"),image=Str(item,"image");long written=0;
+            try{if(picture!="")written=File.GetLastWriteTimeUtc(picture).Ticks;}catch(IOException){}
+            _modPictures[name]=new(picture,image,Str(item,"thumb"),written);
+            if(group!=""&&(!_modPictures.TryGetValue("g:"+group,out var pack)||pack.File==""&&pack.Url==""))_modPictures["g:"+group]=new(picture,image,Str(item,"group_thumb"),written);
         }
-        foreach(var gone in had.Values)gone.Dispose();if(anew||had.Count>0)_modThumbsAt++;
+        // (the code patches' switch does nothing without a mod: on its own it hid that there are none, and what to do about it)
+        if(!HasMods)_mods.Clear();
         BuildModLines();ModsArrived();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];
-    public bool ModEnabled(int index)=>index>=0&&index<_modLines.Count&&_modLines[index].Enabled;
     public string[] SelectedModNames=>ModNames(_sel-ModActionCount);
+    const string PluginsReady="Community plugins are ready";
     public void PluginActivity(bool running,string text="",bool failed=false)
-    {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}_setupSaid=text;if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
-    public void SelectMod(string id) {if(int.TryParse(id.Split(':').Last(),out int row))_sel=row;InvalidateVisual();}
+    {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":PluginsReady;if(running&&text==""){_setupLog="";_setupProgress=0;}_setupSaid=text;if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
 }

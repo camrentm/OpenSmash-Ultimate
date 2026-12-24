@@ -4,7 +4,7 @@ using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    // One line of the list. State: wait, run, done, skip, dry, fail; Share: how far this step is, or less than 0 when that is not known.
+    // One line of the list. State: wait, run, done, skip, dry, fail, stop (by the player); Share: how far this step is, or less than 0 when that is not known.
     readonly record struct SetupStep(string Title, string State, string End, float Share = -1);
 
     // The picture: OpenSmash's mark on the page's colour, green when it is done and red when it stopped. `share` less than 0: not known.
@@ -24,14 +24,14 @@ public sealed partial class ClassicSurface
         LivingMark(g, "vanilla", cx, cy, r * 1.2f, A(Color.White));
         void Arc(float from, float sweep, Color ink) { using var path = new GraphicsPath(); using var pen = new Pen(A(ink), wide); path.AddArc(cx - q, cy - q, 2 * q, 2 * q, from, sweep); g.DrawPath(pen, path); }
         Color way = ended == false ? Color.FromArgb(255, 236, 92, 80) : ended == true ? Color.FromArgb(255, 92, 210, 120) : Color.FromArgb(255, 255, 214, 50);
-        if (share < 0) Arc(Lively ? (float)(Now % 1.4 / 1.4 * 360) - 90 : -90, 80, way);
+        if (share < 0) Arc(Awake ? (float)(Now % 1.4 / 1.4 * 360) - 90 : -90, 80, way);
         else
         {
             float sweep = 360 * Glide("setup:ring", Math.Clamp(share, 0, 1), 6);
             if (sweep > .5f) Arc(-90, Math.Min(359.9f, sweep), way);
             // (a glint runs along what is done, so that a long step does not look stuck)
             float glint = (float)(Now % 2.6 / 1.5);
-            if (ended == null && Lively && glint < 1 && sweep > 6) Arc(-90 + (sweep - Math.Min(22, sweep)) * glint, Math.Min(22, sweep), ArtworkTheme.Fade(Color.White, .7f * MathF.Sin(MathF.PI * glint)));
+            if (_running && Lively && glint < 1 && sweep > 6) Arc(-90 + (sweep - Math.Min(22, sweep)) * glint, Math.Min(22, sweep), ArtworkTheme.Fade(Color.White, .7f * Life * MathF.Sin(MathF.PI * glint)));
         }
         if (ended == true) Shine(g, cx, cy, r, (since - .18f) / .5f, .8f);
         g.Restore(st);
@@ -42,7 +42,7 @@ public sealed partial class ClassicSurface
     }
 
     // What is under the picture: how far, and one or two lines.
-    void PaintSetupShare(Graphics g, float cx, float y, float w, string large, string line, string small)
+    void PaintSetupShare(Graphics g, float cx, float y, float w, string large, string line, string small, bool bad)
     {
         float s = _s, px = 58 * s; px = Math.Min(px, px * w / Math.Max(1, NameWidth(large, px)));
         PaintName(g, large, cx, y + 26 * s, px, OptInk, 0, Color.Transparent);
@@ -51,18 +51,19 @@ public sealed partial class ClassicSurface
             if (text == "") return;
             var (f, shown) = FitNav(g, text, size, w, bold); ArtworkTheme.Label(g, shown, f, A(c), cx - w / 2, at, 24 * s, 0, StringAlignment.Center, w);
         }
-        Line(line, y + 66 * s, 18 * s, OptInk, true); Line(small, y + (line == "" ? 66 : 92) * s, 16 * s, ArtworkTheme.Muted, false);
+        Line(line, y + 66 * s, 18 * s, OptInk, true); Line(small, y + (line == "" ? 66 : 92) * s, 16 * s, bad ? SetupRed : ArtworkTheme.Muted, bad);
     }
 
     // The steps in the room there is: those round the one under way when there are too many.
     void PaintSetupSteps(Graphics g, IReadOnlyList<SetupStep> steps, float x, float y, float w, float room, float most = 48)
     {
         float s = _s, pitch = Math.Clamp(room / Math.Max(1, steps.Count), 37 * s, most * s), h = pitch - Math.Min(9 * s, pitch * .2f); int fit = Math.Max(1, (int)((room + 9.5f * s) / pitch));
-        int focus = 0; for (int i = 0; i < steps.Count; i++) if (steps[i].State is "run" or "fail") { focus = i; break; } else if (steps[i].State != "wait") focus = i;
+        int focus = 0; for (int i = 0; i < steps.Count; i++) if (steps[i].State is "run" or "fail" or "stop") { focus = i; break; } else if (steps[i].State != "wait") focus = i;
         int first = Math.Clamp(focus - fit / 2, 0, Math.Max(0, steps.Count - fit)), last = Math.Min(steps.Count, first + fit);
         for (int i = first; i < last; i++) { var st = PushIn(g, i - first); PaintSetupStep(g, i, steps[i], x, y + (i - first) * pitch, w, h); PopFade(g, st); }
         if (steps.Count > fit) ArtworkTheme.Label(g, OpenSmash.Launcher.UiLocale.Format("Steps {0} to {1} of {2}", first + 1, last, steps.Count), FB(14 * s), A(ArtworkTheme.Muted), x, y + (last - first) * pitch - 4 * s, 22 * s, 0, StringAlignment.Far, w);
     }
+    float _gearTurn;
     void PaintSetupStep(Graphics g, int n, SetupStep step, float x, float y, float w, float h)
     {
         float s = _s, end = Math.Min(170 * s, w * .32f), split = x + w - end; string state = step.State;
@@ -70,7 +71,7 @@ public sealed partial class ClassicSurface
         {
             float at = l + w - end, cut = h * .42f; bool wait = state == "wait";
             OptEdge(d, l, t, w, h, wait ? .35f : 1);
-            using (var b = new SolidBrush(wait ? ArtworkTheme.Mix(OptPale, ArtworkTheme.Bg, .4f) : state is "run" or "fail" ? Color.White : OptPale)) d.FillRectangle(b, l, t, w, h);
+            using (var b = new SolidBrush(wait ? ArtworkTheme.Mix(OptPale, ArtworkTheme.Bg, .4f) : state is "run" or "fail" or "stop" ? Color.White : OptPale)) d.FillRectangle(b, l, t, w, h);
             using var p = PolyPath((l, t), (at + cut / 2, t), (at - cut / 2, t + h), (l, t + h));
             Color dark = state switch { "run" => Vivid(PageColor()), "fail" => Vivid(SetupRed), "wait" => ArtworkTheme.Mix(OptPale, ArtworkTheme.Bg, .1f), _ => OptSlate };
             using (var b = new SolidBrush(dark)) d.FillPath(b, p);
@@ -91,20 +92,20 @@ public sealed partial class ClassicSurface
         if (state == "wait") PaintName(g, (n + 1).ToString(), mx, cy, 16 * s, ink, 0, Color.Transparent);
         else if (state == "run")
         {   // (a gear that turns)
-            float turn = Lively ? (float)(Now % 4 / 4 * Math.Tau) : 0, a = z * 1.1f / 48 * MathF.Cos(turn), b = z * 1.1f / 48 * MathF.Sin(turn);
+            if (Lively && Life > 0) _gearTurn = (float)(Now % 4 / 4 * Math.Tau);   // (it stands still on a page that rests: once a second would be a jerk)
+            float turn = Lively ? _gearTurn : 0, a = z * 1.1f / 48 * MathF.Cos(turn), b = z * 1.1f / 48 * MathF.Sin(turn);
             DrawMark(g, "gear", new Turn(a, b, mx - 24 * a + 24 * b, cy - 24 * b - 24 * a).At, A(ink));
         }
-        else DrawMarkIn(g, state switch { "fail" => "opt:warn", "skip" => "skip", "dry" => "about", _ => "check" }, mx - z * pop / 2, cy - z * pop / 2, z * pop, A(state == "done" ? Color.FromArgb(255, 104, 224, 134) : ink));
+        else DrawMarkIn(g, state switch { "fail" => "opt:warn", "stop" => "opt:pause", "skip" => "skip", "dry" => "about", _ => "check" }, mx - z * pop / 2, cy - z * pop / 2, z * pop, A(state == "done" ? Color.FromArgb(255, 104, 224, 134) : ink));
         float left = x + h * 1.4f, npx = 19 * s, room = split - left - 16 * s; string title = UiLocaleText(step.Title);
         npx *= Math.Clamp(room / Math.Max(1, WordWidth(title, npx)), .74f, 1);
         while (title.Length > 2 && WordWidth(title, npx) > room) title = title.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
         PaintWord(g, title, left + WordWidth(title, npx) / 2, cy, npx, ink, state == "run" ? 1 : 0);
         if (step.End == "") return;
         float ex = split + cut / 2, er = x + w - ex, epx = 17 * s; epx *= Math.Min(1, (er - 16 * s) / Math.Max(1, NameWidth(step.End, epx)));
-        PaintName(g, step.End, ex + er / 2, cy, epx, state == "fail" ? SetupRed : state == "run" ? OptInk : ArtworkTheme.Fade(OptInk, .72f), 0, Color.Transparent);
+        PaintName(g, step.End, ex + er / 2, cy, epx, state == "fail" ? SetupRed : state is "run" or "stop" ? OptInk : ArtworkTheme.Fade(OptInk, .72f), 0, Color.Transparent);
     }
 
-    // What stopped it, on a red card. Returns where it ends.
     // The scripts write for a console: on the page the card says that it is an error, the log is another tab and a button runs it again.
     internal static string ForThePage(string error)
     {
@@ -112,14 +113,26 @@ public sealed partial class ClassicSurface
         return System.Text.RegularExpressions.Regex.Replace(error, @"\brun this again\b", "resume");
     }
 
-    float PaintSetupStop(Graphics g, float x, float y, float w, float most, string error, string hint)
+    // What the player can do something about, said plainly in place of a program's own words; "" for anything else. The report and the
+    // log keep the error as it was.
+    string _errShown = "";
+    string SetupTrouble()
+    {
+        var said = _log.Skip(Math.Max(0, _log.Count - 400)).Append(_errMsg).ToList();
+        return said.Any(OpenSmash.Core.SmartAppControl.Mentions) ? "Windows' Smart App Control blocked part of the build. Turn it off in Windows Security, under App & browser control, then resume." : said.Any(DriveFull) ? "The drive is full. Free some space, then resume." : "";
+    }
+    internal static bool DriveFull(string line) => new[] { "No space left on device", "[Errno 28]", "WinError 112", "not enough space on the disk" }.Any(words => line.Contains(words, StringComparison.OrdinalIgnoreCase));
+
+    // What stopped it, on a red card. Returns where it ends.
+    float PaintSetupStop(Graphics g, float x, float y, float w, float most, string error, string hint, string title = "What stopped it", string mark = "opt:warn", Color? tone = null)
     {
         float s = _s, pad = 24 * s, iw = w - 2 * pad; var ef = FB(17 * s, true); var hf = FB(15.5f * s);
         float High(string text, Font f, float limit) => text == "" ? 0 : Math.Min(limit, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), f, (int)iw).Height + 4 * s);
         // (a compiler's error can be long: smaller then, and cut at a word when that is not enough; the log has all of it)
         float limit = most - 90 * s; float Tall(string text) => g.MeasureString(text, ef, (int)iw).Height + 4 * s;
-        error = OpenSmash.Launcher.UiLocale.Text(ForThePage(error));
+        error = OpenSmash.Launcher.UiLocale.Message(ForThePage(error));
         if (System.Text.RegularExpressions.Regex.IsMatch(error, "^[a-z]+ ")) error = char.ToUpperInvariant(error[0]) + error[1..];   // (the build's own begin small: they follow a name in its log)
+        hint = OpenSmash.Launcher.UiLocale.Message(hint);
         if (Tall(error) > limit) ef = FB(14.5f * s);
         if (Tall(error) > limit)
         {
@@ -128,7 +141,7 @@ public sealed partial class ClassicSurface
             error = string.Join(' ', words[..from]) + "\u2026";
         }
         float eh = High(error, ef, most - 50 * s - 40 * s), hh = High(hint, hf, Math.Max(0, most - 50 * s - 52 * s - eh)), h = 50 * s + 20 * s + eh + (hh > 0 ? 10 * s + hh : 0) + 20 * s;
-        OptCard(g, x, y, w, h, "opt:warn", "What stopped it", SetupRed);
+        OptCard(g, x, y, w, h, mark, title, tone ?? SetupRed);
         ArtworkTheme.DrawWrapped(g, error, ef, A(OptInk), x + pad - 2 * s, y + 70 * s, iw, eh);
         if (hh > 0) ArtworkTheme.DrawWrapped(g, hint, hf, A(ArtworkTheme.Muted), x + pad - 2 * s, y + 80 * s + eh, iw, hh);
         return y + h;
@@ -137,8 +150,8 @@ public sealed partial class ClassicSurface
     void PaintBuild(Graphics g, int W, int H)
     {
         float s = _s; var (down, foot) = SetupSpan(H); float top = 158 * s + down, by = foot - 84 * s; var (x, w) = SetupColumn(W);
-        bool failed = !_running && !_succeeded, game = _jobKind == "install" && !_jobDry;
-        string title = _running ? _jobKind == "bootstrap" ? "Getting ready" : _jobKind == "update" ? "Updating" : _jobDry ? "Dry run" : "Building the game"
+        bool over = !_running && !_succeeded, halted = over && _halted, failed = over && !halted, game = _jobKind == "install" && !_jobDry;
+        string title = _stopping ? "Stopping the build" : _running ? _jobKind == "bootstrap" ? "Getting ready" : _jobKind == "update" ? "Updating" : _jobDry ? "Dry run" : "Building the game"
             : _succeeded ? game ? "Game ready" : "Finished" : "Build stopped";
         PaintSetupHead(g, W, title, null, ["Progress", "Log"], _logTab ? 1 : 0);
         if (_logTab) PaintSetupLog(g, x, top, w, by - 26 * s - top);
@@ -146,8 +159,8 @@ public sealed partial class ClassicSurface
         {
             var steps = _steps.Select(st => new SetupStep(st.Title, st.State, st.State switch
             {
-                "run" when st.Total > 0 && !st.EstP => $"{st.Done:N0} / {st.Total:N0}" + (st.Msg == "MB" ? " MB" : ""), "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
-                "skip" => "Skipped", "dry" => "Would run", "fail" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
+                "run" when st.Total > 0 && !st.EstP => st.Msg == "MB" ? Megabytes($"{st.Done:N0} / {st.Total:N0}") : $"{st.Done:N0} / {st.Total:N0}", "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
+                "skip" => "Skipped", "dry" => "Would run", "fail" or "stop" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
             }, st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
             string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((DateTime.Now - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
             var now = _running ? _steps.FirstOrDefault(st => st.State == "run") : null;
@@ -157,26 +170,38 @@ public sealed partial class ClassicSurface
                 double part = Math.Clamp(now.Done / now.Total, 0, .999), gone = (DateTime.Now - from).TotalSeconds;
                 if (part >= .03 && gone >= 8) left = FmtLeft(gone * (1 - part) / part);
             }
+            if (_stopping) left = "";
+            // (a build that fills the drive fails after hours: said while there is still time)
+            bool full = _running && FreeSpace(Project!.Root) is < 3; if (full) took = OpenSmash.Launcher.UiLocale.Format("Only {0} GB left on this drive", Math.Floor(FreeSpace(Project!.Root)!.Value));
             if (left != "") left = char.ToUpperInvariant(left[0]) + left[1..];
             string large = _succeeded ? game ? "Ready!" : "Done" : $"{(int)Math.Round(Progress * 100)}%";
-            PaintSetupWork(g, x, top, w, by - 30 * s - top, (float)Progress, _running ? null : _succeeded, large, left, took, (rx, rw, room) =>
+            PaintSetupWork(g, x, top, w, by - 30 * s - top, (float)Progress, _running || halted ? null : _succeeded, large, left, took, full, (rx, rw, room) =>
             {
                 float y = top;
-                if (failed) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, _errMsg == "" ? "Setup stopped. The log says more." : _errMsg, _errHint) + 26 * s; PopFade(g, st); }
+                if (halted) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, "What finished is kept. Resume goes on from there.", "", "You stopped the build", "opt:pause", PageColor()) + 26 * s; PopFade(g, st); }
+                if (failed) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, _errShown != "" ? _errShown : _errMsg == "" ? "Setup stopped. The log says more." : _errMsg, _errHint) + 26 * s; PopFade(g, st); }
                 if (steps.Count > 0) PaintSetupSteps(g, steps, rx, y, rw, top + room - y);
                 else if (_running) ArtworkTheme.DrawText(g, "Waiting for the first step\u2026", FB(17 * s), A(ArtworkTheme.Muted), rx, y, rw, 40 * s);
             });
         }
 
         var last = PushRound(g, 5); float bx = x + 4 * s;
-        if (_running) bx = SetupButton(g, "act:stop", "Stop", "cancel", bx, by, "You can pick up later. Nothing that finished is lost.");
-        else if (failed || !game) bx = SetupButton(g, "act:back", "Back to files", "folder", bx, by, "Choose other files or options.");
+        if (_running) bx = SetupStopButton(g, "act:stop", _stopping ? "Stopping\u2026" : "Stop", _stopping, bx, by, _stopping ? "One moment: the build's programs are being closed." : "You can pick up later. Nothing that finished is lost.");
+        else if (over || !game) bx = SetupButton(g, "act:back", "Back to files", "folder", bx, by, "Choose other files or options.");
         if (failed && _errAction == "msvc") bx = SetupButton(g, "act:msvc", "Install build tools", "opt:wrench", bx, by, "Installs Microsoft's compiler.");
         SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
         PopFade(g, last);
         if (BuildTip() is var tip and not "") _help = OpenSmash.Launcher.UiLocale.Text(tip);
         if (_succeeded && !_running && game) { _corner = ("act:continue", Installed ? "Continue" : "Close", "play", true); if (Sel("act:continue")) _help = OpenSmash.Launcher.UiLocale.Text("The game is built."); }
-        else if (failed) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Goes on where it stopped. Nothing that finished is lost."); }
+        else if (over) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Goes on where it stopped. Nothing that finished is lost."); }
+    }
+
+    // It stays the chosen thing once it was pressed, until what it stops has ended.
+    float SetupStopButton(Graphics g, string id, string label, bool pressed, float x, float y, string help)
+    {
+        float next = SetupButton(g, id, label, "cancel", x, y, help, !pressed);
+        if (pressed) AddHit(id, x, y, next - x - 22 * _s, 46 * _s);
+        return next;
     }
 
     // A build takes its time: once nothing was touched for a while, the help line tells what else the launcher does, one thing after
@@ -186,17 +211,17 @@ public sealed partial class ClassicSurface
     string BuildTip()
     {
         double rest = Now - Math.Max(_inputAt, Math.Max(_viewAt, _settingsPageAt)) - 8;
-        return _running && rest > 0 && !HasPrompt ? BuildTips[(int)(rest / 10) % BuildTips.Length] : "";
+        return _running && rest > 0 && !HasPrompt && !_stopping ? BuildTips[(int)(rest / 10) % BuildTips.Length] : "";
     }
 
     // The picture at the left with how far it is, and the rest beside it; in a tall window the picture comes first and the rest under it.
-    void PaintSetupWork(Graphics g, float x, float y, float w, float h, float share, bool? ended, string large, string line, string small, Action<float, float, float> rest)
+    void PaintSetupWork(Graphics g, float x, float y, float w, float h, float share, bool? ended, string large, string line, string small, bool bad, Action<float, float, float> rest)
     {
         float s = _s; var st = PushIn(g, 0);
         float side = Math.Min(300 * s, w * .34f), under = (small != "" && line != "" ? 146 : line + small != "" ? 120 : 84) * s, r = Math.Min(side * .36f, ((h - under) / 2 - 6 * s) / 1.27f), outer = r * 1.27f + 6 * s;
         float all = 2 * outer + under, top = y + Math.Clamp((h - all) * .4f, 0, 60 * s);
         PaintSetupRing(g, x + side / 2, top + outer, r, share, ended);
-        PaintSetupShare(g, x + side / 2, top + 2 * outer + 26 * s, side, large, line, small);
+        PaintSetupShare(g, x + side / 2, top + 2 * outer + 26 * s, side, large, line, small, bad);
         PopFade(g, st);
         rest(x + side + 56 * s, w - side - 56 * s, h);
     }

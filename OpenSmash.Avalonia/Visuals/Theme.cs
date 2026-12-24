@@ -24,16 +24,13 @@ namespace OpenSmash.Visuals
         public Color Bg3     = Color.FromArgb(255, 220, 227, 234);
         public Color Text    = Color.FromArgb(255, 22, 27, 32);
         public Color Muted   = Color.FromArgb(255, 70, 80, 88);
-        public Color Dim     = Color.FromArgb(255, 110, 120, 128);
+        public Color Dim     = Color.FromArgb(255, 94, 102, 109);
         public Color Accent  = Color.FromArgb(255, 124, 36, 226);
         public Color Accent2 = Color.FromArgb(255, 98, 24, 186);
         public Color Ready   = Color.FromArgb(255, 14, 122, 62);
         public Color Bad     = Color.FromArgb(255, 196, 36, 28);
         public Color Warn    = Color.FromArgb(255, 148, 92, 0);
-        public Color Info    = Color.FromArgb(255, 59, 224, 255);    // --cyan
-        static readonly Color SlateLine = Color.FromArgb(255, 24, 31, 36);
         public Color Second  = Color.FromArgb(255, 46, 58, 66);      // the other buttons
-        public Color Line    = Color.FromArgb(35, 22, 27, 32);    // --line
 
         // ---------------------------------------------------------------------------
         // Fonts: M PLUS 1p in three weights, for text, bold text and names (Assets/README.md).
@@ -42,7 +39,8 @@ namespace OpenSmash.Visuals
             using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/" + file));
             return new FontFamily(SKTypeface.FromStream(stream), file);
         }
-        readonly FontFamily TextFace = LoadFont("MPLUS1p-Medium.ttf"), BoldFace = LoadFont("MPLUS1p-ExtraBold.ttf"), CascadiaMono = LoadFont("CascadiaMono.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
+        readonly FontFamily TextFace = LoadFont("MPLUS1p-Medium.ttf"), BoldFace = LoadFont("MPLUS1p-ExtraBold.ttf"), MPlusBlack = LoadFont("MPLUS1p-Black.ttf");
+        readonly Lazy<FontFamily> CascadiaMono = new(() => LoadFont("CascadiaMono.ttf"));   // (only the build's log)
         // M PLUS (as it is here) and Cascadia have no CJK glyphs: those languages draw with a system face that has them.
         static readonly Dictionary<(string, bool), FontFamily?> LocalFaces = new();
         static FontFamily? UiFontFamily(bool bold)
@@ -67,7 +65,7 @@ namespace OpenSmash.Visuals
         // (the large names on Play)
         public Font Heavy(float px, bool localize = true) => localize && UiFontFamily(true) is { } family ? new Font(family, px, FontStyle.Bold) : new Font(MPlusBlack, px);
         public Font Body(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? (bold ? BoldFace : TextFace), px, bold && !OwnFaces ? FontStyle.Bold : FontStyle.Regular);
-        public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono, px, bold ? FontStyle.Bold : FontStyle.Regular);
+        public Font Mono(float px, bool bold = false) => new Font(UiFontFamily(bold) ?? CascadiaMono.Value, px, bold ? FontStyle.Bold : FontStyle.Regular);
 
         // cubic-bezier(.2, .8, .2, 1): the site's --ease
         public float Ease(float t)
@@ -116,19 +114,6 @@ namespace OpenSmash.Visuals
         }
 
         // Paths are long; trim the middle so the drive and the file name both stay visible.
-        public void DrawPath(Graphics g, string text, Font font, Color color, float x, float y, float w, float h)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-            using var sf = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisPath, FormatFlags = StringFormatFlags.NoWrap };
-            using var b = new SolidBrush(color);
-            g.DrawString(text, font, b, new RectangleF(x, y, Math.Max(1, w), Math.Max(1, h)), sf);
-        }
-
-        public void DrawTextSpaced(Graphics g, string text, Font font, Color color, float x, float y, float extra)
-        {
-            using var b = new SolidBrush(color);
-            DrawSpaced(g, text, font, b, x, y, extra);
-        }
 
         // Typographic layout (no GDI+ padding) that still measures spaces.
         public readonly StringFormat Typo = MakeTypo();
@@ -234,16 +219,6 @@ namespace OpenSmash.Visuals
             return p;
         }
 
-        /// <summary>corner radii at 720 lines: controls (as Settings' lists and buttons) and panels</summary>
-        public const float ControlRadius = 5, PanelRadius = 8;
-
-        // A panel: a slightly lighter surface with a thin outline and round corners.
-        public void Card(Graphics g, float x, float y, float w, float h, float s, float alpha = 1, float hover = 0, Color? edge = null)
-        {
-            using (var b = new SolidBrush(Fade(edge ?? SlateLine, alpha))) g.FillRectangle(b, x - 2 * s, y - 2 * s, w + 4 * s, h + 4 * s);
-            using (var b = new SolidBrush(Fade(Mix(Bg2, Bg3, hover), alpha))) g.FillRectangle(b, x, y, w, h);
-        }
-
         /// <summary>text and marks on the accent: white, or near-black where the theme's accent is a light one</summary>
         public Color OnAccent => Luminance(Accent) > 0.3f ? Color.FromArgb(255, 16, 16, 18) : Color.White;
 
@@ -261,25 +236,26 @@ namespace OpenSmash.Visuals
             bool enabled = true, float textPx = 0, float alpha = 1, float press = 0)
         {
             float e = enabled ? Ease(hover) : 0, d = enabled ? press : 0;
-            // (slanted ends and a black edge, as the game's OK: yellow for the main button, dark for the others)
-            float k = Math.Min(h * 0.24f, 12 * s), o = 2.5f * s;
-            GraphicsPath Slant(float by)
+            // (straight, with a black edge, as the game's OK and the boxes' answers: yellow for the main button, the page's colour for the others)
+            float o = 2.5f * s;
+            GraphicsPath Plate(float by)
             {
                 var p = new GraphicsPath();
-                p.AddPolygon(new[] { new PointF(x + k - by, y - by), new PointF(x + w + by * 1.2f, y - by), new PointF(x + w - k + by, y + h + by), new PointF(x - by * 1.2f, y + h + by) });
+                p.AddRectangle(new RectangleF(x - by, y - by, w + 2 * by, h + 2 * by));
                 return p;
             }
-            // (chosen: a yellow frame between two black lines, so that it shows round a yellow button on white paper too)
+            // (chosen: the frame of the rows and the boxes' answers, from yellow to orange)
             if (e > 0)
             {
-                using (var p = Slant(o + 6f * s * e)) using (var b = new SolidBrush(Fade(Color.Black, alpha * e))) g.FillPath(b, p);
-                using (var p = Slant(o + 4.5f * s * e)) using (var b = new SolidBrush(Fade(Color.FromArgb(255, 255, 204, 40), alpha * e))) g.FillPath(b, p);
+                float by = o + 5.5f * s * e;
+                using var p = Plate(by); using var b = new LinearGradientBrush(new RectangleF(x - by, y - by, w + 2 * by, h + 2 * by), Fade(ClassicSurface.FrameYellow, alpha * e), Fade(ClassicSurface.FrameOrange, alpha * e), LinearGradientMode.Horizontal);
+                g.FillPath(b, p);
             }
-            using (var p = Slant(o)) using (var b = new SolidBrush(Fade(Color.Black, alpha * (enabled ? 1 : 0.35f)))) g.FillPath(b, p);
-            using (var p = Slant(0))
+            using (var p = Plate(o)) using (var b = new SolidBrush(Fade(Color.Black, alpha * (enabled ? 1 : 0.35f)))) g.FillPath(b, p);
+            using (var p = Plate(0))
             {
                 Color fill = primary ? Color.FromArgb(255, 253, 228, 62) : Second;
-                fill = Mix(fill, primary ? Color.White : Color.Black, primary ? 0.25f * e - 0f : 0.25f * e);
+                fill = Mix(fill, primary ? Color.FromArgb(255, 255, 214, 40) : Color.Black, primary ? e : 0.25f * e);
                 if (d > 0) fill = Mix(fill, Color.Black, 0.18f * d);
                 using (var b = new SolidBrush(Fade(enabled ? fill : Mix(fill, Color.Gray, 0.6f), alpha))) g.FillPath(b, p);
             }

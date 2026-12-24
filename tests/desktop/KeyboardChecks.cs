@@ -7,7 +7,7 @@ using OpenSmash.Core;
 using OpenSmash.Launcher;
 using OpenSmash.Visuals;
 
-// The keyboard on the Button layout page (Visuals/KeyboardArtwork.cs), and the two switches that went to the Controls page.
+// The keyboard on the Button layout page (Visuals/KeyboardArtwork.cs), and Controls without D-pad moves and Stick taunts.
 static class KeyboardChecks
 {
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
@@ -42,6 +42,8 @@ static class KeyboardChecks
         string text = File.ReadAllText(ini); Check(text.StartsWith("; mine\n") && text.Contains("X = Enter") && text.Contains("A = east"), "keyboard: the rest of the file stays");
         map.Default("X"); Check(map.Shown("X") == "C" && !File.ReadAllText(ini).Contains("X = Enter"), "keyboard: Default takes the line out");
         map.StepPlayer(-1); map.StepPlayer(-1); Check(map.Player == "0", "keyboard: no player before the first"); map.StepPlayer(-1); Check(map.Player == "8", "keyboard: and round to the last");
+        string whole = File.ReadAllText(ini); File.WriteAllText(ini, "[keyboard]\nA = G,\nB =\n"); map = new KeyMap(ini);
+        Check(map.Keys("A").SequenceEqual([(int)'G']) && map.Keys("B").Length == 0, "keyboard: a line without a key, or with a comma too many, is read as the game reads it"); File.WriteAllText(ini, whole); map = new KeyMap(ini);
         map.Reset(); Check(!KeyMap.Buttons.Any(map.Changed) && File.ReadAllText(ini).Contains("A = east") && map.Player == "8", "keyboard: Reset leaves the controllers and the player");
     }
 
@@ -87,7 +89,7 @@ static class KeyboardChecks
             Down(PhysicalKey.G); Check(held.Contains('G'), "keyboard page: a pressed key lights up"); Up(PhysicalKey.G); Check(held.Count == 0, "keyboard page: and goes out");
             Key(PhysicalKey.ArrowDown); To("keys:set:X"); Down(PhysicalKey.Enter); Check(s.Keyboard!.Capturing == "X", "keyboard page: Enter waits for X's key");
             Down(PhysicalKey.Enter); Check(s.Keyboard.Capturing == "X", "keyboard page: Enter held down is not the answer"); Up(PhysicalKey.Enter);
-            Key(PhysicalKey.Escape); Check(s.Keyboard.Capturing == null && s.CurrentView == "remap", "keyboard page: Esc only cancels");
+            Key(PhysicalKey.Escape); Check(s.Keyboard.Capturing == null && s.OnPadPage, "keyboard page: Esc only cancels");
             Key(PhysicalKey.Enter); Key(PhysicalKey.G); Check(File.ReadAllText(ini).Contains("[keyboard]") && s.Keyboard.Shown("X") == "G", "keyboard page: the next key is X's");
             Key(PhysicalKey.Enter); s.Activate("keys:key:" + (int)'H'); Check(s.Keyboard.Shown("X") == "H", "keyboard page: a key can be clicked on the drawing");
             To("keys:set:X"); Key(PhysicalKey.ArrowRight); Check(s.RemapFocus == "keys:clear:X", "keyboard page: Right reaches the changed button's Default (" + s.RemapFocus + ")"); Key(PhysicalKey.Enter); Check(s.Keyboard.Shown("X") == "C", "keyboard page: which is pressed with Enter");
@@ -96,15 +98,19 @@ static class KeyboardChecks
             var seen = new HashSet<string>(); var from = new Queue<string>(["keys:set:A"]);
             while (from.TryDequeue(out var f)) foreach (var k in new[] { PhysicalKey.ArrowUp, PhysicalKey.ArrowDown, PhysicalKey.ArrowLeft, PhysicalKey.ArrowRight }) { To(f); Key(k); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
             var all = KeyMap.Buttons.Select(b => "keys:set:" + b).Concat(["keys:player", "keys:reset", "settings:pads", "remap:pads"]).Where(id => !seen.Contains(id)).ToList(); Check(all.Count == 0, "keyboard page: the arrows reach every button " + string.Join(", ", all));
+            To("keys:set:A"); MoveChecks.Walk(window, () => { if (s.InColumn) Key(PhysicalKey.ArrowRight); return s.RemapFocus; }, "Controls, keyboard");
             File.WriteAllText(ini, File.ReadAllText(ini).Replace("keyboard_player", "; keyboard_player")); s.Activate("keys:less"); s.Activate("keys:player"); s.Activate("keys:player"); Check(File.ReadAllText(ini).Contains("keyboard_player = 1"), "keyboard page: the player is chosen there too");
             To("remap:pads"); Key(PhysicalKey.Enter); Check(s.RemapFocus == "remap:pad:keyboard", "keyboard page: the list opens on the one that is used"); Key(PhysicalKey.ArrowUp); Key(PhysicalKey.Enter); Check(!s.OnKeyboard, "keyboard page: Up and Enter go back to the controller");
             pads.List.Clear(); Key(PhysicalKey.Escape); s.Navigate("remap"); Step(); Check(s.OnKeyboard, "keyboard page: shown at once when no controller is connected");
 
-            // D-pad moves and Stick taunts: rows for every controller
+            // D-pad moves and Stick taunts are not in this launcher: what the game's own menu saved stays, until the controller is reset
             s.Navigate("settings"); Step(); var values = (Dictionary<string, string>)typeof(ClassicSurface).GetField("_iniValues", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
-            Check(values["dpad_moves"] == "on" && values["stick_taunts"] == "off", "controls: On when a controller has it on");
-            s.ChangeSetting("dpad_moves", "off"); s.ChangeSetting("stick_taunts", "on"); s.Navigate("play"); s.Navigate("settings"); Step(); string text = File.ReadAllText(ini); var sections = PadProfile.Sections(text);
-            Check(sections["device default"]["dpad_moves"] == "off" && sections["device default"]["stick_taunts"] == "on" && sections.GetValueOrDefault("device aa")?.ContainsKey("dpad_moves") != true && sections["device default"]["A"] == "east", "controls: written for every controller\n" + text);
+            Check(!values.ContainsKey("dpad_moves") && !values.ContainsKey("stick_taunts"), "controls: no D-pad moves and no Stick taunts");
+            File.WriteAllText(ini, "[device default]\nstick_taunts = on\nA = east\n[device aa]\ndpad_moves = on\n"); pads.List.Add(new PadDevice(1, "Pro Controller", "switchpro", "aa"));
+            s.Navigate("remap"); Step(); s.Activate("remap:background:0"); Check(File.ReadAllText(ini).Contains("background = 0") && File.ReadAllText(ini).Contains("dpad_moves = on") && File.ReadAllText(ini).Contains("stick_taunts = on"), "controls: another change leaves them alone");
+            s.Activate("remap:reset"); string text = File.ReadAllText(ini); Check(!text.Contains("dpad_moves") && !text.Contains("stick_taunts") && text.Contains("A = east"), "controls: Reset takes them out\n" + text);
+            To("remap:background"); Key(PhysicalKey.ArrowRight); Check(s.GetSetting("background") == "1", "controls: Right turns Controllers in background on"); Key(PhysicalKey.Enter); Check(s.GetSetting("background") == "0", "controls: Enter switches it");
+            Key(PhysicalKey.ArrowLeft); Check(s.InColumn, "controls: Left from its first choice goes to the categories");
             bool was = s.SoundsOn; s.ChangeSetting("menu_sounds", "off"); Check(!s.SoundsOn, "game: Menu sounds switches them off"); s.SoundsOn = was;
         }
         finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); if (!built) File.Delete(project.GameExecutable); }

@@ -1,11 +1,20 @@
 name: Experimental Avalonia launcher
 on:
   pull_request:
-    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
+    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tests/test_avalonia_published.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
   push:
     branches: [main]
-    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
+    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tests/test_avalonia_published.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
   workflow_dispatch:
+    inputs:
+      trimmed:
+        description: Also run tests/desktop trimmed and compiled ahead of time, as the launcher is published (about 10 minutes more)
+        type: boolean
+        default: false
+      windows_only:
+        description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts), or old-install; empty runs everything
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -13,13 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: macos-15
-            rid: osx-arm64
+        include: >-
+          ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","rid":"win-x64"}]' ||
+          '[{"os":"windows-latest","rid":"win-x64"},{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,9 +34,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: dotnet run --project tests/desktop -c Release
+      # (what tools/os_mods.py needs: some checks add mods with it)
+      - run: python -m pip install -q zstandard pycryptodomex
+      # (the machine's screen is 1024x768 otherwise)
+      - if: inputs.windows_only == '--real-window'
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - if: inputs.windows_only != 'old-install'
+        run: dotnet run --project tests/desktop -c Release -- ${{ inputs.windows_only }}
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
+          OPENSMASH_TEST_LOG_PICTURES: ${{ inputs.windows_only && '1' || '' }}
       # every page as this system draws it, to look over a change to the design
       - uses: actions/upload-artifact@v4
         if: always()
@@ -39,12 +51,38 @@ jobs:
           name: Launcher-pages-${{ matrix.rid }}
           path: ${{ runner.temp }}/pages/*.png
           retention-days: 14
-      - run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
-      - run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
+      - if: ${{ !inputs.windows_only }}
+        run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
+      - if: ${{ !inputs.windows_only || inputs.windows_only == 'old-install' }}
+        run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
+      # an install that OpenSmash.exe made, opened by both launchers in turn and updated by this one
+      - if: runner.os == 'Windows' && (!inputs.windows_only || inputs.windows_only == 'old-install')
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish OpenSmash.Launcher -c Release -p:Version=99.0.0 -o dist/old-launcher
+          python -X utf8 -u tests/test_avalonia_old_install.py -v
+        env:
+          OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
+          OPENSMASH_TEST_LOG_PICTURES: ${{ inputs.windows_only && '1' || '' }}
+      # the published program itself: that it opens, answers, and how long that takes
+      - if: runner.os != 'Linux' && !inputs.windows_only
+        run: python -m unittest discover -s tests -p test_avalonia_published.py -v
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q xvfb
+          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" python -m unittest discover -s tests -p test_avalonia_published.py -v
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.windows_only }}
         with:
           name: Experimental-Avalonia-${{ matrix.rid }}
           path: |
             dist/avalonia/*.zip
             dist/avalonia/*.tar.gz
           retention-days: 14
+      - if: inputs.trimmed
+        run: >-
+          dotnet publish tests/desktop -c Release -r ${{ matrix.rid }} --self-contained true -o trimmed-tests
+          -p:PublishReadyToRun=true -p:PublishTrimmed=true -p:TrimMode=partial -p:JsonSerializerIsReflectionEnabledByDefault=true
+          -p:SuppressTrimAnalysisWarnings=true
+      - if: inputs.trimmed
+        run: ./trimmed-tests/OpenSmash.Tests

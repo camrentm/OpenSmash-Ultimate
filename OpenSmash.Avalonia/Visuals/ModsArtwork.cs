@@ -60,14 +60,16 @@ public sealed partial class ClassicSurface
                 {
                     string part = hover[..colon];
                     if (part == "modrow") n -= ModActionCount;
-                    if (part is "modrow" or "modopen" or "modremove" or "modtoggle" or "modpick:dd" && n >= 0 && n < _modLines.Count)
-                        (_sel, _modBar, _modPart) = (ModActionCount + n, "", part switch { "modremove" => "remove", "modpick:dd" => "pick", "modopen" => "open", _ => "" });
+                    if (part is "modrow" or "modopen" or "modfolder" or "modremove" or "modtoggle" or "modpick:dd" && n >= 0 && n < _modLines.Count)
+                        (_sel, _modBar, _modPart) = (ModActionCount + n, "", part switch { "modremove" => "remove", "modfolder" => "folder", "modpick:dd" => "pick", "modopen" => "open", _ => "" });
                 }
             }
             return _modLines.Count == 0 ? -1 : Math.Clamp(_sel - ModActionCount, 0, _modLines.Count - 1);
         }
+        // (a pack's parts each have a folder, and ARCropolis' code patches, ":code_patches", are no mod at all)
+        static bool HasFolder(ModLine m) => !m.Header && m.Names.Length > 0 && !m.Names[0].StartsWith(':');
         // What a mod's row has beside its switch, from left to right.
-        string[] ModParts(ModLine m) => [.. m.Header ? ["open"] : Array.Empty<string>(), .. Busy ? Array.Empty<string>() : ["remove"], .. m.Pick ? ["pick"] : Array.Empty<string>(), ""];
+        string[] ModParts(ModLine m) => [.. m.Header ? ["open"] : HasFolder(m) ? ["folder"] : Array.Empty<string>(), .. Busy ? Array.Empty<string>() : ["remove"], .. m.Pick ? ["pick"] : Array.Empty<string>(), ""];
         string[] ModBarIds() => ["modfind", .. ModShowKeys.Where((_, i) => i < 3 || _modCounts[3] > 0 || _modShow == "warn").Select(k => "modshow:" + k), "act:open"];
 
         // The list goes to where it was scrolled to in a tenth of a second.
@@ -79,7 +81,7 @@ public sealed partial class ClassicSurface
             return _modShown += left * (1 - MathF.Exp(-dt / .03f));
         }
 
-        // A mod's switch goes over at once; the work behind it follows, one mod after the other.
+        // A mod's switch goes over at once; the work behind it follows, all that were switched the same way meanwhile together.
         readonly List<(string[] Names, bool On)> _modWant = [];
         (string[] Names, bool On) _modWanted; bool _modsWorking; string[] _modFlipped = []; double _modFlippedAt = -9;
         internal (string[] Names, bool On) ModWanted => _modWanted;
@@ -103,15 +105,20 @@ public sealed partial class ClassicSurface
                 {
                     while (OperationRunning) await Task.Delay(20);
                     if (_modWant.Count == 0) break;
-                    var next = _modWanted = _modWant[0];
-                    var parts = _mods.Where(m => next.Names.Contains(m.Name)).ToArray();
                     // (switched there and back again: nothing to do)
-                    if (parts.Length > 0 && (parts[0].Pick ? parts.Any(m => m.Enabled) != next.On : parts.Any(m => m.Enabled != next.On)))
+                    bool Needs((string[] Names, bool On) want) => _mods.Where(m => want.Names.Contains(m.Name)).ToArray() is { Length: > 0 } parts
+                        && (parts[0].Pick ? parts.Any(m => m.Enabled) != want.On : parts.Any(m => m.Enabled != want.On));
+                    bool Alone((string[] Names, bool On) want) => _mods.Any(m => m.Pick && want.Names.Contains(m.Name));   // (of these only one part goes on)
+                    var next = _modWant[0];
+                    var now = Alone(next) ? [next] : _modWant.Where(w => w.On == next.On && !Alone(w)).ToList();
+                    string[] names = [.. now.Where(Needs).SelectMany(w => w.Names).Distinct()];
+                    if (names.Length > 0)
                     {
+                        _modWanted = (names, next.On);
                         ActionRequested?.Invoke("mods:set");
                         while (OperationRunning) await Task.Delay(20);
                     }
-                    _modWant.Remove(next);
+                    foreach (var done in now) _modWant.Remove(done);
                 }
             }
             finally { _modsWorking = false; InvalidateVisual(); }
@@ -123,9 +130,9 @@ public sealed partial class ClassicSurface
         static Color ModFill(string kind, bool lit, bool on) => lit ? KindColor(kind) : on ? Color.White : ModOff;
         static Color ModInk(string kind, bool lit, bool on) => lit ? kind == "effects" ? ModInkOn : Color.White : on ? ModInkOn : ModInkOff;
         Color KindTint(string kind, bool on) => on ? KindColor(kind) : ArtworkTheme.Mix(KindColor(kind), Color.White, .55f);
-        void RowPlate(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on = true)
+        void RowPlate(Graphics g, string kind, float x, float y, float w, float h, bool lit, bool on = true, bool framed = false)
         {
-            if (lit) SelectFrame(g, x, y, w, h);
+            if (lit) { if (!framed) SelectFrame(g, x, y, w, h); }   // (framed: it lies under it already)
             else PlateEdge(g, ModEdge, x, y, w, h, 2 * _s);
             using (var b = new SolidBrush(A(ModFill(kind, lit, on)))) g.FillRectangle(b, x, y, w, h);
         }
@@ -156,13 +163,18 @@ public sealed partial class ClassicSurface
         {
             if (on) { PaintPill(g, name, x, y, w, h, true, true); return; }
             Color ink = alarm ? Color.FromArgb(255, 200, 40, 32) : ModInkOff;   // (red where something is not there)
-            float k = 2 * _s, px = 15.5f * _s, room = w - 12 * _s, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
-            if (tw > room) px *= Math.Max(.62f, room / tw);
-            var (f, text) = FitNav(g, name, px, room);
-            using (var b = new SolidBrush(A(alarm ? ink : ArtworkTheme.Mix(ink, Color.White, .35f)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
-            using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x, y, w, h);
-            ArtworkTheme.Label(g, text, f, A(ink), x, y, h, 0, StringAlignment.Center, w);
+            PillPlate(g, alarm ? ink : ArtworkTheme.Mix(ink, Color.White, .35f), x, y, w, h, 2 * _s);
+            PillPlate(g, Color.White, x, y, w, h); PillWord(g, name, x, y, w, h, ink);
         }
+
+        // A row at rest: painted once, then a picture until something about it changes (`look` says all there is to it).
+        void Kept(Graphics g, string look, float x, float y, float w, float h, Action<Graphics> paint)
+        {
+            float edge = MathF.Ceiling(3 * _s), left = MathF.Floor(x) - edge, top = MathF.Round(y) - edge;   // (whole pixels: it would blur between them)
+            var image = Drawn($"{look}|{PillW}|{OpenSmash.Launcher.UiLocale.Language}", x + w + edge - left, h + 2 * edge, (to, _, _) => { to.TranslateTransform(-left, edge - y); paint(to); });
+            g.DrawImage(image, new RectangleF(left, top, image.Width, image.Height), _alpha);
+        }
+        bool _nameCut;   // (a name painted since this was last put back was too long for its row: it slides while it is picked)
 
         // The frame round something just picked closes in on it.
         void CloseIn(Graphics g, float x, float y, float w, float h, float since)
@@ -239,13 +251,13 @@ public sealed partial class ClassicSurface
         }
 
         // A mod's own name in the heavy face, its left end at x; one with letters that face lacks in the body face. Never translated.
-        float ModName(Graphics g, string name, float x, float cy, float px, Color c, float line, float room, bool apart = true, float since = 0)
+        float ModName(Graphics g, string name, float x, float cy, float px, Color c, float line, float room, bool apart = true, float since = 0, float least = .88f)
         {
             bool heavy = name.All(k => k < 0x180 || k == '\u2026');
             float Wide(string q) => heavy ? RowName(q, apart).W * px / 100 : ArtworkTheme.TextWidth(g, q, FB(px, true), 0, false);
             // (a little too long: a little smaller, rather than cut)
-            if (Wide(name) is var wide && wide > room && room > wide * .88f) px *= room / wide * .995f;
-            bool cut = Wide(name) > room;
+            if (Wide(name) is var wide && wide > room && room > wide * least) px *= room / wide * .995f;
+            bool cut = Wide(name) > room; _nameCut |= cut;
             float slid = NameSlid(since, Wide(name) - room, px);
             var window = g.Save();
             if (slid > 0) { g.SetClip(new RectangleF(x - 2 * _s, cy - px, room + 2 * _s, 2 * px), CombineMode.Intersect); x -= slid; }
@@ -298,7 +310,7 @@ public sealed partial class ClassicSurface
             // (a narrower page: less room round the names, then only the marks' ends get smaller too, then the names)
             float Names() => Enumerable.Range(0, n).Sum(i => NameWidth(tiles[i].Name, px));
             float left = room - gap * (n - 1) - side * n;
-            if (Names() + pad * n > left) { gap = 10 * s; side = 38 * s; pad = 18 * s; left = room - gap * (n - 1) - side * n; }
+            if (Names() + pad * n > left) { gap = 8 * s; side = 36 * s; pad = 15 * s; left = room - gap * (n - 1) - side * n; }
             // (long names in a narrow window: the mark over the name)
             bool over = Names() * .62f + pad * n > left;
             if (over) { side = 0; pad = 20 * s; left = room - gap * (n - 1); px = 14.5f * s; }
@@ -315,41 +327,59 @@ public sealed partial class ClassicSurface
                 var st = PushModsIn(g, i); var held = PushDown(g, down, r, s);
                 Color block = enabled ? PageColor() : ArtworkTheme.Mix(PageColor(), Color.White, .6f);   // (pale while it cannot be used)
                 if (on) { CloseIn(g, r.X, r.Y, r.Width, r.Height, since); SelectFrame(g, r.X, r.Y, r.Width, r.Height); }
-                else PlateEdge(g, enabled ? ModEdge : block, r.X, r.Y, r.Width, r.Height, 2 * s);
+                if (down || on && since < .2f) Tile(g); else Kept(g, $"tile:{id}|{on}|{enabled}|{over}|{side}", r.X, r.Y, r.Width, r.Height, Tile);
+                void Tile(Graphics g)
+                {
+                if (!on) PlateEdge(g, enabled ? ModEdge : block, r.X, r.Y, r.Width, r.Height, 2 * s);
                 using (var b = new SolidBrush(A(on ? PageColor() : enabled ? Color.White : ModOff))) g.FillRectangle(b, r);
                 if (!over) Poly(g, on ? ArtworkTheme.Mix(block, Color.Black, .3f) : block, (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
                 if (on) { ModsFlash(g, r.X, r.Y, r.Width, r.Height, since); }
                 float z = over ? 22 * s : side * .6f, mx = r.X + ((over ? r.Width : side) - z) / 2, my = over ? r.Y + 6 * s : r.Y + (h - z) / 2;
                 DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), over && !on ? block : Color.White);
                 PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? Color.White : enabled ? ModInkOn : ArtworkTheme.Mix(ModInkOff, Color.White, .3f), on ? 1 : 0, Color.Transparent);
+                }
                 PopDown(g, held, down, r); PopFade(g, st);
-                if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
+                Says(id, tiles[i].Name); if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
                 if (on) _help = UiLocaleText(tiles[i].Help);
             }
         }
 
+        string _modSlides = "";   // (the picked row, when its name slides)
         string _modPicture = ""; double _modPictureAt = -9;
         string _modShowSeen = "all"; int _modShowFrom; double _modShowAt = -9;   // (the list's tab, and since when)
         // The picked mod: its picture in a black frame beside the list, its name, kind, maker and description under it.
         void PaintModPicture(Graphics g, int W, int H, int index)
         {
-            // (nothing to pick: the plate says so)
+            // (nothing to pick: the plate says so, and why)
+            _modEmpty = index >= 0 ? "" : _modFind != "" ? "Try another name, or clear the search." : _modShow == "on" ? "Every mod is off." : _modShow == "off" ? "Every mod is on." : "No mod has a warning.";
             var m = index >= 0 ? _modLines[index] : _mods.Count > 0
-                ? new ModLine { Title = UiLocaleText("No mods match") }
+                ? new ModLine { Title = UiLocaleText("No mods match"), About = UiLocaleText(_modEmpty) }
                 : new ModLine { Title = UiLocaleText("No mods yet"), About = UiLocaleText("Find some with Browse mods above. New ones turn on by themselves.") };
             if (index < 0 && !_modsChecked) m = new ModLine { Title = UiLocaleText("Your mods") };
-            _modThumbs.TryGetValue(m.Child || string.IsNullOrEmpty(m.Thumb) ? "" : m.Thumb, out var image);
+            string of = index >= 0 ? PictureKey(m) : ""; if (of != _modPictureFor) (_modPictureFor, _modPictureForAt) = (of, Now);
+            var (pw, ph) = SidePictureSize(W, H); var (ready, image) = PictureOf(of, pw, ph);
+            // (nothing yet for a moment, rather than its kind's shape first and then the picture)
+            bool waits = !ready && image == null && Now - _modPictureForAt < .25;
+            if (ready && index >= 0) foreach (int next in new[] { index + 1, index - 1 }) if (next >= 0 && next < _modLines.Count) PictureOf(PictureKey(_modLines[next]), pw, ph);
             // (another picture comes in from the right; the shape for mods without one stays while it is the same)
-            string scene = KindOf(m.Names), shown = image == null ? scene : m.Thumb; if (shown != _modPicture) (_modPicture, _modPictureAt) = (shown, Now);
-            PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt), m.Names.Length > 0 && m.Names.All(_modFlipped.Contains) ? (float)(Now - _modFlippedAt) : 9, ModShownOn(m));
+            string scene = KindOf(m.Names), shown = image == null ? scene : of; if (shown != _modPicture && !waits) (_modPicture, _modPictureAt) = (shown, Now);
+            PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt), m.Names.Length > 0 && m.Names.All(_modFlipped.Contains) ? (float)(Now - _modFlippedAt) : 9, ModShownOn(m), waits);
+        }
+        string _modEmpty = "";
+        string _pluginsSay = "";   // (what the Plugins page says beside its picture: for the checks)
+        string _modPictureFor = ""; double _modPictureForAt = -9;
+        (float W, float H) SidePictureSize(int W, int H)
+        {
+            float s = _s, w = W - Gutter * .62f * s - (Gutter + ModsListWidth) * s - 58 * s;
+            return (w, Math.Min(w * 9 / 16, (H - (StatusH + 14) * s - ModTilesTop * s) * .56f));
         }
 
         // A page's side: a picture (or a scene drawn from a mark) in a black frame, and under it a name and what there is to say.
         // Returns where the text starts and the room it has.
-        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string scene, string title, string meta, string about, float since, float flipped = 9, bool flippedOn = true)
+        (float X, float Y, float Room) PaintSidePicture(Graphics g, int W, int H, Bitmap image, string scene, string title, string meta, string about, float since, float flipped = 9, bool flippedOn = true, bool waits = false)
         {
-            float s = _s, top = ModTilesTop * s, bottom = H - (StatusH + 14) * s, x = (Gutter + ModsListWidth) * s + 58 * s, room = W - Gutter * .62f * s - x;
-            float w = room, h = Math.Min(w * 9 / 16, (bottom - top) * .56f), edge = 4 * s;
+            float s = _s, top = ModTilesTop * s, bottom = H - (StatusH + 14) * s, x = (Gutter + ModsListWidth) * s + 58 * s;
+            var (w, h) = SidePictureSize(W, H); float room = w, edge = 4 * s;
             float t = Clamp01((float)(Now - _viewAt - .05) / .25f), into = (1 - ArtworkTheme.Ease(t)) * 120 * s;
             var move = PushFade(g, Clamp01(t * 1.5f), 0); g.TranslateTransform(into, 0);
             Poly(g, ArtworkTheme.Fade(Color.Black, .16f), (x + w + edge, top + 7 * s), (x + w + 9 * s, top + 7 * s), (x + w + 9 * s, top + h + 9 * s), (x + 5 * s, top + h + 9 * s), (x + 5 * s, top + h + edge), (x + w + edge, top + h + edge));
@@ -359,11 +389,10 @@ public sealed partial class ClassicSurface
             PushHop(g, x + w / 2, top + h / 2, .05f * Math.Max(0, Hop(flipped, flippedOn)));   // (undone with the clip)
             if (image != null && image.Width > 0 && image.Height > 0)
             {
-                // (sized once: a mod's own picture can be far larger than this)
-                var sized = Drawn("side:" + _modThumbsAt + _modPicture, w, h, (to, w, h) => { float k = Math.Max(w / image.Width, h / image.Height); to.DrawImage(image, (w - image.Width * k) / 2, (h - image.Height * k) / 2, image.Width * k, image.Height * k); });
                 using (var b = new SolidBrush(A(KindTint(scene, false)))) g.FillRectangle(b, x, top, w, h);
-                g.DrawImage(sized, new RectangleF(x + slide, top, w, h), _alpha);
+                g.DrawImage(image, new RectangleF(x + slide, top, w, h), _alpha);   // (read at this size: ModPictures.cs)
             }
+            else if (waits) { using var b = new SolidBrush(A(KindTint(scene, false))); g.FillRectangle(b, x, top, w, h); }
             else PaintModScene(g, scene, x, top, w, h, x + w / 2 + slide);
             g.Restore(clip);
 
@@ -441,6 +470,10 @@ public sealed partial class ClassicSurface
             bool busy = _setupModding, log = HasSetupLog;
             string about = "Plugins that some movesets and new fighters need.", step = string.IsNullOrEmpty(_setupStep) ? "" : UiLocaleText(_setupStep);
             var items = _stdPlugins.Where(p => p.Status == "runs").ToArray();
+            // (never "ready" above a row that says Missing)
+            if (_setupStep == PluginsReady && items.Count(p => p.Source != "custom" && !p.Fetched) is > 0 and var missing)
+                step = missing == 1 ? UiLocaleText("1 plugin is missing") : OpenSmash.Launcher.UiLocale.Format("{0} plugins are missing", missing);
+            _pluginsSay = step;
             bool stopped = !busy && _setupStep == "Download stopped";
             // (a download that stopped is red as far as it got)
             void Bar(float bx, float by, float bw)
@@ -521,7 +554,7 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.ButtonAnimated(g, "Log", logX, logY, bw, bh, s, false, on ? 1 : 0, true, 14.5f * s, _alpha, press: Press("setup_log"));
                 ArtworkTheme.Second = second;
                 AddHit("setup_log", logX, logY, bw, bh);
-                if (on) _help = "The log shows up here.";
+                if (on) _help = "See what the download wrote.";
             }
         }
 
@@ -531,7 +564,7 @@ public sealed partial class ClassicSurface
             FitPills(g);
             int picked = PickedMod();
             string litAction = LitModAction();
-            float since = ModsLitFor(litAction != "" ? litAction : _modBar != "" ? _modBar : "mod:" + (picked < 0 ? "" : string.Join("/", _modLines[picked].Names)) + _modPart);
+            float since = ModsLitFor(litAction != "" ? litAction : _modBar != "" ? _modBar : "mod:" + (picked < 0 ? "" : string.Join("/", _modLines[picked].Names)));   // (going along a row's own buttons does not pick it anew)
             if (ModsWide) PaintModPicture(g, W, H, picked);
             PaintSectionHead(g, "Mods");
             _soundAt = _modBar + _modPart + (_openDropdownKey != null ? _dropdownHoverIndex : "");   // (MenuSounds.cs)
@@ -673,7 +706,7 @@ public sealed partial class ClassicSurface
                 if (none && _modsChecked && !ModsWide)
                 {
                     var st = PushModsIn(g, 5);
-                    ArtworkTheme.DrawWrapped(g, UiLocaleText("Find some with Browse mods above. New ones turn on by themselves."), FB(16.5f * s), A(ArtworkTheme.Muted), x - 2 * s, top + 50 * s, cw, 60 * s);
+                    ArtworkTheme.DrawWrapped(g, UiLocaleText("Find some with Browse mods above. New ones turn on by themselves."), FB(15.5f * s), A(ArtworkTheme.Muted), x + 14 * s, top + 48 * s, cw - 28 * s, 60 * s);
                     PopFade(g, st);
                 }
             }
@@ -710,12 +743,14 @@ public sealed partial class ClassicSurface
                 float ry = MathF.Round(top + topUnscaled * s);   // (whole pixels: a row at rest is a picture, which would blur between them)
                 float rowH = rowUnscaled * s;
                 var st = PushModsIn(g, 4 + order);
-                string removeId = "modremove:" + i;
+                string removeId = "modremove:" + i, folderId = "modfolder:" + i;
                 float line0 = m.Child ? 40 * s : 0;
                 bool lit = i == picked && _sel >= ModActionCount && _modBar == "";
-                float barX = x + line0, barY = ry + 5 * s, barW = cw - line0, barH = rowH - 7 * s;
+                float barX = x + line0, barY = ry + MathF.Round(5 * s), barW = cw - line0, barH = rowH - 7 * s;
                 // The row's own remove, an x left of its switch (and of a list of colors), and the list left of the switch.
                 float pickW = m.Pick ? 150 * s : 0, removeW = 28 * s, removeX = (m.Pick ? typeX - pickW - 34 * s : typeX - 26 * s) - removeW - 8 * s;
+                // ... and left of that the mod's own folder.
+                float folderW = HasFolder(m) ? 30 * s : 0, folderX = removeX - folderW;
                 float tw = PillW * s, txx = typeX, tyy = ry + s + (rowH - 24 * s) / 2;
                 float ddH = 26 * s, ddX = typeX - pickW - 34 * s, ddY = ry + s + (rowH - ddH) / 2;
                 bool picks = m.Pick && m.Variants.Length > 0, isOpen = picks && _openDropdownKey == "modpick:" + m.GroupKey;
@@ -726,11 +761,9 @@ public sealed partial class ClassicSurface
                 void Row(Graphics g)
                 {
                 float ry = topped;
-                if (lit) CloseIn(g, barX, barY, barW, barH, since);
-                RowPlate(g, kind, barX, barY, barW, barH, lit, isOn || mixed);
+                RowPlate(g, kind, barX, barY, barW, barH, lit, isOn || mixed, framed: true);
                 if (lit) ModsFlash(g, barX, barY, barW, barH, since);
                 ModSweep(g, barX, barY, barW, barH, flipped, isOn);
-                if (lit) _help = UiLocaleText(_modPart switch { "remove" => "Remove this mod.", "pick" => "Choose a color.", "open" => "Open or close this pack.", _ => m.Header ? "Switch this pack on or off." : "Switch this mod on or off." });
                 using var onRow = new Scheme(ArtworkTheme, ModFill(kind, lit, isOn || mixed), ModInk(kind, lit, isOn || mixed), Slate);
                 ry += s;
                 float tx;
@@ -750,7 +783,7 @@ public sealed partial class ClassicSurface
                         g.DrawLines(pen, new[] { new PointF(tx, cy - ca), new PointF(tx + ca * 0.8f, cy), new PointF(tx, cy + ca) });
                     tx += 20 * s;
                 }
-                float filesRight = removeX - 4 * s;
+                float filesRight = folderX - 4 * s;
                 // (2026-12-20) one line per mod so a long list fits: name, then category/author and warning chips beside it
                 float textW = Math.Max(40 * s, filesRight - tx - 24 * s);
                 // (the warnings first: the name and what is beside it get the room they leave)
@@ -777,11 +810,19 @@ public sealed partial class ClassicSurface
                     // (no room for all of it: its first part, the category, or nothing)
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = meta.Split('\u00B7')[0].Trim();
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = "";
-                    float mw = ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Muted), bx, ry, rowH);
-                    bx += mw + 10 * s;
+                    float mw = ArtworkTheme.Label(g, meta, mf, A(lit ? Color.White : isOn || mixed ? ArtworkTheme.Muted : ArtworkTheme.Text), bx, ry, rowH);
+                    if (mw > 0) bx += mw + 10 * s; else bx -= 4 * s;
                 }
                 foreach (var (text, red) in chips)
                     bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : PillYellow, red ? Color.White : PillInk) + 6 * s;
+                if (lit && HasFolder(m))
+                {
+                    bool opened = Down(folderId), there = _modPart == "folder"; var at = new RectangleF(folderX, barY + 3 * s, 28 * s, barH - 6 * s); var held = PushDown(g, opened, at, 2 * s);
+                    if (there) using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, at);
+                    float fcx = at.X + at.Width / 2, fcy = ry + rowH / 2;
+                    Poly(g, there ? PillInk : ArtworkTheme.Muted, (fcx - 7.5f * s, fcy - 6 * s), (fcx - 1.5f * s, fcy - 6 * s), (fcx + .5f * s, fcy - 3.5f * s), (fcx + 7.5f * s, fcy - 3.5f * s), (fcx + 7.5f * s, fcy + 6 * s), (fcx - 7.5f * s, fcy + 6 * s));
+                    PopDown(g, held, opened, at);
+                }
                 if (lit && !Busy)
                 {
                     bool gone = Down(removeId); var cross = new RectangleF(removeX, barY + 3 * s, removeW, barH - 6 * s); var held = PushDown(g, gone, cross, 2 * s);
@@ -810,17 +851,19 @@ public sealed partial class ClassicSurface
                 g.Restore(hop);
                 ModsFlash(g, txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, flipped);
                 }
-                // A row at rest is drawn once, and as a picture until something about it changes.
-                bool rowDown = Down(id) || Down("modopen:" + i); var whole = new RectangleF(barX, barY, barW, barH);
-                if (lit || flipped < .3f || isOpen || opens > 0) { var held = PushDown(g, rowDown, whole, s); Row(g); PopDown(g, held, rowDown, whole); }
-                else
+                // (what the picked row can do is said here: its picture says nothing)
+                if (lit) _help = UiLocaleText(_modPart switch { "remove" => "Remove this mod.", "folder" => "Open this mod's folder.", "pick" => "Choose a color.", "open" => "Open or close this pack.", _ => m.Header ? "Switch this pack on or off." : "Switch this mod on or off." });
+                bool isNew = _modsNew.Count > 0 && m.Names.Any(_modsNew.Contains);
+                string look = $"mod:{m.Header}{m.Open}{m.Child}{isOn}{mixed}{isNew}|{m.Title}|{m.Sub}|{m.Meta}|{m.Online}|{m.Code}|{m.Skipped}|{kind}|{(picks ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : "")}|{(lit ? "lit" + _modPart + Busy : "")}";
+                bool rowDown = Down(id) || Down("modopen:" + i) || lit && (Down(removeId) || Down(folderId) || Down("modtoggle:" + i)); var whole = new RectangleF(barX, barY, barW, barH);
+                var held = PushDown(g, Down(id) || Down("modopen:" + i), whole, s);
+                if (lit) { CloseIn(g, barX, barY, barW, barH, since); SelectFrame(g, barX, barY, barW, barH); }
+                if (rowDown || flipped < .3f || isOpen || opens > 0 || lit && (since < .2f || _modSlides == look))
                 {
-                    float left = MathF.Floor(barX - 3 * s), above = ry;
-                    bool isNew = _modsNew.Count > 0 && m.Names.Any(_modsNew.Contains);
-                    string look = $"mod:{m.Header}{m.Open}{m.Child}{isOn}{mixed}{isNew}|{m.Title}|{m.Sub}|{m.Meta}|{m.Online}|{m.Code}|{m.Skipped}|{kind}|{(picks ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : "")}|{PillW}|{OpenSmash.Launcher.UiLocale.Language}";
-                    var image = Drawn(look, barX + barW + 3 * s - left, rowH + 2 * s, (to, _, _) => { to.TranslateTransform(-left, -above); Row(to); });
-                    g.DrawImage(image, new RectangleF(left, above, image.Width, image.Height), _alpha);
+                    _nameCut = false; Row(g); if (lit) _modSlides = _nameCut ? look : "";
                 }
+                else Kept(g, look, barX, barY, barW, barH, Row);
+                PopDown(g, held, Down(id) || Down("modopen:" + i), whole);
                 ry += s;
                 if (picks)
                 {
@@ -831,8 +874,9 @@ public sealed partial class ClassicSurface
                 float hitTop = Math.Max(ry, top), hitH = Math.Min(ry + rowH, listBottom) - hitTop;
                 if (hitH > 0)
                 {
-                    AddHit(id, x, hitTop, Math.Max(8 * s, removeX - x), hitH);
+                    AddHit(id, x, hitTop, Math.Max(8 * s, folderX - x), hitH);
                     if (m.Header) AddHit("modopen:" + i, x, hitTop, removeX - x, hitH);
+                    if (HasFolder(m)) AddHit(folderId, folderX, hitTop, folderW, hitH);
                     if (!Busy) AddHit(removeId, removeX, hitTop, removeW + 4 * s, hitH);
                     float toggleTop = Math.Max(tyy, top), toggleH = Math.Min(tyy + 24 * s, listBottom) - toggleTop;
                     if (toggleH > 0) AddHit("modtoggle:" + i, txx - 6 * s, toggleTop, tw + 18 * s, toggleH);

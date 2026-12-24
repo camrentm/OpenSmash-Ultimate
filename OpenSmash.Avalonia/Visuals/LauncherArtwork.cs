@@ -55,7 +55,7 @@ public sealed partial class ClassicSurface
 
             // the player: their picture (or first letter) and name; signed out, the way to sign in
             bool profile = _view == "profile", signedIn = Community.SignedIn;
-            string who = signedIn ? Community.ShownName ?? "You" : Community.AccountMode || Community.HasApp ? "Sign in" : "Profile";
+            string who = signedIn ? Community.ShownName ?? "You" : (Community.AccountMode || Community.HasApp) && !Community.Resuming && !Community.Unreachable ? "Sign in" : "Profile";
             float av = 30 * s, room = right - 20 * s - (wx + w1) - navW - 2 * 30 * s;
             var pf = FH(16 * s);
             float nameW = Math.Min(ArtworkTheme.TextWidth(g, who, pf, 0, !signedIn), 170 * s);
@@ -98,7 +98,7 @@ public sealed partial class ClassicSurface
             }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
-            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "remap" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
+            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)
             {
                 float w = ArtworkTheme.TextWidth(g, names[i], nf) + lead;
@@ -174,6 +174,7 @@ public sealed partial class ClassicSurface
             float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
             string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
             step = char.ToUpper(step[0]) + step[1..];
+            eta = OpenSmash.Launcher.UiLocale.Message(eta);
             string done = frac < 0 || ready > 0 && !small ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
             Font big = FB(15 * s, true), low = FB((small ? 16 : 13.5f) * s, small);
             float z = 30 * s, pad = 22 * s, room = W * .31f - z - 2 * pad;
@@ -254,12 +255,6 @@ public sealed partial class ClassicSurface
             return w;
         }
 
-        void HLine(Graphics g, float x1, float x2, float y)
-        {
-            using var pen = new Pen(A(ArtworkTheme.Line), Math.Max(1, _s));
-            g.DrawLine(pen, x1, y, x2, y);
-        }
-
         GraphicsState PushFade(Graphics g, float e, float dy)
         {
             var st = g.Save();
@@ -272,21 +267,5 @@ public sealed partial class ClassicSurface
         {
             g.Restore(st);
             _alpha = 1;
-        }
-
-        /// <summary>the keyboard's place on a page: a ring round the button</summary>
-        void FocusRing(Graphics g, float x, float y, float w, float h)
-        {
-            float s = _s, o = 3 * s;
-            using var p = ArtworkTheme.RoundRect(x - o, y - o, w + 2 * o, h + 2 * o, 7 * s);
-            using var pen = new Pen(A(ArtworkTheme.Text), Math.Max(1.5f, 2 * s));
-            g.DrawPath(pen, p);
-        }
-
-        void RowWash(Graphics g, float x, float y, float w, float h, float e, float strength = 0.06f)
-        {
-            if (e <= 0) return;
-            using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, strength * e)));
-            g.FillRectangle(b, x, y, w, h);
         }
 }

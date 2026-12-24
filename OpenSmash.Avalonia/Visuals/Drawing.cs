@@ -167,13 +167,30 @@ sealed class Bitmap : IDisposable
     /// <summary>a frame of the window, as it is written down (WindowFrame.cs)</summary>
     public Bitmap(Shot shot,int w,int h) {(_shot,_w,_h)=(shot,w,h);}
     internal Shot? Shot => _shot;
+    internal SKPicture? Written => _drawn;
+    SKPicture? _drawn;
+    // (what CardPictures.cs keeps of it, under its lock: its points on the card, when it was last shown, in how many frames without them)
+    internal SKImage? OnCard;internal long Shown;internal int Frames;internal bool Wanted,Gone;bool _lent;
+    internal bool Kept => _drawn!=null;
+    internal SKPicture Lend() {_lent=true;return _drawn!;}
+    internal void Leave() {if(!_lent){_drawn?.Dispose();_drawn=null;}}
+    internal void GiveBack() {_lent=false;if(Gone){_drawn?.Dispose();_drawn=null;}}
+    /// <summary>a kept picture, only written down. Its points are painted beside the window and given to the graphics card (CardPictures.cs);
+    /// until they are there, the card works it out from what is written.</summary>
+    public static Bitmap ForCard(int w,int h,Action<Graphics> paint)
+    {
+        using var recorder=new SKPictureRecorder();
+        using(var g=Graphics.ForCard(recorder.BeginRecording(new SKRect(0,0,w,h)),true))paint(g);
+        return new Bitmap(recorder.EndRecording(),w,h);
+    }
+    Bitmap(SKPicture drawn,int w,int h) {(_drawn,_w,_h)=(drawn,w,h);}
     SKBitmap Painted()
     {
         var all=new SKBitmap(_w,_h,SKColorType.Bgra8888,SKAlphaType.Premul);all.Erase(SKColors.Transparent);
-        using(var c=new SKCanvas(all))c.DrawPicture(_shot!.Picture);return all;
+        using(var c=new SKCanvas(all))c.DrawPicture(_drawn??_shot!.Picture);return all;
     }
     // For the graphics card: the same points, not copied. They must not change any more, or the card would go on showing the old ones.
-    internal SKImage Image() {if(_image==null){Native.SetImmutable();_image=SKImage.FromBitmap(Native);}return _image;}
+    internal SKImage Image() {if(_drawn!=null)return _image??=SKImage.FromPicture(_drawn,new SKSizeI(_w,_h));if(_image==null){Native.SetImmutable();_image=SKImage.FromBitmap(Native);}return _image;}
     internal SKImage Image(int w,int h) {if(_small==null||_small.Width!=w||_small.Height!=h){_small?.Dispose();var one=Scaled(w,h);one.SetImmutable();_small=SKImage.FromBitmap(one);}return _small;}
     public Bitmap(int w, int h) { Native = new(w,h, SKColorType.Bgra8888, SKAlphaType.Premul); Native.Erase(SKColors.Transparent); }
     public Bitmap(SKBitmap bitmap) { Native = bitmap; }
@@ -184,8 +201,8 @@ sealed class Bitmap : IDisposable
         if(_scaled==null||_scaled.Width!=w||_scaled.Height!=h){_scaled?.Dispose();_scaled=Native.Resize(new SKImageInfo(w,h,Native.ColorType,Native.AlphaType),new SKSamplingOptions(SKCubicResampler.Mitchell));}
         return _scaled??Native;
     }
-    internal static bool Shrinks(Bitmap image,Rectangle dest)=>dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
-    public void Dispose() {Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_shot?.Release();_shot=null;}
+    internal static bool Shrinks(Bitmap image,Rectangle dest)=>image._drawn==null&&dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
+    public void Dispose() {if(_drawn!=null)CardPictures.Leave(this);Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_shot?.Release();_shot=null;}
 }
 sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics? windows=null,System.Drawing.Bitmap? windowsFrame=null) : IDisposable
 {
@@ -198,7 +215,26 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         return new(canvas,false,WindowsRasterizer.CreateGraphics(bitmap,false),bitmap);
     }
     /// <summary>what is written down for the graphics card to draw (WindowFrame.cs)</summary>
-    public static Graphics ForCard(SKCanvas canvas)=>new(canvas){OnCard=true};
+    public static Graphics ForCard(SKCanvas canvas,bool kept=false)=>new(canvas){OnCard=true,_kept=kept};
+    /// <summary>whether this goes to the card for one frame only, and not into a kept picture</summary>
+    public bool EveryFrame => OnCard&&!_kept;
+    /// <summary>a shape in triangles (three points each) and its outline (two points for each line), without an outline for the processor to paint</summary>
+    public void FillSolid(Color c,PointF[] triangles,PointF[] edges)
+    {
+        using var p=new SKPaint{Color=new SKColor(c.R,c.G,c.B,c.A)};
+        canvas.DrawVertices(SKVertexMode.Triangles,triangles.Select(t=>new SKPoint(t.X,t.Y)).ToArray(),null,null,p);
+        p.IsAntialias=true;p.IsStroke=true;p.StrokeWidth=1;   // (triangles have hard edges)
+        // (not along the end of what is painted: there half of the line would lie over what the shape leaves free, and nothing is seen of the other half)
+        var m=canvas.TotalMatrix;canvas.GetDeviceClipBounds(out var end);
+        for(int i=0;i+1<edges.Length;i+=2)
+        {
+            SKPoint from=m.MapPoint(edges[i].X,edges[i].Y),to=m.MapPoint(edges[i+1].X,edges[i+1].Y);
+            bool Along(float a,float b,float at)=>MathF.Abs(a-at)<1&&MathF.Abs(b-at)<1;
+            if(Along(from.X,to.X,end.Left)||Along(from.X,to.X,end.Right)||Along(from.Y,to.Y,end.Top)||Along(from.Y,to.Y,end.Bottom))continue;
+            canvas.DrawLine(edges[i].X,edges[i].Y,edges[i+1].X,edges[i+1].Y,p);
+        }
+    }
+    bool _kept;   // (a picture that is kept, not a frame of the window)
     public bool OnCard {get;private init;}
     /// <summary>whether an earlier frame of the window lies in what was drawn</summary>
     public bool HoldsShot {get;private set;}
@@ -210,7 +246,19 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             HoldsShot=true;int save=canvas.Save();canvas.Translate(r.X,r.Y);canvas.Scale(r.Width/image.Width,r.Height/image.Height);canvas.ClipRect(new SKRect(0,0,image.Width,image.Height));
             canvas.DrawPicture(shot.Picture,alpha<1?p:null);canvas.RestoreToCount(save);return;
         }
+        if(!_kept&&image.Kept&&CardPictures.Shown(image) is {} there){canvas.DrawImage(there,R(r),how,p);return;}
         var dest=Rectangle.Round(r);
+        // (a kept picture within another, point for point: written into it. As an image, painting it would keep
+        // the render thread waiting for as long as another thread paints a picture that has it too, 250 ms for the ground of a menu)
+        if(_kept&&alpha>=1&&blend==SKBlendMode.SrcOver&&dest==r&&image.Written is {} drawn&&dest.Width==image.Width&&dest.Height==image.Height)
+        {
+            var m=canvas.TotalMatrix;
+            if(m.ScaleX==1&&m.ScaleY==1&&m.SkewX==0&&m.SkewY==0)
+            {   // (on whole points, as a copy of it would lie)
+                int save=canvas.Save();canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(m.TransX+r.X),MathF.Round(m.TransY+r.Y)));
+                canvas.ClipRect(new SKRect(0,0,image.Width,image.Height));canvas.DrawPicture(drawn);canvas.RestoreToCount(save);return;
+            }
+        }
         canvas.DrawImage(!_moving&&Bitmap.Shrinks(image,dest)?image.Image(dest.Width,dest.Height):image.Image(),R(r),how,p);
     }
     /// <summary>images resized roughly but fast: for a picture that is on the move</summary>

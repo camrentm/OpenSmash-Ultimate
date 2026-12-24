@@ -16,7 +16,7 @@ public sealed partial class ClassicSurface
     void KeepPage(string next)
     {
         _leaving?.Dispose(); _leaving = null;
-        if (_frame == null || IsInstaller || next == "setup" || next == _view || FrozenTime != null && !WipeWhenFrozen) return;
+        if (_frame == null || IsInstaller || next == "setup" || next == _view || _calm || FrozenTime != null && !WipeWhenFrozen) return;
         _leaving = CopyFrame(); _wipeBack = PagePlace(next) < PagePlace(_view);
     }
 

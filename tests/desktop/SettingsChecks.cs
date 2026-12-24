@@ -113,7 +113,7 @@ static class SettingsChecks
             Check(list.All(hit => hit.R.Left >= 0 && hit.R.Right <= window.Width && hit.R.Bottom < window.Height * 672 / 720) && list.All(a => list.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), what + ": they are apart and in the window");
             Check(list.Length == pages.Length + (group ? 1 : 0) && pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == (group ? 1 : 0), what + ": " + string.Join(", ", pages) + (group ? " and Manage Install" : ""));
         }
-        string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();
+        string[] everyday = tabs.Except(new[] { "Update", "DLC", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
         s.SaveDiskSupported = true;   // (macOS has no Save disk space row; its place is checked on every OS)
         foreach (var (w, h) in new[] { (960, 1040), (1280, 1440), (800, 1000), (1440, 810) })
@@ -126,7 +126,7 @@ static class SettingsChecks
             s.Navigate("play"); s.Navigate("settings"); s.FrozenTime += 1; Render(); Render();
             Entries($"{w} × {h}: the tiles", everyday, true);
             Shot($"settings-{w}x{h}-tiles");
-            foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Privacy" })
+            foreach (string tab in new[] { "Game", "Display & Graphics", "Online", "Privacy" })
             {
                 s.FrozenTime += 1; s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
                 var bad = rows.Cast<(string Key, System.Drawing.RectangleF Name, System.Drawing.RectangleF Control)>().Where(r => r.Name.Right > r.Control.Left || r.Name.Height > r.Control.Height + 20 * scale).Select(r => r.Key).ToArray();
@@ -134,7 +134,7 @@ static class SettingsChecks
                 Entries($"{w} × {h}, {tab}: no tabs", [], false);
                 Shot($"settings-{w}x{h}-{tab.Split(' ')[0].ToLowerInvariant()}");
             }
-            foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:refresh", "storage:move" }) })
+            foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:report", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:report", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:shaders", "storage:move" }) })
             {
                 s.SetUpdateResult(state, state == "" ? "" : "A newer OpenSmash is on GitHub.", "0123456789", "abcdef0123", 3);
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
@@ -142,7 +142,7 @@ static class SettingsChecks
                 bool inside = ids.Zip(buttons).All(b => b.Second.Left >= x - 0.5f && b.Second.Right <= (b.Second.Bottom > h - 1 ? w : right) + 0.5f);   // (the main action is in the window's corner)
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
                 Check(inside && apart, $"{(ClassicSurface.SettingsSide ? "column, " : "")}{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
-                Entries($"{w} × {h}, {tab}: the group's tabs", ["Update", "Storage"], false);
+                Entries($"{w} × {h}, {tab}: the group's tabs", ["Update", "DLC", "Storage"], false);
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }
             s.SetUpdateResult("", "");
@@ -176,8 +176,8 @@ static class SettingsChecks
         Check(Field<string[]>(Setting(surface, "lobby"), "Values").Where(v => v != "yuzu").SequenceEqual(SettingDefaults.Choices["lobby"].Where(v => v != "host")) && Field<string[]>(Setting(surface, "window"), "Values").SequenceEqual(SettingDefaults.Choices["window"]), "lists offer the game menu's choices (Online mode's Yuzu room aside: the launcher's own, never written for the game)");
         Check(surface.ValidateSettingsForPlay() && Files(root).SequenceEqual(before), "fresh: Play writes no file (" + string.Join(", ", Files(root).Except(before)) + ")");
         string? asked = null; surface.ActionRequested += a => asked = a;
-        surface.Activate("set:" + Array.IndexOf(Settings(surface), Setting(surface, "remap")));
-        Check(asked == "settings:remap", "Controllers' remap row asks for the remap page");
+        surface.Navigate("remap"); surface.Activate("settings:pads");
+        Check(asked == "settings:pads", "Controls' button asks for controllers.ini");
         window.Close();
     }
 
@@ -282,7 +282,44 @@ static class SettingsChecks
         Check(File.ReadAllText(file).Contains("ui_language = en"), "launcher does not overwrite a newer in-game language choice");
         window.Close();
         HeaderInEveryLanguage(root);
+        MessagesInEveryLanguage(root);
         UiLocale.Select("en");
+    }
+
+    // The launcher's own messages that carry a number or a path are translated where they are shown (UiLocale.Messages.cs).
+    static void MessagesInEveryLanguage(string temporary)
+    {
+        const string stopped = "The game did not report a specific cause. Exit code: 9 (0x00000009). Open the logs for more details.", path = "Missing internal setup script: C:\\{0}\\setup.py";
+        UiLocale.Select("en");
+        Check(UiLocale.Message(stopped) == stopped && UiLocale.Message(null) == "", "messages stay as they are in English");
+        UiLocale.Select("de");
+        Check(UiLocale.Message(stopped).StartsWith("Das Spiel hat keine genaue Ursache gemeldet. Exit-Code: 9 (0x00000009)."), "a message with numbers is translated, and so is the message inside it");
+        Check(UiLocale.Message(path).EndsWith("C:\\{0}\\setup.py") && UiLocale.Message(path) != path, "a path in a message stays as it is");
+        Check(UiLocale.Message("Not signed in.\nsynthetic words") == "Nicht angemeldet.\nsynthetic words", "a message is translated line by line, and another program's words are left alone");
+        const string folder = "There are no game files here (.nsp, .xci, .nsz or .nca). ";
+        Check(UiLocale.Message(folder + "Choose the folder with the game's .nsp or .xci and its 13.0.5 update.") == "Hier sind keine Spieldateien (.nsp, .xci, .nsz oder .nca). Wähle den Ordner mit der .nsp oder .xci des Spiels und dem Update 13.0.5.", "two sentences are translated one by one");
+        Check(UiLocale.Message(folder + "Synthetic words.") == folder + "Synthetic words.", "a message is never half translated");
+        // (every way CrashBlame words it: the plugin and the mod keep their names)
+        string game = Path.Combine(temporary, "crash-words"), skyline = Path.Combine(game, "dump", "skyline"), at = " (libx_1+0x10)";
+        Directory.CreateDirectory(skyline);
+        File.WriteAllText(Path.Combine(skyline, "plugins.json"), """{"a.nro":{"mod":"Synthetic Mod 2.","module":"libx_1"},"b.nro":{"mod":"(standard) Hook","module":"libstd"}}""");
+        string[] crashes = [.. new[] { "libx_1", "libstd", "libunknown" }.SelectMany(plugin => new[] { $"in plugin {plugin}{at}", $"in code called from plugin {plugin}{at}, built for game 13.0.4", $"with plugin {plugin} (a known crash with it loaded: main+0x10)" })
+            .Select(where => OpenSmash.Core.CrashBlame.HintFor(game, "*** host exception - " + where).Text)];
+        // (and the mods that add characters through the CSK collection: one, two, more than are named)
+        foreach (int count in new[] { 1, 2, 8 })
+        {
+            string[] names = [.. Enumerable.Range(1, count).Select(i => "chara" + i)];
+            File.WriteAllText(Path.Combine(skyline, "plugins.json"), "{" + string.Join(",", names.Select(n => $"\"{n}.nro\":{{\"mod\":\"{n} mod\",\"module\":\"{n}\"}}")) + "}");
+            File.WriteAllText(Path.Combine(skyline, "csk.json"), "[" + string.Join(",", names.Select(n => $"{{\"plugin\":\"{n}\"}}")) + "]");
+            crashes = [.. crashes, OpenSmash.Core.CrashBlame.HintFor(game, "*** host exception - with plugin the_csk_collection (a known crash with it loaded: main+0x10)").Text];
+        }
+        Check(crashes.All(c => c != null) && crashes.Distinct().Count() == crashes.Length, "the crash words of the check are all there");
+        foreach (string code in UiLocale.Codes.Where(c => c is not ("auto" or "en")))
+        {
+            UiLocale.Select(code);
+            Check(crashes.Select(UiLocale.Message).All(said => !said.Contains("crashed") && !said.Contains("happens again")), code + ": what a crash came from is said in this language");
+            Check(UiLocale.MessageTemplates.All(t => UiLocale.Text(t) != t), code + ": every message template has a translation");
+        }
     }
 
     // Long page names in a narrow window: they stay between the emblem and the player's picture.
@@ -450,8 +487,10 @@ static class SettingsChecks
             var heads = ((float[])Get("_rowHeadH")!).Skip(Start(display)).Take(rows).ToArray();
             var headed = Visible().Skip(Start(display)).Take(rows).Where((_, i) => heads[i] > 0).Select(r => SettingCatalog.Get(Field<string>(r, "Key")).Section).ToArray();
             Check(headed.SequenceEqual(new[] { "Window", "Graphics", "Interface" }), "sections: Display & Graphics lists its rows under Window, Graphics and Interface");
+            s.Activate("tab:" + Tab("Privacy")); Frame();
+            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Privacy"))).Take(2).All(h => h == 0), "sections: a tab with one section (Privacy, here) has no heading");
             s.Activate("tab:" + Tab("Game")); Frame();
-            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Game"))).Take(4).All(h => h == 0), "sections: a tab with one section (Game, here) has no heading");
+            Check(((float[])Get("_rowHeadH")!).Skip(Start(Tab("Game"))).Take(6).Count(h => h > 0) == 2, "sections: Game's save switches stand under a heading of their own");
 
             // (an open list: the highlight starts on the current choice, Down steps from it, Esc closes it unchanged)
             s.ChangeSetting("lobby", "lan");

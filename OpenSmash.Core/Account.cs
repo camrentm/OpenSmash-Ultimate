@@ -112,6 +112,10 @@ namespace OpenSmash.Core
         public Profile Me { get; private set; }
         /// <summary>signed in: a session AND its profile read (between the two, Me has an id but no username yet)</summary>
         public bool SignedIn => Me != null && !string.IsNullOrEmpty(Me.Username);
+        /// <summary>a session of an earlier start is kept on this PC (it may turn out to have been revoked)</summary>
+        public bool HasSession => File.Exists(sessionFile);
+        /// <summary>how the message of an AccountException begins when no answer came from the accounts server</summary>
+        public const string Unreachable = "Cannot reach the accounts server: ";
         /// <summary>opens a URL in the player's browser (the launcher's own way; tests catch it)</summary>
         public Action<string> OpenBrowser = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 
@@ -131,8 +135,15 @@ namespace OpenSmash.Core
             string rt = LoadRefresh();
             if (rt == null || !Service.Configured) return false;
             try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = rt }); await LoadProfileAsync(); return true; }
-            catch (AccountException e) when (e.Status == 400 || e.Status == 401) { SignOutLocal(); return false; }
+            // (only the accounts server itself ends a session: a sign-in page or a filter of the network that says 401 does not)
+            catch (AccountException e) when ((e.Status == 400 || e.Status == 401) && IsObject(e.Body)) { SignOutLocal(); return false; }
             catch (Exception e) { error?.Invoke(e.Message); return false; }
+        }
+
+        static bool IsObject(string text)
+        {
+            try { using var d = JsonDocument.Parse(text ?? ""); return d.RootElement.ValueKind == JsonValueKind.Object; }
+            catch (JsonException) { return false; }
         }
 
         /// <summary>sign-in in the browser (the accounts site: Discord or e-mail; without a sign-in page, Discord straight
@@ -225,8 +236,10 @@ namespace OpenSmash.Core
 
         public async Task SignOutAsync()
         {
-            if (access != null) try { await RequestAsync("POST", "/auth/v1/logout", "{}", access); } catch { }
+            // (this PC first: without a connection the request takes up to 20 s to fail, and the player stayed signed in for it)
+            string was = access;
             SignOutLocal();
+            if (was != null) try { await RequestAsync("POST", "/auth/v1/logout", "{}", was); } catch { }
         }
 
         void SignOutLocal()
@@ -245,7 +258,9 @@ namespace OpenSmash.Core
             string again = ticketKept;
             if (again != null && Reusable(again, Me?.Id, ticketKeptAt, DateTime.UtcNow, TicketReuse)) return again;
             await EnsureAccessAsync();
-            string t = JsonSerializer.Deserialize<string>(await RequestAsync("POST", "/rest/v1/rpc/lobby_ticket", "{}", access));
+            string answer = await RequestAsync("POST", "/rest/v1/rpc/lobby_ticket", "{}", access), t = null;
+            try { t = JsonSerializer.Deserialize<string>(answer); } catch (JsonException) { }
+            if (OnlinePass.Expiry(t) == 0) throw new AccountException("The accounts server answered with something that is no ticket");
             ticketKept = t; ticketKeptAt = DateTime.UtcNow;
             return t;
         }
@@ -291,16 +306,26 @@ namespace OpenSmash.Core
 
         public async Task<string> AccessTokenAsync() { await EnsureAccessAsync(); return access; }
 
+        // (one renewal at a time: Play's ticket and the Profile page's boards ask side by side, and a refresh token used
+        // twice can end the session)
+        readonly SemaphoreSlim renewing = new(1, 1);
+
         async Task EnsureAccessAsync()
         {
             if (access != null && DateTime.UtcNow < accessUntil) return;
-            // (another program of this user may have renewed the session since: the launcher's --online-pass, which
-            // Play SSBU and the web launcher start. Supabase rotates refresh tokens and can end a session whose old
-            // token is used again, so a token in the file that this program did not write is the newer one)
-            string onDisk = LoadRefresh(false);
-            if (onDisk != null && onDisk != sessionSeen) { refresh = onDisk; sessionSeen = onDisk; }
-            if (refresh == null) throw new AccountException("Not signed in.");
-            await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+            await renewing.WaitAsync();
+            try
+            {
+                if (access != null && DateTime.UtcNow < accessUntil) return;   // (renewed while this one waited)
+                // (another program of this user may have renewed the session since: the launcher's --online-pass, which
+                // Play SSBU and the web launcher start. Supabase rotates refresh tokens and can end a session whose old
+                // token is used again, so a token in the file that this program did not write is the newer one)
+                string onDisk = LoadRefresh(false);
+                if (onDisk != null && onDisk != sessionSeen) { refresh = onDisk; sessionSeen = onDisk; }
+                if (refresh == null) throw new AccountException("Not signed in.");
+                await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+            }
+            finally { renewing.Release(); }
         }
 
         async Task TokenAsync(string grant, Dictionary<string, string> body)
@@ -352,12 +377,14 @@ namespace OpenSmash.Core
             try { rs = await http.SendAsync(rq); }
             catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException)
             {   // (#507) the inner exception names the real cause (DNS, TLS, refused)
-                throw new AccountException("Cannot reach the accounts server: " + e.Message + (e.InnerException != null ? " (" + e.InnerException.Message + ")" : ""));
+                throw new AccountException(Unreachable + e.Message + (e.InnerException != null ? " (" + e.InnerException.Message + ")" : ""));
             }
             using (rs)
             {
                 string text = await rs.Content.ReadAsStringAsync();
                 if (!rs.IsSuccessStatusCode) throw new AccountException("The accounts server answered " + (int)rs.StatusCode, (int)rs.StatusCode, text);
+                // (a network with a sign-in page of its own answers everything with that page: read as JSON it threw where nobody expects it)
+                if (rs.Content.Headers.ContentType?.MediaType == "text/html") throw new AccountException(Unreachable + "this network answered with a web page");
                 return text;
             }
         }

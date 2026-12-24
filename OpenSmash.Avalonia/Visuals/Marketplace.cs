@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -10,6 +11,7 @@ public sealed partial class ClassicSurface
 {
     NativeWebView? _marketplace;
     bool _marketplaceReady;
+    public bool MarketplaceIsReady => _marketplaceReady;
     public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ColorScript());}
     string _marketplaceError = "", _marketplaceHelp = "";
     /// <summary>the page's own line for the help bar: what is picked in it</summary>
@@ -20,6 +22,13 @@ public sealed partial class ClassicSurface
         if (_view != "mods_browser") return;
         Fired("web");   // (so that its new help line does not count as another move: MenuSounds.cs)
         Sound(name switch { "choose" => MenuSound.Choose, "back" => MenuSound.Back, "bump" => MenuSound.Bump, _ => MenuSound.Move });
+    }
+    /// <summary>the page's search was confirmed from outside it: a pad gets the keyboard on the screen, the keys go into the page's own box</summary>
+    public void MarketplaceType(string text)
+    {
+        if (_view != "mods_browser" || HasPrompt) return;
+        if (_used != UsedLast.Pad) { _marketplace?.Focus(); _ = MarketplaceScript("window.__osm&&window.__osm.type()"); return; }
+        OpenBoard("Search", text, 60, false, typed => _ = MarketplaceScript($"window.__osm&&window.__osm.type({JsonSerializer.Serialize(typed.Trim())})"), fresh: true);
     }
     public void MarketplaceLeave() { BackSound(); Navigate("mods"); }
     // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.
@@ -102,22 +111,22 @@ public sealed partial class ClassicSurface
             view.WebMessageReceived += (_, e) => { if(e.Body is {} body) MarketplaceMessage?.Invoke(body); };
             view.NavigationCompleted += (_, e) =>
             {
-                if (!e.IsSuccess) MarketplaceFailed("The system web view could not load the mod browser.");
+                if (!e.IsSuccess && _marketplace == view) MarketplaceFailed("The system web view could not load the mod browser.");
             };
             view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
             _marketplace = view;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);
             InvalidateMeasure();
-            _ = CheckMarketplaceStartup();
+            _ = CheckMarketplaceStartup(view);
         }
         catch (Exception error) { MarketplaceFailed(error.Message); }
     }
 
-    async Task CheckMarketplaceStartup()
+    async Task CheckMarketplaceStartup(NativeWebView view)
     {
         await Task.Delay(TimeSpan.FromSeconds(15));
-        if(!_marketplaceReady) MarketplaceFailed("The system web view did not start.");
+        if(!_marketplaceReady&&_marketplace==view) MarketplaceFailed("The system web view did not start.");
     }
 
     void MarketplaceFailed(string message)
@@ -161,7 +170,7 @@ public sealed partial class ClassicSurface
             RowPlate(g, "mods", x, y, w, h, false);
             Poly(g, PillYellow, (x, y), (x + 18 * s, y), (x + 8 * s, y + h), (x, y + h));
             RowText(g, "Could not open Browse mods", 22 * s, PillInk, x + 36 * s, y + 18 * s, w - 56 * s, 28 * s);
-            ArtworkTheme.DrawWrapped(g, _marketplaceError.Replace("\n", " "), FB(15 * s), A(PillInk), x + 34 * s, y + 52 * s, w - 60 * s, h - 58 * s);
+            ArtworkTheme.DrawWrapped(g, OpenSmash.Launcher.UiLocale.Message(_marketplaceError), FB(15 * s), A(PillInk), x + 34 * s, y + 52 * s, w - 60 * s, h - 58 * s);
             PopFade(g, st);
             return;
         }

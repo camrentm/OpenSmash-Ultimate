@@ -142,16 +142,15 @@ internal sealed class RemapState
     {
         if (Selected == null) return;
         string text = IniText();
-        foreach (string k in PadProfile.Buttons.Concat(PadProfile.Switches)) text = PadProfile.Set(text, PadProfile.SectionFor(Selected.Guid), k, null);
+        foreach (string k in PadProfile.Buttons) text = PadProfile.Set(text, PadProfile.SectionFor(Selected.Guid), k, null);
+        // (D-pad moves and Stick taunts are only in the game's own menu now: one left on is taken out wherever this pad has it from)
+        foreach (var (section, keys) in PadProfile.Layers(text, Selected.Guid, Selected.Name, Selected.Type))
+            foreach (string k in PadProfile.Switches) if (keys.ContainsKey(k)) text = PadProfile.Set(text, section, k, null);
         try { Save(text); SetStatus("Controller reset.", false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("controllers.ini could not be written: " + e.Message, true); }
     }
 
-    void Save(string text)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
-        File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget();
-    }
+    void Save(string text) => file.Write(text);
 
     void SetStatus(string text, bool bad) { Status = text; StatusBad = bad; }
 }

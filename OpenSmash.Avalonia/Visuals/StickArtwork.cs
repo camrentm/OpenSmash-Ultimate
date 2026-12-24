@@ -157,8 +157,7 @@ internal sealed class StickState
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
-            File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget();
+            file.Write(text);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetStatus("controllers.ini could not be written: " + e.Message, true); return false; }

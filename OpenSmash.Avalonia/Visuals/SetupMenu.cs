@@ -2,6 +2,7 @@
 // those of Settings do. What the pages show is in InstallerArtwork.cs (files and options), SetupProgressArtwork.cs (the build) and
 // BootstrapArtwork.cs (the first download).
 using System.Drawing;
+using Avalonia.Controls;
 using Avalonia.Input;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
@@ -11,8 +12,20 @@ public sealed partial class ClassicSurface
     bool _logTab;            // (the build page's second tab)
     double _setupEndAt = -9;   // (when the work ended, well or not)
     readonly Dictionary<string, (string State, double At)> _stepSeen = [];   // (each step's state, and since when)
-    /// <summary>the build goes on for hours beside its own page: once nothing has been touched for a moment, that page is drawn less often, and seldom behind other windows</summary>
-    double SetupRest(bool front) => !IsInstaller || !_running ? front ? 0 : .05 : !front ? .1 : Now - Math.Max(_inputAt, Math.Max(_viewAt, _settingsPageAt)) > 3 && !HasPrompt ? .03 : 0;
+    // Seconds between two frames while something is downloaded or built (Pace.cs). A build takes up to hours and needs the processor
+    // itself: once the page has been left alone it is drawn once a second, which is as often as the time on it changes.
+    double SetupPace(double since, bool front) => since < Full ? front ? 0 : 1 / 30.0 : !front || _running && since > Living ? 1 : 1 / 30.0;
+    /// <summary>a download or a build says how far it is: seen with the next frame, but it does not set a resting page moving again</summary>
+    void SetupTold() { if (FrozenTime != null || !_resting) base.InvalidateVisual(); }
+
+    // The window's name, which the taskbar shows, says how far the work is.
+    bool _titled;
+    void SetupTitle()
+    {
+        bool working = IsInstaller && (_running || _bootstrapBusy); if (!working && !_titled || TopLevel.GetTopLevel(this) is not Window window) return;
+        string title = !working ? "OpenSmash" : $"{(int)Math.Round((_running ? Progress : DownloadShare) * 100)}% - OpenSmash"; _titled = working;
+        if (window.Title != title) window.Title = title;
+    }
 
     // (another tab of the same page: only the rows change, and what stands round them stays where it is)
     bool _setupTabbed; bool SetupTabbed => IsInstaller && _setupTabbed;
@@ -108,7 +121,7 @@ public sealed partial class ClassicSurface
         if (to is < 1 or > 64) { Bump(way < 0 ? Key.Left : Key.Right); return; }
         _jobs = to;
     }
-    bool SetupOption(string id) => id switch { "opt:shortcuts" => _optShortcuts, "opt:firewall" => _optFirewall, "opt:shaders" => _optShaders, "opt:updates" => _optUpdates, _ => _optLicense };
+    bool SetupOption(string id) => id switch { "opt:shortcuts" => _optShortcuts, "opt:firewall" => _optFirewall, "opt:shaders" => _optShaders, "opt:updates" => _optUpdates, "opt:save_disk" => SaveDiskOn, _ => _optLicense };
 
     // Something the build needs is not there: that row is chosen, says so in red and in the help line, and nudges.
     string _setupNeed = ""; string _setupNeedText = "";
@@ -116,7 +129,7 @@ public sealed partial class ClassicSurface
     {
         CheckFolders();
         (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", "This folder is gone. Choose another or clear it.")
-            : build && Username == "" ? ("setup:name", "Type a username first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
+            : build && Username == "" ? ("setup:name", "Type your name first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
         if (_setupNeed == "") return false;
         _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Bump(Key.Right); return true;
     }
@@ -128,10 +141,14 @@ public sealed partial class ClassicSurface
         if (!IsInstaller) return false;
         if (id.StartsWith("setup:tab:")) { SetupTab(id[^1] - '0' - (_view == "setup" ? _setupTab : _logTab ? 1 : 0)); return true; }
         if (id == "nav:back") { if (SetupBack != "") Activate(SetupBack); return true; }
+        if (id == "act:stop" && _stopping || id == "bootstrap:cancel" && _bootstrapCancelling) return true;   // (asked for already)
+        if (id == "opt:save_disk") { ToggleSaveDisk(); return true; }
+        if (id == "bootstrap:download" && _bootstrapPlace == FolderState.Taken) { _setupSel = "bootstrap:browse"; Bump(Key.Down); return true; }
         if (id is "act:install" or "act:check" && _view == "setup" && SetupNeeds(id == "act:install")) return true;
-        if (id == "setup:terms") { OpenSmash.Core.Commands.OpenPath("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
+        if (id == "setup:terms") { OpenOrSay("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
+        if (id == "setup:guide") { OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" })); return true; }
         if (id != "setup:name") return false;
-        if (_used == UsedLast.Pad) OpenBoard("Username", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
+        if (_used == UsedLast.Pad) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
         else { _username.Focus(); _username.SelectAll(); }
         return true;
     }

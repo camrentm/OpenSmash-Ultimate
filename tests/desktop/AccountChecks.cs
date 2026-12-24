@@ -108,6 +108,21 @@ static class AccountChecks
             code = Task.Run(() => OnlinePass.WriteForStartAsync(root, said.Add, 60)).GetAwaiter().GetResult();
             Check(code == 0 && said.Single() == "online pass: the one there is still good", "--online-pass: a ticket still good is left as it is (the accounts service not asked)");
 
+            // the next start without a connection: the session is kept and shown as out of reach, never as signed out, and is
+            // taken up as soon as there is an answer
+            Environment.SetEnvironmentVariable("OPENSMASH_SUPABASE_URL", "http://127.0.0.1:" + FreePort());
+            var offline = new MainWindow([], root, enableBackgroundActions: false); offline.AccountInit(root); var o = offline.Surface.Community;
+            var asking = Dispatcher.UIThread.InvokeAsync(() => offline.AccountTakeUp(root)); Dispatcher.UIThread.RunJobs();
+            Check(o.Resuming || o.Unreachable, "a session kept from last time shows as such while it is taken up again");
+            OnUi(async () => { await asking; return 0; });
+            Check(!o.SignedIn && o.Unreachable && !o.Resuming && o.Error == "" && File.Exists(session) && MainWindow.ProfileLacks(o), "no answer from the accounts server: the account is out of reach, not signed out");
+            offline.AccountForTests!.Service.Url = "http://127.0.0.1:" + port;
+            OnUi(async () => { await offline.AccountTakeUp(root, quiet: true); return 0; });
+            Check(o.SignedIn && !o.Unreachable && o.ShownName == "Tester#1234", "the connection is back: signed in as before, without a new sign-in");
+            offline.Close(); Environment.SetEnvironmentVariable("OPENSMASH_SUPABASE_URL", "http://127.0.0.1:" + port);
+            Check(MainWindow.SignInSays(new AccountException(Account.Unreachable + "No such host is known. (example:443)")).StartsWith("Can't reach the accounts server."), "a sign-in that fails for want of a connection says so in plain words");
+            typeof(Account).GetField("accessUntil", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(account, DateTime.MinValue);   // (the token it had was renewed above)
+
             surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
             Check(hits.Any(h => h.Id == "community:signout") && hits.Any(h => h.Id == "community:shown") && !hits.Any(h => h.Id == "community:manage"),

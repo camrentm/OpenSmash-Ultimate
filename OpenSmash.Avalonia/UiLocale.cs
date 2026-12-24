@@ -4,9 +4,12 @@ using System.Text.Json;
 namespace OpenSmash.Launcher;
 
 // Shared catalogs are the only translation data. UI code and stored settings stay in English.
-public static class UiLocale
+public static partial class UiLocale
 {
-    sealed record Catalog(string Code, string Name, Dictionary<string, string> Messages);
+    sealed record Catalog(string Code, string Name, Lazy<Dictionary<string, string>> Read)
+    {
+        public Dictionary<string, string> Messages => Read.Value;
+    }
     static readonly Catalog[] catalogs = LoadCatalogs();
     static Catalog current = catalogs[0];
     public static string Preference { get; private set; } = "auto";
@@ -15,21 +18,37 @@ public static class UiLocale
     public static string[] Names => new[] { "System language" }.Concat(catalogs.Select(c => c.Name)).ToArray();
     public static event Action? Changed;
 
+    // Only the language in use is read in full: all of them together kept every start waiting, for one.
     static Catalog[] LoadCatalogs()
     {
         var assembly = typeof(UiLocale).Assembly;
-        var result = new List<Catalog>();
-        foreach (string resource in assembly.GetManifestResourceNames().Where(n => n.StartsWith("Locales.") && n.EndsWith(".json")))
-        {
-            using var stream = assembly.GetManifestResourceStream(resource)!;
-            using var doc = JsonDocument.Parse(stream);
-            var data = doc.RootElement;
-            var messages = data.GetProperty("messages").Deserialize<Dictionary<string, string>>()!;
-            foreach (var entry in messages.ToArray())
-                if (!entry.Key.Contains('%') && !entry.Key.Contains('{')) messages.TryAdd(entry.Key.ToUpperInvariant(), entry.Value);
-            result.Add(new(resource[8..^5], data.GetProperty("name").GetString()!, messages));
-        }
-        return result.OrderBy(c => c.Code == "en" ? 0 : 1).ThenBy(c => c.Code, StringComparer.Ordinal).ToArray();
+        return assembly.GetManifestResourceNames().Where(n => n.StartsWith("Locales.") && n.EndsWith(".json"))
+            .Select(resource => new Catalog(resource[8..^5], NameIn(assembly.GetManifestResourceStream(resource)!), new(() => MessagesIn(assembly.GetManifestResourceStream(resource)!))))
+            .OrderBy(c => c.Code == "en" ? 0 : 1).ThenBy(c => c.Code, StringComparer.Ordinal).ToArray();
+    }
+
+    // The language's own name, which stands at the top of its file.
+    static string NameIn(Stream file)
+    {
+        using var stream = file;
+        var top = new byte[256];
+        var reader = new Utf8JsonReader(top.AsSpan(0, stream.ReadAtLeast(top, top.Length, false)), false, default);
+        while (reader.Read())
+            if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1 && reader.ValueTextEquals("name") && reader.Read()) return reader.GetString()!;
+        stream.Position = 0;
+        using var doc = JsonDocument.Parse(stream);
+        return doc.RootElement.GetProperty("name").GetString()!;
+    }
+
+    static Dictionary<string, string> MessagesIn(Stream file)
+    {
+        using var stream = file;
+        using var doc = JsonDocument.Parse(stream);
+        var messages = new Dictionary<string, string>();
+        foreach (var entry in doc.RootElement.GetProperty("messages").EnumerateObject()) messages[entry.Name] = entry.Value.GetString()!;
+        foreach (var entry in messages.ToArray())
+            if (!entry.Key.Contains('%') && !entry.Key.Contains('{')) messages.TryAdd(entry.Key.ToUpperInvariant(), entry.Value);
+        return messages;
     }
 
     public static string Resolve(string? code)

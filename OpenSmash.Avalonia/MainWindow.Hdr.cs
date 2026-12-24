@@ -21,13 +21,14 @@ public sealed partial class MainWindow
         switch (id)
         {
             case "hdr:about": Commands.OpenPath(HdrPage); break;
+            case "hdr:details": Surface.Alert(Visuals.ClassicSurface.HdrFailedTitle(Surface.HdrStatus().InstalledVersion != null).TrimEnd('.'), UiLocale.Message(Surface.HdrError ?? "")); break;
             case "hdr:install": await HdrInstallOrUpdate(); break;
             case "hdr:cancel": HdrStop(); break;
             case "hdr:play": await HdrPlay(skipUpdate: false); break;
             case "hdr:skip": await HdrPlay(skipUpdate: true); break;
             case "hdr:room":
                 Surface.SetLaunchMode("hdr");
-                if (await HdrReadyToStart(skipUpdate: false)) { if (Surface.CurrentView == "play") Surface.OpenRoomMenu("hdr"); }   // (both need the same HDR: the pinned one)
+                if (await HdrReadyToStart(skipUpdate: false)) { if (Surface.HdrMenuOpen) Surface.OpenRoomMenu("hdr"); }   // (both need the same HDR: the pinned one)
                 break;
             case "hdr:uninstall":
                 Surface.Confirm("Uninstall HDR?", "This removes HewDraw Remix from this PC. Your other mods stay.", () => _ = HdrUninstall(), "Uninstall");
@@ -194,6 +195,7 @@ public sealed partial class MainWindow
     async Task HdrPlay(bool skipUpdate)
     {
         Surface.SetLaunchMode("hdr");
+        if (HdrCanWork && !Surface.HasPrompt && GameMissing(RequireProject())) return;   // (MainWindow.Play.cs)
         if (!await HdrReadyToStart(skipUpdate)) return;
         Surface.HdrLaunch = true;
         try { await Play(); }
@@ -263,7 +265,7 @@ public sealed partial class MainWindow
         catch (InvalidOperationException) { return true; }   // (the check itself did not run)
         string root = RequireProject().Root, failed = "";
         Updater.Log(root, "HDR: its plugins aren't ready (" + why + "): updating them before the start");
-        await HdrJob("Updating HDR's plugins", async cancel =>
+        await InTheOpen(() => HdrJob("Updating HDR's plugins", async cancel =>
         {
             try { await HdrTool("os_mods.py", ["build"], cancel, 0, 100); _hdrPluginsChecked = true; }
             catch (OperationCanceledException) { }
@@ -272,7 +274,7 @@ public sealed partial class MainWindow
                 failed = e.Message;
                 Updater.Log(root, "HDR: the plugin update before the start failed: " + e.Message);
             }
-        });
+        }));
         if (failed != "" && !_closed) Surface.Alert("HDR couldn't start", UiLocale.Text("Its plugins couldn't be updated, and it doesn't run on the old ones.") + "\n\n" + why + "\n\n" + failed);
         return _hdrPluginsChecked && !_closed;
     }

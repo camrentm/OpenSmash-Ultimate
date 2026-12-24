@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     bool _arenaHidden;        // (this window hidden while SSBU Arena's game runs)
     bool _arenaLastOffline;   // (the last Play: Retry plays the same way)
     bool _arenaStarting;      // (Play was pressed, SSBU Arena's settings are read before its start)
+    bool _arenaStop;          // (stopped before SSBU Arena was asked to start)
     string? _arenaSynced;     // (the revision of SSBU Arena's settings that has OpenSmash's values, null: not looked at)
 
     /// <summary>the hand-off of the project in root (made again when the project changes)</summary>
@@ -68,7 +69,17 @@ public sealed partial class MainWindow
         if (before.Kind == ArenaStateKind.Installing && s.Kind == ArenaStateKind.Error && Surface.CurrentView == "settings")
             Surface.Alert("SSBU Arena", UiLocale.Text(ArenaText.Error(s.ErrorName)));   // (asked for in Settings: its error said there too)
         _ = ArenaReadRows();
-        ArenaHideForGame(s.Kind == ArenaStateKind.Playing && s.Play?.Exited != true);
+        bool game = s.Kind == ArenaStateKind.Playing && s.Play?.Exited != true;
+        if (Surface.StartRanked && Surface.StartingGame && before.Kind == ArenaStateKind.Starting && s.Kind != ArenaStateKind.Starting)
+        { if (game) Surface.GameOpened(); else Surface.StartingGame = false; }   // (what stopped it is on Ranked's page)
+        // (the first start compiles the shaders, ten minutes: Ranked's page shows how far it is and the launcher can be used)
+        else if (Surface.StartRanked && s.Kind == ArenaStateKind.Starting && !Surface.StartStopping)
+        {
+            bool shaders = s.Progress?.Phase == "shaders";
+            if (shaders && s.Progress!.EtaSeconds > 60) Surface.StartingGame = false;
+            else if (!shaders && !Surface.StartingGame && !Surface.HasPrompt) Surface.StartingGame = true;
+        }
+        ArenaHideForGame(game);
         Surface.InvalidateVisual();
     }
 
@@ -76,9 +87,15 @@ public sealed partial class MainWindow
     {
         if (game == _arenaHidden) return;
         _arenaHidden = game;
-        if (game) { PresenceStop(); Hide(); return; }
-        Show(); WindowState = WindowState.Normal; Activate();
+        if (game) { PresenceStop(); if (Surface.StartRanked) _ = HideForArena(); else HideWindow(); return; }
+        ShowAfterGame();   // (MainWindow.Play.cs)
         PresenceStart();
+    }
+
+    async Task HideForArena()
+    {
+        await Task.Delay(300);   // (as HideForGame, MainWindow.Play.cs)
+        await HideWhile(() => _arenaHidden);
     }
 
     /// <summary>the window closed: a start still under way is stopped (a running setup goes on, the next launcher follows it)</summary>
@@ -197,18 +214,34 @@ public sealed partial class MainWindow
             UploadCrash = CrashReportsOn(_arenaRoot),
         };
         if (_arenaStarting) return;
-        _arenaStarting = true;
+        _arenaStarting = true; _arenaStop = false;
         try
         {
             if (!await HdrLeave()) return;   // (Ranked is always without mods: nothing of HDR's workspace left on)
+            // (the same screen as OpenSmash's own game has: Visuals/GameStart.cs)
+            Surface.StartRanked = true; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.StartingGame = true;
             await ArenaRun(async () =>
             {
                 await ArenaSend();
                 await ArenaShareAll();
+                ArenaSharePads();
+                if (_arenaStop || _closed) return;
                 await _arena.PlayAsync(new ArenaAccount(_account), options);
             });
         }
-        finally { _arenaStarting = false; }
+        finally
+        {
+            _arenaStarting = false;
+            if (Surface.StartRanked) { Surface.StartingGame = Surface.StartRanked = Surface.StartStopping = false; Surface.InvalidateVisual(); }
+            if (_closeAfterStart && !_closed) { _closeAfterStart = false; Close(); }
+        }
+    }
+
+    /// <summary>Cancel on the starting screen while Ranked starts</summary>
+    void ArenaStopStart()
+    {
+        if (Surface.StartStopping) return;
+        _arenaStop = Surface.StartStopping = true; _arena?.Cancel(); Surface.InvalidateVisual();
     }
 
     /// <summary>SSBU Arena's own window on one page</summary>
@@ -254,6 +287,14 @@ public sealed partial class MainWindow
             if (r.Ok) _arenaSynced = r.Rev; else Updater.Log(_arenaRoot, "SSBU Arena: settings before Play: " + r);
         }
         catch (Exception e) { Updater.Log(_arenaRoot, "SSBU Arena: settings before Play: " + e.Message); }
+    }
+
+    /// <summary>before a start: the Controls page's buttons and keys (ArenaPads.cs)</summary>
+    void ArenaSharePads()
+    {
+        if (_arenaRoot == null || _arena!.State.InstallDir is not { Length: > 0 } install) return;
+        try { ArenaPads.Send(_project!.ConfigFile("controllers.ini"), Path.Combine(install, "build", "config", "controllers.ini"), Path.Combine(_arenaRoot, "build", "cache", "arena", "controls_sent.txt")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Updater.Log(_arenaRoot, "SSBU Arena: controls before Play: " + e.Message); }
     }
 
     // ---- SSBU Arena's own settings (Settings > SSBU Arena), without its window
@@ -330,7 +371,7 @@ public sealed partial class MainWindow
         await ArenaRun(async () => dry = await _arena!.UninstallAsync(keepSaves: true, dryRun: true));
         if (dry?.Result != "dry_run") return;   // (its error is shown)
         if (dry.Removed is not { Length: > 0 }) { Surface.Alert("SSBU Arena", UiLocale.Text("SSBU Arena found nothing of its own to remove here.")); return; }
-        Surface.ArenaAskRemove(ArenaText.Removal(UiLocale.Text("These folders go:"), dry.Removed, null, dry.Left, UiLocale.Text, 4), keep => _ = ArenaRemoveNow(keep));
+        Surface.ArenaAskRemove(ArenaText.Removal(UiLocale.Text("These folders will be deleted:"), dry.Removed, null, dry.Left, UiLocale.Text, 4), keep => _ = ArenaRemoveNow(keep));
     }
 
     async Task ArenaRemoveNow(bool keepSaves)

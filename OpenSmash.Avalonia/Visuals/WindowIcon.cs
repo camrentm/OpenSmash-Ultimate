@@ -31,14 +31,18 @@ public sealed partial class ClassicSurface
         return output.ToArray();
     }
 
+    // Made beside the window's thread, which has the first page to paint; until then the program's own icon stands for it.
+    Task? _iconMade;
+    void IconEarly() => _iconMade ??= Task.Run(MakeWindowIcon).ContinueWith(made => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        using var stream = new MemoryStream(made.Result);
+        _windowIcon = new WindowIcon(stream); ApplyWindowIcon();
+    }), TaskContinuationOptions.OnlyOnRanToCompletion);
+
     void ApplyWindowIcon()
     {
         if (_logo == null || TopLevel.GetTopLevel(this) is not Window window) return;
-        if (_windowIcon == null)
-        {
-            using var stream = new MemoryStream(MakeWindowIcon());
-            _windowIcon = new WindowIcon(stream);
-        }
+        if (_windowIcon == null) { IconEarly(); return; }
         window.Icon = _windowIcon;
         foreach (var owned in window.OwnedWindows) owned.Icon = _windowIcon;
     }

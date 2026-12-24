@@ -22,7 +22,8 @@ public sealed partial class ClassicSurface
         public Matrix Matrix => new(A, B, -B, A, X, Y);
     }
 
-    static (float X, float Y)[] ArcLine(float cx, float cy, float r, float from, float sweep, int steps = 48) =>
+    // (96 steps: a disc as high as a 4K window is still round, a third of a pixel off; with 48 its corners were seen)
+    static (float X, float Y)[] ArcLine(float cx, float cy, float r, float from, float sweep, int steps = 96) =>
         Enumerable.Range(0, steps + 1).Select(i => { float a = (from + sweep * i / steps) * MathF.PI / 180; return (cx + r * MathF.Cos(a), cy + r * MathF.Sin(a)); }).ToArray();
     static (float X, float Y)[] ArcBand(float cx, float cy, float r, float w, float from, float sweep) => [.. ArcLine(cx, cy, r + w / 2, from, sweep), .. ArcLine(cx, cy, r - w / 2, from + sweep, -sweep)];
 
@@ -116,8 +117,40 @@ public sealed partial class ClassicSurface
             yield return p;
         }
     }
+    // A mark's parts as triangles, and their outlines. For the graphics card: an outline with corners that turn inwards is painted by the
+    // processor and sent over, several MB for a mark as large as the window, and again for every frame in which it moves.
+    static readonly Dictionary<string, ((float X, float Y)[] Triangles, (float X, float Y)[] Edges)> Solid = [];
+    internal static ((float X, float Y)[] Triangles, (float X, float Y)[] Edges) SolidMark(string kind)
+    {
+        if (Solid.TryGetValue(kind, out var known)) return known;
+        var triangles = new List<(float X, float Y)>(); var edges = new List<(float X, float Y)>();
+        foreach (var part in Mark(kind))
+        {
+            var lines = part.SelectMany(line => line.Select((p, i) => (A: p, B: line[(i + 1) % line.Length]))).Where(l => l.A != l.B).ToArray();
+            foreach (var (a, b) in lines) { edges.Add(a); edges.Add(b); }
+            // (in strips from one corner's height to the next: in each, every second space between two lines is inside)
+            var heights = lines.Select(l => l.A.Y).Distinct().Order().ToArray();
+            for (int i = 1; i < heights.Length; i++)
+            {
+                float up = heights[i - 1], down = heights[i], mid = (up + down) / 2;
+                static float X(((float X, float Y) A, (float X, float Y) B) l, float y) => l.A.X + (y - l.A.Y) / (l.B.Y - l.A.Y) * (l.B.X - l.A.X);
+                var across = lines.Where(l => Math.Min(l.A.Y, l.B.Y) < mid && Math.Max(l.A.Y, l.B.Y) > mid).OrderBy(l => X(l, mid)).ToArray();
+                for (int k = 0; k + 1 < across.Length; k += 2)
+                {
+                    var (l, r) = (across[k], across[k + 1]);
+                    triangles.AddRange([(X(l, up), up), (X(r, up), up), (X(r, down), down), (X(l, up), up), (X(r, down), down), (X(l, down), down)]);
+                }
+            }
+        }
+        return Solid[kind] = ([.. triangles], [.. edges]);
+    }
     void DrawMark(Graphics g, string kind, Func<float, float, PointF> at, Color c)
     {
+        if (g.EveryFrame && A(c).A == 255 && at(48, 0) is var far && at(0, 0) is var near && MathF.Abs(far.X - near.X) + MathF.Abs(far.Y - near.Y) > 300)
+        {
+            var (triangles, edges) = SolidMark(kind);
+            g.FillSolid(A(c), triangles.Select(p => at(p.X, p.Y)).ToArray(), edges.Select(p => at(p.X, p.Y)).ToArray()); return;
+        }
         using var b = new SolidBrush(A(c));
         foreach (var p in MarkPaths(kind, at)) using (p) g.FillPath(b, p);
     }
@@ -130,11 +163,11 @@ public sealed partial class ClassicSurface
 
     // ---- pictures, drawn once for each size ----
     readonly Dictionary<(string, int, int), (Bitmap Image, long Used)> _scenes = [];
-    long _sceneUse;
+    long _sceneUse; List<Bitmap>? _shown;   // (_shown: the pictures something is painted with, in their order, while that is wanted: SendMenu in PlayArtwork.cs)
     Bitmap Drawn(string id, float w, float h, Action<Graphics, float, float> paint)
     {
         var key = (id, Math.Max(1, (int)MathF.Ceiling(w)), Math.Max(1, (int)MathF.Ceiling(h)));
-        if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); return ready.Image; }
+        if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); if (_drawingIn == 0) _shown?.Add(ready.Image); return ready.Image; }
         // (a page being warmed, SettingsMotion.cs: what is too much for this frame waits for the next one)
         if (_warming && _drawing > 5 && _drawingIn == 0) { _warmLeft = true; return _nothing ??= new Bitmap(1, 1); }
         // (the ones not used for longest make room: the window was resized, or another menu is open)
@@ -143,18 +176,23 @@ public sealed partial class ClassicSurface
         { var old = _scenes.MinBy(v => (v.Key.Item1 == _playKept.Panels || v.Key.Item1 == _playKept.Alone, v.Value.Used)); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
         if (!_early.TryRemove(key, out var image))
         {
-            image = new Bitmap(key.Item2, key.Item3);
             float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
             _drawingIn++;
-            try { using var g = Graphics.FromImage(image); paint(g, key.Item2, key.Item3); } finally { _drawingIn--; }
+            try
+            {
+                if (WindowFrame.OnCard) image = Bitmap.ForCard(key.Item2, key.Item3, g => paint(g, key.Item2, key.Item3));
+                else { image = new Bitmap(key.Item2, key.Item3); using var g = Graphics.FromImage(image); paint(g, key.Item2, key.Item3); }
+            }
+            finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         _scenes[key] = (image, ++_sceneUse);
+        if (_drawingIn == 0) { if (_shown != null) _shown.Add(image); else if (_warming) CardPictures.Want(image); }
         return image;
     }
     // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
-    // (with a graphics card each is held twice, here and on the card, and a new one costs little: fewer are kept)
-    long SceneRoom => WindowFrame.OnCard ? Math.Max(8_000_000, WindowPoints * 6) : Math.Max(36_000_000, WindowPoints * 10);
+    // (with a graphics card they are only written down here, a few KB each: what the card itself holds of them has its own limit, Program.cs)
+    long SceneRoom => WindowFrame.OnCard ? Math.Max(60_000_000, WindowPoints * 40) : Math.Max(36_000_000, WindowPoints * 10);
     long WindowPoints => _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height;
     // (what coming back to Play begins with goes last)
     (string Panels, string Alone) _playKept = ("", "");
@@ -191,7 +229,7 @@ public sealed partial class ClassicSurface
     string _earlyFor = "";
     void FieldsEarly(IEnumerable<(string Id, Color C, float W, float H, int Seed, float Dark)> fields, string state)
     {
-        if (_earlyFor == state || FrozenTime != null && !WipeWhenFrozen) return;
+        if (WindowFrame.OnCard || _earlyFor == state || FrozenTime != null && !WipeWhenFrozen) return;
         _earlyFor = state;
         var all = fields.Select(f => (f, Key: ("field:" + f.Id + f.C.ToArgb(), Math.Max(1, (int)MathF.Ceiling(f.W)), Math.Max(1, (int)MathF.Ceiling(f.H))))).Where(f => !_scenes.ContainsKey(f.Key)).ToArray();
         foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();   // (the window had another size)
@@ -211,7 +249,8 @@ public sealed partial class ClassicSurface
     {
         foreach (var one in _scenes.Values) one.Image.Dispose();
         _scenes.Clear(); foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();
-        (_earlyFor, _warm) = ("", "");
+        (_earlyFor, _warm, _givenBack) = ("", "", -9); _warmOnce.Clear();   // (made ahead again once the page is seen)
+        GC.Collect(2, GCCollectionMode.Aggressive, true, true);   // (Memory.cs)
     }
 
     // A colour field with shafts of light and shade across it, as behind the game's menus.

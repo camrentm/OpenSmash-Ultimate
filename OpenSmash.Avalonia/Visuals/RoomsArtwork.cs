@@ -23,7 +23,7 @@ public sealed partial class ClassicSurface
     readonly Rect[] _roomRects = new Rect[3];
     double _roomFont = 16;
     readonly Queue<string> _roomRecent = new();
-    string _roomProfile = "eden", _roomStatus = "Enter a room address, then connect when you are ready.";
+    string _roomProfile = "eden", _roomStatus = "Enter the room's address, then connect.";
     string? _roomConnError;
     bool _roomError, _roomBusy;
     Process? _roomGame;
@@ -34,7 +34,6 @@ public sealed partial class ClassicSurface
     public bool RoomBusy => _roomBusy;
     public string RoomStatus => _roomStatus;
     internal string RoomProfile => _roomProfile;
-    internal Process? RoomGame => _roomGame;
     internal TextBox RoomField(string name) { EnsureRooms(); return name switch { "server" => _roomServer!, "nickname" => _roomNick!, _ => _roomPassword! }; }
 
     void EnsureRooms()
@@ -44,7 +43,7 @@ public sealed partial class ClassicSurface
         {
             var box = new TextBox { Name = name, PlaceholderText = placeholder, MaxLength = max, IsVisible = false,
                 PasswordChar = secret ? '\u2022' : default, FontFamily = _settingEdit.FontFamily,
-                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk)), PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 122, 132, 140))),
+                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk)), PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 110, 119, 127))),
                 BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0), Padding = new Thickness(1, 0), MinHeight = 0,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
             box.CaretBrush = box.Foreground; Bare(box);
@@ -65,7 +64,7 @@ public sealed partial class ClassicSurface
         {
             var saved = YuzuRoomSettings.Load(Project.Root);
             _roomServer.Text = saved.Server; _roomNick.Text = saved.Nickname; _roomProfile = saved.Profile;
-            if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved format is unsupported. Select a compatibility format below.", true);
+            if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved room format isn't supported. Choose another one below.", true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         { _roomNick.Text = "OpenSmash"; SetRoomStatus("Saved settings could not be read: " + e.Message, true); }
@@ -101,7 +100,7 @@ public sealed partial class ClassicSurface
         foreach (int i in Enumerable.Range(0, rows.Length).OrderBy(i => i == lit))   // (the chosen one last: its frame lies over its neighbours)
         {
             float y = top + i * step, cy = y + (rh - ctlH) / 2; string id = "rooms:field:" + i;
-            var (names, npx, _) = OptName(rows[i].Name, 25 * s, split - x - OptNameLeft(rh, true) - 14 * s);
+            var (names, npx, _) = OptName(rows[i].Name, 25 * s, split - x - OptNameLeft(rh, true) - 26 * s);
             OptRow(g, x, y, w, rh, split, RowMark(rows[i].Mark), names, npx, i == lit, i == lit ? OptSince("rooms:" + i) : 1, edit);
             if (i == 3)
             {
@@ -120,7 +119,7 @@ public sealed partial class ClassicSurface
             if (r != _roomRects[i] || Math.Abs(_roomFont - 17 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 17 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }
         float at = top + 4 * step + 2 * s, bh = 46 * s, bw = Math.Min(Math.Max(230 * s, NameWidth("Check setup", 16.5f * s) + 64 * s), (w - 26 * s) / 2);
-        string note = lit == 3 ? "Eden is the default. Use Historical yuzu for older clients." : "Your server and nickname are remembered. Password stays private to this launch.";
+        string note = lit == 3 ? "Eden fits most rooms. Yuzu is for older ones." : "Your password is never saved.";
         if (tight) at += 6 * s;
         else { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, at, w, 44 * s); at += 54 * s; }
         OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + 4 * s, at, bw, bh, edit, beside: "Save");
@@ -132,22 +131,23 @@ public sealed partial class ClassicSurface
         float cardH = Math.Max(150 * s, stacked || pile ? bottom - cardY : at + bh - top);
         // (what to do, with the size it is written in and the space after it)
         (string Text, float Size, bool Bold, float After)[] steps = [("1. Connect to the room", 17, true, 0), ("Use the same server as your friends.", 15, false, 10), ("2. Open local wireless", 17, true, 0),
-            ("Create a Room, or find a game in Rooms List.", 15, false, 10), ("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", 15, false, 0)];
+            ("In the game, create a room or join one from the list.", 15, false, 10), ("Mods that are on are used. Rollback and run-ahead are off.", 15, false, 0)];
+        string status = OpenSmash.Launcher.UiLocale.Message(_roomStatus);
         float High(string text, float size, bool bold, float wide) => g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(size * s, bold), (int)wide).Height + 2 * s;
         if (!stacked && _roomRecent.Count == 0 && !_roomError)   // (as low as the rows beside it, or lower where the words need it)
-            cardH = Math.Clamp((68 + (pile ? 108 : 62) + 14 + steps.Sum(p => p.After)) * s + High(_roomStatus, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
+            cardH = Math.Clamp((68 + (pile ? 120 : 62) + 14 + steps.Sum(p => p.After)) * s + High(status, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
         string state = _roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect";
         OptCard(g, cardX, cardY, cardW, cardH, _roomError ? "opt:warn" : _roomBusy ? "retry" : RoomGameRunning ? "play" : "opt:link", state, _roomError ? Color.FromArgb(255, 196, 40, 34) : null);
         float tx = cardX + 24 * s, all = cardW - 48 * s, side = Math.Min(230 * s, all * .46f), tw = tight ? all - side - 18 * s : all, ty = cardY + (tight ? 62 : 68) * s;
-        float end = cardY + cardH - (tight ? 8 : pile ? 108 : 62) * s;   // (the two logs stand at its foot, or at its right in a short window)
+        float end = cardY + cardH - (tight ? 8 : pile ? 120 : 62) * s;   // (the two logs stand at its foot, or at its right in a short window)
         float Para(string text, float size, bool bold, Color c, float after, bool whole = false)
         {
             var f = FB(size * s, bold); float h = High(text, size, bold, tw);
             if (ty + (whole ? h - 4 * s : Math.Min(h, size * 1.5f * s)) > end) { if (whole) ty = end; return 0; }   // (no half of a hint, and none after one left out)
             ArtworkTheme.DrawWrapped(g, text, f, A(c), tx - 2 * s, ty, tw, Math.Min(h, end - ty)); ty += h + after * s; return h;
         }
-        float said = 16.5f; while (said > 12.5f && High(_roomStatus, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
-        Para(_roomStatus, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
+        float said = 16.5f; while (said > 12.5f && High(status, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
+        Para(status, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
         if (_roomRecent.Count > 0)
         {
             int fit = Math.Max(0, (int)((end - ty) / (18 * s)));
@@ -163,7 +163,7 @@ public sealed partial class ClassicSurface
         }
         float lh = 38 * s, lw = tight ? side : pile ? all : (all - 14 * s) / 2, foot = cardY + cardH - (tight ? 8 : 16) * s - lh;
         bool under = tight || pile; float lx = tight ? tx + all - side : tx;
-        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - 8 * s : foot, lw, lh, true, beside: "Setup log");
+        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - (pile ? 14 : 8) * s : foot, lw, lh, true, beside: "Setup log");
         OptButton(g, "rooms:log:setup", "Setup log", "opt:page", under ? lx : lx + lw + 14 * s, foot, lw, lh, true, beside: "Connection log");
         _corner = ("rooms:connect", "Connect & play", "play", edit);
     }
@@ -173,7 +173,7 @@ public sealed partial class ClassicSurface
     bool HandleRoomsKey(Key key)
     {
         var boxes = new[] { _roomServer, _roomNick, _roomPassword }; int typing = Array.FindIndex(boxes, b => b is { IsFocused: true });
-        if (typing < 0) return HandleFocusKey(key);
+        if (typing < 0) { if (HandleFocusKey(key)) return true; if (key is not (Key.Left or Key.Right)) return false; Bump(key); return true; }   // (Feel.cs)
         if (key is not (Key.Up or Key.Down)) return false;
         _hover = "rooms:field:" + typing; _keys = true; Focus();
         return HandleFocusKey(key);
@@ -246,7 +246,7 @@ public sealed partial class ClassicSurface
     void SaveRoom()
     {
         if (Project == null) return;
-        try { ReadRoomSettings().Save(Project.Root); SetRoomStatus("Settings saved. Password was not saved.", false); }
+        try { ReadRoomSettings().Save(Project.Root); SetRoomStatus("Saved. Your password is never saved.", false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { SetRoomStatus(e.Message, true); }
     }
     void OpenRoomLog(string name)
@@ -290,7 +290,7 @@ public sealed partial class ClassicSurface
                 if (game == null || game.HasExited) { _roomConnError = YuzuRoomLaunch.EarlyExitMessage(repo); SetRoomStatus(_roomConnError, true); return; }
                 SetRoomStatus("Game started. Waiting for the room connection\u2026", false);
                 _roomTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(700), DispatcherPriority.Background, (_, _) => PollRoomGame());
-                _roomTimer.Start(); PollRoomGame();
+                _roomTimer.Start(); ActionRequested?.Invoke("room:playing"); PollRoomGame();
             }
         }
         catch (Exception e)
@@ -317,7 +317,7 @@ public sealed partial class ClassicSurface
             }
             if (!RoomGameRunning)
             {
-                _roomTimer?.Stop(); _roomLog?.Dispose(); _roomLog = null;
+                _roomTimer?.Stop(); _roomLog?.Dispose(); _roomLog = null; ActionRequested?.Invoke("room:over");
                 SetRoomStatus(_roomConnError ?? "Game closed. You can change settings and connect again. See the connection log if it exited unexpectedly.", _roomConnError != null);
                 UpdateRoomControls();
             }

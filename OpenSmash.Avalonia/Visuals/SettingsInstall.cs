@@ -57,14 +57,16 @@ public sealed partial class ClassicSurface
         return (_versions.Copy, _versions.Game);
     }
 
+    // (macOS draws with Metal, which makes its own as it plays: there is nothing to prepare)
+    internal bool ShaderRebuildSupported = !OperatingSystem.IsMacOS();
     void PaintStorageSettings(Graphics g, int W, float x, float cw)
     {
-        float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
+        float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s); x += (cw - w) / 2;
         // (tools/data_location.py: "dump: D:\...", "build: ...")
         var facts = new List<(string, string)>(); var rest = new List<string>();
         foreach (string line in _storageText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (line.StartsWith("dump: ")) facts.Add(("Game files", line[6..])); else if (line.StartsWith("build: ")) facts.Add(("Compiled game", line[7..])); else rest.Add(line);
-        string text = rest.Count > 0 ? string.Join("\n", rest) : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
+        string text = rest.Count > 0 ? OpenSmash.Launcher.UiLocale.Message(string.Join("\n", rest)) : "These folders take tens of GB. You can move them to another drive.";
         var st = PushIn(g, 0);
         float y = PaintInstallCard(g, x, top, w, "opt:drive", "Location", facts.ToArray(), text) + (W < TabsNarrow * s ? 24 : 30) * s;
         PopFade(g, st);
@@ -80,48 +82,53 @@ public sealed partial class ClassicSurface
             bool over = _hover == id || _hover == "" && !InColumn;
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
             for (int i = 0; i < 2; i++) OptPill(g, i == 0 ? "Off" : "On", x + w - inset - ctl + i * (pw + 14 * s), y + (h - ph) / 2, pw, ph, SaveDiskOn == (i == 1), px: side ? 16 * s : 0);
-            AddHit(id, x, y, w, h);
-            string note = OpenSmash.Launcher.UiLocale.Text("About 14 GB less. Don't move your game files. Applies at the next build.");
+            Says(id, "Save disk space"); AddHit(id, x, y, w, h);
+            string note = OpenSmash.Launcher.UiLocale.Text("Saves about 14 GB, starting with the next build. Leave your game files where they are.");
             bool below = ArtworkTheme.TextWidth(g, note, FB(16 * s)) > W - CornerWidth(W) - 460 * s;   // (too long for what the corner's button and the pad's hints leave of the help bar)
             if (over && !below) _help = note;
             PopFade(g, st);
             y += h + 30 * s;
-            if (below) { st = PushIn(g, 1); ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); PopFade(g, st); y += (w < 700 * s ? 60 : 38) * s; }
+            if (below) { st = PushIn(g, 1); ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); PopFade(g, st); y += 50 * s; }
         }
-        st = PushIn(g, 2);
-        float fresh = y + bh < _frame!.PixelSize.Height - 98 * s ? 210 * s : Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s);   // (over the corner's button, or beside it)
-        if (fresh > 110 * s) OptButton(g, "storage:refresh", "Refresh", "retry", x + 4 * s, y, fresh, bh, can);   // (no room beside the corner's button in a very narrow window; opening the page looks too)
-        PopFade(g, st);
+        if (ShaderRebuildSupported)
+        {   // (MainWindow's Shaders.cs: this install's compiled shaders deleted, then prepared again)
+            st = PushIn(g, 2);
+            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + 4 * s, y + 4 * s, Math.Min(290 * s, w - 8 * s), 46 * s, can && !_shaderUi && !Busy && Project?.IsBuilt == true);
+            PopFade(g, st);
+        }
     }
 
     void PaintUpdateSettings(Graphics g, int W, float x, float cw)
     {
         float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
-        var F = OpenSmash.Launcher.UiLocale.Format;
         string status = _updateState switch
         {
             "checking" => "Checking GitHub\u2026", "updating" => "Updating OpenSmash\u2026", "uptodate" => "Up to date", "error" => _updateMessage.StartsWith("Update did not finish") ? "Update did not finish" : "Could not check",
-            "available" => _updateBehind == 1 ? "1 new commit" : F("{0} new commits", _updateBehind), _ => "Not checked yet",
+            "available" => "Update available", _ => "Not checked yet",
         };
         string message = _updateState == "updating" ? "" : _updateMessage.StartsWith("Update did not finish: ") ? _updateMessage["Update did not finish: ".Length..] : string.IsNullOrEmpty(_updateMessage) ? "Check GitHub for a newer version of OpenSmash. Play is paused while an update installs." : _updateMessage;
+        message = OpenSmash.Launcher.UiLocale.Message(message);
         if (!string.IsNullOrEmpty(_updateDetail)) message += "\n" + _updateDetail;
         // (the three versions a report asks for: OpenSmash.Core.VersionInfo; the game's Esc menu shows them too)
         var facts = new List<(string, string)> { ("Launcher", OpenSmash.Core.VersionInfo.Launcher) };
         var (copy, game) = Versions(); if (_updateLocal.Length > 0) copy = ShortCommit(_updateLocal);
-        if (copy != "") facts.Add(("This copy", copy));
-        if (_updateHead.Length > 0) facts.Add(("GitHub", ShortCommit(_updateHead)));
+        if (copy != "") facts.Add(("Installed", copy));
+        if (_updateHead.Length > 0) facts.Add(("Latest", ShortCommit(_updateHead)));
         if (game != "") facts.Add(("Game", game));
         var st = PushIn(g, 0);
         float y = PaintInstallCard(g, x, top, w, "opt:manage", status, facts.ToArray(), message, _updateState switch { "uptodate" => Color.FromArgb(255, 34, 142, 70), "error" => Color.FromArgb(255, 196, 40, 34), _ => null },
             _updateState switch { "uptodate" => "check", "error" => "opt:warn", "checking" or "updating" => "retry", _ => "opt:manage" }) + 34 * s;
         PopFade(g, st);
         bool canCheck = !_updateChecking && !_updateApplying, canBuild = !Busy && canCheck, showApply = _updateState == "available" || _updateApplying;
-        string check = _updateState == "checking" ? "Checking\u2026" : "Check for update";
-        float bw = Math.Min(290 * s, (w - 30 * s) / 2);
+        string check = _updateState == "checking" ? "Checking\u2026" : "Check for updates";
+        int across = showApply && w > 700 * s ? 3 : 2; float bw = Math.Min(290 * s, (w - (across - 1) * 22 * s - 8 * s) / across);
         st = PushIn(g, 1);
         // Rebuild action (main's update:build, tools/rebuild-all.ps1): MainWindow.RebuildAll.
-        OptButton(g, "update:build", "Build game + launcher", "opt:wrench", x + 4 * s, y, bw, bh, canBuild, beside: showApply ? check : "");
-        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Build game + launcher");
+        OptButton(g, "update:build", "Rebuild OpenSmash", "opt:wrench", x + 4 * s, y, bw, bh, canBuild, beside: showApply ? check : "");
+        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Rebuild OpenSmash");
+        // (the log's folder and the project's bug form: Maintenance.cs)
+        int at = showApply ? 2 : 1;
+        OptButton(g, "update:report", "Report a problem", "opt:warn", x + 4 * s + at % across * (bw + 22 * s), y + at / across * (bh + 22 * s), bw, bh, Project != null, beside: "Rebuild OpenSmash");
         PopFade(g, st);
         _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canCheck) : ("update:check", check, "retry", canCheck);
     }

@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     public void ShaderActivity(bool active,string line="")
     {
         if(active&&!_shaderUi){_shaderFrac=0;_shaderDetail="Listing shader files";_shaderEta="";}
-        _shaderUi=active;if(line.Length>0)NoteShaderLine(line);InvalidateVisual();
+        _shaderUi=active;_fileAnswers=null;if(line.Length>0)NoteShaderLine(line);InvalidateVisual();
     }
         void NotePluginBuild(string text)
         {

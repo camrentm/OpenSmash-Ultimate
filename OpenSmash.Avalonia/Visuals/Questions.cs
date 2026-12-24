@@ -4,7 +4,8 @@ using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    sealed record Answer(string Id, string Text, bool Main = false, bool On = true);
+    /// <param name="Loses">what it does takes something away: red instead of yellow</param>
+    sealed record Answer(string Id, string Text, bool Main = false, bool On = true, bool Loses = false);
     /// <param name="Key">the same for as long as it is the same question</param>
     /// <param name="Extra">paints what stands between the words and the answers, in the box's inner width: at x, y, width</param>
     /// <param name="Still">it only fades in, for a text box of the window's own that lies over it</param>
@@ -47,20 +48,24 @@ public sealed partial class ClassicSurface
     }
 
     static readonly Color AskInk = Color.FromArgb(255, 32, 38, 46);
-    const float AskPad = 36, AskHead = 64, AskButton = 54;
+    const float AskPad = 36, AskHead = 64, AskButton = 54, AnswerPx = 20;
     void PaintBox(Graphics g, int W, int H, Question q, float seen, float size)
     {
-        float s = _s, mw = Math.Min(q.Wide * s, W - 40 * s), pad = AskPad * s, inner = mw - 2 * pad, gap = 16 * s, bh = AskButton * s;
+        float s = _s, pad = AskPad * s, gap = 16 * s, bh = AskButton * s, longest = q.Answers.Length == 0 ? 0 : q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s));
         using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
 
         // the answers, all as wide as the longest: beside each other, or above each other in a window too narrow for that
-        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, q.Answers.Max(a => ArtworkTheme.TextWidth(g, a.Text, FB(18 * s, true))) + 60 * s);
+        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, longest + 60 * s);
         int across = Math.Max(1, q.Answers.Length); bool stacked = false;
+        // (a box is a little wider for long answers, as other languages have them)
+        float mw = Math.Min(Within(across * wide + (across - 1) * gap + 2 * pad, q.Wide * s, q.Wide * 1.25f * s), W - 40 * s), inner = mw - 2 * pad;
+        // (a tall window has room for them above each other before their words get too small)
         if (across * wide + (across - 1) * gap > inner)
         {
             float fit = (inner - (across - 1) * gap) / across;
-            if (fit >= wide * .8f || fit >= 150 * s) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
+            if (fit >= wide * .8f || fit >= 150 * s && (W > H * 1.3f || fit - 28 * s >= longest * .74f)) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
         }
+        float px = Math.Min(1, (wide - 28 * s) / Math.Max(1, longest)) * AnswerPx * s;   // (all of them in one size)
         int down = stacked ? q.Answers.Length : q.Answers.Length > 0 ? 1 : 0;
         float answers = down * bh + Math.Max(0, down - 1) * gap;
 
@@ -81,7 +86,7 @@ public sealed partial class ClassicSurface
         g.TranslateTransform(W / 2f * (1 - size), H / 2f * (1 - size)); g.ScaleTransform(size, size);
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, mx - 4 * s, my - 4 * s, mw + 8 * s, mh + 8 * s);
         using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 248, 250)))) g.FillRectangle(b, mx, my, mw, mh);
-        PromptHead(g, q.Title, mx, my, mw);
+        PromptHead(g, q.Title, mx, my, mw, s);
         float y = my + (AskHead + 26) * s, end = y + words;
         for (int i = 0; i < q.Words.Length; i++)
         {
@@ -94,32 +99,39 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < q.Answers.Length; i++)
         {
             var a = q.Answers[stacked ? q.Answers.Length - 1 - i : i];   // (the main one is the last beside the others, the first above them)
-            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, 18 * s);
+            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, px);
         }
         PopFade(g, st);
     }
 
-    // One answer: a slanted tile, yellow for what the box is for and slate for the others, framed while it is the chosen one.
+    // The page's colour, but not Ranked's red, which would say that something is lost.
+    Color ChosenAnswer() { var c = ArtworkTheme.Accent; return c.R > 180 && c.G < 90 && c.B < 90 ? Slate : Vivid(c); }
+
+    // One answer, as the game's OK: a straight tile, yellow for what the box is for (red where that takes something away) and pale for
+    // the others. Chosen, it has the rows' frame, its colour in full and its word in white with a black edge.
     void PaintAnswer(Graphics g, Answer a, float x, float y, float w, float h, float px)
     {
-        float s = _s, k = Math.Min(h * .24f, 13 * s);
-        (float, float)[] shape = [(x + k, y), (x + w, y), (x + w - k, y + h), (x, y + h)];
-        bool on = a.On && _hover == a.Id; Color tint = ArtworkTheme.Accent;
+        float s = _s;
+        (float, float)[] shape = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+        bool on = a.On && _hover == a.Id;
         void Fill((float X, float Y)[] at, Color c) { using var p = PolyPath(at); using var b = new SolidBrush(A(c)); g.FillPath(b, p); }
         Pressable(g, a.Id, shape, () =>
         {
-            if (on) { Fill(Wider(shape, 8 * s), FrameOrange); Fill(Wider(shape, 6.5f * s), FrameYellow); BreatheFrame(g, shape, 6 * s, 3.5f * s); }
-            Fill(Wider(shape, 3 * s), a.On ? Color.Black : Color.FromArgb(255, 150, 156, 163));
-            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(tint) : ArtworkTheme.Mix(tint, Color.White, .8f);   // (the page's colour: pale, and full once chosen)
-            Fill(shape, fill);
-            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Main || !on ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
-            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Main ? Color.FromArgb(255, 44, 32, 6) : on && tint.R * .3f + tint.G * .59f + tint.B * .11f < 170 ? Color.White : ArtworkTheme.Mix(tint, Color.Black, .72f);
-            string text = OpenSmash.Launcher.UiLocale.Text(a.Text);
-            float at = Math.Min(px, px * (w - 28 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
-            var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
-            ArtworkTheme.Label(g, text, f, A(ink), x + (w - tw) / 2, y, h);
-        });
-        if (a.On) AddHit(a.Id, x, y, w, h);
+            if (on)
+            {
+                float o = 8 * s;
+                using (var b = new LinearGradientBrush(new RectangleF(x - o, y - o, w + 2 * o, h + 2 * o), A(FrameYellow), A(FrameOrange), LinearGradientMode.Horizontal)) g.FillRectangle(b, x - o, y - o, w + 2 * o, h + 2 * o);
+                BreatheFrame(g, shape, 8 * s, 3.5f * s);
+            }
+            Fill(Wider(shape, (on ? 3.5f : 2) * s), !a.On ? Color.FromArgb(255, 150, 156, 163) : on ? Color.Black : SlateEdge);
+            Fill(shape, !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Loses ? SetupRed : a.Main ? on ? Color.FromArgb(255, 255, 214, 40) : Color.FromArgb(255, 253, 228, 62) : on ? ChosenAnswer() : Pale);
+            if (on) Hatch(g, x, y, w, h, .12f);
+            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : on || a.Loses ? Color.White : a.Main ? Color.FromArgb(255, 60, 40, 8) : Slate;
+            bool dense = UiLocaleText(a.Text).Any(c => c >= 0x2e80);   // (kanji and hangul fill up under a black edge at this size)
+            if (dense && on && a.Main && !a.Loses) ink = Color.FromArgb(255, 60, 40, 8);
+            PaintWord(g, a.Text, x + w / 2, y + h / 2, Math.Min(px, px * (w - 28 * s) / Math.Max(1, WordWidth(a.Text, px))), ink, on && !dense ? 1 : 0);
+        }, on);
+        Says(a.Id, a.Text); if (a.On) AddHit(a.Id, x, y, w, h);
     }
 
     void PaintModal(Graphics g, int W, int H)
@@ -129,40 +141,39 @@ public sealed partial class ClassicSurface
         var answers = new List<Answer>();
         if (m.No != "") answers.Add(new("modal:no", m.No));
         if (m.Mid != "") answers.Add(new("modal:mid", m.Mid));
-        answers.Add(new("modal:yes", m.Yes, true));
+        if (m.Also != "") answers.Add(new("modal:also", m.Also));
+        answers.Add(new("modal:yes", m.Yes, true, Loses: m.Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall"));
         int files = m.Files?.Count ?? 0;
-        Ask(g, W, H, new(m, m.Title, [(m.Body, 18), (m.Small, 15.5f)], [.. answers], m.Mid != "" ? 780 : files > 0 ? 700 : 640,
+        Ask(g, W, H, new(m, m.Title, [(OpenSmash.Launcher.UiLocale.Message(m.Body), 18), (OpenSmash.Launcher.UiLocale.Message(m.Small), 15.5f)], [.. answers], m.Also != "" ? 900 : m.Mid != "" ? 780 : files > 0 ? 700 : 640,
             files > 0 ? files * FoundRow + 14 : 0, files > 0 ? (d, x, y, w) => PaintFoundFiles(d, m.Files!, x, y, w) : null));
     }
 
     void PaintPluginPrompt(Graphics g, int W, int H)
     {
         AddHit("plugin_prompt:block", 0, 0, W, H);
-        string title = _pluginPromptKind == "refresh" ? "Refresh plugin" : "Update plugins";
+        string title = _pluginPromptKind switch { "refresh" => "Refresh plugin", "game" => "Update the game", _ => "Update plugins" };
         Ask(g, W, H, new("plugin", title, [(_pluginPromptText, 18)],
-            [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)], 760));
+            _pluginPromptPlays ? [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)] : [new("plugin_prompt:cancel", "Later"), new("plugin_prompt:build", title, true)], 760));
     }
 
     void PaintNewModsPrompt(Graphics g, int W, int H)
     {
         AddHit("newmods:block", 0, 0, W, H);
         int count = _newMods.Count;
-        bool build = _newMods.Any(n => !ModHasPlugin(n));
         string names = string.Join(", ", _newMods.Take(4));
         if (count > 4) names += OpenSmash.Launcher.UiLocale.Format(" and {0} more", count - 4);
         string body = OpenSmash.Launcher.UiLocale.Format(count == 1 ? "{0} is new in the mods folder." : "{0} are new in the mods folder.", names);
-        body += OpenSmash.Launcher.UiLocale.Text(build
-            ? count == 1 ? " Build its plugin now, or your other mods break. Only the plugin is built, not the game." : " Build their plugins now, or your other mods break. Only the plugins are built, not the game."
-            : count == 1 ? " Add it now, or your other mods break." : " Add them now, or your other mods break.");
-        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18)], [new("newmods:build", build ? "Build plugin" : "Add mod", true)], 700));
+        // (this only switches them on; a plugin that must be built has a question of its own afterwards: PrepareExternalChanges)
+        string then = count == 1 ? "Adding it turns it on. You can switch it off on the Mods page." : "Adding them turns them on. You can switch them off on the Mods page.";
+        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18), (then, 18)], [new("newmods:build", count == 1 ? "Add mod" : "Add mods", true)], 700));
     }
 
     void PaintRebuildPrompt(Graphics g, int W, int H)
     {
         AddHit("rebuild_prompt:block", 0, 0, W, H);
         Ask(g, W, H, new("rebuild", "Rebuild plugins",
-            [("Refresh plugin only rebuilds the mod plugins. Use it when a moveset or plugin changes.", 18), ("Update plugins also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.", 18)],
-            [new("rebuild_prompt:cancel", "Cancel"), new("rebuild_prompt:refresh", "Refresh plugin"), new("rebuild_prompt:update", "Update plugins", true)], 760));
+            [("Refresh plugins when a moveset or plugin has changed.", 18), ("Update plugins when a mod changes the game itself, or after adding a community plugin. This builds part of the game again.", 18)],
+            [new("rebuild_prompt:cancel", "Cancel"), new("rebuild_prompt:update", "Update plugins"), new("rebuild_prompt:refresh", "Refresh plugins", true)], 760));
     }
 
     void PaintShaderPrompt(Graphics g, int W, int H)
@@ -176,7 +187,7 @@ public sealed partial class ClassicSurface
     void PaintUpdatePrompt(Graphics g, int W, int H)
     {
         AddHit("update_prompt:block", 0, 0, W, H);
-        Ask(g, W, H, new("update", "Update detected", [(_updateMessage, 19), (_updateDetail ?? "", 16)],
+        Ask(g, W, H, new("update", "Update available", [(OpenSmash.Launcher.UiLocale.Message(_updateMessage), 19), (_updateDetail ?? "", 16)],
             [new("update_prompt:later", "Remind later"), new("update_prompt:update", "Update", true, !_updateApplying)], 700, 52, (d, x, y, w) =>
             {
                 float s = _s, z = 24 * s, by = y + 16 * s, h = 36 * s, top = by + (h - z) / 2; const string text = "Don't show this again";
@@ -202,7 +213,7 @@ public sealed partial class ClassicSurface
             [new("share_prompt:cancel", "Close")], 760, 16 + 2 * 70, (d, x, y, w) =>
             {
                 float s = _s, gap = 16 * s, bw = Math.Min(200 * s, (w - 190 * s) / 2 - gap), left = x + w - 2 * bw - gap, ry = y + 22 * s;
-                float px = 17 * s, most = new[] { "Copy code", "Save file", "Paste code", "Open file" }.Max(l => ArtworkTheme.TextWidth(d, l, FB(px, true))); px = Math.Min(px, px * (bw - 30 * s) / most);   // (all four alike)
+                float px = 19 * s, most = new[] { "Copy code", "Save file", "Paste code", "Open file" }.Max(l => WordWidth(l, px)); px = Math.Min(px, px * (bw - 30 * s) / most);   // (all four alike)
                 foreach (var (name, code, codeText, file, fileText) in new[] { ("Your mods", "share_prompt:copy", "Copy code", "share_prompt:share", "Save file"), ("A friend's mods", "share_prompt:paste", "Paste code", "share_prompt:install", "Open file") })
                 {
                     var (f, shown) = FitNav(d, name, 19 * s, left - x - 14 * s);

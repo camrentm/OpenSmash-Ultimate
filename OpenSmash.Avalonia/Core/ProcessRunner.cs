@@ -4,6 +4,8 @@ namespace OpenSmash.Core;
 
 public static class ProcessRunner
 {
+    static readonly TimeSpan StopPatience = TimeSpan.FromSeconds(4);
+
     public static async Task<int> Run(Command command, Action<string> line, CancellationToken cancellation,
         bool game = false, string? logPath = null, Action<StreamWriter>? inputReady = null,
         IReadOnlyDictionary<string,string>? environment = null)
@@ -15,7 +17,7 @@ public static class ProcessRunner
         using var process = new Process { StartInfo = info };
         if(logPath!=null)Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(logPath))!);
         using var log = logPath == null ? null : new StreamWriter(logPath, false) { AutoFlush = true };
-        object gate = new();
+        object gate = new(); bool left = false;
         if (!process.Start()) throw new InvalidOperationException("The process could not start.");
         if(inputReady==null) process.StandardInput.Close();
         else {process.StandardInput.AutoFlush=true;inputReady(process.StandardInput);}
@@ -33,10 +35,15 @@ public static class ProcessRunner
         {
             while (await reader.ReadLineAsync() is string text)
             {
-                lock (gate) { log?.WriteLine(text); line(text); }
+                lock (gate) { if (left) return; log?.WriteLine(text); line(text); }
             }
         }
-        await Task.WhenAll(Read(process.StandardOutput), Read(process.StandardError), process.WaitForExitAsync());
+        var said = Task.WhenAll(Read(process.StandardOutput), Read(process.StandardError)); var exited = process.WaitForExitAsync();
+        // (a helper that left the tree, such as a compiler's own server, can keep the output open after a stop: not waited for long)
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); using var end = cancellation.Register(() => stopped.TrySetResult());
+        async Task AfterStop() { await stopped.Task; await Task.WhenAny(Task.WhenAll(said, exited), Task.Delay(StopPatience)); }
+        await await Task.WhenAny(Task.WhenAll(said, exited), AfterStop());
+        lock (gate) left = cancellation.IsCancellationRequested;
         cancellation.ThrowIfCancellationRequested();
         return process.ExitCode;
     }

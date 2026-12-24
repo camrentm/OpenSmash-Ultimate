@@ -21,33 +21,60 @@ public sealed class ProjectBootstrap(HttpClient client)
         if (Project.IsProject(destination)) return new(destination, null, true);
         CheckDestination(destination);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        string work = Path.Combine(Path.GetDirectoryName(destination)!, ".OpenSmash-download-" + Guid.NewGuid().ToString("N"));
+        await Task.Run(() => ClearLeftovers(Path.GetDirectoryName(destination)!), cancellation);
+        string work = Path.Combine(Path.GetDirectoryName(destination)!, WorkName + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
+        var held = new FileStream(Path.Combine(work, HeldName), FileMode.CreateNew, FileAccess.Write, FileShare.None);   // (says that this download is still going)
         try
         {
             string archive = Path.Combine(work, "source.zip");
             await Download(source, archive, progress, cancellation);
             string extract = Path.Combine(work, "extract");
-            string root = await Task.Run(() => Extract(archive, extract, progress, cancellation), cancellation);
-            cancellation.ThrowIfCancellationRequested();
-            progress(new("launcher", 0, 1));
-            string executable = launcher.CopyInto(root);
-            string relativeLauncher = Path.GetRelativePath(root, executable);
-            cancellation.ThrowIfCancellationRequested();
-            CheckDestination(destination);
-            // Only an empty destination is removed, immediately before the atomic rename.
-            if (Directory.Exists(destination)) Directory.Delete(destination, recursive:false);
-            Directory.Move(root, destination);
+            string relativeLauncher = await Task.Run(() =>
+            {   // (none of it on the window's thread)
+                string root = Extract(archive, extract, progress, cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                progress(new("launcher", 0, 1));
+                string relative = Path.GetRelativePath(root, launcher.CopyInto(root));
+                cancellation.ThrowIfCancellationRequested();
+                CheckDestination(destination);
+                // Only an empty destination is removed, immediately before the rename.
+                if (Directory.Exists(destination)) Directory.Delete(destination, recursive:false);
+                // (an antivirus that still reads what was just unpacked refuses the move for a while: tried again, then copied.
+                // From here on it is not cancelled: half a copy would be in the way of the next try)
+                InstallFiles.Move(root, destination);
+                return relative;
+            }, cancellation);
             progress(new("complete", 1, 1));
             return new(destination, Path.Combine(destination, relativeLauncher), false);
         }
         finally
         {
+            held.Dispose();
             // work is a fresh GUID child of the user-selected parent; never clean the destination.
             string expectedParent = Path.GetFullPath(Path.GetDirectoryName(destination)!) + Path.DirectorySeparatorChar;
-            if (Path.GetFullPath(work).StartsWith(expectedParent, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && Path.GetFileName(work).StartsWith(".OpenSmash-download-", StringComparison.Ordinal))
-                try { Directory.Delete(work, recursive:true); } catch (IOException error) { Trace.WriteLine(error); } catch (UnauthorizedAccessException error) { Trace.WriteLine(error); }
+            if (Path.GetFullPath(work).StartsWith(expectedParent, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && Path.GetFileName(work).StartsWith(WorkName, StringComparison.Ordinal))
+                await Task.Run(() => { try { Directory.Delete(work, recursive:true); } catch (IOException error) { Trace.WriteLine(error); } catch (UnauthorizedAccessException error) { Trace.WriteLine(error); } });
         }
+    }
+
+    const string WorkName = ".OpenSmash-download-", HeldName = "in-use";
+
+    // A launcher that was ended in the middle of a download (a power cut, the task manager) leaves up to a gigabyte behind, in a folder
+    // that starts with a dot. Only folders with this exact kind of name are cleared, and none that another launcher still works in.
+    static void ClearLeftovers(string parent)
+    {
+        foreach (string left in Directory.EnumerateDirectories(parent, WorkName + "*").ToArray())
+            try
+            {
+                if (!Guid.TryParseExact(Path.GetFileName(left)[WorkName.Length..], "N", out _) || (File.GetAttributes(left) & FileAttributes.ReparsePoint) != 0) continue;
+                string mark = Path.Combine(left, HeldName);
+                if (File.Exists(mark)) using (new FileStream(mark, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }   // (refused while it is in use)
+                else if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(left) < TimeSpan.FromDays(1)) continue;               // (an older launcher's, which had no mark)
+                Directory.Delete(left, recursive: true);
+            }
+            catch (IOException error) { Trace.WriteLine(error); }
+            catch (UnauthorizedAccessException error) { Trace.WriteLine(error); }
     }
 
     static void CheckDestination(string destination)

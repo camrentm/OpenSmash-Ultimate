@@ -106,7 +106,7 @@ public sealed partial class ClassicSurface
                 using var b = new SolidBrush(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv)); g.FillPath(b, p);
             }
             PaintName(g, tabs[i], x + w / 2, y + h - th / 2 + 1 * s, px, on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
-            AddHit(id, x, y + h - th, w, th);
+            Says(id, tabs[i]); AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }
     }
@@ -121,9 +121,9 @@ public sealed partial class ClassicSurface
         float s = _s; var (down, foot) = SetupSpan(H); var (x, w) = SetupColumn(W);
         PaintSetupHead(g, W, Installed ? "Rebuild the game" : "Set up the game", Installed ? "Play" : null, ["Your files", "Options"], _setupTab);
         bool windows = Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows, files = _setupTab == 0;
-        int n = files && !windows ? 4 : 5; float h = (n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 4 ? files ? 13 : 15 : 18) * s;
+        int n = files ? windows ? 5 : 4 : SaveDiskSupported ? 6 : 5; float h = (n > 5 ? 56 : n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 5 ? 12 : n > 4 ? files ? 13 : 15 : 18) * s;
         string note = files ? windows ? "Building downloads Microsoft's compiler, about 570 MB." : "Missing build tools are installed first. Your system may ask for your password." : "";
-        bool tight = files && !Installed && !_failedBefore && Project != null && !Directory.Exists(Project.PathIn("dump", "exefs")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project);
+        bool tight = files && ShortOfSpace;
         if (tight) note = OpenSmash.Launcher.UiLocale.Format("Only {0} GB free on this drive. Building needs about {1} GB.", Math.Floor(FreeSpace(Project!.Root)!.Value), BuildSpace(Project));
         float all = n * h + (n - 1) * gap, room = foot - 146 * s - down - 116 * s, y = 146 * s + down + Math.Max(8 * s, (room - all) * .45f); int i = 0;
         // (the chosen row last: its frame lies over its neighbours)
@@ -142,6 +142,7 @@ public sealed partial class ClassicSurface
             rows.Add(("firewall", (ry, k) => PaintOption(g, "opt:firewall", "opt:online", "Allow online play", "Off", "On", windows ? "Opens Windows Firewall for the game. Asks for administrator rights once." : "Opens the firewall for the game. Asks for administrator rights once.", x, ry, w, h)));
             rows.Add(("shaders", (ry, k) => PaintOption(g, "opt:shaders", "opt:spark", "Prepare shaders", "Off", "On", "Stops the first-time stutter of effects. Adds a step after the build.", x, ry, w, h)));
             rows.Add(("jobs", (ry, k) => PaintJobs(g, x, ry, w, h)));
+            if (SaveDiskSupported) rows.Add(("save_disk", (ry, k) => PaintOption(g, "opt:save_disk", "opt:drive", "Save disk space", "Off", "On", "About 14 GB less. Don't move your game files. Applies at the next build.", x, ry, w, h)));
             rows.Add(("updates", (ry, k) => PaintOption(g, "opt:updates", "opt:manage", "Check for updates first", "Off", "On", "Looks for a newer OpenSmash on GitHub before building.", x, ry, w, h)));
         }
         var places = rows.Select(r => (r.Id, r.Paint, Y: y + i * (h + gap), K: i++)).ToList();
@@ -152,11 +153,13 @@ public sealed partial class ClassicSurface
         if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(tight ? SetupRed : ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
         PopFade(g, last); last = PushRound(g, n);
         bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
-        bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
+        // (before the first build there are no logs, but questions)
+        if (Installed || BuildBegun || _failedBefore) bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
+        else bx = SetupButton(g, "setup:guide", "Guide", "about", bx, by, "What you need and which game files work, in your browser.");
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
         PopFade(g, last);
         if (_setupSel == _setupNeed && SetupMissing(_setupNeed)) _help = OpenSmash.Launcher.UiLocale.Text(_setupNeedText);
-        string label = _failedBefore ? "Resume" : _succeeded && _jobKind == "install" && !_jobDry ? "Build again" : Installed ? "Rebuild" : "Build the game";
+        string label = _failedBefore || BuildBegun ? "Resume" : _succeeded && _jobKind == "install" && !_jobDry ? "Build again" : Installed ? "Rebuild" : "Build the game";
         _corner = ("act:install", label, "build", true);
         if (Sel("act:install")) _help = OpenSmash.Launcher.UiLocale.Text(_gameOk == true && _keysOk == true ? "Takes 30 minutes to a few hours. You can stop and pick up later." : "Choose your game files and keys first.");
     }
@@ -196,6 +199,7 @@ public sealed partial class ClassicSurface
         {
             SinkPill(g, "clear:" + id, "Clear", end - pw, py, pw, ph, Sel("clear:" + id)); AddHit("clear:" + id, end - pw - 6 * s, y, pw + 6 * s + 22 * s, h); end -= pw + 14 * s;
         }
+        Says(pick, title, chosen ? path : UiLocaleText(status)); Says("clear:" + id, "Clear", UiLocaleText(title));
         SinkPill(g, pick, "Browse", end - pw, py, pw, ph, Sel(pick));
         AddHit(pick, x, y, (clear ? end + 7 * s : x + w) - x, h);
         // the folder, and under it what was found there
@@ -209,21 +213,22 @@ public sealed partial class ClassicSurface
         }
         if (chosen && ok != null) { DrawMarkIn(g, ok == false ? "opt:warn" : "check", left, line - z / 2, z, A(tone)); left += z + 8 * s; }
         var (sf, text) = FitNav(g, status, (chosen ? 14.5f : 16.5f) * s, end - pw - 22 * s - left, false);
+        if (text != status) (sf, text) = FitNav(g, status, 14 * s, end - pw - 22 * s - left, false);   // (all of it, a little smaller, before any of it is cut off)
         ArtworkTheme.Label(g, text, sf, A(tone), left, line - 12 * s, 24 * s);
     }
 
     Avalonia.Rect _nameRect;   // (where the text box goes: ClassicSurface.cs ArrangeOverride)
     void PaintNameRow(Graphics g, float x, float y, float w, float h, int k)
     {
-        float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Username", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
+        float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Your name", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
         using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, from, y + (h - bh) / 2, bw, bh, 0, _username.IsFocused);
         if (SetupMissing("setup:name")) using (var pen = new Pen(A(SetupRed), 3 * s)) g.DrawRectangle(pen, from, y + (h - bh) / 2, bw, bh);
         if (!NameWritten || string.IsNullOrEmpty(_username.Text))
         {
             string shown = string.IsNullOrEmpty(_username.Text) ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : _username.Text;
-            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? Color.FromArgb(255, 110, 120, 128) : OptInk), from + 11 * s, y, bw, h, localize: false);
+            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? Color.FromArgb(255, 94, 102, 109) : OptInk), from + 11 * s, y, bw, h, localize: false);
         }
-        AddHit("setup:name", x, y, w, h);
+        Says("setup:name", "Your name", _username.Text ?? ""); AddHit("setup:name", x, y, w, h);
         var r = new Avalonia.Rect((from + 12 * s) / _pixelScale, (y + (h - bh) / 2 + 4 * s) / _pixelScale, Math.Max(1, (bw - 24 * s) / _pixelScale), (bh - 8 * s) / _pixelScale);
         if (r != _nameRect || NameWritten != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
@@ -234,7 +239,7 @@ public sealed partial class ClassicSurface
         float s = _s, ph = 38 * s, pw = Math.Max(136 * s, Math.Max(WordWidth(no, 19 * s), WordWidth(yes, 19 * s)) + 30 * s), ctl = 2 * pw + 14 * s, cx = x + w - 24 * s - ctl;
         SetupRow(g, Sel(id), mark, label, x, y, w, h, cx - 40 * s, help);
         OptChoices(g, id, id, [no, yes], [0, 1], SetupOption(id) ? 1 : 0, cx, y + (h - ph) / 2, pw, ph, 14 * s, true);
-        AddHit(id, x, y, w, h);
+        Says(id, label); AddHit(id, x, y, w, h);
     }
 
     // How many compilers run at once: less and more, the number between them.
@@ -242,6 +247,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, ph = 38 * s, pw = 64 * s, ctl = 2 * 136 * s + 14 * s, cx = x + w - 24 * s - ctl; bool on = Sel("opt:jobs");
         SetupRow(g, on, "opt:chip", "Compiler jobs", x, y, w, h, cx - 40 * s, "Compilers running at once. Fewer leaves the PC usable.");
+        Says("opt:jobs", "Compiler jobs", _jobs.ToString(CultureInfo.CurrentCulture)); Says("jobs:-", "Compiler jobs", "-"); Says("jobs:+", "Compiler jobs", "+");
         AddHit("opt:jobs", x, y, cx - x - 8 * s, h);
         foreach (int way in new[] { -1, 1 })
         {

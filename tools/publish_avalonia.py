@@ -57,7 +57,6 @@ def copy_notices(output):
     destination = output / "ThirdPartyNotices"
     destination.mkdir(exist_ok=True)
     shutil.copy2(ROOT / "OpenSmash.Avalonia" / "Avalonia-LICENSE.md", destination)
-    shutil.copy2(ROOT / "OpenSmash.Avalonia" / "Inter-LICENSE.txt", destination)
     shutil.copy2(ROOT / "OpenSmash.Avalonia" / "Assets" / "CascadiaMono-LICENSE.txt", destination)
     shutil.copy2(ROOT / "OpenSmash.Avalonia" / "Assets" / "MPLUS1p-OFL.txt", destination)
     shutil.copy2(ROOT / "OpenSmash.Avalonia" / "Assets" / "README.md", destination / "Font-Versions.md")

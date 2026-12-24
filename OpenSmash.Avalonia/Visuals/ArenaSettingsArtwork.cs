@@ -62,11 +62,8 @@ public sealed partial class ClassicSurface
         ("shader_load", "Game", "Shader loading", "Each match uses about 3 GB less memory."),
         ("shader_wait", "Game", "Shader wait", ""),
         ("complete_save", "Game", "Everything unlocked", "Challenges, music, Mii outfits and movies."),
-        ("deadzone", "Controllers", "Dead zone", "Raise it if your character moves by itself."),
-        ("outer_zone", "Controllers", "Full tilt at", "Lower it if a worn stick never reaches a full tilt."),
         ("trigger_threshold", "Controllers", "Trigger press at", "Lower it for a lighter shield press."),
         ("rumble", "Controllers", "Vibration", ""),
-        ("rumble_strength", "Controllers", "Vibration strength", ""),
         ("gc_switch", "Controllers", "GameCube feel", "Switch: sticks and triggers as on the console."),
         ("invert_lx", "Controllers", "Invert left stick sideways", ""), ("invert_ly", "Controllers", "Invert left stick up/down", ""),
         ("invert_rx", "Controllers", "Invert right stick sideways", ""), ("invert_ry", "Controllers", "Invert right stick up/down", ""),
@@ -78,7 +75,8 @@ public sealed partial class ClassicSurface
         ["stage_bg"] = ["Original", "Black", "Custom"], ["shader_load"] = ["Automatic", "At start", "Each match"], ["gc_switch"] = ["Switch", "Arena"],
     };
     // Not shown: what is not there yet (Battle Arena), what runs by itself or is offered when it is needed, and the pages that are not settings.
-    static readonly HashSet<string> ArenaUnlisted = ["record_arena", "repair_code", "prepare_shaders", "make_stages", "install_codecs", "saves_folder"];
+    static readonly HashSet<string> ArenaUnlisted = ["record_arena", "repair_code", "prepare_shaders", "make_stages", "install_codecs", "saves_folder",
+        "deadzone", "outer_zone"];   // (the sticks are the Controls page's: ArenaPads.cs)
     // Rarely right to change: listed only where the player once changed them, so that they can be put back.
     static readonly Dictionary<string, string> ArenaRare = new() { ["shader_wait"] = "auto", ["invert_lx"] = "false", ["invert_ly"] = "false", ["invert_rx"] = "false", ["invert_ry"] = "false" };
 
@@ -97,8 +95,9 @@ public sealed partial class ClassicSurface
                 bool here = ArenaShared.OpenSmashKeyOf(r.Id) is { } shared && _settings.Any(s => s.Key == shared);
                 if (here || ArenaShared.IsFixed(r.Id) || ArenaUnlisted.Contains(r.Id) || r.Locked != null) continue;
                 if (ArenaRare.TryGetValue(r.Id, out string? usual) && r.ValueText == usual && !_arenaRowKeys.Contains("arena:" + r.Id)) continue;
+                if (r.Id == "rumble_strength" && read!["rumble"] != null) continue;   // (in Vibration's list)
                 int at = Array.FindIndex(ArenaWords, w => w.Id == r.Id);
-                if (ArenaRow(r, at < 0 ? r.Label : ArenaWords[at].Label) is not { } row) continue;
+                if (((r.Id == "rumble" ? ArenaVibration(read!) : null) ?? ArenaRow(r, at < 0 ? r.Label : ArenaWords[at].Label)) is not { } row) continue;
                 _arenaSections[row.Key] = at < 0 ? group.Title ?? "" : ArenaWords[at].Section;
                 rows.Add((at < 0 ? ArenaWords.Length : at, row));
             }
@@ -127,16 +126,39 @@ public sealed partial class ClassicSurface
         };
     }
 
+    // Vibration is one row whose list has Off and the strengths: SSBU Arena keeps a switch and a strength (0 to 200, by 5).
+    const string ArenaVibrationKey = "arena:rumble";
+    static Setting? ArenaVibration(ArenaSettings read)
+    {
+        if (read["rumble_strength"] is not { Type: ArenaSettingType.Slider } strength) return null;
+        var levels = new SortedSet<int> { 50, 100, 150, 200 };
+        if (int.TryParse(strength.ValueText, out int own) && own > 0) levels.Add(own);   // (one set in SSBU Arena's window)
+        return new() { Key = ArenaVibrationKey, Label = "Vibration", Values = ["off", .. levels.Select(l => l.ToString())], Labels = ["Off", .. levels.Select(l => l + "%")] };
+    }
+    string? ArenaVibrationValue() => _arenaRows?["rumble_strength"]?.ValueText is not { } strength ? null : _arenaRows["rumble"]?.ValueText != "true" || strength == "0" ? "off" : strength;
+
     void ArenaFillValues()
     {
         foreach (string key in _arenaRowKeys) if (_arenaRows?[key[6..]]?.ValueText is { } value) _iniValues[key] = value;
+        if (_arenaRowKeys.Contains(ArenaVibrationKey) && ArenaVibrationValue() is { } vibration) _iniValues[ArenaVibrationKey] = vibration;
     }
 
     void ArenaRowSet(string key, string value)
     {
         if (_arenaRows?[key[6..]] is not { } row || row.ReadOnly || !ArenaSettingOn(key)) { ArenaFillValues(); InvalidateVisual(); return; }
-        object now = row.Type == ArenaSettingType.Bool ? value == "true" : row.Type == ArenaSettingType.Slider ? (double)int.Parse(value) : value;
+        if (key == ArenaVibrationKey && _arenaRows["rumble_strength"] is { } strength)
+        {
+            if (value != "off") ArenaSend(strength, value);   // (Off keeps the strength for the next time)
+            ArenaSend(row, value != "off" ? "true" : "false");
+            _iniValues[key] = value; InvalidateVisual(); return;
+        }
         _iniValues[key] = value; InvalidateVisual();
+        ArenaSend(row, value);
+    }
+
+    void ArenaSend(ArenaSetting row, string value)
+    {
+        object now = row.Type == ArenaSettingType.Bool ? value == "true" : row.Type == ArenaSettingType.Slider ? (double)int.Parse(value) : value;
         if (row.ValueText == value) return;
         row.Value = now; ArenaRowChanged?.Invoke(row.Id, now);
     }

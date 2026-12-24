@@ -8,7 +8,7 @@ public sealed partial class ClassicSurface
     static string PageMark(string page) => page switch
     {
         "Game" => "opt:game", "Display & Graphics" => "opt:display", "Controls" => "pad", "Online" => "opt:online", "Privacy" => "opt:privacy",
-        ManageInstallGroup or "Update" => "opt:manage", "Storage" => "opt:drive", _ => "arena",
+        ManageInstallGroup or "Update" => "opt:manage", "DLC" => "opt:more", "Storage" => "opt:drive", _ => "arena",
     };
 
     // The mark of a row, by its key.
@@ -20,12 +20,11 @@ public sealed partial class ClassicSurface
         "lobby" => "opt:online", "region" => "opt:pin", "code" or "room_password" => "opt:key", "server" or "room_server" => "opt:server", "direct" => "opt:link",
         "name" or "room_nickname" => "person", "net_ping" => "opt:bars", "online_delay" => "opt:watch", "room_format" => "opt:cube",
         "reports" => "opt:warn", "setup_reports" => "opt:wrench", "telemetry" => "board",
-        "keyboard_player" => "opt:keys", "background" => "opt:window", "dpad_moves" => "opt:cross", "stick_taunts" => "opt:stick", "menu_sounds" => "opt:note", "remap" => "pad", "pads" => "opt:page", "save_disk" => "opt:drive",
-        "arena_about" => "arena", "arena_progress" or "arena_update" => "get", 
+        "keyboard_player" => "opt:keys", "background" => "opt:window", "menu_sounds" => "opt:note", "remap" => "pad", "pads" => "opt:page", "save_disk" => "opt:drive", "complete_save" => "check", "unlock_fighters" => "person",
+        "arena_about" => "arena", "arena_progress" or "arena_update" => "get", "arena_remove" => "bin", "arena_cancel" => "cancel",
         "arena:record_ranked" => "arena", "arena:record_rooms" => "opt:online", "arena:record_local" => "opt:drive", "arena:stage_bg" => "opt:display", "arena:shader_load" or "arena:shader_wait" => "opt:spark",
-        "arena:complete_save" => "opt:key", "arena:deadzone" => "opt:stick", "arena:outer_zone" => "opt:scale", "arena:trigger_threshold" => "opt:meter", "arena:rumble" or "arena:rumble_strength" => "opt:sound",
+        "arena:complete_save" => "opt:key", "arena:trigger_threshold" => "opt:meter", "arena:rumble" => "opt:sound",
         "arena:gc_switch" => "pad", "arena:repair_files" => "opt:wrench", "arena:delete_shaders" => "opt:spark",
-        "arena_remove" => "bin", "arena_cancel" => "cancel",
         _ => "note",
     };
 
@@ -65,6 +64,7 @@ public sealed partial class ClassicSurface
             "opt:privacy" => [[[(24, 1), (43, 8), (43, 24), .. ArcLine(24, 24, 19, 8, 60, 8).Select(p => (p.X, p.Y * 1.12f - 2.5f)), (24, 47), .. ArcLine(24, 24, 19, 112, 60, 8).Select(p => (p.X, p.Y * 1.12f - 2.5f)), (5, 24), (5, 8)], [.. ArcLine(24, 19.5f, 5.2f, 140, 260, 20), (28, 33), (20, 33)]]],
             "opt:manage" => [[[.. Round(4, 9, 40, 35, 3)], P((20, 15), (28, 15), (28, 26), (36, 26), (24, 38), (12, 26), (20, 26))], [Box(8, 3, 32, 3.6f)]],
             "opt:drive" => [[Round(3, 6, 42, 15, 3), Dot(37, 13.5f, 2.6f), Box(9, 11.7f, 16, 3.6f)], [Round(3, 26, 42, 15, 3), Dot(37, 33.5f, 2.6f), Box(9, 31.7f, 16, 3.6f)]],
+            "opt:more" => [[Round(4, 4, 40, 40, 5), P((20.5f, 12), (27.5f, 12), (27.5f, 20.5f), (36, 20.5f), (36, 27.5f), (27.5f, 27.5f), (27.5f, 36), (20.5f, 36), (20.5f, 27.5f), (12, 27.5f), (12, 20.5f), (20.5f, 20.5f))]],
             // the rows
             "opt:card" => [[[(8, 2), (34, 2), (41, 9), (41, 46), (8, 46)], Box(14, 8, 4, 9), Box(21, 8, 4, 9), Box(28, 8, 4, 9), Box(14, 25, 21, 15)]],
             "opt:letter" => [[Round(2, 2, 35, 35, 5), .. LetterA(19.5f, 19.5f, 1.1f)], [[(41, 10), .. ArcLine(41, 15, 5, -90, 90, 8), .. ArcLine(41, 41, 5, 0, 90, 8), .. ArcLine(15, 41, 5, 90, 90, 8), (10, 40.5f), (37, 40.5f), .. ArcLine(36, 36, 5, 80, -80, 8)]]],
@@ -91,6 +91,7 @@ public sealed partial class ClassicSurface
             "opt:stick" => [[Oval(24, 11.5f, 14, 9.5f)], [P((20, 23), (28, 23), (28.6f, 31), (19.4f, 31))], [[.. ArcLine(0, 0, 1, 180, 180).Select(p => (24 + 20 * p.X, 41 + 11 * p.Y)), (44, 46), (4, 46)], P((15.6f, 34.5f), (32.4f, 34.5f), (32, 37.5f), (16, 37.5f))]],
             "opt:cross" => [[P((17, 3), (31, 3), (31, 17), (45, 17), (45, 31), (31, 31), (31, 45), (17, 45), (17, 31), (3, 31), (3, 17), (17, 17)), P((24, 7), (28, 12.5f), (20, 12.5f)), P((24, 41), (20, 35.5f), (28, 35.5f)), P((7, 24), (12.5f, 20), (12.5f, 28)), P((41, 24), (35.5f, 28), (35.5f, 20))]],
             "opt:note" => [[P((16, 7), (43, 2), (43, 13), (16, 18))], [Box(16, 10, 5, 29)], [Box(38, 6, 5, 28)], [Oval(12.5f, 39, 9, 6.5f)], [Oval(34.5f, 34, 9, 6.5f)]],
+            "opt:pause" => [[Box(9, 5, 11, 38)], [Box(28, 5, 11, 38)]],
             "opt:page" => [[P((7, 1), (29, 1), (29, 13), (41, 13), (41, 47), (7, 47)), Box(13, 20, 22, 4), Box(13, 28, 22, 4), Box(13, 36, 14, 4)], [P((32, 1), (41, 10), (32, 10))]],
             _ => null,
         };
