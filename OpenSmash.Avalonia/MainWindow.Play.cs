@@ -159,13 +159,19 @@ public sealed partial class MainWindow
     async Task HideForGame()
     {
         await Task.Delay(300);   // (the ring is seen closing under the game's own window as it opens)
-        if (Surface.GameRunning && !_closed) HideWindow();
+        await HideWhile(() => Surface.GameRunning);
+    }
+    async Task HideWhile(Func<bool> game)
+    {
+        if (!game() || _closed) return;
+        await Surface.LetGoOfCard();
+        if (game() && !_closed) HideWindow(); else Surface.BackInSight();   // (over in that moment)
     }
     void HideWindow()
     {
         if (!IsVisible) return;
         (_stateBefore, _placeBefore) = (WindowState, Position);
-        Hide();
+        Hide(); Surface.RestBehindGame();   // (Visuals/BehindGame.cs)
     }
 
     /// <summary>back as it was before the game: as large, and where it stood</summary>
@@ -175,11 +181,11 @@ public sealed partial class MainWindow
         var (state, hidden) = (_stateBefore ?? WindowState, _stateBefore != null); _stateBefore = null;
         bool minimized = state == WindowState.Minimized;
         if (minimized) state = _stateToKeep;   // (as large as it was before that: MainWindow.Size.cs)
-        Show();
+        Surface.BackInSight(); Show();
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
         if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
-        Activate(); Surface.InvalidateVisual();
+        Activate(); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 
     void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started)

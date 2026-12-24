@@ -168,6 +168,8 @@ public sealed partial class MainWindow : Window
                 case "play":await Play();break;
                 case "play:stop":StopStart();break;   // (MainWindow.Play.cs)
                 case "room:host":case "room:join":await StartRoom(host:id=="room:host");break;   // (the private room's menu: MainWindow.HostJoin.cs)
+                case "room:playing":PresenceStop();break;   // (the Yuzu room's game shows its own, as Play's does)
+                case "room:over":PresenceStart();break;
                 case var hdr when hdr.StartsWith("hdr:"):await HdrAction(hdr);break;   // (the Play page's HDR card: MainWindow.Hdr.cs)
                 case "settings:shaders":await CompileShaders("medium");break;
                 case "settings:game":Surface.Navigate("setup");break;   // the build re-reads the game folder's DLC; finished steps are skipped
@@ -224,6 +226,11 @@ public sealed partial class MainWindow : Window
                 case "storage:move":
                     if(await PickFolder("Choose where the game's files go","Move game files") is { } target)Surface.Confirm("Move game files?",OpenSmash.Launcher.UiLocale.Format("Move the game's files to {0}? Close the game first. This can take a while.",target),async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}},"Move");break;
                 default:
+                    if(id.StartsWith("modfolder:"))
+                    {   // (deleted by hand since the list was read: opening it would do nothing, or show another folder)
+                        string mod=RequireProject().PathIn("mods",id[10..]);
+                        if(Directory.Exists(mod))Surface.OpenOrSay(mod);else Surface.Alert("Could not open this",mod);
+                    }
                     if(id.StartsWith("modvariant:"))await ModCommand("enable",[id[11..]]);
                     break;
             }

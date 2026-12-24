@@ -46,7 +46,8 @@ public static partial class GameLaunch
                         opened = true;
                         ready();
                     }
-                    await Task.Delay(100, CancellationToken.None);
+                    // (an open game is only waited for: ten looks a second at the process and its log woke the processor for as long as it ran)
+                    if (opened) await child.Exited(); else await Task.Delay(100, CancellationToken.None);
                 }
                 log.Read(); native.Read();
                 if (!opened && ready != null && (log.Ready || native.Ready)) { opened = true; ready(); }   // (open and over between two looks)
@@ -88,11 +89,15 @@ public static partial class GameLaunch
                 if (input.Length < _at) (_at, _rest) = (0, "");   // (started again empty)
                 if (input.Length == _at) return;
                 input.Seek(_at, SeekOrigin.Begin);
-                var part = new byte[Math.Min(input.Length - _at, 1 << 20)]; int n = input.Read(part, 0, part.Length);
-                _at += n; string text = _rest + System.Text.Encoding.Latin1.GetString(part, 0, n);
-                Ready |= text.Contains("[gfx] window ready", StringComparison.Ordinal);
-                Restarted |= text.Contains("[settings] starting the game again", StringComparison.Ordinal);
-                _rest = text[Math.Max(0, text.Length - 40)..];
+                // (to where it ends now: after the game that is all it wrote while it ran)
+                long end = input.Length; var part = new byte[Math.Min(end - _at, 1 << 18)];
+                while (_at < end && input.Read(part, 0, (int)Math.Min(end - _at, part.Length)) is > 0 and int n)
+                {
+                    _at += n; string text = _rest + System.Text.Encoding.Latin1.GetString(part, 0, n);
+                    Ready |= text.Contains("[gfx] window ready", StringComparison.Ordinal);
+                    Restarted |= text.Contains("[settings] starting the game again", StringComparison.Ordinal);
+                    _rest = text[Math.Max(0, text.Length - 40)..];
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -133,6 +138,8 @@ public static partial class GameLaunch
             }
         }
         public bool HasExited => _process?.HasExited ?? NativeExited;
+        /// <summary>done when it has ended; nothing runs until then</summary>
+        public Task Exited() => _process?.WaitForExitAsync() ?? NativeExit();
         public int ExitCode => _process?.ExitCode ?? NativeExitCode;
         /// <summary>the game and what started it (a script, its log's writer) ended</summary>
         public void Kill()

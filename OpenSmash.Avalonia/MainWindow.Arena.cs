@@ -92,7 +92,7 @@ public sealed partial class MainWindow
     async Task HideForArena()
     {
         await Task.Delay(300);   // (as HideForGame, MainWindow.Play.cs)
-        if (_arenaHidden && !_closed) HideWindow();
+        await HideWhile(() => _arenaHidden);
     }
 
     /// <summary>the window closed: a start still under way is stopped (a running setup goes on, the next launcher follows it)</summary>

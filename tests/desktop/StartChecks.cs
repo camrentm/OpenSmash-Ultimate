@@ -33,6 +33,7 @@ else:print('RESULT '+json.dumps({'ok':True}))
 cd "$(dirname "$0")/../.."
 case "$(cat game)" in
  plays) sleep .3; echo "[gfx] window ready (stand-in)"; sleep 2; exit 0;;
+ held) echo "[gfx] window ready (stand-in)"; while [ -f held ]; do sleep .1; done; exit 0;;
  crashes) sleep .1; echo "[gfx] window ready (stand-in)"; sleep .6; mkdir -p reports; echo "*** host exception c0000005 at 1 - in plugin example (example+0x10)" > reports/crash_1.txt; exit 139;;
  stops) echo "*** stopped during start: cannot open the game's RomFS at /gone/data.arc"; exit 3;;
  refuses) echo "Some libraries the game needs are not installed:"; echo "libexample.so"; exit 1;;
@@ -127,8 +128,10 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             Until(() => Get<List<(string Id, System.Drawing.RectangleF R)>>("_hits").Any(h => h.Id == "play:stop"), "Cancel"); Check(Get<List<(string Id, System.Drawing.RectangleF R)>>("_hits").Any(h => h.Id == "play:stop"), "start: it can be stopped"); Frame("checking");
             File.Delete(In("slow"));
             Until(() => !window.IsVisible, "hidden while the game runs"); Check(s.GameRunning && !s.StartingGame, "start: the launcher hides once the game's window is there");
+            bool Looks() => Get<DispatcherTimer>("_menuTimer").IsEnabled;
+            Check(!Looks() && Get<object?>("_menuPads") == null, "start: no controller is read behind the game");
             Until(() => window.IsVisible, "back after the game"); Over(play, "over");
-            Check(!s.HasPrompt && s.CurrentView == "play" && Get<string>("_playOpen") == "mods", "end: back on the menu it was started from, and nothing said");
+            Check(!s.HasPrompt && s.CurrentView == "play" && Get<string>("_playOpen") == "mods", "end: back on the menu it was started from, and nothing said"); Check(Looks(), "end: controllers are looked for again");
             Check(File.Exists(In("build/work/start_seconds.txt")), "start: how long it took is kept for the next one's ring");
             For(.6); Frame("back");
             void Own(string method) => typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, null);
@@ -155,6 +158,12 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
                 File.Delete(In("window")); play = Play("restarts"); Until(() => File.Exists(In("window")), "started again"); int again = int.Parse(File.ReadAllText(In("window")));
                 Check(!window.IsVisible && s.GameRunning, "start: a game that starts itself again keeps the launcher away"); Over(play, "the second one ended"); Check(!Alive(again) && window.IsVisible && !s.HasPrompt, "end: the launcher is back when the second one ends");
             }
+
+            // the game's news asks for a page of the launcher: that page is seen, not the starting screen, and the game keeps the controllers
+            Put("held", ""); play = Play("held"); Until(() => !window.IsVisible, "hidden for the news"); Directory.CreateDirectory(NewsExport.Folder(p.PathIn("build"))); File.WriteAllText(Path.Combine(NewsExport.Folder(p.PathIn("build")), NewsExport.PageRequestFile), "ranked\n");
+            window.NewsPageRequest(); For(.7); Frame("news-page");
+            Check(window.IsVisible && s.GameRunning && !Get<bool>("_startOn") && Get<string>("_playOpen") == "arena" && Get<object?>("_menuPads") == null, $"news: a page the game asks for is seen while it runs (visible {window.IsVisible}, running {s.GameRunning}, starting screen {Get<bool>("_startOn")}, menu \"{Get<string>("_playOpen")}\")"); File.Delete(In("held"));
+            Over(play, "over after the news"); Check(window.IsVisible && !s.HasPrompt, "news: and the launcher stays after the game");
 
             // stopped: while it is prepared, and while the game hangs
             Put("slow", "60"); play = Play("plays"); For(.9); Press(Key.Escape); Check(s.StartStopping, "start: Esc stops it"); For(.2); Frame("stopping"); File.Delete(In("slow")); Over(play, "stopped");
