@@ -615,11 +615,13 @@ public sealed partial class ClassicSurface
     bool FighterPickKey(Key key)
     {
         if (!_fighterPickOpen)
-        {   // (Left and Right: the tabs, as the game's menus; Enter signs in)
+        {   // (Left and Right: the tabs, as the game's menus; Enter signs in. Up and Down go to the page's other buttons: PadMenu.cs)
+            bool other = _keys && (_hover.StartsWith("community:") || _hover.StartsWith("comp:") && !_hover.StartsWith("comp:tab:"));
+            if ((other || key is Key.Up or Key.Down) && HandleFocusKey(key)) return true;
             var tabs = BoardTabs();
             if (_hits.Any(h => h.Id == "comp:tab:me")) tabs.Insert(0, "me");
             int to = Math.Max(0, tabs.IndexOf(_boardTab)) + (key == Key.Right ? 1 : key == Key.Left ? -1 : 0);
-            if (key is Key.Left or Key.Right) { if (to >= 0 && to < tabs.Count) Activate("comp:tab:" + tabs[to]); return true; }
+            if (key is Key.Left or Key.Right) { if (to >= 0 && to < tabs.Count) { Activate("comp:tab:" + tabs[to]); if (_keys) _hover = "comp:tab:" + tabs[to]; } return true; }
             if (key == Key.Enter && _hits.Any(h => h.Id == "community:signin")) { Activate("community:signin"); return true; }
             return false;
         }

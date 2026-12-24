@@ -153,7 +153,7 @@ public sealed partial class ClassicSurface : Control
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.3f):Math.Max(0,value-dt/.3f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
-        if(FrozenTime==null)InvalidateVisual();
+        if(FrozenTime==null){PollPads();InvalidateVisual();}
     }
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
     public string SavedModsFile(Project project)=>project.PathIn("build","work","launcher_mods.json");
@@ -201,21 +201,21 @@ public sealed partial class ClassicSurface : Control
     }
     public void Navigate(string view)
     {
+        if(view=="sticks")view="remap";   // (one page for both: ControllerArtwork.cs)
         CommitEdit();
         if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
-        LeaveRemap();if(view=="remap")EnterRemap(); // remap page (RemapArtwork.cs)
-        LeaveSticks();if(view=="sticks")EnterSticks(); // sticks page (StickArtwork.cs)
+        LeaveRemap();if(view=="remap")EnterRemap(); // (ControllerArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
         _playOpen="";   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
-        if(view=="settings"){if(_view is not ("remap" or "sticks" or "rooms"))_settingsOpen=false;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
+        if(view=="settings"){if(_view is not ("remap" or "rooms"))_settingsOpen=false;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
-        _viewAt=Now;_lead=0;
+        _viewAt=Now;_lead=0;if(!PadPage(_view))DropMenuPads();if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
@@ -292,7 +292,7 @@ public sealed partial class ClassicSurface : Control
         {
             g.GridFit=IsInstaller;_screen=g;
             if(_smash)ArtworkTheme.Accent=PageColor();_help="";PaintBackdrop(g,W,H);
-            _hits.Clear();_tips.Clear();_hovOn.Clear();
+            _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
             if(IsInstaller)
             {
                 if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
@@ -300,8 +300,7 @@ public sealed partial class ClassicSurface : Control
             }
             else
             {
-                if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
-                else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
+                if(_view=="remap")PaintRemap(g,W,H); // (ControllerArtwork.cs)
                 else PaintDetails(g,W,H);
                 PaintWipe(g,W,H);   // (PageWipe.cs)
                 PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
@@ -315,6 +314,7 @@ public sealed partial class ClassicSurface : Control
             if(_checkModsPrompt)PaintCheckModsPrompt(g,W,H);
             if(_presetAsk!="")PaintPresetAsk(g,W,H);
             if(_modal!=null)PaintModal(g,W,H);
+            PaintPageFocus(g);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
             surface.Canvas.Flush();
         }
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
@@ -338,17 +338,18 @@ public sealed partial class ClassicSurface : Control
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;
-        _hover=HitAt(p);if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
+        base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
+        _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
-        Cursor=new Cursor(edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand);
+        var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
+        if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed=="vol:volume"&&_volTrackValid)ChangeSetting("volume",Math.Clamp((int)Math.Round(((float)(p.X*_pixelScale)-_volTrackX)/_volTrackW*100),0,100).ToString());
-        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (the sticks page's sliders: StickArtwork.cs)
+        if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
+        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
         InvalidateVisual();
     }
-    protected override void OnPointerExited(PointerEventArgs e) { _hover="";base.OnPointerExited(e); }
+    protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;base.OnPointerExited(e); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
@@ -356,16 +357,18 @@ public sealed partial class ClassicSurface : Control
         if(_modal==null&&EdgeAt(p) is { } edge){ResizeRequested?.Invoke(edge,e);return;}
         _pressed=HitAt(p);
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed=="vol:volume"&&_volTrackValid)ChangeSetting("volume",Math.Clamp((int)Math.Round(((float)(p.X*_pixelScale)-_volTrackX)/_volTrackW*100),0,100).ToString());
-        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (the sticks page's sliders: StickArtwork.cs)
+        if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
+        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_pressed==""&&_modal==null){if(e.ClickCount==2&&p.Y*_pixelScale<HeaderH*_s)ActionRequested?.Invoke("max");else DragRequested?.Invoke(e);}else { Focus();e.Pointer.Capture(this); }
         InvalidateVisual();
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);var p=e.GetPosition(this);string hit=HitAt(p);
-        string pressed=_pressed;_pressed="";e.Pointer.Capture(null);if(hit!=""&&hit==pressed)Activate(hit);InvalidateVisual();
+        string pressed=_pressed;_pressed="";e.Pointer.Capture(null);DropSliders();if(hit!=""&&hit==pressed)Activate(hit);InvalidateVisual();
     }
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);DropSliders();}
+    StandardCursorType? _cursorShape;
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         if(ScrollSettingsDropdown(e.Delta.Y)){e.Handled=true;InvalidateVisual();return;}
@@ -379,28 +382,31 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        base.OnKeyDown(e);if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
+        base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown)_used=UsedLast.Keys;
+        if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
+        if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
         if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
         {
-            if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
+            if(HandleFocusKey(e.Key)){}   // (PadMenu.cs)
+            else if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
             else if(e.Key==Key.Enter&&_newModsPrompt)FinishChangeChoice("enable");
             else if(e.Key==Key.Enter&&_rebuildPrompt)FinishChangeChoice("refresh");
             else if(e.Key==Key.Enter&&_updatePrompt)FinishChangeChoice("update");
             e.Handled=true;return;
         }
-        if(_presetAsk!=""){if(!_presetName!.IsFocused)PresetAskKey(e.Key);e.Handled=true;return;}
+        if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
         if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
-        if(e.Key==Key.Escape&&(_sharePrompt||_checkModsPrompt)){_sharePrompt=_checkModsPrompt=false;InvalidateVisual();e.Handled=true;return;}
-        if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // remap page (RemapArtwork.cs)
-        if(!IsInstaller&&_view=="sticks"&&_modal==null&&HandleSticksKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // sticks page (StickArtwork.cs)
+        if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else HandleFocusKey(e.Key);InvalidateVisual();e.Handled=true;return;}
+        if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
         if(!IsInstaller&&_view=="settings"&&_modal==null&&HandleSettingsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
+        if(!IsInstaller&&_view=="rooms"&&_modal==null&&HandleRoomsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (RoomsArtwork.cs)
         if(_view=="rooms"&&e.Key==Key.Escape&&_modal==null){Navigate("settings");e.Handled=true;return;}   // rooms: back to Settings, where Online mode's Yuzu room is
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="mods"&&ModsSearchOff()){e.Handled=true;return;}   // (Escape empties the Mods search first)
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
         if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true; }
-        if(_modal!=null){e.Handled=true;return;}
+        if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="mods"&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
@@ -409,12 +415,12 @@ public sealed partial class ClassicSurface : Control
     }
     public void Activate(string id)
     {
+        if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
         Fired(id);   // (Feel.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
-        if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)
-        if(!IsInstaller&&_view=="sticks"&&_modal==null&&ActivateSticks(id)) { InvalidateVisual();return; } // sticks page (StickArtwork.cs)
+        if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
@@ -478,7 +484,8 @@ public sealed partial class ClassicSurface : Control
     float Up(float t,float delay,float dur=.8f)=>ArtworkTheme.Ease(Clamp01((t*6-delay)/dur));
     Color A(Color c)=>ArtworkTheme.Fade(c,_alpha);
     static Color White(int alpha)=>Color.FromArgb(Math.Clamp(alpha,0,255),255,255,255);
-    float Hov(string id,bool on) {if(on)_hovOn.Add(id);if(!_hov.TryGetValue(id,out float value)){if(!on)return 0;_hov[id]=0;return 0;}return value;}
+    // (with the keys or a pad the choice moves at once, as the game's; a pointer's fades)
+    float Hov(string id,bool on) {if(on)_hovOn.Add(id);if(_keys){if(on)return _hov[id]=1;_hov.Remove(id);return 0;}if(!_hov.TryGetValue(id,out float value)){if(!on)return 0;_hov[id]=0;return 0;}return value;}
     float Press(string id)=>_pressed==id?1:0;
     Font FD(float px)=>Fnt(0,px);
     Font FB(float px,bool bold=false)=>Fnt(bold?2:1,px);
@@ -489,5 +496,5 @@ public sealed partial class ClassicSurface : Control
     void Hit(string id,float x,float y,float w,float h)=>AddHit(id,x,y,w,h);
     static Color Blend(Color c)=>Color.FromArgb(255,(c.R*3+245)/4,(c.G*3+245)/4,(c.B*3+245)/4);
     /// <summary>where Back and Esc go from a page</summary>
-    string ParentView=>_view switch{"mods_browser" or "setup_modding" or "presets"=>"mods","remap" or "sticks" or "rooms"=>"settings",_=>"play"};
+    string ParentView=>_view switch{"mods_browser" or "setup_modding" or "presets"=>"mods","remap" or "rooms"=>"settings",_=>"play"};
 }

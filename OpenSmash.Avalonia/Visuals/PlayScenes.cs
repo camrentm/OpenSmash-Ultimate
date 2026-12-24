@@ -132,9 +132,9 @@ public sealed partial class ClassicSurface
         if (!_early.TryRemove(key, out var image))
         {
             image = new Bitmap(key.Item2, key.Item3);
-            float alpha = _alpha; _alpha = 1;
+            float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
             using (var g = Graphics.FromImage(image)) paint(g, key.Item2, key.Item3);
-            _alpha = alpha;
+            _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         _scenes[key] = (image, ++_sceneUse);
         return image;

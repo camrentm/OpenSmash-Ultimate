@@ -28,6 +28,7 @@ public sealed partial class ClassicSurface
         if(key==Key.Back&&_modFind.Length>0){_modFind=_modFind[..^1];ModsRefilter(true);return true;}
         if(key==Key.Delete&&_sel>=ModActionCount&&!Busy){ActionRequested?.Invoke("act:remove");return true;}
         if(key==Key.Enter&&_sel<ModActionCount){Activate(ModActionIds[_sel]);return true;}
+        if(key==Key.Enter&&_sel>=ModActionCount&&_sel-ModActionCount<_modLines.Count){int at=_sel-ModActionCount;Activate((_modLines[at].Header?"modopen:":"modtoggle:")+at);return true;}   // (a mod: on or off; a group: open or closed)
         return false;
     }
 }

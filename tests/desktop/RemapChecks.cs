@@ -171,7 +171,7 @@ static class RemapChecks
             Check(File.ReadAllText(ini).Contains("[device 030000007e0500000920000000006800]\n; Pro Controller #2 (switchpro)\nPLUS = start\n"), "remap: the page writes [device <GUID>] into config/controllers.ini");
             window.CaptureRenderedFrame();
             surface.Activate("nav:back");
-            Check(surface.CurrentView == "settings" && surface.Remap == null && pads.Disposed, "remap: back returns to settings and closes SDL");
+            Check(surface.CurrentView == "settings" && surface.Remap == null, "remap: back returns to settings");
             Action("settings:remap");
             surface.Activate("remap:set:A");
             surface.Focus();
@@ -186,30 +186,38 @@ static class RemapChecks
             using (window.CaptureRenderedFrame()) { }
             surface.Focus();
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:pad:0", "remap: the first arrow shows the focus on the first button");
+            string first = surface.RemapFocus;
+            Check(first != "", "remap: the first arrow shows the focus on a part of the page");
+            for (int i = 0; i < 12 && surface.RemapFocus != "remap:set:ZL"; i++) Key(Avalonia.Input.PhysicalKey.ArrowUp);
+            void To(string id) => typeof(OpenSmash.Visuals.ClassicSurface).GetField("_remapFocus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(surface, id);
+            To("remap:set:X");
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            Check(surface.RemapFocus == "remap:set:A", "remap: Right from X: A (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:set:L", "remap: Down goes to the first button, L");
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            for (int i = 0; i < 4; i++) Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            surface.Remap!.Write("B", null); surface.InvalidateVisual();
-            using (window.CaptureRenderedFrame()) { }
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:set:B", "remap: a button that was not changed has no Default");
+            Check(surface.RemapFocus == "remap:set:B", "remap: Down: B, which has no Default while it was not changed (" + surface.RemapFocus + ")");
             surface.Remap!.Write("B", "east"); surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:clear:B", "remap: Right again: B's Default, once it was changed");
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
-            Key(Avalonia.Input.PhysicalKey.ArrowLeft);
-            Check(surface.RemapFocus == "remap:set:UP", "remap: Left goes on to the other column");
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            Key(Avalonia.Input.PhysicalKey.ArrowUp);
+            Check(surface.RemapFocus == "remap:clear:B", "remap: Up from B: its Default, once it was changed (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Enter);
-            Check(surface.Remap?.Capturing == "B", "remap: Enter presses the focused SET");
+            Check(!File.ReadAllText(ini).Contains("B = east") && surface.RemapFocus == "remap:set:B", "remap: Enter presses it: B back to its default");
+            Key(Avalonia.Input.PhysicalKey.Enter);
+            Check(surface.Remap?.Capturing == "B", "remap: Enter waits for B's button");
             Key(Avalonia.Input.PhysicalKey.Escape);
-            for (int i = 0; i < 9; i++) Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus is "remap:dpad_moves" or "remap:stick_taunts" && surface.CurrentView == "remap", "remap: Down from the last row reaches the switches");
+            To("remap:set:DOWN");
+            using (window.CaptureRenderedFrame()) { }
+            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Check(surface.RemapFocus == "remap:dpad_moves" && surface.CurrentView == "remap", "remap: Down from the D-pad reaches the switch under it (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.CurrentView == "settings", "remap: Esc goes back after the arrows");
+
+            // What the game makes of a pad: by position, by its letters, or as a GameCube controller (runtime/hle_pad.c dev_configure).
+            var pro = new PadLayout("", new PadDevice(1, "Pro Controller", "switchpro", "aa"));
+            Check(!pro.GameCube && pro.Pressed("A", new HashSet<string> { "east" }) && pro.Shown("A") == "A" && pro.Shown("ZL") == "ZL", "remap: a Pro Controller by position");
+            var cube = new PadLayout("", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb"));
+            Check(cube.GameCube && cube.Shown("A") == "A" && cube.Shown("X") == "X" && cube.Pressed("L", new HashSet<string> { "lefttrigger" }) && cube.Pressed("ZR", new HashSet<string> { "rightshoulder" }), "remap: a GameCube controller by its letters, L and R its triggers, Z the console's ZR");
+            Check(!new PadLayout("[device gamecube]\nstyle = pro\n", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb")).GameCube, "remap: style = pro makes it a Pro Controller");
+            Check(new PadLayout("[device default]\nlayout = labels\n", new PadDevice(1, "XInput Controller #1", "xbox360", "cc")).Shown("A") == "A", "remap: layout = labels: an Xbox pad's A is A");
 
             // No pad connected: only OPEN CONTROLLERS.INI can be pressed, and the keys do not fail.
             pads.List.Clear();

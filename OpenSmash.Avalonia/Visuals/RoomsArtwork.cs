@@ -99,7 +99,9 @@ public sealed partial class ClassicSurface
         bool edit = !_roomBusy && !RoomGameRunning;
         void Field(int i, float x, float y, float w, TextBox box)
         {
-            SettingsBox(g, X(x), Y(y), w * s, 44 * s, 0, box.IsFocused);
+            string id = "rooms:field:" + i;
+            SettingsBox(g, X(x), Y(y), w * s, 44 * s, Hov(id, _hover == id), box.IsFocused || _keys && _hover == id);
+            if (edit) AddHit(id, X(x), Y(y), w * s, 44 * s);
             var r = new Rect((X(x) + 14 * s) / _pixelScale, (Y(y) + 8 * s) / _pixelScale, Math.Max(1, (w - 28) * s / _pixelScale), 28 * s / _pixelScale);
             if (r != _roomRects[i] || Math.Abs(box.FontSize - 16 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 16 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }
@@ -144,6 +146,24 @@ public sealed partial class ClassicSurface
         Text("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", rx + 4, 416, rw - 8, 35, 12.5f, ArtworkTheme.Dim, wrap: true);
     }
 
+    bool RoomFieldFocused => _roomServer is { IsFocused: true } || _roomNick is { IsFocused: true } || _roomPassword is { IsFocused: true };
+    // Up and Down leave the box that is typed in; the rest is as on every page of buttons (PadMenu.cs).
+    bool HandleRoomsKey(Key key)
+    {
+        var boxes = new[] { _roomServer, _roomNick, _roomPassword }; int typing = Array.FindIndex(boxes, b => b is { IsFocused: true });
+        if (typing < 0) return HandleFocusKey(key);
+        if (key is not (Key.Up or Key.Down)) return false;
+        _hover = "rooms:field:" + typing; _keys = true; Focus();
+        return HandleFocusKey(key);
+    }
+    void EditRoomField(int i)
+    {
+        var box = new[] { _roomServer!, _roomNick!, _roomPassword! }[i];
+        if (!_padKey) { box.Focus(); box.SelectAll(); return; }
+        _boardBack = _hover;
+        OpenBoard(new[] { "Server", "Nickname", "Password (not saved)" }[i], box.Text ?? "", box.MaxLength, i == 2, v => box.Text = v);
+    }
+
     bool ActivateRooms(string id)
     {
         if (id == "nav:rooms")
@@ -157,6 +177,7 @@ public sealed partial class ClassicSurface
         {
             case "rooms:eden" when edit: _roomProfile = "eden"; break;
             case "rooms:legacy" when edit: _roomProfile = "yuzu"; break;
+            case "rooms:field:0" or "rooms:field:1" or "rooms:field:2" when edit: EditRoomField(id[^1] - '0'); break;
             case "rooms:save" when edit: SaveRoom(); PullRoomFields(); break;
             case "rooms:connect": _ = RoomLaunch(false); break;
             case "rooms:check": _ = RoomLaunch(true); break;

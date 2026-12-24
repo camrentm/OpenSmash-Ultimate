@@ -117,6 +117,7 @@ public sealed partial class ClassicSurface
         {
             if (id is "ps:ask:save" or "ps:ask:empty" or "ps:ask:current") PresetAskDone(id[7..]);
             else if (id == "ps:ask:cancel") PresetAskClose();
+            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v); else _presetName!.Focus(); }   // (PadBoard.cs)
             else if (id is "close" or "min" or "max") return false;
             return true;
         }
@@ -202,7 +203,7 @@ public sealed partial class ClassicSurface
     }
 
     // Called from UpdateNativeControls and ArrangeOverride.
-    void UpdatePresetControls() { if (_presetName != null) _presetName.IsVisible = _presetAsk != "" && _modal == null; }
+    void UpdatePresetControls() { if (_presetName != null) _presetName.IsVisible = _presetAsk != "" && _modal == null && _board == null; }
     void ArrangePresets()
     {
         if (_presetName == null) return;
@@ -218,7 +219,8 @@ public sealed partial class ClassicSurface
         bool rename = _presetAsk == "rename";
         float mw = Math.Min(560 * s, W - 40 * s), mh = PromptHeight(44 * s, H), mx = (W - mw) / 2, my = (H - mh) / 2, fy = my + 84 * s;
         PaintPrompt(g, rename ? "Rename preset" : "New preset", mx, my, mw, mh);
-        SettingsBox(g, mx + pad, fy, mw - 2 * pad, 44 * s, 0, _presetName.IsFocused);
+        SettingsBox(g, mx + pad, fy, mw - 2 * pad, 44 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name");
+        AddHit("ps:ask:name", mx + pad, fy, mw - 2 * pad, 44 * s);
         var r = new Rect((mx + pad + 14 * s) / _pixelScale, (fy + 8 * s) / _pixelScale, Math.Max(1, (mw - 2 * pad - 28 * s) / _pixelScale), 28 * s / _pixelScale);
         double font = 16 * s / _pixelScale;
         if (r != _presetNameRect || Math.Abs(_presetName.FontSize - font) > .01)

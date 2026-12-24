@@ -1,0 +1,102 @@
+// The keyboard on the screen: a pad's way to fill a text box of Settings. Confirm types the chosen letter, back takes the last
+// one away, the start button is done. A real keyboard types into it too.
+using System.Drawing;
+using Avalonia.Input;
+using OpenSmash.Launcher;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift; public required Action<string> Done; }
+    TextBoard? _board; double _boardAt;
+    static readonly string[] BoardSmall = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm.:/"], BoardLarge = ["!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM,;'"];
+    internal string? BoardText => _board?.Text;
+
+    void OpenBoard(string title, string text, int max, bool secret, Action<string> done)
+    {
+        _board = new TextBoard { Title = title, Text = text, Max = max, Secret = secret, Done = done }; _boardAt = Now; _hover = "";
+        UpdateNativeControls(); InvalidateVisual();
+    }
+    void CloseBoard(bool keep)
+    {
+        var b = _board; _board = null; _hover = _boardBack; _boardBack = ""; UpdateNativeControls(); InvalidateVisual();
+        if (keep) b?.Done(b.Text);
+    }
+    string _boardBack = "";   // (what was chosen under it)
+
+    void BoardType(string text)
+    {
+        foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
+    }
+    void BoardDelete() { if (_board!.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    void BoardKeyDown(Key key)
+    {
+        if (key == Key.Escape && _padKey) BoardDelete();
+        else if (key == Key.Escape) CloseBoard(false);
+        else if (key == Key.Back) BoardDelete();
+        else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
+        else if (key == Key.Space && _padKey) BoardType(" ");
+        else if (key is Key.PageUp or Key.PageDown && _padKey) _board!.Shift = !_board.Shift;
+        else HandleFocusKey(key);
+        InvalidateVisual();
+    }
+    void ActivateBoard(string id)
+    {
+        if (!id.StartsWith("key:")) return;
+        switch (id)
+        {
+            case "key:shift": _board!.Shift = !_board.Shift; break;
+            case "key:space": BoardType(" "); break;
+            case "key:delete": BoardDelete(); break;
+            case "key:cancel": CloseBoard(false); break;
+            case "key:done": CloseBoard(true); break;
+            default:   // (named by the small letter, so that the choice stays where it is when the letters change)
+                for (int r = 0; r < 4; r++) if (BoardSmall[r].IndexOf(id[4..]) is var i and >= 0) BoardType((_board!.Shift ? BoardLarge : BoardSmall)[r][i].ToString());
+                break;
+        }
+        InvalidateVisual();
+    }
+
+    void PaintBoard(Graphics g, int W, int H)
+    {
+        if (_board is not { } b) return;
+        float s = _s, k = Math.Min(1, (W / s - 32) / 800) * s, e = ArtworkTheme.Ease(Clamp01((float)(Now - _boardAt) / .14f));
+        _hits.Clear();
+        using (var veil = new SolidBrush(Color.FromArgb((int)(170 * e), 0, 0, 0))) g.FillRectangle(veil, 0, 0, W, H - StatusH * s);
+        float w = 800 * k, h = 472 * k, x = (W - w) / 2, y = (H - StatusH * s - h) / 2 + 12 * s + (1 - e) * 24 * s;
+        float was = _alpha; _alpha = e;
+        using (var edge = new SolidBrush(A(Color.Black))) g.FillRectangle(edge, x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k);
+        using (var paper = new SolidBrush(A(OptPale))) g.FillRectangle(paper, x, y, w, h);
+        using (var head = new SolidBrush(A(OptSlate))) g.FillRectangle(head, x, y, w, 54 * k); Hatch(g, x, y, w, 54 * k, .055f);
+        float tpx = 24 * k; PaintWord(g, b.Title, x + 26 * k + WordWidth(b.Title, tpx) / 2, y + 27 * k, tpx, Color.White);
+
+        // what is typed, its end always in sight
+        float fx = x + 26 * k, fy = y + 72 * k, fw = w - 52 * k, fh = 54 * k;
+        SettingsBox(g, fx, fy, fw, fh, 1, true);
+        string shown = b.Secret ? new string('\u2022', b.Text.Length) : b.Text; var f = FB(24 * k, true);
+        float Width(string t) => t == "" ? 0 : ArtworkTheme.TextWidth(g, t + "|", f, localize: false) - ArtworkTheme.TextWidth(g, "|", f, localize: false);
+        while (shown.Length > 0 && Width(shown) > fw - 44 * k) shown = shown[1..];
+        if (shown != "") ArtworkTheme.DrawText(g, shown, f, A(OptInk), fx + 16 * k, fy + 10 * k, fw, fh - 12 * k, localize: false);
+        if (FrozenTime != null || (Now - _boardAt) % 1 < .6) using (var caret = new SolidBrush(A(Vivid(PageColor())))) g.FillRectangle(caret, fx + 19 * k + Width(shown), fy + 11 * k, 3 * k, fh - 22 * k);
+
+        float gap = 8 * k, cw = (fw - 9 * gap) / 10, ch = 52 * k, top = fy + fh + 20 * k;
+        void Cap(string id, string label, float cx, float cy, float wide, bool lit = false)
+        {
+            bool on = _hover == id, down = Press(id) > 0;
+            Still(g, $"cap:{label}:{on}:{lit}:{down}:{wide}", cx, cy, wide, ch, 8 * k, (d, l, t) =>
+            {
+                if (on) using (var p = ArtworkTheme.RoundRect(l - 6 * k, t - 6 * k, wide + 12 * k, ch + 12 * k, 12 * k)) using (var br = new SolidBrush(PillYellow)) d.FillPath(br, p);
+                using (var p = ArtworkTheme.RoundRect(l - 2 * k, t - 2 * k, wide + 4 * k, ch + 4 * k, 9 * k)) using (var br = new SolidBrush(OptInk)) d.FillPath(br, p);
+                using (var p = ArtworkTheme.RoundRect(l, t, wide, ch, 7 * k)) using (var br = new SolidBrush(on || lit ? Vivid(PageColor()) : down ? OptBlock : Color.White)) d.FillPath(br, p);
+                float px = (label.Length > 1 ? 20 : 25) * k; px *= Math.Min(1, (wide - 14 * k) / NameWidth(label, px));
+                if (label.Length == 1 && !char.IsLetterOrDigit(label[0])) { var cf = FB(25 * k, true); ArtworkTheme.Label(d, label, cf, on ? Color.White : OptInk, l, t, ch, 0, StringAlignment.Center, wide); }
+                else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
+            });
+            AddHit(id, cx, cy, wide, ch);
+        }
+        for (int r = 0; r < 4; r++) for (int i = 0; i < 10; i++) Cap("key:" + BoardSmall[r][i], (b.Shift ? BoardLarge : BoardSmall)[r][i].ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw);
+        string[] low = ["key:shift", "key:space", "key:delete", "key:cancel", "key:done"], names = [b.Shift ? "abc" : "ABC", "Space", "Delete", "Cancel", "Done"];
+        float bw = (fw - 4 * gap) / 5;
+        for (int i = 0; i < 5; i++) Cap(low[i], names[i], fx + i * (bw + gap), top + 4 * (ch + gap), bw);
+        _alpha = was;
+    }
+}

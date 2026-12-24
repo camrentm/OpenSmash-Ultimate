@@ -27,6 +27,8 @@ public sealed partial class ClassicSurface
     bool HandleSettingsKey(Key key)
     {
         if(!_settingsOpen)return HandleSettingsTilesKey(key);   // (SettingsMenu.cs)
+        if(key is Key.PageUp or Key.PageDown){_keys=true;StepSettingsPage(key==Key.PageUp?-1:1);return true;}   // (PadMenu.cs)
+        if(HandleFocusKey(key))return true;   // (Update and Storage: their buttons)
         var visible=GetVisibleSettings();
         // (only a row of the tab shown: a tab without rows - Update, Storage - kept the last tab's _sel, and Enter or
         // Left / Right acted on that hidden row)
