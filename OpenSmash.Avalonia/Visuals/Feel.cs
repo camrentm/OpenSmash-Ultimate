@@ -47,7 +47,7 @@ public sealed partial class ClassicSurface
 
     // ---- what is selected breathes ----
     /// <summary>0 to 1 and back, about every two seconds</summary>
-    float Breath => FrozenTime != null && !WipeWhenFrozen ? 0 : .5f - .5f * MathF.Cos((float)(Now * Math.PI % (2 * Math.PI)));
+    float Breath => FrozenTime != null && !WipeWhenFrozen ? 0 : Life * (.5f - .5f * MathF.Cos((float)(Now * Math.PI % (2 * Math.PI))));
 
     /// <summary>true while a choice looks other than at rest, so that it cannot come from a kept picture</summary>
     bool Moving(string id) => Down(id) || Flash(id) > 0 || Nudge != (0, 0);
@@ -98,8 +98,8 @@ public sealed partial class ClassicSurface
     /// and then floats a little. Drawn straight on the window, never into a kept picture.</summary>
     internal void LivingMark(Graphics g, string kind, float cx, float cy, float size, Color c, float since = 9)
     {
-        float k = !Lively ? 1 : .8f + .2f * Land(since / .28f), t = Lively ? (float)(Now % 1000) : 0;
-        float dy = size * .02f * MathF.Sin(t * MathF.Tau / 3.6f), lean = .022f * MathF.Sin(t * MathF.Tau / 5.2f), z = size * k / 48, a = z * MathF.Cos(lean), b = z * MathF.Sin(lean);
+        float k = !Lively ? 1 : .8f + .2f * Land(since / .28f), t = Lively ? (float)(Now % 1000) : 0, live = Life;
+        float dy = size * .02f * live * MathF.Sin(t * MathF.Tau / 3.6f), lean = .022f * live * MathF.Sin(t * MathF.Tau / 5.2f), z = size * k / 48, a = z * MathF.Cos(lean), b = z * MathF.Sin(lean);
         var box = MarkBox(kind); float mx = box.X + box.Width / 2, my = box.Y + box.Height / 2;   // (about the middle of what is seen of it)
         DrawMark(g, kind, new Turn(a, b, cx - a * mx + b * my, cy + dy - b * mx - a * my).At, ArtworkTheme.Fade(c, Lively ? Clamp01(since / .1f) : 1));
     }

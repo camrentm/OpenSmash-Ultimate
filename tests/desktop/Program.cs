@@ -431,6 +431,7 @@ try
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     WindowFrameChecks.Run(root);
+    PaceChecks.Run(root);
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         Closed+=(_,_)=>{_closed=true;ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
         if(enableBackgroundActions)Activated+=(_,_)=>{if(_opened)_=CheckExternalChanges();};
         if(enableBackgroundActions)Activated+=(_,_)=>_=ArenaLook();   // (installed, updated or started by SSBU Arena itself meanwhile)
+        Activated+=(_,_)=>Surface.InvalidateVisual();   // (Pace.cs)
         Activated+=(_,_)=>Surface.NewsReadReload();   // (the game's own news may have marked some read)
         Activated+=(_,_)=>Surface.ReloadSettingsIfChanged();   // (the game's Esc menu or an editor changed the settings files: SettingsDefinitions.cs)
         string? root=null;int at=Array.IndexOf(args,"--project");if(at>=0&&at+1<args.Length)root=args[at+1];

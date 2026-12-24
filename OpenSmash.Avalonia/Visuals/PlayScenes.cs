@@ -150,7 +150,9 @@ public sealed partial class ClassicSurface
         return image;
     }
     // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
-    long SceneRoom => Math.Max(36_000_000, _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height * 10);
+    // (with a graphics card each is held twice, here and on the card, and a new one costs little: fewer are kept)
+    long SceneRoom => WindowFrame.OnCard ? Math.Max(8_000_000, WindowPoints * 6) : Math.Max(36_000_000, WindowPoints * 10);
+    long WindowPoints => _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height;
     // (what coming back to Play begins with goes last)
     (string Panels, string Alone) _playKept = ("", "");
     /// <summary>whether so many more of Play's pictures fit beside the ones there are: in a very large window, making them ahead of time
@@ -263,5 +265,5 @@ public sealed partial class ClassicSurface
         foreach (var p in MarkPaths("vanilla", On(0, -up))) using (p) g.FillPath(ink, p);
     }
     // How far it has floated, `since` seconds after the page came to rest: it starts from where the kept pictures have it.
-    float Drift(float since) => Lively && since > 0 ? MathF.Sin(since * MathF.Tau / 4.2f) * Clamp01(since / 1.5f) : 0;
+    float Drift(float since) => Lively && since > 0 ? MathF.Sin(since * MathF.Tau / 4.2f) * Clamp01(since / 1.5f) * Life : 0;
 }

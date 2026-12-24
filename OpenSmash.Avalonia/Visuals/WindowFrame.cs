@@ -28,6 +28,8 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     static volatile int _card = Asked switch { "gpu" => 1, "cpu" or "skia" or "gdi" => -1, _ => 0 };   // (0: not known yet)
     internal static void UseCard(bool yes) => _card = yes ? 1 : -1;   // (tests/desktop)
 
+    public static bool OnCard => _card > 0;
+
     public PixelSize PixelSize => size;
     WriteableBitmap? _pixels; Shot? _shot;
     internal WriteableBitmap Pixels => _pixels!;   // (tests/desktop: what the processor painted)
