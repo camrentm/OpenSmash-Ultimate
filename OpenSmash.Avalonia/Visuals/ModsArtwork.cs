@@ -376,14 +376,14 @@ public sealed partial class ClassicSurface
             {
                 string one = title[..half], two = title[(half + 1)..];
                 px = 23 * s; px = Math.Clamp(px * room / Math.Max(Wide(one, px), Wide(two, px)) * .99f, 17 * s, px);
-                ModName(g, one, x, y - 4 * s, px, ModInkOn, 0, room, false);
-                ModName(g, two, x, y - 4 * s + px * 1.2f, px, ModInkOn, 0, room, false);
+                ModName(g, one, x, y - 4 * s, px, ArtworkTheme.Text, 0, room, false);
+                ModName(g, two, x, y - 4 * s + px * 1.2f, px, ArtworkTheme.Text, 0, room, false);
                 y += px * 1.2f - 4 * s;
             }
             else
             {
                 if (full > room) px = Math.Max(17 * s, px * room / full * .99f);
-                ModName(g, title, x, y, px, ModInkOn, 0, room, false);
+                ModName(g, title, x, y, px, ArtworkTheme.Text, 0, room, false);
             }
             y += 24 * s;
             if (!string.IsNullOrEmpty(meta))

@@ -188,7 +188,10 @@ public sealed partial class ClassicSurface
             var (f, text) = FitNav(g, _help, 21 * s, room, false);
             ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
         }
-        if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
+        if (_view == "play" && W > 1050 * s && _jobUp < 1)   // (work that goes on takes its place: Feel.cs)
+        {
+            float was = _alpha; _alpha *= 1 - _jobUp; PaintOnlineLine(g, W - 28 * s, y, h); _alpha = was;
+        }
     }
 
     // One row of a list as the game draws it: dark, with a slanted pale end that is `end` wide; framed when it is selected.
