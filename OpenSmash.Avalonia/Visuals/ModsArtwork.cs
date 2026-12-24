@@ -527,8 +527,11 @@ public sealed partial class ClassicSurface
             if (note != "")
             {
                 var st = PushModsIn(g, 1);
-                if (ArtworkTheme.TextWidth(g, note, FB(14.5f * s), 0, false) > cw - 8 * s) note = OpenSmash.Launcher.UiLocale.Format("Preset \"{0}\" is on.", _presets.Find(_presets.Applied)!.Name);
-                ArtworkTheme.DrawText(g, note, FB(14.5f * s), A(ArtworkTheme.Warn), x - 2 * s, top - 74 * s, cw, 22 * s, localize: false);
+                if (ArtworkTheme.TextWidth(g, note, FB(14.5f * s, true), 0, false) > cw - 28 * s) note = OpenSmash.Launcher.UiLocale.Format("Preset \"{0}\" is on.", _presets.Find(_presets.Applied)!.Name);
+                // (on yellow, as everything that is on)
+                float ny = top - 74 * s, nw = Math.Min(cw + 2 * s, ArtworkTheme.TextWidth(g, note, FB(14.5f * s, true), 0, false) + 30 * s);
+                Poly(g, PillYellow, (x - 2 * s, ny), (x + nw, ny), (x + nw - 8 * s, ny + 23 * s), (x - 2 * s, ny + 23 * s));
+                ArtworkTheme.Label(g, note, FB(14.5f * s, true), A(PillInk), x + 10 * s, ny, 23 * s);
                 PopFade(g, st);
             }
             float content = 0;
@@ -628,6 +631,7 @@ public sealed partial class ClassicSurface
                         hx += w1 + w2 + gap;
                     }
                 }
+                else { bar = true; Poly(g, ModEdge, (x - 2 * s, hy - s), (x + cw + 2 * s, hy - s), (x + cw + 2 * s, hy + hh + s), (x - 2 * s, hy + hh + s)); }
                 // (the mods folder: a link here, where the ON column's name was - the switches say ON / OFF themselves)
                 {
                     float lw = ArtworkTheme.TextWidth(g, "Open folder", hf, sp), lx = x + cw - lw - (bar ? 14 * s : 0);
@@ -648,7 +652,7 @@ public sealed partial class ClassicSurface
             if (_modLines.Count == 0)
             {
                 bool none = _mods.Count == 0;
-                PaintEmptyRows(g, x, top + 5 * s, cw, 31 * s, 38 * s, Math.Max(1, (int)(view / 38)), !_modsChecked ? "Loading\u2026" : none ? "No mods yet" : "No mods match", !_modsChecked);
+                PaintEmptyRows(g, x, top + 5 * s, cw, 31 * s, 38 * s, Math.Max(1, (int)(view / 38)), !_modsChecked ? "Loading\u2026" : ModsWide ? "" : none ? "No mods yet" : "No mods match", !_modsChecked);
                 if (none && _modsChecked && !ModsWide)
                 {
                     var st = PushModsIn(g, 5);
