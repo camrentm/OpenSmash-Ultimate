@@ -348,7 +348,7 @@ public sealed partial class ClassicSurface
             if (!roomy) strip = top + pickH + 14 + 2 * 132 + 10 + 16 + wide / 18.35f * 5 + 28 + 14;
             PaintKeyboardPage(g, left, wide, top + pickH + 14, strip - 14);
             if (_keyMap?.Capturing != null) _help = UiLocaleText(_keyMap.Status);
-            else if (_help == "" && _keyMap != null) _help = UiLocaleText(_keyMap.Status != "" ? _keyMap.Status : r?.Status is { Length: > 0 } wrong && wrong != StickState.NoPads ? wrong : _keyMap.Player == "0" ? "Choose a player to play with the keyboard." : "Changes apply the next time the game starts.");
+            else if (_help == "" && _keyMap != null) _help = OpenSmash.Launcher.UiLocale.Message(_keyMap.Status != "" ? _keyMap.Status : r?.Status is { Length: > 0 } wrong && wrong != StickState.NoPads ? wrong : _keyMap.Player == "0" ? "Choose a player to play with the keyboard." : "Changes apply the next time the game starts.");
             Strip(); PadList(); return end;
         }
 
@@ -411,7 +411,7 @@ public sealed partial class ClassicSurface
         // the help line: what to do now, else what was just done
         string says = r?.Capturing != null ? r.Status : measuring ? StickCalibration.Prompt(st!.Cal.Now) : "";
         if (says != "") _help = UiLocaleText(says);
-        else if (_help == "") _help = UiLocaleText(_padSays != "" ? _padSays : "Changes apply the next time the game starts.");
+        else if (_help == "") _help = OpenSmash.Launcher.UiLocale.Message(_padSays != "" ? _padSays : "Changes apply the next time the game starts.");
         PadList();
         return end;
 
@@ -433,7 +433,7 @@ public sealed partial class ClassicSurface
             string reset = keys ? "keys:reset" : "remap:reset"; bool Focused(string id) => _keys && _hover == "" && !InColumn && _remapFocus == id;
             OptButton(g, reset, "Reset", "retry", bx * s, y2 * s, bw * s, stripH * s, keys || ready, Focused(reset), "controllers.ini");
             OptButton(g, "settings:pads", "controllers.ini", "opt:page", (bx + bw + gap) * s, y2 * s, bw * s, stripH * s, Project != null, Focused("settings:pads"), "Reset");
-            if (At("settings:pads") && _help == "") _help = UiLocaleText("Open controllers.ini"); if (At(reset) && _help == "" && !keys && _padSays == "") _help = UiLocaleText("Reset controller");
+            if (At("settings:pads") && _help == "") _help = UiLocaleText("Open the file with every controller setting."); if (At(reset) && _help == "" && !keys && _padSays == "") _help = UiLocaleText("Set all of this controller back to default.");
             end = y2 + stripH;
         }
 
@@ -542,7 +542,7 @@ public sealed partial class ClassicSurface
         if (!enabled) return;
         AddHit(id, x, y, w, h);
         if (corner) AddHit(undo, x + w - 15 * s, by - 9 * s, 24 * s, 24 * s); else if (undoable) AddHit(undo, x + w - 26 * s, y - 4 * s, 30 * s, beside || bare ? h + 8 * s : name + 3 * s);
-        if (hot) _help = UiLocaleText("Default");
+        if (hot) _help = UiLocaleText("Set this back to default.");
     }
 
     // One stick: where it is now in its circle, the button in it, its calibration, dead zone and range.
@@ -582,7 +582,8 @@ public sealed partial class ClassicSurface
 
         // beside the circle: its button (what to do now, while it is measured), and Calibrate
         float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 90 ? 36 : 28;
-        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 90 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
+        bool tight = bw < 130 || high < 90;   // (the long sentence does not fit there: the bar at the bottom says all of it)
+        if (turn) ArtworkTheme.DrawWrapped(g, tight && cal!.Now == StickCalibration.Step.Roll ? "Roll it slowly." : StickCalibration.Prompt(cal!.Now), FB((tight ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
         else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", "Click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
         string calibrate = "sticks:calibrate:" + k;
         PadButton(g, calibrate, turn ? "Start over" : "Calibrate", bx * s, (by + (layout?.GameCube == true && !turn ? (high - btn) / 2 : high - btn)) * s, bw * s, btn * s, ready, Here(calibrate));

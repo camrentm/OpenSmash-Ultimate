@@ -165,7 +165,7 @@ public sealed partial class MainWindow : Window
                 case "shaders:cancel":_shaderCancel?.Cancel();break;
                 case "pick:game":case "pick:keys":case "pick:firmware":
                     bool keys=id=="pick:keys";
-                    if(await PickFolder("Choose "+id[5..]+" folder",keys?"Keys":id=="pick:game"?"Game files":"Firmware",Surface.FolderOf(id[5..]),keys?"prod.keys":"",keys?"prod.keys found":"",keys?KeyPlaces():[]) is { } folder)Surface.SetFolder(id[5..],folder);break;
+                    if(await PickFolder(keys?"Choose the folder with your keys":id=="pick:game"?"Choose the folder with your game files":"Choose the folder with your firmware",keys?"Keys":id=="pick:game"?"Game files":"Firmware",Surface.FolderOf(id[5..]),keys?"prod.keys":"",keys?"prod.keys found":"",keys?KeyPlaces():[]) is { } folder)Surface.SetFolder(id[5..],folder);break;
                 case "clear:firmware":Surface.SetFolder("firmware","");break;
                 case "act:check" when Surface.IsInstaller:await CheckFiles();break;
                 case "act:install":case "act:resume":await Install();break;
@@ -197,7 +197,7 @@ public sealed partial class MainWindow : Window
                     }break;
                 case "setup_add":await AddPluginFiles();break;
                 case "act:remove":
-                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?",OpenSmash.Launcher.UiLocale.Format("Remove {0} from this project?",string.Join(", ",names)),async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}},"Remove");break;
+                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?",OpenSmash.Launcher.UiLocale.Format("Remove {0} from your mods?",string.Join(", ",names)),async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}},"Remove");break;
                 case "act:build":await ModCommand("build");break;
                 case "act:rebuild":
                     string rebuild=await Surface.ShowRebuildPrompt();

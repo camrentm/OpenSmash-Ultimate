@@ -116,7 +116,7 @@ public sealed partial class ClassicSurface
                 break;
             case HdrPhase.Error:
                 items = [Install("Retry", "Try to install HDR again.") with { Icon = "retry" }, hdr.InstalledVersion != null ? skip : about];
-                line = UiLocale.Format("HDR did not install: {0}", hdr.Error);
+                line = UiLocale.Format("HDR did not install: {0}", UiLocale.Message(hdr.Error));
                 break;
         }
         return new("hdr", "HDR", "Play HewDraw Remix, a faster Ultimate.", line, items, detail, percent);

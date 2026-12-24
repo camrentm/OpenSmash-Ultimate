@@ -174,6 +174,7 @@ public sealed partial class ClassicSurface
             float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
             string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
             step = char.ToUpper(step[0]) + step[1..];
+            eta = OpenSmash.Launcher.UiLocale.Message(eta);
             string done = frac < 0 || ready > 0 && !small ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
             Font big = FB(15 * s, true), low = FB((small ? 16 : 13.5f) * s, small);
             float z = 30 * s, pad = 22 * s, room = W * .31f - z - 2 * pad;

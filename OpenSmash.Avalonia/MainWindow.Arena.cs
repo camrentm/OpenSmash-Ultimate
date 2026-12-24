@@ -261,7 +261,7 @@ public sealed partial class MainWindow
         await ArenaRun(async () => dry = await _arena!.UninstallAsync(keepSaves: true, dryRun: true));
         if (dry?.Result != "dry_run") return;   // (its error is shown)
         if (dry.Removed is not { Length: > 0 }) { Surface.Alert("SSBU Arena", UiLocale.Text("SSBU Arena found nothing of its own to remove here.")); return; }
-        Surface.ArenaAskRemove(ArenaText.Removal(UiLocale.Text("These folders go:"), dry.Removed, null, dry.Left, UiLocale.Text, 4), keep => _ = ArenaRemoveNow(keep));
+        Surface.ArenaAskRemove(ArenaText.Removal(UiLocale.Text("These folders will be deleted:"), dry.Removed, null, dry.Left, UiLocale.Text, 4), keep => _ = ArenaRemoveNow(keep));
     }
 
     async Task ArenaRemoveNow(bool keepSaves)

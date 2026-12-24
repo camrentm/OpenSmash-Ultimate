@@ -211,10 +211,34 @@ public sealed partial class ClassicSurface
             float corner = CornerWidth(W) + _ringWide, room = W - corner - Math.Max(0, after - 28 * s) - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
             var (f, text) = FitNav(g, help, 21 * s, room, false);
             foreach (float less in new[] { 17.5f, 14.5f }) if (text != help) (f, text) = FitNav(g, help, less * s, room, false);   // (all of it, a little smaller, before any of it is cut off)
+            if (text != help && PaintHelpLines(g, UiLocaleText(help), room, W - corner - (online ? 620 * s : 0) - room / 2 - 28 * s, y, h, alpha)) return;
             // (in the middle of the bar, moved over only when the buttons at the left need the room)
             float free = (W - corner - ArtworkTheme.TextWidth(g, text, f)) / 2, from = after > 0 && free < after + 14 * s ? after : 0;
             ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, 0, StringAlignment.Center, W - corner - from);
         }
+    }
+
+    // A help text too long for one line even when small: two of about the same length, in the middle of the room it has.
+    bool PaintHelpLines(Graphics g, string help, float room, float middle, float y, float h, float alpha)
+    {
+        static bool Wide(char c) => c >= 0x2e80 && c is not ('\u3001' or '\u3002' or '\u30fc' or '\uff01' or '\uff09' or '\uff0c' or '\uff1a' or '\uff1f' or '\u300d');
+        foreach (float px in new[] { 15f, 13.5f, 12f })
+        {
+            var f = FB(px * _s); float best = room; (string First, string Then)? lines = null;
+            for (int i = 1; i < help.Length; i++)
+            {   // (at a space, or before a sign of a language that has none)
+                if (help[i] != ' ' && !(Wide(help[i]) && help[i - 1] >= 0x2e80)) continue;
+                string first = help[..i].TrimEnd(), then = help[i..].TrimStart();
+                float wide = Math.Max(ArtworkTheme.TextWidth(g, first, f, 0, false), ArtworkTheme.TextWidth(g, then, f, 0, false));
+                if (wide <= best) { best = wide; lines = (first, then); }
+            }
+            if (lines is not var (one, two)) continue;
+            Color ink = ArtworkTheme.Fade(Color.White, alpha); float line = px * 1.25f * _s, top = y + h / 2 - line;
+            ArtworkTheme.Label(g, one, f, ink, middle - room / 2, top, line, 0, StringAlignment.Center, room);
+            ArtworkTheme.Label(g, two, f, ink, middle - room / 2, top + line, line, 0, StringAlignment.Center, room);
+            return true;
+        }
+        return false;
     }
 
     // One row of a list as the game draws it: dark, with a slanted pale end that is `end` wide; framed when it is selected.
