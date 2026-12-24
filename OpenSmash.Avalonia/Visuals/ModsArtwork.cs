@@ -118,12 +118,37 @@ public sealed partial class ClassicSurface
         }
 
         // A row's bar (RowBar, SmashLook.cs): one at rest is drawn once for each size, since a page has a dozen of the same.
-        void RowPlate(Graphics g, float x, float y, float w, float h, bool on, float end = 0, float hover = 0, Color? dark = null)
+        // Camren's rows: bright green while on, pale while off, yellow when picked. Each has a white end for its switch.
+        static readonly Color ModOn = Color.FromArgb(255, 30, 160, 62), ModOff = Color.FromArgb(255, 206, 240, 212), ModPicked = Color.FromArgb(255, 255, 217, 58),
+            ModOffInk = Color.FromArgb(255, 22, 84, 38), ModEdge = Color.FromArgb(255, 10, 46, 20);
+        static Color ModFill(bool lit, bool on) => lit ? ModPicked : on ? ModOn : ModOff;
+        static Color ModInk(bool lit, bool on) => lit ? PillInk : on ? Color.White : ModOffInk;
+        void RowPlate(Graphics g, float x, float y, float w, float h, bool lit, float end = 0, bool on = true)
         {
-            if (on) { RowBar(g, x, y, w, h, on, end, hover, dark); return; }
+            void Bar(Graphics to, float x, float y)
+            {
+                float s = _s, cut = Math.Min(h * .4f, 18 * s), split = x + w - end;
+                if (lit) SelectFrame(to, x, y, w, h);
+                else using (var b = new SolidBrush(A(ModEdge))) to.FillRectangle(b, x - 1.5f * s, y - 1.5f * s, w + 3 * s, h + 3 * s);
+                using (var b = new SolidBrush(A(Color.White))) to.FillRectangle(b, x, y, w, h);
+                Color c = ModFill(lit, on);
+                if (end > 0) Poly(to, c, (x, y), (split + cut / 2, y), (split - cut / 2, y + h), (x, y + h)); else Poly(to, c, (x, y), (x + w, y), (x + w, y + h), (x, y + h));
+            }
+            if (lit) { Bar(g, x, y); return; }
             float m = MathF.Ceiling(2 * _s), iw = MathF.Ceiling(w + 2 * m), ih = MathF.Ceiling(h + 2 * m);
-            var plate = Drawn($"plate:{end}:{(dark ?? Slate).ToArgb()}:{SlateEdge.ToArgb()}", iw, ih, (to, _, _) => RowBar(to, m, m, w, h, false, end, 0, dark));
+            var plate = Drawn($"plate:{end}:{on}", iw, ih, (to, _, _) => Bar(to, m, m));
             g.DrawImage(plate, new RectangleF(x - m, y - m, iw, ih), _alpha);
+        }
+        // Its switch: yellow while on, else white with a green edge.
+        void ModSwitch(Graphics g, string name, float x, float y, float w, float h, bool on)
+        {
+            if (on) { PaintPill(g, name, x, y, w, h, true, true); return; }
+            float k = 2 * _s, px = 15.5f * _s, room = w - 12 * _s, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
+            if (tw > room) px *= Math.Max(.62f, room / tw);
+            var (f, text) = FitNav(g, name, px, room);
+            using (var b = new SolidBrush(A(ModOn))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
+            using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x, y, w, h);
+            ArtworkTheme.Label(g, text, f, A(ModOffInk), x, y, h, 0, StringAlignment.Center, w);
         }
 
         // The frame round something just picked closes in on it.
@@ -218,7 +243,6 @@ public sealed partial class ClassicSurface
             float moves = over / (3.4f * px), t = since % (before + moves + after);
             return t <= before ? 0 : Math.Min(over, (t - before) * 3.4f * px);
         }
-        static readonly Color RowInk = Color.FromArgb(255, 226, 233, 238);   // (a row's name and mark: a little off white, only the picked one is white)
 
         static readonly string[] ModActionNames = ["Browse", "Add", "Check", "Plugins", "Share", "Presets"];
         static readonly string[] ModActionMarks = ["find", "add", "check", "plug", "share", "presets"];
@@ -259,12 +283,12 @@ public sealed partial class ClassicSurface
                 float whole = _alpha; if (!enabled) _alpha *= .45f;
                 if (on) { CloseIn(g, r.X, r.Y, r.Width, r.Height, since); SelectFrame(g, r.X, r.Y, r.Width, r.Height); }
                 else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, r.X - 1.5f * s, r.Y - 1.5f * s, r.Width + 3 * s, r.Height + 3 * s);
-                using (var b = new SolidBrush(A(on ? PageColor() : Pale))) g.FillRectangle(b, r);
-                if (!over) Poly(g, on ? Color.Black : ArtworkTheme.Mix(Pale, Slate, .16f), (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
-                if (on) { var clip = g.Save(); g.SetClip(r); Hatch(g, r.X + side, r.Y, r.Width - side, h, .08f); g.Restore(clip); ModsFlash(g, r.X, r.Y, r.Width, r.Height, since); }
+                using (var b = new SolidBrush(A(on ? ModPicked : Color.White))) g.FillRectangle(b, r);
+                if (!over) Poly(g, on ? PillInk : ModOn, (r.X, r.Y), (r.X + side + 6 * s, r.Y), (r.X + side - 6 * s, r.Bottom), (r.X, r.Bottom));
+                if (on) { ModsFlash(g, r.X, r.Y, r.Width, r.Height, since); }
                 float z = over ? 22 * s : side * .6f, mx = r.X + ((over ? r.Width : side) - z) / 2, my = over ? r.Y + 6 * s : r.Y + (h - z) / 2;
-                DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), on ? Color.White : ArtworkTheme.Mix(PageColor(), Color.Black, .25f));
-                PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? Color.White : Slate, on ? 1 : 0, Color.Transparent);
+                DrawMark(g, tiles[i].Mark, (a, b) => new(mx + a * z / 48, my + b * z / 48), over ? (on ? PillInk : ModOn) : on ? ModPicked : Color.White);
+                PaintName(g, name, (r.X + side + r.Right) / 2, over ? r.Bottom - 12 * s : r.Y + h / 2, px, on ? PillInk : ModOffInk, 0, Color.Transparent);
                 _alpha = whole; PopFade(g, st);
                 if (enabled) AddHit(id, r.X, r.Y, r.Width, r.Height);
                 if (on) _help = UiLocaleText(tiles[i].Help);
@@ -350,8 +374,8 @@ public sealed partial class ClassicSurface
             {
                 float k = MathF.Max(0, 1 - i / 6f); if (k <= 0) break;
                 var st = PushModsIn(g, 4 + i);
-                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Mix(Pale, Slate, .2f), .75f * k)))) g.FillRectangle(b, x, y, w, h);
-                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Mix(ArtworkTheme.Bg, Pale, .45f), k)))) g.FillRectangle(b, x + 1.5f * s, y + 1.5f * s, w - 3 * s, h - 3 * s);
+                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Mix(ModOff, ModOn, .35f), .75f * k)))) g.FillRectangle(b, x, y, w, h);
+                using (var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Mix(Color.White, ModOff, .7f), k)))) g.FillRectangle(b, x + 1.5f * s, y + 1.5f * s, w - 3 * s, h - 3 * s);
                 if (loading)
                 {
                     var clip = g.Save(); g.SetClip(new RectangleF(x, y, w, h), CombineMode.Intersect);
@@ -415,16 +439,16 @@ public sealed partial class ClassicSurface
             {
                 var st = PushModsIn(g, 4 + i);
                 bool custom = items[i].Source == "custom", ready = custom || items[i].Fetched;
-                RowPlate(g, x, y + 4 * s, cw, rows - 7 * s, false, end + 16 * s, 0, ready ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+                RowPlate(g, x, y + 4 * s, cw, rows - 7 * s, false, end + 16 * s, ready);
                 float cy = y + 4 * s + (rows - 7 * s) / 2, z = Math.Min(20 * s, rows * .6f);
-                using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
+                using (new Scheme(ArtworkTheme, ModFill(false, ready), ModInk(false, ready), Slate))
                 {
-                    DrawMark(g, "plug", (a, b) => new(x + 16 * s + a * z / 48, cy - z / 2 + b * z / 48), ready ? RowInk : ArtworkTheme.Muted);
+                    DrawMark(g, "plug", (a, b) => new(x + 16 * s + a * z / 48, cy - z / 2 + b * z / 48), ArtworkTheme.Text);
                     float room = cw - end - 80 * s;
-                    float w = ModName(g, items[i].Name.Replace(".nro", ""), x + 48 * s, cy, Math.Min(19 * s, rows * .46f), ready ? RowInk : ArtworkTheme.Muted, 0, room);
+                    float w = ModName(g, items[i].Name.Replace(".nro", ""), x + 48 * s, cy, Math.Min(19 * s, rows * .46f), ArtworkTheme.Text, 0, room);
                     if (w + 60 * s < room) ArtworkTheme.Label(g, ArtworkTheme.FitText(g, items[i].Version, FB(14 * s), 0, room - w - 14 * s), FB(14 * s), A(ArtworkTheme.Muted), x + 62 * s + w, cy - 12 * s, 24 * s);
                 }
-                PaintPill(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, cy - Math.Min(26 * s, rows - 15 * s) / 2, end - 12 * s, Math.Min(26 * s, rows - 15 * s), ready, true);
+                ModSwitch(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, cy - Math.Min(26 * s, rows - 15 * s) / 2, end - 12 * s, Math.Min(26 * s, rows - 15 * s), ready);
                 PopFade(g, st);
                 y += rows;
             }
@@ -615,10 +639,10 @@ public sealed partial class ClassicSurface
                 bool lit = i == picked && _sel >= ModActionCount && _modBar == "";
                 float barX = x + line0, barY = ry + 5 * s, barW = cw - line0, barH = rowH - 7 * s;
                 if (lit) CloseIn(g, barX, barY, barW, barH, since);
-                RowPlate(g, barX, barY, barW, barH, lit, (PillW + 40) * s, 0, isOn || mixed || lit ? null : ArtworkTheme.Mix(Slate, Pale, .3f));
+                RowPlate(g, barX, barY, barW, barH, lit, (PillW + 40) * s, isOn || mixed);
                 if (lit) ModsFlash(g, barX, barY, barW, barH, since);
                 if (lit) _help = UiLocaleText(_modPart switch { "remove" => "Remove this mod.", "pick" => "Choose a color.", "open" => "Open or close this pack.", _ => m.Header ? "Switch this pack on or off." : "Switch this mod on or off." });
-                using var onRow = new Scheme(ArtworkTheme, lit ? ArtworkTheme.Accent : Slate, Color.White, Slate);
+                using var onRow = new Scheme(ArtworkTheme, ModFill(lit, isOn || mixed), ModInk(lit, isOn || mixed), Slate);
                 ry += s;
                 float indent = m.Child ? 50 * s : 0;   // (under its mod's name)
                 float tx = x + 14 * s + indent;   // (2026-12-19) a hovered row no longer slides right
@@ -631,7 +655,7 @@ public sealed partial class ClassicSurface
                 if (m.Header)
                 {
                     float cy = ry + rowH / 2, ca = 5 * s;
-                    using var pen = new Pen(A(lit && _modPart == "open" ? FrameYellow : ArtworkTheme.Muted), Math.Max(2, 2.6f * s));
+                    using var pen = new Pen(A(lit && _modPart == "open" ? ModOn : ArtworkTheme.Text), Math.Max(2, 2.6f * s));
                     if (m.Open)
                         g.DrawLines(pen, new[] { new PointF(tx, cy - ca * 0.4f), new PointF(tx + ca, cy + ca * 0.45f), new PointF(tx + ca * 2, cy - ca * 0.4f) });
                     else
@@ -661,7 +685,7 @@ public sealed partial class ClassicSurface
                 while (chips.Count > 1 && ChipsW() > textW * .55f) chips.RemoveAt(chips.Count - 1);
                 if (chips.Count > 0) textW = Math.Max(40 * s, textW - ChipsW() + 10 * s);
                 float limit = tx + textW;
-                float titleW = ModName(g, m.Title, tx, ry + rowH / 2, 17.5f * s, lit ? Color.White : isOn || mixed ? RowInk : ArtworkTheme.Muted, lit ? 1 : 0, textW, since: lit ? since : 0);
+                float titleW = ModName(g, m.Title, tx, ry + rowH / 2, 17.5f * s, ArtworkTheme.Text, 0, textW, since: lit ? since : 0);
                 float bx = tx + titleW + 14 * s;
                 string meta = !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta;
                 if (!string.IsNullOrEmpty(meta) && bx < limit - 40 * s)
@@ -674,7 +698,7 @@ public sealed partial class ClassicSurface
                     bx += mw + 10 * s;
                 }
                 foreach (var (text, red) in chips)
-                    bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : Color.FromArgb(255, 255, 204, 64), red ? Color.White : Color.FromArgb(255, 34, 30, 20)) + 6 * s;
+                    bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : lit ? PillInk : PillYellow, red ? Color.White : lit ? PillYellow : PillInk) + 6 * s;
                 if (lit && !Busy)
                 {
                     if (_modPart == "remove") using (var b = new SolidBrush(A(Color.FromArgb(255, 200, 40, 32)))) g.FillRectangle(b, removeX, barY + 3 * s, removeW, barH - 6 * s);
@@ -691,7 +715,7 @@ public sealed partial class ClassicSurface
                     bool isOpen = _openDropdownKey == pickKey;
                     string ddId = "modpick:dd:" + i;
                     float fh = ArtworkTheme.Ease(Hov(ddId, _hover == ddId || isOpen));
-                    if (lit && _modPart == "pick") using (var b = new SolidBrush(A(FrameYellow))) g.FillRectangle(b, ddX - 3 * s, ddY - 3 * s, pickW + 6 * s, ddH + 6 * s);
+                    if (lit && _modPart == "pick") using (var b = new SolidBrush(A(PillInk))) g.FillRectangle(b, ddX - 3 * s, ddY - 3 * s, pickW + 6 * s, ddH + 6 * s);
                     SettingsBox(g, ddX, ddY, pickW, ddH, fh, isOpen);
                     int ai = Math.Clamp(m.Active, 0, m.Variants.Length - 1);
                     string label = m.Variants[ai] ?? "";
@@ -704,7 +728,7 @@ public sealed partial class ClassicSurface
                     if (ddHitH > 0) AddHit(ddId, ddX, ddHitTop, pickW, ddHitH);
                     if (isOpen) { openPick = i; openPickX = ddX; openPickY = ddY; openPickW = pickW; openPickH = ddH; }
                 }
-                PaintPill(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, isOn || mixed, true);
+                ModSwitch(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, isOn || mixed);
                 if (_modFlippedAt > Now - .16 && _modFlipped == string.Join("/", m.Names)) ModsFlash(g, txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, (float)(Now - _modFlippedAt));
                 float hitTop = Math.Max(ry, top), hitH = Math.Min(ry + rowH, listBottom) - hitTop;
                 if (hitH > 0)
