@@ -118,12 +118,12 @@ public sealed partial class ClassicSurface
         _newsScrollShown = _newsScroll;
     }
 
-    void SelectNews(int i, bool show = true)
+    void SelectNews(int i)
     {
         if (_news.Count == 0) return;
         _newsSel = Math.Clamp(i, 0, _news.Count - 1);
         _newsSelAt = Now;
-        if (show) NewsShowSelected();
+        NewsShowSelected();
         InvalidateVisual();
     }
 
@@ -307,6 +307,7 @@ public sealed partial class ClassicSurface
         if (open * 1.5f < 1) PaintNewsWall(g, W, bottom, !_newsOpen);   // (from there on the post's page covers it)
         if (NewsPost is { } post && open > 0) PaintNewsPost(g, post, W, bottom, open);
         _alpha = 1;
+        _soundAt = _newsOpen ? "post:" + _newsOk : "wall:" + _newsSel;   // (MenuSounds.cs)
     }
 
     void PaintNewsWall(Graphics g, int W, float bottom, bool live)
@@ -321,7 +322,7 @@ public sealed partial class ClassicSurface
         else if (_news.Count == 0) PaintNoNews(g, W, top, bottom);
         else
         {
-            if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover.StartsWith("news:") && int.TryParse(_hover.AsSpan(5), out int under) && under != _newsSel) SelectNews(under, false); }
+            if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover.StartsWith("news:") && int.TryParse(_hover.AsSpan(5), out int under) && under != _newsSel && under < _news.Count) (_newsSel, _newsSelAt) = (under, Now); }   // (while painting: no InvalidateVisual here, Avalonia refuses it)
             if (Now - _newsCameAt < .15) PaintNewsBlank(g, W, 1 - ArtworkTheme.Ease((float)(Now - _newsCameAt) / .15f));
             var st = g.Save();
             g.SetClip(new RectangleF(0, top, W, bottom - top));
@@ -679,7 +680,7 @@ public sealed partial class ClassicSurface
 
         // OK, and the post's own button to its left: the two fill the text's column
         _alpha = words;
-        if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover is "news:ok" or "news:open") SelectNewsButton(_hover == "news:ok"); }
+        if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover is "news:ok" or "news:open" && _newsOk != (_hover == "news:ok")) (_newsOk, _newsButtonAt) = (!_newsOk, Now); }
         float by = bottom - 28 * s - bh, split = 22 * s, left = wide ? textX : x, bw = (W - x - left - split) / 2;
         // (alike, unless the post's own words need more)
         float own = !NewsHasButton ? bw : Math.Clamp(NewsNameWidth(g, post.Button, 28 * s) + 48 * s, bw, 2 * bw - 150 * s); bw = 2 * bw - own;

@@ -55,6 +55,14 @@ static class NewsChecks
         Check(asked == "newslink" && hits.Any(h => h.Id == "news:open"), "Left and Enter use the post's button");
         Key(Avalonia.Input.PhysicalKey.ArrowRight); Key(Avalonia.Input.PhysicalKey.Enter); Frame("news-keys-ok");
         Check(surface.CurrentView == "news" && hits.Any(h => h.Id == "news:1") && !hits.Any(h => h.Id == "news:ok"), "Right and Enter on OK go back to the wall");
+        // the pointer moves the same selection, and leaves it where it was
+        void Point(string id) { var r = hits.First(h => h.Id == id).R; window.MouseMove(new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2)); Frame("news-pointer"); }
+        Point("news:1"); window.MouseMove(new Avalonia.Point(700, 790)); Frame("news-pointer");
+        Key(Avalonia.Input.PhysicalKey.ArrowLeft); Key(Avalonia.Input.PhysicalKey.Enter); Frame("news-pointer"); asked = null;
+        Check(surface.NewsLink.StartsWith("https://github.com/"), "the arrows go on from the card the pointer left");
+        Point("news:open"); window.MouseMove(new Avalonia.Point(700, 790)); Frame("news-pointer"); Key(Avalonia.Input.PhysicalKey.Enter);
+        Check(asked == "newslink", "Enter uses the button the pointer left");
+        surface.Activate("news:ok");
         // before the posts are there, and when they can't be fetched
         surface.SetNews([]); surface.SetNewsAnswer(OpenSmash.Visuals.ClassicSurface.NewsAnswer.Loading); Frame("news-loading");
         Check(!hits.Any(h => h.Id.StartsWith("news:")), "nothing to press while the posts load");
