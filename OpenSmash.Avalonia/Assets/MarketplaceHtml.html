@@ -532,7 +532,8 @@
   .card.picked { box-shadow: none; position: relative; z-index: 1; }
   .card.picked .body { background: var(--lines), var(--accent); }
   .card.picked::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .05s linear; }
-  .card.picked::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
+  .card.picked .body { position: relative; }
+  .card.picked .body::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
   @keyframes closein { from { inset: -1.7rem; padding: 1.3rem; } }
   @keyframes flash { from { opacity: .6; } }
   .body { padding: 1.1rem 1.4rem 1.2rem; }
@@ -609,8 +610,8 @@
   .thumb .fallback.later { opacity: 0; }   /* (its picture is on the way) */
   .thumb .fallback .scene, .stage .empty .scene { width: auto; height: 92%; stroke: none; opacity: 1; }
   .stage .empty { background: #e4efe6; }
-  .scene g { transform-origin: 50px 50px; }
-  .card.picked .scene g, .stage .scene g { animation: float 4s ease-in-out infinite; }
+  .scene > g { transform-origin: 50px 50px; }
+  .card.picked .scene > g, .stage .scene > g { animation: float 4s ease-in-out infinite; }
   @keyframes float { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-2.2px) rotate(1.2deg); } 75% { transform: translateY(2.2px) rotate(-1.2deg); } }
 
   /* loading: the places of the cards, with a light running over them */
@@ -1569,6 +1570,7 @@ function scene(category) {
     : has("skin", "costume") ? line(G, "33 13L41 19L50 21L59 19L67 13L76 40L76 88L24 88L24 40") + line(D, "33 13L24 46L15 51L3 30") + line(D, "67 13L76 46L85 51L97 30") + line(Y, "24 55L76 49L76 61L24 67")
     : has("audio", "sound", "music", "voice") ? box(35, 24, 7, 52, G) + box(79, 16, 7, 52, G) + `<circle cx="29" cy="76" r="13" fill="${G}"/><circle cx="73" cy="68" r="13" fill="${G}"/>` + line(Y, "35 20L86 11L86 26L35 35")
     : has("effect") ? spark(46, 53, 42, G) + spark(82, 22, 17, Y) + spark(84, 80, 11, D)
+    : has("moveset", "gameplay", "fighter") ? `<g transform="translate(.8 1) scale(2.05)"><path fill="${G}" d="M13 11L19 11L21 14L27 14L29 11L37 11A9 9 0 0 1 45.86 18.44L48 33L47.53 33.7A4.6 4.6 0 0 1 40.7 38.48L34 32L14 32L7.3 38.48A4.6 4.6 0 0 1 .47 33.7L2 20L2.14 18.44A9 9 0 0 1 11 11Z"/><path fill="${P}" d="M11 17h3.6v3.2h3.2v3.6h-3.2V27H11v-3.2H7.8v-3.6H11Z"/>` + [[35, 18], [35, 26], [31, 22], [39, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2" fill="${Y}"/>`).join("") + "</g>"
     : c === "ui" || has("hud", "interface", "menu") ? box(4, 12, 92, 62, D, 6) + box(10, 18, 80, 50, "#fff", 2) + box(43, 74, 14, 9, D) + box(29, 82, 42, 6, D, 3) + box(17, 26, 28, 5, P) + box(17, 35, 20, 5, P) + box(17, 50, 30, 11, P, 2) + box(53, 50, 30, 11, P, 2) + box(17, 50, 24, 11, G, 2) + box(53, 50, 16, 11, Y, 2)
     : piece(Y, 42) + piece(G, 1);
   return `<svg class="scene" viewBox="-14 -14 128 128" aria-hidden="true"><circle cx="50" cy="50" r="62" fill="${P}"/><g>${shape}</g></svg>`;

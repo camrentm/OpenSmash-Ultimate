@@ -76,6 +76,8 @@ public sealed partial class ClassicSurface
                 break;
             case "moves":
                 Shape(c, Mark("pad")[0].Select(line => line.Select(q => (q.X * 2.05f + .8f, q.Y * 2.05f + 1)).ToArray()).ToArray());
+                foreach (var (bx, by, n) in new[] { (35f, 18f, 0), (39, 22, 1), (35, 26, 2), (31, 22, 3) })   // (its buttons light up one after the other)
+                    Shape(ArtworkTheme.Mix(yellow, Color.White, .8f * MathF.Max(0, Wave(4, n) * 4 - 3)), Dot(bx * 2.05f + .8f, by * 2.05f + 1, 4.9f));
                 break;
             case "plugins":
                 float apart = 5 + Wave(4, .4f) * 3;
