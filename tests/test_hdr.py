@@ -997,6 +997,38 @@ class HdrUpdate(unittest.TestCase):
             hdr.fetch_asset(info, str(target), None, lambda s: None)
         self.assertEqual(target.read_bytes(), body)
 
+    def test_without_a_connection_the_download_gives_up_soon(self):
+        """fetch_asset: nothing arrives - said after two tries; a connection that drops half way is waited for, all six."""
+        info = {'url': 'https://example/x.zip', 'size': 100, 'sha256': '0' * 64}
+        asked = []
+
+        def offline(*a, **k):
+            asked.append(1)
+            raise OSError('no route')
+
+        class Drops(io.BytesIO):
+            status = 206
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n=-1):
+                if self.tell():
+                    raise OSError('dropped')
+                return super().read(1)
+
+        def dropping(*a, **k):
+            asked.append(1)
+            return Drops(b'xy')
+        for answer, tries in ((offline, 2), (dropping, 6)):
+            asked.clear()
+            with mock.patch.object(hdr.urllib.request, 'urlopen', answer), mock.patch.object(hdr.time, 'sleep'), self.assertRaises(hdr.Error):
+                hdr.fetch_asset(info, str(self.root / 'y.zip'), None, lambda s: None)
+            self.assertEqual(len(asked), tries)
+
     def test_a_zip_without_hdr_s_files_changes_nothing(self):
         bad = self.root / 'bad.zip'
         with self.zipfile.ZipFile(bad, 'w') as z:
