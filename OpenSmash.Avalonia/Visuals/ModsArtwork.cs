@@ -145,15 +145,16 @@ public sealed partial class ClassicSurface
             PaintKindMark(g, kind, x + (w - z) / 2, y + (h - z) / 2, z, Color.White);
         }
         // Its switch: yellow while on, else white with a blue edge.
-        void ModSwitch(Graphics g, string name, float x, float y, float w, float h, bool on)
+        void ModSwitch(Graphics g, string name, float x, float y, float w, float h, bool on, bool alarm = false)
         {
             if (on) { PaintPill(g, name, x, y, w, h, true, true); return; }
+            Color ink = alarm ? Color.FromArgb(255, 200, 40, 32) : ModInkOff;   // (red where something is not there)
             float k = 2 * _s, px = 15.5f * _s, room = w - 12 * _s, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
             if (tw > room) px *= Math.Max(.62f, room / tw);
             var (f, text) = FitNav(g, name, px, room);
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(ModInkOff, Color.White, .35f)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
+            using (var b = new SolidBrush(A(alarm ? ink : ArtworkTheme.Mix(ink, Color.White, .35f)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
             using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x, y, w, h);
-            ArtworkTheme.Label(g, text, f, A(ModInkOff), x, y, h, 0, StringAlignment.Center, w);
+            ArtworkTheme.Label(g, text, f, A(ink), x, y, h, 0, StringAlignment.Center, w);
         }
 
         // The frame round something just picked closes in on it.
@@ -482,7 +483,7 @@ public sealed partial class ClassicSurface
                     float w = ModName(g, items[i].Name.Replace(".nro", ""), x + 68 * s, cy, Math.Min(19 * s, rows * .46f), ArtworkTheme.Text, 0, room);
                     if (w + 60 * s < room) ArtworkTheme.Label(g, ArtworkTheme.FitText(g, items[i].Version, FB(14 * s), 0, room - w - 14 * s), FB(14 * s), A(ArtworkTheme.Muted), x + 82 * s + w, cy - 12 * s, 24 * s);
                 }
-                ModSwitch(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, cy - Math.Min(26 * s, rows - 15 * s) / 2, end - 12 * s, Math.Min(26 * s, rows - 15 * s), ready);
+                ModSwitch(g, custom ? "Yours" : ready ? "Ready" : "Missing", x + cw - end, cy - Math.Min(26 * s, rows - 15 * s) / 2, end - 12 * s, Math.Min(26 * s, rows - 15 * s), ready, !ready);
                 PopFade(g, st);
                 y += rows;
             }
