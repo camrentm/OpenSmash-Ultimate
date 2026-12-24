@@ -148,11 +148,11 @@ public sealed partial class ClassicSurface
         else if (id == "ps:default") { _presets.Default = _presets.Default == p.Id ? null : p.Id; PresetsSave(); }
         else if (id == "ps:delete")
             _modal = new Prompt { Title = "Delete preset", Body = UiLocale.Format("Delete \"{0}\"? Its mods stay installed.", p.Name), Yes = "Delete", No = "Cancel", OnYes = () => PresetDelete(p) };
-        else if (id.StartsWith("ps:code:")) { p.CodePatches = id[8..] switch { "on" => true, "off" => false, _ => null }; PresetsSave(); }
+        else if (id.StartsWith("ps:code:")) { p.CodePatches = id[8..] switch { "on" => true, "off" => false, _ => null }; (_presetFlipped, _presetFlippedAt) = (id, Now); PresetsSave(); }
         else if (id.StartsWith("ps:mod:") && int.TryParse(id[7..], out int i))
         {
             var mods = PresetMods(p);
-            if (i >= 0 && i < mods.Count) { PresetToggleMod(p, mods[i].Name); PresetsSave(); }
+            if (i >= 0 && i < mods.Count) { PresetToggleMod(p, mods[i].Name); (_presetFlipped, _presetFlippedAt) = (id, Now); PresetsSave(); }
         }
         return true;
     }
@@ -315,7 +315,7 @@ public sealed partial class ClassicSurface
     // As the game's list of rulesets: at the left the yellow bar that makes a new one over the presets, at the right what is in
     // the chosen one. One thing at a time has the frame: what the pointer or the keys are on, else the chosen preset.
 
-    string _presetFramed = "", _presetFramedWas = "", _presetHover = ""; double _presetFramedAt = -9, _presetSelAt = -9;
+    string _presetFramed = "", _presetFramedWas = "", _presetHover = "", _presetFlipped = ""; double _presetFlippedAt = -9, _presetFramedAt = -9, _presetSelAt = -9;
 
     void PaintPresets(Graphics g, int W, int H)
     {
@@ -461,6 +461,7 @@ public sealed partial class ClassicSurface
             {
                 string id = "ps:code:" + keys[i];
                 PaintPill(g, names[i], px, py, pw, ph, i == at, true);
+                if (id == _presetFlipped) ModsFlash(g, px, py, pw, ph, (float)(Now - _presetFlippedAt));
                 if (id == framed) FocusRing(g, px - 2 * s, py - 2 * s, pw + 4 * s, ph + 4 * s);
                 Focusable(id, px - 4 * s, py - 6 * s, pw + 8 * s, ph + 12 * s);
             }
@@ -491,6 +492,7 @@ public sealed partial class ClassicSurface
             using (new Scheme(ArtworkTheme, Slate, Color.White, Slate))
             {
                 SettingsSwitch(g, rx + rw - 14 * s, ry, barH, on, 0);
+                if (id == _presetFlipped) ModsFlash(g, rx + rw - (14 + SwitchW) * s, ry + (barH - SwitchH * s) / 2, SwitchW * s, SwitchH * s, (float)(Now - _presetFlippedAt));
                 if (under)
                     RowText(g, "Not installed", 13 * s, PillYellow, rx + pic + 10 * s, ry + barH - 18 * s, right - rx - pic - 12 * s, 14 * s);
                 else if (m.Missing)

@@ -122,6 +122,18 @@ public sealed partial class ClassicSurface
             if (since >= .16f) return;
             using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .16f)))); g.FillRectangle(b, x, y, w, h);
         }
+        // A mod was removed, or a pack opened or closed: the rows under it slide to their new places.
+        string[] _modRowsWere = []; string _modRowsOf = ""; int _modGap, _modGapFrom; double _modGapAt = -9;
+        void ModRowsMoved(string of)
+        {
+            if (_modLines.Count == _modRowsWere.Length && of == _modRowsOf) return;
+            var now = _modLines.Select(m => (m.Header ? "+" : "") + string.Join("/", m.Names)).ToArray();
+            int same = 0;
+            while (same < now.Length && same < _modRowsWere.Length && now[same] == _modRowsWere[same]) same++;
+            bool slides = of == _modRowsOf && _modRowsWere.Length > 0 && Now - _viewAt > .4;
+            (_modGap, _modGapFrom, _modGapAt) = (Math.Clamp(now.Length - _modRowsWere.Length, -8, 8), same, slides ? Now : -9);
+            (_modRowsWere, _modRowsOf) = (now, of);
+        }
         // The page's parts come in from the left, one just after the other, all within .3 s.
         GraphicsState PushModsIn(Graphics g, int i)
         {
@@ -516,9 +528,16 @@ public sealed partial class ClassicSurface
             float comes = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _modShowAt) / .13f));
             var tab = PushFade(g, 1 - .7f * comes, 0); g.TranslateTransform(_modShowFrom * 60 * s * comes, 0);
             var seen = new List<(int I, float Y, int N)>();
+            ModRowsMoved(_modShow + "/" + _modFind);
+            float closes = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _modGapAt) / .13f));
             for (int i = 0; i < _modLines.Count; yAcc += _modLines[i++].RowH)
-                if (yAcc - scrolled + _modLines[i].RowH > 0 && yAcc - scrolled < view) seen.Add((i, yAcc - scrolled, drawn++));
+            {
+                float ly = yAcc - scrolled - (i >= _modGapFrom ? _modGap * _modLines[i].RowH * closes : 0);
+                if (ly + _modLines[i].RowH > 0 && ly < view) seen.Add((i, ly, drawn++));
+            }
             // (the picked one last: its frame lies over the rows beside it)
+            // (and a pack's parts come out from under it)
+            if (closes > 0 && _modGap > 0) seen.Reverse();
             foreach (var (i, topUnscaled, order) in seen.OrderBy(r => r.I == picked))
             {
                 var m = _modLines[i];
