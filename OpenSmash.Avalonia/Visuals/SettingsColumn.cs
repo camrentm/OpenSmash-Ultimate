@@ -1,12 +1,12 @@
-// A second version of Settings to compare with the tiles (SettingsMenu.cs), which stay as they are: every category in a column
-// at the left, and the options of the one that is pointed at beside it, in lower rows, so that more of them are on the screen.
-// Shown with OPENSMASH_SETTINGS=column; without it nothing here is used.
+// Settings: every category in a column at the left, and the options of the one that is pointed at beside it, in low rows, so
+// that many of them are on the screen. The version that opens with tiles, one for each category (SettingsMenu.cs), is kept as
+// it was and shows with OPENSMASH_SETTINGS=tiles.
 using System.Drawing;
 using Avalonia.Input;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    internal static bool SettingsSide = Environment.GetEnvironmentVariable("OPENSMASH_SETTINGS") == "column";
+    internal static bool SettingsSide = Environment.GetEnvironmentVariable("OPENSMASH_SETTINGS") != "tiles";
     bool _sideColumn = true;                         // (the column is what the arrows move in; else the options)
     string _sideOver = ""; double _sideOverAt;       // (the category the pointer is on, and since when)
     bool InColumn => SettingsSide && _sideColumn;
@@ -56,7 +56,7 @@ public sealed partial class ClassicSurface
             Still(g, $"category:{name}:{on}:{here}:{hover}:{marks}:{px}", x, y, w, h, 20 * s, (d, l, t) => PaintCategory(d, name, l, t, w, h, on, here, hover, marks, px));
             if (here) OptFlash(g, x, y, w, h, since);
             g.Restore(st);
-            AddHit("tab:" + tabs[i], x - 6 * s, y - (pitch - h) / 2, w + 12 * s, pitch);
+            AddHit("tab:" + tabs[i], x - 6 * s, top + i * pitch - (pitch - h) / 2, w + 12 * s, pitch - .1f);
         }
         if (_sideColumn && at >= 0 && (W >= 1500 * s || _settingsTabs[tabs[at]].Name is not ("Update" or "Storage"))) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(TabGroup(tabs[at])));
     }
@@ -84,7 +84,7 @@ public sealed partial class ClassicSurface
     // null: as on every page of options.
     bool? HandleColumnKey(Key key)
     {
-        if (_openDropdownKey != null || key is Key.PageUp or Key.PageDown) return null;
+        if (_openDropdownKey != null || key is Key.PageUp or Key.PageDown && !_sideColumn) return null;   // (from the column they go along the top bar, as on every page)
         int[] tabs = SideTabs(); int at = Array.IndexOf(tabs, _settingsTab);
         if (_sideColumn)
         {

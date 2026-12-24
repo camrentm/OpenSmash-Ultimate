@@ -205,7 +205,7 @@ public sealed partial class ClassicSurface
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
         if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], "Back"));
-        if (_view == "settings" && _settingsOpen && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
             hints.Add(([Sign(Key.Space)], "Remove"));
