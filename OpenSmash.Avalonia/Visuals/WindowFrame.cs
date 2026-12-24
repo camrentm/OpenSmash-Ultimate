@@ -36,6 +36,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     public PixelSize PixelSize => size;
     WriteableBitmap? _pixels, _before; Shot? _shot;   // (_before: the frame that the window may still be drawing. Painting into that one waited for it)
     internal WriteableBitmap Pixels => _pixels!;   // (tests/desktop: what the processor painted)
+    internal IEnumerable<WriteableBitmap> Both => new[] { _pixels, _before }.OfType<WriteableBitmap>();   // (tests/desktop)
 
     // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
     // for a fifth of a second as it opened. No answer in half a second: it is painted without one)
