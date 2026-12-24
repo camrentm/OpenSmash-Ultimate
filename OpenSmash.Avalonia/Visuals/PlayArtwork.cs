@@ -344,7 +344,8 @@ public sealed partial class ClassicSurface
         {
             var own = PanelShape(sel, n, W, top, bottom, s, _playRows); float l = own[0].X - 6 * s, u = own[0].Y - 6 * s, r = own[1].X + 6 * s, d = own[2].Y + 6 * s, m = (DiscBlack + 2) * s;
             if (middle && !_playRows) (l, u, r, d) = (Math.Min(l, cx - m), Math.Min(u, cy - m), Math.Max(r, cx + m), Math.Max(d, cy + m));
-            (l, u, r, d) = (MathF.Floor(Math.Max(l, 0)), MathF.Floor(Math.Max(u, top)), MathF.Ceiling(Math.Min(r, W)), MathF.Ceiling(Math.Min(d, bottom)));
+            // (whole points from the page's top, as Resting() has them: off by a part of one, a row of what is below shows at an edge)
+            (l, u, r, d) = (MathF.Floor(Math.Max(l, 0)), top + MathF.Floor(Math.Max(u - top, 0)), MathF.Ceiling(Math.Min(r, W)), top + MathF.Ceiling(Math.Min(d, bottom) - top));
             return new(l, u, r - l, d - u);
         }
         Bitmap Part(string name, RectangleF of, Action<Graphics> paint) => Drawn(state + name + at, of.Width, of.Height, (to, _, _) =>
@@ -834,7 +835,7 @@ public sealed partial class ClassicSurface
         void JustTiles()
         {   // (no larger than they are)
             var all = Enumerable.Range(0, n).Where(i => m.Items[i].Id != "").Select(Round).Append(RectangleF.Inflate(strip, 4 * s, 4 * s)).Aggregate(RectangleF.Union);
-            float l = MathF.Floor(all.X), u = MathF.Floor(all.Y); var of = new RectangleF(l, u, MathF.Ceiling(all.Right - l), MathF.Ceiling(all.Bottom - u));
+            float l = MathF.Floor(all.X), u = top + MathF.Floor(all.Y - top); var of = new RectangleF(l, u, MathF.Ceiling(all.Right - l), MathF.Ceiling(all.Bottom - u));
             g.DrawImage(Drawn(state + "+tiles", of.Width, of.Height, (to, _, _) => { to.TranslateTransform(-l, -u); Tiles(to); }), of, _alpha);
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
