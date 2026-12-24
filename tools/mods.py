@@ -453,8 +453,15 @@ def gamebanana_get(path):
         return json.load(r), ctx
 
 
+GAMEBANANA_ITEM = re.compile(r"(?:(Sound|Tool|Wip)/)?(\d{1,12})")   # ("123" is a mod; "Sound/123" is in another section, with ids of its own)
+
+
 def gamebanana_install(tree, mod_id, file_id=None, progress=None):
-    data, ctx = gamebanana_get(f"/Mod/{int(mod_id)}?_csvProperties=_sName,_aFiles,_aPreviewMedia,_aSubmitter,_aCategory")
+    m = GAMEBANANA_ITEM.fullmatch(str(mod_id))
+    if not m:
+        raise Error(f"{mod_id} is not a GameBanana mod")
+    section, mod_id = m.group(1) or "Mod", int(m.group(2))
+    data, ctx = gamebanana_get(f"/{section}/{mod_id}?_csvProperties=_sName,_aFiles,_aPreviewMedia,_aSubmitter,_aCategory")
     files = data.get("_aFiles") or []
     if not files:
         raise Error("this mod has no files to download on GameBanana")
@@ -479,7 +486,9 @@ def gamebanana_install(tree, mod_id, file_id=None, progress=None):
                     progress(done, total)
         if f.get("_sMd5Checksum") and md5.hexdigest() != f["_sMd5Checksum"].lower():
             raise Error(f"{f['_sFile']} did not download whole (its checksum differs): try again")
-        meta = {"gamebanana": int(mod_id), "title": data.get("_sName", ""), "image": image,
+        # (update checks and shared lists ask for "gamebanana" as a mod, so what is none is kept under another name)
+        origin = {"gamebanana": mod_id} if section == "Mod" else {"gamebanana_item": f"{section}/{mod_id}"}
+        meta = {**origin, "title": data.get("_sName", ""), "image": image,
                 "author": (data.get("_aSubmitter") or {}).get("_sName", ""),
                 "category": (data.get("_aCategory") or {}).get("_sName", ""), "file": f["_sFile"], "file_id": f["_idRow"],
                 "md5": f.get("_sMd5Checksum", "")}

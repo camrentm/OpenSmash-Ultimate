@@ -501,10 +501,11 @@ def main(argv):
                 raise mods.Error("name the GameBanana id")
             state = tree.load()
             want = str(argv[2])
-            name = next((n for n, m in state["mods"].items() if str(m.get("gamebanana", "")) == want), None)
-            if not name:
+            # (every folder that came with it: one download can hold many)
+            names = [n for n, m in state["mods"].items() if want in (str(m.get("gamebanana", "")), m.get("gamebanana_item"))]
+            if not names:
                 raise mods.Error("that mod is not installed")
-            return main([argv[0], "remove", name])
+            return main([argv[0], "remove", *names])
         if cmd == "fetch":
             fetch_plugins(tree, "--again" in argv, log)
             return result(True)

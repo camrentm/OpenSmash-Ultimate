@@ -10,6 +10,7 @@ public sealed partial class ClassicSurface
 {
     NativeWebView? _marketplace;
     bool _marketplaceReady;
+    public bool MarketplaceIsReady => _marketplaceReady;
     public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ColorScript());}
     string _marketplaceError = "", _marketplaceHelp = "";
     /// <summary>the page's own line for the help bar: what is picked in it</summary>

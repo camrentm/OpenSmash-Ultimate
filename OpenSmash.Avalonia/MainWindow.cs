@@ -348,7 +348,7 @@ public sealed partial class MainWindow : Window
             string json=output.Split('\n').Last(l=>l.TrimStart().StartsWith('{'));
             using var document=JsonDocument.Parse(json);
             if(document.RootElement.TryGetProperty("error",out var error))throw new InvalidOperationException(error.GetString());
-            if(project==_project&&!_closed)Surface.SetMods(json);
+            if(project==_project&&!_closed){Surface.SetMods(json);await TellMarketplace(project);}
             try{string saved=Surface.SavedModsFile(project);Directory.CreateDirectory(Path.GetDirectoryName(saved)!);File.WriteAllText(saved,json);}
             catch(Exception saveError) when(saveError is IOException or UnauthorizedAccessException){}   // only a faster first paint is lost
         }

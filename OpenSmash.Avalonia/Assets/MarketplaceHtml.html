@@ -805,9 +805,11 @@ const bridge = (() => {
 /* Host calls these. */
 window.__osm = {
   setInstalled(ids) {
-    state.installed = new Set((ids || []).map(String));
-    if (state.detail) renderDetail();
-    else render();
+    ids = (ids || []).map(String);
+    if (ids.length === state.installed.size && ids.every(id => state.installed.has(id))) return;
+    state.installed = new Set(ids);
+    markInstalled();
+    if (state.detail) { renderFiles(); holdInfo(); pick.again(); }
   },
   setInventory(inventory) {
     inventory = inventory || {};
@@ -841,7 +843,7 @@ window.__osm = {
     }
 
     // A finished (or failed) job releases the next queued install.
-    if (payload.state === "done" || payload.state === "error") {
+    if (installBusy === id && (payload.state === "done" || payload.state === "error")) {
       setTimeout(releaseInstallQueue, 250);
     }
   }
@@ -881,10 +883,12 @@ const state = {
   perPage: PER_PAGE,
   installed: new Set(),
   jobs: new Map(),
+  busyFiles: new Map(),  // (which of a mod's files is on its way)
   inventory: { moddingReady: false, plugins: [], mods: [], loaders: {} },
   records: [],
   loading: false,
   error: "",
+  errorStatus: 0,        // (what GameBanana answered instead, 0 for no answer)
   requestSeq: 0,
   detail: null,
   browseScroll: 0
@@ -1014,8 +1018,11 @@ function thumbnailUrl(mod) {
   return mod._sImageUrl || mod._sThumbnailUrl || mod._sScreenshotUrl || "";
 }
 
+/* "123" for a mod, "Sound/123" for what is in another of GameBanana's sections: each counts its own numbers. */
 function modId(mod) {
-  return String(mod && mod._idRow != null ? mod._idRow : "");
+  if (!mod || mod._idRow == null) return "";
+  const model = modModel(mod);
+  return (model === "Mod" ? "" : model + "/") + mod._idRow;
 }
 
 function modName(mod) {
@@ -1041,8 +1048,8 @@ function modCategory(mod) {
 
 function modProfileUrl(mod) {
   if (mod && mod._sProfileUrl) return mod._sProfileUrl;
-  const id = modId(mod);
-  return id ? "https://gamebanana.com/mods/" + id : "https://gamebanana.com/games/" + GAME_ID;
+  const id = mod && mod._idRow;
+  return id ? "https://gamebanana.com/" + modModel(mod).toLowerCase() + "s/" + id : "https://gamebanana.com/games/" + GAME_ID;
 }
 
 /* GameBanana descriptions are HTML. Rather than trust third-party markup in our
@@ -1321,7 +1328,7 @@ function requirementInstallPayload(req) {
       : match[1] === "sounds" ? "Sound"
       : match[1] === "tools" ? "Tool"
       : "Mod";
-    return { type: "install", modId: match[2], model, name: req.name, url: "", fileName: "" };
+    return { type: "install", modId: (model === "Mod" ? "" : model + "/") + match[2], model, name: req.name, url: "", fileName: "" };
   }
 
   if (/arcropolis/i.test(req.name)) return { type: "install_component", component: "arcropolis", name: req.name };
@@ -1540,29 +1547,49 @@ function buildQuery() {
 }
 
 // GameBanana gets 20 seconds to answer, after which the page offers to try again.
-const ask = url => fetch(url, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+async function ask(url, stop) {
+  const gone = stop || new AbortController(), timer = setTimeout(() => gone.abort(), 20000);
+  try {
+    const response = await fetch(url, { cache: "no-store", signal: gone.signal });
+    if (!response.ok) throw Object.assign(new Error("GameBanana returned HTTP " + response.status), { status: response.status });
+    return await response.json();
+  } finally { clearTimeout(timer); }
+}
+
+// A list that was just shown comes back at once (the page before, another kind and back); after five minutes it is asked for again.
+const answers = new Map();
+let asking = null;   // (the list that is on its way: not waited for once another one is wanted)
 
 async function load() {
-  const seq = ++state.requestSeq;
-  state.loading = true;
+  const seq = ++state.requestSeq, url = buildQuery(), known = answers.get(url);
+  clearTimeout(searchTimer);
+  if (asking) asking.abort();
+  asking = null;
   state.error = "";
+  if (known && Date.now() - known.at < 300000) {
+    Object.assign(state, known.shown, { loading: false });
+    render();
+    return;
+  }
+  state.loading = true;
   state.records = [];
   render();
 
   try {
-    const response = await ask(buildQuery());
-    if (!response.ok) throw new Error("GameBanana returned HTTP " + response.status);
-
-    const data = await response.json();
+    const data = await ask(url, asking = new AbortController());
     if (seq !== state.requestSeq) return; // a newer request superseded this one
 
     const meta = data._aMetadata || {};
     state.total = Number(meta._nRecordCount || 0);
     state.perPage = Number(meta._nPerpage || PER_PAGE) || PER_PAGE;
     state.records = Array.isArray(data._aRecords) ? data._aRecords : [];
+    answers.delete(url);
+    answers.set(url, { at: Date.now(), shown: { total: state.total, perPage: state.perPage, records: state.records } });
+    if (answers.size > 12) answers.delete(answers.keys().next().value);
   } catch (error) {
     if (seq !== state.requestSeq) return;
     state.error = error && error.message ? error.message : String(error);
+    state.errorStatus = error && error.status || 0;
     state.total = 0;
   } finally {
     if (seq === state.requestSeq) {
@@ -1591,17 +1618,31 @@ function notice(icon, title, text, button) {
   return '<div class="notice">' + icon + "<div><b>" + title + "</b><span>" + text + "</span></div>" + (button || "") + "</div>";
 }
 
+/* What went wrong with GameBanana: no answer at all, or one that says it can't. */
+function troubleNotice(error, status) {
+  const [title, text] = !status ? ["GameBanana did not answer", "Check your internet connection, then try again."]
+    : status === 404 || status === 410 ? ["This page is gone", "It was taken off GameBanana."]
+    : status === 429 ? ["GameBanana is busy", "Wait a minute, then try again."]
+    : ["GameBanana has a problem", "Try again in a few minutes."];
+  return notice(ICON.alert, title, text,
+    '<button class="btn btn-primary" id="retry" title="' + escapeAttr(error) + '" onclick="window.__osmRetry()">Try again</button>');
+}
+
 let shownPage = 0;     // (the next page comes in from the right, the one before from the left)
 let shownFor = null;   // (the answer the cards were last drawn for: only a new one flies in)
 
 function renderGrid() {
+  // (back from a mod: the cards are still there, pictures and all)
+  if (!state.loading && !state.error && state.records.length && shownFor === state.records && el.grid.querySelector(".card:not(.empty)")) {
+    el.grid.classList.remove("fresh");
+    return;
+  }
   el.grid.classList.toggle("waiting", state.loading);
   el.grid.classList.remove("fresh");
   if (state.loading) {
     el.grid.innerHTML = Array(12).fill('<div class="card empty"><div class="thumb"></div><div class="body"><i></i><i></i></div></div>').join("");
   } else if (state.error) {
-    el.grid.innerHTML = notice(ICON.alert, "GameBanana did not answer", "Check your internet connection, then try again.",
-      '<button class="btn btn-primary" id="retry" title="' + escapeAttr(state.error) + '" onclick="window.__osmRetry()">Try again</button>');
+    el.grid.innerHTML = troubleNotice(state.error, state.errorStatus);
   } else if (!state.records.length) {
     el.grid.innerHTML = notice(ICON.search, "No mods found", "Try another word or another category.");
   } else {
@@ -1678,6 +1719,16 @@ function renderCard(mod) {
   );
 }
 
+/* A mod was installed or removed: its card says so where it is, and the others stay as they are. */
+function markInstalled() {
+  el.grid.querySelectorAll(".card[data-mod-id]").forEach(card => {
+    const on = state.installed.has(card.dataset.modId), badge = card.querySelector(".badge.installed");
+    card.classList.toggle("installed", on);
+    if (!on && badge) badge.remove();
+    if (on && !badge) card.querySelector(".badge").insertAdjacentHTML("afterend", '<span class="badge installed">Installed</span>');
+  });
+}
+
 function wireCards() {
   // Fade thumbnails in as they decode, so the grid doesn't flash empty boxes.
   el.grid.querySelectorAll("img[data-thumb]").forEach(img => {
@@ -1750,12 +1801,10 @@ function closeDetail() {
 async function loadProfile(mod) {
   const id = modId(mod);
   const model = modModel(mod);
-  const url = "https://gamebanana.com/apiv12/" + model + "/" + id + "/ProfilePage";
+  const url = "https://gamebanana.com/apiv12/" + model + "/" + mod._idRow + "/ProfilePage";
 
   try {
-    const response = await ask(url);
-    if (!response.ok) throw new Error("GameBanana returned HTTP " + response.status);
-    const profile = await response.json();
+    const profile = await ask(url);
 
     // The user may have gone back (or opened another mod) while this was in flight.
     if (!state.detail || modId(state.detail.mod) !== id) return;
@@ -1763,12 +1812,12 @@ async function loadProfile(mod) {
     state.detail.profile = profile;
     state.detail.loading = false;
     state.detail.error = "";
-    state.detail.imageIndex = 0;
     renderDetail();
   } catch (error) {
     if (!state.detail || modId(state.detail.mod) !== id) return;
     state.detail.loading = false;
     state.detail.error = error && error.message ? error.message : String(error);
+    state.detail.errorStatus = error && error.status || 0;
     renderDetail();
   }
 }
@@ -1862,18 +1911,18 @@ function renderGallery(way) {
     return;
   }
 
-  const mainUrl = imageUrl(images[index], "main");
-  el.stageFrame.innerHTML =
-    '<img id="stageImg" src="' + escapeAttr(mainUrl) + '" alt="">';
-
-  const stageImg = document.getElementById("stageImg");
-  if (stageImg) {
-    if (stageImg.complete) stageImg.classList.add("loaded");
+  // (the same picture stays where it is while the rest of the page comes in)
+  const mainUrl = imageUrl(images[index], "main"), there = document.getElementById("stageImg");
+  if (!there || there.dataset.of !== mainUrl) {
+    el.stageFrame.innerHTML = '<img id="stageImg" data-of="' + escapeAttr(mainUrl) + '" src="' + escapeAttr(mainUrl) + '" alt="">';
+    const stageImg = document.getElementById("stageImg");
+    if (stageImg.complete && stageImg.naturalWidth > 0) stageImg.classList.add("loaded");
     else stageImg.addEventListener("load", () => stageImg.classList.add("loaded"), { once: true });
     stageImg.addEventListener("error", () => {
       // Some uploads only have the thumbnail rendition.
       const fallback = imageUrl(images[index], "thumb");
-      if (fallback && stageImg.src !== fallback) stageImg.src = fallback;
+      if (fallback && fallback !== mainUrl && stageImg.getAttribute("src") !== fallback) stageImg.src = fallback;
+      else if (stageImg.isConnected) stageImg.outerHTML = '<div class="empty" style="' + kindStyle(modCategory(profile)) + '">' + scene(modCategory(profile)) + "</div>";
     });
   }
 
@@ -1883,6 +1932,8 @@ function renderGallery(way) {
     '<button data-index="' + i + '"' + (i === index ? ' class="active"' : "") +
     ' title="Image ' + (i + 1) + '"><img src="' + escapeAttr(imageUrl(image, "thumb")) + '" alt="" loading="lazy"></button>'
   ).join("");
+
+  el.strip.querySelectorAll("img").forEach(img => img.addEventListener("error", () => img.remove(), { once: true }));
 
   // (the one that is shown stays in view, with a bit of the next)
   const small = el.strip.querySelector(".active"), room = small.offsetWidth * .6;
@@ -1914,8 +1965,7 @@ function renderFiles() {
   const profile = detail.profile;
 
   if (!profile && detail.error) {
-    el.dFiles.innerHTML = notice(ICON.alert, "GameBanana did not answer", "Check your internet connection, then try again.",
-      '<button class="btn btn-primary" id="retry" title="' + escapeAttr(detail.error) + '" onclick="window.__osmRetry()">Try again</button>');
+    el.dFiles.innerHTML = troubleNotice(detail.error, detail.errorStatus);
     return;
   }
   if (!profile) {
@@ -1960,14 +2010,14 @@ function renderFiles() {
     ].filter(Boolean).join("  ·  ");
 
     const job = state.jobs.get(id);
-    const busy = job && (job.state === "downloading" || job.state === "installing");
+    const busy = jobBusy(job);
     const label = busy
-      ? (job.percent > 0 ? job.percent + "%" : "…")
+      ? jobLabel(job)
       : installed ? "Reinstall" : "Download";
 
     return (
-      '<div class="file' + (archived ? " archived" : "") + (busy && String(file._idRow || "") === state.busyFile ? " busy" : "") + '">' +
-        '<i class="fill"></i><div class="f-icon">' + ICON.file + "</div>" +
+      '<div class="file' + (archived ? " archived" : "") + (busy && String(file._idRow || "") === state.busyFiles.get(id) ? " busy" : "") + '">' +
+        '<i class="fill" style="width:' + (busy && String(file._idRow || "") === state.busyFiles.get(id) ? job.percent : 0) + '%"></i><div class="f-icon">' + ICON.file + "</div>" +
         '<div class="f-main">' +
           '<div class="f-name" title="' + escapeAttr(fileName) + '">' + escapeHtml(fileName) + "</div>" +
           '<div class="f-meta">' + escapeHtml(meta) + "</div>" +
@@ -1992,8 +2042,8 @@ function renderFiles() {
 
   el.dFiles.querySelectorAll("[data-download]").forEach(button => {
     button.addEventListener("click", () => {
-      state.busyFile = button.dataset.fileId || "";
       const modIdValue = button.dataset.download;
+      state.busyFiles.set(modIdValue, button.dataset.fileId || "");
       const name = modName(state.detail.profile || state.detail.mod);
       startDownload({
         type: "install",
@@ -2019,6 +2069,9 @@ function renderFiles() {
   }
 }
 
+const jobBusy = job => !!job && (job.state === "waiting" || job.state === "downloading" || job.state === "installing");
+const jobLabel = job => job.state === "waiting" ? "Waiting…" : job.state === "installing" ? "Installing…" : job.percent > 0 ? job.percent + "%" : "Starting…";
+
 /* Update file-row buttons in place so a download's progress doesn't rebuild the
  * whole detail view (and lose scroll position or the gallery image). */
 function applyJobStatus() {
@@ -2032,13 +2085,13 @@ function applyJobStatus() {
 
     const done = job && job.state === "done";
     const failed = job && job.state === "error";
-    const busy = job && (job.state === "downloading" || job.state === "installing");
+    const busy = jobBusy(job);
 
     if (done || failed) {
       state.jobs.delete(id);
     }
 
-    const row = button.closest(".file"), here = busy && (button.dataset.fileId || "") === state.busyFile;
+    const row = button.closest(".file"), here = busy && (button.dataset.fileId || "") === state.busyFiles.get(id);
     row.classList.toggle("busy", !!here);
     row.querySelector(".fill").style.width = here ? (Number(job.percent) || 0) + "%" : "0";
     if (busy && !here) { button.disabled = true; return; }
@@ -2049,15 +2102,13 @@ function applyJobStatus() {
     }
 
     button.disabled = true;
-    button.textContent = job.state === "installing"
-      ? "Installing…"
-      : (job.percent > 0 ? job.percent + "%" : "Starting…");
+    button.textContent = jobLabel(job);
   });
   // (done: the frame goes back to the file it was on)
   const job2 = state.jobs.get(id);
-  if (!job2 && state.busyFile) {
-    const again = el.dFiles.querySelector('[data-file-id="' + CSS.escape(state.busyFile) + '"]:not(:disabled)');
-    state.busyFile = "";
+  if (!job2 && state.busyFiles.has(id)) {
+    const again = el.dFiles.querySelector('[data-file-id="' + CSS.escape(state.busyFiles.get(id)) + '"]:not(:disabled)');
+    state.busyFiles.delete(id);
     if (again) pick.go(again, true);
   }
 }
@@ -2074,7 +2125,7 @@ el.backBtn.addEventListener("click", closeDetail);
  * terminal status at a time.
  */
 const installQueue = [];
-let installBusy = false;
+let installBusy = "";   // (the id of the one that is running)
 let installTimer = 0;
 
 function postInstall(payload) {
@@ -2092,8 +2143,10 @@ function postInstall(payload) {
 function pumpInstallQueue() {
   if (installBusy || !installQueue.length) return;
 
-  installBusy = true;
   const next = installQueue.shift();
+  installBusy = requirementId(next) || "global";
+  const job = state.jobs.get(installBusy);
+  if (job && job.state === "waiting") { job.state = "downloading"; applyJobStatus(); }
   bridge.post(next.type || "install", next);
 
   // Safety net: never wedge the queue if a job goes silent.
@@ -2103,7 +2156,7 @@ function pumpInstallQueue() {
 
 function releaseInstallQueue() {
   clearTimeout(installTimer);
-  installBusy = false;
+  installBusy = "";
   pumpInstallQueue();
 }
 
@@ -2141,7 +2194,7 @@ function closeRequirementPrompt() {
 function announceInstall(payload) {
   if (!payload || !payload.notice) return;
   if (payload.type === "install" && payload.modId) {   // (its button says so at once)
-    state.jobs.set(String(payload.modId), { state: "downloading", message: payload.notice, percent: 0 });
+    state.jobs.set(String(payload.modId), { state: installBusy ? "waiting" : "downloading", message: payload.notice, percent: 0 });
     applyJobStatus();
   }
   showToast({
@@ -2196,7 +2249,7 @@ function showToast(payload) {
   const id = String(payload.modId || "global");
   const kind = payload.state || "info";
   // (the file's own row shows how far it is while its page is open)
-  if ((kind === "downloading" || kind === "installing") && state.busyFile && state.detail && modId(state.detail.mod) === id) { clearToast(id); return; }
+  if ((kind === "downloading" || kind === "installing") && state.busyFiles.has(id) && state.detail && modId(state.detail.mod) === id) { clearToast(id); return; }
   if (kind === "done" || kind === "error") bridge.post("sound", { name: kind === "done" ? "choose" : "bump" });
   const message = payload.message || "";
 
@@ -2209,6 +2262,8 @@ function showToast(payload) {
     toasts.set(id, node);
   }
 
+  clearTimeout(node.leaving);   // (a new word on the same mod: it stays, whatever it said before)
+  node.style.opacity = "";
   const ok = kind === "done";
   const bad = kind === "error";
   const busy = kind === "downloading" || kind === "installing";
@@ -2234,13 +2289,10 @@ function showToast(payload) {
 
   if (ok || bad) {
     const delay = bad ? 9000 : 4500;
-    setTimeout(() => {
+    node.leaving = setTimeout(() => {
       node.style.opacity = "0";
       node.style.transition = "opacity .25s";
-      setTimeout(() => {
-        node.remove();
-        toasts.delete(id);
-      }, 260);
+      node.leaving = setTimeout(() => clearToast(id), 260);
     }, delay);
   }
 }
@@ -2248,6 +2300,7 @@ function showToast(payload) {
 function clearToast(id) {
   const node = toasts.get(String(id));
   if (!node) return;
+  clearTimeout(node.leaving);
   node.remove();
   toasts.delete(String(id));
 }
