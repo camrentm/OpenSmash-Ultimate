@@ -51,7 +51,7 @@ public sealed partial class ClassicSurface
         int at=Math.Clamp(Array.IndexOf(keys,_modShow)+step,0,keys.Length-1);
         if(keys[at]!=_modShow){_modShow=keys[at];ModsRefilter(false);}
     }
-    bool ModsSearchOff(){if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
+    bool ModsSearchOff(){if(_openDropdownKey?.StartsWith("modpick:")==true){_openDropdownKey=null;InvalidateVisual();return true;}if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
     void ModsFilterOff(){if(_modFind.Length==0&&!_modFindOn&&_modShow=="all")return;_modFind="";_modFindOn=false;_modShow="all";BuildModLines();}   // (they do not outlive the page)
     // (typing on the Mods page searches its list: no box to click first. Not under a prompt or an open list)
     protected override void OnTextInput(TextInputEventArgs e)

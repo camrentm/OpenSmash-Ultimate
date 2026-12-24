@@ -252,32 +252,27 @@ public sealed partial class ClassicSurface
             _ddFirst = Math.Clamp(_ddFirst, 0, Math.Max(0, vals.Length - MaxRows));
 
             float itemH = 34 * s, listH = count * itemH + 8 * s;
-            float ly = fy + fh + 6 * s;
+            float ly = fy + fh + 8 * s;
             bool up = ly + listH > H - StatusH * s - 8 * s;
-            if (up) ly = fy - 6 * s - listH;
-            float e = ArtworkTheme.Ease(Clamp01((float)(Now - _ddAt) / 0.25f));
+            if (up) ly = fy - 8 * s - listH;
+            float e = ArtworkTheme.Ease(Clamp01((float)(Now - _ddAt) / 0.1f));
 
             var st = g.Save();
             float shown = listH * e;
-            g.SetClip(new RectangleF(fx - 2 * s, up ? ly + listH - shown : ly, fw + 4 * s, shown + 2 * s), CombineMode.Intersect);
-            using (var p = ArtworkTheme.RoundRect(fx, ly, fw, listH, ArtworkTheme.PanelRadius * s))
-            {
-                using (var b = new SolidBrush(ArtworkTheme.Bg2)) g.FillPath(b, p);
-                using (var pen = new Pen(White(60), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
+            g.SetClip(new RectangleF(fx - 3 * s, (up ? ly + listH - shown : ly) - 3 * s, fw + 6 * s, shown + 6 * s), CombineMode.Intersect);
+            ListBox(g, fx, ly, fw, listH);   // (as every list of choices: SmashLook.cs)
             for (int r = 0; r < count; r++)
             {
                 int vi = _ddFirst + r;
                 float iy = ly + 4 * s + r * itemH;
                 bool hot = _dropdownHoverIndex == vi, sel = vi == current;
-                if (hot)
-                    RowWash(g, fx + 1, iy, fw - 2, itemH, 1, 0.1f);
+                ListLine(g, fx, iy, fw, itemH, sel, hot);
+                if (hot && sel) using (var edge = new Pen(A(Color.Black), 2 * s)) g.DrawRectangle(edge, fx + 5 * s, iy + s, fw - 10 * s, itemH - 2 * s);
                 string opt = vals[vi] ?? "";
                 var optClip = g.Save();
-                g.SetClip(new RectangleF(fx + 14 * s, iy, Math.Max(1, fw - 48 * s), itemH), CombineMode.Intersect);
-                ArtworkTheme.Label(g, opt, FB(13 * s), hot || sel ? ArtworkTheme.Text : ArtworkTheme.Muted, fx + 20 * s, iy, itemH, 0);
+                g.SetClip(new RectangleF(fx + 14 * s, iy, Math.Max(1, fw - 24 * s), itemH), CombineMode.Intersect);
+                ArtworkTheme.Label(g, opt, FB(14.5f * s, true), sel ? PillInk : hot ? ArtworkTheme.Text : ArtworkTheme.Muted, fx + 16 * s, iy, itemH, 0);
                 g.Restore(optClip);
-                if (sel) PaintTick(g, fx + fw - 22 * s, iy + itemH / 2);
                 AddHit($"modpick:opt:{vi}", fx, iy, fw, itemH);
             }
             if (vals.Length > MaxRows)

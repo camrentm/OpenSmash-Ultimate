@@ -215,6 +215,7 @@ public sealed partial class ClassicSurface
         }
 
         string _modPicture = ""; double _modPictureAt = -9;
+        string _modShowSeen = "all"; int _modShowFrom; double _modShowAt = -9;   // (the list's tab, and since when)
         // The picked mod: its picture cut at a slant down the page's side, its name, maker and description on a black plate.
         void PaintModPicture(Graphics g, int W, int H, int index)
         {
@@ -510,6 +511,10 @@ public sealed partial class ClassicSurface
             float openPickX = 0, openPickY = 0, openPickW = 0, openPickH = 0;
             var listClip = g.Save();
             g.SetClip(new RectangleF(0, top - 3 * s, W, Math.Max(1, listBottom - top + 6 * s)), CombineMode.Intersect);
+            // (another tab: its mods come in from that tab's side)
+            if (_modShow != _modShowSeen) (_modShowFrom, _modShowSeen, _modShowAt) = (Math.Sign(Array.IndexOf(ModShowKeys, _modShow) - Array.IndexOf(ModShowKeys, _modShowSeen)), _modShow, Now - _viewAt < .4 ? -9 : Now);
+            float comes = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _modShowAt) / .13f));
+            var tab = PushFade(g, 1 - .7f * comes, 0); g.TranslateTransform(_modShowFrom * 60 * s * comes, 0);
             var seen = new List<(int I, float Y, int N)>();
             for (int i = 0; i < _modLines.Count; yAcc += _modLines[i++].RowH)
                 if (yAcc - scrolled + _modLines[i].RowH > 0 && yAcc - scrolled < view) seen.Add((i, yAcc - scrolled, drawn++));
@@ -630,6 +635,7 @@ public sealed partial class ClassicSurface
                 }
                 PopFade(g, st);
             }
+            PopFade(g, tab);
             g.Restore(listClip);
 
             if (openPick >= 0 && openPick < _modLines.Count)
