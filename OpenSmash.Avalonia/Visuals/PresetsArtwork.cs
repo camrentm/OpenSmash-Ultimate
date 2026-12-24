@@ -56,7 +56,7 @@ public sealed partial class ClassicSurface
     void PresetSelect(string id) { if (id != _presetEdit) { _presetSelAt = Now; _presetModGlide = default; } _presetEdit = id; _presetModFirst = 0; }
 
     // Where a list is scrolled to, in rows: it goes to its first row in a tenth of a second.
-    struct Glide
+    struct PresetGlide
     {
         float _at; double _seen;
         public float To(float target, double now)
@@ -65,7 +65,7 @@ public sealed partial class ClassicSurface
             return _at = Math.Abs(left) < .01f || dt is > .1f or < 0 ? target : _at + left * (1 - MathF.Exp(-dt / .03f));
         }
     }
-    Glide _presetGlide, _presetModGlide;
+    PresetGlide _presetGlide, _presetModGlide;
     static IEnumerable<int> Shown(float first, int rows, int count) => Enumerable.Range(0, count).Where(i => i > first - 1 && i < first + rows);
 
     void PresetsSave()
