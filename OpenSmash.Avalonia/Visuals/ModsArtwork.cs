@@ -363,6 +363,7 @@ public sealed partial class ClassicSurface
             PaintSidePicture(g, W, H, image, scene, m.Title, !string.IsNullOrEmpty(m.Meta) ? m.Meta : m.Sub, m.About, (float)(Now - _modPictureAt), m.Names.Length > 0 && m.Names.All(_modFlipped.Contains) ? (float)(Now - _modFlippedAt) : 9, ModShownOn(m), waits);
         }
         string _modEmpty = "";
+        string _pluginsSay = "";   // (what the Plugins page says beside its picture: for the checks)
         string _modPictureFor = ""; double _modPictureForAt = -9;
         (float W, float H) SidePictureSize(int W, int H)
         {
@@ -466,6 +467,10 @@ public sealed partial class ClassicSurface
             bool busy = _setupModding, log = HasSetupLog;
             string about = "Plugins that some movesets and new fighters need.", step = string.IsNullOrEmpty(_setupStep) ? "" : UiLocaleText(_setupStep);
             var items = _stdPlugins.Where(p => p.Status == "runs").ToArray();
+            // (never "ready" above a row that says Missing)
+            if (_setupStep == PluginsReady && items.Count(p => p.Source != "custom" && !p.Fetched) is > 0 and var missing)
+                step = missing == 1 ? UiLocaleText("1 plugin is missing") : OpenSmash.Launcher.UiLocale.Format("{0} plugins are missing", missing);
+            _pluginsSay = step;
             bool stopped = !busy && _setupStep == "Download stopped";
             // (a download that stopped is red as far as it got)
             void Bar(float bx, float by, float bw)
@@ -801,7 +806,7 @@ public sealed partial class ClassicSurface
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = meta.Split('\u00B7')[0].Trim();
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = "";
                     float mw = ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Muted), bx, ry, rowH);
-                    bx += mw + 10 * s;
+                    if (mw > 0) bx += mw + 10 * s; else bx -= 4 * s;
                 }
                 foreach (var (text, red) in chips)
                     bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : PillYellow, red ? Color.White : PillInk) + 6 * s;

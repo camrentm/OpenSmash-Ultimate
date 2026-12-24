@@ -900,6 +900,8 @@
     "Installing {0}": "正在安装 {0}",
     "{0} removed.": "已移除 {0}。",
     "{0} installed.": "已安装 {0}。",
+    "1 plugin is missing": "缺少 1 个插件",
+    "{0} plugins are missing": "缺少 {0} 个插件",
     "GameBanana did not answer": "GameBanana 没有响应",
     "Check your internet connection, then try again.": "请检查网络连接，然后重试。",
     "No mods found": "未找到模组",

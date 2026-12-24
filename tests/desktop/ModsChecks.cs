@@ -81,6 +81,14 @@ static class ModsChecks
             Press(Key.Down); s.ChooseModImport(); Frame(1).Dispose(); Frame(.1).Dispose();
             Check((string)Get("_hover")! == "modal:yes", "mods: Add starts on the file, not on Cancel"); s.Activate("modal:no");
 
+            s.PluginActivity(false); s.Navigate("setup_modding");
+            string PluginsSay(params bool[] here)
+            {
+                s.SetMods("{\"mods\":[],\"plugins\":[" + string.Join(",", here.Select((ok, i) => $"{{\"name\":\"lib{i}.nro\",\"version\":\"1\",\"fetched\":{(ok ? "true" : "false")},\"status\":\"runs\"}}")) + "]}");
+                Frame(1).Dispose(); return (string)Get("_pluginsSay")!;
+            }
+            Check(PluginsSay(true, true) == "Community plugins are ready" && PluginsSay(true, false) == "1 plugin is missing" && PluginsSay(false, false) == "2 plugins are missing", "plugins: ready only when none is missing");
+
             var shared = Enumerable.Range(0, 14).Select(_ => (new[] { "Mod 00", "Mod 01" }, "Mod 01")).Append((new[] { "Mod 02", "Mod 01" }, "Mod 01")).ToList();
             string found = s.ModCheckText(shared, ["Mod 03"]);
             Check(found.StartsWith("Mod 01 replaces 14 files of Mod 00.\nMod 01 replaces 1 file of Mod 02.\nIf something") && found.EndsWith("Newer on GameBanana:\nMod 03"), "mods: Check says which mod replaces another's files");
