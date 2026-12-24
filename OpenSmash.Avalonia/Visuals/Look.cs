@@ -1,0 +1,51 @@
+using System.Drawing;
+using System.Text.Json;
+
+namespace OpenSmash.Visuals;
+
+public sealed partial class ClassicSurface
+{
+    // The emblem, white with a red cross as the project has it: here the cross is yellow, as the main buttons.
+    void ColorLogo()
+    {
+        using var stream = Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/emblem-white.png"));
+        using var source = SkiaSharp.SKBitmap.Decode(stream);
+        var pixels = source.Pixels;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            var pixel = pixels[i];
+            // Separate the original white mark from its red cross, keeping edge coverage.
+            int white = Math.Min(pixel.Red, Math.Min(pixel.Green, pixel.Blue));
+            int red = pixel.Red - white;
+            byte Channel(byte cross) => (byte)((white * 255 + red * cross + 127) / 255);
+            pixels[i] = new SkiaSharp.SKColor(Channel(255), Channel(204), Channel(40), pixel.Alpha);
+        }
+        var colored = new SkiaSharp.SKBitmap(source.Width, source.Height, source.ColorType, source.AlphaType) { Pixels = pixels };
+        _logo = new Bitmap(colored);
+    }
+
+    // The launcher has one look: the colours are in ArtworkTheme (Theme.cs), each page's own in PageColor (SmashLook.cs).
+    // (colours that an earlier version saved in launcher.ini [theme] are left alone and not used)
+    void ApplyLook()
+    {
+        ColorLogo();
+        _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
+        _settingEdit.Foreground = _username.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
+        _settingEdit.SelectionBrush = _username.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));
+        _settingEdit.PlaceholderForeground = _username.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Dim));
+    }
+
+    static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+
+    string ColorScript()
+    {
+        var colors = new Dictionary<string,string>
+        {
+            ["--bg"] = Hex(ArtworkTheme.Bg), ["--bg-2"] = Hex(ArtworkTheme.Bg2), ["--bg-3"] = Hex(ArtworkTheme.Bg3),
+            ["--text"] = Hex(ArtworkTheme.Text), ["--muted"] = Hex(ArtworkTheme.Muted), ["--dim"] = Hex(ArtworkTheme.Dim),
+            ["--accent"] = Hex(ArtworkTheme.Accent), ["--accent2"] = Hex(ArtworkTheme.Accent2), ["--on-accent"] = Hex(ArtworkTheme.OnAccent),
+            ["--ok"] = Hex(ArtworkTheme.Ready), ["--bad"] = Hex(ArtworkTheme.Bad), ["--amber"] = Hex(ArtworkTheme.Warn)
+        };
+        return "Object.entries(" + JsonSerializer.Serialize(colors) + ").forEach(([key,value])=>document.documentElement.style.setProperty(key,value));";
+    }
+}

@@ -10,7 +10,7 @@ public sealed partial class ClassicSurface
 {
     NativeWebView? _marketplace;
     bool _marketplaceReady;
-    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ThemeScript());}
+    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ColorScript());}
     string _marketplaceError = "", _marketplaceHelp = "";
     /// <summary>the page's own line for the help bar: what is picked in it</summary>
     public void MarketplaceHelp(string text) { _marketplaceHelp = text; InvalidateVisual(); }
@@ -104,7 +104,7 @@ public sealed partial class ClassicSurface
             {
                 if (!e.IsSuccess) MarketplaceFailed("The system web view could not load the mod browser.");
             };
-            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ThemeScript() + "});</script></head>"));
+            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
             _marketplace = view;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);

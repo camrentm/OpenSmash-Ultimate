@@ -59,7 +59,6 @@ public sealed partial class ClassicSurface
     {
         float s = _s, r = H * 1.5f;
         using (var b = new SolidBrush(ArtworkTheme.Bg)) g.FillRectangle(b, 0, 0, W, H);
-        if (ArtworkTheme.Luminance(ArtworkTheme.Bg) < .5f) return;
         using var side = new SolidBrush(Color.FromArgb(255, 226, 228, 232));
         g.FillRectangle(side, 0, 0, W, H);
         using var mid = new SolidBrush(ArtworkTheme.Bg);

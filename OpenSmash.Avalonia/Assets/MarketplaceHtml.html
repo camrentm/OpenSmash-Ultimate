@@ -7,7 +7,7 @@
 <style>
 /*@osm-fonts*/
   /* The launcher's own look (Visuals/Theme.cs): a plain page, rounded cards and buttons, body type in sentence case, one
-   * accent for what is chosen or the main action. The colors come from the player's theme (LauncherTheme.cs ThemeScript). */
+   * accent for what is chosen or the main action. The colors come from the launcher (Look.cs ColorScript). */
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   /* The host draws its chrome in "launcher pixels" (window height / 720) and gives this view the 503 of them under its
@@ -16,18 +16,18 @@
   html { font-size: calc(100vh / 50.3); }   /* 1rem = 10 launcher px */
 
   :root {
-    --bg: #050505;
-    --bg-2: #0d0d0e;
-    --bg-3: #151517;
-    --text: #f4f4f2;
-    --muted: #b4b4b0;
-    --dim: #8a8a86;
-    --accent: #ff3b30;
-    --accent2: #d42a20;
+    --bg: #f0f1f4;
+    --bg-2: #fcfcfd;
+    --bg-3: #dce3ea;
+    --text: #161b20;
+    --muted: #465058;
+    --dim: #6e7880;
+    --accent: #148eb0;
+    --accent2: #0f6d88;
     --on-accent: #fff;
-    --amber: #ffc21a;
-    --ok: #3dff8a;
-    --bad: #ff6b61;
+    --amber: #945c00;
+    --ok: #0e7a3e;
+    --bad: #c4241c;
     --line: color-mix(in srgb, var(--text) 20%, transparent);
     --line-soft: color-mix(in srgb, var(--text) 13%, transparent);
     --edge: color-mix(in srgb, var(--text) 45%, transparent);
@@ -37,7 +37,7 @@
     --pad: clamp(2.8rem, calc(9.6rem - (100rem - 100vw) * .18), 9.6rem);   /* the launcher's margin (ClassicSurface.cs Gutter) */
     --round: .5rem;
     --round-card: .8rem;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html, body { height: 100%; background: transparent; color-scheme: normal; }
