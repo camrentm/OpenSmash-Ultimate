@@ -130,7 +130,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             bool Looks() => Get<DispatcherTimer>("_menuTimer").IsEnabled;
             Check(!Looks() && Get<object?>("_menuPads") == null, "start: no controller is read behind the game");
             Until(() => window.IsVisible, "back after the game"); Over(play, "over");
-            Check(!s.HasPrompt && s.CurrentView == "play" && Get<string>("_playOpen") == "mods", "end: back on the menu it was started from, and nothing said"); Check(Looks(), "end: controllers are looked for again");
+            Check(!s.HasPrompt && s.CurrentView == "play" && Get<string>("_playOpen") == "mods", "end: back on the menu it was started from, and nothing said"); Check(Looks(), "end: controllers are looked for again"); Check(s.IsFocused, "end: the keys work again");
             Check(File.Exists(In("build/work/start_seconds.txt")), "start: how long it took is kept for the next one's ring");
             For(.6); Frame("back");
             void Own(string method) => typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, null);

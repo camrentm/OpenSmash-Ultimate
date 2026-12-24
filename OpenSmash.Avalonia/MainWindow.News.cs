@@ -141,7 +141,7 @@ public sealed partial class MainWindow
         if (!IsVisible) { Surface.BackInSight(); Show(); }
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Topmost = true; Topmost = false;
-        Activate();
+        Activate(); Surface.Focus();
         Surface.InFrontOfGame(); Surface.OpenNewsPage(page);
     }
 }

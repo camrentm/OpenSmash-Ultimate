@@ -150,7 +150,8 @@ static class RealWindowChecks
                     me.Refresh(); var worked = me.TotalProcessorTime; var clock = Stopwatch.StartNew(); await Task.Delay(4000); me.Refresh();
                     double share = (me.TotalProcessorTime - worked).TotalMilliseconds / clock.ElapsedMilliseconds * 100; Console.WriteLine($"   behind: {Holds()}, {share:0.00} % of a processor");
                     Check(share < 2, $"behind: next to nothing is worked on ({share:0.00} %)"); if (web) Check(Web() == 0, "behind: the web view's processes are gone"); else Console.WriteLine("SKIP behind: no web view here");
-                    Check(await Until(() => IsWindowVisible(hwnd), 15), "behind: back"); clock.Restart(); int painted = s.Painted; await Until(() => s.Painted > painted + 1, 5); Console.WriteLine($"   painted again after {clock.ElapsedMilliseconds} ms"); await play; await Task.Delay(1500); Picture("behind-back"); Console.WriteLine("   after: " + Holds());
+                    Check(await Until(() => IsWindowVisible(hwnd), 15), "behind: back"); clock.Restart(); int painted = s.Painted; await Until(() => s.Painted > painted + 1, 5); Console.WriteLine($"   painted again after {clock.ElapsedMilliseconds} ms"); await play; await Task.Delay(1500); Picture("behind-back");
+                    Key(0x0D); await Task.Delay(900); Check(Get<string>("_playOpen") != "", "behind: the keys work after the game"); Key(0x1B); await Task.Delay(700); Console.WriteLine("   after: " + Holds());
                     if (web) { s.Navigate("mods_browser"); s.EnsureMarketplace(); Check(await Until(() => Web() > 0, 15), "behind: Browse mods opens again"); await Task.Delay(2500); Picture("browse-again"); s.Navigate("play"); await Task.Delay(400); }
                 });
                 await Part("folders", async () =>

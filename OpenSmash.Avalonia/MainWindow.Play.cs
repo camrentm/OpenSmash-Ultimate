@@ -170,7 +170,7 @@ public sealed partial class MainWindow
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
         if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
-        Activate(); Surface.InvalidateVisual();
+        Activate(); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 
     void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started)
