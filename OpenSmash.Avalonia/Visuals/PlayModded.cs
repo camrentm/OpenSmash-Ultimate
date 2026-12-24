@@ -36,7 +36,7 @@ public sealed partial class ClassicSurface
         // (the round side from the bottom up)
         (float X, float Y)[] Round(float top, float bottom) => Enumerable.Range(0, 13).Select(i => bottom + (top - bottom) * i / 12).Select(y => (Left(y), y)).ToArray();
         (float X, float Y)[] First(float top, float bottom, float right) => [(right, top), (right, bottom), .. Round(top, bottom)];
-        const float a = 62, b = 254, c = b + gap, d = c + 120, e = d + gap, f = e + 120, turn = (f - a) / 2, turnY = a + turn, turnX = 1240 - turn;
+        const float a = 64, b = 248, c = b + 26, d = c + 117, e = d + gap, f = e + 117, turn = (f - a) / 2, turnY = a + turn, turnX = 1240 - turn;
         // (the half circle's part between two heights, from the top down)
         (float X, float Y)[] End(float top, float bottom)
         {
@@ -51,7 +51,7 @@ public sealed partial class ClassicSurface
         ];
     }, (41, 25), (ModdedDiscX, ModdedDiscY - ModdedDiscR), (41, 38), (ModdedDiscX, ModdedDiscY + ModdedDiscR), 0, new(0, 64, 384, 552), .46f, new(334, 552, 800, 60), .05f, ModdedSky, Big: .7f, Narrow: (w, from, to) =>
     {
-        const float x = 40, gap = 14, lean = 16; float h = (to - from - 2 * gap) / 3.5f, y2 = from + 1.5f * h + gap, y3 = y2 + h + gap;
+        const float x = 40, gap = 14, lean = 16; float h = (to - from - 2 * gap - 10) / 3.5f, y2 = from + 1.5f * h + gap + 10, y3 = y2 + h + gap;
         return [new[] { (x + lean, from), (w - x + lean, from), (w - x, from + 1.5f * h), (x, from + 1.5f * h) },
             .. TileRow(2, x + lean, w - x + lean, (y2, y2), (y2 + h, y2 + h), lean, gap), .. TileRow(2, x + lean, w - x + lean, (y3, y3), (y3 + h, y3 + h), lean, gap)];
     });

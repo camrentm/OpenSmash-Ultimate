@@ -196,8 +196,8 @@ public sealed partial class ClassicSurface
 
         // the answers
         float aw = Math.Min(250 * s, (inner - 16 * s) / 2), ah = 50 * s, ay = y + h - ah - 24 * s;
-        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - 2 * aw - 16 * s, ay, aw, ah, 18 * s);
-        PaintAnswer(g, new("folder:use", "Use this folder", true, f.At != "" && f.Trouble == ""), left + inner - aw, ay, aw, ah, 18 * s);
+        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - 2 * aw - 16 * s, ay, aw, ah, AnswerPx * s);
+        PaintAnswer(g, new("folder:use", "Use this folder", true, f.At != "" && f.Trouble == ""), left + inner - aw, ay, aw, ah, AnswerPx * s);
         PopFade(g, st);
     }
 }

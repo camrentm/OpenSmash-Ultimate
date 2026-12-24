@@ -44,7 +44,7 @@ public sealed partial class ClassicSurface
     // Two buttons of the size of Vanilla's, one over the other, beside the logo in a head of the room's mark. The code's page is laid out alike, with its own mark whole.
     static MenuLook RoomLook => new(_ =>
         [[(168, 106), (708, 144), (702, 316), (138, 292)], [(136, 314), (700, 338), (680, 498), (112, 496)]],
-        (13.5f, 17), (1022, 272), (35, 17), (1702, 240), 0, new(800, 40, 444, 464), .5f, new(66, 530, 770, 76), Big: .7f, Behind: "room");
+        (13.5f, 17), (1022, 272), (35, 17), (1702, 240), 0, new(800, 40, 444, 464), .5f, new(66, 520, 770, 76), Big: .7f, Behind: "room");
     static MenuLook CodeLook => new(_ =>
         [[(158, 130), (836, 160), (826, 316), (134, 306)], [(132, 328), (470, 333), (452, 458), (114, 460)], [(496, 333), (824, 338), (814, 454), (478, 458)]],
         (23, 24), (1040, 292), (44, 24), (1181, 287), 0, default, 0, new(106, 486, 720, 60), Behind: "join");

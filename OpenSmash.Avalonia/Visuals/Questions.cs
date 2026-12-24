@@ -48,14 +48,14 @@ public sealed partial class ClassicSurface
     }
 
     static readonly Color AskInk = Color.FromArgb(255, 32, 38, 46);
-    const float AskPad = 36, AskHead = 64, AskButton = 54;
+    const float AskPad = 36, AskHead = 64, AskButton = 54, AnswerPx = 20;
     void PaintBox(Graphics g, int W, int H, Question q, float seen, float size)
     {
         float s = _s, mw = Math.Min(q.Wide * s, W - 40 * s), pad = AskPad * s, inner = mw - 2 * pad, gap = 16 * s, bh = AskButton * s;
         using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
 
         // the answers, all as wide as the longest: beside each other, or above each other in a window too narrow for that
-        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, q.Answers.Max(a => ArtworkTheme.TextWidth(g, a.Text, FB(18 * s, true))) + 60 * s);
+        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s)) + 60 * s);
         int across = Math.Max(1, q.Answers.Length); bool stacked = false;
         if (across * wide + (across - 1) * gap > inner)
         {
@@ -95,30 +95,34 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < q.Answers.Length; i++)
         {
             var a = q.Answers[stacked ? q.Answers.Length - 1 - i : i];   // (the main one is the last beside the others, the first above them)
-            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, 18 * s);
+            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, AnswerPx * s);
         }
         PopFade(g, st);
     }
 
-    // One answer: a slanted tile, yellow for what the box is for (red where that takes something away) and pale for the others, framed while it is the chosen one.
+    // One answer, as the game's OK: a straight tile, yellow for what the box is for (red where that takes something away) and pale for
+    // the others. Chosen, it has the rows' frame, its colour in full and its word in white with a black edge.
     void PaintAnswer(Graphics g, Answer a, float x, float y, float w, float h, float px)
     {
-        float s = _s, k = Math.Min(h * .24f, 13 * s);
-        (float, float)[] shape = [(x + k, y), (x + w, y), (x + w - k, y + h), (x, y + h)];
-        bool on = a.On && _hover == a.Id; Color tint = ArtworkTheme.Accent;
+        float s = _s;
+        (float, float)[] shape = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+        bool on = a.On && _hover == a.Id;
         void Fill((float X, float Y)[] at, Color c) { using var p = PolyPath(at); using var b = new SolidBrush(A(c)); g.FillPath(b, p); }
         Pressable(g, a.Id, shape, () =>
         {
-            if (on) { Fill(Wider(shape, 8 * s), FrameOrange); Fill(Wider(shape, 6.5f * s), FrameYellow); BreatheFrame(g, shape, 6 * s, 3.5f * s); }
-            Fill(Wider(shape, 3 * s), a.On ? Color.Black : Color.FromArgb(255, 150, 156, 163));
-            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Loses ? SetupRed : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(tint) : ArtworkTheme.Mix(tint, Color.White, .8f);   // (the page's colour: pale, and full once chosen)
-            Fill(shape, fill);
-            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Loses ? .16f : a.Main || !on ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
-            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Loses ? Color.White : a.Main ? Color.FromArgb(255, 44, 32, 6) : on && tint.R * .3f + tint.G * .59f + tint.B * .11f < 170 ? Color.White : ArtworkTheme.Mix(tint, Color.Black, .72f);
-            string text = OpenSmash.Launcher.UiLocale.Text(a.Text);
-            float at = Math.Min(px, px * (w - 28 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
-            var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
-            ArtworkTheme.Label(g, text, f, A(ink), x + (w - tw) / 2, y, h);
+            if (on)
+            {
+                float o = 8 * s;
+                using (var b = new LinearGradientBrush(new RectangleF(x - o, y - o, w + 2 * o, h + 2 * o), A(FrameYellow), A(FrameOrange), LinearGradientMode.Horizontal)) g.FillRectangle(b, x - o, y - o, w + 2 * o, h + 2 * o);
+                BreatheFrame(g, shape, 8 * s, 3.5f * s);
+            }
+            Fill(Wider(shape, (on ? 3.5f : 2) * s), !a.On ? Color.FromArgb(255, 150, 156, 163) : on ? Color.Black : SlateEdge);
+            Fill(shape, !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Loses ? SetupRed : a.Main ? on ? Color.FromArgb(255, 255, 214, 40) : Color.FromArgb(255, 253, 228, 62) : on ? Vivid(ArtworkTheme.Accent) : Pale);
+            if (on) Hatch(g, x, y, w, h, .12f);
+            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : on || a.Loses ? Color.White : a.Main ? Color.FromArgb(255, 60, 40, 8) : Slate;
+            bool dense = UiLocaleText(a.Text).Any(c => c >= 0x2e80);   // (kanji and hangul fill up under a black edge at this size)
+            if (dense && on && a.Main && !a.Loses) ink = Color.FromArgb(255, 60, 40, 8);
+            PaintWord(g, a.Text, x + w / 2, y + h / 2, Math.Min(px, px * (w - 28 * s) / Math.Max(1, WordWidth(a.Text, px))), ink, on && !dense ? 1 : 0);
         });
         if (a.On) AddHit(a.Id, x, y, w, h);
     }
@@ -204,7 +208,7 @@ public sealed partial class ClassicSurface
             [new("share_prompt:cancel", "Close")], 760, 16 + 2 * 70, (d, x, y, w) =>
             {
                 float s = _s, gap = 16 * s, bw = Math.Min(200 * s, (w - 190 * s) / 2 - gap), left = x + w - 2 * bw - gap, ry = y + 22 * s;
-                float px = 17 * s, most = new[] { "Copy code", "Save file", "Paste code", "Open file" }.Max(l => ArtworkTheme.TextWidth(d, l, FB(px, true))); px = Math.Min(px, px * (bw - 30 * s) / most);   // (all four alike)
+                float px = 19 * s, most = new[] { "Copy code", "Save file", "Paste code", "Open file" }.Max(l => WordWidth(l, px)); px = Math.Min(px, px * (bw - 30 * s) / most);   // (all four alike)
                 foreach (var (name, code, codeText, file, fileText) in new[] { ("Your mods", "share_prompt:copy", "Copy code", "share_prompt:share", "Save file"), ("A friend's mods", "share_prompt:paste", "Paste code", "share_prompt:install", "Open file") })
                 {
                     var (f, shown) = FitNav(d, name, 19 * s, left - x - 14 * s);

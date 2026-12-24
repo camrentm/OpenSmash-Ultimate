@@ -107,7 +107,7 @@ public sealed partial class ClassicSurface
         {
             float w = 190 * s, h = 46 * s, x = cx - w / 2, y = Math.Min(H - h - 26 * s, cy + r + 160 * s);
             AddHit("play:stop", x, y, w, h);
-            PaintAnswer(g, new("play:stop", "Cancel"), x, y, w, h, 18 * s);
+            PaintAnswer(g, new("play:stop", "Cancel"), x, y, w, h, AnswerPx * s);
         }
         g.Restore(clip);
     }
