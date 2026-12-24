@@ -663,7 +663,7 @@ public sealed partial class ClassicSurface
             PadSlider(g, trackX, (top + 18) * s, trackW, 17 * s, Glide(id, (value - min) / (float)(max - min), 45, _pressed == id), edit || here && !_keys, on);
             if (on) AddHit(id, trackX - 6 * s, top * s, trackW + 12 * s, slide * s);
         }
-        float sy0 = y + head + 12 + 2 * rad + 10;
+        float sy0 = y + head + 12 + 2 * rad + 16;
         Slider("sticks:dz:" + k, "Dead zone", dead, 0, StickCalibration.MaxDeadzone, sy0, out _dzTrackX[k], out _dzTrackW[k]);
         Slider("sticks:range:" + k, "Range", range, StickCalibration.MinOuter, 100, sy0 + slide, out _rangeTrackX[k], out _rangeTrackW[k]);
     }

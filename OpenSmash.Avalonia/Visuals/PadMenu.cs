@@ -80,7 +80,7 @@ public sealed partial class ClassicSurface
             if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
         // (Controls opened with the mouse: every button can be tried there, until a direction shows that the controller is to be used)
-        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; _menuWay = ""; }
+        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; _menuWay = ""; pressed.Clear(); }
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
         bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
