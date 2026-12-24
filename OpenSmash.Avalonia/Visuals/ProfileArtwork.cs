@@ -970,10 +970,10 @@ public sealed partial class ClassicSurface
         }, rows, mine, place);
     }
 
-    // (names come from the board as they are: never looked up for a translation)
     // The regions keep their short names in every language: a translated "NA East" is too long for the row.
     static string RegionName(int i) => i == 0 ? UiLocale.Text("All") : RankedBoard.RegionLabels[i].Replace("EAST", "East");
 
+    // (names come from the board as they are: never looked up for a translation)
     void DrawName(Graphics g, string name, Font f, Color color, float x, float y, float h)
     {
         var (cap, top) = ArtworkTheme.Caps(f);

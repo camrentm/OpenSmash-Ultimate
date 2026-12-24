@@ -177,14 +177,6 @@ public sealed partial class ClassicSurface
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }
-    // The yellow frame round Profile's small buttons, which have no look of their own for being chosen.
-    void PaintPageFocus(Graphics g)
-    {
-        if (true || !_keys || HasPrompt || _view != "profile" || _hover == "" || _hover.StartsWith("comp:tab:") || !FocusItems().Exists(i => i.Id == _hover)) return;
-        var r = _hits.Last(h => h.Id == _hover).R; float s = _s;
-        foreach (var (by, wide, c) in new[] { (4.5f, 6f, Color.Black), (4.5f, 3.5f, Color.FromArgb(255, 255, 224, 32)) })
-            using (var p = ArtworkTheme.RoundRect(r.X - by * s, r.Y - by * s, r.Width + 2 * by * s, r.Height + 2 * by * s, 5 * s)) using (var pen = new Pen(c, wide * s)) g.DrawPath(pen, p);
-    }
     bool HandleFocusKey(Key key)
     {
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter)) return false;
