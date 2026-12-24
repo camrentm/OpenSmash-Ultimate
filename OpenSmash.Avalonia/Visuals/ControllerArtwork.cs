@@ -337,9 +337,10 @@ public sealed partial class ClassicSurface
             for (int i = 0; i <= pads.Count; i++)   // (the keyboard last)
             {
                 bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : pads[i].Name; float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
-                ListLine(g, pickX * s, iy, pickW * s, itemH * s, board ? keys : !keys && pads[i] == sel, At(id));
+                bool hot = At(id); if (hot) using (var b = new SolidBrush(Vivid(PageColor()))) g.FillRectangle(b, (pickX + 4) * s, iy, (pickW - 8) * s, itemH * s);
+                else ListLine(g, pickX * s, iy, pickW * s, itemH * s, board ? keys : !keys && pads[i] == sel, false);
                 px *= Math.Min(1, (pickW - 60) * s / WordWidth(called, px));
-                PaintWord(g, called, (pickX + 18) * s + WordWidth(called, px) / 2, iy + itemH * s / 2, px, OptInk);
+                PaintWord(g, called, (pickX + 18) * s + WordWidth(called, px) / 2, iy + itemH * s / 2, px, hot ? Color.White : OptInk);
                 AddHit(id, pickX * s, iy, pickW * s, itemH * s);
             }
         }
@@ -472,7 +473,7 @@ public sealed partial class ClassicSurface
 
         // beside the circle: its button (what to do now, while it is measured), and Calibrate
         float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 100 ? 36 : 28;
-        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 100 ? 11.5f : 13.5f) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
+        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 100 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
         else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", k == 0 ? "Left stick click" : "Right stick click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
         string calibrate = "sticks:calibrate:" + k;
         PadButton(g, calibrate, turn ? "Start over" : "Calibrate", bx * s, (by + (layout?.GameCube == true && !turn ? (high - btn) / 2 : high - btn)) * s, bw * s, btn * s, ready, Here(calibrate));
