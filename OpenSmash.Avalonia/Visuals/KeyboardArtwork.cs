@@ -25,6 +25,7 @@ internal sealed class KeyMap(string iniPath)
     string read = "\0"; Dictionary<string, int[]> keys = []; string player = "0";
     public string? Capturing { get; private set; }
     public string Status { get; private set; } = "";
+    public string About { get; private set; } = "";   // (the button that is about)
     public string Player { get { Read(); return player; } }
     HashSet<int> before = [];
 
@@ -65,7 +66,7 @@ internal sealed class KeyMap(string iniPath)
         "LSTICK" => "Left stick click", "RSTICK" => "Right stick click", "WALK" => "Walk", _ => PadProfile.ButtonLabel(button),
     });
 
-    public void Begin(string button, IEnumerable<int> held, bool pad = false) { Capturing = button; before = [.. held]; Status = UiLocale.Format(pad ? "Choose a key for {0}." : "Press a key for {0}. Esc to cancel.", Called(button)); }
+    public void Begin(string button, IEnumerable<int> held, bool pad = false) { Capturing = About = button; before = [.. held]; Status = UiLocale.Format(pad ? "Choose a key for {0}." : "Press a key for {0}. Esc to cancel.", Called(button)); }
     public bool Cancel() { if (Capturing == null) return false; Capturing = null; Status = "Cancelled."; return true; }
     public void LetGo(int code) => before.Remove(code);
     // A key pressed while one is waited for. (One still held from before does not count.)
@@ -75,11 +76,11 @@ internal sealed class KeyMap(string iniPath)
         if (!Usable(code)) { Status = "The game keeps that key for itself. Press another one."; return; }
         Capturing = null; Write("keyboard", button, Name(code), UiLocale.Format("{0} is now {1}.", Called(button), UiLocale.Text(Name(code))));
     }
-    public void Default(string button) => Write("keyboard", button, null, UiLocale.Format("{0} is back to default.", Called(button)));
-    public void StepPlayer(int way) { int to = ((int.Parse(Player) + way) % 9 + 9) % 9; Write("general", "keyboard_player", to.ToString(), to == 0 ? "The keyboard does not play." : UiLocale.Format("The keyboard plays as player {0}.", to)); }
+    public void Default(string button) { About = button; Write("keyboard", button, null, UiLocale.Format("{0} is back to default.", Called(button))); }
+    public void StepPlayer(int way) { About = ""; int to = ((int.Parse(Player) + way) % 9 + 9) % 9; Write("general", "keyboard_player", to.ToString(), to == 0 ? "The keyboard does not play." : UiLocale.Format("The keyboard plays as player {0}.", to)); }
     public void Reset()
     {
-        string text = file.Text(); foreach (string b in Buttons.Concat(["STICK_L", "STICK_R"])) text = PadProfile.Set(text, "keyboard", b, null);
+        About = ""; string text = file.Text(); foreach (string b in Buttons.Concat(["STICK_L", "STICK_R"])) text = PadProfile.Set(text, "keyboard", b, null);
         Save(text, "Keyboard reset.");
     }
     void Write(string section, string key, string? value, string done) => Save(PadProfile.Set(file.Text(), section, key, value), done);
@@ -238,7 +239,7 @@ public sealed partial class ClassicSurface
         float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
         PaintKeys(g, map, margin, boardY, room, bottom - boardY, focus, held, At);
         foreach (var paint in later) paint();
-        if (focus != "" && _help == "" && map.Capturing == null) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
+        if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
     }
 
     // ---- the drawn keyboard ----

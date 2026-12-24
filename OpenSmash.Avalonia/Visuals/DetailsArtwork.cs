@@ -241,14 +241,13 @@ public sealed partial class ClassicSurface
                 float iy = ly + 4 * s + (vi - first) * itemH;
                 bool hot = open && _dropdownHoverIndex == vi, sel = vals[vi] == current;
                 if (sel || hot)
-                    using (var b = new SolidBrush(A(sel ? Color.FromArgb(255, 248, 202, 66) : OptPale))) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
-                if (sel && hot) using (var pen = new Pen(A(Color.Black), 2.5f * s)) g.DrawRectangle(pen, fx + 6 * s, iy + 2 * s, fw - 12 * s, itemH - 4 * s);
+                    using (var b = new SolidBrush(A(hot ? Vivid(PageColor()) : Color.FromArgb(255, 248, 202, 66)))) g.FillRectangle(b, fx + 4 * s, iy, fw - 8 * s, itemH);
                 string opt = set.Labels != null && vi < set.Labels.Length ? set.Labels[vi] : vals[vi];
                 float opx = 19 * s, ow = WordWidth(opt, opx), oroom = fw - 66 * s; if (ow > oroom) { opx *= Math.Max(.6f, oroom / ow); ow = Math.Min(oroom, WordWidth(opt, opx)); }
-                bool ink = hot || sel;
-                Still(g, $"line:{opt}:{opx}:{ink}", fx + 20 * s, iy, ow, itemH, 3 * s, (d, l, t) => PaintWord(d, opt, l + ow / 2, t + itemH / 2, opx, ink ? OptInk : ArtworkTheme.Mix(OptInk, Color.White, .25f)));
+                Color ink = hot ? Color.White : sel ? OptInk : ArtworkTheme.Mix(OptInk, Color.White, .25f);
+                Still(g, $"line:{opt}:{opx}:{ink.ToArgb()}", fx + 20 * s, iy, ow, itemH, 3 * s, (d, l, t) => PaintWord(d, opt, l + ow / 2, t + itemH / 2, opx, ink));
                 if (sel)
-                    using (var pen = new Pen(A(Color.Black), Math.Max(1.6f, 2 * s)))
+                    using (var pen = new Pen(A(ink), Math.Max(1.6f, 2.6f * s)))
                         g.DrawLines(pen, new[] { new PointF(fx + fw - 30 * s, iy + itemH / 2), new PointF(fx + fw - 25 * s, iy + itemH / 2 + 5 * s), new PointF(fx + fw - 16 * s, iy + itemH / 2 - 5 * s) });
                 if (open) { float t = Math.Max(iy, ly), b = Math.Min(iy + itemH, ly + listH); if (b > t) AddHit($"set:{idx}:opt:{vi}", fx, t, fw, b - t); }
             }

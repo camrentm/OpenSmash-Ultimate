@@ -358,7 +358,7 @@ public sealed partial class ClassicSurface
     void PaintSettingsCorner(Graphics g, int W, int H)
     {
         if (_corner is not { } c) return;
-        float s = _s, w = CornerWidth(W); _corner = null;
+        float s = _s, w = CornerWidth(W);
         if (w == 0) return;
         float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = SetupTabbed ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
         bool chosen = c.On && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
