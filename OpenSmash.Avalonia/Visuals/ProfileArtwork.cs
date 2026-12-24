@@ -613,7 +613,13 @@ public sealed partial class ClassicSurface
         float rowsTop = y + pillH + 34 * s, rowsBottom = fy - 16 * s;
         if (tab == "ranked") PaintRankedRows(g, x, cw, rowsTop, rowsBottom);
         else PaintPointsRows(g, x, cw, rowsTop, rowsBottom, tab == "mastery");
-        if (_fighterPickOpen && pick) PaintFighterPick(g, boxX, y + pillH + 5 * s, boxW, bottom);
+        if (_fighterPickOpen && pick) { _fighterShutAt = Now; PaintFighterPick(g, boxX, y + pillH + 5 * s, boxW, bottom); }
+        else if (pick && Lively && Now - _fighterShutAt < .1)
+        {   // (it rolls up again; by then it answers nothing)
+            int hits = _hits.Count; string help = _help;
+            PaintFighterPick(g, boxX, y + pillH + 5 * s, boxW, bottom);
+            _hits.RemoveRange(hits, _hits.Count - hits); _help = help;
+        }
     }
 
     void PaintChevron(Graphics g, float cx, float cy, bool open)
@@ -761,7 +767,8 @@ public sealed partial class ClassicSurface
             return;
         }
         bool narrow = cw < 560 * s;
-        float icon = 24 * s, cIcons = x + 72 * s, cName = cIcons + (narrow ? 1 : 3) * (icon + 4 * s) + 8 * s;
+        int icons = narrow ? 1 : cw < 700 * s ? 2 : 3;   // (the names come first)
+        float icon = 24 * s, cIcons = x + 72 * s, cName = cIcons + (icons == 2 ? 2.4f : icons) * (icon + 4 * s) + 8 * s;
         float cRating = x + cw - 18 * s, cWl = cRating - Math.Max(74 * s, ArtworkTheme.TextWidth(g, "Rating", FB(13 * s, true), 0) + 16 * s), cTier = (narrow ? cRating - 70 * s : cWl - 80 * s) - 138 * s;
         BoardHead(g, top, narrow ? [("Player", cName, false), ("Tier", cTier, false), ("Rating", cRating, true)]
             : [("Fighters", cIcons, false), ("Player", cName, false), ("Tier", cTier, false), ("W / L", cWl, true), ("Rating", cRating, true)]);
@@ -771,7 +778,7 @@ public sealed partial class ClassicSurface
             var r = rows[i];
             PaintPlace(g, r.Rank > 0 ? r.Rank : i + 1, x, y, h);
             float ix = cIcons;
-            foreach (var f in r.Fighters.Take(narrow ? 1 : 3)) { DrawFighter(g, f.Fighter, ix, y + (h - icon) / 2, icon); ix += icon + 4 * s; }
+            foreach (var f in r.Fighters.Take(icons)) { DrawFighter(g, f.Fighter, ix, y + (h - icon) / 2, icon); ix += icon + 4 * s; }
             var nf = FB(16.5f * s, true);
             float room = cTier - cName - 12 * s;
             string name = NewsFit(g, r.Username, nf, room), tag = "#" + r.Tag.ToString("0000", CultureInfo.InvariantCulture);
@@ -838,7 +845,7 @@ public sealed partial class ClassicSurface
     }
 
     // ---- the mastery board's list of fighters: typing narrows it, the wheel and Up / Down move through it
-    bool _fighterPickOpen;
+    bool _fighterPickOpen; double _fighterShutAt = -9;
     string _fighterQuery = "";
     int _fighterSel, _fighterFirst, _fighterShown = 1;
 
@@ -861,7 +868,7 @@ public sealed partial class ClassicSurface
         var rows = FighterEntries();
         int shown = _fighterShown = Math.Clamp((int)((bottom - y - searchH - 2 * inset) / rowH), 1, Math.Max(1, rows.Count));
         _fighterFirst = Math.Clamp(_fighterFirst, 0, Math.Max(0, rows.Count - shown));
-        if (_hover != _fighterHover)
+        if (_fighterPickOpen && _hover != _fighterHover)
         {   // (the pointer moves the same selection as the arrows)
             _fighterHover = _hover;
             if (_hover.StartsWith("comp:pick:") && rows.FindIndex(k => "comp:pick:" + k == _hover) is >= 0 and var under) PickFighterLine(under);
@@ -872,7 +879,7 @@ public sealed partial class ClassicSurface
         if (Math.Abs(_fighterFirst - _fighterScroll) < .02f) _fighterScroll = _fighterFirst;
 
         // (it unrolls from under its box)
-        float h = searchH + shown * rowH + 2 * inset, open = ArtworkTheme.Ease(Clamp01((float)(Now - _fighterOpenAt) / .13f)), k = 3 * s;
+        float h = searchH + shown * rowH + 2 * inset, open = ArtworkTheme.Ease(Clamp01((float)(Now - _fighterOpenAt) / .13f)) * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _fighterShutAt) / .1f))), k = 3 * s;
         var roll = g.Save(); g.SetClip(new RectangleF(x - 30 * s, y - k, w + 60 * s, (h + 30 * s) * open + k), CombineMode.Intersect);
         using (var p = PolyPath((x - k, y - k), (x + w + k, y - k), (x + w + k, y + h + k), (x - k, y + h + k))) Glow(g, p, Color.Black, 14 * s, .6f);
         ListBox(g, x, y, w, h);
@@ -893,7 +900,7 @@ public sealed partial class ClassicSurface
         float rw = w - (bar ? 34 : 20) * s, rx = x + 10 * s;
         var list = g.Save(); g.SetClip(new RectangleF(x, ly - 6 * s, w, shown * rowH + 12 * s), CombineMode.Intersect);
         int first = (int)MathF.Floor(_fighterScroll);
-        foreach (int at in Enumerable.Range(first, shown + 1).Where(i => i >= 0 && i < rows.Count).OrderBy(i => i == _fighterSel))
+        foreach (int at in Enumerable.Range(first, shown + 1).Where(i => i >= 0 && i < rows.Count && i - _fighterScroll < shown).OrderBy(i => i == _fighterSel))
         {
             string? key = rows[at];
             float ry = ly + (at - _fighterScroll) * rowH + (at == _fighterSel ? Nudge.Y * .5f : 0), icon = 24 * s, bh = rowH - 4 * s;
@@ -969,7 +976,9 @@ public sealed partial class ClassicSurface
         _fighterPickOpen = false;
         if (id == "comp:fighter")
         {   // (opened at its top each time, nothing searched)
-            _fighterPickOpen = !open; _fighterQuery = ""; _fighterSel = _fighterFirst = 0; _fighterScroll = 0; _fighterOpenAt = _fighterDrawnAt = Now; _fighterHover = _hover;
+            _fighterPickOpen = !open;
+            if (open) return true;
+            _fighterQuery = ""; _fighterSel = _fighterFirst = 0; _fighterScroll = 0; _fighterOpenAt = _fighterDrawnAt = Now; _fighterHover = _hover;
         }
         else if (id.StartsWith("comp:tab:")) { _boardSide = _profIds.IndexOf(id) < _profIds.IndexOf("comp:tab:" + _profTab) ? -1 : 1; _boardTab = id[9..]; SelectProfile(id); }
         else if (id.StartsWith("comp:pick:"))
