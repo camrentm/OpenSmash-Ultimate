@@ -89,6 +89,7 @@ static class ModsChecks
                 Check(Plain("a: b.zip: There is no mod for the game in it.\nc.zip: Something else") == "a: b.zip: Darin ist keine Mod für das Spiel.\nc.zip: Something else", "mods: why a file was not added, in the player's language");
             }
             finally { OpenSmash.Launcher.UiLocale.Select(language); }
+            Check(Plain("urlopen error\nConnection refused") == "Check your internet connection, then try again.", "mods: no internet is said once");
 
             // (three switches while something else runs, one of them back again: one run for the two that are left)
             var sets = new List<string>(); void Asked(string id) { if (id == "mods:set") { var want = ((string[] Names, bool On))typeof(ClassicSurface).GetProperty("ModWanted", Any)!.GetValue(s)!; sets.Add(want.On + ":" + string.Join(",", want.Names)); } }

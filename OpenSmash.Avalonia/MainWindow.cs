@@ -356,7 +356,7 @@ public sealed partial class MainWindow : Window
         return why;
     }
     // (mods.py names the file first: "Red Suit.zip: The file is damaged ...", a line for each)
-    static string PlainCause(string why)=>string.Join("\n",why.Split('\n').Select(PlainLine));
+    static string PlainCause(string why)=>string.Join("\n",why.Split('\n').Select(PlainLine).Distinct());
     static string PlainLine(string why)=>why.LastIndexOf(": ",StringComparison.Ordinal) is var at and >0&&OpenSmash.Launcher.UiLocale.Text(why[(at+2)..]) is var said&&said!=why[(at+2)..]?why[..(at+2)]+said:new[]{"urlopen","timed out","getaddrinfo","Connection","SSL"}.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase))?"Check your internet connection, then try again.":why;
     async Task ModCommand(string command,string[]? names=null,bool refresh=true)
     {
