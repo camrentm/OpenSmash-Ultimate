@@ -312,6 +312,7 @@ void InitializeSettings() {
                 _iniValues[key] = IniValue(pads, "general", key) ?? SettingDefaults.Of(key);
             string padText = File.Exists(pads) ? File.ReadAllText(pads) : "";
             foreach (string key in PadProfile.Switches) _iniValues[key] = PadSwitch(padText, key);
+            _iniValues["menu_sounds"] = SoundsOn ? "on" : "off";   // (MenuSounds.cs)
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
             // code and the server typed here, for when that choice is picked again.
             string serverFile = Project.ConfigFile("online_server.txt");

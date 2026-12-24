@@ -179,7 +179,7 @@ public sealed partial class ClassicSurface : Control
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
-    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
+    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;if(_lead>0)Sound(MenuSound.Land);}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -315,6 +315,7 @@ public sealed partial class ClassicSurface : Control
             if(_presetAsk!="")PaintPresetAsk(g,W,H);
             if(_modal!=null)PaintModal(g,W,H);
             PaintPageFocus(g);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
+            SelectionSound();   // (MenuSounds.cs)
             surface.Canvas.Flush();
         }
         StartMotions();   // (SettingsMotion.cs)
@@ -339,7 +340,7 @@ public sealed partial class ClassicSurface : Control
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
+        _inputAt=Now;base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
         _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
         var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
@@ -383,6 +384,7 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
+            _inputAt=Now;if(e.Key==Key.Escape)BackSound();   // (MenuSounds.cs)
         base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown)_used=UsedLast.Keys;
         if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
         if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
@@ -418,7 +420,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
-        Fired(id);   // (Feel.cs)
+        Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
