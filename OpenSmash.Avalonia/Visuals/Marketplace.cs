@@ -80,6 +80,7 @@ public sealed partial class ClassicSurface
         return css.ToString();
     });
 
+    internal static bool WebViewUsed { get; private set; }   // (Program.cs)
     public void EnsureMarketplace()
     {
         if (_marketplace != null || _marketplaceError.Length > 0) return;
@@ -114,7 +115,7 @@ public sealed partial class ClassicSurface
                 if (!e.IsSuccess && _marketplace == view) MarketplaceFailed("The system web view could not load the mod browser.");
             };
             view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
-            _marketplace = view;
+            _marketplace = view; WebViewUsed = true;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);
             InvalidateMeasure();

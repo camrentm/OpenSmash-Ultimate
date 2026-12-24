@@ -16,7 +16,7 @@ on:
         type: string
         default: ''
       mac_only:
-        description: Only on macOS, and there also the launcher in a real window with pictures of it
+        description: Only on macOS (several kinds of machine, as one is often not free), and there also the launcher in a real window with pictures of it
         type: boolean
         default: false
 permissions:
@@ -28,7 +28,7 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","rid":"win-x64"}]' ||
-          inputs.mac_only && '[{"os":"macos-15","rid":"osx-arm64"}]' ||
+          inputs.mac_only && '[{"os":"macos-15","rid":"osx-arm64"},{"os":"macos-14","rid":"osx-arm64"},{"os":"macos-26","rid":"osx-arm64"},{"os":"macos-15-intel","rid":"osx-x64"}]' ||
           '[{"os":"windows-latest","rid":"win-x64"},{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Launcher-pages-${{ matrix.rid }}
+          name: Launcher-pages-${{ inputs.mac_only && matrix.os || matrix.rid }}
           path: ${{ runner.temp }}/pages/*.png
           retention-days: 14
       - if: ${{ !inputs.windows_only }}
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.windows_only }}
         with:
-          name: Experimental-Avalonia-${{ matrix.rid }}
+          name: Experimental-Avalonia-${{ inputs.mac_only && matrix.os || matrix.rid }}
           path: |
             dist/avalonia/*.zip
             dist/avalonia/*.tar.gz

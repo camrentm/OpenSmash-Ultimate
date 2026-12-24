@@ -11,6 +11,7 @@ using OpenSmash.Visuals;
 // --real-window on macOS and Linux: the launcher in a real window on a real desktop, with the system's own keys, mouse and pictures
 // (macOS: System Events and screencapture; Linux: xdotool and ImageMagick's import, on X11 or a Wayland desktop's XWayland). About a
 // minute; the computer should not be used meanwhile. Every check runs, and what failed is listed at the end.
+// (a Wayland desktop shows import nothing: OPENSMASH_TEST_CAMERA names a program that writes a picture of the screen to the file it is given)
 // OPENSMASH_TEST_SCREENSHOT=<folder>/x.png keeps pictures of the screen, OPENSMASH_TEST_LOG_PICTURES=1 writes them to the log.
 static class UnixWindowChecks
 {
@@ -22,6 +23,8 @@ static class UnixWindowChecks
     [DllImport(Graphics)] static extern void CGEventPost(uint tap, IntPtr what);
 
     static readonly bool Mac = OperatingSystem.IsMacOS();
+    // (OPENSMASH_TEST_MOUSE=0: without the mouse, where the desktop has none; XWayland ends when it is asked to move one there)
+    static readonly bool Mouse = Environment.GetEnvironmentVariable("OPENSMASH_TEST_MOUSE") != "0";
     static readonly List<string> failed = [];
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failed.Add(what); }
     static string? pictures; static int pictured;
@@ -37,7 +40,7 @@ static class UnixWindowChecks
     static async Task Picture(string name)
     {
         if (pictures == null) return; Directory.CreateDirectory(pictures); string file = Path.Combine(pictures, $"real-{++pictured:00}-{name}.jpg");
-        if (Mac) await Tool("/usr/sbin/screencapture", "-x", "-t", "jpg", file); else await Tool("import", "-window", "root", "-quality", "88", file);
+        if (Mac) await Tool("/usr/sbin/screencapture", "-x", "-t", "jpg", file); else if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_CAMERA") is { Length: > 0 } camera) await Tool(camera, file); else await Tool("import", "-window", "root", "-quality", "88", file);
         if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_LOG_PICTURES") == "1" && File.Exists(file)) Console.WriteLine($"PICTURE real-{pictured:00}-{name} {Convert.ToBase64String(File.ReadAllBytes(file))}");
     }
 
@@ -85,6 +88,7 @@ static class UnixWindowChecks
         try { life.Start([]); }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         if (failed.Count > 0) { Console.WriteLine($"{failed.Count} failed:\n  " + string.Join("\n  ", failed)); Environment.ExitCode = 1; }
+        if (OperatingSystem.IsLinux() && ClassicSurface.WebViewUsed) { Console.Out.Flush(); OpenSmash.Program.EndNow(Environment.ExitCode); }
     }
     static string Mods() => "{\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\",\"mods\":[" + string.Join(",", Enumerable.Range(1, 30).Select(i => $"{{\"name\":\"mod-{i}\",\"title\":\"Example mod {i}\",\"enabled\":{(i % 3 != 0 ? "true" : "false")},\"author\":\"Ann\"}}")) + "]}";
 
@@ -112,7 +116,7 @@ static class UnixWindowChecks
                 await Picture("open"); var area = screen.WorkingArea; var size = PixelSize.FromSize(window.ClientSize, window.DesktopScaling);
                 Check(window.IsActive, "open: in front"); Check(window.Position.X >= area.X && window.Position.Y >= area.Y && window.Position.X + size.Width <= area.Right && window.Position.Y + size.Height <= area.Bottom, "open: whole on the screen");
                 s.Navigate("play"); s.Focus(); await Task.Delay(500); await Key("Return", 36); await Task.Delay(700); Check(Get<string>("_playOpen") != "", "keys: Enter opens a menu"); await Key("Escape", 53); await Task.Delay(500); Check(Get<string>("_playOpen") == "", "keys: Esc leaves it");
-                s.SetMods(Mods()); s.Navigate("mods"); await Task.Delay(900); var at = At(window.ClientSize.Width / 2, window.ClientSize.Height * .6); if (Mac) MacMouse(5, at); else await Tool("xdotool", "mousemove", $"{at.X:0}", $"{at.Y:0}"); await Task.Delay(300);
+                s.SetMods(Mods()); if (!Mouse) return; s.Navigate("mods"); await Task.Delay(900); var at = At(window.ClientSize.Width / 2, window.ClientSize.Height * .6); if (Mac) MacMouse(5, at); else await Tool("xdotool", "mousemove", $"{at.X:0}", $"{at.Y:0}"); await Task.Delay(300);
                 if (Mac)
                 {   // (as two fingers on a trackpad: a few points at a time)
                     int was = Get<int>("_modScroll"); for (int i = 0; i < 40; i++) { CGEventPost(0, CGEventCreateScrollWheelEvent2(IntPtr.Zero, 0, 1, -3, 0, 0)); await Task.Delay(10); }
@@ -131,6 +135,7 @@ static class UnixWindowChecks
                 await Act("max"); await Task.Delay(1200); Check(Place() == before, $"max: back as it was ({before}; now {Place()})");
                 await Act("min"); await Task.Delay(1500); Check(window.WindowState == WindowState.Minimized, "min: minimized"); await Picture("minimized");
                 window.WindowState = WindowState.Normal; window.Activate(); await Task.Delay(1200); Check(Place() == before && window.IsActive, $"min: back as it was ({before}; now {Place()})");
+                if (!Mouse) return;
                 var corner = At(window.ClientSize.Width - 2, window.ClientSize.Height - 2); var was = window.ClientSize; double far = Mac ? 1 : window.DesktopScaling; await Drag(corner.X, corner.Y, corner.X - 160 * far, corner.Y - 40 * far); await Task.Delay(500);
                 Check(window.ClientSize.Width < was.Width - 100 && Math.Abs(window.ClientSize.Width * 9 / 16 - window.ClientSize.Height) < 2, $"corner: smaller, in the same shape ({was} to {window.ClientSize})"); await Picture("smaller");
                 var head = At(window.ClientSize.Width * .24, 24); var from = window.Position; await Drag(head.X, head.Y, head.X + 60, head.Y + 30); Check(window.Position != from, $"header: moves the window ({from} to {window.Position})");
