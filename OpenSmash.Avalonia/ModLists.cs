@@ -170,6 +170,6 @@ public sealed partial class MainWindow
                 finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
             }
             catch (Exception error) { Surface.Alert("Could not install", error.Message); }
-        });
+        }, "Install");
     }
 }

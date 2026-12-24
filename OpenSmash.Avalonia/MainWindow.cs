@@ -47,9 +47,9 @@ public sealed partial class MainWindow : Window
         Closing+=(_,e)=>
         {
             if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("Close the game","Close the game before exiting the launcher.");}
-            else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;_bootstrapCancel?.Cancel();});}
-            else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;_installerCancel?.Cancel();});}
-            else if(_hdrCancel!=null){e.Cancel=true;Surface.Confirm("Stop and close?","HDR isn't ready yet. What it already downloaded is kept for next time.",()=>{if(_hdrCancel==null){Close();return;}_closeAfterHdr=true;HdrStop();});}
+            else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;_bootstrapCancel?.Cancel();},"Stop","Keep going");}
+            else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;_installerCancel?.Cancel();},"Stop","Keep going");}
+            else if(_hdrCancel!=null){e.Cancel=true;Surface.Confirm("Stop and close?","HDR isn't ready yet. What it already downloaded is kept for next time.",()=>{if(_hdrCancel==null){Close();return;}_closeAfterHdr=true;HdrStop();},"Stop","Keep going");}
             else if(Surface.OperationRunning){e.Cancel=true;Surface.Alert("Working","Wait for the current mod operation to finish before closing.");}
         };
         Opened+=(_,_)=>
@@ -172,7 +172,7 @@ public sealed partial class MainWindow : Window
                 case "clear:firmware":Surface.SetFolder("firmware","");break;
                 case "act:check" when Surface.IsInstaller:await CheckFiles();break;
                 case "act:install":case "act:resume":await Install();break;
-                case "act:stop":Surface.Confirm("Stop the build?","Nothing that finished is lost. You can resume from this screen.",()=>_installerCancel?.Cancel());break;
+                case "act:stop":Surface.Confirm("Stop the build?","Nothing that finished is lost. You can resume from this screen.",()=>_installerCancel?.Cancel(),"Stop","Keep going");break;
                 case "act:logs":
                     string log=RequireProject().PathIn("build","logs");Directory.CreateDirectory(log);Commands.OpenPath(log);break;
                 case "mods:refresh":case "act:refresh":await CheckExternalChanges(force:true);break;
@@ -193,7 +193,7 @@ public sealed partial class MainWindow : Window
                     catch{Surface.PluginActivity(false,failed:true);throw;}break;
                 case "setup_add":await AddPluginFiles();break;
                 case "act:remove":
-                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?","Remove "+string.Join(", ",names)+" from this project?",async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}});break;
+                    string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm("Remove mods?","Remove "+string.Join(", ",names)+" from this project?",async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}},"Remove");break;
                 case "act:build":await ModCommand("build");break;
                 case "act:rebuild":
                     string rebuild=await Surface.ShowRebuildPrompt();
@@ -206,7 +206,7 @@ public sealed partial class MainWindow : Window
                 case "update:build":await RebuildAll();break;   // Maintenance.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":
-                    if(await PickFolder("Choose a destination for dump and build","Move game files") is { } target)Surface.Confirm("Move game files?","Move dump and build into "+target+"? Close the game first. This can take a while; links are left in their place.",async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}});break;
+                    if(await PickFolder("Choose a destination for dump and build","Move game files") is { } target)Surface.Confirm("Move game files?","Move dump and build into "+target+"? Close the game first. This can take a while; links are left in their place.",async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}},"Move");break;
                 default:
                     if(id.StartsWith("modtoggle:")&&int.TryParse(id[10..],out int row))await ModCommand(Surface.ModEnabled(row)?"disable":"enable",Surface.ModNames(row));
                     else if(id.StartsWith("modvariant:"))await ModCommand("enable",[id[11..]]);

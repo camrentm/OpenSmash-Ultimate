@@ -443,7 +443,8 @@ public sealed partial class ClassicSurface : Control
         UpdateNativeControls();InvalidateVisual();
     }
     public void Alert(string title,string message) { _modal=new Prompt{Title=title,Body=message};UpdateNativeControls();InvalidateVisual(); }
-    public void Confirm(string title,string message,Action yes) { _modal=new Prompt{Title=title,Body=message,Yes="Yes",No="Cancel",OnYes=yes};UpdateNativeControls();InvalidateVisual(); }
+    /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
+    public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel") { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,OnYes=yes};UpdateNativeControls();InvalidateVisual(); }
     public void BeginInstall()
     {
         ResetSteps();_running=true;_succeeded=false;_jobStart=DateTime.Now;_view="build";IsInstaller=true;_log.Clear();_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();

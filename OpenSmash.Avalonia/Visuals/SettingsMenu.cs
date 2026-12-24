@@ -364,7 +364,7 @@ public sealed partial class ClassicSurface
         if (_corner is not { } c) return;
         float s = _s, w = CornerWidth(W);
         if (w == 0) return;
-        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = SetupTabbed ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
+        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = SetupTabbed || !Lively ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
         bool chosen = c.On && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
         px *= Math.Min(1, (w - 120 * s) / tw);
