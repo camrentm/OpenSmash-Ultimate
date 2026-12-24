@@ -6,7 +6,8 @@ namespace OpenSmash.Visuals;
 
 static class CardPictures
 {
-    // (what they may take on the card, in bytes: ten times the window, which is Play and two of its menus)
+    // (what they may take on the card, in bytes: seven times the window, which is Play with the menu under its selected panel, and the one that was left last. The
+    // driver holds copies of its own on top, so every one that stays costs more than its points)
     static long _room = 64L << 20;
     static readonly object _lock = new();
     static readonly LinkedList<Bitmap> _soon = [], _wanted = [];   // (_soon: a menu that is opening needs them)
@@ -102,7 +103,7 @@ static class CardPictures
     }
     static long _begun;
     /// <summary>a frame is about to be written down, in a window of this size</summary>
-    public static void Begin(int w, int h) { _begun = Environment.TickCount64; lock (_lock) (_open, _room) = ([], Math.Clamp(40L * w * h, 48L << 20, 256L << 20)); }
+    public static void Begin(int w, int h) { _begun = Environment.TickCount64; lock (_lock) (_open, _room) = ([], Math.Clamp(28L * w * h, 48L << 20, 192L << 20)); }
     // (one that holds another shows what that one does: taken from all there are, it is only for the moment of a wipe)
     public static void Written(Shot frame) { lock (_lock) { if (frame.Nested) foreach (var other in _frames.Values) _open.UnionWith(other); _frames[frame] = _open; _open = []; } }
     public static void End(Shot frame) { lock (_lock) _frames.Remove(frame); }

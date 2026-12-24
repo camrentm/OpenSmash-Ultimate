@@ -214,6 +214,39 @@ class OsMods(unittest.TestCase):
                              'cut.zip: The file is damaged or did not finish downloading. Download it again.')
             self.assertIn('Blue Suit', self.state()['mods'])
 
+    def test_a_damaged_list_of_mods_is_read_from_its_copy(self):
+        self.run_cmd('enable', 'Alpha')
+        path = os.path.join(self.dir, 'mods', 'mods.json')
+        before = self.state()
+        for damaged in ('', '{"order": ["Alpha"', chr(0) * 40, '[]'):
+            with open(path, 'w') as f:
+                f.write(damaged)
+            code, lines = self.run_cmd('disable', 'Alpha')
+            self.assertEqual(code, 0, lines)
+            after = self.state()
+            self.assertEqual((after['order'], sorted(after['mods'])), (before['order'], sorted(before['mods'])))
+            self.assertEqual({n: m for n, m in after['mods'].items() if n != 'Alpha'}, {n: m for n, m in before['mods'].items() if n != 'Alpha'})
+            self.run_cmd('enable', 'Alpha')
+        os.remove(path)   # (taken away on purpose: starts over)
+        self.run_cmd('disable', 'Alpha')
+        self.assertFalse(any(m['enabled'] for m in self.state()['mods'].values()))
+
+    def test_a_copy_that_stops_half_way_leaves_nothing(self):
+        with tempfile.TemporaryDirectory() as away:
+            os.makedirs(os.path.join(away, 'Night', 'stage'))
+            with open(os.path.join(away, 'Night', 'stage', 'b.nutexb'), 'wb') as f:
+                f.write(b'x')
+            before, copy = self.state(), shutil.copytree
+
+            def full(source, to, *more, **how):   # (it calls itself for the folders inside)
+                copy(source, to, *more, **how)
+                raise OSError(28, 'No space left on device')
+            with unittest.mock.patch('shutil.copytree', full):
+                code, lines = self.run_cmd('add', os.path.join(away, 'Night'))
+            self.assertEqual((code, self.state()), (1, before))
+            self.assertIn('No space left', self.result(lines)['error'])
+            self.assertEqual([n for n in os.listdir(os.path.join(self.dir, 'mods')) if 'ight' in n or n.startswith('.')], [])
+
     def test_export_then_import_a_list(self):
         listed = os.path.join(self.dir, 'mine.json')
         code, lines = self.run_cmd('export-list', listed)

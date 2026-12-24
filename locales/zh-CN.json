@@ -921,6 +921,8 @@
     "Install 7-Zip or bsdtar to open this file (package 7zip, p7zip or libarchive-tools).": "请安装 7-Zip 或 bsdtar 以打开此文件（软件包：7zip、p7zip 或 libarchive-tools）。",
     "There is no mod for the game in it.": "里面没有适用于游戏的模组。",
     "Not added": "未添加",
+    "This is not a mod list. Your friend makes one with Share.": "这不是模组列表。你的好友可以用“分享”创建。",
+    "The drive is full. Free some space, then try again.": "磁盘已满。请释放一些空间后重试。",
     "GameBanana did not answer": "GameBanana 没有响应",
     "Check your internet connection, then try again.": "请检查网络连接，然后重试。",
     "No mods found": "未找到模组",

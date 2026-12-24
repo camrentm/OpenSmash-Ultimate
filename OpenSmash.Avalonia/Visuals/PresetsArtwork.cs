@@ -598,7 +598,7 @@ public sealed partial class ClassicSurface
         float ah = g.MeasureString(UiLocale.Text(about), FB(17 * s), (int)tw).Height, all = 44 * s + 16 * s + ah + 30 * s + 50 * s, y = wide ? top + (bottom - top - all) / 2 : top + 20 * s;
         var st = PushFade(g, e, 0);
         RowText(g, "No presets yet", 40 * s, ArtworkTheme.Text, x, y, tw, 44 * s);
-        ArtworkTheme.DrawWrapped(g, about, FB(17 * s), A(ArtworkTheme.Muted), x - 2 * s, y + 60 * s, tw + 4 * s, ah + 4 * s);
+        ArtworkTheme.DrawWrapped(g, about, FB(17 * s), A(ArtworkTheme.Muted), x - 5 * s, y + 60 * s, tw + 4 * s, ah + 4 * s);
         button("ps:new", "New preset", x + 2 * s, y + 90 * s + ah, 190 * s, 50 * s, true, 18 * s);
         _help = UiLocale.Text("Make a preset from the mods that are on now, or an empty one.");
         if (wide)

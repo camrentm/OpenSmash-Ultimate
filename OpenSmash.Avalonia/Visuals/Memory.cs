@@ -1,7 +1,6 @@
 // What the launcher lets go of while it is open. The pictures of a menu that was left stayed on the graphics card until the room there was
-// full (about 150 MB after a walk through every page, in a window of 2560 x 1540), and .NET let up to 200 MB of what nobody needs any
+// full (about 150 MB after a walk through every page, in a window of 2560 x 1540), and .NET let up to 155 MB of what nobody needs any
 // more lie before it cleared up. tests/desktop --memory lists what is held, page by page.
-using System.Runtime;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
@@ -11,7 +10,10 @@ public sealed partial class ClassicSurface
     /// <summary>once for every frame, or every few seconds at rest</summary>
     void LetGoOfUnseen()
     {
-        if (WindowFrame.OnCard && Now - _settledAt > 1)
+        WindowFrame.Unused = StartingGame ? 500 : 10_000;
+        // (the game is about to need the card: once the window is hidden nothing is drawn any more, and what is there then stays there)
+        if (WindowFrame.OnCard && StartingGame && Now - _settledAt > .3) { _settledAt = Now; _menuShown = []; _warm = ""; CardPictures.Settle(500, _ => false); }
+        else if (WindowFrame.OnCard && Now - _settledAt > 1)
         {
             _settledAt = Now;
             // (the way back to Play, and there the menu that Enter opens next, or the open one with the light of each choice)
@@ -22,6 +24,7 @@ public sealed partial class ClassicSurface
         // (a clearing of the newest things takes well under a millisecond while there are few of them)
         long made = GC.GetTotalAllocatedBytes();
         if (made - _clearedAt > 8 << 20) { _clearedAt = made; GC.Collect(0, GCCollectionMode.Forced, true); }
+        // (Direct3D's own Trim here as well brought nothing more: 452 against 453 MB on a Radeon 780M)
         // (all of it once the page has come to rest, and what is free goes back to the system)
         if (made - _restedAt > 4 << 20 && Now - _wokenAt > Living + 1) { _restedAt = _clearedAt = made; GC.Collect(2, GCCollectionMode.Aggressive, true, true); }
     }
