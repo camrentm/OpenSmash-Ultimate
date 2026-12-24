@@ -39,7 +39,7 @@ public sealed partial class ClassicSurface
         {
             foreach (char c in CodeOnly(text).ToLowerInvariant())
             {
-                if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Bump(Key.Right); continue; }
+                if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Refuse(Key.Right); continue; }
                 b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
                 if (b.Text.Length == CodeLetters) _hover = "key:done";
             }

@@ -423,7 +423,7 @@ public sealed partial class ClassicSurface : Control
         {
             if(HandleFocusKey(e.Key)){}   // (PadMenu.cs)
             else if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
-            else if(e.Key==Key.Escape)Bump(Key.Right);   // (this one has to be answered)
+            else if(e.Key==Key.Escape)Refuse(Key.Right);   // (this one has to be answered)
             else if(e.Key==Key.Enter&&_newModsPrompt)FinishChangeChoice("enable");
             else if(e.Key==Key.Enter&&_rebuildPrompt)FinishChangeChoice("refresh");
             else if(e.Key==Key.Enter&&_updatePrompt)FinishChangeChoice("update");

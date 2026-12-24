@@ -120,7 +120,7 @@ public sealed partial class ClassicSurface
             case Key.Enter:
                 string taken = choices.Contains(_hover) ? _hover : choices[at];
                 if (JustChanged(taken)) break;
-                if (_playOpen != "" && MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == taken && !i.On) == true) Bump(Key.Right);   // (not now: the help bar says why)
+                if (_playOpen != "" && MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == taken && !i.On) == true) Refuse(Key.Right);   // (not now: the help bar says why)
                 else Activate(taken);
                 break;
             default: return false;

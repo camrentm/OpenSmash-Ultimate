@@ -15,7 +15,9 @@ static class GameSoundChecks
         {
             Environment.SetEnvironmentVariable("OPENSMASH_SETTINGS_DIR", settings); Environment.SetEnvironmentVariable(GameSounds.Variable, null);
             var tracks = MenuSounds.GameTracks;
-            Check(Enum.GetValues<MenuSound>().All(tracks.ContainsKey), "every menu sound has a track of the game's");
+            Check(Enum.GetValues<MenuSound>().All(s => tracks.ContainsKey(s) == (s != MenuSound.Edge)), "every menu sound has a track of the game's, but the end of a list");
+            static double Loud(MenuSound s) => Math.Sqrt(MenuSounds.Samples(s).Sum(v => (double)v * v));
+            Check(MenuSounds.FromGame(MenuSound.Edge) == null && Loud(MenuSound.Edge) > 0 && Loud(MenuSound.Edge) < Loud(MenuSound.Bump) / 3, "which has a much softer one than a refusal");
             Check(GameSounds.Kept(tracks.Values).Count == 0, "without the game's files there are none of its sounds");
             byte[] made = MenuSounds.Wave(MenuSound.Move, 1);
             Check(GameSounds.Read(made) is { Rate: MenuSounds.Rate, Channels: 1 } own && own.Samples.SequenceEqual(MenuSounds.Samples(MenuSound.Move)), "and the launcher's own is heard");

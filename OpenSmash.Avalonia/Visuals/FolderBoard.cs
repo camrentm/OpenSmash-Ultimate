@@ -143,7 +143,7 @@ public sealed partial class ClassicSurface
         var f = _folders!; if (!id.StartsWith("folder:") || id == "folder:block") return;
         if (id == "folder:cancel") { Sound(MenuSound.Back); CloseFolders(); return; }
         if (id == "folder:up") { FolderUp(); return; }
-        if (id == "folder:use") { if (!f.Ready) { Bump(Key.Right); return; } Sound(MenuSound.Choose); CloseFolders(f.Files != null ? [.. f.Marked] : [f.At]); return; }
+        if (id == "folder:use") { if (!f.Ready) { Refuse(Key.Right); return; } Sound(MenuSound.Choose); CloseFolders(f.Files != null ? [.. f.Marked] : [f.At]); return; }
         if (f.Reading || !int.TryParse(id[11..], out int row) || row < 0 || row >= f.Rows.Count) return;
         Sound(MenuSound.Choose); f.Chosen = id; var chosen = f.Rows[row];
         if (!chosen.File) OpenFolder(chosen.Path);

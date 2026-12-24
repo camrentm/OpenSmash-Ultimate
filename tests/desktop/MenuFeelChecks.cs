@@ -51,12 +51,15 @@ static class MenuFeelChecks
             s.Confirm("A question", "With two answers.", () => { });
             Heard("beside a question's answers", () => Press(Key.PageUp));
             Heard("the first arrow, which shows what is selected", () => Press(Key.Up), MenuSound.Move);
-            Heard("no answer above", () => Press(Key.Up), MenuSound.Bump);
+            Heard("no answer above", () => Press(Key.Up), MenuSound.Edge);
+            Heard("no answer above, again", () => { for (int i = 0; i < 5; i++) { Press(Key.Up); Frame(.3); } });
+            Heard("to the other answer and its end", () => { foreach (var key in new[] { Key.Right, Key.Left, Key.Up }) { Press(key); Frame(); Frame(.3); } }, MenuSound.Move, MenuSound.Move, MenuSound.Edge);
             Heard("a question left with Escape", () => Press(Key.Escape), MenuSound.Back);
             s.Confirm("A question", "With two answers.", () => { });
             Heard("No", () => s.Activate("modal:no"), MenuSound.Back);
             s.Confirm("A question", "With two answers.", () => { });
             Heard("Yes", () => s.Activate("modal:yes"), MenuSound.Choose);
+            Heard("Join without a whole code", () => typeof(ClassicSurface).GetMethod("RoomGo", Any)!.Invoke(s, null), MenuSound.Bump);
 
             s.Navigate("settings"); Settle(); var tabs = (Array)Get("_settingsTabs")!; var open = typeof(ClassicSurface).GetMethods(Any).First(m => m.Name == "OpenSettingsPage" && m.GetParameters().Length == 1);
             Check(tabs.Length > 7, "Settings has its pages of buttons");

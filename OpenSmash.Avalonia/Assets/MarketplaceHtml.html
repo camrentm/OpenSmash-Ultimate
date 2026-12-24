@@ -2424,7 +2424,7 @@ window.__osmRetry = () => {
  * the host's __osm.key) go on from there to what is nearest that way. Enter presses it.
  */
 const pick = (() => {
-  let now = null, name = "", left = "", moved = false, anim = 0;
+  let now = null, name = "", left = "", moved = false, anim = 0, edge = "";
   const THINGS = "button:not(:disabled):not(.nav), .card:not(.empty), input.search, a[data-umc-external]";
   const HELP = [
     [".card", "See this mod and its files."], [".tab", "Show only this kind of mod."], [".search", "Find a mod by its name."],
@@ -2452,7 +2452,7 @@ const pick = (() => {
     if (!node) return;
     if (now !== node) {
       if (now) now.classList.remove("picked");
-      now = node;
+      now = node; edge = "";
       node.classList.add("picked");
       if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); turning = true; node.click(); turning = false; go(el.strip.querySelector(".active"), quiet); return; }
     }
@@ -2515,9 +2515,9 @@ const pick = (() => {
     if (box) {
       const b = box.getBoundingClientRect(), r = best && best.getBoundingClientRect(), way = key === "ArrowDown" ? 1 : -1;
       const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
-      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
+      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { edge = ""; sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
     }
-    sound(best ? "move" : "bump");
+    if (best) sound("move"); else if (edge !== key) { sound("edge"); edge = key; }   // (once, however often it is pressed there)
     if (best) { if (now === el.search) el.search.blur(); go(best); return; }
     // (nothing further that way: a small nudge, as on the launcher's own pages)
     const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
