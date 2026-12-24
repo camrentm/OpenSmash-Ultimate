@@ -37,7 +37,6 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
     // for a fifth of a second as it opened. No answer in half a second: it is painted without one)
     static long _askedAt, _tidiedAt;
-    internal static volatile bool Trim, Trimmed;   // (Memory.cs: asked for, and whether the last one was possible)
     internal static volatile int Unused = 10_000;   // (ms after which what Skia made for itself on the card goes: Memory.cs)
 
     /// <summary>false when the page was not painted yet: only black, to be painted again at the next frame of the screen</summary>
@@ -104,7 +103,6 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save); StartTimes.Drawn();
             // (what Skia made for itself on the card and has not used for a while goes, not only when its room is full)
             if (lease.GrContext is { } card && Environment.TickCount64 - _tidiedAt > Math.Min(2000, Unused)) { _tidiedAt = Environment.TickCount64; card.PurgeUnusedResources(Unused); }
-            if (Trim) { Trim = false; Trimmed = CardTrim.Run(lease); }
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -13,7 +14,7 @@ using SkiaSharp;
 
 // --memory [large] [detail]: what the launcher's memory goes to in a real window, at rest on Play and after each page (about 60 s).
 // "large": the window fills the screen. "detail": every picture the graphics card holds. A measurement for a person to read, not a check:
-// it has no limit to pass. What the card itself counts is not in it (Task Manager, Details, "GPU memory"). On a PC whose graphics chip shares the memory, "private" has a part of the card's pictures in it as well.
+// it has no limit to pass. On a PC whose graphics chip shares the memory, "private" has a part of the card's pictures in it as well.
 static class MemoryChecks
 {
     public static void Run(string[] args)
@@ -81,7 +82,7 @@ static class MemoryChecks
             asker.InvalidateVisual(); string card = await Task.WhenAny(answer.Task, Task.Delay(3000)) == answer.Task ? answer.Task.Result : "no answer from the card";
             me.Refresh(); var gc = GC.GetGCMemoryInfo();
             Console.WriteLine($"{name,-18} {s.Painted,4} frames, {me.PrivateMemorySize64 >> 20,5} MB private, {me.WorkingSet64 >> 20,5} in memory, {Resident(),5} own; .NET {GC.GetTotalMemory(false) >> 20} used, {gc.TotalCommittedBytes >> 20} held; {card}");
-            var kept = Kept(s); Console.WriteLine($"      kept pictures on the card: {kept.Count(k => k.On)} of {kept.Count}, {kept.Where(k => k.On).Sum(k => k.Size) >> 20} MB" + (WindowFrame.Trimmed ? "; trimmed" : ""));
+            var kept = Kept(s); Console.WriteLine($"      kept pictures on the card: {kept.Count(k => k.On)} of {kept.Count}, {kept.Where(k => k.On).Sum(k => k.Size) >> 20} MB" + (CardMemory() is { } used ? $"; the card for this program: {used.Own >> 20} MB of its own, {used.Shared >> 20} shared" : ""));
             if (detail) foreach (var one in kept.OrderByDescending(k => k.Size).Where(k => k.Size > 1 << 20)) Console.WriteLine($"      {one.Size / 1048576.0,7:0.0} {(one.On ? "on the card" : "written down")}, shown {one.Ago / 1000.0:0.0} s ago: {one.Name}");
             if (detail && kinds != null) foreach (var one in kinds.All.OrderByDescending(v => v.Value.Size).Take(25)) Console.WriteLine($"      {one.Value.Size / 1048576.0,7:0.0} {one.Value.Type}/{one.Value.Category}{(one.Value.Purgeable ? " (not in use)" : "")} {one.Key}");
         }
@@ -93,7 +94,7 @@ static class MemoryChecks
                 window.Activate(); await Task.Delay(1000);
                 double k = window.RenderScaling; Console.WriteLine($"{window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, on a card: {WindowFrame.OnCard}");
                 await Report("Play, after 1 s"); await Task.Delay(2 * Wait); await Report("Play");
-                foreach (string menu in new[] { "vanilla", "mods", "hdr", "ranked" }) { s.OpenPlayMenu(menu); s.InvalidateVisual(); await Task.Delay(Wait); await Report("Play, " + menu); }
+                foreach (string menu in s.HdrSupported ? new[] { "vanilla", "mods", "hdr", "arena" } : ["vanilla", "mods"]) { s.OpenPlayMenu(menu); s.InvalidateVisual(); await Task.Delay(Wait); await Report("Play, " + menu); }
                 s.OpenPlayMenu("");
                 foreach (string page in new[] { "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
                 await Task.Delay(20000); await Report("20 s later");
@@ -118,6 +119,28 @@ static class MemoryChecks
         return all;
     }
 
+    // Windows: what the graphics cards hold for this program, as the Task Manager counts it (dedicated and shared)
+    [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(in Guid what, out IntPtr factory);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumAdapters1(IntPtr self, uint at, out IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int QueryVideoMemoryInfo(IntPtr self, uint node, int segment, out VideoMemory info);
+    struct VideoMemory { public ulong Budget, Used, Free, Reserved; }
+    static T Method<T>(IntPtr self, int at) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self), at * IntPtr.Size));
+    static (long Own, long Shared)? CardMemory()
+    {
+        if (!OperatingSystem.IsWindows() || CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) != 0) return null;
+        (long own, long shared) = (0, 0); var three = new Guid("645967A4-1392-4310-A798-8053CE3E93FD");   // (IDXGIFactory1, IDXGIAdapter3)
+        for (uint i = 0; Method<EnumAdapters1>(factory, 12)(factory, i, out var adapter) == 0; i++)
+        {
+            if (Marshal.QueryInterface(adapter, ref three, out var third) == 0)
+            {
+                var ask = Method<QueryVideoMemoryInfo>(third, 14);
+                if (ask(third, 0, 0, out var a) == 0) own += (long)a.Used; if (ask(third, 0, 1, out var b) == 0) shared += (long)b.Used;
+                Marshal.Release(third);
+            }
+            Marshal.Release(adapter);
+        }
+        Marshal.Release(factory); return (own, shared);
+    }
     // (Linux: what is really in memory and nobody else's, for PrivateMemorySize64 counts what was only set aside there)
     static long Resident()
     {
