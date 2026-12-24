@@ -69,8 +69,7 @@ public sealed partial class ClassicSurface
         if (_news.Count == 0) return;
         _newsSel = Math.Clamp(i, 0, _news.Count - 1);
         _newsSelAt = Now;
-        if (show) NewsShowSelected();
-        InvalidateVisual();
+        if (show) { NewsShowSelected(); InvalidateVisual(); }   // (not shown: chosen while the wall is painted, under the pointer)
     }
 
     void OpenNewsPost(int i)
