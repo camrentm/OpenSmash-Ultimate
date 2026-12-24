@@ -2,6 +2,7 @@ using System.Reflection;
 using Avalonia.Headless;
 using OpenSmash;
 using OpenSmash.Core;
+using SkiaSharp;
 
 // The Profile page with a full board and a player who has played: what is there to press stays in the window and clear of the
 // rest at every size, and the page is drawn in each state (made-up players; no service is asked).
@@ -14,6 +15,19 @@ static class ProfileChecks
         ("okaeri",2210,2440,64,31,"Master","#B98CFF",["Snake","Samus"]),("Player",7,2402,53,28,"Master","#B98CFF",["Mr. Game & Watch","Sora"]),("Juniper",18,2377,71,49,"Master","#B98CFF",["Peach","Daisy"]),
         ("A very long player name",1234,2350,31,12,"Diamond","#6FD3FF",["Kirby"]),("Tycho",88,2318,45,30,"Diamond","#6FD3FF",["Roy","Chrom"]),("mossy",5021,2296,39,33,"Diamond","#6FD3FF",["Yoshi"]),("Quill",640,2274,27,19,"Diamond","#6FD3FF",["Link","Zelda"]),
     ];
+    // A home-made head in place of a fighter's stock icon: the real ones come with a release and are never in the repository.
+    static readonly Dictionary<string,byte[]> Heads=[];
+    internal static byte[] StandIn(string fighter)
+    {
+        string key=Fighters.IconFolder(fighter)??"";
+        if(Heads.TryGetValue(key,out var made))return made;
+        int n=key.Aggregate(7,(a,ch)=>(a*31+ch)&0xFFFF);
+        using var image=new SKBitmap(64,64);using var g=new SKCanvas(image);g.Clear(SKColors.Transparent);
+        using var fill=new SKPaint{IsAntialias=true,Color=SKColor.FromHsv(n%360,62,92)};using var line=new SKPaint{IsAntialias=true,Style=SKPaintStyle.Stroke,StrokeWidth=5,Color=SKColors.Black};
+        using var head=new SKPath();float ear=6+n/360%3*8;head.MoveTo(8,40);head.LineTo(10,ear);head.LineTo(26,16);head.LineTo(38,16);head.LineTo(54,ear);head.LineTo(56,40);head.QuadTo(54,60,32,60);head.QuadTo(10,60,8,40);head.Close();
+        g.DrawPath(head,fill);g.DrawPath(head,line);line.Style=SKPaintStyle.Fill;g.DrawOval(23,36,4,7,line);g.DrawOval(41,36,4,7,line);
+        using var png=image.Encode(SKEncodedImageFormat.Png,100);return Heads[key]=png.ToArray();
+    }
     public static void Run(string root,string? screenshotDir)
     {
         var window=new MainWindow([],root,enableBackgroundActions:false);window.Show();
@@ -23,6 +37,8 @@ static class ProfileChecks
         c.RankedAsked=true;c.TopMasteryAsked=true;c.MasteryAsked=true;
         string[] keys=["jack","fox","pickel","snake","gamewatch","peach","kirby","roy","yoshi","link"];
         c.TopMastery=Players.Select((p,i)=>new MasteryRow{Id="p"+i,Name=p.Name,Points=new[]{48200,40730,32410,26050,21860,18300,14220,10980,7740,5150}[i],Veteran=1000,Pos=i+1,MainFighter=keys[i]}).ToList();
+        Check(Mastery.FighterKeys.All(k=>Fighters.IconFolder(k)!=null),"Profile: every fighter of the list has a stock icon to ask for");
+        var asked=new HashSet<string>();c.IconBytes=k=>{asked.Add(Fighters.IconFolder(k)!);return StandIn(k);};
         void Frame(string name)
         {
             // (the first draw picks what is selected; a second later its flash and the slide are over)
@@ -67,6 +83,7 @@ static class ProfileChecks
             surface.Activate("comp:tab:ranked");Frame($"profile-new-ranked-{w}x{h}");Clear("ranked",w,h);Reach("ranked",w,h);
             surface.Activate("comp:tab:mastery");Frame($"profile-new-mastery-{w}x{h}");Clear("mastery",w,h);Reach("mastery",w,h);
             surface.Activate("comp:fighter");Frame($"profile-new-fighters-{w}x{h}");
+            Check(Mastery.FighterKeys.Take(5).All(k=>asked.Contains(Fighters.IconFolder(k)!)),"Profile: the fighter list shows stock icons");
             Check(hits.Any(x=>x.Id.StartsWith("comp:pick:"))&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"Profile: the fighter list stays in the window at {w}x{h}");
             surface.Activate("comp:fighter");
             // no board: on its way, none yet, and not to be had
