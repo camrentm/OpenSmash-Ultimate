@@ -122,9 +122,16 @@ static class MenuSounds
         PlaySound(at, IntPtr.Zero, 0x0001 | 0x0002 | 0x0004);   // (without waiting, nothing if it cannot, from memory)
     }
     static string? _folder, _player;
+    // (gone again when the launcher closes: each run that made a sound left one behind)
+    static string SoundFolder()
+    {
+        string folder = Directory.CreateTempSubdirectory("opensmash-sounds").FullName;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(folder, true); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } };
+        return folder;
+    }
     static void PlayFile(MenuSound sound, double loud)
     {
-        _folder ??= Directory.CreateTempSubdirectory("opensmash-sounds").FullName;
+        _folder ??= SoundFolder();
         _player ??= (OperatingSystem.IsMacOS() ? ["/usr/bin/afplay"] : new[] { "/usr/bin/pw-play", "/usr/bin/paplay", "/usr/bin/aplay" }).FirstOrDefault(File.Exists) ?? "";
         if (_player == "") { _broken = true; return; }
         var game = FromGame(sound); int level = (int)Math.Round(loud * 20); string file = Path.Combine(_folder, $"{sound}-{level}{(game == null ? "" : "-game")}.wav");
