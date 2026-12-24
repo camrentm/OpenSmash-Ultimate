@@ -272,6 +272,11 @@ public sealed partial class ClassicSurface
             var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
             to = NextItem(column, column.FindIndex(h => h.Id == from.Id), key) ?? NextItem(items, at, key);
         }
+        // (the list of controllers stands above everything beside it: from there to the nearest of the column at that side)
+        if (to == null && _remapFocus == "remap:pads" && !_padsOpen && key is Key.Left or Key.Right)
+        {
+            var from = items[at].R; to = items.Where(h => key == Key.Left ? h.R.Right <= from.Left : h.R.Left >= from.Right).OrderBy(h => h.R.Top).ThenBy(h => key == Key.Left ? from.Left - h.R.Right : h.R.Left - from.Right).FirstOrDefault().Id;
+        }
         if (to != null) { _remapFocus = to; _padSays = ""; _padReveal = true; } else if (key == Key.Left && SettingsSide && !_padsOpen) LeavePads(); else Bump(key);   // (Feel.cs)
         return true;
     }
