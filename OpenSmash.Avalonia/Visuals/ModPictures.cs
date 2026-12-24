@@ -92,15 +92,16 @@ public sealed partial class ClassicSurface
         try
         {
             using var ask = new HttpRequestMessage(HttpMethod.Get, url); ask.Headers.UserAgent.ParseAdd("OpenSmash");
-            using var answer = await PictureHttp.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead);
+            using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(60));   // (the client's own limit ends where the picture begins)
+            using var answer = await PictureHttp.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
             if (!answer.IsSuccessStatusCode || answer.Content.Headers.ContentLength > most) return null;
-            using var body = await answer.Content.ReadAsStreamAsync(); using var bytes = new MemoryStream();
+            using var body = await answer.Content.ReadAsStreamAsync(quiet.Token); using var bytes = new MemoryStream();
             var part = new byte[81920]; int n;
-            while ((n = await body.ReadAsync(part)) > 0) { bytes.Write(part, 0, n); if (bytes.Length > most) return null; }
+            while ((n = await body.ReadAsync(part, quiet.Token)) > 0) { bytes.Write(part, 0, n); if (bytes.Length > most) return null; }
             Directory.CreateDirectory(cache); string half = file + "." + Environment.ProcessId;
             await File.WriteAllBytesAsync(half, bytes.ToArray()); File.Move(half, file, true);   // (never half a picture)
             return file;
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or TaskCanceledException or UnauthorizedAccessException) { return null; }
+        catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException) { return null; }
     });
 }

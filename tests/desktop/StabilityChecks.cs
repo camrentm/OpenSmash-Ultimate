@@ -26,7 +26,7 @@ static class StabilityChecks
     {
         string root = Path.Combine(temporary, "stability-checks");
         var project = Install(root);
-        Presets(); Keyboard(Path.Combine(root, "keys.ini"));
+        Presets(); Keyboard(Path.Combine(root, "keys.ini")); Silence();
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
         void Frame() { s.FrozenTime += .6; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } }
@@ -120,6 +120,23 @@ static class StabilityChecks
         window.Close(); int third = read.Count / 3; double early = read.Skip(third).Take(third).Average(), late = read.TakeLast(third).Average();   // (single readings differ by 40 MB)
         Check(late - early < 40, $"memory stays level over {rounds} rounds through every page: {early:0} MB in the middle third, {late:0} MB in the last");
         static long Private() => long.Parse(File.ReadLines("/proc/self/smaps_rollup").First(l => l.StartsWith("Private_Dirty")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
+    }
+
+    // A network that drops in the middle of a download: the connection stays, and nothing comes any more.
+    static void Silence()
+    {
+        var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0); server.Start(); var usual = Releases.Silence; Releases.Silence = TimeSpan.FromSeconds(1);
+        string address = "http://127.0.0.1:" + ((System.Net.IPEndPoint)server.LocalEndpoint).Port + "/file"; var held = new List<System.Net.Sockets.TcpClient>();
+        try
+        {
+            var answers = Task.Run(async () => { while (true) { var c = await server.AcceptTcpClientAsync(); held.Add(c); await c.GetStream().ReadAsync(new byte[4096]); await c.GetStream().WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nhalf"u8.ToArray()); } });
+            var got = Task.Run(() => Releases.GetAsync(address));   // (this thread waits, so not on it)
+            bool ended = Task.WhenAny(got, Task.Delay(8000)).Result == got;
+            Check(ended && got.Exception?.InnerException is HttpRequestException, "a download whose network drops ends, and says so");
+            using var stop = new CancellationTokenSource(200); Releases.Silence = usual; var stopped = Task.Run(() => Releases.GetAsync(address, stop.Token));
+            Check(Task.WhenAny(stopped, Task.Delay(8000)).Result == stopped && stopped.IsCanceled, "one that the player stops is no error");
+        }
+        finally { Releases.Silence = usual; server.Stop(); foreach (var c in held) c.Dispose(); }
     }
 
     static void Presets()
