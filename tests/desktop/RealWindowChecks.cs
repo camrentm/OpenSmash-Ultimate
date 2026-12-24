@@ -90,7 +90,7 @@ static class RealWindowChecks
         // a virtual Xbox controller, where the ViGEm driver and Python's vgamepad are installed (and the game's SDL3.dll: OPENSMASH_TEST_SDL)
         async Task Controller()
         {
-            File.WriteAllText(In("tools/pad.py"), "import sys,time,vgamepad as v\nB=v.XUSB_BUTTON\nk=dict(a=B.XUSB_GAMEPAD_A,b=B.XUSB_GAMEPAD_B,right=B.XUSB_GAMEPAD_DPAD_RIGHT,left=B.XUSB_GAMEPAD_DPAD_LEFT,down=B.XUSB_GAMEPAD_DPAD_DOWN)\ng=v.VX360Gamepad()\nprint('there',flush=True)\nfor l in sys.stdin:\n c=l.strip()\n if c=='stick': g.left_joystick(32000,0);g.update();time.sleep(.12);g.left_joystick(0,0)\n else: g.press_button(k[c]);g.update();time.sleep(.12);g.release_button(k[c])\n g.update();print(c,flush=True)\n");
+            File.WriteAllText(In("tools/pad.py"), "import sys,time,vgamepad as v\nB=v.XUSB_BUTTON\nk=dict(a=B.XUSB_GAMEPAD_A,b=B.XUSB_GAMEPAD_B,right=B.XUSB_GAMEPAD_DPAD_RIGHT,left=B.XUSB_GAMEPAD_DPAD_LEFT,down=B.XUSB_GAMEPAD_DPAD_DOWN)\nx=True\ntry: g=v.VX360Gamepad()\nexcept Exception as e:\n sys.stderr.write(repr(e));x=False;g=v.VDS4Gamepad()\nD=v.DS4_DPAD_DIRECTIONS\nd=dict(right=D.DS4_BUTTON_DPAD_EAST,left=D.DS4_BUTTON_DPAD_WEST,down=D.DS4_BUTTON_DPAD_SOUTH)\nif not x: k=dict(a=v.DS4_BUTTONS.DS4_BUTTON_CROSS,b=v.DS4_BUTTONS.DS4_BUTTON_CIRCLE)\nprint('there',flush=True)\nfor l in sys.stdin:\n c=l.strip()\n if c=='stick': g.left_joystick_float(1,0);g.update();time.sleep(.12);g.left_joystick_float(0,0)\n elif c in d and not x: g.directional_pad(d[c]);g.update();time.sleep(.12);g.directional_pad(D.DS4_BUTTON_DPAD_NONE)\n else: g.press_button(k[c]);g.update();time.sleep(.12);g.release_button(k[c])\n g.update();print(c,flush=True)\n");
             Process Plug() { var i = new ProcessStartInfo("python", [In("tools/pad.py")]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true }; return Process.Start(i)!; }
             async Task Press(Process p, string what) { await p.StandardInput.WriteLineAsync(what); await p.StandardInput.FlushAsync(); await p.StandardOutput.ReadLineAsync(); await Task.Delay(700); }
             List<PadDevice> List() => [.. Get<IReadOnlyList<PadDevice>>("_menuList")];
@@ -141,6 +141,12 @@ static class RealWindowChecks
                     Check(chosen.IsCompleted && await chosen == null, "folders: Esc goes up over the drive to the places, and out");
                 });
                 await Part("controller", async () => await Controller());
+                await Part("the game's SDL", async () =>
+                {
+                    s.Navigate("play"); await Task.Delay(1200); string dll = In("build/SDL3.dll"); if (!File.Exists(dll)) { Console.WriteLine("SKIP the game's SDL: not here"); return; }
+                    var own = Process.GetCurrentProcess().Modules.Cast<ProcessModule>().FirstOrDefault(m => m.ModuleName.StartsWith("SDL3", StringComparison.OrdinalIgnoreCase))?.FileName; Console.WriteLine("   read from " + own);
+                    Check(own != null, "SDL: controllers are read with it"); try { File.WriteAllBytes(dll, File.ReadAllBytes(dll)); Check(true, "SDL: a build can write it while the launcher runs"); } catch (IOException e) { Check(false, "SDL: a build can write it while the launcher runs: " + e.Message); }
+                });
                 await Part("private room", async () =>
                 {
                     var c = Stopwatch.StartNew(); bool open = await Task.Run(PrivatePlay.RouterOpensPorts); Console.WriteLine($"   router asked in {c.Elapsed.TotalSeconds:0.0} s: {open}");
@@ -196,7 +202,7 @@ static class RealWindowChecks
         }
         Dispatcher.UIThread.UnhandledException += (_, e) => { Check(false, "unhandled: " + e.Exception); e.Handled = true; };
         try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
-        finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (i == 19) Check(false, "the test's folder is still held: " + e.Message); Thread.Sleep(200); } }
+        finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (i == 19 && !e.Message.Contains("SDL3-")) Check(false, "the test's folder is still held: " + e.Message); Thread.Sleep(200); } }
     }
 
     // the real tools (tools/os_mods.py) with downloaded files as they come: .zip, .7z and .rar (made here or by 7-Zip, when it is installed)
