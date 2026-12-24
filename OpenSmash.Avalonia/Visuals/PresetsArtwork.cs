@@ -174,6 +174,8 @@ public sealed partial class ClassicSurface
         return true;
     }
 
+    // The preset a controller's upper button deletes: the one picked in the list. Not from its mods, where it would look like the mod's.
+    string PresetToDelete => _view != "presets" || IsInstaller || HasPrompt ? "" : _presetFocus == "" ? _presets.Find(_presetEdit)?.Id ?? "" : _presetFocus.StartsWith("ps:sel:") ? _presets.Find(_presetFocus[7..])?.Id ?? "" : "";
     void PresetDelete(LaunchPreset p)
     {
         int at = _presets.Presets.IndexOf(p);
@@ -467,6 +469,7 @@ public sealed partial class ClassicSurface
         {
             var st = Enter(0, 90);
             var buttons = new[] { ("ps:delete", "Delete"), ("ps:rename", "Rename"), ("ps:default", isDefault ? "Remove as default" : "Set as default") };
+            if (ByPad) buttons = buttons[1..];   // (it has a button of its own for that: PadMenu.cs)
             float px = 14.5f * s, bh = 40 * s, bgap = 12 * s;
             var widths = buttons.Select(b => ArtworkTheme.TextWidth(g, b.Item2, FB(px, true)) + 34 * s).ToArray();
             float all = widths.Sum() + bgap * (widths.Length - 1);
