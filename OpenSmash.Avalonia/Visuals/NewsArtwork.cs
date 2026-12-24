@@ -728,7 +728,13 @@ public sealed partial class ClassicSurface
     // The opened post's background and top, and how large its picture is there.
     Bitmap NewsSheet(float w, float h, float headH) => Drawn("news:page", w, h, (to, w, h) => PaintNewsSheet(to, w, h, headH, _s));
     const float NewsHead = 96;
-    (bool Wide, float W, float H) NewsPostPicture(int W) { float cw = W - 2 * Gutter * _s; bool wide = cw >= 760 * _s; float w = wide ? cw * .515f : cw; return (wide, w, w * 9 / 16); }
+    (bool Wide, float W, float H) NewsPostPicture(int W)
+    {
+        float cw = W - 2 * Gutter * _s; bool wide = cw >= 760 * _s; if (!wide) return (false, cw, cw * 9 / 16);
+        // (on a very wide screen its height is what there is room for: over the count of the posts)
+        float w = Math.Min(cw * .515f, Math.Max(200 * _s, ClientSize.Height - (HeaderH + NewsHead + 36 + StatusH + 28 + 58 + 22) * _s) * 16 / 9);
+        return (true, w, w * 9 / 16);
+    }
     // Both are drawn while the wall stands still, one a frame, so that opening the selected post starts without a wait.
     void NewsPrepare(int W, float bottom)
     {

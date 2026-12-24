@@ -22,7 +22,8 @@ public sealed partial class ClassicSurface
         public Matrix Matrix => new(A, B, -B, A, X, Y);
     }
 
-    static (float X, float Y)[] ArcLine(float cx, float cy, float r, float from, float sweep, int steps = 48) =>
+    // (96 steps: a disc as high as a 4K window is still round, a third of a pixel off; with 48 its corners were seen)
+    static (float X, float Y)[] ArcLine(float cx, float cy, float r, float from, float sweep, int steps = 96) =>
         Enumerable.Range(0, steps + 1).Select(i => { float a = (from + sweep * i / steps) * MathF.PI / 180; return (cx + r * MathF.Cos(a), cy + r * MathF.Sin(a)); }).ToArray();
     static (float X, float Y)[] ArcBand(float cx, float cy, float r, float w, float from, float sweep) => [.. ArcLine(cx, cy, r + w / 2, from, sweep), .. ArcLine(cx, cy, r - w / 2, from + sweep, -sweep)];
 

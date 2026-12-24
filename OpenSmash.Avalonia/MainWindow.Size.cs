@@ -7,11 +7,13 @@ using OpenSmash.Core;
 namespace OpenSmash;
 
 // The window opens as it was closed: as large, and maximized or not (config/launcher.ini). Always in the middle of the
-// main screen, and never larger than fits there: the screen may be another one than last time.
+// main screen, and never larger than fits there: the screen may be another one than last time. On a small screen (a handheld,
+// a small laptop) it opens maximized until the player chooses otherwise: every bit of the page's text counts there.
 public sealed partial class MainWindow
 {
     double _sizeToKeep, _openedSize;   // (the width when not maximized: the height follows, KeepAspect)
     WindowState _stateToKeep = WindowState.Normal;   // (the last one but minimized)
+    bool _openedMaximized;
 
     void OpenAtSize()
     {
@@ -27,11 +29,16 @@ public sealed partial class MainWindow
             Position = new PixelPoint(screen.WorkingArea.X + (screen.WorkingArea.Width - w) / 2, screen.WorkingArea.Y + (screen.WorkingArea.Height - h) / 2);
         }
         _sizeToKeep = _openedSize = Width;
-        if (maximized) WindowState = _stateToKeep = WindowState.Maximized;
+        maximized ??= width <= 0 && Screens.Primary is { } main && Small(main.Bounds.Size, main.Scaling);
+        _openedMaximized = maximized.Value;
+        if (_openedMaximized) WindowState = _stateToKeep = WindowState.Maximized;
         // Looked at a moment later: while it is being maximized, the size may change before the state does.
         Resized += (_, _) => Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background);
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background); };
     }
+
+    /// <summary>800 lines or fewer, or so much scaling that no more than 640 are left: a window with a margin round it would be hard to read</summary>
+    internal static bool Small(PixelSize screen, double scaling) => screen.Height <= 800 || screen.Height / scaling <= 640;
 
     void NoteSize()
     {
@@ -40,16 +47,17 @@ public sealed partial class MainWindow
         if (WindowState == WindowState.Normal) _sizeToKeep = ClientSize.Width;
     }
 
-    (double Width, bool Maximized) KeptSize()
+    // (Maximized: null as long as the player has not chosen)
+    (double Width, bool? Maximized) KeptSize()
     {
-        if (_project == null) return (0, false);
+        if (_project == null) return (0, null);
         string file = _project.ConfigFile("launcher.ini");
         try
         {
             double.TryParse(IniFile.Value(file, "opensmash", "window_width"), NumberStyles.Float, CultureInfo.InvariantCulture, out double width);
-            return (width >= MinWidth && double.IsFinite(width) ? width : 0, IniFile.Value(file, "opensmash", "window_maximized") == "on");
+            return (width >= MinWidth && double.IsFinite(width) ? width : 0, IniFile.Value(file, "opensmash", "window_maximized") switch { "on" => true, "off" => false, _ => null });
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return (0, false); }   // (another program holds it: neither opening nor closing waits for that)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return (0, null); }   // (another program holds it: neither opening nor closing waits for that)
     }
 
     void KeepSize()
@@ -57,7 +65,7 @@ public sealed partial class MainWindow
         if (_project == null || _sizeToKeep <= 0) return;
         bool maximized = _stateToKeep == WindowState.Maximized, resized = Math.Abs(_sizeToKeep - _openedSize) > 1;
         // Only what the player changed: a size nobody chose goes on following the screen.
-        if (!resized && maximized == KeptSize().Maximized) return;
+        if (!resized && maximized == _openedMaximized) return;
         string file = _project.ConfigFile("launcher.ini");
         try
         {

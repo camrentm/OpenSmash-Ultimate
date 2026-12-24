@@ -708,7 +708,7 @@ public sealed partial class ClassicSurface
                 if (none && _modsChecked && !ModsWide)
                 {
                     var st = PushModsIn(g, 5);
-                    ArtworkTheme.DrawWrapped(g, UiLocaleText("Find some with Browse mods above. New ones turn on by themselves."), FB(16.5f * s), A(ArtworkTheme.Muted), x - 2 * s, top + 50 * s, cw, 60 * s);
+                    ArtworkTheme.DrawWrapped(g, UiLocaleText("Find some with Browse mods above. New ones turn on by themselves."), FB(15.5f * s), A(ArtworkTheme.Muted), x + 14 * s, top + 48 * s, cw - 28 * s, 60 * s);
                     PopFade(g, st);
                 }
             }

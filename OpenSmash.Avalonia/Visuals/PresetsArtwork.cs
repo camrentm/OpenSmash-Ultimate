@@ -497,7 +497,7 @@ public sealed partial class ClassicSurface
             string[] keys = ["auto", "on", "off"], names = ["Auto", "On", "Off"];
             int at = cur.CodePatches switch { null => 0, true => 1, _ => 2 };
             bool under = rw < 430 * s, on = framed.StartsWith("ps:code:");
-            float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : 82 * s, end = under ? 0 : 3 * pw + 16 * s + 34 * s;
+            float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : Within(names.Max(n => ArtworkTheme.TextWidth(g, n, FB(15.5f * s, true))) + 12 * s, 82 * s, 116 * s), end = under ? 0 : 3 * pw + 16 * s + 34 * s;
             if (on && !_presetFramedWas.StartsWith("ps:code:")) CloseIn(g, rx, y, rw, h, (float)(Now - _presetFramedAt));
             RowPlate(g, "presets", rx, y, rw, h, on);
             RowText(g, "Code patches", 20 * s, ModInk("presets", on, true), rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
