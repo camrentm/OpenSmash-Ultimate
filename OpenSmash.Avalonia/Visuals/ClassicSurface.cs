@@ -265,7 +265,7 @@ public sealed partial class ClassicSurface : Control
     {
         SetupMoved();   // (SetupMenu.cs)
         UpdateMarketplace();
-        _username.IsVisible=IsInstaller&&_view=="setup"&&_setupTab==0&&!HasPrompt;_username.Opacity=NameStill?1:0;   // (not seen while its row slides in, but ready)
+        _username.IsVisible=IsInstaller&&_view=="setup"&&_setupTab==0&&!HasPrompt;_username.Opacity=NameWritten?1:0;   // (InstallerArtwork.cs)
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs

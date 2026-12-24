@@ -17,7 +17,8 @@ public sealed partial class ClassicSurface
 
     // Setup opens as Play does: the mark lands on black. Then a round hole opens round it and the first page comes in behind.
     const float SetupLead = .85f, SetupOpens = .34f;
-    bool NameStill => !Lively || SettingsIn(3) >= 1 && !Opening;
+    // The page draws the name itself, so that it moves with its row; the box shows it only while it is written in.
+    bool NameWritten => _username.IsFocused && (!Lively || SettingsIn(3) >= 1 && !Opening);
     bool Opening => IsInstaller && _lead > 0 && Lively && Lead >= 0 && Lead < _lead + SetupOpens;
     /// <summary>a press while the first page is still covered opens it at once, and does nothing on the page</summary>
     bool SkipOpening()
@@ -209,14 +210,14 @@ public sealed partial class ClassicSurface
         float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Username", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
         using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, from, y + (h - bh) / 2, bw, bh, 0, _username.IsFocused);
         if (SetupMissing("setup:name")) using (var pen = new Pen(A(SetupRed), 3 * s)) g.DrawRectangle(pen, from, y + (h - bh) / 2, bw, bh);
-        if (!NameStill || string.IsNullOrEmpty(_username.Text))   // (the box itself comes when the row stands still)
+        if (!NameWritten || string.IsNullOrEmpty(_username.Text))
         {
-            string shown = Username == "" ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : Username;
-            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(Username == "" ? ArtworkTheme.Dim : OptInk), from + 11.5f * s, y, bw, h, localize: false);
+            string shown = string.IsNullOrEmpty(_username.Text) ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : _username.Text;
+            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? ArtworkTheme.Dim : OptInk), from + 11 * s, y, bw, h, localize: false);
         }
         AddHit("setup:name", x, y, w, h);
         var r = new Avalonia.Rect((from + 12 * s) / _pixelScale, (y + (h - bh) / 2 + 4 * s) / _pixelScale, Math.Max(1, (bw - 24 * s) / _pixelScale), (bh - 8 * s) / _pixelScale);
-        if (r != _nameRect || NameStill != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
+        if (r != _nameRect || NameWritten != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
 
     // Off and On beside each other, as in Settings.

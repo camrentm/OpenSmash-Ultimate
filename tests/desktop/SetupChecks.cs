@@ -144,6 +144,11 @@ static class SetupChecks
         p.Set("_setupSel", "setup:name"); p.Press("south"); Check(p.S.BoardText != null, "setup: a pad types the username on the on-screen keyboard"); p.Press("start"); p.Press("east"); p.Step();
         Check(p.S.BoardText == null, "setup: the on-screen keyboard closes again");
         p.Set("_setupSel", "setup:name"); p.Key(PhysicalKey.Enter); Check(p.Get<Avalonia.Controls.TextBox>("_username").IsFocused, "setup: Enter goes into the username's box");
+        using (var frame = p.Window.CaptureRenderedFrame()!) using (var file = new MemoryStream())
+        {   // (the theme's own look of a box with the focus is black)
+            frame.Save(file); file.Position = 0; using var seen = SkiaSharp.SKBitmap.Decode(file); var box = p.Get<Avalonia.Rect>("_nameRect"); var inside = seen.GetPixel((int)box.Right - 6, (int)box.Center.Y);
+            Check(inside.Red > 200 && inside.Green > 200 && inside.Blue > 200, $"setup: the username's box stays light while it is written in ({inside})");
+        }
         p.Window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None); p.Step(); Check(!p.Get<Avalonia.Controls.TextBox>("_username").IsFocused && p.Chosen is "pick:firmware" or "clear:firmware", "setup: the arrows leave the username's box");
 
         Folders(p, keys);

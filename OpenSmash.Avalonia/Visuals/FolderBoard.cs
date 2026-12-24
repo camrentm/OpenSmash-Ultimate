@@ -170,26 +170,26 @@ public sealed partial class ClassicSurface
         // the folders in it
         float list = top + 66 * s, slide = Lively ? ArtworkTheme.Ease(Clamp01((float)(Now - f.MovedAt) / .13f)) : 1, bar = f.Rows.Count > FolderRows ? 22 * s : 0, rw = inner - bar;
         var clip = g.Save(); g.SetClip(new RectangleF(x, list - 14 * s, w, FolderRows * pitch + 12 * s), CombineMode.Intersect); _alpha = e * slide; g.TranslateTransform(f.Way * 40 * s * (1 - slide), 0);
-        var name = FB(20 * s, true); int chosen = -1;
+        var name = FB(20 * s, true); int chosen = -1; float first = Glide("folders:" + f.Asked, f.First, 30);   // (the list runs to where it goes)
         for (int pass = 0; pass < 2; pass++)   // (the chosen one last: its frame lies over its neighbours)
-            for (int i = f.First; i < Math.Min(f.Rows.Count, f.First + FolderRows); i++)
+            for (int i = (int)first; i < Math.Min(f.Rows.Count, (int)MathF.Ceiling(first) + FolderRows); i++)
             {
                 string id = "folder:row:" + i; bool on = _hover == id; if (on) chosen = i; if (on != (pass == 1)) continue;
-                var row = f.Rows[i]; float ry = list + (i - f.First) * pitch; var lean = g.Save(); if (on) Lean(g);
+                var row = f.Rows[i]; float ry = list + (i - first) * pitch; var lean = g.Save(); if (on) Lean(g);
                 OptRow(g, left, ry, rw, rowH, left + rw - 70 * s, "folder", [], 20 * s, on, OptSince(id));
                 string shown = row.Name; float room = rw - 70 * s - rowH * 1.5f; while (shown.Length > 1 && ArtworkTheme.TextWidth(g, shown, name, 0, false) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 ArtworkTheme.DrawText(g, shown, name, A(on ? Color.White : ArtworkTheme.Fade(Color.FromArgb(255, 228, 234, 242), row.Hidden ? .62f : 1)), left + rowH * 1.24f, ry, room, rowH, localize: false);
                 float mid = left + rw - 32 * s, cy = ry + rowH / 2;
                 if (row.Fits) DrawMarkIn(g, "check", mid - 13 * s, cy - 13 * s, 26 * s, A(good));
                 else Poly(g, on ? OptInk : Color.FromArgb(255, 140, 150, 160), (mid - 5 * s, cy - 9 * s), (mid + 7 * s, cy), (mid - 5 * s, cy + 9 * s));
-                g.Restore(lean); AddHit(id, left, ry, rw, rowH);
+                g.Restore(lean); if (i >= f.First && i < f.First + FolderRows) AddHit(id, left, list + (i - f.First) * pitch, rw, rowH);
             }
         if (chosen < 0) OptSince("");
         if (f.Rows.Count == 0 && !f.Reading) ArtworkTheme.DrawText(g, f.Trouble != "" ? f.Trouble : "No folders in here.", FB(19 * s), A(Color.FromArgb(255, 96, 106, 116)), left, list, inner, FolderRows * pitch - 20 * s, StringAlignment.Center);
         g.Restore(clip); _alpha = e;
         if (bar > 0)
         {   // how far down the list is
-            float bx = left + inner - 8 * s, bh = FolderRows * pitch - (pitch - rowH), part = (float)FolderRows / f.Rows.Count, at = bh * (1 - part) * f.First / Math.Max(1, f.Rows.Count - FolderRows);
+            float bx = left + inner - 8 * s, bh = FolderRows * pitch - (pitch - rowH), part = (float)FolderRows / f.Rows.Count, at = bh * (1 - part) * first / Math.Max(1, f.Rows.Count - FolderRows);
             using (var b = new SolidBrush(A(Color.FromArgb(255, 208, 214, 221)))) g.FillRectangle(b, bx, list, 8 * s, bh);
             using (var b = new SolidBrush(A(OptSlate))) g.FillRectangle(b, bx, list + at, 8 * s, bh * part);
         }
