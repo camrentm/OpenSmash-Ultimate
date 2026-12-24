@@ -32,7 +32,7 @@ public sealed partial class ClassicSurface
     public Task<string> ChooseModImport()
     {
         _importChoice=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        _modal=new Prompt{Title="Add mod",Body="Copy a mod folder into this project, or add it as a symbolic link so changes to the original folder are shared. A link needs its original folder to stay in place. You choose the folder next.",Yes="Copy",Mid="Add as link",No="Cancel",OnYes=()=>_importChoice?.TrySetResult("copy"),OnMid=()=>_importChoice?.TrySetResult("link"),OnNo=()=>_importChoice?.TrySetResult("cancel")};
+        _modal=new Prompt{Title="Add mod",Body="Add a mod you downloaded, as it is (.zip, .7z or .rar) or unpacked in a folder. A linked folder stays where it is, and what you change in it changes here too.",Yes="Choose file",Also="Choose folder",Mid="Link folder",No="Cancel",OnYes=()=>_importChoice?.TrySetResult("file"),OnAlso=()=>_importChoice?.TrySetResult("copy"),OnMid=()=>_importChoice?.TrySetResult("link"),OnNo=()=>_importChoice?.TrySetResult("cancel")};
         UpdateNativeControls();InvalidateVisual();return _importChoice.Task;
     }
     public void CancelChangePrompt(){_importChoice?.TrySetResult("cancel");FinishChangeChoice("cancel");}

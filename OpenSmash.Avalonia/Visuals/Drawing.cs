@@ -167,13 +167,14 @@ sealed class Bitmap : IDisposable
     /// <summary>a frame of the window, as it is written down (WindowFrame.cs)</summary>
     public Bitmap(Shot shot,int w,int h) {(_shot,_w,_h)=(shot,w,h);}
     internal Shot? Shot => _shot;
+    internal SKPicture? Unseen => _image==null?_drawn:null;   // (written down, but not drawn by the card by itself yet)
     SKPicture? _drawn;
     /// <summary>a kept picture, only written down: the graphics card draws it into its own memory when it is first shown, and again if
     /// it had to make room there. The processor neither paints it nor holds it, unless something asks for its points.</summary>
     public static Bitmap ForCard(int w,int h,Action<Graphics> paint)
     {
         using var recorder=new SKPictureRecorder();
-        using(var g=Graphics.ForCard(recorder.BeginRecording(new SKRect(0,0,w,h))))paint(g);
+        using(var g=Graphics.ForCard(recorder.BeginRecording(new SKRect(0,0,w,h)),true))paint(g);
         return new Bitmap(recorder.EndRecording(),w,h);
     }
     Bitmap(SKPicture drawn,int w,int h) {(_drawn,_w,_h)=(drawn,w,h);}
@@ -208,7 +209,8 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         return new(canvas,false,WindowsRasterizer.CreateGraphics(bitmap,false),bitmap);
     }
     /// <summary>what is written down for the graphics card to draw (WindowFrame.cs)</summary>
-    public static Graphics ForCard(SKCanvas canvas)=>new(canvas){OnCard=true};
+    public static Graphics ForCard(SKCanvas canvas,bool kept=false)=>new(canvas){OnCard=true,_kept=kept};
+    bool _kept;   // (a picture that is kept, not a frame of the window)
     public bool OnCard {get;private init;}
     /// <summary>whether an earlier frame of the window lies in what was drawn</summary>
     public bool HoldsShot {get;private set;}
@@ -221,6 +223,9 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             canvas.DrawPicture(shot.Picture,alpha<1?p:null);canvas.RestoreToCount(save);return;
         }
         var dest=Rectangle.Round(r);
+        // (a kept picture within another, point for point: written into it, so that the card holds no copy of its own of what is only seen in others)
+        if(_kept&&alpha>=1&&blend==SKBlendMode.SrcOver&&dest==r&&image.Unseen is {} drawn&&dest.Width==image.Width&&dest.Height==image.Height)
+        { int save=canvas.Save();canvas.ClipRect(R(r));canvas.Translate(r.X,r.Y);canvas.DrawPicture(drawn);canvas.RestoreToCount(save);return; }
         canvas.DrawImage(!_moving&&Bitmap.Shrinks(image,dest)?image.Image(dest.Width,dest.Height):image.Image(),R(r),how,p);
     }
     /// <summary>images resized roughly but fast: for a picture that is on the move</summary>

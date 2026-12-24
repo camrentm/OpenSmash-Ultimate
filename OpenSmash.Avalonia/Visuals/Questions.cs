@@ -129,9 +129,10 @@ public sealed partial class ClassicSurface
         var answers = new List<Answer>();
         if (m.No != "") answers.Add(new("modal:no", m.No));
         if (m.Mid != "") answers.Add(new("modal:mid", m.Mid));
+        if (m.Also != "") answers.Add(new("modal:also", m.Also));
         answers.Add(new("modal:yes", m.Yes, true));
         int files = m.Files?.Count ?? 0;
-        Ask(g, W, H, new(m, m.Title, [(m.Body, 18), (m.Small, 15.5f)], [.. answers], m.Mid != "" ? 780 : files > 0 ? 700 : 640,
+        Ask(g, W, H, new(m, m.Title, [(m.Body, 18), (m.Small, 15.5f)], [.. answers], m.Also != "" ? 900 : m.Mid != "" ? 780 : files > 0 ? 700 : 640,
             files > 0 ? files * FoundRow + 14 : 0, files > 0 ? (d, x, y, w) => PaintFoundFiles(d, m.Files!, x, y, w) : null));
     }
 
