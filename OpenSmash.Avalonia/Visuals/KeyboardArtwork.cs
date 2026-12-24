@@ -162,7 +162,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, wide = W / s; var map = _keyMap!; bool roomy = wide >= PadWide;
         if (FrozenTime == null && TopLevel.GetTopLevel(this) is Window { IsActive: false }) _keysHeld.Clear();   // (a key let go elsewhere)
-        float margin = roomy ? Math.Max(40, (wide - 1200) / 2) : 24, room = wide - 2 * margin, gap = roomy ? 14 : 10;
+        float margin = roomy ? Math.Max(wide < 1100 ? 40 : 56, (wide - 1200) / 2) : 24, room = wide - 2 * margin, gap = roomy ? 14 : 10;
         bool At(string id) => _hover == id || _hover == "" && _keys && _remapFocus == id;
         var held = _keysHeld; string focus = map.Capturing ?? "";
         foreach (string b in KeyMap.Buttons) if (focus == "" && (At("keys:set:" + b) || At("keys:clear:" + b))) focus = b;

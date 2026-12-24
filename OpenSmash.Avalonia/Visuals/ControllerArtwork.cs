@@ -234,7 +234,7 @@ public sealed partial class ClassicSurface
     {
         PaintSectionHead(g, "Button layout", sub: true); Heard();
         float s = _s, wide = W / s; bool roomy = wide >= PadWide;
-        float margin = roomy ? Math.Min(40, (wide - PadWide) / 2 + 24) : 24, between = roomy ? 26 : 18, side = roomy ? Math.Clamp((wide - 2 * margin) * .245f, 236, 310) : (wide - 2 * margin - between) / 2;
+        float margin = roomy ? Math.Min(56, (wide - PadWide) / 2 + 24) : 24, between = roomy ? 26 : 18, side = roomy ? Math.Clamp((wide - 2 * margin) * .245f, 236, 310) : (wide - 2 * margin - between) / 2;
         if (roomy && wide > 1360) margin = (wide - 1280) / 2;
         float left = margin, right = wide - margin - side, midX = left + side + between, midW = right - between - midX, top = 148, bottom = 720 - StatusH - 20;
         var r = _remap; var st = _sticks; var sel = r?.Selected; var pads = r?.Pads ?? []; var layout = Layout();
@@ -290,7 +290,7 @@ public sealed partial class ClassicSurface
         void Cross(string head, float x, float y, bool letters = false)
         {
             PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s);
-            float gp = (roomy ? 6 : 4) + (letters ? 6 : 0), ch = (foursH - title - (roomy ? 26 : 18) - 2 * gp) / 3, cw = Math.Min(roomy ? 92 : 78, (side - 2 * inset - 2 * gp) / 3), k = roomy ? 5 : 4;
+            float gp = (roomy ? 6 : 4) + (letters ? 6 : 0), ch = (foursH - title - (roomy ? 26 : 18) - 2 * gp) / 3, cw = Math.Min(roomy ? letters ? 88 : 78 : 78, (side - 2 * inset - 2 * gp) / 3), k = roomy ? 5 : 4;
             float cx = x + (side - 3 * cw - 2 * gp) / 2, cy = y + title + (roomy ? 13 : 9), w3 = 3 * cw + 2 * gp, h3 = 3 * ch + 2 * gp, mx = cx + cw + gp, my = cy + ch + gp;
             if (letters)
             {
