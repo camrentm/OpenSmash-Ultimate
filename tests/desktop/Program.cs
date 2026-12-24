@@ -167,6 +167,7 @@ try
     int earlyExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-fail-fixture"],root),Path.Combine(root,"early-game.log"),()=>earlyReady++);
     Check(earlyExit==9&&earlyReady==0,"startup crashes retain their exit code without hiding the launcher");
 
+    OpenSmash.Visuals.WindowFrame.UseCard(false);   // (no window opens on a black frame to ask for one: WindowFrameChecks.cs)
     AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions {
         UseHeadlessDrawing = false }).SetupWithoutStarting();
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
@@ -456,6 +457,7 @@ try
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
+    ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     WindowFrameChecks.Run(root);

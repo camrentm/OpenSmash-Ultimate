@@ -45,6 +45,11 @@ static class WindowFrameChecks
                 int far = a.Zip(b).Count(p => Math.Max(Math.Abs(p.First.Red - p.Second.Red), Math.Max(Math.Abs(p.First.Green - p.Second.Green), Math.Abs(p.First.Blue - p.Second.Blue))) > 48);
                 Check(a.Length == b.Length && far < a.Length / 500, $"a frame for the graphics card shows what the processor paints ({i + 1}: {far} points differ)");
             }
+            // (the kept pictures of a page are only written down for the card, and hold no points of their own)
+            WindowFrame.UseCard(true); int asked = 0;
+            using var kept = Bitmap.ForCard(40, 30, g => { asked++; using var b = new SolidBrush(System.Drawing.Color.Red); g.FillRectangle(b, 10, 10, 20, 10); });
+            Check(asked == 1 && kept.Width == 40 && kept.Height == 30 && kept.Image().Width == 40 && ReferenceEquals(kept.Image(), kept.Image()), "a kept picture for the card is written down once");
+            Check(kept.Native.GetPixel(20, 15) == SKColors.Red && kept.Native.GetPixel(2, 2).Alpha == 0, "and painted by the processor when its points are asked for");
         }
         finally { WindowFrame.UseCard(false); }
     }

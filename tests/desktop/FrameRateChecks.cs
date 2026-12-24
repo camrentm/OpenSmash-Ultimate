@@ -26,7 +26,7 @@ static class FrameRateChecks
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
         string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         int heard = 0; if (!sounds) MenuSounds.Heard = _ => heard++;
-        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().SetupWithoutStarting();
+        OpenSmash.Program.Builder().SetupWithoutStarting();
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
         var clock = Stopwatch.StartNew(); var frames = new List<double>(); var busy = new List<double>(); int inactive = 0; bool counting = false; double last = 0;
         void Frame(TimeSpan _)

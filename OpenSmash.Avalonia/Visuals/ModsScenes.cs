@@ -16,7 +16,15 @@ public sealed partial class ClassicSurface
 
     /// <summary>a mod's kind: what its files are, or else what its category says</summary>
     static string KindOf(ModInfo mod) => mod == null ? "mods" : mod.Kind != "" ? mod.Kind : ModScene(mod.Category);
-    string KindOf(IEnumerable<string> names) => KindOf(_mods.FirstOrDefault(q => names.Contains(q.Name)));
+    // (kept by name until the list changes: every row asks in every frame)
+    readonly Dictionary<string, ModInfo> _modByName = []; (int, int) _modByNameFor = (-1, 0);
+    int _modsAt;   // (counts how often the list of mods was put together)
+    ModInfo ModByName(string name)
+    {
+        if (_modByNameFor != (_modsAt, _mods.Count)) { _modByName.Clear(); foreach (var m in _mods) _modByName.TryAdd(m.Name, m); _modByNameFor = (_modsAt, _mods.Count); }
+        return _modByName.GetValueOrDefault(name);
+    }
+    string KindOf(IEnumerable<string> names) => KindOf(names.Select(ModByName).FirstOrDefault(m => m != null));
     static string KindName(string kind) => kind switch
     {
         "skins" => UiLocaleText("Skins"), "stages" => UiLocaleText("Stages"), "audio" => UiLocaleText("Sounds"), "effects" => UiLocaleText("Effects"),

@@ -7,6 +7,7 @@ public sealed partial class ClassicSurface
         {
             var lines = new List<ModLine>();
             var seen = new HashSet<string>();
+            _modsAt++;
             foreach (var m in _mods)
             {
                 if (string.IsNullOrEmpty(m.Group))
@@ -17,6 +18,8 @@ public sealed partial class ClassicSurface
                 if (!seen.Add(m.Group)) continue;
                 var parts = _mods.Where(x => x.Group == m.Group).ToArray();
                 int on = parts.Count(p => p.Enabled);
+                // (what all its parts have in common, for the text under its picture)
+                string Shared(Func<ModInfo, string> of) => parts.Select(of).Distinct().Count() == 1 ? of(parts[0]) ?? "" : "";
                 string worst = parts.Select(p => p.Online).FirstOrDefault(o => o == "unsafe")
                     ?? parts.Select(p => p.Online).FirstOrDefault(o => o == "caution")
                     ?? parts.Select(p => p.Online).FirstOrDefault(o => o == "same")
@@ -72,6 +75,8 @@ public sealed partial class ClassicSurface
                     Mixed = on > 0 && on < parts.Length,
                     Thumb = "g:" + m.Group,
                     Names = parts.Select(p => p.Name).ToArray(),
+                    Meta = string.Join("   ·   ", new[] { Shared(p => !string.IsNullOrEmpty(p.Category) ? p.Category : KindName(KindOf(p))), Shared(p => p.Author) is { Length: > 0 } by ? OpenSmash.Launcher.UiLocale.Format("By {0}", by) : "" }.Where(q => q != "")),
+                    About = Shared(p => p.About),
                     Online = worst,
                     NewSlots = parts.Any(p => p.NewSlots),
                     Code = parts.Any(p => p.Code == "waiting") ? "waiting" : parts.Any(p => p.Code == "built") ? "built" : "",

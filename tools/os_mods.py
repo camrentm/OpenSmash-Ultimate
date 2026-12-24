@@ -126,13 +126,17 @@ def result(ok, **extra):
     return 0 if ok else 1
 
 
-def thumb_for(folder, name, cache):
-    src = ""
+def picture_of(folder):
+    """The picture a mod brings in its folder, "" without one."""
     for n in ("preview.webp", "preview.png", "preview.jpg", "preview.jpeg"):
         p = os.path.join(folder, n)
         if os.path.isfile(p):
-            src = p
-            break
+            return p
+    return ""
+
+
+def thumb_for(folder, name, cache):
+    src = picture_of(folder)
     if not src:
         return ""
     dest = os.path.join(cache, mods.safe_name(name) + ".png")
@@ -274,6 +278,7 @@ def status(tree):
     cache = os.path.join(tree.root, "build", "work", "modthumbs")
     for m in data["mods"]:
         m["thumb"] = thumb_for(os.path.join(tree.mods, m["name"]), m["name"], cache)
+        m["picture"] = picture_of(os.path.join(tree.mods, m["name"]))   # (whole: the Avalonia launcher shows it large)
         annotate(tree, m)
     keys, picks, titles = annotate_groups(data)
     for key, g in titles.items():
