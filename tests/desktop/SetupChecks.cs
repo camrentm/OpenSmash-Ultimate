@@ -116,6 +116,10 @@ static class SetupChecks
         p.Press("leftshoulder"); Check(p.Chosen == "pick:game", "setup: a pad's L goes back to the files");
         var row = p.Hits.First(h => h.Id == "pick:keys").R; p.Window.MouseMove(new Avalonia.Point(row.X + 40, row.Y + row.Height / 2)); p.Step(); p.Step(); Check(p.Chosen == "pick:keys", "setup: the pointer chooses the row under it");
         p.Window.MouseMove(new Avalonia.Point(4, 400)); p.Step(); Check(p.Chosen == "pick:keys", "setup: the row stays chosen when the pointer leaves");
+        // what is missing is chosen instead of a box that says so
+        void Need(string row, string what) { p.S.Activate("act:install"); p.Step(); Check(p.Chosen == row && !p.S.HasPrompt && !p.Asked.Contains("act:install"), "setup: Build goes to " + what); }
+        p.Asked.Clear(); p.Key(PhysicalKey.PageDown); p.S.SetFolder("game", Path.Combine(games, "gone")); Need("pick:game", "the missing game files"); p.S.SetFolder("game", games);
+        p.S.SetFolder("keys", games); Need("pick:keys", "the missing keys"); p.S.SetFolder("keys", keys); p.Get<Avalonia.Controls.TextBox>("_username").Text = ""; Need("setup:name", "the missing username"); p.Get<Avalonia.Controls.TextBox>("_username").Text = "Player";
         p.Set("_setupSel", "act:install"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("act:install"), "setup: a pad starts the build");
     }
 

@@ -222,9 +222,14 @@ public sealed partial class MainWindow : Window
     async Task CheckFiles()
     {
         if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. Firmware can be left empty.");return;}
-        await EnsureToolsPython();
-        var p=RequireProject();var output=new StringBuilder();
-        await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","gamefiles.py"),Surface.GameFolder,"--keys",Surface.KeysFolder,"--json"],p.Root),line=>output.AppendLine(line),CancellationToken.None);
+        if(Surface.CheckingFiles)return;
+        var p=RequireProject();var output=new StringBuilder();Surface.CheckingFiles=true;
+        try
+        {
+            await EnsureToolsPython();
+            await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","gamefiles.py"),Surface.GameFolder,"--keys",Surface.KeysFolder,"--json"],p.Root),line=>output.AppendLine(line),CancellationToken.None);
+        }
+        finally{Surface.CheckingFiles=false;}
         string json=output.ToString();
         using var doc=JsonDocument.Parse(json);Surface.ShowFileCheck(doc.RootElement);
     }

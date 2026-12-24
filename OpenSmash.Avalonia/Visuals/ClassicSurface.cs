@@ -253,7 +253,7 @@ public sealed partial class ClassicSurface : Control
     public bool CheckFolders()
     {
         _gameOk=Directory.Exists(_gamePath);_keysOk=File.Exists(Path.Combine(_keysPath,"prod.keys"));_fwOk=_fwPath==""||Directory.Exists(_fwPath);
-        _gameStatus=_gameOk==true?"Folder chosen. Check files looks inside.":"Choose the folder containing your own dumped game";
+        _gameStatus=_gameOk==true?"Folder chosen. Check files looks inside.":_gamePath!=""?"Folder not found":"Choose the folder containing your own dumped game";
         _keysStatus=_keysOk==true?"prod.keys found":_keysPath==""?"Choose the folder with your prod.keys":"prod.keys was not found in this folder";
         _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder chosen":"Folder not found";
         _status=Installed?"Check the folders, then Rebuild. Steps already done are skipped.":"Choose your files, type a username, then Set up and build.";

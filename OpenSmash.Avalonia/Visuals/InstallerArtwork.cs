@@ -105,10 +105,11 @@ public sealed partial class ClassicSurface
         var last = PushIn(g, n);
         if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
         PopFade(g, last); last = PushRound(g, n);
-        bx = SetupButton(g, "act:check", "Check files", "check", bx, by, "Checks your game files, without building.");
+        bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
         bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
         PopFade(g, last);
+        if (_setupSel == _setupNeed && SetupMissing(_setupNeed)) _help = OpenSmash.Launcher.UiLocale.Text(_setupNeedText);
         string label = _failedBefore ? "Resume" : _succeeded && _jobKind == "install" && !_jobDry ? "Build again" : Installed ? "Rebuild" : "Build the game";
         _corner = ("act:install", label, "build", true);
         if (Sel("act:install")) _help = OpenSmash.Launcher.UiLocale.Text(_gameOk == true && _keysOk == true ? "Takes 30 minutes to a few hours. You can stop and pick up later." : "Choose your game files and keys first.");
@@ -146,7 +147,7 @@ public sealed partial class ClassicSurface
         OptPill(g, "Browse", end - pw, py, pw, ph, Sel(pick));
         AddHit(pick, x, y, (clear ? end + 7 * s : x + w) - x, h);
         // the folder, and under it what was found there
-        float room = end - pw - 22 * s - from; Color tone = ok == false && chosen ? SetupRed : ok == true && chosen ? SetupGreen : ArtworkTheme.Fade(OptInk, .75f);
+        float room = end - pw - 22 * s - from; Color tone = ok == false && chosen || SetupMissing(pick) ? SetupRed : ok == true && chosen ? SetupGreen : ArtworkTheme.Fade(OptInk, .75f);
         float line = y + h / 2 + (chosen ? 11 * s : 0), z = 14 * s, left = from;
         if (chosen)
         {
@@ -164,6 +165,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Username", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
         using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, from, y + (h - bh) / 2, bw, bh, 0, _username.IsFocused);
+        if (SetupMissing("setup:name")) using (var pen = new Pen(A(SetupRed), 3 * s)) g.DrawRectangle(pen, from, y + (h - bh) / 2, bw, bh);
         if (Lively && SettingsIn(k) < 1)   // (the box itself comes when the row stands still)
         {
             string shown = Username == "" ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : Username;

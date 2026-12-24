@@ -18,6 +18,10 @@ public sealed partial class ClassicSurface
     bool _setupTabbed; bool SetupTabbed => IsInstaller && _setupTabbed;
     GraphicsState PushRound(Graphics g, int i) { if (!SetupTabbed) return PushIn(g, i); _alpha = 1; return g.Save(); }
 
+    /// <summary>the game files are being read (MainWindow.CheckFiles)</summary>
+    public bool CheckingFiles { get => _checkingFiles; set { _checkingFiles = value; InvalidateVisual(); } }
+    bool _checkingFiles;
+
     string SetupPage => _view == "setup" ? "setup" + _setupTab : _view == "build" ? _logTab ? "log" : "build" : _bootstrapBusy ? "download" : "bootstrap";
     static int SetupPlace(string page) => Array.IndexOf(["bootstrap", "download", "setup0", "setup1", "build", "log"], page);
 
@@ -106,12 +110,25 @@ public sealed partial class ClassicSurface
     }
     bool SetupOption(string id) => id switch { "opt:shortcuts" => _optShortcuts, "opt:firewall" => _optFirewall, "opt:shaders" => _optShaders, "opt:updates" => _optUpdates, _ => _optLicense };
 
+    // Something the build needs is not there: that row is chosen, says so in red and in the help line, and nudges.
+    string _setupNeed = ""; string _setupNeedText = "";
+    bool SetupNeeds(bool build)
+    {
+        CheckFolders();
+        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", "This folder is gone. Choose another or clear it.")
+            : build && Username == "" ? ("setup:name", "Type a username first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
+        if (_setupNeed == "") return false;
+        _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Bump(Key.Right); return true;
+    }
+    bool SetupMissing(string id) => _setupNeed == id && id switch { "pick:game" => _gameOk != true, "pick:keys" => _keysOk != true, "pick:firmware" => _fwOk == false, "setup:name" => Username == "", _ => !_optLicense };
+
     // Setup's own clicks.
     bool ActivateSetup(string id)
     {
         if (!IsInstaller) return false;
         if (id.StartsWith("setup:tab:")) { SetupTab(id[^1] - '0' - (_view == "setup" ? _setupTab : _logTab ? 1 : 0)); return true; }
         if (id == "nav:back") { if (SetupBack != "") Activate(SetupBack); return true; }
+        if (id is "act:install" or "act:check" && _view == "setup" && SetupNeeds(id == "act:install")) return true;
         if (id == "setup:terms") { OpenSmash.Core.Commands.OpenPath("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
         if (id != "setup:name") return false;
         if (_used == UsedLast.Pad) OpenBoard("Username", Username, _username.MaxLength, false, text => _username.Text = text.Trim());

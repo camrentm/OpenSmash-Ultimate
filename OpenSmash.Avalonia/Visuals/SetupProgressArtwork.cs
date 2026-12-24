@@ -109,6 +109,15 @@ public sealed partial class ClassicSurface
     {
         float s = _s, pad = 24 * s, iw = w - 2 * pad; var ef = FB(17 * s, true); var hf = FB(15.5f * s);
         float High(string text, Font f, float limit) => text == "" ? 0 : Math.Min(limit, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), f, (int)iw).Height + 4 * s);
+        // (a compiler's error can be long: smaller then, and cut at a word when that is not enough; the log has all of it)
+        float limit = most - 90 * s; float Tall(string text) => g.MeasureString(text, ef, (int)iw).Height + 4 * s;
+        error = OpenSmash.Launcher.UiLocale.Text(error); if (Tall(error) > limit) ef = FB(14.5f * s);
+        if (Tall(error) > limit)
+        {
+            var words = error.Split(' '); int from = 1, to = words.Length;
+            while (from < to) { int mid = (from + to + 1) / 2; if (Tall(string.Join(' ', words[..mid]) + "\u2026") <= limit) from = mid; else to = mid - 1; }
+            error = string.Join(' ', words[..from]) + "\u2026";
+        }
         float eh = High(error, ef, most - 50 * s - 40 * s), hh = High(hint, hf, Math.Max(0, most - 50 * s - 52 * s - eh)), h = 50 * s + 20 * s + eh + (hh > 0 ? 10 * s + hh : 0) + 20 * s;
         OptCard(g, x, y, w, h, "opt:warn", "What stopped it", SetupRed);
         ArtworkTheme.DrawWrapped(g, error, ef, A(OptInk), x + pad - 2 * s, y + 70 * s, iw, eh);
@@ -179,7 +188,7 @@ public sealed partial class ClassicSurface
         _logScroll = Math.Clamp(_logScroll, 0, over); int start = over - _logScroll; var f = FM(13.5f * s);
         for (int i = 0; i < rows && start + i < _log.Count; i++)
         {
-            string text = _log[start + i];
+            string text = WithoutBar(_log[start + i]);   // (the page has a bar of its own)
             Color c = text.StartsWith("ERROR") || text.Contains("FAILED") ? Color.FromArgb(255, 255, 138, 128) : text.StartsWith("  hint:") ? Color.FromArgb(255, 255, 204, 64) : Color.FromArgb(255, 208, 217, 225);
             ArtworkTheme.DrawText(g, text, f, A(c), x + pad, y + pad + i * line, w - 2 * pad - 16 * s, line, localize: false);
         }
