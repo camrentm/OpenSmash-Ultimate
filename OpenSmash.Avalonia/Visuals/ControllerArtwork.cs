@@ -120,7 +120,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _remapFocus = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -260,9 +260,10 @@ public sealed partial class ClassicSurface
     }
 
     void StopWaiting() { _padsOpen = false; _remap?.CancelCapture(); _keyMap?.Cancel(); _sticks?.Cancel(); }
-    void LeavePads() { _remapFocus = ""; CloseSettingsPage(); }   // (to the categories: SettingsMenu.cs)
+    void LeavePads() { string was = _remapFocus; _remapFocus = ""; CloseSettingsPage(); _padLeft = was; }   // (to the categories: SettingsMenu.cs; Right comes back to where it was)
+    string _padLeft = "";
     void SetBackground(string value) => ChangeSetting("background", value);
-    string FirstPadItem() { var items = PadItems(); return items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""; }
+    string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""; }
     // What the arrows can stand on, also where it is scrolled out of sight.
     List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && (!_padsOpen || h.Id.StartsWith("remap:pad"))).ToList();
     readonly List<(string Id, RectangleF R)> _padParts = []; bool _padReveal;

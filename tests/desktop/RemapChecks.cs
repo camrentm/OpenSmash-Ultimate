@@ -204,6 +204,14 @@ static class RemapChecks
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Remap?.Capturing == "B", "remap: Enter waits for B's button");
             Key(Avalonia.Input.PhysicalKey.Escape);
+            // (Left from the first column goes back to the categories, and Right returns to where it was)
+            string Chosen() { if (surface.InColumn) Key(Avalonia.Input.PhysicalKey.ArrowRight); return surface.RemapFocus; }
+            foreach (var (w, h) in new[] { (window.Width, window.Height), (1000.0, 700.0) })
+            {
+                var size = (window.Width, window.Height); (window.Width, window.Height) = (w, h); To("remap:set:A"); using (window.CaptureRenderedFrame()) { }
+                To("remap:set:LEFT"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Check(surface.InColumn && Chosen() == "remap:set:LEFT", "remap: Left from the first column goes to the categories, Right comes back to it");
+                MoveChecks.Walk(window, Chosen, $"Controls at {w:0} x {h:0}"); (window.Width, window.Height) = size;
+            }
             To("remap:set:DOWN");
             using (window.CaptureRenderedFrame()) { }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);

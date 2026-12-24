@@ -96,6 +96,7 @@ static class KeyboardChecks
             var seen = new HashSet<string>(); var from = new Queue<string>(["keys:set:A"]);
             while (from.TryDequeue(out var f)) foreach (var k in new[] { PhysicalKey.ArrowUp, PhysicalKey.ArrowDown, PhysicalKey.ArrowLeft, PhysicalKey.ArrowRight }) { To(f); Key(k); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
             var all = KeyMap.Buttons.Select(b => "keys:set:" + b).Concat(["keys:player", "keys:reset", "settings:pads", "remap:pads"]).Where(id => !seen.Contains(id)).ToList(); Check(all.Count == 0, "keyboard page: the arrows reach every button " + string.Join(", ", all));
+            To("keys:set:A"); MoveChecks.Walk(window, () => { if (s.InColumn) Key(PhysicalKey.ArrowRight); return s.RemapFocus; }, "Controls, keyboard");
             File.WriteAllText(ini, File.ReadAllText(ini).Replace("keyboard_player", "; keyboard_player")); s.Activate("keys:less"); s.Activate("keys:player"); s.Activate("keys:player"); Check(File.ReadAllText(ini).Contains("keyboard_player = 1"), "keyboard page: the player is chosen there too");
             To("remap:pads"); Key(PhysicalKey.Enter); Check(s.RemapFocus == "remap:pad:keyboard", "keyboard page: the list opens on the one that is used"); Key(PhysicalKey.ArrowUp); Key(PhysicalKey.Enter); Check(!s.OnKeyboard, "keyboard page: Up and Enter go back to the controller");
             pads.List.Clear(); Key(PhysicalKey.Escape); s.Navigate("remap"); Step(); Check(s.OnKeyboard, "keyboard page: shown at once when no controller is connected");
