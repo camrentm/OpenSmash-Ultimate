@@ -9,25 +9,58 @@ public sealed partial class ClassicSurface
         {
             _steps.Clear(); _stepSeen.Clear();
             _overallProgress = 0;
-            _jsonSeen = false; _fallbackN = 0;
+            _jsonSeen = false; _fallbackN = 0; _stepNames = null; _lists.Clear(); _outer = null;
             _errMsg = _errHint = _errAction = _doneMsg = "";
             _doneOk = null;
         }
 
         void UpdateOverallProgress()
         {
-            double total = 0, done = 0;
-            foreach (var step in _steps)
+            double total = 0, done = 0, inner = -1;
+            if (_outer != null && _steps.Count > 0) inner = _steps.Sum(step => step.Est * Fraction(step)) / _steps.Sum(step => step.Est);
+            foreach (var step in _outer ?? _steps)
             {
                 total += step.Est;
-                double fraction = step.State is "done" or "skip" or "dry" ? 1
-                    : step.Total > 0 ? Math.Clamp(step.Done / step.Total, 0, 1) : 0;
-                done += step.Est * fraction;
+                done += step.Est * (inner >= 0 && step.State == "run" ? inner : Fraction(step));
             }
             // Unix shader preparation runs separately after the backend finishes.
             if (_optShaders && Project?.Platform != OpenSmash.Core.DesktopPlatform.Windows
                 && !_steps.Any(step => step.Id == "shaders")) total += 600;
             if (total > 0) _overallProgress = Math.Max(_overallProgress, Math.Min(.99, done / total));
+        }
+
+        static double Fraction(Step step) => step.State is "done" or "skip" or "dry" ? 1
+            : step.Share >= 0 ? step.Share : step.Total > 0 ? Math.Clamp(step.Done / step.Total, 0, 1) : 0;
+
+        // The scripts number their steps ("[4/9] Copy the game's program (dump\exefs)") and never list them first, so the names of
+        // the steps to come are read from the scripts themselves. The installer's list has "Build the game" in it, and that
+        // build (tools/build_game.py) numbers steps of its own: they take the page meanwhile, as a part of the installer's step.
+        string[]? _stepNames;
+        readonly Dictionary<string, List<Step>> _lists = [];
+        List<Step>? _outer;
+
+        string[]? NamesIn(string script, int n, int i, string title)
+        {
+            string file = Project?.PathIn("tools", script) ?? ""; if (!File.Exists(file)) return null;
+            var names = new string[n]; string text; try { text = File.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            foreach (Match m in Regex.Matches(text, @"(?<q>['""])(?:\\n)?\[(?<k>\d+)/(?<n>\d+)\] (?<t>.+?)\k<q>|step_header\((?<k>\d+), ""(?<t>[^""]+)""\)"))
+                if ((!m.Groups["n"].Success || m.Groups["n"].Value == n.ToString(CultureInfo.InvariantCulture)) && int.Parse(m.Groups["k"].Value, CultureInfo.InvariantCulture) is int k && k >= 1 && k <= n)
+                    names[k - 1] ??= ShortTitle(m.Groups["t"].Value);
+            return names[i - 1] == title && names.All(name => name != null) ? names : null;
+        }
+
+        void StepList(int n, int i, string title)
+        {
+            if (_steps.Count > 0 && _fallbackN == n && (_stepNames == null || _stepNames[i - 1] == title)) return;
+            string installer = Project?.Platform switch { OpenSmash.Core.DesktopPlatform.Windows => "install_opensmash.ps1", OpenSmash.Core.DesktopPlatform.MacOS => "mac/install_mac.py", _ => "linux/install_linux.py" };
+            string from = installer; var names = NamesIn(installer, n, i, title);
+            if (names == null) { from = "build_game.py"; names = NamesIn(from, n, i, title); }
+            if (names == null && _steps.Count > 0 && _fallbackN == n) return;   // (the same list, a step named another way)
+            bool inside = from != installer && _lists.TryGetValue(installer, out _outer) && _outer.Any(step => step.State == "run"); if (!inside) _outer = null;
+            _fallbackN = n; _stepNames = names; _steps.Clear();
+            if (names != null && _lists.TryGetValue(from, out var before)) { _steps.AddRange(before); return; }
+            for (int k = 1; k <= n; k++) AddStep("s" + k, names?[k - 1] ?? OpenSmash.Launcher.UiLocale.Format("Step {0}", k), names != null ? EstFor(names[k - 1]) : 30);
+            if (names != null) _lists[from] = [.. _steps];
         }
 
         Step AddStep(string id, string title, double est)
@@ -111,7 +144,7 @@ public sealed partial class ClassicSurface
         static string ShortTitle(string title)
         {
             int p = title.IndexOf(" (", StringComparison.Ordinal);
-            return p > 8 ? title[..p] : title;
+            return p > 2 ? title[..p] : title;
         }
 
         static double EstFor(string title)
@@ -140,17 +173,13 @@ public sealed partial class ClassicSurface
             int i = int.Parse(m.Groups[1].Value), n = int.Parse(m.Groups[2].Value);
             string title = m.Groups[3].Value.Trim();
             if (n < 1 || n > 40 || i < 1 || i > n || title == "") return false;
-            if (_steps.Count == 0 || _fallbackN != n)
-            {
-                _steps.Clear(); _fallbackN = n;
-                for (int k = 1; k <= n; k++) AddStep("s" + k, OpenSmash.Launcher.UiLocale.Format("Step {0}", k), 30);
-            }
+            StepList(n, i, ShortTitle(title));
             for (int k = 0; k < i - 1; k++)
                 if (_steps[k].State is "wait" or "run") SetStepState(_steps[k], "done", null, "");
             var s = _steps[i - 1];
             s.Title = ShortTitle(title);
             s.Est = EstFor(title);
-            s.Done = 0; s.Total = 0;
+            s.Done = 0; s.Total = 0; s.Share = -1; s.Left = null;
             _genModules.Clear();
             _genTotal = 0;
             if (s.State != "run") SetStepState(s, "run", null, "");
@@ -178,6 +207,14 @@ public sealed partial class ClassicSurface
         {
             var run = _steps.LastOrDefault(s => s.State == "run");
             if (run == null) return;
+            var own = Regex.Match(line, @"\[[#\-]+\]\s+(\d+)\s*%\s+(.*)$");
+            if (own.Success)
+            {
+                run.Share = Math.Clamp(int.Parse(own.Groups[1].Value, CultureInfo.InvariantCulture) / 100.0, 0, 1);
+                var time = Regex.Match(own.Groups[2].Value, @"^about (?:(\d+) h )?(\d+) min left");
+                run.Left = time.Success ? (int.TryParse(time.Groups[1].Value, out int hours) ? hours * 3600 : 0) + int.Parse(time.Groups[2].Value, CultureInfo.InvariantCulture) * 60
+                    : own.Groups[2].Value.StartsWith("under a minute left", StringComparison.Ordinal) ? 30 : null;
+            }
             var writing = Regex.Match(line, @"writing the C code:\s*([^,]+),\s*([\d,]+)\s+of\s+([\d,]+)\s+modules", RegexOptions.IgnoreCase);
             if (writing.Success && TryCount(writing.Groups[2].Value, out double idx) && TryCount(writing.Groups[3].Value, out double modules) && modules > 0)
             {
@@ -209,6 +246,12 @@ public sealed partial class ClassicSurface
             if (blocks.Success && TryCount(blocks.Groups[1].Value, out double d) && TryCount(blocks.Groups[2].Value, out double t) && t > 0)
             {
                 run.Done = d; run.Total = t; run.Msg = "verified";
+                return;
+            }
+            var files = Regex.Match(line, @"compiling [^:]+:\s*([\d,]+)\s+of\s+([\d,]+)\s+files", RegexOptions.IgnoreCase);
+            if (files.Success && TryCount(files.Groups[1].Value, out double fd) && TryCount(files.Groups[2].Value, out double ft) && ft > 0)
+            {
+                run.Done = fd; run.Total = ft; run.Msg = "compiling";
                 return;
             }
             var bar = Regex.Match(line, @"\[[#\-]+\]\s+(\d+)\s*%");

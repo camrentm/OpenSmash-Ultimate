@@ -123,8 +123,33 @@ static class SetupChecks
         p.Set("_setupSel", "act:install"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("act:install"), "setup: a pad starts the build");
     }
 
+    // The scripts say their steps one at a time, and the game's build numbers its own inside the installer's.
+    static void Steps(Page p, string root)
+    {
+        string script = p.S.Project!.PathIn("tools", p.S.Project.Platform switch { DesktopPlatform.Windows => "install_opensmash.ps1", DesktopPlatform.MacOS => "mac/install_mac.py", _ => "linux/install_linux.py" });
+        string build = p.S.Project.PathIn("tools", "build_game.py"); Directory.CreateDirectory(Path.GetDirectoryName(script)!); bool had = File.Exists(script), hadBuild = File.Exists(build);
+        if (!had) File.WriteAllText(script, "step(\"[1/3] Check this PC\")\nstep('[2/3] Build the game')\nstep(\"[3/3] The fonts: your firmware's (dump)\")\n");
+        if (!hadBuild) File.WriteAllText(build, "log(\"\\n[1/3] Check the tools\")\nlog(\"\\n[2/3] Your folders\")\nlog(f\"\\n[3/3] Build the game ({exe})\")\n");
+        string Rows() => string.Join("|", ((System.Collections.IEnumerable)typeof(ClassicSurface).GetField("_steps", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!).Cast<object>().Select(step => step.GetType().GetField("Title")!.GetValue(step) + ":" + step.GetType().GetField("State")!.GetValue(step)));
+        try
+        {
+            if (had || hadBuild) return;
+            p.S.BeginInstall(); p.S.ReceiveInstallLine("[1/3] Check this PC");
+            Check(Rows() == "Check this PC:run|Build the game:wait|The fonts: your firmware's:wait", "setup: the steps to come have their names");
+            p.S.ReceiveInstallLine("[2/3] Build the game"); Check(p.S.Progress < .05, "setup: the short steps before the build are a small part of it all");
+            p.S.ReceiveInstallLine("[1/3] Check the tools"); Check(Rows() == "Check the tools:run|Your folders:wait|Build the game:wait", "setup: the build's own steps take the page");
+            p.S.ReceiveInstallLine("[3/3] Build the game (build/ssbu)"); p.S.ReceiveInstallLine("[####--------------------------]  15%  about 1 h 05 min left  (writing the C code: synthetic_module, 101 of 101 modules)");
+            Check(p.S.Progress is > .1 and < .2, "setup: the share done is the build's own, not the C code's"); p.Step();
+            p.S.ReceiveInstallLine("[###############---------------]  50%  about 25 min left  (compiling the game: 1,204 of 2,660 files)"); Check(p.S.Progress is > .4 and < .55, "setup: half of the build is about half of it all"); p.Clear("build with its files");
+            p.S.ReceiveInstallLine("[3/3] The fonts: your firmware's (dump)"); Check(Rows() == "Check this PC:done|Build the game:done|The fonts: your firmware's:run" && p.S.Progress > .8, "setup: after the build the installer's own steps are back");
+            p.S.EndInstall(1); p.Step();
+        }
+        finally { if (!had) File.Delete(script); if (!hadBuild) File.Delete(build); }
+    }
+
     static void Build(Page p, string root)
     {
+        Steps(p, root);
         p.S.BeginInstall(); p.Step(); Check(p.Chosen == "act:stop", "setup: the build has Stop chosen"); p.Clear("build without steps");
         string[] titles = ["Check the tools", "Install the Python packages", "Your folders", "Copy the game's program", "The fonts: your firmware's", "Connect your game data", "Turn on your DLC", "Take out the fighters", "Build the game"];
         for (int n = 0; n < titles.Length; n++) p.S.ReceiveInstallLine($"[{n + 1}/9] {titles[n]}");

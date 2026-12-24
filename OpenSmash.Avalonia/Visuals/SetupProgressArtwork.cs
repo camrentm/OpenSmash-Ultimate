@@ -141,11 +141,14 @@ public sealed partial class ClassicSurface
                 "skip" => "Skipped", "dry" => "Would run", "fail" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
             }, st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
             string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((DateTime.Now - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
-            if (_running && _steps.FirstOrDefault(st => st.State == "run") is { Total: > 0, Done: > 0, T0: { } from } now)
+            var now = _running ? _steps.FirstOrDefault(st => st.State == "run") : null;
+            if (now is { Share: >= 0 }) { if (now.Left is double said) left = FmtLeft(said); }   // (the build knows its files and this computer's pace)
+            else if (now is { Total: > 0, Done: > 0, T0: { } from })
             {
                 double part = Math.Clamp(now.Done / now.Total, 0, .999), gone = (DateTime.Now - from).TotalSeconds;
-                if (part >= .03 && gone >= 8) { left = FmtLeft(gone * (1 - part) / part); left = char.ToUpperInvariant(left[0]) + left[1..]; }
+                if (part >= .03 && gone >= 8) left = FmtLeft(gone * (1 - part) / part);
             }
+            if (left != "") left = char.ToUpperInvariant(left[0]) + left[1..];
             string large = _succeeded ? game ? "Ready!" : "Done" : $"{(int)Math.Round(Progress * 100)}%";
             PaintSetupWork(g, x, top, w, by - 30 * s - top, (float)Progress, _running ? null : _succeeded, large, left, took, (rx, rw, room) =>
             {

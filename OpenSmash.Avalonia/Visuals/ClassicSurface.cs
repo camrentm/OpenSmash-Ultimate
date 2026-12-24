@@ -100,7 +100,8 @@ public sealed partial class ClassicSurface : Control
     sealed class Step
     {
         public string Id="",Title="",State="wait",Msg="";
-        public double Est=10,Secs,Done,Total;
+        public double Est=10,Secs,Done,Total,Share=-1; // Share: how far the build's own bar says the step is (0 to 1, -1 without one)
+        public double? Left;                           // and the seconds it says are left
         public bool EstP;
         public DateTime? T0;
     }
