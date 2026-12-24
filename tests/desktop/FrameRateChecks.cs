@@ -11,23 +11,42 @@ using OpenSmash.Visuals;
 // OPENSMASH_RENDERER=skia measures Skia in place of GDI+ on Windows. A measurement for a person to read, not a check: it has no
 // limit to pass. "sounds": they are played as well, silently. "large": the window fills the screen. "rest": what the launcher
 // takes while nobody touches it instead (processor, memory), with and without reading the controllers (about 70 s).
+// "only=Vanilla": just the scenes with that in their name. "draw=cpu" or "draw=gpu": as OPENSMASH_RENDERER;
+// "both": the two in turn, twice; "two": with two processors only (both with "both").
 static class FrameRateChecks
 {
     public static void Run(string[] args)
     {
-        var thread = new Thread(() => Measure(args.Contains("sounds"), args.Contains("large"), args.Contains("rest")));
+        if (args.Contains("both")) { InTurn(args); return; }
+        if (args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw) Environment.SetEnvironmentVariable("OPENSMASH_RENDERER", draw[5..]);
+        var thread = new Thread(() => Measure(args.Contains("sounds"), args.Contains("large"), args.Contains("rest"), args.Where(a => a.StartsWith("only=")).Select(a => a[5..]).ToArray()));
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start(); thread.Join();
     }
 
-    static void Measure(bool sounds, bool large, bool rest)
+    // (each in a program of its own, for how the window is drawn is settled once; "two": with two processors only, as in a weak PC)
+    static void InTurn(string[] args)
+    {
+        foreach (string draw in new[] { "cpu", "gpu", "cpu", "gpu" })
+        {
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true };
+            foreach (string a in args.Where(a => a != "both").Append("draw=" + draw)) start.ArgumentList.Add(a);
+            using var one = Process.Start(start)!;
+            if (args.Contains("two") && !OperatingSystem.IsMacOS()) one.ProcessorAffinity = 3;
+            Console.WriteLine($"---- {draw}: {(NoCard.OnWindows() ? "no usable graphics card" : "a graphics card, or not Windows")}"); Console.WriteLine(one.StandardOutput.ReadToEnd()); one.WaitForExit();
+        }
+    }
+
+    static void Measure(bool sounds, bool large, bool rest, string[] only)
     {
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash frame rate " + Guid.NewGuid().ToString("N"));
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
         string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         int heard = 0; if (!sounds) MenuSounds.Heard = _ => heard++;
-        OpenSmash.Program.Builder().SetupWithoutStarting();
+        var app = OpenSmash.Program.Builder();
+        if (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") == "gpu") app = app.With(new X11PlatformOptions { GlxRendererBlacklist = [] });   // (Mesa's software card stands for one, as in MemoryChecks.cs)
+        app.SetupWithoutStarting();
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
         var clock = Stopwatch.StartNew(); var frames = new List<double>(); var busy = new List<double>(); int inactive = 0; bool counting = false; double last = 0;
         void Frame(TimeSpan _)
@@ -41,6 +60,7 @@ static class FrameRateChecks
         }
         async Task Scene(string name, double seconds, Action<int>? every = null, int apart = 250)
         {
+            if (only.Length > 0 && !only.Any(name.Contains)) return;
             frames.Clear(); busy.Clear(); inactive = 0; last = 0; counting = true; double end = clock.Elapsed.TotalSeconds + seconds;
             for (int i = 0; clock.Elapsed.TotalSeconds < end; i++) { every?.Invoke(i); await Task.Delay(apart); }
             counting = false; var f = frames.Order().ToArray(); var b = busy.Order().ToArray();
@@ -65,7 +85,7 @@ static class FrameRateChecks
                 if (large) window.WindowState = WindowState.Maximized;
                 window.Activate(); await Task.Delay(2500);
                 double k = window.RenderScaling;
-                Console.WriteLine($"drawn with {(WindowsRasterizer.Enabled ? "GDI+" : "Skia")}, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
+                Console.WriteLine($"drawn with {(WindowsRasterizer.Enabled ? "GDI+" : "Skia")} {(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
                 if (rest)
                 {
                     await Task.Delay(15000); await AtRest("Play");

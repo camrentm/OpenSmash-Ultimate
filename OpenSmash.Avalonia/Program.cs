@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Media;
+using OpenSmash.Visuals;
 
 namespace OpenSmash;
 
@@ -38,7 +39,7 @@ internal static class Program
         // (Windows: how the frames get to the screen. Avalonia's first choice, WinUI's composition, showed one at every second refresh of the
         // screen: 82 a second at 165 Hz, a swap chain of the window's own 161 to 165, 2560x1600 on a Radeon 780M. OPENSMASH_PRESENT=winui,
         // direct or redirect chooses another)
-        .With(new Win32PlatformOptions{CompositionMode=[..Environment.GetEnvironmentVariable("OPENSMASH_PRESENT")?.ToLowerInvariant() switch
+        .With(new Win32PlatformOptions{RenderingMode=WindowFrame.ByProcessor?[Win32RenderingMode.Software]:[Win32RenderingMode.AngleEgl,Win32RenderingMode.Software],CompositionMode=[..Environment.GetEnvironmentVariable("OPENSMASH_PRESENT")?.ToLowerInvariant() switch
         {
             "winui"=>[Win32CompositionMode.WinUIComposition],"direct"=>[Win32CompositionMode.DirectComposition],"redirect"=>Array.Empty<Win32CompositionMode>(),
             _=>new[]{Win32CompositionMode.LowLatencyDxgiSwapChain,Win32CompositionMode.WinUIComposition,Win32CompositionMode.DirectComposition}

@@ -25,7 +25,10 @@ sealed class Shot(SKPicture picture, bool nested)
 sealed class WindowFrame(PixelSize size) : IDisposable
 {
     static readonly string Asked = (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") ?? "").ToLowerInvariant();
-    static volatile int _card = Asked switch { "gpu" => 1, "cpu" or "skia" or "gdi" => -1, _ => 0 };   // (0: not known yet)
+    /// <summary>whether the window is to be painted without a graphics card from its first frame on: asked for by hand, or Windows has only its own
+    /// stand-in for one (NoCard.cs)</summary>
+    public static readonly bool ByProcessor = Asked is "cpu" or "skia" or "gdi" || Asked != "gpu" && NoCard.OnWindows();
+    static volatile int _card = Asked switch { "gpu" => 1, "cpu" or "skia" or "gdi" => -1, _ => ByProcessor ? -1 : 0 };   // (0: not known yet)
     internal static void UseCard(bool yes) => _card = yes ? 1 : -1;   // (tests/desktop)
 
     public static bool OnCard => _card > 0;
