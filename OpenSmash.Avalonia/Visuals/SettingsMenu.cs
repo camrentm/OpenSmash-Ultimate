@@ -56,7 +56,7 @@ public sealed partial class ClassicSurface
         float e = SettingsIn(i);
         var st = g.Save();
         g.TranslateTransform((SettingsSide ? 40 : _settingsWay * 150) * _s * (1 - e), 0);
-        _alpha = Math.Min(1, e * 1.6f);
+        _alpha = Math.Min(1, e * 1.6f); if (SettingsSide) _alpha = .3f + .7f * _alpha;   // (never an empty side while the categories are gone through)
         return st;
     }
 
@@ -371,7 +371,7 @@ public sealed partial class ClassicSurface
         Color yellow = chosen ? Vivid(PageColor()) : c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
         Poly(g, yellow, (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
-        PaintName(g, c.Label, (x + black + k / 2 + W) / 2, y + h / 2 + 3 * s, px, chosen ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
+        PaintName(g, c.Label, x + (black + k / 2 + w) / 2, y + h / 2 + 3 * s, px, chosen ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         if (c.On) AddHit(c.Id, x, y, W - x, h);
     }

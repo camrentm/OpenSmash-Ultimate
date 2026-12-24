@@ -88,7 +88,9 @@ public sealed partial class ClassicSurface
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
                 { float ew = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - (side ? 14 : 24) * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - ctlH) / 2), (int)ew, (int)ctlH); }
                 if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
-                var st = PushIn(g, i - pageStart); if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
+                // (beside the categories a row goes out as it leaves the list at the top: no sliver of it stays under the band)
+                float left = side ? 1 - Clamp01((listTop - ry) / (bh * .8f)) : 1; if (left <= 0) continue;
+                var st = PushIn(g, i - pageStart); _alpha *= left; if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
                 if (rowHeadH[i] > 0)
                 {
                     string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);

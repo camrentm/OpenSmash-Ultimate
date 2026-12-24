@@ -189,12 +189,12 @@ public sealed partial class ClassicSurface
         float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
         using var _ = OnBlack();
         g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
-        // (one line fades into the next, over a tenth of a second)
+        // (one line goes, then the next comes, over a tenth of a second: never one over the other)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
         float hints = PaintHints(g, 28 * s, y, h, Math.Min(460 * s, W - CornerWidth(W) - 40 * s));   // (PadMenu.cs)
-        if (fade < 1) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade, hints);
-        PaintHelpLine(g, _help, W, y, h, fade, hints);
+        if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);
+        else PaintHelpLine(g, _help, W, y, h, (fade - .3f) / .7f, hints);
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
     }
     string _helpShown = "", _helpWas = ""; double _helpAt = -1;

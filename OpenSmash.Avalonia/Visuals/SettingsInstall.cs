@@ -86,7 +86,7 @@ public sealed partial class ClassicSurface
             if (over && !below) _help = note;
             PopFade(g, st);
             y += h + 30 * s;
-            if (below) { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); y += (w < 700 * s ? 50 : 26) * s; }
+            if (below) { st = PushIn(g, 1); ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); PopFade(g, st); y += (w < 700 * s ? 50 : 26) * s; }
         }
         st = PushIn(g, 2);
         float fresh = y + bh < _frame!.PixelSize.Height - 98 * s ? 210 * s : Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s);   // (over the corner's button, or beside it)
