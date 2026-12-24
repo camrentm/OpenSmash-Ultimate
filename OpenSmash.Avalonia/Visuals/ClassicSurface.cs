@@ -293,7 +293,7 @@ public sealed partial class ClassicSurface : Control
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
         if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
-        if(!_frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H),FrozenTime==null&&_animating))return;   // (WindowFrame.cs)
+        if(!_frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H),FrozenTime==null&&_animating,FrozenTime!=null||Now-_wokenAt>.6))return;   // (WindowFrame.cs)
         StartMotions();   // (SettingsMotion.cs)
         if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
     }

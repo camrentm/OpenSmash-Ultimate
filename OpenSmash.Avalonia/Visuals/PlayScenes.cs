@@ -154,6 +154,7 @@ public sealed partial class ClassicSurface
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         _scenes[key] = (image, ++_sceneUse);
+        if (_warming && _drawingIn == 0) WindowFrame.Ahead(image);
         return image;
     }
     // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
@@ -215,7 +216,7 @@ public sealed partial class ClassicSurface
     {
         foreach (var one in _scenes.Values) one.Image.Dispose();
         _scenes.Clear(); foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();
-        (_earlyFor, _warm) = ("", "");
+        (_earlyFor, _warm) = ("", ""); WindowFrame.DropAhead();
     }
 
     // A colour field with shafts of light and shade across it, as behind the game's menus.

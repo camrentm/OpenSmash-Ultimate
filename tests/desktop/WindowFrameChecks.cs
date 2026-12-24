@@ -50,7 +50,12 @@ static class WindowFrameChecks
             using var kept = Bitmap.ForCard(40, 30, g => { asked++; using var b = new SolidBrush(System.Drawing.Color.Red); g.FillRectangle(b, 10, 10, 20, 10); });
             Check(asked == 1 && kept.Width == 40 && kept.Height == 30 && kept.Image().Width == 40 && ReferenceEquals(kept.Image(), kept.Image()), "a kept picture for the card is written down once");
             Check(kept.Native.GetPixel(20, 15) == SKColors.Red && kept.Native.GetPixel(2, 2).Alpha == 0, "and painted by the processor when its points are asked for");
+            // (one made ahead goes along with a frame of the window, and nothing of it shows: the frames above had theirs. On News, where nothing more is made ahead)
+            WindowFrame.DropAhead(); WindowFrame.Ahead(kept); int waited = WindowFrame.Waiting;
+            var later = new MainWindow([], home, enableBackgroundActions: false); later.Show(); later.Surface.FrozenTime = 100; later.Surface.Navigate("news"); Dispatcher.UIThread.RunJobs(); later.CaptureRenderedFrame()?.Dispose(); int left = WindowFrame.Waiting; later.Close();
+            Check(waited == 1 && left == 0, "a picture made ahead goes to the card with the next frame");
+            WindowFrame.UseCard(false); WindowFrame.Ahead(kept); Check(WindowFrame.Waiting == 0, "without a card there is nothing to send ahead");
         }
-        finally { WindowFrame.UseCard(false); }
+        finally { WindowFrame.UseCard(false); WindowFrame.DropAhead(); }
     }
 }

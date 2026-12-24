@@ -12,14 +12,16 @@ using SkiaSharp;
 namespace OpenSmash.Visuals;
 
 /// <summary>a frame written down; gone once nobody holds it (the window's render thread does, for a while)</summary>
-sealed class Shot(SKPicture picture, bool nested)
+sealed class Shot(SKPicture picture, bool nested, SKPicture? ahead = null)
 {
     int _held = 1;
     public SKPicture Picture => picture;
+    /// <summary>a kept picture that a later frame needs, drawn under this one for the card to have it by then</summary>
+    public SKPicture? Ahead => ahead;
     /// <summary>whether another frame lies in it: one that lay in this one too would make a chain without an end</summary>
     public bool Nested => nested;
     public Shot Hold() { Interlocked.Increment(ref _held); return this; }
-    public void Release() { if (Interlocked.Decrement(ref _held) == 0) picture.Dispose(); }
+    public void Release() { if (Interlocked.Decrement(ref _held) == 0) { picture.Dispose(); ahead?.Dispose(); } }
 }
 
 sealed class WindowFrame(PixelSize size) : IDisposable
@@ -34,12 +36,24 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     WriteableBitmap? _pixels; Shot? _shot;
     internal WriteableBitmap Pixels => _pixels!;   // (tests/desktop: what the processor painted)
 
+    // The card makes a kept picture when it first draws it, which for one of a whole page can take longer than a frame lasts. Those
+    // made ahead wait here, and each frame of the window takes one along: a single point of it, which the page then covers.
+    static readonly Queue<SKPicture> _ahead = [];
+    internal static int Waiting => _ahead.Count;   // (tests/desktop)
+    public static void Ahead(Bitmap kept)
+    {
+        if (!OnCard) return;
+        using var recorder = new SKPictureRecorder(); recorder.BeginRecording(new SKRect(0, 0, 1, 1)).DrawImage(kept.Image(), new SKRect(0, 0, 1, 1));
+        _ahead.Enqueue(recorder.EndRecording());   // (it holds the picture, also when the page lets go of it meanwhile)
+    }
+    public static void DropAhead() { while (_ahead.TryDequeue(out var one)) one.Dispose(); }
+
     // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
     // for a fifth of a second as it opened. No answer in half a second: it is painted without one)
     static long _askedAt;
 
-    /// <summary>false when the page was not painted yet: only black, to be painted again at the next frame of the screen</summary>
-    public bool Paint(DrawingContext context, Rect bounds, double scale, Action<Graphics> paint, bool mayWait = false)
+    /// <summary>quiet: nothing was pressed just now, so that there is time for a picture made ahead. false when the page was not painted yet: only black, to be painted again at the next frame of the screen</summary>
+    public bool Paint(DrawingContext context, Rect bounds, double scale, Action<Graphics> paint, bool mayWait = false, bool quiet = true)
     {
         int w = size.Width, h = size.Height;
         if (_card == 0 && mayWait)
@@ -55,7 +69,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         {
             using var recorder = new SKPictureRecorder(); bool nested;
             using (var g = Graphics.ForCard(recorder.BeginRecording(new SKRect(0, 0, w, h)))) { paint(g); nested = g.HoldsShot; }
-            _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested); _pixels?.Dispose(); _pixels = null;
+            _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested, quiet && _ahead.TryDequeue(out var ahead) ? ahead : null); _pixels?.Dispose(); _pixels = null;
             context.Custom(new Operation(_shot.Hold(), bounds, scale, size));
             return true;
         }
@@ -98,7 +112,10 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             // (point for point: a window scaled by 125 % comes out as good as 1, which would soften every edge)
             var m = canvas.TotalMatrix;
             if (Math.Abs(m.ScaleX - 1) < .002f && Math.Abs(m.ScaleY - 1) < .002f && m.SkewX == 0 && m.SkewY == 0) canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(m.TransX), MathF.Round(m.TransY)));
-            canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save);
+            canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); if (shot.Ahead != null) canvas.DrawPicture(shot.Ahead); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save);
+            // (the outlines in a kept picture reach the card as pictures of their own, tens of MB for one of a whole page. Nobody asks for them
+            // again, and left there they push out what was made before)
+            if (shot.Ahead != null && lease.GrContext is { } card) { card.Flush(); card.PurgeUnlockedResources(true); }
         }
     }
 }
