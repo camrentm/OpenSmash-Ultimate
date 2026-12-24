@@ -1027,7 +1027,7 @@
     "Your router did not open the port": "ルーターがポートを開きませんでした",
     "Friends outside your network may not be able to join (UPnP).": "ネットワーク外のフレンドは参加できない場合があります（UPnP）。",
     "Host anyway": "それでも作成",
-    "Host, don't warn again": "作成して今後表示しない",
+    "Don't warn again": "今後は表示しない",
     "Open file": "ファイルを開く",
     "Not online safe": "オンライン非対応",
     "New mod found": "新しいMODを検出",

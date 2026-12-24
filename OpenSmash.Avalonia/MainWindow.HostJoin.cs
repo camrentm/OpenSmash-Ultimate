@@ -39,7 +39,7 @@ public sealed partial class MainWindow
                 bool open = File.Exists(quietFile) || await Task.Run(OpenSmash.Core.PrivatePlay.RouterOpensPorts);
                 if (!Surface.RoomAsking) return;
                 if (open) break;
-                string answer = await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Host, don't warn again");
+                string answer = await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Don't warn again");
                 if (answer == "no") continue;
                 if (answer == "mid") try { Directory.CreateDirectory(Path.GetDirectoryName(quietFile)!); File.WriteAllText(quietFile, ""); } catch (IOException) { }
                 break;

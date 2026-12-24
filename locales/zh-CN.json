@@ -1771,7 +1771,7 @@
     "Your router did not open the port": "路由器没有打开端口",
     "Friends outside your network may not be able to join (UPnP).": "你网络之外的朋友可能无法加入（UPnP）。",
     "Host anyway": "仍然创建",
-    "Host, don't warn again": "创建并不再提醒",
+    "Don't warn again": "不再提醒",
     "Open file": "打开文件",
     "Not online safe": "不适合联机",
     "New mod found": "发现新模组",
