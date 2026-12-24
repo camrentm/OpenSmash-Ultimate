@@ -448,7 +448,7 @@ public sealed partial class ClassicSurface : Control
     public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel") { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,OnYes=yes};UpdateNativeControls();InvalidateVisual(); }
     public void BeginInstall()
     {
-        ResetSteps();_running=true;_succeeded=false;_jobStart=DateTime.Now;_view="build";IsInstaller=true;_log.Clear();_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();
+        ResetSteps();_running=true;_succeeded=false;_jobStart=DateTime.Now;_view="build";IsInstaller=true;_log.Clear();_logAt++;_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();
     }
     public void ReceiveInstallLine(string line)
     {
@@ -477,7 +477,7 @@ public sealed partial class ClassicSurface : Control
         string words=ConsoleBar.Replace(line,"");
         return words.Length>0&&words!=line?char.ToUpperInvariant(words[0])+words[1..]:line;
     }
-    void Log(string text) { if(_log.Count>0&&ConsoleBar.IsMatch(text)&&ConsoleBar.IsMatch(_log[^1]))_log.RemoveAt(_log.Count-1);_log.Add(text);if(_log.Count>3000)_log.RemoveRange(0,500); }
+    void Log(string text) { _logAt++;if(_log.Count>0&&ConsoleBar.IsMatch(text)&&ConsoleBar.IsMatch(_log[^1]))_log.RemoveAt(_log.Count-1);_log.Add(text);if(_log.Count>3000)_log.RemoveRange(0,500); }
     Step? GetStep(string id)=>_steps.FirstOrDefault(s=>s.Id==id);
     static string Str(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()??"":"";
     static double? Num(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out double n)?n:null;

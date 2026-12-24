@@ -183,6 +183,7 @@ public sealed partial class ClassicSurface
             _genModules.Clear();
             _genTotal = 0;
             if (s.State != "run") SetStepState(s, "run", null, "");
+            _errMsg = "";   // (an error that a step got over is not what stops a later one)
             for (int k = i; k < _steps.Count; k++)
                 if (_steps[k].State == "run") _steps[k].State = "wait";
             var tail = Regex.Match(title, @":\s*ok\b|would run|skipped", RegexOptions.IgnoreCase);
@@ -254,6 +255,14 @@ public sealed partial class ClassicSurface
                 run.Done = fd; run.Total = ft; run.Msg = "compiling";
                 return;
             }
+            // (a part being fetched: "DXVK 3.1.1: 5 of 18 MB", and "18.0 MB in 1s" once it is there)
+            var parts = Regex.Match(line, @": (\d+) of (\d+) MB$");
+            if (parts.Success && double.Parse(parts.Groups[2].Value, CultureInfo.InvariantCulture) is > 0 and var mb)
+            {
+                run.Done = double.Parse(parts.Groups[1].Value, CultureInfo.InvariantCulture); run.Total = mb; run.Msg = "MB";
+                return;
+            }
+            if (run.Msg == "MB") { run.Done = run.Total = 0; run.Msg = ""; }
             var bar = Regex.Match(line, @"\[[#\-]+\]\s+(\d+)\s*%");
             if (bar.Success && int.TryParse(bar.Groups[1].Value, out int pct) && !line.Contains("writing the C code", StringComparison.OrdinalIgnoreCase))
             {

@@ -94,6 +94,19 @@ static class SetupChecks
         finally { p.S.WipeWhenFrozen = false; p.S.FrozenTime += 5; p.Step(); }
     }
 
+    // What the real scripts print: parts with a size, errors written for a console, lines longer than the page.
+    static void LongLines(Page p)
+    {
+        Check(ClassicSurface.ForThePage("ERROR: apt-get update failed (see above). Fix that, then run this again.") == "apt-get update failed (see the log). Fix that, then resume.", "setup: a script's error reads as the page's own");
+        p.S.ReceiveInstallLine("  part 3.1: 5 of 18 MB"); var run = Get(p).Last(); Check(run.Done == 5 && run.Total == 18, "setup: a part being fetched shows its size");
+        p.S.ReceiveInstallLine("  part 3.1: 18.0 MB in 1s"); Check(Get(p).Last().Total == 0, "setup: and no longer once it is there");
+        string word = "synthetic", line = "ERROR " + string.Join(' ', Enumerable.Repeat(word, 60)); p.S.ReceiveInstallLine(line);
+        var rows = typeof(ClassicSurface).GetMethod("LogRows", any)!; var all = (List<(string Text, string Whole)>)rows.Invoke(p.S, [80])!; var own = all.Where(r => r.Whole == line).ToList();
+        Check(own.Count > 1 && own.All(r => r.Text.Length <= 80) && own.Sum(r => r.Text.Split(' ').Count(w => w == word)) == 60, "setup log: a long line goes on in the next rows, every word of it");
+        p.Set("_logScroll", 10); p.S.ReceiveInstallLine(line); rows.Invoke(p.S, [80]); Check(p.Get<int>("_logScroll") == 10 + own.Count, "setup log: what is being read stays in place while more comes in"); p.Set("_logScroll", 0); p.Set("_errMsg", "");
+        static List<(double Done, double Total)> Get(Page p) => p.Get<System.Collections.IList>("_steps").Cast<object>().Select(s => ((double)s.GetType().GetField("Done")!.GetValue(s)!, (double)s.GetType().GetField("Total")!.GetValue(s)!)).ToList();
+    }
+
     static void FirstStart(Page p, string temporary)
     {
         p.S.SetBootstrapParent(temporary); p.Step();
@@ -211,6 +224,7 @@ static class SetupChecks
         string[] titles = ["Check the tools", "Install the Python packages", "Your folders", "Copy the game's program", "The fonts: your firmware's", "Connect your game data", "Turn on your DLC", "Take out the fighters", "Build the game"];
         for (int n = 0; n < titles.Length; n++) p.S.ReceiveInstallLine($"[{n + 1}/9] {titles[n]}");
         for (int n = 0; n < 90; n++) p.S.ReceiveInstallLine($"synthetic line {n}");
+        LongLines(p);
         p.Step(); p.Clear("build"); p.Reach("build", w => p.Key(Arrow(w)));
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("act:stop"), "setup: Esc asks about stopping");
         if (p.S.HasPrompt) { p.Key(PhysicalKey.Escape); Check(!p.S.HasPrompt && p.S.CurrentView == "installer:build", "setup: Esc answers no"); }

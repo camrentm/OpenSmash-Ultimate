@@ -105,13 +105,20 @@ public sealed partial class ClassicSurface
     }
 
     // What stopped it, on a red card. Returns where it ends.
+    // The scripts write for a console: on the page the card says that it is an error, the log is another tab and a button runs it again.
+    internal static string ForThePage(string error)
+    {
+        error = System.Text.RegularExpressions.Regex.Replace(error.Trim(), "^(ERROR|FAILED): *", "").Replace(" (see above)", " (see the log)");
+        return System.Text.RegularExpressions.Regex.Replace(error, @"\brun this again\b", "resume");
+    }
+
     float PaintSetupStop(Graphics g, float x, float y, float w, float most, string error, string hint)
     {
         float s = _s, pad = 24 * s, iw = w - 2 * pad; var ef = FB(17 * s, true); var hf = FB(15.5f * s);
         float High(string text, Font f, float limit) => text == "" ? 0 : Math.Min(limit, g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), f, (int)iw).Height + 4 * s);
         // (a compiler's error can be long: smaller then, and cut at a word when that is not enough; the log has all of it)
         float limit = most - 90 * s; float Tall(string text) => g.MeasureString(text, ef, (int)iw).Height + 4 * s;
-        error = OpenSmash.Launcher.UiLocale.Text(error);
+        error = OpenSmash.Launcher.UiLocale.Text(ForThePage(error));
         if (System.Text.RegularExpressions.Regex.IsMatch(error, "^[a-z]+ ")) error = char.ToUpperInvariant(error[0]) + error[1..];   // (the build's own begin small: they follow a name in its log)
         if (Tall(error) > limit) ef = FB(14.5f * s);
         if (Tall(error) > limit)
@@ -139,7 +146,7 @@ public sealed partial class ClassicSurface
         {
             var steps = _steps.Select(st => new SetupStep(st.Title, st.State, st.State switch
             {
-                "run" when st.Total > 0 && !st.EstP => $"{st.Done:N0} / {st.Total:N0}", "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
+                "run" when st.Total > 0 && !st.EstP => $"{st.Done:N0} / {st.Total:N0}" + (st.Msg == "MB" ? " MB" : ""), "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
                 "skip" => "Skipped", "dry" => "Would run", "fail" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
             }, st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
             string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((DateTime.Now - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
@@ -194,24 +201,49 @@ public sealed partial class ClassicSurface
         rest(x + side + 56 * s, w - side - 56 * s, h);
     }
 
+    // The log's lines as they stand on the page: a long one goes on in the next row, a little further in, so that an error can be read to its end.
+    int _logAt; (int At, int Wide, List<(string Text, string Whole)> Rows) _logRows = (-1, 0, []);
+    List<(string Text, string Whole)> LogRows(int wide)
+    {
+        wide = Math.Max(20, wide);
+        if (_logRows.At == _logAt && _logRows.Wide == wide) return _logRows.Rows;
+        var rows = new List<(string, string)>();
+        foreach (string raw in _log)
+        {
+            string whole = WithoutBar(raw), text = whole.TrimEnd();   // (the page has a bar of its own)
+            string further = new string(' ', Math.Min(12, text.Length - text.TrimStart().Length) + 2);
+            while (text.Length > wide)
+            {
+                int cut = text.LastIndexOf(' ', wide); if (cut < wide / 2) cut = wide;
+                rows.Add((text[..cut], whole)); text = further + text[cut..].TrimStart();
+            }
+            rows.Add((text, whole));
+        }
+        if (_logScroll > 0 && _logRows.Wide == wide) _logScroll += Math.Max(0, rows.Count - _logRows.Rows.Count);   // (what is being read stays where it is while more comes in)
+        _logRows = (_logAt, wide, rows);
+        return rows;
+    }
+
     void PaintSetupLog(Graphics g, float x, float y, float w, float h)
     {
         float s = _s, pad = 18 * s, line = 19 * s; bool on = Sel("log"); var st = PushIn(g, 0);
         if (on) OptFrame(g, x, y, w, h, OptSince("log")); else OptEdge(g, x, y, w, h);
         using (var b = new SolidBrush(A(Color.FromArgb(255, 30, 38, 45)))) g.FillRectangle(b, x, y, w, h);
         AddHit("log", x, y, w, h);
-        int rows = Math.Max(1, (int)((h - 2 * pad) / line)), over = Math.Max(0, _log.Count - rows);
-        _logScroll = Math.Clamp(_logScroll, 0, over); int start = over - _logScroll; var f = FM(13.5f * s);
-        for (int i = 0; i < rows && start + i < _log.Count; i++)
+        var f = FM(13.5f * s); float wide = w - 2 * pad - 16 * s;
+        var lines = LogRows((int)((wide - 4 * s) / (ArtworkTheme.TextWidth(g, new string('0', 100), f, 0, false) / 100)));
+        int rows = Math.Max(1, (int)((h - 2 * pad) / line)), over = Math.Max(0, lines.Count - rows);
+        _logScroll = Math.Clamp(_logScroll, 0, over); int start = over - _logScroll;
+        for (int i = 0; i < rows && start + i < lines.Count; i++)
         {
-            string text = WithoutBar(_log[start + i]);   // (the page has a bar of its own)
-            Color c = text.StartsWith("ERROR") || text.Contains("FAILED") ? Color.FromArgb(255, 255, 138, 128) : text.StartsWith("  hint:") ? Color.FromArgb(255, 255, 204, 64) : Color.FromArgb(255, 208, 217, 225);
-            ArtworkTheme.DrawText(g, text, f, A(c), x + pad, y + pad + i * line, w - 2 * pad - 16 * s, line, localize: false);
+            var (text, whole) = lines[start + i];
+            Color c = whole.StartsWith("ERROR") || whole.Contains("FAILED") ? Color.FromArgb(255, 255, 138, 128) : whole.StartsWith("  hint:") ? Color.FromArgb(255, 255, 204, 64) : Color.FromArgb(255, 208, 217, 225);
+            ArtworkTheme.DrawText(g, text, f, A(c), x + pad, y + pad + i * line, wide, line, localize: false);
         }
         if (_log.Count == 0) ArtworkTheme.DrawText(g, "Nothing yet.", FB(16 * s), A(Color.FromArgb(255, 150, 162, 172)), x + pad, y + pad, w, 24 * s);
         if (over > 0)
         {
-            float th = h - 2 * pad, thumb = Math.Max(36 * s, th * rows / _log.Count), at = y + pad + (th - thumb) * start / over, tx = x + w - 17 * s;
+            float th = h - 2 * pad, thumb = Math.Max(36 * s, th * rows / lines.Count), at = y + pad + (th - thumb) * start / over, tx = x + w - 17 * s;
             using (var p = ArtworkTheme.RoundRect(tx, y + pad, 7 * s, th, 3.5f * s)) using (var b = new SolidBrush(A(Color.FromArgb(40, 255, 255, 255)))) g.FillPath(b, p);
             using (var p = ArtworkTheme.RoundRect(tx, at, 7 * s, thumb, 3.5f * s)) using (var b = new SolidBrush(A(Color.FromArgb(255, 176, 188, 198)))) g.FillPath(b, p);
         }
