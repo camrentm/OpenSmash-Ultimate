@@ -546,7 +546,7 @@ public sealed partial class ClassicSurface
                 ArtworkTheme.ButtonAnimated(g, "Log", logX, logY, bw, bh, s, false, on ? 1 : 0, true, 14.5f * s, _alpha, press: Press("setup_log"));
                 ArtworkTheme.Second = second;
                 AddHit("setup_log", logX, logY, bw, bh);
-                if (on) _help = "The log shows up here.";
+                if (on) _help = "See what the download wrote.";
             }
         }
 

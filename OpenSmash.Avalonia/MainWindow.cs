@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window
                     break;
             }
         }
-        catch(Exception error){Surface.Alert("OPENSMASH",error.Message);}
+        catch(Exception error){Surface.Alert("OPENSMASH",error.Message.Length<300?PlainCause(error.Message):error.Message);}
     }
 
     async Task CheckFiles()
@@ -333,7 +333,7 @@ public sealed partial class MainWindow : Window
     {
         var p=RequireProject();var output=new StringBuilder();
         int exit=await ProcessRunner.Run(new Command(p.Python,new[]{p.PathIn("tools",script)}.Concat(args).ToArray(),p.Root),line=>{output.AppendLine(line);observe?.Invoke(line);},CancellationToken.None);
-        if(exit!=0)throw new InvalidOperationException(output.Length>0?output.ToString():$"{script} failed (exit {exit}).");
+        if(exit!=0)throw new InvalidOperationException(output.Length>0?FetchError(output.ToString()):$"{script} failed (exit {exit}).");
         return output.ToString().Trim();
     }
     async Task RefreshMods()
@@ -354,7 +354,7 @@ public sealed partial class MainWindow : Window
         }
         finally{_modStatusGate.Release();}
     }
-    /// <summary>why the plugins could not be downloaded, without what else the tool wrote</summary>
+    /// <summary>why a tool stopped, without what else it wrote</summary>
     static string FetchError(string output)
     {
         string why=output.Trim();

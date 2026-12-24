@@ -419,6 +419,11 @@ public sealed partial class ClassicSurface
             float from = top + newH + rowGap + 4 * s;
             _presetRows = Math.Max(1, Math.Min(n, (int)((bottom - from + rowGap) / rowH)));
             _presetFirst = Math.Clamp(_presetFirst, 0, n - _presetRows);
+            // (every name in one size, the one that the longest of them needs; what is far too long is cut, and slides once picked)
+            float nameX = x + block + 8 * s, nameRoom = lw - block - 20 * s, namePx = 21 * s;
+            float Needs(string name) => name.All(k => k < 0x180) ? RowName(name, false).W * .21f * s : ArtworkTheme.TextWidth(g, name, FH(21 * s), 0, false);
+            foreach (var p in _presets.Presets)
+                if (Needs(p.Name) is var need && need > nameRoom && nameRoom >= need * .6f) namePx = Math.Min(namePx, 21 * s * nameRoom / need * .99f);
             float shown = _presetGlide.To(_presetFirst, Now), gone = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _presetGoneAt) / .13f));
             var list = g.Save(); g.SetClip(new RectangleF(0, from - 9 * s, x + lw + 20 * s, _presetRows * rowH - rowGap + 18 * s), CombineMode.Intersect);
             // (the framed one last: its frame lies over the rows beside it)
@@ -430,11 +435,11 @@ public sealed partial class ClassicSurface
                 float ry = MathF.Round(from + (i - shown + (i >= _presetGoneFrom ? gone : 0)) * rowH);
                 st = Enter(i - (int)shown + 1, -90); bar = new(x, ry, lw, itemH); down = Down(id); held = PushDown(g, down, bar, s);
                 Color ink = sel ? Color.White : ModInkOn;
-                float tx = x + block + 8 * s, tw = lw - block - 20 * s;
+                float tx = nameX, tw = nameRoom;
                 string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => ModByName(m) == null);
-                Bar(id, $"preset:{p.Name}|{about}|{missing}", ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White, (g, since) =>
+                Bar(id, $"preset:{p.Name}|{namePx:0.0}|{about}|{missing}", ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White, (g, since) =>
                 {
-                    RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: since);
+                    RowText(g, p.Name, namePx, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: since, smaller: false);
                     ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
                 });
                 PopDown(g, held, down, bar); PopFade(g, st);
@@ -609,14 +614,14 @@ public sealed partial class ClassicSurface
 
     // The left end of a mod's row: its picture, filling a slanted block, or the mark of a mod.
     // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
-    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0)
+    void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0, bool smaller = true)
     {
         if (localize) text = UiLocale.Text(text);
         if (w <= 0 || text == "") return;
         bool heavy = text.All(k => k < 0x180 || k == '\u2026');
         bool apart = heavy && px < 30 * _s && RowName(text, true).W * px / 100 <= w;   // (a little closer together before it gets smaller)
         float tw = heavy ? RowName(text, apart).W * px / 100 : ArtworkTheme.TextWidth(g, text, FH(px), 0, false);
-        if (tw > w) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
+        if (tw > w && smaller) px *= Math.Max(localize ? .6f : .7f, w / tw * .99f);   // (our own words rather small than cut)
         if (heavy) { ModName(g, text, x, y + h / 2, px, c, 0, w, apart, since); return; }   // (each letter pair spaced by its shape, as on Mods)
         var f = FH(px);
         if (ArtworkTheme.TextWidth(g, text, f, 0, false) > w)

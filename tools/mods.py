@@ -81,6 +81,7 @@ import zlib
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -649,12 +650,22 @@ def updates(tree):
     counts as out of date)."""
     state = tree.load()
     out = []
-    for n in state["order"]:
+    names = [n for n in state["order"] if state["mods"][n].get("gamebanana") and state["mods"][n].get("file_id")]
+
+    def ask(page):
+        try:
+            return gamebanana_get(f"/Mod/{page}?_csvProperties=_aFiles")[0].get("_aFiles") or []
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404, 410):   # (taken down: it has nothing newer, and the others are still asked)
+                return []
+            raise
+
+    pages = sorted({int(state["mods"][n]["gamebanana"]) for n in names})
+    with ThreadPoolExecutor(4) as pool:   # (a few at a time: one after the other takes a minute with a hundred mods)
+        listed = dict(zip(pages, pool.map(ask, pages)))
+    for n in names:
         m = state["mods"][n]
-        if not m.get("gamebanana") or not m.get("file_id"):
-            continue
-        data, _ctx = gamebanana_get(f"/Mod/{int(m['gamebanana'])}?_csvProperties=_aFiles")
-        files = data.get("_aFiles") or []
+        files = listed[int(m["gamebanana"])]
         if not files:
             continue
         mine = next((f for f in files if str(f.get("_idRow")) == str(m["file_id"])), None)

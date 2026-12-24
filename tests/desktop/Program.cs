@@ -309,6 +309,9 @@ try
     Check(OpenSmash.Visuals.ClassicSurface.MarketplaceHtml().Contains("invokeCSharpAction(JSON.stringify(value))"),"original marketplace page uses the portable host transport");
     surface.SetMods("{\"mods\":[{\"name\":\"example\",\"gamebanana\":\"123\",\"enabled\":false}]}");
     Check(surface.InstalledModIds.Contains("123"),"marketplace recognizes installed mods even when switched off");
+    surface.SetMods("{\"mods\":[{\"name\":\"bell\",\"gamebanana_item\":\"Sound/123\",\"enabled\":true}]}");
+    Check(surface.InstalledModIds.SequenceEqual(["Sound/123"]),"a sound is not taken for the mod with its number");
+    surface.SetMods("{\"mods\":[{\"name\":\"example\",\"gamebanana\":\"123\",\"enabled\":false}]}");
     string savedMods=surface.SavedModsFile(project),savedA=Path.Combine(root,"mods","Saved A"),savedB=Path.Combine(root,"mods","Saved B");
     string[] Rows(){var rows=new List<string>();for(int i=0;surface.ModNames(i).Length>0;i++)rows.AddRange(surface.ModNames(i));return rows.Order().ToArray();}
     Directory.CreateDirectory(savedA);Directory.CreateDirectory(Path.GetDirectoryName(savedMods)!);
@@ -383,7 +386,7 @@ try
         void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}
         surface.PluginActivity(true);surface.PluginActivity(true,"libsmashline_hook.nro 2.1: fetched");surface.PluginActivity(false,"Check your internet connection, then try again.",true);
         Frame(26);Capture("launcher-plugins-stopped");
-        Key(Avalonia.Input.Key.Down);Frame(27);Check((string?)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_help",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)=="The log shows up here.","plugins: Down picks the log button");
+        Key(Avalonia.Input.Key.Down);Frame(27);Check((string?)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_help",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)=="See what the download wrote.","plugins: Down picks the log button");
         Key(Avalonia.Input.Key.Enter);Frame(28);Check(surface.HasPrompt,"plugins: the log opens in a box");Capture("launcher-plugins-log");
         surface.Activate("modal:yes");Frame(29);Check(!surface.HasPrompt,"plugins: the log closes again");
     }
