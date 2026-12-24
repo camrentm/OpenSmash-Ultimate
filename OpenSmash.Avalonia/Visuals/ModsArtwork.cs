@@ -40,7 +40,9 @@ public sealed partial class ClassicSurface
             PageSeen();
             if (_pageNew)
             {   // (the page opens on its first mod, or on the tile of the page it was left for)
-                _pageNew = false; (_modBar, _modPart, _modHover, _modFresh) = ("", "", "", _sel == 0); _modShown = _modScroll;
+                _pageNew = false; (_modBar, _modPart, _modHover, _modFresh) = ("", "", "", _sel == 0);
+                if (_sel == 0) _modScroll = 0;   // (so its first mod shows, however far the list was left)
+                _modShown = _modScroll;
                 int back = Array.IndexOf(["mods_browser", "", "", "setup_modding", "", "presets"], _modsBefore);
                 if (back >= 0 && _modsBefore != "" && _sel == 0) { _sel = back; _modFresh = false; }
             }
