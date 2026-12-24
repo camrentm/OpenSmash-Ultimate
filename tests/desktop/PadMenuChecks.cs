@@ -196,7 +196,14 @@ static class PadMenuChecks
             foreach (string n in new[] { "one", "two" }) { var m = Activator.CreateInstance(mod, true)!; foreach (var (field, value) in new (string, object)[] { ("Name", n), ("Title", n), ("Enabled", true) }) mod.GetField(field, any)!.SetValue(m, value); held.Add(m); }
             typeof(ClassicSurface).GetMethod("BuildModLines", any)!.Invoke(s, []); Step();
             for (int i = 0; i < 3; i++) Press("dpup"); Press("dpdown"); Press("dpdown"); asked.Clear(); Press("east"); Check(asked.SequenceEqual(["mods:set"]), "pad mods: confirm turns the chosen mod on or off: " + string.Join(", ", asked));
-            asked.Clear(); Press("north"); Check(asked.SequenceEqual(["act:remove"]), "pad mods: the upper button removes it: " + string.Join(", ", asked)); s.Navigate("mods"); Step();
+            asked.Clear(); Press("north"); Check(asked.SequenceEqual(["act:remove"]), "pad mods: the upper button removes it: " + string.Join(", ", asked)); 
+            Press("dpleft"); Press("dpleft"); var hits = ((List<(string Id, System.Drawing.RectangleF R)>)Get("_hits")!).Select(h => h.Id).ToArray();
+            Check((string)Get("_modPart")! == "" && !hits.Any(h => h.StartsWith("modremove:") || h.StartsWith("modfolder:")) && Leans("dpleft"), "pad mods: a mod's row has no x and no folder to stop at (" + Get("_modPart") + ")");
+            Press("dpup"); string bar = (string)Get("_modBar")!; asked.Clear(); if (bar == "") { Press("dpup"); bar = (string)Get("_modBar")!; } Press("north"); Check(bar != "" && asked.Count == 0, "pad mods: over the list the upper button removes nothing (" + bar + ")");
+            Press("dpdown"); s.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Left, Source = s }); Step(); hits = ((List<(string Id, System.Drawing.RectangleF R)>)Get("_hits")!).Select(h => h.Id).ToArray();
+            Check((string)Get("_modPart")! == "remove" && hits.Any(h => h.StartsWith("modremove:")) && hits.Any(h => h.StartsWith("modfolder:")), "pad mods: the keyboard still has both (" + Get("_modPart") + ")");
+            asked.Clear(); Press("dpdown"); Press("east"); Check((string)Get("_modPart")! == "" && !asked.Contains("act:remove"), "pad mods: back on a controller, confirm switches and does not remove: " + string.Join(", ", asked));
+            s.Navigate("mods"); Step();
             s.ShowSharePrompt(); Step(); Step(); Check(Hover() == "share_prompt:copy", "pad mods: the share question starts on its first button (" + Hover() + ")");
             Press("dpdown"); Check(Hover() == "share_prompt:paste", "pad mods: Down goes to the next (" + Hover() + ")"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "mods", "pad mods: back closes it");
 

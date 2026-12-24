@@ -12,10 +12,15 @@ public sealed partial class ClassicSurface
     NativeWebView? _marketplace;
     bool _marketplaceReady;
     public bool MarketplaceIsReady => _marketplaceReady;
-    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ColorScript());}
+    public void MarketplaceLoaded(){_marketplaceReady=true;_marketplaceInstalled=false;_ = MarketplaceScript(ColorScript());}
     string _marketplaceError = "", _marketplaceHelp = "";
     /// <summary>the page's own line for the help bar: what is picked in it</summary>
     public void MarketplaceHelp(string text) { _marketplaceHelp = text; InvalidateVisual(); }
+    // A mod's page is open there and the mod is installed: a controller's upper button removes it, after the page's own question.
+    bool _marketplaceInstalled;
+    public void MarketplaceInstalled(bool installed) { if (_marketplaceInstalled == installed) return; _marketplaceInstalled = installed; InvalidateVisual(); }
+    bool MarketplaceRemovable => _view == "mods_browser" && _marketplaceInstalled && _marketplaceReady && _marketplaceError.Length == 0 && !HasPrompt;
+    void MarketplaceRemove() => _ = MarketplaceScript("window.__osm&&window.__osm.remove()");
     // The page says what was done on it, and the sounds are the ones of every other page.
     public void MarketplaceSound(string name)
     {
@@ -36,7 +41,7 @@ public sealed partial class ClassicSurface
     {
         string name = key switch { Key.Up => "ArrowUp", Key.Down => "ArrowDown", Key.Left => "ArrowLeft", Key.Right => "ArrowRight", Key.Enter => "Enter", Key.Escape => "Escape", _ => "" };
         if (name == "" || !_marketplaceReady || _marketplaceError.Length > 0) return false;
-        _ = MarketplaceScript($"window.__osm&&window.__osm.key('{name}')");
+        _ = MarketplaceScript($"window.__osm&&window.__osm.key('{name}',{(_padKey ? "true" : "false")})");
         return true;
     }
     public event Action<string>? MarketplaceMessage;

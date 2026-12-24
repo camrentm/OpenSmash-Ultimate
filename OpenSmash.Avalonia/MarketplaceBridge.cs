@@ -22,6 +22,7 @@ public sealed partial class MainWindow
                 case "sound": Surface.MarketplaceSound(Get("name")); return;
                 case "detail": return;
                 case "type": Surface.MarketplaceType(Get("text")); return;
+                case "installed": Surface.MarketplaceInstalled(Get("open") == "1"); return;
                 case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;
             }

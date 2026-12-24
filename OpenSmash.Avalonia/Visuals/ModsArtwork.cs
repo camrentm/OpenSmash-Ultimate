@@ -68,8 +68,10 @@ public sealed partial class ClassicSurface
         }
         // (a pack's parts each have a folder, and ARCropolis' code patches, ":code_patches", are no mod at all)
         static bool HasFolder(ModLine m) => !m.Header && m.Names.Length > 0 && !m.Names[0].StartsWith(':');
-        // What a mod's row has beside its switch, from left to right.
-        string[] ModParts(ModLine m) => [.. m.Header ? ["open"] : HasFolder(m) ? ["folder"] : Array.Empty<string>(), .. Busy ? Array.Empty<string>() : ["remove"], .. m.Pick ? ["pick"] : Array.Empty<string>(), ""];
+        // What a mod's row has beside its switch, from left to right. The folder and the x are the mouse's and the keyboard's: a
+        // controller has a button that removes (PadModKey), so nothing is in the way between the mods.
+        bool ByPad => _used == UsedLast.Pad;
+        string[] ModParts(ModLine m) => [.. m.Header ? ["open"] : HasFolder(m) && !ByPad ? ["folder"] : Array.Empty<string>(), .. Busy || ByPad ? Array.Empty<string>() : ["remove"], .. m.Pick ? ["pick"] : Array.Empty<string>(), ""];
         string[] ModBarIds() => ["modfind", .. ModShowKeys.Where((_, i) => i < 3 || _modCounts[3] > 0 || _modShow == "warn").Select(k => "modshow:" + k), "act:open"];
 
         // The list goes to where it was scrolled to in a tenth of a second.
@@ -815,7 +817,7 @@ public sealed partial class ClassicSurface
                 }
                 foreach (var (text, red) in chips)
                     bx += Badge(g, text, bx, ry + (rowH - 20 * s) / 2, red ? Color.FromArgb(255, 200, 40, 32) : PillYellow, red ? Color.White : PillInk) + 6 * s;
-                if (lit && HasFolder(m))
+                if (lit && HasFolder(m) && !ByPad)
                 {
                     bool opened = Down(folderId), there = _modPart == "folder"; var at = new RectangleF(folderX, barY + 3 * s, 28 * s, barH - 6 * s); var held = PushDown(g, opened, at, 2 * s);
                     if (there) using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, at);
@@ -823,7 +825,7 @@ public sealed partial class ClassicSurface
                     Poly(g, there ? PillInk : ArtworkTheme.Muted, (fcx - 7.5f * s, fcy - 6 * s), (fcx - 1.5f * s, fcy - 6 * s), (fcx + .5f * s, fcy - 3.5f * s), (fcx + 7.5f * s, fcy - 3.5f * s), (fcx + 7.5f * s, fcy + 6 * s), (fcx - 7.5f * s, fcy + 6 * s));
                     PopDown(g, held, opened, at);
                 }
-                if (lit && !Busy)
+                if (lit && !Busy && !ByPad)
                 {
                     bool gone = Down(removeId); var cross = new RectangleF(removeX, barY + 3 * s, removeW, barH - 6 * s); var held = PushDown(g, gone, cross, 2 * s);
                     if (_modPart == "remove") using (var b = new SolidBrush(A(Color.FromArgb(255, 200, 40, 32)))) g.FillRectangle(b, removeX, barY + 3 * s, removeW, barH - 6 * s);
@@ -854,7 +856,7 @@ public sealed partial class ClassicSurface
                 // (what the picked row can do is said here: its picture says nothing)
                 if (lit) _help = UiLocaleText(_modPart switch { "remove" => "Remove this mod.", "folder" => "Open this mod's folder.", "pick" => "Choose a color.", "open" => "Open or close this pack.", _ => m.Header ? "Switch this pack on or off." : "Switch this mod on or off." });
                 bool isNew = _modsNew.Count > 0 && m.Names.Any(_modsNew.Contains);
-                string look = $"mod:{m.Header}{m.Open}{m.Child}{isOn}{mixed}{isNew}|{m.Title}|{m.Sub}|{m.Meta}|{m.Online}|{m.Code}|{m.Skipped}|{kind}|{(picks ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : "")}|{(lit ? "lit" + _modPart + Busy : "")}";
+                string look = $"mod:{m.Header}{m.Open}{m.Child}{isOn}{mixed}{isNew}|{m.Title}|{m.Sub}|{m.Meta}|{m.Online}|{m.Code}|{m.Skipped}|{kind}|{(picks ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : "")}|{(lit ? "lit" + _modPart + Busy + ByPad : "")}";
                 bool rowDown = Down(id) || Down("modopen:" + i) || lit && (Down(removeId) || Down(folderId) || Down("modtoggle:" + i)); var whole = new RectangleF(barX, barY, barW, barH);
                 var held = PushDown(g, Down(id) || Down("modopen:" + i), whole, s);
                 if (lit) { CloseIn(g, barX, barY, barW, barH, since); SelectFrame(g, barX, barY, barW, barH); }
@@ -876,8 +878,8 @@ public sealed partial class ClassicSurface
                 {
                     AddHit(id, x, hitTop, Math.Max(8 * s, folderX - x), hitH);
                     if (m.Header) AddHit("modopen:" + i, x, hitTop, removeX - x, hitH);
-                    if (HasFolder(m)) AddHit(folderId, folderX, hitTop, folderW, hitH);
-                    if (!Busy) AddHit(removeId, removeX, hitTop, removeW + 4 * s, hitH);
+                    if (HasFolder(m) && !ByPad) AddHit(folderId, folderX, hitTop, folderW, hitH);
+                    if (!Busy && !ByPad) AddHit(removeId, removeX, hitTop, removeW + 4 * s, hitH);
                     float toggleTop = Math.Max(tyy, top), toggleH = Math.Min(tyy + 24 * s, listBottom) - toggleTop;
                     if (toggleH > 0) AddHit("modtoggle:" + i, txx - 6 * s, toggleTop, tw + 18 * s, toggleH);
                 }

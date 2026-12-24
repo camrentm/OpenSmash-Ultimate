@@ -386,6 +386,7 @@
 
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; margin: 2.8rem 0 1rem; }
   .sec-head h2, .umc-head h2 { display: flex; align-items: center; gap: .8rem; font: 700 1.8rem/1.2 var(--body); color: var(--text); }
+  body.by-pad .btn-remove { visibility: hidden; }
   .sec-head .count { font: 1.3rem var(--body); color: var(--muted); }
 
   .file { display: flex; align-items: center; gap: 1.4rem; padding: 1.2rem 0; border-top: 1px solid var(--line); }
@@ -1833,6 +1834,7 @@ function closeDetail() {
   if (!state.detail) return;
   state.detail = null;
   bridge.post("detail", { open: false });
+  tellRemovable();
   el.browse.classList.add("back");
   render();
   el.scroll.scrollTop = state.browseScroll || 0;
@@ -2005,7 +2007,18 @@ function stepImage(delta) {
   renderGallery(delta);
 }
 
+/* The mod shown can be removed: its page has the button, and the launcher says so to a controller, which has one of its own for it. */
+let removable = false;
+function tellRemovable() {
+  const now = !!(state.detail && state.detail.profile && state.installed.has(modId(state.detail.mod)));
+  if (now !== removable) bridge.post("installed", { open: (removable = now) ? "1" : "" });
+}
+function removeMod() {
+  if (state.detail && removable) bridge.post("remove", { modId: modId(state.detail.mod), name: modName(state.detail.profile || state.detail.mod) });
+}
+
 function renderFiles() {
+  tellRemovable();
   const detail = state.detail;
   const id = modId(detail.mod);
   const installed = state.installed.has(id);
@@ -2042,6 +2055,7 @@ function renderFiles() {
     el.dFiles.innerHTML = heading +
       '<div class="file"><div class="f-main"><div class="f-name" style="color:var(--dim)">' +
       "This submission has no downloadable files.</div></div></div>";
+    el.dFiles.querySelector("[data-remove]")?.addEventListener("click", removeMod);
     return;
   }
 
@@ -2105,15 +2119,7 @@ function renderFiles() {
     });
   });
 
-  const removeButton = el.dFiles.querySelector("[data-remove]");
-  if (removeButton) {
-    removeButton.addEventListener("click", () => {
-      bridge.post("remove", {
-        modId: removeButton.dataset.remove,
-        name: modName(state.detail.profile || state.detail.mod)
-      });
-    });
-  }
+  el.dFiles.querySelector("[data-remove]")?.addEventListener("click", removeMod);
 }
 
 const jobBusy = job => !!job && (job.state === "waiting" || job.state === "downloading" || job.state === "installing");
@@ -2430,7 +2436,8 @@ const pick = (() => {
 
   // Where the arrows can go now: an open question or list keeps them to itself.
   const area = () => !el.reqModal.hidden ? el.reqModal : !el.sortList.hidden ? el.sortList : state.detail ? el.detail : el.browse;
-  const things = () => [...area().querySelectorAll(THINGS)].filter(node => node.getClientRects().length && (area() === el.sortList || !el.sortList.contains(node)));
+  const byPad = on => document.body.classList.toggle("by-pad", on);   // (a controller removes with a button of its own: nothing to pick for it)
+  const things = () => [...area().querySelectorAll(THINGS)].filter(node => node.getClientRects().length && !(node.matches("[data-remove]") && document.body.classList.contains("by-pad")) && (area() === el.sortList || !el.sortList.contains(node)));
   const nameOf = node => node.id ? "#" + node.id : ["mod-id", "category", "sort", "index", "file-id", "req"].filter(k => node.hasAttribute("data-" + k))
     .map(k => "[data-" + k + '="' + CSS.escape(node.getAttribute("data-" + k)) + '"]').join("");
   const first = () => !el.reqModal.hidden ? el.reqInstallAll
@@ -2518,6 +2525,7 @@ const pick = (() => {
   }
 
   document.addEventListener("pointermove", event => {
+    byPad(false);
     const node = event.target.closest && event.target.closest(THINGS);
     if (node && node !== now && area().contains(node)) { moved = true; sound("move"); go(node, true); }
   });
@@ -2542,7 +2550,8 @@ const pick = (() => {
     return false;
   }
   return {
-    go, key,
+    go, key, byPad,
+    remove() { if (area() === el.detail) removeMod(); },
     leave(selector) { left = selector; moved = false; },
     back() { go(el.grid.querySelector(left) || first(), true); },
     // The page was drawn again: the same thing is picked, or the first one.
@@ -2555,7 +2564,8 @@ const pick = (() => {
     }
   };
 })();
-window.__osm.key = k => pick.key(k, null);
+window.__osm.key = (k, pad) => { pick.byPad(!!pad); pick.key(k, null); };
+window.__osm.remove = () => { pick.byPad(true); pick.remove(); };
 /* The search from the launcher's keyboard on the screen; without a text the box itself takes the keys. */
 window.__osm.type = text => {
   if (text === undefined) { el.search.focus(); return; }
@@ -2578,7 +2588,7 @@ function escape() {
   }
   else bridge.post("escape", {});
 }
-window.addEventListener("keydown", event => { if (pick.key(event.key, event)) event.preventDefault(); });
+window.addEventListener("keydown", event => { pick.byPad(false); if (pick.key(event.key, event)) event.preventDefault(); });
 
 /* ------------------------------------------------------------------ *
  * Boot
