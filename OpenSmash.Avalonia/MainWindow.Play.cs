@@ -147,7 +147,7 @@ public sealed partial class MainWindow
         if (_closed) return;
         var (state, hidden) = (_stateBefore ?? WindowState, _stateBefore != null); _stateBefore = null;
         bool minimized = state == WindowState.Minimized;
-        if (minimized) state = WindowState.Normal;
+        if (minimized) state = _stateToKeep;   // (as large as it was before that: MainWindow.Size.cs)
         Show();
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
