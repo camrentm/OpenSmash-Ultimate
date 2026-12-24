@@ -102,9 +102,6 @@ public sealed partial class ClassicSurface
 
     // How wide the card's side is: none in a narrow window, all of it without a leaderboard.
     float ProfileSplit(int W) => W < 860 * _s || !(Community.AccountMode || Community.HasApp || Community.SignedIn) ? 0 : BoardTabs().Count == 0 ? W : Math.Clamp(W * .342f, 400 * _s, 460 * _s);
-    static readonly Color ProfilePink = Color.FromArgb(255, 214, 52, 110);
-    /// <summary>the colour field behind the leaderboard, for FieldsEarly (PlayScenes.cs)</summary>
-    (string, Color, float, float, int, float) ProfileField(int W, float top, float bottom) => ("profile", ProfilePink, W - ProfileSplit(W), bottom - top, 23, .34f);
     Color TileDark(Color c) => ArtworkTheme.Mix(c, Color.Black, .84f);
     Color TilePale(Color c) => ArtworkTheme.Mix(c, Color.White, .84f);
 
@@ -164,7 +161,7 @@ public sealed partial class ClassicSurface
             float beside = across ? Math.Max(0, Math.Max(q.Y - at.Bottom, at.Y - q.Bottom)) : Math.Max(0, Math.Max(q.X - at.Right, at.X - q.Right));
             if (ahead <= 0 || clear < -2) continue;
             float off = Math.Abs(across ? q.Y + q.Height / 2 - at.Y - at.Height / 2 : q.X + q.Width / 2 - at.X - at.Width / 2);
-            float far = clear + beside * 4 + off * .1f;
+            float far = clear + (beside > 0 ? 700 * _s + beside * 4 : 0) + off * .1f;   // (what lies straight ahead comes first)
             if (far < best.Far) best = (id, far);
         }
         if (best.Id == "") return false;
@@ -204,34 +201,21 @@ public sealed partial class ClassicSurface
         Fill(14 * s + o, Color.FromArgb(255, 214, 178, 0)); Fill(12 * s + o, Color.FromArgb(255, 255, 244, 58)); Fill(3.5f * s, Color.FromArgb(255, 226, 196, 16)); Fill(1.5f * s, Color.Black);
     }
 
-    // What lies still behind the page: paper in the page's colour with a stripe and dots, and the field with its round corner.
+    // What lies still behind the page: plain light ground with one large disc behind the card, and the leaderboard's plain
+    // field with its round corner.
     void PaintProfileField(Graphics g, int W, float top, float bottom, float split, Color c)
     {
-        float s = _s, cx = split * .5f;
+        float s = _s;
         if (split > 0)
         {
-            float h = bottom - top, half = 118 * s, lean = h * .32f, step = 15 * s, high = h * .62f;
-            using (var b = new LinearGradientBrush(new RectangleF(0, top, W, h), Color.White, ArtworkTheme.Mix(c, Color.White, .8f), LinearGradientMode.Vertical)) g.FillRectangle(b, 0, top, W, h);
-            Poly(g, ArtworkTheme.Mix(c, Color.White, .66f), (cx - half + lean, top), (cx + half + lean, top), (cx + half - lean, bottom), (cx - half - lean, bottom));
-            using (var b = new SolidBrush(ArtworkTheme.Fade(c, .42f)))
-                for (int j = 0; j * step < high; j++)
-                {   // (dots that get smaller upwards, as beside Play's menus)
-                    float y = bottom - j * step, z = step * .46f * (1 - j * step / high);
-                    if (z > .4f) for (float px = j % 2 * step / 2; px < Math.Min(split + 160 * s, W) + step; px += step) g.FillEllipse(b, px - z, y - z, 2 * z, 2 * z);
-                }
+            float cx = split / 2, cy = top + (bottom - top) * .5f, disc = 290 * s;
+            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .87f))) g.FillRectangle(b, 0, top, W, bottom - top);
+            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .72f))) g.FillEllipse(b, cx - disc, cy - disc, 2 * disc, 2 * disc);
             if (split >= W) return;
         }
         (float X, float Y)[] at = [(split, top - 1), (W + 1, top - 1), (W + 1, bottom + 1), (split, bottom + 1)];
-        if (split > 0)
-        {
-            at = Rounded(at, 0, 0, 0, 150 * s);
-            using var edge = PolyPath(at);
-            Glow(g, edge, ArtworkTheme.Mix(c, Color.Black, .6f), 16 * s, .5f);
-        }
-        using var path = PolyPath(at);
-        var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-        g.DrawImage(FieldImage("profile", c, W - split, bottom - top, 23, .34f), new RectangleF(split, top, W - split, bottom - top));
-        g.Restore(st);
+        if (split > 0) at = Rounded(at, 0, 0, 0, 150 * s);
+        Poly(g, ArtworkTheme.Mix(c, Color.Black, .16f), at);
     }
 
     // A dark tile with its mark and name in the middle; bright in the yellow frame when it is selected, and in the page's
@@ -327,16 +311,18 @@ public sealed partial class ClassicSurface
         {
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
-            float mark = Math.Min(150 * s, sh * .4f), my = y + 44 * s + (sh - 44 * s - mark - 70 * s) / 2;
-            PaintSheetMark(g, "vanilla", x + w / 2, my + mark / 2, mark);
+            float mark = Math.Min(160 * s, sh * .36f), my = y + 46 * s + (sh - 46 * s - mark - 74 * s) / 2;
+            float disc = mark * .74f; Color c0 = PageColor();
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(c0, Color.White, .8f)))) g.FillEllipse(b, x + w / 2 - disc, my + mark / 2 - disc, 2 * disc, 2 * disc);
+            LivingMark(g, "vanilla", x + w / 2, my + mark / 2, mark * .92f, c0, (float)(Now - _viewAt) - .12f);   // (Feel.cs)
             if (c.Busy)
             {   // (a piece of the ring runs round while the browser has the sign-in)
                 float turn = (float)(Now % 1.2 / 1.2 * 360);
-                Poly(g, PageColor(), ArcBand(x + w / 2, my + mark / 2, mark * .62f, 9 * s, turn, 80));
+                Poly(g, PageColor(), ArcBand(x + w / 2, my + mark / 2, mark * .74f + 9 * s, 7 * s, turn, 80));
             }
             string line = c.Busy ? "Finish in the browser." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
             var lines = Wrap2(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? ArtworkTheme.Bad : PaperInk, x, my + mark + (24 + 24 * i) * s, w, 24 * s);
+            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? ArtworkTheme.Bad : PaperInk, x, my + mark * 1.24f + (24 + 24 * i) * s, w, 24 * s);
             string id = c.Busy ? "community:cancel" : "community:signin";
             ProfileTile(g, id, c.Busy ? "Cancel" : "Sign in", c.Busy ? "cancel" : "person", x, bottom - th, w, th, false, 44 * s, 46 * s, 46 * s, true);
             return;
@@ -428,34 +414,16 @@ public sealed partial class ClassicSurface
         Poly(g, ArtworkTheme.Fade(Color.Black, .22f), (x - 4 * s, y + 12 * s), (x + w + 10 * s, y - 6 * s), (x + w + 7 * s, y + h + 3 * s), (x + 5 * s, y + h + 11 * s));
         Poly(g, Color.FromArgb(255, 30, 24, 28), (x - k, y - k), (x + w + k, y - k), (x + w + k, y + h + k), (x - k, y + h + k));
         using (var b = new SolidBrush(A(Paper))) g.FillRectangle(b, x, y, w, h);
-        var st = g.Save(); g.SetClip(new RectangleF(x, y, w, h), CombineMode.Intersect);
-        for (int i = 0; i < 3; i++)
-        {
-            float r = (150 + 95 * i) * s;
-            using var pen = new Pen(A(ArtworkTheme.Fade(Color.FromArgb(255, 226, 222, 212), .3f)), 34 * s);
-            g.DrawEllipse(pen, x + w / 2 - r, y + head + (h - head) / 2 - r, 2 * r, 2 * r);
-        }
-        g.Restore(st);
         float room = w * .72f - 40 * s;
         bool heavy = Lettered(name);
         float px = 24 * s, nw = heavy ? NameWidth(name, px) : ArtworkTheme.TextWidth(g, name, FB(px, true), 0, false);
         if (nw > room) { px *= room / nw; nw = room; }
         float cut = Math.Max(w * .56f, nw + 46 * s);
         using (var b = new SolidBrush(A(PageColor()))) g.FillRectangle(b, x, y, w, head);
-        st = g.Save(); g.SetClip(new RectangleF(x, y, w, head)); Hatch(g, x, y, w, head, .07f); g.Restore(st);
+        var st = g.Save(); g.SetClip(new RectangleF(x, y, w, head)); Hatch(g, x, y, w, head, .07f); g.Restore(st);
         Poly(g, Color.Black, (x, y), (x + cut + 22 * s, y), (x + cut, y + head), (x, y + head));
         if (heavy) PaintName(g, name, x + 22 * s + nw / 2, y + head / 2, px, Color.White, 0, Color.Transparent);
         else DrawName(g, name, FB(px, true), Color.White, x + 22 * s, y, head);
-    }
-
-    // The launcher's mark on a sheet, flat with a hard shade, as beside Play's menus.
-    void PaintSheetMark(Graphics g, string mark, float cx, float cy, float size)
-    {
-        float u = size / 48, a = u * MathF.Cos(-.2f), b = u * MathF.Sin(-.2f); Color c = PageColor();
-        Turn On(float o) => new(a, b, cx + o - a * 24 + b * 24, cy + o - b * 24 - a * 24);
-        DrawMark(g, mark, On(size * .035f).At, ArtworkTheme.Mix(c, Color.FromArgb(255, 8, 4, 20), .8f));
-        using var ink = new LinearGradientBrush(new RectangleF(cx - size, cy - size * .6f, 2 * size, size * 1.2f), A(Vivid(c)), A(c), LinearGradientMode.Vertical);
-        foreach (var p in MarkPaths(mark, On(0).At)) using (p) g.FillPath(ink, p);
     }
 
     // The heavy face has only Latin letters: a player's name in others is drawn in the text's face, which finds them.
@@ -608,15 +576,16 @@ public sealed partial class ClassicSurface
     // A board with nothing to show: its mark, what is the case and what to do about it; after a failure, the way to ask again.
     void BoardNote(Graphics g, float x, float top, float bottom, float cw, string mark, string title, string line, string again = "")
     {
-        float s = _s, px = 28 * s, z = 84 * s, th = 48 * s, cx = x + cw / 2, room = cw - 60 * s;
+        float s = _s, px = 28 * s, disc = Math.Min(74 * s, (bottom - top) * .19f), z = disc * 1.06f, th = 48 * s, cx = x + cw / 2, room = cw - 60 * s;
         Color c = PageColor();
         var st = ProfileIn(g, 1, _boardSide, _boardAt);
         using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, top, cw, bottom - top);
         Hatch(g, x, top, cw, bottom - top, .035f);
         var lines = Wrap2(g, UiLocale.Text(line), FB(16.5f * s), Math.Min(room, 520 * s));
-        float y = top + (bottom - top - z - 58 * s - lines.Count * 24 * s - (again != "" ? th + 30 * s : 0)) / 2;
-        DrawMark(g, mark, new Turn(z / 48, 0, cx - z / 2, y).At, ArtworkTheme.Mix(c, Color.White, .3f));
-        y += z + 34 * s;
+        float y = top + (bottom - top - 2 * disc - 54 * s - lines.Count * 24 * s - (again != "" ? th + 30 * s : 0)) / 2;
+        using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.Black, .56f)))) g.FillEllipse(b, cx - disc, y, 2 * disc, 2 * disc);
+        LivingMark(g, mark, cx, y + disc, z, again != "" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_boardAt, _viewAt)));   // (Feel.cs)
+        y += 2 * disc + 30 * s;
         title = UiLocale.Text(title);
         PaintName(g, title, cx, y, px * Math.Min(1, room / NameWidth(title, px)), Color.White, 0, Color.Transparent);
         y += 24 * s;
