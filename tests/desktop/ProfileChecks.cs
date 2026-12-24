@@ -86,6 +86,22 @@ static class ProfileChecks
             Check(Mastery.FighterKeys.Take(5).All(k=>asked.Contains(Fighters.IconFolder(k)!)),"Profile: the fighter list shows stock icons");
             Check(hits.Any(x=>x.Id.StartsWith("comp:pick:"))&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"Profile: the fighter list stays in the window at {w}x{h}");
             surface.Activate("comp:fighter");
+            // the player further down than the ten: a row of their own under them, on the boards they are on
+            {
+                var ten=c.RankedRows!;var mine=RankedBoard.Player(ten,"Player",7)!;long was=mine.Rank;var place=c.Mastery.Rank;
+                bool Below(string tab)=>(bool)type.GetMethod("MeBelow",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,[tab])!;
+                Check(!Below("ranked")&&!Below("mastery"),"Profile: the player's row is not shown twice");
+                c.RankedRows=ten.Where(r=>r!=mine).ToList();c.RankedMine=mine;(mine.Rank,mine.Region,mine.RegionRank)=(1204,"eu",318);
+                surface.Activate("comp:tab:ranked");Frame($"profile-new-below-{w}x{h}");Clear("the player's own row",w,h);
+                Check(Below("ranked"),$"Profile: the player's place under the ten at {w}x{h}");
+                c.RankedRegion=2;Check(!Below("ranked"),"Profile: no place on a region's board the player is not on");c.RankedRegion=1;Check(Below("ranked"),"Profile: the player's place in their region");c.RankedRegion=0;
+                c.Mastery.Rank=new MasteryRank{Pos=57,Id="me",Total=2860,MainFighter="kirby"};Check(Below("mastery"),"Profile: the player's mastery place under the ten");
+                c.Mastery.Rank=place;c.RankedRows=ten;c.RankedMine=null;(mine.Rank,mine.Region,mine.RegionRank)=(was,"",0);
+                // signing out is asked about first
+                string sent="";void Sent(string id)=>sent+=id;surface.ActionRequested+=Sent;
+                surface.Activate("community:signout");Frame($"profile-new-signout-{w}x{h}");Check(sent==""&&hits.Any(x=>x.Id=="modal:yes"),"Profile: signing out is asked about first");
+                surface.Activate("modal:no");Check(sent=="","Profile: Cancel stays signed in");surface.ActionRequested-=Sent;
+            }
             // no board: on its way, none yet, and not to be had
             surface.Activate("comp:tab:ranked");var rows=c.RankedRows;c.RankedRows=null;c.RankedAsked=false;Frame($"profile-new-wait-{w}x{h}");
             c.RankedAsked=true;c.RankedRows=[];Frame($"profile-new-none-{w}x{h}");Clear("no players",w,h);

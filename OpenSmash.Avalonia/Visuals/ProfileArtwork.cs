@@ -46,9 +46,25 @@ public sealed partial class ClassicSurface
         catch (FormatException) { return Color.FromArgb(255, 0x8C, 0x9A, 0xAD); }
     }
 
-    /// <summary>the signed-in player's own row of the ranked board shown, once they have played their placements</summary>
+    /// <summary>the signed-in player's own ranked row, once they have played their placements: from the board shown, or found by name</summary>
     RankedRow? MyRankedRow() => Community.Me is { Username.Length: > 0 } me
-        ? Community.RankedRows?.FirstOrDefault(r => string.Equals(r.Username, me.Username, StringComparison.OrdinalIgnoreCase) && r.Tag == me.Tag && r.Placed) : null;
+        ? RankedBoard.Player(Community.RankedRows, me.Username, me.Tag) ?? RankedBoard.Player(Community.RankedMine is { } mine ? [mine] : null, me.Username, me.Tag) : null;
+
+    /// <summary>the place of that row on the ranked board shown; 0 on a region's board that it isn't on</summary>
+    long MyRankedPlace(RankedRow? mine)
+    {
+        var c = Community; string region = RankedBoard.Regions[c.RankedRegion];
+        if (mine == null || region != null && mine.Region != region) return 0;
+        // (a region's rows are numbered as the service numbers them: within the region, or over all)
+        return region != null && c.RankedRows is { } rows && rows.All(r => r.RegionRank == 0 || r.Rank == r.RegionRank) ? mine.RegionRank : mine.Rank;
+    }
+    /// <summary>the player is on the board shown, but further down than its rows go</summary>
+    bool MeBelow(string tab)
+    {
+        var c = Community;
+        if (tab == "ranked") return c.RankedRows is { Count: > 0 } rows && MyRankedRow() is { } mine && !rows.Contains(mine) && MyRankedPlace(mine) > rows.Count;
+        return tab == "mastery" && c.AccountMode && c.SignedIn && c.BoardFighter == null && c.TopMastery is { Count: > 0 } top && c.Mastery?.Rank is { } my && my.Pos > top.Count && top.All(r => r.Id != my.Id);
+    }
 
     // A tier: its diamond and its name, in its colour. x is its left end, or its right end with fromRight.
     void PaintTier(Graphics g, RankedRow r, float x, float y, float h, float px, bool fromRight = false, float room = 0, Color? ink = null)
@@ -76,7 +92,7 @@ public sealed partial class ClassicSurface
         return tabs;
     }
 
-    // The page as the game's Vault: the player's card over rays of the page's colour at the left, and the leaderboard as dark
+    // The page as the game's Vault: the player's card on a plain pale ground at the left, and the leaderboard as dark
     // tiles on the coloured field at the right. A narrow window has the card as a tab of its own.
     void PaintProfile(Graphics g, int W, int H)
     {
@@ -120,11 +136,13 @@ public sealed partial class ClassicSurface
     // the bottom. It stays selected when the pointer leaves.
     string _profSel = "", _profHover = "", _profTab = "";   // (_profTab: the open tab, one that is there)
     double _profSelAt, _profViewAt = -1;
+    bool _profNarrow;
     List<string> _profIds = [];
 
     void ProfileSelect(List<string> tabs, bool me, bool narrow)
     {
         var c = Community;
+        if (narrow != _profNarrow) { _profNarrow = narrow; if (_boardTab == "" && _profViewAt == _viewAt) _boardTab = _profTab; }   // (the window was made narrow or wide: the same board stays)
         string tab = tabs.Contains(_boardTab) ? _boardTab : tabs.Count > 0 ? tabs[0] : "";
         _profTab = tab;
         var ids = tabs.Select(t => "comp:tab:" + t).ToList();
@@ -143,6 +161,7 @@ public sealed partial class ClassicSurface
         if (_profViewAt != _viewAt) { _profViewAt = _viewAt; _profSel = ""; _profHover = _hover; }
         if (_hover != _profHover) { _profHover = _hover; if (!_fighterPickOpen && ids.Contains(_hover)) SelectProfile(_hover); }
         if (ids.Contains(_profSel)) return;
+        if (_profSel.StartsWith("community:retry:") && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)
         // (signing in comes first; its place is kept while the browser has it)
         SelectProfile(ids.FirstOrDefault(i => i is "community:signin" or "community:cancel") ?? (tab != "" ? "comp:tab:" + tab : ids.FirstOrDefault() ?? ""));
     }
@@ -610,6 +629,7 @@ public sealed partial class ClassicSurface
         bool asked = tab == "ranked" ? c.RankedAsked : tab == "gsp" ? c.Asked : tab != "mastery" || (c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked);
         int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : tab == "gsp" ? c.Top.Count : 1;
         BoardShows(tab + (tab == "ranked" ? c.RankedRegion : tab == "mastery" ? c.BoardFighter : "") + (had > 0 ? "." : asked ? "0" : "?"), tab == "me" ? 0 : had);
+        OwnBelow(MeBelow(tab));
         if (tab == "me") { CardShows(); st = ProfileIn(g, 0, _boardSide, Math.Max(_vaultAt, _cardAt)); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
 
         st = ProfileIn(g, 2);
@@ -746,10 +766,20 @@ public sealed partial class ClassicSurface
         g.Restore(st);
     }
 
+    // The player's own row under the ten when it is further down: they move closer together for it.
+    bool _ownBelow; double _ownAt = -9;
+    float OwnRoom() { float e = Lively ? ArtworkTheme.Ease(Clamp01((float)(Now - _ownAt) / .15f)) : 1; return _ownBelow ? e : 1 - e; }
+    void OwnBelow(bool on)
+    {
+        if (on == _ownBelow) return;
+        _ownBelow = on; _ownAt = Now - _vaultAt < .05 ? -9 : Now;   // (there from the start when it comes with its board)
+    }
+
     // How high ten rows are in this room, and what lies between them: closer together before one has to go.
     (float Row, float Gap) TenRows(float room)
     {
-        float s = _s, gap = Math.Clamp((room - 220 * s) / 9, 3 * s, 5 * s);
+        float s = _s; room -= OwnRoom() * 34 * s;
+        float gap = Math.Clamp((room - 220 * s) / 9, 3 * s, 5 * s);
         return (Math.Clamp((room + gap) / 10 - gap, 20.5f * s, 46 * s), gap);
     }
     // The ten places, faint: they stay while one board goes and the next comes, and show the ones that nobody has yet.
@@ -761,16 +791,17 @@ public sealed partial class ClassicSurface
     }
     // ten rows, or as many as are there: what draws one gets its top and height. The player's own is bright and framed.
     void BoardRows(Graphics g, int count, int own, float x, float cw, float top, float bottom, Action<int, float, float> row)
-    {
+    {   // (row number `count` is the player's own from further down, when _ownBelow says there is one)
         float s = _s; var (rowH, gap) = TenRows(bottom - top);
         BoardPlaces(g, x, cw, top, rowH, gap);
         BoardBlanksGo(g, x, cw, top, rowH, gap);
         // (a light runs down the three medals once the rows are in, and again now and then)
         float shine = (float)(Now - Math.Max(_vaultAt, _viewAt)) - .35f, glint = !Lively || shine < 0 ? -1 : shine % 6 / .55f;
-        foreach (int i in Enumerable.Range(0, count).Where(i => top + (i + 1) * rowH + i * gap <= bottom + 2 * s).OrderBy(i => i == own))
+        if (_ownBelow) own = count;
+        foreach (int i in Enumerable.Range(0, count + (_ownBelow ? 1 : 0)).Where(i => i == own || top + (i + 1) * rowH + i * gap <= bottom + 2 * s).OrderBy(i => i == own))
         {
-            var st = ProfileIn(g, 1 + i, _boardSide, _vaultAt);
-            float ry = top + i * (rowH + gap);
+            var st = ProfileIn(g, 1 + i, _boardSide, i == count ? Math.Max(_vaultAt, _ownAt) : _vaultAt);
+            float ry = top + i * (rowH + gap) + (i == count ? 6 * s : 0);
             Color c = PageColor();
             if (i == own) using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x - 2.5f * s, ry - 2.5f * s, cw + 5 * s, rowH + 5 * s);
             using (var b = new SolidBrush(A(i == own ? Vivid(c) : ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, ry, cw, rowH);
@@ -820,10 +851,11 @@ public sealed partial class ClassicSurface
         BoardHead(g, top, narrow ? [("Player", cName, false), ("Tier", cTier, false), ("Rating", cRating, true)]
             : [("Fighters", cIcons, false), ("Player", cName, false), ("Tier", cTier, false), ("W / L", cWl, true), ("Rating", cRating, true)]);
         var mine = MyRankedRow();
+        long place = MyRankedPlace(mine);
         BoardRows(g, rows.Count, mine == null ? -1 : rows.IndexOf(mine), x, cw, top, bottom, (i, y, h) =>
         {
-            var r = rows[i];
-            PaintPlace(g, r.Rank > 0 ? r.Rank : i + 1, x, y, h);
+            var r = i < rows.Count ? rows[i] : mine!;
+            PaintPlace(g, i == rows.Count ? place : r.Rank > 0 ? r.Rank : i + 1, x, y, h);
             float ix = cIcons;
             foreach (var f in r.Fighters.Take(icons)) { DrawFighter(g, f.Fighter, ix, y + (h - icon) / 2, icon); ix += icon + 2 * s; }
             var nf = FB(16.5f * s, true);
@@ -876,9 +908,9 @@ public sealed partial class ClassicSurface
             string who, points; long place;
             if (mastery)
             {
-                var r = rows![i];
-                (who, points, place) = (Mastery.Who(r), N(r.Total), r.Pos > 0 ? r.Pos : i + 1);
-                if ((only ?? r.MainFighter) is { Length: > 0 } fighter) DrawFighter(g, fighter, cIcon, y + (h - icon) / 2, icon);
+                var r = i < count ? rows![i] : null; var my = c.Mastery?.Rank;
+                (who, points, place) = r == null ? (c.Me?.Username ?? "", N(my!.Total), my.Pos) : (Mastery.Who(r), N(r.Total), r.Pos > 0 ? r.Pos : i + 1);
+                if ((r == null ? my!.MainFighter : only ?? r.MainFighter) is { Length: > 0 } fighter) DrawFighter(g, fighter, cIcon, y + (h - icon) / 2, icon);
             }
             else
             {
@@ -1027,6 +1059,7 @@ public sealed partial class ClassicSurface
     bool ActivateProfile(string id)
     {
         if (_profIds.Contains(id)) SelectProfile(id);
+        if (id == "community:signout") { _fighterPickOpen = false; Confirm("Sign out?", "Your rank and mastery stay with your account.", () => ActionRequested?.Invoke(id)); return true; }
         if (!id.StartsWith("comp:")) { if (id.StartsWith("community:")) _fighterPickOpen = false; return false; }
         if (id == "comp:fighter:panel") return true;
         bool open = _fighterPickOpen;

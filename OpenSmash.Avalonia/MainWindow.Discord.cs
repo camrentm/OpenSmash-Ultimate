@@ -153,19 +153,39 @@ public sealed partial class MainWindow
     async Task RankedRefresh(bool force = false)
     {
         var c = Surface.Community;
+        _ = RankedMineRefresh();
         if (_rankedBusy || (!force && c.RankedAsked && CommunityPoll.Fresh(_rankedAt, DateTime.UtcNow, CommunityPoll.Interval))) return;   // (the accounts service: at most every 5 minutes)
         _rankedBusy = true;
         try
         {
-            int region = c.RankedRegion;
-            var rows = await RankedBoard.TopAsync(_account, RankedBoard.Regions[Math.Clamp(region, 0, RankedBoard.Regions.Length - 1)], 10);
-            if (region != c.RankedRegion) return;   // (another region was picked meanwhile: its own answer follows)
+            int region; List<RankedRow>? rows;
+            do
+            {
+                region = c.RankedRegion;
+                rows = await RankedBoard.TopAsync(_account, RankedBoard.Regions[Math.Clamp(region, 0, RankedBoard.Regions.Length - 1)], 10);
+            }
+            while (region != c.RankedRegion);   // (another region was picked meanwhile: that one is asked for)
             c.RankedFailed = rows == null;
             if (rows != null) c.RankedRows = rows;
             c.RankedAsked = true;
             _rankedAt = DateTime.UtcNow;
         }
         finally { _rankedBusy = false; }
+        Surface.InvalidateVisual();
+    }
+
+    // The signed-in player's own ranked row, wherever on the board it is: asked for by name, at most every 5 minutes.
+    string _rankedMineOf = "";
+    DateTime _rankedMineAt = DateTime.MinValue;
+    async Task RankedMineRefresh()
+    {
+        var c = Surface.Community;
+        if (_account == null || c.Me is not { Username.Length: > 0 } me) return;
+        if (_rankedMineOf == me.Display && CommunityPoll.Fresh(_rankedMineAt, DateTime.UtcNow, CommunityPoll.Interval)) return;
+        (_rankedMineOf, _rankedMineAt) = (me.Display, DateTime.UtcNow);
+        var row = await RankedBoard.PlayerAsync(_account, me.Username, me.Tag);
+        if (row == null || c.Me?.Display != me.Display) return;   // (no answer: what was known stays)
+        c.RankedMine = row;
         Surface.InvalidateVisual();
     }
 
@@ -235,7 +255,7 @@ public sealed partial class MainWindow
                 break;
             case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)
             // (a leaderboard that did not come: asked for again)
-            case "community:retry:ranked": c.RankedAsked = c.RankedFailed = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); break;
+            case "community:retry:ranked": _rankedMineOf = ""; c.RankedAsked = c.RankedFailed = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); break;
             case "community:retry:mastery": c.TopMasteryAsked = false; _boardAt = DateTime.MinValue; Surface.InvalidateVisual(); await ServiceRefresh(); break;
             case "community:retry:fighter": c.FighterAsked = false; Surface.InvalidateVisual(); await FighterRefresh(); break;
             case "community:arena-board": Commands.OpenPath(RankedBoard.LeaderboardPage); break;
@@ -254,7 +274,7 @@ public sealed partial class MainWindow
                     if (c.Shown) await DiscordAccount.SetShown(root, c.Account, true, CancellationToken.None);
                     _ = CommunityRefresh();   // (their own row in the top 10)
                 }
-                catch (OperationCanceledException) { c.Error = "Sign-in cancelled."; }
+                catch (OperationCanceledException) { }   // (the player stopped it: nothing went wrong)
                 catch (Exception e) when (e is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException or KeyNotFoundException or IOException or System.ComponentModel.Win32Exception)
                 {
                     c.Error = e.Message;
