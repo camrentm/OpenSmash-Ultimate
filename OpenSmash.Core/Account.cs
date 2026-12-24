@@ -306,16 +306,26 @@ namespace OpenSmash.Core
 
         public async Task<string> AccessTokenAsync() { await EnsureAccessAsync(); return access; }
 
+        // (one renewal at a time: Play's ticket and the Profile page's boards ask side by side, and a refresh token used
+        // twice can end the session)
+        readonly SemaphoreSlim renewing = new(1, 1);
+
         async Task EnsureAccessAsync()
         {
             if (access != null && DateTime.UtcNow < accessUntil) return;
-            // (another program of this user may have renewed the session since: the launcher's --online-pass, which
-            // Play SSBU and the web launcher start. Supabase rotates refresh tokens and can end a session whose old
-            // token is used again, so a token in the file that this program did not write is the newer one)
-            string onDisk = LoadRefresh(false);
-            if (onDisk != null && onDisk != sessionSeen) { refresh = onDisk; sessionSeen = onDisk; }
-            if (refresh == null) throw new AccountException("Not signed in.");
-            await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+            await renewing.WaitAsync();
+            try
+            {
+                if (access != null && DateTime.UtcNow < accessUntil) return;   // (renewed while this one waited)
+                // (another program of this user may have renewed the session since: the launcher's --online-pass, which
+                // Play SSBU and the web launcher start. Supabase rotates refresh tokens and can end a session whose old
+                // token is used again, so a token in the file that this program did not write is the newer one)
+                string onDisk = LoadRefresh(false);
+                if (onDisk != null && onDisk != sessionSeen) { refresh = onDisk; sessionSeen = onDisk; }
+                if (refresh == null) throw new AccountException("Not signed in.");
+                await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+            }
+            finally { renewing.Release(); }
         }
 
         async Task TokenAsync(string grant, Dictionary<string, string> body)
