@@ -344,7 +344,9 @@ public sealed partial class ClassicSurface
         void Button(string id, string label, float bx, float by, float bw, float bh, bool primary, float px)
         {
             if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
+            Color second = ArtworkTheme.Second; ArtworkTheme.Second = ModOn;   // (green, as the rows)
             ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _presetFramed == id), true, px, _alpha, press: Press(id));
+            ArtworkTheme.Second = second;
             Focusable(id, bx, by, bw, bh);
         }
         PaintBand(g, W, "Presets", _presetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
@@ -471,7 +473,7 @@ public sealed partial class ClassicSurface
             else
             {
                 RowPlate(g, rx, y, rw, h, on);
-                using var b = new SolidBrush(A(on ? Color.White : Pale)); g.FillRectangle(b, rx, y + 40 * s, rw, h - 40 * s);
+                using var b = new SolidBrush(A(Color.White)); g.FillRectangle(b, rx, y + 40 * s, rw, h - 40 * s);
             }
             RowText(g, "Code patches", 20 * s, ModInk(on, true), rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
             float px = under ? rx + 14 * s : rx + rw - 14 * s - 3 * pw - 16 * s, py = under ? y + 47 * s : y + 8 * s, ph = 28 * s;
@@ -579,7 +581,7 @@ public sealed partial class ClassicSurface
     void PaintPresetPicture(Graphics g, string name, float x, float y, float w, float h, bool lit)
     {
         float cut = 12 * _s;
-        Poly(g, Color.FromArgb(255, 20, 27, 32), (x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
+        Poly(g, lit ? Color.FromArgb(255, 14, 98, 38) : Color.FromArgb(255, 122, 196, 140), (x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
         if (_modThumbs.TryGetValue(name, out var pic) && pic.Width > 0 && pic.Height > 0)
         {
             using var path = PolyPath((x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
@@ -589,7 +591,7 @@ public sealed partial class ClassicSurface
             return;
         }
         float z = 24 * _s;
-        DrawMark(g, "mods", new Turn(z / 48, 0, x + (w - cut / 2 - z) / 2, y + (h - z) / 2).At, ArtworkTheme.Fade(Color.White, lit ? .85f : .5f));
+        DrawMark(g, "mods", new Turn(z / 48, 0, x + (w - cut / 2 - z) / 2, y + (h - z) / 2).At, Color.White);
     }
 
     // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
