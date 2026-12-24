@@ -27,7 +27,7 @@ internal static class Program
         Arguments = args;
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)
         int code = Builder().StartWithClassicDesktopLifetime(args);
-        if (OperatingSystem.IsLinux() && Visuals.ClassicSurface.WebViewUsed) EndNow(code);
+        if (OperatingSystem.IsLinux() && Visuals.ClassicSurface.WebViewUsed) AppDomain.CurrentDomain.ProcessExit += (_, _) => EndNow(code);   // (the last of .NET's own steps)
     }
     /// <summary>Linux: WebKitGTK aborts while it is cleared away at the end of a program, and the desktop would report a crash of the
     /// launcher each time Browse mods had been open. By now everything is saved and closed: the program ends without that.</summary>
@@ -53,7 +53,8 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
-        Name = "OpenSmash Launcher";   // (macOS: Hide and Quit in the menu bar say it)
+        Name = "OpenSmash Launcher";   // (macOS: Hide in the menu bar says it)
+        MacMenu.ForApp(this);
         StartTimes.Mark("avalonia");
         RequestedThemeVariant = ThemeVariant.Dark;
         var theme = new FluentTheme();

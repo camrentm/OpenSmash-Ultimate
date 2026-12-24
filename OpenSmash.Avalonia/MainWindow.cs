@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
         Title="OpenSmash";WindowDecorations=Avalonia.Controls.WindowDecorations.None;CanResize=true;MinWidth=640;MinHeight=360;
         Background=Avalonia.Media.Brush.Parse("#050505");Width=1440;Height=810;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=Surface;
-        InitializeWindowsChrome();InitializeMacMenu();
+        InitializeWindowsChrome();MacMenu.ForWindow(this,()=>{if(!Surface.IsInstaller&&!Surface.HasPrompt&&!Surface.StartingGame&&!Surface.GameRunning)Surface.Navigate("settings");},MinimizeWindow);
         Surface.ShadersPending=()=>_project?.IsBuilt==true&&!ShadersDone();
         if(enableBackgroundActions)Surface.ActionRequested+=async id=>await Action(id);
         Surface.DragRequested+=e=>
@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
             // Windows runs the move loop inside BeginMoveDrag: fit once on release, not while crossing monitors.
             _moving=OperatingSystem.IsWindows();try{BeginMoveDrag(e);}finally{if(_moving){_moving=false;FitToScreen();}}
         };
-        Surface.ResizeRequested+=(edge,e)=>{_sizing=edge;BeginResizeDrag(edge,e);};
+        Surface.ResizeRequested+=(edge,e)=>{_sizing=edge;if(OperatingSystem.IsMacOS())SizeByHand(edge,e);else BeginResizeDrag(edge,e);};
         ScalingChanged+=(_,_)=>{if(!_moving)Dispatcher.UIThread.Post(FitToScreen);};
         if(OperatingSystem.IsWindows())Win32Properties.AddWndProcHookCallback(this,KeepAspectWhileSizing);
         else if(OperatingSystem.IsMacOS())Resized+=(_,e)=>{if(e.Reason==WindowResizeReason.User)Dispatcher.UIThread.Post(KeepAspect);};
@@ -116,6 +116,34 @@ public sealed partial class MainWindow : Window
         Resized+=(_,_)=>{if(_sizing==null)return;rest.Stop();rest.Start();};
         Closed+=(_,_)=>rest.Stop();
         AddHandler(PointerMovedEvent,(_,e)=>{if(!rest.IsEnabled&&!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)_sizing=null;},Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+    // macOS: Avalonia's BeginResizeDrag does nothing there. The window follows the pointer itself, in its own shape.
+    void SizeByHand(WindowEdge edge,Avalonia.Input.PointerPressedEventArgs press)
+    {
+        PixelPoint At(Avalonia.Input.PointerEventArgs e)=>Surface.PointToScreen(e.GetPosition(Surface));
+        var from=At(press);var (size,place,scale)=(ClientSize,Position,DesktopScaling);var pointer=press.Pointer;pointer.Capture(Surface);
+        void Move(object? sender,Avalonia.Input.PointerEventArgs e)
+        {
+            if(e.Pointer!=pointer)return;
+            var to=At(e);var now=Sized(size,edge,(to.X-from.X)/scale,(to.Y-from.Y)/scale,MinWidth);
+            (Width,Height)=(now.Width,now.Height);
+            // (what is not dragged stays where it is: the right edge while the left one moves, the bottom while the top does)
+            int x=edge is WindowEdge.West or WindowEdge.NorthWest or WindowEdge.SouthWest?(int)Math.Round((size.Width-now.Width)*scale):0;
+            int y=edge is WindowEdge.North or WindowEdge.NorthWest or WindowEdge.NorthEast?(int)Math.Round((size.Height-now.Height)*scale):0;
+            if(x!=0||y!=0||Position!=place)Position=new PixelPoint(place.X+x,place.Y+y);
+        }
+        void End(object? sender,Avalonia.Input.PointerCaptureLostEventArgs e)
+        {
+            Surface.RemoveHandler(PointerMovedEvent,(EventHandler<Avalonia.Input.PointerEventArgs>)Move);Surface.PointerCaptureLost-=End;
+        }
+        Surface.AddHandler(PointerMovedEvent,(EventHandler<Avalonia.Input.PointerEventArgs>)Move,Avalonia.Interactivity.RoutingStrategies.Tunnel);Surface.PointerCaptureLost+=End;
+    }
+    /// <summary>the size after an edge was dragged by so much, always 16:9; a corner follows the way that makes it larger</summary>
+    internal static Avalonia.Size Sized(Avalonia.Size was,WindowEdge edge,double dx,double dy,double least)
+    {
+        double across=edge is WindowEdge.West or WindowEdge.NorthWest or WindowEdge.SouthWest?-dx:edge is WindowEdge.North or WindowEdge.South?double.NegativeInfinity:dx;
+        double down=edge is WindowEdge.North or WindowEdge.NorthWest or WindowEdge.NorthEast?-dy:edge is WindowEdge.West or WindowEdge.East?double.NegativeInfinity:dy;
+        double w=Math.Max(least,Math.Round(was.Width+Math.Max(across,down*16/9)));return new Avalonia.Size(w,Math.Round(w*9/16));
     }
     void KeepAspect()
     {

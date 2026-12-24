@@ -88,7 +88,7 @@ static class UnixWindowChecks
         try { life.Start([]); }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         if (failed.Count > 0) { Console.WriteLine($"{failed.Count} failed:\n  " + string.Join("\n  ", failed)); Environment.ExitCode = 1; }
-        if (OperatingSystem.IsLinux() && ClassicSurface.WebViewUsed) { Console.Out.Flush(); OpenSmash.Program.EndNow(Environment.ExitCode); }
+        if (OperatingSystem.IsLinux() && ClassicSurface.WebViewUsed) AppDomain.CurrentDomain.ProcessExit += (_, _) => { Console.Out.Flush(); OpenSmash.Program.EndNow(Environment.ExitCode); };
     }
     static string Mods() => "{\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\",\"mods\":[" + string.Join(",", Enumerable.Range(1, 30).Select(i => $"{{\"name\":\"mod-{i}\",\"title\":\"Example mod {i}\",\"enabled\":{(i % 3 != 0 ? "true" : "false")},\"author\":\"Ann\"}}")) + "]}";
 
