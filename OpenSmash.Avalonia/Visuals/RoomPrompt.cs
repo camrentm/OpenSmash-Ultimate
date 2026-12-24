@@ -113,7 +113,7 @@ public sealed partial class ClassicSurface
             var all = _hits.Where(h => h.Id.StartsWith("proom:") && h.Id != "proom:block").ToList();
             if (all.Count == 0) return;
             string from = typing ? "proom:code" : _hover; _keys = true;
-            _hover = all.Any(h => h.Id == from) ? FocusStep(all, from, key) : all[0].Id;
+            _hover = !all.Any(h => h.Id == from) ? all[0].Id : from == "proom:host" && key == Key.Down ? "proom:code" : FocusStep(all, from, key);   // (down from Host: to the code, which comes before Join)
             if (_hover == "proom:code") _roomCode.Focus(); else if (typing) Focus();
         }
         InvalidateVisual();

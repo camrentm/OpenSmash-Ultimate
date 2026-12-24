@@ -67,8 +67,7 @@ static class RoomPromptChecks
         Key(PhysicalKey.ArrowUp);
         Check(Get<string>("_hover") == "proom:host" && !Field().IsFocused, "room box: Up goes from the field to Host a room"); Frame("room-box-keys");
         Key(PhysicalKey.ArrowDown);
-        while (Get<string>("_hover") is "proom:paste" or "proom:join") Key(PhysicalKey.ArrowLeft);
-        Check(Field().IsFocused, "room box: and the arrows go back to it");
+        Check(Field().IsFocused, "room box: and Down goes back to it");
         Key(PhysicalKey.Escape); Until(() => asked.IsCompleted, "closing");
         Check(!surface.HasPrompt && !Field().IsVisible && surface.PrivatePlay == null, "room box: Escape closes it and starts nothing");
 
