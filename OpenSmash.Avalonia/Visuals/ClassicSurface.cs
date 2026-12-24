@@ -271,6 +271,7 @@ public sealed partial class ClassicSurface : Control
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
+        UpdateRoomCode();   // RoomPrompt.cs
         float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
         _username.FontSize=16*s;_username.Width=_nameRect.Width;_username.Height=_nameRect.Height;
     }
@@ -279,7 +280,7 @@ public sealed partial class ClassicSurface : Control
     double PageScale(double width,double height)=>IsInstaller?Math.Min(height/720,width/1000):height/720;
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(_nameRect);_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
+        _username.Arrange(_nameRect);_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();ArrangeRoomCode();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
@@ -397,6 +398,7 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
+        if(_roomAsk&&_modal==null){RoomAskKey(e.Key);e.Handled=true;return;}   // (RoomPrompt.cs)
         if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else HandleFocusKey(e.Key);InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
@@ -424,6 +426,7 @@ public sealed partial class ClassicSurface : Control
         if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
+        if(_modal==null&&ActivateRoomAsk(id))return;   // (RoomPrompt.cs)
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)

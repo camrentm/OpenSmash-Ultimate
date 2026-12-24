@@ -134,7 +134,7 @@ public sealed partial class ClassicSurface
         // (a page being warmed, SettingsMotion.cs: what is too much for this frame waits for the next one)
         if (_warming && _drawing > 5 && _drawingIn == 0) { _warmLeft = true; return _nothing ??= new Bitmap(1, 1); }
         // (the ones not used for longest make room: the window was resized, or another menu is open)
-        long size = (long)key.Item2 * key.Item3, room = SceneRoom(size);
+        long size = (long)key.Item2 * key.Item3, room = Math.Max(SceneRoom, size);
         while (_scenes.Count > 0 && _scenes.Values.Sum(v => (long)v.Image.Width * v.Image.Height) + size > room)
         { var old = _scenes.MinBy(v => (v.Key.Item1 == _playKept.Panels || v.Key.Item1 == _playKept.Alone, v.Value.Used)); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
         if (!_early.TryRemove(key, out var image))
@@ -148,7 +148,8 @@ public sealed partial class ClassicSurface
         _scenes[key] = (image, ++_sceneUse);
         return image;
     }
-    static long SceneRoom(long size) => Math.Max(36_000_000, size * 8);
+    // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
+    long SceneRoom => Math.Max(36_000_000, _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height * 10);
     // (what coming back to Play begins with goes last)
     (string Panels, string Alone) _playKept = ("", "");
     /// <summary>whether so many more of Play's pictures fit beside the ones there are: in a very large window, making them ahead of time
@@ -156,7 +157,7 @@ public sealed partial class ClassicSurface
     bool PlayRoom(int W, float h, int more)
     {
         long size = (long)W * (long)MathF.Ceiling(h);
-        return _scenes.Where(v => v.Key.Item1.StartsWith("panels:") || v.Key.Item1.StartsWith("page:") || v.Key.Item1.StartsWith("field:")).Sum(v => (long)v.Value.Image.Width * v.Value.Image.Height) + more * size <= SceneRoom(size);
+        return _scenes.Where(v => v.Key.Item1.StartsWith("panels:") || v.Key.Item1.StartsWith("page:") || v.Key.Item1.StartsWith("field:")).Sum(v => (long)v.Value.Image.Width * v.Value.Image.Height) + more * size <= SceneRoom;
     }
     // (and each of them once a visit: one that was pushed out again is not made anew while nothing asks for it)
     readonly HashSet<string> _warmOnce = []; (double, double, int, int) _warmOnceFor;
@@ -165,7 +166,18 @@ public sealed partial class ClassicSurface
         var now = (_viewAt, _playOpenAt, (int)Bounds.Width, (int)Bounds.Height); if (now != _warmOnceFor) { _warmOnceFor = now; _warmOnce.Clear(); }
         return _warmOnce.Add(key);
     }
-    Bitmap PageImage(string id, int W, float top, float bottom, Action<Graphics> paint) => Drawn(id, W, bottom - top, (g, _, _) => { g.TranslateTransform(0, -top); paint(g); });
+    Bitmap PageImage(string id, int W, float top, float bottom, Action<Graphics> paint)
+    {
+        float h = bottom - top;
+        if (!_halfSize) return Drawn(id, W, h, (g, _, _) => { g.TranslateTransform(0, -top); paint(g); });
+        // (for a flight in a very large window, PlayArtwork.cs: from the picture itself where there is one)
+        return Drawn(id + "+half", (W + 1) / 2, h / 2, (g, w, half) =>
+        {
+            if (_scenes.TryGetValue((id, W, (int)MathF.Ceiling(h)), out var whole)) { g.Moving = true; g.DrawImage(whole.Image, new RectangleF(0, 0, w, half)); return; }
+            _halfSize = false; g.ScaleTransform(.5f, .5f); g.TranslateTransform(0, -top); paint(g); _halfSize = true;
+        });
+    }
+    bool _halfSize;
 
     // The large colour fields take longest: Play has them painted beside the window's own thread as soon as it opens, so that
     // nothing stops when a menu is first opened. (They use none of the page's state.)
