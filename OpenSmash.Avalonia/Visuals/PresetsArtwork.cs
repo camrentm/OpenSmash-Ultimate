@@ -169,7 +169,7 @@ public sealed partial class ClassicSurface
                 _presetName.Resources["TextControlBorderBrush" + state] = Avalonia.Media.Brushes.Transparent;
             }
             _presetName.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Escape) { PresetAskKey(e.Key); e.Handled = true; } };
-            _presetName.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));   // (as the other boxes: LauncherTheme.cs)
+            _presetName.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));   // (as the other boxes: Look.cs)
             LogicalChildren.Add(_presetName); VisualChildren.Add(_presetName);
         }
         _presetAsk = kind;
