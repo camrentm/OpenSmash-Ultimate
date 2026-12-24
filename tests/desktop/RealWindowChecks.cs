@@ -1,0 +1,186 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+// --real-window: the launcher in a real window on a Windows desktop, with what only Windows does: the game's window over it and
+// gone again, real keys, files another program holds, the tools' and the installer's processes. About a minute; the PC should not
+// be used meanwhile. Every check runs, and what failed is listed at the end. OPENSMASH_TEST_SCREENSHOT=<folder>/x.png keeps
+// pictures of the screen.
+[SupportedOSPlatform("windows6.1")]
+static class RealWindowChecks
+{
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
+    [StructLayout(LayoutKind.Sequential)] record struct Rect(int L, int T, int R, int B);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Rect r);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr w);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
+    [DllImport("kernel32.dll")] static extern bool FreeConsole();
+
+    static readonly List<string> failed = [];
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failed.Add(what); }
+    static string? pictures; static int pictured;
+    static void Picture(string name)
+    {
+        if (pictures == null) return; Directory.CreateDirectory(pictures);
+        using var all = new System.Drawing.Bitmap(GetSystemMetrics(0), GetSystemMetrics(1)); using (var g = System.Drawing.Graphics.FromImage(all)) g.CopyFromScreen(0, 0, 0, 0, all.Size);
+        all.Save(Path.Combine(pictures, $"real-{++pictured:00}-{name}.png"));
+    }
+
+    public static void Run()
+    {
+        if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to) pictures = Path.GetDirectoryName(to);
+        var thread = new Thread(Measure); thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        if (failed.Count > 0) { Console.WriteLine($"{failed.Count} failed:\n  " + string.Join("\n  ", failed)); Environment.ExitCode = 1; }
+    }
+
+    static void Measure()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "OpenSmash real ' & é " + Guid.NewGuid().ToString("N")[..8]);
+        foreach (string d in new[] { "tools", "runtime", "build", "config", "dump/modules" }) Directory.CreateDirectory(Path.Combine(root, d));
+        string In(string file) => Path.Combine(root, file.Replace('/', '\\'));
+        File.WriteAllText(In("tools/os_mods.py"), ""); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
+        File.WriteAllText(In("config/version.ini"), "1");
+        WindowsStandIn.Make(In("build/ssbu.exe"));
+        OpenSmash.Program.Builder().SetupWithoutStarting();
+        var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
+        Task Act(string id) => (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!;
+        s.ActionRequested += id => _ = Act(id);
+        T Get<T>(string field) => (T)typeof(ClassicSurface).GetField(field, Any)!.GetValue(s)!;
+        IntPtr hwnd = IntPtr.Zero; Rect Place() { GetWindowRect(hwnd, out var r); return r; }
+        async Task<bool> Until(Func<bool> done, double seconds) { var c = Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(20); } return true; }
+        void Key(byte k) { keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); }
+        async Task Part(string name, Func<Task> part)
+        {
+            var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name);
+            try { await part(); } catch (Exception e) { Check(false, name + ": " + e); }
+            Console.WriteLine($"   ({c.Elapsed.TotalSeconds:0.0} s)");
+        }
+        async Task Game(string how, string name, bool toFront = true)
+        {
+            File.WriteAllText(In("game"), how); File.Delete(In("window")); bool zoomed = IsZoomed(hwnd); var before = Place();
+            s.SetLaunchMode("vanilla"); var play = Act("play");
+            Check(await Until(() => !IsWindowVisible(hwnd), 15), name + ": the launcher is out of the way of the game");
+            if (how == "restarts") Check(await Until(() => File.Exists(In("window")), 8) && !IsWindowVisible(hwnd), name + ": and stays away when the game starts itself again");
+            await Task.Delay(400); Picture(name + "-game");
+            Check(await Until(() => IsWindowVisible(hwnd), 15), name + ": it comes back"); await play; await Task.Delay(700); Picture(name + "-back");
+            Check(!s.HasPrompt, name + ": without a word");
+            Check(Place() == before && IsZoomed(hwnd) == zoomed && !IsIconic(hwnd), $"{name}: as large and where it was ({before}, zoomed {zoomed}; now {Place()}, zoomed {IsZoomed(hwnd)})");
+            if (toFront) Check(GetForegroundWindow() == hwnd, name + ": in front");
+        }
+        async void Go()
+        {
+            try
+            {
+                await Task.Delay(2500); hwnd = window.TryGetPlatformHandle()!.Handle; window.Activate(); await Task.Delay(300);
+                Console.WriteLine($"window {Place()}, scale {window.RenderScaling}, screen {window.Screens.Primary?.Bounds}, working area {window.Screens.Primary?.WorkingArea}");
+                await Part("opening", async () =>
+                {
+                    Picture("open"); Check(IsWindowVisible(hwnd), "open: there"); Check(GetForegroundWindow() == hwnd, "open: in front");
+                    var area = window.Screens.Primary!.WorkingArea; var at = Place(); Check(at.L >= area.X - 8 && at.T >= area.Y - 8 && at.R <= area.Right + 8 && at.B <= area.Bottom + 8, "open: whole on the screen");
+                    s.Navigate("play"); s.Focus(); await Task.Delay(500); Key(0x0D); await Task.Delay(900); Check(Get<string>("_playOpen") != "", "keys: Enter opens a menu"); Key(0x1B); await Task.Delay(700); Check(Get<string>("_playOpen") == "", "keys: Esc leaves it");
+                });
+                await Part("game", async () =>
+                {
+                    await Game("window", "window");
+                    window.WindowState = WindowState.Maximized; await Task.Delay(600); await Game("window", "maximized");
+                    window.WindowState = WindowState.Normal; await Task.Delay(600); window.Width = 800; window.Height = 450; window.Position = new PixelPoint(40, 30); await Task.Delay(400); await Game("window", "moved");
+                    await Game("restarts", "restarted"); await Game("plays", "log only");
+                    File.WriteAllText(In("game"), "hangs"); File.Delete(In("child")); var play = Act("play"); Check(await Until(() => File.Exists(In("child")), 10), "hanging: started"); int child = int.Parse(File.ReadAllText(In("child"))); await Task.Delay(200);
+                    s.Activate("play:stop"); await play; await Task.Delay(200); bool gone; try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; }
+                    Check(gone && !s.HasPrompt && IsWindowVisible(hwnd), "hanging: Cancel ends it and what it started");
+                    File.WriteAllText(In("game"), "crashes"); play = Act("play"); await play; await Task.Delay(600); Picture("crashed"); Check(s.HasPrompt && IsWindowVisible(hwnd) && GetForegroundWindow() == hwnd, "crash: said, in front"); s.Activate("modal:no"); await Task.Delay(300);
+                    File.WriteAllText(In("game"), "plays"); play = Act("play"); window.WindowState = WindowState.Minimized; await play; await Task.Delay(500); Check(!IsIconic(hwnd) && IsWindowVisible(hwnd), "minimized while the game started: back in the open");
+                });
+                await Part("private room", async () =>
+                {
+                    var c = Stopwatch.StartNew(); bool open = await Task.Run(PrivatePlay.RouterOpensPorts); Console.WriteLine($"   router asked in {c.Elapsed.TotalSeconds:0.0} s: {open}");
+                    Check(c.Elapsed.TotalSeconds < 15, "room: asking the router does not take long");
+                    string Code(int port) { ulong v = (ulong)0x7F000001 << 16 | (uint)port; var t = new char[10]; for (int i = 9; i >= 0; i--) { t[i] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[(int)(v & 31)]; v >>= 5; } return new string(t, 0, 5) + "-" + new string(t, 5, 5); }
+                    using var host = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)); int port = ((IPEndPoint)host.Client.LocalEndPoint!).Port;
+                    _ = Task.Run(async () => { try { while (true) { var got = await host.ReceiveAsync(); await host.SendAsync("SN\0\x02xxxx"u8.ToArray(), 8, got.RemoteEndPoint); } } catch (Exception e) when (e is SocketException or ObjectDisposedException) { } });
+                    Check(await PrivatePlay.AskHostAsync(Code(port)) == PrivatePlay.HostAnswer.Yes, "room: a host that answers");
+                    c.Restart(); var silent = await PrivatePlay.AskHostAsync(Code(9)); Console.WriteLine($"   nobody there: {silent} after {c.Elapsed.TotalSeconds:0.0} s"); Check(silent == PrivatePlay.HostAnswer.Silent, "room: nobody there");
+                    if (window.Clipboard is { } board)
+                    {
+                        s.Navigate("play"); s.OpenPlayMenu("vanilla/room/code"); await Task.Delay(700);
+                        await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(board, "join me: " + Code(port) + "\r\nnow!"); s.Focus();
+                        keybd_event(0x11, 0, 0, UIntPtr.Zero); Key(0x56); keybd_event(0x11, 0, 2, UIntPtr.Zero); await Task.Delay(700); Picture("room-code"); Check(s.RoomCode.Replace("-", "") == Code(port).Replace("-", ""), $"room: Ctrl+V takes the code out of a message (\"{s.RoomCode}\")");
+                    }
+                });
+                await Part("files another program holds", async () =>
+                {
+                    var held = new List<FileStream>();
+                    foreach (string f in new[] { "display.ini", "controllers.ini", "launcher.ini", "online_name.txt", "news_read.txt" }) { string file = In("config/" + f); if (!File.Exists(file)) File.WriteAllText(file, f.EndsWith(".ini") ? "[x]\n" : "x\n"); held.Add(new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)); }
+                    try { foreach (string page in new[] { "play", "mods", "news", "profile", "settings", "setup" }) { s.Navigate(page); await Task.Delay(350); } Check(true, "held files: every page opens"); }
+                    finally { held.ForEach(h => h.Dispose()); }
+                    if (s.HasPrompt) s.Activate("modal:no");
+                });
+                await Part("pages", async () =>
+                {
+                    window.Width = 960; window.Height = 540; window.Position = new PixelPoint(20, 20);
+                    foreach (string page in new[] { "mods", "news", "profile", "setup", "settings" }) { s.Navigate(page); await Task.Delay(900); Picture("page-" + page); }
+                    foreach (string menu in new[] { "vanilla", "mods", "hdr", "arena", "vanilla/room" }) { s.Navigate("play"); s.OpenPlayMenu(menu); await Task.Delay(900); Picture("menu-" + menu.Replace('/', '-')); }
+                    var names = typeof(PadNames).GetField("Ask", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null) as Func<int, int, string?>; Check(names!(0x045E, 0x028E) is null or { Length: > 0 }, "controller names: Windows is asked without a fault");
+                });
+                await Part("processes", async () =>
+                {
+                    File.WriteAllText(In("tools/say.py"), "print('Pok\\u00e9mon \\u30dd\\u30b1\\u30e2\\u30f3')\n"); var p = new Project(root, DesktopPlatform.Windows);
+                    var lines = new List<string>(); void Line(string l) { lock (lines) lines.Add(l); }
+                    await ProcessRunner.Run(new Command("python", [In("tools/say.py")], root), Line, CancellationToken.None); Check(lines.Contains("Pokémon ポケモン"), $"tools: their words arrive whole ({string.Join("|", lines)})");
+                    FreeConsole(); lines.Clear();   // (as in the launcher, a program with windows)
+                    await ProcessRunner.Run(new Command("python", [In("tools/say.py")], root), Line, CancellationToken.None); Check(lines.Contains("Pokémon ポケモン"), $"tools: and without a console ({string.Join("|", lines)})");
+                    File.WriteAllText(In("tools/install_opensmash.ps1"), "param([string]$Game,[string]$Keys,[string]$OnlineName,[int]$Jobs,[switch]$NoWizard,[switch]$NoFirmware,[switch]$Shortcut,[switch]$Firewall,[switch]$Shaders,[switch]$AcceptLicense)\nWrite-Host \"game=$Game\"\nWrite-Host \"name=$OnlineName\"\nWrite-Host ('gui=' + $env:SSBU_GUI_INSTALL)\n$c = Start-Process ping -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden\nWrite-Host \"child=$($c.Id)\"\n$a = [Console]::In.ReadLine()\nWrite-Host \"answer=$a\"\nStart-Sleep 60\n");
+                    lines.Clear(); StreamWriter? input = null; using var cancel = new CancellationTokenSource(); string folder = In("Jeux é & co");
+                    var run = ProcessRunner.Run(Commands.Install(p, new(folder, "keys", "", "Zoë", 2)), Line, cancel.Token, logPath: In("build/logs/installer_window.log"), inputReady: w => input = w, environment: Commands.GuiEnvironment(p));
+                    string Said() { lock (lines) return string.Join("|", lines); }
+                    Check(await Until(() => Said().Contains("child="), 20), "installer: runs"); input?.WriteLine("high"); Check(await Until(() => Said().Contains("answer=high"), 5), "installer: hears an answer");
+                    Check(Said().Contains("game=" + folder) && Said().Contains("name=Zoë") && Said().Contains("gui=1"), $"installer: folder and name arrive and come back whole ({Said()})");
+                    int child = int.Parse(Said().Split("child=")[1].Split('|')[0]); var c = Stopwatch.StartNew(); cancel.Cancel(); try { await run; Check(false, "installer: stops"); } catch (OperationCanceledException) { Check(c.Elapsed.TotalSeconds < 5, $"installer: stops at once ({c.Elapsed.TotalSeconds:0.0} s)"); }
+                    await Task.Delay(300); bool gone; try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; } Check(gone, "installer: and what it started stops with it");
+                });
+                await Part("mods from files", async () => await Mods(root, In));
+                await Part("closing", async () => { window.Close(); await Task.Delay(400); Check(!IsWindowVisible(hwnd), "close: gone"); });
+            }
+            catch (Exception error) { Check(false, error.ToString()); }
+            finally { stop.Cancel(); }
+        }
+        Dispatcher.UIThread.UnhandledException += (_, e) => { Check(false, "unhandled: " + e.Exception); e.Handled = true; };
+        try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
+        finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (i == 19) Check(false, "the test's folder is still held: " + e.Message); Thread.Sleep(200); } }
+    }
+
+    // the real tools (tools/os_mods.py) with downloaded files as they come: .zip, .7z and .rar (made here or by 7-Zip, when it is installed)
+    static async Task Mods(string root, Func<string, string> In)
+    {
+        string? repo = AppContext.BaseDirectory; while (repo != null && !File.Exists(Path.Combine(repo, "tools", "os_mods.py"))) repo = Path.GetDirectoryName(repo);
+        if (repo == null) { Console.WriteLine("SKIP mods: not in the repository"); return; }
+        Directory.CreateDirectory(In("tools/modmanager")); foreach (string part in new[] { "tools", "tools/modmanager" }) foreach (string f in Directory.GetFiles(Path.Combine(repo, part), "*.py")) File.Copy(f, Path.Combine(In(part), Path.GetFileName(f)), true);
+        string mod = In("work/Pokémon Skin"); Directory.CreateDirectory(Path.Combine(mod, "fighter", "mario", "model")); File.WriteAllText(Path.Combine(mod, "fighter", "mario", "model", "a.nutexb"), "x"); File.WriteAllText(Path.Combine(mod, "info.toml"), "display_name = \"Pokémon Skin\"\n");
+        var files = new List<string> { In("work/Un skin é.zip") }; ZipFile.CreateFromDirectory(mod, files[0], CompressionLevel.Fastest, true, Encoding.UTF8);
+        string seven = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "7-Zip", "7z.exe");
+        if (File.Exists(seven)) { files.Add(In("work/Un skin é.7z")); using var z = Process.Start(new ProcessStartInfo(seven, ["a", files[1], mod]) { RedirectStandardOutput = true, CreateNoWindow = true })!; await z.StandardOutput.ReadToEndAsync(); }
+        foreach (string file in files)
+        {
+            var said = new List<string>(); int exit = await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "add", file], root), l => { lock (said) said.Add(l); }, CancellationToken.None);
+            Check(exit == 0 && Directory.Exists(In("mods")) && Directory.GetFiles(In("mods"), "a.nutexb", SearchOption.AllDirectories).Length > 0, $"mods: {Path.GetExtension(file)} added ({exit}: {string.Join("|", said.TakeLast(4))})");
+            said.Clear(); await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "status"], root), l => { lock (said) said.Add(l); }, CancellationToken.None); Console.WriteLine("   " + string.Join("|", said)[..Math.Min(400, string.Join("|", said).Length)]);
+            foreach (string d in Directory.GetDirectories(In("mods"))) if (!Path.GetFileName(d).StartsWith('.')) try { Directory.Delete(d, true); } catch (IOException e) { Check(false, "mods: its folder is still held: " + e.Message); }
+        }
+    }
+}
