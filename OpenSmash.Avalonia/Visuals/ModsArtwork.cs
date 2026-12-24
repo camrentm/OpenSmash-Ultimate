@@ -282,10 +282,23 @@ public sealed partial class ClassicSurface
                 Poly(g, Color.FromArgb(255, 14, 16, 20), (x, py + 14 * s), (W, py), (W, bottom), (x, bottom));
                 Poly(g, PageColor(), (x, py + 14 * s), (W, py), (W, py + 7 * s), (x, py + 21 * s));
                 float px = 30 * s; bool latin = title.All(k => k < 0x180);
-                float full = latin ? NameWidth(title, px) : ArtworkTheme.TextWidth(g, title, FB(px, true), 0, false);
-                if (full > room) px = Math.Max(17 * s, px * room / full * .99f);
-                ModName(g, title, in0, py + 46 * s, px, Color.White, 0, room, false);
-                float ty = py + 65 * s;
+                float Wide(string q, float px) => latin ? NameWidth(q, px) : ArtworkTheme.TextWidth(g, q, FB(px, true), 0, false);
+                float full = Wide(title, px), ty = py + 65 * s;
+                // (a long name on two lines, broken at the space nearest its middle)
+                int half = full <= room * 1.4f ? -1 : Enumerable.Range(1, Math.Max(0, title.Length - 2)).Where(i => title[i] == ' ').OrderBy(i => Math.Abs(i - title.Length / 2)).DefaultIfEmpty(-1).First();
+                if (half > 0)
+                {
+                    string one = title[..half], two = title[(half + 1)..];
+                    px = 23 * s; px = Math.Clamp(px * room / Math.Max(Wide(one, px), Wide(two, px)) * .99f, 17 * s, px);
+                    ModName(g, one, in0, py + 40 * s, px, Color.White, 0, room, false);
+                    ModName(g, two, in0, py + 40 * s + px * 1.2f, px, Color.White, 0, room, false);
+                    ty = py + 54 * s + px * 1.2f;
+                }
+                else
+                {
+                    if (full > room) px = Math.Max(17 * s, px * room / full * .99f);
+                    ModName(g, title, in0, py + 46 * s, px, Color.White, 0, room, false);
+                }
                 text = (in0, ty, room);
                 if (!string.IsNullOrEmpty(meta)) { ArtworkTheme.Label(g, ArtworkTheme.FitText(g, meta, FB(16 * s), 0, room), FB(16 * s), A(ArtworkTheme.Mix(PageColor(), Color.White, .8f)), in0, ty, 22 * s); ty += 27 * s; }
                 if (!string.IsNullOrEmpty(about))
