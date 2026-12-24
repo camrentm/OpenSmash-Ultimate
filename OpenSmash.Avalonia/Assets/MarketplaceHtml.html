@@ -569,7 +569,7 @@
   .strip button.active { border-color: #ffe23c; }
   .nav { border-radius: 0; background: #0e1014; color: #fff; }
   .detail-inner { grid-template-rows: auto 1fr; column-gap: 3.2rem; row-gap: 0; }
-  .info { grid-column: 2; grid-row: 1 / 3; position: sticky; align-self: start; }
+  .detail-inner > .info { grid-column: 2; grid-row: 1 / 3; position: sticky; align-self: start; }
   .gallery { position: static; }
   .about { min-width: 0; }
   .about #dDesc { margin-top: 2rem; }
@@ -584,7 +584,7 @@
   .stats-big { gap: 0 2.6rem; margin: 1.4rem 0 1.8rem; padding: .7rem 1.6rem; border: 0; background: #0e1014; color: #fff; }
   .stats-big .stat { flex-direction: row; align-items: baseline; gap: .8rem; color: #c3ccd2; }
   .stats-big .stat b { color: #fff; font: 900 1.6rem/1.4 var(--heavy); }
-  @media (max-aspect-ratio: 2/1) { .info { grid-column: 1; grid-row: auto; margin-top: 2rem; position: static; } }
+  @media (max-aspect-ratio: 2/1) { .detail-inner > .info { grid-column: 1; grid-row: auto; margin-top: 2rem; position: static; } }
   .file { background: #fff; color: #14181f; border: 0; box-shadow: 0 0 0 .2rem var(--row-edge); padding: 1rem 1.6rem 1rem 6.4rem; margin-top: .9rem; }
   .file .f-meta { color: #465058; }
   .file .f-icon { position: absolute; inset: 0 auto 0 0; width: 5.4rem; padding-right: .8rem; color: var(--kind-ink, #fff); background: var(--kind, var(--teal)); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
