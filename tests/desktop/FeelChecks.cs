@@ -39,6 +39,19 @@ static class FeelChecks
             }
             var opened = Page(); typeof(ClassicSurface).GetMethod("DropPictures", Any)!.Invoke(s, null);
             Check(opened.SequenceEqual(Page()), "after the opening Play looks as it does when it is drawn anew");
+
+            // in a 4K window the page and an opened menu find room beside each other: made anew on the way back, they stop it for a second
+            (window.Width, window.Height) = (3840, 2160); Frame(); Frame();
+            (string Key, object Picture)[] Kept()
+            {   // (Play's whole pages)
+                var all = (System.Collections.IDictionary)Get("_scenes")!;
+                return all.Keys.Cast<System.Runtime.CompilerServices.ITuple>().Where(k => (int)k[1]! == 3840)
+                    .Select(k => (Key: (string)k[0]!, Kept: (System.Runtime.CompilerServices.ITuple)all[k]!)).Select(k => (k.Key, k.Kept[0]!)).ToArray();
+            }
+            s.OpenPlayMenu("mods"); for (int i = 0; i < 6; i++) Frame(.12); s.OpenPlayMenu(""); for (int i = 0; i < 4; i++) Frame(.12);
+            var first = Kept(); s.OpenPlayMenu("mods"); for (int i = 0; i < 6; i++) Frame(.12); s.OpenPlayMenu(""); for (int i = 0; i < 4; i++) Frame(.12);
+            Check(first.Length > 4 && first.All(a => Kept().Any(b => a.Key == b.Key && ReferenceEquals(a.Picture, b.Picture))), "in a 4K window Play and its open menu keep their pictures");
+            (window.Width, window.Height) = (1280, 720); Frame(); Frame();
             heard.Clear(); var pages = new List<string>();
             for (int i = 0; i < 4; i++) { Press(Key.PageDown); pages.Add(s.CurrentView); Frame(); }
             Check(pages.SequenceEqual(["mods", "news", "settings", "profile"]) && heard.Count(h => h == MenuSound.Page) == 4, "Page Down goes along the top bar, each page with its sound");

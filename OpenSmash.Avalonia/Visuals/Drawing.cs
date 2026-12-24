@@ -189,9 +189,9 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     bool _moving;
     (int W,int H,IntPtr Pixels,int Stride) _frame;
     // A page that is moved and scaled, drawn to the window by all cores at once, each its own rows. (Skia; not under a curved clip)
-    bool DrawInBands(Bitmap image,RectangleF r,float alpha)
+    bool DrawInBands(Bitmap image,RectangleF r,float alpha,bool same=false)
     {
-        if(!_moving||_frame.Pixels==IntPtr.Zero||(long)image.Width*image.Height<500_000||!canvas.IsClipRect||!canvas.GetDeviceClipBounds(out var clip))return false;
+        if(!_moving&&!same||_frame.Pixels==IntPtr.Zero||(long)image.Width*image.Height<500_000||!canvas.IsClipRect||!canvas.GetDeviceClipBounds(out var clip))return false;
         int n=Math.Clamp(Environment.ProcessorCount,1,8);if(n<2)return false;
         canvas.Flush();var matrix=canvas.TotalMatrix;var frame=_frame;using var pixels=image.Native.PeekPixels();using var source=SKImage.FromPixels(pixels);
         Parallel.For(0,n,i=>
@@ -199,7 +199,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             int from=clip.Top+clip.Height*i/n,to=clip.Top+clip.Height*(i+1)/n;if(to<=from)return;
             using var surface=SKSurface.Create(new SKImageInfo(frame.W,to-from,SKColorType.Bgra8888,SKAlphaType.Premul),frame.Pixels+from*frame.Stride,frame.Stride);
             using var p=new SKPaint{Color=SKColors.White.WithAlpha((byte)(255*alpha))};var c=surface.Canvas;
-            c.ClipRect(new SKRect(clip.Left,0,clip.Right,to-from));c.Translate(0,-from);c.Concat(in matrix);c.DrawImage(source,R(r),new SKSamplingOptions(SKFilterMode.Linear),p);c.Flush();
+            c.ClipRect(new SKRect(clip.Left,0,clip.Right,to-from));c.Translate(0,-from);c.Concat(in matrix);c.DrawImage(source,R(r),new SKSamplingOptions(same?SKFilterMode.Nearest:SKFilterMode.Linear),p);c.Flush();
         });
         return true;
     }
@@ -208,7 +208,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public static SKRect R(RectangleF r) => new(r.Left,r.Top,r.Right,r.Bottom);
     public static Graphics FromImage(Bitmap image)
     {
-        if(!WindowsRasterizer.Enabled)return new(new SKCanvas(image.Native),true);
+        if(!WindowsRasterizer.Enabled)return new(new SKCanvas(image.Native),true){_frame=(image.Width,image.Height,image.Native.GetPixels(),image.Native.RowBytes)};
         var bitmap=WindowsRasterizer.View(image);return new(new SKCanvas(image.Native),true,WindowsRasterizer.CreateGraphics(bitmap,false));
     }
     public GraphicsState Save() => new(canvas.Save(),windows?.Save());
@@ -232,6 +232,14 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public void FillEllipse(Brush b,float x,float y,float w,float h) {if(windows!=null){using var wb=WindowsRasterizer.Brush(b);windows.FillEllipse(wb,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawOval(new SKRect(x,y,x+w,y+h),p); }
     public void FillEllipse(Brush b,RectangleF r) => FillEllipse(b,r.X,r.Y,r.Width,r.Height);
     public void DrawEllipse(Pen b,float x,float y,float w,float h) {if(windows!=null){using var wp=WindowsRasterizer.Pen(b);windows.DrawEllipse(wp,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawOval(new SKRect(x,y,x+w,y+h),p); }
+    /// <summary>an image at twice its size, each of its points as four</summary>
+    public void DrawDoubled(Bitmap image,float x,float y)
+    {
+        var to=new RectangleF(MathF.Round(x),MathF.Round(y),image.Width*2,image.Height*2);
+        if(windows!=null){var mode=windows.InterpolationMode;var offset=windows.PixelOffsetMode;windows.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;windows.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;windows.DrawImage(WindowsRasterizer.View(image),to);windows.InterpolationMode=mode;windows.PixelOffsetMode=offset;return;}
+        if(DrawInBands(image,to,1,true))return;
+        using var p=new SKPaint{FilterQuality=SKFilterQuality.None};canvas.DrawBitmap(image.Native,R(to),p);
+    }
     public void DrawImageUnscaled(Bitmap image,int x,int y) {if(windows!=null){var view=WindowsRasterizer.View(image);windows.DrawImageUnscaled(view,x,y);return;}canvas.DrawBitmap(image.Native,x,y);}
     // An opaque full-frame layer: copy it instead of blending it over the previous frame.
     public void CopyImage(Bitmap image)
@@ -250,7 +258,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             if(alpha>=1){windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel);return;}
             using var ia=new System.Drawing.Imaging.ImageAttributes();ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix33=alpha});windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel,ia);return;
         }
-        if(DrawInBands(image,r,alpha))return;
+        if(same?DrawInBands(image,dest,alpha,true):DrawInBands(image,r,alpha))return;
         using var p = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255*alpha)), FilterQuality=same?SKFilterQuality.None:_moving?SKFilterQuality.Low:SKFilterQuality.High }; canvas.DrawBitmap(!_moving&&Bitmap.Shrinks(image,dest)?image.Scaled(dest.Width,dest.Height):image.Native,same?R(dest):R(r),p);
     }
     public void DrawImage(Bitmap image,float x,float y,float w,float h)=>DrawImage(image,new RectangleF(x,y,w,h));
