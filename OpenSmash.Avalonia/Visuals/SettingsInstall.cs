@@ -64,7 +64,7 @@ public sealed partial class ClassicSurface
         var facts = new List<(string, string)>(); var rest = new List<string>();
         foreach (string line in _storageText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (line.StartsWith("dump: ")) facts.Add(("Game files", line[6..])); else if (line.StartsWith("build: ")) facts.Add(("Compiled game", line[7..])); else rest.Add(line);
-        string text = rest.Count > 0 ? string.Join("\n", rest) : "These folders take tens of GB. You can move them to another drive.";
+        string text = rest.Count > 0 ? OpenSmash.Launcher.UiLocale.Message(string.Join("\n", rest)) : "These folders take tens of GB. You can move them to another drive.";
         var st = PushIn(g, 0);
         float y = PaintInstallCard(g, x, top, w, "opt:drive", "Location", facts.ToArray(), text) + (W < TabsNarrow * s ? 24 : 30) * s;
         PopFade(g, st);
@@ -99,6 +99,7 @@ public sealed partial class ClassicSurface
             "available" => "Update available", _ => "Not checked yet",
         };
         string message = _updateState == "updating" ? "" : _updateMessage.StartsWith("Update did not finish: ") ? _updateMessage["Update did not finish: ".Length..] : string.IsNullOrEmpty(_updateMessage) ? "Check GitHub for a newer version of OpenSmash. Play is paused while an update installs." : _updateMessage;
+        message = OpenSmash.Launcher.UiLocale.Message(message);
         if (!string.IsNullOrEmpty(_updateDetail)) message += "\n" + _updateDetail;
         // (the three versions a report asks for: OpenSmash.Core.VersionInfo; the game's Esc menu shows them too)
         var facts = new List<(string, string)> { ("Launcher", OpenSmash.Core.VersionInfo.Launcher) };

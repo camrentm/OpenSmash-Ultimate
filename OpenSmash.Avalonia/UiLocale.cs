@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace OpenSmash.Launcher;
 
 // Shared catalogs are the only translation data. UI code and stored settings stay in English.
-public static class UiLocale
+public static partial class UiLocale
 {
     sealed record Catalog(string Code, string Name, Dictionary<string, string> Messages);
     static readonly Catalog[] catalogs = LoadCatalogs();

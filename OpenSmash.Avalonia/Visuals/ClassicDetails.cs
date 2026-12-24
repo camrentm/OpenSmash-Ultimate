@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
     // A new language: fonts (CJK faces) and text outlines are rebuilt, and the mod browser gets the same catalog.
     void OnUiLanguageChanged()
     {
-        _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();InvalidateVisual();
+        _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();BuildModLines();InvalidateVisual();   // (the mods' rows hold words too)
         _ = MarketplaceScript(UiLocale.WebScript+"window.__opensmashSetLocale && window.__opensmashSetLocale(window.__opensmashLocale);");
     }
     void LoadSettings() { if(Project!=null)ReadSettings(); }

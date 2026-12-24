@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         if(choice=="file")
         {
             var files=await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                {Title="Choose the mods you downloaded",AllowMultiple=true,FileTypeFilter=[new FilePickerFileType("Mods (*.zip, *.7z, *.rar)"){Patterns=["*.zip","*.7z","*.rar"]}]});
+                {Title=UiLocale.Text("Choose the mods you downloaded"),AllowMultiple=true,FileTypeFilter=[new FilePickerFileType(UiLocale.Text("Mods")+" (*.zip, *.7z, *.rar)"){Patterns=["*.zip","*.7z","*.rar"]}]});
             string[] picked=[..files.Select(f=>f.TryGetLocalPath()).OfType<string>()];
             if(picked.Length>0)await AddMods(picked);
             return;
@@ -105,16 +105,16 @@ public sealed partial class MainWindow
     async Task ShareModList(bool export)
     {
         CheckModIdle();
-        var json = new FilePickerFileType("Mod list (*.json)") { Patterns = ["*.json"] };
+        var json = new FilePickerFileType(UiLocale.Text("Mod list")+" (*.json)") { Patterns = ["*.json"] };
         if (!export)
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-                { Title = "Install shared mods", AllowMultiple = false, FileTypeFilter = [json] });
+                { Title = UiLocale.Text("Install shared mods"), AllowMultiple = false, FileTypeFilter = [json] });
             if (files.FirstOrDefault()?.TryGetLocalPath() is string list) await InstallSharedList(list);
             return;
         }
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            { Title = "Share mods", SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [json] });
+            { Title = UiLocale.Text("Share mods"), SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [json] });
         if (file?.TryGetLocalPath() is not string path) return;
         CheckModIdle(); Surface.SetOperationLabel("Saving the list"); Surface.OperationRunning = true;
         try

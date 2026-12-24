@@ -1,0 +1,78 @@
+using System.Text.RegularExpressions;
+
+namespace OpenSmash.Launcher;
+
+// The launcher's own messages that carry a number, a path or a program's words. They are made in English, as the logs and the
+// error reports keep them, and are translated where they are shown.
+public static partial class UiLocale
+{
+    // The templates, as they are in locales/, and the parts of them that are messages too. Only these are matched: anything
+    // else in a message (names, paths, what another program wrote) stays as it is.
+    static readonly (string Text, int[] Said)[] messageTemplates =
+    [
+        ("{0} Last error logged: {1} Exit code: {2} (0x{3}). Open the logs for more details.", [0]),
+        ("{0} Exit code: {1} (0x{2}). Open the logs for more details.", [0]),
+        ("The game stopped before its window opened (exit {0}). See {1} for details.", []),
+        ("The game could not start or could not be monitored. {0}", [0]),
+        ("Error code {0} — this was sent to the developers. You can quote it on Discord or GitHub.", []),
+        ("Error code {0} — the developers already have this error (sent in the last 24 hours).", []),
+        ("Error code {0} — test mode: the report was written, not sent.", []),
+        ("Error code {0} — setup error reports are off: quote this code on Discord or GitHub.", []),
+        ("Error code {0} — the report could not be sent: quote this code on Discord or GitHub.", []),
+        ("Error code {0} — the report could not be sent ({1}): quote this code on Discord or GitHub.", []),
+        ("Error code {0} — sending it to the developers…", []),
+        ("The launcher was updated to {0}, but the game was not: it is still another version's ({1}). Press Update to bring the game up to date and rebuild it.", []),
+        ("This launcher ({0}) is older than the game ({1}). Press Update to get the new launcher.", []),
+        ("The game was not rebuilt after the update: it was built from {0} and the sources are {1}. Press Update (or Repair in Settings) to build it again.", []),
+        ("Could not check for updates: GitHub did not say which release is the latest ({0}).", []),
+        ("Update step stopped (exit {0}).", []),
+        ("{0} failed (exit {1}).", []),
+        ("Setup stopped (exit {0}). See the log, fix the problem, then resume.", []),
+        ("Preparation failed (exit {0}). Open the preparation log for details.", []),
+        ("Could not start: {0}", [0]),
+        ("Saved settings could not be read: {0}", [0]),
+        ("Room connection failed: {0}", []),
+        ("Room connection: {0}", []),
+        ("Controllers could not be read: {0}", [0]),
+        ("controllers.ini could not be written: {0}", []),
+        ("The game reads controllers with {0}, which is not in the build folder yet: install or update the game first.", []),
+        ("{0} is not the SDL 3 the game uses.", []),
+        ("{0} is not the SDL 2 the game uses.", []),
+        ("Discord refused the sign-in ({0}).", []),
+        ("Missing internal setup script: {0}", []),
+        ("about {0} h {1} min left", []),
+        ("about {0} min left", []),
+    ];
+    // (the longest first: one can begin or end like another)
+    static readonly (Regex Match, string Text, int[] Said)[] messageForms = messageTemplates.OrderByDescending(t => t.Text.Length)
+        .Select(t => (new Regex("^" + Regex.Replace(Regex.Escape(t.Text), @"\\\{(\d+)}", "(?<p$1>.+?)") + "$", RegexOptions.CultureInvariant), t.Text, t.Said)).ToArray();
+    static readonly Dictionary<string, string> messagesSaid = [];
+    static string messagesIn = "";
+
+    /// <summary>A message in the launcher's language: all of it when the catalogs have it, else each of its lines.</summary>
+    public static string Message(string? message)
+    {
+        if (string.IsNullOrEmpty(message) || Language == "en") return message ?? "";
+        lock (messagesSaid)
+        {   // (a box asks for its text at every frame)
+            if (messagesIn != Language || messagesSaid.Count > 200) { messagesSaid.Clear(); messagesIn = Language; }
+            if (messagesSaid.TryGetValue(message, out string? said)) return said;
+            said = current.Messages.TryGetValue(message, out string? whole) ? whole : string.Join("\n", message.Split('\n').Select(line => MessageLine(line.TrimEnd('\r'))));
+            return messagesSaid[message] = said;
+        }
+    }
+
+    static string MessageLine(string line)
+    {
+        string text = Text(line);
+        if (text != line || line.Length == 0) return text;
+        foreach (var (match, template, saidParts) in messageForms)
+        {
+            var found = match.Match(line);
+            if (!found.Success || !current.Messages.ContainsKey(template)) continue;
+            return Format(template, Enumerable.Range(0, found.Groups.Count - 1)
+                .Select(i => found.Groups["p" + i].Value).Select((part, i) => (object)(saidParts.Contains(i) ? MessageLine(part) : part)).ToArray());
+        }
+        return line;
+    }
+}
