@@ -113,6 +113,7 @@ static class PadTourChecks
                 if (left.Count > 0) wrong.Add($"{at}: leaves the page: {string.Join(", ", left)}");
                 if (lost.Count > 0) wrong.Add($"{at}: chosen but not on the page: {string.Join(", ", lost)}");
                 Console.WriteLine($"  {at}: {seen.Count} places from {first}; {hints}");
+                if (name.StartsWith("question")) { Press("east"); Step(); if (s.HasPrompt == hints.Contains("Back")) wrong.Add($"{at}: back does not do what the hint says"); }
                 if (s.HasPrompt) { if (Get("_modal") != null) s.Activate("modal:no"); Set("_board", null); Set("_presetAsk", ""); }
             }
         }
@@ -153,6 +154,8 @@ static class PadTourChecks
         Tour("rooms", () => s.Navigate("rooms"));
 
         Tour("question", () => s.Confirm("Question", "Words", () => { }));
+        Tour("question of four", () => typeof(ClassicSurface).GetMethod("ChooseModImport")!.Invoke(s, []));
+        foreach (string box in new[] { "_checkModsPrompt", "_pluginPrompt", "_newModsPrompt", "_rebuildPrompt", "_shaderPrompt", "_updatePrompt" }) Tour("question " + box, () => { Set(box, true); s.InvalidateVisual(); });
         Tour("keyboard", () => { s.Navigate("mods"); Call("OpenBoard", "Name", "abc", 32, false, (Action<string>)(_ => { })); });
         Tour("setup", () => s.Navigate("setup"));
 
@@ -238,6 +241,27 @@ static class PadTourChecks
             for (int i = 0; i < 4 && Focus() != "comp:pick:kirby"; i++) Press("dpdown"); Press("south"); Step(); Say(!(bool)Get("_fighterPickOpen")! && asked.LastOrDefault() == "community:fighter", "the fighter's board is chosen");
         });
 
+        Tasks("back", () =>
+        {   // (where back leads, and that what was chosen before is chosen again)
+            foreach (string menu in new[] { "arena", "mods", "hdr", "vanilla" })
+            {
+                Do("play:open:" + menu); Step(); string open = (string)Get("_playOpen")!; if (open == "") { while (s.HasPrompt) { Press("east"); Step(); } Say(true, menu + " opens no menu now"); continue; }
+                Press("east"); Step(); Step(); Say((string)Get("_playOpen")! == "" && Focus() == "play:open:" + menu, $"back from {menu} is on its panel again");
+            }
+            s.SetMods(few); Page("mods");
+            foreach (string id in new[] { "act:setup", "act:presets", "act:share" }) { Do(id); Step(); if (id == "act:share") s.ShowSharePrompt(); if (id == "act:setup") s.Navigate("setup_modding"); Step(); Press("east"); Step(); Step(); Say(s.CurrentView == "mods" && !s.HasPrompt && Focus() == id, $"back from {id} is on its button again"); }
+        });
+        Tasks("held", () =>
+        {   // (the D-pad held down a long list: what is chosen never leaves the page)
+            s.SetMods(list); Page("mods"); Go("modtoggle:0"); pads.Held.Add("dpdown"); int most = 0; bool out_ = false;
+            for (int i = 0; i < 200; i++)
+            {
+                s.FrozenTime += .02; s.PollMenuPads(); Dispatcher.UIThread.RunJobs(); s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { }
+                string on = Focus(); if (!on.StartsWith("modtoggle:")) continue; most = Math.Max(most, int.Parse(on[10..]));
+                if (!Hits().Any(h => Row(h.Id) == on)) { Step(.02); Step(.02); if (!Hits().Any(h => Row(h.Id) == on)) out_ = true; }
+            }
+            pads.Held.Remove("dpdown"); s.PollMenuPads(); Say(most >= 20 && !out_, $"the D-pad held down runs through the mods, down to row {most}");
+        });
         Tasks("news", () =>
         {
             Page("news"); Go("news:3"); Press("south"); Step(); Step(); Say((bool)Get("_newsOpen")!, "a post opens"); Press("east"); Step(); Step();
