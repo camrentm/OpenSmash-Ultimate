@@ -64,7 +64,7 @@ internal sealed class PadLayout
         }
     }
 
-    public PadKind Kind => GameCube ? PadKind.Cube : type.StartsWith("xbox") ? PadKind.Xbox : type.StartsWith("ps") ? PadKind.Sony : PadKind.Pro;
+    public PadKind Kind => GameCube ? PadKind.Cube : type.StartsWith("xbox") ? PadKind.Xbox : type == "ps5" ? PadKind.Sony : type.StartsWith("ps") ? PadKind.SonyBlack : PadKind.Pro;
     public bool Itself => !GameCube && (Kind != PadKind.Pro || type == "switchpro");   // (the drawing is of this very controller)
     public bool Has(string button, string control) => buttons[button].Controls.Contains(control);
     public bool Changed(string button) => buttons[button].Own;
@@ -497,7 +497,8 @@ public sealed partial class ClassicSurface
             }
             if (beside)
             {   // (the name on a dark end of the box)
-                float end = Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s)); var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
+                float end = Math.Max(Math.Min(34 * s, w * .36f), Math.Min(w * .42f, WordWidth(label, 15 * s) + 14 * s)); if (label is "-" or "+") { end = 23 * s; from -= 2 * s; room += 4 * s; }   // (theirs are the long names: Options)
+                var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
                 using (var p = ArtworkTheme.RoundRect(l, top, w, bh, 4 * s)) using (var br = new SolidBrush(OptSlate)) d.FillPath(br, p);
                 d.Restore(clip); Name(l + end / 2, top + bh / 2, Color.White); from += end; room -= end + (undoable && !corner ? 18 * s : 0);
             }
