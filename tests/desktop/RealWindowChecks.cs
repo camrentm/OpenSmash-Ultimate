@@ -100,7 +100,7 @@ static class RealWindowChecks
             {
                 s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => List().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (List().Count == 0) return;
                 Console.WriteLine($"   {List()[0]}, called \"{PadNames.Of(List()[0], List())}\""); Check(!PadNames.Of(List()[0], List()).Contains('#'), "controller: called by its own name");
-                int At() => Get<int>("_sel"); int first = At();   // (the last one, on the right: the page before was left that way)
+                int At() => Get<int>("_sel"); await Press(pad, "right"); int first = At();
                 await Press(pad, "left"); int left = At(); Check(left != first, $"controller: the D-pad moves ({first} to {left})");
                 await Press(pad, "right"); Check(At() == first, $"controller: and back ({At()})"); await Press(pad, "left");
                 await Press(pad, "stick"); Check(At() == first, $"controller: the stick moves as well ({At()})");
@@ -202,8 +202,9 @@ static class RealWindowChecks
                 {
                     foreach (string name in new[] { "Pokémon Skin", "A stage with a rather long name for its row", "Music" }) { Directory.CreateDirectory(In($"mods/{name}/ui/replace")); File.WriteAllText(In($"mods/{name}/ui/replace/a.bntx"), "x"); }
                     window.WindowState = WindowState.Maximized; await Task.Delay(700);
+                    s.Navigate("mods"); Check(await Until(() => s.HasPrompt, 8), "new mods in the folder are asked about"); await Task.Delay(400); Picture("large-new-mods"); s.Activate("newmods:build"); await Until(() => !s.HasPrompt && !s.OperationRunning, 15); if (s.HasPrompt) { Console.WriteLine("   then: " + Said()); s.Activate("modal:no"); }
                     async Task Look(string name) { await Task.Delay(1100); Picture("large-" + name); Check(!s.HasPrompt, $"{name}: opens without a question ({Said()})"); if (s.HasPrompt) s.Activate("modal:no"); }
-                    foreach (string page in new[] { "play", "mods", "plugins", "presets", "mods_browser", "news", "profile", "rooms", "setup" }) { s.Navigate(page); await Look(page); }
+                    foreach (string page in new[] { "play", "mods", "setup_modding", "presets", "mods_browser", "news", "profile", "rooms", "setup" }) { s.Navigate(page); await Look(page); }
                     s.Navigate("profile"); s.Activate("comp:tab:mastery"); await Look("mastery");
                     foreach (string menu in new[] { "vanilla", "vanilla/room", "vanilla/room/code", "mods", "hdr", "arena" }) { s.Navigate("play"); s.OpenPlayMenu(menu); await Look("menu-" + menu.Replace('/', '-')); }
                     s.Navigate("settings"); await Task.Delay(300); var tabs = Get<Array>("_settingsTabs");
