@@ -806,7 +806,7 @@ public sealed partial class ClassicSurface
                     // (no room for all of it: its first part, the category, or nothing)
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = meta.Split('\u00B7')[0].Trim();
                     if (ArtworkTheme.TextWidth(g, meta, mf) > limit - bx) meta = "";
-                    float mw = ArtworkTheme.Label(g, meta, mf, A(ArtworkTheme.Muted), bx, ry, rowH);
+                    float mw = ArtworkTheme.Label(g, meta, mf, A(lit ? Color.White : isOn || mixed ? ArtworkTheme.Muted : ArtworkTheme.Text), bx, ry, rowH);
                     if (mw > 0) bx += mw + 10 * s; else bx -= 4 * s;
                 }
                 foreach (var (text, red) in chips)

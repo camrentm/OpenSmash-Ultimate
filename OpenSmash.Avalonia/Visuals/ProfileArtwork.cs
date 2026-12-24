@@ -543,7 +543,7 @@ public sealed partial class ClassicSurface
         else PaintMyGsp(g, x + pad, fy, w - 2 * pad, fb);
     }
 
-    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 122, 116, 112), PaperLine = Color.FromArgb(255, 212, 208, 200), PaperBad = Color.FromArgb(255, 190, 30, 40);
+    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 112, 107, 103), PaperLine = Color.FromArgb(255, 212, 208, 200), PaperBad = Color.FromArgb(255, 190, 30, 40);
 
     // A sheet of paper lying on another, its black corner with a name and the page's colour beside it.
     void PaintSheet(Graphics g, float x, float y, float w, float h, string name)
@@ -734,7 +734,7 @@ public sealed partial class ClassicSurface
                     PillLands(g, "region" + at, here ? "here" : "", here, left, y, pw, pillH, () =>
                     {
                         PaintPill(g, "", left, y, pw, pillH, here, true);
-                        DrawCentered(g, RegionName(at), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 84, 92, 98), left, y, pw, pillH);
+                        DrawCentered(g, RegionName(at), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 66, 73, 78), left, y, pw, pillH);
                     });
                 });
             }

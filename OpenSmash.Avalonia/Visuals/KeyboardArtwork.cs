@@ -308,7 +308,7 @@ public sealed partial class ClassicSurface
         using (var p = ArtworkTheme.RoundRect(r.X, r.Y + down, r.Width, r.Height - down, round)) using (var b = new SolidBrush(side)) g.FillPath(b, p);
         var face = new RectangleF(r.X + 1.5f * s, r.Y + down + 1 * s, r.Width - 3 * s, r.Height - deep - 1 * s);
         using (var p = ArtworkTheme.RoundRect(face.X, face.Y, face.Width, face.Height, round)) using (var b = new LinearGradientBrush(face, ArtworkTheme.Mix(top, Color.White, used || open ? .5f : .08f), top, LinearGradientMode.Vertical)) g.FillPath(b, p);
-        Color ink = lit > .5f ? Color.White : used || open ? OptInk : Color.FromArgb(255, 150, 159, 170);
+        Color ink = lit > .5f ? Color.White : used || open ? OptInk : Color.FromArgb(255, 188, 195, 202);
         bool arrow = code is >= 37 and <= 40;
         void Print(float cx, float cy, float px, Color c)
         {
@@ -319,7 +319,7 @@ public sealed partial class ClassicSurface
         float small = u * .23f * s, pw = arrow ? small * .8f : Math.Min(WordWidth(print, small), face.Width - 8 * s);
         bool covered = does.Length == 1 && u < 26 && !arrow && face.Width < (does[0] == "WALK" ? 4.5f : 2) * u * s;   // (so small that the sign takes the key)
         if (arrow && does is [var way] && (way.Contains("STICK_") || way is "UP" or "DOWN" or "LEFT" or "RIGHT")) covered = true;   // (an arrow with an arrow on it says it once)
-        if (!covered) Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .35f));
+        if (!covered) Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .2f));
         float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .63f;
         if (does.Length * step > face.Width) { z = face.Width / does.Length * .86f; step = z * 1.1f; cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2; }
         // (one sign: in the lower right corner, clear of what is printed on the key)

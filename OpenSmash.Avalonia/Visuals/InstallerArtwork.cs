@@ -225,7 +225,7 @@ public sealed partial class ClassicSurface
         if (!NameWritten || string.IsNullOrEmpty(_username.Text))
         {
             string shown = string.IsNullOrEmpty(_username.Text) ? OpenSmash.Launcher.UiLocale.Text("Shown to other players online") : _username.Text;
-            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? Color.FromArgb(255, 110, 120, 128) : OptInk), from + 11 * s, y, bw, h, localize: false);
+            ArtworkTheme.DrawText(g, shown, FB(16 * s), A(string.IsNullOrEmpty(_username.Text) ? Color.FromArgb(255, 94, 102, 109) : OptInk), from + 11 * s, y, bw, h, localize: false);
         }
         AddHit("setup:name", x, y, w, h);
         var r = new Avalonia.Rect((from + 12 * s) / _pixelScale, (y + (h - bh) / 2 + 4 * s) / _pixelScale, Math.Max(1, (bw - 24 * s) / _pixelScale), (bh - 8 * s) / _pixelScale);

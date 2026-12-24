@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     public new void InvalidateVisual() { _wokenAt = Now; base.InvalidateVisual(); if (_resting) { Rested(); NextFrame(); } }
 
     /// <summary>1 while what is selected breathes and pictures float, 0 once they rest</summary>
-    float Life => FrozenTime != null ? 1 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
+    float Life => _calm ? 0 : FrozenTime != null ? 1 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
 
     /// <summary>called while painting by what goes on by itself until its work is done (a bar that runs, a light over a job): it is
     /// not left standing when the rest of the page comes to rest</summary>

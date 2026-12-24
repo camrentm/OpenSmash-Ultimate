@@ -33,7 +33,7 @@ public sealed partial class ClassicSurface
     void MoveSettings(int way)
     {
         _settingsLeaving?.Dispose();
-        _settingsLeaving = SettingsSide || _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
+        _settingsLeaving = SettingsSide || _calm || _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
         (_settingsPageAt, _settingsWay) = (Now, way);
     }
     void PaintSettingsLeaving(Graphics g, int W, int H)
@@ -291,7 +291,7 @@ public sealed partial class ClassicSurface
         string shown = UiLocaleText(text);
         for (int i = 0; i < 4 && WordWidth(shown, px) > room; i++) px *= .985f;   // (the width does not shrink quite as the size does)
         while (shown.Length > 1 && WordWidth(shown, px) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
-        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 112, 123, 131));
+        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 72, 79, 85));
         if (arrow) Poly(g, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .5f), (x + w - 30 * s, y + h / 2 - 4 * s), (x + w - 14 * s, y + h / 2 - 4 * s), (x + w - 22 * s, y + h / 2 + 6 * s));
     }
 

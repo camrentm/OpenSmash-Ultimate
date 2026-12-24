@@ -66,7 +66,7 @@ public sealed partial class ClassicSurface
     float Glide(string id, float to, float speed = 26, bool now = false)
     {
         double at = Now;
-        if (!_glides.TryGetValue(id, out var last) || now || at - last.At > .25 || at < last.At || FrozenTime != null && !WipeWhenFrozen) { _glides[id] = (to, at); return to; }
+        if (!_glides.TryGetValue(id, out var last) || now || at - last.At > .25 || at < last.At || _calm || FrozenTime != null && !WipeWhenFrozen) { _glides[id] = (to, at); return to; }
         float value = last.Value + (to - last.Value) * (1 - MathF.Exp(-(float)(at - last.At) * speed));
         if (MathF.Abs(to - value) < .002f * Math.Max(1, MathF.Abs(to))) value = to;
         _glides[id] = (value, at);

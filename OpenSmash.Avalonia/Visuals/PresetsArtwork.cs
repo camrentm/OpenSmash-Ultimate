@@ -447,7 +447,7 @@ public sealed partial class ClassicSurface
                 Bar(id, $"preset:{p.Name}|{namePx:0.0}|{about}|{missing}", ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White, (g, since) =>
                 {
                     RowText(g, p.Name, namePx, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: since, smaller: false);
-                    ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ArtworkTheme.Fade(ink, .9f) : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
+                    ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ink : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
                 });
                 PopDown(g, held, down, bar); PopFade(g, st);
             }

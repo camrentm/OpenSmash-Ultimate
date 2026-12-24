@@ -193,7 +193,7 @@ public sealed partial class ClassicSurface : Control
     void AfterOpening(){if(_onceOpen!=null)DispatcherTimer.RunOnce(FinishOpening,TimeSpan.FromSeconds(_lead+.35));}
     /// <summary>that work now, for a game that starts at once</summary>
     public void FinishOpening(){var work=_onceOpen;_onceOpen=null;work?.Invoke();}
-    void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
+    void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=_calm?0:IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -307,7 +307,7 @@ public sealed partial class ClassicSurface : Control
     }
     void PaintWindow(Graphics g,int W,int H)
     {
-        g.GridFit=IsInstaller;_screen=g;
+        g.GridFit=IsInstaller;_screen=g;HoldStill();   // (Calm.cs)
         ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
         _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
         if(IsInstaller)

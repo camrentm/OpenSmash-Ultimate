@@ -580,7 +580,7 @@ public sealed partial class ClassicSurface
         var (sx, sy) = k == 0 ? st?.Left ?? default : st?.Right ?? default;
         int push = StickCalibration.Percent(sx, sy);
         PadGroup(g, title, x * s, y * s, w * s, h * s, head * s);
-        if (layout != null) { string far = Math.Min(push, 100) + "%"; float px = 16 * s; PaintWord(g, far, (x + w - inset) * s - WordWidth(far, px) / 2, (y + head / 2) * s, px, push <= dead ? Color.FromArgb(255, 150, 164, 174) : push >= range ? Color.FromArgb(255, 255, 222, 66) : Color.White); }
+        if (layout != null) { string far = Math.Min(push, 100) + "%"; float px = 16 * s; PaintWord(g, far, (x + w - inset) * s - WordWidth(far, px) / 2, (y + head / 2) * s, px, push <= dead ? Color.FromArgb(255, 165, 178, 188) : push >= range ? Color.FromArgb(255, 255, 222, 66) : Color.White); }
 
         float R = rad * s, cx = (x + inset + rad) * s, cy = (y + head + 12 + rad) * s;
         Still(g, "padring", cx - R, cy - R, 2 * R, 2 * R, 4 * s, (d, l, t) =>

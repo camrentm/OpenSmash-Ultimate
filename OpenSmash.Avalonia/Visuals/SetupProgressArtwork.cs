@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
         LivingMark(g, "vanilla", cx, cy, r * 1.2f, A(Color.White));
         void Arc(float from, float sweep, Color ink) { using var path = new GraphicsPath(); using var pen = new Pen(A(ink), wide); path.AddArc(cx - q, cy - q, 2 * q, 2 * q, from, sweep); g.DrawPath(pen, path); }
         Color way = ended == false ? Color.FromArgb(255, 236, 92, 80) : ended == true ? Color.FromArgb(255, 92, 210, 120) : Color.FromArgb(255, 255, 214, 50);
-        if (share < 0) Arc(Lively ? (float)(Now % 1.4 / 1.4 * 360) - 90 : -90, 80, way);
+        if (share < 0) Arc(Awake ? (float)(Now % 1.4 / 1.4 * 360) - 90 : -90, 80, way);
         else
         {
             float sweep = 360 * Glide("setup:ring", Math.Clamp(share, 0, 1), 6);

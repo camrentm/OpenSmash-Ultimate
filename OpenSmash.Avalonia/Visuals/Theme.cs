@@ -24,7 +24,7 @@ namespace OpenSmash.Visuals
         public Color Bg3     = Color.FromArgb(255, 220, 227, 234);
         public Color Text    = Color.FromArgb(255, 22, 27, 32);
         public Color Muted   = Color.FromArgb(255, 70, 80, 88);
-        public Color Dim     = Color.FromArgb(255, 110, 120, 128);
+        public Color Dim     = Color.FromArgb(255, 94, 102, 109);
         public Color Accent  = Color.FromArgb(255, 124, 36, 226);
         public Color Accent2 = Color.FromArgb(255, 98, 24, 186);
         public Color Ready   = Color.FromArgb(255, 14, 122, 62);
