@@ -116,6 +116,7 @@ static struct {
     int ndev;
     int kb[KB_SETS][PAD_KEYS][PAD_KEY_MAX], nkb[KB_SETS][PAD_KEYS];   /* [keyboard], [leverless]: each binding's keys (virtual-key codes) */
     int kb_movement;              /* [keyboard] movement: PAD_MOVE_* (pad_keyboard_state) */
+    int kb_moved;                 /* the file has that line (config_set) */
     char path[MAX_PATH];
 } cfg = {.keyboard_slot = -1, .background = 1, .rumble = 1, .gc_switch = 1, .switch2 = 0, .def = {"", -1, -1, -1, -1, -1, -1, -1}};
 
@@ -204,15 +205,15 @@ static const char DEFAULT_INI[] =
     "RSTICK_UP = I\n"
     "RSTICK_RIGHT = L\n"
     "RSTICK_DOWN = K\n"
-    "; movement = full: a key on the left stick pushes it fully (a dash, a drop through a platform; WALK for\n"
-    ";   part way). ssf2: the keys move as in Super Smash Flash 2 - a key walks, again quickly dashes, down\n"
-    ";   crouches, again quickly drops, A soon after a key is a smash attack, up is a full or short hop.\n"
-    ";   leverless: plays as a leverless (box) controller, after HayBox's Ultimate mode, on the keys of [leverless]:\n"
-    ";   WASD and one modifier.\n"
-    "movement = full\n"
+    "; movement = leverless (the default): plays as a leverless (box) controller, after HayBox's Ultimate mode, on\n"
+    ";   the keys of [leverless] below: WASD and one modifier. The other two use the keys above.\n"
+    ";   full: a key on the left stick pushes it fully (a dash, a drop through a platform; WALK for part way).\n"
+    ";   ssf2: the keys move as in Super Smash Flash 2 - a key walks, again quickly dashes, down crouches, again\n"
+    ";   quickly drops, A soon after a key is a smash attack, up is a full or short hop.\n"
+    "movement = leverless\n"
     "\n"
     "[leverless]\n"
-    "; The keys with movement = leverless (above); the ones in [keyboard] are not used then. Same names as there, with\n"
+    "; The keys with movement = leverless (the default); the ones in [keyboard] are not used then. Same names as there, with\n"
     "; MODX and MODY (the modifiers) in place of WALK. More key names: Comma Period Slash Semicolon Quote LBracket\n"
     "; RBracket Backslash Minus Equals Grave.\n"
     ";   Opposite directions: the one pressed last wins, and the first is back when it is let go.\n"
@@ -606,6 +607,8 @@ static const struct { int vk; const char *name; } KEY_NAMES[] = {
     {KEY_GRAVE, "Grave"}, {KEY_LBRACKET, "LBracket"}, {KEY_BACKSLASH, "Backslash"}, {KEY_RBRACKET, "RBracket"}, {KEY_QUOTE, "Quote"}};
 
 static void kb_defaults(void) {
+    cfg.kb_movement = PAD_MOVE_LEVERLESS;
+    cfg.kb_moved = 0;
     for (int s = 0; s < KB_SETS; s++)
         for (int i = 0; i < PAD_KEYS; i++) {
             cfg.kb[s][i][0] = KB_DEFAULT[s][i];
@@ -939,8 +942,13 @@ static void config_set(const char *section, const char *key, char *value, int li
     } else if (!_strnicmp(section, "device", 6) && (section[6] == ' ' || !section[6])) {
         DevCfg *dc = dev_cfg(section[6] ? section + 7 : "");
         if (dc) config_line(dc, key, value, line);
-    } else if (!_stricmp(section, "keyboard") && !_stricmp(key, "movement")) cfg.kb_movement = movement_of(value);
-    else if (!_stricmp(section, "keyboard") && kb_index(KB_KEYBOARD, key) >= 0) kb_line(KB_KEYBOARD, kb_index(KB_KEYBOARD, key), value, line);
+    } else if (!_stricmp(section, "keyboard") && !_stricmp(key, "movement")) {
+        cfg.kb_movement = movement_of(value);
+        cfg.kb_moved = 1;
+    } else if (!_stricmp(section, "keyboard") && kb_index(KB_KEYBOARD, key) >= 0) {
+        if (!cfg.kb_moved) cfg.kb_movement = PAD_MOVE_FULL;   /* (a file with keys here and no movement line: from when full was the default, so it stays) */
+        kb_line(KB_KEYBOARD, kb_index(KB_KEYBOARD, key), value, line);
+    }
     else if (!_stricmp(section, "leverless") && kb_index(KB_LEVERLESS, key) >= 0) kb_line(KB_LEVERLESS, kb_index(KB_LEVERLESS, key), value, line);
     else if (section[0]) fprintf(stderr, "[input] controllers.ini line %d: unknown setting '%s'\n", line, key);
 }
@@ -981,7 +989,7 @@ const char *pad_default_ini(void) { return DEFAULT_INI; }
 int pad_ini_convert(const char *from, const char *to) {
     FILE *f = fopen(from, "r");
     if (!f) return 0;
-    int n, carried = 0, kept = 0;
+    int n, carried = 0, kept = 0, kb_keys = 0, kb_moved = 0;   /* kb_*: what its [keyboard] has */
     char (*lines)[512] = read_lines(f, &n);
     fclose(f);
     char tmp[MAX_PATH + 8];
@@ -999,6 +1007,10 @@ int pad_ini_convert(const char *from, const char *to) {
             if (split_line(buf, &key, &value, section, sizeof section) != 1) continue;
             SrSet set[SR_MAX];
             int nset, kind = sr_line(section, key, value, set, &nset);
+            if (!_stricmp(section, "keyboard")) {
+                if (!_stricmp(key, "movement")) kb_moved = 1;
+                else if (kb_index(KB_KEYBOARD, key) >= 0 || !_strnicmp(key, "STICK_", 6)) kb_keys = 1;
+            }
             if (kind == LINE_OURS && pass == 0 && known_section(section) && _strnicmp(section, "type ", 5)) {
                 ok = settings_ini_set(tmp, section, key, value);   /* (one of this file's keys there already) */
                 carried++;
@@ -1019,6 +1031,7 @@ int pad_ini_convert(const char *from, const char *to) {
             }
         }
     }
+    if (ok && kb_keys && !kb_moved) ok = settings_ini_set(tmp, "keyboard", "movement", "full");   /* (as config_set has it) */
     if (ok && rest && len && (w = fopen(tmp, "a")) != NULL) {
         ok = fprintf(w, "\n; ---- ssbu-recomp's settings this port has none for yet, as they were in %s\n"
                         "; (a line it reads only in part: as a comment). That file is kept as it was.\n%.*s", from, (int)len, rest) > 0;

@@ -735,7 +735,7 @@
     "The inside of the window. The picture stays 16:9.": "窗口内部的大小，画面始终保持 16:9。",
     "The installation stopped.": "安装已停止。",
     "The keyboard adds to that player's controller.": "键盘输入会叠加到此玩家的控制器。",
-    "The keyboard adds to this player. Its keys: Keyboard keys... (by default arrows move, Z X C V are A B X Y, A S are L R, Q W are ZL ZR, Enter is +, I J K L the right stick).": "键盘输入叠加到此玩家。按键配置见下方的键盘映射（默认：方向键移动，Z X C V 对应 A B X Y，A S 对应 L R，Q W 对应 ZL ZR，Enter 对应 +，I J K L 控制右摇杆）。",
+    "The keyboard adds to this player. Its keys: Keyboard keys... (by default W A S D move, U is A, O is B, Space jumps, E shields, Q grabs, Enter is +, I J K L the right stick).": "键盘输入叠加到此玩家。按键配置见下方的键盘映射（默认：W A S D 移动，U 对应 A，O 对应 B，Space 跳跃，E 防御，Q 抓取，Enter 对应 +，I J K L 控制右摇杆）。",
     "The keyboard's keys are back to the defaults": "键盘已恢复默认映射",
     "The keys folder is needed to read the game files.": "读取游戏文件需要密钥文件夹。",
     "The launcher and external menu share this language. The game language is set separately.": "启动器与游戏内外置菜单共用此语言。游戏本身的语言需要单独设置。",

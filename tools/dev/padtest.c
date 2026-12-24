@@ -526,7 +526,7 @@ static u64 keys(i32 *lx, i32 *ly, i32 *rx, i32 *ry, int n, ...) {
 
 static void test_keyboard(void) {
     i32 lx, ly, rx, ry;
-    load_text("[general]\nkeyboard_player = 1\n");
+    load_text("[general]\nkeyboard_player = 1\n[keyboard]\nmovement = full\n");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, 'Z', 'X', 'C', 'V') == (1ull << N_A | 1ull << N_B | 1ull << N_X | 1ull << N_Y), "Z X C V are A B X Y");
     CHECK(keys(&lx, &ly, &rx, &ry, 4, 'A', 'S', 'Q', 'W') == (1ull << N_L | 1ull << N_R | 1ull << N_ZL | 1ull << N_ZR), "A S Q W are L R ZL ZR");
     CHECK(keys(&lx, &ly, &rx, &ry, 2, VK_RETURN, VK_BACK) == (1ull << N_PLUS | 1ull << N_MINUS), "Enter, Backspace");
@@ -706,8 +706,18 @@ static void test_leverless(void) {
     CHECK(keys(&lx, &ly, &rx, &ry, 1, 0xBE) == 1ull << N_A && keys(&lx, &ly, &rx, &ry, 1, 'J') == 0, "[leverless] A");
     cfg.kb_movement = PAD_MOVE_FULL;
     CHECK(keys(&lx, &ly, &rx, &ry, 1, 'J') == 1ull << N_A && !strcmp(pad_key_section(), "keyboard") && pad_key_index("WALK") == 24 && pad_key_index("MODY") < 0, "[keyboard] A");
+    /* which movement a file means: its line's; with none, the default, or full when it has keys of [keyboard] */
+    static const struct { const char *text; int movement; } MEANS[] = {
+        {"", PAD_MOVE_LEVERLESS}, {"[general]\nkeyboard_player = 1\n", PAD_MOVE_LEVERLESS}, {"[leverless]\nA = J\n", PAD_MOVE_LEVERLESS},
+        {"[keyboard]\nA = Z\n", PAD_MOVE_FULL}, {"[keyboard]\nSTICK_L = T\n", PAD_MOVE_FULL}, {"[keyboard]\nmovement = full\n", PAD_MOVE_FULL},
+        {"[keyboard]\nA = J\nmovement = leverless\nB = K\n", PAD_MOVE_LEVERLESS}, {"[keyboard]\nmovement = ssf2\nA = J\n", PAD_MOVE_SSF2}};
+    for (int i = 0; i < (int)(sizeof MEANS / sizeof *MEANS); i++) {
+        load_text(MEANS[i].text);
+        CHECK(cfg.kb_movement == MEANS[i].movement, "file %d: movement %d", i, cfg.kb_movement);
+    }
     /* the file as it is written: the defaults */
     load_text(DEFAULT_INI);
+    CHECK(cfg.kb_movement == PAD_MOVE_LEVERLESS, "the default file's movement");
     for (int s = 0; s < KB_SETS; s++)
         for (int i = 0; i < PAD_KEYS; i++) {
             int d = KB_DEFAULT[s][i];

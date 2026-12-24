@@ -72,23 +72,13 @@ The settings are kept in files: `display.ini`, `controllers.ini` and the `online
 
 ## Controls
 
-The keyboard plays as player 1, together with player 1's pad if there is one. These are its default keys; change any of them in the [settings](#settings) (**Controllers → Keyboard keys...**) or in the `[keyboard]` section of [`controllers.ini`](#controllersini):
+The keyboard plays as player 1, together with player 1's pad if there is one. By default it plays like a leverless controller, with the logic of [HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move and <kbd>Shift</kbd> is the modifier. **Controllers → Keyboard controls** in the [settings](#settings) switches to the [standard controls](#standard-keyboard-controls) (arrow keys) or Smash Flash 2's.
 
-| Switch button | Keyboard |
-| :--- | :--- |
-| Left stick | Arrow keys |
-| A / B / X / Y | <kbd>Z</kbd> / <kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> |
-| L / R | <kbd>A</kbd> / <kbd>S</kbd> |
-| ZL / ZR | <kbd>Q</kbd> / <kbd>W</kbd> |
-| + / − | <kbd>Enter</kbd> / <kbd>Backspace</kbd> |
-| Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
-| Walk (left stick part way) | Hold <kbd>Shift</kbd> with the arrow keys |
-
-An arrow key pushes the stick all the way at once, which the game takes as a flick: your fighter dashes, and down drops through a platform. Hold <kbd>Shift</kbd> (the `WALK` key) to push it part way instead: sideways walks and gives tilt attacks with A, down crouches on a platform without dropping through.
+If OpenSmash already saved your keyboard settings, an update keeps the controls you had: choose **Leverless (WASD)** there to switch.
 
 #### Leverless keyboard controls
 
-**Controllers → Keyboard controls → Leverless (WASD)** in the [settings](#settings) makes the keyboard play like a leverless controller, with the logic of [HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode. It has keys of its own, so your other keys stay as they are when you switch back. Change them under **Keyboard keys...** or in `[leverless]` in `controllers.ini`:
+These are the default keys. Change any of them in the settings (**Controllers → Keyboard keys...**) or in the `[leverless]` section of [`controllers.ini`](#controllersini):
 
 | Switch button | Keyboard |
 | :--- | :--- |
@@ -111,6 +101,24 @@ HayBox has a second modifier, `MODY`, with no key by default. Give it one and th
 On Windows, tapping <kbd>Shift</kbd> five times in a row asks to turn on Sticky Keys: turn that shortcut off in Windows' accessibility settings, or move `MODX` to another key.
 
 Many keyboards can't report some sets of three or more keys held together. If a combination doesn't come out, move one of its keys.
+
+#### Standard keyboard controls
+
+**Controllers → Keyboard controls → Standard** has keys of its own, in the `[keyboard]` section of `controllers.ini`:
+
+| Switch button | Keyboard |
+| :--- | :--- |
+| Left stick | Arrow keys |
+| A / B / X / Y | <kbd>Z</kbd> / <kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> |
+| L / R | <kbd>A</kbd> / <kbd>S</kbd> |
+| ZL / ZR | <kbd>Q</kbd> / <kbd>W</kbd> |
+| + / − | <kbd>Enter</kbd> / <kbd>Backspace</kbd> |
+| Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
+| Walk (left stick part way) | Hold <kbd>Shift</kbd> with the arrow keys |
+
+An arrow key pushes the stick all the way at once, which the game takes as a flick: your fighter dashes, and down drops through a platform. Hold <kbd>Shift</kbd> (the `WALK` key) to push it part way instead: sideways walks and gives tilt attacks with A, down crouches on a platform without dropping through.
+
+#### Other keys
 
 | Key | What it does |
 | :--- | :--- |
@@ -192,7 +200,7 @@ The first time the game starts, it writes **`controllers.ini`** into the OpenSma
 The file has these sections:
 
 - **`[general]`** holds `keyboard_player`, `background`, `rumble` (on or off for every controller) and `gc_switch` (`1`, the default: a GameCube adapter's sticks and triggers are scaled as a Switch console scales them, with no dead zone; `0`: the earlier scaling. The settings menu's Controllers page has it as *GameCube adapter sticks*; the environment variable `SSBU_GC_SWITCH=0` or `1` overrides the file).
-- **`[keyboard]`**'s `movement = ssf2` makes the arrow keys move as in Super Smash Flash 2: a key walks, the same key again quickly dashes, down crouches and again quickly drops through a platform, A just after a direction key is a smash attack, and up is a full hop (held) or a short hop (tapped), with A or B in it an up smash or up special; the d-pad's up key taunts in the direction held. `movement = leverless` plays as a [leverless controller](#leverless-keyboard-controls), on the keys of `[leverless]`. `movement = full` (the default) pushes the stick fully at once. `SSBU_KEYBOARD_MOVEMENT=ssf2`, `leverless` or `full` overrides it.
+- **`[keyboard]`**'s `movement = ssf2` makes the arrow keys move as in Super Smash Flash 2: a key walks, the same key again quickly dashes, down crouches and again quickly drops through a platform, A just after a direction key is a smash attack, and up is a full hop (held) or a short hop (tapped), with A or B in it an up smash or up special; the d-pad's up key taunts in the direction held. `movement = leverless` (the default) plays as a [leverless controller](#leverless-keyboard-controls), on the keys of `[leverless]`. `movement = full` pushes the stick fully at once. A file from an older version that has keys in `[keyboard]` and no `movement` line plays as `full`. `SSBU_KEYBOARD_MOVEMENT=ssf2`, `leverless` or `full` overrides it.
 - **`[keyboard]`** holds the keyboard's keys: `<Switch button> = <key>`, for example `A = Space` or `LSTICK_LEFT = A`. The buttons are `A B X Y L R ZL ZR PLUS MINUS LSTICK RSTICK` (the last two: the sticks' clicks) and the d-pad's `UP DOWN LEFT RIGHT`; the sticks' directions are `LSTICK_LEFT LSTICK_UP LSTICK_RIGHT LSTICK_DOWN` and the same with `RSTICK_`; `WALK` (default `Shift`) is held to push the left stick part way. A key is a letter or digit, `Left Up Right Down Enter Backspace Space Tab Shift Ctrl Alt`, `F1`–`F12`, `Num0`–`Num9` (the number pad), `Comma Period Slash Semicolon Quote LBracket RBracket Backslash Minus Equals Grave`, `0x` and a Windows virtual-key code, or `none`; list several with commas (`A = Z, Space`). Removing a line puts that key's default back. An ssbu-recomp `[keyboard]` section carries over as it is (its `STICK_L` / `STICK_R` are `LSTICK` / `RSTICK`); its `movement = ssf2` is kept in the file but has no effect here yet.
 - **`[leverless]`** holds the keys of `movement = leverless`, named as in `[keyboard]`, with `MODX` and `MODY` (no key by default) in place of `WALK`.
 - **`[players]`** reserves a player for one pad, for example `2 = DualSense Wireless Controller` (the settings' **Player** row writes the pad's GUID there). The log names every pad as it connects, with its type and GUID.
@@ -212,10 +220,11 @@ rumble = 60
 style = gamecube
 ```
 
-And to move with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> and jump with <kbd>Space</kbd>, with L and R (on <kbd>A</kbd> and <kbd>S</kbd> by default) and ZR (on <kbd>W</kbd>) moved out of the way:
+And, with the standard controls, to move with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> and jump with <kbd>Space</kbd>, with L and R (on <kbd>A</kbd> and <kbd>S</kbd> by default) and ZR (on <kbd>W</kbd>) moved out of the way:
 
 ```ini
 [keyboard]
+movement = full
 LSTICK_LEFT = A
 LSTICK_UP = W
 LSTICK_RIGHT = D

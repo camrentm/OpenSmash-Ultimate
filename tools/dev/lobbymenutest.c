@@ -167,7 +167,7 @@ int pad_rumble_on(void) { return 1; }
 /* (the row's own setting, read back from the file the menu writes) */
 int pad_keyboard_movement(void) {
     char line[128];
-    int m = PAD_MOVE_FULL;
+    int m = PAD_MOVE_LEVERLESS;
     FILE *f = fopen(pad_ini_path(), "r");
     while (f && fgets(line, sizeof line, f))
         for (int i = 0; i < PAD_MOVES; i++) {

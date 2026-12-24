@@ -1207,7 +1207,7 @@ static void build(void)
         if (npads_connected >= 2) /* (one controller has nothing to switch) */
             add(R_ASSIGN, K_ACTION, W_NONE, "Switch player...", "Choose which controller is player 1, 2, 3 ...: press A on each, in order.");
         r = add(R_KEYBOARD, K_CHOICE, W_NOW, "Keyboard player",
-                "The keyboard adds to this player. Its keys: Keyboard keys... (by default arrows move, Z X C V are A B X Y, A S are L R, Q W are ZL ZR, Enter is +, I J K L the right stick).");
+                "The keyboard adds to this player. Its keys: Keyboard keys... (by default W A S D move, U is A, O is B, Space jumps, E shields, Q grabs, Enter is +, I J K L the right stick).");
         if (pad_keyboard_slot() < 0)
             snprintf(r->value, sizeof r->value, ui_text("None"));
         else
