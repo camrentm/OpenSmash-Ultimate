@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
 {
     NativeWebView? _marketplace;
     bool _marketplaceReady;
-    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ThemeScript());}
+    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ColorScript());}
     string _marketplaceError = "";
     public event Action<string>? MarketplaceMessage;
     public string[] InstalledModIds => _mods.Where(m => !string.IsNullOrEmpty(m.GamebananaId)).Select(m => m.GamebananaId).Distinct().ToArray();
@@ -85,7 +85,7 @@ public sealed partial class ClassicSurface
             {
                 if (!e.IsSuccess) MarketplaceFailed("The system web view could not load the mod browser.");
             };
-            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ThemeScript() + "});</script></head>"));
+            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
             _marketplace = view;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);

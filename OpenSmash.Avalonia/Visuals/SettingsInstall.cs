@@ -43,7 +43,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(Vivid(tone ?? PageColor())))) g.FillRectangle(b, x + pad, iy, pw, ph);
             iy += (ph - inner) / 2;
         }
-        foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw, label == bad ? BareRed : null); iy += factH; }
+        foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw, label == bad ? SetupRed : null); iy += factH; }
         if (th > 0) ArtworkTheme.DrawWrapped(g, text, tf, A(ArtworkTheme.Muted), ix - 2 * s, iy + (facts.Length > 0 ? 18 * s : 0), iw, th);
         return h;
     }
@@ -120,8 +120,8 @@ public sealed partial class ClassicSurface
         float bw = Math.Min(290 * s, (w - 30 * s) / 2);
         st = PushIn(g, 1);
         // Rebuild action (main's update:build, tools/rebuild-all.ps1): MainWindow.RebuildAll.
-        OptButton(g, "update:build", "Build game + launcher", "opt:wrench", x + 4 * s, y, bw, bh, canBuild);
-        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck);
+        OptButton(g, "update:build", "Build game + launcher", "opt:wrench", x + 4 * s, y, bw, bh, canBuild, beside: showApply ? check : "");
+        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Build game + launcher");
         PopFade(g, st);
         _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canCheck) : ("update:check", check, "retry", canCheck);
     }

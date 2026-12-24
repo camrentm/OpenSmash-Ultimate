@@ -113,7 +113,7 @@ public sealed partial class ClassicSurface
         {
             using (var b = new SolidBrush(A(OptSlate))) g.FillEllipse(b, at, y, disc, disc);
             DrawMarkIn(g, n.Mark, at + disc / 2 - 13 * s, y + disc / 2 - 13 * s, 26 * s, A(Color.White));
-            PaintName(g, n.Name, at + off + NameWidth(n.Name, name) / 2, y + 12 * s, name, BareInk, 0, Color.Transparent);
+            PaintName(g, n.Name, at + off + NameWidth(n.Name, name) / 2, y + 12 * s, name, OptInk, 0, Color.Transparent);
             ArtworkTheme.Label(g, n.Text, FB(text), A(ArtworkTheme.Muted), at + off - 1 * s, y + 25 * s, 24 * s);
             at += off + Wide(n) + gap;
         }

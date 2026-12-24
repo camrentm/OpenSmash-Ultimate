@@ -67,7 +67,7 @@ public sealed partial class ClassicSurface
             _roomServer.Text = saved.Server; _roomNick.Text = saved.Nickname; _roomProfile = saved.Profile;
             if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved format is unsupported. Select a compatibility format below.", true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         { _roomNick.Text = "OpenSmash"; SetRoomStatus("Saved settings could not be read: " + e.Message, true); }
     }
 
@@ -119,27 +119,35 @@ public sealed partial class ClassicSurface
             var r = new Rect((ctlX + 14 * s) / _pixelScale, (cy + 5 * s) / _pixelScale, Math.Max(1, (ctlW - 28 * s) / _pixelScale), 28 * s / _pixelScale);
             if (r != _roomRects[i] || Math.Abs(_roomFont - 17 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 17 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }
-        float at = top + 4 * step + 2 * s, bh = 46 * s, bw = Math.Min(230 * s, (w - 26 * s) / 2);
+        float at = top + 4 * step + 2 * s, bh = 46 * s, bw = Math.Min(Math.Max(230 * s, NameWidth("Check setup", 16.5f * s) + 64 * s), (w - 26 * s) / 2);
         string note = lit == 3 ? "Eden is the default. Use Historical yuzu for older clients." : "Your server and nickname are remembered. Password stays private to this launch.";
         if (tight) at += 6 * s;
         else { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, at, w, 44 * s); at += 54 * s; }
-        OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + 4 * s, at, bw, bh, edit);
-        OptButton(g, "rooms:save", "Save", "check", x + 22 * s + bw, at, bw, bh, edit);
+        OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + 4 * s, at, bw, bh, edit, beside: "Save");
+        OptButton(g, "rooms:save", "Save", "check", x + 22 * s + bw, at, bw, bh, edit, beside: "Check setup");
 
         float cardX = stacked ? x : x + w + 34 * s, cardW = stacked ? pw : pw - w - 34 * s, cardY = stacked ? at + bh + 22 * s : top;
-        bool pile = !stacked && cardW < 400 * s;   // (too narrow for the two logs beside each other)
+        float logs = (cardW - 62 * s) / 2 - 55 * s;   // (what each log's name gets, beside the other)
+        bool pile = !stacked && (cardW < 400 * s || Math.Max(NameWidth("Connection log", 13 * s), NameWidth("Setup log", 13 * s)) > logs);
         float cardH = Math.Max(150 * s, stacked || pile ? bottom - cardY : at + bh - top);
+        // (what to do, with the size it is written in and the space after it)
+        (string Text, float Size, bool Bold, float After)[] steps = [("1. Connect to the room", 17, true, 0), ("Use the same server as your friends.", 15, false, 10), ("2. Open local wireless", 17, true, 0),
+            ("Create a Room, or find a game in Rooms List.", 15, false, 10), ("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", 15, false, 0)];
+        float High(string text, float size, bool bold, float wide) => g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(size * s, bold), (int)wide).Height + 2 * s;
+        if (!stacked && _roomRecent.Count == 0 && !_roomError)   // (as low as the rows beside it, or lower where the words need it)
+            cardH = Math.Clamp((68 + (pile ? 108 : 62) + 14 + steps.Sum(p => p.After)) * s + High(_roomStatus, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
         string state = _roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect";
         OptCard(g, cardX, cardY, cardW, cardH, _roomError ? "opt:warn" : _roomBusy ? "retry" : RoomGameRunning ? "play" : "opt:link", state, _roomError ? Color.FromArgb(255, 196, 40, 34) : null);
         float tx = cardX + 24 * s, all = cardW - 48 * s, side = Math.Min(230 * s, all * .46f), tw = tight ? all - side - 18 * s : all, ty = cardY + (tight ? 62 : 68) * s;
         float end = cardY + cardH - (tight ? 8 : pile ? 108 : 62) * s;   // (the two logs stand at its foot, or at its right in a short window)
-        float Para(string text, float size, bool bold, Color c, float after)
+        float Para(string text, float size, bool bold, Color c, float after, bool whole = false)
         {
-            var f = FB(size * s, bold); float h = g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), f, (int)tw).Height + 2 * s;
-            if (ty + Math.Min(h, size * 1.5f * s) > end) return 0;
+            var f = FB(size * s, bold); float h = High(text, size, bold, tw);
+            if (ty + (whole ? h - 4 * s : Math.Min(h, size * 1.5f * s)) > end) { if (whole) ty = end; return 0; }   // (no half of a hint, and none after one left out)
             ArtworkTheme.DrawWrapped(g, text, f, A(c), tx - 2 * s, ty, tw, Math.Min(h, end - ty)); ty += h + after * s; return h;
         }
-        Para(_roomStatus, 16.5f, _roomError, _roomError ? DarkPage ? Color.FromArgb(255, 255, 128, 120) : Color.FromArgb(255, 176, 32, 28) : BareInk, 14);
+        float said = 16.5f; while (said > 12.5f && High(_roomStatus, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
+        Para(_roomStatus, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
         if (_roomRecent.Count > 0)
         {
             int fit = Math.Max(0, (int)((end - ty) / (18 * s)));
@@ -147,14 +155,16 @@ public sealed partial class ClassicSurface
         }
         else if (!_roomError)
         {
-            Para("1. Connect to the room", 17, true, BareInk, 0); Para("Use the same server as your friends.", 15, false, ArtworkTheme.Muted, 10);
-            Para("2. Open local wireless", 17, true, BareInk, 0); Para("Create a Room, or find a game in Rooms List.", 15, false, ArtworkTheme.Muted, 10);
-            Para("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", 15, false, ArtworkTheme.Muted, 0);
+            for (int i = 0; i < steps.Length; i++)
+            {
+                var p = steps[i]; if (p.Bold && ty + High(p.Text, p.Size, true, tw) + High(steps[i + 1].Text, 15, false, tw) - 4 * s > end) break;   // (a step with its line, or not at all)
+                Para(p.Text, p.Size, p.Bold, p.Bold ? OptInk : ArtworkTheme.Muted, p.After, true);
+            }
         }
         float lh = 38 * s, lw = tight ? side : pile ? all : (all - 14 * s) / 2, foot = cardY + cardH - (tight ? 8 : 16) * s - lh;
         bool under = tight || pile; float lx = tight ? tx + all - side : tx;
-        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - 8 * s : foot, lw, lh, true);
-        OptButton(g, "rooms:log:setup", "Setup log", "opt:page", under ? lx : lx + lw + 14 * s, foot, lw, lh, true);
+        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - 8 * s : foot, lw, lh, true, beside: "Setup log");
+        OptButton(g, "rooms:log:setup", "Setup log", "opt:page", under ? lx : lx + lw + 14 * s, foot, lw, lh, true, beside: "Connection log");
         _corner = ("rooms:connect", "Connect & play", "play", edit);
     }
 
@@ -237,7 +247,7 @@ public sealed partial class ClassicSurface
     {
         if (Project == null) return;
         try { ReadRoomSettings().Save(Project.Root); SetRoomStatus("Settings saved. Password was not saved.", false); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetRoomStatus(e.Message, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { SetRoomStatus(e.Message, true); }
     }
     void OpenRoomLog(string name)
     {

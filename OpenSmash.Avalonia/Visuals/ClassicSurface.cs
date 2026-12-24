@@ -131,10 +131,7 @@ public sealed partial class ClassicSurface : Control
         _settingEdit.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-ExtraBold.ttf#M PLUS 1p ExtraBold");   // (as the row shows it when it is not being typed)
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
-        InitializeDetails();InitializeSetup();
-        using(var image=AssetLoader.Open(new Uri("avares://OpenSmash.Avalonia/Assets/emblem-white.png")))
-        {using var bytes=new MemoryStream();image.CopyTo(bytes);_logo=new Bitmap(bytes.ToArray());}
-        ApplyLogoTheme();   // (the first start has no project yet, whose colors would do it)
+        ApplyLook();InitializeDetails();InitializeSetup();   // (ApplyLook: Look.cs)
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;NextFrame();}};
         DetachedFromVisualTree+=(_,_)=>_animating=false;
@@ -155,6 +152,7 @@ public sealed partial class ClassicSurface : Control
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
+        SideFollowPointer();   // (SettingsColumn.cs)
         if(FrozenTime==null){PollPads();InvalidateVisual();}
     }
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
@@ -205,7 +203,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(view=="sticks")view="remap";   // (one page for both: ControllerArtwork.cs)
         CommitEdit();
-        if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
+        if(view=="rooms")EnsureRooms();if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
         LeaveRemap();if(view=="remap")EnterRemap(); // (ControllerArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
@@ -293,7 +291,7 @@ public sealed partial class ClassicSurface : Control
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
             g.GridFit=IsInstaller;_screen=g;
-            if(_smash)ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;PaintBackdrop(g,W,H);
+            ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
             _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
             if(IsInstaller)
             {
@@ -303,7 +301,7 @@ public sealed partial class ClassicSurface : Control
             {
                 if(_view=="remap")PaintRemap(g,W,H); // (ControllerArtwork.cs)
                 else PaintDetails(g,W,H);
-                PaintWipe(g,W,H);   // (PageWipe.cs)
+                g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
                 PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
             PaintQuestions(g,W,H);   // (Questions.cs)
@@ -342,7 +340,7 @@ public sealed partial class ClassicSurface : Control
         if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
         DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
-        InvalidateVisual();
+        SideFollowPointer();InvalidateVisual();
     }
     protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;base.OnPointerExited(e); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)

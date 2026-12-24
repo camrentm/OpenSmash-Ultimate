@@ -11,10 +11,6 @@ public sealed partial class ClassicSurface
     int _settingsWay = 1;
     static readonly Color OptInk = Color.FromArgb(255, 45, 57, 66), OptSlate = Color.FromArgb(255, 47, 60, 69), OptPale = Color.FromArgb(255, 222, 229, 237), OptBlock = Color.FromArgb(255, 197, 209, 217);
     Color OptMark => ArtworkTheme.Mix(PageColor(), Color.Black, .38f);
-    // What stands on the page itself, not on a row or a card: pale where the theme's background is dark.
-    bool DarkPage => ArtworkTheme.Luminance(ArtworkTheme.Bg) < .5f;
-    Color BareInk => DarkPage ? Color.FromArgb(255, 232, 236, 243) : OptInk;
-    Color BareMark => DarkPage ? ArtworkTheme.Mix(PageColor(), Color.White, .55f) : OptMark;
 
     void OpenSettingsPage(int tab)
     {
@@ -109,7 +105,7 @@ public sealed partial class ClassicSurface
     string PageHelp(string page) => page switch
     {
         "Game" => "Language, volume and game files.",
-        "Display & Graphics" => "Window, picture quality and theme.",
+        "Display & Graphics" => "Window and picture quality.",
         "Controls" => "Controllers, keyboard and sticks.",
         "Online" => "Servers, your name and input delay.",
         "Privacy" => "Choose which reports are sent.",
@@ -360,7 +356,7 @@ public sealed partial class ClassicSurface
                 p.AddPolygon([.. ArcLine(x + 18 * s, y + h - th + 16 * s, 16 * s, 186, 84, 10).Select(q => new PointF(q.X, q.Y)), .. ArcLine(x + w - 18 * s, y + h - th + 16 * s, 16 * s, 270, 84, 10).Select(q => new PointF(q.X, q.Y)), new(x + w + 4 * s, y + h), new(x - 4 * s, y + h)]);
                 using var b = new SolidBrush(A(on ? ArtworkTheme.Bg : ArtworkTheme.Mix(Color.FromArgb(255, 104, 104, 116), Color.FromArgb(255, 190, 190, 200), hv))); g.FillPath(b, p);
             }
-            PaintName(g, TabLabel(m), x + w / 2, y + h - th / 2 + 1 * s, Math.Min(px, px * (w - 24 * s) / NameWidth(TabLabel(m), px)), on ? BareInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
+            PaintName(g, TabLabel(m), x + w / 2, y + h - th / 2 + 1 * s, Math.Min(px, px * (w - 24 * s) / NameWidth(TabLabel(m), px)), on ? OptInk : Color.FromArgb(255, 34, 36, 44), 0, Color.Transparent);
             AddHit(id, x, y + h - th, w, th);
             x += w + gap;
         }
@@ -390,17 +386,17 @@ public sealed partial class ClassicSurface
     }
 
     // A smaller button: pale with a dark end that holds its mark.
-    void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false)
+    void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false, string beside = "")   // (beside: what the button next to it says; both in one size)
     {
         focus |= enabled && _keys && _hover == id;
         float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
         hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
         var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
-        Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down));
+        Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}:{beside}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down, beside));
         g.Restore(st);
         if (enabled) AddHit(id, x, y, w, h);
     }
-    void OptButtonBody(Graphics g, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus, float hv, bool down)
+    void OptButtonBody(Graphics g, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus, float hv, bool down, string beside)
     {
         float s = _s, r = 8 * s, end = h * .92f, k = 2.4f * s;
         bool on = focus || hv > 0;
@@ -413,7 +409,7 @@ public sealed partial class ClassicSurface
             var st = g.Save(); g.SetClip(p, CombineMode.Intersect); using (var b = new SolidBrush(A(edge))) g.FillRectangle(b, x, y, end, h); g.Restore(st);
         }
         float z = h * .52f; DrawMarkIn(g, mark, x + (end - z) / 2, y + (h - z) / 2, z, Color.FromArgb(255, 238, 242, 247));
-        float px = 19 * s, room = w - end - 20 * s; px = Math.Min(px, px * room / NameWidth(label, px));
+        float px = 19 * s, room = w - end - 20 * s; px = Math.Min(px, px * room / Math.Max(NameWidth(label, px), NameWidth(beside, px)));
         PaintName(g, label, x + end + (w - end) / 2, y + h / 2, px, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .55f), 0, Color.Transparent);
     }
 
@@ -439,7 +435,7 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Label(g, label, FB(16 * s), A(ArtworkTheme.Muted), x, y, h);
         float px = 19 * s, room = Math.Max(40 * s, w - ArtworkTheme.TextWidth(g, label, FB(16 * s)) - 24 * s), tw = NameWidth(value, px); if (tw > room) px *= Math.Max(.68f, room / tw);
         while (value.Length > 4 && NameWidth(value, px) > room) value = "\u2026" + value.TrimStart('\u2026')[1..];   // (a path keeps its end)
-        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, ink ?? BareInk, 0, Color.Transparent);
-        using var pen = new Pen(A(ArtworkTheme.Fade(BareInk, .25f)), Math.Max(1, 1.2f * s)); g.DrawLine(pen, x, y + h, x + w, y + h);
+        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, ink ?? OptInk, 0, Color.Transparent);
+        using var pen = new Pen(A(ArtworkTheme.Fade(OptInk, .25f)), Math.Max(1, 1.2f * s)); g.DrawLine(pen, x, y + h, x + w, y + h);
     }
 }

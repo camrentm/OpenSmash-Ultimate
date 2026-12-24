@@ -61,8 +61,7 @@ public sealed partial class ClassicSurface
     // The light page behind everything but Play: two wide soft curves at the sides.
     void PaintBackdrop(Graphics g, int W, int H)
     {
-        if (ArtworkTheme.Luminance(ArtworkTheme.Bg) < .5f) { using var b = new SolidBrush(ArtworkTheme.Bg); g.FillRectangle(b, 0, 0, W, H); return; }
-        if (WindowsRasterizer.Enabled) g.CopyImage(Drawn("backdrop:" + ArtworkTheme.Bg.ToArgb(), W, H, (d, _, _) => PaintBackdropOnce(d, W, H)));   // (GDI+ takes long for the large curves; Skia is quicker than the copy)
+        if (WindowsRasterizer.Enabled) g.CopyImage(Drawn("backdrop", W, H, (d, _, _) => PaintBackdropOnce(d, W, H)));   // (GDI+ takes long for the large curves; Skia is quicker than the copy)
         else PaintBackdropOnce(g, W, H);
     }
     void PaintBackdropOnce(Graphics g, int W, int H)

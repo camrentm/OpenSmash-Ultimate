@@ -75,8 +75,8 @@ static class PadMenuChecks
             // rows: a switch or choice, the slider, a list
             s.Activate("tab:" + Tab("Game")); Step(); for (int i = 0; i < 12; i++) Press("dpup"); for (int i = 0; i < 12 && Row() != "volume"; i++) Press("dpdown");
             string volume = s.GetSetting("volume"); Press("dpleft"); Check(Row() == "volume" && s.GetSetting("volume") != volume, "pad menu: Left moves the volume"); Press("dpright");
-            s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "theme_preset"; i++) Press("dpdown");
-            Press("south"); bool open = (string?)Get("_openDropdownKey") == "theme_preset"; Press("east");
+            s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "pacing"; i++) Press("dpdown");
+            Press("south"); bool open = (string?)Get("_openDropdownKey") == "pacing"; Press("east");
             Check(open && Get("_openDropdownKey") == null && Open() == "Display & Graphics", "pad menu: confirm opens a list, back only closes the list");
 
             // a text box: the keyboard on the screen
@@ -140,10 +140,11 @@ static class PadMenuChecks
             Press("south"); Check(s.CurrentView == "settings" && Open() == "Controls", "pad layout: back returns to Controls"); Check(Row() == "remap", "pad layout: on the row that opened it (" + Row() + ")");
 
             // the Yuzu room page
-            s.Navigate("rooms"); typeof(ClassicSurface).GetMethod("EnsureRooms", any)!.Invoke(s, []); Step(); Press("dpup");
+            s.Navigate("rooms"); Step(); Press("dpup");
             for (int i = 0; i < 8 && Hover() != "rooms:field:0"; i++) Press("dpup"); Check(Hover() == "rooms:field:0", "pad rooms: the server's box is reached");
             Press("east"); Check(s.BoardText != null, "pad rooms: it opens the keyboard"); s.Activate("key:q"); Press("start"); Check(s.RoomField("server").Text!.EndsWith("q") && Hover() == "rooms:field:0", "pad rooms: what is typed goes into the box");
             for (int i = 0; i < 3; i++) Press("dpdown"); Press("dpright"); Press("east"); Check(s.RoomProfile == "yuzu" && s.BoardText == null, "pad rooms: the choices under it are reached (" + Hover() + ")");
+            s.RoomField("server").Text = ""; s.Activate("rooms:save"); Step(); Check(s.CurrentView == "rooms" && s.RoomStatus.StartsWith("Enter a server"), "rooms: Save without a server says what is missing");
 
             // where there is nothing further, the choice leans that way once (Visuals/Feel.cs)
             bool Leans(string way) { double was = (double)Get("_bumpAt")!; Step(.5); Press(way); return (double)Get("_bumpAt")! != was; }
@@ -203,6 +204,11 @@ static class PadMenuChecks
                 Point("tab:" + Tab("Online")); Check(Open() == "Online" && Column(), "column: a category that is pointed at shows its options");
                 Point("tab:" + Tab("Display & Graphics")); Check(Open() == "Display & Graphics", "column: and the next one its own");
                 Point("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "pacing")); Check(Open() == "Display & Graphics" && Row() == "pacing" && !Column(), "column: the options keep the category");
+                // a name being typed: another category under the pointer neither ends the launcher nor takes the page away
+                Point("tab:" + Tab("Online")); s.Activate("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "name")); Step();
+                Check((string?)Get("_editingKey") == "name", "column: a name is typed in its row");
+                Point("tab:" + Tab("Privacy")); Check(Open() == "Online" && (string?)Get("_editingKey") == "name", "column: a category that is pointed at waits while a name is typed");
+                s.Activate("tab:" + Tab("Privacy")); Step(); Check(Open() == "Privacy" && Get("_editingKey") == null, "column: a click on it ends the typing and shows it");
             }
             finally { ClassicSurface.SettingsSide = side; }
         }
