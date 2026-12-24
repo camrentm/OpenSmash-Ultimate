@@ -357,7 +357,7 @@ namespace OpenSmash.Launcher
             PresetsReload();   // (LauncherForm.Presets.cs)
 
             // (the rows, their names, choices and help: SettingCatalog.cs, shared with OpenSmash.Avalonia; the tabs with no rows are this launcher's own pages)
-            // Five everyday tabs first in the list at the left; Manage install (Update, DLC, Storage) set apart under them.
+            // Five everyday tabs first in the list at the left; Manage Install (Update, DLC, Storage) set apart under them.
             // Tabs that share a Group are one entry of the list, with their own names under it (LauncherForm.SettingsTabs.cs).
             SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.WinForms) };
             SettingTab Page(string name) => new SettingTab { Name = name, SettingKeys = Array.Empty<string>() };
@@ -5848,7 +5848,7 @@ namespace OpenSmash.Launcher
         public string[] SettingKeys;
         public string? Group;   // (tabs with the same Group share one entry of the list; null: the tab is its own)
         public string? Label;   // (its name under its group, when that differs from Name)
-        public bool Side;       // (under the everyday tabs, apart from them: Manage install)
+        public bool Side;       // (under the everyday tabs, apart from them: Manage Install)
     }
 
     class Setting

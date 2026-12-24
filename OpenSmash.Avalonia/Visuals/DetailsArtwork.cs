@@ -38,8 +38,8 @@ public sealed partial class ClassicSurface
             var vis = GetVisibleSettings();
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
-            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 34 : 38) * s, namePx = (side ? 21 : 25) * s, optPx = side ? 17 * s : 0;
-            if (side) (bh, rowH, headH) = (46 * s, 54 * s, 38 * s);
+            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? 16 * s : 0;
+            if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
             // (a page that is only a little too long for the window stands closer instead of scrolling)
             int headed = SettingCatalog.Headings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
             if (!side && pageCount * rowH + headed * headH - 10 * s > seen && pageCount * 72 * s + headed * 40 * s - 10 * s <= seen) (bh, rowH, headH) = (58 * s, 72 * s, 40 * s);
@@ -86,7 +86,7 @@ public sealed partial class ClassicSurface
                     if (_help == "" && set.Key is "pads") _help = OpenSmash.Launcher.UiLocale.Text(val);   // (the file it opens)
                 }
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
-                { float ew = Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - 24 * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - ctlH) / 2), (int)ew, (int)ctlH); }
+                { float ew = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - (side ? 14 : 24) * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - ctlH) / 2), (int)ew, (int)ctlH); }
                 if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
                 var st = PushIn(g, i - pageStart); if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
                 if (rowHeadH[i] > 0)
@@ -96,20 +96,25 @@ public sealed partial class ClassicSurface
                 }
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
-                const float gap = 14; float inset = 24 * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
+                const float gap = 14; float inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
                 int[] order = IsSwitch(set) ? [1, 0] : Enumerable.Range(0, set.Values.Length).ToArray();
-                float pw = 0, ctlW = Math.Min(330 * s, cw * .46f);
+                float pw = 0, ctlW = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f);
                 bool pills = false;
-                if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
+                if (side && set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
+                {
+                    pw = (ctlW - gap * s * (order.Length - 1)) / order.Length;
+                    pills = set.Labels.Max(l => WordWidth(l, optPx)) * .8f <= pw - 16 * s;   // (a little smaller, or a list)
+                }
+                else if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
                     pw = Math.Max((side ? 130 : 158) * s, set.Labels.Max(l => WordWidth(l, 19 * s)) + 26 * s);
                     float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * (IsSwitch(set) ? .34f : .42f));
                     if (all > room && IsSwitch(set)) { pw = Math.Max(64 * s, (room - gap * s) / 2); all = pw * 2 + gap * s; }
                     if (pills = all <= room) ctlW = all;
                 }
-                if (cards) (ctlW, inset) = (Math.Min(392 * s, cw * .4f), 0);
-                if (set.Slider) ctlW = Math.Min(620 * s, cw * .56f);
-                float ctlX = x + cw - ctlW - inset, cy = ry + (bh - ctlH) / 2, split = cards ? ctlX : ctlX - 34 * s;
+                if (cards) (ctlW, inset) = side ? (ctlW + inset, 0) : (Math.Min(392 * s, cw * .4f), 0);
+                if (set.Slider && !side) ctlW = Math.Min(620 * s, cw * .56f);
+                float ctlX = x + cw - ctlW - inset, cy = ry + (bh - ctlH) / 2, split = cards ? ctlX - (side ? 24 * s : 0) : ctlX - (side ? 24 : 34) * s;
                 var (names, npx, shownW) = OptName(set.Label, namePx, split - x - nameLeft - 26 * s);
                 OptRow(g, x, ry, cw, bh, split, RowMark(set.Key), names, npx, on, since, enabled);
                 var control = new RectangleF(ctlX, cy, ctlW, ctlH);

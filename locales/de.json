@@ -857,7 +857,7 @@
     "Frames before your inputs count. Fewer is quicker but can stutter.": "Frames, bevor deine Eingaben zählen. Weniger reagiert schneller, kann aber ruckeln.",
     "Host a room": "Raum erstellen",
     "Installing a private copy of Python (one time, about 100 MB). Nothing system-wide.": "Eine eigene Python-Kopie wird installiert (einmalig, etwa 100 MB). Nichts systemweit.",
-    "Manage install": "Installation verwalten",
+    "Manage Install": "Installation verwalten",
     "Match monitor refresh": "Wie Monitor-Bildrate",
     "Missing build tools are installed first. Your system may ask for your password.": "Fehlende Build-Werkzeuge werden zuerst installiert. Dein System fragt eventuell nach deinem Passwort.",
     "Mods from GameBanana.": "Mods von GameBanana.",

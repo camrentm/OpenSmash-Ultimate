@@ -1,4 +1,4 @@
-// Settings > Manage install: Update and Storage. Each is a card with what is known, smaller buttons under it, and the page's
+// Settings > Manage Install: Update and Storage. Each is a card with what is known, smaller buttons under it, and the page's
 // main action in the corner.
 using System.Drawing;
 namespace OpenSmash.Visuals;
@@ -74,11 +74,12 @@ public sealed partial class ClassicSurface
         {   // config/save_disk.txt (OpenSmash.Core DiskSpace.cs), read by the installer and every update's build. Off by default.
             const string id = "storage:save_disk";
             st = PushIn(g, 1);
-            float h = 64 * s, pw = Math.Min(130 * s, w * .2f), px = 25 * s, ctl = 2 * pw + 14 * s, split = x + w - ctl - 64 * s;
+            bool side = SettingsSide;   // (SettingsColumn.cs: as its other rows)
+            float h = (side ? SideRow : 64) * s, ph = (side ? 31 : 38) * s, inset = (side ? 14 : 24) * s, pw = side ? (SideChoices(w) - 14 * s) / 2 : Math.Min(130 * s, w * .2f), px = (side ? 20 : 25) * s, ctl = 2 * pw + 14 * s, split = x + w - ctl - (side ? 38 : 64) * s;
             var (names, npx, _) = OptName("Save disk space", px, split - x - OptNameLeft(h, true) - 30 * s);
             bool over = _hover == id || _hover == "" && !InColumn;
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
-            for (int i = 0; i < 2; i++) OptPill(g, i == 0 ? "Off" : "On", x + w - 24 * s - ctl + i * (pw + 14 * s), y + (h - 38 * s) / 2, pw, 38 * s, SaveDiskOn == (i == 1));
+            for (int i = 0; i < 2; i++) OptPill(g, i == 0 ? "Off" : "On", x + w - inset - ctl + i * (pw + 14 * s), y + (h - ph) / 2, pw, ph, SaveDiskOn == (i == 1), px: side ? 16 * s : 0);
             AddHit(id, x, y, w, h);
             string note = OpenSmash.Launcher.UiLocale.Text("About 14 GB less. Don't move your game files. Applies at the next build.");
             bool below = ArtworkTheme.TextWidth(g, note, FB(16 * s)) > W - CornerWidth(W) - 460 * s;   // (too long for what the corner's button and the pad's hints leave of the help bar)
@@ -88,7 +89,7 @@ public sealed partial class ClassicSurface
             if (below) { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); y += (w < 700 * s ? 50 : 26) * s; }
         }
         st = PushIn(g, 2);
-        float fresh = Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s);
+        float fresh = y + bh < _frame!.PixelSize.Height - 98 * s ? 210 * s : Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s);   // (over the corner's button, or beside it)
         if (fresh > 110 * s) OptButton(g, "storage:refresh", "Refresh", "retry", x + 4 * s, y, fresh, bh, can);   // (no room beside the corner's button in a very narrow window; opening the page looks too)
         PopFade(g, st);
     }
