@@ -233,12 +233,13 @@ public sealed partial class ClassicSurface
         if (r != _nameRect || NameWritten != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
 
-    // Off and On beside each other, as in Settings.
+    // A switch, as in Settings. Two answers that are not Off and On (the license terms) stand beside each other.
     void PaintOption(Graphics g, string id, string mark, string label, string no, string yes, string help, float x, float y, float w, float h)
     {
         float s = _s, ph = 38 * s, pw = Math.Max(136 * s, Math.Max(WordWidth(no, 19 * s), WordWidth(yes, 19 * s)) + 30 * s), ctl = 2 * pw + 14 * s, cx = x + w - 24 * s - ctl;
         SetupRow(g, Sel(id), mark, label, x, y, w, h, cx - 40 * s, help);
-        OptChoices(g, id, id, [no, yes], [0, 1], SetupOption(id) ? 1 : 0, cx, y + (h - ph) / 2, pw, ph, 14 * s, true);
+        if ((no, yes) == ("Off", "On")) OptSwitch(g, id, SetupOption(id), cx, y + (h - ph) / 2, ctl, ph, true, Hov(id, _hover == id));
+        else OptChoices(g, id, id, [no, yes], [0, 1], SetupOption(id) ? 1 : 0, cx, y + (h - ph) / 2, pw, ph, 14 * s, true);
         Says(id, label); AddHit(id, x, y, w, h);
     }
 
@@ -257,6 +258,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(can ? OptInk : ArtworkTheme.Fade(OptInk, .4f)))) { g.FillRectangle(b, at + pw / 2 - 8 * s, y + h / 2 - 2 * s, 16 * s, 4 * s); if (way > 0) g.FillRectangle(b, at + pw / 2 - 2 * s, y + h / 2 - 8 * s, 4 * s, 16 * s); }
             g.Restore(st); if (can) AddHit(id, at, y, pw, h);
         }
+        if (_editRow == "opt:jobs") EditArrows(g, cx + ctl / 2 - 26 * s, cx + ctl / 2 + 26 * s, y + h / 2, _jobs > 1, _jobs < 64);
         PaintName(g, _jobs.ToString(CultureInfo.InvariantCulture), cx + ctl / 2, y + h / 2, 25 * s, OptInk, 0, Color.Transparent);
     }
 }

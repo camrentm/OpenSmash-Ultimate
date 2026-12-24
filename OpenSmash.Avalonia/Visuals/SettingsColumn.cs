@@ -32,7 +32,7 @@ public sealed partial class ClassicSurface
     void SideFollowPointer()
     {
         if (!SettingsSide || IsInstaller || _view != "settings" || _settingsTabs.Length == 0) return;
-        if (_keys || HasPrompt || PadsBusy || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
+        if (_keys || HasPrompt || PadsBusy || _editRow != null || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
         if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("dlc:") || _hover.StartsWith("storage:") || OnPadPage && RemapFocusable(_hover)) { _sideColumn = false; _sideOver = ""; return; }
         if (!_hover.StartsWith("tab:") || !int.TryParse(_hover[4..], out int tab)) { _sideOver = ""; return; }
         if (_hover != _sideOver) (_sideOver, _sideOverAt) = (_hover, Now);
@@ -100,8 +100,6 @@ public sealed partial class ClassicSurface
         if (key == Key.Escape) { CloseSettingsPage(); return true; }
         if (key != Key.Left) return null;
         if (HandleFocusKey(key)) return true;   // (Update and Storage: their buttons)
-        var visible = GetVisibleSettings(); int start = SectionStart(_settingsTab), count = _settingsTabs[_settingsTab].SettingKeys.Count(SettingVisible);
-        if (_sel >= start && _sel < start + count && (visible[_sel].Slider || _pillRows.Contains(visible[_sel].Key))) return null;   // (its choices)
         _keys = true; CloseSettingsPage(); return true;
     }
     int FirstOn()

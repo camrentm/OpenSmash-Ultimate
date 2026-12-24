@@ -93,14 +93,13 @@ public sealed partial class ClassicSurface
             if (gone.Length > 0) { VisualChildren.RemoveAll(gone); LogicalChildren.RemoveAll(gone); }
         }, DispatcherPriority.Background);
     }
-    // (a list's own arrow, and Off and On beside a switch, say again what their row says)
-    internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && (of[2] == "dd" || TwoWay(_settings[at])))
+    // (a list's own arrow says again what its row says)
+    internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && of[2] == "dd")
         && id is not ("modscroll" or "setscroll" or "vol:volume" or "comp:fighter:panel") && !id.StartsWith("comp:bar:");
 
     // (a mod's row counts the tiles over the list, as _sel does; its buttons don't)
     string ModRowId(string n) => "modrow:" + (ModActionCount + int.Parse(n, CultureInfo.InvariantCulture)).ToString(CultureInfo.InvariantCulture);
     int ModRowOf(string id) => int.Parse(id[7..], CultureInfo.InvariantCulture) - ModActionCount;
-    static bool TwoWay(Setting s) => s.Values is ["0", "1"] or ["1", "0"];
 
     // Pressed by the reader, as by a click.
     void ReaderPresses(string id) { _inputAt = Now; Activate(id); InvalidateVisual(); }
@@ -178,8 +177,8 @@ public sealed partial class ClassicSurface
                 var s = _settings[at];
                 if (of.Length > 3 && s.Labels != null && n >= 0 && n < s.Labels.Length) return (T(s.Labels[n]), choice, s.Values.Length > n && GetSetting(s.Key) == s.Values[n]);
                 string value = s.Labels == null || s.Text || s.Slider ? ShownValue(s) : T(ShownValue(s));
-                bool two = TwoWay(s);
-                return (Joined(T(s.Label), s.Slider ? value + "%" : two ? "" : value), s.Text ? AutomationControlType.Edit : s.Slider ? AutomationControlType.Slider : two ? tick : s.Values.Length > 0 ? AutomationControlType.ComboBox : button, two ? GetSetting(s.Key) == "1" : null);
+                bool two = IsSwitch(s);
+                return (Joined(T(s.Label), s.Slider ? value + "%" : two ? "" : value), s.Text ? AutomationControlType.Edit : s.Slider ? AutomationControlType.Slider : two ? tick : s.Values.Length > 0 ? AutomationControlType.ComboBox : button, two ? SwitchedOn(s) : null);
             case "modpick" when of[1] == "opt" && _modLines.FirstOrDefault(m => "modpick:" + m.GroupKey == _openDropdownKey) is { } picks && n >= 0 && n < picks.Variants.Length: return (picks.Variants[n], choice, n == picks.Active);
             case "modshow": int shown = Array.IndexOf(ModShowKeys, of[1]); return (Joined(T(ModShowNames[Math.Max(0, shown)]), shown >= 0 && shown < _modCounts.Length ? _modCounts[shown].ToString(CultureInfo.CurrentCulture) : ""), choice, _modShow == of[1]);
             case "modrow" or "modopen" or "modtoggle" or "modremove" or "modfolder" or "modpick" when n >= 0 && n < _modLines.Count:

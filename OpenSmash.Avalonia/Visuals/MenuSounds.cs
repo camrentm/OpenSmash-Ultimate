@@ -187,7 +187,7 @@ public sealed partial class ClassicSurface
         _ => _sel + "|" + _soundAt + "|" + _help,
     };
     string ButtonAt(params string[] of) => of.Any(_hover.StartsWith) ? _hover : "";
-    string SelectedValue => !_settingsLoaded || InColumn || _pressed != "" || GetVisibleSettings() is var rows && (_sel < 0 || _sel >= rows.Length) ? "" : GetSetting(rows[_sel].Key);
+    string SelectedValue => !_settingsLoaded || InColumn || _pressed != "" || GetVisibleSettings() is var rows && (_sel < 0 || _sel >= rows.Length) ? "" : HeldValue(rows[_sel]);
     void SelectionSound()
     {
         string page = SoundPage, now = SoundAt, was = _heardAt; bool same = page == _heardPage;

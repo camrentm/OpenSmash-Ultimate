@@ -1,0 +1,75 @@
+// A setting is changed only once it was chosen with Enter or a pad's confirm: the arrows alone go from row to row and back to the
+// categories, so that nothing is changed on the way (2026-12-24: Left on its way to the categories changed what it passed). A
+// switch is turned by the confirm itself and a list or a text box is opened by it; choices beside each other, a level, the
+// sticks' sliders, Keyboard player and Setup's compiler jobs are held here: Left and Right change them, the confirm again keeps
+// the new value, Esc or a pad's back puts the old one back. The mouse changes things at once, as before.
+using System.Drawing;
+using Avalonia.Input;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    string? _editRow;          // (a setting's key, or the id of a slider or a step on Controls or in Setup)
+    string _editValue = "";    // (a setting: the value shown, written when it is kept. The others show theirs at once: the value to put back)
+    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _keys = true; Sound(MenuSound.Choose); }
+    void EndEdit(bool keep) { _editRow = null; if (keep) Sound(MenuSound.Choose); }
+
+    // What a row shows: while it is held, the value that is not written yet.
+    string HeldValue(Setting row) => _editRow == row.Key ? _editValue : _iniValues.GetValueOrDefault(row.Key, row.Slider ? row.Max.ToString() : row.Values.Length > 0 ? row.Values[0] : "");
+
+    // The keys while a row of Settings is held. null: none is.
+    bool? HandleEditKey(Key key)
+    {
+        if (_editRow == null) return null;
+        var visible = GetVisibleSettings(); var row = !InColumn && _sel >= 0 && _sel < visible.Length ? visible[_sel] : null;
+        if (row?.Key != _editRow || !SettingOn(row) || !row.Slider && !_pillRows.Contains(row.Key)) { _editRow = null; return null; }   // (gone from under it: a game was started, the window grew narrow)
+        if (key == Key.Escape) { EndEdit(false); return true; }
+        if (key == Key.Enter) { string value = _editValue; EndEdit(true); if (value != GetSetting(row.Key)) ChangeSetting(row.Key, value); return true; }
+        if (key is not (Key.Left or Key.Right)) { if (key is Key.Up or Key.Down) Bump(key); return true; }
+        int way = key == Key.Left ? -1 : 1; string was = _editValue;
+        if (row.Slider) { int.TryParse(was, out int level); _editValue = LevelAt(row, level + way * (row.Max > 50 ? 5 : 1)); }
+        else _editValue = row.Values[Math.Clamp(Array.IndexOf(row.Values, was) + way, 0, row.Values.Length - 1)];
+        if (_editValue == was) Bump(key);
+        return true;
+    }
+
+    // The same on Controls: a stick's slider or Keyboard player. What they do is seen at once, on the drawn sticks too.
+    bool? HandlePadEdit(Key key)
+    {
+        if (_editRow == null) return null;
+        var slider = _sticks?.Selected != null ? StickSliderOf(_editRow) : null; bool player = _editRow == "keys:player" && OnKeyboard && _keyMap != null;
+        if (InColumn || _remapFocus != _editRow || slider == null && !player) { _editRow = null; return null; }
+        if (key is Key.Enter or Key.Escape)
+        {
+            if (key == Key.Escape && slider != null) SetStick(slider.Value, int.Parse(_editValue));
+            else if (key == Key.Escape) for (int i = 0; i < 9 && _keyMap!.Player != _editValue; i++) StepKeyboardPlayer(1);
+            EndEdit(key == Key.Enter); return true;
+        }
+        if (key is not (Key.Left or Key.Right)) { if (key is Key.Up or Key.Down) Bump(key); return true; }
+        int way = key == Key.Left ? -1 : 1;
+        if (slider is { } at) { int was = StickAt(at); SetStick(at, was + way); if (StickAt(at) == was) Bump(key); else Sound(MenuSound.Move); }
+        else { StepKeyboardPlayer(way); Sound(MenuSound.Move); }
+        return true;
+    }
+    bool StartPadEdit()
+    {
+        if (_sticks?.Selected != null && StickSliderOf(_remapFocus) is { } at) StartEdit(_remapFocus, StickAt(at).ToString());
+        else if (_remapFocus == "keys:player" && _keyMap != null) StartEdit(_remapFocus, _keyMap.Player);
+        else return false;
+        return true;
+    }
+    int StickAt((bool Dz, int Stick) of) => of.Dz ? _sticks!.Deadzone[of.Stick] : _sticks!.Range[of.Stick];
+    void SetStick((bool Dz, int Stick) of, int value) => Said(() => { if (of.Dz) _sticks!.SetDeadzone(of.Stick, value); else _sticks!.SetRange(of.Stick, value); });
+
+    // The two arrows beside what is held, each while there is something on its side.
+    void EditArrows(Graphics g, float left, float right, float cy, bool less, bool more)
+    {
+        float s = _s, a = 8 * s, h = 7.5f * s, out_ = 1.5f * s * Life * (1 + MathF.Sin((float)(Now % 100) * 6));
+        void Arrow(float x, int way)
+        {   // (with a white edge: a level's own colours are under it)
+            foreach (float k in new[] { 2.5f * s, 0 })
+                Poly(g, k > 0 ? Color.White : Vivid(PageColor()), (x - way * k * .6f, cy - h - 3 * s - k * 1.6f), (x + way * (a + 4 * s + k * 1.6f), cy), (x - way * k * .6f, cy + h + 3 * s + k * 1.6f));
+        }
+        if (less) Arrow(left - out_, -1);
+        if (more) Arrow(right + out_, 1);
+    }
+}

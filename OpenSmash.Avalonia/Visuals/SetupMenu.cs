@@ -90,6 +90,14 @@ public sealed partial class ClassicSurface
     {
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Escape or Key.PageUp or Key.PageDown)) return false;
         _keys = true; _hover = "";
+        if (_editRow != null && _setupSel == _editRow)
+        {   // (the compiler jobs, held: SettingsEdit.cs)
+            if (key is Key.Left or Key.Right) StepJobs(key == Key.Left ? -1 : 1);
+            else if (key is Key.Enter or Key.Space or Key.Escape) { if (key == Key.Escape) _jobs = int.Parse(_editValue); EndEdit(key != Key.Escape); }
+            else if (key is Key.Up or Key.Down) Bump(key);
+            return true;
+        }
+        _editRow = null;
         if (key == Key.Escape)
         {
             if (SetupBack != "") Activate(SetupBack);
@@ -100,24 +108,18 @@ public sealed partial class ClassicSurface
         if (key is Key.PageUp or Key.PageDown) { SetupTab(key == Key.PageUp ? -1 : 1); return true; }
         if (key is Key.Enter or Key.Space)
         {
-            if (_setupSel == "opt:jobs") StepJobs(1, true); else if (_setupSel is not ("" or "log")) Activate(_setupSel);
+            if (_setupSel == "opt:jobs") StartEdit(_setupSel, _jobs.ToString()); else if (_setupSel is not ("" or "log")) Activate(_setupSel);
             return true;
         }
         if (_setupSel == "log" && (key == Key.Up || key == Key.Down && _logScroll > 0)) { _logScroll = Math.Max(0, _logScroll + (key == Key.Up ? 3 : -3)); return true; }
-        if (key is Key.Left or Key.Right && _setupSel.StartsWith("opt:"))
-        {   // (a row's choices: Off is at the left)
-            int way = key == Key.Left ? -1 : 1;
-            if (_setupSel == "opt:jobs") StepJobs(way); else if (SetupOption(_setupSel) == way > 0) Bump(key); else Activate(_setupSel);
-            return true;
-        }
         var items = _hits.Where(h => SetupItem(h.Id)).ToList(); int at = items.FindIndex(i => i.Id == _setupSel);
         if (at < 0) { _setupSel = SetupFirst(SetupPage); return true; }
         if (NextItem(items, at, key) is { } to) _setupSel = to; else Bump(key);
         return true;
     }
-    void StepJobs(int way, bool round = false)
+    void StepJobs(int way)
     {
-        int to = _jobs + way; if (round && to > Environment.ProcessorCount) to = 1;
+        int to = _jobs + way;
         if (to is < 1 or > 64) { Bump(way < 0 ? Key.Left : Key.Right); return; }
         _jobs = to;
     }

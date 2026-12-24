@@ -104,6 +104,20 @@ public sealed partial class ClassicSurface
         return p;
     }
 
+    // On or Off as one switch: yellow with its knob at the right while it is on, grey with the knob at the left while it is
+    // off. As wide as its longer word needs, against the right end of the room it has.
+    void OptSwitch(Graphics g, string key, bool on, float x, float y, float room, float h, bool enabled, float over = 0, float px = 0)
+    {
+        float s = _s, knob = 28 * s, wide = Math.Max(WordWidth("On", 100), WordWidth("Off", 100)) / 100;
+        px = px > 0 ? px : 19 * s; float w = Math.Min(room, Math.Max(96 * s, knob + wide * px + 34 * s)); px = Math.Min(px, (w - knob - 20 * s) / wide);
+        x += room - w; over = MathF.Round(over * 5) / 5;
+        float at = Glide("switch:" + key, on ? 1 : 0, 38); bool lit = at > .5f;
+        OptPill(g, "", x, y, w, h, lit, enabled, over: over);
+        float edge = 4 * s, left = x + edge + at * (w - knob - 2 * edge);
+        PaintWord(g, lit ? "On" : "Off", x + (lit ? w - knob - edge : w + knob + edge) / 2, y + h / 2, px, enabled ? lit ? OptInk : Color.FromArgb(255, 58, 65, 71) : ArtworkTheme.Fade(OptInk, .6f));
+        using (var p = ArtworkTheme.RoundRect(left, y + edge, knob, h - 2 * edge, 3 * s)) using (var b = new SolidBrush(A(!enabled ? Color.FromArgb(255, 130, 140, 146) : lit ? OptInk : Color.White))) g.FillPath(b, p);
+    }
+
     // A row's choices beside each other. The yellow one slides to the new choice.
     void OptChoices(Graphics g, string key, string id, string[] labels, int[] order, int current, float x, float y, float pw, float h, float gap, bool enabled, float px = 0)
     {

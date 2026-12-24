@@ -239,6 +239,7 @@ public sealed partial class ClassicSurface
     {
         if (key == Key.Delete && CanReset) { ResetFocused(); return true; }
         if (InColumn && !PadsBusy) { if (OnKeyboard && !_padKey) _keysHeld.Add(KeyCode(key)); return false; }   // (the arrows are on the categories: SettingsColumn.cs)
+        if (HandlePadEdit(key) is bool held) return held;   // (SettingsEdit.cs)
         if (OnKeyboard && KeyboardKey(key)) return true;   // (KeyboardArtwork.cs)
         if (key is Key.PageUp or Key.PageDown) return _padKey && SettingsSide || PadsBusy;   // (the shoulders are tried out here: they do not change the page)
         if (key == Key.Escape)
@@ -249,18 +250,11 @@ public sealed partial class ClassicSurface
             if (!stopped) LeavePads();
             return true;
         }
-        if (_keys && key is Key.Left or Key.Right && _sticks is { } r && StickSliderOf(_remapFocus) is { } sl)
-        {
-            int step = key == Key.Right ? 1 : -1, was = sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick];
-            Said(() => { if (sl.Dz) r.SetDeadzone(sl.Stick, r.Deadzone[sl.Stick] + step); else r.SetRange(sl.Stick, r.Range[sl.Stick] + step); });
-            if ((sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick]) == was) Bump(key); else Sound(MenuSound.Move);   // (at its end: the nudge)
-            return true;
-        }
         var items = PadItems();
         int at = items.FindIndex(h => h.Id == _remapFocus);
         if (key == Key.Enter)
         {
-            if (_keys && at >= 0) Activate(_remapFocus);
+            if (_keys && at >= 0 && !StartPadEdit()) Activate(_remapFocus);
             return true;
         }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right)) return false;
@@ -303,7 +297,7 @@ public sealed partial class ClassicSurface
     string _padLeft = "";
     string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""; }
     // What the arrows can stand on, also where it is scrolled out of sight.
-    List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && (!_padsOpen || h.Id.StartsWith("remap:pad"))).ToList();
+    List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && !h.Id.StartsWith("remap:background:") && (!_padsOpen || h.Id.StartsWith("remap:pad"))).ToList();
     readonly List<(string Id, RectangleF R)> _padParts = []; bool _padReveal;
 
     // ---- the page ----
@@ -628,6 +622,7 @@ public sealed partial class ClassicSurface
             PaintWord(g, number, (x + w - inset) * s - WordWidth(number, px) / 2, (top + 7) * s, px, ink);
             (trackX, trackW) = ((x + inset + 4) * s, (w - 2 * inset - 8) * s);
             PadSlider(g, trackX, (top + 18) * s, trackW, (slide - 22) * s, Glide(id, (value - min) / (float)(max - min), 45, _pressed == id), here, on);
+            if (_editRow == id) { float at = trackX + trackW * (value - min) / (max - min); EditArrows(g, at - 10 * s, at + 10 * s, (top + 18 + (slide - 22) / 2) * s, value > min, value < max); }   // (SettingsEdit.cs)
             if (on) AddHit(id, trackX - 6 * s, top * s, trackW + 12 * s, slide * s);
         }
         float sy0 = y + head + 12 + 2 * rad + 10;

@@ -192,7 +192,7 @@ public sealed partial class ClassicSurface
     }
     void CommitEdit()
     {
-        if(_editingKey==null)return;string key=_editingKey;_editingKey=null;_settingEdit.IsVisible=false;
+        _editRow=null;if(_editingKey==null)return;string key=_editingKey;_editingKey=null;_settingEdit.IsVisible=false;
         ChangeSetting(key,key=="room_password"?_settingEdit.Text??"":(_settingEdit.Text??"").Trim());   // (a password's spaces are its own)
     }
     bool ActivateDetails(string id)

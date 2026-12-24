@@ -280,7 +280,7 @@ static class PadTourChecks
             string Value(string key) => (string)Call("GetSetting", key)!; string Id(string key) => "set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == key);
             void Category(string tab) { while (!s.InColumn) { Press("east"); Step(); } for (int i = 0; i < 12 && Focus() != "tab:" + Array.IndexOf(tabs, tab); i++) Press(i < 1 ? "dpdown" : Array.IndexOf(tabs, tab) > (int)Get("_settingsTab")! ? "dpdown" : "dpup"); Say(Focus() == "tab:" + Array.IndexOf(tabs, tab), "the category " + tab); Press("dpright"); Step(); }
             Page("settings"); Category("Game");
-            Go(Id("volume")); string was = Value("volume"); Press("dpleft"); Say(int.Parse(Value("volume")) == int.Parse(was) - 5 && Set1() == "volume", "a slider moves");
+            Go(Id("volume")); string was = Value("volume"); Press("south"); Press("dpleft"); Press("south"); Say(int.Parse(Value("volume")) == int.Parse(was) - 5 && Set1() == "volume", "a slider moves");
             foreach (var row in ((Array)Get("_settings")!).Cast<object>().ToArray())
             {   // (one of each kind on every page of rows: its first switch, choice and list)
                 string key = (string)row.GetType().GetField("Key")!.GetValue(row)!; var values = (string[])row.GetType().GetField("Values")!.GetValue(row)!; if (key is "ui_language" or "volume" || values.Length < 2) continue;
@@ -290,6 +290,7 @@ static class PadTourChecks
                 if (!(bool)Call("SettingOn", row)!) continue;
                 Go(Id(key)); string before = Value(key); Press("south"); Step();
                 if (Get("_openDropdownKey") != null) { Press(Array.IndexOf(values, before) > 0 ? "dpup" : "dpdown"); Press("south"); Step(); }
+                else if (Get("_editRow") != null) { Press(Array.IndexOf(values, before) > 0 ? "dpleft" : "dpright"); Press("south"); Step(); }   // (SettingsEdit.cs)
                 if (s.HasPrompt) { Say(true, key + " asks first"); Press("east"); Step(); continue; }
                 Say(Value(key) != before && Set1() == key && !s.InColumn, $"{tab}, {key}: {before} becomes {Value(key)}, and stays chosen"); s.ChangeSetting(key, before); Step();
             }

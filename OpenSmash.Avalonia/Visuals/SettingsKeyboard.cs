@@ -14,18 +14,18 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    // The row's next or last choice, in the order the row shows them (Off before On).
+    // The row's next or last choice, in the order the row shows them.
     void StepSetting(Setting setting,int step,bool round=false)
     {
         int n=setting.Values.Length,at=Array.IndexOf(setting.Values,GetSetting(setting.Key));
         if(n==0)return;
-        if(IsSwitch(setting))step=-step;
         int to=round?((at+step)%n+n)%n:Math.Clamp(at+step,0,n-1);
         if(to!=at)ChangeSetting(setting.Key,setting.Values[to]);
     }
 
     bool HandleSettingsKey(Key key)
     {
+        if(HandleEditKey(key) is bool held)return held;   // (SettingsEdit.cs)
         if(SettingsSide&&HandleColumnKey(key) is bool done)return done;   // (SettingsColumn.cs)
         if(!_settingsOpen)return HandleSettingsTilesKey(key);   // (SettingsMenu.cs)
         if(key is Key.PageUp or Key.PageDown){_keys=true;StepSettingsPage(key==Key.PageUp?-1:1);return true;}   // (PadMenu.cs)
@@ -59,10 +59,7 @@ public sealed partial class ClassicSurface
         if(key is Key.Left or Key.Right)
         {
             _keys=true;
-            if(selected?.Slider==true)
-            {int.TryParse(GetSetting(selected.Key),out int value);if(!SettingOn(selected)||value==(key==Key.Left?selected.Min:selected.Max))Bump(key);else ChangeSetting(selected.Key,LevelAt(selected,value+(key==Key.Left?-1:1)*(selected.Max>50?5:1)));}
-            else if(selected!=null)   // (a row with its choices beside each other; a list is opened with Enter: stepping through Online mode would empty the server of one's own)
-            {if(SettingOn(selected)&&_pillRows.Contains(selected.Key)){string was=GetSetting(selected.Key);StepSetting(selected,key==Key.Left?-1:1);if(GetSetting(selected.Key)==was){if(key==Key.Left&&SettingsSide&&!_padStill)CloseSettingsPage();else Bump(key);}}else Bump(key);}   // (left of the first choice is the column, but not while Left is held to get to that choice)
+            if(selected!=null)Bump(key);   // (nothing is changed before it was chosen: SettingsEdit.cs)
             else if(SettingsSide)Bump(key);   // (the categories are in the column, SettingsColumn.cs: Right went on to the next one)
             else   // (a group's pages: Update, Storage)
             {
@@ -75,6 +72,7 @@ public sealed partial class ClassicSurface
         {
             if(_settingsTabs[_settingsTab].Name.Equals("Update",StringComparison.OrdinalIgnoreCase))ActionRequested?.Invoke(_updateState=="available"?"update:apply":"update:check");
             else if(_settingsTabs[_settingsTab].Name=="DLC"){if(!DlcBusy)ActionRequested?.Invoke("dlc:files");}
+            else if(selected!=null&&SettingOn(selected)&&(selected.Slider||_pillRows.Contains(selected.Key))){_openDropdownKey=null;StartEdit(selected.Key,HeldValue(selected));}
             else if(selected!=null&&!selected.Slider)Activate("set:"+Array.IndexOf(_settings,selected));
             return true;
         }

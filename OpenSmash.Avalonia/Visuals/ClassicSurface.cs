@@ -367,7 +367,7 @@ public sealed partial class ClassicSurface : Control
         var p=e.GetPosition(this);
         if(_modal==null&&EdgeAt(p) is { } edge){ResizeRequested?.Invoke(edge,e);return;}
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
-        _pressed=HitAt(p);
+        _pressed=HitAt(p);if(_pressed!="")_editRow=null;   // (SettingsEdit.cs)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
         if(_pressed.StartsWith("vol:"))DragLevel((float)(p.X*_pixelScale));
         DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
