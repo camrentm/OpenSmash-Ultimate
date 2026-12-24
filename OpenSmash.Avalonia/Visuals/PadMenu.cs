@@ -193,7 +193,7 @@ public sealed partial class ClassicSurface
     // ---- the buttons at the left of the help bar ----
     (string[] Signs, string What)[] Hints()
     {
-        if (_used == UsedLast.Mouse || IsInstaller || !PadPage(_view) || _remap?.Capturing != null) return [];
+        if (_used == UsedLast.Mouse || IsInstaller || !PadPage(_view) || _remap?.Capturing != null || _used == UsedLast.Keys && _keyMap?.Capturing != null) return [];
         bool pad = _used == UsedLast.Pad && _usedPad != null;
         string Sign(Key key)
         {
@@ -201,7 +201,7 @@ public sealed partial class ClassicSurface
             var (yes, back) = PadConfirm(_usedPad!); bool cube = IsGameCube(_usedPad!);
             return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
-        if (_board != null) return pad ? [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space"), ([Sign(Key.F10)], "Done")] : [];
+        if (_board != null) return pad ? [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")] : [];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
         if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], "Back"));

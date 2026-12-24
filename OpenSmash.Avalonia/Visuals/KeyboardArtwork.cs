@@ -1,0 +1,342 @@
+// The keyboard on the Button layout page (ControllerArtwork.cs): chosen in the list of controllers, or shown when none is
+// connected. A drawn keyboard has on its keys what the game takes them for and lights up as they are pressed; over it is the
+// key for each button and stick direction. Written to controllers.ini as [keyboard], as the game's own menu does
+// (runtime/hle_pad.c kb_line, runtime/gpu_menu.c R_KEYS); its player is [general] keyboard_player.
+using System.Drawing;
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Input;
+using OpenSmash.Launcher;
+namespace OpenSmash.Visuals;
+
+// What each key does, and the change being made. Keys are Windows' virtual-key codes, as in the game.
+internal sealed class KeyMap(string iniPath)
+{
+    public static readonly string[] Buttons = ["LSTICK_UP", "LSTICK_LEFT", "LSTICK", "LSTICK_RIGHT", "LSTICK_DOWN", "UP", "LEFT", "RIGHT", "DOWN", "ZL", "ZR", "L", "R", "MINUS", "PLUS",
+        "X", "A", "Y", "B", "WALK", "RSTICK_UP", "RSTICK_LEFT", "RSTICK", "RSTICK_RIGHT", "RSTICK_DOWN"];
+    static readonly Dictionary<string, string> Standard = new()
+    {   // (hle_pad.c KB_DEFAULT)
+        ["A"] = "Z", ["B"] = "X", ["X"] = "C", ["Y"] = "V", ["L"] = "A", ["R"] = "S", ["ZL"] = "Q", ["ZR"] = "W", ["PLUS"] = "Enter", ["MINUS"] = "Backspace", ["WALK"] = "Shift",
+        ["LSTICK_LEFT"] = "Left", ["LSTICK_UP"] = "Up", ["LSTICK_RIGHT"] = "Right", ["LSTICK_DOWN"] = "Down", ["RSTICK_LEFT"] = "J", ["RSTICK_UP"] = "I", ["RSTICK_RIGHT"] = "L", ["RSTICK_DOWN"] = "K",
+    };
+    static readonly (int Code, string Name)[] Named = [(37, "Left"), (38, "Up"), (39, "Right"), (40, "Down"), (13, "Enter"), (8, "Backspace"), (32, "Space"), (9, "Tab"), (16, "Shift"), (17, "Ctrl"), (18, "Alt"), (27, "Esc")];
+
+    readonly PadFile file = new(iniPath);
+    string read = "\0"; Dictionary<string, int[]> keys = []; string player = "0";
+    public string? Capturing { get; private set; }
+    public string Status { get; private set; } = "";
+    public string Player { get { Read(); return player; } }
+    HashSet<int> before = [];
+
+    // A key's name as controllers.ini has it, and back (0: none or unknown).
+    public static string Name(int code) => code is >= 'A' and <= 'Z' or >= '0' and <= '9' ? ((char)code).ToString() : code is >= 0x60 and <= 0x69 ? "Num" + (code - 0x60) : code is >= 0x70 and <= 0x7B ? "F" + (code - 0x6F)
+        : Named.FirstOrDefault(k => k.Code == code).Name ?? $"0x{code:X2}";
+    static int Code(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 1) { char c = char.ToUpperInvariant(name[0]); return c is >= 'A' and <= 'Z' or >= '0' and <= '9' ? c : 0; }
+        name = name.ToLowerInvariant() switch { "return" => "Enter", "escape" => "Esc", "control" => "Ctrl", _ => name };
+        if (Named.FirstOrDefault(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Code: > 0 } known) return known.Code;
+        if (name.Length == 4 && name.StartsWith("num", StringComparison.OrdinalIgnoreCase) && char.IsAsciiDigit(name[3])) return 0x60 + name[3] - '0';
+        if (name[..1].Equals("f", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[1..], out int f) && f is >= 1 and <= 12) return 0x6F + f;
+        return name.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[2..], System.Globalization.NumberStyles.HexNumber, null, out int code) && code is > 0 and < 256 ? code : 0;
+    }
+    // The keys the game's own menu lets a button have: not Esc and the F keys, which the game uses itself.
+    public static bool Usable(int code) => code is >= 'A' and <= 'Z' or >= '0' and <= '9' or >= 0x60 and <= 0x69 || code != 27 && Named.Any(k => k.Code == code);
+
+    void Read()
+    {
+        string text = file.Text(); if (text == read) return;
+        read = text; var all = PadProfile.Sections(text);
+        player = int.TryParse(all.GetValueOrDefault("general")?.GetValueOrDefault("keyboard_player"), out int n) && n is >= 1 and <= 8 ? n.ToString() : "0";
+        var own = all.GetValueOrDefault("keyboard") ?? [];
+        string? Line(string b) => own.GetValueOrDefault(b) ?? b switch { "LSTICK" => own.GetValueOrDefault("STICK_L"), "RSTICK" => own.GetValueOrDefault("STICK_R"), _ => null };
+        keys = Buttons.ToDictionary(b => b, b => (Line(b) ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray());
+    }
+    public int[] Keys(string button) { Read(); return keys[button]; }
+    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => UiLocale.Text(Name(k))));
+    public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");
+    public IEnumerable<string> On(int code) => Buttons.Where(b => Keys(b).Contains(code));
+
+    public static string Called(string button) => UiLocale.Text(button switch
+    {
+        "LSTICK_UP" => "Left stick up", "LSTICK_DOWN" => "Left stick down", "LSTICK_LEFT" => "Left stick left", "LSTICK_RIGHT" => "Left stick right",
+        "RSTICK_UP" => "Right stick up", "RSTICK_DOWN" => "Right stick down", "RSTICK_LEFT" => "Right stick left", "RSTICK_RIGHT" => "Right stick right",
+        "LSTICK" => "Left stick click", "RSTICK" => "Right stick click", "WALK" => "Walk", _ => PadProfile.ButtonLabel(button),
+    });
+
+    public void Begin(string button, IEnumerable<int> held) { Capturing = button; before = [.. held]; Status = UiLocale.Format("Press a key for {0}. Esc to cancel.", Called(button)); }
+    public bool Cancel() { if (Capturing == null) return false; Capturing = null; Status = "Cancelled."; return true; }
+    public void LetGo(int code) => before.Remove(code);
+    // A key pressed while one is waited for. (One still held from before does not count.)
+    public void Pressed(int code)
+    {
+        if (Capturing is not { } button || before.Contains(code)) return;
+        if (!Usable(code)) { Status = "The game keeps that key for itself. Press another one."; return; }
+        Capturing = null; Write("keyboard", button, Name(code), UiLocale.Format("{0} is now {1}.", Called(button), UiLocale.Text(Name(code))));
+    }
+    public void Default(string button) => Write("keyboard", button, null, UiLocale.Format("{0} is back to default.", Called(button)));
+    public void StepPlayer(int way) { int to = ((int.Parse(Player) + way) % 9 + 9) % 9; Write("general", "keyboard_player", to.ToString(), to == 0 ? "The keyboard does not play." : UiLocale.Format("The keyboard plays as player {0}.", to)); }
+    public void Reset()
+    {
+        string text = file.Text(); foreach (string b in Buttons.Concat(["STICK_L", "STICK_R"])) text = PadProfile.Set(text, "keyboard", b, null);
+        Save(text, "Keyboard reset.");
+    }
+    void Write(string section, string key, string? value, string done) => Save(PadProfile.Set(file.Text(), section, key, value), done);
+    void Save(string text, string done)
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!); File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget(); Status = done; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = "controllers.ini could not be written: " + e.Message; }
+    }
+}
+
+public sealed partial class ClassicSurface
+{
+    KeyMap? _keyMap; bool _keyboardPicked;
+    readonly HashSet<int> _keysHeld = [];
+    internal KeyMap? Keyboard => _keyMap;
+    // The page is about the keyboard: picked in the list, or there is no controller.
+    internal bool OnKeyboard => _view == "remap" && _keyMap != null && (_keyboardPicked || _remap?.Selected == null);
+
+    static int KeyCode(Key key) => key switch
+    {
+        >= Key.A and <= Key.Z => 'A' + (key - Key.A), >= Key.D0 and <= Key.D9 => '0' + (key - Key.D0), >= Key.NumPad0 and <= Key.NumPad9 => 0x60 + (key - Key.NumPad0), >= Key.F1 and <= Key.F12 => 0x70 + (key - Key.F1),
+        Key.Left => 37, Key.Up => 38, Key.Right => 39, Key.Down => 40, Key.Enter => 13, Key.Back => 8, Key.Space => 32, Key.Tab => 9, Key.Escape => 27,
+        Key.LeftShift or Key.RightShift => 16, Key.LeftCtrl or Key.RightCtrl => 17, Key.LeftAlt or Key.RightAlt => 18, _ => 0xFF,
+    };
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        base.OnKeyUp(e); int code = KeyCode(e.Key);
+        if (_keysHeld.Remove(code)) InvalidateVisual();
+        _keyMap?.LetGo(code);
+    }
+
+    // A key on this page. True: it was for the button being changed, and does nothing else.
+    bool KeyboardKey(Key key)
+    {
+        var map = _keyMap!; int code = KeyCode(key);
+        if (!_padKey) _keysHeld.Add(code);
+        if (map.Capturing != null && !_padKey)
+        {
+            if (key == Key.Escape) Said(() => map.Cancel()); else Said(() => map.Pressed(code));
+            return true;
+        }
+        if (map.Capturing != null)
+        {   // (with a controller: the key is chosen on the drawn keyboard)
+            if (key == Key.Escape) { _remapFocus = "keys:set:" + map.Capturing; Said(() => map.Cancel()); }
+            else if (key == Key.Enter && _remapFocus.StartsWith("keys:key:")) Activate(_remapFocus);
+            else if (key is Key.Up or Key.Down or Key.Left or Key.Right)
+            {
+                var caps = _hits.Where(h => h.Id.StartsWith("keys:key:")).ToList(); int at = caps.FindIndex(h => h.Id == _remapFocus);
+                if (caps.Count == 0) return true;
+                if (at < 0) _remapFocus = caps[caps.Count / 2].Id; else if (NextItem(caps, at, key) is { } to) _remapFocus = to; else Bump(key);
+            }
+            return true;
+        }
+        if (_keys && _hover == "" && _remapFocus == "keys:player" && key is Key.Left or Key.Right && _remapFocus == "keys:player" && !_padsOpen) { StepKeyboardPlayer(key == Key.Right ? 1 : -1); return true; }
+        return key is Key.Space or Key.Tab or Key.Back;   // (they only light up)
+    }
+    void StepKeyboardPlayer(int way) => Said(() => { _keyMap!.StepPlayer(way); _iniValues["keyboard_player"] = _keyMap.Player; });
+
+    bool ActivateKeyboard(string id)
+    {
+        if (!id.StartsWith("keys:") || _keyMap is not { } map) return false;
+        _padsOpen = false; string b = id[(id.LastIndexOf(':') + 1)..];
+        if (id.StartsWith("keys:set:")) { Said(() => map.Begin(b, _keysHeld)); if (_padKey) _remapFocus = "keys:key:" + (map.Keys(b) is [var first, ..] ? first : 'G'); }
+        else if (id.StartsWith("keys:clear:")) { Said(() => map.Default(b)); _remapFocus = _keys ? "keys:set:" + b : ""; }
+        else if (id.StartsWith("keys:key:"))
+        {   // (a key of the drawn keyboard: the answer, or the button it is for)
+            int code = int.Parse(b); string? was = map.Capturing;
+            if (was != null) { Said(() => { map.LetGo(code); map.Pressed(code); }); _remapFocus = _keys ? "keys:set:" + was : ""; }
+            else if (map.On(code).FirstOrDefault() is { } on) Said(() => map.Begin(on, _keysHeld));
+        }
+        else if (id == "keys:player") StepKeyboardPlayer(1);
+        else if (id == "keys:less") StepKeyboardPlayer(-1);
+        else if (id == "keys:reset") Said(map.Reset);
+        return true;
+    }
+
+    // ---- the page ----
+    void PaintKeyboardPage(Graphics g, int W, int H, float top, float bottom)
+    {
+        float s = _s, wide = W / s; var map = _keyMap!; bool roomy = wide >= PadWide;
+        if (FrozenTime == null && TopLevel.GetTopLevel(this) is Window { IsActive: false }) _keysHeld.Clear();   // (a key let go elsewhere)
+        float margin = roomy ? Math.Max(40, (wide - 1200) / 2) : 24, room = wide - 2 * margin, gap = roomy ? 14 : 10;
+        bool At(string id) => _hover == id || _hover == "" && _keys && _remapFocus == id;
+        var held = _keysHeld; string focus = map.Capturing ?? "";
+        foreach (string b in KeyMap.Buttons) if (focus == "" && (At("keys:set:" + b) || At("keys:clear:" + b))) focus = b;
+        if (focus == "") foreach (string b in KeyMap.Buttons) if (focus == "" && map.Keys(b).Any(k => _hover == "keys:key:" + k)) focus = b;
+
+        // its player at the left, the two buttons at the right; what the page is about is in the middle (PaintRemap)
+        float rowH = 38, sideW = roomy ? Math.Min(300, (room - 2 * 24 - Math.Min(400, room * .34f)) / 2) : 0;
+        float py = roomy ? top : top + rowH + 12, pw = roomy ? sideW : room, choose = roomy ? 128 : 170;
+        bool on = At("keys:player") || At("keys:less");
+        var (names, npx, _) = OptName("Player", 18 * s, (pw - choose - 70) * s);
+        OptRow(g, margin * s, py * s, pw * s, rowH * s, (margin + pw - choose - 24) * s, "", names, npx, on, on ? OptSince("keys:player") : 1);
+        string who = map.Player == "0" ? "None" : map.Player; float cx0 = margin + pw - choose - 8;
+        OptPill(g, who, (cx0 + 30) * s, (py + 6) * s, (choose - 60) * s, (rowH - 12) * s, true, true, px: 17 * s);
+        for (int i = 0; i < 2; i++)
+        {
+            float ax = (cx0 + (i == 0 ? 12 : choose - 12)) * s, ay = (py + rowH / 2) * s, a = 8 * s * (i == 0 ? -1 : 1); bool hot = _hover == (i == 0 ? "keys:less" : "keys:player");
+            Poly(g, hot ? Vivid(PageColor()) : OptInk, (ax + a, ay), (ax - a * .6f, ay - 9 * s), (ax - a * .6f, ay + 9 * s));
+        }
+        AddHit("keys:player", margin * s, py * s, pw * s, rowH * s); AddHit("keys:less", cx0 * s, py * s, 28 * s, rowH * s);
+        float bw = roomy ? (sideW - 12) / 2 : 0;
+        bool Focused(string id) => _keys && _hover == "" && _remapFocus == id;
+        if (roomy)
+        {
+            OptButton(g, "keys:reset", "Reset", "retry", (margin + room - sideW) * s, top * s, bw * s, rowH * s, true, Focused("keys:reset"));
+            OptButton(g, "settings:pads", "File", "opt:page", (margin + room - bw) * s, top * s, bw * s, rowH * s, Project != null, Focused("settings:pads"));
+            if (At("settings:pads")) _help = UiLocaleText("Open controllers.ini");
+        }
+        else OptButton(g, "keys:reset", "Reset", "retry", (margin + room - 178) * s, top * s, 178 * s, rowH * s, true, Focused("keys:reset"));
+
+        // the key for each button
+        var later = new List<Action>(); float title = roomy ? 28 : 24, boxH = roomy ? 160 : 132, boxesY = py + rowH + 14;
+        void Cell(string b, string label, float x, float y, float w, float h, bool beside)
+        {
+            void Paint()
+            {
+                string text = map.Shown(b); if (!beside && map.Keys(b) is [var one] && one is >= 37 and <= 40) text = one switch { 37 => "dpleft", 38 => "dpup", 39 => "dpright", _ => "dpdown" };
+                ControlCell(g, "keys", b, label, text == "" ? "-" : text, x * s, y * s, w * s, h * s, beside, true, true, focus == b, map.Keys(b).Any(held.Contains), map.Capturing == b, map.Changed(b));
+            }
+            if (focus == b) later.Add(Paint); else Paint();
+        }
+        void Cross(string head, string p, string? hub, float x, float y, float w)
+        {
+            PadGroup(g, head, x * s, y * s, w * s, boxH * s, title * s);
+            float gp = 5, k = 4, ch = (boxH - title - 20 - 2 * gp) / 3, cw = Math.Min(80, (w - 22 - 2 * gp) / 3), cx = x + (w - 3 * cw - 2 * gp) / 2, cy = y + title + 10, mx = cx + cw + gp, my = cy + ch + gp;
+            using (var br = new SolidBrush(A(OptSlate)))
+            {
+                using (var r = ArtworkTheme.RoundRect((mx - k) * s, (cy - k) * s, (cw + 2 * k) * s, (3 * ch + 2 * gp + 2 * k) * s, 8 * s)) g.FillPath(br, r);
+                using (var r = ArtworkTheme.RoundRect((cx - k) * s, (my - k) * s, (3 * cw + 2 * gp + 2 * k) * s, (ch + 2 * k) * s, 8 * s)) g.FillPath(br, r);
+            }
+            if (hub != null) Cell(hub, "", mx, my, cw, ch, false);
+            else { float dot = ch * .56f; using var br = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .13f))); g.FillEllipse(br, (mx + cw / 2 - dot / 2) * s, (my + ch / 2 - dot / 2) * s, dot * s, dot * s); }
+            foreach (var (b, ax, ay) in new[] { ("UP", mx, cy), ("LEFT", cx, my), ("RIGHT", mx + cw + gp, my), ("DOWN", mx, my + ch + gp) }) Cell(p + b, "", ax, ay, cw, ch, false);
+        }
+        void Pairs(string head, float x, float y, float w, (string Button, string Label)[] of)
+        {
+            PadGroup(g, head, x * s, y * s, w * s, boxH * s, title * s);
+            int rows = (of.Length + 1) / 2; float gp = 8, ch = (boxH - title - 20 - gp * (rows - 1)) / rows, cw = (w - 24 - 10) / 2;
+            for (int i = 0; i < of.Length; i++) Cell(of[i].Button, of[i].Label, x + 12 + i % 2 * (cw + 10), y + title + 10 + i / 2 * (ch + gp), i == of.Length - 1 && i % 2 == 0 ? w - 24 : cw, ch, true);
+        }
+        Action<float, float, float>[] boxes =
+        [
+            (x, y, w) => Cross("Left stick", "LSTICK_", "LSTICK", x, y, w), (x, y, w) => Cross("D-pad", "", null, x, y, w),
+            (x, y, w) => Pairs("Shoulders", x, y, w, [("ZL", "ZL"), ("ZR", "ZR"), ("L", "L"), ("R", "R"), ("MINUS", "-"), ("PLUS", "+")]),
+            (x, y, w) => Pairs("Buttons", x, y, w, [("X", "X"), ("A", "A"), ("Y", "Y"), ("B", "B"), ("WALK", "Walk")]),
+            (x, y, w) => Cross("Right stick", "RSTICK_", "RSTICK", x, y, w),
+        ];
+        if (roomy) for (int i = 0; i < 5; i++) boxes[i](margin + i * ((room - 4 * gap) / 5 + gap), boxesY, (room - 4 * gap) / 5);
+        else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](margin + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }
+
+        float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
+        PaintKeys(g, map, margin, boardY, room, bottom - boardY, focus, held, At);
+        foreach (var paint in later) paint();
+        if (focus != "" && _help == "" && map.Capturing == null) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("none"));
+    }
+
+    // ---- the drawn keyboard ----
+    // Its keys: where they are, in key widths, with their code (0: the game cannot use it) and what is printed on them.
+    static readonly (float X, float Y, float W, float H, int Code, string Print)[] KeyCaps = KeyCapList();
+    static (float, float, float, float, int, string)[] KeyCapList()
+    {
+        var to = new List<(float, float, float, float, int, string)>(); float x = 0, y = 0;
+        void K(string print, int code = 0, float w = 1, float h = 1) { to.Add((x, y, w, h, code, print)); x += w; }
+        void Row(float at, float row) => (x, y) = (at, row);
+        Row(0, 0); K("`"); foreach (char c in "1234567890") K(c.ToString(), c); K("-"); K("="); K("Back", 8, 2);
+        Row(0, 1); K("Tab", 9, 1.5f); foreach (char c in "QWERTYUIOP") K(c.ToString(), c); K("["); K("]"); K("\\", 0, 1.5f);
+        Row(0, 2); K("Caps", 0, 1.75f); foreach (char c in "ASDFGHJKL") K(c.ToString(), c); K(";"); K("'"); K("Enter", 13, 2.25f);
+        Row(0, 3); K("Shift", 16, 2.25f); foreach (char c in "ZXCVBNM") K(c.ToString(), c); K(","); K("."); K("/"); K("Shift", 16, 2.75f);
+        Row(0, 4); K("Ctrl", 17, 1.25f); K("", 0, 1.25f); K("Alt", 18, 1.25f); K("Space", 32, 6.25f); K("Alt", 18, 1.25f); K("", 0, 1.25f); K("", 0, 1.25f); K("Ctrl", 17, 1.25f);
+        Row(15.35f, 0); K("Ins"); K("Home"); K("PgUp"); Row(15.35f, 1); K("Del"); K("End"); K("PgDn"); Row(16.35f, 3); K("\u2191", 38); Row(15.35f, 4); K("\u2190", 37); K("\u2193", 40); K("\u2192", 39);
+        Row(18.7f, 0); K("Num"); K("/"); K("*"); K("-");
+        for (int r = 0; r < 3; r++) { Row(18.7f, r + 1); for (int c = 0; c < 3; c++) K((7 - 3 * r + c).ToString(), 0x67 - 3 * r + c); }
+        Row(21.7f, 1); K("+", 0, 1, 2); Row(21.7f, 3); K("Enter", 13, 1, 2); Row(18.7f, 4); K("0", 0x60, 2); K(".");
+        return [.. to];
+    }
+
+    void PaintKeys(Graphics g, KeyMap map, float x, float y, float w, float h, string focus, HashSet<int> held, Func<string, bool> at)
+    {
+        float s = _s; bool pads = w >= 1000 || KeyMap.Buttons.Any(b => map.Keys(b).Any(k => k is >= 0x60 and <= 0x69));   // (the number pad where there is room, or when it is used)
+        float across = pads ? 22.7f : 18.35f, u = Math.Min((w - 28) / across, (h - 28) / 5), bw = across * u + 28, bh = 5 * u + 28;
+        x += (w - bw) / 2; y += (h - bh) / 2; if (u < 8) return;
+        var caps = KeyCaps.Where(k => pads || k.X < 18.5f).ToArray(); bool waiting = map.Capturing != null; var of = waiting ? map.Keys(map.Capturing!) : focus != "" ? map.Keys(focus) : [];
+        string does = string.Join(';', KeyMap.Buttons.Select(b => string.Join(',', map.Keys(b))));
+        RectangleF Place((float X, float Y, float W, float H, int, string) k, float ox, float oy) => new(ox + (14 + k.X * u + 2) * s, oy + (14 + k.Y * u + 2) * s, (k.W * u - 4) * s, (k.H * u - 4) * s);
+        Still(g, $"keyboard:{does}:{pads}:{waiting}", x * s, y * s, bw * s, bh * s, 14 * s, (d, l, t) =>
+        {
+            // (a body as the controllers': dark, lit from above, on a soft shadow)
+            for (int i = 5; i > 0; i--) using (var p = ArtworkTheme.RoundRect(l - i * 1.6f * s, t + (4 - i * 1.2f) * s, (bw + i * 3.2f) * s, (bh + i * 2f) * s, (18 + i) * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .05f))) d.FillPath(b, p);
+            using (var p = ArtworkTheme.RoundRect(l - 3 * s, t - 3 * s, (bw + 6) * s, (bh + 6) * s, 18 * s)) using (var b = new SolidBrush(Color.FromArgb(255, 16, 18, 22))) d.FillPath(b, p);
+            using (var p = ArtworkTheme.RoundRect(l, t, bw * s, bh * s, 15 * s)) using (var b = new LinearGradientBrush(new RectangleF(l, t, bw * s, bh * s), Color.FromArgb(255, 74, 79, 88), Color.FromArgb(255, 38, 42, 49), LinearGradientMode.Vertical)) d.FillPath(b, p);
+            using (var p = ArtworkTheme.RoundRect(l + 2 * s, t + 2 * s, (bw - 4) * s, (bh - 4) * s, 13 * s)) using (var pen = new Pen(ArtworkTheme.Fade(Color.White, .1f), 1.5f * s)) d.DrawPath(pen, p);
+            foreach (var k in caps) KeyCap(d, Place(k, l, t), k.Code, k.Print, map.On(k.Code).ToArray(), 0, false, waiting && KeyMap.Usable(k.Code), u);
+        });
+        foreach (var k in caps)
+        {
+            string id = "keys:key:" + k.Code; bool usable = KeyMap.Usable(k.Code), used = usable && map.On(k.Code).Any(); var r = Place(k, x * s, y * s);
+            float lit = k.Code == 0 ? 0 : MathF.Round(Glide($"key:{k.Code}:{k.X}", held.Contains(k.Code) ? 1 : 0, 40) * 4) / 4; bool chosen = usable && (waiting && at(id) || !waiting && of.Contains(k.Code));
+            if (lit > 0 || chosen)
+                Still(g, $"key:{k.Print}:{k.X}:{string.Join(',', map.On(k.Code))}:{lit}:{chosen}:{waiting}", r.X, r.Y, r.Width, r.Height, 8 * s, (d, l, t) =>
+                {
+                    using (var p = ArtworkTheme.RoundRect(l - 2 * s, t - 2 * s, r.Width + 4 * s, r.Height + 4 * s, 6 * s)) using (var b = new SolidBrush(Color.FromArgb(255, 50, 54, 62))) d.FillPath(b, p);
+                    KeyCap(d, new(l, t, r.Width, r.Height), k.Code, k.Print, map.On(k.Code).ToArray(), lit, chosen, waiting && usable, u);
+                });
+            if (waiting ? usable : used) AddHit(id, r.X, r.Y, r.Width, r.Height);
+        }
+    }
+
+    // One key: a dark side with its lit top, sunk when it is pressed. What it does in the game is on it, large; its own letter small.
+    void KeyCap(Graphics g, RectangleF r, int code, string print, string[] does, float lit, bool chosen, bool open, float u)
+    {
+        float s = _s, deep = u * .11f * s, down = deep * .8f * lit, round = Math.Min(6 * s, u * .14f * s); bool used = does.Length > 0;
+        if (chosen) foreach (var (o, c) in new[] { (5.5f, Color.Black), (4f, Color.FromArgb(255, 255, 222, 66)) }) using (var p = ArtworkTheme.RoundRect(r.X - o * s, r.Y - o * s, r.Width + 2 * o * s, r.Height + 2 * o * s, round + o * s)) using (var b = new SolidBrush(c)) g.FillPath(b, p);
+        Color top = used || open ? Color.FromArgb(255, 232, 237, 243) : Color.FromArgb(255, 62, 67, 76), side = used || open ? Color.FromArgb(255, 146, 157, 169) : Color.FromArgb(255, 25, 28, 33);
+        if (open && !used) (top, side) = (Color.FromArgb(255, 176, 187, 197), Color.FromArgb(255, 112, 122, 134));
+        top = ArtworkTheme.Mix(top, Vivid(PageColor()), lit); side = ArtworkTheme.Mix(side, ArtworkTheme.Mix(Vivid(PageColor()), Color.Black, .45f), lit);
+        using (var p = ArtworkTheme.RoundRect(r.X, r.Y + down, r.Width, r.Height - down, round)) using (var b = new SolidBrush(side)) g.FillPath(b, p);
+        var face = new RectangleF(r.X + 1.5f * s, r.Y + down + 1 * s, r.Width - 3 * s, r.Height - deep - 1 * s);
+        using (var p = ArtworkTheme.RoundRect(face.X, face.Y, face.Width, face.Height, round)) using (var b = new LinearGradientBrush(face, ArtworkTheme.Mix(top, Color.White, used || open ? .5f : .08f), top, LinearGradientMode.Vertical)) g.FillPath(b, p);
+        Color ink = lit > .5f ? Color.White : used || open ? OptInk : Color.FromArgb(255, 150, 159, 170);
+        bool arrow = code is >= 37 and <= 40;
+        void Print(float cx, float cy, float px, Color c)
+        {
+            if (arrow) { float a = px * .38f; Arrow(g, code - 37, cx, cy, a, c); return; }
+            if (print != "") PaintWord(g, print, cx, cy, Math.Min(px, px * (face.Width - 6 * s) / Math.Max(1, WordWidth(print, px))), c);
+        }
+        if (!used) { Print(face.X + face.Width / 2, face.Y + face.Height / 2, u * .3f * s, ink); return; }
+        float small = u * .23f * s, pw = arrow ? small * .8f : Math.Min(WordWidth(print, small), face.Width - 8 * s);
+        Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .35f));
+        float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .62f;
+        if (does.Length * step > face.Width) { z = face.Width / does.Length * .86f; step = z * 1.1f; cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2; }
+        for (int i = 0; i < does.Length; i++) ButtonSign(g, does[i], cx0 + i * step, cy0, z);
+    }
+    void Arrow(Graphics g, int way, float cx, float cy, float a, Color c) => Poly(g, c, way switch
+    { 0 => [(cx - a, cy), (cx + a * .7f, cy - a), (cx + a * .7f, cy + a)], 2 => [(cx + a, cy), (cx - a * .7f, cy - a), (cx - a * .7f, cy + a)], 1 => [(cx, cy - a), (cx + a, cy + a * .7f), (cx - a, cy + a * .7f)], _ => [(cx, cy + a), (cx + a, cy - a * .7f), (cx - a, cy - a * .7f)] });
+
+    // The console's button as a sign: a round button with its letter, a stick with the way it is pushed, an arm of the D-pad.
+    void ButtonSign(Graphics g, string b, float cx, float cy, float z)
+    {
+        Color dark = Color.FromArgb(255, 40, 45, 54), stick = Color.FromArgb(255, 236, 190, 50); bool right = b.StartsWith("RSTICK");
+        int way = b.EndsWith("LEFT") ? 0 : b.EndsWith("UP") ? 1 : b.EndsWith("RIGHT") ? 2 : b.EndsWith("DOWN") ? 3 : -1;
+        void Disc(float r, Color c) { using var br = new SolidBrush(c); g.FillEllipse(br, cx - r, cy - r, 2 * r, 2 * r); }
+        if (b.Contains("STICK"))
+        {
+            Disc(z * .54f, dark); Disc(z * .46f, right ? stick : Vivid(PageColor())); Color c = right ? dark : Color.White;
+            if (way >= 0) Arrow(g, way, cx, cy, z * .24f, c); else PaintWord(g, right ? "R" : "L", cx, cy, z * .52f, c);
+        }
+        else if (way >= 0)
+        {
+            float a = z * .5f, t = a / 3; using (var br = new SolidBrush(dark)) { g.FillRectangle(br, cx - a, cy - t * 1.1f, 2 * a, 2.2f * t); g.FillRectangle(br, cx - t * 1.1f, cy - a, 2.2f * t, 2 * a); }
+            var (dx, dy) = way switch { 0 => (-1, 0), 1 => (0, -1), 2 => (1, 0), _ => (0, 1) }; using var lit = new SolidBrush(Color.FromArgb(255, 255, 222, 66)); g.FillRectangle(lit, cx - t * .8f + dx * 1.95f * t, cy - t * .8f + dy * 1.95f * t, 1.6f * t, 1.6f * t);
+        }
+        else
+        {
+            string name = b switch { "PLUS" => "+", "MINUS" => "-", "WALK" => "Walk", _ => b }; bool letter = name.Length == 1 && b is not ("L" or "R"); float px = z * .58f, w = letter ? z : Math.Max(z * 1.1f, WordWidth(name, px) + z * .45f);
+            if (letter) Disc(z * .5f, dark); else using (var p = ArtworkTheme.RoundRect(cx - w / 2, cy - z * .42f, w, z * .84f, z * .26f)) using (var br = new SolidBrush(dark)) g.FillPath(br, p);
+            PaintWord(g, name, cx, cy, px, Color.White);
+        }
+    }
+}
