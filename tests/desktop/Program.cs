@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using OpenSmash;
 using OpenSmash.Core;
+using OpenSmash.Visuals;
 
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
@@ -23,6 +24,20 @@ if(args.Contains("--moves"))
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
+}
+if(args.Contains("--starts"))
+{   // (only from Play to the game and back, StartChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
+    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--stress"))
+{   // (longer than the suite's own round: StressChecks.cs)
+    Environment.SetEnvironmentVariable("OPENSMASH_SETUP_REPORTS","0");WindowFrame.UseCard(false);
+    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
+    StressChecks.Longer(args);return;
 }
 if(args.Contains("--input-fixture"))
 {
@@ -158,9 +173,9 @@ try
     string crashRelease=Path.Combine(root,"release-crash");
     int crashExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-crash-fixture",crashRelease],root),crashLog,()=>{readyCount++;File.WriteAllText(crashRelease,"");});
     Check(readyCount==1&&crashExit==23,"game monitor waits beyond readiness and captures abnormal exit exactly once");
-    Check(GameExitReport.Describe(crashExit,crashLog).Contains("synthetic renderer failure"),"crash report includes the actual logged error");
-    Check(GameExitReport.Describe(unchecked((int)0xC0000005),Path.Combine(root,"missing.log")).Contains("access violation"),"Windows crash reason is available even without a log");
-    Check(GameExitReport.Describe(23,Path.Combine(root,"missing.log")).Contains("did not report a specific cause"),"unknown crash reasons are not invented");
+    Check(GameExitReport.Describe(crashExit,crashLog,true)!.Small.Contains("synthetic renderer failure"),"crash report includes the actual logged error");
+    Check(GameExitReport.Describe(unchecked((int)0xC0000005),Path.Combine(root,"missing.log"),true,windows:true)!.Small.Contains("0xC0000005"),"a Windows crash has its code even without a log");
+    Check(GameExitReport.Describe(23,Path.Combine(root,"missing.log"),true)!.Body=="Something went wrong in the game.","unknown crash reasons are not invented");
     string normalMarker=Path.Combine(root,"normal-game-marker");
     int normalExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-launch-fixture",normalMarker,"normal"],root),Path.Combine(root,"normal-game.log"),()=>File.WriteAllText(normalMarker+".release",""));
     Check(normalExit==0,"normal game exit is distinguished from a crash");
@@ -177,19 +192,20 @@ try
     var surface=window.Surface;surface.FrozenTime=5;surface.HdrSupported=surface.ArenaSupported=true;   // (every panel, as on Windows, whatever this test runs on)
     var restoreAfterGame=typeof(MainWindow).GetMethod("RestoreAfterGame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
     surface.GameRunning=true;window.Hide();
-    restoreAfterGame.Invoke(window,[normalExit,crashLog,root]);
+    restoreAfterGame.Invoke(window,[normalExit,crashLog,root,true,DateTime.UtcNow]);
     Check(window.IsVisible&&window.WindowState==WindowState.Normal&&!surface.GameRunning&&!surface.StartingGame,"normal game exit restores the hidden launcher instead of closing it");
     Check(!surface.HasPrompt,"normal close such as Alt+F4 does not show a false crash warning");
     surface.GameRunning=true;window.Hide();
-    restoreAfterGame.Invoke(window,[crashExit,crashLog,root]);
+    restoreAfterGame.Invoke(window,[crashExit,crashLog,root,true,DateTime.UtcNow]);
     Check(window.IsVisible&&surface.HasPrompt&&!surface.GameRunning,"abnormal game exit restores the launcher with a crash popup");
     surface.Activate("modal:no");
     bool openedCrashLogs=false;
-    surface.ShowGameFailure("Synthetic crash",()=>openedCrashLogs=true);
+    var crashed=new GameEnd("The game stopped","Synthetic crash","");
+    surface.ShowGameFailure(crashed,()=>openedCrashLogs=true);
     Check(surface.HasPrompt,"unexpected game exit opens a popup");
     surface.Activate("modal:no");
     Check(!surface.HasPrompt&&!openedCrashLogs,"Close dismisses the crash popup without opening logs");
-    surface.ShowGameFailure("Synthetic crash",()=>openedCrashLogs=true);
+    surface.ShowGameFailure(crashed,()=>openedCrashLogs=true);
     surface.Activate("modal:yes");
     Check(!surface.HasPrompt&&openedCrashLogs,"Open logs opens logs and dismisses the crash popup");
     Check(window.WindowDecorations==(OperatingSystem.IsWindows()?WindowDecorations.Full:WindowDecorations.None),"Windows uses native shell decorations while other platforms keep borderless mode");
@@ -450,6 +466,8 @@ try
     MoveChecks.Run(root);
     WindowChecks.Run(root);
     RandomChecks.Run(root);
+    StabilityChecks.Run(root);
+    StressChecks.Run(root);
     SettingsChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
@@ -470,6 +488,7 @@ try
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     WindowFrameChecks.Run(root);
     PaceChecks.Run(root);
+    StartChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

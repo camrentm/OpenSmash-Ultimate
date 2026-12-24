@@ -169,8 +169,14 @@ sealed class Bitmap : IDisposable
     internal Shot? Shot => _shot;
     internal SKPicture? Unseen => _image==null?_drawn:null;   // (written down, but not drawn by the card by itself yet)
     SKPicture? _drawn;
-    /// <summary>a kept picture, only written down: the graphics card draws it into its own memory when it is first shown, and again if
-    /// it had to make room there. The processor neither paints it nor holds it, unless something asks for its points.</summary>
+    // (what CardPictures.cs keeps of it, under its lock: its points on the card, when it was last shown, in how many frames without them)
+    internal SKImage? OnCard;internal long Shown;internal int Frames;internal bool Wanted,Gone;bool _lent;
+    internal bool Kept => _drawn!=null;
+    internal SKPicture Lend() {_lent=true;return _drawn!;}
+    internal void Leave() {if(!_lent){_drawn?.Dispose();_drawn=null;}}
+    internal void GiveBack() {_lent=false;if(Gone){_drawn?.Dispose();_drawn=null;}}
+    /// <summary>a kept picture, only written down. Its points are painted beside the window and given to the graphics card (CardPictures.cs);
+    /// until they are there, the card works it out from what is written.</summary>
     public static Bitmap ForCard(int w,int h,Action<Graphics> paint)
     {
         using var recorder=new SKPictureRecorder();
@@ -196,7 +202,7 @@ sealed class Bitmap : IDisposable
         return _scaled??Native;
     }
     internal static bool Shrinks(Bitmap image,Rectangle dest)=>image._drawn==null&&dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
-    public void Dispose() {Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_drawn?.Dispose();_drawn=null;_shot?.Release();_shot=null;}
+    public void Dispose() {if(_drawn!=null)CardPictures.Leave(this);Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_shot?.Release();_shot=null;}
 }
 sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics? windows=null,System.Drawing.Bitmap? windowsFrame=null) : IDisposable
 {
@@ -232,6 +238,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             HoldsShot=true;int save=canvas.Save();canvas.Translate(r.X,r.Y);canvas.Scale(r.Width/image.Width,r.Height/image.Height);canvas.ClipRect(new SKRect(0,0,image.Width,image.Height));
             canvas.DrawPicture(shot.Picture,alpha<1?p:null);canvas.RestoreToCount(save);return;
         }
+        if(!_kept&&image.Kept&&CardPictures.Shown(image) is {} there){canvas.DrawImage(there,R(r),how,p);return;}
         var dest=Rectangle.Round(r);
         // (a kept picture within another, point for point: written into it, so that the card holds no copy of its own of what is only seen in others)
         if(_kept&&alpha>=1&&blend==SKBlendMode.SrcOver&&dest==r&&image.Unseen is {} drawn&&dest.Width==image.Width&&dest.Height==image.Height)

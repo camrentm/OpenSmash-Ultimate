@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     async Task<string?> PickFolder(string title, string heading, string start = "", string file = "", string found = "", params string[] places)
     {
         if (Surface.FoldersHere) return await Surface.ChooseFolder(heading, start, file, found, places);
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = OpenSmash.Launcher.UiLocale.Text(title), AllowMultiple = false });
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }
 

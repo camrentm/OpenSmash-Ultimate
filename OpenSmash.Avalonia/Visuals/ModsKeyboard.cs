@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
             var line=_modLines.FirstOrDefault(m=>"modpick:"+m.GroupKey==_openDropdownKey);
             if(line==null){_openDropdownKey=null;return true;}
             if(key is Key.Up or Key.Down)_dropdownHoverIndex=Math.Clamp(_dropdownHoverIndex+(key==Key.Up?-1:1),0,line.Names.Length-1);
-            if(key==Key.Enter&&_dropdownHoverIndex>=0){ActionRequested?.Invoke("modvariant:"+line.Names[_dropdownHoverIndex]);_openDropdownKey=null;}
+            if(key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<line.Names.Length){ActionRequested?.Invoke("modvariant:"+line.Names[_dropdownHoverIndex]);_openDropdownKey=null;}
             if(key==Key.Escape)_openDropdownKey=null;
             return true;
         }

@@ -92,7 +92,8 @@ public sealed partial class ClassicSurface
         if (_presets.Find(_presets.Default) is { } preset) return UiLocale.Format("Preset \"{0}\"", preset.Name);
         var installed = InstalledMods();
         int on = _presets.Base?.Mods.Count(installed.ContainsKey) ?? installed.Count(m => m.Value);   // (Base: the player's own set, put back by this Play)
-        return installed.Count == 0 ? "No mods yet" : on == 1 ? "1 mod on" : UiLocale.Format("{0} mods on", on);
+        return installed.Count == 0 ? _modsChecked ? "No mods yet" : ""   // (not said before the list was read)
+             : on == 1 ? "1 mod on" : UiLocale.Format("{0} mods on", on);
     }
 
     // The Mods page's line while a preset's mods are the ones on; "" once a mod is turned on or off by hand.

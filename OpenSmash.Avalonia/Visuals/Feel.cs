@@ -161,22 +161,28 @@ public sealed partial class ClassicSurface
         return now;
     }
     // The part of a tile that is done: from its left side, the edge turning from that side's slope to the right one's.
-    static GraphicsPath Done((float X, float Y)[] at, float percent)
+    static GraphicsPath Done((float X, float Y)[] at, float percent, bool curved)
     {
         float far = Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y);
         (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
+        if (curved)
+        {   // (HDR's: its upper left, upper right and lower right corner, then the round left side from below. The first percent lie along that side.)
+            float high = at[3].Y - at[0].Y;
+            var edge = at[3..].Append(at[0]).Select(p => { float down = (p.Y - at[0].Y) / high; return Along(p, (at[1].X + (at[2].X - at[1].X) * down, at[1].Y + (at[2].Y - at[1].Y) * down)); });
+            return PolyPath([(l, b), .. edge, (l, t)]);
+        }
         return at.Length == 4 ? PolyPath([(l, t), Along(at[0], at[1]), Along(at[3], at[2]), (l, b)]) : PolyPath([(l, t), (l + (r - l) * far, t), (l + (r - l) * far, b), (l, b)]);
     }
     /// <summary>a light that keeps passing over a tile while something is being done: over the part that is done, or all of it where that isn't known</summary>
-    void WorkingLight(Graphics g, (float X, float Y)[] at, (float X, float Y)[] outline, float percent)
+    void WorkingLight(Graphics g, (float X, float Y)[] outline, float percent, bool curved)
     {
         if (!Lively) return;
-        float far = percent < 0 ? 1 : Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y), h = b - t;
+        float far = percent < 0 ? 1 : Math.Clamp(percent, 0, 100) / 100f, l = outline.Min(p => p.X), r = outline.Max(p => p.X), t = outline.Min(p => p.Y), b = outline.Max(p => p.Y), h = b - t;
         KeepsMoving(); float p = (float)(Now % 2.2) / 1.3f; if (p >= 1 || far <= 0) return;
         using var path = PolyPath(outline); var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
         if (percent >= 0)
         {
-            using var done = Done(at, percent);
+            using var done = Done(outline, percent, curved);
             g.SetClip(done, CombineMode.Intersect);
         }
         float wide = 90 * _s, lean = h * .22f, x = l - wide - lean + (r - l + 2 * (wide + lean)) * ArtworkTheme.Ease(p); Color c = ArtworkTheme.Fade(Color.White, percent < 0 ? .1f : .2f);
@@ -186,45 +192,4 @@ public sealed partial class ClassicSurface
     }
     // Past its size and back, like something that lands.
     static float Land(float p) { p = Clamp01(p) - 1; return 1 + p * p * (2.4f * p + 1.4f); }
-
-    // ---- the game starts ----
-    // A round shutter closes on the page, and the picture stays with the way to it round its rim.
-    double _startAt = -9; bool _startOn; float _startLeft; Color _startColor;
-    void PaintStarting(Graphics g, int W, int H)
-    {
-        bool on = StartingGame && _modal == null;
-        if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) Sound(MenuSound.Start); if (on) _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
-        float t = (float)(Now - _startAt), p = Lively ? Clamp01(t / (on ? .38f : .3f)) : 1;
-        if (!on && p >= 1) return;
-        float s = _s, top = HeaderH * s, cx = W / 2f, cy = top + (H - top) * .45f, far = MathF.Sqrt(cx * cx + H * H), r = 128 * s;
-        float shut = on ? p * p : 1 - p * p, open = far * (1 - shut);
-        var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, H - top));
-        using (var b = new SolidBrush(Color.Black))
-        using (var hole = new GraphicsPath())
-        {   // (the page is seen through a round hole that closes)
-            hole.Holes(); hole.AddRectangle(new RectangleF(-2, top - 2, W + 4, H - top + 4));
-            if (open > 1) hole.AddEllipse(new RectangleF(cx - open, cy - open, 2 * open, 2 * open));
-            g.FillPath(b, hole);
-        }
-        float come = on ? Clamp01((t - .35f) / .2f) : 1 - Clamp01(t / .12f); if (!Lively) come = on ? 1 : 0;
-        if (come > 0)
-        {
-            float k = on ? .8f + .2f * Land(come) : Lively ? Math.Max(.01f, come * (2 - come)) : 1; var st = PushFade(g, on ? Clamp01(come * 5) : 1, 0);   // (it comes once the hole is smaller than itself)
-            g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
-            void Disc(float q, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - q, cy - q, 2 * q, 2 * q); }
-            float rim = 17 * s, wide = 9 * s; Disc(r + rim, Color.White);
-            using (var round = new GraphicsPath())
-            {
-                round.AddEllipse(new RectangleF(cx - r, cy - r, 2 * r, 2 * r)); var inner = g.Save(); g.SetClip(round, CombineMode.Intersect);
-                g.DrawImage(SceneImage(_startColor, 2 * r, 2 * r), new RectangleF(cx - r, cy - r, 2 * r, 2 * r), _alpha); g.Restore(inner);
-            }
-            // (the way there, round the picture)
-            float q = r + rim + 12 * s, share = Math.Clamp(_loadProgress, .02f, 1);
-            using (var pen = new Pen(A(Color.FromArgb(255, 52, 54, 58)), wide)) g.DrawEllipse(pen, cx - q, cy - q, 2 * q, 2 * q);
-            using (var path = new GraphicsPath()) using (var pen = new Pen(A(FrameYellow), wide)) { path.AddArc(cx - q, cy - q, 2 * q, 2 * q, -90, 360 * share); g.DrawPath(pen, path); }
-            PaintName(g, "Starting the game", cx, cy + r + 92 * s, 34 * s, Color.White, 0, Color.Transparent);
-            PopFade(g, st);
-        }
-        g.Restore(clip);
-    }
 }

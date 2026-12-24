@@ -39,6 +39,22 @@ public static partial class GameLaunch
         finally { Marshal.FreeHGlobal(block); }
     }
 
+    // Another process of this game than `before`, opened to be waited for and asked how it ended.
+    static Child? FindWindows(string executable, int before)
+    {
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
+            using (process)
+            {
+                if (process.Id == before) continue;
+                try { if (!string.Equals(process.MainModule?.FileName, Path.GetFullPath(executable), StringComparison.OrdinalIgnoreCase)) continue; }
+                catch (Exception e) when (e is Win32Exception or InvalidOperationException) { continue; }
+                var handle = OpenProcess(0x00101000, false, (uint)process.Id);   // (SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION)
+                if (!handle.IsInvalid) return new Child(handle, process.Id);
+                handle.Dispose();
+            }
+        return null;
+    }
+
     // CommandLineToArgvW / C runtime quoting; no shell expansion of %, &, quotes or spaces.
     public static string QuoteWindowsArgument(string argument)
     {
@@ -76,6 +92,7 @@ public static partial class GameLaunch
     [DllImport("kernel32.dll",EntryPoint="CreateFileW",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern SafeFileHandle CreateFile(string name,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool SetHandleInformation(SafeFileHandle handle,uint mask,uint flags);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern SafeProcessHandle OpenProcess(uint access,bool inherit,uint process);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(SafeProcessHandle handle,uint milliseconds);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetExitCodeProcess(SafeProcessHandle handle,out uint code);

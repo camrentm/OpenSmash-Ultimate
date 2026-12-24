@@ -4,7 +4,8 @@ using OpenSmash.Core;
 namespace OpenSmash;
 public sealed partial class MainWindow
 {
-    bool _opened,_closed,_checkingChanges,_playPreflight,_playQueued;
+    bool _opened,_closed,_checkingChanges,_playPreflight;
+    string _playQueued="";   // (the start that was pressed meanwhile)
     string _dismissedPluginState="";
     bool _addingLocalMod;
     long _modMutationVersion;
@@ -25,7 +26,9 @@ public sealed partial class MainWindow
         }
         catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}
         finally{_checkingChanges=false;}
-        if(_playQueued){_playQueued=false;if(!_closed&&!Surface.HasPrompt)await Action("play");}
+        string queued=_playQueued;_playQueued="";
+        if(queued!=""&&!_closed&&!Surface.HasPrompt)await Action(queued);
+        if(!_playPreflight&&!Surface.GameRunning&&!_arenaStarting)Surface.StartingGame=false;
         if(atBoot&&!_closed&&!Surface.IsInstaller&&!Surface.HasPrompt)
         {
             try{await AskShaders();if(!_closed)await CheckUpdates(atBoot:true);}
@@ -49,7 +52,7 @@ public sealed partial class MainWindow
         {
             string choice=await Surface.ShowNewMods(added);
             if(choice!="enable"||_closed)return false;
-            await ModCommand("enable",added); // Acknowledge only once the backend succeeds.
+            await InTheOpen(()=>ModCommand("enable",added)); // Acknowledge only once the backend succeeds.
         }
         bool vanilla=forPlay&&Surface.LaunchMode=="vanilla";
         if(forPlay&&!vanilla&&!hdr&&!await SwitchPreset())return false;   // (MainWindow.Presets.cs; after the new mods, so a preset turns them off too)
@@ -66,11 +69,11 @@ public sealed partial class MainWindow
         if(_closed)return false;
         if(action is "build" or "refresh")
         {
-            await ModCommand(action);
+            await InTheOpen(()=>ModCommand(action));
             _dismissedPluginState="";
             return false; // Original launcher returns to Play after a successful rebuild.
         }
-        if(action=="cancel")_playQueued=false;
+        if(action=="cancel")_playQueued="";
         _dismissedPluginState=state;
         return action=="play";
     }
@@ -84,7 +87,7 @@ public sealed partial class MainWindow
     async Task AddPluginFiles()
     {
         if(Surface.FoldersHere){if(await PickFolder("","Add plugins") is { } one)await ImportPlugins([one]);return;}
-        var folders=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title="Add plugins from a folder",AllowMultiple=true});
+        var folders=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title=OpenSmash.Launcher.UiLocale.Text("Add plugins from a folder"),AllowMultiple=true});
         await ImportPlugins(folders.Select(f=>f.TryGetLocalPath()).OfType<string>());
     }
     async Task ImportPlugins(IEnumerable<string> sources)

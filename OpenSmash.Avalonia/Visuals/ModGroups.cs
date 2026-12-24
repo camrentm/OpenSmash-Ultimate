@@ -32,7 +32,7 @@ public sealed partial class ClassicSurface
                     if (active < 0) active = 0;
                     var activePart = parts[active];
                     var meta = new List<string>();
-                    if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(activePart.Category);
+                    if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(UiLocaleText(activePart.Category));
                     if (!string.IsNullOrEmpty(activePart.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", activePart.Author));
                     lines.Add(new ModLine
                     {
@@ -69,7 +69,7 @@ public sealed partial class ClassicSurface
                     Mixed = on > 0 && on < parts.Length,
                     Thumb = "g:" + m.Group,
                     Names = parts.Select(p => p.Name).ToArray(),
-                    Meta = string.Join("   ·   ", new[] { Shared(p => !string.IsNullOrEmpty(p.Category) ? p.Category : KindName(KindOf(p))), Shared(p => p.Author) is { Length: > 0 } by ? OpenSmash.Launcher.UiLocale.Format("By {0}", by) : "" }.Where(q => q != "")),
+                    Meta = string.Join("   ·   ", new[] { Shared(p => !string.IsNullOrEmpty(p.Category) ? UiLocaleText(p.Category) : KindName(KindOf(p))), Shared(p => p.Author) is { Length: > 0 } by ? OpenSmash.Launcher.UiLocale.Format("By {0}", by) : "" }.Where(q => q != "")),
                     About = Shared(p => p.About),
                     Online = worst,
                     Code = parts.Any(p => p.Code == "waiting") ? "waiting" : parts.Any(p => p.Code == "built") ? "built" : "",
@@ -109,7 +109,7 @@ public sealed partial class ClassicSurface
         ModLine DetailLine(ModInfo m, string title, string thumb, bool child = false)
         {
             var meta = new List<string>();
-            string kind = !string.IsNullOrEmpty(m.Category) ? m.Category : KindName(KindOf(m));
+            string kind = !string.IsNullOrEmpty(m.Category) ? UiLocaleText(m.Category) : KindName(KindOf(m));
             if (kind != "") meta.Add(kind);
             if (!string.IsNullOrEmpty(m.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", m.Author));
             return new ModLine

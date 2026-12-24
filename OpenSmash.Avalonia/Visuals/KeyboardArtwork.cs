@@ -39,7 +39,7 @@ internal sealed class KeyMap(string iniPath)
         name = name.ToLowerInvariant() switch { "return" => "Enter", "escape" => "Esc", "control" => "Ctrl", _ => name };
         if (Named.FirstOrDefault(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Code: > 0 } known) return known.Code;
         if (name.Length == 4 && name.StartsWith("num", StringComparison.OrdinalIgnoreCase) && char.IsAsciiDigit(name[3])) return 0x60 + name[3] - '0';
-        if (name[..1].Equals("f", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[1..], out int f) && f is >= 1 and <= 12) return 0x6F + f;
+        if (name.StartsWith("f", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[1..], out int f) && f is >= 1 and <= 12) return 0x6F + f;
         return name.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[2..], System.Globalization.NumberStyles.HexNumber, null, out int code) && code is > 0 and < 256 ? code : 0;
     }
     // The keys the game's own menu lets a button have: not Esc and the F keys, which the game uses itself.
@@ -55,7 +55,7 @@ internal sealed class KeyMap(string iniPath)
         keys = Buttons.ToDictionary(b => b, b => (Line(b) ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray());
     }
     public int[] Keys(string button) { Read(); return keys[button]; }
-    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k == 8 ? "Back " : UiLocale.Text(Name(k))));   // (Back: as it is printed on the drawn key, and it fits)
+    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k switch { 8 => "Back ", 37 => "\u2190", 38 => "\u2191", 39 => "\u2192", 40 => "\u2193", _ => UiLocale.Text(Name(k)) }));   // (Back and the arrows: as they are printed on the drawn keys)
     public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");
     public IEnumerable<string> On(int code) => Buttons.Where(b => Keys(b).Contains(code));
 
@@ -86,7 +86,7 @@ internal sealed class KeyMap(string iniPath)
     void Write(string section, string key, string? value, string done) => Save(PadProfile.Set(file.Text(), section, key, value), done);
     void Save(string text, string done)
     {
-        try { Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!); File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget(); Status = done; }
+        try { file.Write(text); Status = done; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = "controllers.ini could not be written: " + e.Message; }
     }
 }
@@ -207,7 +207,7 @@ public sealed partial class ClassicSurface
         ];
         if (roomy)
         {   // (two buttons beside each other need more than a cross does, where there is little)
-            float each = (room - 4 * gap) / 5, more = Math.Clamp(190 - each, 0, each * .12f), x = left;
+            float each = (room - 4 * gap) / 5, more = Within(190 - each, 0, Math.Max(0, each * .12f)), x = left;
             for (int i = 0; i < 5; i++) { float w = i is 2 or 3 ? each + 1.5f * more : each - more; boxes[i](x, boxesY, w); x += w + gap; }
         }
         else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](left + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }
@@ -215,7 +215,7 @@ public sealed partial class ClassicSurface
         float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
         float under = ComesUp("keyboard"); PaintKeys(g, map, left, boardY + under, room, bottom - boardY, focus, held, At);
         foreach (var paint in later) paint();
-        if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
+        if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = OpenSmash.Launcher.UiLocale.Format("{0}: {1}", KeyMap.Called(focus), map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
     }
 
     // Who the keyboard plays as: a row with a step at either side.
@@ -224,7 +224,7 @@ public sealed partial class ClassicSurface
         if (_keyMap is not { } map) return;
         float s = _s, choose = Math.Min(176, w * .42f), cx = x + w - choose - 12;
         bool on = _hover is "keys:player" or "keys:less" || _hover == "" && _keys && !InColumn && _remapFocus == "keys:player";
-        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 82) * s); var row = g.Save(); if (on) Lean(g);
+        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 104) * s); var row = g.Save(); if (on) Lean(g);
         OptRow(g, x * s, y * s, w * s, h * s, (cx - 20) * s, "opt:keys", names, px, on, on ? OptSince("keys:player") : 1);
         OptPill(g, map.Player == "0" ? "None" : map.Player, (cx + 30) * s, (y + 6) * s, (choose - 60) * s, (h - 12) * s, true, true, px: 16 * s);
         for (int i = 0; i < 2; i++)

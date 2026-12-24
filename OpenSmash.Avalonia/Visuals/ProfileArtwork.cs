@@ -414,9 +414,10 @@ public sealed partial class ClassicSurface
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
             string line = c.Busy ? "Finish in the browser." : lost ? "Can't reach your account. Check your internet connection." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
-            var lines = ProfileLines(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
+            line = UiLocale.Message(line);
+            var lines = ProfileLines(g, line, FB(16 * s), w - 48 * s);
             // (each sentence on its own lines, where there is room: the second one began at the end of the first line)
-            var apart = UiLocale.Text(line).Replace(". ", ".\n").Replace("。", "。\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).SelectMany(q => ProfileLines(g, q, FB(16 * s), w - 48 * s)).ToList();
+            var apart = line.Replace(". ", ".\n").Replace("。", "。\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).SelectMany(q => ProfileLines(g, q, FB(16 * s), w - 48 * s)).ToList();
             if (lines.Count > 1 && apart.Count <= 3) lines = apart;
             if (lines.Count > 3) lines = [lines[0], lines[1], NewsFit(g, string.Join(' ', lines.Skip(2)), FB(16 * s), w - 48 * s)];
             float said = lines.Count * 24 * s, disc = Math.Min(108 * s, (sh - 46 * s - said - 76 * s) / 2), mark = disc * 1.35f, my = y + 46 * s + (sh - 46 * s - 2 * disc - said - 22 * s) / 2 + disc - mark / 2;
@@ -530,7 +531,7 @@ public sealed partial class ClassicSurface
         float fy = Math.Max(cy + a, ly) + 20 * s, fb = y + h - 10 * s;
         if (c.Error != "")
         {
-            var said = Wrap2(g, UiLocale.Text(c.Error), FB(13.5f * s), w - 2 * pad);
+            var said = Wrap2(g, UiLocale.Message(c.Error), FB(13.5f * s), w - 2 * pad);
             fb -= said.Count * 19 * s + 4 * s;
             for (int i = 0; i < said.Count; i++) DrawName(g, said[i], FB(13.5f * s), PaperBad, x + pad, fb + (2 + 19 * i) * s, 19 * s);
         }

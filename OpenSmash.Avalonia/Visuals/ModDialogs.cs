@@ -1,3 +1,4 @@
+using OpenSmash.Core;
 using OpenSmash.Launcher;
 
 namespace OpenSmash.Visuals;
@@ -24,7 +25,7 @@ public sealed partial class ClassicSurface
         var pairs = shared.SelectMany(file => file.Mods.Where(m => m != file.Wins).Select(m => (file.Wins, Loses: m)))
             .GroupBy(pair => pair).OrderByDescending(pair => pair.Count())
             .Select(pair => UiLocale.Format(pair.Count() is 1 ? "{0} replaces 1 file of {1}." : "{0} replaces {2} files of {1}.", Title(pair.Key.Wins), Title(pair.Key.Loses), pair.Count())).ToList();
-        return (pairs.Count == 0 ? UiLocale.Text("No file is changed by two turned-on mods.")
+        return (pairs.Count == 0 ? UiLocale.Text("No two mods that are on change the same file.")
                 : Lines(pairs) + "\n" + UiLocale.Text("If something looks wrong in the game, turn one of them off.")) + "\n\n"
             + (newer == null ? UiLocale.Text("GameBanana did not answer, so updates were not checked.")
                 : newer.Length == 0 ? UiLocale.Text("Every GameBanana mod is up to date.")
@@ -34,10 +35,15 @@ public sealed partial class ClassicSurface
     public void ShowModCheck(string text, List<(string name, string file, string title)> updates)
     { _checkModsText = text; _checkModsUpdates = updates; _checkModsPrompt = true; InvalidateVisual(); }
 
-    public void ShowGameFailure(string reason, Action openLogs)
+    /// <param name="turnOff">turns off the mod the crash happened in; null: none was named, or it is off</param>
+    /// <param name="again">the same start can be tried again</param>
+    public void ShowGameFailure(GameEnd end, Action openLogs, Action? turnOff = null, bool again = false)
     {
-        _modal = new Prompt { Title = "Game closed unexpectedly", Body = reason,
-            Yes = "Open logs", No = "Close", OnYes = openLogs };
+        string start = HdrLaunch ? "hdr:play" : "play";
+        _modal = new Prompt { Title = end.Title, Body = end.Body, Small = end.Small, No = "Close" };
+        if (turnOff != null) (_modal.Yes, _modal.OnYes, _modal.Mid, _modal.OnMid) = ("Turn off the mod", turnOff, "Open logs", openLogs);
+        else if (again) (_modal.Yes, _modal.OnYes, _modal.Mid, _modal.OnMid) = ("Play again", () => ActionRequested?.Invoke(start), "Open logs", openLogs);
+        else (_modal.Yes, _modal.OnYes) = ("Open logs", openLogs);
         UpdateNativeControls(); InvalidateVisual();
     }
 

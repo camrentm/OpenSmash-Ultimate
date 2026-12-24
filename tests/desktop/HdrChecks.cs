@@ -143,7 +143,11 @@ static class HdrChecks
         Fake("""{"download": "HDR's package did not download: made-up reason"}""");
         Do("hdr:install");
         Check(surface.HdrStatus() is { Phase: HdrPhase.Error, Error: "HDR's package did not download: made-up reason" } && !surface.OperationRunning, "HDR: a failed install says why and leaves the launcher usable");
-        Sizes("error", "hdr:install", "hdr:about");
+        Sizes("error", "hdr:install", "hdr:details");
+        Do("hdr:details"); Check(surface.HasPrompt, "HDR: Details shows the reason as it was given"); surface.Activate("modal:no");
+        foreach (var (said, advice) in new[] { ("HDR didn't download (GitHub said 503 Busy): try again later", "GitHub did not answer. Try again in a few minutes."), ("HDR didn't download (<urlopen error>): try again", "Check your internet connection, then try again."),
+            ("not enough disk space for HDR: it needs about 5.2 GB, 1.0 GB is free", "There is not enough free space on the disk."), ("made-up reason", "") })
+            Check(ClassicSurface.HdrAdvice(said) == advice, $"HDR: what to do about \"{said}\"");
         Fake("""{"wait": true}"""); Calls();
         var stopped = (Task)typeof(MainWindow).GetMethod("HdrAction", Hidden)!.Invoke(window, ["hdr:install"])!;
         Wait(() => surface.HdrPercent == 30);
@@ -170,7 +174,7 @@ static class HdrChecks
         var newer = new HdrInstall(root).Look(null);
         Check(newer is { Phase: HdrPhase.UpdateAvailable, DownloadBytes: 73400320 }, "HDR: another pinned version is an update, by its smaller package");
         typeof(ClassicSurface).GetField("_hdrFiles", Hidden)!.SetValue(surface, null);
-        Sizes("update", "hdr:play", "hdr:skip");
+        Sizes("update", "hdr:play", "hdr:skip", "hdr:room");
         Pin("v0.50.12", "AA"); typeof(ClassicSurface).GetField("_hdrFiles", Hidden)!.SetValue(surface, null);
 
         // ---- the keys: across the cards, and down to Ranked ----
@@ -189,6 +193,15 @@ static class HdrChecks
         window.Width = 800; window.Height = 1000; Frame();
         Press(Key.Up); Check(Selected() == "play:open:mods", "in a narrow window Up goes panel by panel");
         window.Width = 1440; window.Height = 810;
+
+        // a menu that changes by itself: Cancel became Play, and a press meant for Cancel starts nothing
+        var wanted = new List<string>(); surface.ActionRequested += wanted.Add;
+        surface.HdrJobStart("Updating HDR", true); surface.OpenPlayMenu("hdr"); Frame(); Check(Selected() == "hdr:cancel", "HDR: Cancel is selected during a job");
+        surface.HdrStopping = true; Press(Key.Enter); Check(wanted.Count == 0, "HDR: a choice that is off does nothing");
+        surface.HdrJobEnd(); Frame(); Press(Key.Enter); Check(Selected() == "hdr:play" && wanted.Count == 0, "HDR: a press just after the job's end is not taken as Play");
+        Press(Key.Right); surface.HdrJobStart("Removing HDR", false); Frame(); Check(hits.All(h => !h.Id.StartsWith("hdr:")), "HDR: nothing to press while it is removed");
+        surface.HdrJobEnd(); Frame(); surface.FrozenTime += 1; Press(Key.Enter); Check(Selected() == "hdr:play" && wanted.SequenceEqual(["hdr:play"]), "HDR: a moment later Enter plays again");
+        surface.ActionRequested -= wanted.Add; surface.OpenPlayMenu(""); Frame();
 
         // ---- starts: HDR's workspace on for HDR, off for every other one ----
         string Mode() => File.ReadAllText(At("build", "launch_mode.txt")).Trim();
@@ -216,7 +229,9 @@ static class HdrChecks
         {   // (the whole start, with a stand-in for the game; on Windows the game's program can't be one)
             string script = Commands.Play(project, true).Arguments[0];
             Directory.CreateDirectory(Path.GetDirectoryName(script)!);
-            File.WriteAllText(script, "echo \"PROTOCOL=${SSBU_NET_PROTOCOL-none}\"\n");
+            File.WriteAllText(script, "echo \"PROTOCOL=${SSBU_NET_PROTOCOL-none}\"\necho \"[gfx] window ready (stand-in)\"\n");
+            // (a start looks first whether what the game needs is there: Core/GameFiles.cs)
+            foreach (string file in new[] { project.GameExecutable, At("data.arc"), At("dump", "modules", "romfs.cfg") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, file.EndsWith("romfs.cfg") ? At("data.arc") + "\n0\n" : ""); }
             string log = At("build", "opensmash-play.log");
             Do("hdr:play");
             Check(File.ReadAllText(log).Contains("PROTOCOL=2") && Calls().SequenceEqual(["os_mods.py hdr-only on", "os_mods.py hdr-ready"]), "HDR's Play starts the game in HDR's workspace, with no apply of the player's mods");

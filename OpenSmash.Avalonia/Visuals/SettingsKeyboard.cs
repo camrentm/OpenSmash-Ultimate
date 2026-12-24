@@ -41,7 +41,7 @@ public sealed partial class ClassicSurface
             if(key==Key.Escape){_openDropdownKey=null;return true;}
             if(setting!=null&&key is Key.Up or Key.Down)
             {_dropdownHoverIndex=Math.Clamp(_dropdownHoverIndex+(key==Key.Up?-1:1),0,setting.Values.Length-1);return true;}
-            if(setting!=null&&key==Key.Enter&&_dropdownHoverIndex>=0)
+            if(setting!=null&&key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[_dropdownHoverIndex]);_openDropdownKey=null;return true;}
         }
         if(key==Key.Escape){CloseSettingsPage();return true;}

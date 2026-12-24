@@ -20,7 +20,7 @@ public sealed partial class ClassicSurface
     {_rebuildPrompt=true;return ChangeChoice();}
     public Task<string> ShowShaderPrompt()
     {_shaderPrompt=true;return ChangeChoice();}
-    public bool UpdatePromptEnabled=>Project!=null&&!string.Equals(IniValue(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt"),"off",StringComparison.OrdinalIgnoreCase);
+    public bool UpdatePromptEnabled=>Project!=null&&!string.Equals(Reading(()=>IniValue(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt"),""),"off",StringComparison.OrdinalIgnoreCase);
     public Task<string> ShowUpdatePrompt()
     {_updateDontShow=false;_updatePrompt=true;return ChangeChoice();}
     Task<string> ChangeChoice()
@@ -38,7 +38,9 @@ public sealed partial class ClassicSurface
     public void CancelChangePrompt(){_importChoice?.TrySetResult("cancel");FinishChangeChoice("cancel");}
     void FinishChangeChoice(string choice)
     {
-        if(_updatePrompt&&_updateDontShow&&Project!=null)SetIni(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt","off");
+        // (what could not be written is asked again next time; the question itself goes, or it would be there for good)
+        if(_updatePrompt&&_updateDontShow&&Project!=null)
+            try{SetIni(Project.ConfigFile("launcher.ini"),"opensmash","update_prompt","off");}catch(Exception error) when(error is IOException or UnauthorizedAccessException){}
         _pluginPrompt=_newModsPrompt=_rebuildPrompt=_shaderPrompt=_updatePrompt=false;
         var completion=_changeChoice;_changeChoice=null;
         UpdateNativeControls();InvalidateVisual();completion?.TrySetResult(choice);

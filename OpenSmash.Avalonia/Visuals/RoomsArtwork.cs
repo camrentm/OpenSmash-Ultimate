@@ -64,7 +64,7 @@ public sealed partial class ClassicSurface
         {
             var saved = YuzuRoomSettings.Load(Project.Root);
             _roomServer.Text = saved.Server; _roomNick.Text = saved.Nickname; _roomProfile = saved.Profile;
-            if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved format is unsupported. Select a compatibility format below.", true);
+            if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved room format isn't supported. Choose another one below.", true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         { _roomNick.Text = "OpenSmash"; SetRoomStatus("Saved settings could not be read: " + e.Message, true); }
@@ -132,9 +132,10 @@ public sealed partial class ClassicSurface
         // (what to do, with the size it is written in and the space after it)
         (string Text, float Size, bool Bold, float After)[] steps = [("1. Connect to the room", 17, true, 0), ("Use the same server as your friends.", 15, false, 10), ("2. Open local wireless", 17, true, 0),
             ("In the game, create a room or join one from the list.", 15, false, 10), ("Mods that are on are used. Rollback and run-ahead are off.", 15, false, 0)];
+        string status = OpenSmash.Launcher.UiLocale.Message(_roomStatus);
         float High(string text, float size, bool bold, float wide) => g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(size * s, bold), (int)wide).Height + 2 * s;
         if (!stacked && _roomRecent.Count == 0 && !_roomError)   // (as low as the rows beside it, or lower where the words need it)
-            cardH = Math.Clamp((68 + (pile ? 108 : 62) + 14 + steps.Sum(p => p.After)) * s + High(_roomStatus, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
+            cardH = Math.Clamp((68 + (pile ? 108 : 62) + 14 + steps.Sum(p => p.After)) * s + High(status, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
         string state = _roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect";
         OptCard(g, cardX, cardY, cardW, cardH, _roomError ? "opt:warn" : _roomBusy ? "retry" : RoomGameRunning ? "play" : "opt:link", state, _roomError ? Color.FromArgb(255, 196, 40, 34) : null);
         float tx = cardX + 24 * s, all = cardW - 48 * s, side = Math.Min(230 * s, all * .46f), tw = tight ? all - side - 18 * s : all, ty = cardY + (tight ? 62 : 68) * s;
@@ -145,8 +146,8 @@ public sealed partial class ClassicSurface
             if (ty + (whole ? h - 4 * s : Math.Min(h, size * 1.5f * s)) > end) { if (whole) ty = end; return 0; }   // (no half of a hint, and none after one left out)
             ArtworkTheme.DrawWrapped(g, text, f, A(c), tx - 2 * s, ty, tw, Math.Min(h, end - ty)); ty += h + after * s; return h;
         }
-        float said = 16.5f; while (said > 12.5f && High(_roomStatus, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
-        Para(_roomStatus, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
+        float said = 16.5f; while (said > 12.5f && High(status, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
+        Para(status, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
         if (_roomRecent.Count > 0)
         {
             int fit = Math.Max(0, (int)((end - ty) / (18 * s)));

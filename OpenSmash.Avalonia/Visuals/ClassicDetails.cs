@@ -87,10 +87,26 @@ public sealed partial class ClassicSurface
     // A new language: fonts (CJK faces) and text outlines are rebuilt, and the mod browser gets the same catalog.
     void OnUiLanguageChanged()
     {
-        _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();InvalidateVisual();
+        _fontCache.Clear();foreach(var path in _pathCache.Values)path.Dispose();_pathCache.Clear();BuildModLines();InvalidateVisual();   // (the mods' rows hold words too)
         _ = MarketplaceScript(UiLocale.WebScript+"window.__opensmashSetLocale && window.__opensmashSetLocale(window.__opensmashLocale);");
     }
-    void LoadSettings() { if(Project!=null)ReadSettings(); }
+    // (a file that another program holds: the page opens with what was read last, and says so)
+    void LoadSettings()
+    {
+        if(Project!=null&&ReadSettingsOrKeep() is {} fault)
+            Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!HasPrompt)Alert("Could not read the settings",fault.Message);});   // (after the page has opened: Navigate closes what is open)
+    }
+    // (reading begins by forgetting what was read before: what a file refuses to give is put back)
+    Exception? ReadSettingsOrKeep()
+    {
+        var was=_iniValues.ToArray();var changed=_changedSettings.ToArray();
+        try{ReadSettings();return null;}
+        catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+        {
+            foreach(var (key,value) in was)_iniValues[key]=value;
+            _changedSettings.UnionWith(changed);return error;
+        }
+    }
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
     public bool ValidateSettingsForPlay()
     {
