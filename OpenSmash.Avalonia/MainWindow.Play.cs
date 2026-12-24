@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         {
             string why = FetchError(error.Message);
             if (SmartAppControl.Blocked(error)) why = SmartAppControl.Advice;
-            if (!_closed) Surface.ShowGameFailure(new("The game didn't start", why, ""), () => Commands.OpenPath(p.PathIn("build")), again: Surface.PrivatePlay == null);
+            if (!_closed) Surface.ShowGameFailure(new("The game didn't start", why, ""), () => Surface.OpenOrSay(p.PathIn("build")), again: Surface.PrivatePlay == null);
             ShowAfterGame();
         }
         finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
@@ -162,7 +162,7 @@ public sealed partial class MainWindow
             var hint = _project == null ? (null, null) : CrashBlame.Hint(_project.Root, started);
             string? mod = hint.Mod != null && Surface.ModIsOn(hint.Mod) ? hint.Mod : null;
             if (hint.Text != null) { end = end with { Body = hint.Text }; Updater.Log(_project!.Root, "crash: " + hint.Text); }
-            Surface.ShowGameFailure(end, () => Commands.OpenPath(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: Surface.PrivatePlay == null);
+            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: Surface.PrivatePlay == null);
         }
         ShowAfterGame();
     }

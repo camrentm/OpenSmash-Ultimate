@@ -59,6 +59,7 @@
     "Connection log": "Journal de connexion",
     "Another program is using this file.": "Un autre programme utilise ce fichier.",
     "The mods tool did not answer. Restart your computer if this happens again.": "L'outil de mods n'a pas répondu. Redémarrez votre ordinateur si cela se reproduit.",
+    "Could not open this": "Impossible d'ouvrir ceci",
     "Could not read the settings": "Lecture des paramètres impossible",
     "Could not save": "Enregistrement impossible",
     "Custom": "Personnalisé",

@@ -167,7 +167,7 @@ sealed class Bitmap : IDisposable
     /// <summary>a frame of the window, as it is written down (WindowFrame.cs)</summary>
     public Bitmap(Shot shot,int w,int h) {(_shot,_w,_h)=(shot,w,h);}
     internal Shot? Shot => _shot;
-    internal SKPicture? Unseen => _image==null?_drawn:null;   // (written down, but not drawn by the card by itself yet)
+    internal SKPicture? Written => _drawn;
     SKPicture? _drawn;
     // (what CardPictures.cs keeps of it, under its lock: its points on the card, when it was last shown, in how many frames without them)
     internal SKImage? OnCard;internal long Shown;internal int Frames;internal bool Wanted,Gone;bool _lent;
@@ -240,8 +240,9 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         }
         if(!_kept&&image.Kept&&CardPictures.Shown(image) is {} there){canvas.DrawImage(there,R(r),how,p);return;}
         var dest=Rectangle.Round(r);
-        // (a kept picture within another, point for point: written into it, so that the card holds no copy of its own of what is only seen in others)
-        if(_kept&&alpha>=1&&blend==SKBlendMode.SrcOver&&dest==r&&image.Unseen is {} drawn&&dest.Width==image.Width&&dest.Height==image.Height)
+        // (a kept picture within another, point for point: written into it. As an image, painting it would keep
+        // the render thread waiting for as long as another thread paints a picture that has it too, 250 ms for the ground of a menu)
+        if(_kept&&alpha>=1&&blend==SKBlendMode.SrcOver&&dest==r&&image.Written is {} drawn&&dest.Width==image.Width&&dest.Height==image.Height)
         {
             var m=canvas.TotalMatrix;
             if(m.ScaleX==1&&m.ScaleY==1&&m.SkewX==0&&m.SkewY==0)

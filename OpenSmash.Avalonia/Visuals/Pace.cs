@@ -42,11 +42,23 @@ public sealed partial class ClassicSurface
             // in is followed by the next only 1/60 s later: skipping those until it was time gave 33 a second in place of 60)
             _resting = true;
             if (_rest == null) { _rest = new DispatcherTimer(); _rest.Tick += (_, _) => Waken(); }
+            if (pace >= 2) GiveBack(_wokenAt);
             _rest.Interval = TimeSpan.FromSeconds(pace < .1 && OperatingSystem.IsWindows() ? pace - .005 : pace);   // (Windows' own timer goes in steps of 1/64 s, up from what is asked)
             _rest.Start(); return;
         }
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; Tick(); NextFrame(); });
     }
+    // Linux keeps what a program has freed, in case it asks again: after 200 s of random use 427 MB stayed at rest and 325 when
+    // minimized, 279 and 148 when it is asked for them. Once each time the launcher comes to rest or out of sight, and beside
+    // the window (0.6 to 6 ms).
+    double _givenBack = -9;
+    void GiveBack(double since)
+    {
+        if (_givenBack == since || !OperatingSystem.IsLinux() || FrozenTime != null) return;
+        _givenBack = since; Task.Run(() => { try { malloc_trim(0); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { } });   // (musl has none)
+    }
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "malloc_trim")] static extern int malloc_trim(nuint keep);
+
     void Waken() { Rested(); if (!_animating) return; Tick(); NextFrame(); }
     void Rested() { _rest?.Stop(); _resting = false; }
 }

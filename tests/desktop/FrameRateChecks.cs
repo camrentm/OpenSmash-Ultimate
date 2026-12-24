@@ -78,7 +78,7 @@ static class FrameRateChecks
                 foreach (string menu in s.HdrSupported ? new[] { "hdr", "vanilla" } : ["vanilla"])   // (the panel is chosen first: the moves above may have ended on another)
                 {
                     typeof(ClassicSurface).GetField("_hover", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(s, "play:open:" + menu); s.InvalidateVisual(); await Task.Delay(100);
-                    await Scene($"into {(menu == "hdr" ? "HDR" : "Vanilla")} and back", 5, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 700); await Task.Delay(500);
+                    await Scene($"into {(menu == "hdr" ? "HDR" : "Vanilla")} and back", 8, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 1300)   /* (the picture beside a menu begins to float .85 s after Enter) */; await Task.Delay(500);
                 }
                 s.OpenPlayMenu("vanilla"); await Task.Delay(900);
                 await Scene("Vanilla, at rest", 3);
