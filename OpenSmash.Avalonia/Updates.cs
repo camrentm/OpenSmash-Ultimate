@@ -153,13 +153,13 @@ public sealed partial class MainWindow
         {
             string line=failureError!=null?ReportUpdateStop(p,failureError,stage):"";   // (v0.5.5: MainWindow.SetupReports.cs)
             Surface.SetUpdateResult("error","Update did not finish: "+failure);
-            Surface.Alert("Update did not finish",failure+"\n\nCompleted work is kept. Pending rebuilds will be retried."+(line.Length>0?"\n\n"+line:""));
+            Surface.Alert("Update did not finish",failure+"\n\n"+OpenSmash.Launcher.UiLocale.Text("Nothing that finished is lost. Update again to go on.")+(line.Length>0?"\n\n"+line:""));
             return;
         }
-        if(restart){try{ScheduleLauncherBuildAndRestart();return;}catch(Exception error){Surface.Alert("Launcher update pending",error.Message);return;}}
+        if(restart){try{ScheduleLauncherBuildAndRestart();return;}catch(Exception error){Surface.Alert("The launcher was not updated",error.Message);return;}}
         await CheckUpdates();
         if(!_closed)Surface.Alert("OpenSmash updated",launcherReplaced
-            ?"Your game files, settings and save were kept. The game rebuild completed. The launcher was updated too: close it and open it again to use the new one."
-            :"Your game files, settings and save were kept. The game rebuild completed. If launcher sources changed, install its new release asset or rebuild it with the .NET SDK.");
+            ?"Your game files, settings and save were kept. Close the launcher and open it again to use the new one."
+            :"Your game files, settings and save were kept.");
     }
 }
