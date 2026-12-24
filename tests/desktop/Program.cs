@@ -39,6 +39,13 @@ if(args.Contains("--stress"))
     if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
     StressChecks.Longer(args);return;
 }
+if(args.Contains("--pad-tour"))
+{   // (only the walk over every page with a controller, PadTourChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-pads-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--input-fixture"))
 {
     Console.WriteLine("PROMPT");Console.WriteLine(Console.ReadLine());Console.WriteLine(Environment.GetEnvironmentVariable("SSBU_GUI_INSTALL"));return;

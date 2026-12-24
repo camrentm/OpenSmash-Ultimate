@@ -21,6 +21,7 @@ public sealed partial class MainWindow
                 case "escape": Surface.MarketplaceLeave(); return;
                 case "sound": Surface.MarketplaceSound(Get("name")); return;
                 case "detail": return;
+                case "type": Surface.MarketplaceType(Get("text")); return;
                 case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;
             }

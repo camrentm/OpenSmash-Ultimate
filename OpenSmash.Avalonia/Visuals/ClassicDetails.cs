@@ -195,7 +195,7 @@ public sealed partial class ClassicSurface
         {string group=_mods.FirstOrDefault(m=>_modLines[row].Names.Contains(m.Name))?.Group??"";if(!_openGroups.Remove(group))_openGroups.Add(group);BuildModLines();return true;}
         if(id.StartsWith("modrow:")||id.StartsWith("modtoggle:")){if(int.TryParse(id[(id.IndexOf(':')+1)..],out int switched))ModToggle(id[3]=='r'?switched-ModActionCount:switched);return true;}   // (anywhere on a mod's row: its switch)
         if(id=="setup_log"){Alert("Log",string.Join("\n",_setupLog.Split('\n',StringSplitOptions.RemoveEmptyEntries).TakeLast(12)));return true;}
-        if(id=="modfind"){_modFindOn=true;return true;}
+        if(id=="modfind"){if(_padKey)OpenBoard("Search",_modFind,40,false,text=>{_modFind=text.Trim();ModsRefilter(true);},fresh:true);else _modFindOn=true;return true;}   // (PadBoard.cs)
         if(id=="modfind:clear"){ModsSearchOff();return true;}
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
         if(id.StartsWith("modremove:")&&int.TryParse(id[10..],out int gone)&&gone>=0&&gone<_modLines.Count)

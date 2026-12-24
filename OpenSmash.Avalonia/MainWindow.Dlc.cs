@@ -1,4 +1,3 @@
-using Avalonia.Platform.Storage;
 using OpenSmash.Core;
 using OpenSmash.Launcher;
 
@@ -14,14 +13,15 @@ public sealed partial class MainWindow
         if (Surface.DlcBusy) return;
         string root = RequireProject().Root;
         if (!Directory.Exists(Path.GetDirectoryName(DlcList.File(root)))) { Surface.Alert("Set up the game first", "DLC is added to a game that is already set up."); return; }
-        string[] picked = folder ? await PickDlcFolder("Folder with your DLC files, or an emulator's registered folder") : await PickDlcFiles();
+        string[] picked = folder ? await PickDlcFolder("Folder with your DLC files, or an emulator's registered folder", "Add a folder")
+            : await PickFiles(UiLocale.Text("Your DLC files"), "Your DLC files", "Switch DLC", [.. DlcList.Extensions], many: true, others: true);
         if (picked.Length == 0) return;
         // (the install's keys folder; else keys beside the DLC; else the ones setup found, an emulator's; else asked for)
         string beside = folder ? picked[0] : Path.GetDirectoryName(picked[0]) ?? "";
         string? keys = DlcList.SavedKeys(root) ?? new[] { beside, Surface.KeysFolder }.FirstOrDefault(DlcList.HasKeys);
         if (keys == null)
         {
-            keys = (await PickDlcFolder("Folder with your prod.keys")).FirstOrDefault();
+            keys = await PickFolder(UiLocale.Text("Folder with your prod.keys"), "Keys", file: "prod.keys", found: "prod.keys found", places: KeyPlaces());
             if (keys == null) return;
             if (!DlcList.HasKeys(keys)) { Surface.Alert("No keys found", UiLocale.Format("There is no prod.keys in {0}.", keys)); return; }
         }
@@ -55,17 +55,5 @@ public sealed partial class MainWindow
         finally { Surface.EndDlc(answer, failed); }
     }
 
-    async Task<string[]> PickDlcFolder(string title)
-    {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLocale.Text(title), AllowMultiple = false });
-        return folders.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray();
-    }
-
-    async Task<string[]> PickDlcFiles()
-    {
-        // (both cases: a file dialog on Linux tells .NSP from .nsp)
-        var types = new FilePickerFileType("Switch DLC") { Patterns = DlcList.Extensions.SelectMany(e => new[] { "*" + e, "*" + e.ToUpperInvariant() }).ToArray() };
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = UiLocale.Text("Your DLC files"), AllowMultiple = true, FileTypeFilter = [types, FilePickerFileTypes.All] });
-        return files.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray();
-    }
+    async Task<string[]> PickDlcFolder(string title, string heading) => await PickFolder(UiLocale.Text(title), heading) is { } folder ? [folder] : [];
 }

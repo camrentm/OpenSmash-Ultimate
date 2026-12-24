@@ -1142,6 +1142,10 @@ public sealed partial class ClassicSurface
         return true;
     }
 
+    // A pad has no letters to type into the open list: its upper button brings the keyboard on the screen.
+    bool FighterSearchHere => _view == "profile" && !IsInstaller && _fighterPickOpen && !HasPrompt;
+    void SearchFighters() => OpenBoard("Search", _fighterQuery, 24, false, text => { _fighterQuery = text.Trim(); _fighterSel = _fighterFirst = 0; }, fresh: true);
+
     // (while the list is open every key is its own)
     bool FighterPickKey(Key key)
     {

@@ -1754,6 +1754,9 @@
     "The game crashed in the plugin {0}, one of the plugins every modded game loads.": "El juego se cerró por un error en el plugin {0}, que carga todo juego con mods.",
     "The game crashed in the game's code, called from the plugin {0}.": "El juego se cerró por un error en su propio código, llamado desde el plugin {0}.",
     "The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".": "El juego se cerró por un error en su propio código, llamado desde el plugin {0} del mod «{1}».",
-    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "El juego se cerró por un error en su propio código, llamado desde el plugin {0}, que carga todo juego con mods."
+    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "El juego se cerró por un error en su propio código, llamado desde el plugin {0}, que carga todo juego con mods.",
+    "{0} chosen": "{0} seleccionados",
+    "Nothing to choose in here.": "Aquí no hay nada que elegir.",
+    "Close OpenSmash?": "¿Cerrar OpenSmash?"
   }
 }

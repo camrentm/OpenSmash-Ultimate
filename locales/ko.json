@@ -1753,6 +1753,9 @@
     "The game crashed in the plugin {0}, one of the plugins every modded game loads.": "모드를 쓰면 항상 불러오는 플러그인 {0}에서 게임이 비정상 종료되었습니다.",
     "The game crashed in the game's code, called from the plugin {0}.": "플러그인 {0}이(가) 호출한 게임 코드에서 게임이 비정상 종료되었습니다.",
     "The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".": "모드 “{1}”의 플러그인 {0}이(가) 호출한 게임 코드에서 게임이 비정상 종료되었습니다.",
-    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "모드를 쓰면 항상 불러오는 플러그인 {0}이(가) 호출한 게임 코드에서 게임이 비정상 종료되었습니다."
+    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "모드를 쓰면 항상 불러오는 플러그인 {0}이(가) 호출한 게임 코드에서 게임이 비정상 종료되었습니다.",
+    "{0} chosen": "{0}개 선택됨",
+    "Nothing to choose in here.": "여기에는 선택할 것이 없습니다.",
+    "Close OpenSmash?": "OpenSmash를 닫을까요?"
   }
 }

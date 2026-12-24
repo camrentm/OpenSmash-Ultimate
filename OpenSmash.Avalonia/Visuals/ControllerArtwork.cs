@@ -249,7 +249,7 @@ public sealed partial class ClassicSurface
         bool shown = _keys;
         _keys = true; _hover = "";
         if (items.Count == 0) return true;
-        if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; return true; }
+        if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; _padReveal = true; return true; }
         // (between the four of the D-pad as on the cross itself, a changed one's Default to its right first; every other step is the nearest item, PadMenu.cs)
         // (the keyboard page has three such crosses, two with the stick's click in the middle)
         string mine = _remapFocus.Replace(":set:", ":clear:"), on = _remapFocus.Replace(":clear:", ":set:"), arm = new[] { "UP", "DOWN", "LEFT", "RIGHT" }.FirstOrDefault(a => on.EndsWith(":" + a) || on.EndsWith("_" + a)) ?? "", stem = on[..^arm.Length];
@@ -271,6 +271,8 @@ public sealed partial class ClassicSurface
         {   // (up and down keep to what is right over or under it: the columns stand close together)
             var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
             to = NextItem(column, column.FindIndex(h => h.Id == from.Id), key) ?? NextItem(items, at, key);
+            // (nothing is level with the list of controllers: Right goes to what is nearest at its right, further down)
+            if (to == null && key == Key.Right && _remapFocus == "remap:pads" && !_padsOpen) to = items.Where(h => h.R.Left >= from.R.Right).OrderBy(h => h.R.Left - from.R.Right + Math.Abs(h.R.Top - from.R.Bottom)).Select(h => h.Id).FirstOrDefault();
         }
         if (to != null) { _remapFocus = to; _padSays = ""; _padReveal = true; } else if (key == Key.Left && SettingsSide && !_padsOpen) LeavePads(); else Bump(key);   // (Feel.cs)
         return true;

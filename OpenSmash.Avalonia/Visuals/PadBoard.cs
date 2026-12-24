@@ -6,14 +6,15 @@ using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift, Code; public required Action<string> Done; }
+    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift, Code, Fresh; public required Action<string> Done; }
     TextBoard? _board; double _boardAt;
     static readonly string[] BoardSmall = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm.:/"], BoardLarge = ["!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM,;'"];
     internal string? BoardText => _board?.Text;
 
-    void OpenBoard(string title, string text, int max, bool secret, Action<string> done)
+    /// <param name="fresh">the text is only a suggestion or an earlier search: the first letter takes its place</param>
+    void OpenBoard(string title, string text, int max, bool secret, Action<string> done, bool fresh = false)
     {
-        _board = new TextBoard { Title = title, Text = text, Max = max, Secret = secret, Done = done }; _boardAt = Now; _hover = "";
+        _board = new TextBoard { Title = title, Text = text, Max = max, Secret = secret, Fresh = fresh && text != "", Done = done }; _boardAt = Now; _hover = "";
         UpdateNativeControls(); InvalidateVisual();
     }
     void CloseBoard(bool keep)
@@ -44,12 +45,13 @@ public sealed partial class ClassicSurface
             }
             return;
         }
+        if (_board!.Fresh && text.Any(c => !char.IsControl(c))) { _board.Text = ""; _board.Fresh = false; }
         foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
     }
-    void BoardDelete() { if (_board!.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    void BoardDelete() { if (_board!.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
     void BoardKeyDown(Key key)
     {
-        if (key == Key.Escape && _padKey) BoardDelete();
+        if (key == Key.Escape && _padKey && _board!.Text != "") BoardDelete();   // (with nothing left to take away it leads out)
         else if (key == Key.Escape) CloseBoard(false);
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
@@ -102,6 +104,7 @@ public sealed partial class ClassicSurface
         string shown = b.Code ? "" : b.Secret ? new string('\u2022', b.Text.Length) : b.Text; var f = FB(24 * k, true);
         float Width(string t) => t == "" ? 0 : ArtworkTheme.TextWidth(g, t + "|", f, localize: false) - ArtworkTheme.TextWidth(g, "|", f, localize: false);
         while (shown.Length > 0 && Width(shown) > fw - 44 * k) shown = shown[1..];
+        if (b.Fresh) using (var marked = new SolidBrush(A(PillYellow))) g.FillRectangle(marked, fx + 17 * k, fy + 9 * k, Width(shown) + 4 * k, fh - 18 * k);   // (as chosen text is in the other boxes: Look.cs)
         if (shown != "") ArtworkTheme.DrawText(g, shown, f, A(OptInk), fx + 16 * k, fy + 10 * k, fw, fh - 12 * k, localize: false);
         if (!b.Code && (FrozenTime != null || (Now - _boardAt) % 1 < .6)) using (var caret = new SolidBrush(A(Vivid(PageColor())))) g.FillRectangle(caret, fx + 19 * k + Width(shown), fy + 11 * k, 3 * k, fh - 22 * k);
 
