@@ -156,6 +156,7 @@ public sealed partial class MainWindow : Window
                 case var arena when arena.StartsWith("arena:"):await ArenaAction(arena);break;   // (MainWindow.Arena.cs)
                 case "min":MinimizeWindow();break;
                 case "max":WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;break;
+                case "newsagain":if(!_newsAsked)_=NewsRefresh();break;   // (the News page after a failed fetch)
                 case "newslink":if(Surface.NewsLink.Length>0)Commands.OpenPath(Surface.NewsLink);break;   // (the News page's button)
                 case "project:ready":await CheckExternalChanges(atBoot:true);break;
                 case "project:choose":await ChooseProject();break;
