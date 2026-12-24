@@ -335,6 +335,7 @@ public sealed partial class ClassicSurface
 
         string framed = _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;
         if (framed != _presetFramed) (_presetFramedWas, _presetFramed, _presetFramedAt) = (_presetFramed, framed, _presetFramed == "" ? -9 : Now);
+        _soundAt = framed;   // (MenuSounds.cs)
         float flash = 1 - Clamp01((float)(Now - _presetFramedAt) / .16f);
         void Flash(string id, float fx, float fy, float fw, float fh) { if (id == framed && flash > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * flash)))) g.FillRectangle(b, fx, fy, fw, fh); }
         // (the columns come in from the page's edges, a row after the other)

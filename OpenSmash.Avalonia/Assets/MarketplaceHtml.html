@@ -2251,13 +2251,17 @@ const pick = (() => {
     : state.detail ? el.dFiles.querySelector("[data-download]:not(:disabled)") || el.backBtn
     : el.grid.querySelector(".card:not(.empty), button") || el.tabs.querySelector(".active");
 
+  // The launcher makes the sounds: move, choose, back or bump.
+  const sound = name => bridge.post("sound", { name: name });
+  let turning = false;   // (the pictures under a mod's large one are clicked as they are picked)
+
   function go(node, quiet) {
     if (!node) return;
     if (now !== node) {
       if (now) now.classList.remove("picked");
       now = node;
       node.classList.add("picked");
-      if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); node.click(); return; }
+      if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); turning = true; node.click(); turning = false; return; }
     }
     name = nameOf(node);
     const help = HELP.find(item => node.matches(item[0]));
@@ -2290,7 +2294,7 @@ const pick = (() => {
   function move(key) {
     moved = true;
     const all = things();
-    if (!all.includes(now)) { go(first()); return; }
+    if (!all.includes(now)) { sound("move"); go(first()); return; }
     const level = key === "ArrowLeft" || key === "ArrowRight", c = now.getBoundingClientRect();
     const group = node => node.closest(".grid, .tabs, .topbar, .pager, .strip, .detail-bar, .sort-list, .sheet-actions") || document.body;
     const gap = (a0, a1, b0, b1) => Math.max(0, a0 - b1, b0 - a1);
@@ -2311,8 +2315,9 @@ const pick = (() => {
     if (box) {
       const b = box.getBoundingClientRect(), r = best && best.getBoundingClientRect(), way = key === "ArrowDown" ? 1 : -1;
       const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
-      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { scrollBy(box, way * box.clientHeight * .4); return; }
+      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
     }
+    sound(best ? "move" : "bump");
     if (best) { if (now === el.search) el.search.blur(); go(best); return; }
     // (nothing further that way: a small nudge, as on the launcher's own pages)
     const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
@@ -2321,8 +2326,12 @@ const pick = (() => {
 
   document.addEventListener("pointermove", event => {
     const node = event.target.closest && event.target.closest(THINGS);
-    if (node && node !== now && area().contains(node)) { moved = true; go(node, true); }
+    if (node && node !== now && area().contains(node)) { moved = true; sound("move"); go(node, true); }
   });
+  document.addEventListener("click", event => {
+    const node = !turning && event.target.closest && event.target.closest(THINGS);
+    if (node && node !== el.search) sound(node === el.backBtn || node === el.reqCancel ? "back" : "choose");
+  }, true);
   // (typing goes to the search from anywhere on the list)
   function key(k, event) {
     if (k.startsWith("Arrow")) {
@@ -2356,6 +2365,7 @@ window.__osm.key = k => pick.key(k, null);
 
 /* Esc closes the question, the list of orders, the mod's page, then clears the search, then asks the host to go back. */
 function escape() {
+  if (!el.reqModal.hidden || !el.sortList.hidden || state.detail || el.search.value) bridge.post("sound", { name: "back" });
   if (!el.reqModal.hidden) closeRequirementPrompt();
   else if (!el.sortList.hidden) openSort(false);
   else if (state.detail) closeDetail();

@@ -404,6 +404,7 @@ public sealed partial class ClassicSurface
             float since = ModsLitFor(litAction != "" ? litAction : _modBar != "" ? _modBar : "mod:" + (picked < 0 ? "" : string.Join("/", _modLines[picked].Names)) + _modPart);
             if (ModsWide) PaintModPicture(g, W, H, picked);
             PaintSectionHead(g, "Mods");
+            _soundAt = _modBar + _modPart + (_openDropdownKey != null ? _dropdownHoverIndex : "");   // (MenuSounds.cs)
             PaintModTiles(g, ModTiles(), litAction, since);
 
             // List. _modScroll is a pixel offset in unscaled units; rows grow when they carry a description.

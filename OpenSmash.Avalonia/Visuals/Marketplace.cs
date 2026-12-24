@@ -14,6 +14,14 @@ public sealed partial class ClassicSurface
     string _marketplaceError = "", _marketplaceHelp = "";
     /// <summary>the page's own line for the help bar: what is picked in it</summary>
     public void MarketplaceHelp(string text) { _marketplaceHelp = text; InvalidateVisual(); }
+    // The page says what was done on it, and the sounds are the ones of every other page.
+    public void MarketplaceSound(string name)
+    {
+        if (_view != "mods_browser") return;
+        Fired("web");   // (so that its new help line does not count as another move: MenuSounds.cs)
+        Sound(name switch { "choose" => MenuSound.Choose, "back" => MenuSound.Back, "bump" => MenuSound.Bump, _ => MenuSound.Move });
+    }
+    public void MarketplaceLeave() { BackSound(); Navigate("mods"); }
     // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.
     bool MarketplaceKey(Key key)
     {

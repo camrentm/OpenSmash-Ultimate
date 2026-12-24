@@ -18,7 +18,8 @@ public sealed partial class MainWindow
             switch (type)
             {
                 case "ready": Surface.MarketplaceLoaded(); await PushMarketplaceState(); return;
-                case "escape": Surface.Navigate("mods"); return;
+                case "escape": Surface.MarketplaceLeave(); return;
+                case "sound": Surface.MarketplaceSound(Get("name")); return;
                 case "detail": return;
                 case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;

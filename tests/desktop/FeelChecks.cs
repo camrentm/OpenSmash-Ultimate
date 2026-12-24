@@ -56,6 +56,15 @@ static class FeelChecks
             Check(over > 40, "the pointer can go over everything on every page");
             window.MouseMove(new(2, 300)); Frame(); Frame();
 
+            s.Navigate("mods"); Frame(); Frame(); s.Activate("modfind:clear"); Press(Key.Down); Frame(); heard.Clear();
+            Press(Key.Up); Frame(); Press(Key.Down); Frame();
+            Check(heard.SequenceEqual([MenuSound.Move, MenuSound.Move]), "each step on the Mods page makes the move sound once");
+            s.Navigate("mods_browser"); Frame(); Frame(); heard.Clear();
+            Press(Key.Down); s.MarketplaceSound("bump"); s.MarketplaceHelp("Another line."); Frame(.02); Frame(); s.MarketplaceSound("choose");
+            Check(heard.SequenceEqual([MenuSound.Bump, MenuSound.Choose]), "what is done in Browse mods makes the same sounds, once each");
+            heard.Clear(); s.MarketplaceLeave(); Frame(.02); Frame();
+            Check(s.CurrentView == "mods" && heard.SequenceEqual([MenuSound.Back]), "leaving Browse mods makes the back sound");
+
             s.SoundsOn = false; heard.Clear(); Frame(); Press(Key.Right); Press(Key.PageDown); Frame();
             Check(heard.Count == 0 && File.ReadAllText(Path.Combine(root, "build", "menu_sounds.txt")).Trim() == "off", "menu sounds switched off stay silent and are remembered");
             s.SoundsOn = true;
