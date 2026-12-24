@@ -85,6 +85,14 @@ static class ProfileChecks
             surface.Activate("comp:fighter");Frame($"profile-new-fighters-{w}x{h}");
             Check(Mastery.FighterKeys.Take(5).All(k=>asked.Contains(Fighters.IconFolder(k)!)),"Profile: the fighter list shows stock icons");
             Check(hits.Any(x=>x.Id.StartsWith("comp:pick:"))&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"Profile: the fighter list stays in the window at {w}x{h}");
+            {   // (what is selected stays in sight, with keys and with the wheel)
+                int Number(string field)=>(int)type.GetField(field,BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)!;
+                bool Seen()=>Number("_fighterSel")>=Number("_fighterFirst")&&Number("_fighterSel")<Number("_fighterFirst")+Number("_fighterShown");
+                for(int i=0;i<25;i++)type.GetMethod("FighterPickKey",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,[Avalonia.Input.Key.Down]);
+                bool held=Seen()&&Number("_fighterSel")==25;
+                for(int i=0;i<8;i++)type.GetMethod("FighterWheel",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,[-1.0]);
+                Check(held&&Seen()&&Number("_fighterSel")>25,$"Profile: the selected fighter stays in sight at {w}x{h}");
+            }
             surface.Activate("comp:fighter");
             // the player further down than the ten: a row of their own under them, on the boards they are on
             {

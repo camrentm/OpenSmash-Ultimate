@@ -387,9 +387,12 @@ public sealed partial class ClassicSurface
         if (low) gap = 11 * s;
         float bh = (low ? 46 : 52) * s, by = bottom - bh, rowH = (low ? 40 : 44) * s, half = (w - gap) / 2;
         bool manage = c.AccountMode && c.AccountPage;
-        float bpx = manage ? TileSize(21 * s, half, "Account", "Sign out") : 21 * s;
-        if (manage) ProfileTile(g, "community:manage", "Account", "person", x, by, half, bh, false, bpx, 26 * s, 0, true);
-        ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + half + gap : x, by, manage ? half : w, bh, false, bpx, manage ? 0 : 26 * s, 26 * s, true);
+        // (the two are as wide as each other, until one's name in this language needs more room)
+        float Needs(string label) => 21 * s * 1.9f + NameWidth(UiLocale.Text(label), 21 * s) + 48 * s;
+        float mw = Needs("Sign out") <= half && Needs("Account") <= half ? half : (w - gap) * Needs("Account") / (Needs("Account") + Needs("Sign out"));
+        float bpx = manage ? Math.Min(TileSize(21 * s, mw, "Account"), TileSize(21 * s, w - gap - mw, "Sign out")) : 21 * s;
+        if (manage) ProfileTile(g, "community:manage", "Account", "person", x, by, mw, bh, false, bpx, 26 * s, 0, true);
+        ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + mw + gap : x, by, manage ? w - gap - mw : w, bh, false, bpx, manage ? 0 : 26 * s, 26 * s, true);
         float ry = by - gap - rowH;
         bool shownOn = _profSel == "community:shown"; float end = 112 * s;
         Color rc = PageColor();
@@ -558,8 +561,8 @@ public sealed partial class ClassicSurface
         y += 22 * s;
         var list = m.Fighters.Take(Math.Max(1, (int)((bottom - y) / (24.5f * s)))).ToList();
         rowH = Math.Min((bottom - y) / list.Count, 32 * s); icon = Math.Min(rowH - s, 28 * s);
-        // (the names all alike: as large as the longest fits beside its points)
-        float npx = 15 * s * list.Min(r => Math.Clamp((cPoints - ArtworkTheme.TextWidth(g, N(r.Total), FB(15 * s, true), 0, false) - 10 * s - x - icon - 6 * s) / ArtworkTheme.TextWidth(g, Mastery.FighterName(r.Fighter), FB(15 * s, true), 0, false) * .98f, .8f, 1));
+        // (the names all alike: as large as the longest fits beside its points; one that is far too long gets smaller by itself)
+        float npx = 15 * s * list.Min(r => Math.Clamp((cPoints - ArtworkTheme.TextWidth(g, N(r.Total), FB(15 * s, true), 0, false) - 10 * s - x - icon - 6 * s) / ArtworkTheme.TextWidth(g, Mastery.FighterName(r.Fighter), FB(15 * s, true), 0, false) * .98f, .88f, 1));
         float whole = _alpha; int row = 0;
         foreach (var r in list)
         {   // (one after the other when they arrive)
@@ -570,7 +573,8 @@ public sealed partial class ClassicSurface
             float pw = ArtworkTheme.Label(g, N(r.Total), FB(15 * s, true), A(PaperInk), 0, y, rowH, 0, StringAlignment.Far, cPoints);
             string name = Mastery.FighterName(r.Fighter);
             float room = cPoints - pw - 10 * s - x - icon - 6 * s;
-            var nf = FB(npx, true);
+            float nw = ArtworkTheme.TextWidth(g, name, FB(npx, true), 0, false);
+            var nf = FB(nw > room ? npx * Math.Max(.78f, room / nw * .98f) : npx, true);
             DrawName(g, NewsFit(g, name, nf, room), nf, PaperInk, x + icon + 6 * s, y, rowH);
             ArtworkTheme.Label(g, N(r.Games), FB(14 * s), A(PaperMuted), 0, y, rowH, 0, StringAlignment.Far, cGames);
             ArtworkTheme.Label(g, N(r.Wins), FB(14 * s), A(PaperMuted), 0, y, rowH, 0, StringAlignment.Far, cWins);
@@ -601,7 +605,9 @@ public sealed partial class ClassicSurface
             string gsp = N(r.Gsp);
             if (c.FighterRanks.TryGetValue(r.Fighter, out int fr) && fr > 0) gsp = $"#{fr}   " + gsp;
             float gw = ArtworkTheme.Label(g, gsp, FB(15 * s, true), A(PaperInk), x, y, rowH, 0, StringAlignment.Far, w);
-            ArtworkTheme.Label(g, NewsFit(g, DiscordAccount.FighterName(r.Fighter), FB(14.5f * s, true), w - gw - 10 * s), FB(14.5f * s, true), A(PaperInk), x, y, rowH);
+            string name = DiscordAccount.FighterName(r.Fighter); float icon = 28 * s;
+            using (new Scheme(ArtworkTheme, Paper, PaperInk, Slate)) DrawFighter(g, name, x, y + (rowH - icon) / 2, icon);
+            DrawName(g, NewsFit(g, name, FB(14.5f * s, true), w - gw - icon - 16 * s), FB(14.5f * s, true), PaperInk, x + icon + 6 * s, y, rowH);
             y += rowH;
         }
     }
@@ -1025,7 +1031,8 @@ public sealed partial class ClassicSurface
     bool FighterWheel(double delta)
     {
         if (!_fighterPickOpen) return false;
-        _fighterFirst = Math.Max(0, _fighterFirst - Math.Sign(delta) * 3);   // (PaintFighterPick keeps it inside the list)
+        _fighterFirst = Math.Clamp(_fighterFirst - Math.Sign(delta) * 3, 0, Math.Max(0, FighterEntries().Count - _fighterShown));
+        PickFighterLine(Math.Clamp(_fighterSel, _fighterFirst, _fighterFirst + _fighterShown - 1));   // (the selected one stays in sight)
         InvalidateVisual();
         return true;
     }
@@ -1046,8 +1053,8 @@ public sealed partial class ClassicSurface
             _keys = true;
             if (key is Key.Up or Key.Left ? _fighterSel == 0 : _fighterSel >= rows.Count - 1) Bump(key);
             PickFighterLine(Math.Clamp(_fighterSel + key switch { Key.Down => 1, Key.Up => -1, Key.Right => _fighterShown, _ => -_fighterShown }, 0, Math.Max(0, rows.Count - 1)));
-            if (_fighterSel < _fighterFirst) _fighterFirst = _fighterSel;
-            if (_fighterSel >= _fighterFirst + _fighterShown) _fighterFirst = _fighterSel - _fighterShown + 1;
+            int ahead = _fighterShown > 3 ? 1 : 0;   // (the next one shows before it is reached, and a held key never outruns the list)
+            _fighterFirst = Math.Clamp(Math.Clamp(_fighterFirst, _fighterSel - _fighterShown + 1 + ahead, _fighterSel - ahead), 0, Math.Max(0, rows.Count - _fighterShown));
         }
         else if (key == Key.Enter) { if (_fighterSel < rows.Count) Activate("comp:pick:" + rows[_fighterSel]); }
         else if (key == Key.Escape) _fighterPickOpen = false;
