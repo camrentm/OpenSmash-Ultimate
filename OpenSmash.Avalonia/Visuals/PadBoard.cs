@@ -51,7 +51,7 @@ public sealed partial class ClassicSurface
     void BoardDelete() { if (_board!.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
     void BoardKeyDown(Key key)
     {
-        if (key == Key.Escape && _padKey && _board!.Text != "") BoardDelete();   // (with nothing left to take away it leads out)
+        if (key == Key.Escape && _padKey) BoardDelete();
         else if (key == Key.Escape) CloseBoard(false);
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);

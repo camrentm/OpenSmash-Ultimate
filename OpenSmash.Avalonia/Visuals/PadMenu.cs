@@ -230,7 +230,7 @@ public sealed partial class ClassicSurface
             var (yes, back) = PadConfirm(_usedPad!); bool cube = IsGameCube(_usedPad!);
             return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
-        if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], _board.Text == "" ? "Back" : "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], _board.Text == "" ? "Back" : "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
+        if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
         if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
