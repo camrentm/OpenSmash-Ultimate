@@ -126,7 +126,7 @@ static class SettingsChecks
             s.Navigate("play"); s.Navigate("settings"); s.FrozenTime += 1; Render(); Render();
             Entries($"{w} × {h}: the tiles", everyday, true);
             Shot($"settings-{w}x{h}-tiles");
-            foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Privacy" })
+            foreach (string tab in new[] { "Game", "Display & Graphics", "Online", "Privacy" })
             {
                 s.FrozenTime += 1; s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
                 var bad = rows.Cast<(string Key, System.Drawing.RectangleF Name, System.Drawing.RectangleF Control)>().Where(r => r.Name.Right > r.Control.Left || r.Name.Height > r.Control.Height + 20 * scale).Select(r => r.Key).ToArray();
@@ -176,8 +176,8 @@ static class SettingsChecks
         Check(Field<string[]>(Setting(surface, "lobby"), "Values").Where(v => v != "yuzu").SequenceEqual(SettingDefaults.Choices["lobby"].Where(v => v != "host")) && Field<string[]>(Setting(surface, "window"), "Values").SequenceEqual(SettingDefaults.Choices["window"]), "lists offer the game menu's choices (Online mode's Yuzu room aside: the launcher's own, never written for the game)");
         Check(surface.ValidateSettingsForPlay() && Files(root).SequenceEqual(before), "fresh: Play writes no file (" + string.Join(", ", Files(root).Except(before)) + ")");
         string? asked = null; surface.ActionRequested += a => asked = a;
-        surface.Activate("set:" + Array.IndexOf(Settings(surface), Setting(surface, "remap")));
-        Check(asked == "settings:remap", "Controllers' remap row asks for the remap page");
+        surface.Navigate("remap"); surface.Activate("settings:pads");
+        Check(asked == "settings:pads", "Controls' button asks for controllers.ini");
         window.Close();
     }
 

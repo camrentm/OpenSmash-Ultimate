@@ -170,6 +170,8 @@ else:
             {
                 window.Width = w; window.Height = h; surface.Activate("ps:sel:" + id);
                 Frame($"presets-{(id == tournament.Id ? "default" : "long")}-{w}x{h}");
+                MoveChecks.Walk(window, () => typeof(OpenSmash.Visuals.ClassicSurface).GetField("_presetFocus", Any)!.GetValue(surface) as string is { Length: > 0 } on ? on : (string)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_presetFramed", Any)!.GetValue(surface)!, $"presets at {w}x{h}");
+                surface.Activate("ps:sel:" + id);
                 var own2 = hits.Where(x => x.Id.StartsWith("ps:")).ToList();
                 Check(own2.Count > 10 && own2.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Bottom <= h && own2.All(b => a.Id == b.Id || !System.Drawing.RectangleF.Inflate(a.R, -1, -1).IntersectsWith(b.R))), $"presets: everything clickable is in the window and clear of the rest at {w}x{h}");
             }

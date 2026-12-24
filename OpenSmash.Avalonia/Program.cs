@@ -25,11 +25,21 @@ internal static class Program
         }
         Arguments = args;
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)
-        AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
-            // (room on the graphics card for the pages' pictures: WindowFrame.cs)
-            .With(new SkiaOptions{MaxGpuResourceSizeBytes=192L<<20})
-            .StartWithClassicDesktopLifetime(args);
+        Builder().StartWithClassicDesktopLifetime(args);
     }
+    /// <summary>the launcher as it runs; tests/desktop --frame-rate measures with the same settings</summary>
+    // (room on the graphics card for the pages' pictures, WindowFrame.cs: Skia's own 28 MB do not hold one maximized page and the
+    // window's layer, and then the page is sent to the card again in every frame)
+    internal static AppBuilder Builder()=>AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace()
+        .With(new SkiaOptions{MaxGpuResourceSizeBytes=192L<<20})
+        // (Windows: how the frames get to the screen. Avalonia's first choice, WinUI's composition, showed one at every second refresh of the
+        // screen: 82 a second at 165 Hz, a swap chain of the window's own 161 to 165, 2560x1600 on a Radeon 780M. OPENSMASH_PRESENT=winui,
+        // direct or redirect chooses another)
+        .With(new Win32PlatformOptions{CompositionMode=[..Environment.GetEnvironmentVariable("OPENSMASH_PRESENT")?.ToLowerInvariant() switch
+        {
+            "winui"=>[Win32CompositionMode.WinUIComposition],"direct"=>[Win32CompositionMode.DirectComposition],"redirect"=>Array.Empty<Win32CompositionMode>(),
+            _=>new[]{Win32CompositionMode.LowLatencyDxgiSwapChain,Win32CompositionMode.WinUIComposition,Win32CompositionMode.DirectComposition}
+        },Win32CompositionMode.RedirectionSurface]});
 }
 
 public sealed class App : Application

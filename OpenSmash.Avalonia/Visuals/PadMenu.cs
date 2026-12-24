@@ -15,18 +15,26 @@ public sealed partial class ClassicSurface
     SharedPads? _menuPads;
     IReadOnlyList<PadDevice> _menuList = [];
     DispatcherTimer? _menuTimer;
-    long _menuMoved; HashSet<string> _menuHeld = [];
+    int[] _menuMoved = []; HashSet<string> _menuHeld = [];
     string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
     double _menuWayAt, _menuScanAt;
     bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
 
-    void StartMenuPads()
+    internal void StartMenuPads()
     {
         _menuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _menuTimer.Tick += (_, _) => PollMenuPads();
+        _menuTimer.Tick += (_, _) =>
+        {
+            PollMenuPads(); if (_menuTimer == null) return;
+            var next = TimeSpan.FromMilliseconds(MenuPadsWait()); if (_menuTimer.Interval != next) _menuTimer.Interval = next;
+        };
         _menuTimer.Start();
     }
-    void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
+    // Milliseconds to the next reading: four a second look for a pad, or for the window to come back to the front; with one in
+    // use every frame, and every other while the page rests (Pace.cs), which no press is too short for.
+    internal int MenuPadsWait() => _menuPads == null || _menuList.Count == 0 || TopLevel.GetTopLevel(this) is Window { IsActive: false } ? 250
+        : _remap == null && Now - _wokenAt > Living ? 32 : 16;
+    internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
     void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
     SharedPads MenuPads(string root)
     {
@@ -53,20 +61,20 @@ public sealed partial class ClassicSurface
             var now = _menuPads!.Pressed(pad.Id); var (x, y) = _menuPads.Stick(pad.Id, false);
             foreach (string c in now) { held.Add(pad.Id + ":" + c); if (!_menuHeld.Contains(pad.Id + ":" + c)) pressed.Add((pad, c)); }
             if (way != "") continue;
-            int far = _menuWay == "" ? 20000 : 13000;   // (let go further in than it was taken: no flutter at the edge)
-            way = now.Contains("dpup") ? "Up" : now.Contains("dpdown") ? "Down" : now.Contains("dpleft") ? "Left" : now.Contains("dpright") ? "Right"
-                : Math.Max(Math.Abs(x), Math.Abs(y)) < far ? "" : Math.Abs(x) > Math.Abs(y) ? x < 0 ? "Left" : "Right" : y < 0 ? "Up" : "Down";
+            way = PadWay(now, x, y, _menuWay);
             if (way != "") from = pad;
         }
         if (_remap != null)
         {   // (the layout and the sticks page show what the pads do: they stay awake while something is pressed or moved)
-            long moved = _menuList.Sum(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return (long)(lx / 800) + ly / 800 * 101L + rx / 800 * 10007L + ry / 800 * 1000003L; });
-            if (!held.SetEquals(_menuHeld) || moved != _menuMoved) InvalidateVisual();
-            _menuMoved = moved;
+            // (measured from where they were when that was last shown: a worn stick that trembles between two values does not count)
+            int[] sticks = [.. _menuList.SelectMany(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return new[] { lx, ly, rx, ry }; })];
+            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 700).Any();
+            if (moved) _menuMoved = sticks;
+            if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
         _menuHeld = held;
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
-        bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring, skip = _menuSkip || taken || !active;
+        bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
         if (skip)
         {
@@ -81,6 +89,19 @@ public sealed partial class ClassicSurface
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
         PadKey(from!, Enum.Parse<Key>(way));
+    }
+
+    // The way a pad is held, after the way it was held before. A thumb on Right easily touches Up as well, and a stick is
+    // seldom pushed quite straight: the way that was there first stays until it is let go or clearly left.
+    internal static string PadWay(ISet<string> held, int x, int y, string was)
+    {
+        var cross = new[] { ("dpup", "Up"), ("dpdown", "Down"), ("dpleft", "Left"), ("dpright", "Right") }.Where(d => held.Contains(d.Item1)).Select(d => d.Item2).ToArray();
+        if (cross.Length > 0) return cross.Contains(was) ? was : cross.Length == 1 ? cross[0] : "";   // (two at the same moment: neither, until one is left)
+        int far = was == "" ? 20000 : 13000;   // (let go further in than it was taken: no flutter at the edge)
+        int ax = Math.Abs(x), ay = Math.Abs(y);
+        if (Math.Max(ax, ay) < far) return "";
+        bool level = was is "Left" or "Right" ? ax * 3L > ay * 2L : was is "Up" or "Down" ? ax * 2L > ay * 3L : ax > ay;
+        return level ? x < 0 ? "Left" : "Right" : y < 0 ? "Up" : "Down";
     }
 
     static bool IsGameCube(PadDevice pad) => pad.Type.Equals("gamecube", StringComparison.OrdinalIgnoreCase) || pad.Name.Contains("gamecube", StringComparison.OrdinalIgnoreCase);
@@ -146,8 +167,8 @@ public sealed partial class ClassicSurface
     void KeepFocus()
     {
         if (!_keys) return;
-        if (_view == "remap" && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
-        { _remapFocus = _hits.FirstOrDefault(h => RemapFocusable(h.Id)).Id ?? ""; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
+        if (OnPadPage && !InColumn && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
+        { _remapFocus = FirstPadItem(); if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
@@ -179,24 +200,24 @@ public sealed partial class ClassicSurface
         if (NextItem(items, at, key) is not { } to) return HasPrompt || key is Key.Up or Key.Down;
         _hover = to; return true;
     }
-    // The nearest item that way: Left and Right stay on their row, Up and Down try their own column first.
+    // The item on that side (Moves.cs). Left and Right stay on their row; Up and Down go on to the nearest one in another
+    // column where their own has nothing more.
     string? NextItem(List<(string Id, RectangleF R)> items, int at, Key key)
     {
-        var c = items[at].R;
-        float cx = c.X + c.Width / 2, cy = c.Y + c.Height / 2;
-        bool sideways = key is Key.Left or Key.Right;
-        var next = new List<(string Id, float Along, float Off)>();
-        foreach (var (id, r2) in items)
+        // (a small button that lies in a larger one, as a changed button's Default does: from the one to the other)
+        var me = items[at]; bool sideways = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1;
+        static PointF Middle(RectangleF r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
+        string? to = !sideways ? null : items.Where(i => i.Id != me.Id && (me.R.Contains(Middle(i.R)) || i.R.Contains(Middle(me.R))) && (Middle(i.R).X - Middle(me.R).X) * way > 1).Select(i => i.Id).FirstOrDefault();
+        to ??= Neighbour(items.Select(i => (i.Id, Corners(i.R))).ToList(), me.Id, key);
+        if (to == null && !sideways)
         {
-            float dx = r2.X + r2.Width / 2 - cx, dy = r2.Y + r2.Height / 2 - cy;
-            float along = key switch { Key.Up => -dy, Key.Down => dy, Key.Left => -dx, _ => dx };
-            if (along <= 1 || sideways && (r2.Bottom <= c.Top || r2.Top >= c.Bottom)) continue;
-            if (!sideways && (r2.Right <= c.Left - 40 * _s || r2.Left >= c.Right + 40 * _s)) along += 2000 * _s;
-            next.Add((id, along, Math.Abs(sideways ? dy : dx)));
+            var c = me.R;
+            var on = items.Select(i => (i.Id, Along: Math.Max(0, key == Key.Up ? c.Top - i.R.Bottom : i.R.Top - c.Bottom), Past: (Middle(i.R).Y - Middle(c).Y) * way, Off: Math.Max(c.Left - i.R.Right, i.R.Left - c.Right))).Where(i => i.Id != me.Id && i.Past > 1).ToList();
+            if (on.Count > 0) { float near = on.Min(i => i.Along) + 10 * _s; to = on.Where(i => i.Along <= near).MinBy(i => i.Off).Id; }
         }
-        if (next.Count == 0) return null;
-        float near = next.Min(n => n.Along), band = sideways ? 1 : 10 * _s;
-        return next.Where(n => n.Along <= near + band).MinBy(n => n.Off).Id;
+        if (to != null) _lastMove = (me.Id, to, key);
+        return to;
+        static (float X, float Y)[] Corners(RectangleF r) => [(r.Left, r.Top), (r.Right, r.Top), (r.Right, r.Bottom), (r.Left, r.Bottom)];
     }
 
     // ---- the buttons at the left of the help bar ----
@@ -221,7 +242,7 @@ public sealed partial class ClassicSurface
             return [.. hints];
         }
         if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : "Back"));   // (it empties the search first)
-        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
             hints.Add(([Sign(Key.Space)], "Remove"));

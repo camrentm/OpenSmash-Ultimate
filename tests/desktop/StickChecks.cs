@@ -161,7 +161,7 @@ static class StickChecks
             void Action(string id) => ((Task)typeof(MainWindow).GetMethod("Action", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, [id])!).GetAwaiter().GetResult();
             surface.Navigate("sticks");   // (the old page: now the Button layout page)
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            Check(surface.CurrentView == "remap" && surface.Sticks?.Selected?.Name == "Pro Controller #2", "sticks: the Button layout page has the sticks, with the pads listed");
+            Check(surface.OnPadPage && surface.Sticks?.Selected?.Name == "Pro Controller #2", "sticks: the Button layout page has the sticks, with the pads listed");
             pads.List.Add(new PadDevice(4, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));
             surface.Remap!.Poll(); surface.Sticks!.Poll();
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -186,7 +186,7 @@ static class StickChecks
             Check(surface.Sticks?.Measuring == true, "sticks: CALIBRATE starts measuring");
             surface.Focus();
             window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
-            Check(surface.CurrentView == "remap" && surface.Sticks?.Measuring == false, "sticks: Esc stops the measurement first");
+            Check(surface.OnPadPage && surface.Sticks?.Measuring == false, "sticks: Esc stops the measurement first");
             // (a picture mid-measurement: the left stick drifting, rolled most of the way round)
             pads.L = At(130, 0.88); pads.R = At(130, 0.98);
             var st = surface.Sticks!;
@@ -206,7 +206,7 @@ static class StickChecks
                     frame.Save(Path.Combine(Path.GetDirectoryName(shot)!, "launcher-settings-sticks.png"));
                 }
             surface.Activate("nav:back");
-            Check(surface.CurrentView == "settings" && surface.Sticks == null, "sticks: back returns to settings");
+            Check(surface.InColumn && surface.Sticks?.Measuring != true, "sticks: back returns to the categories");
 
             // Arrows and Enter work the buttons, as on the remap page.
             void Key(Avalonia.Input.PhysicalKey key) { window.KeyPressQwerty(key, Avalonia.Input.RawInputModifiers.None); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }

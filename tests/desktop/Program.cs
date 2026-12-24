@@ -8,12 +8,20 @@ using OpenSmash.Core;
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
+if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
 if (args.Contains("--process-fixture"))
 {
     Console.WriteLine("stdout fixture");
     Console.Error.WriteLine("stderr fixture");
     Console.WriteLine(args[^1]);
     Environment.ExitCode = 7;
+    return;
+}
+if(args.Contains("--moves"))
+{   // (only where the arrows lead, MoveChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
+    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--input-fixture"))
@@ -160,6 +168,7 @@ try
     int earlyExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-fail-fixture"],root),Path.Combine(root,"early-game.log"),()=>earlyReady++);
     Check(earlyExit==9&&earlyReady==0,"startup crashes retain their exit code without hiding the launcher");
 
+    OpenSmash.Visuals.WindowFrame.UseCard(false);   // (no window opens on a black frame to ask for one: WindowFrameChecks.cs)
     AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions {
         UseHeadlessDrawing = false }).SetupWithoutStarting();
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
@@ -438,6 +447,7 @@ try
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
+    MoveChecks.Run(root);
     RandomChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);

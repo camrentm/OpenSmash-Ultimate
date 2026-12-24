@@ -167,13 +167,23 @@ sealed class Bitmap : IDisposable
     /// <summary>a frame of the window, as it is written down (WindowFrame.cs)</summary>
     public Bitmap(Shot shot,int w,int h) {(_shot,_w,_h)=(shot,w,h);}
     internal Shot? Shot => _shot;
+    SKPicture? _drawn;
+    /// <summary>a kept picture, only written down: the graphics card draws it into its own memory when it is first shown, and again if
+    /// it had to make room there. The processor neither paints it nor holds it, unless something asks for its points.</summary>
+    public static Bitmap ForCard(int w,int h,Action<Graphics> paint)
+    {
+        using var recorder=new SKPictureRecorder();
+        using(var g=Graphics.ForCard(recorder.BeginRecording(new SKRect(0,0,w,h))))paint(g);
+        return new Bitmap(recorder.EndRecording(),w,h);
+    }
+    Bitmap(SKPicture drawn,int w,int h) {(_drawn,_w,_h)=(drawn,w,h);}
     SKBitmap Painted()
     {
         var all=new SKBitmap(_w,_h,SKColorType.Bgra8888,SKAlphaType.Premul);all.Erase(SKColors.Transparent);
-        using(var c=new SKCanvas(all))c.DrawPicture(_shot!.Picture);return all;
+        using(var c=new SKCanvas(all))c.DrawPicture(_drawn??_shot!.Picture);return all;
     }
     // For the graphics card: the same points, not copied. They must not change any more, or the card would go on showing the old ones.
-    internal SKImage Image() {if(_image==null){Native.SetImmutable();_image=SKImage.FromBitmap(Native);}return _image;}
+    internal SKImage Image() {if(_drawn!=null)return _image??=SKImage.FromPicture(_drawn,new SKSizeI(_w,_h));if(_image==null){Native.SetImmutable();_image=SKImage.FromBitmap(Native);}return _image;}
     internal SKImage Image(int w,int h) {if(_small==null||_small.Width!=w||_small.Height!=h){_small?.Dispose();var one=Scaled(w,h);one.SetImmutable();_small=SKImage.FromBitmap(one);}return _small;}
     public Bitmap(int w, int h) { Native = new(w,h, SKColorType.Bgra8888, SKAlphaType.Premul); Native.Erase(SKColors.Transparent); }
     public Bitmap(SKBitmap bitmap) { Native = bitmap; }
@@ -184,8 +194,8 @@ sealed class Bitmap : IDisposable
         if(_scaled==null||_scaled.Width!=w||_scaled.Height!=h){_scaled?.Dispose();_scaled=Native.Resize(new SKImageInfo(w,h,Native.ColorType,Native.AlphaType),new SKSamplingOptions(SKCubicResampler.Mitchell));}
         return _scaled??Native;
     }
-    internal static bool Shrinks(Bitmap image,Rectangle dest)=>dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
-    public void Dispose() {Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_shot?.Release();_shot=null;}
+    internal static bool Shrinks(Bitmap image,Rectangle dest)=>image._drawn==null&&dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
+    public void Dispose() {Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_drawn?.Dispose();_drawn=null;_shot?.Release();_shot=null;}
 }
 sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics? windows=null,System.Drawing.Bitmap? windowsFrame=null) : IDisposable
 {

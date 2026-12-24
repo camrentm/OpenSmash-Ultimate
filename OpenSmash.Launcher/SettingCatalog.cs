@@ -144,16 +144,11 @@ namespace OpenSmash.Launcher
                     Labels = new[] { "Player 1", "Player 2", "Player 3", "Player 4", "Player 5", "Player 6", "Player 7", "Player 8", "None" } },
             new() { Key = "background", Tab = "Controls", Section = "Controllers", Label = "Controllers in background", GameLabel = "Controllers in background",
                     Values = new[] { "1", "0" }, Labels = new[] { "On", "Off" } },
-            new() { Key = "remap", Tab = "Controls", Section = "Controllers", Label = "Button layout", Kind = SettingKind.Button,
+            new() { Key = "remap", Tab = "Controls", Section = "Controllers", Label = "Button layout", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (in Avalonia the Controls page is the controller itself: ControllerArtwork.cs)
                     Values = new[] { "open" }, Labels = new[] { "Remap" } },
-            // (for every controller; the Windows launcher has them on its Button layout page, for each kind of controller)
-            new() { Key = "dpad_moves", Tab = "Controls", Section = "Controllers", Label = "D-pad moves", GameLabel = "D-pad moves", In = SettingLaunchers.Avalonia,
-                    Values = OnOff, Labels = OnOffLabels },
-            new() { Key = "stick_taunts", Tab = "Controls", Section = "Controllers", Label = "Stick taunts", GameLabel = "Stick taunts", In = SettingLaunchers.Avalonia,
-                    Values = OnOff, Labels = OnOffLabels },
-            new() { Key = "sticks", Tab = "Controls", Section = "Controllers", Label = "Calibrate sticks", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (dead zone and outer zone for the pad: StickPage.cs; in Avalonia they are on the Button layout page)
+            new() { Key = "sticks", Tab = "Controls", Section = "Controllers", Label = "Calibrate sticks", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (dead zone and outer zone for the pad: StickPage.cs; in Avalonia they are on the Controls page)
                     Values = new[] { "open" }, Labels = new[] { "Start" } },
-            new() { Key = "pads", Tab = "Controls", Section = "Controllers", Label = "Controller file", GameLabel = "Open controllers.ini", Kind = SettingKind.Button,   // (a name, not a file name: the button names the file)
+            new() { Key = "pads", Tab = "Controls", Section = "Controllers", Label = "Controller file", GameLabel = "Open controllers.ini", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (a name, not a file name: the button names the file)
                     Values = new[] { "open" }, Labels = new[] { "Edit controllers.ini" } },
         };
 

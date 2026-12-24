@@ -143,18 +143,22 @@ public sealed partial class ClassicSurface
         { var old = _scenes.MinBy(v => (v.Key.Item1 == _playKept.Panels || v.Key.Item1 == _playKept.Alone, v.Value.Used)); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
         if (!_early.TryRemove(key, out var image))
         {
-            image = new Bitmap(key.Item2, key.Item3);
             float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
             _drawingIn++;
-            try { using var g = Graphics.FromImage(image); paint(g, key.Item2, key.Item3); } finally { _drawingIn--; }
+            try
+            {
+                if (WindowFrame.OnCard) image = Bitmap.ForCard(key.Item2, key.Item3, g => paint(g, key.Item2, key.Item3));
+                else { image = new Bitmap(key.Item2, key.Item3); using var g = Graphics.FromImage(image); paint(g, key.Item2, key.Item3); }
+            }
+            finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         _scenes[key] = (image, ++_sceneUse);
         return image;
     }
     // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
-    // (with a graphics card each is held twice, here and on the card, and a new one costs little: fewer are kept)
-    long SceneRoom => WindowFrame.OnCard ? Math.Max(8_000_000, WindowPoints * 6) : Math.Max(36_000_000, WindowPoints * 10);
+    // (with a graphics card they are only written down here, a few KB each: what the card itself holds of them has its own limit, Program.cs)
+    long SceneRoom => WindowFrame.OnCard ? Math.Max(60_000_000, WindowPoints * 40) : Math.Max(36_000_000, WindowPoints * 10);
     long WindowPoints => _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height;
     // (what coming back to Play begins with goes last)
     (string Panels, string Alone) _playKept = ("", "");
@@ -191,7 +195,7 @@ public sealed partial class ClassicSurface
     string _earlyFor = "";
     void FieldsEarly(IEnumerable<(string Id, Color C, float W, float H, int Seed, float Dark)> fields, string state)
     {
-        if (_earlyFor == state || FrozenTime != null && !WipeWhenFrozen) return;
+        if (WindowFrame.OnCard || _earlyFor == state || FrozenTime != null && !WipeWhenFrozen) return;
         _earlyFor = state;
         var all = fields.Select(f => (f, Key: ("field:" + f.Id + f.C.ToArgb(), Math.Max(1, (int)MathF.Ceiling(f.W)), Math.Max(1, (int)MathF.Ceiling(f.H))))).Where(f => !_scenes.ContainsKey(f.Key)).ToArray();
         foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();   // (the window had another size)

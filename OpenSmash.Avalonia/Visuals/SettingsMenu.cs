@@ -18,14 +18,14 @@ public sealed partial class ClassicSurface
         bool same = _settingsOpen && TabGroup(tab) == TabGroup(_settingsTab); int was = _settingsTab;
         if (same && tab == was) return;
         _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SectionStart(tab);
-        MoveSettings(same ? Math.Sign(tab - was) : 1);
+        MoveSettings(same ? Math.Sign(tab - was) : 1); FollowPadPage();   // (ControllerArtwork.cs)
     }
     void CloseSettingsPage()
     {
-        CommitEdit();
+        CommitEdit(); StopWaiting();
         if (SettingsSide) { _sideColumn = true; _openDropdownKey = null; _hover = ""; return; }   // (SettingsColumn.cs)
         _settingsOpen = false; _openDropdownKey = null; _hover = "";
-        MoveSettings(-1);
+        MoveSettings(-1); FollowPadPage();
     }
 
     // From the tiles to a page and back: what was there leaves the way the rest goes, quickly, as the new one comes in.
@@ -275,6 +275,7 @@ public sealed partial class ClassicSurface
         if (text == "") return;
         float room = w - 14 * s - end, tw = WordWidth(text, px); if (tw > room) px *= Math.Max(.5f, room / tw);
         string shown = UiLocaleText(text);
+        for (int i = 0; i < 4 && WordWidth(shown, px) > room; i++) px *= .985f;   // (the width does not shrink quite as the size does)
         while (shown.Length > 1 && WordWidth(shown, px) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
         PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 112, 123, 131));
         if (arrow) Poly(g, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .5f), (x + w - 30 * s, y + h / 2 - 4 * s), (x + w - 14 * s, y + h / 2 - 4 * s), (x + w - 22 * s, y + h / 2 + 6 * s));
@@ -304,9 +305,7 @@ public sealed partial class ClassicSurface
     static string[] RowCards(string key) => key switch
     {
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
-        "remap" => ["pad", "retry", "opt:stick", "opt:keys", "opt:page"],
         "arena_open" => ["gear", "arena", "opt:window", "opt:sound", "pad"],
-        "pads" => ["opt:page", "pad", "opt:wrench", "opt:stick", "opt:keys"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
     };
     void OptCards(Graphics g, string key, float x, float y, float w, float h, bool on)

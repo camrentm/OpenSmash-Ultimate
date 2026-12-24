@@ -20,7 +20,7 @@ public sealed partial class ClassicSurface
         "lobby" => "opt:online", "region" => "opt:pin", "code" or "room_password" => "opt:key", "server" or "room_server" => "opt:server", "direct" => "opt:link",
         "name" or "room_nickname" => "person", "net_ping" => "opt:bars", "online_delay" => "opt:watch", "room_format" => "opt:cube",
         "reports" => "opt:warn", "setup_reports" => "opt:wrench", "telemetry" => "board",
-        "keyboard_player" => "opt:keys", "background" => "opt:window", "dpad_moves" => "opt:cross", "stick_taunts" => "opt:stick", "menu_sounds" => "opt:note", "remap" => "pad", "pads" => "opt:page", "save_disk" => "opt:drive",
+        "keyboard_player" => "opt:keys", "background" => "opt:window", "menu_sounds" => "opt:note", "remap" => "pad", "pads" => "opt:page", "save_disk" => "opt:drive",
         "arena_about" => "arena", "arena_progress" or "arena_update" => "get", "arena_open" => "gear", "arena_remove" => "bin", "arena_cancel" => "cancel",
         _ => "note",
     };
@@ -87,6 +87,7 @@ public sealed partial class ClassicSurface
             "opt:stick" => [[Oval(24, 11.5f, 14, 9.5f)], [P((20, 23), (28, 23), (28.6f, 31), (19.4f, 31))], [[.. ArcLine(0, 0, 1, 180, 180).Select(p => (24 + 20 * p.X, 41 + 11 * p.Y)), (44, 46), (4, 46)], P((15.6f, 34.5f), (32.4f, 34.5f), (32, 37.5f), (16, 37.5f))]],
             "opt:cross" => [[P((17, 3), (31, 3), (31, 17), (45, 17), (45, 31), (31, 31), (31, 45), (17, 45), (17, 31), (3, 31), (3, 17), (17, 17)), P((24, 7), (28, 12.5f), (20, 12.5f)), P((24, 41), (20, 35.5f), (28, 35.5f)), P((7, 24), (12.5f, 20), (12.5f, 28)), P((41, 24), (35.5f, 28), (35.5f, 20))]],
             "opt:note" => [[P((16, 7), (43, 2), (43, 13), (16, 18))], [Box(16, 10, 5, 29)], [Box(38, 6, 5, 28)], [Oval(12.5f, 39, 9, 6.5f)], [Oval(34.5f, 34, 9, 6.5f)]],
+            "opt:pause" => [[Box(9, 5, 11, 38)], [Box(28, 5, 11, 38)]],
             "opt:page" => [[P((7, 1), (29, 1), (29, 13), (41, 13), (41, 47), (7, 47)), Box(13, 20, 22, 4), Box(13, 28, 22, 4), Box(13, 36, 14, 4)], [P((32, 1), (41, 10), (32, 10))]],
             _ => null,
         };

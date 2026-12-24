@@ -13,6 +13,8 @@ public sealed class CommunityView
     public DiscordToken? Account;
     // (v0.5.0) the account (MainWindow.Account.cs): with a service in the build it replaces the Discord token above
     public bool AccountMode, AccountPage;
+    // (the session kept from last time: being taken up again; or kept, but the accounts server could not be reached)
+    public bool Resuming, Unreachable;
     public OpenSmash.Core.Profile? Me;
     public string? BoardId;   // the account's row on the leaderboard, as the lobby's /gsp/me gave it
     public bool SignedIn => AccountMode ? Me != null : Account != null;
@@ -41,6 +43,7 @@ public sealed class CommunityView
     public bool FighterAsked;
     // a fighter's stock icon (PNG bytes, OpenSmash.Core.Fighters) once downloaded; null meanwhile or without one
     public Func<string, byte[]?>? IconBytes;
+    public int Icons;   // (goes up when one has come: what was drawn without it is drawn again)
 
     // One answer of CommunityFeed.Fetch: a lobby that answers nothing is offline, the last numbers kept.
     public void Apply(LobbyStatus? status, string? board, string accountHash)

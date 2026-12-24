@@ -31,26 +31,26 @@ public sealed partial class ClassicSurface
         int[] pages = SettingsTiles().SelectMany(SettingsGroupMembers).ToArray(); int at = Array.IndexOf(pages, _settingsTab);
         int[] next = SettingsSide ? [.. pages.OrderBy(p => Math.Abs(Array.IndexOf(pages, p) - at))] : !_settingsOpen ? [_settingsTab] : [.. new[] { at + 1, at - 1 }.Where(i => i >= 0 && i < pages.Length).Select(i => pages[i])];
         string Name(int t) => $"{t}:{W}x{H}:{PageColor().ToArgb()}:{OpenSmash.Launcher.UiLocale.Language}";
-        int tab = next.FirstOrDefault(t => !_warmed.Contains(Name(t)) && (_settingsTabs[t].Name != "Storage" || _storageText.Length > 0), -1);
-        if (tab < 0) { if (_settingsOpen && _settingsTabs[_settingsTab].Name == "Controls") WarmRemap(g, W, H); return; }
+        int tab = next.FirstOrDefault(t => !_warmed.Contains(Name(t)) && (_settingsTabs[t].Name != "Storage" || _storageText.Length > 0) && (!PadTab(t) || t != _settingsTab && _menuPads != null), -1);   // (Controls: with the pads there are)
+        if (tab < 0) { WarmKeyboard(g, W, H); return; }
         // (the page is painted as it will be, into nothing; what it leaves behind, the frame that follows sets again)
         var was = (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _settingsMaxScroll, _settingsScrollScale, _optId, _optAt, _corner);
         (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _warming, _drawing) = (tab, true, SectionStart(tab), "", 0, true, 0);
         var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
+        if (PadTab(tab)) EnterRemap();
         try { PaintSettings(g, W, H); if (_drawing == 0) { _settingsTab = was._settingsTab; _warmed.Add(Name(tab)); } }
-        finally { g.Restore(st); _warming = false; (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _settingsMaxScroll, _settingsScrollScale, _optId, _optAt, _corner) = was; }
+        finally { g.Restore(st); _warming = false; if (PadTab(tab)) LeaveRemap(); (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _settingsMaxScroll, _settingsScrollScale, _optId, _optAt, _corner) = was; }
     }
 
-    // Button layout, one press away from Controls, the same way, once the pads are open: the page as it opens, then the keyboard.
-    void WarmRemap(Graphics g, int W, int H)
+    // The keyboard, one press away from a controller on Controls, the same way.
+    void WarmKeyboard(Graphics g, int W, int H)
     {
-        string name = $"remap:{W}x{H}:{_usedPad?.Id}:{_menuList.Count}:{OpenSmash.Launcher.UiLocale.Language}";
-        if (_menuPads == null || Now - _warmFrom < .5) return;
-        bool board = _warmed.Contains(name); if (board && (_menuList.Count == 0 || _warmed.Contains(name + ":keyboard"))) return;
-        string help = _help, view = _view; var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
-        EnterRemap(); (_view, _keyboardPicked, _warming, _warmLeft, _drawing) = ("remap", board, true, false, 0);
-        try { PollPads(); PaintRemap(g, W, H); if (!_warmLeft) _warmed.Add(board ? name + ":keyboard" : name); }
-        finally { _warming = false; _view = view; LeaveRemap(); g.Restore(st); _help = help; }
+        string name = $"keyboard:{W}x{H}:{OpenSmash.Launcher.UiLocale.Language}";
+        if (!OnPadPage || OnKeyboard || PadsBusy || _remap == null || Now - _warmFrom < .5 || _warmed.Contains(name)) return;
+        var was = (_help, _settingsScroll, _settingsMaxScroll, _remapFocus, _soundAt); var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
+        (_keyboardPicked, _warming, _warmLeft, _drawing) = (true, true, false, 0);
+        try { PaintSettings(g, W, H); if (!_warmLeft) _warmed.Add(name); }
+        finally { _warming = _keyboardPicked = false; g.Restore(st); (_help, _settingsScroll, _settingsMaxScroll, _remapFocus, _soundAt) = was; }
     }
 
     // The first frame of a page can still take a moment. What moves on it starts with that frame, not while it is being drawn.

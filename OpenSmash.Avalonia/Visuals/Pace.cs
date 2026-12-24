@@ -24,9 +24,10 @@ public sealed partial class ClassicSurface
     double Pace()
     {
         double since = Now - _wokenAt; bool front = TopLevel.GetTopLevel(this) is not Window w || w.IsActive;
-        bool busy = _loadOn || _running || Now - _movesAt < 1;   // (_running: the setup pages' own work)
+        bool busy = _loadOn || Now - _movesAt < 1;
         if (StartingGame) return 0;
         if (GameRunning) return since < Full && front ? 0 : 10;   // (and nothing is painted behind the game: Tick)
+        if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
         if (since < Full) return front ? 0 : 1 / 30.0;
         if (front && (busy || since < Living)) return 1 / 60.0;
         return busy ? .25 : front ? 2 : 10;
@@ -36,13 +37,15 @@ public sealed partial class ClassicSurface
     {
         if (!_animating) return;
         double pace = Pace();
-        if (pace > .1)
-        {   // (a timer, not a frame of the screen: those would go on 60 to 165 times a second for nothing)
+        if (pace > 0)
+        {   // (a timer, not a frame of the screen: those would go on 60 to 165 times a second for nothing. And one that nothing is painted
+            // in is followed by the next only 1/60 s later: skipping those until it was time gave 33 a second in place of 60)
             _resting = true;
             if (_rest == null) { _rest = new DispatcherTimer(); _rest.Tick += (_, _) => Waken(); }
-            _rest.Interval = TimeSpan.FromSeconds(pace); _rest.Start(); return;
+            _rest.Interval = TimeSpan.FromSeconds(pace < .1 && OperatingSystem.IsWindows() ? pace - .005 : pace);   // (Windows' own timer goes in steps of 1/64 s, up from what is asked)
+            _rest.Start(); return;
         }
-        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; if (pace == 0 || Now - _paintedAt > pace - .004) Tick(); NextFrame(); });
+        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; Tick(); NextFrame(); });
     }
     void Waken() { Rested(); if (!_animating) return; Tick(); NextFrame(); }
     void Rested() { _rest?.Stop(); _resting = false; }

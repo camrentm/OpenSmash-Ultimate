@@ -112,6 +112,10 @@ namespace OpenSmash.Core
         public Profile Me { get; private set; }
         /// <summary>signed in: a session AND its profile read (between the two, Me has an id but no username yet)</summary>
         public bool SignedIn => Me != null && !string.IsNullOrEmpty(Me.Username);
+        /// <summary>a session of an earlier start is kept on this PC (it may turn out to have been revoked)</summary>
+        public bool HasSession => File.Exists(sessionFile);
+        /// <summary>how the message of an AccountException begins when no answer came from the accounts server</summary>
+        public const string Unreachable = "Cannot reach the accounts server: ";
         /// <summary>opens a URL in the player's browser (the launcher's own way; tests catch it)</summary>
         public Action<string> OpenBrowser = url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 
@@ -225,8 +229,10 @@ namespace OpenSmash.Core
 
         public async Task SignOutAsync()
         {
-            if (access != null) try { await RequestAsync("POST", "/auth/v1/logout", "{}", access); } catch { }
+            // (this PC first: without a connection the request takes up to 20 s to fail, and the player stayed signed in for it)
+            string was = access;
             SignOutLocal();
+            if (was != null) try { await RequestAsync("POST", "/auth/v1/logout", "{}", was); } catch { }
         }
 
         void SignOutLocal()
@@ -352,12 +358,14 @@ namespace OpenSmash.Core
             try { rs = await http.SendAsync(rq); }
             catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException)
             {   // (#507) the inner exception names the real cause (DNS, TLS, refused)
-                throw new AccountException("Cannot reach the accounts server: " + e.Message + (e.InnerException != null ? " (" + e.InnerException.Message + ")" : ""));
+                throw new AccountException(Unreachable + e.Message + (e.InnerException != null ? " (" + e.InnerException.Message + ")" : ""));
             }
             using (rs)
             {
                 string text = await rs.Content.ReadAsStringAsync();
                 if (!rs.IsSuccessStatusCode) throw new AccountException("The accounts server answered " + (int)rs.StatusCode, (int)rs.StatusCode, text);
+                // (a network with a sign-in page of its own answers everything with that page: read as JSON it threw where nobody expects it)
+                if (rs.Content.Headers.ContentType?.MediaType == "text/html") throw new AccountException(Unreachable + "this network answered with a web page");
                 return text;
             }
         }

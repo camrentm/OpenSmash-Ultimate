@@ -170,6 +170,13 @@ static class SetupChecks
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step();
         Check(p.Chosen == "bootstrap:cancel", "setup: the download has Cancel chosen"); p.Clear("download");
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("bootstrap:cancel") && !p.Asked.Contains("close"), "setup: Esc cancels a download");
+        p.Asked.Clear(); p.S.CancellingBootstrap(); p.Step(); p.Press("south"); Check(p.Chosen == "bootstrap:cancel" && p.Asked.Count == 0, "setup: a download being cancelled is not cancelled twice"); p.Clear("download being cancelled");
+        p.S.FinishBootstrap(note: "Download cancelled. Nothing was changed."); p.Step(); Check(p.Chosen == "bootstrap:download" && p.Get<string>("_bootstrapError") == "" && p.Get<string>("_help").StartsWith("Download cancelled"), "setup: a cancelled download is not an error");
+        // (what is in the folder already)
+        string places = Path.Combine(temporary, "setup-places"), taken = Path.Combine(places, "taken"), here = Path.Combine(places, "here"); Directory.CreateDirectory(Path.Combine(taken, "OpenSmash")); File.WriteAllText(Path.Combine(taken, "OpenSmash", "other.txt"), "synthetic");
+        foreach (string d in new[] { "runtime", "tools" }) Directory.CreateDirectory(Path.Combine(here, "OpenSmash", d)); File.WriteAllText(Path.Combine(here, "OpenSmash", "tools", "os_mods.py"), "");
+        p.S.SetBootstrapParent(taken); p.Step(); p.Asked.Clear(); p.Set("_setupSel", "bootstrap:download"); p.Press("south"); Check(p.Chosen == "bootstrap:browse" && p.Asked.Count == 0, "setup: a folder with other files in it is not downloaded into"); p.Clear("folder with other files");
+        p.S.SetBootstrapParent(here); p.Step(); Check(p.S.BootstrapHere, "setup: an OpenSmash that is there already is opened"); p.S.SetBootstrapParent(temporary); p.Step(); Check(!p.S.BootstrapHere, "setup: and an empty place is free");
         p.S.FinishBootstrap("Synthetic connection failure."); p.Step(); p.Clear("stopped download"); p.Reach("stopped download", w => p.Key(Arrow(w)));
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("close"), "setup: Esc closes the first start");
     }
@@ -262,6 +269,28 @@ static class SetupChecks
         finally { if (!had) File.Delete(script); if (!hadBuild) File.Delete(build); }
     }
 
+    // A stop the player asked for, a full drive, and too little room for a build.
+    static void Trouble(Page p)
+    {
+        string First() => p.Get<System.Collections.IList>("_steps").Cast<object>().Select(s => (string)s.GetType().GetField("State")!.GetValue(s)!).First();
+        p.S.BeginInstall(); p.S.ReceiveInstallLine("[1/2] Synthetic step"); p.Step(); p.Asked.Clear(); p.S.StoppingInstall(); p.Step(); p.Press("south");
+        Check(p.Chosen == "act:stop" && !p.Asked.Contains("act:stop"), "setup: a build being stopped is not stopped twice"); p.Clear("build being stopped");
+        p.S.EndInstall(130); p.Step(); Check(p.Chosen == "act:resume" && First() == "stop" && p.Get<string>("_errMsg") == "", "setup: the player's own stop is not an error"); p.Clear("build the player stopped");
+        p.S.BeginInstall(); p.S.ReceiveInstallLine("[1/2] Synthetic step"); p.S.ReceiveInstallLine("OSError: [Errno 28] No space left on device"); p.S.ReceiveInstallLine("ERROR: synthetic (see above)"); p.S.EndInstall(1); p.Step();
+        Check(First() == "fail" && p.Get<string>("_errShown").StartsWith("The drive is full") && p.S.InstallFailureInfo().Error.Contains("synthetic"), "setup: a full drive is said plainly, and the report keeps the error");
+        // (the question about the shaders waits under the one about stopping, whichever came first)
+        var answers = new List<string>(); p.S.InputRequested += answers.Add; p.S.BeginInstall();
+        p.S.ReceiveInstallLine("SHADER_PRIORITY?"); p.S.Confirm("Stop the build?", "Words.", () => { }, "Stop", "Keep going"); p.S.Confirm("Stop the build?", "Words.", () => { }, "Stop", "Keep going"); p.Key(PhysicalKey.Escape); Check(p.S.HasPrompt && answers.Count == 0, "setup: Keep going brings the shader question back"); p.S.Activate("modal:yes"); Check(!p.S.HasPrompt && answers.SequenceEqual(["high"]), "setup: which is then answered");
+        p.S.Confirm("Stop the build?", "Words.", () => { }, "Stop", "Keep going"); p.S.ReceiveInstallLine("SHADER_PRIORITY?"); p.S.Activate("modal:no"); Check(p.S.HasPrompt && answers.Count == 1, "setup: and it does not take the place of an open question"); p.S.Activate("modal:mid"); Check(answers.SequenceEqual(["high", "medium"]), "setup: nor is it lost");
+        p.S.EndInstall(1); p.S.Navigate("setup"); p.Step();
+        var here = p.S.Project!; typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(here.Root, DesktopPlatform.Windows)); bool could = p.S.SaveDiskSupported; p.S.SaveDiskSupported = true;
+        p.S.SpaceForTest = _ => 500; Check(!p.S.AskForSpace(), "setup: with room there is no question");
+        p.S.SpaceForTest = _ => 50; p.Asked.Clear(); Check(p.S.AskForSpace() && p.S.HasPrompt, "setup: a drive without room is asked about before the build"); p.S.Activate("modal:no"); Check(!p.S.SaveDiskOn, "setup: Go back changes nothing");
+        p.S.AskForSpace(); p.S.Activate("modal:yes"); Check(p.S.SaveDiskOn && !p.S.AskForSpace(), "setup: Save space makes it fit");
+        p.S.SpaceForTest = _ => 5; Check(p.S.AskForSpace(), "setup: far too little room is told"); p.S.Activate("modal:yes"); p.S.Activate("opt:save_disk"); Check(!p.S.SaveDiskOn, "setup: Save disk space is one of the options");
+        p.S.SpaceForTest = _ => 500; p.S.SaveDiskSupported = could; typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); p.Step();
+    }
+
     static void Build(Page p, string root)
     {
         Steps(p, root);
@@ -280,9 +309,10 @@ static class SetupChecks
         p.Press("east"); Check(p.S.CurrentView == "installer:setup", "setup: back goes to the files");
         var project = p.S.Project!; Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture");
         p.S.BeginInstall(); p.S.EndInstall(0); p.Step(); Check(p.Chosen == "act:continue", "setup: a finished build has Continue chosen"); p.Clear("finished build");
+        File.Delete(project.GameExecutable); Trouble(p); File.WriteAllText(project.GameExecutable, "synthetic test fixture");
         // the page rests during a build, and is heard like the other menus
-        p.S.BeginInstall(); p.Step(); double Rest(bool front) => (double)typeof(ClassicSurface).GetMethod("SetupRest", any)!.Invoke(p.S, [front])!;
-        p.Key(PhysicalKey.ArrowRight); Check(Rest(true) == 0, "setup: the build page is drawn in full while it is used"); p.S.FrozenTime += 4; Check(Rest(true) > 0 && Rest(false) > Rest(true), "setup: and less often once it is left alone, less still behind other windows");
+        p.S.BeginInstall(); p.Step(); double Rest(double since, bool front = true) => (double)typeof(ClassicSurface).GetMethod("SetupPace", any)!.Invoke(p.S, [since, front])!;
+        p.Key(PhysicalKey.ArrowRight); Check(Rest(.1) == 0, "setup: the build page is drawn in full while it is used"); p.S.FrozenTime += 4; Check(Rest(5) > 0 && Rest(60) == 1 && Rest(5, false) == 1, "setup: and less often once it is left alone, less still behind other windows");
         var heard = new List<MenuSound>(); MenuSounds.Heard = heard.Add; p.S.WipeWhenFrozen = true;
         try
         {

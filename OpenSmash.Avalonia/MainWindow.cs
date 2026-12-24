@@ -47,8 +47,8 @@ public sealed partial class MainWindow : Window
         Closing+=(_,e)=>
         {
             if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("Close the game","Close the game before exiting the launcher.");}
-            else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;_bootstrapCancel?.Cancel();},"Stop","Keep going");}
-            else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;_installerCancel?.Cancel();},"Stop","Keep going");}
+            else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;CancelDownload();},"Stop","Keep going");}
+            else if(Surface.IsInstalling){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",()=>{_closeAfterInstall=true;StopInstall();},"Stop","Keep going");}
             else if(_hdrCancel!=null){e.Cancel=true;Surface.Confirm("Stop and close?","HDR isn't ready yet. What it already downloaded is kept for next time.",()=>{if(_hdrCancel==null){Close();return;}_closeAfterHdr=true;HdrStop();},"Stop","Keep going");}
             else if(Surface.OperationRunning){e.Cancel=true;Surface.Alert("Working","Wait for the current mod operation to finish before closing.");}
         };
@@ -66,7 +66,7 @@ public sealed partial class MainWindow : Window
                 Position=new PixelPoint(screen.WorkingArea.X+(screen.WorkingArea.Width-w)/2,screen.WorkingArea.Y+(screen.WorkingArea.Height-h)/2);
             }
         };
-        Closed+=(_,_)=>{_closed=true;ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
+        Closed+=(_,_)=>{_closed=true;_=_fileCheckCancel?.CancelAsync();ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
         if(enableBackgroundActions)Activated+=(_,_)=>{if(_opened)_=CheckExternalChanges();};
         if(enableBackgroundActions)Activated+=(_,_)=>_=ArenaLook();   // (installed, updated or started by SSBU Arena itself meanwhile)
         Activated+=(_,_)=>Surface.InvalidateVisual();   // (Pace.cs)
@@ -161,7 +161,7 @@ public sealed partial class MainWindow : Window
                 case "project:choose":await ChooseProject();break;
                 case "bootstrap:browse":await ChooseBootstrapParent();break;
                 case "bootstrap:download":await DownloadProject();break;
-                case "bootstrap:cancel":_bootstrapCancel?.Cancel();break;
+                case "bootstrap:cancel":CancelDownload();break;
                 case "play":await Play();break;
                 case "room:host":case "room:join":await StartRoom(host:id=="room:host");break;   // (the private room's menu: MainWindow.HostJoin.cs)
                 case var hdr when hdr.StartsWith("hdr:"):await HdrAction(hdr);break;   // (the Play page's HDR card: MainWindow.Hdr.cs)
@@ -174,7 +174,7 @@ public sealed partial class MainWindow : Window
                 case "clear:firmware":Surface.SetFolder("firmware","");break;
                 case "act:check" when Surface.IsInstaller:await CheckFiles();break;
                 case "act:install":case "act:resume":await Install();break;
-                case "act:stop":Surface.Confirm("Stop the build?","Nothing that finished is lost. You can resume from this screen.",()=>_installerCancel?.Cancel(),"Stop","Keep going");break;
+                case "act:stop":Surface.Confirm("Stop the build?","Nothing that finished is lost. You can resume from this screen.",StopInstall,"Stop","Keep going");break;
                 case "act:logs":
                     string log=RequireProject().PathIn("build","logs");Directory.CreateDirectory(log);Commands.OpenPath(log);break;
                 case "mods:refresh":case "act:refresh":await CheckExternalChanges(force:true);break;
@@ -226,23 +226,10 @@ public sealed partial class MainWindow : Window
         catch(Exception error){Surface.Alert("OPENSMASH",error.Message.Length<300?PlainCause(error.Message):error.Message);}
     }
 
-    async Task CheckFiles()
-    {
-        if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. Firmware can be left empty.");return;}
-        if(Surface.CheckingFiles)return;
-        var p=RequireProject();var output=new StringBuilder();Surface.CheckingFiles=true;
-        try
-        {
-            await EnsureToolsPython();
-            await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","gamefiles.py"),Surface.GameFolder,"--keys",Surface.KeysFolder,"--json"],p.Root),line=>output.AppendLine(line),CancellationToken.None);
-        }
-        finally{Surface.CheckingFiles=false;}
-        string json=output.ToString();
-        JsonDocument doc;
-        try{doc=JsonDocument.Parse(json);}   // (the check itself stopped: its last line says why)
-        catch(JsonException){string last=json.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).LastOrDefault()??"";Surface.Alert("The check stopped",last==""?"The files could not be checked. Try again.":last);return;}
-        using(doc)Surface.ShowFileCheck(doc.RootElement);
-    }
+    bool _blockAsked;
+    // Closing every program of a build, or clearing away an unpacked download, takes a moment: not on the window's thread.
+    void StopInstall() { if(_installerCancel is not { } cancel)return;Surface.StoppingInstall();_=cancel.CancelAsync(); }
+    void CancelDownload() { if(_bootstrapCancel is not { } cancel)return;Surface.CancellingBootstrap();_=cancel.CancelAsync(); }
     async Task Install()
     {
         if(Surface.IsInstalling)return;
@@ -250,10 +237,16 @@ public sealed partial class MainWindow : Window
         if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. The line under each folder says what is missing.");return;}
         if(Surface.Username==""){Surface.Alert("Type a username","Type a username before the build can start.");return;}
         if(p.Platform==DesktopPlatform.Windows&&!Surface.AcceptLicense){Surface.Alert("License terms","Accept Microsoft's license terms in Options before installing the compiler, or install the build tools yourself first.");return;}
+        if(Surface.AskForSpace())return;
+        if(!_blockAsked&&p.Platform==DesktopPlatform.Windows&&SmartAppControl.On(SmartAppControl.State()))
+        {   // (it stops the compiler hours into the build)
+            Surface.Confirm("Smart App Control is on","It blocks programs it does not know, and with them the build and the game. Turn it off in Windows Security, under App & browser control. Windows may not let you turn it on again without a reset.",()=>{_blockAsked=true;_=Action("act:install");},"Build anyway","Go back");return;
+        }
         var options=new Commands.InstallOptions(Surface.GameFolder,Surface.KeysFolder,Surface.FirmwareFolder,Surface.Username,Surface.Jobs,
             Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
         Directory.CreateDirectory(p.PathIn("build","logs"));
-        Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;
+        await EndFileCheck();if(Surface.IsInstalling)return;
+        Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;var awake=new KeepAwake();
         try
         {
             exit=await ProcessRunner.Run(Commands.Install(p,options),line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,
@@ -271,7 +264,7 @@ public sealed partial class MainWindow : Window
         }
         catch(OperationCanceledException){exit=130;Surface.ReceiveInstallLine("Build stopped. Completed work is kept; press Resume to continue.");}
         catch(Exception error){Surface.ReceiveInstallLine("ERROR: "+error.Message);}
-        finally{_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
+        finally{awake.Dispose();_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(!_closeAfterInstall)AskForAttention();if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
     }
     async Task Play()
     {

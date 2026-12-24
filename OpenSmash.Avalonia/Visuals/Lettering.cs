@@ -12,9 +12,9 @@ public sealed partial class ClassicSurface
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Letter> Letters = new();
 
     // A letter's ink: its ends, and how far each band of it stays back from them. Skia measures on every system, so that a name is as wide on each.
-    Letter LetterOf(string c) => Letters.GetOrAdd(OpenSmash.Launcher.UiLocale.Language + c, _ =>
+    Letter LetterOf(string c, Font? f = null) => Letters.GetOrAdd(OpenSmash.Launcher.UiLocale.Language + c, _ =>
     {
-        using var paint = FH(100).Paint(Color.White); using var path = paint.Outline(c, 0, 0);
+        using var paint = (f ?? FH(100)).Paint(Color.White); using var path = paint.Outline(c, 0, 0);
         var box = path.TightBounds; var (l, r) = (new float[LetterBands], new float[LetterBands]);
         Array.Fill(l, float.MaxValue); Array.Fill(r, float.MinValue);
         using var along = new SKPathMeasure(path);
@@ -26,6 +26,14 @@ public sealed partial class ClassicSurface
         while (along.NextContour());
         return new(box.Left, box.Right, paint.Wide(c), l.Select(x => Math.Min(LetterDeep, x == float.MaxValue ? LetterDeep : x - box.Left)).ToArray(), r.Select(x => Math.Min(LetterDeep, x == float.MinValue ? LetterDeep : box.Right - x)).ToArray());
     });
+
+    // Measuring one takes a millisecond or two, and a menu that opens has many new ones: they are measured beside the window's own thread
+    // as the launcher starts, so that nothing waits for them.
+    void LettersEarly()
+    {
+        var f = FH(100);
+        Task.Run(() => { foreach (char c in "aeiorntslduhVPMcpgmyfkwbvxjqzABCDEFGHIJKLNOQRSTUWXYZ0123456789.,:'&+-/()") LetterOf(c.ToString(), f); });
+    }
 
     // Where each letter of a name goes, its first one's ink at 0, and where the last one's ends.
     (List<(string Letter, float X)> At, float W) Spaced(string text, float apart = 0)

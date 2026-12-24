@@ -55,7 +55,7 @@ public sealed partial class ClassicSurface
 
             // the player: their picture (or first letter) and name; signed out, the way to sign in
             bool profile = _view == "profile", signedIn = Community.SignedIn;
-            string who = signedIn ? Community.ShownName ?? "You" : Community.AccountMode || Community.HasApp ? "Sign in" : "Profile";
+            string who = signedIn ? Community.ShownName ?? "You" : (Community.AccountMode || Community.HasApp) && !Community.Resuming && !Community.Unreachable ? "Sign in" : "Profile";
             float av = 30 * s, room = right - 20 * s - (wx + w1) - navW - 2 * 30 * s;
             var pf = FH(16 * s);
             float nameW = Math.Min(ArtworkTheme.TextWidth(g, who, pf, 0, !signedIn), 170 * s);
@@ -98,7 +98,7 @@ public sealed partial class ClassicSurface
             }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
-            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "remap" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
+            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)
             {
                 float w = ArtworkTheme.TextWidth(g, names[i], nf) + lead;

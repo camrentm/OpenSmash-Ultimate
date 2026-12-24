@@ -103,10 +103,11 @@ public sealed partial class ClassicSurface
         {
             case Key.Back when CodeOpen: RoomErase(); break;   // (PlayRoom.cs)
             case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
-            case Key.Left or Key.Right or Key.Up or Key.Down: 
-                _sel = _playSpots.Any(p => p.Id == choices[at]) ? Math.Max(0, Array.IndexOf(choices, PlayNeighbour(choices[at], key)))
-                    : Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1);   // (not drawn yet: in their order)
+            case Key.Left or Key.Right or Key.Up or Key.Down:
+                _sel = !_playSpots.Any(p => p.Id == choices[at]) ? Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1)   // (not drawn yet: in their order)
+                    : Neighbour(_playSpots, choices[at], key) is { } next && Array.IndexOf(choices, next) is >= 0 and var to ? to : at;   // (Moves.cs)
                 if (_sel == at) Bump(key);   // (Feel.cs)
+                else _lastMove = (choices[at], choices[_sel], key);
                 break;
             case Key.Enter: Activate(choices.Contains(_hover) ? _hover : choices[at]); break;
             default: return false;
@@ -115,24 +116,9 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    // Where the panels or the open menu's choices were last drawn: an arrow goes to the nearest one on that side.
-    readonly List<(string Id, float X, float Y)> _playSpots = [];
-    void PlaySpot(string id, (float X, float Y)[] at) => _playSpots.Add((id, (at.Min(p => p.X) + at.Max(p => p.X)) / 2, (at.Min(p => p.Y) + at.Max(p => p.Y)) / 2));
-    string PlayNeighbour(string id, Key key)
-    {
-        var from = _playSpots.FirstOrDefault(p => p.Id == id);
-        if (from.Id == null) return id;
-        string best = id; float least = float.MaxValue;
-        foreach (var to in _playSpots)
-        {
-            float dx = to.X - from.X, dy = to.Y - from.Y;
-            var (ahead, aside) = key switch { Key.Left => (-dx, dy), Key.Right => (dx, dy), Key.Up => (-dy, dx), _ => (dy, dx) };
-            float far = ahead + 2 * Math.Abs(aside);
-            if (to.Id == id || ahead < 8 * _s || Math.Abs(aside) > 4 * ahead || far >= least) continue;
-            (best, least) = (to.Id, far);
-        }
-        return best;
-    }
+    // Where the panels or the open menu's choices were last drawn.
+    readonly List<(string Id, (float X, float Y)[] At)> _playSpots = [];
+    void PlaySpot(string id, (float X, float Y)[] at) => _playSpots.Add((id, at));
 
     // A panel's colour belongs to its place, whatever lies there: red for the large one, orange for the last.
     Color PanelColor(string id) => PanelOf(id) switch { "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when RankedShown => PlayOrange, _ => PlayRed };
@@ -314,7 +300,7 @@ public sealed partial class ClassicSurface
         var (cx, cy) = DiscAt(n, W, top, bottom);
         float In(int i) => ArtworkTheme.Ease(Clamp01((t - .05f - i * .04f) / .34f));   // (the panels come in from the page's edges)
         var page = new RectangleF(0, top, W, bottom - top);
-        string state = "panels:" + OpenSmash.Launcher.UiLocale.Language + _playRows + string.Join('|', menus.Select(m => m.Id + (m.Percent >= 0)));
+        string state = "panels:" + RankedShown + OpenSmash.Launcher.UiLocale.Language + _playRows + string.Join('|', menus.Select(m => m.Id + (m.Percent >= 0)));
         Bitmap Resting() => PageImage(state, W, top, bottom, to =>
         {
             using (var b = new SolidBrush(Color.Black)) to.FillRectangle(b, page);
@@ -501,9 +487,13 @@ public sealed partial class ClassicSurface
     {
         if (_warm == m.Id + W + m.Items.Length || !PlayRoom(W, bottom - top, 4)) return false;
         var (help, on, at) = (_help, _playSel, _playSelAt);
-        using var g = Graphics.FromImage(new Bitmap(1, 1));
         (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
-        try { PaintPlayMenu(g, m, W, top, bottom, false, 1); } finally { _warming = false; }
+        try
+        {   // (into nothing, which with a graphics card has to be written down too: painted by the processor, it would work out every picture itself)
+            if (WindowFrame.OnCard) Bitmap.ForCard(1, 1, g => PaintPlayMenu(g, m, W, top, bottom, false, 1)).Dispose();
+            else { using var none = new Bitmap(1, 1); using var g = Graphics.FromImage(none); PaintPlayMenu(g, m, W, top, bottom, false, 1); }
+        }
+        finally { _warming = false; }
         if (!_warmLeft) _warm = m.Id + W + m.Items.Length;
         (_help, _playSel, _playSelAt) = (help, on, at);   // (what is selected stays so: the next move has its light and its sound)
         return true;
@@ -750,7 +740,7 @@ public sealed partial class ClassicSurface
         int sel = Array.FindIndex(m.Items, i => i.Id != "" && i.Id == chosen);
         if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].Help);
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
-        string state = "page:" + m.Id + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
+        string state = "page:" + m.Id + c.ToArgb() + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
         void Still(Graphics to) { PaintMenuField(to, m.Id, c, W, top, bottom); Tiles(to); }
         void Tiles(Graphics to)
