@@ -20,7 +20,7 @@ static class AccessChecks
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
-        Motion(root); Reader(root);
+        Motion(root); Keyboard(root); Reader(root);
     }
 
     static MainWindow Open(string root, double at)
@@ -55,6 +55,33 @@ static class AccessChecks
             s.Activate("modal:no");
             Check(before >= 5, $"which does move otherwise ({before} of {changes.Length})");
             Check((float)typeof(ClassicSurface).GetProperty("Breath", Any)!.GetValue(s)! == 0 && (float)typeof(ClassicSurface).GetProperty("Life", Any)!.GetValue(s)! == 0, "nothing breathes or floats then");
+        }
+        finally { window.Close(); }
+    }
+
+    // Without a mouse: a key shows at once where one is, on every page, and Tab leaves nothing behind that can't be seen.
+    static void Keyboard(string root)
+    {
+        var window = Open(root, 50); var s = window.Surface;
+        byte[] Picture() { s.FrozenTime += 2; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } s.FrozenTime += 2; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using var f = window.CaptureRenderedFrame()!; using var m = new MemoryStream(); f.Save(m); m.Position = 0; using var all = SkiaSharp.SKBitmap.Decode(m); return all.Bytes[..(all.RowBytes * (all.Height - 60))]; }
+        void Press(PhysicalKey key) { window.KeyPressQwerty(key, RawInputModifiers.None); window.KeyReleaseQwerty(key, RawInputModifiers.None); Dispatcher.UIThread.RunJobs(); }
+        try
+        {
+            s.SetMods("{\"mods\":[{\"name\":\"one\",\"title\":\"One\",\"enabled\":true},{\"name\":\"two\",\"title\":\"Two\",\"enabled\":false}]}");
+            s.SetNews([.. Enumerable.Range(0, 4).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = "Words." })]);
+            (string Page, Action Open)[] pages =
+            [
+                .. new[] { "play", "mods", "setup_modding", "news", "rooms", "settings" }.Select(v => (v, (Action)(() => s.Navigate(v)))),
+                ("a menu of Play", () => { s.Navigate("play"); s.OpenPlayMenu("vanilla"); }), ("the controls", () => { s.Navigate("settings"); s.Activate("tab:2"); }), ("setup", () => s.Navigate("setup")),
+                ("a question", () => s.Confirm("Delete it?", "It can't be undone.", () => { }, "Delete")),
+            ];
+            foreach (var (page, open) in pages)
+            {
+                open(); s.Focus(); window.MouseMove(new(900, 690)); window.MouseMove(new(904, 690)); var before = Picture();
+                bool shown = false; foreach (var key in new[] { PhysicalKey.ArrowDown, PhysicalKey.ArrowRight, PhysicalKey.ArrowLeft }) { Press(key); shown |= !Picture().SequenceEqual(before); }
+                Check(shown, "the arrows show where one is: " + page);
+                Press(PhysicalKey.Tab); var at = window.FocusManager!.GetFocusedElement(); Check(at is Avalonia.Visual { IsEffectivelyVisible: true }, $"after Tab the keyboard is somewhere that can be seen: {page} ({at?.GetType().Name})");
+            }
         }
         finally { window.Close(); }
     }
