@@ -272,7 +272,7 @@ public sealed partial class ClassicSurface
                 catch(IOException){}
         }
         foreach(var gone in had.Values)gone.Dispose();if(anew||had.Count>0)_modThumbsAt++;
-        BuildModLines();_modsChecked=true;InvalidateVisual();
+        BuildModLines();ModsArrived();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];
     public bool ModEnabled(int index)=>index>=0&&index<_modLines.Count&&_modLines[index].Enabled;

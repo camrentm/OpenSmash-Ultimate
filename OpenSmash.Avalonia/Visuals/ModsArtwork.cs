@@ -17,7 +17,24 @@ public sealed partial class ClassicSurface
         string _modBar = "", _modPart = "", _modHover = "", _modsBefore = "";
         bool _modFresh;
         bool _pageNew = true; string _pageSeen = "";
-        void PageSeen() { if (_view != _pageSeen) (_modsBefore, _pageSeen, _pageNew) = (_pageSeen, _view, true); }   // (the page before this one, and whether this one was just opened)
+        void PageSeen() { if (_view == _pageSeen) return; if (_pageSeen == "mods" && _modArrived == "") _modsNew.Clear(); (_modsBefore, _pageSeen, _pageNew) = (_pageSeen, _view, true); }   // (the page before this one, and whether this one was just opened)
+        // Mods that came since the last look at the list (added, downloaded): marked until the page is left, and the first is picked.
+        HashSet<string> _modsNew = [], _modsKnown = []; string _modsKnownIn = null, _modArrived = "";
+        void ModsArrived()
+        {
+            var now = RealMods.Select(m => m.Name).ToHashSet();
+            if (_modsKnownIn == Project?.Root && _modsKnownIn != null && now.FirstOrDefault(n => !_modsKnown.Contains(n)) is { } first)
+            { _modsNew.UnionWith(now.Except(_modsKnown)); _modArrived = first; }
+            (_modsKnown, _modsKnownIn) = (now, Project?.Root);
+        }
+        void PickArrived()
+        {
+            int row = _modLines.FindIndex(m => m.Names.Contains(_modArrived)); _modArrived = "";
+            if (row < 0) return;   // (another tab or search is open)
+            (_sel, _modBar, _modPart, _modFresh) = (ModActionCount + row, "", "", false);
+            int above = _modLines.Take(row).Sum(m => m.RowH), view = (int)ModListView;
+            if (above < _modScroll || above + _modLines[row].RowH > _modScroll + view) _modScroll = Math.Max(0, above - view / 2);
+        }
         int PickedMod()
         {
             PageSeen();
@@ -29,6 +46,7 @@ public sealed partial class ClassicSurface
             }
             if (_modFresh && _modLines.Count > 0) { _sel = ModActionCount; _modFresh = false; }
             if (_modLines.Count == 0 && _sel >= ModActionCount) { _sel = 0; if (_modFind != "") _modBar = "modfind"; }
+            if (_modArrived != "" && _view == "mods") PickArrived();
             string hover = _hover ?? "";
             if (hover != _modHover)
             {
@@ -615,6 +633,7 @@ public sealed partial class ClassicSurface
                 float textW = Math.Max(40 * s, filesRight - tx - 24 * s);
                 // (the warnings first: the name and what is beside it get the room they leave)
                 var chips = new List<(string Text, bool Red)>();
+                if (_modsNew.Count > 0 && m.Names.Any(_modsNew.Contains)) chips.Add(("Just added", false));
                 if (m.HasChips)
                 {
                     if (m.Online == "unsafe") chips.Add(("Not online safe", true));
