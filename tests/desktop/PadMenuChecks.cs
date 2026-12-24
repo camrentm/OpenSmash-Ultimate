@@ -29,6 +29,7 @@ static class PadMenuChecks
         var project = new Project(root, Project.CurrentPlatform);
         if (!project.IsBuilt) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture"); }
         string ini = project.ConfigFile("controllers.ini"); string? saved = File.Exists(ini) ? File.ReadAllText(ini) : null;
+        bool side = ClassicSurface.SettingsSide; ClassicSurface.SettingsSide = false;
         var window = new MainWindow([], root, enableBackgroundActions: false);
         try
         {
@@ -180,7 +181,7 @@ static class PadMenuChecks
             // the pads are free while a game runs
             s.GameRunning = true; Step(); Check(pads.Disposed, "pad menu: closed while a game runs"); s.GameRunning = false; pads.Disposed = false; Step(); Step();
 
-            // Settings with the categories in a column (SettingsColumn.cs, OPENSMASH_SETTINGS=column)
+            // Settings with the categories in a column (SettingsColumn.cs); all before this is with the tiles (OPENSMASH_SETTINGS=tiles)
             ClassicSurface.SettingsSide = true;
             try
             {
@@ -195,13 +196,15 @@ static class PadMenuChecks
                 Press("east"); Press("south"); Check(Column() && s.CurrentView == "settings", "column: back leaves the options first"); Press("south"); Check(s.CurrentView == "play", "column: then Settings");
                 With(pro); s.Activate("tab:" + Tab("Storage")); Step(); Check(Hover() == "", "column: Storage's buttons wait"); Press("dpright"); Step(); Check(Hover().StartsWith("storage:"), "column: right goes to them");
                 With(pro); s.Activate("tab:" + Tab("Controls")); Step(); s.Navigate("remap"); Step(); s.Navigate("settings"); Step(); Check(!Column() && Row() == "remap", "column: Button layout goes back to its row");
+                With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a shoulder in the options shows the next category");
+                With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the column goes along the top bar"); With(pro);
                 // the pointer: a category shows its options while it is on it, and the options keep them
                 void Point(string id) { var r = ((System.Collections.IEnumerable)Get("_hits")!).Cast<(string Id, System.Drawing.RectangleF R)>().Last(h => h.Id == id).R; window.MouseMove(new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2)); Step(); Step(); }
                 Point("tab:" + Tab("Online")); Check(Open() == "Online" && Column(), "column: a category that is pointed at shows its options");
                 Point("tab:" + Tab("Display & Graphics")); Check(Open() == "Display & Graphics", "column: and the next one its own");
                 Point("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "pacing")); Check(Open() == "Display & Graphics" && Row() == "pacing" && !Column(), "column: the options keep the category");
             }
-            finally { ClassicSurface.SettingsSide = false; }
+            finally { ClassicSurface.SettingsSide = side; }
         }
         finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); }
     }
