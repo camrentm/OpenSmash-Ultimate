@@ -11,6 +11,10 @@ on:
         description: Also run tests/desktop trimmed and compiled ahead of time, as the launcher is published (about 10 minutes more)
         type: boolean
         default: false
+      windows_only:
+        description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts); empty runs everything
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -18,13 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            rid: win-x64
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: macos-15
-            rid: osx-arm64
+        include: >-
+          ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","rid":"win-x64"}]' ||
+          '[{"os":"windows-latest","rid":"win-x64"},{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"macos-15","rid":"osx-arm64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: dotnet run --project tests/desktop -c Release
+      - run: dotnet run --project tests/desktop -c Release -- ${{ inputs.windows_only }}
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
       # every page as this system draws it, to look over a change to the design
@@ -44,16 +44,19 @@ jobs:
           name: Launcher-pages-${{ matrix.rid }}
           path: ${{ runner.temp }}/pages/*.png
           retention-days: 14
-      - run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
-      - run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
+      - if: ${{ !inputs.windows_only }}
+        run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
+      - if: ${{ !inputs.windows_only }}
+        run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
       # the published program itself: that it opens, answers, and how long that takes
-      - if: runner.os != 'Linux'
+      - if: runner.os != 'Linux' && !inputs.windows_only
         run: python -m unittest discover -s tests -p test_avalonia_published.py -v
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y -q xvfb
           xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" python -m unittest discover -s tests -p test_avalonia_published.py -v
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.windows_only }}
         with:
           name: Experimental-Avalonia-${{ matrix.rid }}
           path: |

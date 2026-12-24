@@ -11,7 +11,7 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 
 // From Play to the game and back (MainWindow.Play.cs, Visuals/GameStart.cs, Core/GameFiles.cs, GameExitReport.cs), with a script in the
-// game's place. The starts themselves on Linux only, where the game is started through a script; the rest everywhere.
+// game's place, on Windows a small program (WindowsStandIn.cs). The starts themselves on Linux and Windows; the rest everywhere.
 static class StartChecks
 {
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -70,7 +70,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
         Put("dump/skyline/plugins.json", "{\"a\":{\"module\":\"example\",\"mod\":\"example\"}}");
         Put("data.arc", ""); Put("dump/modules/romfs.cfg", In("data.arc") + "\n0\n");
         var p = new Project(root, Project.CurrentPlatform);
-        Directory.CreateDirectory(Path.GetDirectoryName(p.GameExecutable)!); File.WriteAllText(p.GameExecutable, "stand-in");
+        Directory.CreateDirectory(Path.GetDirectoryName(p.GameExecutable)!); if (OperatingSystem.IsWindows()) WindowsStandIn.Make(p.GameExecutable); else File.WriteAllText(p.GameExecutable, "stand-in");
 
         // what the game needs
         Check(GameFiles.Look(p) == null, "start: a whole game has nothing missing");
@@ -85,7 +85,8 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
         Check(End(0, true, true) == null && End(1, true, true) == null && End(-1, false, true) == null && End(143, false, false) == null && End(130, true, false) == null, "end: closed, or ended in Task Manager: nothing is said");
         Check(End(1, false, true)!.Title == "The game didn't start" && End(3, true, true)! is { Title: "The game stopped", Body: "Cannot read x.", Small: "Exit code 3" }, "end: the game's own reason is what is said");
         Check(End(unchecked((int)0xC0E90002), false, true)!.Body == SmartAppControl.Advice, "end: Smart App Control is named, with what to do");
-        if (!OperatingSystem.IsLinux()) { Console.WriteLine("note: the starts themselves are checked on Linux"); return; }
+        bool windows = OperatingSystem.IsWindows();
+        if (!OperatingSystem.IsLinux() && !windows) { Console.WriteLine("note: the starts themselves are checked on Linux and Windows"); return; }
 
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1440, Height = 810 };
         window.Show(); var s = window.Surface; s.HdrSupported = s.ArenaSupported = true;
@@ -95,7 +96,9 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
         object? Modal() => typeof(ClassicSurface).GetField("_modal", Any)!.GetValue(s);
         string Said(string part) => Modal() is { } m ? (string)m.GetType().GetField(part)!.GetValue(m)! : "";
         // (one that ended and waits to be collected is still listed)
-        bool Alive(int pid) { try { return !File.ReadAllText($"/proc/{pid}/status").Contains("State:\tZ"); } catch (IOException) { return false; } }
+        bool Alive(int pid) { if (windows) { try { using var one = Process.GetProcessById(pid); return !one.HasExited; } catch (ArgumentException) { return false; } } try { return !File.ReadAllText($"/proc/{pid}/status").Contains("State:\tZ"); } catch (IOException) { return false; } }
+        // (as tools/data_location.py leaves one)
+        void Link(string at, string to) { if (!windows) { Directory.CreateSymbolicLink(at, to); return; } using var made = Process.Start(new ProcessStartInfo("cmd", ["/c", "mklink", "/J", at, to]) { CreateNoWindow = true, RedirectStandardOutput = true })!; made.WaitForExit(); }
         int pictured = 0; bool closing = false;
         void Frame(string? name = null)
         {
@@ -143,6 +146,13 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             Check(!s.HasPrompt && s.StartingGame, "start: a question of the start is answered on top of it"); Over(play, "played after the question");
             Put("status.json", fine);
 
+            if (windows)
+            {   // a game that shows its window before its log says so, and one that starts itself again from its own settings
+                play = Play("window"); Until(() => !window.IsVisible, "hidden behind the game's window"); Over(play, "its window closed"); Check(window.IsVisible && !s.HasPrompt, "start: the game's own window is seen, without a word in its log");
+                File.Delete(In("window")); play = Play("restarts"); Until(() => File.Exists(In("window")), "started again"); int again = int.Parse(File.ReadAllText(In("window")));
+                Check(!window.IsVisible && s.GameRunning, "start: a game that starts itself again keeps the launcher away"); Over(play, "the second one ended"); Check(!Alive(again) && window.IsVisible && !s.HasPrompt, "end: the launcher is back when the second one ends");
+            }
+
             // stopped: while it is prepared, and while the game hangs
             Put("slow", "60"); play = Play("plays"); For(.9); Press(Key.Escape); Check(s.StartStopping, "start: Esc stops it"); For(.2); Frame("stopping"); File.Delete(In("slow")); Over(play, "stopped");
             Check(!s.StartingGame && !s.HasPrompt && !Calls().Contains("apply"), "start: stopped before anything was changed, without a word");
@@ -159,13 +169,13 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             string told = Said("Title") + " / " + Said("Body") + " / " + Said("Yes");
             Check(Said("Title") == "The game didn't start" && Said("Body").StartsWith("Cannot open the game's RomFS") && Said("Yes") == "Play again", "end: a start that failed says the game's own reason (" + told + ")");
             Put("game", "plays"); s.Activate("modal:yes"); Check(s.StartingGame, "end: Play again starts it again"); Until(() => !s.GameRunning && !s.StartingGame, "played again");
-            play = Play("refuses"); Over(play, "refused"); Check(Said("Body").Contains("libexample.so"), "end: what the start script says is shown"); s.Activate("modal:no");
+            play = Play("refuses"); Over(play, "refused"); Check(windows ? Said("Title") == "The game didn't start" && Said("Small") == "Exit code 1" : Said("Body").Contains("libexample.so"), "end: what the start script says is shown"); s.Activate("modal:no");
             Put("fail-apply", ""); play = Play("plays"); Over(play, "mods failed"); Check(Said("Body") == "The mod Example is damaged.", "start: mods that could not be prepared: the reason, not the tool's output"); s.Activate("modal:no"); File.Delete(In("fail-apply"));
 
             // what is not there, and a game already open
             File.Move(p.GameExecutable, p.GameExecutable + ".away"); play = Play("plays"); Over(play, "missing"); For(.4); Frame("missing");
             Check(Said("Title") == "Game files are missing" && !s.StartingGame, "start: a missing game is said"); s.Activate("modal:no"); File.Move(p.GameExecutable + ".away", p.GameExecutable);
-            string elsewhere = In("other-drive"); Directory.Move(In("dump"), elsewhere); Directory.CreateSymbolicLink(In("dump"), elsewhere); Directory.Move(elsewhere, elsewhere + "-unplugged");
+            string elsewhere = In("other-drive"); Directory.Move(In("dump"), elsewhere); Link(In("dump"), elsewhere); Directory.Move(elsewhere, elsewhere + "-unplugged");
             play = Play("plays"); Over(play, "drive gone"); For(.4); Frame("drive-gone"); Check(Said("Body").Contains(elsewhere), "start: a drive that is not there is named"); s.Activate("modal:yes");
             Directory.Move(elsewhere + "-unplugged", elsewhere);
             string work = In("save/" + typeof(CompleteSave).GetField("User", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(null) + ".work." + Environment.ProcessId);
@@ -180,7 +190,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
 
             // Ranked: SSBU Arena's start on the same screen
             string install = In("ssbu-arena"); Directory.CreateDirectory(install); string exe = Path.Combine(install, "SSBU-Arena.exe");
-            Put("ssbu-arena/SSBU-Arena.exe", Arena); File.SetUnixFileMode(exe, (UnixFileMode)0b111_101_101);
+            if (windows) WindowsStandIn.Make(exe); else { Put("ssbu-arena/SSBU-Arena.exe", Arena); File.SetUnixFileMode(exe, (UnixFileMode)0b111_101_101); }
             Put("install_path.txt", install);
             var arena = new ArenaHandoff(root, new ArenaOptions { InstallPathFile = In("install_path.txt"), CacheDir = In("arena-cache"), Windows = true }); window.ArenaAttach(root, arena);
             // (a script has no version for the hand-off to read: it is told that its install is ready)
