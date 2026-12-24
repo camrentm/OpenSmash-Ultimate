@@ -75,13 +75,10 @@ public sealed partial class ClassicSurface
         float shut = on ? p * p : 1 - p * p, open = far * (1 - shut);
         if (on) _hits.Clear();   // (nothing of the page under it can be pressed or lights up)
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, H - top));
-        using (var b = new SolidBrush(Color.Black))
-        using (var hole = new GraphicsPath())
-        {   // (the page is seen through a round hole that closes)
-            hole.Holes(); hole.AddRectangle(new RectangleF(-2, top - 2, W + 4, H - top + 4));
-            if (open > 1) hole.AddEllipse(new RectangleF(cx - open, cy - open, 2 * open, 2 * open));
-            g.FillPath(b, hole);
-        }
+        // (the page is seen through a round hole that closes: a very wide ring, which a graphics card draws by itself. The window with a
+        // hole cut out of it would pass through the processor in every frame)
+        if (open > 1) { float past = far + 4; using var ring = new Pen(Color.Black, past - open); g.DrawEllipse(ring, cx - (open + past) / 2, cy - (open + past) / 2, open + past, open + past); }
+        else { using var b = new SolidBrush(Color.Black); g.FillRectangle(b, 0, top, W, H - top); }
         float come = on ? Clamp01((t - .35f) / .2f) : 1 - Clamp01(t / .12f); if (!Lively) come = on ? 1 : 0;
         if (come > 0)
         {
