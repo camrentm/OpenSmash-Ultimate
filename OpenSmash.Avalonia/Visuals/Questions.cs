@@ -162,7 +162,7 @@ public sealed partial class ClassicSurface
         AddHit("rebuild_prompt:block", 0, 0, W, H);
         Ask(g, W, H, new("rebuild", "Rebuild plugins",
             [("Refresh plugin only rebuilds the mod plugins. Use it when a moveset or plugin changes.", 18), ("Update plugins also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.", 18)],
-            [new("rebuild_prompt:cancel", "Cancel"), new("rebuild_prompt:refresh", "Refresh plugin"), new("rebuild_prompt:update", "Update plugins", true)], 760));
+            [new("rebuild_prompt:cancel", "Cancel"), new("rebuild_prompt:update", "Update plugins"), new("rebuild_prompt:refresh", "Refresh plugin", true)], 760));
     }
 
     void PaintShaderPrompt(Graphics g, int W, int H)
@@ -176,7 +176,7 @@ public sealed partial class ClassicSurface
     void PaintUpdatePrompt(Graphics g, int W, int H)
     {
         AddHit("update_prompt:block", 0, 0, W, H);
-        Ask(g, W, H, new("update", "Update detected", [(_updateMessage, 19), (_updateDetail ?? "", 16)],
+        Ask(g, W, H, new("update", "Update available", [(_updateMessage, 19), (_updateDetail ?? "", 16)],
             [new("update_prompt:later", "Remind later"), new("update_prompt:update", "Update", true, !_updateApplying)], 700, 52, (d, x, y, w) =>
             {
                 float s = _s, z = 24 * s, by = y + 16 * s, h = 36 * s, top = by + (h - z) / 2; const string text = "Don't show this again";

@@ -213,6 +213,7 @@ public sealed partial class MainWindow : Window
                 case "update:check":await CheckUpdates();break;
                 case "update:apply":await ApplyUpdate();break;
                 case "update:build":await RebuildAll();break;   // Maintenance.cs
+                case "dlc:files":case "dlc:folder":await DlcAdd(folder:id=="dlc:folder");break;   // MainWindow.Dlc.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":
                     if(await PickFolder("Choose a destination for dump and build","Move game files") is { } target)Surface.Confirm("Move game files?","Move dump and build into "+target+"? Close the game first. This can take a while; links are left in their place.",async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}},"Move");break;

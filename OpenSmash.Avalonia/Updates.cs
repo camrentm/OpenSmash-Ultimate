@@ -65,9 +65,9 @@ public sealed partial class MainWindow
     {
         bool release=!gitCheckout&&!updateRef.Equals("main",StringComparison.OrdinalIgnoreCase);
         if(release&&newer&&status is "behind" or "diverged")return ("uptodate","You have a newer build than the latest release.",0);
-        if(status=="ahead")return ("available",$"A newer version is on GitHub: {ahead} new commit(s).",ahead);
+        if(status=="ahead")return ("available",OpenSmash.Launcher.UiLocale.Text("A newer OpenSmash is ready to install."),ahead);
         if(status=="identical")return ("uptodate","OpenSmash is up to date.",0);
-        if(release&&status is "behind" or "diverged")return ("available",$"OpenSmash {Uri.UnescapeDataString(updateRef)} is available: this copy is not the release's sources.",1);
+        if(release&&status is "behind" or "diverged")return ("available",OpenSmash.Launcher.UiLocale.Format("OpenSmash {0} is ready to install.",Uri.UnescapeDataString(updateRef)),1);
         if(status=="behind")return ("uptodate","This copy is newer than GitHub's main branch.",0);
         return ("error","This copy comes from a different branch. Update it with git.",0);
     }
