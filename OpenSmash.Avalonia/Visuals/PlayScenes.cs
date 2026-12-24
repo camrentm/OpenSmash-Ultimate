@@ -126,20 +126,53 @@ public sealed partial class ClassicSurface
         var key = (id, Math.Max(1, (int)MathF.Ceiling(w)), Math.Max(1, (int)MathF.Ceiling(h)));
         if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); return ready.Image; }
         // (the ones not used for longest make room: the window was resized, or another menu is open)
-        long size = (long)key.Item2 * key.Item3, room = Math.Max(24_000_000, size * 8);
+        long size = (long)key.Item2 * key.Item3, room = Math.Max(36_000_000, size * 8);
         while (_scenes.Count > 0 && _scenes.Values.Sum(v => (long)v.Image.Width * v.Image.Height) + size > room)
         { var old = _scenes.MinBy(v => v.Value.Used); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
-        var image = new Bitmap(key.Item2, key.Item3);
-        float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
-        using (var g = Graphics.FromImage(image)) paint(g, key.Item2, key.Item3);
-        _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+        if (!_early.TryRemove(key, out var image))
+        {
+            image = new Bitmap(key.Item2, key.Item3);
+            float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
+            using (var g = Graphics.FromImage(image)) paint(g, key.Item2, key.Item3);
+            _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+        }
         _scenes[key] = (image, ++_sceneUse);
         return image;
     }
     Bitmap PageImage(string id, int W, float top, float bottom, Action<Graphics> paint) => Drawn(id, W, bottom - top, (g, _, _) => { g.TranslateTransform(0, -top); paint(g); });
 
+    // The large colour fields take longest: Play has them painted beside the window's own thread as soon as it opens, so that
+    // nothing stops when a menu is first opened. (They use none of the page's state.)
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int, int), Bitmap> _early = [];
+    string _earlyFor = "";
+    void FieldsEarly(IEnumerable<(string Id, Color C, float W, float H, int Seed, float Dark)> fields, string state)
+    {
+        if (_earlyFor == state || FrozenTime != null && !WipeWhenFrozen) return;
+        _earlyFor = state;
+        var all = fields.Select(f => (f, Key: ("field:" + f.Id, Math.Max(1, (int)MathF.Ceiling(f.W)), Math.Max(1, (int)MathF.Ceiling(f.H))))).Where(f => !_scenes.ContainsKey(f.Key)).ToArray();
+        foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();   // (the window had another size)
+        Task.Run(() =>
+        {
+            foreach (var (f, key) in all)
+            {
+                if (_earlyFor != state) return;
+                var image = new Bitmap(key.Item2, key.Item3);
+                using (var g = Graphics.FromImage(image)) PaintField(g, key.Item2, key.Item3, f.C, f.Seed, f.Dark);
+                _early[key] = image;
+            }
+        });
+    }
+    /// <summary>nothing is kept while the game has the computer to itself</summary>
+    void DropPictures()
+    {
+        foreach (var one in _scenes.Values) one.Image.Dispose();
+        _scenes.Clear(); foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();
+        (_earlyFor, _warm) = ("", "");
+    }
+
     // A colour field with shafts of light and shade across it, as behind the game's menus.
-    Bitmap FieldImage(string id, Color c, float w, float h, int seed, float dark) => Drawn("field:" + id, w, h, (g, w, h) =>
+    Bitmap FieldImage(string id, Color c, float w, float h, int seed, float dark) => Drawn("field:" + id, w, h, (g, w, h) => PaintField(g, w, h, c, seed, dark));
+    void PaintField(Graphics g, float w, float h, Color c, int seed, float dark)
     {
         bool calm = dark < .2f;   // (a panel nobody has selected: broad soft light, hardly any shade)
         Color near = Lit(c), low = calm ? ArtworkTheme.Mix(c, Color.Black, .06f) : ArtworkTheme.Mix(c, Color.Black, dark), high = calm ? near : ArtworkTheme.Mix(c, Color.Black, dark * .45f), light = calm ? ArtworkTheme.Mix(near, Color.White, .3f) : ArtworkTheme.Mix(near, Color.White, dark > .45f ? .02f : .1f), shade = ArtworkTheme.Mix(c, Color.Black, .75f);
@@ -158,7 +191,7 @@ public sealed partial class ClassicSurface
             using var b = new LinearGradientBrush(new RectangleF(l - 1, t - 1, r - l + 2, u - t + 2), flip ? on : off, flip ? off : on, across ? LinearGradientMode.Horizontal : LinearGradientMode.Vertical);
             g.FillPolygon(b, at);
         }
-    });
+    }
 
     // A colour towards its own light: red to orange, blue to sky, green to spring, orange to gold.
     static Color Lit(Color c) => c == VanillaRed ? Color.FromArgb(255, 232, 58, 30) : c == ModdedBlue ? Color.FromArgb(255, 54, 156, 232) : c == HdrGreen ? Color.FromArgb(255, 86, 184, 70) : c == RankedOrange ? Color.FromArgb(255, 242, 178, 56) : Vivid(c);

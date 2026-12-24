@@ -72,6 +72,8 @@ public sealed partial class ClassicSurface : Control
     string _view="setup", _hover="", _pressed="", _launchMode="mods", _version="";
     bool _built, _keys;
     int _sel, _plugins;
+    // (what the menus dim: not while the game starts, when the page is on its way out anyway)
+    bool Taken => Busy && !StartingGame;
     bool Busy => GameRunning || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
@@ -141,6 +143,7 @@ public sealed partial class ClassicSurface : Control
     {
         UpdateNativeControls();
         _loadOn=StartingGame||OperationRunning||GameRunning||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
+        if(GameRunning&&!StartingGame&&!IsEffectivelyVisible&&_scenes.Count>0)DropPictures();   // (PlayScenes.cs)
         double now=Now;
         if(StartingGame)_loadProgress=Math.Min(.92f,.08f+(float)(now-_startingAt)/45f);
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
@@ -176,7 +179,7 @@ public sealed partial class ClassicSurface : Control
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
-    public void StartEntrance(){_shownAt=_viewAt=_lastTick=Now;_pendingDt=0;}
+    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -212,7 +215,7 @@ public sealed partial class ClassicSurface : Control
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
-        _viewAt=Now;if(!PadPage(_view))DropMenuPads();if(_keys)_hover="";   // (PadMenu.cs)
+        _viewAt=Now;_lead=0;if(!PadPage(_view))DropMenuPads();if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
@@ -287,7 +290,7 @@ public sealed partial class ClassicSurface : Control
         using(var surface=SKSurface.Create(new SKImageInfo(W,H,SKColorType.Bgra8888,SKAlphaType.Premul),fb.Address,fb.RowBytes))
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
-            g.GridFit=IsInstaller;
+            g.GridFit=IsInstaller;_screen=g;
             if(_smash)ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";PaintBackdrop(g,W,H);
             _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
             if(IsInstaller)
@@ -300,7 +303,7 @@ public sealed partial class ClassicSurface : Control
                 if(_view=="remap")PaintRemap(g,W,H); // (ControllerArtwork.cs)
                 else PaintDetails(g,W,H);
                 PaintWipe(g,W,H);   // (PageWipe.cs)
-                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);using(OnBlack())PaintHeader(g,W,H);PaintStatus(g,W,H);
+                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
             if(_pluginPrompt)PaintPluginPrompt(g,W,H);
             if(_newModsPrompt)PaintNewModsPrompt(g,W,H);
@@ -337,7 +340,7 @@ public sealed partial class ClassicSurface : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
-        _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));
+        _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
         var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
         if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
@@ -409,12 +412,13 @@ public sealed partial class ClassicSurface : Control
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
         if(!IsInstaller&&_view=="news"&&!HasPrompt&&HandleNewsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (NewsArtwork.cs)
-
+        if(!IsInstaller&&!HasPrompt&&!StartingGame&&StepTopBar(e.Key)){e.Handled=true;InvalidateVisual();}   // (Feel.cs)
     }
     public void Activate(string id)
     {
         if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
+        Fired(id);   // (Feel.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)

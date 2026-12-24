@@ -33,8 +33,8 @@ public sealed partial class ClassicSurface
         void PaintHeader(Graphics g, int W, int H)
         {
             float s = _s, h = HeaderH * s, cy = h / 2;
-            var st = PushFade(g, _shownAt < 0 ? 0 : Up((float)(Now - _shownAt), 0, 0.6f), 0);
-            using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h);
+            var st = PushFade(g, _shownAt < 0 ? 0 : _lead > 0 ? 1 : Up((float)(Now - _shownAt), 0, 0.6f), 0); g.TranslateTransform(0, -h * BarAway);   // (Feel.cs)
+            using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h * 2 * (BarAway > 0 ? 1 : .5f));
 
             float right = PaintWindowButtons(g, W);
             using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s))) g.DrawLine(pen, right, cy - 15 * s, right, cy + 15 * s);
@@ -65,7 +65,7 @@ public sealed partial class ClassicSurface
                 using var b = new SolidBrush(A(profile ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.6f + 0.4f * ph)));
                 g.DrawString(shown, pf, b, px + av + 12 * s, cy - cap / 2 - top, ArtworkTheme.Typo);
             }
-            if (profile) NavPointer(g, px + chipW / 2, h);
+            if (profile) NavPointer(g, NavPlace(px + chipW / 2), h);
             AddHit("nav:profile", px - 8 * s, cy - 22 * s, chipW + 16 * s, 44 * s);
 
             // the brand
@@ -100,7 +100,7 @@ public sealed partial class ClassicSurface
                 Color ink = on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .7f + .3f * hv);
                 if (lead > 0) { var at = new Turn(z / 48, 0, x, cy - z / 2); DrawMark(g, marks[i], at.At, ink); }
                 ArtworkTheme.Label(g, names[i], nf, A(ink), x + lead, 0, h);
-                if (on) NavPointer(g, x + w / 2, h);
+                if (on) NavPointer(g, NavPlace(x + w / 2), h);
                 if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);
                 AddHit(ids[i], x - gap / 2, 0, w + gap, h - s);
                 x += w + gap;
@@ -121,7 +121,7 @@ public sealed partial class ClassicSurface
             float s = _s, h = StatusH * s, y = H - h;
             if (_shaderUi || _pluginBuildUi)
                 PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
-            else if (_loadOn && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
+            else if (_loadOn && !_startOn && !StartingGame && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
                 PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
         }
 

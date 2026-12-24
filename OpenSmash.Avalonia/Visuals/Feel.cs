@@ -1,0 +1,163 @@
+// How the launcher answers the player on every page: a press sinks in, a confirmed choice blinks, the frame nudges the
+// edge when there is nothing further that way, and what is selected breathes a little. Also the way in when the launcher
+// opens and the screen while the game starts.
+using System.Drawing;
+using Avalonia.Input;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    // (a stopped clock shows a page at rest, unless pictures of a move are taken: PageWipe.cs)
+    Graphics? _screen;   // (what the window is painted on, not one of the kept pictures)
+    bool Lively => FrozenTime == null || WipeWhenFrozen;
+
+    // ---- nowhere to go ----
+    double _bumpAt = -9, _bumpAsked = -9; float _bumpX, _bumpY;
+    const float BumpTime = .17f;
+    /// <summary>an arrow was pressed and nothing lies that way: the selected frame nudges the edge once, however long the key is held</summary>
+    internal void Bump(Key key)
+    {
+        bool held = Now - _bumpAsked < .12; _bumpAsked = Now;
+        if (held) return;
+        (_bumpX, _bumpY) = key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0f, 1f), _ => (0, 0) }; _bumpAt = Now;
+    }
+    /// <summary>how far the selected frame is off its place now</summary>
+    (float X, float Y) Nudge
+    {
+        get
+        {
+            float p = (float)(Now - _bumpAt) / BumpTime;
+            if (p <= 0 || p >= 1 || !Lively) return (0, 0);
+            float d = 7 * _s * MathF.Sin(MathF.PI * MathF.Sqrt(p));   // (out quickly, back slowly)
+            return (_bumpX * d, _bumpY * d);
+        }
+    }
+
+    // ---- pressed and confirmed ----
+    string _fired = ""; double _firedAt = -9;
+    void Fired(string id) => (_fired, _firedAt) = (id, Now);
+    /// <summary>how white a confirmed choice is: it blinks twice</summary>
+    float Flash(string id)
+    {
+        float t = (float)(Now - _firedAt);
+        if (_fired != id || t < 0 || t >= .24f || !Lively) return 0;
+        return .75f * (1 - t % .12f / .12f) * (t < .12f ? 1 : .7f);
+    }
+    bool Down(string id) => id != "" && _pressed == id && _hover == id;
+
+    // ---- what is selected breathes ----
+    /// <summary>0 to 1 and back, about every two seconds</summary>
+    float Breath => FrozenTime != null && !WipeWhenFrozen ? 0 : .5f - .5f * MathF.Cos((float)(Now * Math.PI % (2 * Math.PI)));
+
+    /// <summary>true while a choice looks other than at rest, so that it cannot come from a kept picture</summary>
+    bool Moving(string id) => Down(id) || Flash(id) > 0 || Nudge != (0, 0);
+
+    // Drawn about its middle: moved by the nudge, a little smaller while it is held down, and white as it is confirmed.
+    void Pressable(Graphics g, string id, (float X, float Y)[] at, Action paint)
+    {
+        var (dx, dy) = Nudge; float k = Down(id) ? .965f : 1, white = Flash(id);
+        float cx = (at.Min(p => p.X) + at.Max(p => p.X)) / 2, cy = (at.Min(p => p.Y) + at.Max(p => p.Y)) / 2;
+        var st = g.Save();
+        g.TranslateTransform(cx + dx - cx * k, cy + dy - cy * k); g.ScaleTransform(k, k);
+        paint();
+        if (white > 0) { using var p = PolyPath(at); using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, white))); g.FillPath(b, p); }
+        if (Down(id)) { using var p = PolyPath(at); using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .16f))); g.FillPath(b, p); }
+        g.Restore(st);
+    }
+    // The frame's own light, over a tile that is otherwise at rest.
+    void BreatheFrame(Graphics g, (float X, float Y)[] at, float off, float wide)
+    {
+        float b = Breath; if (b < .02f) return;
+        using var p = PolyPath(Wider(at, off)); using var pen = new Pen(A(ArtworkTheme.Fade(Color.White, .62f * b)), wide) { LineJoin = LineJoin.Miter };
+        g.DrawPath(pen, p);
+    }
+
+    // ---- along the top bar ----
+    static readonly string[] TopPages = ["play", "mods", "news", "settings", "profile"];
+    /// <summary>L / R and Page Up / Page Down: the page before or after this one in the top bar</summary>
+    bool StepTopBar(Key key)
+    {
+        if (key is not (Key.PageUp or Key.PageDown)) return false;
+        int at = Array.IndexOf(TopPages, _view switch { "remap" or "sticks" or "rooms" => "settings", "mods_browser" or "setup_modding" or "presets" => "mods", _ => _view }), to = at + (key == Key.PageUp ? -1 : 1);
+        if (at < 0) return false;
+        if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); return true; }
+        Activate("nav:" + TopPages[to]); _keys = true;
+        return true;
+    }
+    (double At, int Way) _navBump = (-9, 0);
+
+    // The arrow under the open page's name runs along the bar to the next one.
+    float _navTo = -1, _navFrom; double _navAt = -9;
+    float NavPlace(float x)
+    {
+        if (_navTo < 0 || !Lively) { _navTo = _navFrom = x; _navAt = -9; return x; }
+        float Shown() => _navFrom + (_navTo - _navFrom) * ArtworkTheme.Ease(Clamp01((float)(Now - _navAt) / .2f));
+        if (Math.Abs(x - _navTo) > 1) (_navFrom, _navTo, _navAt) = (Shown(), x, Now);
+        float p = (float)(Now - _navBump.At) / BumpTime;
+        return Shown() + (p > 0 && p < 1 ? _navBump.Way * 7 * _s * MathF.Sin(MathF.PI * MathF.Sqrt(p)) : 0);
+    }
+
+    // ---- opening the launcher ----
+    // The picture in the middle lands on a black page first; then the panels come in under it and the bars from above and below.
+    const float LeadTime = .5f;
+    float _lead;   // (how long the panels wait for it; 0 on every later visit)
+    float Lead => (float)(Now - _shownAt);
+    /// <summary>how far a bar is still off the window: 1 at the start, 0 once it is in</summary>
+    float BarAway => _lead <= 0 || !Lively ? 0 : 1 - ArtworkTheme.Ease(Clamp01((Lead - _lead) / .28f));
+    // A stripe of light runs over the picture once it has landed.
+    void LandingLight(Graphics g, float cx, float cy, float r) => Shine(g, cx, cy, r, (Lead - .24f) / .34f, .85f);
+    // While nothing happens on Play, one runs over it now and then.
+    void IdleLight(Graphics g, float cx, float cy, float r, float since) { if (since > 3) Shine(g, cx, cy, r, (since - 3) % 5.5f / .7f, .5f); }
+    void Shine(Graphics g, float cx, float cy, float r, float p, float bright)
+    {
+        if (p <= 0 || p >= 1 || !Lively) return;
+        using var round = new GraphicsPath(); round.AddEllipse(new RectangleF(cx - r, cy - r, 2 * r, 2 * r));
+        var st = g.Save(); g.SetClip(round, CombineMode.Intersect);
+        float x = cx - 2.1f * r + 4.2f * r * p, w = r * .42f, lean = r * .5f; Color c = ArtworkTheme.Fade(Color.White, bright * MathF.Sin(MathF.PI * p));
+        Poly(g, c, (x + lean, cy - r), (x + lean + w, cy - r), (x - lean + w, cy + r), (x - lean, cy + r));
+        Poly(g, c, (x + lean + w * 1.3f, cy - r), (x + lean + w * 1.5f, cy - r), (x - lean + w * 1.5f, cy + r), (x - lean + w * 1.3f, cy + r));
+        g.Restore(st);
+    }
+    // Past its size and back, like something that lands.
+    static float Land(float p) { p = Clamp01(p) - 1; return 1 + p * p * (2.4f * p + 1.4f); }
+
+    // ---- the game starts ----
+    // A round shutter closes on the page, and the picture stays with the way to it round its rim.
+    double _startAt = -9; bool _startOn; float _startLeft; Color _startColor;
+    void PaintStarting(Graphics g, int W, int H)
+    {
+        bool on = StartingGame && _modal == null;
+        if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+        float t = (float)(Now - _startAt), p = Lively ? Clamp01(t / (on ? .38f : .3f)) : 1;
+        if (!on && p >= 1) return;
+        float s = _s, top = HeaderH * s, cx = W / 2f, cy = top + (H - top) * .45f, far = MathF.Sqrt(cx * cx + H * H), r = 128 * s;
+        float shut = on ? p * p : 1 - p * p, open = far * (1 - shut);
+        var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, H - top));
+        using (var b = new SolidBrush(Color.Black))
+        using (var hole = new GraphicsPath())
+        {   // (the page is seen through a round hole that closes)
+            hole.Holes(); hole.AddRectangle(new RectangleF(-2, top - 2, W + 4, H - top + 4));
+            if (open > 1) hole.AddEllipse(new RectangleF(cx - open, cy - open, 2 * open, 2 * open));
+            g.FillPath(b, hole);
+        }
+        float come = on ? Clamp01((t - .26f) / .22f) : 1 - Clamp01(t / .12f); if (!Lively) come = on ? 1 : 0;
+        if (come > 0)
+        {
+            float k = on ? .8f + .2f * Land(come) : 1; var st = PushFade(g, Clamp01(come * 1.6f), 0);
+            g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
+            void Disc(float q, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - q, cy - q, 2 * q, 2 * q); }
+            float rim = 17 * s, wide = 9 * s; Disc(r + rim, Color.White);
+            using (var round = new GraphicsPath())
+            {
+                round.AddEllipse(new RectangleF(cx - r, cy - r, 2 * r, 2 * r)); var inner = g.Save(); g.SetClip(round, CombineMode.Intersect);
+                g.DrawImage(SceneImage(_startColor, 2 * r, 2 * r), new RectangleF(cx - r, cy - r, 2 * r, 2 * r), _alpha); g.Restore(inner);
+            }
+            // (the way there, round the picture)
+            float q = r + rim + 12 * s, share = Math.Clamp(_loadProgress, .02f, 1);
+            using (var pen = new Pen(A(Color.FromArgb(255, 52, 54, 58)), wide)) g.DrawEllipse(pen, cx - q, cy - q, 2 * q, 2 * q);
+            using (var path = new GraphicsPath()) using (var pen = new Pen(A(FrameYellow), wide)) { path.AddArc(cx - q, cy - q, 2 * q, 2 * q, -90, 360 * share); g.DrawPath(pen, path); }
+            PaintName(g, "Starting the game", cx, cy + r + 92 * s, 34 * s, Color.White, 0, Color.Transparent);
+            PopFade(g, st);
+        }
+        g.Restore(clip);
+    }
+}
