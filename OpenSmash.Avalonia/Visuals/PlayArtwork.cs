@@ -875,12 +875,15 @@ public sealed partial class ClassicSurface
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
         float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - _playOpenAt) - FlyIn - .4f) : 0;
-        void Float() { if (drift != 0) { PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, drift, Open); PaintMenuName(g, m, top, 1, 0); } }
+        void Opened()
+        {   // (a card puts it together from what is there since the flight, and needs no picture of the whole page: 14 MB in a large window)
+            if (WindowFrame.OnCard) OnGround(); else g.DrawImage(Open(), page, _alpha);
+            if (WindowFrame.OnCard || drift != 0) { PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, drift, Open); PaintMenuName(g, m, top, 1, 0); }
+        }
         if (m.Items.Any(i => i.Id == ""))
         {   // (something is being done: what says how far it is moves all the time, so it is in none of the pictures)
             bool open = live && shown >= 1 && back <= 0; float done = JobShown(m);
-            g.DrawImage(open ? Open() : Ground(), page, _alpha);
-            if (!open) PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); else Float();
+            if (open) Opened(); else { OnGround(); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); }
             for (int i = 0; i < n; i++)
             {
                 if (m.Items[i].Id != "") continue;
@@ -894,14 +897,14 @@ public sealed partial class ClassicSurface
         else if (since > .3f && live && shown >= 1 && back <= 0 && still)
         {
             if (drift == 0 && !WindowFrame.OnCard) g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, Whole), page, _alpha);   // (a card puts the two together in no time, and has no copy of the page for each choice)
-            else { g.DrawImage(Open(), page, _alpha); Float(); if (sel >= 0) Lit(sel, g); }
+            else { Opened(); if (sel >= 0) Lit(sel, g); }
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
             if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i)) && WarmOnce(m.Items[i].Id)) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
-        else if (since > .3f && still) { if (live) OnGround(); Fly(); Beside(g, shown); if (!live && shown >= 1) { Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
+        else if (since > .3f && still) { if (live) OnGround(); Fly(); Beside(g, shown); if (!live && shown >= 1) { if (WindowFrame.OnCard) PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, 0, Open); else Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
         else if (live && shown >= 1 && back <= 0 && still)
         {   // (a move: only the choice just taken changes)
-            g.DrawImage(Open(), page, _alpha); Float();
+            Opened();
             if (sel < 0) return;
             var at = Page(tiles[sel]); bool on = m.Items[sel].On; float o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 12 * s, white = .6f * (1 - since / .16f);
             void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
@@ -911,7 +914,7 @@ public sealed partial class ClassicSurface
         }
         else if (since > .18f && live && shown >= 1 && back <= 0)
         {   // (held down, just confirmed or nudged: the choice's own picture moves)
-            g.DrawImage(Open(), page, _alpha); Float(); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Lit(sel, g));
+            Opened(); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Lit(sel, g));
         }
         else { OnGround(); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (m.Items.FirstOrDefault().Id == "play:room:code") { var shape = Page(tiles[0]); if (sel == 0) Pressable(g, chosen, shape, () => PaintRoomCode(g, shape, c, true)); else PaintRoomCode(g, shape, c, false); }
@@ -975,7 +978,7 @@ public sealed partial class ClassicSurface
         float f = W / 1280f, v = h / 616; var room = new RectangleF(look.Picture.X * f, top + look.Picture.Y * v, look.Picture.Width * f + 1, look.Picture.Height * v);
         using var path = new GraphicsPath(); path.Holes();
         foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
-        bool behind = g.OnCard && drift != 0 && shown >= 1 && around != null;   // (the page itself, with a hole in it, goes over the floating mark: no curved clip, which is dear in every frame)
+        bool behind = g.OnCard && shown >= 1 && around != null;   // (the page itself, with a hole in it, goes over the floating mark: no curved clip, which is dear in every frame)
         var clip = g.Save(); g.SetClip(room); if (!behind) g.SetClip(path, CombineMode.Intersect);
         var image = SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big, drift == 0);
         var at = new RectangleF(MathF.Round(room.X - 15 * s), MathF.Round(room.Y), image.Width, image.Height);   // (its own size, so that it is only copied)
