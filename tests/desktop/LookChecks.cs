@@ -35,6 +35,7 @@ static class LookChecks
         var (cross, mark) = (new SKColor(255,204,40), new SKColor(255,255,255));
         Check(LogoPixel(surface,170,100)==cross && LogoPixel(surface,300,100)==mark, "the logo is white with a yellow cross");
         Check(LogoPixel(surface,0,0).Alpha==0, "the logo preserves transparency");
+        for (int i = 0; i < 100 && window.Icon == null; i++) { Thread.Sleep(20); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }   // (made beside the window's thread)
         Check(window.Icon != null, "the window has its icon");
         byte[] bytes = (byte[])typeof(ClassicSurface).GetMethod("MakeWindowIcon",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,null)!;
         using (var reader = new BinaryReader(new MemoryStream(bytes)))

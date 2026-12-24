@@ -30,7 +30,6 @@ public sealed partial class MainWindow : Window
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=Surface;
         InitializeWindowsChrome();
         Surface.ShadersPending=()=>_project?.IsBuilt==true&&!ShadersDone();
-        using(var stream=typeof(MainWindow).Assembly.GetManifestResourceStream("opensmash.ico")) if(stream!=null)Icon=new WindowIcon(stream);
         if(enableBackgroundActions)Surface.ActionRequested+=async id=>await Action(id);
         Surface.DragRequested+=e=>
         {
