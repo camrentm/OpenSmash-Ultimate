@@ -162,7 +162,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, wide = W / s; var map = _keyMap!; bool roomy = wide >= PadWide;
         if (FrozenTime == null && TopLevel.GetTopLevel(this) is Window { IsActive: false }) _keysHeld.Clear();   // (a key let go elsewhere)
-        float margin = roomy ? Math.Max(40, (wide - 1200) / 2) : 24, room = wide - 2 * margin, gap = roomy ? 14 : 10;
+        float margin = roomy ? Math.Max(wide < 1100 ? 40 : 56, (wide - 1200) / 2) : 24, room = wide - 2 * margin, gap = roomy ? 14 : 10;
         bool At(string id) => _hover == id || _hover == "" && _keys && _remapFocus == id;
         var held = _keysHeld; string focus = map.Capturing ?? "";
         foreach (string b in KeyMap.Buttons) if (focus == "" && (At("keys:set:" + b) || At("keys:clear:" + b))) focus = b;
@@ -173,14 +173,16 @@ public sealed partial class ClassicSurface
         float py = roomy ? top : top + rowH + 12, pw = roomy ? sideW : room, choose = roomy ? 128 : 170;
         bool on = At("keys:player") || At("keys:less");
         var (names, npx, _) = OptName("Player", 18 * s, (pw - choose - 70) * s);
+        var row0 = g.Save(); Sink(g, "keys:player", margin * s, py * s, pw * s, rowH * s);
         OptRow(g, margin * s, py * s, pw * s, rowH * s, (margin + pw - choose - 24) * s, "", names, npx, on, on ? OptSince("keys:player") : 1);
         string who = map.Player == "0" ? "None" : map.Player; float cx0 = margin + pw - choose - 8;
         OptPill(g, who, (cx0 + 30) * s, (py + 6) * s, (choose - 60) * s, (rowH - 12) * s, true, true, px: 17 * s);
         for (int i = 0; i < 2; i++)
         {
-            float ax = (cx0 + (i == 0 ? 12 : choose - 12)) * s, ay = (py + rowH / 2) * s, a = 8 * s * (i == 0 ? -1 : 1); bool hot = _hover == (i == 0 ? "keys:less" : "keys:player");
+            float ax = (cx0 + (i == 0 ? 12 : choose - 12)) * s, ay = (py + rowH / 2) * s, a = (i == 0 && Down("keys:less") ? 6.4f : 8) * s * (i == 0 ? -1 : 1); bool hot = _hover == (i == 0 ? "keys:less" : "keys:player");
             Poly(g, hot ? Vivid(PageColor()) : OptInk, (ax + a, ay), (ax - a * .6f, ay - 9 * s), (ax - a * .6f, ay + 9 * s));
         }
+        g.Restore(row0);
         AddHit("keys:player", margin * s, py * s, pw * s, rowH * s); AddHit("keys:less", cx0 * s, py * s, 28 * s, rowH * s);
         float bw = roomy ? (sideW - 12) / 2 : 0;
         bool Focused(string id) => _keys && _hover == "" && _remapFocus == id;
@@ -291,12 +293,14 @@ public sealed partial class ClassicSurface
         {
             string id = "keys:key:" + k.Code; bool usable = KeyMap.Usable(k.Code), used = usable && map.On(k.Code).Any(); var r = Place(k, x * s, y * s);
             float lit = k.Code == 0 ? 0 : MathF.Round(Glide($"key:{k.Code}:{k.X}", held.Contains(k.Code) ? 1 : 0, 40) * 4) / 4; bool chosen = usable && (waiting && at(id) || !waiting && of.Contains(k.Code));
+            var cap = g.Save(); Sink(g, id, r.X, r.Y, r.Width, r.Height, .94f);
             if (lit > 0 || chosen)
                 Still(g, $"key:{k.Print}:{k.X}:{string.Join(',', map.On(k.Code))}:{lit}:{chosen}:{waiting}", r.X, r.Y, r.Width, r.Height, 8 * s, (d, l, t) =>
                 {
                     using (var p = ArtworkTheme.RoundRect(l - 2 * s, t - 2 * s, r.Width + 4 * s, r.Height + 4 * s, 6 * s)) using (var b = new SolidBrush(ArtworkTheme.Mix(Color.FromArgb(255, 74, 79, 88), Color.FromArgb(255, 38, 42, 49), (k.Y + k.H / 2) / 5))) d.FillPath(b, p);
                     KeyCap(d, new(l, t, r.Width, r.Height), k.Code, k.Print, map.On(k.Code).ToArray(), lit, chosen, waiting && usable, u);
                 });
+            g.Restore(cap);
             if (waiting ? usable : used) AddHit(id, r.X, r.Y, r.Width, r.Height);
         }
     }

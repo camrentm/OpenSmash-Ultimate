@@ -17,9 +17,11 @@ public sealed partial class ClassicSurface
     const float SideRow = 45, SideStep = 58, SideHead = 38;
     (float X, float W, float OptX, float OptW) SideLayout(int W)
     {
-        float s = _s, edge = (W < 900 * s ? 28 : W < 1100 * s ? 40 : 68) * s, all = Math.Min(W - 2 * edge, 1240 * s), x = (W - all) / 2, w = (W < 900 * s ? 56 : W < 1100 * s ? 212 : 250) * s, gap = (W < 900 * s ? 28 : W < 1100 * s ? 36 : 54) * s;
+        float s = _s, edge = (W < 900 * s ? 28 : W < 1100 * s ? 40 : 68) * s, all = Math.Min(W - 2 * edge, 1240 * s), x = (W - all) / 2, w = (W < 900 * s ? 56 : W < 1100 * s ? 212 : Math.Clamp(SideName(19 * s) / s + 74, 250, 300)) * s, gap = (W < 900 * s ? 28 : W < 1100 * s ? 36 : 54) * s;
         return (x, w, x + w + gap, all - w - gap);
     }
+    // (the longest name of a category: in some languages the column is a little wider for it)
+    float SideName(float px) => SideTabs().Max(t => WordWidth(UiLocaleText(_settingsTabs[t].Name), px));
     // Every option's choices take the same width, so that they line up, one under the other.
     float SideChoices(float optW) => Math.Min(372 * _s, optW * .47f);
 
@@ -44,13 +46,13 @@ public sealed partial class ClassicSurface
         float top = SideTop(W), pitch = Math.Min(SideStep * s, (H - StatusH * s - 14 * s - top) / tabs.Length), h = Math.Min(SideRow * s, pitch - 8 * s);
         bool marks = w < 100 * s; int at = Array.IndexOf(tabs, _settingsTab);
         // (all names in one size: the longest's, unless that is much too long)
-        float room = w - 72 * s, px = Math.Clamp(21 * s * room / tabs.Max(t => WordWidth(_settingsTabs[t].Name, 21 * s)), 17 * s, 21 * s);
+        float room = w - 72 * s, px = Math.Clamp(21 * s * room / SideName(21 * s), 17 * s, 21 * s);
         float since = OptSinceIn("column:" + _settingsTab);
         foreach (int i in Enumerable.Range(0, tabs.Length).OrderBy(i => i == at))   // (the chosen one last: its frame lies over its neighbours)
         {
             string name = _settingsTabs[tabs[i]].Name; bool on = i == at, here = on && _sideColumn;
             float y = MathF.Round(top + i * pitch), hover = on ? 0 : MathF.Round(Hov("tab:" + tabs[i], _hover == "tab:" + tabs[i]) * 5) / 5;
-            var st = g.Save(); if (here) { Lean(g); OptFrame(g, x, y, w, h, since); }
+            var st = g.Save(); Sink(g, "tab:" + tabs[i], x, y, w, h); if (here) { Lean(g); OptFrame(g, x, y, w, h, since); }
             Still(g, $"category:{name}:{on}:{here}:{hover}:{marks}:{px}", x, y, w, h, 20 * s, (d, l, t) => PaintCategory(d, name, l, t, w, h, on, here, hover, marks, px));
             if (here) OptFlash(g, x, y, w, h, since);
             g.Restore(st);
@@ -68,14 +70,14 @@ public sealed partial class ClassicSurface
         float s = _s, z = 27 * s, mid = marks ? w / 2 : 29 * s;
         if (on || hover > 0)
         {
-            using (var b = new SolidBrush(A(on ? Vivid(PageColor()) : ArtworkTheme.Fade(OptBlock, .7f * hover)))) g.FillRectangle(b, x, y, w, h);
+            using (var b = new SolidBrush(A(on ? Vivid(PageColor()) : ArtworkTheme.Fade(DarkPage ? Color.White : OptBlock, (DarkPage ? .12f : .7f) * hover)))) g.FillRectangle(b, x, y, w, h);
             if (on) Hatch(g, x, y, w, h, .1f, 7);
         }
-        DrawMarkIn(g, PageMark(name), x + mid - z / 2, y + (h - z) / 2, z, on ? Color.White : OptMark);
+        DrawMarkIn(g, PageMark(name), x + mid - z / 2, y + (h - z) / 2, z, on ? Color.White : BareMark);
         if (marks) return;
         var (lines, size, _) = OptName(name, px, w - 70 * s);
         for (int i = 0; i < lines.Length; i++)
-            PaintWord(g, lines[i], x + 60 * s + WordWidth(lines[i], size) / 2, y + h / 2 + (i - (lines.Length - 1) / 2f) * size * 1.1f, size, on ? Color.White : OptInk, 0);
+            PaintWord(g, lines[i], x + 60 * s + WordWidth(lines[i], size) / 2, y + h / 2 + (i - (lines.Length - 1) / 2f) * size * 1.1f, size, on ? Color.White : BareInk, 0);
     }
 
     // The arrows: up and down through the categories, right or Enter into the options, left or Back out of them again.

@@ -11,7 +11,9 @@ public sealed partial class ClassicSurface
             float bx = W - 40 * s, a = 6.5f * s;
             foreach (string id in new[] { "close", "max", "min" })
             {
-                Color ink = A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, Hov(id, _hover == id)));
+                float lit = ArtworkTheme.Ease(Hov(id, _hover == id)); bool held = Down(id);
+                if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(held ? ArtworkTheme.Mix(WindowButton(id), Color.Black, .25f) : WindowButton(id), lit)))) g.FillRectangle(b, bx - 20 * s, cy - 20 * s, 40 * s, 40 * s);
+                Color ink = A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, lit));
                 using var pen = new Pen(ink, Math.Max(1.3f, 1.6f * s));
                 if (id == "close") { g.DrawLine(pen, bx - a, cy - a, bx + a, cy + a); g.DrawLine(pen, bx + a, cy - a, bx - a, cy + a); }
                 else if (id == "min") g.DrawLine(pen, bx - a, cy, bx + a, cy);
@@ -27,6 +29,8 @@ public sealed partial class ClassicSurface
             }
             return bx + 10 * s;
         }
+
+        static Color WindowButton(string id) => id == "close" ? Color.FromArgb(255, 214, 32, 40) : Color.FromArgb(255, 62, 62, 68);
 
         // The header on every page: the brand, the pages in the middle (the open one in white on its own colour), the player and the window's
         // buttons at the right. A narrow window drops the player's name, then the brand's second word.
@@ -58,6 +62,7 @@ public sealed partial class ClassicSurface
             bool named = av + 12 * s + nameW <= room;
             float chipW = av + (named ? 12 * s + nameW : 0), px = right - 20 * s - chipW;
             float ph = ArtworkTheme.Ease(Hov("nav:profile", _hover == "nav:profile"));
+            var chip = g.Save(); NavLift(g, "nav:profile", px + chipW / 2, cy, ph);
             PaintAvatar(g, px, cy - av / 2, av);
             if (named)
             {
@@ -66,7 +71,8 @@ public sealed partial class ClassicSurface
                 using var b = new SolidBrush(A(profile ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.6f + 0.4f * ph)));
                 g.DrawString(shown, pf, b, px + av + 12 * s, cy - cap / 2 - top, ArtworkTheme.Typo);
             }
-            if (profile) NavPointer(g, NavPlace(px + chipW / 2), h);
+            g.Restore(chip);
+            if (profile) NavPointer(g, NavPlace(px + chipW / 2), h); else NavPeek(g, "profile", px + chipW / 2, h, ph);
             AddHit("nav:profile", px - 8 * s, cy - 22 * s, chipW + 16 * s, 44 * s);
 
             // the brand
@@ -99,15 +105,32 @@ public sealed partial class ClassicSurface
                 bool on = ids[i] == active;
                 float hv = ArtworkTheme.Ease(Hov(ids[i], _hover == ids[i]));
                 Color ink = on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .7f + .3f * hv);
+                var lift = g.Save(); if (!on) NavLift(g, ids[i], x + w / 2, cy, hv);
                 if (lead > 0) { var at = new Turn(z / 48, 0, x, cy - z / 2); DrawMark(g, marks[i], at.At, ink); }
                 ArtworkTheme.Label(g, names[i], nf, A(ink), x + lead, 0, h);
-                if (on) NavPointer(g, NavPlace(x + w / 2), h);
+                g.Restore(lift);
+                if (on) NavPointer(g, NavPlace(x + w / 2), h); else NavPeek(g, ids[i][4..], x + w / 2, h, hv);
                 if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(NewsYellow))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);   // (News' own colour)
                 AddHit(ids[i], x - gap / 2, 0, w + gap, h - s);
                 x += w + gap;
             }
             ArtworkTheme.Accent = PageColor();
             PopFade(g, st);
+        }
+
+        // A page's name under the pointer stands up a little, and sinks while it is held down.
+        void NavLift(Graphics g, string id, float cx, float cy, float over)
+        {
+            float k = 1 + .07f * over - (Down(id) ? .1f : 0); if (k == 1) return;
+            g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
+        }
+        // The arrow of a page one could go to rises under its name, in that page's colour.
+        void NavPeek(Graphics g, string page, float cx, float h, float over)
+        {
+            if (over <= 0) return;
+            float s = _s, up = 11 * s * over;
+            var c = page == _view ? PageColor() : PageColor(page);
+            Poly(g, ArtworkTheme.Mix(c, Color.White, .12f), (cx, h - up), (cx + up, h), (cx - up, h));
         }
 
         // The page's colour in the header: a new one flashes up, as a selection does.

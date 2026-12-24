@@ -10,7 +10,8 @@ public sealed partial class ClassicSurface
     static readonly Color PlayRed = Color.FromArgb(255, 208, 38, 26), ModdedBlue = Color.FromArgb(255, 34, 98, 222), HdrGreen = Color.FromArgb(255, 42, 152, 62), PlayOrange = Color.FromArgb(255, 228, 146, 30);
 
     /// <summary>each page's own colour, as the game's menus have</summary>
-    Color PageColor() => _view switch
+    Color PageColor() => PageColor(_view);
+    Color PageColor(string view) => view switch
     {
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
         "news" => NewsYellow,
@@ -50,7 +51,11 @@ public sealed partial class ClassicSurface
     {
         float s = _s, step = every * s;
         using var pen = new Pen(A(ArtworkTheme.Fade(Color.White, alpha)), Math.Max(1, 1.5f * s));
-        for (float at = x - h; at < x + w; at += step) g.DrawLine(pen, at, y + h, at + h, y);
+        for (float at = x - h; at < x + w; at += step)
+        {   // (each line ends at the sides)
+            float from = Math.Max(0, x - at), to = Math.Min(h, x + w - at);
+            if (to > from) g.DrawLine(pen, at + from, y + h - from, at + to, y + h - to);
+        }
     }
 
     // The light page behind everything but Play: two wide soft curves at the sides.
@@ -114,6 +119,8 @@ public sealed partial class ClassicSurface
     void PaintBackArrow(Graphics g, float cx, float cy)
     {
         float s = _s;
+        foreach (string id in new[] { "nav:back", "play:back" })   // (it pulls to the left under the pointer, further while it is held down)
+            if (_hov.TryGetValue(id, out float over)) cx -= (4 * ArtworkTheme.Ease(over) + (Down(id) ? 4 : 0)) * s;
         using (var pen = new Pen(A(Color.White), 4 * s))
         using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 4 * s, cy - 6 * s); }
         Poly(g, Color.White, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));

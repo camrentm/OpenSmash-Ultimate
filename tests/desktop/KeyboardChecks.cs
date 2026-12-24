@@ -63,8 +63,27 @@ static class KeyboardChecks
 
             s.Navigate("remap"); Step(); s.Focus();
             Check(!s.OnKeyboard && s.Remap!.Selected != null, "keyboard page: a connected controller comes first");
+            // (every button sinks while it is held down, and comes back up)
+            byte[] Seen()
+            {
+                s.InvalidateVisual(); using var f = window.CaptureRenderedFrame()!; var all = new byte[f.PixelSize.Width * f.PixelSize.Height * 4]; var hold = System.Runtime.InteropServices.GCHandle.Alloc(all, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try { f.CopyPixels(new PixelRect(f.PixelSize), hold.AddrOfPinnedObject(), all.Length, f.PixelSize.Width * 4); } finally { hold.Free(); }
+                return all;
+            }
+            void Sinks(params string[] ids)
+            {
+                var pressed = typeof(ClassicSurface).GetField("_pressed", BindingFlags.Instance | BindingFlags.NonPublic)!; var over = typeof(ClassicSurface).GetField("_hover", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                foreach (string id in ids)
+                {
+                    over.SetValue(s, id); for (int i = 0; i < 12; i++) Step(); var up = Seen(); pressed.SetValue(s, id); bool sank = !Seen().SequenceEqual(up); pressed.SetValue(s, "");
+                    Check(sank && Seen().SequenceEqual(up), $"{id} sinks while it is held down"); over.SetValue(s, "");
+                }
+            }
+            for (int i = 0; i < 12; i++) Step();
+            Sinks("remap:set:X", "remap:set:UP", "remap:pads", "sticks:calibrate:0", "remap:reset");
             s.Activate("remap:pads"); Step(); s.Activate("remap:pad:keyboard"); Step();
             Check(s.OnKeyboard, "keyboard page: chosen in the same list");
+            Sinks("keys:set:X", "keys:player", "keys:less", "keys:key:88");
             Down(PhysicalKey.G); Check(held.Contains('G'), "keyboard page: a pressed key lights up"); Up(PhysicalKey.G); Check(held.Count == 0, "keyboard page: and goes out");
             Key(PhysicalKey.ArrowDown); To("keys:set:X"); Down(PhysicalKey.Enter); Check(s.Keyboard!.Capturing == "X", "keyboard page: Enter waits for X's key");
             Down(PhysicalKey.Enter); Check(s.Keyboard.Capturing == "X", "keyboard page: Enter held down is not the answer"); Up(PhysicalKey.Enter);

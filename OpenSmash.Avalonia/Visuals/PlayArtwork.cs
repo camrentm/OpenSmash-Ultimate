@@ -388,12 +388,18 @@ public sealed partial class ClassicSurface
         void Disc(float r, Color c) { using var b = new SolidBrush(A(c)); g.FillEllipse(b, cx - r, cy - r, 2 * r, 2 * r); }
         var (dx, dy) = live ? Nudge : (0, 0);
         var aside = g.Save(); g.TranslateTransform(Slide(sel, own) + dx, dy);
+        bool held = live && Down("play:open:" + menus[sel].Id);
         if (since > .3f && come)
         {
             g.SetClip(new RectangleF(own[0].X - 6 * s, own[0].Y - 6 * s, own[1].X - own[0].X + 12 * s, own[2].Y - own[0].Y + 12 * s));
             g.DrawImage(Alone(), page, _alpha);
         }
-        else Panel(g, since, bare);
+        else Panel(g, since, bare || held);
+        if (held && !bare)
+        {   // (held down: its mark and name sink in)
+            float mx = (own[0].X + own[1].X) / 2, my = (own[0].Y + own[2].Y) / 2; var st = g.Save();
+            g.TranslateTransform(mx * .08f, my * .08f); g.ScaleTransform(.92f, .92f); PaintPanelWords(g, menus, sel, W, top, bottom, true, since); g.Restore(st);
+        }
         g.Restore(aside);
         if (_playRows) return;
         if (since > .3f && come && t >= .3f && In(sel) >= 1)
