@@ -599,7 +599,7 @@ public sealed partial class ClassicSurface
         bool wide = cw > 760 * s;
         float tw = wide ? cw * .46f : cw;
         string about = UiLocale.Text("A preset is a set of mods. Playing one turns its mods on and the others off. Nothing is uninstalled.");
-        if (NoModsYet) about += "\n" + UiLocale.Text("You have no mods yet. Add some on the Mods page first.");
+        if (NoModsYet) about += "\n" + UiLocale.Text("No mods yet. Add some on the Mods page first.");
         float ah = g.MeasureString(about, FB(17 * s), (int)tw).Height, all = 44 * s + 16 * s + ah + 30 * s + 50 * s, y = wide ? top + (bottom - top - all) / 2 : top + 20 * s;
         var st = PushFade(g, e, 0);
         RowText(g, "No presets yet", 40 * s, ArtworkTheme.Text, x, y, tw, 44 * s);

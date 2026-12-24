@@ -8,7 +8,7 @@ public sealed partial class ClassicSurface
 
     PlayMenu ModdedMenu(string together) => new("mods", "Modded", "Play with your mods on.", ModdedLine(),
     [
-        new("play:mods", "Play", NoModsYet ? "You have no mods yet, so this plays like Vanilla." : "Start the game with your mods on.", true, !Taken, Tint: ModdedBlue),
+        new("play:mods", "Play", NoModsYet ? "No mods yet. This plays like Vanilla." : "Start the game with your mods on.", true, !Taken, Tint: ModdedBlue),
         new("play:mods:room", "Private room", together, On: !Taken, Tint: ModdedPurple),
         new("play:mods:presets", "Presets", "Keep sets of mods and choose which one to play.", Tint: ModdedPurple),
         new("play:mods:list", "Your mods", "Turn mods on and off.", Tint: ModdedNavy),
