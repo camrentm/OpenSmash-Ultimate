@@ -44,8 +44,12 @@ public sealed partial class MainWindow
     {
         if (_project == null) return (0, false);
         string file = _project.ConfigFile("launcher.ini");
-        double.TryParse(IniFile.Value(file, "opensmash", "window_width"), NumberStyles.Float, CultureInfo.InvariantCulture, out double width);
-        return (width >= MinWidth && double.IsFinite(width) ? width : 0, IniFile.Value(file, "opensmash", "window_maximized") == "on");
+        try
+        {
+            double.TryParse(IniFile.Value(file, "opensmash", "window_width"), NumberStyles.Float, CultureInfo.InvariantCulture, out double width);
+            return (width >= MinWidth && double.IsFinite(width) ? width : 0, IniFile.Value(file, "opensmash", "window_maximized") == "on");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return (0, false); }   // (another program holds it: neither opening nor closing waits for that)
     }
 
     void KeepSize()
