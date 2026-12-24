@@ -19,5 +19,5 @@ launcher, so font discovery on another desktop cannot change the layout.
 
 The other font binaries are unmodified. Inter is used in the mod browser's page and the
 text boxes. The copies were matched to their embedded font
-version and licensing metadata. The GDI+ renderer is Windows-only; other systems
-use Skia with these same fonts and the original drawing coordinates.
+version and licensing metadata. Skia draws them on every system; the GDI+ renderer
+(Windows only, `OPENSMASH_RENDERER=gdi`) is kept to compare with.

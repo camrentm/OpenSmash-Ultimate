@@ -7,7 +7,7 @@ static class ReferenceImages
     static readonly HashSet<string> Names = [];
     public static void Compare(string name,byte[] png)
     {
-        if(!OperatingSystem.IsWindows()||Environment.GetEnvironmentVariable("OPENSMASH_RENDERER")=="skia"||!Names.Contains(name))return;
+        if(!OperatingSystem.IsWindows()||Environment.GetEnvironmentVariable("OPENSMASH_RENDERER")=="gdi"||!Names.Contains(name))return;
         using var expected=SKBitmap.Decode(Path.Combine(AppContext.BaseDirectory,"References",name+".png"));
         using var actual=SKBitmap.Decode(png);
         if(expected.Width!=actual.Width||expected.Height!=actual.Height||expected.ColorType!=actual.ColorType)throw new Exception(name+": reference image format changed.");
