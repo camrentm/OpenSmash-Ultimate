@@ -1019,7 +1019,7 @@
     "This folder is gone. Choose another or clear it.": "Esta carpeta ya no existe. Elige otra o bórrala.",
     "Type a username first.": "Escribe antes un nombre de usuario.",
     "Building needs Microsoft's license terms accepted.": "Para compilar hay que aceptar la licencia de Microsoft.",
-    "Folder chosen. Check files looks inside.": "Carpeta elegida. Comprobar archivos mira dentro.",
+    "Folder found": "Carpeta encontrada",
     "prod.keys found": "prod.keys encontrado",
     "Choose the folder with your prod.keys": "Elige la carpeta con tus prod.keys",
     "Firmware folder chosen": "Carpeta del firmware elegida",

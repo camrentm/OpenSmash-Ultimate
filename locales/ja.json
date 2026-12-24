@@ -1018,7 +1018,7 @@
     "This folder is gone. Choose another or clear it.": "このフォルダがありません。別のものを選ぶか、消去してください。",
     "Type a username first.": "先にユーザー名を入力してください。",
     "Building needs Microsoft's license terms accepted.": "ビルドには Microsoft のライセンス条項への同意が必要です。",
-    "Folder chosen. Check files looks inside.": "フォルダを選びました。「ファイルを確認」で中身を調べます。",
+    "Folder found": "フォルダが見つかりました",
     "prod.keys found": "prod.keys が見つかりました",
     "Choose the folder with your prod.keys": "prod.keys があるフォルダを選んでください",
     "Firmware folder chosen": "ファームウェアのフォルダを選びました",

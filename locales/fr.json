@@ -1019,7 +1019,7 @@
     "This folder is gone. Choose another or clear it.": "Ce dossier n'existe plus. Choisis-en un autre ou efface-le.",
     "Type a username first.": "Saisis d'abord un pseudo.",
     "Building needs Microsoft's license terms accepted.": "Pour compiler, il faut accepter la licence de Microsoft.",
-    "Folder chosen. Check files looks inside.": "Dossier choisi. Vérifier les fichiers regarde dedans.",
+    "Folder found": "Dossier trouvé",
     "prod.keys found": "prod.keys trouvé",
     "Choose the folder with your prod.keys": "Choisis le dossier avec tes prod.keys",
     "Firmware folder chosen": "Dossier du firmware choisi",

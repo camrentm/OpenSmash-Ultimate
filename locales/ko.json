@@ -1018,7 +1018,7 @@
     "This folder is gone. Choose another or clear it.": "이 폴더가 없습니다. 다른 폴더를 선택하거나 지우세요.",
     "Type a username first.": "먼저 사용자 이름을 입력하세요.",
     "Building needs Microsoft's license terms accepted.": "빌드하려면 Microsoft 라이선스 약관에 동의해야 합니다.",
-    "Folder chosen. Check files looks inside.": "폴더를 선택했습니다. '파일 확인'으로 내용을 확인하세요.",
+    "Folder found": "폴더를 찾았습니다",
     "prod.keys found": "prod.keys를 찾았습니다",
     "Choose the folder with your prod.keys": "prod.keys가 있는 폴더를 선택하세요",
     "Firmware folder chosen": "펌웨어 폴더를 선택했습니다",

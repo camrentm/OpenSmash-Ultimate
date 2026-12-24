@@ -1010,7 +1010,7 @@
     "This folder is gone. Choose another or clear it.": "此文件夹已不存在。请另选一个或清除。",
     "Type a username first.": "请先输入用户名。",
     "Building needs Microsoft's license terms accepted.": "构建需要接受 Microsoft 许可条款。",
-    "Folder chosen. Check files looks inside.": "已选择文件夹。可用“检查文件”查看内容。",
+    "Folder found": "已找到文件夹",
     "prod.keys found": "已找到 prod.keys",
     "Choose the folder with your prod.keys": "选择包含 prod.keys 的文件夹",
     "Firmware folder chosen": "已选择固件文件夹",

@@ -1019,7 +1019,7 @@
     "This folder is gone. Choose another or clear it.": "Diesen Ordner gibt es nicht mehr. Wähle einen anderen oder leere das Feld.",
     "Type a username first.": "Gib zuerst einen Nutzernamen ein.",
     "Building needs Microsoft's license terms accepted.": "Zum Erstellen musst du Microsofts Lizenzbedingungen annehmen.",
-    "Folder chosen. Check files looks inside.": "Ordner gewählt. „Dateien prüfen“ sieht hinein.",
+    "Folder found": "Ordner gefunden",
     "prod.keys found": "prod.keys gefunden",
     "Choose the folder with your prod.keys": "Wähle den Ordner mit deinen prod.keys",
     "Firmware folder chosen": "Firmware-Ordner gewählt",
