@@ -29,7 +29,7 @@ public sealed partial class ClassicSurface
         if (here != _warmFor) { (_warmFor, _warmFrom) = (here, Now); return; }
         if (_pressed != "" || _openDropdownKey != null || _editingKey != null || Now - Math.Max(_warmFrom, Math.Max(_viewAt, _settingsPageAt)) < .2) return;
         int[] pages = SettingsTiles().SelectMany(SettingsGroupMembers).ToArray(); int at = Array.IndexOf(pages, _settingsTab);
-        int[] next = !_settingsOpen ? [_settingsTab] : [.. new[] { at + 1, at - 1 }.Where(i => i >= 0 && i < pages.Length).Select(i => pages[i])];
+        int[] next = SettingsSide ? [.. pages.OrderBy(p => Math.Abs(Array.IndexOf(pages, p) - at))] : !_settingsOpen ? [_settingsTab] : [.. new[] { at + 1, at - 1 }.Where(i => i >= 0 && i < pages.Length).Select(i => pages[i])];
         string Name(int t) => $"{t}:{W}x{H}:{PageColor().ToArgb()}:{OpenSmash.Launcher.UiLocale.Language}";
         int tab = next.FirstOrDefault(t => !_warmed.Contains(Name(t)) && (_settingsTabs[t].Name != "Storage" || _storageText.Length > 0), -1);
         if (tab < 0) { if (_settingsOpen && _settingsTabs[_settingsTab].Name == "Controls") WarmRemap(g, W, H); return; }

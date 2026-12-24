@@ -1719,7 +1719,7 @@
     "Frames before your inputs count. Fewer is quicker but can stutter.": "输入生效前的帧数。越少越灵敏，但可能卡顿。",
     "Host a room": "创建房间",
     "Installing a private copy of Python (one time, about 100 MB). Nothing system-wide.": "正在安装一份私有 Python（仅一次，约 100 MB），不会安装到整个系统。",
-    "Manage install": "管理安装",
+    "Manage Install": "管理安装",
     "Missing build tools are installed first. Your system may ask for your password.": "会先安装缺少的构建工具。系统可能会要求输入密码。",
     "Mods from GameBanana.": "来自 GameBanana 的模组。",
     "Mods off": "模组关闭",

@@ -856,7 +856,7 @@
     "Frames before your inputs count. Fewer is quicker but can stutter.": "入力が反映されるまでのフレーム数。少ないほど速くなりますが、カクつくことがあります。",
     "Host a room": "ルームを作成",
     "Installing a private copy of Python (one time, about 100 MB). Nothing system-wide.": "専用の Python をインストールしています（初回のみ、約 100 MB）。システム全体には入れません。",
-    "Manage install": "インストールを管理",
+    "Manage Install": "インストールを管理",
     "Match monitor refresh": "モニターのリフレッシュレートに合わせる",
     "Missing build tools are installed first. Your system may ask for your password.": "足りないビルドツールを先にインストールします。パスワードを求められることがあります。",
     "Mods from GameBanana.": "GameBanana の MOD。",

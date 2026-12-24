@@ -280,7 +280,7 @@ try
     Check(surface.GetSetting("volume")=="45"&&File.ReadAllText(project.ConfigFile("display.ini")).Contains("volume = 45"),"original settings controls persist game configuration");
     Capture("launcher-settings");
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");Capture("launcher-settings-shader-progress");surface.ShaderActivity(false);
-    // (the tabs by name: Game, Display & Graphics, Controls, Online, Manage install's Update and Storage)
+    // (the tabs by name: Game, Display & Graphics, Controls, Online, Manage Install's Update and Storage)
     var tabNames=((Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settingsTabs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!)
         .Cast<object>().Select(t=>(string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray();
     foreach(var (tabName,name) in new[]{("Display & Graphics","graphics"),("Controls","controllers"),("Online","online"),("Update","update"),("Storage","storage")})

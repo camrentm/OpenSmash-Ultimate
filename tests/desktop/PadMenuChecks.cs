@@ -142,7 +142,7 @@ static class PadMenuChecks
             s.Navigate("rooms"); typeof(ClassicSurface).GetMethod("EnsureRooms", any)!.Invoke(s, []); Step(); Press("dpup");
             for (int i = 0; i < 8 && Hover() != "rooms:field:0"; i++) Press("dpup"); Check(Hover() == "rooms:field:0", "pad rooms: the server's box is reached");
             Press("east"); Check(s.BoardText != null, "pad rooms: it opens the keyboard"); s.Activate("key:q"); Press("start"); Check(s.RoomField("server").Text!.EndsWith("q") && Hover() == "rooms:field:0", "pad rooms: what is typed goes into the box");
-            Press("dpdown"); Press("dpdown"); Press("east"); Check(s.RoomProfile is "eden" or "yuzu", "pad rooms: the buttons under it are reached");
+            for (int i = 0; i < 3; i++) Press("dpdown"); Press("dpright"); Press("east"); Check(s.RoomProfile == "yuzu" && s.BoardText == null, "pad rooms: the choices under it are reached (" + Hover() + ")");
 
             // where there is nothing further, the choice leans that way once (Visuals/Feel.cs)
             bool Leans(string way) { double was = (double)Get("_bumpAt")!; Step(.5); Press(way); return (double)Get("_bumpAt")! != was; }
@@ -179,6 +179,29 @@ static class PadMenuChecks
 
             // the pads are free while a game runs
             s.GameRunning = true; Step(); Check(pads.Disposed, "pad menu: closed while a game runs"); s.GameRunning = false; pads.Disposed = false; Step(); Step();
+
+            // Settings with the categories in a column (SettingsColumn.cs, OPENSMASH_SETTINGS=column)
+            ClassicSurface.SettingsSide = true;
+            try
+            {
+                With(pro); bool Column() => (bool)Get("_sideColumn")!;
+                Check(Open() != "" && Column(), "column: Settings opens on it, with a category's options beside it");
+                for (int i = 0; i < tabs.Length; i++) Press("dpup");
+                Check(Open() == tabs[0] && s.CurrentView == "settings", "column: up stops at the first category");
+                foreach (string tab in tabs.Skip(1)) { Press("dpdown"); Check(Open() == tab && Column(), "column: down shows " + tab); }
+                s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); string at = Row();
+                Check(!Column() && Open() == "Display & Graphics", "column: right goes to the options"); Press("dpdown"); Check(Row() != at && !Column(), "column: down goes through them");
+                Press("dpleft"); Check(Column() && Open() == "Display & Graphics", "column: left on a list goes back to the column");
+                Press("east"); Press("south"); Check(Column() && s.CurrentView == "settings", "column: back leaves the options first"); Press("south"); Check(s.CurrentView == "play", "column: then Settings");
+                With(pro); s.Activate("tab:" + Tab("Storage")); Step(); Check(Hover() == "", "column: Storage's buttons wait"); Press("dpright"); Step(); Check(Hover().StartsWith("storage:"), "column: right goes to them");
+                With(pro); s.Activate("tab:" + Tab("Controls")); Step(); s.Navigate("remap"); Step(); s.Navigate("settings"); Step(); Check(!Column() && Row() == "remap", "column: Button layout goes back to its row");
+                // the pointer: a category shows its options while it is on it, and the options keep them
+                void Point(string id) { var r = ((System.Collections.IEnumerable)Get("_hits")!).Cast<(string Id, System.Drawing.RectangleF R)>().Last(h => h.Id == id).R; window.MouseMove(new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2)); Step(); Step(); }
+                Point("tab:" + Tab("Online")); Check(Open() == "Online" && Column(), "column: a category that is pointed at shows its options");
+                Point("tab:" + Tab("Display & Graphics")); Check(Open() == "Display & Graphics", "column: and the next one its own");
+                Point("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "pacing")); Check(Open() == "Display & Graphics" && Row() == "pacing" && !Column(), "column: the options keep the category");
+            }
+            finally { ClassicSurface.SettingsSide = false; }
         }
         finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); }
     }

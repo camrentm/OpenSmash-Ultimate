@@ -856,7 +856,7 @@
     "Frames before your inputs count. Fewer is quicker but can stutter.": "입력이 반영되기까지의 프레임 수. 적을수록 빠르지만 끊길 수 있습니다.",
     "Host a room": "방 만들기",
     "Installing a private copy of Python (one time, about 100 MB). Nothing system-wide.": "전용 Python을 설치하는 중입니다 (한 번만, 약 100MB). 시스템 전체에는 설치하지 않습니다.",
-    "Manage install": "설치 관리",
+    "Manage Install": "설치 관리",
     "Match monitor refresh": "모니터 주사율에 맞춤",
     "Missing build tools are installed first. Your system may ask for your password.": "없는 빌드 도구를 먼저 설치합니다. 시스템에서 암호를 물을 수 있습니다.",
     "Mods from GameBanana.": "GameBanana의 모드.",
