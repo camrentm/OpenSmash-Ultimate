@@ -27,11 +27,13 @@ public sealed partial class ClassicSurface
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
             _settingsScrollScale = s;
             _volTrackValid = false; _settingRowRects.Clear(); _pillRows.Clear();
-            if (_settingsTabs[tab].Name is "Storage" or "Update")
+            if (_settingsTabs[tab].Name is "Storage" or "Update" or "DLC")
             {
                 _settingsMaxScroll = _settingsScroll = 0;
                 if (_settingsTabs[tab].Name == "Update") { PaintUpdateSettings(g, W, x, cw); Head(); return; }
-                if (_storageText.Length == 0 && !_storageBusy) Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = StorageStatusAsync());
+                if (_settingsTabs[tab].Name == "DLC") { PaintDlcSettings(g, W, x, cw); Head(); return; }   // (DlcArtwork.cs)
+                if (!_storageBusy && (_storageText.Length == 0 || _storageFailed is { } failed && failed != _settingsPageAt))
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = StorageStatusAsync());   // (one that failed is tried again when the page is opened again)
                 PaintStorageSettings(g, W, x, cw); Head(); return;
             }
 

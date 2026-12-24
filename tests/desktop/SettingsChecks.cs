@@ -113,7 +113,7 @@ static class SettingsChecks
             Check(list.All(hit => hit.R.Left >= 0 && hit.R.Right <= window.Width && hit.R.Bottom < window.Height * 672 / 720) && list.All(a => list.All(b => a.Id == b.Id || !a.R.IntersectsWith(b.R))), what + ": they are apart and in the window");
             Check(list.Length == pages.Length + (group ? 1 : 0) && pages.All(page => list.Count(hit => hit.Id == "tab:" + Array.IndexOf(tabs, page)) == 1) && list.Count(hit => hit.Id.StartsWith("tabg:")) == (group ? 1 : 0), what + ": " + string.Join(", ", pages) + (group ? " and Manage Install" : ""));
         }
-        string[] everyday = tabs.Except(new[] { "Update", "Storage" }).ToArray();
+        string[] everyday = tabs.Except(new[] { "Update", "DLC", "Storage" }).ToArray();
         s.SetStorageResult("Synthetic storage fixture: game files stay on this computer.");
         s.SaveDiskSupported = true;   // (macOS has no Save disk space row; its place is checked on every OS)
         foreach (var (w, h) in new[] { (960, 1040), (1280, 1440), (800, 1000), (1440, 810) })
@@ -134,7 +134,7 @@ static class SettingsChecks
                 Entries($"{w} × {h}, {tab}: no tabs", [], false);
                 Shot($"settings-{w}x{h}-{tab.Split(' ')[0].ToLowerInvariant()}");
             }
-            foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:refresh", "storage:move" }) })
+            foreach (var (tab, state, ids) in new[] { ("Update", "", new[] { "update:build", "update:check" }), ("Update", "available", new[] { "update:build", "update:check", "update:apply" }), ("Storage", "", new[] { "storage:save_disk", "storage:move" }) })
             {
                 s.SetUpdateResult(state, state == "" ? "" : "A newer OpenSmash is on GitHub.", "0123456789", "abcdef0123", 3);
                 s.Activate("tab:" + Array.IndexOf(tabs, tab)); s.FrozenTime += 1; Render(); Render();
@@ -142,7 +142,7 @@ static class SettingsChecks
                 bool inside = ids.Zip(buttons).All(b => b.Second.Left >= x - 0.5f && b.Second.Right <= (b.Second.Bottom > h - 1 ? w : right) + 0.5f);   // (the main action is in the window's corner)
                 bool apart = buttons.SelectMany((r, i) => buttons.Skip(i + 1).Select(o => (r, o))).All(p => !p.r.IntersectsWith(p.o));
                 Check(inside && apart, $"{(ClassicSurface.SettingsSide ? "column, " : "")}{w} × {h}, {tab}{(state == "" ? "" : " (" + state + ")")}: the buttons stay inside the page's margins, apart");
-                Entries($"{w} × {h}, {tab}: the group's tabs", ["Update", "Storage"], false);
+                Entries($"{w} × {h}, {tab}: the group's tabs", ["Update", "DLC", "Storage"], false);
                 Shot($"settings-{w}x{h}-{tab.ToLowerInvariant()}{state}");
             }
             s.SetUpdateResult("", "");
