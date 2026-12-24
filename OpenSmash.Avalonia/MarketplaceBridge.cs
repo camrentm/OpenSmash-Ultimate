@@ -60,21 +60,21 @@ public sealed partial class MainWindow
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
             if (type == "remove" && !sure)
             {   // (asked as on the Mods page)
-                Surface.Confirm("Remove mods?", "Remove " + name + " from this project?", () => _ = MarketplaceMessage(message, true), "Remove");
+                Surface.Confirm("Remove mods?", OpenSmash.Launcher.UiLocale.Format("Remove {0} from this project?", name), () => _ = MarketplaceMessage(message, true), "Remove");
                 return;
             }
-            Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name);
+            Surface.SetOperationLabel(type=="remove"?"Removing mod":OpenSmash.Launcher.UiLocale.Format("Installing {0}",name));
             Surface.OperationRunning = true;
             try
             {
-                await MarketplaceStatus(id, "downloading", type == "remove" ? "Removing " + name : "Installing " + name, 0);
+                await MarketplaceStatus(id, "downloading", OpenSmash.Launcher.UiLocale.Format(type == "remove" ? "Removing {0}" : "Installing {0}", name), 0);
                 string result = await Python(script, arguments, line =>
                 {
                     if (!line.StartsWith("LOG ")) return;
                     string text = line[4..].Trim();
                     var percent = Regex.Match(text, @"^percent (\d+)$");
                     int progress = percent.Success ? Math.Clamp(int.Parse(percent.Groups[1].Value), 0, 100) : 92;
-                    Dispatcher.UIThread.Post(async () => await MarketplaceStatus(id, progress < 85 ? "downloading" : "installing", percent.Success ? "Installing " + name : text, progress));
+                    Dispatcher.UIThread.Post(async () => await MarketplaceStatus(id, progress < 85 ? "downloading" : "installing", percent.Success ? OpenSmash.Launcher.UiLocale.Format("Installing {0}", name) : text, progress));
                 });
                 if (script == "os_mods.py")
                 {
@@ -86,7 +86,7 @@ public sealed partial class MainWindow
                         new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!));
                 }
                 await PushMarketplaceState();
-                await MarketplaceStatus(id, "done", name + (type == "remove" ? " removed." : " installed."), 100);
+                await MarketplaceStatus(id, "done", OpenSmash.Launcher.UiLocale.Format(type == "remove" ? "{0} removed." : "{0} installed.", name), 100);
             }
             catch (Exception error)
             {

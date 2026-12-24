@@ -385,6 +385,8 @@ try
     Check(surface.UpdatePromptEnabled,"update notifications default to enabled with no preference file");
     surface.SetUpdateResult("available","Synthetic update available.");prompt=surface.ShowUpdatePrompt();surface.FrozenTime=36;Capture("launcher-update-prompt");surface.Activate("update_prompt:dont");surface.Activate("update_prompt:later");Check(prompt.Result=="later"&&!surface.UpdatePromptEnabled,"original update opt-out persists in project configuration");
     var importChoice=surface.ChooseModImport();surface.Activate("modal:mid");Check(importChoice.Result=="link","Add mod preserves symbolic-link option");
+    importChoice=surface.ChooseModImport();surface.FrozenTime=36.5;Capture("launcher-add-mod");surface.Activate("modal:also");Check(importChoice.Result=="copy","Add mod takes a folder");
+    importChoice=surface.ChooseModImport();surface.Activate("modal:yes");Check(importChoice.Result=="file","Add mod takes a downloaded file");
     surface.Navigate("play");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 

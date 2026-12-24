@@ -78,6 +78,39 @@ static class ModsChecks
             Press(Key.Escape); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "mods: Escape clears the search and stays");
             s.Activate("modshow:off"); Check(About() == "Every mod is on.", "mods: an empty Off list says that every mod is on"); s.Activate("modshow:all");
 
+            Press(Key.Down); s.ChooseModImport(); Frame(1).Dispose(); Frame(.1).Dispose();
+            Check((string)Get("_hover")! == "modal:yes", "mods: Add starts on the file, not on Cancel"); s.Activate("modal:no");
+
+            string Plain(string why) => (string)typeof(MainWindow).GetMethod("PlainCause", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [why])!;
+            string language = OpenSmash.Launcher.UiLocale.Preference;
+            try
+            {
+                OpenSmash.Launcher.UiLocale.Select("de");
+                Check(Plain("a: b.zip: There is no mod for the game in it.\nc.zip: Something else") == "a: b.zip: Darin ist keine Mod für das Spiel.\nc.zip: Something else", "mods: why a file was not added, in the player's language");
+            }
+            finally { OpenSmash.Launcher.UiLocale.Select(language); }
+            Check(ClassicSurface.NotAddedText("a.zip: Broken.\nb.zip: Empty.\nc.zip: Broken.") == "Broken.\na.zip\nc.zip\n\nEmpty.\nb.zip" && ClassicSurface.NotAddedText("a.zip: Broken.") == "a.zip: Broken.",
+                "mods: many files that were not added are listed under each reason");
+            Check(Plain("urlopen error\nConnection refused") == "Check your internet connection, then try again.", "mods: no internet is said once");
+
+            // (three switches while something else runs, one of them back again: one run for the two that are left)
+            var sets = new List<string>(); void Asked(string id) { if (id == "mods:set") { var want = ((string[] Names, bool On))typeof(ClassicSurface).GetProperty("ModWanted", Any)!.GetValue(s)!; sets.Add(want.On + ":" + string.Join(",", want.Names)); } }
+            s.ActionRequested += Asked; s.OperationRunning = true;
+            int Row(string name) => Enumerable.Range(0, ((IList)Get("_modLines")!).Count).First(i => s.ModNames(i).SequenceEqual([name]));
+            foreach (string name in new[] { "Mod 03", "Mod 04", "Mod 05", "Mod 04" }) s.Activate("modtoggle:" + Row(name));
+            s.OperationRunning = false;
+            for (var until = DateTime.UtcNow.AddSeconds(10); (bool)Get("_modsWorking")! && DateTime.UtcNow < until; Thread.Sleep(5)) Dispatcher.UIThread.RunJobs();
+            s.ActionRequested -= Asked;
+            Check(sets.SequenceEqual(["False:Mod 03,Mod 05"]), "mods: switches that wait go over together (" + string.Join(" ", sets) + ")");
+
+            s.PluginActivity(false); s.Navigate("setup_modding");
+            string PluginsSay(params bool[] here)
+            {
+                s.SetMods("{\"mods\":[],\"plugins\":[" + string.Join(",", here.Select((ok, i) => $"{{\"name\":\"lib{i}.nro\",\"version\":\"1\",\"fetched\":{(ok ? "true" : "false")},\"status\":\"runs\"}}")) + "]}");
+                Frame(1).Dispose(); return (string)Get("_pluginsSay")!;
+            }
+            Check(PluginsSay(true, true) == "Community plugins are ready" && PluginsSay(true, false) == "1 plugin is missing" && PluginsSay(false, false) == "2 plugins are missing", "plugins: ready only when none is missing");
+
             var shared = Enumerable.Range(0, 14).Select(_ => (new[] { "Mod 00", "Mod 01" }, "Mod 01")).Append((new[] { "Mod 02", "Mod 01" }, "Mod 01")).ToList();
             string found = s.ModCheckText(shared, ["Mod 03"]);
             Check(found.StartsWith("Mod 01 replaces 14 files of Mod 00.\nMod 01 replaces 1 file of Mod 02.\nIf something") && found.EndsWith("Newer on GameBanana:\nMod 03"), "mods: Check says which mod replaces another's files");
