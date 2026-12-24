@@ -11,7 +11,7 @@ public sealed partial class MainWindow
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling)return;
         var p=RequireProject();
         string script=p.PathIn("tools",p.Platform==DesktopPlatform.Windows?"rebuild-all.ps1":"build_game.py");
-        if(!File.Exists(script)){Surface.Alert("OPENSMASH","Build script not found: "+script);return;}
+        if(!File.Exists(script)){Surface.Alert("Something went wrong",OpenSmash.Launcher.UiLocale.Format("This file is missing: {0}",script));return;}
         _updateBusy=true;Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
         string failure="";bool launcher=false;
         try
@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         finally{_updateBusy=false;Surface.OperationRunning=false;Surface.InvalidateVisual();}
         if(_closed)return;
         if(failure.Length>0){Surface.Alert("Build did not finish",failure+"\n\nThe log is build/logs/rebuild_all.log.");return;}
-        if(launcher){try{ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("Launcher build pending",error.Message);}return;}
+        if(launcher){try{ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("The launcher was not updated",error.Message);}return;}
         Surface.SetProject(p);
         Surface.Alert("Game built","The game was rebuilt. The launcher was not: install the .NET 8 SDK to rebuild it, or use the release launcher.");
     }

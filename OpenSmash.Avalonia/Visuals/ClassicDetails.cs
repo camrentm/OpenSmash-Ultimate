@@ -224,16 +224,17 @@ public sealed partial class ClassicSurface
     }
     async Task StorageStatusAsync()
     {
-        if(Project==null||_storageBusy)return;_storageBusy=true;_storageText="Looking…";_saveDisk=null;
+        if(Project==null||_storageBusy)return;_storageBusy=true;_storageText="Looking…";_storageFailed=null;_saveDisk=null;bool ok=false;
         try
         {
             var lines=new List<string>();int code=await ProcessRunner.Run(new Command(Project.Python,[Project.PathIn("tools","data_location.py")],Project.Root),lines.Add,CancellationToken.None);
-            _storageText=(code==0?"":"Could not read where the folders are:\n")+string.Join("\n",lines);
+            _storageText=(code==0?"":"Could not read where the folders are:\n")+string.Join("\n",lines);ok=code==0;
         }
         catch(Exception error){_storageText=error.Message;}
-        finally{_storageBusy=false;InvalidateVisual();}
+        finally{_storageBusy=false;if(!ok)_storageFailed=_settingsPageAt;InvalidateVisual();}
     }
-    public void SetStorageResult(string text) { _storageText=text;_storageBusy=false;InvalidateVisual(); }
+    double? _storageFailed;   // (the page as it was opened when the folders could not be read)
+    public void SetStorageResult(string text) { _storageText=text;_storageFailed=null;_storageBusy=false;InvalidateVisual(); }
 
     // Storage's "Save disk space" (config/save_disk.txt, OpenSmash.Core DiskSpace.cs; the Windows launcher's
     // ToggleSaveDisk): read once, written at once like the other switches. Not on macOS (no in-place data there).

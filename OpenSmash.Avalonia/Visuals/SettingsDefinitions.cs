@@ -82,7 +82,7 @@ public sealed partial class ClassicSurface
 void InitializeSettings() {
             // (the rows, their names, choices and help: OpenSmash.Launcher/SettingCatalog.cs, shared with the Windows launcher;
             // the tabs with no rows are this launcher's own pages)
-            // The everyday tabs at the left; Manage Install (Update, Storage) set apart at the right. Tabs that
+            // The everyday tabs at the left; Manage Install (Update, DLC, Storage) set apart at the right. Tabs that
             // share a Group are one entry of the list, with their own names under it (SettingsTabStrip.cs). As the Windows launcher's.
             SettingTab Rows(string tab) => new SettingTab { Name = tab, SettingKeys = SettingCatalog.Keys(tab, SettingLaunchers.Avalonia) };
             var tabs = new List<SettingTab>
@@ -94,6 +94,7 @@ void InitializeSettings() {
                 Rows("Privacy"),   // (crash and setup error reports, as the Windows launcher's: OpenSmash.Core CrashReport.cs, SetupReport.cs)
             };
             tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "DLC", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });   // (DlcArtwork.cs)
             tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 

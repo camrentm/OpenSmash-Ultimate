@@ -62,7 +62,7 @@ public sealed partial class MainWindow
                 {
                     if(!_closed&&ReferenceEquals(_shaderCancel,cancel))Surface.ShaderActivity(true,line);
                 }),cancel.Token,logPath:p.PathIn("build","logs","shader_window.log"));
-            if(exit!=0&&!_closed)Surface.Alert("Shader compile stopped","See build/logs/shader_window.log. The next start resumes completed work.");
+            if(exit!=0&&!_closed)Surface.Alert("Shader compile stopped","What finished is kept. Compile again to go on, or see build/logs/shader_window.log.");
         }
         catch(OperationCanceledException){}
         catch(Exception error){if(!_closed)Surface.Alert("Shader compile stopped",error.Message);}

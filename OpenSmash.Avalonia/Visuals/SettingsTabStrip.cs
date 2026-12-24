@@ -5,7 +5,7 @@ namespace OpenSmash.Visuals;
 
 // Settings' pages and their groups, and what boxes and switches are drawn with. Each page has a tile on Settings' first
 // screen (SettingsMenu.cs); pages that share a Group have one tile, and tabs on the page itself (Manage Install: Update,
-// Storage). _settingsTabs stays one flat list, so "tab:N" and the panels found by a page's Name work as before.
+// DLC, Storage). _settingsTabs stays one flat list, so "tab:N" and the panels found by a page's Name work as before.
 public sealed partial class ClassicSurface
 {
     const string ManageInstallGroup = "Manage Install";
