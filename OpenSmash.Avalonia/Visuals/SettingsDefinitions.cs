@@ -8,8 +8,6 @@ namespace OpenSmash.Visuals;
     {
         public string Name;
         public string Title;
-        public long Size;
-        public int Files;
         public bool Plugin;
         public bool Enabled = true;
         public string GamebananaId;
@@ -21,11 +19,10 @@ namespace OpenSmash.Visuals;
         public string Kind = "";   // (skins, stages...: from its files, tools/modmanager/describe.py)
         public string About = "";
         public string Online = "";
-        public bool NewSlots;
         public string Code = "";
         public bool Pick;
         public string Variant = "";
-        public int Added, Merged, Skipped, KeptShared;
+        public int Skipped;
     }
 
     class ModLine
@@ -39,7 +36,6 @@ namespace OpenSmash.Visuals;
         public bool Mixed;
         public string Title;
         public string Sub;
-        public int Files;
         public string Thumb;
         public string GroupKey = "";
         public string[] Names = Array.Empty<string>();
@@ -48,9 +44,8 @@ namespace OpenSmash.Visuals;
         public string Meta = "";
         public string About = "";
         public string Online = "";
-        public bool NewSlots;
         public string Code = "";
-        public int Added, Merged, Skipped, KeptShared;
+        public int Skipped;
         public int RowH = 40;
         public bool HasChips => Online is "unsafe" or "same" or "caution" || Code == "waiting" || Skipped > 0;   // (2026-12-20: only what needs attention)
     }
@@ -61,7 +56,6 @@ namespace OpenSmash.Visuals;
         public string[] SettingKeys;
         public string Group;   // (tabs with the same Group share one entry of the list; null: the tab is its own)
         public string Label;   // (its name under its group, when that differs from Name)
-        public bool Side;       // (under the everyday tabs, apart from them: Manage Install)
     }
 
     class Setting
@@ -73,7 +67,6 @@ namespace OpenSmash.Visuals;
         public bool Text;
         public bool Slider;
         public string Action;
-        public bool IsResolution = false; // when true, value is "WxH" from Values
     }
 
 
@@ -93,9 +86,9 @@ void InitializeSettings() {
                 Rows("Online"),   // (Online mode's "Yuzu room" choice, Windows only, lists the room's rows: RoomsArtwork.cs; "region": v0.5.0; "net_ping": v0.5.4)
                 Rows("Privacy"),   // (crash and setup error reports, as the Windows launcher's: OpenSmash.Core CrashReport.cs, SetupReport.cs)
             };
-            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
-            tabs.Add(new SettingTab { Name = "DLC", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });   // (DlcArtwork.cs)
-            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, Side = true, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "Update", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
+            tabs.Add(new SettingTab { Name = "DLC", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });   // (DlcArtwork.cs)
+            tabs.Add(new SettingTab { Name = "Storage", Group = ManageInstallGroup, SettingKeys = Array.Empty<string>() });
             _settingsTabs = tabs.ToArray();
 
             _settings = SettingCatalog.For(SettingLaunchers.Avalonia).Select(SettingRow).ToArray();

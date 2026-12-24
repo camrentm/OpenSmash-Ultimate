@@ -244,12 +244,6 @@ public sealed partial class ClassicSurface
         g.FillRectangle(b, x + 4 * _s, y, w - 8 * _s, h);
     }
 
-    // A choice of two or three as the game draws it: every choice there, the current one yellow.
-    void PaintPills(Graphics g, string[] names, int at, float x, float y, float w, float h, bool enabled)
-    {
-        float s = _s, gap = 8 * s, pw = (w - gap * (names.Length - 1)) / names.Length;
-        for (int i = 0; i < names.Length; i++, x += pw + gap) PaintPill(g, names[i], x, y, pw, h, i == at, enabled);
-    }
     void PaintPill(Graphics g, string name, float x, float y, float w, float h, bool on, bool enabled, bool arrow = false)
     {
         float s = _s, k = enabled ? 1 : .45f, end = arrow ? 26 * s : 0;

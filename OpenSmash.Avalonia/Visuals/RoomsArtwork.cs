@@ -34,7 +34,6 @@ public sealed partial class ClassicSurface
     public bool RoomBusy => _roomBusy;
     public string RoomStatus => _roomStatus;
     internal string RoomProfile => _roomProfile;
-    internal Process? RoomGame => _roomGame;
     internal TextBox RoomField(string name) { EnsureRooms(); return name switch { "server" => _roomServer!, "nickname" => _roomNick!, _ => _roomPassword! }; }
 
     void EnsureRooms()

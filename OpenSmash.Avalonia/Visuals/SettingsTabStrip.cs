@@ -38,15 +38,7 @@ public sealed partial class ClassicSurface
     // What a settings page is drawn with: thin lines, rounded outlines and the body font in sentence case
 
     Color OnAccent => ArtworkTheme.OnAccent;
-    static float Luminance(Color c) => Visuals.ArtworkTheme.Luminance(c);
 
-    void SettingsLine(Graphics g, float x1, float x2, float y)
-    {
-        using var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.2f)), Math.Max(1, _s));
-        g.DrawLine(pen, x1, y, x2, y);
-    }
-
-    // The outline of a list, a text box or a button (active: open or being typed in).
     // A text box in such a field: only its letters. (While it has the focus or the pointer, the theme would draw a dark box of its own over it.)
     static void Bare(Avalonia.Controls.TextBox box)
     {
@@ -58,6 +50,7 @@ public sealed partial class ClassicSurface
         }
         box.Resources["TextControlBorderThemeThicknessFocused"] = new Avalonia.Thickness(0);
     }
+    // The outline of a list, a text box or a button (active: open or being typed in).
     void SettingsBox(Graphics g, float x, float y, float w, float h, float hover, bool active = false, bool enabled = true)
     {
         float s = _s;
@@ -69,18 +62,4 @@ public sealed partial class ClassicSurface
     // An On / Off switch, its right end at right. (The knob sits on the saved value even when the row is dimmed, and only
     // the colour fades.)
     const float SwitchW = 58, SwitchH = 24;
-    // (mixed: a mod whose parts are not all on or all off; its knob is in the middle)
-    void SettingsSwitch(Graphics g, float right, float y, float h, bool on, float hover, bool enabled = true, bool mixed = false)
-    {
-        float s = _s, w = SwitchW * s, sh = SwitchH * s;
-        PaintPill(g, mixed ? "Some" : on ? "On" : "Off", right - w, y + (h - sh) / 2, w, sh, on || mixed, enabled);
-    }
-
-    // The mark of the chosen line of a list.
-    void PaintTick(Graphics g, float cx, float cy)
-    {
-        float s = _s;
-        using var pen = new Pen(A(ArtworkTheme.Accent), Math.Max(1.4f, 2 * s));
-        g.DrawLines(pen, new[] { new PointF(cx - 5 * s, cy), new PointF(cx - 1.5f * s, cy + 3.5f * s), new PointF(cx + 5 * s, cy - 4 * s) });
-    }
 }

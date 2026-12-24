@@ -254,12 +254,6 @@ public sealed partial class ClassicSurface
             return w;
         }
 
-        void HLine(Graphics g, float x1, float x2, float y)
-        {
-            using var pen = new Pen(A(ArtworkTheme.Line), Math.Max(1, _s));
-            g.DrawLine(pen, x1, y, x2, y);
-        }
-
         GraphicsState PushFade(Graphics g, float e, float dy)
         {
             var st = g.Save();
@@ -272,21 +266,5 @@ public sealed partial class ClassicSurface
         {
             g.Restore(st);
             _alpha = 1;
-        }
-
-        /// <summary>the keyboard's place on a page: a ring round the button</summary>
-        void FocusRing(Graphics g, float x, float y, float w, float h)
-        {
-            float s = _s, o = 3 * s;
-            using var p = ArtworkTheme.RoundRect(x - o, y - o, w + 2 * o, h + 2 * o, 7 * s);
-            using var pen = new Pen(A(ArtworkTheme.Text), Math.Max(1.5f, 2 * s));
-            g.DrawPath(pen, p);
-        }
-
-        void RowWash(Graphics g, float x, float y, float w, float h, float e, float strength = 0.06f)
-        {
-            if (e <= 0) return;
-            using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, strength * e)));
-            g.FillRectangle(b, x, y, w, h);
         }
 }
