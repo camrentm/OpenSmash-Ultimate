@@ -19,7 +19,7 @@ static class StressChecks
     static readonly string[] Texts = ["a", "Mario", "é", "漢字", "😀", "\0", "\t", "   ", "0", "-1", "99999999999999999999", "%s{0}", "a:b", "\\", new string('w', 400), "[general]", "=", "1920x1080", "0x0"];
 
     // Controllers that are plugged in and pulled out, any number of them; one that is gone answers as SDL does, with nothing.
-    sealed class Pads : IPadSource
+    internal sealed class Pads : IPadSource
     {
         public static readonly PadDevice[] Kinds = [new(1, "Xbox Wireless Controller", "xboxone", "030000005e040000130b000009050000"), new(2, "Pro Controller", "switchpro", "030000007e0500000920000000006800"),
             new(3, "DualShock 4", "ps4", "030000004c050000cc09000000006800"), new(4, "GameCube Controller Adapter", "gamecube", "030000007e0500003703000000007200"), new(5, "", "", ""), new(6, "Ünïcode [Pad] = ;#", "standard", "x")];

@@ -271,7 +271,7 @@ public sealed partial class ClassicSurface
         if (letter && to != null) to = "remap:set:" + to[10..] switch { "UP" => "X", "LEFT" => "Y", "RIGHT" => "A", _ => "B" };
         if (to == null || !items.Exists(h => h.Id == to))
         {   // (up and down keep to what is right over or under it: the columns stand close together)
-            var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
+            var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.Id == from.Id || h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
             to = NextItem(column, column.FindIndex(h => h.Id == from.Id), key) ?? NextItem(items, at, key);
         }
         // (the list of controllers stands above everything beside it: from there to the nearest of the column at that side)
