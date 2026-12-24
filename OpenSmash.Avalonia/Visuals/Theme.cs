@@ -236,25 +236,26 @@ namespace OpenSmash.Visuals
             bool enabled = true, float textPx = 0, float alpha = 1, float press = 0)
         {
             float e = enabled ? Ease(hover) : 0, d = enabled ? press : 0;
-            // (slanted ends and a black edge, as the game's OK: yellow for the main button, dark for the others)
-            float k = Math.Min(h * 0.24f, 12 * s), o = 2.5f * s;
-            GraphicsPath Slant(float by)
+            // (straight, with a black edge, as the game's OK and the boxes' answers: yellow for the main button, the page's colour for the others)
+            float o = 2.5f * s;
+            GraphicsPath Plate(float by)
             {
                 var p = new GraphicsPath();
-                p.AddPolygon(new[] { new PointF(x + k - by, y - by), new PointF(x + w + by * 1.2f, y - by), new PointF(x + w - k + by, y + h + by), new PointF(x - by * 1.2f, y + h + by) });
+                p.AddRectangle(new RectangleF(x - by, y - by, w + 2 * by, h + 2 * by));
                 return p;
             }
-            // (chosen: a yellow frame between two black lines, so that it shows round a yellow button on white paper too)
+            // (chosen: the frame of the rows and the boxes' answers, from yellow to orange)
             if (e > 0)
             {
-                using (var p = Slant(o + 6f * s * e)) using (var b = new SolidBrush(Fade(Color.Black, alpha * e))) g.FillPath(b, p);
-                using (var p = Slant(o + 4.5f * s * e)) using (var b = new SolidBrush(Fade(Color.FromArgb(255, 255, 204, 40), alpha * e))) g.FillPath(b, p);
+                float by = o + 5.5f * s * e;
+                using var p = Plate(by); using var b = new LinearGradientBrush(new RectangleF(x - by, y - by, w + 2 * by, h + 2 * by), Fade(ClassicSurface.FrameYellow, alpha * e), Fade(ClassicSurface.FrameOrange, alpha * e), LinearGradientMode.Horizontal);
+                g.FillPath(b, p);
             }
-            using (var p = Slant(o)) using (var b = new SolidBrush(Fade(Color.Black, alpha * (enabled ? 1 : 0.35f)))) g.FillPath(b, p);
-            using (var p = Slant(0))
+            using (var p = Plate(o)) using (var b = new SolidBrush(Fade(Color.Black, alpha * (enabled ? 1 : 0.35f)))) g.FillPath(b, p);
+            using (var p = Plate(0))
             {
                 Color fill = primary ? Color.FromArgb(255, 253, 228, 62) : Second;
-                fill = Mix(fill, primary ? Color.White : Color.Black, primary ? 0.25f * e - 0f : 0.25f * e);
+                fill = Mix(fill, primary ? Color.FromArgb(255, 255, 214, 40) : Color.Black, primary ? e : 0.25f * e);
                 if (d > 0) fill = Mix(fill, Color.Black, 0.18f * d);
                 using (var b = new SolidBrush(Fade(enabled ? fill : Mix(fill, Color.Gray, 0.6f), alpha))) g.FillPath(b, p);
             }

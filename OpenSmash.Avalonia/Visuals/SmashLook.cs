@@ -6,7 +6,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     static readonly Color Slate = Color.FromArgb(255, 46, 58, 66), SlateEdge = Color.FromArgb(255, 24, 31, 36), Pale = Color.FromArgb(255, 220, 227, 234);
-    static readonly Color FrameYellow = Color.FromArgb(255, 255, 226, 60), FrameOrange = Color.FromArgb(255, 240, 128, 34);
+    internal static readonly Color FrameYellow = Color.FromArgb(255, 255, 226, 60), FrameOrange = Color.FromArgb(255, 240, 128, 34);
     static readonly Color PlayRed = Color.FromArgb(255, 208, 38, 26), ModdedBlue = Color.FromArgb(255, 34, 98, 222), HdrGreen = Color.FromArgb(255, 42, 152, 62), PlayOrange = Color.FromArgb(255, 228, 146, 30);
 
     /// <summary>each page's own colour, as the game's menus have</summary>
@@ -17,7 +17,7 @@ public sealed partial class ClassicSurface
         "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
-        "play" => _playOpen != "" ? PanelColor(_playOpen) : PlayOrange,
+        "play" => PanelColor(_playOpen != "" ? _playOpen : _playPanel != "" ? _playPanel : PlayMenus()[0].Id),
         _ => Color.FromArgb(255, 36, 106, 212),
     };
 
@@ -176,8 +176,9 @@ public sealed partial class ClassicSurface
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x, y, w, h);
         Poly(g, ArtworkTheme.Accent, (x + w * .74f, y), (x + w, y), (x + w, y + h), (x + w * .74f - 26 * s, y + h));
         var st = g.Save(); g.SetClip(new RectangleF(x, y, w * .7f, h), CombineMode.Intersect); Hatch(g, x, y, w * .7f, h, .06f); g.Restore(st);
-        var (f, text) = FitNav(g, title, 24 * s, w * .7f - 40 * s);
-        ArtworkTheme.Label(g, text, f, A(Color.White), x + 32 * s, y, h);
+        float px = 25 * s, room = w * .7f - 40 * s; string text = UiLocaleText(title); px *= Math.Clamp(room / Math.Max(1, WordWidth(text, px)), .6f, 1);
+        while (text.Length > 1 && WordWidth(text, px) > room * 1.02f) text = text.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
+        PaintWord(g, text, x + 34 * s + WordWidth(text, px) / 2, y + h / 2, px, Color.White);
     }
 
     string _help = "";
@@ -268,15 +269,27 @@ public sealed partial class ClassicSurface
         g.FillRectangle(b, x + 4 * _s, y, w - 8 * _s, h);
     }
 
+    // (round corners and heavy words, as Settings' choices have: OptPill)
     void PaintPill(Graphics g, string name, float x, float y, float w, float h, bool on, bool enabled, bool arrow = false)
     {
         float s = _s, k = enabled ? 1 : .45f, end = arrow ? 26 * s : 0;
-        if (on) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, k)))) g.FillRectangle(b, x - 2.5f * s, y - 2.5f * s, w + 5 * s, h + 5 * s);
-        using (var b = new SolidBrush(A(on ? ArtworkTheme.Fade(Color.FromArgb(255, 255, 204, 64), enabled ? 1 : .6f) : Color.FromArgb(255, 176, 184, 190)))) g.FillRectangle(b, x, y, w, h);
-        float px = 15.5f * s, room = w - 12 * s - end, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
-        if (tw > room) px *= Math.Max(.62f, room / tw);   // (smaller before it is cut: "Désactivé" in a switch)
-        var (f, text) = FitNav(g, name, px, room);
-        ArtworkTheme.Label(g, text, f, A(on ? Color.FromArgb(255, 34, 30, 20) : Color.FromArgb(255, 96, 105, 112)), x + (arrow ? 4 * s : 0), y, h, 0, StringAlignment.Center, w - end);
+        if (on) PillPlate(g, ArtworkTheme.Fade(Color.Black, k), x, y, w, h, 2.5f * s);
+        PillPlate(g, on ? ArtworkTheme.Fade(PillYellow, enabled ? 1 : .6f) : Color.FromArgb(255, 176, 184, 190), x, y, w, h);
+        PillWord(g, name, x + (arrow ? 4 * s : 0), y, w - end, h, on ? PillInk : Color.FromArgb(255, 96, 105, 112));
         if (arrow) Poly(g, Color.FromArgb(255, 34, 30, 20), (x + w - 24 * s, y + h / 2 - 3.5f * s), (x + w - 12 * s, y + h / 2 - 3.5f * s), (x + w - 18 * s, y + h / 2 + 4 * s));
+    }
+    void PillPlate(Graphics g, Color c, float x, float y, float w, float h, float wider = 0)
+    {
+        using var p = ArtworkTheme.RoundRect(x - wider, y - wider, w + 2 * wider, h + 2 * wider, 4 * _s + wider * .6f);
+        using var b = new SolidBrush(A(c)); g.FillPath(b, p);
+    }
+    void PillWord(Graphics g, string name, float x, float y, float w, float h, Color ink)
+    {
+        if (name == "") return;
+        float px = 16 * _s, room = w - 12 * _s, tw = WordWidth(name, px);
+        if (tw > room) px *= Math.Max(.62f, room / tw);   // (smaller before it is cut: "Désactivé" in a switch)
+        string text = UiLocaleText(name);
+        while (text.Length > 1 && WordWidth(text, px) > room * 1.02f) text = text.TrimEnd('…')[..^1].TrimEnd() + "…";
+        PaintWord(g, text, x + w / 2, y + h / 2, px, ink);
     }
 }

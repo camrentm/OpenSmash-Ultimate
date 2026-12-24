@@ -215,8 +215,8 @@ public sealed partial class ClassicSurface
         // the answers
         float aw = Math.Min(250 * s, (inner - 16 * s) / 2), ah = 50 * s, ay = y + h - ah - 24 * s;
         bool alone = f.Files != null && !f.Many;   // (one file: confirm on it is the answer)
-        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - (alone ? aw : 2 * aw + 16 * s), ay, aw, ah, 18 * s);
-        if (!alone) PaintAnswer(g, new("folder:use", f.Files != null ? "Add" : "Use this folder", true, f.Ready), left + inner - aw, ay, aw, ah, 18 * s);
+        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - (alone ? aw : 2 * aw + 16 * s), ay, aw, ah, AnswerPx * s);
+        if (!alone) PaintAnswer(g, new("folder:use", f.Files != null ? "Add" : "Use this folder", true, f.Ready), left + inner - aw, ay, aw, ah, AnswerPx * s);
         PopFade(g, st);
     }
 }
