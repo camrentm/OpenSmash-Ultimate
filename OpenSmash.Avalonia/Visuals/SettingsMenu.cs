@@ -55,6 +55,12 @@ public sealed partial class ClassicSurface
     float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - Math.Min(i, 9) * .006) / .17f));
     // (the chosen row or tile leans the way it was pushed and could not go: Feel.cs; by whole pixels, its letters stay sharp)
     void Lean(Graphics g) { var (dx, dy) = Nudge; if (_keys) g.TranslateTransform(MathF.Round(dx), MathF.Round(dy)); }
+    // Held down, a button is drawn a little smaller, about its middle (as Feel.cs Pressable, for what is painted here). Until the caller restores.
+    void Sink(Graphics g, string id, float x, float y, float w, float h, float k = .965f)
+    {
+        if (!Down(id)) return;
+        g.TranslateTransform((x + w / 2) * (1 - k), (y + h / 2) * (1 - k)); g.ScaleTransform(k, k);
+    }
     GraphicsState PushIn(Graphics g, int i)
     {
         float e = SettingsIn(i);
@@ -130,7 +136,7 @@ public sealed partial class ClassicSurface
             float x = (x0 + i % cols * (w + colGap)) * s, y = (y0 + i / cols * (h + rowGap)) * s;
             if (Later) continue;
             var st = PushIn(g, i); if (i == chosen) Lean(g);
-            PaintSettingsTile(g, name, x, y, w * s, h * s, i == chosen, since);
+            Sink(g, id, x, y, w * s, h * s); PaintSettingsTile(g, name, x, y, w * s, h * s, i == chosen, since);
             PopFade(g, st);
             if (i == chosen) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(name));
             AddHit(id, x, y, w * s, h * s);

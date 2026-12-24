@@ -150,7 +150,7 @@ public sealed partial class ClassicSurface
                     }
                     Hit(id + ":dd", ctlX, cy, ctlW, ctlH);
                 }
-                else { OptPill(g, val, ctlX, cy, ctlW, ctlH, true, enabled, set.Action == null, Hov(id + ":dd", enabled && _hover == id + ":dd"), optPx); Hit(id + ":dd", ctlX, cy, ctlW, ctlH); }
+                else { var pill = g.Save(); Sink(g, id + ":dd", ctlX, cy, ctlW, ctlH); OptPill(g, val, ctlX, cy, ctlW, ctlH, true, enabled, set.Action == null, Hov(id + ":dd", enabled && _hover == id + ":dd"), optPx); g.Restore(pill); Hit(id + ":dd", ctlX, cy, ctlW, ctlH); }
                 PopFade(g, st);
             }
             g.Restore(clip);

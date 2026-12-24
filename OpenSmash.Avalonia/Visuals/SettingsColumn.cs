@@ -52,7 +52,7 @@ public sealed partial class ClassicSurface
         {
             string name = _settingsTabs[tabs[i]].Name; bool on = i == at, here = on && _sideColumn;
             float y = MathF.Round(top + i * pitch), hover = on ? 0 : MathF.Round(Hov("tab:" + tabs[i], _hover == "tab:" + tabs[i]) * 5) / 5;
-            var st = g.Save(); if (here) { Lean(g); OptFrame(g, x, y, w, h, since); }
+            var st = g.Save(); Sink(g, "tab:" + tabs[i], x, y, w, h); if (here) { Lean(g); OptFrame(g, x, y, w, h, since); }
             Still(g, $"category:{name}:{on}:{here}:{hover}:{marks}:{px}", x, y, w, h, 20 * s, (d, l, t) => PaintCategory(d, name, l, t, w, h, on, here, hover, marks, px));
             if (here) OptFlash(g, x, y, w, h, since);
             g.Restore(st);

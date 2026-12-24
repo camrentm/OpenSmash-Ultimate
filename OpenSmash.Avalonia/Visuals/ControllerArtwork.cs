@@ -252,9 +252,9 @@ public sealed partial class ClassicSurface
         if (sel == null && !keys) OptPill(g, "No controller connected", pickX * s, top * s, pickW * s, pickH * s, false, false);
         else
         {
-            bool many = pads.Count > 0 && !measuring;
+            bool many = pads.Count > 0 && !measuring; var pickAt = g.Save(); Sink(g, "remap:pads", pickX * s, top * s, pickW * s, pickH * s);
             if (many && (_padsOpen || At("remap:pads"))) CellFrame(g, pickX * s, top * s, pickW * s, pickH * s);
-            OptPill(g, keys ? "Keyboard" : sel!.Name, pickX * s, top * s, pickW * s, pickH * s, true, true, arrow: many, Hov("remap:pads", many && _hover == "remap:pads"));
+            OptPill(g, keys ? "Keyboard" : sel!.Name, pickX * s, top * s, pickW * s, pickH * s, true, true, arrow: many, Hov("remap:pads", many && _hover == "remap:pads")); g.Restore(pickAt);
             if (many) AddHit("remap:pads", pickX * s, top * s, pickW * s, pickH * s);
         }
 
@@ -379,7 +379,7 @@ public sealed partial class ClassicSurface
         bool bare = label == ""; float s = _s, name = beside || bare ? 0 : 23 * s, bx = x, by = y + name, bw = w, bh = h - name;
         string id = $"{kind}:set:{b}", undo = $"{kind}:clear:{b}";
         bool hot = _hover == undo || _hover == "" && _keys && _remapFocus == undo;
-        var lean = g.Save(); if (on) { if (!capturing) Lean(g); CellFrame(g, bx, by, bw, bh); }
+        var lean = g.Save(); Sink(g, id, bx, by, bw, bh, .94f); Sink(g, undo, bx, by, bw, bh, .94f); if (on) { if (!capturing) Lean(g); CellFrame(g, bx, by, bw, bh); }
         float lit = Glide($"cell:{kind}:{b}", down ? 1 : 0, 40), beat = capturing ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 0;
         lit = MathF.Round(lit * 4) / 4; beat = MathF.Round(beat * 6) / 6;
         bool undoable = changed && !capturing;
@@ -506,7 +506,7 @@ public sealed partial class ClassicSurface
     // A small dark button of a group.
     void PadButton(Graphics g, string id, string label, float x, float y, float w, float h, bool enabled, bool on)
     {
-        float s = _s; on &= enabled;
+        float s = _s; on &= enabled; var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
         if (on) CellFrame(g, x, y, w, h);
         Still(g, $"padbutton:{label}:{enabled}:{on}", x, y, w, h, 4 * s, (d, l, t) =>
         {
@@ -514,6 +514,7 @@ public sealed partial class ClassicSurface
             var (names, px, _) = OptName(label, 17 * s, w - 16 * s);
             for (int i = 0; i < names.Length; i++) PaintWord(d, names[i], l + w / 2, t + h / 2 + (i - (names.Length - 1) / 2f) * px * 1.06f, px, Color.White);
         });
+        g.Restore(st);
         if (enabled) AddHit(id, x, y, w, h);
     }
 }
