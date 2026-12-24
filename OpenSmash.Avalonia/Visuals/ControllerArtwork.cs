@@ -317,7 +317,7 @@ public sealed partial class ClassicSurface
             float from = shoulders + 14, room = btn - 24 - from, w = Math.Min(padW, room / PadTall(cube)), x = midX + (midW - w) / 2;
             PaintController(g, x * s, (from + (room - w * PadTall(cube)) / 2) * s, w * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
             float bw = (midW - 16) / 2;
-            OptButton(g, "remap:reset", "Reset controller", "retry", midX * s, btn * s, bw * s, flipH * s, ready, Focused("remap:reset"));
+            OptButton(g, "remap:reset", midW < 440 ? "Reset" : "Reset controller", "retry", midX * s, btn * s, bw * s, flipH * s, ready, Focused("remap:reset"));
             OptButton(g, "settings:pads", midW < 440 ? "controllers.ini" : "Open controllers.ini", "opt:page", (midX + bw + 16) * s, btn * s, bw * s, flipH * s, Project != null, Focused("settings:pads"));
         }
         else OptButton(g, "remap:reset", "Reset controller", "retry", (wide - margin - 178) * s, top * s, 178 * s, pickH * s, ready, Focused("remap:reset"));
@@ -474,7 +474,7 @@ public sealed partial class ClassicSurface
         // beside the circle: its button (what to do now, while it is measured), and Calibrate
         float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 100 ? 36 : 28;
         if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 100 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
-        else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", k == 0 ? "Left stick click" : "Right stick click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
+        else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", "Click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
         string calibrate = "sticks:calibrate:" + k;
         PadButton(g, calibrate, turn ? "Start over" : "Calibrate", bx * s, (by + (layout?.GameCube == true && !turn ? (high - btn) / 2 : high - btn)) * s, bw * s, btn * s, ready, Here(calibrate));
 
