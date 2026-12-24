@@ -40,6 +40,10 @@ public static partial class UiLocale
         ("{0} is not the SDL 2 the game uses.", []),
         ("Discord refused the sign-in ({0}).", []),
         ("Missing internal setup script: {0}", []),
+        ("not enough disk space for HDR: it needs about {0} GB, {1} GB is free", []),
+        ("not enough disk space for HDR's update: it needs about {0} GB, {1} GB is free", []),
+        ("HDR didn't download (GitHub said {0}): try again later", []),
+        ("HDR didn't download ({0}): try again - it carries on from where it stopped", []),
         ("about {0} h {1} min left", []),
         ("about {0} min left", []),
     ];
