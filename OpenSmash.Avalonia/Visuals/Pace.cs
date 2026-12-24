@@ -15,15 +15,21 @@ public sealed partial class ClassicSurface
     /// <summary>1 while what is selected breathes and pictures float, 0 once they rest</summary>
     float Life => FrozenTime != null ? 1 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
 
+    /// <summary>called while painting by what goes on by itself until its work is done (a bar that runs, a light over a job): it is
+    /// not left standing when the rest of the page comes to rest</summary>
+    void KeepsMoving() => _movesAt = Now;
+    double _movesAt = -9;
+
     // Seconds between two frames: 0 is as fast as the screen.
     double Pace()
     {
         double since = Now - _wokenAt; bool front = TopLevel.GetTopLevel(this) is not Window w || w.IsActive;
+        bool busy = _loadOn || _running || Now - _movesAt < 1;   // (_running: the setup pages' own work)
         if (StartingGame) return 0;
         if (GameRunning) return since < Full && front ? 0 : 10;   // (and nothing is painted behind the game: Tick)
         if (since < Full) return front ? 0 : 1 / 30.0;
-        if (front && (_loadOn || since < Living)) return 1 / 60.0;
-        return _loadOn ? .25 : front ? 2 : 10;
+        if (front && (busy || since < Living)) return 1 / 60.0;
+        return busy ? .25 : front ? 2 : 10;
     }
 
     void NextFrame()

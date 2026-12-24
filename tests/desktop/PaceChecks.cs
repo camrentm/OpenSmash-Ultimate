@@ -41,6 +41,10 @@ static class PaceChecks
             void Since(double seconds) => woken.SetValue(s, (double)typeof(ClassicSurface).GetProperty("Now", Any)!.GetValue(s)! - seconds);
             Since(.5); Check(Pace() == 0, "what has just been touched moves at the screen's pace");
             Since(5); Check(Pace() is > 0 and < .02, "what floats goes on at 60 frames a second at most");
+            Since(60); typeof(ClassicSurface).GetMethod("KeepsMoving", Any)!.Invoke(s, null);
+            Check(Pace() is > 0 and < .02, "a bar that runs by itself goes on when the page rests"); typeof(ClassicSurface).GetField("_movesAt", Any)!.SetValue(s, -9.0);
+            var running = typeof(ClassicSurface).GetField("_running", Any)!; running.SetValue(s, true); double working = Pace(); running.SetValue(s, false);
+            Check(working is > 0 and < .02, "so does the setup while it works");
             Since(60); double rest = Pace(); s.StartingGame = true; Since(60);
             Check(rest >= 2 && Pace() == 0, "at rest there is no frame of its own; the starting screen always moves"); s.StartingGame = false;
         }

@@ -284,7 +284,7 @@ public sealed partial class ClassicSurface
             float l = split + 16 * s, room = rx + colW - l - (own ? 44 : 12) * s;
             if (capturing)
             {
-                float beat = .5f + .5f * MathF.Sin((float)(Now % 100) * 6);
+                KeepsMoving(); float beat = .5f + .5f * MathF.Sin((float)(Now % 100) * 6);
                 OptPill(g, "Press...", l + 2 * s, ry + 5 * s, room, rowH - 10 * s, true, true, false, beat, 16 * s);
             }
             else if (text != "")
@@ -343,6 +343,7 @@ public sealed partial class ClassicSurface
     // A controller seen from the front, the button in question lit: 300 wide, 214 high, scaled to `w`.
     void PaintController(Graphics g, float x, float y, float w, string lit, bool beat)
     {
+        if (beat) KeepsMoving();
         float u = w / 300, glow = beat ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 1;
         Color yellow = ArtworkTheme.Mix(Color.FromArgb(255, 255, 214, 60), Color.White, beat ? .6f * (1 - glow) : 0);
         (float, float) P(float px, float py) => (x + px * u, y + py * u);

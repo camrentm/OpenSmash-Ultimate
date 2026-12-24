@@ -172,7 +172,7 @@ public sealed partial class ClassicSurface
     {
         if (!Lively) return;
         float far = percent < 0 ? 1 : Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y), h = b - t;
-        float p = (float)(Now % 2.2) / 1.3f; if (p >= 1 || far <= 0) return;
+        KeepsMoving(); float p = (float)(Now % 2.2) / 1.3f; if (p >= 1 || far <= 0) return;
         using var path = PolyPath(outline); var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
         if (percent >= 0)
         {
