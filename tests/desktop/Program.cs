@@ -31,8 +31,9 @@ if(args.Contains("--starts"))
 {   // (only from Play to the game and back, StartChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
     AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}finally{Directory.Delete(only,true);}
-    return;
+    try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}
+    catch(Exception error){Console.WriteLine(error);Environment.ExitCode=1;return;}   // (Windows: what still runs holds the folder, and that would be said instead)
+    Directory.Delete(only,true);return;
 }
 if(args.Contains("--stress"))
 {   // (longer than the suite's own round: StressChecks.cs)
