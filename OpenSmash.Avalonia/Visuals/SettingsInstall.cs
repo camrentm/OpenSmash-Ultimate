@@ -59,7 +59,7 @@ public sealed partial class ClassicSurface
 
     void PaintStorageSettings(Graphics g, int W, float x, float cw)
     {
-        float s = _s, top = (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
+        float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
         // (tools/data_location.py: "dump: D:\...", "build: ...")
         var facts = new List<(string, string)>(); var rest = new List<string>();
         foreach (string line in _storageText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -76,7 +76,7 @@ public sealed partial class ClassicSurface
             st = PushIn(g, 1);
             float h = 64 * s, pw = Math.Min(130 * s, w * .2f), px = 25 * s, ctl = 2 * pw + 14 * s, split = x + w - ctl - 64 * s;
             var (names, npx, _) = OptName("Save disk space", px, split - x - OptNameLeft(h, true) - 30 * s);
-            bool over = _hover == id || _hover == "";
+            bool over = _hover == id || _hover == "" && !InColumn;
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
             for (int i = 0; i < 2; i++) OptPill(g, i == 0 ? "Off" : "On", x + w - 24 * s - ctl + i * (pw + 14 * s), y + (h - 38 * s) / 2, pw, 38 * s, SaveDiskOn == (i == 1));
             AddHit(id, x, y, w, h);
@@ -88,13 +88,14 @@ public sealed partial class ClassicSurface
             if (below) { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); y += (w < 700 * s ? 50 : 26) * s; }
         }
         st = PushIn(g, 2);
-        OptButton(g, "storage:refresh", "Refresh", "retry", x + 4 * s, y, Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s), bh, can);
+        float fresh = Math.Min(210 * s, W - CornerWidth(W) - x - 30 * s);
+        if (fresh > 110 * s) OptButton(g, "storage:refresh", "Refresh", "retry", x + 4 * s, y, fresh, bh, can);   // (no room beside the corner's button in a very narrow window; opening the page looks too)
         PopFade(g, st);
     }
 
     void PaintUpdateSettings(Graphics g, int W, float x, float cw)
     {
-        float s = _s, top = (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
+        float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
         var F = OpenSmash.Launcher.UiLocale.Format;
         string status = _updateState switch
         {

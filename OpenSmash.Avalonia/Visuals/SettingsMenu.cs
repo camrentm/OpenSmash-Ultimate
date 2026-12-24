@@ -23,6 +23,7 @@ public sealed partial class ClassicSurface
     void CloseSettingsPage()
     {
         CommitEdit();
+        if (SettingsSide) { _sideColumn = true; _openDropdownKey = null; _hover = ""; return; }   // (SettingsColumn.cs)
         _settingsOpen = false; _openDropdownKey = null; _hover = "";
         MoveSettings(-1);
     }
@@ -32,7 +33,7 @@ public sealed partial class ClassicSurface
     void MoveSettings(int way)
     {
         _settingsLeaving?.Dispose();
-        _settingsLeaving = _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
+        _settingsLeaving = SettingsSide || _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
         (_settingsPageAt, _settingsWay) = (Now, way);
     }
     void PaintSettingsLeaving(Graphics g, int W, int H)
@@ -54,7 +55,7 @@ public sealed partial class ClassicSurface
     {
         float e = SettingsIn(i);
         var st = g.Save();
-        g.TranslateTransform(_settingsWay * 150 * _s * (1 - e), 0);
+        g.TranslateTransform((SettingsSide ? 40 : _settingsWay * 150) * _s * (1 - e), 0);
         _alpha = Math.Min(1, e * 1.6f);
         return st;
     }
