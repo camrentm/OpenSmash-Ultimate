@@ -581,7 +581,7 @@ public sealed partial class ClassicSurface
             "ps:code:off" => UiLocale.Text("Code patches are always off with this preset."),
             _ when framed.StartsWith("ps:mod:") && int.TryParse(framed[7..], out int i) && i < mods.Count =>
                 UiLocale.Text(mods[i].Missing ? "This mod is no longer installed. Turn it off to play the preset." : cur.Mods.Contains(mods[i].Name) ? "This preset turns this mod on." : "This preset leaves this mod off."),
-            _ when framed == "ps:sel:" + _presetEdit => UiLocale.Text(isDefault ? "Modded plays this preset" : "Set it as default to play it with Modded"),
+            _ when framed == "ps:sel:" + _presetEdit => UiLocale.Text(isDefault ? "Modded plays this preset." : "Set it as default to play it with Modded."),
             _ when framed.StartsWith("ps:sel:") => UiLocale.Text("Choose this preset to see or change its mods."),
             _ => "",
         };

@@ -1238,6 +1238,9 @@ static class Program
         // ---- Host / Join: a code copied out of a chat (made-up letters, no one's address)
         Check(PrivatePlay.CleanCode(" abcde-\r\n\x00A0fgh\x200Bjk") == "ABCDE-FGHJK", "room code: spaces, line breaks and invisible characters dropped");
         Check(PrivatePlay.CleanCode(null) == "", "room code: nothing pasted");
+        Check(PrivatePlay.FindCode("join me: 3z000-03f43, hurry") == "3Z000-03F43" && PrivatePlay.FindCode("3Z000\u201303F43") == "3Z000-03F43", "room code: found in a chat message, a long dash too");
+        Check(PrivatePlay.FindCode(" 3z00003f43\n") == "3Z000-03F43" && PrivatePlay.FindCode("3Z000 03F\u200B43") == "3Z000-03F43", "room code: without its dash, or with a space for it");
+        Check(PrivatePlay.FindCode("offer 12345 it") == null && PrivatePlay.FindCode("ZZZZZ-ZZZZZ") == null && PrivatePlay.FindCode(null) == null, "room code: two words, a code of no address and nothing are none");
         Check(ModListCode.Find("my mods: OSMODS1:eJyr_-x\u200BYZ\nthanks") == "OSMODS1:eJyr_-xYZ", "mod list code: found in a chat line, invisible characters dropped, ends at the line end");
         Check(ModListCode.Find("hello") == null && ModListCode.Find(null) == null && ModListCode.Find("OSMODS1: x") == null, "mod list code: none in the text");
 

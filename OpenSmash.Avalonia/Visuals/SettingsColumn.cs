@@ -33,7 +33,7 @@ public sealed partial class ClassicSurface
     {
         if (!SettingsSide || IsInstaller || _view != "settings" || _settingsTabs.Length == 0) return;
         if (_keys || HasPrompt || PadsBusy || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
-        if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("storage:") || OnPadPage && RemapFocusable(_hover)) { _sideColumn = false; _sideOver = ""; return; }
+        if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("dlc:") || _hover.StartsWith("storage:") || OnPadPage && RemapFocusable(_hover)) { _sideColumn = false; _sideOver = ""; return; }
         if (!_hover.StartsWith("tab:") || !int.TryParse(_hover[4..], out int tab)) { _sideOver = ""; return; }
         if (_hover != _sideOver) (_sideOver, _sideOverAt) = (_hover, Now);
         if (tab == _settingsTab) { _sideColumn = true; return; }
@@ -60,7 +60,7 @@ public sealed partial class ClassicSurface
             g.Restore(st);
             AddHit("tab:" + tabs[i], x - 6 * s, top + i * pitch - (pitch - h) / 2, w + 12 * s, pitch - .1f);
         }
-        if (_sideColumn && at >= 0 && (W >= 1500 * s || _settingsTabs[tabs[at]].Name is not ("Update" or "Storage"))) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(TabGroup(tabs[at])));
+        if (_sideColumn && at >= 0 && (W >= 1500 * s || _settingsTabs[tabs[at]].Name is not ("Update" or "DLC" or "Storage"))) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(_settingsTabs[tabs[at]].Name));
     }
     // (its own clock: the options' frame has the other one)
     string _sideId = ""; double _sideAt = -10;

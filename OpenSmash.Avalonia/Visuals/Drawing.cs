@@ -210,6 +210,16 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     }
     /// <summary>what is written down for the graphics card to draw (WindowFrame.cs)</summary>
     public static Graphics ForCard(SKCanvas canvas,bool kept=false)=>new(canvas){OnCard=true,_kept=kept};
+    /// <summary>whether this goes to the card for one frame only, and not into a kept picture</summary>
+    public bool EveryFrame => OnCard&&!_kept;
+    /// <summary>a shape in triangles (three points each) and its outline (two points for each line), without an outline for the processor to paint</summary>
+    public void FillSolid(Color c,PointF[] triangles,PointF[] edges)
+    {
+        using var p=new SKPaint{Color=new SKColor(c.R,c.G,c.B,c.A)};
+        canvas.DrawVertices(SKVertexMode.Triangles,triangles.Select(t=>new SKPoint(t.X,t.Y)).ToArray(),null,null,p);
+        p.IsAntialias=true;p.IsStroke=true;p.StrokeWidth=1;   // (triangles have hard edges)
+        for(int i=0;i+1<edges.Length;i+=2)canvas.DrawLine(edges[i].X,edges[i].Y,edges[i+1].X,edges[i+1].Y,p);
+    }
     bool _kept;   // (a picture that is kept, not a frame of the window)
     public bool OnCard {get;private init;}
     /// <summary>whether an earlier frame of the window lies in what was drawn</summary>
@@ -225,7 +235,14 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         var dest=Rectangle.Round(r);
         // (a kept picture within another, point for point: written into it, so that the card holds no copy of its own of what is only seen in others)
         if(_kept&&alpha>=1&&blend==SKBlendMode.SrcOver&&dest==r&&image.Unseen is {} drawn&&dest.Width==image.Width&&dest.Height==image.Height)
-        { int save=canvas.Save();canvas.ClipRect(R(r));canvas.Translate(r.X,r.Y);canvas.DrawPicture(drawn);canvas.RestoreToCount(save);return; }
+        {
+            var m=canvas.TotalMatrix;
+            if(m.ScaleX==1&&m.ScaleY==1&&m.SkewX==0&&m.SkewY==0)
+            {   // (on whole points, as a copy of it would lie)
+                int save=canvas.Save();canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(m.TransX+r.X),MathF.Round(m.TransY+r.Y)));
+                canvas.ClipRect(new SKRect(0,0,image.Width,image.Height));canvas.DrawPicture(drawn);canvas.RestoreToCount(save);return;
+            }
+        }
         canvas.DrawImage(!_moving&&Bitmap.Shrinks(image,dest)?image.Image(dest.Width,dest.Height):image.Image(),R(r),how,p);
     }
     /// <summary>images resized roughly but fast: for a picture that is on the move</summary>

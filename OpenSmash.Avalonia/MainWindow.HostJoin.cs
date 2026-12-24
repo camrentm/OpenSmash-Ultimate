@@ -20,8 +20,8 @@ public sealed partial class MainWindow
         string way = Surface.RoomPanel, code = Surface.RoomCode;   // ("vanilla", "mods" or "hdr")
         // (the last code joined and the router warning: files of their own, launcher.ini being the settings page's)
         string codeFile = p.ConfigFile("join_code.txt"), quietFile = p.ConfigFile("upnp_warn_off.txt");
-        void Keep(string file, string text) { try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, text); } catch (IOException) { } }
-        var asked = Surface.RoomAsk();
+        void Keep(string file, string text) { try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, text); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        var asked = Surface.RoomAsk(host ? "Checking your router" : "Looking for the host");
         try
         {
             if (host)
@@ -34,17 +34,28 @@ public sealed partial class MainWindow
             }
             else
             {
-                Keep(codeFile, code + "\n");
-                bool answers = await OpenSmash.Core.PrivatePlay.HostAnswersAsync(code);
-                if (!Surface.RoomAsked(asked)) return;
-                if (!answers && await Surface.RoomWarn("The host does not answer", "Check the room code, and that the host's game is running.", "Join anyway") != "yes") return;
+                while (true)
+                {
+                    var answer = await OpenSmash.Core.PrivatePlay.AskHostAsync(code);
+                    if (!Surface.RoomAsked(asked)) return;
+                    if (answer == OpenSmash.Core.PrivatePlay.HostAnswer.Yes) break;
+                    // (a code made for the host's own network holds an address that means nothing outside it)
+                    bool near = OpenSmash.Core.PrivatePlay.ReadRoomCode(code, out var address, out _) && !System.Net.IPAddress.IsLoopback(address) && !OpenSmash.Core.PrivatePlay.Reachable(address.ToString());
+                    string next = answer == OpenSmash.Core.PrivatePlay.HostAnswer.NoNetwork
+                        ? await Surface.RoomWarn("No internet connection", "Check your internet connection, then try again.", "Try again")
+                        : await Surface.RoomWarn("The host does not answer", near ? "This code only works on the host's own network, and only while their game is running." : "The host's game has to be running. If it is, ask for a new code.", "Try again", "Join anyway");
+                    if (next == "no") return;
+                    if (next == "mid") break;
+                    Surface.RoomAskAgain(asked);
+                }
+                Keep(codeFile, code + "\n");   // (only a code that led somewhere)
             }
+            while ((_checkingChanges || Surface.HasPrompt) && !_closed && Surface.RoomAsked(asked)) await Task.Delay(100);   // (Play would return unseen during the start-up check of the mods folder, or under its prompts)
+            if (_closed || !Surface.RoomAsked(asked)) return;
         }
         finally { Surface.RoomAskEnd(asked); }
         try
         {
-            while ((_checkingChanges || Surface.HasPrompt) && !_closed) await Task.Delay(100);   // (Play would return unseen during the start-up check of the mods folder, or under its prompts)
-            if (_closed) return;
             Surface.HdrLaunch = way == "hdr";   // (MainWindow.Hdr.cs)
             Surface.PrivatePlayMods = way != "vanilla";
             Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)

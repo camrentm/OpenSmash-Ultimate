@@ -101,7 +101,9 @@ public sealed partial class ClassicSurface
         int n = choices.Length, at = Math.Clamp(_sel, 0, n - 1);
         switch (key)
         {
-            case Key.Back when CodeOpen: RoomErase(); break;   // (PlayRoom.cs)
+            case Key.Escape or Key.Back when _roomAsking != null: RoomStop(); break;   // (PlayRoom.cs)
+            case Key.Left or Key.Right or Key.Up or Key.Down when _roomAsking != null: Bump(key); break;
+            case Key.Back or Key.Delete when CodeOpen: RoomErase(key == Key.Delete); break;
             case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 _sel = !_playSpots.Any(p => p.Id == choices[at]) ? Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1)   // (not drawn yet: in their order)
@@ -344,7 +346,8 @@ public sealed partial class ClassicSurface
         {
             var own = PanelShape(sel, n, W, top, bottom, s, _playRows); float l = own[0].X - 6 * s, u = own[0].Y - 6 * s, r = own[1].X + 6 * s, d = own[2].Y + 6 * s, m = (DiscBlack + 2) * s;
             if (middle && !_playRows) (l, u, r, d) = (Math.Min(l, cx - m), Math.Min(u, cy - m), Math.Max(r, cx + m), Math.Max(d, cy + m));
-            (l, u, r, d) = (MathF.Floor(Math.Max(l, 0)), MathF.Floor(Math.Max(u, top)), MathF.Ceiling(Math.Min(r, W)), MathF.Ceiling(Math.Min(d, bottom)));
+            // (whole points from the page's top, as Resting() has them: off by a part of one, a row of what is below shows at an edge)
+            (l, u, r, d) = (MathF.Floor(Math.Max(l, 0)), top + MathF.Floor(Math.Max(u - top, 0)), MathF.Ceiling(Math.Min(r, W)), top + MathF.Ceiling(Math.Min(d, bottom) - top));
             return new(l, u, r - l, d - u);
         }
         Bitmap Part(string name, RectangleF of, Action<Graphics> paint) => Drawn(state + name + at, of.Width, of.Height, (to, _, _) =>
@@ -834,7 +837,7 @@ public sealed partial class ClassicSurface
         void JustTiles()
         {   // (no larger than they are)
             var all = Enumerable.Range(0, n).Where(i => m.Items[i].Id != "").Select(Round).Append(RectangleF.Inflate(strip, 4 * s, 4 * s)).Aggregate(RectangleF.Union);
-            float l = MathF.Floor(all.X), u = MathF.Floor(all.Y); var of = new RectangleF(l, u, MathF.Ceiling(all.Right - l), MathF.Ceiling(all.Bottom - u));
+            float l = MathF.Floor(all.X), u = top + MathF.Floor(all.Y - top); var of = new RectangleF(l, u, MathF.Ceiling(all.Right - l), MathF.Ceiling(all.Bottom - u));
             g.DrawImage(Drawn(state + "+tiles", of.Width, of.Height, (to, _, _) => { to.TranslateTransform(-l, -u); Tiles(to); }), of, _alpha);
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
@@ -850,7 +853,7 @@ public sealed partial class ClassicSurface
             {
                 if (m.Items[i].Id != "") continue;
                 Job(i, done);
-                if (open && m.Items[i].Main && m.Items[i].Label != "Playing") WorkingLight(g, look.Sloped && !_playRows ? Corners(Page(tiles[i])) : Page(tiles[i]), Page(tiles[i]), done);   // (Feel.cs)
+                if (open && (m.Items[i].Main || RoomLooking) && m.Items[i].Label != "Playing") WorkingLight(g, look.Sloped && !_playRows ? Corners(Page(tiles[i])) : Page(tiles[i]), Page(tiles[i]), done);   // (Feel.cs)
             }
             if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => { if (since > .18f) Lit(sel, g); else Chosen(g, since); }); }
             if (!open) PaintMenuName(g, m, top, shown, back);
@@ -1067,7 +1070,7 @@ public sealed partial class ClassicSurface
         if (one.Lines.Length > 1 || !label.Contains(' ') || one.Px > full * (tall || job ? .86f : .72f)) return one;
         // (in two lines, cut where they come out most alike, if that makes the name larger)
         int cut = Enumerable.Range(0, label.Length).Where(i => label[i] == ' ').MinBy(i => Math.Max(NameWidth(label[..i], 100), NameWidth(label[(i + 1)..], 100)));
-        var two = Best([label[..cut], label[(cut + 1)..]], tall || job ? full : Math.Min(full, h * .3f));
+        var two = Best([label[..cut], label[(cut + 1)..]], tall ? full : Math.Min(full, h * (job ? .36f : .3f)));
         return two.Px > one.Px * 1.12f ? two : one;
     }
 

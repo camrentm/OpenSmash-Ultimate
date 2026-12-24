@@ -110,6 +110,9 @@ public sealed partial class ClassicSurface
         "Online" => "Servers, your name and input delay.",
         "Privacy" => "Choose which reports are sent.",
         ManageInstallGroup => "Update OpenSmash or move its files.",
+        "Update" => "Get the newest OpenSmash.",
+        "DLC" => "See and add your DLC.",
+        "Storage" => "Where the game's files are.",
         ArenaTab => "Its version, settings and files.",
         _ => "",
     };
