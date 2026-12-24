@@ -527,11 +527,13 @@
   .search-icon { stroke: var(--accent); stroke-width: 3.4; }
   .sort-wrap::after { border-color: #161b20; }
 
-  .tabs { gap: .8rem; margin-top: .6rem; border-bottom: 0; padding: .8rem; margin-left: calc(var(--pad) - .8rem); margin-right: calc(var(--pad) - .8rem); }
+  /* (the kinds on a black bar, as the tabs over the launcher's own list) */
+  .tabs { gap: .4rem; margin: 1rem var(--pad) .4rem; padding: .4rem .8rem; border-bottom: 0; background: var(--row-edge); }
   .topbar, .detail-bar { padding-top: .8rem; }
   .strip { padding: .8rem; margin: -.8rem; }
-  .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: var(--off); color: var(--off-ink); font: 900 1.45rem/3rem var(--heavy); transition: none; }
-  .tab.active { background: var(--pill); color: var(--pill-ink); box-shadow: 0 0 0 .25rem #000; }
+  .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: none; color: #fff; font: 900 1.45rem/3rem var(--heavy); transition: none; }
+  .tab:hover { color: #fff; }
+  .tab.active { background: linear-gradient(100deg, transparent .5rem, var(--pill) .55rem, var(--pill) calc(100% - .55rem), transparent calc(100% - .5rem)); color: var(--pill-ink); }
 
   .grid { gap: 1.8rem; padding-top: .9rem; padding-bottom: 1.4rem; }
   .card { background: #fff; border: 0; color: #14181f; overflow: visible; box-shadow: 0 0 0 .2rem var(--row-edge); transition: none; }
@@ -613,7 +615,9 @@
   :focus-visible { outline: 0; }
   .tab.picked, .search.picked, .sort.picked, .strip button.picked { outline: 0; box-shadow: 0 0 0 .3rem #000, 0 0 0 .7rem #ffcf32; animation: ring .05s linear; position: relative; z-index: 1; }
   @keyframes ring { from { box-shadow: 0 0 0 .3rem #000, 0 0 0 1.5rem #ffcf32; } }
-  .tab.active.picked { box-shadow: 0 0 0 .3rem #000, 0 0 0 .7rem #f08a26; }
+  .tab.picked { animation: none; }
+  .tab.picked { box-shadow: 0 0 0 .35rem #f59a28; }
+  .tab.active.picked { background: var(--pill); box-shadow: 0 0 0 .35rem #fff; }
   .tab.picked:not(.active) { background: #fff; color: #161b20; }
   .btn.picked::before, .req-all.picked::before { inset: -.45rem; background: linear-gradient(90deg, #ffe23c, #f08022); box-shadow: inset 0 0 0 .4rem transparent; }
   .btn.picked::after, .req-all.picked::after { inset: 0; box-shadow: inset 0 0 0 .25rem #000; background: #fff27a; }
@@ -2386,6 +2390,8 @@ const pick = (() => {
       const far = along + 2 * across;
       if ((same && !near) || (same === near && far < least)) { best = node; least = far; near = same; }
     }
+    // (up to the kinds: to the one that is shown)
+    if (best && el.tabs.contains(best) && !el.tabs.contains(now)) best = el.tabs.querySelector(".active") || best;
     // (between a mod's files and its small pictures, which are lower: to the picture shown, and back to the nearest file)
     if (state.detail && level && !el.strip.contains(best) || el.strip.contains(best) && !el.strip.contains(now)) {
       if (key === "ArrowLeft" && el.info.contains(now)) best = el.strip.querySelector("button + button") && el.strip.querySelector(".active") || best;

@@ -532,13 +532,15 @@ public sealed partial class ClassicSurface
                 var hf = FB(14 * s);
                 var tf = FB(14 * s, true);
                 float sp = 0, hy = top - 44 * s, hh = 32 * s, hx = x;
-                if (_mods.Count > 0)
+                bool bar = _mods.Count > 0;   // (the tabs and the link on a black bar beside the box)
+                Color faint = Color.FromArgb(255, 190, 204, 212);
+                if (bar)
                 {
                     // (2026-12-20) Finding a mod in a long list: a search box (typing anywhere on the page goes to it) and
                     // ALL / ON / OFF / WARNINGS with their counts, where INSTALLED (n) was. BuildModLines keeps the rows that fit.
                     float Others()   // (the box gets what the tabs and the link leave)
                     {
-                        float all = ArtworkTheme.TextWidth(g, "Open folder", hf) + 40 * s;
+                        float all = ArtworkTheme.TextWidth(g, "Open folder", hf) + 56 * s;
                         for (int i = 0; i < ModShowKeys.Length; i++)
                             if (i < 3 || _modCounts[3] > 0 || _modShow == "warn") all += ArtworkTheme.TextWidth(g, ModShowNames[i], tf) + ArtworkTheme.TextWidth(g, _modCounts[i].ToString(), hf) + 32 * s;
                         return all;
@@ -588,37 +590,42 @@ public sealed partial class ClassicSurface
                         g.DrawLine(pen, cxx - ca, cyy + ca, cxx + ca, cyy - ca);
                         AddHit("modfind:clear", hx + fw - 28 * s, hy, 28 * s, hh);
                     }
-                    hx += fw + 22 * s;
+                    Poly(g, ModEdge, (hx + fw + 14 * s, hy - s), (x + cw + 2 * s, hy - s), (x + cw + 2 * s, hy + hh + s), (hx + fw + 4 * s, hy + hh + s));
+                    hx += fw + 28 * s;
                     for (int i = 0; i < ModShowKeys.Length; i++)
                     {
                         if (i == 3 && _modCounts[3] == 0 && _modShow != "warn") continue;   // (no warnings: no tab for them)
                         string id = "modshow:" + ModShowKeys[i];
                         bool on = _modShow == ModShowKeys[i];
                         bool there = _modBar == id;
+                        float tabW = ArtworkTheme.TextWidth(g, ModShowNames[i], tf) + ArtworkTheme.TextWidth(g, _modCounts[i].ToString(), hf) + 6 * s;
                         if (there)
                         {
-                            float tabW = ArtworkTheme.TextWidth(g, ModShowNames[i], tf) + ArtworkTheme.TextWidth(g, _modCounts[i].ToString(), hf) + 6 * s;
-                            CloseIn(g, hx - 7 * s, hy + 3 * s, tabW + 14 * s, hh - 6 * s, since); SelectFrame(g, hx - 7 * s, hy + 3 * s, tabW + 14 * s, hh - 6 * s);
-                            using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, hx - 7 * s, hy + 3 * s, tabW + 14 * s, hh - 6 * s);
+                            CloseIn(g, hx - 9 * s, hy + 3 * s, tabW + 18 * s, hh - 6 * s, since); SelectFrame(g, hx - 9 * s, hy + 3 * s, tabW + 18 * s, hh - 6 * s);
+                            using (var b = new SolidBrush(A(on ? PillYellow : Color.White))) g.FillRectangle(b, hx - 9 * s, hy + 3 * s, tabW + 18 * s, hh - 6 * s);
                             _help = UiLocaleText(i switch { 0 => "Show every mod.", 1 => "Show the mods that are on.", 2 => "Show the mods that are off.", _ => "Show the mods with a warning." });
                         }
-                        float w1 = ArtworkTheme.Label(g, ModShowNames[i], tf, A(on || there ? ArtworkTheme.Text : ArtworkTheme.Dim), hx, hy, hh, sp);
-                        float w2 = ArtworkTheme.Label(g, _modCounts[i].ToString(), hf, A(on ? ArtworkTheme.Muted : ArtworkTheme.Dim), hx + w1 + 6 * s, hy, hh, sp);
-                        if (on && !there) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, hx, hy + hh - 2 * s, w1 - sp, Math.Max(1, 3 * s));
+                        else if (on)
+                        {
+                            float over = Math.Min(13 * s, gap * .5f);   // (clear of the next one's name where they stand close)
+                            Poly(g, PillYellow, (hx - over + 6 * s, hy + 3 * s), (hx + tabW + over, hy + 3 * s), (hx + tabW + over - 6 * s, hy + hh - 3 * s), (hx - over, hy + hh - 3 * s));
+                        }
+                        float w1 = ArtworkTheme.Label(g, ModShowNames[i], tf, A(on || there ? PillInk : Color.White), hx, hy, hh, sp);
+                        float w2 = ArtworkTheme.Label(g, _modCounts[i].ToString(), hf, A(on || there ? PillInk : faint), hx + w1 + 6 * s, hy, hh, sp);
                         AddHit(id, hx - 8 * s, hy, w1 + w2 + 22 * s, hh);
                         hx += w1 + w2 + gap;
                     }
                 }
                 // (the mods folder: a link here, where the ON column's name was - the switches say ON / OFF themselves)
                 {
-                    float lw = ArtworkTheme.TextWidth(g, "Open folder", hf, sp), lx = x + cw - lw;
+                    float lw = ArtworkTheme.TextWidth(g, "Open folder", hf, sp), lx = x + cw - lw - (bar ? 14 * s : 0);
                     if (_modBar == "act:open")
                     {
-                        CloseIn(g, lx - 7 * s, hy + 3 * s, lw + 7 * s, hh - 6 * s, since); SelectFrame(g, lx - 7 * s, hy + 3 * s, lw + 7 * s, hh - 6 * s);
-                        using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, lx - 7 * s, hy + 3 * s, lw + 7 * s, hh - 6 * s);
+                        CloseIn(g, lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s, since); SelectFrame(g, lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s);
+                        using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, lx - 9 * s, hy + 3 * s, lw + 18 * s, hh - 6 * s);
                         _help = UiLocaleText("Open the folder that holds your mods.");
                     }
-                    ArtworkTheme.Label(g, "Open folder", hf, A(_modBar == "act:open" ? ArtworkTheme.Text : ArtworkTheme.Muted), lx, hy, hh, sp);
+                    ArtworkTheme.Label(g, "Open folder", hf, A(_modBar == "act:open" ? PillInk : bar ? Color.White : ArtworkTheme.Muted), lx, hy, hh, sp);
                     AddHit("act:open", lx - 8 * s, hy, lw + 16 * s, hh);
                 }
                 PopFade(g, st);

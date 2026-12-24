@@ -174,8 +174,7 @@ public sealed partial class ClassicSurface
         float sort = 190 * u;
         Place(pad, top + 8 * u, wide - sort - 56 * u, 40 * u, edge); Place(pad + 2 * u, top + 10 * u, wide - sort - 60 * u, 36 * u, fill);
         Place(W - pad - sort, top + 8 * u, sort, 40 * u, edge); Place(W - pad - sort + 2 * u, top + 10 * u, sort - 4 * u, 36 * u, fill);
-        float tx = pad;
-        foreach (float tab in new[] { 51f, 72, 102, 82, 84, 88, 104, 46, 71, 67 }) { if (tx + tab * u > W - pad) break; Place(tx, top + 62 * u, tab * u, 30 * u, dark); tx += (tab + 8) * u; }
+        Place(pad, top + 58 * u, wide, 38 * u, dark);
         int across = Math.Max(1, (int)((wide + gap) / (230 * u + gap)));
         float cw = (wide - gap * (across - 1)) / across, thumb = cw * 9 / 16, ch = thumb + 84 * u, from = top + 109 * u, end = H - (StatusH + 1) * s - 56 * u;
         var clip = g.Save(); g.SetClip(new RectangleF(0, top + 100 * u, W, end - top - 100 * u), CombineMode.Intersect);
