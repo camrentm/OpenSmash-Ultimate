@@ -55,7 +55,7 @@ public sealed partial class ClassicSurface
         float s = _s, d = px * 0.55f, cy = y + h / 2;
         var f = FB(px, true);
         string name = r.Tier != "" ? r.Tier : UiLocale.Text("Unranked");
-        if (room > 0) name = Fit(g, name, f, room - 2 * d - 8 * s);
+        if (room > 0) name = NewsFit(g, name, f, room - 2 * d - 8 * s);
         if (fromRight) x -= ArtworkTheme.TextWidth(g, name, f, 0, false) + 2 * d + 8 * s;
         var c = TierColor(r);
         using (var b = new SolidBrush(A(c))) g.FillPolygon(b, new[] { new PointF(x + d, cy - d * 1.15f), new PointF(x + 2 * d, cy), new PointF(x + d, cy + d * 1.15f), new PointF(x, cy) });
@@ -293,12 +293,12 @@ public sealed partial class ClassicSurface
 
     // The board's part of the page comes in again when it shows something else: from the side its tab lies on.
     string _boardShown = "";
-    double _boardAt;
+    double _vaultAt;
     int _boardSide = 1;
     void BoardShows(string what)
     {
         if (what == _boardShown) return;
-        (_boardShown, _boardAt) = (what, Now);
+        (_boardShown, _vaultAt) = (what, Now);
     }
 
     // The player's card, as the game shows a save file: a sheet of paper over another, a black corner with the name, a picture
@@ -311,18 +311,19 @@ public sealed partial class ClassicSurface
         {
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
-            float mark = Math.Min(160 * s, sh * .36f), my = y + 46 * s + (sh - 46 * s - mark - 74 * s) / 2;
-            float disc = mark * .74f; Color c0 = PageColor();
+            string line = c.Busy ? "Finish in the browser." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
+            var lines = NewsLines(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
+            if (lines.Count > 3) lines = [lines[0], lines[1], NewsFit(g, string.Join(' ', lines.Skip(2)), FB(16 * s), w - 48 * s)];
+            float said = lines.Count * 24 * s, disc = Math.Min(108 * s, (sh - 46 * s - said - 76 * s) / 2), mark = disc * 1.35f, my = y + 46 * s + (sh - 46 * s - 2 * disc - said - 22 * s) / 2 + disc - mark / 2;
+            Color c0 = PageColor();
             using (var b = new SolidBrush(A(ArtworkTheme.Mix(c0, Color.White, .8f)))) g.FillEllipse(b, x + w / 2 - disc, my + mark / 2 - disc, 2 * disc, 2 * disc);
             LivingMark(g, "vanilla", x + w / 2, my + mark / 2, mark * .92f, c0, (float)(Now - _viewAt) - .12f);   // (Feel.cs)
             if (c.Busy)
             {   // (a piece of the ring runs round while the browser has the sign-in)
                 float turn = (float)(Now % 1.2 / 1.2 * 360);
-                Poly(g, PageColor(), ArcBand(x + w / 2, my + mark / 2, mark * .74f + 9 * s, 7 * s, turn, 80));
+                Poly(g, PageColor(), ArcBand(x + w / 2, my + mark / 2, disc + 9 * s, 7 * s, turn, 80));
             }
-            string line = c.Busy ? "Finish in the browser." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
-            var lines = Wrap2(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? ArtworkTheme.Bad : PaperInk, x, my + mark * 1.24f + (24 + 24 * i) * s, w, 24 * s);
+            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? PaperBad : PaperInk, x, my + mark / 2 + disc + (22 + 24 * i) * s, w, 24 * s);
             string id = c.Busy ? "community:cancel" : "community:signin";
             ProfileTile(g, id, c.Busy ? "Cancel" : "Sign in", c.Busy ? "cancel" : "person", x, bottom - th, w, th, false, 44 * s, 46 * s, 46 * s, true);
             return;
@@ -359,6 +360,12 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad + 2 * s, cy + 2 * s, a - 4 * s, a - 4 * s);
             PaintName(g, called[..1].ToUpperInvariant(), x + pad + a / 2, cy + a / 2, 56 * s, Color.White, 0, ArtworkTheme.Mix(PageColor(), Color.Black, .35f));
         }
+        else if (AvatarImage() == null && called != "")
+        {
+            string first = StringInfo.GetNextTextElement(called); var f = FB(44 * s, true);
+            using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad + 2 * s, cy + 2 * s, a - 4 * s, a - 4 * s);
+            DrawCentered(g, first, f, Color.White, x + pad, cy, a, a);
+        }
         else PaintAvatar(g, x + pad + 2 * s, cy + 2 * s, a - 4 * s);
 
         x -= 5 * s;
@@ -375,17 +382,19 @@ public sealed partial class ClassicSurface
             ly += lh;
         }
         var m = c.Mastery;
+        // (the numbers run up to what they are while the page comes in)
+        float up = !Lively ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - _viewAt - .1) / .3f));
         bool points = Mastery.UiOn && c.AccountMode;
         if (CompetitiveOn)
         {
             var mine = MyRankedRow();
             Line("Rank", "\u2013", mine);
-            Line("Rating", mine != null ? RankedBoard.RatingShown(mine) : "\u2013");
+            Line("Rating", mine != null ? up < 1 ? N((long)(mine.Rating * up)) : RankedBoard.RatingShown(mine) : "\u2013");
         }
         if (wide && CompetitiveOn) { lx = second; lr = end2; ly = lt; }
         if (points)
         {
-            Line("Mastery", m != null && m.Fighters.Count > 0 ? N(m.Total) : "\u2013");
+            Line("Mastery", m != null && m.Fighters.Count > 0 ? N((long)(m.Total * up)) : "\u2013");
             Line("Mastery place", m?.Rank != null ? Mastery.Place(m.Rank) : "\u2013");
         }
         else
@@ -394,12 +403,17 @@ public sealed partial class ClassicSurface
             Line("Place", place > 0 ? "#" + place.ToString(CultureInfo.InvariantCulture) : "\u2013");
         }
         float fy = Math.Max(cy + a, ly) + 20 * s, fb = y + h - 10 * s;
-        if (c.Error != "") { fb -= 22 * s; ArtworkTheme.Label(g, Fit(g, UiLocale.Text(c.Error), FB(13 * s), w - 2 * pad), FB(13 * s), A(ArtworkTheme.Bad), x + pad, fb, 20 * s); }
+        if (c.Error != "")
+        {
+            var said = Wrap2(g, UiLocale.Text(c.Error), FB(13.5f * s), w - 2 * pad);
+            fb -= said.Count * 19 * s + 4 * s;
+            for (int i = 0; i < said.Count; i++) DrawName(g, said[i], FB(13.5f * s), PaperBad, x + pad, fb + (2 + 19 * i) * s, 19 * s);
+        }
         if (points) PaintMyMastery(g, x + pad, fy, w - 2 * pad, fb);
         else PaintMyGsp(g, x + pad, fy, w - 2 * pad, fb);
     }
 
-    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 122, 116, 112), PaperLine = Color.FromArgb(255, 212, 208, 200);
+    static readonly Color Paper = Color.FromArgb(255, 246, 245, 241), PaperInk = Color.FromArgb(255, 58, 54, 52), PaperMuted = Color.FromArgb(255, 122, 116, 112), PaperLine = Color.FromArgb(255, 212, 208, 200), PaperBad = Color.FromArgb(255, 190, 30, 40);
 
     // A sheet of paper lying on another, its black corner with a name and the page's colour beside it.
     void PaintSheet(Graphics g, float x, float y, float w, float h, string name)
@@ -417,13 +431,17 @@ public sealed partial class ClassicSurface
         float room = w * .72f - 40 * s;
         bool heavy = Lettered(name);
         float px = 24 * s, nw = heavy ? NameWidth(name, px) : ArtworkTheme.TextWidth(g, name, FB(px, true), 0, false);
-        if (nw > room) { px *= room / nw; nw = room; }
+        if (nw > room) { px *= Math.Max(.66f, room / nw); nw = room; }
         float cut = Math.Max(w * .56f, nw + 46 * s);
         using (var b = new SolidBrush(A(PageColor()))) g.FillRectangle(b, x, y, w, head);
         var st = g.Save(); g.SetClip(new RectangleF(x, y, w, head)); Hatch(g, x, y, w, head, .07f); g.Restore(st);
         Poly(g, Color.Black, (x, y), (x + cut + 22 * s, y), (x + cut, y + head), (x, y + head));
-        if (heavy) PaintName(g, name, x + 22 * s + nw / 2, y + head / 2, px, Color.White, 0, Color.Transparent);
-        else DrawName(g, name, FB(px, true), Color.White, x + 22 * s, y, head);
+        // (smaller at first, then cut; the player's number stays)
+        int tag = name.LastIndexOf('#'); string end = tag > 0 ? name[tag..] : "", start = tag > 0 ? name[..tag] : name, shown = name;
+        float Wide(string text) => heavy ? NameWidth(text, px) : ArtworkTheme.TextWidth(g, text, FB(px, true), 0, false);
+        while (start.Length > 1 && Wide(shown) > room + s) { start = start[..^1]; shown = start.TrimEnd() + "..." + end; }
+        if (heavy) PaintName(g, shown, x + 22 * s + Wide(shown) / 2, y + head / 2, px, Color.White, 0, Color.Transparent);
+        else DrawName(g, shown, FB(px, true), Color.White, x + 22 * s, y, head);
     }
 
     // The heavy face has only Latin letters: a player's name in others is drawn in the text's face, which finds them.
@@ -456,11 +474,17 @@ public sealed partial class ClassicSurface
             }
             string note = UiLocale.Text(m == null ? "Not available now." : "No mastery points yet. You get them by playing online.");
             var lines = Wrap2(g, note, FB(15 * s), w);
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(15 * s), PaperMuted, x, y + (bottom - y - lines.Count * 22 * s) / 2 + i * 22 * s, w, 22 * s);
+            float z = Math.Min(46 * s, bottom - y - (lines.Count * 22 + 14) * s), ty = y + (bottom - y - z - (lines.Count * 22 + 14) * s) / 2;
+            if (z > 20 * s) LivingMark(g, m == null ? "plug" : "medal", x + w / 2, ty + z / 2, z, ArtworkTheme.Mix(PageColor(), Paper, .45f), (float)(Now - _viewAt) - .1f);
+            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(15 * s), PaperMuted, x, ty + z + (14 + i * 22) * s, w, 22 * s);
             return;
         }
-        float cWins = x + w, cGames = cWins - 38 * s, cPoints = cGames - 46 * s;
+        // (each column is as wide as its name needs in this language)
         var hf = FB(12.5f * s);
+        float Named(string name) => ArtworkTheme.TextWidth(g, name, hf, 0) + 10 * s;
+        float all = Named("Points") + Named("Games") + Named("Wins"), space = Math.Min(142 * s, w - NameWidth("Fighters", 18 * s) - 8 * s);
+        if (all > space) hf = FB(Math.Max(10.5f, 12.5f * space / all) * s);
+        float cWins = x + w, cGames = cWins - Math.Max(38 * s, Named("Wins")), cPoints = cGames - Math.Max(49 * s, Named("Games"));
         PaintHeading(g, "Fighters", x, y - 2 * s, 18 * s, 18 * s, PaperInk);
         foreach (var (name, right) in new[] { ("Points", cPoints), ("Games", cGames), ("Wins", cWins) }) ArtworkTheme.Label(g, name, hf, A(PaperMuted), 0, y, 16 * s, 0, StringAlignment.Far, right);
         y += 22 * s;
@@ -476,7 +500,7 @@ public sealed partial class ClassicSurface
             string name = Mastery.FighterName(r.Fighter);
             float room = cPoints - pw - 10 * s - x - icon - 9 * s;
             var nf = FB(npx, true);
-            DrawName(g, Fit(g, name, nf, room), nf, PaperInk, x + icon + 9 * s, y, rowH);
+            DrawName(g, NewsFit(g, name, nf, room), nf, PaperInk, x + icon + 9 * s, y, rowH);
             ArtworkTheme.Label(g, N(r.Games), FB(14 * s), A(PaperMuted), 0, y, rowH, 0, StringAlignment.Far, cGames);
             ArtworkTheme.Label(g, N(r.Wins), FB(14 * s), A(PaperMuted), 0, y, rowH, 0, StringAlignment.Far, cWins);
             y += rowH;
@@ -496,7 +520,7 @@ public sealed partial class ClassicSurface
             string gsp = N(r.Gsp);
             if (c.FighterRanks.TryGetValue(r.Fighter, out int fr) && fr > 0) gsp = $"#{fr}   " + gsp;
             float gw = ArtworkTheme.Label(g, gsp, FB(15 * s, true), A(PaperInk), x, y, rowH, 0, StringAlignment.Far, w);
-            ArtworkTheme.Label(g, Fit(g, DiscordAccount.FighterName(r.Fighter), FB(14.5f * s, true), w - gw - 10 * s), FB(14.5f * s, true), A(PaperInk), x, y, rowH);
+            ArtworkTheme.Label(g, NewsFit(g, DiscordAccount.FighterName(r.Fighter), FB(14.5f * s, true), w - gw - 10 * s), FB(14.5f * s, true), A(PaperInk), x, y, rowH);
             y += rowH;
         }
     }
@@ -520,7 +544,7 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
         float y = top + tabH + 34 * s;
         BoardShows(tab + (tab == "ranked" ? c.RankedRegion + (c.RankedAsked ? "." : "?") : tab == "mastery" ? c.BoardFighter + ((c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked) ? "." : "?") : ""));
-        if (tab == "me") { st = ProfileIn(g, 0, _boardSide, _boardAt); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
+        if (tab == "me") { st = ProfileIn(g, 0, _boardSide, _vaultAt); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
 
         st = ProfileIn(g, 2);
         float pillH = 30 * s, boxW = Math.Min(250 * s, cw * .6f), boxX = x + cw - boxW;
@@ -569,8 +593,14 @@ public sealed partial class ClassicSurface
 
     void BoardHead(Graphics g, float top, params (string Name, float X, bool Right)[] columns)
     {
-        foreach (var (name, x, right) in columns)
-            ArtworkTheme.Label(g, name, FB(13 * _s, true), A(ArtworkTheme.Fade(Color.White, .82f)), right ? 0 : x, top - 23 * _s, 18 * _s, 0, right ? StringAlignment.Far : StringAlignment.Near, right ? x : 0);
+        for (int i = 0; i < columns.Length; i++)
+        {
+            var (name, x, right) = columns[i]; var f = FB(13 * _s, true);
+            // (a long name gets smaller before it touches the next one)
+            float room = !right && i + 1 < columns.Length && !columns[i + 1].Right ? columns[i + 1].X - x - 12 * _s : float.MaxValue, wide = ArtworkTheme.TextWidth(g, name, f, 0);
+            if (wide > room) f = FB(13 * _s * room / wide, true);
+            ArtworkTheme.Label(g, name, f, A(ArtworkTheme.Fade(Color.White, .82f)), right ? 0 : x, top - 23 * _s, 18 * _s, 0, right ? StringAlignment.Far : StringAlignment.Near, right ? x : 0);
+        }
     }
 
     // A board with nothing to show: its mark, what is the case and what to do about it; after a failure, the way to ask again.
@@ -578,13 +608,13 @@ public sealed partial class ClassicSurface
     {
         float s = _s, px = 28 * s, disc = Math.Min(74 * s, (bottom - top) * .19f), z = disc * 1.06f, th = 48 * s, cx = x + cw / 2, room = cw - 60 * s;
         Color c = PageColor();
-        var st = ProfileIn(g, 1, _boardSide, _boardAt);
+        var st = ProfileIn(g, 1, _boardSide, _vaultAt);
         using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, top, cw, bottom - top);
         Hatch(g, x, top, cw, bottom - top, .035f);
         var lines = Wrap2(g, UiLocale.Text(line), FB(16.5f * s), Math.Min(room, 520 * s));
         float y = top + (bottom - top - 2 * disc - 54 * s - lines.Count * 24 * s - (again != "" ? th + 30 * s : 0)) / 2;
         using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.Black, .56f)))) g.FillEllipse(b, cx - disc, y, 2 * disc, 2 * disc);
-        LivingMark(g, mark, cx, y + disc, z, again != "" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_boardAt, _viewAt)));   // (Feel.cs)
+        LivingMark(g, mark, cx, y + disc, z, again != "" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_vaultAt, _viewAt)));   // (Feel.cs)
         y += 2 * disc + 30 * s;
         title = UiLocale.Text(title);
         PaintName(g, title, cx, y, px * Math.Min(1, room / NameWidth(title, px)), Color.White, 0, Color.Transparent);
@@ -597,9 +627,9 @@ public sealed partial class ClassicSurface
     // A board on its way: its ten rows still empty, a light running over them.
     void BoardWait(Graphics g, float x, float cw, float top, float bottom)
     {
-        float s = _s, gap = 5 * s, rowH = Math.Clamp((bottom - top + gap) / 10 - gap, 22 * s, 46 * s), run = (float)(Now - _boardAt) % 1.1f / 1.1f;
+        float s = _s, gap = 5 * s, rowH = Math.Clamp((bottom - top + gap) / 10 - gap, 22 * s, 46 * s), run = (float)(Now - _vaultAt) % 1.1f / 1.1f;
         Color c = PageColor();
-        var st = ProfileIn(g, 0, _boardSide, _boardAt);
+        var st = ProfileIn(g, 0, _boardSide, _vaultAt);
         for (int i = 0; i < 10; i++)
         {
             float y = top + i * (rowH + gap), dot = 24 * s, bar = 9 * s;
@@ -626,9 +656,17 @@ public sealed partial class ClassicSurface
     void BoardRows(Graphics g, int count, int own, float x, float cw, float top, float bottom, Action<int, float, float> row)
     {
         float s = _s, gap = 5 * s, rowH = Math.Clamp((bottom - top + gap) / 10 - gap, 22 * s, 46 * s);
+        for (int i = count; i < 10; i++)
+        {   // (places nobody has yet)
+            var st = ProfileIn(g, 1 + i, _boardSide, _vaultAt);
+            using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(PageColor()), .16f)))) g.FillRectangle(b, x, top + i * (rowH + gap), cw, rowH);
+            PopFade(g, st);
+        }
+        // (a light runs down the three medals once the rows are in, and again now and then)
+        float shine = (float)(Now - Math.Max(_vaultAt, _viewAt)) - .35f, glint = !Lively || shine < 0 ? -1 : shine % 6 / .55f;
         foreach (int i in Enumerable.Range(0, count).Where(i => top + (i + 1) * rowH + i * gap <= bottom + 2 * s).OrderBy(i => i == own))
         {
-            var st = ProfileIn(g, 1 + i, _boardSide, _boardAt);
+            var st = ProfileIn(g, 1 + i, _boardSide, _vaultAt);
             float ry = top + i * (rowH + gap);
             Color c = PageColor();
             if (i == own) using (var b = new SolidBrush(A(Color.White))) g.FillRectangle(b, x - 2.5f * s, ry - 2.5f * s, cw + 5 * s, rowH + 5 * s);
@@ -639,6 +677,12 @@ public sealed partial class ClassicSurface
                 using (new Scheme(ArtworkTheme, Vivid(c), Color.White, Slate)) row(i, ry, rowH);
             }
             else row(i, ry, rowH);
+            if (i < Medals.Length && glint - i * .22f is > 0 and < 1 and var run)
+            {
+                var clip = g.Save(); using var slab = PolyPath((x, ry), (x + 58 * s, ry), (x + 48 * s, ry + rowH), (x, ry + rowH)); g.SetClip(slab, CombineMode.Intersect);
+                float at = x - 40 * s + 130 * s * run; Poly(g, ArtworkTheme.Fade(Color.White, .75f), (at + 9 * s, ry), (at + 25 * s, ry), (at + 16 * s, ry + rowH), (at, ry + rowH));
+                g.Restore(clip);
+            }
             PopFade(g, st);
         }
     }
@@ -668,7 +712,7 @@ public sealed partial class ClassicSurface
         }
         bool narrow = cw < 560 * s;
         float icon = 24 * s, cIcons = x + 72 * s, cName = cIcons + (narrow ? 1 : 3) * (icon + 4 * s) + 8 * s;
-        float cRating = x + cw - 18 * s, cWl = cRating - 74 * s, cTier = (narrow ? cRating - 70 * s : cWl - 70 * s) - 138 * s;
+        float cRating = x + cw - 18 * s, cWl = cRating - Math.Max(74 * s, ArtworkTheme.TextWidth(g, "Rating", FB(13 * s, true), 0) + 16 * s), cTier = (narrow ? cRating - 70 * s : cWl - 80 * s) - 138 * s;
         BoardHead(g, top, narrow ? [("Player", cName, false), ("Tier", cTier, false), ("Rating", cRating, true)]
             : [("Fighters", cIcons, false), ("Player", cName, false), ("Tier", cTier, false), ("W / L", cWl, true), ("Rating", cRating, true)]);
         var mine = MyRankedRow();
@@ -680,7 +724,7 @@ public sealed partial class ClassicSurface
             foreach (var f in r.Fighters.Take(narrow ? 1 : 3)) { DrawFighter(g, f.Fighter, ix, y + (h - icon) / 2, icon); ix += icon + 4 * s; }
             var nf = FB(16.5f * s, true);
             float room = cTier - cName - 12 * s;
-            string name = Fit(g, r.Username, nf, room), tag = "#" + r.Tag.ToString("0000", CultureInfo.InvariantCulture);
+            string name = NewsFit(g, r.Username, nf, room), tag = "#" + r.Tag.ToString("0000", CultureInfo.InvariantCulture);
             float nw = ArtworkTheme.TextWidth(g, name, nf, 0, false);
             DrawName(g, name, nf, ArtworkTheme.Text, cName, y, h);
             if (nw + 5 * s + ArtworkTheme.TextWidth(g, tag, FB(13 * s), 0, false) <= room) ArtworkTheme.Label(g, tag, FB(13 * s), A(r == mine ? ArtworkTheme.Muted : ArtworkTheme.Dim), cName + nw + 5 * s, y, h);
@@ -739,7 +783,7 @@ public sealed partial class ClassicSurface
             PaintPlace(g, place, x, y, h);
             float pw = ArtworkTheme.Label(g, points, FB(17.5f * s, true), A(ArtworkTheme.Text), 0, y, h, 0, StringAlignment.Far, cPoints);
             var nf = FB(16.5f * s, true);
-            DrawName(g, Fit(g, who, nf, cPoints - pw - 16 * s - cName), nf, ArtworkTheme.Text, cName, y, h);
+            DrawName(g, NewsFit(g, who, nf, cPoints - pw - 16 * s - cName), nf, ArtworkTheme.Text, cName, y, h);
         });
     }
 
@@ -815,7 +859,7 @@ public sealed partial class ClassicSurface
             if (key != null) DrawFighter(g, key, rx + 10 * s, ry + (rowH - icon) / 2, icon);
             else DrawMark(g, "list", new Turn(18 * s / 48, 0, rx + 13 * s, ry + (rowH - 18 * s) / 2).At, ink);
             var f = FB(15.5f * s, true);
-            DrawName(g, Fit(g, key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters"), f, rw - (current ? 82 : 58) * s), f, ink, rx + 44 * s, ry, rowH);
+            DrawName(g, NewsFit(g, key != null ? Mastery.FighterName(key) : UiLocale.Text("All fighters"), f, rw - (current ? 82 : 58) * s), f, ink, rx + 44 * s, ry, rowH);
             if (current) DrawMark(g, "check", new Turn(16 * s / 48, 0, rx + rw - 26 * s, ry + (rowH - 16 * s) / 2).At, ink);
             float ht = Math.Max(ry, ly), hb = Math.Min(ry + rowH, ly + shown * rowH);
             if (hb - ht > 1) AddHit("comp:pick:" + key, rx, ht, rw, hb - ht);
