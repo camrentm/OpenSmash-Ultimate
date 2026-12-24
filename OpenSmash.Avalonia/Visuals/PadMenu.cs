@@ -1,7 +1,7 @@
-// Settings with a controller: any connected pad moves through its pages as the keys do. The D-pad or the left stick is the
+// The launcher with a controller: any connected pad moves through its pages as the keys do. The D-pad or the left stick is the
 // arrows, the pad's own confirm and back buttons are Enter and Esc, the shoulder buttons go from page to page. Text is typed
-// on a keyboard on the screen. The help bar shows the buttons of whatever was used last. The pads are open only while a
-// Settings page is shown and no game runs, so the game finds them free.
+// on a keyboard on the screen. The help bar shows the buttons of whatever was used last. The pads are open only while no
+// game runs or starts and nothing is being set up, so the game finds them free.
 using System.Drawing;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,7 +33,7 @@ public sealed partial class ClassicSurface
         if (_menuPads == null) { _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? PadSources.ForProject(root)); _menuScanAt = -1; _menuSkip = true; }
         return _menuPads;
     }
-    static bool PadPage(string view) => view is "settings" or "remap" or "rooms";
+    static bool PadPage(string view) => view is not ("setup" or "build");
 
     // One reading of the pads (the timer's; the tests call it with their own pads and clock).
     internal void PollMenuPads()
@@ -95,14 +95,26 @@ public sealed partial class ClassicSurface
         if (!_keys) { _keys = true; _hover = ""; }
         if (_board == null)
         {
-            if (key is Key.F10 or Key.Space) return;   // (the board's own: PadBoard.cs)
-            if (key == Key.Escape && _view == "settings" && !_settingsOpen && !HasPrompt) return;   // (the pages outside Settings do not know the pad yet: it would be stuck there)
+            if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
+            {
+                if (_view == "mods" && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
+                return;
+            }
         }
         if (_settingEdit.IsFocused || RoomFieldFocused) { CommitEdit(); Focus(); }
         _padKey = true;
         try { RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Key = key, Source = this }); }
         finally { _padKey = false; }
         InvalidateVisual();
+    }
+
+    // The mod chosen: the pad's upper button removes it (it asks first), start opens the list of its variants.
+    void PadModKey(Key key)
+    {
+        int row = _sel - ModActionCount;
+        if (row < 0 || row >= _modLines.Count || Busy || _openDropdownKey != null) return;
+        if (key == Key.Space) ActionRequested?.Invoke("act:remove");
+        else if (_modLines[row].Pick) { Activate("modpick:dd:" + row); _dropdownHoverIndex = 0; }
     }
 
     // The page after or before this one, in the order of the tiles.
@@ -119,7 +131,7 @@ public sealed partial class ClassicSurface
     List<(string Id, RectangleF R)> FocusItems()
     {
         string[] of = _board != null ? ["key:"] : _modal != null ? ["modal:"] : _pluginPrompt ? ["plugin_prompt:"] : _newModsPrompt ? ["newmods:"] : _rebuildPrompt ? ["rebuild_prompt:"] : _shaderPrompt ? ["shader_prompt:"]
-            : _updatePrompt ? ["update_prompt:"] : HasPrompt ? [] : _view == "rooms" ? ["rooms:"] : _view == "settings" && _settingsOpen && _settingsTabs[_settingsTab].Name is "Update" or "Storage" ? ["update:", "storage:"] : [];
+            : _updatePrompt ? ["update_prompt:"] : _presetAsk != "" ? ["ps:ask:"] : _sharePrompt ? ["share_prompt:"] : _checkModsPrompt ? ["check_prompt:"] : HasPrompt ? [] : _view == "rooms" ? ["rooms:"] : _view == "settings" && _settingsOpen && _settingsTabs[_settingsTab].Name is "Update" or "Storage" ? ["update:", "storage:"] : _view == "profile" && !_fighterPickOpen ? ["comp:", "community:"] : [];
         return _hits.Where(h => of.Any(h.Id.StartsWith) && !h.Id.EndsWith(":block")).ToList();
     }
     // What is chosen first there, once the keys or a pad are used. (A prompt starts on its way out.)
@@ -130,9 +142,17 @@ public sealed partial class ClassicSurface
         { _remapFocus = _hits.FirstOrDefault(h => RemapFocusable(h.Id)).Id ?? ""; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
-        string first = new[] { "key:q", "modal:no", "newmods:build", "rebuild_prompt:refresh", "update_prompt:update", "rooms:connect", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = new[] { "key:q", "modal:no", "newmods:build", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:connect", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
+    }
+    // The yellow frame round Profile's small buttons, which have no look of their own for being chosen.
+    void PaintPageFocus(Graphics g)
+    {
+        if (!_keys || HasPrompt || _view != "profile" || _hover == "" || _hover.StartsWith("comp:tab:") || !FocusItems().Exists(i => i.Id == _hover)) return;
+        var r = _hits.Last(h => h.Id == _hover).R; float s = _s;
+        foreach (var (by, wide, c) in new[] { (4.5f, 6f, Color.Black), (4.5f, 3.5f, Color.FromArgb(255, 255, 224, 32)) })
+            using (var p = ArtworkTheme.RoundRect(r.X - by * s, r.Y - by * s, r.Width + 2 * by * s, r.Height + 2 * by * s, 5 * s)) using (var pen = new Pen(c, wide * s)) g.DrawPath(pen, p);
     }
     bool HandleFocusKey(Key key)
     {
@@ -184,8 +204,13 @@ public sealed partial class ClassicSurface
         if (_board != null) return pad ? [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space"), ([Sign(Key.F10)], "Done")] : [];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
-        if (!pad || _view != "settings" || _settingsOpen || HasPrompt) hints.Add(([Sign(Key.Escape)], "Back"));
+        if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], "Back"));
         if (_view == "settings" && _settingsOpen && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
+        {
+            hints.Add(([Sign(Key.Space)], "Remove"));
+            if (_modLines[_sel - ModActionCount].Pick) hints.Add(([Sign(Key.F10)], "Versions"));
+        }
         return [.. hints];
     }
     // Paints them and returns where they end.

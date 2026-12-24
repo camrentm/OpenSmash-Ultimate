@@ -6,7 +6,7 @@ using OpenSmash.Core;
 using OpenSmash.Launcher;
 using OpenSmash.Visuals;
 
-// Settings with a controller (PadMenu.cs, PadBoard.cs) and its button pages with the keys: simulated pads, no controller needed.
+// The launcher with a controller (PadMenu.cs, PadBoard.cs) and its button pages with the keys: simulated pads, no controller needed.
 static class PadMenuChecks
 {
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
@@ -48,7 +48,7 @@ static class PadMenuChecks
             void Step(double t = 1 / 60.0) { s.FrozenTime += t; s.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } s.Remap?.Poll(); s.PollMenuPads(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
             void Press(string control) { pads.Held.Add(control); Step(); pads.Held.Remove(control); Step(); }
             void Key(PhysicalKey key) { s.Focus(); window.KeyPressQwerty(key, RawInputModifiers.None); Step(); }
-            void With(PadDevice pad) { pads = new(); pads.List.Add(pad); s.PadSourceFactory = () => pads; s.Navigate("play"); s.Navigate("settings"); Step(); Step(); }
+            void With(PadDevice pad) { pads = new(); pads.List.Add(pad); s.PadSourceFactory = () => pads; typeof(ClassicSurface).GetMethod("DropMenuPads", any)!.Invoke(s, []); s.Navigate("play"); s.Navigate("settings"); Step(); Step(); }
 
             // each kind of pad: its own confirm and back
             foreach (var (pad, yes, back) in new[] { (pro, "east", "south"), (cube, "south", "west"), (xbox, "south", "east") })
@@ -56,7 +56,7 @@ static class PadMenuChecks
                 With(pad);
                 Press(yes); Check(Open() != "", $"pad menu, {pad.Type}: confirm opens the chosen tile");
                 Press(back); Check(Open() == "" && s.CurrentView == "settings", $"pad menu, {pad.Type}: back returns to the tiles");
-                Press(back); Check(s.CurrentView == "settings", $"pad menu, {pad.Type}: back on the tiles stays in Settings");
+                Press(back); Check(s.CurrentView == "play", $"pad menu, {pad.Type}: back on the tiles goes to Play");
             }
 
             // the stick: one step at once, then again and again while it is held
@@ -143,10 +143,34 @@ static class PadMenuChecks
             Press("east"); Check(s.BoardText != null, "pad rooms: it opens the keyboard"); s.Activate("key:q"); Press("start"); Check(s.RoomField("server").Text!.EndsWith("q") && Hover() == "rooms:field:0", "pad rooms: what is typed goes into the box");
             Press("dpdown"); Press("dpdown"); Press("east"); Check(s.RoomProfile is "eden" or "yuzu", "pad rooms: the buttons under it are reached");
 
-            // the pads are free outside Settings and while a game runs
-            s.Navigate("settings"); Step(); Check(!pads.Disposed, "pad menu: the pads are open in Settings");
+            // the pages outside Settings
+            s.Navigate("play"); Step(); Step();
+            Press("south"); Check(s.CurrentView == "play" && (string)Get("_playOpen")! == "", "pad play: back on the panels does nothing");
+            Press("east"); Check((string)Get("_playOpen")! != "", "pad play: confirm opens a menu"); for (int i = 0; i < 60; i++) Step();
+            Press("south"); Check((string)Get("_playOpen")! == "" && s.CurrentView == "play", "pad play: back closes it");
+            Press("dpright"); Check((bool)Get("_keys")!, "pad play: the arrows move there");
+
+            s.Navigate("mods"); Step();
+            var held = (System.Collections.IList)Get("_mods")!; var mod = held.GetType().GetGenericArguments()[0]; held.Clear();
+            foreach (string n in new[] { "one", "two" }) { var m = Activator.CreateInstance(mod, true)!; foreach (var (field, value) in new (string, object)[] { ("Name", n), ("Title", n), ("Enabled", true) }) mod.GetField(field, any)!.SetValue(m, value); held.Add(m); }
+            typeof(ClassicSurface).GetMethod("BuildModLines", any)!.Invoke(s, []); Step();
+            for (int i = 0; i < 3; i++) Press("dpup"); Press("dpdown"); asked.Clear(); Press("east"); Check(asked.SequenceEqual(["modtoggle:0"]), "pad mods: confirm turns the chosen mod on or off: " + string.Join(", ", asked));
+            asked.Clear(); Press("north"); Check(asked.SequenceEqual(["act:remove"]), "pad mods: the upper button removes it: " + string.Join(", ", asked)); s.Navigate("mods"); Step();
+            s.ShowSharePrompt(); Step(); Step(); Check(Hover() == "share_prompt:copy", "pad mods: the share question starts on its first button (" + Hover() + ")");
+            Press("dpdown"); Check(Hover() == "share_prompt:paste", "pad mods: Down goes to the next (" + Hover() + ")"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "mods", "pad mods: back closes it");
+
+            s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); Check(s.HasPrompt, "pad presets: a new one asks its name");
+            for (int i = 0; i < 4 && Hover() != "ps:ask:name"; i++) Press("dpup"); Check(Hover() == "ps:ask:name", "pad presets: the name is reached (" + Hover() + ")");
+            Press("east"); string named = s.BoardText ?? ""; Check(named != "", "pad presets: it opens the keyboard"); s.Activate("key:q"); Press("start");
+            Check(s.BoardText == null && s.HasPrompt && ((Avalonia.Controls.TextBox)Get("_presetName")!).Text == named + "q", "pad presets: what is typed is its name"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "presets", "pad presets: back closes the question");
+            Press("south"); Check(s.CurrentView != "presets", "pad presets: then leaves the page");
+
+            s.Navigate("news"); Step(); Press("dpright"); Press("south"); Check(s.CurrentView == "play", "pad news: back goes to Play");
+            s.Navigate("profile"); Step(); Press("dpdown"); string on = Hover(); Check(on.StartsWith("comp:") || on.StartsWith("community:"), "pad profile: Down chooses a button (" + on + ")"); Press("south"); Check(s.CurrentView == "play", "pad profile: back goes to Play");
+            Check((int)Get("_used")! == 2, "pad menu: the signs stay the pad's from page to page");
+
+            // the pads are free while a game runs
             s.GameRunning = true; Step(); Check(pads.Disposed, "pad menu: closed while a game runs"); s.GameRunning = false; pads.Disposed = false; Step(); Step();
-            s.Navigate("play"); Step(); Check(pads.Disposed, "pad menu: closed outside Settings");
         }
         finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); }
     }
