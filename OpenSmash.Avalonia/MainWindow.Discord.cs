@@ -132,12 +132,12 @@ public sealed partial class MainWindow
         {
             var c0 = Surface.Community;
             // (the top mastery at most every CommunityPoll.BoardInterval: the service keeps that board for an hour)
-            var top = Mastery.UiOn && Mastery.TopOn && _project != null && CommunityPoll.BoardDue(_vaultAt, DateTime.UtcNow, CommunityPoll.BoardInterval)
+            var top = Mastery.UiOn && Mastery.TopOn && _project != null && CommunityPoll.BoardDue(_boardAt, DateTime.UtcNow, CommunityPoll.BoardInterval)
                 ? Mastery.TopAsync(_account, Http, OfficialLobby.All(_project.Root), CancellationToken.None, 10) : null;
             if (top != null)
             {
                 var rows = await top;
-                if (rows != null) { c0.TopMastery = rows; _vaultAt = DateTime.UtcNow; }   // (a failed ask: tried again at the next poll)
+                if (rows != null) { c0.TopMastery = rows; _boardAt = DateTime.UtcNow; }   // (a failed ask: tried again at the next poll)
                 c0.TopMasteryAsked = true;
             }
         }
@@ -149,7 +149,7 @@ public sealed partial class MainWindow
     // The Profile page's Ranked board (Visuals/ProfileArtwork.cs): SSBU Arena's ranked top 10 for the region picked there.
     bool _rankedBusy;
     DateTime _rankedAt = DateTime.MinValue;
-    DateTime _vaultAt = DateTime.MinValue;   // (the top mastery's last answer, ServiceRefresh)
+    DateTime _boardAt = DateTime.MinValue;   // (the top mastery's last answer, ServiceRefresh)
     async Task RankedRefresh(bool force = false)
     {
         var c = Surface.Community;
@@ -236,7 +236,7 @@ public sealed partial class MainWindow
             case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)
             // (a leaderboard that did not come: asked for again)
             case "community:retry:ranked": c.RankedAsked = c.RankedFailed = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); break;
-            case "community:retry:mastery": c.TopMasteryAsked = false; _vaultAt = DateTime.MinValue; Surface.InvalidateVisual(); await ServiceRefresh(); break;
+            case "community:retry:mastery": c.TopMasteryAsked = false; _boardAt = DateTime.MinValue; Surface.InvalidateVisual(); await ServiceRefresh(); break;
             case "community:retry:fighter": c.FighterAsked = false; Surface.InvalidateVisual(); await FighterRefresh(); break;
             case "community:arena-board": Commands.OpenPath(RankedBoard.LeaderboardPage); break;
             case var region when region.StartsWith("community:region:") && int.TryParse(region["community:region:".Length..], out int r) && r >= 0 && r < RankedBoard.Regions.Length:
