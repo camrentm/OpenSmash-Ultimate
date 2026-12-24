@@ -267,6 +267,7 @@ public sealed partial class ClassicSurface : Control
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
+        UpdateRoomCode();   // RoomPrompt.cs
         float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
         _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
     }
@@ -277,7 +278,7 @@ public sealed partial class ClassicSurface : Control
     static Rect UsernameBox(double width,double s)=>new(216*s,517*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
+        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();ArrangeRoomCode();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
@@ -385,6 +386,7 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(_presetAsk!=""){if(!_presetName!.IsFocused)PresetAskKey(e.Key);e.Handled=true;return;}
+        if(_roomAsk&&_modal==null){RoomAskKey(e.Key);e.Handled=true;return;}   // (RoomPrompt.cs)
         if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
         if(e.Key==Key.Escape&&(_sharePrompt||_checkModsPrompt)){_sharePrompt=_checkModsPrompt=false;InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // remap page (RemapArtwork.cs)
@@ -409,6 +411,7 @@ public sealed partial class ClassicSurface : Control
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
+        if(_modal==null&&ActivateRoomAsk(id))return;   // (RoomPrompt.cs)
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)
         if(!IsInstaller&&_view=="sticks"&&_modal==null&&ActivateSticks(id)) { InvalidateVisual();return; } // sticks page (StickArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
