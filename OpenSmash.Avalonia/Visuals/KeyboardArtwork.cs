@@ -188,8 +188,8 @@ public sealed partial class ClassicSurface
         bool Focused(string id) => _keys && _hover == "" && _remapFocus == id;
         if (roomy)
         {
-            OptButton(g, "keys:reset", "Reset", "retry", (margin + room - sideW) * s, top * s, bw * s, rowH * s, true, Focused("keys:reset"));
-            OptButton(g, "settings:pads", "File", "opt:page", (margin + room - bw) * s, top * s, bw * s, rowH * s, Project != null, Focused("settings:pads"));
+            OptButton(g, "keys:reset", "Reset", "retry", (margin + room - sideW) * s, top * s, bw * s, rowH * s, true, Focused("keys:reset"), "File");
+            OptButton(g, "settings:pads", "File", "opt:page", (margin + room - bw) * s, top * s, bw * s, rowH * s, Project != null, Focused("settings:pads"), "Reset");
             if (At("settings:pads")) _help = UiLocaleText("Open controllers.ini");
         }
         else OptButton(g, "keys:reset", "Reset", "retry", (margin + room - 178) * s, top * s, 178 * s, rowH * s, true, Focused("keys:reset"));

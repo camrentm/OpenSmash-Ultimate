@@ -317,8 +317,8 @@ public sealed partial class ClassicSurface
             float from = shoulders + 14, room = btn - 24 - from, w = Math.Min(padW, room / PadTall(cube)), x = midX + (midW - w) / 2;
             PaintController(g, x * s, (from + (room - w * PadTall(cube)) / 2) * s, w * s, cube, focus, r?.Capturing != null, Down, st?.Left ?? default, st?.Right ?? default);
             float bw = (midW - 16) / 2;
-            OptButton(g, "remap:reset", midW < 440 ? "Reset" : "Reset controller", "retry", midX * s, btn * s, bw * s, flipH * s, ready, Focused("remap:reset"));
-            OptButton(g, "settings:pads", midW < 440 ? "controllers.ini" : "Open controllers.ini", "opt:page", (midX + bw + 16) * s, btn * s, bw * s, flipH * s, Project != null, Focused("settings:pads"));
+            OptButton(g, "remap:reset", midW < 440 ? "Reset" : "Reset controller", "retry", midX * s, btn * s, bw * s, flipH * s, ready, Focused("remap:reset"), midW < 440 ? "controllers.ini" : "Open controllers.ini");
+            OptButton(g, "settings:pads", midW < 440 ? "controllers.ini" : "Open controllers.ini", "opt:page", (midX + bw + 16) * s, btn * s, bw * s, flipH * s, Project != null, Focused("settings:pads"), midW < 440 ? "Reset" : "Reset controller");
         }
         else OptButton(g, "remap:reset", "Reset controller", "retry", (wide - margin - 178) * s, top * s, 178 * s, pickH * s, ready, Focused("remap:reset"));
         foreach (var paint in later) paint();

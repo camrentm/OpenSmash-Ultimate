@@ -204,7 +204,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(view=="sticks")view="remap";   // (one page for both: ControllerArtwork.cs)
         CommitEdit();
-        if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
+        if(view=="rooms")EnsureRooms();if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
         LeaveRemap();if(view=="remap")EnterRemap(); // (ControllerArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)

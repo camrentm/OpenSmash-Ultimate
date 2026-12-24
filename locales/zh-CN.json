@@ -1825,6 +1825,18 @@
     "{0} parts": "{0} 个部分",
     "{0} on": "{0} 个已开启",
     "Elapsed {0}": "已用时 {0}",
-    "Took {0}": "用时 {0}"
+    "Took {0}": "用时 {0}",
+    "Cancel compilation": "取消编译",
+    "Updating OpenSmash": "正在更新 OpenSmash",
+    "This copy is newer than GitHub's main branch.": "此副本比 GitHub 的主分支更新。",
+    "This copy comes from a different branch. Update it with git.": "此副本来自其他分支。请用 git 更新。",
+    "This copy does not identify its source version.": "无法确定此副本的版本。",
+    "This copy does not name its source commit. Updates cannot be checked.": "无法确定此副本的提交，因此无法检查更新。",
+    "You have a newer build than the latest release.": "你的构建比最新发布版更新。",
+    "Checking setup and preparing plugins…": "正在检查设置并准备插件…",
+    "Preparing game and client libraries…": "正在准备游戏和运行库…",
+    "Game started. Waiting for the room connection…": "游戏已启动。正在等待连接房间…",
+    "Connecting to the room server…": "正在连接房间服务器…",
+    "Connected to server. Waiting for room admission…": "已连接服务器。正在等待进入房间…"
   }
 }

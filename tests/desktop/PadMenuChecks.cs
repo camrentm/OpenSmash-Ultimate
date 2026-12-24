@@ -140,7 +140,7 @@ static class PadMenuChecks
             Press("south"); Check(s.CurrentView == "settings" && Open() == "Controls", "pad layout: back returns to Controls"); Check(Row() == "remap", "pad layout: on the row that opened it (" + Row() + ")");
 
             // the Yuzu room page
-            s.Navigate("rooms"); typeof(ClassicSurface).GetMethod("EnsureRooms", any)!.Invoke(s, []); Step(); Press("dpup");
+            s.Navigate("rooms"); Step(); Press("dpup");
             for (int i = 0; i < 8 && Hover() != "rooms:field:0"; i++) Press("dpup"); Check(Hover() == "rooms:field:0", "pad rooms: the server's box is reached");
             Press("east"); Check(s.BoardText != null, "pad rooms: it opens the keyboard"); s.Activate("key:q"); Press("start"); Check(s.RoomField("server").Text!.EndsWith("q") && Hover() == "rooms:field:0", "pad rooms: what is typed goes into the box");
             for (int i = 0; i < 3; i++) Press("dpdown"); Press("dpright"); Press("east"); Check(s.RoomProfile == "yuzu" && s.BoardText == null, "pad rooms: the choices under it are reached (" + Hover() + ")");

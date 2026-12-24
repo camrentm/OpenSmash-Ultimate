@@ -120,8 +120,8 @@ public sealed partial class ClassicSurface
         float bw = Math.Min(290 * s, (w - 30 * s) / 2);
         st = PushIn(g, 1);
         // Rebuild action (main's update:build, tools/rebuild-all.ps1): MainWindow.RebuildAll.
-        OptButton(g, "update:build", "Build game + launcher", "opt:wrench", x + 4 * s, y, bw, bh, canBuild);
-        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck);
+        OptButton(g, "update:build", "Build game + launcher", "opt:wrench", x + 4 * s, y, bw, bh, canBuild, beside: showApply ? check : "");
+        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Build game + launcher");
         PopFade(g, st);
         _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canCheck) : ("update:check", check, "retry", canCheck);
     }
