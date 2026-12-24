@@ -135,11 +135,11 @@ public sealed partial class ClassicSurface
         string status = OpenSmash.Launcher.UiLocale.Message(_roomStatus);
         float High(string text, float size, bool bold, float wide) => g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(size * s, bold), (int)wide).Height + 2 * s;
         if (!stacked && _roomRecent.Count == 0 && !_roomError)   // (as low as the rows beside it, or lower where the words need it)
-            cardH = Math.Clamp((68 + (pile ? 108 : 62) + 14 + steps.Sum(p => p.After)) * s + High(status, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
+            cardH = Math.Clamp((68 + (pile ? 120 : 62) + 14 + steps.Sum(p => p.After)) * s + High(status, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
         string state = _roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect";
         OptCard(g, cardX, cardY, cardW, cardH, _roomError ? "opt:warn" : _roomBusy ? "retry" : RoomGameRunning ? "play" : "opt:link", state, _roomError ? Color.FromArgb(255, 196, 40, 34) : null);
         float tx = cardX + 24 * s, all = cardW - 48 * s, side = Math.Min(230 * s, all * .46f), tw = tight ? all - side - 18 * s : all, ty = cardY + (tight ? 62 : 68) * s;
-        float end = cardY + cardH - (tight ? 8 : pile ? 108 : 62) * s;   // (the two logs stand at its foot, or at its right in a short window)
+        float end = cardY + cardH - (tight ? 8 : pile ? 120 : 62) * s;   // (the two logs stand at its foot, or at its right in a short window)
         float Para(string text, float size, bool bold, Color c, float after, bool whole = false)
         {
             var f = FB(size * s, bold); float h = High(text, size, bold, tw);
@@ -163,7 +163,7 @@ public sealed partial class ClassicSurface
         }
         float lh = 38 * s, lw = tight ? side : pile ? all : (all - 14 * s) / 2, foot = cardY + cardH - (tight ? 8 : 16) * s - lh;
         bool under = tight || pile; float lx = tight ? tx + all - side : tx;
-        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - 8 * s : foot, lw, lh, true, beside: "Setup log");
+        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - (pile ? 14 : 8) * s : foot, lw, lh, true, beside: "Setup log");
         OptButton(g, "rooms:log:setup", "Setup log", "opt:page", under ? lx : lx + lw + 14 * s, foot, lw, lh, true, beside: "Connection log");
         _corner = ("rooms:connect", "Connect & play", "play", edit);
     }
