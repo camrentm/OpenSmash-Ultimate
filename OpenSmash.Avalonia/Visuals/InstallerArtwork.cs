@@ -210,6 +210,7 @@ public sealed partial class ClassicSurface
         }
         if (chosen && ok != null) { DrawMarkIn(g, ok == false ? "opt:warn" : "check", left, line - z / 2, z, A(tone)); left += z + 8 * s; }
         var (sf, text) = FitNav(g, status, (chosen ? 14.5f : 16.5f) * s, end - pw - 22 * s - left, false);
+        if (text != status) (sf, text) = FitNav(g, status, 14 * s, end - pw - 22 * s - left, false);   // (all of it, a little smaller, before any of it is cut off)
         ArtworkTheme.Label(g, text, sf, A(tone), left, line - 12 * s, 24 * s);
     }
 

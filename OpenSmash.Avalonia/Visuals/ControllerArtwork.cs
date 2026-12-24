@@ -582,7 +582,8 @@ public sealed partial class ClassicSurface
 
         // beside the circle: its button (what to do now, while it is measured), and Calibrate
         float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 90 ? 36 : 28;
-        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 90 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
+        bool tight = bw < 130 || high < 90;   // (the long sentence does not fit there: the bar at the bottom says all of it)
+        if (turn) ArtworkTheme.DrawWrapped(g, tight && cal!.Now == StickCalibration.Step.Roll ? "Roll it slowly." : StickCalibration.Prompt(cal!.Now), FB((tight ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
         else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", "Click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
         string calibrate = "sticks:calibrate:" + k;
         PadButton(g, calibrate, turn ? "Start over" : "Calibrate", bx * s, (by + (layout?.GameCube == true && !turn ? (high - btn) / 2 : high - btn)) * s, bw * s, btn * s, ready, Here(calibrate));

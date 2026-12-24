@@ -112,7 +112,7 @@ public sealed partial class ClassicSurface
             _updateState switch { "uptodate" => "check", "error" => "opt:warn", "checking" or "updating" => "retry", _ => "opt:manage" }) + 34 * s;
         PopFade(g, st);
         bool canCheck = !_updateChecking && !_updateApplying, canBuild = !Busy && canCheck, showApply = _updateState == "available" || _updateApplying;
-        string check = _updateState == "checking" ? "Checking\u2026" : "Check for update";
+        string check = _updateState == "checking" ? "Checking\u2026" : "Check for updates";
         float bw = Math.Min(290 * s, (w - 30 * s) / 2);
         st = PushIn(g, 1);
         // Rebuild action (main's update:build, tools/rebuild-all.ps1): MainWindow.RebuildAll.

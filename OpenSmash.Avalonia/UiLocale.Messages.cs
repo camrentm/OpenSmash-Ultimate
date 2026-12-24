@@ -23,12 +23,12 @@ public static partial class UiLocale
         ("Error code {0} — sending it to the developers…", []),
         ("The launcher was updated to {0}, but the game was not: it is still another version's ({1}). Press Update to bring the game up to date and rebuild it.", []),
         ("This launcher ({0}) is older than the game ({1}). Press Update to get the new launcher.", []),
-        ("The game was not rebuilt after the update: it was built from {0} and the sources are {1}. Press Update (or Repair in Settings) to build it again.", []),
+        ("The game was not rebuilt after the update: it was built from {0} and the sources are {1}. Press Update (or Rebuild in Settings) to build it again.", []),
         ("Could not check for updates: GitHub did not say which release is the latest ({0}).", []),
         ("Update step stopped (exit {0}).", []),
         ("{0} failed (exit {1}).", []),
         ("Setup stopped (exit {0}). See the log, fix the problem, then resume.", []),
-        ("Preparation failed (exit {0}). Open the preparation log for details.", []),
+        ("Preparation failed (exit {0}). Open the setup log for details.", []),
         ("Could not start: {0}", [0]),
         ("Saved settings could not be read: {0}", [0]),
         ("Room connection failed: {0}", []),
@@ -46,6 +46,7 @@ public static partial class UiLocale
     // (the longest first: one can begin or end like another)
     static readonly (Regex Match, string Text, int[] Said)[] messageForms = messageTemplates.OrderByDescending(t => t.Text.Length)
         .Select(t => (new Regex("^" + Regex.Replace(Regex.Escape(t.Text), @"\\\{(\d+)}", "(?<p$1>.+?)") + "$", RegexOptions.CultureInvariant), t.Text, t.Said)).ToArray();
+    internal static IEnumerable<string> MessageTemplates => messageTemplates.Select(t => t.Text);   // (tests/desktop)
     static readonly Dictionary<string, string> messagesSaid = [];
     static string messagesIn = "";
 
