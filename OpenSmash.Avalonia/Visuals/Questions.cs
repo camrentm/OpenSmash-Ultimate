@@ -115,7 +115,7 @@ public sealed partial class ClassicSurface
             if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Main ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
             Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Main ? Color.FromArgb(255, 44, 32, 6) : Color.White;
             string text = OpenSmash.Launcher.UiLocale.Text(a.Text);
-            float at = Math.Min(px, px * (w - 40 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
+            float at = Math.Min(px, px * (w - 28 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
             var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
             ArtworkTheme.Label(g, text, f, A(ink), x + (w - tw) / 2, y, h);
         });
@@ -200,12 +200,13 @@ public sealed partial class ClassicSurface
             [new("share_prompt:cancel", "Close")], 760, 16 + 2 * 70, (d, x, y, w) =>
             {
                 float s = _s, gap = 16 * s, bw = Math.Min(200 * s, (w - 190 * s) / 2 - gap), left = x + w - 2 * bw - gap, ry = y + 22 * s;
+                float px = 17 * s, most = new[] { "Copy code", "Save file", "Paste code", "Open file" }.Max(l => ArtworkTheme.TextWidth(d, l, FB(px, true))); px = Math.Min(px, px * (bw - 30 * s) / most);   // (all four alike)
                 foreach (var (name, code, codeText, file, fileText) in new[] { ("Your mods", "share_prompt:copy", "Copy code", "share_prompt:share", "Save file"), ("A friend's mods", "share_prompt:paste", "Paste code", "share_prompt:install", "Open file") })
                 {
                     var (f, shown) = FitNav(d, name, 19 * s, left - x - 14 * s);
                     ArtworkTheme.Label(d, shown, f, A(AskInk), x, ry, 50 * s);
-                    PaintAnswer(d, new(code, codeText, true), left, ry, bw, 50 * s, 17 * s);
-                    PaintAnswer(d, new(file, fileText), left + bw + gap, ry, bw, 50 * s, 17 * s);
+                    PaintAnswer(d, new(code, codeText, true), left, ry, bw, 50 * s, px);
+                    PaintAnswer(d, new(file, fileText), left + bw + gap, ry, bw, 50 * s, px);
                     ry += 70 * s;
                 }
             }));
