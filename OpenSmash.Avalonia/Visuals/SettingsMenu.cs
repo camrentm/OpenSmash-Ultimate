@@ -48,6 +48,8 @@ public sealed partial class ClassicSurface
     // How far a part of the page has come in: as one piece in the game, in a sixth of a second, from the right on the way in and
     // from the left on the way back; here each part is a hair behind the one over it.
     float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - Math.Min(i, 9) * .006) / .17f));
+    // (the chosen row or tile leans the way it was pushed and could not go: Feel.cs; by whole pixels, its letters stay sharp)
+    void Lean(Graphics g) { var (dx, dy) = Nudge; if (_keys) g.TranslateTransform(MathF.Round(dx), MathF.Round(dy)); }
     GraphicsState PushIn(Graphics g, int i)
     {
         float e = SettingsIn(i);
@@ -122,7 +124,7 @@ public sealed partial class ClassicSurface
             string id = TileId(tiles[i]), name = TabGroup(tiles[i]);
             float x = (x0 + i % cols * (w + colGap)) * s, y = (y0 + i / cols * (h + rowGap)) * s;
             if (Later) continue;
-            var st = PushIn(g, i);
+            var st = PushIn(g, i); if (i == chosen) Lean(g);
             PaintSettingsTile(g, name, x, y, w * s, h * s, i == chosen, since);
             PopFade(g, st);
             if (i == chosen) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(name));
@@ -176,11 +178,11 @@ public sealed partial class ClassicSurface
     {
         var tiles = SettingsTiles(); int n = tiles.Length, at = SettingsTileAt(), cols = _settingsTileCols;
         if (key == Key.Enter) { _keys = true; Activate(TileId(tiles[at])); return true; }
-        int to = key switch { Key.Up => at - cols, Key.Down => at + cols, Key.Left => cols == 1 ? -1 : at % cols > 0 ? at - 1 : -1, Key.Right => cols == 1 ? -1 : at % cols < cols - 1 ? at + 1 : -1, _ => -2 };
-        if (to == -2) return false;
+        int to = key switch { Key.Up => at - cols, Key.Down => at + cols, Key.Left => cols == 1 ? -1 : at % cols > 0 ? at - 1 : -1, Key.Right => cols == 1 ? -1 : at % cols < cols - 1 ? at + 1 : -1, _ => -99 };
+        if (to == -99) return false;
         if (key == Key.Down && to >= n && at / cols < (n - 1) / cols) to = n - 1;
         _keys = true; _hover = "";
-        if (to >= 0 && to < n) _settingsTab = tiles[to];
+        if (to >= 0 && to < n) _settingsTab = tiles[to]; else Bump(key);
         return true;
     }
 

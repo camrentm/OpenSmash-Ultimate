@@ -377,7 +377,7 @@ public sealed partial class ClassicSurface
         bool bare = label == ""; float s = _s, name = beside || bare ? 0 : 23 * s, bx = x, by = y + name, bw = w, bh = h - name;
         string id = $"{kind}:set:{b}", undo = $"{kind}:clear:{b}";
         bool hot = _hover == undo || _hover == "" && _keys && _remapFocus == undo;
-        if (on) CellFrame(g, bx, by, bw, bh);
+        var lean = g.Save(); if (on) { if (!capturing) Lean(g); CellFrame(g, bx, by, bw, bh); }
         float lit = Glide($"cell:{kind}:{b}", down ? 1 : 0, 40), beat = capturing ? .5f + .5f * MathF.Sin((float)(Now % 100) * 6) : 0;
         lit = MathF.Round(lit * 4) / 4; beat = MathF.Round(beat * 6) / 6;
         bool undoable = changed && !capturing;
@@ -427,6 +427,7 @@ public sealed partial class ClassicSurface
                 DrawMarkIn(d, "retry", ux + 3 * s, uy + 3 * s, z - 6 * s, hot ? OptInk : Color.White);
             }
         });
+        g.Restore(lean);
         if (!enabled) return;
         AddHit(id, x, y, w, h);
         if (undoable) AddHit(undo, x + w - 26 * s, y - 4 * s, 30 * s, beside || bare ? h + 8 * s : name + 3 * s);

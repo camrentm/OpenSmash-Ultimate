@@ -83,7 +83,7 @@ public sealed partial class ClassicSurface
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
                 { float ew = Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - 24 * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - 38 * s) / 2), (int)ew, (int)(38 * s)); }
                 if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
-                var st = PushIn(g, i - pageStart);
+                var st = PushIn(g, i - pageStart); if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
                 if (rowHeadH[i] > 0)
                 {
                     string head = heads[i - pageStart]; float wide = NameWidth(head, 17 * s);

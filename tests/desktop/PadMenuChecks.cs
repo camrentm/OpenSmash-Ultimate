@@ -143,6 +143,13 @@ static class PadMenuChecks
             Press("east"); Check(s.BoardText != null, "pad rooms: it opens the keyboard"); s.Activate("key:q"); Press("start"); Check(s.RoomField("server").Text!.EndsWith("q") && Hover() == "rooms:field:0", "pad rooms: what is typed goes into the box");
             Press("dpdown"); Press("dpdown"); Press("east"); Check(s.RoomProfile is "eden" or "yuzu", "pad rooms: the buttons under it are reached");
 
+            // where there is nothing further, the choice leans that way once (Visuals/Feel.cs)
+            bool Leans(string way) { double was = (double)Get("_bumpAt")!; Step(.5); Press(way); return (double)Get("_bumpAt")! != was; }
+            s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
+            string leans = string.Join(" ", new[] { "dpup", "dpleft", "dpright", "dpright" }.Select(Leans)); Check(leans == "True True False True", "pad settings: a tile leans at the edge, and only there (" + s.CurrentView + " " + Hover() + " " + leans + ")");
+            Press("dpleft"); Press("east"); Check(Open() == "Game" && Leans("dpup") && !Leans("dpdown"), "pad settings: so does the first row");
+            for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "menu_sounds" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); Press("dpleft"); Check(Leans("dpleft") && !Leans("dpright"), "pad settings: and a choice at its end"); Press("south");
+
             // the pages outside Settings
             s.Navigate("play"); Step(); Step();
             Press("south"); Check(s.CurrentView == "play" && (string)Get("_playOpen")! == "", "pad play: back on the panels does nothing");
