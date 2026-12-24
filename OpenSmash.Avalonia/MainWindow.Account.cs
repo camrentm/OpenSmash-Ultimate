@@ -233,7 +233,7 @@ public sealed partial class MainWindow
     internal async Task<bool> AccountCrashReport(string root, DateTime started, int exit, string log)
     {
         if (!ExitCodeReport.On(Environment.GetEnvironmentVariable(ExitCodeReport.Variable)) || _account == null || !AccountMode) return false;
-        try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), Updater.InstalledCommit(root), s => Updater.Log(root, s), exit, log); }
+        try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), BuildCommit.Reported(root), s => Updater.Log(root, s), exit, log); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or AccountException) { Updater.Log(root, "crash report not sent: " + e.Message); return false; }
     }
 

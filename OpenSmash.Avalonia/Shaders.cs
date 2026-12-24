@@ -70,4 +70,22 @@ public sealed partial class MainWindow
         catch(Exception error){if(!_closed)Surface.Alert("Shader compile stopped",error.Message);}
         finally{_shaderCancel=null;Surface.ShaderActivity(false);}
     }
+
+    // Settings > Storage > Rebuild shaders: this install's compiled shaders deleted (ShaderCache.cs, shared with the Windows
+    // launcher), then all prepared again.
+    void AskRebuildShaders()
+    {
+        if(_shaderCancel!=null){Surface.Alert("Rebuild shaders","The shaders are being prepared. Wait for it to finish.");return;}
+        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before you rebuild the shaders.");return;}
+        if(Surface.OperationRunning||Surface.IsInstalling||_project?.IsBuilt!=true)return;
+        Surface.Confirm("Rebuild the shaders?","The compiled shaders are deleted and made again. This takes a while, and the first start after it is slower.",()=>_=RebuildShaders(),"Rebuild");
+    }
+    async Task RebuildShaders()
+    {
+        if(_shaderCancel!=null||Surface.GameRunning||_closed)return;
+        var failed=await Task.Run(()=>OpenSmash.Launcher.ShaderCache.Clear(RequireProject().Root));
+        if(_closed)return;
+        if(failed.Count>0){Surface.Alert("Some shaders could not be deleted",OpenSmash.Launcher.UiLocale.Text("Close the game, then try again.")+"\n\n"+string.Join("\n",failed.Take(8)));return;}
+        await CompileShaders("medium");
+    }
 }

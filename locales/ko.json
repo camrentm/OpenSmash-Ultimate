@@ -1759,6 +1759,14 @@
     "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "모드를 쓰면 항상 불러오는 플러그인 {0}이(가) 호출한 게임 코드에서 게임이 비정상 종료되었습니다.",
     "{0} chosen": "{0}개 선택됨",
     "Nothing to choose in here.": "여기에는 선택할 것이 없습니다.",
-    "Close OpenSmash?": "OpenSmash를 닫을까요?"
+    "Close OpenSmash?": "OpenSmash를 닫을까요?",
+    "Rebuild shaders": "셰이더 다시 컴파일",
+    "Rebuild the shaders?": "셰이더를 다시 컴파일할까요?",
+    "The compiled shaders are deleted and made again. This takes a while, and the first start after it is slower.": "컴파일된 셰이더를 삭제하고 다시 컴파일합니다. 시간이 조금 걸리며, 그 뒤 첫 실행은 더 느립니다.",
+    "The shaders are being prepared. Wait for it to finish.": "셰이더를 준비하고 있습니다. 끝날 때까지 기다리세요.",
+    "Close the game before you rebuild the shaders.": "셰이더를 다시 컴파일하기 전에 게임을 종료하세요.",
+    "Some shaders could not be deleted": "일부 셰이더를 삭제할 수 없습니다",
+    "Close the game, then try again.": "게임을 종료한 다음 다시 시도하세요.",
+    "The game was not rebuilt after the last update. Update builds it.": "지난 업데이트 후 게임이 다시 빌드되지 않았습니다. 업데이트를 누르면 빌드합니다."
   }
 }

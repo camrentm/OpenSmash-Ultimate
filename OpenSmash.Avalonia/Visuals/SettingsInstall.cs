@@ -57,6 +57,8 @@ public sealed partial class ClassicSurface
         return (_versions.Copy, _versions.Game);
     }
 
+    // (macOS draws with Metal, which makes its own as it plays: there is nothing to prepare)
+    internal bool ShaderRebuildSupported = !OperatingSystem.IsMacOS();
     void PaintStorageSettings(Graphics g, int W, float x, float cw)
     {
         float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s); x += (cw - w) / 2;
@@ -86,7 +88,13 @@ public sealed partial class ClassicSurface
             if (over && !below) _help = note;
             PopFade(g, st);
             y += h + 30 * s;
-            if (below) { st = PushIn(g, 1); ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); PopFade(g, st); }
+            if (below) { st = PushIn(g, 1); ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); PopFade(g, st); y += 50 * s; }
+        }
+        if (ShaderRebuildSupported)
+        {   // (MainWindow's Shaders.cs: this install's compiled shaders deleted, then prepared again)
+            st = PushIn(g, 2);
+            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + 4 * s, y + 4 * s, Math.Min(290 * s, w - 8 * s), 46 * s, can && !_shaderUi && !Busy && Project?.IsBuilt == true);
+            PopFade(g, st);
         }
     }
 
@@ -113,11 +121,14 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
         bool canCheck = !_updateChecking && !_updateApplying, canBuild = !Busy && canCheck, showApply = _updateState == "available" || _updateApplying;
         string check = _updateState == "checking" ? "Checking\u2026" : "Check for updates";
-        float bw = Math.Min(290 * s, (w - 30 * s) / 2);
+        int across = showApply && w > 700 * s ? 3 : 2; float bw = Math.Min(290 * s, (w - (across - 1) * 22 * s - 8 * s) / across);
         st = PushIn(g, 1);
         // Rebuild action (main's update:build, tools/rebuild-all.ps1): MainWindow.RebuildAll.
         OptButton(g, "update:build", "Rebuild OpenSmash", "opt:wrench", x + 4 * s, y, bw, bh, canBuild, beside: showApply ? check : "");
         if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Rebuild OpenSmash");
+        // (the log's folder and the project's bug form: Maintenance.cs)
+        int at = showApply ? 2 : 1;
+        OptButton(g, "update:report", "Report a problem", "opt:warn", x + 4 * s + at % across * (bw + 22 * s), y + at / across * (bh + 22 * s), bw, bh, Project != null, beside: "Rebuild OpenSmash");
         PopFade(g, st);
         _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canCheck) : ("update:check", check, "retry", canCheck);
     }

@@ -48,7 +48,7 @@ public sealed partial class MainWindow
             if (_onlineFiles is not { IsCompleted: false }) _onlineFiles = EnsureOnlineFiles();
             await Task.WhenAny(_onlineFiles, Task.Delay(TimeSpan.FromSeconds(15), stop.Token));
             stop.Token.ThrowIfCancellationRequested();
-            string log = p.PathIn("build", "opensmash-play.log");
+            string log = GameLog(p);
             // (v0.5.0: the account's lobby ticket for the official lobbies, renewed while the game runs; MainWindow.Account.cs)
             // (a slow accounts service: the game starts, and finds the ticket in the file it is told of once it is there)
             var pass = AccountPassForGame(p.Root);
@@ -81,6 +81,18 @@ public sealed partial class MainWindow
             ShowAfterGame();
         }
         finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
+    }
+
+    // The file the game's words go to. On Windows build/play.log, as the Windows launcher writes it: the game's own Esc menu opens it,
+    // and the crash, setup and shader tools read the last game there. Elsewhere the script that starts the game writes play.log
+    // itself (tools/linux/bundle/run.sh, tools/mac/launch.sh), and this launcher keeps its own copy beside it.
+    // The game before is kept as play.prev.log: a player who starts again before sending it still has it.
+    internal static string GameLog(Project p)
+    {
+        string log = p.PathIn("build", "play.log");
+        try { if (new FileInfo(log) is { Exists: true, Length: > 0 }) File.Copy(log, p.PathIn("build", "play.prev.log"), true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (a start is not held up by it)
+        return p.Platform == DesktopPlatform.Windows ? log : p.PathIn("build", "opensmash-play.log");
     }
 
     void StartEnded()
