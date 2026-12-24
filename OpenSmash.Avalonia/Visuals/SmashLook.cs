@@ -209,6 +209,7 @@ public sealed partial class ClassicSurface
             bool online = _view == "play" && W > 1050 * s;
             float corner = CornerWidth(W) + _ringWide, room = W - corner - Math.Max(0, after - 28 * s) - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
             var (f, text) = FitNav(g, help, 21 * s, room, false);
+            foreach (float less in new[] { 17.5f, 14.5f }) if (text != help) (f, text) = FitNav(g, help, less * s, room, false);   // (all of it, a little smaller, before any of it is cut off)
             // (in the middle of the bar, moved over only when the buttons at the left need the room)
             float free = (W - corner - ArtworkTheme.TextWidth(g, text, f)) / 2, from = after > 0 && free < after + 14 * s ? after : 0;
             ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, 0, StringAlignment.Center, W - corner - from);

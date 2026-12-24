@@ -312,8 +312,8 @@ public sealed partial class ClassicSurface : Control
             SelectionSound();   // (MenuSounds.cs)
             surface.Canvas.Flush();
         }
-        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
         StartMotions();   // (SettingsMotion.cs)
+        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
         context.DrawImage(_frame,new Rect(0,0,Bounds.Width,Bounds.Height));
     }

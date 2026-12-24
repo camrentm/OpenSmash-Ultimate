@@ -284,8 +284,10 @@ public sealed partial class ClassicSurface
 
         // the columns
         float colTop = roomy ? top : shoulders + 14, title = roomy ? 30 : 26, inset = 14, slide = roomy ? 42 : 36, rad = roomy ? 52 : 43;
-        float stickH = title + 12 + 2 * rad + 10 + 2 * slide + 6, flipH = roomy ? 42 : 36;
-        float space = roomy ? 26 : 16, foursH = Math.Min(bottom - colTop - stickH - space, roomy ? 232 : 156);
+        float space = roomy ? 26 : 16, flipH = roomy ? 42 : 36, half = (bottom - colTop - space) / 2, stickH = title + 28 + 2 * rad + 2 * slide;
+        // (all four of one height, so that the gaps at the left and the right are level: the sticks' circles give up to 5 for it, and nothing where that is not enough)
+        float give = Math.Max(0, (stickH - half) / 2); if (give > 5) give = 0; rad -= give; stickH -= 2 * give;
+        float foursH = Math.Min(bottom - colTop - stickH - space, stickH);
         // (the four of the D-pad where they are on it, on a dark cross; the place says which is which. The four letters the same way, each with its own.)
         void Cross(string head, float x, float y, bool letters = false)
         {
@@ -472,8 +474,8 @@ public sealed partial class ClassicSurface
         }
 
         // beside the circle: its button (what to do now, while it is measured), and Calibrate
-        float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 100 ? 36 : 28;
-        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 100 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
+        float bx = x + inset + 2 * rad + 16, bw = x + w - inset - bx, by = y + head + 12, high = 2 * rad, btn = high > 90 ? 36 : 28;
+        if (turn) ArtworkTheme.DrawWrapped(g, StickCalibration.Prompt(cal!.Now), FB((bw < 130 || high < 90 ? 12.5f : 16) * s, true), A(OptInk), (bx - 4) * s, (by - 5) * s, (bw + 10) * s, (high - btn + 2) * s);
         else if (layout?.GameCube != true) cell(k == 0 ? "LSTICK" : "RSTICK", "Click", bx, by - 2, bw, Math.Min(56, high - btn - 8), false);
         string calibrate = "sticks:calibrate:" + k;
         PadButton(g, calibrate, turn ? "Start over" : "Calibrate", bx * s, (by + (layout?.GameCube == true && !turn ? (high - btn) / 2 : high - btn)) * s, bw * s, btn * s, ready, Here(calibrate));
