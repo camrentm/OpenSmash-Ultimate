@@ -273,6 +273,11 @@ public sealed partial class ClassicSurface
             var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
             to = NextItem(column, column.FindIndex(h => h.Id == from.Id), key) ?? NextItem(items, at, key);
         }
+        // (the list of controllers stands above everything beside it: from there to the nearest of the column at that side)
+        if (to == null && _remapFocus == "remap:pads" && !_padsOpen && key is Key.Left or Key.Right)
+        {
+            var from = items[at].R; to = items.Where(h => key == Key.Left ? h.R.Right <= from.Left : h.R.Left >= from.Right).OrderBy(h => h.R.Top).ThenBy(h => key == Key.Left ? from.Left - h.R.Right : h.R.Left - from.Right).FirstOrDefault().Id;
+        }
         if (to != null) { _remapFocus = to; _padSays = ""; _padReveal = true; } else if (key == Key.Left && SettingsSide && !_padsOpen) LeavePads(); else Bump(key);   // (Feel.cs)
         return true;
     }
@@ -543,7 +548,8 @@ public sealed partial class ClassicSurface
             else
             {
                 float vpx = 17 * s, vw = WordWidth(value, vpx); room = Math.Max(room, Math.Min(vw, room + 2 * s)); if (vw > room) vpx *= Math.Max(.5f, room / vw);
-                string cut = UiLocaleText(value); while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
+                string cut = UiLocaleText(value); for (int i = 0; i < 5 && WordWidth(cut, vpx) > room + 1; i++) vpx *= .97f;   // (small letters stand a little wider)
+                while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 PaintWord(d, cut, from + room / 2, top + bh / 2, vpx, ink);
             }
             if (undoable)

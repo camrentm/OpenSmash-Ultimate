@@ -145,13 +145,13 @@ public sealed partial class ClassicSurface : Control
         double now=Now;
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
         if(TopLevel.GetTopLevel(this) is Window window)
-        if(window.WindowState==WindowState.Minimized||!IsEffectivelyVisible||GameRunning&&!StartingGame&&!window.IsActive){_pendingDt=0;if(_scenes.Count>0&&Now-_wokenAt>2)DropPictures();return;}   // (nobody looks: PlayScenes.cs)
+        if(window.WindowState==WindowState.Minimized||!IsEffectivelyVisible||GameRunning&&!StartingGame&&!window.IsActive){_pendingDt=0;if(Now-_wokenAt>2){if(_scenes.Count>0)DropPictures();else GiveBack(_wokenAt);}return;}   // (nobody looks: PlayScenes.cs)
         float dt=(float)Math.Min(.1,_pendingDt);_pendingDt=0;
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
         SideFollowPointer();   // (SettingsColumn.cs)
-        FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();}
+        FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();LetGoOfUnseen();}   // (Memory.cs)
     }
     // What a file or a folder says, and something else while it can't be read (another program holds it, or it is somebody else's):
     // that is no reason for a page, or the launcher, not to open.
@@ -320,7 +320,7 @@ public sealed partial class ClassicSurface : Control
             PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs)
         }
         PaintQuestions(g,W,H);   // (Questions.cs)
-        PaintPageFocus(g);PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
+        PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
         SelectionSound();   // (MenuSounds.cs)
     }
     // The window has no system frame, so its outer few pixels act as the resize border.
@@ -468,6 +468,13 @@ public sealed partial class ClassicSurface : Control
         else if(id=="act:continue") { if(Installed){OpenPlayPage();ActionRequested?.Invoke("project:ready");}else ActionRequested?.Invoke("close"); }
         else ActionRequested?.Invoke(id);
         UpdateNativeControls();InvalidateVisual();
+    }
+    /// <summary>opens a folder or a page from an answer or a button that nothing watches. Where the system opens nothing (no program
+    /// for folders, or the drive is gone) the player is told what it was, to open it by hand.</summary>
+    internal void OpenOrSay(string what)
+    {
+        try{Commands.OpenPath(what);}
+        catch(Exception error) when(error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException){Alert("Could not open this",what);}
     }
     public void Alert(string title,string message) { _modal=new Prompt{Title=title,Body=message};UpdateNativeControls();InvalidateVisual(); }
     /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
