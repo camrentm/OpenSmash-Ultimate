@@ -18,6 +18,7 @@ public sealed partial class ClassicSurface
     {
         bool held = Now - _bumpAsked < .12; _bumpAsked = Now;
         if (held) return;
+        Sound(MenuSound.Bump);   // (MenuSounds.cs)
         (_bumpX, _bumpY) = key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0f, 1f), _ => (0, 0) }; _bumpAt = Now;
     }
     /// <summary>how far the selected frame is off its place now</summary>
@@ -71,6 +72,17 @@ public sealed partial class ClassicSurface
         g.DrawPath(pen, p);
     }
 
+    // ---- pictures ----
+    /// <summary>a picture on a page: one flat mark in one colour on a plain ground. It lands when it is new (`since` seconds ago)
+    /// and then floats a little. Drawn straight on the window, never into a kept picture.</summary>
+    internal void LivingMark(Graphics g, string kind, float cx, float cy, float size, Color c, float since = 9)
+    {
+        float k = !Lively ? 1 : .8f + .2f * Land(since / .28f), t = Lively ? (float)(Now % 1000) : 0;
+        float dy = size * .02f * MathF.Sin(t * MathF.Tau / 3.6f), lean = .022f * MathF.Sin(t * MathF.Tau / 5.2f), z = size * k / 48, a = z * MathF.Cos(lean), b = z * MathF.Sin(lean);
+        var box = MarkBox(kind); float mx = box.X + box.Width / 2, my = box.Y + box.Height / 2;   // (about the middle of what is seen of it)
+        DrawMark(g, kind, new Turn(a, b, cx - a * mx + b * my, cy + dy - b * mx - a * my).At, ArtworkTheme.Fade(c, Lively ? Clamp01(since / .1f) : 1));
+    }
+
     // ---- along the top bar ----
     static readonly string[] TopPages = ["play", "mods", "news", "settings", "profile"];
     /// <summary>L / R and Page Up / Page Down: the page before or after this one in the top bar</summary>
@@ -79,7 +91,7 @@ public sealed partial class ClassicSurface
         if (key is not (Key.PageUp or Key.PageDown)) return false;
         int at = Array.IndexOf(TopPages, _view switch { "remap" or "sticks" or "rooms" => "settings", "mods_browser" or "setup_modding" or "presets" => "mods", _ => _view }), to = at + (key == Key.PageUp ? -1 : 1);
         if (at < 0) return false;
-        if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); return true; }
+        if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); Sound(MenuSound.Bump); return true; }
         Activate("nav:" + TopPages[to]); _keys = true;
         return true;
     }
@@ -126,7 +138,7 @@ public sealed partial class ClassicSurface
     void PaintStarting(Graphics g, int W, int H)
     {
         bool on = StartingGame && _modal == null;
-        if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+        if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) Sound(MenuSound.Start); if (on) _startColor = PanelColor(HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
         float t = (float)(Now - _startAt), p = Lively ? Clamp01(t / (on ? .38f : .3f)) : 1;
         if (!on && p >= 1) return;
         float s = _s, top = HeaderH * s, cx = W / 2f, cy = top + (H - top) * .45f, far = MathF.Sqrt(cx * cx + H * H), r = 128 * s;
