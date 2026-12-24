@@ -56,7 +56,7 @@ public sealed partial class MainWindow : Window
         {
             Surface.StartEntrance();
             _opened=true;
-            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();if(_project!=null)ArenaInit(_project.Root);}
+            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();_=GameSoundsStart();if(_project!=null)ArenaInit(_project.Root);}
             Surface.Focus();
             if(Screens.Primary is { } screen)
             {
@@ -257,7 +257,7 @@ public sealed partial class MainWindow : Window
         }
         catch(OperationCanceledException){exit=130;Surface.ReceiveInstallLine("Build stopped. Completed work is kept; press Resume to continue.");}
         catch(Exception error){Surface.ReceiveInstallLine("ERROR: "+error.Message);}
-        finally{_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);if(_closeAfterInstall)Close();}
+        finally{_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
     }
     async Task Play()
     {
