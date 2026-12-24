@@ -7,8 +7,10 @@
 #include "host.h"
 #include "gpu_backend.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 void watchdog_pause(int on);   /* debug_watchdog.c */
+void menu_request_open(void);   /* gpu_menu.c */
 int menu_osk_run(const char *title, const char *guide, const char *initial, int min_len, int max_len, char *out, size_t cap);   /* gpu_menu.c */
 
 #define R_CANCELED RESULT(162, 1)         /* "the user closed the applet" */
@@ -389,11 +391,21 @@ HLE(_ZN2nn5swkbd12ShowKeyboardEPNS0_6StringERKNS0_15ShowKeyboardArgE) {
 }
 #endif
 
-/* The shop: unavailable offline. */
-HLE(_ZN2nn2ec19ShowShopProductListEPKNS0_5NsUidEiPKcRKNS_7account10UserHandleE) { c->x[0] = R_CANCELED; }
-HLE(_ZN2nn2ec22ShowShopProductDetailsENS0_5NsUidERKNS_7account10UserHandleE) { c->x[0] = R_CANCELED; }
-HLE(_ZN2nn2ec24ShowShopAddOnContentListENS_13ApplicationIdE) { c->x[0] = R_CANCELED; }
-HLE(_ZN2nn2ec24ShowShopAddOnContentListENS_13ApplicationIdERKNS_7account10UserHandleE) { c->x[0] = R_CANCELED; }
+/* The shop: unavailable offline, so each call answers "closed by the player".
+ * SSBU_SHOP_MENU=1 (a trial, off by default): the call also opens the settings menu (gpu_menu.h menu_request_open), which
+ * makes the main menu's Nintendo eShop button (its Lua's common.show_eshop, the name in the menu's own script) a way into
+ * that menu. Which of the four the button calls is not known: the log line of each call says. */
+static void shop(Cpu *c, const char *which) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_SHOP_MENU"); on = e && *e == '1'; }
+    fprintf(stderr, "[applet] the game asked for the shop (%s)%s\n", which, on ? ": the settings menu opens (SSBU_SHOP_MENU=1)" : "");
+    if (on) menu_request_open();
+    c->x[0] = R_CANCELED;
+}
+HLE(_ZN2nn2ec19ShowShopProductListEPKNS0_5NsUidEiPKcRKNS_7account10UserHandleE) { shop(c, "ShowShopProductList"); }
+HLE(_ZN2nn2ec22ShowShopProductDetailsENS0_5NsUidERKNS_7account10UserHandleE) { shop(c, "ShowShopProductDetails"); }
+HLE(_ZN2nn2ec24ShowShopAddOnContentListENS_13ApplicationIdE) { shop(c, "ShowShopAddOnContentList"); }
+HLE(_ZN2nn2ec24ShowShopAddOnContentListENS_13ApplicationIdERKNS_7account10UserHandleE) { shop(c, "ShowShopAddOnContentList, user"); }
 
 /* A friend's profile page. */
 HLE(_ZN2nn7friends18ShowUserDetailInfoERKNS_7account3UidERKNS1_23NetworkServiceAccountIdERKNS0_15InAppScreenNameESA_) { c->x[0] = 0; }

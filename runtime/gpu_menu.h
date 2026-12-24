@@ -30,5 +30,8 @@ void menu_draw(float w, float h);
  * button asks the launcher for its page (gpu_news.h news_open_page), else opens its link in the browser. Esc / B / a right
  * click: close; L / R, Tab, the wheel: the other posts. */
 /* A message at the bottom of the picture for a few seconds (from any thread). */
+/* Opens the menu at the next present, as the Home button would (from any thread; nothing if it is open): the main
+ * menu's Nintendo eShop button under SSBU_SHOP_MENU=1 (hle_applet.c). */
+void menu_request_open(void);
 void menu_toast(const char *text);
 void menu_toast_for(const char *text, unsigned ms);   /* (the same, shown ms from its first draw) */

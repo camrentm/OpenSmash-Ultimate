@@ -159,6 +159,8 @@ static void push(LONG v)
     InterlockedExchange(&q_head, h + 1);
 }
 
+static volatile LONG open_request;   /* (menu_request_open: taken at the next menu_frame) */
+void menu_request_open(void) { InterlockedExchange(&open_request, 1); }
 void menu_key(int key) { push(key); }
 void menu_char(unsigned ch)
 {
@@ -3378,6 +3380,8 @@ int menu_frame(int *overlay, int f3)
         combo_since = 0;
         combo_armed = 1;
     }
+    if (InterlockedExchange(&open_request, 0) && !open_)
+        toggle = 1; /* (the game asked: opens as the Home button does, the press that asked not a press in it) */
     int shot = script_events() || (f3 && open_);
     if (osk_state == 1 && news_open_)
         news_close_now(); /* (the game's text box comes first) */
