@@ -99,7 +99,7 @@ static class ArenaChecks
         }
         surface.Community.AccountMode = false;
         Buttons("checking"); Buttons("playing");
-        Buttons("not-installed", "arena:install"); Buttons("not-installed-full-disk", "arena:install"); Buttons("incomplete", "arena:install");
+        Buttons("not-installed", "arena:install"); Buttons("not-installed-full-disk", "arena:install", "arena:folder"); Buttons("incomplete", "arena:install");
         Buttons("installing", "arena:cancel"); Buttons("starting", "arena:cancel"); Buttons("starting-ticket", "arena:cancel");
         Buttons("update-available", "arena:update", "arena:play"); Buttons("update-required", "arena:update");
         Buttons("ready", "arena:play", "arena:offline");
@@ -111,7 +111,7 @@ static class ArenaChecks
         surface.Activate("play:arena:settings"); Check(surface.CurrentView == "settings", "Ranked's Settings opens Settings"); surface.Navigate("play");
         surface.Community.HasApp = false; asked.Clear();
         surface.Community.AccountMode = true;
-        Buttons("ready", "arena:signin", "arena:offline");
+        Buttons("ready", "arena:signin", "arena:offline"); Buttons("update-available", "arena:update", "arena:signin");
         surface.Community.AccountMode = false;
         surface.GameRunning = true; Buttons("ready"); surface.GameRunning = false;
 

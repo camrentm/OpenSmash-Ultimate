@@ -21,6 +21,7 @@ public sealed partial class MainWindow
         switch (id)
         {
             case "hdr:about": Commands.OpenPath(HdrPage); break;
+            case "hdr:details": Surface.Alert(Visuals.ClassicSurface.HdrFailedTitle(Surface.HdrStatus().InstalledVersion != null).TrimEnd('.'), Surface.HdrError ?? ""); break;
             case "hdr:install": await HdrInstallOrUpdate(); break;
             case "hdr:cancel": HdrStop(); break;
             case "hdr:play": await HdrPlay(skipUpdate: false); break;

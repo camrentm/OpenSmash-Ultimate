@@ -161,22 +161,28 @@ public sealed partial class ClassicSurface
         return now;
     }
     // The part of a tile that is done: from its left side, the edge turning from that side's slope to the right one's.
-    static GraphicsPath Done((float X, float Y)[] at, float percent)
+    static GraphicsPath Done((float X, float Y)[] at, float percent, bool curved)
     {
         float far = Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y);
         (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
+        if (curved)
+        {   // (HDR's: its upper left, upper right and lower right corner, then the round left side from below. The first percent lie along that side.)
+            float high = at[3].Y - at[0].Y;
+            var edge = at[3..].Append(at[0]).Select(p => { float down = (p.Y - at[0].Y) / high; return Along(p, (at[1].X + (at[2].X - at[1].X) * down, at[1].Y + (at[2].Y - at[1].Y) * down)); });
+            return PolyPath([(l, b), .. edge, (l, t)]);
+        }
         return at.Length == 4 ? PolyPath([(l, t), Along(at[0], at[1]), Along(at[3], at[2]), (l, b)]) : PolyPath([(l, t), (l + (r - l) * far, t), (l + (r - l) * far, b), (l, b)]);
     }
     /// <summary>a light that keeps passing over a tile while something is being done: over the part that is done, or all of it where that isn't known</summary>
-    void WorkingLight(Graphics g, (float X, float Y)[] at, (float X, float Y)[] outline, float percent)
+    void WorkingLight(Graphics g, (float X, float Y)[] outline, float percent, bool curved)
     {
         if (!Lively) return;
-        float far = percent < 0 ? 1 : Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y), h = b - t;
+        float far = percent < 0 ? 1 : Math.Clamp(percent, 0, 100) / 100f, l = outline.Min(p => p.X), r = outline.Max(p => p.X), t = outline.Min(p => p.Y), b = outline.Max(p => p.Y), h = b - t;
         KeepsMoving(); float p = (float)(Now % 2.2) / 1.3f; if (p >= 1 || far <= 0) return;
         using var path = PolyPath(outline); var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
         if (percent >= 0)
         {
-            using var done = Done(at, percent);
+            using var done = Done(outline, percent, curved);
             g.SetClip(done, CombineMode.Intersect);
         }
         float wide = 90 * _s, lean = h * .22f, x = l - wide - lean + (r - l + 2 * (wide + lean)) * ArtworkTheme.Ease(p); Color c = ArtworkTheme.Fade(Color.White, percent < 0 ? .1f : .2f);
