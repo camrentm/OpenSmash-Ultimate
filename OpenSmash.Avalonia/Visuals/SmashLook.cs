@@ -61,6 +61,7 @@ public sealed partial class ClassicSurface
     // The light page behind everything but Play: two wide soft curves at the sides.
     void PaintBackdrop(Graphics g, int W, int H)
     {
+        if (!IsInstaller && _view == "play") return;   // (Play covers all of it: PaintPlayPage)
         if (WindowsRasterizer.Enabled) g.CopyImage(Drawn("backdrop", W, H, (d, _, _) => PaintBackdropOnce(d, W, H)));   // (GDI+ takes long for the large curves; Skia is quicker than the copy)
         else PaintBackdropOnce(g, W, H);
     }

@@ -252,20 +252,21 @@ try
             mode+": header navigation leaves the minimize button clear");
     }
     // Play in the header opens its page and starts nothing; the cards start the game.
-    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "arena:install")asked=id;}
+    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "arena:install")asked=id;}
     surface.Navigate("mods");surface.Activate("nav:play");
     Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
     void Key(Avalonia.Input.Key key){surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key});}
+    string Playing()=>(string)surface.GetType().GetField("_playOpen",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
     surface.Activate("play:open:vanilla");Check(asked==null,"a panel opens its own menu and starts nothing");
     surface.FrozenTime=16;Capture("launcher-play-menu");
-    Key(Avalonia.Input.Key.Down);Key(Avalonia.Input.Key.Enter);Check(asked=="hostjoin:vanilla","the arrows and Enter reach a menu's choices");asked=null;
+    Key(Avalonia.Input.Key.Down);Key(Avalonia.Input.Key.Enter);Check(Playing()=="vanilla/room","the arrows and Enter reach a menu's choices");Key(Avalonia.Input.Key.Escape);
     Key(Avalonia.Input.Key.Escape);surface.Activate("play:open:mods");Key(Avalonia.Input.Key.Enter);Check(asked=="play"&&surface.LaunchMode=="mods","Esc goes back to the panels; Modded and Enter plays with mods");asked=null;
     surface.Activate("play:back");
     surface.Activate("play:vanilla");Check(asked=="play"&&surface.LaunchMode=="vanilla"&&File.ReadAllText(project.PathIn("build","launch_mode.txt")).Trim()=="vanilla","Play vanilla starts without mods and is remembered");
     asked=null;surface.Activate("play:mods");Check(asked=="play"&&surface.LaunchMode=="mods","Play modded starts with mods");
-    asked=null;surface.Activate("play:vanilla:room");Check(asked=="hostjoin:vanilla"&&surface.LaunchMode=="mods","VANILLA's Private room asks for a room without mods, Play's choice kept");
-    asked=null;surface.Activate("play:mods:room");Check(asked=="hostjoin:mods","MODDED's Private room asks for a room with mods");
+    asked=null;surface.Activate("play:vanilla:room");Check(asked==null&&Playing()=="vanilla/room"&&surface.LaunchMode=="mods","VANILLA's Private room opens its menu, Play's choice kept");
+    surface.Activate("play:mods:room");Check(asked==null&&Playing()=="mods/room","MODDED's Private room opens its own");
     surface.PrivatePlay=new();surface.PrivatePlayMods=false;Check(surface.LaunchMode=="vanilla","a VANILLA private room starts without mods");
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
@@ -372,7 +373,7 @@ try
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
     surface.Navigate("play");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
     // Avalonia reads DrawImage's source rect in pixels; a DPI-scaled frame was cropped and magnified on a 175% monitor.
-    var frameDpi=((Avalonia.Media.Imaging.WriteableBitmap)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Dpi;
+    var frameDpi=((OpenSmash.Visuals.WindowFrame)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Pixels.Dpi;
     Check(frameDpi==new Vector(96,96),"the launcher frame is drawn 1:1 at every monitor scaling");
     {   // (the header's Settings, wherever it is)
         var hits=(List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
@@ -430,6 +431,9 @@ try
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    WindowFrameChecks.Run(root);
+    PaceChecks.Run(root);
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

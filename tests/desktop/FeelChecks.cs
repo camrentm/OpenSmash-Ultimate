@@ -34,11 +34,24 @@ static class FeelChecks
             Frame(2); Frame();
             byte[] Page()
             {
-                s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } using var spots = ((Avalonia.Media.Imaging.WriteableBitmap)Get("_frame")!).Lock();
+                s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } using var spots = ((WindowFrame)Get("_frame")!).Pixels.Lock();
                 var all = new byte[spots.RowBytes * spots.Size.Height]; System.Runtime.InteropServices.Marshal.Copy(spots.Address, all, 0, all.Length); return all;
             }
             var opened = Page(); typeof(ClassicSurface).GetMethod("DropPictures", Any)!.Invoke(s, null);
             Check(opened.SequenceEqual(Page()), "after the opening Play looks as it does when it is drawn anew");
+
+            // in a 4K window the page and an opened menu find room beside each other: made anew on the way back, they stop it for a second
+            (window.Width, window.Height) = (3840, 2160); Frame(); Frame();
+            (string Key, object Picture)[] Kept()
+            {   // (Play's whole pages)
+                var all = (System.Collections.IDictionary)Get("_scenes")!;
+                return all.Keys.Cast<System.Runtime.CompilerServices.ITuple>().Where(k => (int)k[1]! == 3840)
+                    .Select(k => (Key: (string)k[0]!, Kept: (System.Runtime.CompilerServices.ITuple)all[k]!)).Select(k => (k.Key, k.Kept[0]!)).ToArray();
+            }
+            s.OpenPlayMenu("mods"); for (int i = 0; i < 6; i++) Frame(.12); s.OpenPlayMenu(""); for (int i = 0; i < 4; i++) Frame(.12);
+            var first = Kept(); s.OpenPlayMenu("mods"); for (int i = 0; i < 6; i++) Frame(.12); s.OpenPlayMenu(""); for (int i = 0; i < 4; i++) Frame(.12);
+            Check(first.Length > 4 && first.All(a => Kept().Any(b => a.Key == b.Key && ReferenceEquals(a.Picture, b.Picture))), "in a 4K window Play and its open menu keep their pictures");
+            (window.Width, window.Height) = (1280, 720); Frame(); Frame();
             heard.Clear(); var pages = new List<string>();
             for (int i = 0; i < 4; i++) { Press(Key.PageDown); pages.Add(s.CurrentView); Frame(); }
             Check(pages.SequenceEqual(["mods", "news", "settings", "profile"]) && heard.Count(h => h == MenuSound.Page) == 4, "Page Down goes along the top bar, each page with its sound");
@@ -48,7 +61,7 @@ static class FeelChecks
             Check(s.CurrentView == "play", "Page Up goes back to Play");
 
             // during a page change only what shows of the new page is painted: no spot of the window may be left out
-            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = (Avalonia.Media.Imaging.WriteableBitmap)Get("_frame")!;
+            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = ((WindowFrame)Get("_frame")!).Pixels;
             int[] all = new int[frame.PixelSize.Width * frame.PixelSize.Height];
             foreach (string page in new[] { "settings", "play" })
             {
@@ -128,13 +141,16 @@ static class FeelChecks
         }
         finally { MenuSounds.Heard = null; window.Close(); }
 
-        // (GDI+ finds such letters itself, and a system without any Japanese font has none to show)
-        if (!OperatingSystem.IsWindows() && SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
+        // (a system without any Japanese font has none to show)
+        if (SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
         {
             using var picture = new OpenSmash.Visuals.Bitmap(200, 60); using var g = OpenSmash.Visuals.Graphics.FromImage(picture);
             var theme = new ArtworkTheme(); using var font = theme.Body(24, true);
             theme.DrawText(g, "\u3055\u304f\u3089", font, System.Drawing.Color.White, 0, 0, 200, 60);
-            Check(picture.Native.Pixels.Count(c => c.Alpha > 128) > 100 && theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false) > 60, "a name in Japanese is drawn in the English launcher");
+// (Windows' Yu Gothic UI sets these letters narrow: 49 points, where others take 72)
+            float wide = theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false); int ink = picture.Native.Pixels.Sum(c => c.Alpha) / 255;
+            using var found = SkiaSharp.SKFontManager.Default.MatchCharacter(null, SkiaSharp.SKFontStyle.Bold, ["en"], '\u3055');
+            Check(ink > 60 && wide > 40 && found?.ContainsGlyph(0x3055) == true, $"a name in Japanese is drawn in the English launcher ({found?.FamilyName ?? "no font"}: {ink} points of ink, {wide} wide)");
         }
     }
 }

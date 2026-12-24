@@ -57,6 +57,7 @@ public sealed partial class ClassicSurface
     {
         base.OnTextInput(e);
         if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
+        if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){RoomType(e.Text);e.Handled=true;return;}   // (PlayRoom.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;

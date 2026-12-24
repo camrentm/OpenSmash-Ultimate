@@ -159,9 +159,22 @@ sealed class Bitmap : IDisposable
     internal System.Drawing.Bitmap? Windows;
     SKBitmap? _scaled;
     public byte[]? Encoded { get; }
-    public SKBitmap Native { get; }
-    public int Width => Native.Width;
-    public int Height => Native.Height;
+    SKBitmap? _native; Shot? _shot; SKImage? _image,_small;
+    public SKBitmap Native { get=>_native??=Painted(); private set=>_native=value; }
+    public int Width => _native?.Width??_w;
+    public int Height => _native?.Height??_h;
+    readonly int _w,_h;
+    /// <summary>a frame of the window, as it is written down (WindowFrame.cs)</summary>
+    public Bitmap(Shot shot,int w,int h) {(_shot,_w,_h)=(shot,w,h);}
+    internal Shot? Shot => _shot;
+    SKBitmap Painted()
+    {
+        var all=new SKBitmap(_w,_h,SKColorType.Bgra8888,SKAlphaType.Premul);all.Erase(SKColors.Transparent);
+        using(var c=new SKCanvas(all))c.DrawPicture(_shot!.Picture);return all;
+    }
+    // For the graphics card: the same points, not copied. They must not change any more, or the card would go on showing the old ones.
+    internal SKImage Image() {if(_image==null){Native.SetImmutable();_image=SKImage.FromBitmap(Native);}return _image;}
+    internal SKImage Image(int w,int h) {if(_small==null||_small.Width!=w||_small.Height!=h){_small?.Dispose();var one=Scaled(w,h);one.SetImmutable();_small=SKImage.FromBitmap(one);}return _small;}
     public Bitmap(int w, int h) { Native = new(w,h, SKColorType.Bgra8888, SKAlphaType.Premul); Native.Erase(SKColors.Transparent); }
     public Bitmap(SKBitmap bitmap) { Native = bitmap; }
     public Bitmap(byte[] encoded) {Encoded=encoded;Native=SKBitmap.Decode(encoded);}
@@ -172,7 +185,7 @@ sealed class Bitmap : IDisposable
         return _scaled??Native;
     }
     internal static bool Shrinks(Bitmap image,Rectangle dest)=>dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
-    public void Dispose() {Windows?.Dispose();_scaled?.Dispose();Native.Dispose();}
+    public void Dispose() {Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_shot?.Release();_shot=null;}
 }
 sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics? windows=null,System.Drawing.Bitmap? windowsFrame=null) : IDisposable
 {
@@ -184,14 +197,30 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         var bitmap=new System.Drawing.Bitmap(w,h,stride,System.Drawing.Imaging.PixelFormat.Format32bppPArgb,pixels);
         return new(canvas,false,WindowsRasterizer.CreateGraphics(bitmap,false),bitmap);
     }
+    /// <summary>what is written down for the graphics card to draw (WindowFrame.cs)</summary>
+    public static Graphics ForCard(SKCanvas canvas)=>new(canvas){OnCard=true};
+    public bool OnCard {get;private init;}
+    /// <summary>whether an earlier frame of the window lies in what was drawn</summary>
+    public bool HoldsShot {get;private set;}
+    void DrawOnCard(Bitmap image,RectangleF r,float alpha,SKSamplingOptions how,SKBlendMode blend=SKBlendMode.SrcOver)
+    {
+        using var p=new SKPaint{Color=SKColors.White.WithAlpha((byte)(255*alpha)),BlendMode=blend};
+        if(image.Shot is {Nested:false} shot)
+        {
+            HoldsShot=true;int save=canvas.Save();canvas.Translate(r.X,r.Y);canvas.Scale(r.Width/image.Width,r.Height/image.Height);canvas.ClipRect(new SKRect(0,0,image.Width,image.Height));
+            canvas.DrawPicture(shot.Picture,alpha<1?p:null);canvas.RestoreToCount(save);return;
+        }
+        var dest=Rectangle.Round(r);
+        canvas.DrawImage(!_moving&&Bitmap.Shrinks(image,dest)?image.Image(dest.Width,dest.Height):image.Image(),R(r),how,p);
+    }
     /// <summary>images resized roughly but fast: for a picture that is on the move</summary>
     public bool Moving {get=>_moving;set{_moving=value;if(windows!=null)windows.InterpolationMode=value?System.Drawing.Drawing2D.InterpolationMode.Bilinear:System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;}}
     bool _moving;
     (int W,int H,IntPtr Pixels,int Stride) _frame;
     // A page that is moved and scaled, drawn to the window by all cores at once, each its own rows. (Skia; not under a curved clip)
-    bool DrawInBands(Bitmap image,RectangleF r,float alpha)
+    bool DrawInBands(Bitmap image,RectangleF r,float alpha,bool same=false)
     {
-        if(!_moving||_frame.Pixels==IntPtr.Zero||(long)image.Width*image.Height<500_000||!canvas.IsClipRect||!canvas.GetDeviceClipBounds(out var clip))return false;
+        if(!_moving&&!same||_frame.Pixels==IntPtr.Zero||(long)image.Width*image.Height<500_000||!canvas.IsClipRect||!canvas.GetDeviceClipBounds(out var clip))return false;
         int n=Math.Clamp(Environment.ProcessorCount,1,8);if(n<2)return false;
         canvas.Flush();var matrix=canvas.TotalMatrix;var frame=_frame;using var pixels=image.Native.PeekPixels();using var source=SKImage.FromPixels(pixels);
         Parallel.For(0,n,i=>
@@ -199,7 +228,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             int from=clip.Top+clip.Height*i/n,to=clip.Top+clip.Height*(i+1)/n;if(to<=from)return;
             using var surface=SKSurface.Create(new SKImageInfo(frame.W,to-from,SKColorType.Bgra8888,SKAlphaType.Premul),frame.Pixels+from*frame.Stride,frame.Stride);
             using var p=new SKPaint{Color=SKColors.White.WithAlpha((byte)(255*alpha))};var c=surface.Canvas;
-            c.ClipRect(new SKRect(clip.Left,0,clip.Right,to-from));c.Translate(0,-from);c.Concat(in matrix);c.DrawImage(source,R(r),new SKSamplingOptions(SKFilterMode.Linear),p);c.Flush();
+            c.ClipRect(new SKRect(clip.Left,0,clip.Right,to-from));c.Translate(0,-from);c.Concat(in matrix);c.DrawImage(source,R(r),new SKSamplingOptions(same?SKFilterMode.Nearest:SKFilterMode.Linear),p);c.Flush();
         });
         return true;
     }
@@ -208,7 +237,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public static SKRect R(RectangleF r) => new(r.Left,r.Top,r.Right,r.Bottom);
     public static Graphics FromImage(Bitmap image)
     {
-        if(!WindowsRasterizer.Enabled)return new(new SKCanvas(image.Native),true);
+        if(!WindowsRasterizer.Enabled)return new(new SKCanvas(image.Native),true){_frame=(image.Width,image.Height,image.Native.GetPixels(),image.Native.RowBytes)};
         var bitmap=WindowsRasterizer.View(image);return new(new SKCanvas(image.Native),true,WindowsRasterizer.CreateGraphics(bitmap,false));
     }
     public GraphicsState Save() => new(canvas.Save(),windows?.Save());
@@ -232,16 +261,28 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public void FillEllipse(Brush b,float x,float y,float w,float h) {if(windows!=null){using var wb=WindowsRasterizer.Brush(b);windows.FillEllipse(wb,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawOval(new SKRect(x,y,x+w,y+h),p); }
     public void FillEllipse(Brush b,RectangleF r) => FillEllipse(b,r.X,r.Y,r.Width,r.Height);
     public void DrawEllipse(Pen b,float x,float y,float w,float h) {if(windows!=null){using var wp=WindowsRasterizer.Pen(b);windows.DrawEllipse(wp,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawOval(new SKRect(x,y,x+w,y+h),p); }
-    public void DrawImageUnscaled(Bitmap image,int x,int y) {if(windows!=null){var view=WindowsRasterizer.View(image);windows.DrawImageUnscaled(view,x,y);return;}canvas.DrawBitmap(image.Native,x,y);}
+    /// <summary>an image at twice its size, each of its points as four</summary>
+    public void DrawDoubled(Bitmap image,float x,float y)
+    {
+        var to=new RectangleF(MathF.Round(x),MathF.Round(y),image.Width*2,image.Height*2);
+        if(windows!=null){var mode=windows.InterpolationMode;var offset=windows.PixelOffsetMode;windows.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;windows.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;windows.DrawImage(WindowsRasterizer.View(image),to);windows.InterpolationMode=mode;windows.PixelOffsetMode=offset;return;}
+        if(OnCard){DrawOnCard(image,to,1,new(SKFilterMode.Nearest));return;}
+        if(DrawInBands(image,to,1,true))return;
+        using var p=new SKPaint{FilterQuality=SKFilterQuality.None};canvas.DrawBitmap(image.Native,R(to),p);
+    }
+    public void DrawImageUnscaled(Bitmap image,int x,int y) {if(windows!=null){var view=WindowsRasterizer.View(image);windows.DrawImageUnscaled(view,x,y);return;}if(OnCard){DrawOnCard(image,new RectangleF(x,y,image.Width,image.Height),1,new(SKFilterMode.Nearest));return;}canvas.DrawBitmap(image.Native,x,y);}
     // An opaque full-frame layer: copy it instead of blending it over the previous frame.
     public void CopyImage(Bitmap image)
     {
         if(windows!=null){var mode=windows.CompositingMode;windows.CompositingMode=System.Drawing.Drawing2D.CompositingMode.SourceCopy;windows.DrawImageUnscaled(WindowsRasterizer.View(image),0,0);windows.CompositingMode=mode;return;}
+        if(OnCard){DrawOnCard(image,new RectangleF(0,0,image.Width,image.Height),1,new(SKFilterMode.Nearest),SKBlendMode.Src);return;}
         using var p=new SKPaint{BlendMode=SKBlendMode.Src};canvas.DrawBitmap(image.Native,0,0,p);
     }
     public void DrawImage(Bitmap image, RectangleF r, float alpha=1)
     {
         var dest=Rectangle.Round(r);
+        // (a kept picture is made for the whole points that hold it, a part of one larger than its place: resized for that, it would cost ten times as much and be soft)
+        if(!_moving&&image.Width-r.Width is >=0 and <1&&image.Height-r.Height is >=0 and <1)dest=new(dest.X,dest.Y,image.Width,image.Height);
         bool same=!_moving&&dest.Width==image.Width&&dest.Height==image.Height;   // (pixel for pixel: nothing to smooth, and many times faster)
         if(windows!=null)
         {
@@ -250,7 +291,12 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
             if(alpha>=1){windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel);return;}
             using var ia=new System.Drawing.Imaging.ImageAttributes();ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix33=alpha});windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel,ia);return;
         }
-        if(DrawInBands(image,r,alpha))return;
+        if(OnCard)
+        {
+            bool grows=dest.Width>image.Width||dest.Height>image.Height;
+            DrawOnCard(image,same?dest:r,alpha,same?new(SKFilterMode.Nearest):_moving?new(SKFilterMode.Linear):grows?new(SKCubicResampler.Mitchell):new(SKFilterMode.Linear,SKMipmapMode.Linear));return;
+        }
+        if(same?DrawInBands(image,dest,alpha,true):DrawInBands(image,r,alpha))return;
         using var p = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255*alpha)), FilterQuality=same?SKFilterQuality.None:_moving?SKFilterQuality.Low:SKFilterQuality.High }; canvas.DrawBitmap(!_moving&&Bitmap.Shrinks(image,dest)?image.Scaled(dest.Width,dest.Height):image.Native,same?R(dest):R(r),p);
     }
     public void DrawImage(Bitmap image,float x,float y,float w,float h)=>DrawImage(image,new RectangleF(x,y,w,h));
