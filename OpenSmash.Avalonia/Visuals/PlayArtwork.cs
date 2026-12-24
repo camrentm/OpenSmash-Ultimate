@@ -330,20 +330,21 @@ public sealed partial class ClassicSurface
         });
         void WarmPlates()
         {   // (one at a time while nothing moves, so that no move waits for its picture)
-            if (!Lively) return;
+            if (!Lively || !PlayRoom(W, bottom - top, 2)) return;
             var now = (sel, at);
             foreach (var m in menus)
             {
-                at = "play:open:" + m.Id; if (_scenes.ContainsKey((state + "+plate+" + at, W, (int)MathF.Ceiling(bottom - top)))) continue;
+                at = "play:open:" + m.Id; if (_scenes.ContainsKey((state + "+plate+" + at, W, (int)MathF.Ceiling(bottom - top))) || !WarmOnce(at)) continue;
                 sel = Array.IndexOf(menus, m); Plate(); (sel, at) = now; return;
             }
             (sel, at) = now;
-            if (!_scenes.ContainsKey((state + "+only+" + at, W, (int)MathF.Ceiling(bottom - top)))) Alone();   // (for when Play is come back to)
+            if (!_scenes.ContainsKey((state + "+only+" + at, W, (int)MathF.Ceiling(bottom - top))) && WarmOnce("+only+" + at)) Alone();   // (for when Play is come back to)
         }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
         bool still = !live || !Moving("play:open:" + menus[sel].Id);   // (Feel.cs)
         if (!come && since > .3f && still)
         {   // (at rest, or flown into: one picture of it all)
+            if (live) _playKept = (state, state + "+only+" + at);
             g.DrawImage(Whole(), page, _alpha); PaintPanelBars(g, menus, W, top, bottom, _ => 0);
             if (live && !_playRows && Drift(since - .5f) is var drift && drift != 0) Pour(g, since, DiscR * s, PanelShape(sel, n, W, top, bottom, s, false), drift);
             if (live && !_playRows) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
@@ -469,7 +470,7 @@ public sealed partial class ClassicSurface
     // The selected panel's menu is drawn ahead, so that flying into it does not wait for it.
     bool WarmMenu(PlayMenu m, int W, float top, float bottom)
     {
-        if (_warm == m.Id + W + m.Items.Length) return false;
+        if (_warm == m.Id + W + m.Items.Length || !PlayRoom(W, bottom - top, 4)) return false;
         var (help, on, at) = (_help, _playSel, _playSelAt);
         using var g = Graphics.FromImage(new Bitmap(1, 1));
         (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
@@ -763,7 +764,7 @@ public sealed partial class ClassicSurface
                 Job(i, done);
                 if (open && m.Items[i].Main && m.Items[i].Label != "Playing") WorkingLight(g, look.Sloped && !_playRows ? Corners(Page(tiles[i])) : Page(tiles[i]), Page(tiles[i]), done);   // (Feel.cs)
             }
-            if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); }
+            if (sel >= 0) { if (since > .18f && still) Lit(sel, g); else Pressable(g, chosen, Page(tiles[sel]), () => { if (since > .18f) Lit(sel, g); else Chosen(g, since); }); }
             if (!open) PaintMenuName(g, m, top, shown, back);
             if (open && sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
         }
@@ -772,7 +773,7 @@ public sealed partial class ClassicSurface
             if (drift == 0) g.DrawImage(PageImage(state + "+" + chosen, W, top, bottom, Whole), page, _alpha);
             else { g.DrawImage(Open(), page, _alpha); Float(); if (sel >= 0) Lit(sel, g); }
             if (sel >= 0 && m.Items[sel].On && since > .6f) BreatheFrame(g, Page(tiles[sel]), 8 * s, 8.5f * s);
-            if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i))) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
+            if (since > .4f && Lively) for (int i = 0; i < n; i++) if (m.Items[i].Id != "" && !_scenes.ContainsKey(LitKey(i)) && WarmOnce(m.Items[i].Id)) { Lit(i, null); break; }   // (one at a time while nothing moves, so that no move waits for its picture)
         }
         else if (since > .3f && still) { if (live) g.DrawImage(Ground(), page, _alpha); g.DrawImage(Flying(), page, _alpha); Beside(g, shown); if (!live && shown >= 1) { Open(); if (sel >= 0) Lit(sel, null); } }   // (WarmMenu: what comes right after the flight, too)
         else if (live && shown >= 1 && back <= 0 && still)
@@ -784,6 +785,10 @@ public sealed partial class ClassicSurface
             if (on && o > .1f) { Fill(Wider(at, 14 * s + o), Color.FromArgb(255, 214, 178, 0)); Fill(Wider(at, 12 * s + o), Color.FromArgb(255, 255, 244, 58)); }   // (the frame closes in)
             Lit(sel, g);
             if (on && white > 0) Fill(Wider(at, -6 * s), ArtworkTheme.Fade(Color.White, white));
+        }
+        else if (since > .18f && live && shown >= 1 && back <= 0)
+        {   // (held down, just confirmed or nudged: the choice's own picture moves)
+            g.DrawImage(Open(), page, _alpha); Float(); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Lit(sel, g));
         }
         else { g.DrawImage(Ground(), page, _alpha); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
