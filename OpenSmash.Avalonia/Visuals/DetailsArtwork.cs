@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
         void PaintSettings(Graphics g, int W, int H)
         {
             bool side = SettingsSide && _settingsTabs.Length > 0;   // (the version with a column: SettingsColumn.cs)
-            if (side) { _settingsOpen = true; if (!_warming) SideFollowPointer(); }
+            if (side) _settingsOpen = true;
             PaintSettingsLeaving(g, W, H);
             if (!_settingsOpen || _settingsTabs.Length == 0) { PaintSettingsTiles(g, W, H); return; }   // (SettingsMenu.cs)
             float s = _s, cw = Math.Min(980 * s, W - 2 * Math.Min(Gutter, 40) * s), x = (W - cw) / 2;

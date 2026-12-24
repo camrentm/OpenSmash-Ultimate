@@ -67,7 +67,7 @@ public sealed partial class ClassicSurface
             _roomServer.Text = saved.Server; _roomNick.Text = saved.Nickname; _roomProfile = saved.Profile;
             if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved format is unsupported. Select a compatibility format below.", true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         { _roomNick.Text = "OpenSmash"; SetRoomStatus("Saved settings could not be read: " + e.Message, true); }
     }
 
@@ -247,7 +247,7 @@ public sealed partial class ClassicSurface
     {
         if (Project == null) return;
         try { ReadRoomSettings().Save(Project.Root); SetRoomStatus("Settings saved. Password was not saved.", false); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetRoomStatus(e.Message, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { SetRoomStatus(e.Message, true); }
     }
     void OpenRoomLog(string name)
     {

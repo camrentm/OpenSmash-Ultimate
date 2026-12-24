@@ -154,6 +154,7 @@ public sealed partial class ClassicSurface : Control
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
+        SideFollowPointer();   // (SettingsColumn.cs)
         if(FrozenTime==null){PollPads();InvalidateVisual();}
     }
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
@@ -343,7 +344,7 @@ public sealed partial class ClassicSurface : Control
         if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
         DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
-        InvalidateVisual();
+        SideFollowPointer();InvalidateVisual();
     }
     protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;base.OnPointerExited(e); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)

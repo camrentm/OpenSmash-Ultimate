@@ -27,10 +27,12 @@ public sealed partial class ClassicSurface
 
     float SideTop(int W) => (W < 900 * _s ? 174 : 160) * _s;   // (the band at the top reaches further down where the window is narrow)
 
-    // The pointer on a category shows its options at once, but not on the way past it to another place.
+    // The pointer on a category shows its options at once, but not on the way past it to another place, nor while a name is
+    // typed. Never while the page is painted: opening a page closes the text field, which ended the launcher there.
     void SideFollowPointer()
     {
-        if (_keys || HasPrompt || _openDropdownKey != null || _pressed != "") { _sideOver = ""; return; }
+        if (!SettingsSide || IsInstaller || _view != "settings" || _settingsTabs.Length == 0) return;
+        if (_keys || HasPrompt || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
         if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("storage:")) { _sideColumn = false; _sideOver = ""; return; }
         if (!_hover.StartsWith("tab:") || !int.TryParse(_hover[4..], out int tab)) { _sideOver = ""; return; }
         if (_hover != _sideOver) (_sideOver, _sideOverAt) = (_hover, Now);
