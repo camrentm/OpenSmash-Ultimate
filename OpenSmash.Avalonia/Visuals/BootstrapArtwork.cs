@@ -19,10 +19,27 @@ public sealed partial class ClassicSurface
     }
     public void SetBootstrapParent(string parent)
     {
-        _bootstrapParent = Path.GetFullPath(parent); _bootstrapError = "";
+        _bootstrapParent = Path.GetFullPath(parent); _bootstrapError = _bootstrapNote = ""; LookAtPlace();
         _status = "Choose where OpenSmash will live, then download and continue.";
         InvalidateVisual();
     }
+    // What is in the folder already, looked up beside the window as the room on its drive is.
+    enum FolderState { Free, Here, Taken }   // (nothing in the way, an OpenSmash to go on with, or other files)
+    FolderState _bootstrapPlace; string _bootstrapNote = "";
+    /// <summary>OpenSmash is in the chosen folder already: it is opened, nothing is downloaded</summary>
+    public bool BootstrapHere => _bootstrapPlace == FolderState.Here;
+    public void LookAtPlace()
+    {
+        string at = BootstrapTarget; _bootstrapPlace = FolderState.Free;
+        FolderState Look()
+        {
+            try { return OpenSmash.Core.Project.IsProject(at) ? FolderState.Here : File.Exists(at) || Directory.Exists(at) && Directory.EnumerateFileSystemEntries(at).Any() ? FolderState.Taken : FolderState.Free; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return FolderState.Free; }   // (the download says what is wrong with it)
+        }
+        void Seen(FolderState state) { if (at == BootstrapTarget && _bootstrapPlace != state) { _bootstrapPlace = state; InvalidateVisual(); } }
+        if (FrozenTime != null) Seen(Look()); else Task.Run(() => { var state = Look(); Avalonia.Threading.Dispatcher.UIThread.Post(() => Seen(state)); });
+    }
+
     // The room on the drive of a folder in GB, looked up beside the window (a sleeping drive takes seconds) and again every few seconds.
     (string At, double When, double? Free) _space = ("", -100, null);
     internal Func<string, double?>? SpaceForTest;
@@ -41,29 +58,47 @@ public sealed partial class ClassicSurface
                     if (there != null) free = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(there)! : there).AvailableFreeSpace / 1073741824.0;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }   // (a network folder: not known)
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_space.At == at && _space.Free != free) { _space = (at, _space.When, free); InvalidateVisual(); } });
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_space.At != at) return; bool other = _space.Free is not { } was || free is not { } now || Math.Floor(was) != Math.Floor(now); _space = (at, _space.When, free); if (other) SetupTold(); });
             });
         }
         return _space.Free;
     }
     /// <summary>about what a build takes, in GB (docs/INSTALL.md, LINUX.md, MACOS.md)</summary>
-    static int BuildSpace(OpenSmash.Core.Project? project) => (project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform) switch { OpenSmash.Core.DesktopPlatform.Windows => 60, OpenSmash.Core.DesktopPlatform.MacOS => 40, _ => 30 };
+    static int BuildSpace(OpenSmash.Core.Project? project, bool saving = false) => (project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform) switch { OpenSmash.Core.DesktopPlatform.Windows => saving ? 45 : 60, OpenSmash.Core.DesktopPlatform.MacOS => 40, _ => 30 };
+    /// <summary>a new build does not fit on the drive: its script would stop at its first step. Once some of it is there, only the script knows how much is still needed.</summary>
+    bool ShortOfSpace => !Installed && Project != null && !Directory.Exists(Project.PathIn("dump")) && !Directory.Exists(Project.PathIn("build", "gen")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project, SaveDiskOn);
+    /// <summary>a build was started here before, perhaps by a launcher that has been closed since, and has not ended</summary>
+    bool BuildBegun => !Installed && Project != null && File.Exists(Project.PathIn("build", "logs", "installer_window.log"));
+    /// <summary>asks what to do about a drive without room for the build; false when there is enough</summary>
+    public bool AskForSpace()
+    {
+        if (!ShortOfSpace) return false;
+        double free = Math.Floor(FreeSpace(Project!.Root)!.Value); string words = OpenSmash.Launcher.UiLocale.Format("The build needs about {0} GB and this drive has {1} GB free.", BuildSpace(Project, SaveDiskOn), free);
+        if (!SaveDiskOn && SaveDiskSupported && free >= BuildSpace(Project, true) && BuildSpace(Project, true) < BuildSpace(Project))
+            Confirm("Not enough room", words + " " + OpenSmash.Launcher.UiLocale.Text("Save disk space makes it fit, as long as your game files stay where they are."), () => { ToggleSaveDisk(); Activate("act:install"); }, "Save space", "Go back");
+        else Alert("Not enough room", words + " " + OpenSmash.Launcher.UiLocale.Text("Free some space, or move the OpenSmash folder to a drive with more."));
+        return true;
+    }
 
     public void StartBootstrap()
     {
-        _bootstrapBusy = true; _bootstrapError = ""; _bootstrapPhase = "download";
+        _bootstrapBusy = true; _bootstrapCancelling = false; _bootstrapError = _bootstrapNote = ""; _bootstrapPhase = "download";
         _bootstrapDone = 0; _bootstrapTotal = -1; _status = "Getting the project from GitHub...";
         InvalidateVisual();
     }
     public void BootstrapProgress(BootstrapProgress progress)
     {
         _bootstrapPhase = progress.Phase; _bootstrapDone = progress.Done; _bootstrapTotal = progress.Total;
-        _status = progress.Phase switch { "extract" => "Unpacking the project...", "verify" => "Checking the download...", "launcher" => "Putting the launcher in your OpenSmash folder...", "complete" => "Ready. Opening setup...", _ => "Downloading from GitHub..." };
-        InvalidateVisual();
+        if (!_bootstrapCancelling) _status = progress.Phase switch { "extract" => "Unpacking the project...", "verify" => "Checking the download...", "launcher" => "Putting the launcher in your OpenSmash folder...", "complete" => "Ready. Opening setup...", _ => "Downloading from GitHub..." };
+        SetupTold();   // (SetupMenu.cs)
     }
-    public void FinishBootstrap(string error = "")
+    bool _bootstrapCancelling;
+    /// <summary>the player cancels the download: said at once, as clearing away what was unpacked takes a moment</summary>
+    public void CancellingBootstrap() { if (!_bootstrapBusy) return; _bootstrapCancelling = true; _status = "Clearing away what was downloaded..."; InvalidateVisual(); }
+    /// <param name="note">said in the help line: the player's own cancelling is not an error</param>
+    public void FinishBootstrap(string error = "", string note = "")
     {
-        _bootstrapBusy = false; _bootstrapError = error;
+        _bootstrapBusy = _bootstrapCancelling = false; _bootstrapError = error; _bootstrapNote = note; LookAtPlace();
         _status = error.Length > 0 ? "Download stopped. You can retry or choose another location." : "Ready to continue.";
         InvalidateVisual();
     }
@@ -83,17 +118,17 @@ public sealed partial class ClassicSurface
         }
         else
         {
-            double? free = FreeSpace(_bootstrapParent); bool tight = free < BuildSpace(null);
+            double? free = FreeSpace(_bootstrapParent); bool here = BootstrapHere, taken = _bootstrapPlace == FolderState.Taken, tight = !here && !taken && free < BuildSpace(null);
             float end = PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", $"{Math.Floor(gb):N0}"))] : [("Folder", BootstrapTarget)],
-                tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : "");
+                here ? "OpenSmash is in this folder already. Open it and go on from there." : taken ? "There is a folder called OpenSmash with other files in it here. Choose another place." : tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : taken ? "Folder" : "");
             PopFade(g, st); st = PushIn(g, 1); PaintNeeds(g, x, end, w, by - end);
         }
         PopFade(g, st); st = PushIn(g, 2);
         float bx = x + 4 * s; if (!failed) bx = SetupButton(g, "bootstrap:browse", "Change folder", "folder", bx, by, "OpenSmash makes its own folder in the one you choose.");
         SetupButton(g, "project:choose", "Use existing copy", "check", bx, by, "Choose the folder of an OpenSmash you already have.");
         PopFade(g, st);
-        _corner = ("bootstrap:download", failed ? "Retry" : "Download", failed ? "retry" : "get", true);
-        if (Sel("bootstrap:download")) _help = OpenSmash.Launcher.UiLocale.Text("Downloads OpenSmash from GitHub into this folder.");
+        _corner = ("bootstrap:download", BootstrapHere ? "Open" : failed ? "Retry" : "Download", BootstrapHere ? "folder" : failed ? "retry" : "get", true);
+        if (Sel("bootstrap:download")) _help = OpenSmash.Launcher.UiLocale.Text(_bootstrapNote != "" ? _bootstrapNote : _bootstrapPlace == FolderState.Taken ? "Choose another folder first." : BootstrapHere ? "Opens the OpenSmash in this folder." : "Downloads OpenSmash from GitHub into this folder.");
     }
 
     static readonly (string Mark, string Name, string Text)[] HaveReady =
@@ -119,21 +154,22 @@ public sealed partial class ClassicSurface
         }
     }
 
+    double DownloadPart => _bootstrapTotal > 0 ? Math.Clamp(_bootstrapDone / (double)_bootstrapTotal, 0, 1) : 0;
+    double DownloadShare => _bootstrapPhase switch { "extract" => .8 + .18 * DownloadPart, "launcher" or "complete" => .99, "verify" => .8, _ => .8 * DownloadPart };
     void PaintDownload(Graphics g, int W, float x, float w, float down, float foot)
     {
         float s = _s, top = 158 * s + down, by = foot - 84 * s;
         PaintSetupHead(g, W, "Getting OpenSmash", null, [], 0);
-        double fraction = _bootstrapTotal > 0 ? Math.Clamp(_bootstrapDone / (double)_bootstrapTotal, 0, 1) : 0;
-        double shown = _bootstrapPhase switch { "extract" => .8 + .18 * fraction, "launcher" or "complete" => .99, "verify" => .8, _ => .8 * fraction };
+        double fraction = DownloadPart, shown = DownloadShare;
         bool unknown = _bootstrapPhase == "download" && _bootstrapTotal <= 0;
         int at = _bootstrapPhase switch { "download" => 0, "verify" => 1, "extract" => 2, _ => 3 };
         string amount = at == 0 ? _bootstrapTotal > 0 ? $"{_bootstrapDone / 1048576d:N1} / {_bootstrapTotal / 1048576d:N1} MB" : $"{_bootstrapDone / 1048576d:N1} MB" : at == 2 && _bootstrapTotal > 0 ? $"{_bootstrapDone:N0} / {_bootstrapTotal:N0}" : "";
         var steps = new[] { "Download", "Check the download", "Unpack", "Open setup" }.Select((name, i) => new SetupStep(name, i < at ? "done" : i == at ? "run" : "wait", i == at ? amount : "", i == at && _bootstrapTotal > 0 ? (float)fraction : -1)).ToList();
-        PaintSetupWork(g, x, top, w, by - 30 * s - top, unknown ? -1 : (float)shown, null, unknown ? $"{_bootstrapDone / 1048576d:N1} MB" : $"{shown * 100:0}%", "", "", (rx, rw, room) =>
+        PaintSetupWork(g, x, top, w, by - 30 * s - top, unknown ? -1 : (float)shown, null, unknown ? $"{_bootstrapDone / 1048576d:N1} MB" : $"{shown * 100:0}%", "", "", false, (rx, rw, room) =>
         {
             float high = Math.Min(room, 4 * 66 * s); PaintSetupSteps(g, steps, rx, top + Math.Clamp((room - high) * .4f, 0, 60 * s), rw, high, 66);
         });
-        var st = PushIn(g, 5); SetupButton(g, "bootstrap:cancel", "Cancel", "cancel", x + 4 * s, by, "Stops the download."); PopFade(g, st);
+        var st = PushIn(g, 5); SetupStopButton(g, "bootstrap:cancel", _bootstrapCancelling ? "Cancelling\u2026" : "Cancel", _bootstrapCancelling, x + 4 * s, by, "Stops the download."); PopFade(g, st);
         _help = OpenSmash.Launcher.UiLocale.Text(_status);
     }
 }

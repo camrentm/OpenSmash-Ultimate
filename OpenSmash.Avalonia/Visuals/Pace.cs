@@ -24,9 +24,10 @@ public sealed partial class ClassicSurface
     double Pace()
     {
         double since = Now - _wokenAt; bool front = TopLevel.GetTopLevel(this) is not Window w || w.IsActive;
-        bool busy = _loadOn || _running || Now - _movesAt < 1;   // (_running: the setup pages' own work)
+        bool busy = _loadOn || Now - _movesAt < 1;
         if (StartingGame) return 0;
         if (GameRunning) return since < Full && front ? 0 : 10;   // (and nothing is painted behind the game: Tick)
+        if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
         if (since < Full) return front ? 0 : 1 / 30.0;
         if (front && (busy || since < Living)) return 1 / 60.0;
         return busy ? .25 : front ? 2 : 10;
