@@ -376,7 +376,7 @@ public sealed partial class ClassicSurface
         // (the four of the D-pad where they are on it, on a dark cross; the place says which is which. The four letters the same way, each with its own.)
         void Cross(string head, float x, float y, bool letters = false)
         {
-            PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s);
+            PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s, false);
             float gp = letters ? 8 : 5, ch = (foursH - title - 22 - 2 * gp) / 3, cw = Math.Min(letters ? 76 : 66, (side - 2 * inset - 2 * gp) / 3), k = 4;
             float cx = x + (side - 3 * cw - 2 * gp) / 2, cy = y + title + 11, w3 = 3 * cw + 2 * gp, h3 = 3 * ch + 2 * gp, mx = cx + cw + gp, my = cy + ch + gp;
             if (letters)
@@ -465,9 +465,8 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(OptPale)) d.FillRectangle(b, l, t, w, h);
             using (var b = new SolidBrush(OptSlate)) d.FillRectangle(b, l, t, w, head);
             Hatch(d, l, t, w, head, .055f, 7);
-            var (names, px, tw) = OptName(title, 17 * s, w - 84 * s);
-            if (!number) { (names, px) = ([title], 17 * s); px *= Math.Min(1, (w - 24 * s) / WordWidth(title, px)); tw = WordWidth(title, px); }
-            PaintWord(d, names[0], l + (number ? 14 : 12) * s + tw / 2, t + head / 2, px, Color.White);
+            float px = 17 * s; px *= Math.Min(1, (w - (number ? 84 : 26) * s) / WordWidth(title, px));
+            PaintWord(d, title, l + 14 * s + WordWidth(title, px) / 2, t + head / 2, px, Color.White);
         });
 
     // One console button: its name, and the control that presses it. Lit while it is pressed.

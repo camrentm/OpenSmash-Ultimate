@@ -318,9 +318,12 @@ public sealed partial class ClassicSurface
         if (!used) { Print(face.X + face.Width / 2, face.Y + face.Height / 2, u * .3f * s, ink); return; }
         float small = u * .23f * s, pw = arrow ? small * .8f : Math.Min(WordWidth(print, small), face.Width - 8 * s);
         bool covered = does.Length == 1 && u < 26 && !arrow && face.Width < (does[0] == "WALK" ? 4.5f : 2) * u * s;   // (so small that the sign takes the key)
+        if (arrow && does is [var way] && (way.Contains("STICK_") || way is "UP" or "DOWN" or "LEFT" or "RIGHT")) covered = true;   // (an arrow with an arrow on it says it once)
         if (!covered) Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .35f));
-        float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 + (does.Length == 1 ? u * .07f * s : 0) - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .63f;
+        float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .63f;
         if (does.Length * step > face.Width) { z = face.Width / does.Length * .86f; step = z * 1.1f; cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2; }
+        // (one sign: in the lower right corner, clear of what is printed on the key)
+        else if (does.Length == 1 && !covered) { z = u * .47f * s; cx0 = face.Right - 3 * s - (does[0] is "WALK" ? WordWidth("Walk", z * .58f) + z * .45f : does[0] is "ZL" or "ZR" ? WordWidth(does[0], z * .58f) + z * .45f : z * 1.05f) / 2; cy0 = face.Bottom - 2.5f * s - z / 2; }
         for (int i = 0; i < does.Length; i++) ButtonSign(g, does[i], cx0 + i * step, cy0, z);
     }
     void Arrow(Graphics g, int way, float cx, float cy, float a, Color c) => Poly(g, c, way switch
