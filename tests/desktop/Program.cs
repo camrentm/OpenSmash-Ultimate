@@ -427,7 +427,7 @@ try
     ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
-    GameSoundChecks.Run(root).GetAwaiter().GetResult();
+    Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RoomPromptChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
