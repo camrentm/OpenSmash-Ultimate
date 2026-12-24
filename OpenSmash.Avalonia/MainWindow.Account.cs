@@ -93,6 +93,7 @@ public sealed partial class MainWindow
         _ = CommunityRefresh();   // (their own row in the top 10, by the row id the lobby gave)
     }
 
+    bool _shownBusy;
     internal async Task AccountAction(string id, string root)
     {
         var c = Surface.Community;
@@ -119,12 +120,27 @@ public sealed partial class MainWindow
                 await AccountLoadGsp(root);
                 break;
             case "community:shown" when _account != null && _account.SignedIn:
-                c.Shown = !c.Shown; c.Error = "";
+                bool was = c.Shown;
+                c.Shown = !was; c.Error = "";
                 Surface.InvalidateVisual();
-                string? ticket = await AccountTicket(root);
-                int took = ticket == null ? 0 : await LobbyBoard.SetShownAsync(Http, OfficialLobby.All(root), ticket, c.Shown, CancellationToken.None);
-                if (took == 0) { c.Shown = !c.Shown; c.Error = "The lobby did not answer: try again."; }
-                else _ = CommunityRefresh();
+                if (_shownBusy) break;   // (pressed again before the lobby answered: the one below sends the last choice)
+                _shownBusy = true;
+                try
+                {
+                    int took; bool sent;
+                    do
+                    {
+                        sent = c.Shown;
+                        string? ticket = await AccountTicket(root);
+                        took = ticket == null ? 0 : await LobbyBoard.SetShownAsync(Http, OfficialLobby.All(root), ticket, sent, CancellationToken.None);
+                        if (took > 0) was = sent;
+                    }
+                    while (c.SignedIn && sent != c.Shown);
+                    if (!c.SignedIn) break;   // (signed out meanwhile)
+                    if (took == 0 && c.Shown != was) { c.Shown = was; c.Error = "The lobby did not answer: try again."; }
+                    else if (took > 0) _ = CommunityRefresh();
+                }
+                finally { _shownBusy = false; }
                 break;
             case "community:manage":
                 if (_account?.Service.AccountPage is { } page) Commands.OpenPath(page);

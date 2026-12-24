@@ -80,6 +80,13 @@ static class ProfileChecks
             c.Mastery=Mastery.ParseServiceMe("[{\"fighter\":\"gamewatch\",\"points\":8300,\"veteran\":1000,\"total\":12400,\"games\":131,\"wins\":80},{\"fighter\":\"trail\",\"points\":6000,\"veteran\":1000,\"total\":7150,\"games\":84,\"wins\":45},{\"fighter\":\"kirby\",\"points\":2100,\"veteran\":0,\"total\":2100,\"games\":37,\"wins\":15},{\"fighter\":\"snake\",\"points\":900,\"veteran\":0,\"total\":900,\"games\":12,\"wins\":7},{\"fighter\":\"yoshi\",\"points\":310,\"veteran\":0,\"total\":310,\"games\":6,\"wins\":2}]")!;
             c.Mastery.Rank=Mastery.ParseServiceRank("[{\"pos\":5,\"id\":\"p4\",\"total\":22860,\"total_count\":340,\"main_fighter\":\"gamewatch\"}]");
             surface.Activate("comp:tab:me");Frame($"profile-new-me-{w}x{h}");Clear("the account",w,h);Reach("the account",w,h);
+            // a fighter on the card leads to its best players
+            {
+                string sent="";void Sent(string id)=>sent+=id;surface.ActionRequested+=Sent;
+                surface.Activate("comp:mine:gamewatch");Check(c.BoardFighter=="gamewatch"&&!c.FighterAsked&&sent=="community:fighter",$"Profile: a fighter on the card opens its leaderboard at {w}x{h}");
+                Frame(null);Check((string)type.GetField("_profTab",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(surface)! == "mastery","Profile: that is the mastery tab");
+                surface.ActionRequested-=Sent;surface.Activate("comp:pick:");
+            }
             surface.Activate("comp:tab:ranked");Frame($"profile-new-ranked-{w}x{h}");Clear("ranked",w,h);Reach("ranked",w,h);
             surface.Activate("comp:tab:mastery");Frame($"profile-new-mastery-{w}x{h}");Clear("mastery",w,h);Reach("mastery",w,h);
             surface.Activate("comp:fighter");Frame($"profile-new-fighters-{w}x{h}");
