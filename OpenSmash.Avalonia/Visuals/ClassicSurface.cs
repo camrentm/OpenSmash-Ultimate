@@ -389,17 +389,23 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);DropSliders();}
     StandardCursorType? _cursorShape;
+    // A trackpad (macOS, Linux) sends a stroke as many small parts of a wheel's step. What moves by whole rows or points collects them:
+    // each alone would round to nothing, or be taken for a whole step.
+    double _wheelRest,_wheelRestAt=-9;
+    double WheelWhole(double by,double part=1)
+    {
+        if(Now-_wheelRestAt>.4||by*_wheelRest<0)_wheelRest=0;
+        _wheelRestAt=Now;_wheelRest+=by;double whole=Math.Truncate(_wheelRest/part+Math.Sign(by)*1e-6)*part;_wheelRest-=whole;return whole;
+    }
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        if(FolderWheel(e.Delta.Y)){e.Handled=true;return;}
-        if(ScrollSettingsDropdown(e.Delta.Y)){e.Handled=true;InvalidateVisual();return;}
-        if(_view=="profile"&&FighterWheel(e.Delta.Y)){e.Handled=true;return;}   // (ProfileArtwork.cs)
+        if(_folders!=null||_openDropdownKey!=null&&_modal==null||_view=="profile"&&_fighterPickOpen){if(WheelWhole(e.Delta.Y) is var rows&&rows!=0&&(FolderWheel(rows)||ScrollSettingsDropdown(rows)||FighterWheel(rows)))InvalidateVisual();e.Handled=true;return;}
         if(HasPrompt){e.Handled=true;return;}   // (the page under a question box stays where it is)
-        if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)(e.Delta.Y*3));
+        if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)Math.Round(WheelWhole(e.Delta.Y,1/3d)*3));
         else if(_view=="settings")_settingsScroll=Math.Clamp(_settingsScroll-(float)e.Delta.Y*40*_s,0,_settingsMaxScroll);
         else if(_view=="news")NewsWheel(e.Delta.Y);   // (NewsArtwork.cs)
-        else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)(e.Delta.Y*40),0,_modMaxScroll);
-        else if(_view=="presets")PresetsWheel(e.Delta.Y,e.GetPosition(this).X);   // (PresetsArtwork.cs)
+        else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)Math.Round(WheelWhole(e.Delta.Y,1/40d)*40),0,_modMaxScroll);
+        else if(_view=="presets")PresetsWheel(WheelWhole(e.Delta.Y),e.GetPosition(this).X);   // (PresetsArtwork.cs)
         InvalidateVisual();base.OnPointerWheelChanged(e);
     }
     protected override void OnKeyDown(KeyEventArgs e)

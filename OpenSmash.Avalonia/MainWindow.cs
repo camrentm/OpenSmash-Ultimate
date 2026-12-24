@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
         Title="OpenSmash";WindowDecorations=Avalonia.Controls.WindowDecorations.None;CanResize=true;MinWidth=640;MinHeight=360;
         Background=Avalonia.Media.Brush.Parse("#050505");Width=1440;Height=810;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=Surface;
-        InitializeWindowsChrome();
+        InitializeWindowsChrome();InitializeMacMenu();
         Surface.ShadersPending=()=>_project?.IsBuilt==true&&!ShadersDone();
         if(enableBackgroundActions)Surface.ActionRequested+=async id=>await Action(id);
         Surface.DragRequested+=e=>
@@ -36,10 +36,11 @@ public sealed partial class MainWindow : Window
             // Windows runs the move loop inside BeginMoveDrag: fit once on release, not while crossing monitors.
             _moving=OperatingSystem.IsWindows();try{BeginMoveDrag(e);}finally{if(_moving){_moving=false;FitToScreen();}}
         };
-        Surface.ResizeRequested+=(edge,e)=>BeginResizeDrag(edge,e);
+        Surface.ResizeRequested+=(edge,e)=>{_sizing=edge;BeginResizeDrag(edge,e);};
         ScalingChanged+=(_,_)=>{if(!_moving)Dispatcher.UIThread.Post(FitToScreen);};
         if(OperatingSystem.IsWindows())Win32Properties.AddWndProcHookCallback(this,KeepAspectWhileSizing);
-        else Resized+=(_,e)=>{if(e.Reason==WindowResizeReason.User)Dispatcher.UIThread.Post(KeepAspect);};
+        else if(OperatingSystem.IsMacOS())Resized+=(_,e)=>{if(e.Reason==WindowResizeReason.User)Dispatcher.UIThread.Post(KeepAspect);};
+        else KeepAspectAfterSizing();
         if(enableBackgroundActions)Surface.RegionChangedRequested+=()=>_=RegionChanged();   // (MainWindow.Discord.cs)
         if(enableBackgroundActions)Surface.MarketplaceMessage+=async message=>await MarketplaceMessage(message);
         Surface.InputRequested+=answer=> {if(_shaderPriority!=null){_shaderPriority.TrySetResult(answer);return;}try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("Input failed",error.Message);} };
@@ -99,6 +100,22 @@ public sealed partial class MainWindow : Window
         if(w>area.Width*.94){w=(int)(area.Width*.94);h=(int)(w*9d/16);}
         int x=Math.Clamp(window.X+(window.Width-w)/2,area.X,area.Right-w),y=Math.Clamp(window.Y+(window.Height-h)/2,area.Y,area.Bottom-h);
         return new PixelRect(x,y,w,h);
+    }
+    // Linux: the desktop sizes the window and never says that a player did it, or when they are done. So the shape is put right once a
+    // drag on the window's own edge has rested, and only then: a half of the screen, or a tile, that the desktop gave it stays.
+    WindowEdge? _sizing;
+    void KeepAspectAfterSizing()
+    {
+        var rest=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};
+        rest.Tick+=(_,_)=>
+        {
+            rest.Stop();if(_closed||WindowState!=WindowState.Normal)return;
+            if(_sizing is WindowEdge.North or WindowEdge.South){double w=Math.Round(ClientSize.Height*16/9);if(Math.Abs(w-ClientSize.Width)>2)Width=Math.Max(w,MinWidth);}
+            else if(_sizing!=null)KeepAspect();
+        };
+        Resized+=(_,_)=>{if(_sizing==null)return;rest.Stop();rest.Start();};
+        Closed+=(_,_)=>rest.Stop();
+        AddHandler(PointerMovedEvent,(_,e)=>{if(!rest.IsEnabled&&!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)_sizing=null;},Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
     void KeepAspect()
     {

@@ -204,7 +204,7 @@ def main():
         icon = {"CFBundleIconFile": "OpenSmash"} if mac_icon(contents / "Resources") else {}
         with (contents / "Info.plist").open("wb") as stream:
             plistlib.dump({**icon,
-                "CFBundleName": "OpenSmash.Avalonia", "CFBundleDisplayName": "OpenSmash.Avalonia",
+                "CFBundleName": "OpenSmash Launcher", "CFBundleDisplayName": "OpenSmash Launcher",
                 "CFBundleIdentifier": "org.opensmash.launcher",
                 "CFBundleExecutable": "OpenSmash.Avalonia", "CFBundlePackageType": "APPL",
                 "CFBundleShortVersionString": (args.version or "0.1.0").split("-")[0], "CFBundleVersion": args.version or "1",

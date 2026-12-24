@@ -18,7 +18,8 @@ public sealed partial class MainWindow
     void OpenAtSize()
     {
         var (width, maximized) = KeptSize();
-        if (Screens.Primary is { } screen)
+        var screen = MainScreen();
+        if (screen != null)
         {
             int h = Math.Min((int)(screen.WorkingArea.Height * .88), (int)(810 * screen.Scaling)), w = (int)(h * 16d / 9);
             if (width > 0) { w = (int)(width * screen.Scaling); h = (int)(w * 9d / 16); }
@@ -28,14 +29,32 @@ public sealed partial class MainWindow
             Width = w / screen.Scaling; Height = h / screen.Scaling;
             Position = new PixelPoint(screen.WorkingArea.X + (screen.WorkingArea.Width - w) / 2, screen.WorkingArea.Y + (screen.WorkingArea.Height - h) / 2);
         }
-        _sizeToKeep = _openedSize = Width;
-        maximized ??= width <= 0 && Screens.Primary is { } main && Small(main.Bounds.Size, main.Scaling);
+        _sizeToKeep = _openedSize = Width; var small = (Width, Height, Position);
+        maximized ??= width <= 0 && screen != null && Small(screen.Bounds.Size, screen.Scaling);
         _openedMaximized = maximized.Value;
         if (_openedMaximized) WindowState = _stateToKeep = WindowState.Maximized;
         // Looked at a moment later: while it is being maximized, the size may change before the state does.
         Resized += (_, _) => Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background);
         PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Dispatcher.UIThread.Post(NoteSize, DispatcherPriority.Background); };
+        // Linux: a window maximized as it opens never had its smaller size on the screen, and the first step out of it leaves it as
+        // large as the screen, moved partly off it. Then it gets that size now.
+        if (OperatingSystem.IsWindows() || !_openedMaximized || screen == null) return;
+        PropertyChanged += FirstNormal;
+        void FirstNormal(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property != WindowStateProperty || WindowState != WindowState.Normal) return;
+            PropertyChanged -= FirstNormal;
+            DispatcherTimer.RunOnce(() =>
+            {
+                if (_closed || WindowState != WindowState.Normal || ClientSize.Width <= small.Width + 1) return;
+                (Width, Height, Position) = small;
+            }, TimeSpan.FromMilliseconds(120));
+        }
     }
+
+    // (Linux: many desktops name no screen as the main one, a Wayland desktop's XWayland among them. Then it is the one the window
+    // is on. Without this the window stayed at 1440 x 810, larger than a small screen.)
+    internal Avalonia.Platform.Screen? MainScreen() => Screens.Primary ?? Screens.ScreenFromWindow(this) ?? Screens.All.FirstOrDefault();
 
     /// <summary>800 lines or fewer, or so much scaling that no more than 640 are left: a window with a margin round it would be hard to read</summary>
     internal static bool Small(PixelSize screen, double scaling) => screen.Height <= 800 || screen.Height / scaling <= 640;

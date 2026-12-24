@@ -49,6 +49,7 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
+        Name = "OpenSmash Launcher";   // (macOS: Hide and Quit in the menu bar say it)
         StartTimes.Mark("avalonia");
         RequestedThemeVariant = ThemeVariant.Dark;
         var theme = new FluentTheme();
