@@ -41,6 +41,8 @@ static class NewPlayerChecks
             s.Navigate("mods"); Frame();
             typeof(MainWindow).GetMethod("CheckMods", Any)!.Invoke(window, []); Frame();
             Check(s.HasPrompt && !s.OperationRunning, "no mods: Check says there are none, and runs nothing"); Press(Key.Escape);
+            typeof(MainWindow).GetMethod("ShareModList", Any)!.Invoke(window, [true]); Frame();
+            Check(s.HasPrompt, "no mods: Save file says there are none, before it asks where to"); Press(Key.Escape);
 
             // Enter after the mouse: what it would press is shown first, then pressed.
             int yes = 0;
@@ -81,14 +83,14 @@ static class NewPlayerChecks
         var project = new Project(root, Project.CurrentPlatform);
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
-        window.Show();
-        var s = window.Surface; s.FrozenTime = 50; var pads = new PadMenuChecks.FakePads();
+        var pads = new PadMenuChecks.FakePads(); var s = window.Surface; s.FrozenTime = 50; s.PadSourceFactory = () => pads;   // (before the window's own timer opens this PC's)
+        window.Show(); typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []);
         Task<bool> Ask() { var asked = (Task<bool>)typeof(MainWindow).GetMethod("SomethingToPlayWith", Any)!.Invoke(window, [project])!; Dispatcher.UIThread.RunJobs(); return asked; }
         void Settle(Task<bool> asked) { var until = DateTime.UtcNow.AddSeconds(10); while (!asked.IsCompleted && DateTime.UtcNow < until) { Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } Thread.Sleep(5); } }
         try
         {
             var asked = Ask(); Check(asked is { IsCompleted: true, Result: true } && !s.HasPrompt, "controllers not read yet: the start is not held up");
-            s.PadSourceFactory = () => pads; pads.List.Add(new OpenSmash.Launcher.PadDevice(5, "XInput Controller #1", "xbox360", ""));
+            pads.List.Add(new OpenSmash.Launcher.PadDevice(5, "XInput Controller #1", "xbox360", ""));
             s.FrozenTime += 2; s.PollMenuPads(); asked = Ask(); Check(asked is { IsCompleted: true, Result: true }, "a controller: the start is not held up");
             pads.List.Clear(); s.FrozenTime += 2; s.PollMenuPads();
             asked = Ask(); Check(s.HasPrompt, "no controller, and the keyboard is no player: asked"); s.Activate("modal:no"); Settle(asked); Check(!asked.Result, "Back does not start");

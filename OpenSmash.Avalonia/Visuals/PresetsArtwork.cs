@@ -32,6 +32,8 @@ public sealed partial class ClassicSurface
     internal Dictionary<string, bool> InstalledMods() => RealMods.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First().Enabled);
     /// <summary>a mod is installed (the code patches' switch is none)</summary>
     internal bool HasMods => RealMods.Any();
+    /// <summary>the list was read, and none is</summary>
+    internal bool NoModsYet => _modsChecked && !HasMods;
     IEnumerable<ModInfo> RealMods => _mods.Where(m => m.Name != LaunchPresets.CodePatchesName);
 
     // Called from Navigate.
@@ -597,7 +599,7 @@ public sealed partial class ClassicSurface
         bool wide = cw > 760 * s;
         float tw = wide ? cw * .46f : cw;
         string about = UiLocale.Text("A preset is a set of mods. Playing one turns its mods on and the others off. Nothing is uninstalled.");
-        if (_modsChecked && !HasMods) about += "\n" + UiLocale.Text("You have no mods yet. Add some on the Mods page first.");
+        if (NoModsYet) about += "\n" + UiLocale.Text("You have no mods yet. Add some on the Mods page first.");
         float ah = g.MeasureString(about, FB(17 * s), (int)tw).Height, all = 44 * s + 16 * s + ah + 30 * s + 50 * s, y = wide ? top + (bottom - top - all) / 2 : top + 20 * s;
         var st = PushFade(g, e, 0);
         RowText(g, "No presets yet", 40 * s, ArtworkTheme.Text, x, y, tw, 44 * s);
