@@ -31,7 +31,8 @@ public sealed partial class MainWindow
         if(!_playPreflight&&!Surface.GameRunning&&!_arenaStarting)Surface.StartingGame=false;
         if(atBoot&&!_closed&&!Surface.IsInstaller&&!Surface.HasPrompt)
         {
-            try{await AskShaders();if(!_closed)await CheckUpdates(atBoot:true);}
+            // (the update first: it changes what the shaders are made from, and a game built while they are made is slower to come)
+            try{await CheckUpdates(atBoot:true);if(!_closed)await AskShaders();}
             catch(Exception error){if(!_closed)Surface.Alert("Startup check",error.Message);}
         }
     }
