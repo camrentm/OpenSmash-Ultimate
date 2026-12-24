@@ -498,11 +498,7 @@ public sealed partial class ClassicSurface
                 Sweep(g, x, y, w, bottom - y, (float)(Now % 1.1 / 1.1), Paper, .9f);
                 return;
             }
-            string note = UiLocale.Text(m == null ? "Not available now." : "No mastery points yet. You get them by playing online.");
-            var lines = Wrap2(g, note, FB(15 * s), w);
-            float z = Math.Min(46 * s, bottom - y - (lines.Count * 22 + 14) * s), ty = y + (bottom - y - z - (lines.Count * 22 + 14) * s) / 2;
-            if (z > 20 * s) LivingMark(g, m == null ? "plug" : "medal", x + w / 2, ty + z / 2, z, ArtworkTheme.Mix(PageColor(), Paper, .45f), (float)(Now - _viewAt) - .1f);
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(15 * s), PaperMuted, x, ty + z + (14 + i * 22) * s, w, 22 * s);
+            CardNote(g, x, y, w, bottom, m == null ? "plug" : "medal", m == null ? "Not available now." : "No mastery points yet. You get them by playing online.");
             return;
         }
         // (each column is as wide as its name needs in this language)
@@ -537,13 +533,22 @@ public sealed partial class ClassicSurface
         }
     }
 
+    // The card with nothing to list: a small mark and what is the case.
+    void CardNote(Graphics g, float x, float y, float w, float bottom, string mark, string note)
+    {
+        float s = _s; var f = FB(15 * s); var lines = Wrap2(g, UiLocale.Text(note), f, w);
+        float text = lines.Count * 22 * s, z = Math.Min(46 * s, bottom - y - text - 14 * s), ty = y + (bottom - y - z - 14 * s - text) / 2;
+        if (z > 20 * s) LivingMark(g, mark, x + w / 2, ty + z / 2, z, ArtworkTheme.Mix(PageColor(), Paper, .45f), (float)(Now - Math.Max(_viewAt, _cardAt)) - .1f);
+        for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], f, PaperMuted, x, ty + z + 14 * s + i * 22 * s, w, 22 * s);
+    }
+
     void PaintMyGsp(Graphics g, float x, float y, float w, float bottom)
     {
         float s = _s, rowH = 30 * s;
         var c = Community;
+        if (c.Records.Count == 0) { CardNote(g, x, y, w, bottom, "medal", "No online matches yet."); return; }
         PaintHeading(g, "GSP per fighter", x, y - 2 * s, 18 * s, 18 * s, PaperInk);
         y += 22 * s;
-        if (c.Records.Count == 0) { ArtworkTheme.Label(g, "No online matches yet.", FB(15 * s), A(PaperMuted), x, y + 8 * s, 20 * s); return; }
         foreach (var r in c.Records.Take(Math.Max(1, (int)((bottom - y) / rowH))))
         {
             using (var pen = new Pen(A(PaperLine), Math.Max(1, s))) g.DrawLine(pen, x, y, x + w, y);
@@ -573,8 +578,8 @@ public sealed partial class ClassicSurface
         }
         PopFade(g, st);
         float y = top + tabH + 34 * s;
-        bool asked = tab == "ranked" ? c.RankedAsked : tab != "mastery" || (c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked);
-        int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : 1;
+        bool asked = tab == "ranked" ? c.RankedAsked : tab == "gsp" ? c.Asked : tab != "mastery" || (c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked);
+        int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : tab == "gsp" ? c.Top.Count : 1;
         BoardShows(tab + (tab == "ranked" ? c.RankedRegion : tab == "mastery" ? c.BoardFighter : "") + (had > 0 ? "." : asked ? "0" : "?"));
         if (tab == "me") { CardShows(); st = ProfileIn(g, 0, _boardSide, Math.Max(_vaultAt, _cardAt)); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
 
@@ -654,7 +659,7 @@ public sealed partial class ClassicSurface
         var lines = Wrap2(g, UiLocale.Text(line), FB(16.5f * s), Math.Min(room, 520 * s));
         float y = top + (bottom - top - 2 * disc - 54 * s - lines.Count * 24 * s - (again != "" ? th + 30 * s : 0)) / 2;
         using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.Black, .56f)))) g.FillEllipse(b, cx - disc, y, 2 * disc, 2 * disc);
-        LivingMark(g, mark, cx, y + disc, z, again != "" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_vaultAt, _viewAt)));   // (Feel.cs)
+        LivingMark(g, mark, cx, y + disc, z, mark == "plug" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_vaultAt, _viewAt)));   // (Feel.cs)
         y += 2 * disc + 30 * s;
         title = UiLocale.Text(title);
         PaintName(g, title, cx, y, px * Math.Min(1, room / NameWidth(title, px)), Color.White, 0, Color.Transparent);
@@ -823,7 +828,8 @@ public sealed partial class ClassicSurface
         }
         float cName = mastery ? cIcon + icon + 12 * s : cIcon;
         BoardHead(g, top, ("Player", cName, false), (mastery ? "Points" : "GSP", cPoints, true));
-        BoardRows(g, count, mastery || c.Mine == null ? -1 : c.Top.FindIndex(r => r.Id == c.Mine.Id), x, cw, top, bottom, (i, y, h) =>
+        int own = mastery ? c.Mastery?.Rank is { Id.Length: > 0 } me ? rows!.FindIndex(r => r.Id == me.Id) : -1 : c.Mine == null ? -1 : c.Top.FindIndex(r => r.Id == c.Mine.Id);
+        BoardRows(g, count, own, x, cw, top, bottom, (i, y, h) =>
         {
             string who, points; long place;
             if (mastery)

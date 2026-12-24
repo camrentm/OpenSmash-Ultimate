@@ -22,7 +22,7 @@ static class ProfileChecks
         c.RankedRows=RankedBoard.Parse("["+string.Join(",",Players.Select((p,i)=>$"{{\"rank\":{i+1},\"username\":\"{p.Name}\",\"tag\":{p.Tag},\"rating\":{p.Rating},\"wins\":{p.Wins},\"losses\":{p.Losses},\"placed\":true,\"tier\":\"{p.Tier}\",\"tier_color\":\"{p.Color}\",\"fighters\":[{string.Join(",",p.Fighters.Select(f=>$"{{\"fighter\":\"{f}\",\"games\":9}}"))}]}}"))+"]");
         c.RankedAsked=true;c.TopMasteryAsked=true;c.MasteryAsked=true;
         string[] keys=["jack","fox","pickel","snake","gamewatch","peach","kirby","roy","yoshi","link"];
-        c.TopMastery=Players.Select((p,i)=>new MasteryRow{Id="p"+i,Name=p.Name,Points=48200-i*3170,Veteran=1000,Pos=i+1,MainFighter=keys[i]}).ToList();
+        c.TopMastery=Players.Select((p,i)=>new MasteryRow{Id="p"+i,Name=p.Name,Points=new[]{48200,40730,32410,26050,21860,18300,14220,10980,7740,5150}[i],Veteran=1000,Pos=i+1,MainFighter=keys[i]}).ToList();
         void Frame(string name)
         {
             // (the first draw picks what is selected; a second later its flash and the slide are over)
@@ -62,7 +62,7 @@ static class ProfileChecks
             surface.Navigate("profile");surface.Activate("comp:tab:me");Frame($"profile-new-out-{w}x{h}");Clear("signed out",w,h);Check(Selected()=="community:signin","Profile: signing in is selected first");Reach("signed out",w,h);
             c.Me=new Profile{Username="Player",Tag=7};
             c.Mastery=Mastery.ParseServiceMe("[{\"fighter\":\"gamewatch\",\"points\":8300,\"veteran\":1000,\"total\":12400,\"games\":131,\"wins\":80},{\"fighter\":\"trail\",\"points\":6000,\"veteran\":1000,\"total\":7150,\"games\":84,\"wins\":45},{\"fighter\":\"kirby\",\"points\":2100,\"veteran\":0,\"total\":2100,\"games\":37,\"wins\":15},{\"fighter\":\"snake\",\"points\":900,\"veteran\":0,\"total\":900,\"games\":12,\"wins\":7},{\"fighter\":\"yoshi\",\"points\":310,\"veteran\":0,\"total\":310,\"games\":6,\"wins\":2}]")!;
-            c.Mastery.Rank=Mastery.ParseServiceRank("[{\"pos\":12,\"id\":\"me\",\"total\":22860,\"total_count\":340,\"main_fighter\":\"gamewatch\"}]");
+            c.Mastery.Rank=Mastery.ParseServiceRank("[{\"pos\":5,\"id\":\"p4\",\"total\":22860,\"total_count\":340,\"main_fighter\":\"gamewatch\"}]");
             surface.Activate("comp:tab:me");Frame($"profile-new-me-{w}x{h}");Clear("the account",w,h);Reach("the account",w,h);
             surface.Activate("comp:tab:ranked");Frame($"profile-new-ranked-{w}x{h}");Clear("ranked",w,h);Reach("ranked",w,h);
             surface.Activate("comp:tab:mastery");Frame($"profile-new-mastery-{w}x{h}");Clear("mastery",w,h);Reach("mastery",w,h);
