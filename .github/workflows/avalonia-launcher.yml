@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       windows_only:
-        description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts); empty runs everything
+        description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts), or old-install; empty runs everything
         type: string
         default: ''
 permissions:
@@ -36,7 +36,8 @@ jobs:
           python-version: '3.12'
       # (what tools/os_mods.py needs: some checks add mods with it)
       - run: python -m pip install -q zstandard pycryptodomex
-      - run: dotnet run --project tests/desktop -c Release -- ${{ inputs.windows_only }}
+      - if: inputs.windows_only != 'old-install'
+        run: dotnet run --project tests/desktop -c Release -- ${{ inputs.windows_only }}
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
           OPENSMASH_TEST_LOG_PICTURES: ${{ inputs.windows_only && '1' || '' }}
@@ -49,8 +50,17 @@ jobs:
           retention-days: 14
       - if: ${{ !inputs.windows_only }}
         run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
-      - if: ${{ !inputs.windows_only }}
+      - if: ${{ !inputs.windows_only || inputs.windows_only == 'old-install' }}
         run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
+      # an install that OpenSmash.exe made, opened by both launchers in turn and updated by this one
+      - if: runner.os == 'Windows' && (!inputs.windows_only || inputs.windows_only == 'old-install')
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish OpenSmash.Launcher -c Release -p:Version=99.0.0 -o dist/old-launcher
+          python -X utf8 -u tests/test_avalonia_old_install.py -v
+        env:
+          OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
+          OPENSMASH_TEST_LOG_PICTURES: ${{ inputs.windows_only && '1' || '' }}
       # the published program itself: that it opens, answers, and how long that takes
       - if: runner.os != 'Linux' && !inputs.windows_only
         run: python -m unittest discover -s tests -p test_avalonia_published.py -v
