@@ -1,0 +1,220 @@
+// The boxes that ask or tell something: a title on black, a few words, and the answers as tiles side by side. A box springs open
+// over the darkened page and is gone at once when it is answered. The chosen answer has the menus' yellow frame.
+using System.Drawing;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    sealed record Answer(string Id, string Text, bool Main = false, bool On = true);
+    /// <param name="Key">the same for as long as it is the same question</param>
+    /// <param name="Extra">paints what stands between the words and the answers, in the box's inner width: at x, y, width</param>
+    /// <param name="Still">it only fades in, for a text box of the window's own that lies over it</param>
+    sealed record Question(object Key, string Title, (string Text, float Px)[] Words, Answer[] Answers, float Wide = 660,
+        float ExtraHeight = 0, Action<Graphics, float, float, float>? Extra = null, bool Still = false);
+
+    readonly Dictionary<object, (Question Q, double At)> _asked = [];
+    readonly HashSet<object> _askedNow = [];
+    (Question Q, double At)? _askedLast;
+
+    void PaintQuestions(Graphics g, int W, int H)
+    {
+        _askedNow.Clear();
+        if (_pluginPrompt) PaintPluginPrompt(g, W, H);
+        if (_newModsPrompt) PaintNewModsPrompt(g, W, H);
+        if (_rebuildPrompt) PaintRebuildPrompt(g, W, H);
+        if (_shaderPrompt) PaintShaderPrompt(g, W, H);
+        if (_updatePrompt) PaintUpdatePrompt(g, W, H);
+        if (_sharePrompt) PaintSharePrompt(g, W, H);
+        if (_checkModsPrompt) PaintCheckModsPrompt(g, W, H);
+        if (_presetAsk != "") PaintPresetAsk(g, W, H);
+        if (_modal != null) PaintModal(g, W, H);
+        foreach (var gone in _asked.Keys.Where(k => !_askedNow.Contains(k)).ToArray()) { _askedLast = (_asked[gone].Q, Now); _asked.Remove(gone); }
+        if (_askedLast is not { } last) return;
+        float left = Lively && _askedNow.Count == 0 ? 1 - (float)(Now - last.At) / .09f : 0;
+        if (left is <= 0 or > 1) { _askedLast = null; return; }
+        int hits = _hits.Count;
+        PaintBox(g, W, H, last.Q, left, .97f + .03f * left);
+        _hits.RemoveRange(hits, _hits.Count - hits);   // (nothing of a box that is going can be pressed)
+    }
+
+    // The question's own hits lie over a block that keeps the page from being pressed.
+    void Ask(Graphics g, int W, int H, Question q)
+    {
+        _askedNow.Add(q.Key);
+        double at = _asked.TryGetValue(q.Key, out var was) ? was.At : Now;
+        _asked[q.Key] = (q, at);
+        float t = Lively ? Clamp01((float)(Now - at) / .15f) : 1, u = t - 1;
+        PaintBox(g, W, H, q, Clamp01(t * 2.2f), q.Still ? 1 : .86f + .14f * (1 + 2.4f * u * u * u + 1.4f * u * u));   // (a little past its size, then back)
+    }
+
+    static readonly Color AskInk = Color.FromArgb(255, 32, 38, 46);
+    const float AskPad = 36, AskHead = 64, AskButton = 54;
+    void PaintBox(Graphics g, int W, int H, Question q, float seen, float size)
+    {
+        float s = _s, mw = Math.Min(q.Wide * s, W - 40 * s), pad = AskPad * s, inner = mw - 2 * pad, gap = 16 * s, bh = AskButton * s;
+        using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
+
+        // the answers, all as wide as the longest: beside each other, or above each other in a window too narrow for that
+        float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, q.Answers.Max(a => ArtworkTheme.TextWidth(g, a.Text, FB(18 * s, true))) + 60 * s);
+        int across = Math.Max(1, q.Answers.Length); bool stacked = false;
+        if (across * wide + (across - 1) * gap > inner)
+        {
+            float fit = (inner - (across - 1) * gap) / across;
+            if (fit >= wide * .8f || fit >= 150 * s) wide = fit; else { (stacked, across) = (true, 1); wide = Math.Min(inner, wide * 1.4f); }
+        }
+        int down = stacked ? q.Answers.Length : q.Answers.Length > 0 ? 1 : 0;
+        float answers = down * bh + Math.Max(0, down - 1) * gap;
+
+        // the words, smaller when a long list would not fit
+        float extra = q.ExtraHeight * s, room = H - 40 * s - AskHead * s - 26 * s - extra - 30 * s - answers - 30 * s, small = 1;
+        float[] tall; float words;
+        while (true)
+        {
+            tall = q.Words.Select(p => p.Text == "" ? 0 : g.MeasureString(OpenSmash.Launcher.UiLocale.Text(p.Text), FB(p.Px * small * s), (int)inner).Height + 4 * s).ToArray();
+            words = tall.Sum() + Math.Max(0, tall.Count(t => t > 0) - 1) * 14 * s;
+            if (words <= room || small < .7f) break;
+            small -= .06f;
+        }
+        words = Math.Min(words, Math.Max(room, 20 * s));
+        float mh = AskHead * s + 26 * s + words + extra + 30 * s + answers + 30 * s, mx = MathF.Round((W - mw) / 2), my = MathF.Round((H - mh) / 2);
+
+        var st = PushFade(g, seen, 0);
+        g.TranslateTransform(W / 2f * (1 - size), H / 2f * (1 - size)); g.ScaleTransform(size, size);
+        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, mx - 4 * s, my - 4 * s, mw + 8 * s, mh + 8 * s);
+        using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 248, 250)))) g.FillRectangle(b, mx, my, mw, mh);
+        PromptHead(g, q.Title, mx, my, mw);
+        float y = my + (AskHead + 26) * s, end = y + words;
+        for (int i = 0; i < q.Words.Length; i++)
+        {
+            if (tall[i] <= 0 || y >= end) continue;
+            ArtworkTheme.DrawWrapped(g, q.Words[i].Text, FB(q.Words[i].Px * small * s), A(q.Words[i].Px >= q.Words[0].Px ? AskInk : ArtworkTheme.Mix(AskInk, Color.White, .3f)), mx + pad - 2 * s, y, inner + 4 * s, Math.Min(tall[i], end - y));
+            y += tall[i] + 14 * s;
+        }
+        q.Extra?.Invoke(g, mx + pad, end, inner);
+        float ay = my + mh - 30 * s - answers, ax = mx + (mw - across * wide - (across - 1) * gap) / 2;
+        for (int i = 0; i < q.Answers.Length; i++)
+        {
+            var a = q.Answers[stacked ? q.Answers.Length - 1 - i : i];   // (the main one is the last beside the others, the first above them)
+            PaintAnswer(g, a, stacked ? ax : ax + i * (wide + gap), stacked ? ay + i * (bh + gap) : ay, wide, bh, 18 * s);
+        }
+        PopFade(g, st);
+    }
+
+    // One answer: a slanted tile, yellow for what the box is for and slate for the others, framed while it is the chosen one.
+    void PaintAnswer(Graphics g, Answer a, float x, float y, float w, float h, float px)
+    {
+        float s = _s, k = Math.Min(h * .24f, 13 * s);
+        (float, float)[] shape = [(x + k, y), (x + w, y), (x + w - k, y + h), (x, y + h)];
+        bool on = a.On && _hover == a.Id;
+        void Fill((float X, float Y)[] at, Color c) { using var p = PolyPath(at); using var b = new SolidBrush(A(c)); g.FillPath(b, p); }
+        Pressable(g, a.Id, shape, () =>
+        {
+            if (on) { Fill(Wider(shape, 8 * s), FrameOrange); Fill(Wider(shape, 6.5f * s), FrameYellow); BreatheFrame(g, shape, 6 * s, 3.5f * s); }
+            Fill(Wider(shape, 3 * s), a.On ? Color.Black : Color.FromArgb(255, 150, 156, 163));
+            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(ArtworkTheme.Accent) : Color.FromArgb(255, 47, 56, 66);
+            Fill(shape, fill);
+            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Main ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
+            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Main ? Color.FromArgb(255, 44, 32, 6) : Color.White;
+            string text = OpenSmash.Launcher.UiLocale.Text(a.Text);
+            float at = Math.Min(px, px * (w - 40 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
+            var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
+            ArtworkTheme.Label(g, text, f, A(ink), x + (w - tw) / 2, y, h);
+        });
+        if (a.On) AddHit(a.Id, x, y, w, h);
+    }
+
+    void PaintModal(Graphics g, int W, int H)
+    {
+        var m = _modal!;
+        _hits.Clear();
+        var answers = new List<Answer>();
+        if (m.No != "") answers.Add(new("modal:no", m.No));
+        if (m.Mid != "") answers.Add(new("modal:mid", m.Mid));
+        answers.Add(new("modal:yes", m.Yes, true));
+        Ask(g, W, H, new(m, m.Title, [(m.Body, 18)], [.. answers], m.Mid != "" ? 780 : 640));
+    }
+
+    void PaintPluginPrompt(Graphics g, int W, int H)
+    {
+        AddHit("plugin_prompt:block", 0, 0, W, H);
+        string title = _pluginPromptKind == "refresh" ? "Refresh plugin" : "Update plugins";
+        Ask(g, W, H, new("plugin", title, [(_pluginPromptText, 18)],
+            [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)], 760));
+    }
+
+    void PaintNewModsPrompt(Graphics g, int W, int H)
+    {
+        AddHit("newmods:block", 0, 0, W, H);
+        int count = _newMods.Count;
+        bool build = _newMods.Any(n => !ModHasPlugin(n));
+        string names = string.Join(", ", _newMods.Take(4));
+        if (count > 4) names += OpenSmash.Launcher.UiLocale.Format(" and {0} more", count - 4);
+        string body = OpenSmash.Launcher.UiLocale.Format(count == 1 ? "{0} is new in the mods folder." : "{0} are new in the mods folder.", names);
+        body += OpenSmash.Launcher.UiLocale.Text(build
+            ? count == 1 ? " Build its plugin now, or your other mods break. Only the plugin is built, not the game." : " Build their plugins now, or your other mods break. Only the plugins are built, not the game."
+            : count == 1 ? " Add it now, or your other mods break." : " Add them now, or your other mods break.");
+        Ask(g, W, H, new("newmods", count == 1 ? "New mod found" : "New mods found", [(body, 18)], [new("newmods:build", build ? "Build plugin" : "Add mod", true)], 700));
+    }
+
+    void PaintRebuildPrompt(Graphics g, int W, int H)
+    {
+        AddHit("rebuild_prompt:block", 0, 0, W, H);
+        Ask(g, W, H, new("rebuild", "Rebuild plugins",
+            [("Refresh plugin only rebuilds the mod plugins. Use it when a moveset or plugin changes.", 18), ("Update plugins also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.", 18)],
+            [new("rebuild_prompt:cancel", "Cancel"), new("rebuild_prompt:refresh", "Refresh plugin"), new("rebuild_prompt:update", "Update plugins", true)], 760));
+    }
+
+    void PaintShaderPrompt(Graphics g, int W, int H)
+    {
+        AddHit("shader_prompt:block", 0, 0, W, H);
+        Ask(g, W, H, new("shaders", "Finish shaders",
+            [("Shaders aren't done yet, so effects can stutter the first time they show up. Pick how hard this PC works on them. You can play while they compile.", 18)],
+            [new("shader_prompt:later", "Later"), new("shader_prompt:low", "Low"), new("shader_prompt:medium", "Medium"), new("shader_prompt:high", "High", true)], 820));
+    }
+
+    void PaintUpdatePrompt(Graphics g, int W, int H)
+    {
+        AddHit("update_prompt:block", 0, 0, W, H);
+        Ask(g, W, H, new("update", "Update detected", [(_updateMessage, 19), (_updateDetail ?? "", 16)],
+            [new("update_prompt:later", "Remind later"), new("update_prompt:update", "Update", true, !_updateApplying)], 700, 52, (d, x, y, w) =>
+            {
+                float s = _s, z = 24 * s, by = y + 16 * s, h = 36 * s, top = by + (h - z) / 2; const string text = "Don't show this again";
+                bool on = _hover == "update_prompt:dont";
+                (float, float)[] box = [(x, top), (x + z, top), (x + z, top + z), (x, top + z)];
+                void Fill((float X, float Y)[] at, Color c) { using var p = PolyPath(at); using var b = new SolidBrush(A(c)); d.FillPath(b, p); }
+                if (on) Fill(Wider(box, 6 * s), FrameYellow);
+                Fill(Wider(box, 2.5f * s), Color.Black); Fill(box, _updateDontShow ? Vivid(ArtworkTheme.Accent) : Color.White);
+                if (_updateDontShow)
+                    using (var pen = new Pen(A(Color.White), 3.4f * s) { LineJoin = LineJoin.Miter })
+                        d.DrawLines(pen, new[] { new PointF(x + z * .2f, top + z * .52f), new PointF(x + z * .42f, top + z * .74f), new PointF(x + z * .8f, top + z * .28f) });
+                ArtworkTheme.Label(d, text, FB(16 * s), A(AskInk), x + z + 14 * s, by, h);
+                AddHit("update_prompt:dont", x - 6 * s, by, z + 26 * s + ArtworkTheme.TextWidth(d, text, FB(16 * s)), h);
+            }));
+    }
+
+    // (two rows, each a code (one line of text to paste in a chat) or a file: yours out, a friend's in)
+    void PaintSharePrompt(Graphics g, int W, int H)
+    {
+        AddHit("share_prompt:block", 0, 0, W, H);
+        Ask(g, W, H, new("share", "Share mods",
+            [("Send your mods to a friend as a code or a file, or install a friend's. The mods download from GameBanana.", 18)],
+            [new("share_prompt:cancel", "Close")], 760, 16 + 2 * 70, (d, x, y, w) =>
+            {
+                float s = _s, gap = 16 * s, bw = Math.Min(200 * s, (w - 190 * s) / 2 - gap), left = x + w - 2 * bw - gap, ry = y + 22 * s;
+                foreach (var (name, code, codeText, file, fileText) in new[] { ("Your mods", "share_prompt:copy", "Copy code", "share_prompt:share", "Save file"), ("A friend's mods", "share_prompt:paste", "Paste code", "share_prompt:install", "Open file") })
+                {
+                    var (f, shown) = FitNav(d, name, 19 * s, left - x - 14 * s);
+                    ArtworkTheme.Label(d, shown, f, A(AskInk), x, ry, 50 * s);
+                    PaintAnswer(d, new(code, codeText, true), left, ry, bw, 50 * s, 17 * s);
+                    PaintAnswer(d, new(file, fileText), left + bw + gap, ry, bw, 50 * s, 17 * s);
+                    ry += 70 * s;
+                }
+            }));
+    }
+
+    void PaintCheckModsPrompt(Graphics g, int W, int H)
+    {
+        AddHit("check_prompt:block", 0, 0, W, H);
+        Ask(g, W, H, new("check", "Check mods", [(_checkModsText, 17)],
+            _checkModsUpdates.Count > 0 ? [new("check_prompt:close", "Close"), new("check_prompt:install", "Install updates", true)] : [new("check_prompt:close", "Close")], 760));
+    }
+}
