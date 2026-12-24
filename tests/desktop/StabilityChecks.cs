@@ -14,12 +14,18 @@ static class StabilityChecks
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
     static void Check(bool condition, string message) { if (!condition) throw new Exception("FAIL " + message); Console.WriteLine("PASS " + message); }
 
-    public static void Run(string temporary)
+    static Project Install(string root)
     {
-        string root = Path.Combine(temporary, "stability-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "config", "version.ini"), "1");
         var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        return project;
+    }
+
+    public static void Run(string temporary)
+    {
+        string root = Path.Combine(temporary, "stability-checks");
+        var project = Install(root);
         Presets(); Keyboard(Path.Combine(root, "keys.ini"));
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
@@ -88,11 +94,32 @@ static class StabilityChecks
             }
             finally { MainWindow.ModStatusPatience = patience; File.WriteAllText(tool, ""); s.Activate("modal:yes"); }
 
+            // a folder that the system opens with nothing (no xdg-open, or it is gone)
+            if (!OperatingSystem.IsMacOS()) { string gone = Path.Combine(root, "no such folder"), was = Environment.GetEnvironmentVariable("PATH")!; try { if (OperatingSystem.IsLinux()) Environment.SetEnvironmentVariable("PATH", ""); s.OpenOrSay(gone); } finally { Environment.SetEnvironmentVariable("PATH", was); } Check(s.HasPrompt, "a folder that can't be opened is named"); s.Activate("modal:yes"); }
+
             // left open for days, with an error now and then; and an error with every picture
             long now = 0; bool closed = false; for (int i = 0; i < 100; i++) closed |= LauncherCrash.TooMany(now += 10_000); bool loop = false; for (int i = 0; i < 30; i++) loop |= LauncherCrash.TooMany(now += 16);
             Check(!closed && loop, "single errors never add up to closing the launcher, one that keeps coming back does");
         }
         finally { window.Close(); }
+    }
+
+    // Every page, at sizes that change, again and again: what is kept to draw them has a limit. (Linux, and only when asked for: --stress memory)
+    public static void Memory(string root, int rounds)
+    {
+        var read = new List<long>(); Install(root);
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show(); var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
+        s.SetNews([new Notice { Id = "a", Title = "Post", Text = "Text", Button = "Open the page", Url = "https://ssbuarena.com/" }, new Notice { Id = "b", Title = "Post", Text = "Text" }]);
+        for (int r = 0; r < rounds; r++)
+        {
+            (window.Width, window.Height) = r % 3 == 0 ? (960, 540) : r % 3 == 1 ? (1440, 810) : (640 + r * 37 % 900, 360 + r * 23 % 500);
+            foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup_modding" }) { s.Navigate(page); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
+            foreach (string menu in new[] { "vanilla", "modded", "hdr", "arena" }) { s.Navigate("play"); s.Activate("play:open:" + menu); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } } }
+            if (r % 5 == 4) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); read.Add(Private()); Console.WriteLine($"  round {r + 1}: {read[^1]} MB"); }
+        }
+        window.Close(); int third = read.Count / 3; double early = read.Skip(third).Take(third).Average(), late = read.TakeLast(third).Average();   // (single readings differ by 40 MB)
+        Check(late - early < 40, $"memory stays level over {rounds} rounds through every page: {early:0} MB in the middle third, {late:0} MB in the last");
+        static long Private() => long.Parse(File.ReadLines("/proc/self/smaps_rollup").First(l => l.StartsWith("Private_Dirty")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
     }
 
     static void Presets()

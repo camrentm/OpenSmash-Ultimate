@@ -38,6 +38,8 @@ static class CardPictures
         }
         new Thread(Paint) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "pictures" }.Start();
     }
+    /// <summary>whether it can be shown without the card working it out first. If not, it is on its way</summary>
+    public static bool Has(Bitmap kept) { if (!Ready || kept.OnCard != null) return true; Want(kept, true); return false; }
     static void Paint()
     {
         while (true)

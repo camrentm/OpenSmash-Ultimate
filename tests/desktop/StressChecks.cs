@@ -71,16 +71,26 @@ static class StressChecks
         void Press(Key key) { var with = random.Next(12) == 0 ? RawInputModifiers.Control : RawInputModifiers.None; window.KeyPress(key, with, PhysicalKey.None, null); window.KeyRelease(key, with, PhysicalKey.None, null); }
         (string Id, System.Drawing.RectangleF R)[] Spots() => ((List<(string Id, System.Drawing.RectangleF R)>)hits.GetValue(s)!).Where(h => h.Id is not ("close" or "min" or "max")).ToArray();
         Avalonia.Point In(System.Drawing.RectangleF r) => new(r.X + r.Width * random.NextDouble(), r.Y + r.Height * random.NextDouble());
-        bool locked = false; FileStream? held = null;
+        bool locked = false, gone = false; FileStream? held = null;
+        bool small = new DriveInfo(root).TotalSize < 64 << 20;
+        void Back() { if (!gone) return; if (Directory.Exists(root)) Directory.Delete(root, true); Directory.Move(root + " unplugged", root); gone = false; }
         void Damage()
         {
-            string name = One(files), file = Path.Combine(root, "config", name); int how = random.Next(10); Did($"{name} damaged ({how})");
-            if (how == 8 && !OperatingSystem.IsWindows())
+            string name = One(files), file = Path.Combine(root, "config", name); int how = random.Next(12); Did($"{name} damaged ({how})");
+            if (how == 8 && !gone && !OperatingSystem.IsWindows())
             {   // (a folder that can't be written to, or not even read, until the next time. Root may do both all the same: run this as another user)
                 locked = !locked; foreach (string folder in new[] { "config", "build", "mods" }) File.SetUnixFileMode(Path.Combine(root, folder), locked ? One([(UnixFileMode)0, UnixFileMode.UserRead | UnixFileMode.UserExecute]) : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); return;
             }
             if (locked) return;
             held?.Dispose(); held = null;
+            if (gone) { Back(); return; }
+            string ballast = Path.Combine(root, "ballast"); if (File.Exists(ballast)) { File.Delete(ballast); return; }
+            if (how == 11)
+            {   // (no room left, until the next time. Only where the temporary folder is a small drive of its own, as in: mount -t tmpfs -o size=8m tmpfs /tmp/small, then TMPDIR=/tmp/small)
+                if (small) try { using var all = File.Create(ballast); for (; ; ) { all.Write(new byte[512]); all.Flush(); } } catch (IOException) { }
+                return;
+            }
+            if (how == 10 && !OperatingSystem.IsWindows()) { Directory.Move(root, root + " unplugged"); gone = true; return; }   // (the drive it is on, until the next time)
             if (how == 9) { if (File.Exists(file)) held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return; }   // (another program holds it, until the next time)
             if (Directory.Exists(file)) { Directory.Delete(file); return; }
             byte[] noise = new byte[random.Next(1, 3000)]; random.NextBytes(noise);
@@ -106,11 +116,11 @@ static class StressChecks
                 case 8: Did("a prompt"); _ = random.Next(5) switch { 0 => s.ShowPluginPrompt(true, One(Texts)), 1 => s.ShowRebuildPrompt(), 2 => s.ShowShaderPrompt(), 3 => s.ShowUpdatePrompt(), _ => s.ChooseModImport() }; break;
                 case 9: Did("check"); s.ShowModCheck(One(Texts), []); break;
                 case 10: Did("back in front"); s.ReloadSettingsIfChanged(); s.NewsReadReload(); break;
-                case 11: Did("the project again"); s.SetProject(new Project(root, Project.CurrentPlatform)); break;
+                case 11: Did("the project again"); s.SetProject(project); break;
                 default:
                     Did("an install"); s.Navigate("setup"); s.BeginInstall(); Frame(.1);
                     foreach (string line in new[] { "[1/9] Check the tools", "##ssbu {", "##ssbu []", "##ssbu {\"ev\":\"plan\",\"steps\":[{\"id\":\"build\",\"title\":\"Build\",\"est_s\":0}]}", "##ssbu {\"ev\":\"progress\",\"id\":\"build\",\"done\":5,\"total\":0}", "[####------]  4% about 25 min left", "SHADER_PRIORITY?", "ERROR: " + One(Texts) }) if (random.Next(3) > 0) { s.ReceiveInstallLine(line); Frame(.05); }
-                    s.EndInstall(random.Next(3)); Frame(.3); s.SetProject(new Project(root, Project.CurrentPlatform)); break;
+                    s.EndInstall(random.Next(3)); Frame(.3); s.SetProject(project); break;
             }
         }
         // Whatever is open: the keys lead back to Play, and Play still answers. (On Controls opened with the mouse a controller
@@ -152,7 +162,7 @@ static class StressChecks
             }
         }
         catch (Exception e) { throw new Exception($"FAIL stress {seed} after: {string.Join(", ", last)}\n{(e as TargetInvocationException)?.InnerException ?? e}"); }
-        finally { held?.Dispose(); if (!OperatingSystem.IsWindows()) foreach (string folder in new[] { "config", "build", "mods" }) File.SetUnixFileMode(Path.Combine(root, folder), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); s.GameRunning = s.StartingGame = s.OperationRunning = false; s.StopMenuPads(); try { window.Close(); } catch (Exception) when (last.Count > 0) { } }
+        finally { held?.Dispose(); Back(); if (!OperatingSystem.IsWindows()) foreach (string folder in new[] { "config", "build", "mods" }) File.SetUnixFileMode(Path.Combine(root, folder), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); s.GameRunning = s.StartingGame = s.OperationRunning = false; s.StopMenuPads(); try { window.Close(); } catch (Exception) when (last.Count > 0) { } }
         Console.WriteLine($"PASS stress {seed}: {steps} steps with controllers, damaged files, games and jobs; slowest {slowest * 1000:0} ms ({slow})");
     }
 }
