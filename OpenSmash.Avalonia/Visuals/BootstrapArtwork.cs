@@ -163,13 +163,15 @@ public sealed partial class ClassicSurface
         double fraction = DownloadPart, shown = DownloadShare;
         bool unknown = _bootstrapPhase == "download" && _bootstrapTotal <= 0;
         int at = _bootstrapPhase switch { "download" => 0, "verify" => 1, "extract" => 2, _ => 3 };
-        string amount = at == 0 ? _bootstrapTotal > 0 ? $"{_bootstrapDone / 1048576d:N1} / {_bootstrapTotal / 1048576d:N1} MB" : $"{_bootstrapDone / 1048576d:N1} MB" : at == 2 && _bootstrapTotal > 0 ? $"{_bootstrapDone:N0} / {_bootstrapTotal:N0}" : "";
+        string amount = at == 0 ? Megabytes(_bootstrapTotal > 0 ? $"{_bootstrapDone / 1048576d:N1} / {_bootstrapTotal / 1048576d:N1}" : $"{_bootstrapDone / 1048576d:N1}") : at == 2 && _bootstrapTotal > 0 ? $"{_bootstrapDone:N0} / {_bootstrapTotal:N0}" : "";
         var steps = new[] { "Download", "Check the download", "Unpack", "Open setup" }.Select((name, i) => new SetupStep(name, i < at ? "done" : i == at ? "run" : "wait", i == at ? amount : "", i == at && _bootstrapTotal > 0 ? (float)fraction : -1)).ToList();
-        PaintSetupWork(g, x, top, w, by - 30 * s - top, unknown ? -1 : (float)shown, null, unknown ? $"{_bootstrapDone / 1048576d:N1} MB" : $"{shown * 100:0}%", "", "", false, (rx, rw, room) =>
+        PaintSetupWork(g, x, top, w, by - 30 * s - top, unknown ? -1 : (float)shown, null, unknown ? Megabytes($"{_bootstrapDone / 1048576d:N1}") : $"{shown * 100:0}%", "", "", false, (rx, rw, room) =>
         {
             float high = Math.Min(room, 4 * 66 * s); PaintSetupSteps(g, steps, rx, top + Math.Clamp((room - high) * .4f, 0, 60 * s), rw, high, 66);
         });
         var st = PushIn(g, 5); SetupStopButton(g, "bootstrap:cancel", _bootstrapCancelling ? "Cancelling\u2026" : "Cancel", _bootstrapCancelling, x + 4 * s, by, "Stops the download."); PopFade(g, st);
         _help = OpenSmash.Launcher.UiLocale.Text(_status);
     }
+
+    static string Megabytes(string amount) => OpenSmash.Launcher.UiLocale.Format("{0} MB", amount);
 }
