@@ -194,7 +194,7 @@ public sealed partial class ClassicSurface
         }
         else if (id == "keys:player") StepKeyboardPlayer(1);
         else if (id == "keys:less") StepKeyboardPlayer(-1);
-        else if (id == "keys:reset") Said(map.Reset);
+        else if (id == "keys:reset") AskReset();
         return true;
     }
 

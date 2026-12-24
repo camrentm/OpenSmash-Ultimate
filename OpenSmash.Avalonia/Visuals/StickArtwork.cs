@@ -44,6 +44,10 @@ internal sealed class StickState
     }
 
     // The sliders back on what the pad's section holds (or its defaults).
+    // One slider as it is without a line of its own in the file.
+    int DefaultOf(bool dz, int stick) { var (d, r) = StickZones.Read(StickZones.Clear(IniText(), Selected!), Selected!); return (dz ? d : r)[stick]; }
+    public bool IsDefault(bool dz, int stick) => Selected == null || (dz ? Deadzone : Range)[stick] == DefaultOf(dz, stick);
+    public void Default(bool dz, int stick) { if (Selected == null) return; if (dz) SetDeadzone(stick, DefaultOf(dz, stick)); else SetRange(stick, DefaultOf(dz, stick)); }
     void SyncSliders()
     {
         if (Selected == null) { Deadzone[0] = Deadzone[1] = 0; Range[0] = Range[1] = 100; return; }

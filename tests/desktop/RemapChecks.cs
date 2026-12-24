@@ -201,13 +201,11 @@ static class RemapChecks
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "remap:set:A", "remap: Right from X: A (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:set:B", "remap: Down: B, which has no Default while it was not changed (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "remap:set:B", "remap: Down: B (" + surface.RemapFocus + ")");
             surface.Remap!.Write("B", "east"); surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
-            Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:clear:B", "remap: Right from B: its Default, once it was changed (" + surface.RemapFocus + ")");
-            Key(Avalonia.Input.PhysicalKey.Enter);
-            Check(!File.ReadAllText(ini).Contains("B = east") && surface.RemapFocus == "remap:set:B", "remap: Enter presses it: B back to its default");
+            Key(Avalonia.Input.PhysicalKey.Delete);
+            Check(!File.ReadAllText(ini).Contains("B = east") && surface.RemapFocus == "remap:set:B", "remap: Delete puts the chosen button, B, back to its default");
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Remap?.Capturing == "B", "remap: Enter waits for B's button");
             Key(Avalonia.Input.PhysicalKey.Escape);

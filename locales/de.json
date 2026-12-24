@@ -1784,6 +1784,13 @@
     "Ranked matches": "Ranked-Matches",
     "SSBU Arena did not take that change.": "SSBU Arena hat diese Änderung nicht übernommen.",
     "Save replays": "Replays speichern",
-    "They are made once from your game files (about 240 MB).": "Sie werden einmalig aus deinen Spieldateien erstellt (etwa 240 MB)."
+    "They are made once from your game files (about 240 MB).": "Sie werden einmalig aus deinen Spieldateien erstellt (etwa 240 MB).",
+    "Reset all": "Alles zurücksetzen",
+    "Reset this controller?": "Diesen Controller zurücksetzen?",
+    "Every button and stick setting of this controller goes back to default.": "Alle Tasten- und Stick-Einstellungen dieses Controllers werden auf Standard zurückgesetzt.",
+    "Reset the keyboard?": "Tastatur zurücksetzen?",
+    "Every key goes back to default.": "Alle Tasten werden auf Standard zurückgesetzt.",
+    "Mod X": "Mod X",
+    "Mod Y": "Mod Y"
   }
 }

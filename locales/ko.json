@@ -1783,6 +1783,13 @@
     "Ranked matches": "랭크전",
     "SSBU Arena did not take that change.": "SSBU Arena가 이 변경을 적용하지 않았습니다.",
     "Save replays": "리플레이 저장",
-    "They are made once from your game files (about 240 MB).": "게임 파일에서 한 번만 만듭니다(약 240MB)."
+    "They are made once from your game files (about 240 MB).": "게임 파일에서 한 번만 만듭니다(약 240MB).",
+    "Reset all": "모두 초기화",
+    "Reset this controller?": "이 컨트롤러를 초기화할까요?",
+    "Every button and stick setting of this controller goes back to default.": "이 컨트롤러의 모든 버튼 및 스틱 설정을 기본값으로 되돌립니다.",
+    "Reset the keyboard?": "키보드를 초기화할까요?",
+    "Every key goes back to default.": "모든 키를 기본값으로 되돌립니다.",
+    "Mod X": "Mod X",
+    "Mod Y": "Mod Y"
   }
 }

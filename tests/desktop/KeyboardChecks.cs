@@ -98,7 +98,7 @@ static class KeyboardChecks
             Key(PhysicalKey.Escape); Check(s.Keyboard.Capturing == null && s.OnPadPage, "keyboard page: Esc only cancels");
             Key(PhysicalKey.Enter); Key(PhysicalKey.G); Check(File.ReadAllText(ini).Contains("[leverless]") && s.Keyboard.Shown("X") == "G", "keyboard page: the next key is X's");
             Key(PhysicalKey.Enter); s.Activate("keys:key:" + (int)'H'); Check(s.Keyboard.Shown("X") == "H", "keyboard page: a key can be clicked on the drawing");
-            To("keys:set:X"); Key(PhysicalKey.ArrowRight); Check(s.RemapFocus == "keys:clear:X", "keyboard page: Right reaches the changed button's Default (" + s.RemapFocus + ")"); Key(PhysicalKey.Enter); Check(s.Keyboard.Shown("X") == "Space", "keyboard page: which is pressed with Enter");
+            To("keys:set:X"); Key(PhysicalKey.Delete); Check(s.Keyboard.Shown("X") == "Space" && s.RemapFocus == "keys:set:X", "keyboard page: Delete brings the chosen button's default key back");
             foreach (var (at, k, to) in new[] { ("LSTICK_UP", PhysicalKey.ArrowDown, "LSTICK"), ("LSTICK", PhysicalKey.ArrowDown, "LSTICK_DOWN"), ("LSTICK", PhysicalKey.ArrowLeft, "LSTICK_LEFT"), ("LSTICK_UP", PhysicalKey.ArrowRight, "LSTICK_RIGHT"), ("LSTICK_RIGHT", PhysicalKey.ArrowRight, "LEFT"), ("UP", PhysicalKey.ArrowDown, "DOWN"), ("RSTICK_DOWN", PhysicalKey.ArrowUp, "RSTICK") })
             { To("keys:set:" + at); Key(k); Check(s.RemapFocus == "keys:set:" + to, $"keyboard page: {k} from {at}: {to} ({s.RemapFocus})"); }
             var seen = new HashSet<string>(); var from = new Queue<string>(["keys:set:A"]);
@@ -114,7 +114,7 @@ static class KeyboardChecks
             Check(!values.ContainsKey("dpad_moves") && !values.ContainsKey("stick_taunts"), "controls: no D-pad moves and no Stick taunts");
             File.WriteAllText(ini, "[device default]\nstick_taunts = on\nA = east\n[device aa]\ndpad_moves = on\n"); pads.List.Add(new PadDevice(1, "Pro Controller", "switchpro", "aa"));
             s.Navigate("remap"); Step(); s.Activate("sticks:calibrate:0"); s.Sticks!.Cancel(); s.Remap!.Write("X", "south"); Check(File.ReadAllText(ini).Contains("X = south") && File.ReadAllText(ini).Contains("dpad_moves = on") && File.ReadAllText(ini).Contains("stick_taunts = on"), "controls: another change leaves them alone");
-            s.Activate("remap:reset"); string text = File.ReadAllText(ini); Check(!text.Contains("dpad_moves") && !text.Contains("stick_taunts") && text.Contains("A = east"), "controls: Reset takes them out\n" + text);
+            s.Activate("remap:reset"); Check(File.ReadAllText(ini).Contains("stick_taunts"), "controls: Reset all asks first"); s.Activate("modal:yes"); string text = File.ReadAllText(ini); Check(!text.Contains("dpad_moves") && !text.Contains("stick_taunts") && text.Contains("A = east"), "controls: Reset takes them out\n" + text);
             // (controllers always work in the background: no row for it, and an Off from the Windows launcher ends)
             File.AppendAllText(ini, "\n[general]\nbackground = 0\n"); typeof(ClassicSurface).GetMethod("ReadSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null); s.Navigate("remap"); Step();
             var hits = (System.Collections.IEnumerable)typeof(ClassicSurface).GetField("_hits", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!; Check(File.ReadAllText(ini).Contains("background = 1") && !hits.Cast<object>().Any(h => h.ToString()!.Contains("background")), "controls: controllers work in the background, without a setting for it");

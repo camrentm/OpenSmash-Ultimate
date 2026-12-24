@@ -192,7 +192,7 @@ public sealed partial class ClassicSurface
         // (one line goes, then the next comes, over a tenth of a second: never one over the other)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
-        float most = Math.Min(460 * s, W - CornerWidth(W) - 40 * s);
+        float most = Math.Min((OnPadPage ? 620 : 460) * s, W - CornerWidth(W) - 40 * s);
         if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
         float hints = PaintHints(g, 28 * s, y, h, most);   // (PadMenu.cs)
         if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);

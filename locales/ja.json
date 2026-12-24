@@ -1783,6 +1783,13 @@
     "Ranked matches": "ランク戦",
     "SSBU Arena did not take that change.": "SSBU Arenaがこの変更を受け付けませんでした。",
     "Save replays": "リプレイの保存",
-    "They are made once from your game files (about 240 MB).": "ゲームのファイルから一度だけ作成します（約240 MB）。"
+    "They are made once from your game files (about 240 MB).": "ゲームのファイルから一度だけ作成します（約240 MB）。",
+    "Reset all": "すべてリセット",
+    "Reset this controller?": "このコントローラーをリセットしますか？",
+    "Every button and stick setting of this controller goes back to default.": "このコントローラーのボタンとスティックの設定をすべて初期設定に戻します。",
+    "Reset the keyboard?": "キーボードをリセットしますか？",
+    "Every key goes back to default.": "すべてのキーを初期設定に戻します。",
+    "Mod X": "Mod X",
+    "Mod Y": "Mod Y"
   }
 }

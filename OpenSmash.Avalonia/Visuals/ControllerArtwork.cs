@@ -205,7 +205,7 @@ public sealed partial class ClassicSurface
             else if (id.StartsWith("remap:pad:") && int.TryParse(id[10..], out int pad)) { r.Choose(pad); st.Choose(pad); _keyboardPicked = false; _keyMap?.Cancel(); _padSays = ""; _remapFocus = _keys ? "remap:pads" : ""; }
             else if (id.StartsWith("remap:set:")) { st.Cancel(); r.BeginCapture(id[10..], byPad: _padKey); }
             else if (id.StartsWith("remap:clear:")) { r.Write(id[12..], null); _remapFocus = _keys ? "remap:set:" + id[12..] : ""; }
-            else if (id == "remap:reset") { st.Reset(); r.ResetPad(); }
+            else if (id == "remap:reset") AskReset();
             else if (id is "sticks:calibrate:0" or "sticks:calibrate:1") { r.CancelCapture(); st.Calibrate(id[^1] - '0'); _padSays = ""; }
             else known = StickSliderOf(id) != null;   // (a press sets a slider: DragStickSlider)
         });
@@ -216,10 +216,28 @@ public sealed partial class ClassicSurface
     // Right move a slider. Esc closes the list, then stops waiting for a button or a calibration, then goes back.
     string _remapFocus = "";
     internal string RemapFocus => _remapFocus;
-    static bool RemapFocusable(string id) => id.StartsWith("remap:") || id.StartsWith("sticks:") || id == "settings:pads" || id.StartsWith("keys:") && !id.StartsWith("keys:key:") && id != "keys:less";
+    static bool RemapFocusable(string id) => !id.Contains(":clear:") && (id.StartsWith("remap:") || id.StartsWith("sticks:") || id == "settings:pads" || id.StartsWith("keys:") && !id.StartsWith("keys:key:") && id != "keys:less");   // (the small Default on a changed one is the mouse's: here a button of the controller or Delete does it)
+
+    // What the arrows are on goes back to its default: Delete, or the pad's upper button (PadMenu.cs).
+    bool CanReset => OnPadPage && !InColumn && !HasPrompt && !PadsBusy && _keys && (_remapFocus.StartsWith("remap:set:") || _remapFocus.StartsWith("keys:set:") || StickSliderOf(_remapFocus) != null) && (OnKeyboard || _remap?.Ready == true);
+    void ResetFocused()
+    {
+        if (!CanReset) return;
+        string b = _remapFocus[(_remapFocus.LastIndexOf(':') + 1)..];
+        if (StickSliderOf(_remapFocus) is { } sl) { if (_sticks!.IsDefault(sl.Dz, sl.Stick)) Bump(Key.Right); else Said(() => _sticks.Default(sl.Dz, sl.Stick)); }
+        else if (OnKeyboard ? !_keyMap!.Changed(b) : Layout()?.Changed(b) != true) Bump(Key.Right);   // (it is there already: the nudge)
+        else Activate(_remapFocus.Replace(":set:", ":clear:"));
+    }
+    // All of this controller, or of the keyboard: asked first.
+    void AskReset()
+    {
+        if (OnKeyboard) Confirm("Reset the keyboard?", "Every key goes back to default.", () => { Said(_keyMap!.Reset); InvalidateVisual(); }, "Reset");
+        else if (_remap?.Ready == true) Confirm("Reset this controller?", "Every button and stick setting of this controller goes back to default.", () => { Said(() => { _sticks?.Reset(); _remap?.ResetPad(); }); InvalidateVisual(); }, "Reset");
+    }
 
     bool HandleRemapKey(Key key)
     {
+        if (key == Key.Delete && CanReset) { ResetFocused(); return true; }
         if (InColumn && !PadsBusy) { if (OnKeyboard && !_padKey) _keysHeld.Add(KeyCode(key)); return false; }   // (the arrows are on the categories: SettingsColumn.cs)
         if (OnKeyboard && KeyboardKey(key)) return true;   // (KeyboardArtwork.cs)
         if (key is Key.PageUp or Key.PageDown) return _padKey && SettingsSide || PadsBusy;   // (the shoulders are tried out here: they do not change the page)
@@ -250,15 +268,13 @@ public sealed partial class ClassicSurface
         _keys = true; _hover = "";
         if (items.Count == 0) return true;
         if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; _padReveal = true; return true; }
-        // (between the four of the D-pad as on the cross itself, a changed one's Default to its right first; every other step is the nearest item, PadMenu.cs)
+        // (between the four of the D-pad as on the cross itself; every other step is the nearest item, PadMenu.cs)
         // (the keyboard page has three such crosses, two with the stick's click in the middle)
-        string mine = _remapFocus.Replace(":set:", ":clear:"), on = _remapFocus.Replace(":clear:", ":set:"), arm = new[] { "UP", "DOWN", "LEFT", "RIGHT" }.FirstOrDefault(a => on.EndsWith(":" + a) || on.EndsWith("_" + a)) ?? "", stem = on[..^arm.Length];
+        string on = _remapFocus, arm = new[] { "UP", "DOWN", "LEFT", "RIGHT" }.FirstOrDefault(a => on.EndsWith(":" + a) || on.EndsWith("_" + a)) ?? "", stem = on[..^arm.Length];
         bool hub = stem.EndsWith("STICK_"), letter = on.Length == 11 && on.StartsWith("remap:set:") && on[^1] is 'X' or 'Y' or 'A' or 'B' && Layout()?.GameCube != true;   // (the four letters stand as a cross too)
         if (letter) (arm, stem) = (on[^1] switch { 'X' => "UP", 'Y' => "LEFT", 'A' => "RIGHT", _ => "DOWN" }, "remap:set:");
         string? to = (arm, key) switch
         {
-            _ when _remapFocus.Contains(":clear:") && key == Key.Left => null,
-            _ when key == Key.Right && mine != _remapFocus && items.Exists(h => h.Id == mine) => null,
             ("UP" or "DOWN", Key.Left) => stem + "LEFT",
             ("UP" or "DOWN", Key.Right) => stem + "RIGHT",
             ("UP", Key.Down) or ("DOWN", Key.Up) when hub => stem[..^1],
@@ -431,8 +447,8 @@ public sealed partial class ClassicSurface
             }
             else (bw, bx) = roomy ? ((midW - gap) / 2, midX) : ((wide - gap) / 2, left);
             string reset = keys ? "keys:reset" : "remap:reset"; bool Focused(string id) => _keys && _hover == "" && !InColumn && _remapFocus == id;
-            OptButton(g, reset, "Reset", "retry", bx * s, y2 * s, bw * s, stripH * s, keys || ready, Focused(reset), "controllers.ini");
-            OptButton(g, "settings:pads", "controllers.ini", "opt:page", (bx + bw + gap) * s, y2 * s, bw * s, stripH * s, Project != null, Focused("settings:pads"), "Reset");
+            OptButton(g, reset, "Reset all", "retry", bx * s, y2 * s, bw * s, stripH * s, keys || ready, Focused(reset), "controllers.ini");
+            OptButton(g, "settings:pads", "controllers.ini", "opt:page", (bx + bw + gap) * s, y2 * s, bw * s, stripH * s, Project != null, Focused("settings:pads"), "Reset all");
             if (At("settings:pads") && _help == "") _help = UiLocaleText("Open the file with every controller setting."); if (At(reset) && _help == "" && !keys && _padSays == "") _help = UiLocaleText("Set all of this controller back to default.");
             end = y2 + stripH;
         }
@@ -497,7 +513,7 @@ public sealed partial class ClassicSurface
         bool sign = label.StartsWith("dp");   // (an arrow for a name)
         bool round = sign || label is "-" or "+" || label.Length == 1 && b is "A" or "B" or "X" or "Y" && !label.StartsWith("dp");   // (its sign: a round button's or an arm's is a circle, any other's a plate)
         float inner = Math.Min(30 * s, bh - 8 * s), pad = (bh - inner) / 2, plate = !beside ? 0 : round ? inner : Math.Max(inner * 1.2f, Math.Min(w * .5f - pad, WordWidth(label, 15 * s) + 13 * s)), end = beside ? plate + pad : 0;
-        bool undoable = changed && !capturing, corner = undoable && (w < 84 * s || beside && !text.StartsWith("dp") && WordWidth(text, 17 * s) > w - end - 28 * s);   // (corner: a small box, or one with a long name, has its Default on its corner, not in the room of the name)
+        bool undoable = changed && !capturing && _used == UsedLast.Mouse, corner = undoable && (w < 84 * s || beside && !text.StartsWith("dp") && WordWidth(text, 17 * s) > w - end - 28 * s);   // (corner: a small box, or one with a long name, has its Default on its corner, not in the room of the name)
         Still(g, $"cell:{label}:{text}:{beside}:{there}:{on}:{lit}:{capturing}:{beat}:{undoable}:{hot}", x, y, w, h, 8 * s, (d, l, t) =>
         {
             float top = t + name, k = 2 * s;
