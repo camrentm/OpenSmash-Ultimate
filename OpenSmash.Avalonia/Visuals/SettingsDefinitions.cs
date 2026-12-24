@@ -258,13 +258,17 @@ void InitializeSettings() {
             try { ReadSettings(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
             foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); }
-            var size = _settings.First(s => s.Key == "window_size");   // (a size typed here and not yet written, still listed)
-            if (pending.ContainsKey("window_size") && !size.Values.Contains(_iniValues["window_size"]))
-            {
-                size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
-                if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
-            }
+            if (pending.ContainsKey("window_size")) ListWindowSize();   // (a size typed here and not yet written)
             InvalidateVisual();
+        }
+
+        // A window size of the player's own stands first in its list.
+        void ListWindowSize()
+        {
+            var size = _settings.First(s => s.Key == "window_size");
+            if (size.Values.Contains(_iniValues["window_size"])) return;
+            size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
+            if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
         }
 
         bool PrivacyOff(string name)
@@ -346,12 +350,7 @@ void InitializeSettings() {
             }
             _settingsLoaded = true;
             _settingsStamp = SettingsFilesStamp();
-            var size = _settings.First(s => s.Key == "window_size");
-            if (!size.Values.Contains(_iniValues["window_size"]))
-            {
-                size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
-                if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
-            }
+            ListWindowSize();
             var scale = _settings.First(s => s.Key == "render_scale");
             if (!scale.Values.Contains(_iniValues["render_scale"]))
             {
