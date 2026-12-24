@@ -132,7 +132,7 @@ public sealed partial class ClassicSurface
         var key = (id, Math.Max(1, (int)MathF.Ceiling(w)), Math.Max(1, (int)MathF.Ceiling(h)));
         if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); return ready.Image; }
         // (the ones not used for longest make room: the window was resized, or another menu is open)
-        long size = (long)key.Item2 * key.Item3, room = SceneRoom(size);
+        long size = (long)key.Item2 * key.Item3, room = Math.Max(SceneRoom, size);
         while (_scenes.Count > 0 && _scenes.Values.Sum(v => (long)v.Image.Width * v.Image.Height) + size > room)
         { var old = _scenes.MinBy(v => (v.Key.Item1 == _playKept.Panels || v.Key.Item1 == _playKept.Alone, v.Value.Used)); old.Value.Image.Dispose(); _scenes.Remove(old.Key); }
         if (!_early.TryRemove(key, out var image))
@@ -145,7 +145,8 @@ public sealed partial class ClassicSurface
         _scenes[key] = (image, ++_sceneUse);
         return image;
     }
-    static long SceneRoom(long size) => Math.Max(36_000_000, size * 8);
+    // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
+    long SceneRoom => Math.Max(36_000_000, _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height * 10);
     // (what coming back to Play begins with goes last)
     (string Panels, string Alone) _playKept = ("", "");
     /// <summary>whether so many more of Play's pictures fit beside the ones there are: in a very large window, making them ahead of time
@@ -153,7 +154,7 @@ public sealed partial class ClassicSurface
     bool PlayRoom(int W, float h, int more)
     {
         long size = (long)W * (long)MathF.Ceiling(h);
-        return _scenes.Where(v => v.Key.Item1.StartsWith("panels:") || v.Key.Item1.StartsWith("page:") || v.Key.Item1.StartsWith("field:")).Sum(v => (long)v.Value.Image.Width * v.Value.Image.Height) + more * size <= SceneRoom(size);
+        return _scenes.Where(v => v.Key.Item1.StartsWith("panels:") || v.Key.Item1.StartsWith("page:") || v.Key.Item1.StartsWith("field:")).Sum(v => (long)v.Value.Image.Width * v.Value.Image.Height) + more * size <= SceneRoom;
     }
     // (and each of them once a visit: one that was pushed out again is not made anew while nothing asks for it)
     readonly HashSet<string> _warmOnce = []; (double, double, int, int) _warmOnceFor;
