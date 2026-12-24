@@ -161,7 +161,7 @@ static class RemapChecks
             void Action(string id) => ((Task)typeof(MainWindow).GetMethod("Action", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, [id])!).GetAwaiter().GetResult();
             Action("settings:remap");
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            Check(surface.CurrentView == "remap" && surface.Remap?.Selected?.Name == "Pro Controller #2", "remap: settings:remap opens the page with the pads listed");
+            Check(surface.OnPadPage && !surface.InColumn && surface.Remap?.Selected?.Name == "Pro Controller #2", "remap: settings:remap opens the page with the pads listed");
             surface.FrozenTime = 10;
             using (var frame = window.CaptureRenderedFrame())
                 if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is string shot) frame!.Save(Path.Combine(Path.GetDirectoryName(shot)!, "launcher-settings-remap.png"));
@@ -171,14 +171,14 @@ static class RemapChecks
             Check(File.ReadAllText(ini).Contains("[device 030000007e0500000920000000006800]\n; Pro Controller #2 (switchpro)\nPLUS = start\n"), "remap: the page writes [device <GUID>] into config/controllers.ini");
             window.CaptureRenderedFrame();
             surface.Activate("nav:back");
-            Check(surface.CurrentView == "settings" && surface.Remap == null, "remap: back returns to settings");
+            Check(surface.OnPadPage && surface.InColumn, "remap: back returns to the categories, the controller stays beside them");
             Action("settings:remap");
             surface.Activate("remap:set:A");
             surface.Focus();
             window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
-            Check(surface.CurrentView == "remap" && surface.Remap?.Capturing == null, "remap: Esc cancels the capture first");
+            Check(surface.OnPadPage && !surface.InColumn && surface.Remap?.Capturing == null, "remap: Esc cancels the capture first");
             window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
-            Check(surface.CurrentView == "settings", "remap: Esc again goes back to settings");
+            Check(surface.OnPadPage && surface.InColumn, "remap: Esc again goes back to the categories");
 
             // Arrows and Enter: the page had only Esc.
             void Key(Avalonia.Input.PhysicalKey key) { window.KeyPressQwerty(key, Avalonia.Input.RawInputModifiers.None); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
@@ -204,12 +204,20 @@ static class RemapChecks
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Remap?.Capturing == "B", "remap: Enter waits for B's button");
             Key(Avalonia.Input.PhysicalKey.Escape);
+            // (Left from the first column goes back to the categories, and Right returns to where it was)
+            string Chosen() { if (surface.InColumn) Key(Avalonia.Input.PhysicalKey.ArrowRight); return surface.RemapFocus; }
+            foreach (var (w, h) in new[] { (window.Width, window.Height), (1000.0, 700.0) })
+            {
+                var size = (window.Width, window.Height); (window.Width, window.Height) = (w, h); To("remap:set:A"); using (window.CaptureRenderedFrame()) { }
+                To("remap:set:LEFT"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Check(surface.InColumn && Chosen() == "remap:set:LEFT", "remap: Left from the first column goes to the categories, Right comes back to it");
+                MoveChecks.Walk(window, Chosen, $"Controls at {w:0} x {h:0}"); (window.Width, window.Height) = size;
+            }
             To("remap:set:DOWN");
             using (window.CaptureRenderedFrame()) { }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:reset" && surface.CurrentView == "remap", "remap: Down from the D-pad reaches the buttons at the bottom (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "remap:background" && surface.OnPadPage && !surface.InColumn, "remap: Down from the D-pad reaches the row at the bottom (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
-            Check(surface.CurrentView == "settings", "remap: Esc goes back after the arrows");
+            Check(surface.OnPadPage && surface.InColumn, "remap: Esc goes back after the arrows");
 
             // What the game makes of a pad: by position, by its letters, or as a GameCube controller (runtime/hle_pad.c dev_configure).
             var pro = new PadLayout("", new PadDevice(1, "Pro Controller", "switchpro", "aa"));
@@ -217,6 +225,9 @@ static class RemapChecks
             var cube = new PadLayout("", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb"));
             Check(cube.GameCube && cube.Shown("A") == "A" && cube.Shown("X") == "X" && cube.Pressed("L", new HashSet<string> { "lefttrigger" }) && cube.Pressed("ZR", new HashSet<string> { "rightshoulder" }), "remap: a GameCube controller by its letters, L and R its triggers, Z the console's ZR");
             Check(!new PadLayout("[device gamecube]\nstyle = pro\n", new PadDevice(1, "GameCube Controller Adapter", "gamecube", "bb")).GameCube, "remap: style = pro makes it a Pro Controller");
+            var xbox = new PadLayout("[device default]\nX = south\n", new PadDevice(1, "Xbox Wireless Controller", "xboxone", "dd"));
+            Check(xbox.Kind == PadKind.Xbox && xbox.Itself && xbox.Has("X", "south") && !xbox.Has("X", "north"), "remap: an Xbox pad is drawn as itself, and X points at the button that presses it");
+            Check(new PadLayout("", new PadDevice(1, "DualSense", "ps5", "ee")).Kind == PadKind.Sony && pro.Kind == PadKind.Pro && cube.Kind == PadKind.Cube && !cube.Itself, "remap: so are the others");
             Check(new PadLayout("[device default]\nlayout = labels\n", new PadDevice(1, "XInput Controller #1", "xbox360", "cc")).Shown("A") == "A", "remap: layout = labels: an Xbox pad's A is A");
 
             // No pad connected: the keyboard (KeyboardChecks.cs).

@@ -154,7 +154,7 @@ public sealed partial class ClassicSurface : Control
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
         SideFollowPointer();   // (SettingsColumn.cs)
-        if(FrozenTime==null){PollPads();base.InvalidateVisual();}
+        FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();}
         _paintedAt=Now;
     }
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
@@ -206,10 +206,10 @@ public sealed partial class ClassicSurface : Control
     }
     public void Navigate(string view)
     {
-        if(view=="sticks")view="remap";   // (one page for both: ControllerArtwork.cs)
+        bool pads=view is "remap" or "sticks";if(pads)view="settings";   // (the controller screen is Settings > Controls: ControllerArtwork.cs)
         CommitEdit();
         if(view=="rooms")EnsureRooms();if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
-        LeaveRemap();if(view=="remap")EnterRemap(); // (ControllerArtwork.cs)
+        LeaveRemap(); // (ControllerArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
         _playOpen=_playFrom="";_roomAsking=null;   // (Play opens on its panels: PlayArtwork.cs)
@@ -217,7 +217,7 @@ public sealed partial class ClassicSurface : Control
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
         if(_view=="profile"&&view!="profile")Community.Error="";   // (what went wrong has been read)
-        if(view=="settings"){_sideColumn=_view is not ("remap" or "rooms");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
+        if(view=="settings"){_sideColumn=_view!="rooms";if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
@@ -225,6 +225,7 @@ public sealed partial class ClassicSurface : Control
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(enteringSettings&&_settingsOpen&&Array.FindIndex(GetVisibleSettings(),r=>r.Key==(leaving=="rooms"?"online_mode":leaving)) is >=0 and var row)_sel=row;   // (back on the row that opened the page)
+        if(pads)OpenPads();FollowPadPage();   // (ControllerArtwork.cs)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
         if(view=="profile")ActionRequested?.Invoke("community:profile");   // (MainWindow.Discord.cs asks for the player's mastery and the ranked board)
         if(view=="news")NewsEnter();   // (NewsArtwork.cs)
@@ -307,8 +308,7 @@ public sealed partial class ClassicSurface : Control
         }
         else
         {
-            if(_view=="remap")PaintRemap(g,W,H); // (ControllerArtwork.cs)
-            else PaintDetails(g,W,H);
+            PaintDetails(g,W,H);
             g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
             PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
         }
@@ -398,7 +398,7 @@ public sealed partial class ClassicSurface : Control
         if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
         if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else HandleFocusKey(e.Key);InvalidateVisual();e.Handled=true;return;}
-        if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
+        if(OnPadPage&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
         if(!IsInstaller&&_view=="settings"&&_modal==null&&HandleSettingsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="rooms"&&_modal==null&&HandleRoomsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (RoomsArtwork.cs)
         if(_view=="rooms"&&e.Key==Key.Escape&&_modal==null){Navigate("settings");e.Handled=true;return;}   // rooms: back to Settings, where Online mode's Yuzu room is
@@ -425,7 +425,7 @@ public sealed partial class ClassicSurface : Control
         if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
-        if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
+        if(OnPadPage&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
@@ -506,5 +506,5 @@ public sealed partial class ClassicSurface : Control
     void Hit(string id,float x,float y,float w,float h)=>AddHit(id,x,y,w,h);
     static Color Blend(Color c)=>Color.FromArgb(255,(c.R*3+245)/4,(c.G*3+245)/4,(c.B*3+245)/4);
     /// <summary>where Back and Esc go from a page</summary>
-    string ParentView=>_view switch{"mods_browser" or "setup_modding" or "presets"=>"mods","remap" or "rooms"=>"settings",_=>"play"};
+    string ParentView=>_view switch{"mods_browser" or "setup_modding" or "presets"=>"mods","rooms"=>"settings",_=>"play"};
 }

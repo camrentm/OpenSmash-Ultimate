@@ -15,7 +15,7 @@ public sealed partial class ClassicSurface
     SharedPads? _menuPads;
     IReadOnlyList<PadDevice> _menuList = [];
     DispatcherTimer? _menuTimer;
-    long _menuMoved; HashSet<string> _menuHeld = [];
+    int[] _menuMoved = []; HashSet<string> _menuHeld = [];
     string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
     double _menuWayAt, _menuScanAt;
     bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
@@ -66,13 +66,15 @@ public sealed partial class ClassicSurface
         }
         if (_remap != null)
         {   // (the layout and the sticks page show what the pads do: they stay awake while something is pressed or moved)
-            long moved = _menuList.Sum(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return (long)(lx / 800) + ly / 800 * 101L + rx / 800 * 10007L + ry / 800 * 1000003L; });
-            if (!held.SetEquals(_menuHeld) || moved != _menuMoved) InvalidateVisual();
-            _menuMoved = moved;
+            // (measured from where they were when that was last shown: a worn stick that trembles between two values does not count)
+            int[] sticks = [.. _menuList.SelectMany(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return new[] { lx, ly, rx, ry }; })];
+            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 700).Any();
+            if (moved) _menuMoved = sticks;
+            if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
         _menuHeld = held;
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
-        bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring, skip = _menuSkip || taken || !active;
+        bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
         if (skip)
         {
@@ -165,8 +167,8 @@ public sealed partial class ClassicSurface
     void KeepFocus()
     {
         if (!_keys) return;
-        if (_view == "remap" && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
-        { _remapFocus = _hits.FirstOrDefault(h => RemapFocusable(h.Id)).Id ?? ""; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
+        if (OnPadPage && !InColumn && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
+        { _remapFocus = FirstPadItem(); if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         string first = new[] { "key:q", "modal:no", "newmods:build", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
@@ -239,7 +241,7 @@ public sealed partial class ClassicSurface
             return [.. hints];
         }
         if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : "Back"));   // (it empties the search first)
-        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
             hints.Add(([Sign(Key.Space)], "Remove"));

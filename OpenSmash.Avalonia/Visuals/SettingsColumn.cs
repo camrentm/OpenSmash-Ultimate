@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
     internal static bool SettingsSide = Environment.GetEnvironmentVariable("OPENSMASH_SETTINGS") != "tiles";
     bool _sideColumn = true;                         // (the column is what the arrows move in; else the options)
     string _sideOver = ""; double _sideOverAt;       // (the category the pointer is on, and since when)
-    bool InColumn => SettingsSide && _sideColumn;
+    internal bool InColumn => SettingsSide && _sideColumn;
     int[] SideTabs() => SettingsTiles().SelectMany(SettingsGroupMembers).ToArray();
 
     // One grid for both sides: a category and an option have the same height and the same step, both start on one line, and the
@@ -32,8 +32,8 @@ public sealed partial class ClassicSurface
     void SideFollowPointer()
     {
         if (!SettingsSide || IsInstaller || _view != "settings" || _settingsTabs.Length == 0) return;
-        if (_keys || HasPrompt || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
-        if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("storage:")) { _sideColumn = false; _sideOver = ""; return; }
+        if (_keys || HasPrompt || PadsBusy || _openDropdownKey != null || _editingKey != null || _pressed != "") { _sideOver = ""; return; }
+        if (_hover.StartsWith("set:") || _hover.StartsWith("vol:") || _hover.StartsWith("update:") || _hover.StartsWith("storage:") || OnPadPage && RemapFocusable(_hover)) { _sideColumn = false; _sideOver = ""; return; }
         if (!_hover.StartsWith("tab:") || !int.TryParse(_hover[4..], out int tab)) { _sideOver = ""; return; }
         if (_hover != _sideOver) (_sideOver, _sideOverAt) = (_hover, Now);
         if (tab == _settingsTab) { _sideColumn = true; return; }
@@ -92,7 +92,7 @@ public sealed partial class ClassicSurface
         {
             if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter)) return false;
             _keys = true; _hover = "";
-            if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = Math.Max(SectionStart(_settingsTab), FirstOn()); _settingsScroll = 0; return true; }
+            if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = Math.Max(SectionStart(_settingsTab), FirstOn()); _settingsScroll = 0; _remapFocus = FirstPadItem(); return true; }
             int to = key == Key.Up ? at - 1 : key == Key.Down ? at + 1 : -1;
             if (to < 0 || to >= tabs.Length) Bump(key); else SideShow(tabs[to]);
             return true;

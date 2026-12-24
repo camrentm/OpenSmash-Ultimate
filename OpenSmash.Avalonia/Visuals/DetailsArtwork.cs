@@ -35,6 +35,8 @@ public sealed partial class ClassicSurface
                 PaintStorageSettings(g, W, x, cw); Head(); return;
             }
 
+            if (PadTab(tab)) { PaintPadPage(g, W, H, x, cw); Head(); PaintSettingsBar(g, W, x, cw, _settingsViewTop, _settingsViewH, _settingsMaxScroll + _settingsViewH, MathF.Round(_settingsScroll)); return; }   // (the controller itself: ControllerArtwork.cs)
+
             var vis = GetVisibleSettings();
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
@@ -81,9 +83,6 @@ public sealed partial class ClassicSurface
                 if (on)
                 {
                     _help = OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key));
-                    if (_help == "" && set.Key is "remap") _help = OpenSmash.Launcher.UiLocale.Text("Buttons, dead zones and stick calibration.");
-                    if (_help == "" && set.Key is "dpad_moves" or "stick_taunts") _help = OpenSmash.Launcher.UiLocale.Text(set.Key == "dpad_moves" ? "Use the D-pad to move, not to taunt." : "Use the left stick to taunt, not to move.");
-                    if (_help == "" && set.Key is "pads") _help = OpenSmash.Launcher.UiLocale.Text(val);   // (the file it opens)
                 }
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)
                 { float ew = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f); _editRects[set.Key] = new Rectangle((int)(x + cw - ew - (side ? 14 : 24) * s), (int)(listTop + rowTops[i] - MathF.Round(_settingsScroll) + (bh - ctlH) / 2), (int)ew, (int)ctlH); }
@@ -156,14 +155,7 @@ public sealed partial class ClassicSurface
             g.Restore(clip);
             Head();
 
-            if (_settingsMaxScroll > 0)
-            {
-                float trackX = Math.Min(x + cw + 26 * s, W - 12 * s), thumbH = Math.Max(36 * s, viewH * viewH / content), trackH = viewH - 14 * s, thumbY = listTop + (trackH - thumbH) * (scrolled / _settingsMaxScroll);
-                (_settingsTrackTop, _settingsTrackH, _settingsThumbH) = (listTop, trackH, thumbH);
-                using (var p = ArtworkTheme.RoundRect(trackX, listTop, 7 * s, trackH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(OptInk, .14f))) g.FillPath(b, p);
-                using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(_pressed == "setscroll" ? Vivid(PageColor()) : OptMark)) g.FillPath(b, p);
-                AddHit("setscroll", trackX - 9 * s, listTop, 25 * s, viewH);
-            }
+            PaintSettingsBar(g, W, x, cw, listTop, viewH, content, scrolled);
 
             // (the text box follows its field when the window is resized while it is open, as LauncherForm.Paint.cs; after
             // this frame: a control's size cannot change during the render pass)
@@ -177,6 +169,16 @@ public sealed partial class ClassicSurface
             else if (_listLeaving is { } gone) PaintDropdown(g, W, H, gone, Array.IndexOf(_settings, gone), _listAt.X, _listAt.Y, _listAt.Width, _listAt.Height, false);
             if (scrolled != MathF.Round(_settingsScroll) || _scrollWas != scrolled) HoverFollows();
             _scrollWas = scrolled;
+        }
+
+        void PaintSettingsBar(Graphics g, int W, float x, float cw, float listTop, float viewH, float content, float scrolled)
+        {
+            float s = _s; if (_settingsMaxScroll <= 0) return;
+            float trackX = Math.Min(x + cw + 26 * s, W - 12 * s), thumbH = Math.Max(36 * s, viewH * viewH / content), trackH = viewH - 14 * s, thumbY = listTop + (trackH - thumbH) * (scrolled / _settingsMaxScroll);
+            (_settingsTrackTop, _settingsTrackH, _settingsThumbH) = (listTop, trackH, thumbH);
+            using (var p = ArtworkTheme.RoundRect(trackX, listTop, 7 * s, trackH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(OptInk, .14f))) g.FillPath(b, p);
+            using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(_pressed == "setscroll" ? Vivid(PageColor()) : OptMark)) g.FillPath(b, p);
+            AddHit("setscroll", trackX - 9 * s, listTop, 25 * s, viewH);
         }
 
         Setting? _listLeaving; RectangleF _listAt; double _listShutAt = -1; float _scrollWas;
