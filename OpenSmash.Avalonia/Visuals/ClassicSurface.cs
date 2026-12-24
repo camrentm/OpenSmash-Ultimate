@@ -294,7 +294,7 @@ public sealed partial class ClassicSurface : Control
         using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
         {
             g.GridFit=IsInstaller;_screen=g;
-            if(_smash)ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;PaintBackdrop(g,W,H);
+            if(_smash)ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
             _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
             if(IsInstaller)
             {
@@ -305,7 +305,7 @@ public sealed partial class ClassicSurface : Control
             {
                 if(_view=="remap")PaintRemap(g,W,H); // (ControllerArtwork.cs)
                 else PaintDetails(g,W,H);
-                PaintWipe(g,W,H);   // (PageWipe.cs)
+                g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
                 PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
             PaintQuestions(g,W,H);   // (Questions.cs)

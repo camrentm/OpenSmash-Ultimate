@@ -416,8 +416,6 @@ try
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
     ThemeChecks.Run(root);
-    ThemePresetChecks.Run(root);
-    ThemePersistenceChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);

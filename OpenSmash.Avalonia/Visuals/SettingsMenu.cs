@@ -106,7 +106,7 @@ public sealed partial class ClassicSurface
     string PageHelp(string page) => page switch
     {
         "Game" => "Language, volume and game files.",
-        "Display & Graphics" => "Window, picture quality and theme.",
+        "Display & Graphics" => "Window and picture quality.",
         "Controls" => "Controllers, keyboard and sticks.",
         "Online" => "Servers, your name and input delay.",
         "Privacy" => "Choose which reports are sent.",

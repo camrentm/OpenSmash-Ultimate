@@ -75,8 +75,8 @@ static class PadMenuChecks
             // rows: a switch or choice, the slider, a list
             s.Activate("tab:" + Tab("Game")); Step(); for (int i = 0; i < 12; i++) Press("dpup"); for (int i = 0; i < 12 && Row() != "volume"; i++) Press("dpdown");
             string volume = s.GetSetting("volume"); Press("dpleft"); Check(Row() == "volume" && s.GetSetting("volume") != volume, "pad menu: Left moves the volume"); Press("dpright");
-            s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "theme_preset"; i++) Press("dpdown");
-            Press("south"); bool open = (string?)Get("_openDropdownKey") == "theme_preset"; Press("east");
+            s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "pacing"; i++) Press("dpdown");
+            Press("south"); bool open = (string?)Get("_openDropdownKey") == "pacing"; Press("east");
             Check(open && Get("_openDropdownKey") == null && Open() == "Display & Graphics", "pad menu: confirm opens a list, back only closes the list");
 
             // a text box: the keyboard on the screen
