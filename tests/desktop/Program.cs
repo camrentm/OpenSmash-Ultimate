@@ -27,11 +27,25 @@ if(args.Contains("--moves"))
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--old-launcher"))
+{   // (only a player's files from the Windows launcher and back, OldLauncherChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-old-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OldLauncherChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--sounds"))
 {   // (only what a press sounds and looks like, MenuFeelChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--offline"))
+{   // (only without a connection, or with a bad one, OfflineChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-offline-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OfflineChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--starts"))
@@ -487,6 +501,7 @@ try
     StabilityChecks.Run(root);
     StressChecks.Run(root);
     SettingsChecks.Run(root);
+    OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
     StickChecks.Run(root);
@@ -510,6 +525,7 @@ try
     PaceChecks.Run(root);
     StartChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
+    OfflineChecks.Run(root);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
     SetupReportChecks.Run(root);   // (v0.5.5)

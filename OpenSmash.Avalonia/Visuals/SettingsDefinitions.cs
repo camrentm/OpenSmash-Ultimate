@@ -238,7 +238,8 @@ void InitializeSettings() {
         {
             var newest = DateTime.MinValue;
             var paths = SettingsFiles.Select(Project.ConfigFile)
-                .Concat(new[] { "server_region.txt", "server_region_auto.txt", "crash_reports.txt", OpenSmash.Core.SetupReport.SettingFile, "yuzu_client.json" }.Select(n => Path.Combine(Project.Root, "config", n)));
+                .Concat(new[] { "server_region.txt", "server_region_auto.txt", "crash_reports.txt", OpenSmash.Core.SetupReport.SettingFile, "yuzu_client.json",
+                    OpenSmash.Core.CompleteSave.SettingFile, OpenSmash.Core.CompleteSave.UnlockSettingFile }.Select(n => Path.Combine(Project.Root, "config", n)));
             foreach (string path in paths)
             {
                 try { if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > newest) newest = File.GetLastWriteTimeUtc(path); }
@@ -292,7 +293,7 @@ void InitializeSettings() {
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "hide_cursor", "overlay", "net_ping", "volume" })
                 _iniValues[key] = D(key);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
-            _iniValues["renderer"] = SettingDefaults.Renderer(D("renderer"));
+            _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), IniValue(display, "", "renderer_menu"));   // (#429)
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
             _iniValues["language"] = SettingDefaults.Language(D("language"));
             _iniValues["aspect"] = D("aspect").Trim();
@@ -327,6 +328,9 @@ void InitializeSettings() {
             // (Privacy: config/crash_reports.txt and setup_reports.txt, "off" stops each; no file is on, as on Windows)
             _iniValues["reports"] = PrivacyOff(OpenSmash.Core.SetupReport.CrashSettingFile) ? "off" : "on";
             _iniValues["setup_reports"] = OpenSmash.Core.SetupReport.SettingOn(Project.Root) ? "on" : "off";
+            // (the save before each start: OpenSmash.Core CompleteSave.cs, on with no file)
+            _iniValues["complete_save"] = OpenSmash.Core.CompleteSave.SettingOn(Project.Root) ? "on" : "off";
+            _iniValues["unlock_fighters"] = OpenSmash.Core.CompleteSave.UnlockSettingOn(Project.Root) ? "on" : "off";
             // (what the lobby choice does not use, shown reset: an official lobby's leftover code, server or Direct
             // connections from an older launcher's files - the game's line has none of them; an unset line is written
             // below as the official lobby)
@@ -373,6 +377,8 @@ void InitializeSettings() {
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "language", "aspect" })
                 if (_changedSettings.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
+            // (as the in-game menu writes it, so an older launcher's "renderer = d3d11" later still means this choice: runtime/gpu_display.c, #429)
+            if (_changedSettings.Contains("renderer")) SetIni(display, "", "renderer_menu", _iniValues.GetValueOrDefault("renderer", SettingDefaults.Of("renderer")));
             if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             foreach (string key in new[] { "keyboard_player", "background" })
                 if (_changedSettings.Contains(key)) SetIni(pads, "general", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
@@ -386,6 +392,8 @@ void InitializeSettings() {
                 File.WriteAllText(Path.Combine(Project.Root, "config", OpenSmash.Core.SetupReport.CrashSettingFile), _iniValues.GetValueOrDefault("reports", "on") == "off" ? "off\n" : "on\n");
             }
             if (_changedSettings.Contains("setup_reports")) OpenSmash.Core.SetupReport.SetSetting(Project.Root, _iniValues.GetValueOrDefault("setup_reports", "on") != "off");
+            if (_changedSettings.Contains("complete_save")) OpenSmash.Core.CompleteSave.SetSetting(Project.Root, _iniValues.GetValueOrDefault("complete_save", "on") != "off");
+            if (_changedSettings.Contains("unlock_fighters")) OpenSmash.Core.CompleteSave.SetUnlockSetting(Project.Root, _iniValues.GetValueOrDefault("unlock_fighters", "on") != "off");
             bool regionChanged = _changedSettings.Contains("region");
             if (regionChanged) OpenSmash.Core.ServerRegion.SetSetting(Project.Root, _iniValues.GetValueOrDefault("region", OpenSmash.Core.ServerRegion.Auto));
             string launcherIni = Project.ConfigFile("launcher.ini");

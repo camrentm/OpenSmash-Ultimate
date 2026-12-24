@@ -7,19 +7,21 @@ namespace OpenSmash;
 
 // The home page's right column and the Discord account (main's LauncherForm.Community.cs / LauncherForm.Discord.cs):
 // sign-in through the browser (DiscordAccount.SignIn, config/discord_token.txt shared with the game), sign out, the
-// leaderboard name choice sent to every lobby, the lobby's status and top 10 asked every minute while the window is shown (CommunityFeed), the
-// accounts service's top mastery and COMPETITIVE board at most every 5 minutes and only while the window is shown
+// leaderboard name choice sent to every lobby, the lobby's status every minute while Play or Profile is on screen, its top 10
+// for Profile (CommunityFeed), the accounts service's top mastery and COMPETITIVE board at most every 5 minutes, for Profile
 // (OpenSmash.Core.CommunityPoll, OPENSMASH_COMMUNITY_POLL_S), and the launcher's own Rich Presence "In the launcher"
 // (DiscordPresence, Windows only: the SDK library is fetched there alone), stopped while the game runs. Painted by
 // Visuals/CommunityArtwork.cs from Surface.Community.
 public sealed partial class MainWindow
 {
-    DispatcherTimer? _communityTimer, _presenceTimer, _serviceTimer;
+    DispatcherTimer? _presenceTimer, _serviceTimer;
     DiscordPresence? _presence;
     CancellationTokenSource? _discordCancel;
-    bool _communityOn, _communityBusy, _serviceBusy, _shownHooked;
+    bool _communityOn, _communityBusy, _communityNext, _serviceBusy, _shownHooked;
+    bool _profileSeen;   // (Profile was opened: what only it shows is not asked for before)
+    DateTime _communityAt = DateTime.MinValue;   // (the lobby last asked)
     string? _communityRoot;
-    DateTime _serviceAt = DateTime.MinValue, _communityAt = DateTime.MinValue;   // (the accounts service last asked, and the lobby)
+    DateTime _serviceAt = DateTime.MinValue;   // (the accounts service last asked)
 
     void CommunityStart()
     {
@@ -29,22 +31,22 @@ public sealed partial class MainWindow
         c.Enabled = true;
         // (the fighters' stock icons, downloaded once each: OpenSmash.Core.Fighters; the page is drawn again when one is there)
         c.IconBytes ??= key => Fighters.Icon(Http, key, () => Dispatcher.UIThread.Post(() => { c.Icons++; Surface.InvalidateVisual(); }));
-        if (_communityTimer == null)
-        {
-            _communityTimer = new DispatcherTimer { Interval = CommunityFeed.Every };
-            _communityTimer.Tick += (_, _) => { if (CommunityShown) _ = CommunityRefresh(); };   // (hidden: asked when shown again)
-            _communityTimer.Start();
-        }
+        ConnectionWatch();   // (MainWindow.Connection.cs)
         if (_serviceTimer == null)
         {
             _serviceTimer = new DispatcherTimer { Interval = CommunityPoll.Next() };
-            _serviceTimer.Tick += (_, _) => { if (CommunityShown) { _ = ServiceRefresh(); _ = AccountAgain(); } };   // (hidden: asked when shown again)
+            _serviceTimer.Tick += (_, _) => { if (ProfileShown) _ = ServiceRefresh(); };   // (hidden or on another page: asked when shown again)
             _serviceTimer.Start();
         }
         if (_healTimer == null)
         {
             _healTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            _healTimer.Tick += (_, _) => { if (CommunityShown && !Surface.GameRunning && Surface.CurrentView == "profile" && DateTime.UtcNow >= _healAt) _ = ProfileHeal(); };
+            _healTimer.Tick += (_, _) =>
+            {
+                if (ProfileShown && !Surface.GameRunning && DateTime.UtcNow >= _healAt) _ = ProfileHeal();
+                if (LobbyShown && DateTime.UtcNow - _communityAt >= CommunityFeed.Every) _ = CommunityRefresh();
+                ConnectionTick();
+            };
             _healTimer.Start();
         }
         if (!_shownHooked)
@@ -76,7 +78,6 @@ public sealed partial class MainWindow
             if (region) _ = RegionMeasure(_communityRoot);
         }
         _ = CommunityRefresh();
-        _ = ServiceRefresh();   // (the first load, at once)
         _ = NewsRefresh();   // (MainWindow.News.cs)
         PresenceStart();
     }
@@ -86,7 +87,6 @@ public sealed partial class MainWindow
         if (discord) await DiscordRefresh(root);
         if (region) await RegionMeasure(root);
         await CommunityRefresh();
-        await ServiceRefresh();
         await NewsRefresh();
     }
 
@@ -129,18 +129,20 @@ public sealed partial class MainWindow
     // the window is on screen: not minimized, not hidden (while the game runs)
     bool CommunityShown => IsVisible && WindowState != Avalonia.Controls.WindowState.Minimized;
 
-    // shown again: the lobby and the accounts service asked at once when their last answer is older than the interval
+    bool ProfileShown => CommunityShown && Surface.CurrentView == "profile";
+    // (a page that shows the lobby's numbers)
+    bool LobbyShown => CommunityShown && !Surface.GameRunning && Surface.CurrentView is "play" or "profile";
+
+    // shown again: the accounts service asked at once when its last answer is older than the interval
     void CommunityShownAgain()
     {
-        if (!_communityOn || _serviceTimer == null || !CommunityShown) return;
-        if (DateTime.UtcNow - _communityAt >= CommunityFeed.Every) _ = CommunityRefresh();
+        if (!_communityOn || _serviceTimer == null || !ProfileShown) return;
         if (CommunityPoll.Due(_serviceAt, DateTime.UtcNow, CommunityPoll.Interval)) _ = ServiceRefresh();
     }
 
     void CommunityStop()
     {
         _communityOn = false;
-        _communityTimer?.Stop(); _communityTimer = null;
         _serviceTimer?.Stop(); _serviceTimer = null;
         _healTimer?.Stop(); _healTimer = null;
         _discordCancel?.Cancel();
@@ -149,24 +151,29 @@ public sealed partial class MainWindow
 
     async Task CommunityRefresh()
     {
-        if (_communityBusy) return;
+        if (_communityBusy) { _communityNext = true; return; }   // (another region meanwhile, or an account's row: once more after this)
         _communityBusy = true;
-        _communityAt = DateTime.UtcNow;
         try
         {
-            var (status, board) = await CommunityFeed.Fetch(Http, CancellationToken.None, _project?.Root);
+            again:
+            _communityNext = false; _communityAt = DateTime.UtcNow;
+            var (status, board, noInternet) = await CommunityFeed.Fetch(Http, CancellationToken.None, _project?.Root, board: Surface.CurrentView == "profile");
+            if (_communityNext && !_closed) goto again;
+            bool back = Surface.Community.Down && status != null;
+            Surface.Community.NoInternet = noInternet;
             var account = Surface.Community.Account;
             // (v0.5.0: an account's row is the id the lobby gave with the ticket; a Discord token's is its account hash)
             string mine = AccountMode ? Surface.Community.BoardId ?? "" : account?.UserId is { Length: > 0 } id ? DiscordAccount.AccountHash(id) : "";
             Surface.Community.Apply(status, board, mine);
+            if (back) ConnectionBack();
         }
         finally { _communityBusy = false; }
         Surface.InvalidateVisual();
     }
 
     // The accounts service's part (OpenSmash.Core.CommunityPoll): the top mastery (its board, the official lobbies'
-    // lists only when it fails) and the COMPETITIVE page's board while it is shown. At start, then every 5 minutes while
-    // the window is shown.
+    // lists only when it fails) and the COMPETITIVE page's board. When Profile is opened, then every 5 minutes while it
+    // is shown.
     async Task ServiceRefresh()
     {
         if (_serviceBusy || !_communityOn) return;
@@ -188,7 +195,7 @@ public sealed partial class MainWindow
         }
         finally { _serviceBusy = false; }
         Surface.InvalidateVisual();
-        if (Surface.CurrentView is "profile" or "play") await RankedRefresh();   // (asked again with the rest while shown)
+        if (Surface.CurrentView == "profile") await RankedRefresh();   // (asked again with the rest while shown)
     }
 
     // The Profile page's Ranked board (Visuals/ProfileArtwork.cs): SSBU Arena's ranked top 10 for the region picked there.
@@ -321,14 +328,15 @@ public sealed partial class MainWindow
         {
             case "community:board": Commands.OpenPath(CommunityFeed.SitePage); break;
             case "community:profile":   // (the Profile page was opened)
-                HealSoon();
+                _profileSeen = true; HealSoon();
+                if (DateTime.UtcNow - _communityAt >= CommunityFeed.Every || !c.BoardAsked) _ = CommunityRefresh();
                 var board = RankedRefresh();   // (first: it waited for the lobbies' answers, 8 seconds when one is down)
                 if (OperatingSystem.IsMacOS()) await board;   // (one after the other there: CommunityStart)
                 if (c.Unreachable) await AccountAgain();   // (it loads the rest itself)
                 else if (root != null && c.SignedIn && !AccountMode) await DiscordLoadGsp(root);
                 // (going back and forth between the pages asks once a minute; what is missing is asked for at each visit)
                 else if (root != null && c.SignedIn && (c.Mastery == null && Mastery.UiOn || DateTime.UtcNow - _accountLoadedAt > TimeSpan.FromMinutes(1))) await AccountLoadGsp(root);
-                if (c.TopMasteryAsked && c.TopMastery == null) await ServiceRefresh();
+                if (c.TopMastery == null || CommunityPoll.BoardDue(_boardAt, DateTime.UtcNow, CommunityPoll.BoardInterval)) await ServiceRefresh();
                 await board;
                 break;
             case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)
@@ -385,11 +393,12 @@ public sealed partial class MainWindow
     async Task RegionMeasure(string root)
     {
         if (OfficialLobby.Override(root) != null || ServerRegion.Setting(root) != ServerRegion.Auto) return;
-        try { await ServerRegion.Measure(root); }
+        string was = OfficialLobby.Current(root);
+        try { _regionUnknown = (await ServerRegion.Measure(root)).Region == null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException) { return; }
         if (root != _communityRoot) return;
         Surface.RegionMeasured();
-        await CommunityRefresh();
+        if (OfficialLobby.Current(root) != was) await CommunityRefresh();   // (the numbers there are the other region's)
     }
 
     /// <summary>the region was changed in the settings: measured when Auto, and the lobby's numbers asked again</summary>
@@ -398,7 +407,7 @@ public sealed partial class MainWindow
         if (_communityRoot == null || !_backgroundActions) return;
         await RegionMeasure(_communityRoot);
         await CommunityRefresh();
-        if (AccountMode) await AccountLoadGsp(_communityRoot);
+        if (AccountMode && _profileSeen) await AccountLoadGsp(_communityRoot);
     }
 
     // ---- Rich Presence: the launcher's, until the game starts -------------------------------------------------------

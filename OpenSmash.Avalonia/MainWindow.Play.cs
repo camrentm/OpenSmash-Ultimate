@@ -13,6 +13,8 @@ public sealed partial class MainWindow
     CancellationTokenSource? _startStop;
     bool _closeAfterStart;
     Task? _onlineFiles;
+    /// <summary>how long a start waits for the internet once all else is done</summary>
+    static readonly TimeSpan NetworkPatience = TimeSpan.FromSeconds(1.5);
 
     async Task Play()
     {
@@ -41,20 +43,21 @@ public sealed partial class MainWindow
         bool opened = false;
         try
         {
+            // (the internet holds no start back. The lobby ticket and Discord's files, #394: OnlineFiles.cs, are asked for beside the
+            // mods, and what takes longer than NetworkPatience more comes too late for this start: the game looks for its ticket
+            // again while it runs, and the files are there next time)
+            if (_onlineFiles is not { IsCompleted: false }) _onlineFiles = EnsureOnlineFiles();
+            // (v0.5.0: the account's lobby ticket for the official lobbies, renewed while the game runs; MainWindow.Account.cs)
+            bool ticketThere = LobbyBoard.StoredTicket(p.Root) != null;
+            var pass = AccountPassForGame(p.Root);
             if (!Surface.HdrLaunch && Directory.Exists(p.PathIn("mods")) && File.Exists(p.PathIn("mods", "mods.json"))) await ModCommand(Surface.LaunchMode == "vanilla" ? "vanilla" : "apply", refresh: false);
             stop.Token.ThrowIfCancellationRequested();
             Directory.CreateDirectory(p.PathIn("build"));
-            // (#394: OnlineFiles.cs. A network that answers nothing does not hold the game back: what is fetched late is there next time)
-            if (_onlineFiles is not { IsCompleted: false }) _onlineFiles = EnsureOnlineFiles();
-            await Task.WhenAny(_onlineFiles, Task.Delay(TimeSpan.FromSeconds(15), stop.Token));
+            await Task.WhenAny(ticketThere ? _onlineFiles : Task.WhenAll(_onlineFiles, pass), Task.Delay(NetworkPatience, stop.Token));
             stop.Token.ThrowIfCancellationRequested();
-            string log = p.PathIn("build", "opensmash-play.log");
-            // (v0.5.0: the account's lobby ticket for the official lobbies, renewed while the game runs; MainWindow.Account.cs)
-            // (a slow accounts service: the game starts, and finds the ticket in the file it is told of once it is there)
-            var pass = AccountPassForGame(p.Root);
-            var ticket = await Task.WhenAny(pass, Task.Delay(TimeSpan.FromSeconds(8), stop.Token)) == pass ? await pass : AccountPassLater();
+            string log = GameLog(p);
+            var ticket = pass.IsCompletedSuccessfully ? pass.Result : AccountPassLater(p.Root);
             async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
-            stop.Token.ThrowIfCancellationRequested();
             PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
             int exit;
             DateTime started = DateTime.UtcNow;
@@ -81,6 +84,18 @@ public sealed partial class MainWindow
             ShowAfterGame();
         }
         finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
+    }
+
+    // The file the game's words go to. On Windows build/play.log, as the Windows launcher writes it: the game's own Esc menu opens it,
+    // and the crash, setup and shader tools read the last game there. Elsewhere the script that starts the game writes play.log
+    // itself (tools/linux/bundle/run.sh, tools/mac/launch.sh), and this launcher keeps its own copy beside it.
+    // The game before is kept as play.prev.log: a player who starts again before sending it still has it.
+    internal static string GameLog(Project p)
+    {
+        string log = p.PathIn("build", "play.log");
+        try { if (new FileInfo(log) is { Exists: true, Length: > 0 }) File.Copy(log, p.PathIn("build", "play.prev.log"), true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (a start is not held up by it)
+        return p.Platform == DesktopPlatform.Windows ? log : p.PathIn("build", "opensmash-play.log");
     }
 
     void StartEnded()

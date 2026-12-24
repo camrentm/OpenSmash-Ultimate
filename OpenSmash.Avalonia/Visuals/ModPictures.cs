@@ -84,6 +84,16 @@ public sealed partial class ClassicSurface
     static readonly HttpClient PictureHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
     static readonly ConcurrentDictionary<string, Task<string>> _fetches = new();   // (once a run, so that a missing one is not asked for again and again)
     internal static bool PictureHost(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && (u.Host == "gamebanana.com" || u.Host.EndsWith(".gamebanana.com", StringComparison.Ordinal));
+    static readonly ConcurrentDictionary<string, bool> _fetchesFailed = new();
+    /// <summary>pictures that did not come</summary>
+    internal bool PicturesMissing => !_fetchesFailed.IsEmpty;
+    /// <summary>they are asked for once more, when their mod is looked at</summary>
+    internal void PicturesAgain()
+    {
+        if (_fetchesFailed.IsEmpty) return;
+        foreach (string gone in _fetchesFailed.Keys) { _fetches.TryRemove(gone, out _); _fetchesFailed.TryRemove(gone, out _); }
+        foreach (var none in _picturesRead.Where(p => p.Value.Ready && p.Value.Image == null).Select(p => p.Key).ToList()) _picturesRead.Remove(none);
+    }
     static Task<string> FetchPicture(string url, string cache) => !PictureHost(url) ? Task.FromResult<string>(null) : _fetches.GetOrAdd(cache + "|" + url, async _ =>
     {
         string file = Path.Combine(cache, "gb-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..24].ToLowerInvariant());
@@ -94,6 +104,7 @@ public sealed partial class ClassicSurface
             using var ask = new HttpRequestMessage(HttpMethod.Get, url); ask.Headers.UserAgent.ParseAdd("OpenSmash");
             using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(60));   // (the client's own limit ends where the picture begins)
             using var answer = await PictureHttp.SendAsync(ask, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
+            if ((int)answer.StatusCode >= 500) { _fetchesFailed[cache + "|" + url] = true; return null; }
             if (!answer.IsSuccessStatusCode || answer.Content.Headers.ContentLength > most) return null;
             using var body = await answer.Content.ReadAsStreamAsync(quiet.Token); using var bytes = new MemoryStream();
             var part = new byte[81920]; int n;
@@ -102,6 +113,6 @@ public sealed partial class ClassicSurface
             await File.WriteAllBytesAsync(half, bytes.ToArray()); File.Move(half, file, true);   // (never half a picture)
             return file;
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException) { return null; }
+        catch (Exception error) when (error is HttpRequestException or IOException or OperationCanceledException or UnauthorizedAccessException) { if (OpenSmash.Internet.Passing(error) || error is IOException) _fetchesFailed[cache + "|" + url] = true; return null; }
     });
 }

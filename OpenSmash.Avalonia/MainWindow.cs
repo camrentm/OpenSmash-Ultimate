@@ -218,6 +218,8 @@ public sealed partial class MainWindow : Window
                 case "update:check":await CheckUpdates();break;
                 case "update:apply":await ApplyUpdate();break;
                 case "update:build":await RebuildAll();break;   // Maintenance.cs
+                case "update:report":ReportProblem();break;   // Maintenance.cs
+                case "storage:shaders":AskRebuildShaders();break;   // Shaders.cs
                 case "dlc:files":case "dlc:folder":await DlcAdd(folder:id=="dlc:folder");break;   // MainWindow.Dlc.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":
@@ -289,7 +291,7 @@ public sealed partial class MainWindow : Window
         {
             if(project!=_project||_closed)return;
             using var patience=new CancellationTokenSource(ModStatusPatience);string output;
-            try{output=await Python("os_mods.py",["status"],null,patience.Token);}
+            try{output=await Python("os_mods.py",["status","--no-fetch"],null,patience.Token);}
             catch(OperationCanceledException){throw new InvalidOperationException("The mods tool did not answer. Restart your computer if this happens again.");}
             string json=output.Split('\n').Last(l=>l.TrimStart().StartsWith('{'));
             using var document=JsonDocument.Parse(json);

@@ -8,18 +8,31 @@ public sealed partial class MainWindow
     bool _updateBusy;
     string _updateStatus="";
     string? _releaseCommit;   // (v0.5.7: the release's commit the last check found, for the update step: OPENSMASH_UPDATE_COMMIT)
-    const string UpdateApi="https://api.github.com/repos/OpenSmash-Ultimate/OpenSmash-Ultimate";
-    async Task<JsonDocument> GitHub(string path)
+    // (tests: a stand-in, by the variables of OpenSmash.Core Releases.cs)
+    static string GitHubBase(string variable,string real,string under="")=>(Environment.GetEnvironmentVariable(variable) is {Length:>0} other?other.TrimEnd('/'):real)+under+"/OpenSmash-Ultimate/OpenSmash-Ultimate";
+    static string UpdateApi=>GitHubBase("OPENSMASH_GITHUB_API","https://api.github.com","/repos");
+    async Task<string> GitHubText(string path,string accept="application/vnd.github+json")
     {
         using var request=new HttpRequestMessage(HttpMethod.Get,UpdateApi+path);
-        request.Headers.UserAgent.ParseAdd("OpenSmash-Launcher/1.0");
+        request.Headers.UserAgent.ParseAdd("OpenSmash-Launcher/1.0");request.Headers.Accept.ParseAdd(accept);
         using var response=await Http.SendAsync(request);response.EnsureSuccessStatusCode();
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return await response.Content.ReadAsStringAsync();
     }
-    async Task CheckUpdates(bool atBoot=false)
+    async Task<JsonDocument> GitHub(string path)=>JsonDocument.Parse(await GitHubText(path));
+    /// <summary>what the player reads of a check that failed; the log has the rest</summary>
+    internal static string UpdateSays(Exception error)=>(error is InvalidOperationException?error.InnerException:error) switch
+    {
+        null=>error.Message,   // (said by this launcher: a copy that names no commit)
+        HttpRequestException{StatusCode:null} or OperationCanceledException=>"Check your internet connection, then try again.",
+        HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException=>"GitHub did not answer. Try again in a few minutes.",
+        var other=>other.Message,
+    };
+    /// <param name="quiet">asked again by itself (MainWindow.Connection.cs): only an answer is shown, and no update begins with it</param>
+    async Task CheckUpdates(bool atBoot=false,bool quiet=false)
     {
         if(_closed||_updateBusy)return;
-        _updateBusy=true;_updateStatus="checking";Surface.SetUpdateResult("checking","");
+        _updateBusy=true;if(!quiet){_updateStatus="checking";Surface.SetUpdateResult("checking","");}
+        bool failed=false;
         string local="",head="",message="";int behind=0;
         _releaseCommit=null;
         try
@@ -27,27 +40,44 @@ public sealed partial class MainWindow
             local=await LocalSourceCommit();
             if(!Regex.IsMatch(local,@"^[0-9a-fA-F]{40}$"))throw new InvalidOperationException("This copy does not name its source commit. Updates cannot be checked.");
             string updateRef=await UpdateRef();
-            using var latest=await GitHub("/commits/"+updateRef);head=latest.RootElement.GetProperty("sha").GetString()??"";
+            head=(await GitHubText("/commits/"+updateRef,"application/vnd.github.sha")).Trim();   // (the name alone: the commit with its files is a hundred times that)
+            if(!Regex.IsMatch(head,@"^[0-9a-fA-F]{40}$"))throw new JsonException("no commit: "+head[..Math.Min(80,head.Length)]);
             var p=RequireProject();
             bool gitCheckout=Directory.Exists(p.PathIn(".git"))||File.Exists(p.PathIn(".git"));
-            if(!gitCheckout&&!updateRef.Equals("main",StringComparison.OrdinalIgnoreCase)&&Regex.IsMatch(head,@"^[0-9a-fA-F]{40}$"))_releaseCommit=head.ToLowerInvariant();
-            if(local.Equals(head,StringComparison.OrdinalIgnoreCase)){_updateStatus="uptodate";message="OpenSmash is up to date.";}
+            if(!gitCheckout&&!updateRef.Equals("main",StringComparison.OrdinalIgnoreCase))_releaseCommit=head.ToLowerInvariant();
+            if(local.Equals(head,StringComparison.OrdinalIgnoreCase))
+            {
+                // (the sources are the release's, the game built from older ones: an update whose build was skipped or failed.
+                // Update, and Play's retry, build it: as the Windows launcher's check, OpenSmash.Core BuildCommit.cs)
+                if(!gitCheckout&&await Task.Run(()=>BuildCommit.Behind(p.Root,local.ToLowerInvariant())))
+                {
+                    UpdateState.Mark(UpdateState.GameMarker(p),local);
+                    _updateStatus="available";behind=1;message="The game was not rebuilt after the last update. Update builds it.";
+                }
+                else{_updateStatus="uptodate";message="OpenSmash is up to date.";}
+            }
             else
             {
-                using var comparison=await GitHub("/compare/"+local+"..."+head);
+                using var comparison=await GitHub("/compare/"+local+"..."+head+"?per_page=1&page=2");   // (which is newer, and by how much. The changed files, megabytes, come with the first page only)
                 string status=comparison.RootElement.GetProperty("status").GetString()??"";
                 behind=comparison.RootElement.TryGetProperty("ahead_by",out var count)?count.GetInt32():0;
-                (_updateStatus,message,behind)=UpdateDecision(updateRef,status,behind,gitCheckout,NewerThanTag(updateRef));
+                (_updateStatus,message,behind)=UpdateDecision(updateRef,status,behind,gitCheckout,UpdateChannel(p)!="testing"&&NewerThanTag(updateRef));   // (testing goes by the commit: Updater.NewerThanRelease)
             }
         }
-        catch(Exception error){_updateStatus="error";message=error.Message;}
-        finally{_updateBusy=false;if(!_closed)Surface.SetUpdateResult(_updateStatus,message,local,head,behind);}
+        catch(Exception error)
+        {
+            failed=true;message=UpdateSays(error);if(!quiet)_updateStatus="error";
+            _updateUnknown=Internet.Passing(error is InvalidOperationException{InnerException:{} inner}?inner:error);
+            if(!quiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
+        }
+        finally{_updateBusy=false;if(!failed)_updateUnknown=false;if(!_closed&&!(quiet&&failed))Surface.SetUpdateResult(_updateStatus,message,local,head,behind);}
         // (0.6.0) the forced update, as the Windows launcher's start screen and SSBU Arena's: a release copy updates at once at
         // its start, with no "Remind later" / "Don't show this again" popup (the game's update runs on the operation bar, PLAY
         // waits for it). Failed: the alert says why and the copy plays as it was (Settings > Update, or the next start, tries
         // again); GitHub not answering: it plays as it is. The main channel, a git checkout or OPENSMASH_FORCED_UPDATE=0: the
         // update is in Settings > Update.
-        if(atBoot&&!_closed&&ForcedUpdateAtBoot(_updateStatus,_releaseCommit!=null,Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"))&&!Surface.GameRunning&&!Surface.OperationRunning)
+        if(atBoot&&!_closed&&ForcedUpdateAtBoot(_updateStatus,_releaseCommit!=null,Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"))&&!Surface.GameRunning&&!Surface.OperationRunning
+            &&!_playPreflight&&!Surface.StartingGame&&_startStop==null)   // (Play was pressed while GitHub took its time: the start goes on, the update waits in Settings > Update)
             await ApplyUpdate();
     }
     /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, the switch on</summary>
@@ -75,20 +105,31 @@ public sealed partial class MainWindow
     public static bool NewerThanTag(string updateRef)=>SemVer.TryParse(Uri.UnescapeDataString(updateRef).TrimStart('v','V'),out var tag)&&Updater.Current>tag;
     // Update channel (issue #329, as tools/install_opensmash.ps1): the newest versioned release by default; main commit
     // by commit is opt-in for testers (OPENSMASH_UPDATE_CHANNEL=main, or "main" in tools/update_channel.txt). No release yet: main.
-    async Task<string> UpdateRef()
+    // config/update_channel.txt too ("testing", "main"), as the Windows launcher: a tester stays a tester here.
+    internal static string UpdateChannel(Project p)
     {
-        string channel=Environment.GetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL")??"",file=RequireProject().PathIn("tools","update_channel.txt");
+        string channel=(Environment.GetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL")??"").Trim(),file=p.PathIn("tools","update_channel.txt"),own=p.PathIn("config","update_channel.txt");
         if(channel.Length==0&&File.Exists(file))channel=File.ReadAllText(file).Trim();
         if(channel.Equals("main",StringComparison.OrdinalIgnoreCase))return "main";
-        string problem="its answer names no release";
+        channel=File.Exists(own)?File.ReadAllText(own).Trim().ToLowerInvariant():"";
+        return channel is "main" or "testing"?channel:"stable";
+    }
+    async Task<string> UpdateRef()
+    {
+        var p=RequireProject();string channel=UpdateChannel(p);
+        if(channel=="main")return "main";
+        _staleRelease=LatestRelease(p);
+        // (pre-releases too; no answer: the newest stable one, as Releases.LatestAsync falls back)
+        if(channel=="testing"&&await _staleRelease is {Tag.Length:>0} testing)return Uri.EscapeDataString(testing.Tag);
+        string problem="its answer names no release";Exception? cause=null;
         try{using var release=await GitHub("/releases/latest");string tag=release.RootElement.TryGetProperty("tag_name",out var name)?name.GetString()?.Trim()??"":"";if(tag.Length>0)return Uri.EscapeDataString(tag);}
         catch(HttpRequestException error) when(error.StatusCode==System.Net.HttpStatusCode.NotFound){return "main";}   // (no release yet)
-        catch(Exception error) when(error is HttpRequestException or JsonException or TaskCanceledException){problem=error.Message;}
+        catch(Exception error) when(error is HttpRequestException or JsonException or TaskCanceledException){problem=error.Message;cause=error;}
         // GitHub's API not answering (no network, its hourly limit) is not main, which a release copy must never be compared
         // with (Discord "Can't update", 2026-11-18): github.com's releases/latest page, whose redirect names the tag; else unknown.
         try
         {
-            using var request=new HttpRequestMessage(HttpMethod.Head,"https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/releases/latest");
+            using var request=new HttpRequestMessage(HttpMethod.Head,GitHubBase("OPENSMASH_GITHUB_WEB","https://github.com")+"/releases/latest");
             request.Headers.UserAgent.ParseAdd("OpenSmash-Launcher/1.0");
             using var response=await Http.SendAsync(request);
             string path=response.IsSuccessStatusCode?response.RequestMessage?.RequestUri?.AbsolutePath??"":"";
@@ -97,7 +138,7 @@ public sealed partial class MainWindow
             if(path.TrimEnd('/').EndsWith("/releases",StringComparison.OrdinalIgnoreCase))return "main";   // (no release: the list)
         }
         catch(Exception error) when(error is HttpRequestException or TaskCanceledException){}
-        throw new InvalidOperationException("Could not check for updates: GitHub did not say which release is the latest ("+problem+").");
+        throw new InvalidOperationException("Could not check for updates: GitHub did not say which release is the latest ("+problem+").",cause);
     }
     async Task<string> LocalSourceCommit()
     {
