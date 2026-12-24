@@ -64,6 +64,7 @@ static class RealWindowChecks
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
         Task Act(string id) => (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!;
         s.ActionRequested += id => _ = Act(id);
+        s.MarketplaceMessage += m => { if (m.Contains("\"ready\"")) s.MarketplaceLoaded(); };   // (MainWindow hears it only with its background work, which is off here)
         T Get<T>(string field) => (T)typeof(ClassicSurface).GetField(field, Any)!.GetValue(s)!;
         // (a question that stands: its title and text)
         string Said() { var m = typeof(ClassicSurface).GetField("_modal", Any)!.GetValue(s); return m == null ? "" : $"{m.GetType().GetField("Title")!.GetValue(m)} / {m.GetType().GetField("Body")!.GetValue(m)}"; }
@@ -220,10 +221,10 @@ static class RealWindowChecks
                 {
                     // (a list as the tools give it: the real ones, copied in for the files before, want the game's data)
                     File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); if (Directory.Exists(In("mods"))) Directory.Delete(In("mods"), true);
-                    File.WriteAllText(In("status.json"), "{\"mods\":[{\"name\":\"a\",\"title\":\"Pokémon Skin\",\"enabled\":true},{\"name\":\"b\",\"title\":\"A stage with a rather long name for its row\",\"enabled\":false},{\"name\":\"c\",\"title\":\"マリオ\",\"enabled\":true}],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
+                    File.WriteAllText(In("status.json"), "{\"mods\":[{\"name\":\"a\",\"title\":\"Pok\\u00e9mon Skin\",\"enabled\":true},{\"name\":\"b\",\"title\":\"A stage with a rather long name for its row\",\"enabled\":false},{\"name\":\"c\",\"title\":\"\\u30de\\u30ea\\u30aa\",\"enabled\":true}],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
                     window.WindowState = WindowState.Maximized; await Task.Delay(700);
                     async Task Look(string name) { await Task.Delay(1100); Picture("large-" + name); Check(!s.HasPrompt, $"{name}: opens without a question ({Said()})"); if (s.HasPrompt) s.Activate("modal:no"); }
-                    foreach (string page in new[] { "play", "mods", "setup_modding", "presets", "mods_browser", "news", "profile", "rooms", "setup" }) { s.Navigate(page); await Look(page); }
+                    foreach (string page in new[] { "play", "mods", "setup_modding", "presets", "mods_browser", "news", "profile", "rooms", "setup" }) { s.Navigate(page); if (page == "mods_browser") { s.EnsureMarketplace(); Check(await Until(() => s.MarketplaceIsReady, 20), "Browse mods: its page is there"); await Task.Delay(3000); } await Look(page); }
                     s.Navigate("profile"); s.Activate("comp:tab:mastery"); await Look("mastery");
                     foreach (string menu in new[] { "vanilla", "vanilla/room", "vanilla/room/code", "mods", "hdr", "arena" }) { s.Navigate("play"); s.OpenPlayMenu(menu); await Look("menu-" + menu.Replace('/', '-')); }
                     s.Navigate("settings"); await Task.Delay(300); var tabs = Get<Array>("_settingsTabs");
