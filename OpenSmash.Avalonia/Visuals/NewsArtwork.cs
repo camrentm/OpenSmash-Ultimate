@@ -93,7 +93,8 @@ public sealed partial class ClassicSurface
     }
 
     // The post's button: the page of this launcher it names when there is one here, else its link.
-    bool NewsOpensPage => NewsPost?.Page == "ranked" && CompetitiveOn && ArenaSupported;
+    bool NewsPageHere(string? page) => page == "ranked" && RankedShown;
+    bool NewsOpensPage => NewsPageHere(NewsPost?.Page);
     bool NewsHasButton => NewsPost is { Button.Length: > 0 } && (NewsOpensPage || NewsPost.Url.Length > 0);
 
     bool ActivateNews(string id)
@@ -102,11 +103,17 @@ public sealed partial class ClassicSurface
         if (!id.StartsWith("news:")) return false;
         if (id == "news:open")
         {
-            if (NewsOpensPage) { OpenPlayPage(); _keys = true; _hover = ""; if (RankedShown) OpenPlayMenu("arena"); }
+            if (NewsOpensPage) OpenNewsPage(NewsPost!.Page);
             else if (NewsHasButton) ActionRequested?.Invoke("newslink");
         }
         else if (int.TryParse(id.AsSpan(5), out int i)) OpenNewsPost(i);
         return true;
+    }
+    /// <summary>a post's page (Notices.Pages), from the News page or the game's news: Ranked's menu under Play</summary>
+    internal void OpenNewsPage(string page)
+    {
+        if (!NewsPageHere(page) || IsInstaller || HasPrompt) return;
+        OpenPlayPage(); _keys = true; _hover = ""; OpenPlayMenu("arena");
     }
     /// <summary>the shown post's link (https, one of the project's own sites: Notices.SafeLink)</summary>
     public string NewsLink => Notices.SafeLink(NewsPost?.Url ?? "");
@@ -149,7 +156,7 @@ public sealed partial class ClassicSurface
     }
     float NewsRoom => ClientSize.Height / _s - StatusH - NewsTop;
     float NewsScrollMax => _news.Count == 0 ? 0 : Math.Max(0, 18 + ((_news.Count - 1) / NewsColumns + 1) * (NewsCardSize.H + NewsGap) - NewsGap + 18 - NewsRoom);
-    RectangleF NewsCard(int i)
+    RectangleF NewsCardPlace(int i)
     {
         float s = _s; var (w, _, h) = NewsCardSize; int cols = NewsColumns;
         return new((Gutter + i % cols * (w + NewsGap)) * s, (NewsTop + 18 + i / cols * (h + NewsGap) - _newsScrollShown) * s, w * s, h * s);
@@ -244,7 +251,7 @@ public sealed partial class ClassicSurface
 
     void PaintNewsCard(Graphics g, int i, float top, float bottom, bool live)
     {
-        float s = _s; var r = NewsCard(i); var post = _news[i]; bool on = i == _newsSel;
+        float s = _s; var r = NewsCardPlace(i); var post = _news[i]; bool on = i == _newsSel;
         if (r.Bottom < top - 12 * s || r.Y > bottom + 12 * s) return;
         float t = (float)(Now - _viewAt), late = .03f + Math.Min(5, i - (int)(_newsScrollShown / (NewsCardSize.H + NewsGap)) * NewsColumns) * .03f;
         var st = PushFade(g, ArtworkTheme.Ease(Clamp01((t - late) / .2f)), 26 * s);
@@ -343,6 +350,22 @@ public sealed partial class ClassicSurface
         return lines;
     }
 
+    // An opened post's page: white with dots in its lower right corner, under a black striped top headH high.
+    void PaintNewsSheet(Graphics g, float w, float h, float headH, float s)
+    {
+        using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, 0, 0, w, h);
+        NewsDots(g, w, h, Color.FromArgb(255, 240, 240, 240), 17 * s, (x, y) => 1.25f - MathF.Sqrt((w - x) * (w - x) + (h - y) * (h - y) * 1.7f) / (h * .95f));
+        PaintNewsStripes(g, 0, w, headH, s);
+        for (int i = 0; i < 4; i++) using (var b = new SolidBrush(Color.FromArgb(34 - 8 * i, 0, 0, 0))) g.FillRectangle(b, 0, headH + i * s, w, s);
+    }
+    void PaintNewsStripes(Graphics g, float y, float w, float h, float s)
+    {
+        var st = g.Save(); g.SetClip(new RectangleF(0, y, w, h));
+        using (var b = new SolidBrush(Color.FromArgb(255, 24, 24, 24))) g.FillRectangle(b, 0, y, w, h);
+        using (var pen = new Pen(Color.FromArgb(255, 38, 38, 38), 3.6f * s)) for (float at = -h; at < w; at += 9 * s) g.DrawLine(pen, at, y + h + 1, at + h * .7f, y - 1);
+        g.Restore(st);
+    }
+
     // An opened post. `open` runs from 0 (its card on the wall) to 1: the picture flies from the card to its place here.
     void PaintNewsPost(Graphics g, Notice post, int W, float bottom, float open)
     {
@@ -350,16 +373,7 @@ public sealed partial class ClassicSurface
         bool wide = cw >= 760 * s, live = open >= 1;
         if (open < .12f) return;   // (the top changes at once: two titles never lie over each other)
         _alpha = Math.Min(1, open * 1.5f);
-        var page = Drawn("news:page", W, bottom - y, (to, w, h) =>
-        {
-            using (var b = new SolidBrush(Color.White)) to.FillRectangle(b, 0, 0, w, h);
-            NewsDots(to, w, h, Color.FromArgb(255, 240, 240, 240), 17 * s, (px, py) => 1.25f - MathF.Sqrt((w - px) * (w - px) + (h - py) * (h - py) * 1.7f) / (h * .95f));
-            using (var b = new SolidBrush(Color.FromArgb(255, 24, 24, 24))) to.FillRectangle(b, 0, 0, w, headH);
-            var st = to.Save(); to.SetClip(new RectangleF(0, 0, w, headH));
-            using (var pen = new Pen(Color.FromArgb(255, 38, 38, 38), 3.6f * s)) for (float at = -headH; at < w; at += 9 * s) to.DrawLine(pen, at, headH + 1, at + headH * .7f, -1);
-            to.Restore(st);
-            for (int i = 0; i < 4; i++) using (var b = new SolidBrush(Color.FromArgb(34 - 8 * i, 0, 0, 0))) to.FillRectangle(b, 0, headH + i * s, w, s);
-        });
+        var page = Drawn("news:page", W, bottom - y, (to, w, h) => PaintNewsSheet(to, w, h, headH, s));
         g.DrawImage(page, new RectangleF(0, y, W, bottom - y), _alpha);
         _alpha = 1;
         if (!live) { var st = g.Save(); g.SetClip(new RectangleF(0, y, W, headH)); g.DrawImage(page, new RectangleF(0, y, W, bottom - y)); g.Restore(st); }
@@ -393,7 +407,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < lines.Count && textY + lh <= foot + 4 * s; i++, textY += lh)
             DrawNewsLine(g, textY + 2 * lh > foot + 4 * s && i < lines.Count - 1 ? NewsFit(g, lines[i] + " " + lines[i + 1], FB(fpx), textW) : lines[i], FB(fpx), A(Color.FromArgb(255, 20, 20, 20)), textX, textY, lh);
 
-        var from = NewsCard(_newsSel); float fh = NewsCardSize.Picture * s;
+        var from = NewsCardPlace(_newsSel); float fh = NewsCardSize.Picture * s;
         float L(float a, float b) => a + (b - a) * open;
         var place = new RectangleF(L(from.X, x), L(from.Y, top), L(from.Width, pw), L(fh, ph));
         _alpha = live ? turn : 1;
