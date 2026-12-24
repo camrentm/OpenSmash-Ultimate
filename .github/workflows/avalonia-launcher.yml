@@ -36,22 +36,6 @@ jobs:
           python-version: '3.12'
       # (what tools/os_mods.py needs: some checks add mods with it)
       - run: python -m pip install -q zstandard pycryptodomex
-      # (temporary: a virtual Xbox controller and the game's SDL, for --real-window)
-      - if: ${{ inputs.windows_only }}
-        shell: pwsh
-        run: |
-          $d = "$env:RUNNER_TEMP\pad"; New-Item -ItemType Directory $d | Out-Null; Set-Location $d
-          curl.exe -sLO https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe
-          curl.exe -sLO https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18-win32-x64.zip
-          if ((Get-FileHash ViGEmBus_1.22.0_x64_x86_arm64.exe).Hash -ne '89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a') { throw 'ViGEmBus' }
-          if ((Get-FileHash SDL3-3.4.18-win32-x64.zip).Hash -ne '75c2c0fc74e7d1206aaedc22893a35887332f4f85f5c8b74fddc10d177985f2c') { throw 'SDL3' }
-          Expand-Archive SDL3-3.4.18-win32-x64.zip sdl
-          curl.exe -sLO https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz
-          if ((Get-FileHash vgamepad-0.2.0.tar.gz).Hash -ne '6ac247e6441e194a0277b46f6f9abc02d7995de5ed8dc495b67eddd214364a88') { throw 'vgamepad' }
-          tar -xf vgamepad-0.2.0.tar.gz
-          Start-Process .\ViGEmBus_1.22.0_x64_x86_arm64.exe -ArgumentList '/exenoui','/qn' -Wait
-          "OPENSMASH_TEST_SDL=$((Get-ChildItem sdl -Recurse -Filter SDL3.dll)[0].FullName)" >> $env:GITHUB_ENV
-          "PYTHONPATH=$d\vgamepad-0.2.0" >> $env:GITHUB_ENV
       - run: dotnet run --project tests/desktop -c Release -- ${{ inputs.windows_only }}
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/page.png
