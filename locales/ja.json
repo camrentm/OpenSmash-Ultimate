@@ -399,6 +399,7 @@
     "Install 7-Zip from 7-zip.org to open this file.": "このファイルを開くには、7-zip.orgから7-Zipをインストールしてください。",
     "Install 7-Zip or bsdtar to open this file (package 7zip, p7zip or libarchive-tools).": "このファイルを開くには、7-Zipまたはbsdtarをインストールしてください（パッケージ：7zip、p7zip、libarchive-tools）。",
     "There is no mod for the game in it.": "ゲーム用のModが入っていません。",
+    "Not added": "追加できませんでした",
     "GameBanana did not answer": "GameBananaから応答がありません",
     "Check your internet connection, then try again.": "インターネット接続を確認して、もう一度お試しください。",
     "No mods found": "MODが見つかりません",

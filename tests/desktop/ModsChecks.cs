@@ -89,6 +89,8 @@ static class ModsChecks
                 Check(Plain("a: b.zip: There is no mod for the game in it.\nc.zip: Something else") == "a: b.zip: Darin ist keine Mod für das Spiel.\nc.zip: Something else", "mods: why a file was not added, in the player's language");
             }
             finally { OpenSmash.Launcher.UiLocale.Select(language); }
+            Check(ClassicSurface.NotAddedText("a.zip: Broken.\nb.zip: Empty.\nc.zip: Broken.") == "Broken.\na.zip\nc.zip\n\nEmpty.\nb.zip" && ClassicSurface.NotAddedText("a.zip: Broken.") == "a.zip: Broken.",
+                "mods: many files that were not added are listed under each reason");
             Check(Plain("urlopen error\nConnection refused") == "Check your internet connection, then try again.", "mods: no internet is said once");
 
             // (three switches while something else runs, one of them back again: one run for the two that are left)
