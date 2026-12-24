@@ -177,7 +177,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             File.Move(p.GameExecutable, p.GameExecutable + ".away"); play = Play("plays"); Over(play, "missing"); For(.4); Frame("missing");
             Check(Said("Title") == "Game files are missing" && !s.StartingGame, "start: a missing game is said"); s.Activate("modal:no"); File.Move(p.GameExecutable + ".away", p.GameExecutable);
             string elsewhere = In("other-drive"); Directory.Move(In("dump"), elsewhere); Link(In("dump"), elsewhere); Directory.Move(elsewhere, elsewhere + "-unplugged");
-            play = Play("plays"); Over(play, "drive gone"); For(.4); Frame("drive-gone"); Check(Said("Body").Contains(elsewhere), "start: a drive that is not there is named"); s.Activate("modal:yes");
+            play = Play("plays"); Over(play, "drive gone"); For(.4); Frame("drive-gone"); Check(Said("Body").Contains(elsewhere), "start: a drive that is not there is named (" + Said("Title") + " / " + Said("Body") + ")"); s.Activate("modal:yes");
             Directory.Move(elsewhere + "-unplugged", elsewhere);
             string work = In("save/" + typeof(CompleteSave).GetField("User", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(null) + ".work." + Environment.ProcessId);
             Directory.CreateDirectory(work); play = Play("plays"); Over(play, "already open"); Check(Said("Title") == "The game is already open", "start: a second game is not started over the first"); s.Activate("modal:yes"); Directory.Delete(work);
