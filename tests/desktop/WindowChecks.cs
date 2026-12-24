@@ -61,6 +61,12 @@ static class WindowChecks
         s.Confirm("Question", "Text", () => { }); Frame(); window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame();
         Check(Scrolled() == at, "window: under a question the page stays where it is"); s.Activate("modal:no");
 
+        // Linux: Downloads by the name it has in the desktop's language
+        string home = Path.Combine(root, "home é"); Directory.CreateDirectory(Path.Combine(home, "Téléchargements"));
+        Check(MainWindow.NamedDownloads(home, home) == null, "folders: no list of names, none taken");
+        File.WriteAllText(Path.Combine(home, "user-dirs.dirs"), "# x\nXDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n");
+        Check(MainWindow.NamedDownloads(home, home) == home + "/Téléchargements", "folders: Downloads is found under its own name: " + MainWindow.NamedDownloads(home, home));
+
         // on a very wide screen the picture of an opened post ends above the count of the posts, as everywhere
         s.SetNews(Enumerable.Range(0, 3).Select(i => new Notice { Id = "w" + i, Title = "Post", Text = "Words." }).ToList());
         foreach (var (w, h) in new[] { (1280, 720), (3440, 1392), (5120, 1392), (960, 1032) })
