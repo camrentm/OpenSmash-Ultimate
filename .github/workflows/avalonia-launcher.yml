@@ -1,11 +1,16 @@
 name: Experimental Avalonia launcher
 on:
   pull_request:
-    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
+    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tests/test_avalonia_published.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
   push:
     branches: [main]
-    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
+    paths: ['OpenSmash.Avalonia/**', 'OpenSmash.Core/**', 'tools/dev/fake_accounts.py', 'OpenSmash.Launcher/SettingDefaults.cs', 'OpenSmash.Launcher/SettingCatalog.cs', 'tests/desktop/**', 'tests/test_avalonia_side_by_side.py', 'tests/test_avalonia_published.py', 'tools/*avalonia*', '.github/workflows/avalonia-launcher.yml']
   workflow_dispatch:
+    inputs:
+      trimmed:
+        description: Also run tests/desktop trimmed and compiled ahead of time, as the launcher is published (about 10 minutes more)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -41,6 +46,13 @@ jobs:
           retention-days: 14
       - run: python -m unittest discover -s tests -p test_avalonia_side_by_side.py
       - run: python tools/publish_avalonia.py --rid ${{ matrix.rid }}
+      # the published program itself: that it opens, answers, and how long that takes
+      - if: runner.os != 'Linux'
+        run: python -m unittest discover -s tests -p test_avalonia_published.py -v
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q xvfb
+          xvfb-run -a -s "-screen 0 1920x1080x24 +extension GLX" python -m unittest discover -s tests -p test_avalonia_published.py -v
       - uses: actions/upload-artifact@v4
         with:
           name: Experimental-Avalonia-${{ matrix.rid }}
@@ -48,3 +60,10 @@ jobs:
             dist/avalonia/*.zip
             dist/avalonia/*.tar.gz
           retention-days: 14
+      - if: inputs.trimmed
+        run: >-
+          dotnet publish tests/desktop -c Release -r ${{ matrix.rid }} --self-contained true -o trimmed-tests
+          -p:PublishReadyToRun=true -p:PublishTrimmed=true -p:TrimMode=partial -p:JsonSerializerIsReflectionEnabledByDefault=true
+          -p:SuppressTrimAnalysisWarnings=true
+      - if: inputs.trimmed
+        run: ./trimmed-tests/OpenSmash.Tests
