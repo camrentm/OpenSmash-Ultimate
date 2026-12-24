@@ -212,7 +212,7 @@ public sealed partial class ClassicSurface : Control
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
-        _viewAt=Now;
+        _viewAt=Now;if(!PadPage(_view)){DropMenuPads();_used=UsedLast.Mouse;}   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
@@ -311,6 +311,7 @@ public sealed partial class ClassicSurface : Control
             if(_checkModsPrompt)PaintCheckModsPrompt(g,W,H);
             if(_presetAsk!="")PaintPresetAsk(g,W,H);
             if(_modal!=null)PaintModal(g,W,H);
+            PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
             surface.Canvas.Flush();
         }
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
@@ -334,7 +335,7 @@ public sealed partial class ClassicSurface : Control
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;
+        base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
         _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
         var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
@@ -378,10 +379,13 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        base.OnKeyDown(e);if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
+        base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown)_used=UsedLast.Keys;
+        if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
+        if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
         if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
         {
-            if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
+            if(HandleFocusKey(e.Key)){}   // (PadMenu.cs)
+            else if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
             else if(e.Key==Key.Enter&&_newModsPrompt)FinishChangeChoice("enable");
             else if(e.Key==Key.Enter&&_rebuildPrompt)FinishChangeChoice("refresh");
             else if(e.Key==Key.Enter&&_updatePrompt)FinishChangeChoice("update");
@@ -392,13 +396,14 @@ public sealed partial class ClassicSurface : Control
         if(e.Key==Key.Escape&&(_sharePrompt||_checkModsPrompt)){_sharePrompt=_checkModsPrompt=false;InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
         if(!IsInstaller&&_view=="settings"&&_modal==null&&HandleSettingsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
+        if(!IsInstaller&&_view=="rooms"&&_modal==null&&HandleRoomsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (RoomsArtwork.cs)
         if(_view=="rooms"&&e.Key==Key.Escape&&_modal==null){Navigate("settings");e.Handled=true;return;}   // rooms: back to Settings, where Online mode's Yuzu room is
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="mods"&&ModsSearchOff()){e.Handled=true;return;}   // (Escape empties the Mods search first)
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
         if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true; }
-        if(_modal!=null){e.Handled=true;return;}
+        if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="mods"&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
@@ -407,6 +412,7 @@ public sealed partial class ClassicSurface : Control
     }
     public void Activate(string id)
     {
+        if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;

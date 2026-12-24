@@ -171,7 +171,7 @@ static class RemapChecks
             Check(File.ReadAllText(ini).Contains("[device 030000007e0500000920000000006800]\n; Pro Controller #2 (switchpro)\nPLUS = start\n"), "remap: the page writes [device <GUID>] into config/controllers.ini");
             window.CaptureRenderedFrame();
             surface.Activate("nav:back");
-            Check(surface.CurrentView == "settings" && surface.Remap == null && pads.Disposed, "remap: back returns to settings and closes SDL");
+            Check(surface.CurrentView == "settings" && surface.Remap == null, "remap: back returns to settings");
             Action("settings:remap");
             surface.Activate("remap:set:A");
             surface.Focus();

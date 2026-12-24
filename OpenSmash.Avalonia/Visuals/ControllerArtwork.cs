@@ -8,10 +8,11 @@ using Avalonia.Threading;
 using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
 
-// The pads, opened once for the page's two states and closed when both are done with them.
-internal sealed class SharedPads(IPadSource pads, int users) : IPadSource
+// The pads, opened once for all who read them (this page's two states, the menu: PadMenu.cs) and closed when the last is done.
+internal sealed class SharedPads(IPadSource pads) : IPadSource
 {
-    int left = users;
+    int left = 1;
+    public SharedPads Share() { left++; return this; }
     public string Problem => pads.Problem;
     public IReadOnlyList<PadDevice> Pads() => pads.Pads();
     public ISet<string> Pressed(uint id) => pads.Pressed(id);
@@ -69,15 +70,16 @@ internal sealed class PadLayout
     public string Shown(string button) => buttons[button].Controls is [var only] && only.StartsWith("dp") ? only : string.Join(" / ", buttons[button].Controls.Select(Name));   // ("dpup" alone: drawn, not written)
 
     // A control by what is printed on this kind of pad.
-    public string Name(string control)
+    public string Name(string control) => PrintedOn(type, gameCubePad, control) ?? UiLocale.Text(PadProfile.SourceLabel(control));
+    internal static string? PrintedOn(PadDevice pad, string control) => PrintedOn(pad.Type.ToLowerInvariant(), pad.Type.Equals("gamecube", StringComparison.OrdinalIgnoreCase) || pad.Name.Contains("gamecube", StringComparison.OrdinalIgnoreCase), control);
+    static string? PrintedOn(string type, bool gameCubePad, string control)
     {
         string? n = null;
         if (gameCubePad) n = control switch { "south" => "A", "east" => "X", "west" => "B", "north" => "Y", "lefttrigger" => "L", "righttrigger" => "R", "rightshoulder" => "Z", "start" => "Start", _ => null };
         else if (type.StartsWith("xbox")) n = control switch { "south" => "A", "east" => "B", "west" => "X", "north" => "Y", "leftshoulder" => "LB", "rightshoulder" => "RB", "lefttrigger" => "LT", "righttrigger" => "RT", "back" => "View", "start" => "Menu", "leftstick" => "LS", "rightstick" => "RS", _ => null };
         else if (type.StartsWith("ps")) n = control switch { "south" => "\u00d7", "east" => "\u25cb", "west" => "\u25a1", "north" => "\u25b3", "leftshoulder" => "L1", "rightshoulder" => "R1", "lefttrigger" => "L2", "righttrigger" => "R2", "back" => type == "ps5" ? "Create" : "Share", "start" => "Options", _ => null };
         else if (type.StartsWith("switch") || type.StartsWith("joycon")) n = control switch { "south" => "B", "east" => "A", "west" => "Y", "north" => "X", "leftshoulder" => "L", "rightshoulder" => "R", "lefttrigger" => "ZL", "righttrigger" => "ZR", "back" => "-", "start" => "+", _ => null };
-        n ??= control switch { "leftstick" => "L3", "rightstick" => "R3", _ => null };
-        return n ?? UiLocale.Text(PadProfile.SourceLabel(control));
+        return n ?? control switch { "leftstick" => "L3", "rightstick" => "R3", _ => null };
     }
 }
 
@@ -97,10 +99,10 @@ public sealed partial class ClassicSurface
         _remapFocus = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
-        SharedPads? shared = null;
-        IPadSource Open() => shared ??= new SharedPads(PadSourceFactory?.Invoke() ?? PadSources.ForProject(root), 2);
+        IPadSource Open() => MenuPads(root).Share();
         _remap = new RemapState(ini, Open) { Printed = c => Layout()?.Name(c), Known = b => b is "ZR" or "PLUS" && Layout()?.GameCube == true ? ConsoleName(b, true) : null }; _sticks = new StickState(ini, Open);
         _remap.Start(); _sticks.Start();
+        if (_used == UsedLast.Pad && _usedPad != null) { int own = _remap.Pads.ToList().FindIndex(p => p.Id == _usedPad.Id); _remap.Choose(own); _sticks.Choose(own); }   // (opened with a pad: that one)
         // (read once for every frame while the window draws; the timer is for when it does not)
         _remapTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _remapTimer.Tick += (_, _) => PollPads();
@@ -151,7 +153,7 @@ public sealed partial class ClassicSurface
         {
             if (id == "remap:pads") _padsOpen = !wasOpen && !st.Measuring && r.Pads.Count > 1;
             else if (id.StartsWith("remap:pad:") && int.TryParse(id[10..], out int pad)) { r.Choose(pad); st.Choose(pad); _padSays = ""; _remapFocus = _keys ? "remap:pads" : ""; }
-            else if (id.StartsWith("remap:set:")) { st.Cancel(); r.BeginCapture(id[10..]); }
+            else if (id.StartsWith("remap:set:")) { st.Cancel(); r.BeginCapture(id[10..], byPad: _padKey); }
             else if (id.StartsWith("remap:clear:")) { r.Write(id[12..], null); _remapFocus = _keys ? "remap:set:" + id[12..] : ""; }
             else if (id is "remap:dpad_moves" or "remap:stick_taunts") r.Toggle(id[6..]);
             else if (id == "remap:reset") { st.Reset(); r.ResetPad(); }
@@ -195,21 +197,19 @@ public sealed partial class ClassicSurface
         _keys = true; _hover = "";
         if (items.Count == 0) return true;
         if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; return true; }
-        var c = items[at].R;
-        float cx = c.X + c.Width / 2, cy = c.Y + c.Height / 2;
-        bool sideways = key is Key.Left or Key.Right;
-        var next = new List<(string Id, float Along, float Off)>();
-        foreach (var (id, r2) in items)
+        // (between the four of the D-pad as on the cross itself, a changed one's Default to its right first; every other step is the nearest item, PadMenu.cs)
+        string mine = _remapFocus.Replace("remap:set:", "remap:clear:");
+        string? cross = (_remapFocus.Replace("remap:clear:", "remap:set:"), key) switch
         {
-            float dx = r2.X + r2.Width / 2 - cx, dy = r2.Y + r2.Height / 2 - cy;
-            float along = key switch { Key.Up => -dy, Key.Down => dy, Key.Left => -dx, _ => dx };
-            if (along <= 1 || sideways && (r2.Bottom <= c.Top || r2.Top >= c.Bottom)) continue;   // (Left / Right: the same row)
-            if (!sideways && (r2.Right <= c.Left - 40 * _s || r2.Left >= c.Right + 40 * _s)) along += 2000 * _s;   // (Up / Down: the same column first)
-            next.Add((id, along, Math.Abs(sideways ? dy : dx)));
-        }
-        if (next.Count == 0) return true;
-        float near = next.Min(n => n.Along), band = sideways ? 1 : 10 * _s;
-        _remapFocus = next.Where(n => n.Along <= near + band).MinBy(n => n.Off).Id;
+            _ when _remapFocus.StartsWith("remap:clear:") && key == Key.Left => null,
+            _ when key == Key.Right && mine != _remapFocus && items.Exists(h => h.Id == mine) => null,
+            ("remap:set:UP" or "remap:set:DOWN", Key.Left) => "remap:set:LEFT",
+            ("remap:set:UP" or "remap:set:DOWN", Key.Right) => "remap:set:RIGHT",
+            ("remap:set:UP" or "remap:set:LEFT" or "remap:set:RIGHT", Key.Down) => "remap:set:DOWN",
+            ("remap:set:DOWN" or "remap:set:LEFT" or "remap:set:RIGHT", Key.Up) => "remap:set:UP",
+            _ => null
+        };
+        _remapFocus = cross ?? NextItem(items, at, key) ?? _remapFocus;
         return true;
     }
 
@@ -260,13 +260,27 @@ public sealed partial class ClassicSurface
 
         // the columns
         float colTop = roomy ? top : rowY + name + cellH + 14, title = roomy ? 30 : 26, inset = 14, slide = roomy ? 42 : 36, rad = roomy ? 52 : 43;
-        float stickH = title + 12 + 2 * rad + 10 + 2 * slide + 6, four = (roomy ? name : 0) + cellH, foursH = title + 10 + 2 * four + 8 + 14, flipH = roomy ? 42 : 36;
+        float stickH = title + 12 + 2 * rad + 10 + 2 * slide + 6, four = (roomy ? name : 0) + cellH, foursH = title + 10 + 2 * four + 8 + (roomy ? 14 : 20), flipH = roomy ? 42 : 36;
         float space = Math.Min(30, (bottom - colTop - stickH - foursH - flipH) / 2);
         void Fours(string head, float x, float y, (string Button, string Label)[] four4)
         {
             PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s);
             float cw = (side - 2 * inset - 12) / 2;
             for (int i = 0; i < 4; i++) Cell(four4[i].Button, four4[i].Label, x + inset + i % 2 * (cw + 12), y + title + 10 + i / 2 * (four + 8), cw, four, !roomy);
+        }
+        // (the four of the D-pad where they are on it, on a dark cross; the place says which is which)
+        void Cross(string head, float x, float y)
+        {
+            PadGroup(g, head, x * s, y * s, side * s, foursH * s, title * s);
+            float gp = roomy ? 6 : 4, ch = (foursH - title - (roomy ? 26 : 18) - 2 * gp) / 3, cw = Math.Min(roomy ? 92 : 78, (side - 2 * inset - 2 * gp) / 3), k = roomy ? 5 : 4;
+            float cx = x + (side - 3 * cw - 2 * gp) / 2, cy = y + title + (roomy ? 13 : 9), w3 = 3 * cw + 2 * gp, h3 = 3 * ch + 2 * gp, mx = cx + cw + gp, my = cy + ch + gp;
+            using (var br = new SolidBrush(ready ? OptSlate : ArtworkTheme.Mix(OptSlate, OptPale, .6f)))
+            {
+                using (var p = ArtworkTheme.RoundRect((mx - k) * s, (cy - k) * s, (cw + 2 * k) * s, (h3 + 2 * k) * s, 8 * s)) g.FillPath(br, p);
+                using (var p = ArtworkTheme.RoundRect((cx - k) * s, (my - k) * s, (w3 + 2 * k) * s, (ch + 2 * k) * s, 8 * s)) g.FillPath(br, p);
+            }
+            float dot = ch * .56f; using (var br = new SolidBrush(ArtworkTheme.Fade(Color.White, .13f))) g.FillEllipse(br, (mx + cw / 2 - dot / 2) * s, (my + ch / 2 - dot / 2) * s, dot * s, dot * s);
+            foreach (var (b, px, py) in new[] { ("UP", mx, cy), ("LEFT", cx, my), ("RIGHT", mx + cw + gp, my), ("DOWN", mx, my + ch + gp) }) Cell(b, "", px, py, cw, ch, false);
         }
         void Flip(string key, string label, float x, float y)
         {
@@ -278,7 +292,7 @@ public sealed partial class ClassicSurface
             if (ready) AddHit(id, x * s, y * s, side * s, flipH * s);
         }
         PadStick(g, 0, "Left stick", left, colTop, side, stickH, title, inset, rad, slide, layout, ready, Cell);
-        Fours("D-pad", left, colTop + stickH + space, [("LEFT", "<"), ("UP", "^"), ("DOWN", "v"), ("RIGHT", ">")]);
+        Cross("D-pad", left, colTop + stickH + space);
         Fours("Buttons", right, colTop, [("X", "X"), ("A", "A"), ("Y", "Y"), ("B", "B")]);
         PadStick(g, 1, cube ? "C-stick" : "Right stick", right, colTop + foursH + space, side, stickH, title, inset, rad, slide, layout, ready, Cell);
         float flipY = colTop + stickH + foursH + 2 * space;
@@ -345,7 +359,7 @@ public sealed partial class ClassicSurface
     // One console button: its name, and the control that presses it. Lit while it is pressed.
     void PadCell(Graphics g, string b, string label, float x, float y, float w, float h, bool beside, PadLayout? layout, bool enabled, bool on, bool down)
     {
-        float s = _s, name = beside ? 0 : 23 * s, bx = x, by = y + name, bw = w, bh = h - name;
+        bool bare = label == ""; float s = _s, name = beside || bare ? 0 : 23 * s, bx = x, by = y + name, bw = w, bh = h - name;
         string id = "remap:set:" + b, undo = "remap:clear:" + b, text = layout?.Shown(b) ?? "";
         bool capturing = _remap?.Capturing == b, changed = layout?.Changed(b) == true, hot = _hover == undo || _hover == "" && _keys && _remapFocus == undo;
         if (on) CellFrame(g, bx, by, bw, bh);
@@ -362,9 +376,6 @@ public sealed partial class ClassicSurface
             float from = l + 6 * s, room = w - 12 * s;
             void Name(float cx, float cy, Color c)
             {
-                float a = 5.2f * s;
-                (float, float)[]? arrow = label switch { "<" => [(cx - a, cy), (cx + a * .7f, cy - a), (cx + a * .7f, cy + a)], ">" => [(cx + a, cy), (cx - a * .7f, cy - a), (cx - a * .7f, cy + a)], "^" => [(cx, cy - a), (cx + a, cy + a * .7f), (cx - a, cy + a * .7f)], "v" => [(cx, cy + a), (cx + a, cy - a * .7f), (cx - a, cy - a * .7f)], _ => null };
-                if (arrow != null) { Poly(d, c, arrow); return; }
                 float px = 15 * s; px *= Math.Min(1, (beside ? 30 * s : w - (undoable ? 44 : 4) * s) / WordWidth(label, px));
                 PaintWord(d, label, cx, cy, px, c);
             }
@@ -374,28 +385,36 @@ public sealed partial class ClassicSurface
                 using (var p = ArtworkTheme.RoundRect(l, top, w, bh, 4 * s)) using (var br = new SolidBrush(OptSlate)) d.FillPath(br, p);
                 d.Restore(clip); Name(l + end / 2, top + bh / 2, Color.White); from += end; room -= end + (undoable ? 18 * s : 0);
             }
+            else if (bare) room -= undoable ? 18 * s : 0;
             else Name(l + w / 2, t + 8 * s, OptInk);
             string value = capturing ? "Press..." : text; if (value == "") return;
-            if (value is "dpup" or "dpdown" or "dpleft" or "dpright")
+            if (bare && (value is "dpup" or "dpdown" or "dpleft" or "dpright"))
+            {   // (an arrow on that arm)
+                float cx = from + room / 2, cy = top + bh / 2, a = 8 * s;
+                Poly(d, ink, value switch { "dpleft" => [(cx - a, cy), (cx + a * .7f, cy - a), (cx + a * .7f, cy + a)], "dpright" => [(cx + a, cy), (cx - a * .7f, cy - a), (cx - a * .7f, cy + a)], "dpup" => [(cx, cy - a), (cx + a, cy + a * .7f), (cx - a, cy + a * .7f)], _ => [(cx, cy + a), (cx + a, cy - a * .7f), (cx - a, cy - a * .7f)] });
+            }
+            else if (value is "dpup" or "dpdown" or "dpleft" or "dpright")
             {   // (a small cross with that arm filled)
                 float cx = from + room / 2, cy = top + bh / 2, a = 11 * s, z = a / 3; var (dx, dy) = value switch { "dpup" => (0, -1), "dpdown" => (0, 1), "dpleft" => (-1, 0), _ => (1, 0) };
                 using (var br = new SolidBrush(ArtworkTheme.Mix(fill, ink, .38f))) { d.FillRectangle(br, cx - a, cy - z, 2 * a, 2 * z); d.FillRectangle(br, cx - z, cy - a, 2 * z, a - z); d.FillRectangle(br, cx - z, cy + z, 2 * z, a - z); }
                 using (var br = new SolidBrush(ink)) d.FillRectangle(br, cx - z + dx * 2 * z - .5f * s, cy - z + dy * 2 * z - .5f * s, 2 * z + s, 2 * z + s);
-                return;
             }
-            float vpx = 17 * s, vw = WordWidth(value, vpx); if (vw > room) vpx *= Math.Max(.5f, room / vw);
-            string cut = UiLocaleText(value); while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
-            PaintWord(d, cut, from + room / 2, top + bh / 2, vpx, ink);
+            else
+            {
+                float vpx = 17 * s, vw = WordWidth(value, vpx); if (vw > room) vpx *= Math.Max(.5f, room / vw);
+                string cut = UiLocaleText(value); while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
+                PaintWord(d, cut, from + room / 2, top + bh / 2, vpx, ink);
+            }
             if (undoable)
             {   // (only a button that was changed has something to undo)
-                float z = 16 * s, ux = l + w - z - (beside ? 4 : 0) * s, uy = beside ? top + (bh - z) / 2 : t;
+                float z = 16 * s, ux = l + w - z - (beside || bare ? 4 : 0) * s, uy = beside || bare ? top + (bh - z) / 2 : t;
                 using (var p = ArtworkTheme.RoundRect(ux, uy, z, z, 4 * s)) using (var br = new SolidBrush(hot ? Color.FromArgb(255, 248, 202, 66) : OptMark)) d.FillPath(br, p);
                 DrawMarkIn(d, "retry", ux + 3 * s, uy + 3 * s, z - 6 * s, hot ? OptInk : Color.White);
             }
         });
         if (!enabled) return;
         AddHit(id, x, y, w, h);
-        if (undoable) AddHit(undo, x + w - 26 * s, y - 4 * s, 30 * s, beside ? h + 8 * s : name + 3 * s);
+        if (undoable) AddHit(undo, x + w - 26 * s, y - 4 * s, 30 * s, beside || bare ? h + 8 * s : name + 3 * s);
         if (hot) _help = UiLocaleText("Default");
     }
 

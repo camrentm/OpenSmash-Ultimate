@@ -206,7 +206,7 @@ static class StickChecks
                     frame.Save(Path.Combine(Path.GetDirectoryName(shot)!, "launcher-settings-sticks.png"));
                 }
             surface.Activate("nav:back");
-            Check(surface.CurrentView == "settings" && surface.Sticks == null && pads.Disposed, "sticks: back returns to settings and closes SDL");
+            Check(surface.CurrentView == "settings" && surface.Sticks == null, "sticks: back returns to settings");
 
             // Arrows and Enter work the buttons, as on the remap page.
             void Key(Avalonia.Input.PhysicalKey key) { window.KeyPressQwerty(key, Avalonia.Input.RawInputModifiers.None); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }

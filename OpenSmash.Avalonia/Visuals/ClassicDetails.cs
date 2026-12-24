@@ -56,6 +56,7 @@ public sealed partial class ClassicSurface
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
+        if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
@@ -70,6 +71,7 @@ public sealed partial class ClassicSurface
 
     void InitializeDetails()
     {
+        AttachedToVisualTree+=(_,_)=>StartMenuPads();DetachedFromVisualTree+=(_,_)=>StopMenuPads();   // (PadMenu.cs)
         InitializeSettings();LogicalChildren.Add(_settingEdit);VisualChildren.Add(_settingEdit);
         AttachedToVisualTree+=(_,_)=>ApplyWindowIcon();
         AttachedToVisualTree+=(_,_)=>UiLocale.Changed+=OnUiLanguageChanged;DetachedFromVisualTree+=(_,_)=>UiLocale.Changed-=OnUiLanguageChanged;
@@ -203,10 +205,12 @@ public sealed partial class ClassicSurface
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
+            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+            if(setting.Text&&_padKey){string key=setting.Key;OpenBoard(setting.Label,_iniValues.GetValueOrDefault(key,""),longest,key=="room_password",v=>ChangeSetting(key,key=="room_password"?v:v.Trim()));return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
              // (Room password: masked; a room's address can be a long host name, its nickname 20 characters - YuzuRoomSettings)
-             _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+             _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=longest;
              _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
             if(IsSwitch(setting)){if(SettingOn(setting))ChangeSetting(setting.Key,_iniValues.GetValueOrDefault(setting.Key,setting.Values[0])==setting.Values[0]?setting.Values[1]:setting.Values[0]);return true;}   // (On / Off: flipped, no list)
             if(_pillRows.Contains(setting.Key)){StepSetting(setting,1,true);return true;}   // (every choice is on the row: the next one)

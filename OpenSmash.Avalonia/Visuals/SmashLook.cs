@@ -190,20 +190,23 @@ public sealed partial class ClassicSurface
         // (one line fades into the next, over a tenth of a second)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
-        if (fade < 1) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade);
-        PaintHelpLine(g, _help, W, y, h, fade);
+        float hints = PaintHints(g, 28 * s, y, h, Math.Min(460 * s, W - CornerWidth(W) - 40 * s));   // (PadMenu.cs)
+        if (fade < 1) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade, hints);
+        PaintHelpLine(g, _help, W, y, h, fade, hints);
         if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
     }
     string _helpShown = "", _helpWas = ""; double _helpAt = -1;
-    void PaintHelpLine(Graphics g, string help, int W, float y, float h, float alpha)
+    void PaintHelpLine(Graphics g, string help, int W, float y, float h, float alpha, float after = 0)
     {
         float s = _s;
         if (help != "")
         {
             bool online = _view == "play" && W > 1050 * s;
-            float corner = CornerWidth(W), room = W - corner - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
+            float corner = CornerWidth(W), room = W - corner - Math.Max(0, after - 28 * s) - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
             var (f, text) = FitNav(g, help, 21 * s, room, false);
-            ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), 0, y, h, 0, StringAlignment.Center, W - corner);
+            // (in the middle of the bar, moved over only when the buttons at the left need the room)
+            float free = (W - corner - ArtworkTheme.TextWidth(g, text, f)) / 2, from = after > 0 && free < after + 14 * s ? after : 0;
+            ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, 0, StringAlignment.Center, W - corner - from);
         }
     }
 

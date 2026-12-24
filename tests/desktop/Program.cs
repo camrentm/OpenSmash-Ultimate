@@ -421,6 +421,7 @@ try
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);
+    PadMenuChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

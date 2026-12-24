@@ -100,13 +100,13 @@ internal sealed class RemapState
         }
     }
 
-    public void BeginCapture(string button)
+    public void BeginCapture(string button, bool byPad = false)
     {
         if (Selected == null || source == null || !PadProfile.Buttons.Contains(button)) return;
         Capturing = button;
         before = source.Pressed(Selected.Id);
         captureUntil = clock().AddSeconds(8);
-        SetStatus(UiLocale.Format("Press a button for {0}. Esc to cancel.", Called(button)), false);
+        SetStatus(UiLocale.Format(byPad ? "Press a button for {0}. Wait to cancel." : "Press a button for {0}. Esc to cancel.", Called(button)), false);   // (every button of the pad can be the answer: with a pad, only time cancels)
     }
 
     public bool CancelCapture()

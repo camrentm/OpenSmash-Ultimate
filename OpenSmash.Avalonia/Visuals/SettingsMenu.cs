@@ -359,14 +359,16 @@ public sealed partial class ClassicSurface
         float s = _s, w = CornerWidth(W); _corner = null;
         if (w == 0) return;
         float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
+        bool chosen = c.On && _keys && _hover == c.Id;   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
         px *= Math.Min(1, (w - 120 * s) / tw);
-        Poly(g, Color.White, (x + k - 5 * s, y - 5 * s), (W, y - 5 * s), (W, H), (x - 6 * s, H));
+        if (chosen) Poly(g, PillYellow, (x + k - 13 * s, y - 12 * s), (W, y - 12 * s), (W, H), (x - 15 * s, H));
+        Poly(g, chosen ? Color.Black : Color.White, (x + k - 5 * s, y - 5 * s), (W, y - 5 * s), (W, H), (x - 6 * s, H));
         Poly(g, Color.FromArgb(255, 34, 34, 36), (x + k, y), (W, y), (W, H), (x, H));
-        Color yellow = c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
+        Color yellow = chosen ? Vivid(PageColor()) : c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
         Poly(g, yellow, (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
-        PaintName(g, c.Label, (x + black + k / 2 + W) / 2, y + h / 2 + 3 * s, px, c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
+        PaintName(g, c.Label, (x + black + k / 2 + W) / 2, y + h / 2 + 3 * s, px, chosen ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         if (c.On) AddHit(c.Id, x, y, W - x, h);
     }
@@ -374,6 +376,7 @@ public sealed partial class ClassicSurface
     // A smaller button: pale with a dark end that holds its mark.
     void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false)
     {
+        focus |= enabled && _keys && _hover == id;
         float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
         hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
         Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down));
