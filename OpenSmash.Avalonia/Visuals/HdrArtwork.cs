@@ -1,0 +1,124 @@
+// The Play page's HDR panel and its menu (HewDraw Remix, as the Windows launcher's; Windows only): install, update, repair, play, a private
+// room, uninstall. Its state is OpenSmash.Core/HdrInstall.cs's; MainWindow.Hdr.cs does the work.
+using System.Drawing;
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+
+namespace OpenSmash.Visuals;
+
+public sealed partial class ClassicSurface
+{
+    internal bool HdrSupported = OperatingSystem.IsWindows();   // (tried on Windows only)
+    HdrInstall? _hdrFiles;
+    internal HdrInstall? HdrFiles => Project == null ? null : _hdrFiles?.Root == Project.Root ? _hdrFiles : _hdrFiles = new HdrInstall(Project.Root);
+
+    // The job going on (MainWindow.Hdr.cs): its name, its percent (-1: unknown), and the state it started from.
+    internal string HdrJob = "";
+    internal int HdrPercent = -1;
+    internal bool HdrStopping;
+    HdrInfo? _hdrJobBase;
+    /// <summary>why the last install or update failed; null: it didn't</summary>
+    internal string? HdrError;
+    /// <summary>this start is HDR's: its own mods alone, whatever the launch mode is</summary>
+    internal bool HdrLaunch;
+
+    internal HdrInfo HdrStatus()
+    {
+        if (HdrFiles is not { } files) return new(HdrPhase.NotInstalled, null, null, 0, 0, null);
+        if (HdrJob != "") return new(HdrPhase.Installing, _hdrJobBase?.InstalledVersion, files.PinnedVersion, _hdrJobBase?.DownloadBytes ?? 0, HdrPercent, null);
+        return files.Look(HdrError);
+    }
+
+    internal void HdrJobStart(string label, bool counted)
+    {
+        _hdrJobBase = HdrStatus();
+        HdrJob = label; HdrPercent = counted ? 0 : -1; HdrStopping = false;
+        OperationRunning = true;
+        SetOperationLabel(label);
+        if (counted) _loadProgress = 0;
+    }
+
+    internal void HdrJobPercent(int percent)
+    {
+        if (HdrJob == "" || percent <= HdrPercent) return;   // (never back: the build's steps each count from 0 again)
+        HdrPercent = percent; _loadProgress = percent / 100f;
+        InvalidateVisual();
+    }
+
+    internal void HdrJobEnd()
+    {
+        HdrJob = ""; HdrPercent = -1; HdrStopping = false;
+        OperationRunning = false; _loadProgress = -1;
+        HdrFiles?.Forget();
+        InvalidateVisual();
+    }
+
+    bool ActivateHdr(string id)
+    {
+        if (!id.StartsWith("hdr:")) return false;
+        if (id == "hdr:cancel" ? !HdrStopping : id == "hdr:about" || !Busy) ActionRequested?.Invoke(id);
+        return true;
+    }
+
+    static string SizeText(long bytes) => bytes < 1L << 30 ? $"{bytes / 1048576.0:N0} MB" : $"{bytes / 1073741824.0:N1} GB";
+    static string VersionText(string? version) => string.IsNullOrEmpty(version) ? "" : "v" + version.TrimStart('v', 'V');
+
+    // Which Quickplay HDR plays on: HDR's own lobby code, the player's, or none (tools/hdr_queue.py).
+    static string HdrQueueText(string root)
+    {
+        var (kind, code, region) = HdrQueue.State(root);
+        return kind switch
+        {
+            HdrQueue.Kind.Queue => UiLocale.Format("Quickplay: HDR queue ({0}, code {1})", HdrQueue.LabelOf(region), code),
+            HdrQueue.Kind.Own => UiLocale.Format("Quickplay: your private code {0}", code),
+            HdrQueue.Kind.Off => UiLocale.Text("Quickplay: HDR queue off"),
+            _ => UiLocale.Text("Quickplay: needs the official lobby"),
+        };
+    }
+    string _hdrQueueText = "", _hdrQueueLanguage = "";
+    DateTime _hdrQueueAt;
+
+    PlayMenu HdrMenu()
+    {
+        var hdr = HdrStatus();
+        bool live = !Busy;
+        string version = VersionText(HdrFiles?.ShownVersion(hdr.InstalledVersion) ?? hdr.PinnedVersion);   // (as the game's title shows it)
+        string line = version == "" ? "HewDraw Remix" : "HewDraw Remix  \u00B7  " + version, detail = "";
+        int percent = -1;
+        PlayItem about = new("hdr:about", "What is HDR?", "Read about HDR on its website."), skip = new("hdr:skip", "Play without updating", "Start the version you have.", On: live);
+        PlayItem Install(string label, string help) => new("hdr:install", label, help, true, live);
+        PlayItem[] items = [];
+        switch (hdr.Phase)
+        {
+            case HdrPhase.NotInstalled:
+                items = [Install("Install", hdr.DownloadBytes > 0 ? UiLocale.Format("Download and install HDR ({0}).", SizeText(hdr.DownloadBytes)) : "Download and install HDR."), about];
+                if (hdr.DownloadBytes > 0) detail = UiLocale.Format("{0} download", SizeText(hdr.DownloadBytes));
+                break;
+            case HdrPhase.Installing:
+                line = HdrStopping ? "Stopping" : HdrJob;
+                percent = HdrPercent;
+                if (percent >= 0) items = [new("", percent + "%", "", true), new("hdr:cancel", "Cancel", "Stop the install.", On: !HdrStopping)];
+                break;
+            case HdrPhase.Ready:
+                items = [new("hdr:play", "Play", "Start the game with HDR.", true, live), new("hdr:room", "Private room", "Play with friends by sharing a room code.", On: live),
+                    new("hdr:uninstall", "Uninstall", "Remove HDR. Your other mods stay.", On: live)];
+                if (_hdrQueueLanguage != UiLocale.Language || (DateTime.UtcNow - _hdrQueueAt).TotalSeconds >= 2)
+                    (_hdrQueueText, _hdrQueueLanguage, _hdrQueueAt) = (HdrQueueText(Project!.Root), UiLocale.Language, DateTime.UtcNow);
+                detail = _hdrQueueText;
+                break;
+            case HdrPhase.UpdateAvailable:
+                items = [new("hdr:play", "Update & play", "Get the new version, then start the game.", true, live), skip];
+                line = UiLocale.Format("{0} is out ({1})", VersionText(hdr.PinnedVersion), SizeText(hdr.DownloadBytes));
+                break;
+            case HdrPhase.Incomplete:
+                items = [Install("Repair", "Finish installing HDR."), about];
+                line = "The last install didn't finish.";
+                break;
+            case HdrPhase.Error:
+                items = [Install("Retry", "Try to install HDR again.") with { Icon = "retry" }, hdr.InstalledVersion != null ? skip : about];
+                line = UiLocale.Format("HDR did not install: {0}", hdr.Error);
+                break;
+        }
+        return new("hdr", "HDR", "Play HewDraw Remix, a faster Ultimate.", line, items, detail, percent);
+    }
+}

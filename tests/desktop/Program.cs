@@ -164,7 +164,7 @@ try
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
     var window = new MainWindow(["--project", root], root,enableBackgroundActions:false);
     window.Show(); window.Width=1440;window.Height=810;
-    var surface=window.Surface;surface.FrozenTime=5;
+    var surface=window.Surface;surface.FrozenTime=5;surface.HdrSupported=surface.ArenaSupported=true;   // (every panel, as on Windows, whatever this test runs on)
     var restoreAfterGame=typeof(MainWindow).GetMethod("RestoreAfterGame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
     surface.GameRunning=true;window.Hide();
     restoreAfterGame.Invoke(window,[normalExit,crashLog,root]);
@@ -252,7 +252,7 @@ try
             mode+": header navigation leaves the minimize button clear");
     }
     // Play in the header opens its page and starts nothing; the cards start the game.
-    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "community:arena")asked=id;}
+    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "arena:install")asked=id;}
     surface.Navigate("mods");surface.Activate("nav:play");
     Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
@@ -270,8 +270,7 @@ try
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
     surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");Check(!((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Any(hit=>hit.Id=="play:open:arena"),"Ranked is not on the Play page where SSBU Arena does not run");
-    surface.ArenaSupported=true;surface.Activate("play:arena");Check(asked=="community:arena","SSBU Arena card hands over");
-    surface.ArenaSupported=OperatingSystem.IsWindows();surface.ActionRequested-=Asked;
+    surface.ArenaSupported=true;surface.ActionRequested-=Asked;
     surface.FrozenTime=10;
     surface.Navigate("play");surface.FrozenTime=14;surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
     Check(surface.StartingGame,"Play exposes the Starting game state while readiness is pending");
@@ -335,6 +334,14 @@ try
     void TypeText(string text)=>surface.RaiseEvent(new Avalonia.Input.TextInputEventArgs{RoutedEvent=Avalonia.Input.InputElement.TextInputEvent,Text=text});
     Check(Found().Length==4,"mods search: every mod is listed before a letter is typed");
     surface.FrozenTime=24;Capture("launcher-mods-list");surface.FrozenTime=20;
+    {   // (the keys on the Mods page: the actions are one row of tiles, the list is under them)
+        int Picked()=>(int)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_sel",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
+        void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
+        surface.Navigate("play");surface.Navigate("mods");
+        Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
+        Go(Avalonia.Input.Key.Down);Check(Picked()==6,"mods keys: Down goes from the actions to the first mod");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Up);Go(Avalonia.Input.Key.Up);Check(Picked()==0,"mods keys: Up from the first mod goes back to the actions");
+    }
     TypeText("blue");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: typing keeps the mods whose name holds the text");
     surface.Activate("modfind:clear");TypeText("ann");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: an author's name finds the mod");
     surface.Activate("modfind:clear");TypeText("dusk");Check(Found().SequenceEqual(new[]{"pack-a","pack-b"}),"mods search: a part's name keeps its whole group");
@@ -418,6 +425,9 @@ try
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

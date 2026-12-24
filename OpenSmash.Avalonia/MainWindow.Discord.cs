@@ -109,9 +109,6 @@ public sealed partial class MainWindow
         _communityBusy = true;
         try
         {
-            // (mastery: Arena's launcher when installed; the top mastery is the accounts service's, ServiceRefresh)
-            var c0 = Surface.Community;
-            if (Mastery.UiOn && Mastery.ArenaCardOn) c0.ArenaExe = await Task.Run(() => ArenaEdition.Find());
             var (status, board) = await CommunityFeed.Fetch(Http, CancellationToken.None, _project?.Root);
             var account = Surface.Community.Account;
             // (v0.5.0: an account's row is the id the lobby gave with the ticket; a Discord token's is its account hash)
@@ -161,7 +158,6 @@ public sealed partial class MainWindow
         try
         {
             int region = c.RankedRegion;
-            c.ArenaExe = await Task.Run(() => ArenaEdition.Find());
             var rows = await RankedBoard.TopAsync(_account, RankedBoard.Regions[Math.Clamp(region, 0, RankedBoard.Regions.Length - 1)], 10);
             if (region != c.RankedRegion) return;   // (another region was picked meanwhile: its own answer follows)
             c.RankedFailed = rows == null;
@@ -241,10 +237,6 @@ public sealed partial class MainWindow
             case "community:arena-board": Commands.OpenPath(RankedBoard.LeaderboardPage); break;
             case var region when region.StartsWith("community:region:") && int.TryParse(region["community:region:".Length..], out int r) && r >= 0 && r < RankedBoard.Regions.Length:
                 if (r != c.RankedRegion) { c.RankedRegion = r; c.RankedRows = null; c.RankedAsked = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); }
-                break;
-            case "community:arena":   // (mastery) SSBU Arena's launcher (Windows, installed), else its download page
-                if (root != null) Updater.Log(root, ArenaEdition.Open(Commands.OpenPath));
-                else ArenaEdition.Open(Commands.OpenPath);
                 break;
             case "community:cancel": _discordCancel?.Cancel(); break;
             case "community:signin" when root != null && !c.Busy:

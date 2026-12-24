@@ -121,7 +121,7 @@ public sealed partial class ClassicSurface
             float s = _s, h = StatusH * s, y = H - h;
             if (_shaderUi || _pluginBuildUi)
                 PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
-            else if (_loadOn)
+            else if (_loadOn && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
                 PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
         }
 

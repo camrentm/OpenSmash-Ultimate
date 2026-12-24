@@ -21,17 +21,17 @@ public sealed partial class MainWindow
         return all;
     }
 
-    async Task HostJoin(bool withMods)
+    async Task HostJoin(bool withMods, bool hdr = false)
     {
         var p = RequireProject();
-        if (!p.IsBuilt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning || Surface.HasPrompt) return;
+        if (!p.IsBuilt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning || Surface.HasPrompt || ArenaInTheWay()) return;
         // (the last code typed and the router warning: files of their own, launcher.ini being the settings page's)
         string codeFile = p.ConfigFile("join_code.txt"), quietFile = p.ConfigFile("upnp_warn_off.txt");
         string code = File.Exists(codeFile) ? File.ReadAllText(codeFile).Trim() : "";
         bool host;
         while (true)
         {
-            var chosen = await AskHostOrJoin(code, withMods);
+            var chosen = await AskHostOrJoin(code, withMods, hdr);
             if (chosen == null) return;
             (host, code) = chosen.Value;
             if (!host)
@@ -51,11 +51,12 @@ public sealed partial class MainWindow
         {
             while ((_checkingChanges || Surface.HasPrompt) && !_closed) await Task.Delay(100);   // (Play would return unseen during the start-up check of the mods folder, or under its prompts)
             if (_closed) return;
+            Surface.HdrLaunch = hdr;   // (MainWindow.Hdr.cs)
             Surface.PrivatePlayMods = withMods;
             Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)
             await Play();
         }
-        finally { Surface.PrivatePlay = null; Surface.InvalidateVisual(); }
+        finally { Surface.PrivatePlay = null; Surface.HdrLaunch = false; Surface.InvalidateVisual(); }
     }
 
     static TextBlock Words(string text) => new() { Text = UiLocale.Text(text), TextWrapping = TextWrapping.Wrap };
@@ -71,7 +72,7 @@ public sealed partial class MainWindow
         Content = UiLocale.Text(text), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center
     };
 
-    async Task<(bool host, string code)?> AskHostOrJoin(string lastCode, bool withMods)
+    async Task<(bool host, string code)?> AskHostOrJoin(string lastCode, bool withMods, bool hdr)
     {
         var rows = new StackPanel { Margin = new Thickness(20), Spacing = 8 };
         var window = Box(rows);
@@ -114,7 +115,8 @@ public sealed partial class MainWindow
         window.Opened += (_, _) => { if (lastCode != "") { code.Focus(); code.SelectAll(); } };
         foreach (Control c in new Control[]
         {
-            Words(withMods ? "Both start the game with your enabled mods: the host and the joiner need the same ones. Your mod list and settings stay as they are."
+            Words(hdr ? "Both start the game with HDR. Your mod list and settings stay as they are."
+                : withMods ? "Both start the game with your enabled mods: the host and the joiner need the same ones. Your mod list and settings stay as they are."
                 : "Both start the game without mods. Your mod list and settings stay as they are."),
             Words("In the game: Local Wireless > Create a Room. The game copies your room code to give to friends."),
             Words("The code contains your internet address: share it only with people you trust."),

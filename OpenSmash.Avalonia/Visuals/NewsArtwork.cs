@@ -300,7 +300,7 @@ public sealed partial class ClassicSurface
             g.DrawImage(img, new RectangleF((w - iw) / 2, (h - ih) / 2, iw, ih));
         });
         if (VersionNumber.Match(post.Title) is { Success: true } number) return Drawn("news:version:" + number.Value, w, h, (g, w, h) => PaintVersion(g, number.Value, w, h));
-        return SceneImage(post.Page == "ranked" ? "arena" : "news", post.Page == "ranked" ? RankedOrange : VanillaRed, w, h);
+        return SceneImage(post.Page == "ranked" ? RankedOrange : VanillaRed, w, h);
     }
 
     // "Ver. 0.6.0" in large white letters over a slanted line, on black stripes.
