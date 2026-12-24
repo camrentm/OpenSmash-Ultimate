@@ -82,7 +82,7 @@ public sealed partial class ClassicSurface
         g.TranslateTransform(W / 2f * (1 - size), H / 2f * (1 - size)); g.ScaleTransform(size, size);
         using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, mx - 4 * s, my - 4 * s, mw + 8 * s, mh + 8 * s);
         using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 248, 250)))) g.FillRectangle(b, mx, my, mw, mh);
-        PromptHead(g, q.Title, mx, my, mw);
+        PromptHead(g, q.Title, mx, my, mw, s);
         float y = my + (AskHead + 26) * s, end = y + words;
         for (int i = 0; i < q.Words.Length; i++)
         {
@@ -99,6 +99,9 @@ public sealed partial class ClassicSurface
         }
         PopFade(g, st);
     }
+
+    // The page's colour, but not Ranked's red, which would say that something is lost.
+    Color ChosenAnswer() { var c = ArtworkTheme.Accent; return c.R > 180 && c.G < 90 && c.B < 90 ? Slate : Vivid(c); }
 
     // One answer, as the game's OK: a straight tile, yellow for what the box is for (red where that takes something away) and pale for
     // the others. Chosen, it has the rows' frame, its colour in full and its word in white with a black edge.
@@ -117,7 +120,7 @@ public sealed partial class ClassicSurface
                 BreatheFrame(g, shape, 8 * s, 3.5f * s);
             }
             Fill(Wider(shape, (on ? 3.5f : 2) * s), !a.On ? Color.FromArgb(255, 150, 156, 163) : on ? Color.Black : SlateEdge);
-            Fill(shape, !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Loses ? SetupRed : a.Main ? on ? Color.FromArgb(255, 255, 214, 40) : Color.FromArgb(255, 253, 228, 62) : on ? Vivid(ArtworkTheme.Accent) : Pale);
+            Fill(shape, !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Loses ? SetupRed : a.Main ? on ? Color.FromArgb(255, 255, 214, 40) : Color.FromArgb(255, 253, 228, 62) : on ? ChosenAnswer() : Pale);
             if (on) Hatch(g, x, y, w, h, .12f);
             Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : on || a.Loses ? Color.White : a.Main ? Color.FromArgb(255, 60, 40, 8) : Slate;
             bool dense = UiLocaleText(a.Text).Any(c => c >= 0x2e80);   // (kanji and hangul fill up under a black edge at this size)
