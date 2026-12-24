@@ -188,7 +188,9 @@ namespace OpenSmash.Core
             if (!Presets.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))) return name;
             for (int i = 2; ; i++)
             {
-                string n = CleanName(name + " " + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                // (a long name makes room for the number: cut off, it was the same name again, and this never ended)
+                string number = " " + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                string n = CleanName(name.Substring(0, Math.Min(name.Length, MaxName - number.Length)).TrimEnd() + number);
                 if (!Presets.Any(p => string.Equals(p.Name, n, StringComparison.OrdinalIgnoreCase))) return n;
             }
         }

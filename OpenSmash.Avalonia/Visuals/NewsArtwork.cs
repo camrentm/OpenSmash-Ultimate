@@ -661,7 +661,7 @@ public sealed partial class ClassicSurface
             if (line != "" && wide(next) > w) { lines.Add(line); next = word; }
             while (next.Length > 1 && wide(next) > w)
             {   // (a word, or a line without spaces, longer than the column)
-                int n = next.Length - 1; while (n > 1 && wide(next[..n]) > w) n--;
+                int n = 1, over = next.Length; while (over - n > 1) if (wide(next[..((n + over) / 2)]) > w) over = (n + over) / 2; else n = (n + over) / 2;   // (halved each time: letter by letter, a post in Japanese stood still for seconds)
                 lines.Add(next[..n]); next = next[n..];
             }
             line = next;
@@ -786,7 +786,7 @@ public sealed partial class ClassicSurface
         if (live && _hover != _newsHover) { _newsHover = _hover; if (_hover is "news:ok" or "news:open" && _newsOk != (_hover == "news:ok")) (_newsOk, _newsButtonAt) = (!_newsOk, Now); }
         float by = bottom - 28 * s - bh, split = 22 * s, left = wide ? textX : x, bw = (W - x - left - split) / 2;
         // (alike, unless the post's own words need more)
-        float own = !NewsHasButton ? bw : Math.Clamp(NewsNameWidth(g, post.Button, 28 * s) + 48 * s, bw, 2 * bw - 150 * s); bw = 2 * bw - own;
+        float own = !NewsHasButton ? bw : Within(NewsNameWidth(g, post.Button, 28 * s) + 48 * s, bw, Math.Max(bw, 2 * bw - 150 * s)); bw = 2 * bw - own;
         if (NewsHasButton) PaintNewsButton(g, "news:open", post.Button, left, by, own, bh, !_newsOk, _newsButtonAt, live);
         PaintNewsButton(g, "news:ok", UiLocaleText("OK"), W - x - bw, by, bw, bh, _newsOk || !NewsHasButton, _newsButtonAt, live);
         if (_news.Count > 1) { if (wide) PaintNewsTurner(g, x + pw / 2, by + bh / 2, 0, words, live); else PaintNewsTurner(g, W - x + 12 * s, y + headH / 2, 1, words, live); }

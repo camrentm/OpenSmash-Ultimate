@@ -252,8 +252,7 @@ void InitializeSettings() {
             if (Project == null || !_settingsLoaded || _editingKey != null || _openDropdownKey != null) return;
             if (SettingsFilesStamp() == _settingsStamp) return;
             var pending = _changedSettings.ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
-            try { ReadSettings(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; }
+            if (ReadSettingsOrKeep() != null) return;
             foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); }
             var size = _settings.First(s => s.Key == "window_size");   // (a size typed here and not yet written, still listed)
             if (pending.ContainsKey("window_size") && !size.Values.Contains(_iniValues["window_size"]))

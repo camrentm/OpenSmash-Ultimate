@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using OpenSmash;
 using OpenSmash.Core;
+using OpenSmash.Visuals;
 
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
@@ -30,6 +31,13 @@ if(args.Contains("--starts"))
     AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{StartChecks.Run(only,Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to?Path.GetDirectoryName(to):null);}finally{Directory.Delete(only,true);}
     return;
+}
+if(args.Contains("--stress"))
+{   // (longer than the suite's own round: StressChecks.cs)
+    Environment.SetEnvironmentVariable("OPENSMASH_SETUP_REPORTS","0");WindowFrame.UseCard(false);
+    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
+    StressChecks.Longer(args);return;
 }
 if(args.Contains("--input-fixture"))
 {
@@ -458,6 +466,8 @@ try
     MoveChecks.Run(root);
     WindowChecks.Run(root);
     RandomChecks.Run(root);
+    StabilityChecks.Run(root);
+    StressChecks.Run(root);
     SettingsChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);

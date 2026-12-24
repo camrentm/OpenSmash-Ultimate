@@ -114,7 +114,8 @@ public sealed partial class MainWindow
 static class LauncherCrash
 {
     public static volatile string? Root;
-    static int s_inside,s_fatal,s_uiErrors;
+    static int s_inside,s_fatal;
+    static readonly Queue<long> s_uiErrors=new();
 
     static string LogPath=>Root!=null?Path.Combine(Root,"build","launcher_crash.log"):Path.Combine(AppContext.BaseDirectory,"launcher_crash.log");
 
@@ -142,10 +143,18 @@ static class LauncherCrash
         };
         Dispatcher.UIThread.UnhandledException+=(_,e)=>
         {
-            if(Interlocked.Increment(ref s_uiErrors)>20){Write(e.Exception,"window thread, 20th error: the launcher closes");return;}
+            if(TooMany(Environment.TickCount64)){Write(e.Exception,"window thread, more than 20 errors in a minute: the launcher closes");return;}
             e.Handled=true;
             Handle(e.Exception,"window thread");
         };
+    }
+
+    /// <summary>More than 20 errors in the last minute: one that comes back with every picture or step. Single ones, over the
+    /// days that a launcher can be left open, never add up to that.</summary>
+    internal static bool TooMany(long now)
+    {
+        s_uiErrors.Enqueue(now);while(now-s_uiErrors.Peek()>60_000)s_uiErrors.Dequeue();
+        return s_uiErrors.Count>20;
     }
 
     static SetupFailure Failure(Exception ex,string thread)=>new()

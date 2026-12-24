@@ -39,7 +39,7 @@ internal sealed class KeyMap(string iniPath)
         name = name.ToLowerInvariant() switch { "return" => "Enter", "escape" => "Esc", "control" => "Ctrl", _ => name };
         if (Named.FirstOrDefault(k => k.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { Code: > 0 } known) return known.Code;
         if (name.Length == 4 && name.StartsWith("num", StringComparison.OrdinalIgnoreCase) && char.IsAsciiDigit(name[3])) return 0x60 + name[3] - '0';
-        if (name[..1].Equals("f", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[1..], out int f) && f is >= 1 and <= 12) return 0x6F + f;
+        if (name.StartsWith("f", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[1..], out int f) && f is >= 1 and <= 12) return 0x6F + f;
         return name.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[2..], System.Globalization.NumberStyles.HexNumber, null, out int code) && code is > 0 and < 256 ? code : 0;
     }
     // The keys the game's own menu lets a button have: not Esc and the F keys, which the game uses itself.
@@ -86,7 +86,7 @@ internal sealed class KeyMap(string iniPath)
     void Write(string section, string key, string? value, string done) => Save(PadProfile.Set(file.Text(), section, key, value), done);
     void Save(string text, string done)
     {
-        try { Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!); File.WriteAllText(iniPath, text, new UTF8Encoding(false)); file.Forget(); Status = done; }
+        try { file.Write(text); Status = done; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = "controllers.ini could not be written: " + e.Message; }
     }
 }
@@ -207,7 +207,7 @@ public sealed partial class ClassicSurface
         ];
         if (roomy)
         {   // (two buttons beside each other need more than a cross does, where there is little)
-            float each = (room - 4 * gap) / 5, more = Math.Clamp(190 - each, 0, each * .12f), x = left;
+            float each = (room - 4 * gap) / 5, more = Within(190 - each, 0, Math.Max(0, each * .12f)), x = left;
             for (int i = 0; i < 5; i++) { float w = i is 2 or 3 ? each + 1.5f * more : each - more; boxes[i](x, boxesY, w); x += w + gap; }
         }
         else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](left + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }

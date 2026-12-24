@@ -271,13 +271,15 @@ public sealed partial class MainWindow : Window
         finally{awake.Dispose();_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(!_closeAfterInstall)AskForAttention();if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
     }
     Task<string> Python(string script,params string[] args)=>Python(script,args,null);
-    async Task<string> Python(string script,string[] args,Action<string>? observe)
+    async Task<string> Python(string script,string[] args,Action<string>? observe,CancellationToken cancellation=default)
     {
         var p=RequireProject();var output=new StringBuilder();
-        int exit=await ProcessRunner.Run(new Command(p.Python,new[]{p.PathIn("tools",script)}.Concat(args).ToArray(),p.Root),line=>{output.AppendLine(line);observe?.Invoke(line);},CancellationToken.None);
+        int exit=await ProcessRunner.Run(new Command(p.Python,new[]{p.PathIn("tools",script)}.Concat(args).ToArray(),p.Root),line=>{output.AppendLine(line);observe?.Invoke(line);},cancellation);
         if(exit!=0)throw new InvalidOperationException(output.Length>0?FetchError(output.ToString()):$"{script} failed (exit {exit}).");
         return output.ToString().Trim();
     }
+    /// <summary>how long the state of the mods is waited for: it takes a second or two, and nothing in the launcher can be chosen meanwhile</summary>
+    internal static TimeSpan ModStatusPatience=TimeSpan.FromSeconds(90);
     async Task RefreshMods()
     {
         if(_project==null)return;
@@ -286,7 +288,9 @@ public sealed partial class MainWindow : Window
         try
         {
             if(project!=_project||_closed)return;
-            string output=await Python("os_mods.py","status");
+            using var patience=new CancellationTokenSource(ModStatusPatience);string output;
+            try{output=await Python("os_mods.py",["status"],null,patience.Token);}
+            catch(OperationCanceledException){throw new InvalidOperationException("The mods tool did not answer. Restart your computer if this happens again.");}
             string json=output.Split('\n').Last(l=>l.TrimStart().StartsWith('{'));
             using var document=JsonDocument.Parse(json);
             if(document.RootElement.TryGetProperty("error",out var error))throw new InvalidOperationException(error.GetString());
