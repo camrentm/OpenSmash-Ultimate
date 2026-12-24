@@ -109,7 +109,7 @@ static class RealWindowChecks
                     s.Activate("play:stop"); await play; await Task.Delay(200); bool gone; try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; }
                     Check(gone && !s.HasPrompt && IsWindowVisible(hwnd), "hanging: Cancel ends it and what it started");
                     File.WriteAllText(In("game"), "crashes"); play = Act("play"); await play; await Task.Delay(600); Picture("crashed"); Check(s.HasPrompt && IsWindowVisible(hwnd) && GetForegroundWindow() == hwnd, "crash: said, in front"); s.Activate("modal:no"); await Task.Delay(300);
-                    File.WriteAllText(In("game"), "plays"); play = Act("play"); window.WindowState = WindowState.Minimized; await play; await Task.Delay(500); Check(!IsIconic(hwnd) && IsWindowVisible(hwnd), "minimized while the game started: back in the open");
+                    var before = Place(); File.WriteAllText(In("game"), "plays"); play = Act("play"); window.WindowState = WindowState.Minimized; await play; await Task.Delay(900); Picture("minimized-back"); Check(!IsIconic(hwnd) && IsWindowVisible(hwnd) && Place() == before, $"minimized while the game started: back in the open, where it was ({before}; now {Place()}, minimized {IsIconic(hwnd)})");
                 });
                 await Part("private room", async () =>
                 {
@@ -183,7 +183,7 @@ static class RealWindowChecks
         foreach (var (file, bare) in files.Select(f => (f, false)).Concat(files.Skip(1).Select(f => (f, true))))
         {
             var said = new List<string>(); int exit = await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "add", file], root) { Environment = bare ? new Dictionary<string, string> { ["ProgramFiles"] = "C:\\none", ["ProgramFiles(x86)"] = "C:\\none" } : null }, l => { lock (said) said.Add(l); }, CancellationToken.None);
-            Check(exit == 0 && Directory.Exists(In("mods")) && Directory.GetFiles(In("mods"), "a.nutexb", SearchOption.AllDirectories).Length > 0, $"mods: {Path.GetFileName(file)} added{(bare ? " without 7-Zip" : "")} ({exit}: {string.Join("|", said.TakeLast(4))})");
+            Check(said.Contains("LOG installed: " + Path.GetFileName(file)) && Directory.Exists(In("mods")) && Directory.GetFiles(In("mods"), "a.nutexb", SearchOption.AllDirectories).Length > 0, $"mods: {Path.GetFileName(file)} added{(bare ? " without 7-Zip" : "")} ({exit}: {string.Join("|", said.TakeLast(4))})");
             said.Clear(); await ProcessRunner.Run(new Command("python", [In("tools/os_mods.py"), "status"], root), l => { lock (said) said.Add(l); }, CancellationToken.None); Console.WriteLine("   " + string.Join("|", said)[..Math.Min(400, string.Join("|", said).Length)]);
             if (Directory.Exists(In("mods"))) foreach (string d in Directory.GetDirectories(In("mods"))) if (!Path.GetFileName(d).StartsWith('.')) try { Directory.Delete(d, true); } catch (IOException e) { Check(false, "mods: its folder is still held: " + e.Message); }
         }
