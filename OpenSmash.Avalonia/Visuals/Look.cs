@@ -29,10 +29,11 @@ public sealed partial class ClassicSurface
     void ApplyLook()
     {
         ColorLogo();
-        _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
-        _settingEdit.Foreground = _username.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
+        // (the page draws the boxes to write in: SettingsTabStrip.cs, Bare)
+        _settingEdit.Foreground = _settingEdit.CaretBrush = _username.Foreground = _username.CaretBrush = Avalonia.Media.Brush.Parse(Hex(OptInk));
         _settingEdit.SelectionBrush = _username.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));
-        _settingEdit.PlaceholderForeground = _username.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Dim));
+        _settingEdit.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 110, 120, 128)));
+        Bare(_settingEdit); Bare(_username);
     }
 
     static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";

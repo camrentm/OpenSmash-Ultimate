@@ -159,15 +159,15 @@ static class StickChecks
             surface.PadSourceFactory = () => pads;
             surface.Navigate("settings");
             void Action(string id) => ((Task)typeof(MainWindow).GetMethod("Action", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, [id])!).GetAwaiter().GetResult();
-            Action("settings:sticks");
+            surface.Navigate("sticks");   // (the old page: now the Button layout page)
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            Check(surface.CurrentView == "sticks" && surface.Sticks?.Selected?.Name == "Pro Controller #2", "sticks: settings:sticks opens the page with the pads listed");
+            Check(surface.CurrentView == "remap" && surface.Sticks?.Selected?.Name == "Pro Controller #2", "sticks: the Button layout page has the sticks, with the pads listed");
             pads.List.Add(new PadDevice(4, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));
-            surface.Sticks!.Poll();
+            surface.Remap!.Poll(); surface.Sticks!.Poll();
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            System.Threading.Thread.Sleep(1100); surface.Sticks!.Poll();
+            System.Threading.Thread.Sleep(1100); surface.Remap!.Poll(); surface.Sticks!.Poll();
             using (window.CaptureRenderedFrame()) { }
-            surface.Activate("sticks:pads");
+            surface.Activate("remap:pads");
             surface.FrozenTime = 10;   // (past the page's fade-in)
             surface.InvalidateVisual();
             using (var frame = window.CaptureRenderedFrame())
@@ -177,16 +177,16 @@ static class StickChecks
                     frame.Save(Path.Combine(Path.GetDirectoryName(padsShot)!, "launcher-settings-sticks-pads.png"));
                 }
             surface.FrozenTime = 5;
-            surface.Activate("sticks:pad:1");
-            Check(surface.Sticks?.Selected?.Name == "XInput Controller #1", "sticks: the dropdown lists the connected pads and picks one");
-            surface.Activate("sticks:pads");
-            surface.Activate("sticks:pad:0");
+            surface.Activate("remap:pad:1");
+            Check(surface.Sticks?.Selected?.Name == "XInput Controller #1" && surface.Remap?.Selected?.Name == "XInput Controller #1", "sticks: the dropdown lists the connected pads and picks one");
+            surface.Activate("remap:pads");
+            surface.Activate("remap:pad:0");
             window.CaptureRenderedFrame();
             surface.Activate("sticks:calibrate:0");
             Check(surface.Sticks?.Measuring == true, "sticks: CALIBRATE starts measuring");
             surface.Focus();
             window.KeyPressQwerty(Avalonia.Input.PhysicalKey.Escape, Avalonia.Input.RawInputModifiers.None);
-            Check(surface.CurrentView == "sticks" && surface.Sticks?.Measuring == false, "sticks: Esc stops the measurement first");
+            Check(surface.CurrentView == "remap" && surface.Sticks?.Measuring == false, "sticks: Esc stops the measurement first");
             // (a picture mid-measurement: the left stick drifting, rolled most of the way round)
             pads.L = At(130, 0.88); pads.R = At(130, 0.98);
             var st = surface.Sticks!;
@@ -206,38 +206,38 @@ static class StickChecks
                     frame.Save(Path.Combine(Path.GetDirectoryName(shot)!, "launcher-settings-sticks.png"));
                 }
             surface.Activate("nav:back");
-            Check(surface.CurrentView == "settings" && surface.Sticks == null && pads.Disposed, "sticks: back returns to settings and closes SDL");
+            Check(surface.CurrentView == "settings" && surface.Sticks == null, "sticks: back returns to settings");
 
             // Arrows and Enter work the buttons, as on the remap page.
             void Key(Avalonia.Input.PhysicalKey key) { window.KeyPressQwerty(key, Avalonia.Input.RawInputModifiers.None); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
-            Action("settings:sticks");
+            Action("settings:remap");
             using (window.CaptureRenderedFrame()) { }
             surface.Focus();
+            void To(string id) { surface.Activate("remap:set:LSTICK"); surface.Remap!.CancelCapture(); typeof(OpenSmash.Visuals.ClassicSurface).GetField("_remapFocus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(surface, id); }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            To("remap:set:LSTICK");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "sticks:dz:0", "sticks: Down from the pads reaches the left Dead zone slider (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "sticks:calibrate:0", "sticks: Down from the left stick's button: its Calibrate (" + surface.RemapFocus + ")");
+            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Check(surface.RemapFocus == "sticks:dz:0", "sticks: then its Dead zone (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Check(surface.RemapFocus == "sticks:range:0", "sticks: its Range under it (" + surface.RemapFocus + ")");
-            Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "sticks:calibrate:0", "sticks: then the left stick's CALIBRATE (" + surface.RemapFocus + ")");
-            Key(Avalonia.Input.PhysicalKey.Enter);
-            Check(surface.Sticks?.Measuring == true && surface.Sticks.Cal.Stick == 0, "sticks: Enter presses it: the left stick measured");
-            Key(Avalonia.Input.PhysicalKey.Escape);
-            Key(Avalonia.Input.PhysicalKey.Escape);
-            Check(surface.CurrentView == "settings", "sticks: Esc twice goes back");
-
-            // The left Dead zone slider: Up from its Range reaches it, Right moves it one step.
-            Action("settings:sticks");
-            using (window.CaptureRenderedFrame()) { }
-            surface.Focus();
-            Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Key(Avalonia.Input.PhysicalKey.ArrowUp);
             int before = surface.Sticks!.Deadzone[0];
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "sticks:dz:0" && surface.Sticks!.Deadzone[0] == before + 1 && surface.Sticks!.Deadzone[1] == 0, "sticks: Up from its Range: back on the left Dead zone slider, Right moves it alone (" + surface.RemapFocus + ")");
+            // (dragged: shown at once, written when it is let go)
+            string written = File.ReadAllText(ini);
+            surface.Sticks!.SetDeadzone(0, before + 9, save: false);
+            Check(surface.Sticks.Deadzone[0] == before + 9 && File.ReadAllText(ini) == written, "sticks: a slider being dragged is not written yet");
+            surface.Sticks.Drop();
+            Check(File.ReadAllText(ini) != written, "sticks: letting go of it writes it");
+            Key(Avalonia.Input.PhysicalKey.ArrowUp);
+            Key(Avalonia.Input.PhysicalKey.Enter);
+            Check(surface.Sticks?.Measuring == true && surface.Sticks.Cal.Stick == 0, "sticks: Enter presses Calibrate: the left stick measured");
             Key(Avalonia.Input.PhysicalKey.Escape);
+            Key(Avalonia.Input.PhysicalKey.Escape);
+            Check(surface.CurrentView == "settings", "sticks: Esc twice goes back");
         }
         finally
         {

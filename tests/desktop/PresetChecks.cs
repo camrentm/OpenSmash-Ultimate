@@ -33,6 +33,9 @@ else:
    if n==':code_patches':state['code_patches']=sys.argv[-1]=='on'
    else:state['mods'][n]['enabled']=sys.argv[-1]=='on'
   index.write_text(json.dumps(state))
+ if cmd in ('enable','disable'):
+  for n in sys.argv[2:]:state['mods'][n]['enabled']=cmd=='enable'
+  index.write_text(json.dumps(state))
  print('RESULT '+json.dumps({'ok':True}))
 """;
 
@@ -183,7 +186,7 @@ else:
         var focus = Get<List<(string Id, System.Drawing.RectangleF R)>>("_presetFocusables").ToList();
         while (todo.TryDequeue(out string? at)) if (reached.Add(at)) foreach (var k in new[] { Avalonia.Input.Key.Left, Avalonia.Input.Key.Right, Avalonia.Input.Key.Up, Avalonia.Input.Key.Down }) todo.Enqueue((string)step.Invoke(null, [focus, at, k])!);
         Check(reached.Count == focus.Count, "presets: the arrows reach all of the page's " + focus.Count + " controls");
-        Key(PhysicalKey.ArrowDown); Key(PhysicalKey.ArrowDown); Key(PhysicalKey.Enter);
+        Key(PhysicalKey.ArrowDown); Key(PhysicalKey.Enter);
         Check(Get<string>("_presetEdit") == edited.Presets[2].Id, "presets: Down and Enter pick the next preset");
         surface.Activate("ps:mod:0"); typeof(OpenSmash.Visuals.ClassicSurface).GetField("_presetFocus", Any)!.SetValue(surface, "ps:mod:0");
         for (int i = 0; i < 30; i++) { Key(PhysicalKey.ArrowDown); Frame(); }
@@ -191,6 +194,14 @@ else:
         surface.Activate("ps:delete"); Frame("presets-delete"); surface.Activate("modal:yes");
         Check(Saved().Presets.Count == 3 && surface.CurrentView == "presets", "presets: one deleted after asking");
         Key(PhysicalKey.Escape); Check(surface.CurrentView == "mods", "presets: Esc goes back to Mods");
+
+        // the switches on the Mods page: they go over at once, and are worked through one after the other
+        Mods(); Frame(); File.Delete(calls); string[] before = On();
+        string[] rows = Get<System.Collections.IList>("_modLines").Cast<object>().Take(2).Select(m => ((string[])m.GetType().GetField("Names", Any | BindingFlags.Public)!.GetValue(m)!)[0]).ToArray();
+        surface.ActionRequested += async id => { if (id == "mods:set") await (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!; };   // (this window does nothing by itself)
+        surface.Activate("modtoggle:0"); surface.Activate("modtoggle:1"); surface.Activate("modtoggle:2"); surface.Activate("modtoggle:2");
+        Finish(new TaskCompletionSource().Task, () => !Get<bool>("_modsWorking"));
+        Check(File.ReadAllLines(calls).SequenceEqual(rows.Select(n => $"{(before.Contains(n) ? "disable" : "enable")} {n}")) && !surface.HasPrompt, "mods: two switches in a row both count, one switched there and back does nothing");
 
         string file = LaunchPresets.PathIn(home); File.WriteAllText(file, "{\"schema\": 2}");
         surface.Navigate("presets"); surface.Activate("ps:new");

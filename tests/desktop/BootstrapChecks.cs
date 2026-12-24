@@ -71,11 +71,19 @@ static class BootstrapChecks
             byte[] zip=Zip();using var http=new HttpClient(new ArchiveHandler(zip,unknownLength:true));var updates=new List<BootstrapProgress>();
             var result=await new ProjectBootstrap(http).Install(Parent(),Source(zip),deployment,updates.Add,CancellationToken.None);
             check(Project.IsProject(result.ProjectFolder)&&updates.Any(p=>p.Phase=="download"&&p.Total==-1),"downloads without Content-Length report bytes and still install correctly");
+            updates.Clear();await new ProjectBootstrap(http).Install(Parent(),Source(zip) with{Size=zip.Length},deployment,updates.Add,CancellationToken.None);
+            check(updates.First(p=>p.Phase=="download").Total==zip.Length,"and the release's own size says how far they are");
+            check(BootstrapSource.Bundled().Size>0,"the launcher knows how large its own download is");
         }
         {
             string parent=Parent();byte[] zip=Zip();using var http=new HttpClient(new ArchiveHandler(zip,status:HttpStatusCode.ServiceUnavailable));bool failed=false;
             try{await new ProjectBootstrap(http).Install(parent,Source(zip),deployment,_=>{},CancellationToken.None);}catch(HttpRequestException){failed=true;}
             check(failed&&!Directory.Exists(Path.Combine(parent,"OpenSmash"))&&!Directory.GetDirectories(parent,".OpenSmash-download-*").Any(),"network failures clean staging and remain retryable");
+        }
+        {
+            string parent=Parent();byte[] zip=Zip();using var http=new HttpClient(new SilentHandler());bool gaveUp=false;var clock=System.Diagnostics.Stopwatch.StartNew();
+            try{await new ProjectBootstrap(http){Silence=TimeSpan.FromMilliseconds(200)}.Install(parent,Source(zip),deployment,_=>{},CancellationToken.None);}catch(OperationCanceledException){gaveUp=true;}
+            check(gaveUp&&clock.Elapsed.TotalSeconds<20&&!Directory.GetDirectories(parent,".OpenSmash-download-*").Any(),"a connection that says nothing is given up and leaves nothing behind");
         }
         using(var cancel=new CancellationTokenSource())
             await Rejected(Zip(),"cancelling extraction removes the partial download",observe:p=>{if(p.Phase=="extract")cancel.Cancel();},ct:cancel.Token);
@@ -98,6 +106,15 @@ static class BootstrapChecks
         public int Requests;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
         {Requests++;return Task.FromResult(new HttpResponseMessage(status){Content=unknownLength?new StreamContent(new ForwardStream(archive)):new ByteArrayContent(archive)});}
+    }
+    sealed class SilentHandler:HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StreamContent(new SilentStream())});
+    }
+    sealed class SilentStream:MemoryStream
+    {
+        public override bool CanSeek=>false;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer,CancellationToken cancellationToken=default){await Task.Delay(Timeout.Infinite,cancellationToken);return 0;}
     }
     sealed class ForwardStream(byte[] bytes):MemoryStream(bytes) { public override bool CanSeek=>false; }
 }

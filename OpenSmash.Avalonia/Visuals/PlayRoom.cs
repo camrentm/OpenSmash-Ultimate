@@ -114,6 +114,8 @@ public sealed partial class ClassicSurface
         {
             case "play:room:host": if (!Busy && _roomAsking == null) ActionRequested?.Invoke("room:host"); return true;
             case "play:room:join": if (_roomAsking == null) OpenRoomCode(); return true;
+            case "play:room:code" when _padKey:   // (a controller has the keyboard on the screen: PadBoard.cs)
+                if (!Busy && _roomAsking == null) OpenBoard("Room code", RoomCode, CodeLetters + 1, false, v => { _roomTyped = ""; _roomWrong = false; RoomType(v); }); return true;
             case "play:room:code":
             case "play:room:go": if (!Busy && _roomAsking == null) RoomGo(); return true;
             case "play:room:paste": RoomPaste(); return true;

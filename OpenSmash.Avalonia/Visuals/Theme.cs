@@ -269,7 +269,12 @@ namespace OpenSmash.Visuals
                 p.AddPolygon(new[] { new PointF(x + k - by, y - by), new PointF(x + w + by * 1.2f, y - by), new PointF(x + w - k + by, y + h + by), new PointF(x - by * 1.2f, y + h + by) });
                 return p;
             }
-            if (e > 0) using (var p = Slant(o + 3.5f * s * e)) using (var b = new SolidBrush(Fade(primary ? Color.White : Color.FromArgb(255, 255, 204, 40), alpha * e))) g.FillPath(b, p);
+            // (chosen: a yellow frame between two black lines, so that it shows round a yellow button on white paper too)
+            if (e > 0)
+            {
+                using (var p = Slant(o + 6f * s * e)) using (var b = new SolidBrush(Fade(Color.Black, alpha * e))) g.FillPath(b, p);
+                using (var p = Slant(o + 4.5f * s * e)) using (var b = new SolidBrush(Fade(Color.FromArgb(255, 255, 204, 40), alpha * e))) g.FillPath(b, p);
+            }
             using (var p = Slant(o)) using (var b = new SolidBrush(Fade(Color.Black, alpha * (enabled ? 1 : 0.35f)))) g.FillPath(b, p);
             using (var p = Slant(0))
             {

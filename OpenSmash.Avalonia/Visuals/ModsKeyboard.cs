@@ -2,7 +2,17 @@ using Avalonia.Input;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
+    int _modTile;   // (the tile Up goes back to)
     bool HandleModsKey(Key key)
+    {
+        if(key is not(Key.Up or Key.Down or Key.Left or Key.Right)||_openDropdownKey!=null)return ModsKey(key);
+        if(_view=="mods")PickedMod();   // (the pointer may have picked something since)
+        var before=(_sel,_modBar,_modPart);
+        if(!ModsKey(key))return false;
+        if(before==(_sel,_modBar,_modPart))Bump(key);   // (nothing further that way: Feel.cs)
+        return true;
+    }
+    bool ModsKey(Key key)
     {
         if(_openDropdownKey?.StartsWith("modpick:")==true)
         {
@@ -13,21 +23,61 @@ public sealed partial class ClassicSurface
             if(key==Key.Escape)_openDropdownKey=null;
             return true;
         }
-        if(key is Key.Up or Key.Down)
+        if(_view=="setup_modding")
         {
-            _keys=true;
-            // (the actions are one row of tiles: Down goes to the list, Up from its first mod goes back to them)
-            if(_sel<ModActionCount){if(key==Key.Down&&_modLines.Count>0)_sel=ModActionCount;}
-            else _sel=key==Key.Up&&_sel==ModActionCount?0:Math.Clamp(_sel+(key==Key.Up?-1:1),0,Math.Max(0,ModActionCount+_modLines.Count-1));
-            int row=_sel-ModActionCount;
-            if(row>=0){int top=_modLines.Take(row).Sum(m=>m.RowH);int bottom=top+_modLines[row].RowH;int view=(int)ModListView;if(top<_modScroll)_modScroll=top;else if(bottom>_modScroll+view)_modScroll=Math.Max(0,bottom-view);}
+            if(key is Key.Left or Key.Right){_keys=true;_hover="";_sel=Math.Clamp(_sel+(key==Key.Right?1:-1),0,PluginActionIds.Length-1);return true;}
+            if(key==Key.Enter){string id=PluginActionIds[Math.Clamp(_sel,0,PluginActionIds.Length-1)];if(id=="setup_log"||!_setupModding&&!(id=="act:rebuild"&&Busy))Activate(id);return true;}
+            if(key==Key.Down&&HasSetupLog)(_keys,_hover,_sel)=(true,"",PluginTiles.Length);
+            if(key==Key.Up&&_sel>=PluginTiles.Length)(_keys,_hover,_sel)=(true,"",0);
+            return key is Key.Up or Key.Down;
+        }
+        int picked=PickedMod();
+        if(key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            _keys=true;_hover=_modHover="";
+            bool level=key is Key.Left or Key.Right;int way=key is Key.Right or Key.Down?1:-1;
+            var bar=_mods.Count>0?ModBarIds():["act:open"];
+            if(_modBar!="")
+            {
+                if(level)_modBar=bar[Math.Clamp(Array.IndexOf(bar,_modBar)+way,0,bar.Length-1)];
+                else if(way<0)(_modBar,_sel)=("",_modTile);
+                else if(_modLines.Count>0)(_modBar,_modPart,_sel)=("","",ModActionCount);
+            }
+            else if(_sel<ModActionCount)
+            {
+                if(level)_modTile=_sel=Math.Clamp(_sel+way,0,ModActionCount-1);
+                else if(way>0){_modTile=_sel;_modBar=_mods.Count>0?"modshow:"+_modShow:"act:open";}
+            }
+            else if(level)
+            {
+                var parts=ModParts(_modLines[picked]);
+                _modPart=parts[Math.Clamp(Array.IndexOf(parts,_modPart)+way,0,parts.Length-1)];
+            }
+            else if(way<0&&picked<=0){_modPart="";_modBar="modshow:"+_modShow;}
+            else {_sel=ModActionCount+Math.Clamp(picked+way,0,_modLines.Count-1);if(!ModParts(_modLines[_sel-ModActionCount]).Contains(_modPart))_modPart="";}
+            if(_modBar==""&&_sel>=ModActionCount&&_modLines.Count>0)
+            {
+                int row=Math.Clamp(_sel-ModActionCount,0,_modLines.Count-1);
+                int top=_modLines.Take(row).Sum(m=>m.RowH),bottom=top+_modLines[row].RowH,view=(int)ModListView;
+                // The next row stays in view too: it says that the list goes on, and a held key never runs out of the list.
+                if(row>0)top-=_modLines[row-1].RowH;if(row+1<_modLines.Count)bottom+=_modLines[row+1].RowH;
+                if(top<_modScroll)_modScroll=top;else if(bottom>_modScroll+view)_modScroll=Math.Max(0,bottom-view);
+            }
             return true;
         }
-        if(key is Key.Left or Key.Right&&_sel<ModActionCount){_keys=true;_sel=Math.Clamp(_sel+(key==Key.Right?1:-1),0,ModActionCount-1);return true;}
-        if(key is Key.Left or Key.Right&&_sel>=ModActionCount&&_mods.Count>0){ModsShowStep(key==Key.Right?1:-1);return true;}   // (on the list: ALL / ON / OFF / WARNINGS)
         if(key==Key.Back&&_modFind.Length>0){_modFind=_modFind[..^1];ModsRefilter(true);return true;}
-        if(key==Key.Delete&&_sel>=ModActionCount&&!Busy){ActionRequested?.Invoke("act:remove");return true;}
-        if(key==Key.Enter&&_sel<ModActionCount){Activate(ModActionIds[_sel]);return true;}
+        if(key==Key.Delete&&_sel>=ModActionCount&&_modBar==""&&!Busy){ActionRequested?.Invoke("act:remove");return true;}
+        if(key==Key.Enter)
+        {
+            if(_modBar!="")Activate(_modBar);
+            else if(_sel<ModActionCount){if(ModActionIds[_sel]!="act:add"||!Busy)Activate(ModActionIds[_sel]);}
+            else if(picked>=0)
+            {
+                Activate(_modPart switch{"remove"=>"modremove:","pick"=>"modpick:dd:","open"=>"modopen:",_=>"modtoggle:"}+picked);
+                if(_modPart=="pick")_dropdownHoverIndex=_modLines[picked].Active;
+            }
+            return true;
+        }
         return false;
     }
 }

@@ -1,0 +1,224 @@
+using System.Reflection;
+using Avalonia.Headless;
+using Avalonia.Input;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+// The launcher with a controller (PadMenu.cs, PadBoard.cs) and its button pages with the keys: simulated pads, no controller needed.
+static class PadMenuChecks
+{
+    static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
+
+    internal sealed class FakePads : IPadSource
+    {
+        public string Problem => "";
+        public List<PadDevice> List = new();
+        public HashSet<string> Held = new();
+        public (int X, int Y) L;
+        public bool Disposed;
+        public IReadOnlyList<PadDevice> Pads() => List.ToList();
+        public ISet<string> Pressed(uint id) => id == List[0].Id ? new HashSet<string>(Held) : new HashSet<string>();
+        public (int X, int Y) Stick(uint id, bool right) => right || id != List[0].Id ? (0, 0) : L;
+        public void Dispose() => Disposed = true;
+    }
+
+    public static void Run(string root)
+    {
+        var project = new Project(root, Project.CurrentPlatform);
+        if (!project.IsBuilt) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture"); }
+        string ini = project.ConfigFile("controllers.ini"); string? saved = File.Exists(ini) ? File.ReadAllText(ini) : null;
+        bool side = ClassicSurface.SettingsSide; ClassicSurface.SettingsSide = false;
+        var window = new MainWindow([], root, enableBackgroundActions: false);
+        try
+        {
+            window.Show(); window.Width = 1280; window.Height = 720;
+            var s = window.Surface; s.FrozenTime = 5;
+            const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            object? Get(string field) => typeof(ClassicSurface).GetField(field, any)!.GetValue(s);
+            void Set(string field, object? value) => typeof(ClassicSurface).GetField(field, any)!.SetValue(s, value);
+            string Hover() => (string)Get("_hover")!;
+            var tabs = ((Array)Get("_settingsTabs")!).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray();
+            int Tab(string name) => Array.IndexOf(tabs, name);
+            string Open() => (bool)Get("_settingsOpen")! ? tabs[(int)Get("_settingsTab")!] : "";
+            string Row() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", any)!.Invoke(s, [])!).GetValue((int)Get("_sel")!) is { } r ? (string)r.GetType().GetField("Key")!.GetValue(r)! : "";
+            var asked = new List<string>(); s.ActionRequested += id => { asked.Add(id); if (id == "settings:remap") s.Navigate("remap"); };   // (as MainWindow does)
+
+            FakePads pads = new(); PadDevice pro = new(3, "Pro Controller #2", "switchpro", "030000007e0500000920000000006800"), cube = new(4, "GameCube Controller Adapter", "gamecube", "030000007e0500003703000000016800"), xbox = new(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801");
+            void Step(double t = 1 / 60.0) { s.FrozenTime += t; s.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } s.Remap?.Poll(); s.PollMenuPads(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
+            void Press(string control) { pads.Held.Add(control); Step(); pads.Held.Remove(control); Step(); }
+            void Key(PhysicalKey key) { s.Focus(); window.KeyPressQwerty(key, RawInputModifiers.None); Step(); }
+            void With(PadDevice pad) { pads = new(); pads.List.Add(pad); s.PadSourceFactory = () => pads; typeof(ClassicSurface).GetMethod("DropMenuPads", any)!.Invoke(s, []); s.Navigate("play"); s.Navigate("settings"); Step(); Step(); }
+
+            // each kind of pad: its own confirm and back
+            foreach (var (pad, yes, back) in new[] { (pro, "east", "south"), (cube, "south", "west"), (xbox, "south", "east") })
+            {
+                With(pad);
+                Press(yes); Check(Open() != "", $"pad menu, {pad.Type}: confirm opens the chosen tile");
+                Press(back); Check(Open() == "" && s.CurrentView == "settings", $"pad menu, {pad.Type}: back returns to the tiles");
+                Press(back); Check(s.CurrentView == "play", $"pad menu, {pad.Type}: back on the tiles goes to Play");
+            }
+
+            // the stick: one step at once, then again and again while it is held
+            With(xbox); s.Activate("tab:" + Tab("Display & Graphics")); Step();
+            int first = (int)Get("_sel")!;
+            pads.L = (0, 30000); Step(); Check((int)Get("_sel")! == first + 1, "pad menu: the stick moves one row");
+            for (int i = 0; i < 12; i++) Step(); Check((int)Get("_sel")! == first + 1, "pad menu: a stick held shortly stays there");
+            for (int i = 0; i < 30; i++) Step(); Check((int)Get("_sel")! > first + 2, "pad menu: held on, it goes on");
+            pads.L = (0, 0); Step(); Press("dpup");
+            Press("rightshoulder"); string next = Open(); Press("leftshoulder");
+            Check(next != "Display & Graphics" && Open() == "Display & Graphics", "pad menu: the shoulder buttons go to the next page and back");
+            var pages = new HashSet<string>(); for (int i = 0; i < 12; i++) Press("leftshoulder"); for (int i = 0; i < 12; i++) { pages.Add(Open()); Press("rightshoulder"); }
+            Check(pages.SetEquals(tabs), "pad menu: they reach every page: " + string.Join(", ", pages));
+
+            // rows: a switch or choice, the slider, a list
+            s.Activate("tab:" + Tab("Game")); Step(); for (int i = 0; i < 12; i++) Press("dpup"); for (int i = 0; i < 12 && Row() != "volume"; i++) Press("dpdown");
+            string volume = s.GetSetting("volume"); Press("dpleft"); Check(Row() == "volume" && s.GetSetting("volume") != volume, "pad menu: Left moves the volume"); Press("dpright");
+            s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "pacing"; i++) Press("dpdown");
+            Press("south"); bool open = (string?)Get("_openDropdownKey") == "pacing"; Press("east");
+            Check(open && Get("_openDropdownKey") == null && Open() == "Display & Graphics", "pad menu: confirm opens a list, back only closes the list");
+
+            // a text box: the keyboard on the screen
+            s.ChangeSetting("lobby", "auto"); s.Activate("tab:" + Tab("Online")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "name"; i++) Press("dpdown");
+            Check(Row() == "name", "pad menu: Your name is reached"); string name = s.GetSetting("name");
+            Press("south"); Check(s.BoardText == name && Hover() == "key:q", "pad board: confirm on Your name opens it with the name");
+            for (int i = 0; i < 70; i++) Press("east"); Check(s.BoardText == "", "pad board: back takes letters away and never closes it");
+            Press("south"); Press("dpright"); Press("south"); Press("dpdown"); Press("south"); Press("leftshoulder"); Press("south"); Press("north"); Press("south");
+            Check(s.BoardText == "qwsS S", "pad board: letters, capitals and a space: " + s.BoardText);
+            Press("start"); Check(s.BoardText == null && s.GetSetting("name") == "qwsS S", "pad board: the start button is done and saves");
+            Press("south"); s.Activate("key:delete"); Key(PhysicalKey.Escape); Check(s.BoardText == null && s.GetSetting("name") == "qwsS S", "pad board: Esc leaves the name as it was");
+            s.ChangeSetting("name", name);
+
+            // Update and Storage: buttons, with a pad and with the keys
+            foreach (bool withPad in new[] { true, false })
+            {
+                void Go(string pad, PhysicalKey key) { if (withPad) Press(pad); else Key(key); }
+                string by = withPad ? "pad" : "keys";
+                s.Navigate("play"); s.Navigate("settings"); Step();
+                s.SetUpdateResult("available", "", "", "", 2); s.Activate("tab:" + Tab("Update")); asked.Clear(); Step();
+                Go("dpup", PhysicalKey.ArrowUp); Go("south", PhysicalKey.Enter);
+                for (int i = 0; i < 4 && Hover() != "update:build"; i++) { Go("dpup", PhysicalKey.ArrowUp); if (Hover() != "update:build") Go("dpleft", PhysicalKey.ArrowLeft); }
+                Check(Open() == "Update" && Hover() == "update:build", $"{by}: Update: every button is reached: {Open()} {Hover()}");
+                asked.Clear(); Go("south", PhysicalKey.Enter); Check(asked.SequenceEqual(["update:build"]), $"{by}: Update: confirm presses the chosen button");
+                s.SaveDiskSupported = true; s.SetStorageResult("dump: x"); s.Activate("tab:" + Tab("Storage")); Step(); bool was = s.SaveDiskOn;
+                Go("dpdown", PhysicalKey.ArrowDown); while (Hover() != "storage:save_disk") Go("dpup", PhysicalKey.ArrowUp);
+                Go("south", PhysicalKey.Enter); Check(s.SaveDiskOn != was, $"{by}: Storage: Save disk space is switched"); Go("south", PhysicalKey.Enter);
+                Go("dpdown", PhysicalKey.ArrowDown); string at = Hover(); if (at != "storage:move") Go("dpright", PhysicalKey.ArrowRight);
+                if (Hover() != "storage:move") Go("dpdown", PhysicalKey.ArrowDown);
+                asked.Clear(); Go("south", PhysicalKey.Enter); Check(at.StartsWith("storage:") && asked.SequenceEqual(["storage:move"]), $"{by}: Storage: the main button is reached: {string.Join(',', asked)}");
+                // a question over the page
+                int yes = 0; s.Confirm("Question", "Text", () => yes++); Step();
+                Check(Hover() == "modal:no", $"{by}: a question starts on its way out");
+                Go("south", PhysicalKey.Enter); Check(yes == 0 && !s.HasPrompt, $"{by}: confirm there answers no");
+                s.Confirm("Question", "Text", () => yes++); Step(); Go("dpright", PhysicalKey.ArrowRight); Go("south", PhysicalKey.Enter); Check(yes == 1 && !s.HasPrompt, $"{by}: Right, then confirm answers yes");
+                s.Confirm("Question", "Text", () => yes++); Step(); Go("east", PhysicalKey.Escape); Check(yes == 1 && !s.HasPrompt && s.CurrentView == "settings", $"{by}: back answers no");
+            }
+
+            // the button layout: a button given to another, by the pad alone
+            With(pro); s.Activate("tab:" + Tab("Controls")); Step(); for (int i = 0; i < 12; i++) Press("dpup"); for (int i = 0; i < 12 && Row() != "remap"; i++) Press("dpdown");
+            asked.Clear(); Press("east"); Check(asked.SequenceEqual(["settings:remap"]) && s.CurrentView == "remap", "pad menu: confirm opens Button layout");
+            Step(); Check(s.RemapFocus != "", "pad layout: something is chosen at once");
+            void To(string id)
+            {
+                var seen = new HashSet<string>(); var from = new Queue<string>(); from.Enqueue(s.RemapFocus);
+                while (from.TryDequeue(out var f)) foreach (string way in new[] { "dpup", "dpdown", "dpleft", "dpright" }) { Set("_remapFocus", f); Press(way); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
+                Check(seen.Contains(id), "pad layout: reaches " + id); Set("_remapFocus", id); Step();
+            }
+            foreach (string c in new[] { "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger" }) { Press(c); Check(s.CurrentView == "remap", "pad layout: " + c + " can be tried without leaving the page"); }
+            To("remap:set:X"); Press("east");
+            Check(s.Remap!.Capturing == "X", "pad layout: confirm waits for a button");
+            Press("south"); Step();
+            Check(s.Remap.Capturing == null && s.CurrentView == "remap" && File.ReadAllText(ini).Contains("X = south"), "pad layout: the back button can be the answer and does not leave the page");
+            foreach (var (at, way, to) in new[] { ("UP", "dpdown", "DOWN"), ("DOWN", "dpup", "UP"), ("UP", "dpleft", "LEFT"), ("UP", "dpright", "RIGHT"), ("DOWN", "dpleft", "LEFT"), ("DOWN", "dpright", "RIGHT"), ("LEFT", "dpup", "UP"), ("LEFT", "dpdown", "DOWN"), ("LEFT", "dpright", "RIGHT"), ("RIGHT", "dpleft", "LEFT"), ("RIGHT", "dpup", "UP"), ("RIGHT", "dpdown", "DOWN") })
+            { Set("_remapFocus", "remap:set:" + at); Press(way); Check(s.RemapFocus == "remap:set:" + to, $"pad layout: {way} from the D-pad's {at}: {to} ({s.RemapFocus})"); }
+            foreach (string id in new[] { "remap:clear:X", "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "sticks:calibrate:0", "sticks:calibrate:1", "remap:reset", "settings:pads" }) To(id);
+            To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 1, "pad layout: Right moves a slider");
+            Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
+            string focus = s.RemapFocus; pads.L = (0, 30000); Step(); Step(); pads.L = (30000, 0); Step(); Check(s.RemapFocus == focus, "pad layout: rolling the stick moves nothing else");
+            pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.CurrentView == "remap", "pad layout: back stops the calibration first");
+            Press("south"); Check(s.CurrentView == "settings" && Open() == "Controls", "pad layout: back returns to Controls"); Check(Row() == "remap", "pad layout: on the row that opened it (" + Row() + ")");
+
+            // the Yuzu room page
+            s.Navigate("rooms"); Step(); Press("dpup");
+            for (int i = 0; i < 8 && Hover() != "rooms:field:0"; i++) Press("dpup"); Check(Hover() == "rooms:field:0", "pad rooms: the server's box is reached");
+            Press("east"); Check(s.BoardText != null, "pad rooms: it opens the keyboard"); s.Activate("key:q"); Press("start"); Check(s.RoomField("server").Text!.EndsWith("q") && Hover() == "rooms:field:0", "pad rooms: what is typed goes into the box");
+            for (int i = 0; i < 3; i++) Press("dpdown"); Press("dpright"); Press("east"); Check(s.RoomProfile == "yuzu" && s.BoardText == null, "pad rooms: the choices under it are reached (" + Hover() + ")");
+            s.RoomField("server").Text = ""; s.Activate("rooms:save"); Step(); Check(s.CurrentView == "rooms" && s.RoomStatus.StartsWith("Enter a server"), "rooms: Save without a server says what is missing");
+
+            // where there is nothing further, the choice leans that way once (Visuals/Feel.cs)
+            bool Leans(string way) { double was = (double)Get("_bumpAt")!; Step(.5); Press(way); return (double)Get("_bumpAt")! != was; }
+            if (s.BoardText != null) s.Activate("key:cancel"); s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
+            string leans = string.Join(" ", new[] { "dpup", "dpleft", "dpright", "dpright" }.Select(Leans)); Check(leans == "True True False True", "pad settings: a tile leans at the edge, and only there (" + s.CurrentView + " " + Hover() + " " + leans + ")");
+            Press("dpleft"); Press("east"); Check(Open() == "Game" && Leans("dpup") && !Leans("dpdown"), "pad settings: so does the first row");
+            for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "menu_sounds" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); Press("dpleft"); Check(Leans("dpleft") && !Leans("dpright"), "pad settings: and a choice at its end"); Press("south");
+
+            // the pages outside Settings
+            s.Navigate("play"); Step(); Step();
+            Press("south"); Check(s.CurrentView == "play" && (string)Get("_playOpen")! == "", "pad play: back on the panels does nothing");
+            Press("east"); Check((string)Get("_playOpen")! != "", "pad play: confirm opens a menu"); for (int i = 0; i < 60; i++) Step();
+            Press("south"); Check((string)Get("_playOpen")! == "" && s.CurrentView == "play", "pad play: back closes it");
+            Press("dpright"); Check((bool)Get("_keys")!, "pad play: the arrows move there");
+
+            s.Navigate("mods"); Step();
+            var held = (System.Collections.IList)Get("_mods")!; var mod = held.GetType().GetGenericArguments()[0]; held.Clear();
+            foreach (string n in new[] { "one", "two" }) { var m = Activator.CreateInstance(mod, true)!; foreach (var (field, value) in new (string, object)[] { ("Name", n), ("Title", n), ("Enabled", true) }) mod.GetField(field, any)!.SetValue(m, value); held.Add(m); }
+            typeof(ClassicSurface).GetMethod("BuildModLines", any)!.Invoke(s, []); Step();
+            for (int i = 0; i < 3; i++) Press("dpup"); Press("dpdown"); Press("dpdown"); asked.Clear(); Press("east"); Check(asked.SequenceEqual(["mods:set"]), "pad mods: confirm turns the chosen mod on or off: " + string.Join(", ", asked));
+            asked.Clear(); Press("north"); Check(asked.SequenceEqual(["act:remove"]), "pad mods: the upper button removes it: " + string.Join(", ", asked)); s.Navigate("mods"); Step();
+            s.ShowSharePrompt(); Step(); Step(); Check(Hover() == "share_prompt:copy", "pad mods: the share question starts on its first button (" + Hover() + ")");
+            Press("dpdown"); Check(Hover() == "share_prompt:paste", "pad mods: Down goes to the next (" + Hover() + ")"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "mods", "pad mods: back closes it");
+
+            s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); Check(s.HasPrompt, "pad presets: a new one asks its name");
+            for (int i = 0; i < 4 && Hover() != "ps:ask:name"; i++) Press("dpup"); Check(Hover() == "ps:ask:name", "pad presets: the name is reached (" + Hover() + ")");
+            Press("east"); string named = s.BoardText ?? ""; Check(named != "", "pad presets: it opens the keyboard"); s.Activate("key:q"); Press("start");
+            Check(s.BoardText == null && s.HasPrompt && ((Avalonia.Controls.TextBox)Get("_presetName")!).Text == named + "q", "pad presets: what is typed is its name"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "presets", "pad presets: back closes the question");
+            Press("south"); Check(s.CurrentView != "presets", "pad presets: then leaves the page");
+
+            s.Navigate("news"); Step(); Press("dpright"); Press("south"); Check(s.CurrentView == "play", "pad news: back goes to Play");
+            s.Navigate("profile"); Step(); Press("dpdown"); string on = Hover(); Check(on.StartsWith("comp:") || on.StartsWith("community:"), "pad profile: Down chooses a button (" + on + ")"); Press("south"); Check(s.CurrentView == "play", "pad profile: back goes to Play");
+            Check((int)Get("_used")! == 2, "pad menu: the signs stay the pad's from page to page");
+
+            // the private room's code (PlayRoom.cs)
+            s.Navigate("play"); Step(); s.OpenRoomMenu("vanilla"); Step(1); s.Activate("play:room:join"); Step(1);
+            Press("dpup"); Press("east"); Check(s.BoardText == "", "pad room: confirm on the code opens the keyboard, not the question of a wrong code");
+            foreach (char c in "abc12-3xyz9") s.Activate("key:" + c); Press("start"); Check(s.BoardText == null && s.RoomCode == "ABC12-3XYZ9" && (int)Get("_sel")! == 2, "pad room: what is typed is the code, and Join is next (" + s.RoomCode + ")");
+            Press("dpup"); Press("east"); Check(s.BoardText == "ABC12-3XYZ9", "pad room: the keyboard starts with the code (" + s.BoardText + ")"); s.Activate("key:delete"); s.Activate("key:0"); Press("start"); Check(s.RoomCode == "ABC12-3XYZ0", "pad room: and changes it (" + s.RoomCode + ")");
+            Press("south"); Check((string)Get("_playOpen")! == "vanilla/room", "pad room: back goes up a menu"); s.Navigate("play"); Step();
+
+            // the pads are free while a game runs
+            s.GameRunning = true; Step(); Check(pads.Disposed, "pad menu: closed while a game runs"); s.GameRunning = false; pads.Disposed = false; Step(); Step();
+
+            // Settings with the categories in a column (SettingsColumn.cs); all before this is with the tiles (OPENSMASH_SETTINGS=tiles)
+            ClassicSurface.SettingsSide = true;
+            try
+            {
+                With(pro); bool Column() => (bool)Get("_sideColumn")!;
+                Check(Open() != "" && Column(), "column: Settings opens on it, with a category's options beside it");
+                for (int i = 0; i < tabs.Length; i++) Press("dpup");
+                Check(Open() == tabs[0] && s.CurrentView == "settings", "column: up stops at the first category");
+                foreach (string tab in tabs.Skip(1)) { Press("dpdown"); Check(Open() == tab && Column(), "column: down shows " + tab); }
+                s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); string at = Row();
+                Check(!Column() && Open() == "Display & Graphics", "column: right goes to the options"); Press("dpdown"); Check(Row() != at && !Column(), "column: down goes through them");
+                Press("dpleft"); Check(Column() && Open() == "Display & Graphics", "column: left on a list goes back to the column");
+                Press("east"); Press("south"); Check(Column() && s.CurrentView == "settings", "column: back leaves the options first"); Press("south"); Check(s.CurrentView == "play", "column: then Settings");
+                With(pro); s.Activate("tab:" + Tab("Storage")); Step(); Check(Hover() == "", "column: Storage's buttons wait"); Press("dpright"); Step(); Check(Hover().StartsWith("storage:"), "column: right goes to them");
+                With(pro); s.Activate("tab:" + Tab("Controls")); Step(); s.Navigate("remap"); Step(); s.Navigate("settings"); Step(); Check(!Column() && Row() == "remap", "column: Button layout goes back to its row");
+                With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a shoulder in the options shows the next category");
+                With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the column goes along the top bar"); With(pro);
+                // the pointer: a category shows its options while it is on it, and the options keep them
+                void Point(string id) { var r = ((System.Collections.IEnumerable)Get("_hits")!).Cast<(string Id, System.Drawing.RectangleF R)>().Last(h => h.Id == id).R; window.MouseMove(new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2)); Step(); Step(); }
+                Point("tab:" + Tab("Online")); Check(Open() == "Online" && Column(), "column: a category that is pointed at shows its options");
+                Point("tab:" + Tab("Display & Graphics")); Check(Open() == "Display & Graphics", "column: and the next one its own");
+                Point("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "pacing")); Check(Open() == "Display & Graphics" && Row() == "pacing" && !Column(), "column: the options keep the category");
+                // a name being typed: another category under the pointer neither ends the launcher nor takes the page away
+                Point("tab:" + Tab("Online")); s.Activate("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "name")); Step();
+                Check((string?)Get("_editingKey") == "name", "column: a name is typed in its row");
+                Point("tab:" + Tab("Privacy")); Check(Open() == "Online" && (string?)Get("_editingKey") == "name", "column: a category that is pointed at waits while a name is typed");
+                s.Activate("tab:" + Tab("Privacy")); Step(); Check(Open() == "Privacy" && Get("_editingKey") == null, "column: a click on it ends the typing and shows it");
+            }
+            finally { ClassicSurface.SettingsSide = side; }
+        }
+        finally { window.Close(); if (saved == null) File.Delete(ini); else File.WriteAllText(ini, saved); }
+    }
+}

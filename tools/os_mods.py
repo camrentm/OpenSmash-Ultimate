@@ -181,6 +181,10 @@ def annotate(tree, m):
     except Exception:
         m["about"] = ""
     try:
+        m["kind"] = describe.kind(folder)
+    except Exception:
+        m["kind"] = ""
+    try:
         m["online"] = (packs.online_safety(folder) or {}).get("level") or ""
     except Exception:
         m["online"] = ""

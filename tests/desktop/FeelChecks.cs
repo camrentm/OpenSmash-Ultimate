@@ -114,6 +114,23 @@ static class FeelChecks
             }
             Frame(); Frame();
 
+            s.Navigate("mods"); Frame(); Frame();
+            foreach (string id in ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Select(h => (string)h.GetType().GetField("Item1")!.GetValue(h)!).Where(i => i == "act:open" || i.StartsWith("modrow:") || i.StartsWith("modshow:")).Distinct().Take(3).ToArray())
+            {
+                var spot = Spot(id); var point = new Avalonia.Point(spot.X + spot.Width / 2, spot.Y + spot.Height / 2);
+                window.MouseMove(point); Frame(); Frame(); var lit = Seen(id);
+                window.MouseDown(point, MouseButton.Left); var held = Seen(id); window.MouseMove(new(2, 300)); window.MouseUp(new(2, 300), MouseButton.Left);
+                Check(!held.SequenceEqual(lit) && s.CurrentView == "mods", $"{id} sinks in while it is held down");
+            }
+            s.Navigate("mods"); Frame(); Frame(); s.Activate("modfind:clear"); Press(Key.Down); Frame(); heard.Clear();
+            Press(Key.Up); Frame(); Press(Key.Down); Frame();
+            Check(heard.SequenceEqual([MenuSound.Move, MenuSound.Move]), "each step on the Mods page makes the move sound once");
+            s.Navigate("mods_browser"); Frame(); Frame(); heard.Clear();
+            Press(Key.Down); s.MarketplaceSound("bump"); s.MarketplaceHelp("Another line."); Frame(.02); Frame(); s.MarketplaceSound("choose");
+            Check(heard.SequenceEqual([MenuSound.Bump, MenuSound.Choose]), "what is done in Browse mods makes the same sounds, once each");
+            heard.Clear(); s.MarketplaceLeave(); Frame(.02); Frame();
+            Check(s.CurrentView == "mods" && heard.SequenceEqual([MenuSound.Back]), "leaving Browse mods makes the back sound");
+
             // work that goes on rises into the help bar; only what got to its end is said to be done, and it goes by itself
             object? Job() => Get("_job");
             s.ShaderActivity(true, ""); Frame(); typeof(ClassicSurface).GetField("_shaderFrac", Any)!.SetValue(s, .4f); Frame(); heard.Clear(); s.ShaderActivity(false, ""); Frame(.01);

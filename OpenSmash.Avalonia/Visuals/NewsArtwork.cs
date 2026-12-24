@@ -512,7 +512,7 @@ public sealed partial class ClassicSurface
     // a slanted light that passes over, once a second and a bit
     void NewsShine(Graphics g, RectangleF r)
     {
-        float at = (float)(Now % 1.2 / .8), half = r.Height * .22f, lean = r.Height * .3f;
+        KeepsMoving(); float at = (float)(Now % 1.2 / .8), half = r.Height * .22f, lean = r.Height * .3f;
         if (at > 1) return;
         float x = r.X - half - lean + (r.Width + 2 * (half + lean)) * at;
         var st = g.Save(); g.SetClip(r, CombineMode.Intersect);
@@ -621,7 +621,7 @@ public sealed partial class ClassicSurface
         }
         bool moves = living && Lively; float t = moves ? (float)(Now % 1000) : 0, k = moves ? .9f + .1f * Land(since / .28f) : 1;
         var st = g.Save();
-        g.TranslateTransform(cx, cy + size * .02f * MathF.Sin(t * MathF.Tau / 3.6f)); g.ScaleTransform(k, k);
+        g.TranslateTransform(cx, cy + size * .02f * Life * MathF.Sin(t * MathF.Tau / 3.6f)); g.ScaleTransform(k, k);
         PaintVersion(g, version, r.Width, r.Height);
         g.Restore(st);
     }

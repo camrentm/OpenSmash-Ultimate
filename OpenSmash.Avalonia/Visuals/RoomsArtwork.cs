@@ -43,10 +43,11 @@ public sealed partial class ClassicSurface
         TextBox Box(string name, string placeholder, int max, bool secret)
         {
             var box = new TextBox { Name = name, PlaceholderText = placeholder, MaxLength = max, IsVisible = false,
-                PasswordChar = secret ? '\u2022' : default, FontFamily = _username.FontFamily,
-                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text)),
+                PasswordChar = secret ? '\u2022' : default, FontFamily = _settingEdit.FontFamily,
+                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk)), PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 122, 132, 140))),
                 BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0), Padding = new Thickness(1, 0), MinHeight = 0,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            box.CaretBrush = box.Foreground; Bare(box);
             box.KeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter) { _ = RoomLaunch(false); e.Handled = true; }
@@ -66,7 +67,7 @@ public sealed partial class ClassicSurface
             _roomServer.Text = saved.Server; _roomNick.Text = saved.Nickname; _roomProfile = saved.Profile;
             if (_roomProfile is not ("eden" or "yuzu")) SetRoomStatus("The saved format is unsupported. Select a compatibility format below.", true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         { _roomNick.Text = "OpenSmash"; SetRoomStatus("Saved settings could not be read: " + e.Message, true); }
     }
 
@@ -84,64 +85,105 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < 3; i++) { boxes[i].FontSize = _roomFont; boxes[i].Measure(_roomRects[i].Size); boxes[i].Arrange(_roomRects[i]); }
     }
 
+    // As a page of Settings: its rows at the left, how it stands on a card at the right (under them in a narrow window),
+    // and Connect & play in the corner. A line under the rows is about the chosen one.
     void PaintRooms(Graphics g, int W, int H)
     {
         PaintSectionHead(g, "Yuzu room", sub: true);
         EnsureRooms();
-        float s = _s, ox = Gutter * s, oy = ContentTop * s, pw = W - 2 * ox;
-        float lw = pw / s * .57f, rx = lw + 28, rw = pw / s - rx;
-        float X(float v) => ox + v * s; float Y(float v) => oy + v * s;
-        void Text(string text, float x, float y, float w, float h, float size, Color color, bool bold = false, bool wrap = false)
+        float s = _s, pw = Math.Min(W - 2 * Gutter * s, 1180 * s), x = (W - pw) / 2, top = ContentTop * s, bottom = H - (StatusH + 54) * s;
+        bool stacked = pw < 780 * s, edit = !_roomBusy && !RoomGameRunning, tight = stacked && bottom - top < 560 * s;
+        float w = stacked ? pw : pw * .57f, rh = (tight ? 50 : 62) * s, step = rh + (tight ? 7 : 10) * s, ctlH = 38 * s, ctlW = Math.Min(330 * s, w * (stacked || w > 560 * s ? .5f : .46f)), ctlX = x + w - ctlW - 20 * s, split = ctlX - 26 * s;
+        (string Mark, string Name)[] rows = [("room_server", "Server"), ("room_nickname", "Nickname"), ("room_password", "Password"), ("room_format", "Room format")];
+        TextBox[] boxes = [_roomServer!, _roomNick!, _roomPassword!];
+        int lit = Array.FindIndex(boxes, b => b.IsFocused);
+        if (lit < 0) lit = _hover.StartsWith("rooms:field:") ? _hover[^1] - '0' : _hover is "rooms:eden" or "rooms:legacy" ? 3 : -1;
+        foreach (int i in Enumerable.Range(0, rows.Length).OrderBy(i => i == lit))   // (the chosen one last: its frame lies over its neighbours)
         {
-            if (wrap) ArtworkTheme.DrawWrapped(g, text, FB(size * s, bold), A(color), X(x), Y(y), w * s, h * s);
-            else ArtworkTheme.DrawText(g, text, FB(size * s, bold), A(color), X(x), Y(y), w * s, h * s);
+            float y = top + i * step, cy = y + (rh - ctlH) / 2; string id = "rooms:field:" + i;
+            var (names, npx, _) = OptName(rows[i].Name, 25 * s, split - x - OptNameLeft(rh, true) - 14 * s);
+            OptRow(g, x, y, w, rh, split, RowMark(rows[i].Mark), names, npx, i == lit, i == lit ? OptSince("rooms:" + i) : 1, edit);
+            if (i == 3)
+            {
+                float gap = 12 * s, each = (ctlW - gap) / 2;
+                foreach (var (choice, name, on, cx) in new[] { ("rooms:eden", "Eden", _roomProfile == "eden", ctlX), ("rooms:legacy", "Yuzu", _roomProfile == "yuzu", ctlX + each + gap) })
+                {
+                    if (_keys && _hover == choice) using (var p = ArtworkTheme.RoundRect(cx - 7 * s, cy - 7 * s, each + 14 * s, ctlH + 14 * s, 9 * s)) using (var b = new SolidBrush(A(Vivid(PageColor())))) g.FillPath(b, p);
+                    OptPill(g, name, cx, cy, each, ctlH, on, edit, over: Hov(choice, _hover == choice));
+                    if (edit) AddHit(choice, cx, cy, each, ctlH);
+                }
+                continue;
+            }
+            using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, ctlX, cy, ctlW, ctlH, Hov(id, _hover == id), boxes[i].IsFocused, edit);
+            if (edit) AddHit(id, x, y, w, rh);
+            var r = new Rect((ctlX + 14 * s) / _pixelScale, (cy + 5 * s) / _pixelScale, Math.Max(1, (ctlW - 28 * s) / _pixelScale), 28 * s / _pixelScale);
+            if (r != _roomRects[i] || Math.Abs(_roomFont - 17 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 17 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }
-        bool edit = !_roomBusy && !RoomGameRunning;
-        void Field(int i, float x, float y, float w, TextBox box)
-        {
-            SettingsBox(g, X(x), Y(y), w * s, 44 * s, 0, box.IsFocused);
-            var r = new Rect((X(x) + 14 * s) / _pixelScale, (Y(y) + 8 * s) / _pixelScale, Math.Max(1, (w - 28) * s / _pixelScale), 28 * s / _pixelScale);
-            if (r != _roomRects[i] || Math.Abs(box.FontSize - 16 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 16 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
-        }
-        void Button(string id, string label, float x, float y, float w, float h, bool primary, bool enabled, float size = 13.5f)
-        {
-            ArtworkTheme.ButtonAnimated(g, label, X(x), Y(y), w * s, h * s, s, primary, Hov(id, enabled && _hover == id), enabled, size * s, _alpha, press: Press(id));
-            if (enabled) AddHit(id, X(x), Y(y), w * s, h * s);
-        }
-        Text("Room details", -2, 0, lw, 24, 17, ArtworkTheme.Text, true);
-        Text("Server", 0, 28, lw, 24, 14, ArtworkTheme.Muted, false); Field(0, 0, 53, lw, _roomServer!);
-        Text("Nickname", 0, 111, lw * .48f, 22, 14, ArtworkTheme.Muted, false);
-        Text("Password (not saved)", lw * .48f + 8, 111, lw * .52f - 8, 22, 14, ArtworkTheme.Muted, false);
-        Field(1, 0, 135, lw * .48f - 8, _roomNick!); Field(2, lw * .48f + 8, 135, lw * .52f - 8, _roomPassword!);
-        Text("Compatibility", 0, 199, lw, 22, 14, ArtworkTheme.Muted, false);
-        Button("rooms:eden", "Eden / compatible", 0, 227, lw * .51f - 5, 42, _roomProfile == "eden", edit);
-        Button("rooms:legacy", "Historical Yuzu", lw * .51f + 5, 227, lw * .49f - 5, 42, _roomProfile == "yuzu", edit);
-        Text("Eden is the default. Use Historical yuzu for older clients.", 0, 281, lw, 37, 13, ArtworkTheme.Muted, wrap: true);
-        Button("rooms:connect", "Connect & play", 0, 333, lw * .48f, 50, true, edit, 14.5f);
-        Button("rooms:check", "Check setup", lw * .48f + 12, 333, lw * .31f - 12, 50, false, edit);
-        Button("rooms:save", "Save", lw * .79f + 12, 333, lw * .21f - 12, 50, false, edit);
-        Text("Your server and nickname are remembered. Password stays private to this launch.", 0, 398, lw, 36, 12.5f, ArtworkTheme.Dim, wrap: true);
+        float at = top + 4 * step + 2 * s, bh = 46 * s, bw = Math.Min(Math.Max(230 * s, NameWidth("Check setup", 16.5f * s) + 64 * s), (w - 26 * s) / 2);
+        string note = lit == 3 ? "Eden is the default. Use Historical yuzu for older clients." : "Your server and nickname are remembered. Password stays private to this launch.";
+        if (tight) at += 6 * s;
+        else { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, at, w, 44 * s); at += 54 * s; }
+        OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + 4 * s, at, bw, bh, edit, beside: "Save");
+        OptButton(g, "rooms:save", "Save", "check", x + 22 * s + bw, at, bw, bh, edit, beside: "Check setup");
 
-        ArtworkTheme.Card(g, X(rx), Y(0), rw * s, 407 * s, s, _alpha);
-        Text(_roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect", rx + 22, 18, rw - 44, 24, 17, _roomError ? ArtworkTheme.Bad : ArtworkTheme.Text, true);
-        Text(_roomStatus, rx + 22, 55, rw - 44, 93, 15, _roomError ? ArtworkTheme.Bad : ArtworkTheme.Muted, wrap: true);
-        using (var line = new Pen(A(ArtworkTheme.Line), Math.Max(1, s))) g.DrawLine(line, X(rx + 22), Y(151), X(rx + rw - 22), Y(151));
-        if (_roomRecent.Count == 0)
+        float cardX = stacked ? x : x + w + 34 * s, cardW = stacked ? pw : pw - w - 34 * s, cardY = stacked ? at + bh + 22 * s : top;
+        float logs = (cardW - 62 * s) / 2 - 55 * s;   // (what each log's name gets, beside the other)
+        bool pile = !stacked && (cardW < 400 * s || Math.Max(NameWidth("Connection log", 13 * s), NameWidth("Setup log", 13 * s)) > logs);
+        float cardH = Math.Max(150 * s, stacked || pile ? bottom - cardY : at + bh - top);
+        // (what to do, with the size it is written in and the space after it)
+        (string Text, float Size, bool Bold, float After)[] steps = [("1. Connect to the room", 17, true, 0), ("Use the same server as your friends.", 15, false, 10), ("2. Open local wireless", 17, true, 0),
+            ("Create a Room, or find a game in Rooms List.", 15, false, 10), ("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", 15, false, 0)];
+        float High(string text, float size, bool bold, float wide) => g.MeasureString(OpenSmash.Launcher.UiLocale.Text(text), FB(size * s, bold), (int)wide).Height + 2 * s;
+        if (!stacked && _roomRecent.Count == 0 && !_roomError)   // (as low as the rows beside it, or lower where the words need it)
+            cardH = Math.Clamp((68 + (pile ? 108 : 62) + 14 + steps.Sum(p => p.After)) * s + High(_roomStatus, 16.5f, false, cardW - 48 * s) + steps.Sum(p => High(p.Text, p.Size, p.Bold, cardW - 48 * s)), at + bh - top, Math.Max(at + bh - top, bottom - cardY));
+        string state = _roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect";
+        OptCard(g, cardX, cardY, cardW, cardH, _roomError ? "opt:warn" : _roomBusy ? "retry" : RoomGameRunning ? "play" : "opt:link", state, _roomError ? Color.FromArgb(255, 196, 40, 34) : null);
+        float tx = cardX + 24 * s, all = cardW - 48 * s, side = Math.Min(230 * s, all * .46f), tw = tight ? all - side - 18 * s : all, ty = cardY + (tight ? 62 : 68) * s;
+        float end = cardY + cardH - (tight ? 8 : pile ? 108 : 62) * s;   // (the two logs stand at its foot, or at its right in a short window)
+        float Para(string text, float size, bool bold, Color c, float after, bool whole = false)
         {
-            Text("1. Connect to the room", rx + 22, 178, rw - 44, 26, 14.5f, ArtworkTheme.Text, true);
-            Text("Use the same server as your friends.", rx + 22, 208, rw - 44, 34, 13, ArtworkTheme.Muted, wrap: true);
-            Text("2. Open local wireless", rx + 22, 253, rw - 44, 26, 14.5f, ArtworkTheme.Text, true);
-            Text("Create a Room, or find a game in Rooms List.", rx + 22, 283, rw - 44, 44, 13, ArtworkTheme.Muted, wrap: true);
+            var f = FB(size * s, bold); float h = High(text, size, bold, tw);
+            if (ty + (whole ? h - 4 * s : Math.Min(h, size * 1.5f * s)) > end) { if (whole) ty = end; return 0; }   // (no half of a hint, and none after one left out)
+            ArtworkTheme.DrawWrapped(g, text, f, A(c), tx - 2 * s, ty, tw, Math.Min(h, end - ty)); ty += h + after * s; return h;
         }
-        else
+        float said = 16.5f; while (said > 12.5f && High(_roomStatus, said, _roomError, tw) > end - ty) said -= .5f;   // (all of it, a little smaller in a short window)
+        Para(_roomStatus, said, _roomError, _roomError ? Color.FromArgb(255, 176, 32, 28) : OptInk, 14);
+        if (_roomRecent.Count > 0)
         {
-            var lines = _roomRecent.TakeLast(9).ToArray();
-            for (int i = 0; i < lines.Length; i++)
-                ArtworkTheme.DrawText(g, lines[i], FM(11.5f * s), A(ArtworkTheme.Muted), X(rx + 22), Y(166 + i * 18), (rw - 44) * s, 18 * s, localize: false);
+            int fit = Math.Max(0, (int)((end - ty) / (18 * s)));
+            foreach (string line in _roomRecent.TakeLast(Math.Min(9, fit)).ToArray()) { ArtworkTheme.DrawText(g, line, FM(12 * s), A(ArtworkTheme.Muted), tx - 2 * s, ty, tw, 18 * s, localize: false); ty += 18 * s; }
         }
-        Button("rooms:log:connection", "Connection log", rx + 20, 351, (rw - 48) * .58f, 36, false, true);
-        Button("rooms:log:setup", "Setup log", rx + 28 + (rw - 48) * .58f, 351, (rw - 48) * .42f, 36, false, true);
-        Text("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", rx + 4, 416, rw - 8, 35, 12.5f, ArtworkTheme.Dim, wrap: true);
+        else if (!_roomError)
+        {
+            for (int i = 0; i < steps.Length; i++)
+            {
+                var p = steps[i]; if (p.Bold && ty + High(p.Text, p.Size, true, tw) + High(steps[i + 1].Text, 15, false, tw) - 4 * s > end) break;   // (a step with its line, or not at all)
+                Para(p.Text, p.Size, p.Bold, p.Bold ? OptInk : ArtworkTheme.Muted, p.After, true);
+            }
+        }
+        float lh = 38 * s, lw = tight ? side : pile ? all : (all - 14 * s) / 2, foot = cardY + cardH - (tight ? 8 : 16) * s - lh;
+        bool under = tight || pile; float lx = tight ? tx + all - side : tx;
+        OptButton(g, "rooms:log:connection", "Connection log", "opt:page", lx, under ? foot - lh - 8 * s : foot, lw, lh, true, beside: "Setup log");
+        OptButton(g, "rooms:log:setup", "Setup log", "opt:page", under ? lx : lx + lw + 14 * s, foot, lw, lh, true, beside: "Connection log");
+        _corner = ("rooms:connect", "Connect & play", "play", edit);
+    }
+
+    bool RoomFieldFocused => _roomServer is { IsFocused: true } || _roomNick is { IsFocused: true } || _roomPassword is { IsFocused: true };
+    // Up and Down leave the box that is typed in; the rest is as on every page of buttons (PadMenu.cs).
+    bool HandleRoomsKey(Key key)
+    {
+        var boxes = new[] { _roomServer, _roomNick, _roomPassword }; int typing = Array.FindIndex(boxes, b => b is { IsFocused: true });
+        if (typing < 0) return HandleFocusKey(key);
+        if (key is not (Key.Up or Key.Down)) return false;
+        _hover = "rooms:field:" + typing; _keys = true; Focus();
+        return HandleFocusKey(key);
+    }
+    void EditRoomField(int i)
+    {
+        var box = new[] { _roomServer!, _roomNick!, _roomPassword! }[i];
+        if (!_padKey) { box.Focus(); box.SelectAll(); return; }
+        _boardBack = _hover;
+        OpenBoard(new[] { "Server", "Nickname", "Password (not saved)" }[i], box.Text ?? "", box.MaxLength, i == 2, v => box.Text = v);
     }
 
     bool ActivateRooms(string id)
@@ -157,6 +199,7 @@ public sealed partial class ClassicSurface
         {
             case "rooms:eden" when edit: _roomProfile = "eden"; break;
             case "rooms:legacy" when edit: _roomProfile = "yuzu"; break;
+            case "rooms:field:0" or "rooms:field:1" or "rooms:field:2" when edit: EditRoomField(id[^1] - '0'); break;
             case "rooms:save" when edit: SaveRoom(); PullRoomFields(); break;
             case "rooms:connect": _ = RoomLaunch(false); break;
             case "rooms:check": _ = RoomLaunch(true); break;
@@ -204,7 +247,7 @@ public sealed partial class ClassicSurface
     {
         if (Project == null) return;
         try { ReadRoomSettings().Save(Project.Root); SetRoomStatus("Settings saved. Password was not saved.", false); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SetRoomStatus(e.Message, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { SetRoomStatus(e.Message, true); }
     }
     void OpenRoomLog(string name)
     {

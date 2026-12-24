@@ -18,8 +18,10 @@ public sealed partial class MainWindow
             switch (type)
             {
                 case "ready": Surface.MarketplaceLoaded(); await PushMarketplaceState(); return;
-                case "escape": Surface.Navigate("mods"); return;
+                case "escape": Surface.MarketplaceLeave(); return;
+                case "sound": Surface.MarketplaceSound(Get("name")); return;
                 case "detail": return;
+                case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;
             }
             if (type is not ("install" or "remove" or "install_component" or "install_plugin")) return;
@@ -56,7 +58,7 @@ public sealed partial class MainWindow
             }
             if (_checkingChanges || _playPreflight || Surface.HasPrompt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning)
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
-            Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name.ToUpperInvariant());
+            Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name);
             Surface.OperationRunning = true;
             try
             {

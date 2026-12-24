@@ -16,18 +16,18 @@
   html { font-size: calc(100vh / 50.3); }   /* 1rem = 10 launcher px */
 
   :root {
-    --bg: #050505;
-    --bg-2: #0d0d0e;
-    --bg-3: #151517;
-    --text: #f4f4f2;
-    --muted: #b4b4b0;
-    --dim: #8a8a86;
-    --accent: #ff3b30;
-    --accent2: #d42a20;
+    --bg: #f0f1f4;
+    --bg-2: #fcfcfd;
+    --bg-3: #dce3ea;
+    --text: #161b20;
+    --muted: #465058;
+    --dim: #6e7880;
+    --accent: #148eb0;
+    --accent2: #0f6d88;
     --on-accent: #fff;
-    --amber: #ffc21a;
-    --ok: #3dff8a;
-    --bad: #ff6b61;
+    --amber: #945c00;
+    --ok: #0e7a3e;
+    --bad: #c4241c;
     --line: color-mix(in srgb, var(--text) 20%, transparent);
     --line-soft: color-mix(in srgb, var(--text) 13%, transparent);
     --edge: color-mix(in srgb, var(--text) 45%, transparent);
@@ -37,13 +37,12 @@
     --pad: clamp(2.8rem, calc(9.6rem - (100rem - 100vw) * .18), 9.6rem);   /* the launcher's margin (ClassicSurface.cs Gutter) */
     --round: .5rem;
     --round-card: .8rem;
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   html, body { height: 100%; background: transparent; color-scheme: normal; }
 
-  /* Transparent: the launcher paints its own background behind this view, and
-   * the marketplace has to sit on it rather than inside its own box. */
+  /* (its background is the launcher's, below: not every system's web view lets it through) */
   body {
     font: 1.4rem var(--body);
     color: var(--text);
@@ -168,7 +167,6 @@
     cursor: pointer;
     transition: border-color .15s, background .15s;
   }
-  .card:hover, .card:focus-visible { border-color: var(--edge); background: color-mix(in srgb, var(--text) 7%, var(--bg)); }
 
   .thumb {
     position: relative;
@@ -208,6 +206,7 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .author { font-size: 1.25rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stats { display: flex; gap: 1.4rem; font-size: 1.2rem; color: var(--dim); margin-top: auto; padding-top: .5rem; }
@@ -401,7 +400,7 @@
   .installed-note svg { width: 1.5rem; height: 1.5rem; stroke: var(--ok); fill: none; stroke-width: 2.6; flex: 0 0 auto; }
 
   /* ---------------- UMC moveset panel ---------------- */
-  #dUmc:not(:empty) + #dDesc { margin-top: 2rem; }
+  #dDesc { margin-top: 2.6rem; }
   .umc {
     margin-top: 2.4rem;
     border: 1px solid var(--line-soft);
@@ -452,7 +451,7 @@
     background: rgba(0,0,0,.67);
   }
   .sheet {
-    width: 62rem;
+    width: 72rem;
     max-width: 100%;
     max-height: 100%;
     overflow-y: auto;
@@ -506,14 +505,20 @@
     .gallery { position: static; }
   }
   /* ---------------- the look of the game's menus ----------------
-   * As the launcher's own pages (Visuals/SmashLook.cs): slate plates with fine slanted lines, square corners, heavy names,
+   * As the launcher's own pages (Visuals/SmashLook.cs): white plates with black edges and a bright color for each kind of mod (as ARCropolis), square corners, heavy names,
    * yellow for what is chosen, and one frame, yellow to orange, round what the pointer or the keys are on. */
   :root {
     --heavy: "M PLUS 1p", system-ui, sans-serif;
-    --slate: #2e3a42; --slate-edge: #181f24; --pale: #dce3ea; --pill: #ffcc40; --pill-ink: #221e14; --off: #b0b8be; --off-ink: #606970;
-    --lines: repeating-linear-gradient(135deg, rgba(255,255,255,.055) 0 .15rem, transparent .15rem .6rem);
+    --slate: #2e3a42; --slate-edge: #181f24; --pale: #dce3ea; --pill: #ffcc40; --pill-ink: #221e14; --off: #d9f0f8; --off-ink: #2c5a72;
+    --row-edge: #0e1014; --teal: #148eb0;   /* (as the rows of the launcher's list of mods) */
     --round: 0; --round-card: 0;
   }
+  /* the two wide curves at the sides of every page (PaintBackdrop), going on from where the launcher draws them: this page begins
+   * 176 of the window's 720 units down and is 504 high */
+  html { --side: color-mix(in srgb, var(--bg) 94%, #07182c); background: var(--bg); }
+  body { background:
+    radial-gradient(circle 214.3vh at 221vh 43.65vh, var(--bg) calc(100% - .5px), var(--side) 100%) 0 0 / 50.1% 100% no-repeat,
+    radial-gradient(circle 214.3vh at calc(100% - 221vh) 43.65vh, var(--bg) calc(100% - .5px), var(--side) 100%) 100% 0 / 50.1% 100% no-repeat; }
   .search, .select { height: 4rem; border: .2rem solid var(--slate-edge); background-color: #fff; color: #161b20; }
   .select { font-weight: 700; background-color: var(--pale); }
   .search:hover, .select:hover { border-color: var(--slate-edge); }
@@ -522,33 +527,40 @@
   .search-icon { stroke: var(--accent); stroke-width: 3.4; }
   .sort-wrap::after { border-color: #161b20; }
 
-  .tabs { gap: .8rem; margin-top: 1.4rem; border-bottom: 0; padding: .3rem; margin-left: calc(var(--pad) - .3rem); margin-right: calc(var(--pad) - .3rem); }
-  .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: var(--off); color: var(--off-ink); font: 900 1.45rem/3rem var(--heavy); transition: none; }
-  .tab:hover { background: var(--pale); color: #161b20; }
-  .tab.active { background: var(--pill); color: var(--pill-ink); box-shadow: 0 0 0 .25rem #000; }
+  /* (the kinds on a black bar, as the tabs over the launcher's own list) */
+  .tabs { gap: .4rem; margin: 1rem var(--pad) .4rem; padding: .4rem .8rem; border-bottom: 0; background: var(--row-edge); }
+  .topbar, .detail-bar { padding-top: .8rem; }
+  .strip { padding: .8rem; margin: -.8rem; }
+  .strip:empty { display: none; }
+  .tab { padding: 0 1.5rem; height: 3rem; border: 0; background: none; color: #fff; font: 900 1.45rem/3rem var(--heavy); transition: none; }
+  .tab:hover { color: #fff; }
+  .tab.active { background: linear-gradient(100deg, transparent .5rem, var(--pill) .55rem, var(--pill) calc(100% - .55rem), transparent calc(100% - .5rem)); color: var(--pill-ink); }
 
-  .grid { gap: 1.8rem; padding-top: 1.4rem; padding-bottom: 1.4rem; }
-  .card { background: var(--lines), var(--slate); border: 0; color: #fff; overflow: visible; box-shadow: 0 0 0 .15rem var(--slate-edge); transition: none; }
-  .card:hover, .card:focus-visible { outline: 0; box-shadow: none; position: relative; z-index: 1; }
-  .card:hover .body, .card:focus-visible .body { background: var(--lines), var(--accent); }
-  .card:hover::before, .card:focus-visible::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .18s ease-out; }
-  .card:hover::after, .card:focus-visible::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
-  @keyframes closein { from { inset: -1.7rem; } }
+  .grid { gap: 1.8rem; padding-top: .9rem; padding-bottom: 1.4rem; }
+  .card { background: #fff; border: 0; color: #14181f; overflow: visible; box-shadow: 0 0 0 .2rem var(--row-edge); transition: none; }
+  .card.picked { box-shadow: none; position: relative; z-index: 1; }
+  .card .body { border-top: .5rem solid var(--kind); }
+  .card.picked .body { background: var(--kind); color: var(--kind-ink); }
+  .card.picked .title { color: #fff; -webkit-text-stroke: .42rem #000; paint-order: stroke fill; }
+  .card.picked::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .05s linear; }
+  .card.picked .body { position: relative; }
+  .card.picked .body::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
+  @keyframes closein { from { inset: -1.7rem; padding: 1.3rem; } }
   @keyframes flash { from { opacity: .6; } }
   .body { padding: 1.1rem 1.4rem 1.2rem; }
   .title { font: 900 1.6rem/1.25 var(--heavy); }
-  .author { color: #dbe2e6; }
-  .stats { color: #b9c3c9; }
-  .card:hover .stats, .card:hover .author, .card:focus-visible .stats, .card:focus-visible .author { color: #fff; }
-  .badge { left: 0; top: 0; border-radius: 0; background: #0e1014; color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+  .author { color: #465058; }
+  .stats { color: #5a6670; }
+  .card.picked .stats, .card.picked .author { color: inherit; }
+  .badge { left: 0; top: 0; border-radius: 0; background: var(--kind, #0e1014); color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
   .badge.installed { right: 0; bottom: 0; background: var(--pill); color: var(--pill-ink); padding: .35rem 1rem .35rem 1.8rem; clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); }
 
   /* (slanted buttons: the black edge is the button, the face lies inside it) */
-  .btn, .req-all { position: relative; isolation: isolate; border: 0; min-height: 3.8rem; padding: 0 2.6rem; background: none; color: #fff; font: 900 1.5rem var(--heavy); transition: none; }
+  .btn, .req-all { position: relative; isolation: isolate; border: 0; min-height: 3.8rem; padding: 0 2.6rem; background: none; color: var(--off-ink); font: 900 1.5rem var(--heavy); transition: none; }
   .btn::before, .req-all::before, .btn::after, .req-all::after { content: ""; position: absolute; inset: 0; z-index: -2; background: #000; transform: skewX(-13deg); }
-  .btn::after, .req-all::after { inset: .25rem; z-index: -1; background: var(--slate); }
+  .btn::after, .req-all::after { inset: .25rem; z-index: -1; background: #fff; }
   .btn:not(:disabled):hover, .req-all:not(:disabled):hover { background: none; }
-  .btn:not(:disabled):hover::after { background: #46545d; }
+  .btn:not(:disabled):hover::after { background: #fff; }
   .btn-primary, .req-all { background: none; color: var(--pill-ink); }
   .btn-primary::after, .req-all::after { background: #ffe23c; }
   .btn-primary:not(:disabled):hover, .req-all:not(:disabled):hover { background: none; }
@@ -557,21 +569,128 @@
   .pager .info { color: var(--text); font-weight: 700; }
 
   h1.d-title { font: 900 3rem/1.15 var(--heavy); }
+  h1.d-title.long { font-size: 2.3rem; line-height: 1.2; }
   .sec-head h2, .umc-head h2, .sheet .sheet-title { font-family: var(--heavy); font-weight: 900; }
   .stage { box-shadow: 0 0 0 .35rem #000; background: #0e1014; }
   .stage .frame { background: #0e1014; }
   .strip button { border: .3rem solid #0e1014; opacity: 1; }
   .strip button.active { border-color: #ffe23c; }
   .nav { border-radius: 0; background: #0e1014; color: #fff; }
-  .file { background: var(--lines), var(--slate); color: #fff; border: 0; box-shadow: 0 0 0 .15rem var(--slate-edge); padding: 1rem 1.6rem; margin-top: .9rem; }
-  .file .f-meta, .file .f-icon { color: #d3dbe0; }
+  .detail-inner { grid-template-rows: auto 1fr; column-gap: 3.2rem; row-gap: 0; }
+  .detail-inner > .info { grid-column: 2; grid-row: 1 / 3; position: sticky; align-self: start; }
+  .gallery { position: static; }
+  .about { min-width: 0; }
+  .about #dDesc { margin-top: 2rem; }
+  .desc { white-space: normal; line-height: 1.6; }
+  .desc h3 { font: 900 1.7rem/1.3 var(--heavy); margin: 1.4rem 0 .4rem; }
+  .desc h3:first-child { margin-top: 0; }
+  .desc div + div, .desc ul { margin-top: .6rem; }
+  .desc ul { padding-left: 1.8rem; list-style: square; }
+  .desc li::marker { color: var(--kind); }
+  .crumb .kind { background: var(--kind); color: var(--kind-ink); font: 900 1.35rem/2.6rem var(--heavy); padding: 0 2.2rem 0 1.2rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+  .crumb span { font-weight: 700; }
+  .stats-big { gap: 0 2.6rem; margin: 1.4rem 0 1.8rem; padding: .7rem 1.6rem; border: 0; background: #0e1014; color: #fff; }
+  .stats-big .stat { flex-direction: row; align-items: baseline; gap: .8rem; color: #c3ccd2; }
+  .stats-big .stat b { color: #fff; font: 900 1.6rem/1.4 var(--heavy); }
+  @media (max-aspect-ratio: 2/1) { .detail-inner > .info { grid-column: 1; grid-row: auto; margin-top: 2rem; position: static; } }
+  .file { background: #fff; color: #14181f; border: 0; box-shadow: 0 0 0 .2rem var(--row-edge); padding: 1rem 1.6rem 1rem 6.4rem; margin-top: .9rem; }
+  .file .f-meta { color: #465058; }
+  .file .f-icon { position: absolute; inset: 0 auto 0 0; width: 5.4rem; padding-right: .8rem; color: var(--kind-ink, #fff); background: var(--kind, var(--teal)); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
+  /* the file that is being downloaded fills up, and its button says how far it is */
+  .file { position: relative; isolation: isolate; }
+  .file .fill { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 0; background: #9adcf0; transition: width .18s linear; }
+  .file .fill::after { content: ""; position: absolute; inset: 0 0 0 auto; width: .4rem; background: var(--pill); }
+  .file:not(.busy) .fill { display: none; }
+  .file.busy .btn:disabled { opacity: 1; color: #fff; font-variant-numeric: tabular-nums; }
+  .file.busy .btn:disabled::before { inset: 0; background: #000; box-shadow: none; }
+  .file.busy .btn:disabled::after { inset: .25rem; background: #0e1014; box-shadow: none; }
   .umc { background: var(--bg-2); border: .2rem solid var(--slate-edge); }
   .sheet { background: var(--bg-2); border: .3rem solid #000; padding-top: 0; }
   .sheet .sheet-title { margin: 0 -2.8rem 2rem; padding: 1.5rem 2.8rem; background: linear-gradient(105deg, #000 74%, var(--accent) 74.2%); color: #fff; }
-  .toast { background: #0e1014; color: #fff; border: 0; border-left: .6rem solid var(--pill); }
-  .toast small { color: #cbd3d8; }
+  .toasts { right: auto; left: var(--pad); max-width: 32rem; }   /* (clear of the files, the pages' buttons and their words) */
+  .toast { background: #fff; color: #14181f; border: 0; border-left: 1rem solid var(--pill); box-shadow: 0 0 0 .2rem var(--row-edge), .5rem .6rem 0 .2rem rgba(0,0,0,.18); }
+  .toast small { color: #465058; }
   .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
-  @media (prefers-reduced-motion: reduce) { .card::before, .card::after { animation: none !important; } }
+
+  /* What the pointer or the keys are on has the frame; there is one of it at a time, and it stays when the pointer leaves. */
+  :focus-visible { outline: 0; }
+  .tab.picked, .search.picked, .sort.picked, .strip button.picked { outline: 0; box-shadow: 0 0 0 .3rem #000, 0 0 0 .7rem #ffcf32; animation: ring .05s linear; position: relative; z-index: 1; }
+  @keyframes ring { from { box-shadow: 0 0 0 .3rem #000, 0 0 0 1.5rem #ffcf32; } }
+  .tab.picked { animation: none; }
+  .tab.picked { box-shadow: 0 0 0 .35rem #f59a28; }
+  .tab.active.picked { background: var(--pill); box-shadow: 0 0 0 .35rem #fff; }
+  .tab.picked:not(.active) { background: #fff; color: #161b20; }
+  .btn.picked::before, .req-all.picked::before { inset: -.45rem; background: linear-gradient(90deg, #ffe23c, #f08022); box-shadow: inset 0 0 0 .4rem transparent; }
+  .btn.picked::after, .req-all.picked::after { inset: 0; box-shadow: inset 0 0 0 .25rem #000; background: #fff27a; }
+  .btn-primary.picked::after, .req-all.picked::after { background: #fff27a; }
+  .link.picked, .req button.picked, .umc-link.picked { background: #ffcf32; color: #161b20; box-shadow: 0 0 0 .4rem #ffcf32; text-decoration: none; }
+  .btn:not(:disabled):hover::after { background: #fff; }
+  .btn-primary:not(:disabled):hover::after, .req-all:not(:disabled):hover::after { background: #ffe23c; }
+  .btn.picked:not(:disabled):hover::after { background: #fff27a; }
+  .btn-primary.picked:not(:disabled):hover::after, .req-all.picked:not(:disabled):hover::after { background: #fff27a; }
+
+  /* held down: it sinks in and is darker, as everything on the launcher's own pages */
+  .btn:not(:disabled):active, .req-all:not(:disabled):active, .tab:active, .sort:active, .sort-list button:active, .strip button:active { scale: .965; filter: brightness(.86); }
+  .card:not(.empty):active { scale: .98; filter: brightness(.86); }
+
+  /* the order: a button with its own list, as in the launcher's settings */
+  .sort { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; min-width: 19rem; height: 4rem; padding: 0 1.4rem; border: .2rem solid var(--slate-edge); background: #fff; color: #161b20; font: 700 1.45rem var(--body); cursor: pointer; }
+  .sort::after { content: ""; border: .55rem solid transparent; border-top: .75rem solid #161b20; border-bottom: 0; }
+  .sort-wrap::after { display: none; }
+  .sort-list { position: absolute; z-index: 20; right: 0; top: calc(100% + .5rem); min-width: 21rem; padding: .5rem; background: #fff; border: .3rem solid #000; }
+  .sort-list button { display: block; width: 100%; height: 3.4rem; padding: 0 1.2rem; border: 0; background: none; color: #161b20; font: 700 1.45rem var(--body); text-align: left; cursor: pointer; }
+  .sort-list button.current { background: var(--pill); }
+  .sort-list button.picked { background: var(--off); }
+  .sort-list button.current.picked { background: var(--pill); box-shadow: inset 0 0 0 .2rem #000; }
+
+  /* coming in: a page of mods card after card, one mod's page from the right (never from nothing: that blinks) */
+  .grid.fresh .card { animation: arrive .15s ease-out backwards; animation-delay: calc(var(--i) * 12ms); }
+  @keyframes arrive { from { opacity: .3; transform: translateX(var(--from, -2.4rem)); } }
+  #detail:not([hidden]) .detail-inner, #detail:not([hidden]) .detail-bar { animation: beside .13s ease-out; }
+  @keyframes beside { from { opacity: .35; transform: translateX(3.6rem); } }
+  #browse.back { animation: back .13s ease-out; }
+  @keyframes back { from { opacity: .35; transform: translateX(-3.6rem); } }
+  .stage.turned img { animation: turn .13s ease-out; }
+  @keyframes turn { from { transform: translateX(var(--from)); } }
+  .sort-list { transform-origin: 50% 0; animation: unfold .1s ease-out; }
+  @keyframes unfold { from { transform: scaleY(.2); opacity: .4; } }
+  .modal { animation: dim .1s linear; }
+  @keyframes dim { from { background: rgba(0,0,0,0); } }
+  .modal .sheet { animation: pop .13s cubic-bezier(.2, 1.4, .5, 1); }
+  @keyframes pop { from { transform: scale(.9); opacity: 0; } }
+  .thumb img { transition: opacity .12s; }
+  .stage img { transition: opacity .1s; }
+
+  /* a mod without a picture (scene) */
+  .thumb .fallback { opacity: 1; background: color-mix(in srgb, var(--kind) 12%, #fff); }
+  .thumb .fallback.later { opacity: 0; }   /* (its picture is on the way) */
+  .thumb .fallback .scene, .stage .empty .scene { width: auto; height: 92%; stroke: none; opacity: 1; }
+  .stage .empty { background: color-mix(in srgb, var(--kind) 12%, #fff); }
+  .scene > g { transform-origin: 50px 50px; }
+  .card.picked .scene > g, .stage .scene > g { animation: float 4s ease-in-out infinite; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-2.2px) rotate(1.2deg); } 75% { transform: translateY(2.2px) rotate(-1.2deg); } }
+
+  /* loading: the places of the cards, with a light running over them */
+  .card.empty { box-shadow: 0 0 0 .15rem #a0d2e4; background: #f0f9fd; cursor: default; pointer-events: none; }
+  .card.empty .thumb { background: var(--off); }
+  .card.empty .body { border-top: 0; gap: .9rem; min-height: 8.4rem; }
+  .card.empty i { display: block; height: 1.3rem; background: #a0d2e4; }
+  .card.empty i + i { width: 45%; height: 1rem; }
+  .grid.waiting { position: relative; overflow: hidden; }
+  .grid.waiting::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 60rem; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.7) 50%, transparent 62%); animation: sweep 1.3s linear infinite; }
+  @keyframes sweep { from { transform: translateX(-60rem); } to { transform: translateX(150rem); } }
+
+  /* nothing to show, or it could not be loaded */
+  .notice { grid-column: 1 / -1; display: flex; align-items: center; gap: 2.2rem; margin-top: 2rem; padding: 2.2rem 2.6rem 2.2rem 4rem; background: linear-gradient(97deg, var(--pill) 1.6rem, #fff 1.7rem); color: #14181f; box-shadow: 0 0 0 .2rem var(--row-edge); }
+  .notice svg { flex: 0 0 auto; width: 5rem; height: 5rem; stroke: var(--pill-ink); stroke-width: 2; fill: none; }
+  .notice b { display: block; font: 900 2.2rem/1.2 var(--heavy); }
+  .notice span { display: block; margin-top: .5rem; font-size: 1.45rem; line-height: 1.5; }
+  .notice div { flex: 1 1 auto; }
+
+  .pager { position: relative; min-height: 5.6rem; }
+  .credit { position: absolute; right: var(--pad); color: var(--muted); font-size: 1.25rem; }
+  @media (max-aspect-ratio: 2/1) { .credit { display: none; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 </style>
 </head>
 <body>
@@ -586,13 +705,8 @@
     </div>
     <div class="sort-wrap">
       <span class="sort-label">Sort</span>
-      <select id="sort" class="select" title="Sort order">
-        <option value="Generic_Newest">Newest</option>
-        <option value="Generic_MostLiked">Most liked</option>
-        <option value="Generic_MostDownloaded">Most downloaded</option>
-        <option value="Generic_MostViewed">Most viewed</option>
-        <option value="Generic_LastUpdated">Last updated</option>
-      </select>
+      <button id="sort" class="sort" title="Sort order"></button>
+      <div class="sort-list" id="sortList" hidden></div>
     </div>
   </div>
 
@@ -606,12 +720,13 @@
     <button class="btn" id="prev" disabled>‹ Prev</button>
     <span class="info" id="pageInfo">Page 1</span>
     <button class="btn" id="next" disabled>Next ›</button>
+    <span class="credit">Powered by GameBanana</span>
   </div>
 </div>
 
 <div id="detail" hidden>
   <div class="detail-bar">
-    <button class="btn-text" id="backBtn" title="Back to the mod list">
+    <button class="btn" id="backBtn" title="Back to the mod list">
       <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"></path><path d="m12 19-7-7 7-7"></path></svg>
       All mods
     </button>
@@ -637,10 +752,13 @@
         <h1 class="d-title" id="dTitle"></h1>
         <div class="byline" id="dByline"></div>
         <div class="stats-big" id="dStats"></div>
+        <div id="dFiles"></div>
         <div id="dUmc"></div>
+      </div>
+
+      <div class="about">
         <div id="dDesc"></div>
         <div class="tags" id="dTags"></div>
-        <div id="dFiles"></div>
       </div>
     </div>
   </div>
@@ -657,7 +775,7 @@
     <div class="sheet-actions">
       <button class="btn btn-ghost" id="reqCancel">Cancel</button>
       <button class="btn btn-ghost" id="reqAnyway">Download mod only</button>
-      <button class="btn btn-primary" id="reqInstallAll">Install requirements + mod</button>
+      <button class="btn btn-primary" id="reqInstallAll">Install all</button>
     </div>
   </div>
 </div>
@@ -665,7 +783,10 @@
 <script>
 "use strict";
 
-window.addEventListener("opensmashlocalechange", () => renderPager());
+window.addEventListener("opensmashlocalechange", () => render());
+
+/* The launcher's words in its language, with what goes into them. */
+const say = (text, ...args) => (window.__opensmashText ? window.__opensmashText(text) : text).replace(/\{(\d+)\}/g, (_, i) => String(args[i]));
 
 /* ------------------------------------------------------------------ *
  * Bridge to the WinForms host (no-ops when opened in a plain browser)
@@ -744,6 +865,11 @@ const CATEGORIES = [
   { key: "wips",     label: "WiPs",     model: "Wip",  id: null }
 ];
 
+const SORTS = [
+  ["Generic_Newest", "Newest"], ["Generic_MostLiked", "Most liked"], ["Generic_MostDownloaded", "Most downloaded"],
+  ["Generic_MostViewed", "Most viewed"], ["Generic_LatestUpdated", "Last updated"]
+];
+
 const PER_PAGE = 20;
 
 const state = {
@@ -775,9 +901,11 @@ const el = {
   scroll:    document.getElementById("scroll"),
   search:    document.getElementById("search"),
   sort:      document.getElementById("sort"),
+  sortList:  document.getElementById("sortList"),
   prev:      document.getElementById("prev"),
   next:      document.getElementById("next"),
   pageInfo:  document.getElementById("pageInfo"),
+  info:      document.querySelector("#detail .info"),
   toasts:    document.getElementById("toasts"),
 
   reqModal:     document.getElementById("reqModal"),
@@ -844,7 +972,7 @@ function formatDate(unixSeconds) {
   if (!value) return "";
   const date = new Date(value * 1000);
   if (isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return date.toLocaleDateString(window.__opensmashLocale && window.__opensmashLocale.language || undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
 function currentCategory() {
@@ -866,7 +994,7 @@ function imageUrl(image, size) {
   const base = image._sBaseUrl || "";
   let file;
   if (size === "thumb") {
-    file = image._sFile220 || image._sFile100 || image._sFile530 || image._sFile;
+    file = image._sFile530 || image._sFile220 || image._sFile || image._sFile100;   // (220 is blurred on a card)
   } else {
     // Not every upload has the 530px rendition; fall back to the original.
     file = image._sFile530 || image._sFile220 || image._sFile;
@@ -920,31 +1048,23 @@ function modProfileUrl(mod) {
 /* GameBanana descriptions are HTML. Rather than trust third-party markup in our
  * own document, flatten it to readable plain text and render it with
  * white-space:pre-wrap. */
-function htmlToText(html) {
-  let text = String(html == null ? "" : html);
-  if (!text) return "";
-
-  text = text
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "• ")
-    .replace(/<img[^>]*>/gi, "")
-    .replace(/<[^>]+>/g, "");
-
-  text = text
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, "\"")
-    .replace(/&#0*39;/g, "'")
-    .replace(/&#x27;/gi, "'")
-    .replace(/&#(\d+);/g, (match, code) => String.fromCharCode(Number(code)));
-
-  return text
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+/* A mod's description, made anew: only its words and a few plain tags without attributes, so nothing of its maker's can run or
+ * load here (DOMParser's document does neither). */
+function descriptionHtml(source) {
+  let from = String(source == null ? "" : source).trim();
+  if (!/<[a-z]/i.test(from)) from = from.replace(/\n/g, "<br>");
+  const blocks = { P: "div", DIV: "div", BLOCKQUOTE: "div", SECTION: "div", TR: "div", PRE: "div", UL: "ul", OL: "ul", LI: "li", B: "b", STRONG: "b", I: "i", EM: "i",
+    H1: "h3", H2: "h3", H3: "h3", H4: "h3", H5: "h3", H6: "h3" };
+  const walk = node => [...node.childNodes].map(child => {
+    if (child.nodeType === Node.TEXT_NODE) return escapeHtml(child.nodeValue.replace(/\s+/g, " "));
+    if (child.nodeType !== Node.ELEMENT_NODE || /^(SCRIPT|STYLE|IFRAME|TEMPLATE|SVG|OBJECT)$/i.test(child.tagName)) return "";
+    if (child.tagName === "BR") return "<br>";
+    const inner = walk(child), tag = blocks[child.tagName];
+    if (!inner.replace(/<[^>]*>|&nbsp;|\s/g, "")) return /<br>/.test(inner) ? "<br>" : tag ? "" : inner;
+    return tag ? "<" + tag + ">" + inner + "</" + tag + ">" : child.tagName === "TD" || child.tagName === "TH" ? inner + " &nbsp; " : inner;
+  }).join("");
+  return walk(new DOMParser().parseFromString(from, "text/html").body)
+    .replace(/(\s*<br>\s*){3,}/g, "<br><br>").replace(/^(\s*<br>)+|(<br>\s*)+$/g, "").trim();
 }
 
 /* Inline SVG icons render identically everywhere; emoji glyphs fall back to
@@ -1419,6 +1539,9 @@ function buildQuery() {
   return "https://gamebanana.com/apiv12/" + cat.model + "/Index?" + params.toString();
 }
 
+// GameBanana gets 20 seconds to answer, after which the page offers to try again.
+const ask = url => fetch(url, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+
 async function load() {
   const seq = ++state.requestSeq;
   state.loading = true;
@@ -1427,7 +1550,7 @@ async function load() {
   render();
 
   try {
-    const response = await fetch(buildQuery(), { cache: "no-store" });
+    const response = await ask(buildQuery());
     if (!response.ok) throw new Error("GameBanana returned HTTP " + response.status);
 
     const data = await response.json();
@@ -1464,29 +1587,62 @@ function render() {
   }
 }
 
+function notice(icon, title, text, button) {
+  return '<div class="notice">' + icon + "<div><b>" + title + "</b><span>" + text + "</span></div>" + (button || "") + "</div>";
+}
+
+let shownPage = 0;     // (the next page comes in from the right, the one before from the left)
+let shownFor = null;   // (the answer the cards were last drawn for: only a new one flies in)
+
 function renderGrid() {
+  el.grid.classList.toggle("waiting", state.loading);
+  el.grid.classList.remove("fresh");
   if (state.loading) {
-    el.grid.innerHTML =
-      '<div class="state"><div class="spinner"></div><div>Loading mods from GameBanana…</div></div>';
-    return;
+    el.grid.innerHTML = Array(12).fill('<div class="card empty"><div class="thumb"></div><div class="body"><i></i><i></i></div></div>').join("");
+  } else if (state.error) {
+    el.grid.innerHTML = notice(ICON.alert, "GameBanana did not answer", "Check your internet connection, then try again.",
+      '<button class="btn btn-primary" id="retry" title="' + escapeAttr(state.error) + '" onclick="window.__osmRetry()">Try again</button>');
+  } else if (!state.records.length) {
+    el.grid.innerHTML = notice(ICON.search, "No mods found", "Try another word or another category.");
+  } else {
+    el.grid.innerHTML = state.records.map(renderCard).join("");
+    if (shownFor !== state.records) {
+      shownFor = state.records;
+      el.grid.style.setProperty("--from", state.page > shownPage ? "2.4rem" : "-2.4rem");
+      shownPage = state.page;
+      el.grid.querySelectorAll(".card").forEach((card, i) => card.style.setProperty("--i", Math.min(i, 12)));
+      el.grid.classList.add("fresh");
+    }
+    wireCards();
   }
+  pick.again();
+}
 
-  if (state.error) {
-    el.grid.innerHTML =
-      '<div class="state"><div class="icon">' + ICON.alert + "</div>" +
-      "<div>Couldn't load mods.<br><span style=\"color:var(--dim)\">" + escapeHtml(state.error) + "</span></div>" +
-      '<button class="btn btn-primary" style="flex:0 0 auto" onclick="window.__osmRetry()">Retry</button></div>';
-    return;
-  }
+/* The color of a mod's kind, as in the launcher's own list (KindColor, ModsScenes.cs). */
+function kindStyle(category) {
+  const c = String(category || "").toLowerCase(), has = (...any) => any.some(word => c.includes(word));
+  const color = has("stage") ? "#2c74e8" : has("skin", "costume") ? "#ec3d3b" : has("audio", "sound", "music", "voice") ? "#7448ce" : has("effect") ? "#f0ac18"
+    : has("moveset", "gameplay", "fighter") ? "#f47420" : c === "ui" || has("hud", "interface", "menu") ? "#e84694" : "#1496b8";
+  return "--kind:" + color + ";--kind-ink:" + (has("effect") ? "#14181f" : "#fff");
+}
 
-  if (!state.records.length) {
-    el.grid.innerHTML =
-      '<div class="state"><div class="icon">' + ICON.search + "</div><div>No mods match this filter.</div></div>";
-    return;
-  }
-
-  el.grid.innerHTML = state.records.map(renderCard).join("");
-  wireCards();
+/* A mod without a picture: one flat shape for its kind on a plain field, as on the launcher's own Mods page (ModsScenes.cs). */
+function scene(category) {
+  const c = String(category || "").toLowerCase(), has = (...any) => any.some(word => c.includes(word));
+  const G = "var(--kind)", D = "color-mix(in srgb, var(--kind) 38%, #0c0e16)", Y = "#ffce30", P = "color-mix(in srgb, var(--kind) 28%, #fff)";
+  const box = (x, y, w, h, fill, r = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" style="fill:${fill}"/>`;
+  const line = (fill, points) => `<path style="fill:${fill}" d="M${points}Z"/>`;
+  const spark = (x, y, r, fill) => line(fill, [...Array(8).keys()].map(i => { const a = Math.PI / 4 * i, q = i % 2 ? r * .3 : r; return (x + q * Math.sin(a)).toFixed(1) + " " + (y - q * Math.cos(a)).toFixed(1); }).join("L"));
+  const piece = (fill, dy) => `<path style="fill:${fill}" transform="rotate(-12 50 50) translate(22.2 ${dy}) scale(1.16)" d="M3 15L15.4 15A6.5 6.5 0 1 1 23.6 15L36 15L36 26.5L36.9 26.5A6.5 6.5 0 1 1 36.9 36.5L36 36.5L36 47L23.6 47A6.5 6.5 0 1 0 15.4 47L3 47Z"/>`;
+  const shape =
+    has("stage") ? line(D, "12 60L88 60L68 79L52 86L32 79") + box(4, 52, 92, 11, G, 3) + box(15, 34, 24, 6, Y, 2) + box(61, 34, 24, 6, Y, 2) + box(38, 16, 24, 6, Y, 2)
+    : has("skin", "costume") ? line(G, "33 13L41 19L50 21L59 19L67 13L76 40L76 88L24 88L24 40") + line(D, "33 13L24 46L15 51L3 30") + line(D, "67 13L76 46L85 51L97 30") + line(Y, "24 55L76 49L76 61L24 67")
+    : has("audio", "sound", "music", "voice") ? box(35, 24, 7, 52, G) + box(79, 16, 7, 52, G) + `<circle cx="29" cy="76" r="13" style="fill:${G}"/><circle cx="73" cy="68" r="13" style="fill:${G}"/>` + line(Y, "35 20L86 11L86 26L35 35")
+    : has("effect") ? spark(46, 53, 42, G) + spark(82, 22, 17, Y) + spark(84, 80, 11, D)
+    : has("moveset", "gameplay", "fighter") ? `<g transform="translate(.8 1) scale(2.05)"><path style="fill:${G}" d="M13 11L19 11L21 14L27 14L29 11L37 11A9 9 0 0 1 45.86 18.44L48 33L47.53 33.7A4.6 4.6 0 0 1 40.7 38.48L34 32L14 32L7.3 38.48A4.6 4.6 0 0 1 .47 33.7L2 20L2.14 18.44A9 9 0 0 1 11 11Z"/><path style="fill:${P}" d="M11 17h3.6v3.2h3.2v3.6h-3.2V27H11v-3.2H7.8v-3.6H11Z"/>` + [[35, 18], [35, 26], [31, 22], [39, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2" style="fill:${Y}"/>`).join("") + "</g>"
+    : c === "ui" || has("hud", "interface", "menu") ? box(4, 12, 92, 62, D, 6) + box(10, 18, 80, 50, "#fff", 2) + box(43, 74, 14, 9, D) + box(29, 82, 42, 6, D, 3) + box(17, 26, 28, 5, P) + box(17, 35, 20, 5, P) + box(17, 50, 30, 11, P, 2) + box(53, 50, 30, 11, P, 2) + box(17, 50, 24, 11, G, 2) + box(53, 50, 16, 11, Y, 2)
+    : piece(Y, 42) + piece(G, 1);
+  return `<svg class="scene" viewBox="-14 -14 128 128" aria-hidden="true"><circle cx="50" cy="50" r="62" style="fill:${P}"/><g>${shape}</g></svg>`;
 }
 
 function renderCard(mod) {
@@ -1498,14 +1654,12 @@ function renderCard(mod) {
   const likes = formatNumber(mod._nLikeCount);
   const category = modCategory(mod);
 
-  const thumbMarkup = thumb
-    ? '<img src="' + escapeAttr(thumb) + '" alt="" loading="lazy" data-thumb>' +
-      '<div class="fallback">' + ICON.image + "</div>"
-    : '<div class="fallback">' + ICON.image + "</div>";
+  const thumbMarkup = (thumb ? '<img src="' + escapeAttr(thumb) + '" alt="" loading="lazy" data-thumb>' : "") +
+    '<div class="fallback' + (thumb ? " later" : "") + '">' + scene(category) + "</div>";
 
   return (
     '<article class="card' + (installed ? " installed" : "") +
-      '" data-mod-id="' + escapeAttr(id) + '" tabindex="0" role="button"' +
+      '" style="' + kindStyle(category) + '" data-mod-id="' + escapeAttr(id) + '" tabindex="0" role="button"' +
       ' aria-label="View details for ' + escapeAttr(name) + '">' +
       '<div class="thumb">' + thumbMarkup +
         '<span class="badge">' + escapeHtml(category) + "</span>" +
@@ -1514,7 +1668,7 @@ function renderCard(mod) {
       "</div>" +
       '<div class="body">' +
         '<h3 class="title" title="' + escapeAttr(name) + '">' + escapeHtml(name) + "</h3>" +
-        '<p class="author">by ' + escapeHtml(modAuthor(mod)) + "</p>" +
+        '<p class="author">' + escapeHtml(say("By {0}", modAuthor(mod))) + "</p>" +
         '<div class="stats">' +
           '<span class="stat">' + ICON.eye + views + "</span>" +
           '<span class="stat">' + ICON.heart + likes + "</span>" +
@@ -1533,6 +1687,7 @@ function wireCards() {
     }
     img.addEventListener("load", () => img.classList.add("loaded"), { once: true });
     img.addEventListener("error", () => {
+      img.nextElementSibling?.classList.remove("later");
       img.remove();
     }, { once: true });
   });
@@ -1542,12 +1697,6 @@ function wireCards() {
     if (!mod) return;
 
     card.addEventListener("click", () => openDetail(mod));
-    card.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        openDetail(mod);
-      }
-    });
   });
 }
 
@@ -1559,7 +1708,9 @@ function renderPager() {
       ? window.__opensmashFormat("Page {0} / {1} · {2} mods", state.page + 1, totalPages, formatNumber(state.total))
       : "Page " + (state.page + 1) + " / " + totalPages + "  ·  " + formatNumber(state.total) + " mods";
   el.prev.disabled = state.loading || state.page <= 0;
+  document.querySelector(".pager").style.visibility = state.error || (!state.loading && !state.records.length) ? "hidden" : "";
   el.next.disabled = state.loading || state.page >= totalPages - 1;
+  pick.again();
 }
 
 /* ------------------------------------------------------------------ *
@@ -1567,6 +1718,7 @@ function renderPager() {
  * ------------------------------------------------------------------ */
 function openDetail(mod) {
   state.browseScroll = el.scroll.scrollTop;
+  pick.leave("[data-mod-id=\"" + modId(mod) + "\"]");
   state.detail = {
     mod: mod,
     profile: null,
@@ -1574,6 +1726,7 @@ function openDetail(mod) {
     error: "",
     imageIndex: 0
   };
+  el.browse.classList.remove("back");
 
   // The host draws its own back link; the detail view has a more specific one
   // (back to the grid), so ask the host to hide its copy while it's open.
@@ -1588,8 +1741,10 @@ function closeDetail() {
   if (!state.detail) return;
   state.detail = null;
   bridge.post("detail", { open: false });
+  el.browse.classList.add("back");
   render();
   el.scroll.scrollTop = state.browseScroll || 0;
+  pick.back();
 }
 
 async function loadProfile(mod) {
@@ -1598,7 +1753,7 @@ async function loadProfile(mod) {
   const url = "https://gamebanana.com/apiv12/" + model + "/" + id + "/ProfilePage";
 
   try {
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await ask(url);
     if (!response.ok) throw new Error("GameBanana returned HTTP " + response.status);
     const profile = await response.json();
 
@@ -1632,31 +1787,24 @@ function renderDetail() {
     bridge.post("open_external", { url: modProfileUrl(profile) });
   };
 
-  const crumbs = [];
-  const gameName = profile._aGame && profile._aGame._sName;
+  // (its kind on the color that its card has, then whose skin it is, say)
   const superCat = profile._aSuperCategory && profile._aSuperCategory._sName;
-  const cat = (profile._aCategory && profile._aCategory._sName) || modCategory(mod);
-
-  crumbs.push(modModel(mod));
-  if (superCat && superCat !== cat) crumbs.push(superCat);
-  if (cat) crumbs.push(cat);
-  if (gameName) crumbs.push(gameName);
-
-  el.dCrumb.innerHTML = crumbs
-    .filter(Boolean)
-    .map(part => "<span>" + escapeHtml(part) + "</span>")
-    .join("<i>/</i>");
+  const kind = superCat || modCategory(mod) || modModel(mod);
+  const cat = (profile._aCategory && profile._aCategory._sName) || "";
+  document.getElementById("detail").style.cssText = kindStyle(kind);
+  el.dCrumb.innerHTML = '<b class="kind say">' + escapeHtml(kind) + "</b>" + (cat && cat !== kind ? "<span>" + escapeHtml(cat) + "</span>" : "");
 
   el.dTitle.textContent = modName(profile);
-  el.dByline.innerHTML = "by <b>" + escapeHtml(modAuthor(profile)) + "</b>" +
-    (profile._tsDateAdded ? " · added " + escapeHtml(formatDate(profile._tsDateAdded)) : "");
+  el.dTitle.classList.toggle("long", modName(profile).length > 48);
+  el.dByline.innerHTML = escapeHtml(say("By {0}", "\u0001")).replace("\u0001", () => "<b>" + escapeHtml(modAuthor(profile)) + "</b>") +
+    (profile._tsDateAdded ? " · " + escapeHtml(say("added {0}", formatDate(profile._tsDateAdded))) : "");
 
   el.dStats.innerHTML = [
     ["Likes", profile._nLikeCount],
     ["Views", profile._nViewCount],
     ["Downloads", profile._nDownloadCount]
   ].filter(item => item[1] != null)
-   .map(item => '<div class="stat"><b>' + escapeHtml(formatNumber(item[1])) + "</b>" + item[0] + "</div>")
+   .map(item => '<div class="stat"><span class="say">' + item[0] + "</span><b>" + escapeHtml(formatNumber(item[1])) + "</b></div>")
    .join("");
 
   // ---- gallery
@@ -1666,12 +1814,11 @@ function renderDetail() {
   if (detail.loading) {
     el.dDesc.innerHTML = '<div class="desc-placeholder">Loading details…</div>';
   } else if (detail.error) {
-    el.dDesc.innerHTML = '<div class="desc-placeholder">Couldn\u2019t load the full details: ' +
-      escapeHtml(detail.error) + "</div>";
+    el.dDesc.innerHTML = "";   // (the notice in the place of the files says it)
   } else {
-    const text = htmlToText(profile._sText);
+    const text = descriptionHtml(profile._sText);
     el.dDesc.innerHTML = text
-      ? '<div class="desc">' + escapeHtml(text) + "</div>"
+      ? '<div class="desc">' + text + "</div>"
       : '<div class="desc-placeholder">No description provided.</div>';
   }
 
@@ -1688,19 +1835,29 @@ function renderDetail() {
 
   // ---- files
   renderFiles();
+  holdInfo();
+  pick.again();
 }
 
-function renderGallery() {
+/* The files stay in view beside a long description: held at the top, or higher when they are taller than the page. */
+function holdInfo() { el.info.style.top = Math.min(4, document.getElementById("detailScroll").clientHeight - el.info.offsetHeight - 16) + "px"; }
+new ResizeObserver(holdInfo).observe(el.info);
+window.addEventListener("resize", holdInfo);
+
+/* way: 1 or -1 when another of the mod's pictures was picked, which slides in from that side */
+function renderGallery(way) {
   const detail = state.detail;
   const profile = detail.profile || detail.mod;
   const images = imagesOf(profile).length ? imagesOf(profile) : imagesOf(detail.mod);
   const index = Math.min(detail.imageIndex || 0, Math.max(0, images.length - 1));
 
+  el.stageFrame.parentNode.classList.toggle("turned", !!way);
+  el.stageFrame.style.setProperty("--from", way < 0 ? "-5rem" : "5rem");
   el.prevImg.disabled = images.length < 2;
   el.nextImg.disabled = images.length < 2;
 
   if (!images.length) {
-    el.stageFrame.innerHTML = '<div class="empty">' + ICON.image + "</div>";
+    el.stageFrame.innerHTML = '<div class="empty" style="' + kindStyle(modCategory(profile)) + '">' + scene(modCategory(profile)) + "</div>";
     el.strip.innerHTML = "";
     return;
   }
@@ -1720,15 +1877,21 @@ function renderGallery() {
     });
   }
 
+  if (images.length < 2) { el.strip.innerHTML = ""; return; }   // (one picture is there already)
+  const along = el.strip.scrollLeft;
   el.strip.innerHTML = images.map((image, i) =>
     '<button data-index="' + i + '"' + (i === index ? ' class="active"' : "") +
     ' title="Image ' + (i + 1) + '"><img src="' + escapeAttr(imageUrl(image, "thumb")) + '" alt="" loading="lazy"></button>'
   ).join("");
 
+  // (the one that is shown stays in view, with a bit of the next)
+  const small = el.strip.querySelector(".active"), room = small.offsetWidth * .6;
+  el.strip.scrollLeft = Math.min(Math.max(along, small.offsetLeft - el.strip.offsetLeft + small.offsetWidth + room - el.strip.clientWidth), small.offsetLeft - el.strip.offsetLeft - room);
   el.strip.querySelectorAll("button").forEach(button => {
     button.addEventListener("click", () => {
-      state.detail.imageIndex = Number(button.dataset.index) || 0;
-      renderGallery();
+      const to = Number(button.dataset.index) || 0, way = to - state.detail.imageIndex;
+      state.detail.imageIndex = to;
+      renderGallery(way);
     });
   });
 }
@@ -1741,7 +1904,7 @@ function stepImage(delta) {
   if (images.length < 2) return;
 
   detail.imageIndex = (detail.imageIndex + delta + images.length) % images.length;
-  renderGallery();
+  renderGallery(delta);
 }
 
 function renderFiles() {
@@ -1750,10 +1913,15 @@ function renderFiles() {
   const installed = state.installed.has(id);
   const profile = detail.profile;
 
+  if (!profile && detail.error) {
+    el.dFiles.innerHTML = notice(ICON.alert, "GameBanana did not answer", "Check your internet connection, then try again.",
+      '<button class="btn btn-primary" id="retry" title="' + escapeAttr(detail.error) + '" onclick="window.__osmRetry()">Try again</button>');
+    return;
+  }
   if (!profile) {
     el.dFiles.innerHTML =
       '<div class="sec-head"><h2>Files</h2></div>' +
-      '<div class="file"><div class="f-main"><div class="f-name" style="color:var(--dim)">Loading files…</div></div></div>';
+      '<div class="file"><div class="f-main"><div class="f-name say" style="color:var(--dim)">Loading files…</div></div></div>';
     return;
   }
 
@@ -1786,7 +1954,7 @@ function renderFiles() {
     const fileName = file._sFile || "download";
     const meta = [
       formatBytes(file._nFilesize),
-      file._nDownloadCount != null ? formatNumber(file._nDownloadCount) + " downloads" : "",
+      file._nDownloadCount != null ? say("{0} downloads", formatNumber(file._nDownloadCount)) : "",
       formatDate(file._tsDateAdded),
       archived ? "archived" : ""
     ].filter(Boolean).join("  ·  ");
@@ -1798,8 +1966,8 @@ function renderFiles() {
       : installed ? "Reinstall" : "Download";
 
     return (
-      '<div class="file' + (archived ? " archived" : "") + '">' +
-        '<div class="f-icon">' + ICON.file + "</div>" +
+      '<div class="file' + (archived ? " archived" : "") + (busy && String(file._idRow || "") === state.busyFile ? " busy" : "") + '">' +
+        '<i class="fill"></i><div class="f-icon">' + ICON.file + "</div>" +
         '<div class="f-main">' +
           '<div class="f-name" title="' + escapeAttr(fileName) + '">' + escapeHtml(fileName) + "</div>" +
           '<div class="f-meta">' + escapeHtml(meta) + "</div>" +
@@ -1817,13 +1985,14 @@ function renderFiles() {
   el.dFiles.innerHTML =
     heading +
     (installed
-      ? '<div class="installed-note">' + ICON.check + "Installed — downloading a file again will replace it.</div>"
+      ? '<div class="installed-note">' + ICON.check + '<span class="say">Installed. Downloading a file again replaces it.</span></div>'
       : "") +
     rows +
     (detail.loading ? '<div class="f-meta" style="margin-top:10px">Fetching the latest file list…</div>' : "");
 
   el.dFiles.querySelectorAll("[data-download]").forEach(button => {
     button.addEventListener("click", () => {
+      state.busyFile = button.dataset.fileId || "";
       const modIdValue = button.dataset.download;
       const name = modName(state.detail.profile || state.detail.mod);
       startDownload({
@@ -1869,6 +2038,10 @@ function applyJobStatus() {
       state.jobs.delete(id);
     }
 
+    const row = button.closest(".file"), here = busy && (button.dataset.fileId || "") === state.busyFile;
+    row.classList.toggle("busy", !!here);
+    row.querySelector(".fill").style.width = here ? (Number(job.percent) || 0) + "%" : "0";
+    if (busy && !here) { button.disabled = true; return; }
     if (!busy) {
       button.disabled = !button.dataset.url;
       button.textContent = state.installed.has(id) ? "Reinstall" : "Download";
@@ -1880,6 +2053,13 @@ function applyJobStatus() {
       ? "Installing…"
       : (job.percent > 0 ? job.percent + "%" : "Starting…");
   });
+  // (done: the frame goes back to the file it was on)
+  const job2 = state.jobs.get(id);
+  if (!job2 && state.busyFile) {
+    const again = el.dFiles.querySelector('[data-file-id="' + CSS.escape(state.busyFile) + '"]:not(:disabled)');
+    state.busyFile = "";
+    if (again) pick.go(again, true);
+  }
 }
 
 el.prevImg.addEventListener("click", () => stepImage(-1));
@@ -1938,9 +2118,7 @@ function openRequirementPrompt(missing, payload) {
   const detail = state.detail || {};
   el.reqTitle.textContent = modName(detail.profile || detail.mod || {});
   el.reqBody.textContent =
-    "This mod needs " + missing.length +
-    (missing.length === 1 ? " more thing" : " more things") +
-    " that aren't installed yet. Install them first?";
+    "This mod needs these too. Install them first?";
 
   el.reqList.innerHTML = missing.map(req =>
     "<li>" +
@@ -1951,16 +2129,21 @@ function openRequirementPrompt(missing, payload) {
     "</li>").join("");
 
   el.reqModal.hidden = false;
-  el.reqInstallAll.focus();
+  pick.go(el.reqInstallAll);
 }
 
 function closeRequirementPrompt() {
   el.reqModal.hidden = true;
   promptPending = null;
+  pick.again();
 }
 
 function announceInstall(payload) {
   if (!payload || !payload.notice) return;
+  if (payload.type === "install" && payload.modId) {   // (its button says so at once)
+    state.jobs.set(String(payload.modId), { state: "downloading", message: payload.notice, percent: 0 });
+    applyJobStatus();
+  }
   showToast({
     modId: payload.modId || payload.component || "global",
     state: "downloading",
@@ -2012,6 +2195,9 @@ const toasts = new Map();
 function showToast(payload) {
   const id = String(payload.modId || "global");
   const kind = payload.state || "info";
+  // (the file's own row shows how far it is while its page is open)
+  if ((kind === "downloading" || kind === "installing") && state.busyFile && state.detail && modId(state.detail.mod) === id) { clearToast(id); return; }
+  if (kind === "done" || kind === "error") bridge.post("sound", { name: kind === "done" ? "choose" : "bump" });
   const message = payload.message || "";
 
   let node = toasts.get(id);
@@ -2082,11 +2268,27 @@ el.search.addEventListener("input", () => {
   searchTimer = setTimeout(load, 350);
 });
 
-el.sort.addEventListener("change", () => {
-  state.sort = el.sort.value;
+function renderSort() {
+  el.sort.textContent = SORTS.find(item => item[0] === state.sort)[1];
+  el.sortList.innerHTML = SORTS.map(item => '<button data-sort="' + item[0] + '"' + (item[0] === state.sort ? ' class="current"' : "") + ">" + item[1] + "</button>").join("");
+}
+function openSort(open) {
+  if (open === !el.sortList.hidden) return;
+  el.sortList.hidden = !open;
+  pick.go(open ? el.sortList.querySelector(".current") : el.sort);
+}
+el.sort.addEventListener("click", () => openSort(el.sortList.hidden));
+el.sortList.addEventListener("click", event => {
+  const chosen = event.target.dataset.sort;
+  if (!chosen) return;
+  openSort(false);
+  if (chosen === state.sort) return;
+  state.sort = chosen;
   state.page = 0;
+  renderSort();
   load();
 });
+document.addEventListener("pointerdown", event => { if (!el.sortList.hidden && !event.target.closest(".sort-wrap")) openSort(false); });
 
 el.prev.addEventListener("click", () => {
   if (state.page <= 0) return;
@@ -2101,45 +2303,180 @@ el.next.addEventListener("click", () => {
   load();
 });
 
-window.__osmRetry = () => load();
+window.__osmRetry = () => {
+  if (!state.detail) return load();
+  state.detail.loading = true;
+  state.detail.error = "";
+  renderDetail();
+  loadProfile(state.detail.mod);
+};
 
-/* Keep the grid usable with the keyboard. */
-el.scroll.addEventListener("keydown", event => {
-  if (event.key === "ArrowDown") el.scroll.scrollTop += 80;
-  if (event.key === "ArrowUp") el.scroll.scrollTop -= 80;
-});
+/* ------------------------------------------------------------------ *
+ * What is picked
+ * ------------------------------------------------------------------ *
+ * One thing at a time has the frame. The pointer picks what it moves onto; the arrows (a keyboard's, or a controller's through
+ * the host's __osm.key) go on from there to what is nearest that way. Enter presses it.
+ */
+const pick = (() => {
+  let now = null, name = "", left = "", moved = false, anim = 0;
+  const THINGS = "button:not(:disabled):not(.nav), .card:not(.empty), input.search, a[data-umc-external]";
+  const HELP = [
+    [".card", "See this mod and its files."], [".tab", "Show only this kind of mod."], [".search", "Find a mod by its name."],
+    ["#sort, #sortList button", "Choose the order of the mods."], ["#prev", "Go to the page before."], ["#next", "Go to the next page."],
+    ["#backBtn", "Go back to the list of mods."], ["#externalBtn", "Open this mod in your web browser."], [".strip button", "Look at this picture."],
+    ["[data-download]", "Download this file and install the mod."], ["[data-remove]", "Remove this mod."], ["#retry", "Ask GameBanana again."],
+    ["#reqInstallAll", "Install everything the mod needs, then the mod."], ["#reqAnyway", "Install the mod without what it needs."]
+  ];
 
-/* Esc closes the detail view, then clears the search box, then asks the host to
- * go back to the menu. Left/Right step through the gallery while it is open. */
-window.addEventListener("keydown", event => {
-  // The requirement prompt owns the keyboard while it is open.
-  if (!el.reqModal.hidden) {
-    if (event.key === "Escape") { event.preventDefault(); closeRequirementPrompt(); }
-    return;
+  // Where the arrows can go now: an open question or list keeps them to itself.
+  const area = () => !el.reqModal.hidden ? el.reqModal : !el.sortList.hidden ? el.sortList : state.detail ? el.detail : el.browse;
+  const things = () => [...area().querySelectorAll(THINGS)].filter(node => node.getClientRects().length && (area() === el.sortList || !el.sortList.contains(node)));
+  const nameOf = node => node.id ? "#" + node.id : ["mod-id", "category", "sort", "index", "file-id", "req"].filter(k => node.hasAttribute("data-" + k))
+    .map(k => "[data-" + k + '="' + CSS.escape(node.getAttribute("data-" + k)) + '"]').join("");
+  const first = () => !el.reqModal.hidden ? el.reqInstallAll
+    : state.detail ? el.dFiles.querySelector("[data-download]:not(:disabled)") || el.dFiles.querySelector("#retry") || el.backBtn
+    : el.grid.querySelector(".card:not(.empty), button") || el.tabs.querySelector(".active");
+
+  // The launcher makes the sounds: move, choose, back or bump.
+  const sound = name => bridge.post("sound", { name: name });
+  let turning = false;   // (the pictures under a mod's large one are clicked as they are picked)
+
+  function go(node, quiet) {
+    if (!node) return;
+    if (now !== node) {
+      if (now) now.classList.remove("picked");
+      now = node;
+      node.classList.add("picked");
+      if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); turning = true; node.click(); turning = false; go(el.strip.querySelector(".active"), quiet); return; }
+    }
+    name = nameOf(node);
+    const help = HELP.find(item => node.matches(item[0]));
+    bridge.post("help", { text: help ? help[1] : "" });
+    if (!quiet) {
+      if (document.activeElement !== node && (node === el.search ? false : true)) node.focus({ preventScroll: true });
+      show(node);
+    }
   }
 
-  if (state.detail) {
-    if (event.key === "Escape") { event.preventDefault(); closeDetail(); return; }
-    if (event.key === "ArrowLeft") { event.preventDefault(); stepImage(-1); return; }
-    if (event.key === "ArrowRight") { event.preventDefault(); stepImage(1); return; }
-    return;
+  // Scrolled so that it is all in view, in a tenth of a second.
+  function scrollBy(box, by) {
+    cancelAnimationFrame(anim);
+    const from = box.scrollTop, start = performance.now();
+    const step = time => {
+      const t = Math.min(1, Math.max(0, time - start) / 100);
+      box.scrollTop = from + by * (1 - (1 - t) * (1 - t));
+      if (t < 1) anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  }
+  function show(node) {
+    const box = node.closest(".scroll");
+    if (!box) { node.scrollIntoView({ block: "nearest", inline: "nearest" }); return; }
+    const r = node.getBoundingClientRect(), b = box.getBoundingClientRect(), room = r.height * .06 + 14;
+    if (r.top - room < b.top) scrollBy(box, r.top - room - b.top);
+    else if (r.bottom + room > b.bottom) scrollBy(box, r.bottom + room - b.bottom);
   }
 
-  if (event.key !== "Escape") return;
-  if (el.search.value) {
+  function move(key) {
+    moved = true;
+    const all = things();
+    if (!all.includes(now)) { sound("move"); go(first()); return; }
+    const level = key === "ArrowLeft" || key === "ArrowRight", c = now.getBoundingClientRect();
+    const group = node => node.closest(".grid, .tabs, .topbar, .pager, .strip, .detail-bar, .sort-list, .sheet-actions") || document.body;
+    const gap = (a0, a1, b0, b1) => Math.max(0, a0 - b1, b0 - a1);
+    let best = null, least = Infinity, near = false;
+    for (const node of all) {
+      if (node === now) continue;
+      const r = node.getBoundingClientRect(), box = node.closest(".scroll"), same = group(node) === group(now);
+      const there = key === "ArrowLeft" ? r.right <= c.left + 2 : key === "ArrowRight" ? r.left >= c.right - 2 : key === "ArrowUp" ? r.bottom <= c.top + 2 : r.top >= c.bottom - 2;
+      if (!there || (level && !same && gap(r.top, r.bottom, c.top, c.bottom) > 0)) continue;
+      if (!same && box && !box.contains(now)) { const b = box.getBoundingClientRect(); if (r.bottom < b.top + r.height / 2 || r.top > b.bottom - r.height / 2) continue; }
+      const along = level ? Math.abs(r.left + r.width / 2 - c.left - c.width / 2) : Math.abs(r.top + r.height / 2 - c.top - c.height / 2);
+      const across = level ? gap(r.top, r.bottom, c.top, c.bottom) : gap(r.left, r.right, c.left, c.right) + .1 * Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
+      const far = along + 2 * across;
+      if ((same && !near) || (same === near && far < least)) { best = node; least = far; near = same; }
+    }
+    // (up to the kinds: to the one that is shown)
+    if (best && el.tabs.contains(best) && !el.tabs.contains(now)) best = el.tabs.querySelector(".active") || best;
+    // (between a mod's files and its small pictures, which are lower: to the picture shown, and back to the nearest file)
+    if (state.detail && level && !el.strip.contains(best) || el.strip.contains(best) && !el.strip.contains(now)) {
+      if (key === "ArrowLeft" && el.info.contains(now)) best = el.strip.querySelector("button + button") && el.strip.querySelector(".active") || best;
+      else if (key === "ArrowRight" && el.strip.contains(now)) best = all.filter(node => el.info.contains(node)).sort((a, b) => Math.abs(a.getBoundingClientRect().top - c.top) - Math.abs(b.getBoundingClientRect().top - c.top))[0] || best;
+    }
+    // (a long description has nothing to pick in it: it scrolls)
+    const box = state.detail && !level ? el.detailScroll : null;
+    if (box) {
+      const b = box.getBoundingClientRect(), r = best && best.getBoundingClientRect(), way = key === "ArrowDown" ? 1 : -1;
+      const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
+      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
+    }
+    sound(best ? "move" : "bump");
+    if (best) { if (now === el.search) el.search.blur(); go(best); return; }
+    // (nothing further that way: a small nudge, as on the launcher's own pages)
+    const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
+    if (!now.getAnimations().length) now.animate([{ translate: "0 0" }, { translate: `${x}px ${y}px`, offset: .3 }, { translate: "0 0" }], 170);
+  }
+
+  document.addEventListener("pointermove", event => {
+    const node = event.target.closest && event.target.closest(THINGS);
+    if (node && node !== now && area().contains(node)) { moved = true; sound("move"); go(node, true); }
+  });
+  document.addEventListener("click", event => {
+    const node = !turning && event.target.closest && event.target.closest(THINGS);
+    if (node && node !== el.search) sound(node === el.backBtn || node === el.reqCancel ? "back" : "choose");
+  }, true);
+  // (typing goes to the search from anywhere on the list)
+  function key(k, event) {
+    if (k.startsWith("Arrow")) {
+      if (now === el.search && document.activeElement === el.search && (k === "ArrowLeft" || k === "ArrowRight") && event && el.search.value) return false;
+      move(k); return true;
+    }
+    if (k === "Enter") {
+      if (!things().includes(now)) { go(first()); return true; }
+      if (now === el.search) { if (document.activeElement !== el.search) el.search.focus(); else if (state.records.length) { el.search.blur(); go(first()); } return true; }
+      now.click(); return true;
+    }
+    if (k === "Escape") { escape(); return true; }
+    if (event && k.length === 1 && k !== " " && !event.ctrlKey && !event.metaKey && !event.altKey && area() === el.browse && document.activeElement !== el.search) { go(el.search, true); el.search.focus(); }
+    return false;
+  }
+  return {
+    go, key,
+    leave(selector) { left = selector; moved = false; },
+    back() { go(el.grid.querySelector(left) || first(), true); },
+    // The page was drawn again: the same thing is picked, or the first one.
+    again() {
+      if (now && now.isConnected && things().includes(now) && (moved || now !== el.backBtn)) return;   // (a mod's page: on its files once they are there)
+      if (document.activeElement === el.search && area() === el.browse) { now = el.search; return; }
+      const same = name && (moved || !state.detail) && name !== "#retry" && area().querySelector(name);
+      if (state.loading && !state.detail) return;
+      go(same && things().includes(same) ? same : first(), true);
+    }
+  };
+})();
+window.__osm.key = k => pick.key(k, null);
+
+/* Esc closes the question, the list of orders, the mod's page, then clears the search, then asks the host to go back. */
+function escape() {
+  if (!el.reqModal.hidden || !el.sortList.hidden || state.detail || el.search.value) bridge.post("sound", { name: "back" });
+  if (!el.reqModal.hidden) closeRequirementPrompt();
+  else if (!el.sortList.hidden) openSort(false);
+  else if (state.detail) closeDetail();
+  else if (el.search.value) {
     el.search.value = "";
     state.search = "";
     state.page = 0;
     load();
-    return;
   }
-  bridge.post("escape", {});
-});
+  else bridge.post("escape", {});
+}
+window.addEventListener("keydown", event => { if (pick.key(event.key, event)) event.preventDefault(); });
 
 /* ------------------------------------------------------------------ *
  * Boot
  * ------------------------------------------------------------------ */
 renderTabs();
+renderSort();
 load();
 
 // Tell the host we're ready so it can push the installed-mod list.
