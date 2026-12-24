@@ -600,9 +600,19 @@
 
   /* coming in: a page of mods card after card, one mod's page from the right */
   .grid.fresh .card { animation: arrive .15s ease-out backwards; animation-delay: calc(var(--i) * 12ms); }
-  @keyframes arrive { from { opacity: 0; transform: translateX(-2.4rem); } }
+  @keyframes arrive { from { opacity: 0; transform: translateX(var(--from, -2.4rem)); } }
   #detail:not([hidden]) .detail-inner, #detail:not([hidden]) .detail-bar { animation: beside .13s ease-out; }
   @keyframes beside { from { opacity: 0; transform: translateX(3.6rem); } }
+  #browse.back { animation: back .13s ease-out; }
+  @keyframes back { from { opacity: 0; transform: translateX(-3.6rem); } }
+  .stage.turned img { animation: turn .13s ease-out; }
+  @keyframes turn { from { transform: translateX(var(--from)); } }
+  .sort-list { transform-origin: 50% 0; animation: unfold .1s ease-out; }
+  @keyframes unfold { from { transform: scaleY(.2); opacity: .4; } }
+  .modal { animation: dim .1s linear; }
+  @keyframes dim { from { background: rgba(0,0,0,0); } }
+  .modal .sheet { animation: pop .13s cubic-bezier(.2, 1.4, .5, 1); }
+  @keyframes pop { from { transform: scale(.9); opacity: 0; } }
   .thumb img { transition: opacity .12s; }
   .stage img { transition: opacity .1s; }
 
@@ -1534,6 +1544,7 @@ function notice(icon, title, text, button) {
   return '<div class="notice">' + icon + "<div><b>" + title + "</b><span>" + text + "</span></div>" + (button || "") + "</div>";
 }
 
+let shownPage = 0;     // (the next page comes in from the right, the one before from the left)
 let shownFor = null;   // (the answer the cards were last drawn for: only a new one flies in)
 
 function renderGrid() {
@@ -1550,6 +1561,8 @@ function renderGrid() {
     el.grid.innerHTML = state.records.map(renderCard).join("");
     if (shownFor !== state.records) {
       shownFor = state.records;
+      el.grid.style.setProperty("--from", state.page > shownPage ? "2.4rem" : "-2.4rem");
+      shownPage = state.page;
       el.grid.querySelectorAll(".card").forEach((card, i) => card.style.setProperty("--i", Math.min(i, 12)));
       el.grid.classList.add("fresh");
     }
@@ -1658,6 +1671,7 @@ function openDetail(mod) {
     error: "",
     imageIndex: 0
   };
+  el.browse.classList.remove("back");
 
   // The host draws its own back link; the detail view has a more specific one
   // (back to the grid), so ask the host to hide its copy while it's open.
@@ -1672,6 +1686,7 @@ function closeDetail() {
   if (!state.detail) return;
   state.detail = null;
   bridge.post("detail", { open: false });
+  el.browse.classList.add("back");
   render();
   el.scroll.scrollTop = state.browseScroll || 0;
   pick.back();
@@ -1776,12 +1791,15 @@ function renderDetail() {
   pick.again();
 }
 
-function renderGallery() {
+/* way: 1 or -1 when another of the mod's pictures was picked, which slides in from that side */
+function renderGallery(way) {
   const detail = state.detail;
   const profile = detail.profile || detail.mod;
   const images = imagesOf(profile).length ? imagesOf(profile) : imagesOf(detail.mod);
   const index = Math.min(detail.imageIndex || 0, Math.max(0, images.length - 1));
 
+  el.stageFrame.parentNode.classList.toggle("turned", !!way);
+  el.stageFrame.style.setProperty("--from", way < 0 ? "-5rem" : "5rem");
   el.prevImg.disabled = images.length < 2;
   el.nextImg.disabled = images.length < 2;
 
@@ -1813,8 +1831,9 @@ function renderGallery() {
 
   el.strip.querySelectorAll("button").forEach(button => {
     button.addEventListener("click", () => {
-      state.detail.imageIndex = Number(button.dataset.index) || 0;
-      renderGallery();
+      const to = Number(button.dataset.index) || 0, way = to - state.detail.imageIndex;
+      state.detail.imageIndex = to;
+      renderGallery(way);
     });
   });
 }
@@ -1827,7 +1846,7 @@ function stepImage(delta) {
   if (images.length < 2) return;
 
   detail.imageIndex = (detail.imageIndex + delta + images.length) % images.length;
-  renderGallery();
+  renderGallery(delta);
 }
 
 function renderFiles() {
