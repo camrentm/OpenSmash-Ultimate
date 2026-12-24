@@ -14,6 +14,7 @@ internal sealed class SharedPads(IPadSource pads) : IPadSource
     int left = 1;
     public SharedPads Share() { left++; return this; }
     public string Problem => pads.Problem;
+    public bool Opening => pads is PadThread { Opening: true };
     public IReadOnlyList<PadDevice> Pads() => pads.Pads();
     public ISet<string> Pressed(uint id) => pads.Pressed(id);
     public (int X, int Y) Stick(uint id, bool right) => pads.Stick(id, right);
@@ -233,8 +234,9 @@ public sealed partial class ClassicSurface
         }
         if (_keys && key is Key.Left or Key.Right && _sticks is { } r && StickSliderOf(_remapFocus) is { } sl)
         {
-            int step = key == Key.Right ? 1 : -1;
+            int step = key == Key.Right ? 1 : -1, was = sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick];
             Said(() => { if (sl.Dz) r.SetDeadzone(sl.Stick, r.Deadzone[sl.Stick] + step); else r.SetRange(sl.Stick, r.Range[sl.Stick] + step); });
+            if ((sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick]) == was) Bump(key); else Sound(MenuSound.Move);   // (at its end: the nudge)
             return true;
         }
         if (_keys && key is Key.Left or Key.Right && _remapFocus == "remap:background") { string to2 = key == Key.Left ? "0" : "1"; if (GetSetting("background") == to2) { if (key == Key.Left) { LeavePads(); return true; } Bump(key); } else SetBackground(to2); return true; }
@@ -249,7 +251,7 @@ public sealed partial class ClassicSurface
         bool shown = _keys;
         _keys = true; _hover = "";
         if (items.Count == 0) return true;
-        if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; return true; }
+        if (at < 0 || !shown) { _remapFocus = items[Math.Max(at, 0)].Id; _padReveal = true; return true; }
         // (between the four of the D-pad as on the cross itself, a changed one's Default to its right first; every other step is the nearest item, PadMenu.cs)
         // (the keyboard page has three such crosses, two with the stick's click in the middle)
         string mine = _remapFocus.Replace(":set:", ":clear:"), on = _remapFocus.Replace(":clear:", ":set:"), arm = new[] { "UP", "DOWN", "LEFT", "RIGHT" }.FirstOrDefault(a => on.EndsWith(":" + a) || on.EndsWith("_" + a)) ?? "", stem = on[..^arm.Length];

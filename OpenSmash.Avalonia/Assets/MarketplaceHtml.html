@@ -2486,6 +2486,7 @@ const pick = (() => {
     }
     if (k === "Enter") {
       if (!things().includes(now)) { go(first()); return true; }
+      if (now === el.search && !event) { bridge.post("type", { text: el.search.value }); return true; }   // (from outside the page: the launcher knows whether there are keys to type with)
       if (now === el.search) { if (document.activeElement !== el.search) el.search.focus(); else if (state.records.length) { el.search.blur(); go(first()); } return true; }
       now.click(); return true;
     }
@@ -2508,6 +2509,13 @@ const pick = (() => {
   };
 })();
 window.__osm.key = k => pick.key(k, null);
+/* The search from the launcher's keyboard on the screen; without a text the box itself takes the keys. */
+window.__osm.type = text => {
+  if (text === undefined) { el.search.focus(); return; }
+  if (text === el.search.value) return;
+  el.search.value = text;
+  el.search.dispatchEvent(new Event("input"));
+};
 
 /* Esc closes the question, the list of orders, the mod's page, then clears the search, then asks the host to go back. */
 function escape() {

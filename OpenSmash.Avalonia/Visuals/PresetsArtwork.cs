@@ -141,7 +141,7 @@ public sealed partial class ClassicSurface
         {
             if (id is "ps:ask:save" or "ps:ask:empty" or "ps:ask:current") PresetAskDone(id[7..]);
             else if (id == "ps:ask:cancel") PresetAskClose();
-            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v); else _presetName!.Focus(); }   // (PadBoard.cs)
+            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
             else if (id is "close" or "min" or "max") return false;
             return true;
         }
@@ -366,7 +366,7 @@ public sealed partial class ClassicSurface
             Focusable(id, bx, by, bw, bh);
         }
         PaintBand(g, W, "Presets", _presetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
-        if (_presets.Presets.Count == 0) { PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
+        if (_presets.Presets.Count == 0) { if (_keys && _presetFocus == "") _presetFocus = _presetFramed = "ps:new"; PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
 
         string framed = _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;
         if (framed != _presetFramed) (_presetFramedWas, _presetFramed, _presetFramedAt) = (_presetFramed, framed, _presetFramed == "" ? -9 : Now);
