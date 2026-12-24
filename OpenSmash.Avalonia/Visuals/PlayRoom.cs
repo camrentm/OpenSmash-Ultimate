@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
     {
         if (menus.FirstOrDefault(m => m.Id == PanelOf(id)) is not { } panel) return null;
         if (id == panel.Id) return panel;
-        bool on = !Taken && _roomAsking == null;
+        bool on = !Taken;   // (not dimmed for the moment before the page says that it asks: ActivateRoom does nothing then)
         // (while the host or the router is asked: what is being done, and a way to stop it)
         bool host = !id.EndsWith("/code");   // (each as large as the tile it takes the place of)
         PlayItem doing = new("", _roomDoing, "", host || !_playRows), stop = new("play:room:stop", "Cancel", "Go back without starting the game.", host, Icon: "cancel");
