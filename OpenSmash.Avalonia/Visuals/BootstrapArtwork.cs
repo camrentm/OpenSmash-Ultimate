@@ -70,11 +70,11 @@ public sealed partial class ClassicSurface
 
     void PaintBootstrap(Graphics g, int W, int H)
     {
-        float s = _s, foot = H - StatusH * s; var (x, w) = SetupColumn(W);
-        if (_bootstrapBusy) { PaintDownload(g, W, x, w, foot); return; }
+        float s = _s; var (down, foot) = SetupSpan(H); var (x, w) = SetupColumn(W);
+        if (_bootstrapBusy) { PaintDownload(g, W, x, w, down, foot); return; }
         PaintSetupHead(g, W, "Choose a folder", null, [], 0);
         w = Math.Min(w, 900 * s); x = (W - w) / 2;
-        bool failed = _bootstrapError.Length > 0; float y = 168 * s, by = foot - 100 * s;
+        bool failed = _bootstrapError.Length > 0; float y = 168 * s + down, by = foot - 100 * s;
         var st = PushIn(g, 0);
         if (failed)
         {
@@ -95,9 +95,9 @@ public sealed partial class ClassicSurface
         if (Sel("bootstrap:download")) _help = OpenSmash.Launcher.UiLocale.Text("Downloads OpenSmash from GitHub into this folder.");
     }
 
-    void PaintDownload(Graphics g, int W, float x, float w, float foot)
+    void PaintDownload(Graphics g, int W, float x, float w, float down, float foot)
     {
-        float s = _s, top = 158 * s, by = foot - 84 * s;
+        float s = _s, top = 158 * s + down, by = foot - 84 * s;
         PaintSetupHead(g, W, "Getting OpenSmash", null, [], 0);
         double fraction = _bootstrapTotal > 0 ? Math.Clamp(_bootstrapDone / (double)_bootstrapTotal, 0, 1) : 0;
         double shown = _bootstrapPhase switch { "extract" => .8 + .18 * fraction, "launcher" or "complete" => .99, "verify" => .8, _ => .8 * fraction };

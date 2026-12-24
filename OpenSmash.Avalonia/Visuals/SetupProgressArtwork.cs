@@ -127,7 +127,7 @@ public sealed partial class ClassicSurface
 
     void PaintBuild(Graphics g, int W, int H)
     {
-        float s = _s, foot = H - StatusH * s, top = 158 * s, by = foot - 84 * s; var (x, w) = SetupColumn(W);
+        float s = _s; var (down, foot) = SetupSpan(H); float top = 158 * s + down, by = foot - 84 * s; var (x, w) = SetupColumn(W);
         bool failed = !_running && !_succeeded, game = _jobKind == "install" && !_jobDry;
         string title = _running ? _jobKind == "bootstrap" ? "Getting ready" : _jobKind == "update" ? "Updating" : _jobDry ? "Dry run" : "Building the game"
             : _succeeded ? game ? "Game ready" : "Finished" : "Build stopped";

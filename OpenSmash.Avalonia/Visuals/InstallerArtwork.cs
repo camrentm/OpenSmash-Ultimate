@@ -112,18 +112,20 @@ public sealed partial class ClassicSurface
     }
 
     // The rows' place: in the middle, never wider than the game's.
+    // In a tall window the page stays together, a little over the middle: its buttons do not fall to the bottom, far from the rest.
+    (float Down, float Foot) SetupSpan(int H) { float over = Math.Max(0, H - (720 + 90) * _s); return (over * .4f, H - StatusH * _s - over * .6f); }
     (float X, float W) SetupColumn(int W) { float w = Math.Min(W - 2 * 60 * _s, 1040 * _s); return ((W - w) / 2, w); }
 
     void PaintSetup(Graphics g, int W, int H)
     {
-        float s = _s, foot = H - StatusH * s; var (x, w) = SetupColumn(W);
+        float s = _s; var (down, foot) = SetupSpan(H); var (x, w) = SetupColumn(W);
         PaintSetupHead(g, W, Installed ? "Rebuild the game" : "Set up the game", Installed ? "Play" : null, ["Your files", "Options"], _setupTab);
         bool windows = Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows, files = _setupTab == 0;
         int n = files && !windows ? 4 : 5; float h = (n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 4 ? files ? 13 : 15 : 18) * s;
         string note = files ? windows ? "Building downloads Microsoft's compiler, about 570 MB." : "Missing build tools are installed first. Your system may ask for your password." : "";
         bool tight = files && !Installed && !_failedBefore && Project != null && !Directory.Exists(Project.PathIn("dump", "exefs")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project);
         if (tight) note = OpenSmash.Launcher.UiLocale.Format("Only {0} GB free on this drive. Building needs about {1} GB.", Math.Floor(FreeSpace(Project!.Root)!.Value), BuildSpace(Project));
-        float all = n * h + (n - 1) * gap, room = foot - 146 * s - 116 * s, y = 146 * s + Math.Max(8 * s, (room - all) * .45f); int i = 0;
+        float all = n * h + (n - 1) * gap, room = foot - 146 * s - down - 116 * s, y = 146 * s + down + Math.Max(8 * s, (room - all) * .45f); int i = 0;
         // (the chosen row last: its frame lies over its neighbours)
         var rows = new List<(string Id, Action<float, int> Paint)>();
         if (files)
