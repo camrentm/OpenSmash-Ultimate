@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         var c = Surface.Community;
         c.Enabled = true;
         // (the fighters' stock icons, downloaded once each: OpenSmash.Core.Fighters; the page is drawn again when one is there)
-        c.IconBytes ??= key => Fighters.Icon(Http, key, () => Dispatcher.UIThread.Post(() => Surface.InvalidateVisual()));
+        c.IconBytes ??= key => Fighters.Icon(Http, key, () => Dispatcher.UIThread.Post(() => { c.Icons++; Surface.InvalidateVisual(); }));
         if (_communityTimer == null)
         {
             _communityTimer = new DispatcherTimer { Interval = CommunityFeed.Every };

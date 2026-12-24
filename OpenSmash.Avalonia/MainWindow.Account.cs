@@ -45,7 +45,7 @@ public sealed partial class MainWindow
 
     /// <summary>the session kept from last time taken up again; without an answer it stays kept, and is tried again when the
     /// player asks and by itself (MainWindow.Discord.cs ProfileHeal). `quiet`: the page doesn't show that it is tried</summary>
-    Task AccountTakeUp(string root, bool quiet = false)
+    internal Task AccountTakeUp(string root, bool quiet = false)
     {
         var c = Surface.Community;
         if (_account is not { } account || c.SignedIn || c.Busy) return Task.CompletedTask;

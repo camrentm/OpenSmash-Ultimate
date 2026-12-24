@@ -43,6 +43,7 @@ public sealed class CommunityView
     public bool FighterAsked;
     // a fighter's stock icon (PNG bytes, OpenSmash.Core.Fighters) once downloaded; null meanwhile or without one
     public Func<string, byte[]?>? IconBytes;
+    public int Icons;   // (goes up when one has come: what was drawn without it is drawn again)
 
     // One answer of CommunityFeed.Fetch: a lobby that answers nothing is offline, the last numbers kept.
     public void Apply(LobbyStatus? status, string? board, string accountHash)
