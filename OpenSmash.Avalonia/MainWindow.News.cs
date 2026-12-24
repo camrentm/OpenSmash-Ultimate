@@ -28,8 +28,9 @@ public sealed partial class MainWindow
         foreach (var post in posts.Where(n => n.Image.Length > 0))
         {
             byte[]? png = await Notices.FetchImage(Http, post.Image, CancellationToken.None);
+            var picture = await Task.Run(() => ClassicSurface.ReadNewsImage(png));
             if (_closed) return;
-            Surface.SetNewsImage(post.Id, png);
+            Surface.SetNewsImage(post.Id, picture);
         }
         _newsReady = true;
         await NewsExportWrite();

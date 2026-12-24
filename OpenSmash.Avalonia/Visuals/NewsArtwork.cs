@@ -47,19 +47,31 @@ public sealed partial class ClassicSurface
     }
 
     /// <summary>a post's picture (a PNG of a checked size: Notices.FetchImage), or null when it could not be fetched</summary>
-    public void SetNewsImage(string id, byte[]? png)
+    public void SetNewsImage(string id, byte[]? png) => SetNewsImage(id, ReadNewsImage(png));
+    internal void SetNewsImage(string id, (Bitmap Whole, Bitmap Shown)? read)
     {
         if (_newsAwaited.Remove(id)) _newsImageAt[id] = Now;
         InvalidateVisual();
-        if (png == null || SKBitmap.Decode(png) is not { } decoded) return;
-        if (_newsImages.Remove(id, out var old)) old.Dispose();
-        _newsImages[id] = new Bitmap(decoded);
-        _newsCut[id] = NewsCut(decoded);
+        if (read is not { } picture) return;
+        if (_newsImages.Remove(id, out var old)) { old.Dispose(); _newsShown[id].Dispose(); }
+        (_newsImages[id], _newsShown[id]) = picture;
+    }
+    readonly Dictionary<string, Bitmap> _newsShown = [];   // (the part the News page shows, no larger than it needs)
+
+    /// <summary>reads one, on any thread: a large picture takes longer than a frame</summary>
+    internal static (Bitmap Whole, Bitmap Shown)? ReadNewsImage(byte[]? png)
+    {
+        if (png == null || SKBitmap.Decode(png) is not { } whole) return null;
+        var cut = NewsCut(whole); const float Wide = 1280;
+        float w = whole.Width * cut.Width, h = whole.Height * cut.Height, k = Math.Min(1, Wide / w);
+        var shown = new Bitmap(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));
+        using (var canvas = new SKCanvas(shown.Native)) using (var paint = new SKPaint { FilterQuality = SKFilterQuality.High })
+            canvas.DrawBitmap(whole, SKRect.Create(whole.Width * cut.X, whole.Height * cut.Y, w, h), SKRect.Create(shown.Width, shown.Height), paint);
+        return (new Bitmap(whole), shown);
     }
 
     // The part of a picture to show: all of it, or less where a plain background leaves its subject off to one side (the
     // pictures are made for the game's card, whose text covers the other side).
-    readonly Dictionary<string, RectangleF> _newsCut = [];
     static RectangleF NewsCut(SKBitmap picture)
     {
         const int W = 96, H = 54; const float Least = .62f;
@@ -389,13 +401,16 @@ public sealed partial class ClassicSurface
             }
             // the whole card is one picture, moved and faded as such
             bool blank = _newsAwaited.Contains(post.Id), unread = !_newsRead.Contains(post.Id);
-            string look = $"news:card:{OpenSmash.Launcher.UiLocale.Language}:{post.Id}:{post.Title}:{blank}:{_newsImages.GetValueOrDefault(post.Id)?.GetHashCode()}";
-            var card = Drawn(look, r.Width + 2 * edge, r.Height + 2 * edge, (to, _, _) => DrawNewsCard(to, post, new(edge, edge, r.Width, r.Height), ph));
+            string look = $"news:card:{OpenSmash.Launcher.UiLocale.Language}:{post.Id}:{post.Title}:{blank}:{unread}:{_newsImages.GetValueOrDefault(post.Id)?.GetHashCode()}";
+            var card = Drawn(look, r.Width + 2 * edge, r.Height + 2 * edge, (to, _, _) => DrawNewsCard(to, post, new(edge, edge, r.Width, r.Height), ph, unread));
             g.DrawImage(card, new RectangleF(r.X - edge, r.Y - edge, card.Width, card.Height), _alpha);
-            if (!blank && !_newsImages.ContainsKey(post.Id)) PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), on, since + .1f);
+            if (on && Lively && !blank && !_newsImages.ContainsKey(post.Id))
+            {   // (only the selected one's mark moves)
+                PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), true, since + .1f);
+                if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
+            }
             if (blank) NewsShine(g, new(r.X, r.Y, r.Width, ph));
             else if (_newsImageAt.TryGetValue(post.Id, out double shown) && Now - shown < .15) using (var b = new SolidBrush(A(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - shown) / .15f)))) g.FillRectangle(b, r.X, r.Y, r.Width, ph);
-            if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
             if (on)
             {
                 float k = 5 * s;
@@ -407,12 +422,14 @@ public sealed partial class ClassicSurface
     static (float X, float Y)[] Corners(RectangleF r, float off) => [(r.X - off, r.Y - off), (r.Right + off, r.Y - off), (r.Right + off, r.Bottom + off), (r.X - off, r.Bottom + off)];
     // (it breathes as the yellow frames of the other pages do: Feel.cs)
     Color NewsFrame => ArtworkTheme.Mix(NewsOrange, Color.White, .4f * Breath);
-    void DrawNewsCard(Graphics g, Notice post, RectangleF r, float ph)
+    void DrawNewsCard(Graphics g, Notice post, RectangleF r, float ph, bool unread)
     {
         float s = _s;
         for (int k = 3; k > 0; k--) using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .07f))) g.FillRectangle(b, r.X - k * .6f * s, r.Y + .5f * s, r.Width + k * 1.2f * s, r.Height + k * .9f * s);
         using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
         if (NewsPicture(post, r.Width, ph) is { } picture) g.DrawImage(picture, new RectangleF(r.X, r.Y, r.Width, MathF.Ceiling(ph)));
+        else PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), false);
+        if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
         bool narrow = r.Width < 320 * s; float px = (NewsColumns == 3 || narrow ? 17 : 20) * s, lh = 24 * s, room = r.Width - (narrow ? 32 : 48) * s;
         var title = narrow ? NewsLines(post.Title, t => NewsNameWidth(g, t, px), room) : [post.Title];
         if (title.Count > 2) title = [title[0], string.Join(' ', title.Skip(1))];
@@ -474,12 +491,11 @@ public sealed partial class ClassicSurface
     Bitmap? NewsPicture(Notice post, float w, float h)
     {
         if (_newsAwaited.Contains(post.Id)) return NewsBlankPicture(w, h);
-        if (!_newsImages.TryGetValue(post.Id, out var img)) return null;
+        if (!_newsShown.TryGetValue(post.Id, out var img)) return null;
         return Drawn("news:image:" + post.Id + img.GetHashCode(), w, h, (g, w, h) =>
         {
-            var cut = _newsCut.GetValueOrDefault(post.Id, new(0, 0, 1, 1)); float cw = img.Width * cut.Width, ch = img.Height * cut.Height;
-            float k = Math.Max(w / cw, h / ch);
-            g.DrawImage(img, new RectangleF((w - cw * k) / 2 - img.Width * cut.X * k, (h - ch * k) / 2 - img.Height * cut.Y * k, img.Width * k, img.Height * k));
+            float k = Math.Max(w / img.Width, h / img.Height), iw = img.Width * k, ih = img.Height * k;
+            g.DrawImage(img, new RectangleF((w - iw) / 2, (h - ih) / 2, iw, ih));
         });
     }
 
