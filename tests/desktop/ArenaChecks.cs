@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Reflection;
 using Avalonia.Headless;
 using OpenSmash;
@@ -62,6 +63,87 @@ static class ArenaChecks
             var s = Installed(null); Set(s, "Play", new ArenaPlayInfo { Hint = "smart_app_control" });
             return s;
         }
+    }
+
+    // The Controls page's buttons and keys in SSBU Arena's controllers.ini (ArenaPads.cs)
+    static void Pads(string root)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(root, "arena-pads")).FullName, ours = Path.Combine(dir, "ours.ini"), theirs = Path.Combine(dir, "config", "controllers.ini"), sent = Path.Combine(dir, "sent.txt");
+        const string guid = "030003f05e0400008e02000000007200", other = "050000004c050000e60c000000810000";
+        string Theirs(string section, string key) => OpenSmash.Launcher.PadProfile.Sections(File.ReadAllText(theirs, System.Text.Encoding.Latin1)).GetValueOrDefault(section)?.GetValueOrDefault(key) ?? "";
+        File.WriteAllText(ours, "[general]\nlayout = positional\n");
+        Check(!ArenaPads.Send(ours, theirs, sent) && !File.Exists(theirs), "nothing changed on Controls: SSBU Arena's file is left alone");
+        Directory.CreateDirectory(Path.GetDirectoryName(theirs)!);
+        string before = "; Andr\u00e9's pads\r\n[general]\r\ndeadzone = 0.10\r\n\r\n[keyboard]\r\nplayer = auto\r\nA = Z\r\n\r\n[type xbox]\r\nmap.A = east\r\n\r\n[device " + other + "]\r\nname = Mine\r\nmap.B = north\r\n";
+        File.WriteAllText(theirs, before, System.Text.Encoding.Latin1);
+        File.WriteAllText(ours, $"[device {guid}]\nA = south, leftshoulder\nLSTICK = none\nZL = nonsense\ndeadzone = 8\ndeadzone_right = 12\nouter_zone = 95\n[device xboxone]\nA = north\n");
+        Check(ArenaPads.Send(ours, theirs, sent) && Theirs("device " + guid, "map.A") == "south, leftshoulder" && Theirs("device " + guid, "map.STICK_L") == "none" && Theirs("device " + guid, "map.ZL") == ""
+            && Theirs("device " + guid, "deadzone") == "0.12" && Theirs("device " + guid, "outer_zone") == "0.95", "a controller's buttons and dead zone are SSBU Arena's too");
+        Check(File.ReadAllText(theirs, System.Text.Encoding.Latin1).StartsWith(before) && Theirs("keyboard", "A") == "Z", "its other lines stay, and its keys when none was changed here");
+        Check(!ArenaPads.Send(ours, theirs, sent), "written once, not at every start");
+        File.WriteAllText(ours, $"[keyboard]\nA = K, M\nSTICK_L = F1\n[device {guid}]\nB = east\n");
+        Check(ArenaPads.Send(ours, theirs, sent) && Theirs("device " + guid, "map.A") == "" && Theirs("device " + guid, "deadzone") == "" && Theirs("device " + guid, "map.B") == "east" && Theirs("device " + other, "map.B") == "north",
+            "a button put back here is put back there; a controller never changed here is left alone");
+        Check(Theirs("keyboard", "A") == "0x4B" && Theirs("keyboard", "ZL") == "0x51" && Theirs("keyboard", "STICK_L") == "0x70" && Theirs("keyboard", "WALK") == "" && Theirs("keyboard", "player") == "auto", "a changed key brings all keys as the Controls page shows them");
+    }
+
+    // SSBU Arena's own settings as rows of the launcher, from a recorded --settings-get (and the row SSBU Arena 0.2.92 added)
+    static void Rows(MainWindow window, ClassicSurface surface, Action<string> now, Action<string> frame, List<(string Id, System.Drawing.RectangleF R)> hits, Func<(string Name, string[] Keys)[]> tabs)
+    {
+        string recorded = File.ReadLines(Path.Combine(Recordings(), "settings.jsonl")).First(l => l.Contains("\"groups\""));
+        ArenaSettings Read(string line) => ArenaSettings.Parse(line)!;
+        string newer = recorded.Replace("{\"id\":\"controls\",", "{\"id\":\"gc_switch\",\"label\":\"GameCube controller: 1:1 with the Switch\",\"type\":\"bool\",\"value\":false,\"help\":\"x\",\"applies\":\"next_start\"},{\"id\":\"later\",\"label\":\"Something new\",\"type\":\"bool\",\"value\":true,\"help\":\"Added later.\",\"applies\":\"live\"},{\"id\":\"controls\",");
+        string[] Keys() => tabs().First(t => t.Name == "SSBU Arena").Keys;
+        UiLocale.Select("en"); window.Width = 1440; window.Height = 810; now("ready");
+        surface.ArenaRowsRead(Read(newer));
+        Check(Keys().SequenceEqual(["arena_about", "arena:record_ranked", "arena:record_rooms", "arena:record_local", "arena:stage_bg", "arena:shader_load",
+            "arena:trigger_threshold", "arena:rumble", "arena:gc_switch", "arena:later", "arena:repair_files", "arena:delete_shaders", "arena_remove"]),
+            "SSBU Arena's settings are rows here: " + string.Join(" ", Keys()));
+        var sent = new List<string>(); void Sent(string id, object value) => sent.Add(id + "=" + value); surface.ArenaRowChanged += Sent;
+        surface.ArenaRowsRead(Read(Regex.Replace(newer, "\\{\"id\":\"later\".*?\\},", "")));   // (the pictures: only what SSBU Arena has today)
+        int tab = Array.FindIndex(tabs(), t => t.Name == "SSBU Arena");
+        foreach (var (language, w, h) in new[] { ("en", 1920, 1080), ("en", 1440, 810), ("en", 960, 540), ("en", 800, 1000), ("de", 1440, 810), ("ja", 1440, 810) })
+        {
+            UiLocale.Select(language); window.Width = w; window.Height = h; surface.Activate("tab:" + tab);
+            frame($"rows-{language}-{w}x{h}"); frame($"rows-{language}-{w}x{h}");
+            var scroll = typeof(ClassicSurface).GetField("_settingsScroll", Any)!;
+            scroll.SetValue(surface, (float)typeof(ClassicSurface).GetField("_settingsMaxScroll", Any)!.GetValue(surface)!);
+            frame($"rows-{language}-{w}x{h}-end"); scroll.SetValue(surface, 0f);
+        }
+        UiLocale.Select("en"); window.Width = 1440; window.Height = 810;
+        // Vibration: one row, its list has Off and the strengths
+        Check(surface.GetSetting("arena:rumble") == "100", "Vibration shows its strength");
+        surface.OpenArenaSettings();
+        int vibration = Array.FindIndex((Setting[])typeof(ClassicSurface).GetField("_settings", Any)!.GetValue(surface)!, r => r.Key == "arena:rumble");
+        var listAt = typeof(ClassicSurface).GetField("_settingsScroll", Any)!; listAt.SetValue(surface, (float)typeof(ClassicSurface).GetField("_settingsMaxScroll", Any)!.GetValue(surface)!);
+        frame("vibration-shut"); surface.Activate($"set:{vibration}:dd"); frame("vibration-open"); frame("vibration-open");
+        Check(hits.Count(h => h.Id.StartsWith($"set:{vibration}:opt:")) == 5, "a press on Vibration opens its list");
+        foreach (var (w, h) in new[] { (960, 540), (800, 1000), (1920, 1080) })
+        {
+            window.Width = w; window.Height = h; frame("vibration-open"); frame($"vibration-open-{w}x{h}");
+            Check(hits.Where(x => x.Id.StartsWith($"set:{vibration}:opt:")).All(x => x.R.Top >= (float)typeof(ClassicSurface).GetField("_settingsViewTop", Any)!.GetValue(surface)! - 5), $"the whole list is under the page's head, {w}x{h}");
+        }
+        window.Width = 1440; window.Height = 810; frame("vibration-open");
+        surface.ChangeSetting("arena:record_local", "false"); surface.ChangeSetting("arena:stage_bg", "black"); surface.ChangeSetting("arena:trigger_threshold", "14"); surface.ChangeSetting("arena:trigger_threshold", "14");
+        Check(sent.SequenceEqual(["record_local=False", "stage_bg=black", "trigger_threshold=14"]), "a change is sent once, with its kind of value: " + string.Join(" ", sent));
+        Check(surface.GetSetting("arena:trigger_threshold") == "14", "and shows at once");
+        sent.Clear(); surface.Activate($"set:{vibration}:opt:1"); Check(sent.SequenceEqual(["rumble_strength=50"]), "a strength is sent: " + string.Join(" ", sent));
+        sent.Clear(); surface.ChangeSetting("arena:rumble", "off"); Check(sent.SequenceEqual(["rumble=False"]) && surface.GetSetting("arena:rumble") == "off", "Off is sent as the switch, the strength is kept");
+        sent.Clear(); surface.ChangeSetting("arena:rumble", "150"); Check(sent.SequenceEqual(["rumble_strength=150", "rumble=True"]), "a strength after Off turns it on: " + string.Join(" ", sent));
+        surface.ArenaRowsRead(Read(newer.Replace("\"value\":100,\"min\":0,\"max\":200", "\"value\":85,\"min\":0,\"max\":200")));
+        Check(surface.GetSetting("arena:rumble") == "85", "a strength set in SSBU Arena's window stays"); surface.ArenaRowsRead(Read(newer));
+        surface.ChangeSetting("arena:record_local", "false"); surface.ChangeSetting("arena:trigger_threshold", "14"); sent.Clear();
+        surface.ReloadSettingsIfChanged(); surface.Navigate("play"); surface.Navigate("settings");
+        Check(surface.GetSetting("arena:trigger_threshold") == "14", "the rows keep their values when OpenSmash's files are read again");
+        surface.Arena.State.GetType().GetProperty("GameRunning", Any)!.SetValue(surface.Arena.State, true); sent.Clear();
+        surface.ChangeSetting("arena:record_local", "true");
+        Check(sent.Count == 0 && surface.GetSetting("arena:record_local") == "false", "nothing changes while SSBU Arena's game runs");
+        surface.Arena.State.GetType().GetProperty("GameRunning", Any)!.SetValue(surface.Arena.State, false);
+        surface.ArenaRowsRead(Read(recorded.Replace("\"id\":\"invert_ly\",\"label\":\"Invert left stick (vertical)\",\"type\":\"bool\",\"value\":false", "\"id\":\"invert_ly\",\"label\":\"Invert left stick (vertical)\",\"type\":\"bool\",\"value\":true")));
+        Check(Keys().Contains("arena:invert_ly") && !Keys().Contains("arena:invert_lx"), "a rare setting is listed where it was changed before");
+        surface.OpenArenaSettings(); Check(surface.CurrentView == "settings" && !surface.HasPrompt, "an error's Settings button opens this page");
+        surface.ArenaRowChanged -= Sent; surface.ArenaRowsRead(null);
+        Check(Keys().SequenceEqual(["arena_about", "arena_remove"]), "no list read: its version and Remove");
     }
 
     public static void Run(string root, string? screenshotDir)
@@ -167,8 +249,8 @@ static class ArenaChecks
         surface.Navigate("settings");
         Tab("not-installed");
         Tab("installing", "arena_progress", "arena_cancel");
-        Tab("update-available", "arena_about", "arena_open", "arena_update", "arena_remove");
-        Tab("ready", "arena_about", "arena_open", "arena_remove");
+        Tab("update-available", "arena_about", "arena_update", "arena_remove");
+        Tab("ready", "arena_about", "arena_remove");
         Check(tabs()[Array.FindIndex(tabs(), t => t.Name == "SSBU Arena") - 1].Name == "Controls", "Settings > SSBU Arena comes after Controls");
         foreach (var (language, w, h) in new[] { ("en", 1440, 810), ("en", 800, 1000), ("de", 960, 540) })
             foreach (var state in new[] { "update-available", "installing" })
@@ -179,9 +261,11 @@ static class ArenaChecks
                 asked.Clear(); surface.ActionRequested += asked.Add;
                 foreach (var id in hits.Select(x => x.Id).Where(id => id.StartsWith("set:") && id.Split(':').Length == 2).ToArray()) surface.Activate(id);
                 surface.ActionRequested -= asked.Add;
-                Check(asked.SequenceEqual(state == "installing" ? ["arena:cancel"] : ["arena:settings", "arena:update", "arena:remove"]), $"Settings > SSBU Arena, {language} {w}x{h} {state}: {string.Join(" ", asked)}");
+                Check(asked.SequenceEqual(state == "installing" ? ["arena:cancel"] : ["arena:update", "arena:remove"]), $"Settings > SSBU Arena, {language} {w}x{h} {state}: {string.Join(" ", asked)}");
                 if (surface.HasPrompt) surface.Activate("modal:no");
             }
+        Rows(window, surface, Now, Frame, hits, tabs);
+        Pads(root);
         UiLocale.Select("en"); window.Width = 1440; window.Height = 810; surface.Navigate("play"); surface.Navigate("settings"); Frame("settings-tiles"); Frame("settings-tiles");
         Check(hits.Any(x => x.Id == "tab:" + Array.FindIndex(tabs(), t => t.Name == "SSBU Arena")), "Settings has a tile for SSBU Arena");
         Now("not-installed");

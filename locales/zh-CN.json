@@ -2429,6 +2429,14 @@
     "Close the game before rebuilding the shaders.": "重新生成着色器前请先关闭游戏。",
     "Some shaders could not be deleted": "部分着色器无法删除",
     "Close the game, then try again.": "请关闭游戏，然后重试。",
-    "The game was not rebuilt after the last update. Press Update to build it.": "上次更新后游戏尚未重新构建。按“更新”即可构建。"
+    "The game was not rebuilt after the last update. Press Update to build it.": "上次更新后游戏尚未重新构建。按“更新”即可构建。",
+    "Also matches by code.": "也包括通过代码进行的对战。",
+    "Make the stage backgrounds?": "要生成场景背景吗？",
+    "Make them": "生成",
+    "Online rooms": "在线房间",
+    "Ranked matches": "排位对战",
+    "SSBU Arena did not take that change.": "SSBU Arena 未接受此更改。",
+    "Save replays": "保存回放",
+    "They are made once from your game files (about 240 MB).": "只需从你的游戏文件生成一次（约 240 MB）。"
   }
 }

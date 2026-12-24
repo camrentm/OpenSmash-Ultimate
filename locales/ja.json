@@ -1775,6 +1775,14 @@
     "Close the game before rebuilding the shaders.": "シェーダーを再コンパイルする前にゲームを終了してください。",
     "Some shaders could not be deleted": "一部のシェーダーを削除できませんでした",
     "Close the game, then try again.": "ゲームを終了してから、もう一度お試しください。",
-    "The game was not rebuilt after the last update. Press Update to build it.": "前回の更新後、ゲームが再ビルドされていません。「更新」を押すと再ビルドします。"
+    "The game was not rebuilt after the last update. Press Update to build it.": "前回の更新後、ゲームが再ビルドされていません。「更新」を押すと再ビルドします。",
+    "Also matches by code.": "コードでの対戦も含みます。",
+    "Make the stage backgrounds?": "ステージ背景を作成しますか？",
+    "Make them": "作成する",
+    "Online rooms": "オンラインルーム",
+    "Ranked matches": "ランク戦",
+    "SSBU Arena did not take that change.": "SSBU Arenaがこの変更を受け付けませんでした。",
+    "Save replays": "リプレイの保存",
+    "They are made once from your game files (about 240 MB).": "ゲームのファイルから一度だけ作成します（約240 MB）。"
   }
 }

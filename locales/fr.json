@@ -1776,6 +1776,14 @@
     "Close the game before rebuilding the shaders.": "Fermez le jeu avant de recompiler les shaders.",
     "Some shaders could not be deleted": "Certains shaders n'ont pas pu être supprimés",
     "Close the game, then try again.": "Fermez le jeu, puis réessayez.",
-    "The game was not rebuilt after the last update. Press Update to build it.": "Le jeu n'a pas été recompilé après la dernière mise à jour. Appuyez sur « Mise à jour » pour le faire."
+    "The game was not rebuilt after the last update. Press Update to build it.": "Le jeu n'a pas été recompilé après la dernière mise à jour. Appuyez sur « Mise à jour » pour le faire.",
+    "Also matches by code.": "Les matchs par code aussi.",
+    "Make the stage backgrounds?": "Créer les arrière-plans de stage ?",
+    "Make them": "Créer",
+    "Online rooms": "Salons en ligne",
+    "Ranked matches": "Matchs classés",
+    "SSBU Arena did not take that change.": "SSBU Arena n’a pas accepté ce changement.",
+    "Save replays": "Enregistrer les replays",
+    "They are made once from your game files (about 240 MB).": "Ils sont créés une seule fois à partir des fichiers de votre jeu (environ 240 Mo)."
   }
 }

@@ -5,6 +5,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
         float _settingsScrollScale;   // (the scale _settingsScroll was measured at)
+        string[] RowHeadings(string[] keys) => keys.Any(k => k.StartsWith("arena")) ? ArenaHeadings(keys) : SettingCatalog.Headings(keys);
         readonly HashSet<string> _pillRows = new();   // (the rows that show all their choices: a click steps to the next one)
         void PaintSettings(Graphics g, int W, int H)
         {
@@ -26,7 +27,7 @@ public sealed partial class ClassicSurface
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
             _settingsScrollScale = s;
-            _volTrackValid = false; _settingRowRects.Clear(); _pillRows.Clear();
+            _levelTracks.Clear(); _settingRowRects.Clear(); _pillRows.Clear();
             if (_settingsTabs[tab].Name is "Storage" or "Update" or "DLC")
             {
                 _settingsMaxScroll = _settingsScroll = 0;
@@ -45,13 +46,13 @@ public sealed partial class ClassicSurface
             float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? 16 * s : 0;
             if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
             // (a page that is only a little too long for the window stands closer instead of scrolling)
-            int headed = SettingCatalog.Headings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
+            int headed = RowHeadings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
             if (!side && pageCount * rowH + headed * headH - 10 * s > seen && pageCount * 72 * s + headed * 40 * s - 10 * s <= seen) (bh, rowH, headH) = (58 * s, 72 * s, 40 * s);
             _settingsRowH = rowH;
             // (a section's name over its first listed row - SettingCatalog.Headings: the rows a choice hides - Online mode's -
             // take their heading with them only when the whole section is hidden)
             var rowTops = new float[vis.Length]; var rowHeadH = new float[vis.Length];
-            string[] heads = SettingCatalog.Headings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray());
+            string[] heads = RowHeadings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray());
             for (int i = pageStart; i < pageStart + pageCount; i++)
             {
                 if (heads[i - pageStart] != "") content += rowHeadH[i] = i == pageStart ? headH - 10 * s : headH;
@@ -79,7 +80,7 @@ public sealed partial class ClassicSurface
                 var set = vis[i];
                 int idx = Array.IndexOf(_settings, set);
                 string id = $"set:{idx}", val = ShownValue(set);
-                bool enabled = SettingOn(set), on = Lit(i), cards = set.Action != null && set.Key is not ("preload_shaders" or "arena_update" or "arena_remove" or "arena_cancel");
+                bool enabled = SettingOn(set), on = Lit(i), cards = set.Action != null && set.Key is not ("preload_shaders" or "arena_update" or "arena_remove" or "arena_cancel") && !IsArenaRow(set.Key);
                 float ry = listTop + rowTops[i] - scrolled, since = on ? OptSince("row:" + set.Key) : 1;
                 bool inView = ry + bh > HeaderH * s && ry < listTop + viewH;
                 if (on)
@@ -129,7 +130,7 @@ public sealed partial class ClassicSurface
                 void Hit(string hit, float hx, float hy, float hw, float hh) { float t = Top(hy), b = Math.Min(hy + hh, listTop + viewH); if (live && b > t) AddHit(hit, hx, t, hw, b - t); }
                 Hit(id, x, ry, cw, bh);
                 if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
-                else if (set.Slider) { if (inView) PaintVolume(g, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
+                else if (set.Slider) { if (inView) PaintLevel(g, set, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
                 else if (pills)
                 {
                     _pillRows.Add(set.Key);
@@ -197,18 +198,18 @@ public sealed partial class ClassicSurface
             return shown[..n].TrimEnd() + "\u2026";
         }
 
-        // The Volume row: the level between a quiet and a loud speaker, and its number at the row's slanted end.
-        void PaintVolume(Graphics g, float x, float y, float w, float h, float split, bool on, bool enabled)
+        // A row with a level: Volume between a quiet and a loud speaker, one of SSBU Arena's alone; its number at the row's slanted end.
+        void PaintLevel(Graphics g, Setting set, float x, float y, float w, float h, float split, bool on, bool enabled)
         {
             float s = _s, cut = h * .42f, end = 84 * s, z = 20 * s;
-            int.TryParse(_iniValues.GetValueOrDefault("volume", "100"), out int vol); vol = Math.Clamp(vol, 0, 100);
+            int.TryParse(_iniValues.GetValueOrDefault(set.Key, set.Max.ToString()), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume";
             Poly(g, on ? Color.Black : OptBlock, (x + w - end + cut / 2, y), (x + w, y), (x + w, y + h), (x + w - end - cut / 2, y + h));
             string number = vol.ToString(); PaintName(g, number, x + w - 14 * s - NameWidth(number, 24 * s) / 2, y + h / 2, 24 * s, on ? Color.White : OptInk, 0, Color.Transparent);
             float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s;
-            DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72));
-            float trackX = l + z + 12 * s, trackW = Math.Max(30 * s, r - z * 1.2f - 18 * s - trackX);
-            OptSlider(g, trackX, y, trackW, h, Glide("volume", vol / 100f, 30, _pressed == "vol:volume"), on, enabled);
-            (_volTrackX, _volTrackW, _volTrackValid) = (trackX, trackW, true);
+            if (sound) { DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72)); }
+            float trackX = sound ? l + z + 12 * s : l, trackW = Math.Max(30 * s, r - (sound ? z * 1.2f + 18 * s : 8 * s) - trackX);
+            OptSlider(g, trackX, y, trackW, h, Glide("level:" + set.Key, (vol - set.Min) / (float)(set.Max - set.Min), 30, _pressed == "vol:" + set.Key), on, enabled);
+            _levelTracks[set.Key] = (trackX, trackW);
         }
 
         void PaintDropdown(Graphics g, int W, int H, Setting set, int idx, float fx, float fy, float fw, float fh, bool open)
@@ -243,7 +244,7 @@ public sealed partial class ClassicSurface
             float itemH = 40 * s, listH = count * itemH + 8 * s;
             float ly = fy + fh + 9 * s;
             bool up = ly + listH > H - StatusH * s - 8 * s;
-            if (up) ly = fy - 9 * s - listH;
+            if (up) ly = Math.Max(_settingsViewTop, fy - 9 * s - listH);   // (a long one over a low window's row covers its field, not the page's head)
             var st = g.Save();
             float shown = listH * (.35f + .65f * e); _alpha = Math.Min(1, e * 1.4f);   // (it grows out of its field and is there at once)
             g.SetClip(new RectangleF(fx - 4 * s, up ? ly + listH - shown : ly - 4 * s, fw + 8 * s, shown + 8 * s), CombineMode.Intersect);

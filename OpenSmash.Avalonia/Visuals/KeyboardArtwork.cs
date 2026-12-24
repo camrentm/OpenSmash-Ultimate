@@ -51,9 +51,15 @@ internal sealed class KeyMap(string iniPath)
         read = text; var all = PadProfile.Sections(text);
         player = int.TryParse(all.GetValueOrDefault("general")?.GetValueOrDefault("keyboard_player"), out int n) && n is >= 1 and <= 8 ? n.ToString() : "0";
         var own = all.GetValueOrDefault("keyboard") ?? [];
-        string? Line(string b) => own.GetValueOrDefault(b) ?? b switch { "LSTICK" => own.GetValueOrDefault("STICK_L"), "RSTICK" => own.GetValueOrDefault("STICK_R"), _ => null };
-        keys = Buttons.ToDictionary(b => b, b => (Line(b) ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray());
+        keys = Buttons.ToDictionary(b => b, b => KeysOf(own, b));
     }
+    static int[] KeysOf(Dictionary<string, string> own, string b)
+    {
+        string? line = own.GetValueOrDefault(b) ?? b switch { "LSTICK" => own.GetValueOrDefault("STICK_L"), "RSTICK" => own.GetValueOrDefault("STICK_R"), _ => null };
+        return (line ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray();
+    }
+    /// <summary>each button's first key with these lines of [keyboard] (0: none; ArenaPads.cs)</summary>
+    public static IEnumerable<(string Button, int Key)> FirstKeys(Dictionary<string, string> own) => Buttons.Select(b => (b, KeysOf(own, b).FirstOrDefault()));
     public int[] Keys(string button) { Read(); return keys[button]; }
     public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k switch { 8 => "Back ", 37 => "\u2190", 38 => "\u2191", 39 => "\u2192", 40 => "\u2193", _ => UiLocale.Text(Name(k)) }));   // (Back and the arrows: as they are printed on the drawn keys)
     public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");

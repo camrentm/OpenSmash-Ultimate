@@ -319,7 +319,6 @@ public sealed partial class ClassicSurface
     static string[] RowCards(string key) => key switch
     {
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
-        "arena_open" => ["gear", "arena", "opt:window", "opt:sound", "pad"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
     };
     void OptCards(Graphics g, string key, float x, float y, float w, float h, bool on)

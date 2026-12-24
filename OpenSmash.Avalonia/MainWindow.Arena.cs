@@ -38,7 +38,9 @@ public sealed partial class MainWindow
         _arenaRoot = root;
         _arena = arena;
         _arenaSynced = null;
+        _arenaRead = null; _arenaUnsent.Clear(); Surface.ArenaRowsRead(null);
         Surface.ArenaSharedChanged -= ArenaShareOne; Surface.ArenaSharedChanged += ArenaShareOne;
+        Surface.ArenaRowChanged -= ArenaRowChanged; Surface.ArenaRowChanged += ArenaRowChanged;
         arena.Log = s => Updater.Log(root, s);
         arena.StateChanged += (_, s) => { if (_arena == arena && !_closed) ArenaShow(s); };   // (on the UI thread, where it was made)
         ArenaShow(arena.State);
@@ -66,6 +68,7 @@ public sealed partial class MainWindow
         Surface.ArenaSettingsUpdate();
         if (before.Kind == ArenaStateKind.Installing && s.Kind == ArenaStateKind.Error && Surface.CurrentView == "settings")
             Surface.Alert("SSBU Arena", UiLocale.Text(ArenaText.Error(s.ErrorName)));   // (asked for in Settings: its error said there too)
+        _ = ArenaReadRows();
         bool game = s.Kind == ArenaStateKind.Playing && s.Play?.Exited != true;
         if (Surface.StartRanked && Surface.StartingGame && before.Kind == ArenaStateKind.Starting && s.Kind != ArenaStateKind.Starting)
         { if (game) Surface.GameOpened(); else Surface.StartingGame = false; }   // (what stopped it is on Ranked's page)
@@ -160,7 +163,8 @@ public sealed partial class MainWindow
                 break;
             case "arena:verify": Surface.Navigate("setup"); break;   // (its Check files; finished steps are skipped)
             case "arena:remove": await ArenaRemove(); break;
-            case "arena:settings": await ArenaOpenPage("settings"); break;
+            case "arena:settings": Surface.OpenArenaSettings(); break;
+            case var action when action.StartsWith("arena:do:"): await ArenaSend(); await ArenaFix(action[9..], thenPlay: false); break;
             case "arena:logs": await ArenaOpenPage("settings:help"); break;
             case "arena:fix": await ArenaFix(ArenaText.FixAction(s), thenPlay: s.Operation == "play"); break;
             case "arena:retry": await ArenaRetry(s.Operation ?? ""); break;
@@ -218,7 +222,9 @@ public sealed partial class MainWindow
             Surface.StartRanked = true; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.StartingGame = true;
             await ArenaRun(async () =>
             {
+                await ArenaSend();
                 await ArenaShareAll();
+                ArenaSharePads();
                 if (_arenaStop || _closed) return;
                 await _arena.PlayAsync(new ArenaAccount(_account), options);
             });
@@ -259,12 +265,15 @@ public sealed partial class MainWindow
         if (!ArenaTakesSettings || _arenaRoot == null) return;
         _arenaSynced = null;
         string root = _arenaRoot, value = Surface.GetSetting(key);
+        await _arenaTurn.WaitAsync();
         try
         {
             var r = await _arena!.SetSharedAsync(key, value);
-            if (!r.Ok) Updater.Log(root, "SSBU Arena: shared " + key + " not written: " + r);
+            if (r.Ok) _arenaRead = r.Rev ?? _arenaRead;   // (only what was written changed: nothing to read again)
+            else Updater.Log(root, "SSBU Arena: shared " + key + " not written: " + r);
         }
         catch (Exception e) { Updater.Log(root, "SSBU Arena: shared " + key + ": " + e.Message); }
+        finally { _arenaTurn.Release(); }
     }
 
     /// <summary>before a start: all of them, and SSBU Arena's input delay back to auto (ArenaShared.Fixed), read only when its
@@ -278,6 +287,75 @@ public sealed partial class MainWindow
             if (r.Ok) _arenaSynced = r.Rev; else Updater.Log(_arenaRoot, "SSBU Arena: settings before Play: " + r);
         }
         catch (Exception e) { Updater.Log(_arenaRoot, "SSBU Arena: settings before Play: " + e.Message); }
+    }
+
+    /// <summary>before a start: the Controls page's buttons and keys (ArenaPads.cs)</summary>
+    void ArenaSharePads()
+    {
+        if (_arenaRoot == null || _arena!.State.InstallDir is not { Length: > 0 } install) return;
+        try { ArenaPads.Send(_project!.ConfigFile("controllers.ini"), Path.Combine(install, "build", "config", "controllers.ini"), Path.Combine(_arenaRoot, "build", "cache", "arena", "controls_sent.txt")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Updater.Log(_arenaRoot, "SSBU Arena: controls before Play: " + e.Message); }
+    }
+
+    // ---- SSBU Arena's own settings (Settings > SSBU Arena), without its window
+
+    // SSBU-Arena.exe answers in about a second, so its list is read in the background, only when its settings files changed
+    // since (State.SettingsRev), and never after a change made here.
+    readonly SemaphoreSlim _arenaTurn = new(1, 1);   // (one at a time: each run reads its files, changes them and writes them)
+    readonly Dictionary<string, object> _arenaUnsent = [];
+    string? _arenaRead;   // (the revision the page shows)
+    int _arenaChange;
+
+    async Task ArenaReadRows()
+    {
+        if (!ArenaTakesSettings || !_arena!.State.Installed) { if (_arena != null && !Surface.Arena.State.Installed) { _arenaRead = null; Surface.ArenaRowsRead(null); } return; }
+        if (Surface.Arena.PlayBusy || _arenaTurn.CurrentCount == 0) return;
+        string rev = Surface.Arena.State.SettingsRev ?? "";
+        if (_arenaRead == rev) return;
+        await _arenaTurn.WaitAsync();
+        try
+        {
+            var read = await _arena!.GetSettingsAsync();
+            if (_closed || _arenaUnsent.Count > 0) return;
+            _arenaRead = read.Rev ?? rev;
+            Surface.ArenaRowsRead(read);
+        }
+        catch (Exception e) { _arenaRead = rev; if (_arenaRoot != null) Updater.Log(_arenaRoot, "SSBU Arena: settings not read: " + e.Message); }
+        finally { _arenaTurn.Release(); }
+    }
+
+    /// <summary>a row changed: sent with the others half a second after the last change</summary>
+    async void ArenaRowChanged(string id, object value)
+    {
+        _arenaUnsent[id] = value;
+        int change = ++_arenaChange;
+        await Task.Delay(500);
+        if (change == _arenaChange && !_closed) await ArenaSend();
+    }
+
+    async Task ArenaSend()
+    {
+        if (_arena == null || _arenaRoot == null || _arenaUnsent.Count == 0) return;
+        await _arenaTurn.WaitAsync();
+        ArenaSettingsResult r; bool wrong;
+        try
+        {
+            if (_arenaUnsent.Count == 0) return;
+            var values = new Dictionary<string, object>(_arenaUnsent); _arenaUnsent.Clear();
+            try { r = await _arena.SetSettingsAsync(values); }
+            catch (Exception e) { r = new ArenaSettingsResult { ErrorCode = ArenaCodes.Internal, ErrorName = ArenaCodes.Name(ArenaCodes.Internal), Message = e.Message }; }
+            wrong = !r.Ok || r.Rejected.Count > 0;
+            _arenaRead = wrong ? null : r.Rev ?? _arenaRead;
+        }
+        finally { _arenaTurn.Release(); }
+        if (_closed) return;
+        if (wrong)
+        {
+            Updater.Log(_arenaRoot, "SSBU Arena: settings not written: " + r);
+            Surface.Alert("SSBU Arena", UiLocale.Text(r.Ok ? "SSBU Arena did not take that change." : ArenaText.Error(r.ErrorName)));
+            await ArenaReadRows();   // (what it has kept)
+        }
+        else if (r.FollowUp.Contains("make-stages")) Surface.ArenaAskStages(() => _ = ArenaFix("make-stages", thenPlay: false));
     }
 
     // ---- removing

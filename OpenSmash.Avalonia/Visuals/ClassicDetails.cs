@@ -22,10 +22,10 @@ public sealed partial class ClassicSurface
     Rect _settingRect;
     int _settingsTab,_ddFirst=-1,_dropdownHoverIndex=-1;
     string? _openDropdownKey,_editingKey;
-    bool _settingsLoaded,_volTrackValid;
+    bool _settingsLoaded;
     float _settingsRowH,_settingsViewTop,_settingsViewH,_settingsMaxScroll,_settingsScroll,_settingsTrackTop,_settingsTrackH,_settingsThumbH;
     float[] _rowTop=[],_rowHeadH=[];   // (_rowHeadH: the height of the section heading over a row, 0: none)
-    float _volTrackX,_volTrackW;
+    readonly Dictionary<string,(float X,float W)> _levelTracks=new();   // (this frame's rows with a level: where each one's track is)
     double _ddAt;
     List<ModLine> _modLines=[];
     readonly HashSet<string> _knownGroups=[],_openGroups=[];
@@ -126,6 +126,7 @@ public sealed partial class ClassicSurface
     }
     public void ChangeSetting(string key,string value)
     {
+        if(IsArenaRow(key)){ArenaRowSet(key,value);_openDropdownKey=null;return;}   // (SSBU Arena's own: ArenaSettingsArtwork.cs)
         if(Project==null)return;
         if(!_settingsLoaded)LoadSettings();
         // (Online mode's Yuzu room and its rows: the launcher's own files - launcher.ini, config/yuzu_client.json - not the

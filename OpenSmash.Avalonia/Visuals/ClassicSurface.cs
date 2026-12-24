@@ -353,7 +353,7 @@ public sealed partial class ClassicSurface : Control
         var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
         if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
+        if(_pressed.StartsWith("vol:"))DragLevel((float)(p.X*_pixelScale));
         DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
         SideFollowPointer();InvalidateVisual();
@@ -369,7 +369,7 @@ public sealed partial class ClassicSurface : Control
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
         _pressed=HitAt(p);
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
+        if(_pressed.StartsWith("vol:"))DragLevel((float)(p.X*_pixelScale));
         DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_pressed==""&&_modal==null){if(e.ClickCount==2&&p.Y*_pixelScale<HeaderH*_s)ActionRequested?.Invoke("max");else DragRequested?.Invoke(e);}else { Focus();e.Pointer.Capture(this); }
         InvalidateVisual();

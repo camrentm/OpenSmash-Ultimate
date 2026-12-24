@@ -1775,6 +1775,14 @@
     "Close the game before rebuilding the shaders.": "셰이더를 다시 컴파일하기 전에 게임을 종료하세요.",
     "Some shaders could not be deleted": "일부 셰이더를 삭제할 수 없습니다",
     "Close the game, then try again.": "게임을 종료한 다음 다시 시도하세요.",
-    "The game was not rebuilt after the last update. Press Update to build it.": "지난 업데이트 후 게임이 다시 빌드되지 않았습니다. 업데이트를 누르면 빌드합니다."
+    "The game was not rebuilt after the last update. Press Update to build it.": "지난 업데이트 후 게임이 다시 빌드되지 않았습니다. 업데이트를 누르면 빌드합니다.",
+    "Also matches by code.": "코드로 하는 대전도 포함됩니다.",
+    "Make the stage backgrounds?": "스테이지 배경을 만들까요?",
+    "Make them": "만들기",
+    "Online rooms": "온라인 방",
+    "Ranked matches": "랭크전",
+    "SSBU Arena did not take that change.": "SSBU Arena가 이 변경을 적용하지 않았습니다.",
+    "Save replays": "리플레이 저장",
+    "They are made once from your game files (about 240 MB).": "게임 파일에서 한 번만 만듭니다(약 240MB)."
   }
 }
