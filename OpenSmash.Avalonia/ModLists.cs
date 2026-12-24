@@ -25,7 +25,8 @@ public sealed partial class MainWindow
 
     async Task CheckMods()
     {
-        CheckModIdle(); Surface.SetOperationLabel("Checking mods"); Surface.OperationRunning = true;
+        CheckModIdle(); if (Surface.NoModsYet) { Surface.Alert("Check mods", "No mods to check yet."); return; }
+        Surface.SetOperationLabel("Checking mods"); Surface.OperationRunning = true;
         try
         {
             var conflicts = ModResult(await Python("os_mods.py", "conflicts"));
@@ -117,6 +118,7 @@ public sealed partial class MainWindow
             return;
         }
         string? path;
+        if (Surface.NoModsYet) { Surface.Alert("Share mods", "No mods to share yet."); return; }   // (before a place for the file is asked for)
         if (Surface.FoldersHere) path = await PickFolder(UiLocale.Text("Share mods"), "Share mods", DownloadsFolder()) is { } folder ? FreeName(folder, "opensmash-mods", ".json") : null;
         else path = (await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             { Title = UiLocale.Text("Share mods"), SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [new FilePickerFileType(UiLocale.Text("Mod list") + " (*.json)") { Patterns = ["*.json"] }] }))?.TryGetLocalPath();

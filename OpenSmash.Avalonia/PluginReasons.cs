@@ -1,6 +1,8 @@
 namespace OpenSmash;
 public sealed partial class MainWindow
 {
+        static bool GameChanged(string reason) => !reason.Contains("patches.txt") && (OpenSmash.Core.BuildReason.ChangedFile(reason).Length > 0 || reason.Contains("newer than"));
+
         static string PluginRefreshWhy(List<string> waiting, string reason)
         {
             if (waiting.Count == 1)

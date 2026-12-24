@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -47,7 +48,8 @@ namespace OpenSmash.Launcher
         {
             if (Opening || asked.IsAddingCompleted || answer is { IsSet: false }) return;   // (still busy with the last one)
             var done = answer = new ManualResetEventSlim();
-            asked.Add(() => { what(); done.Set(); });
+            // (an error on this thread would end the launcher: the window goes on with what it had, and asks again)
+            asked.Add(() => { try { what(); } catch (Exception e) { Trace.WriteLine("controllers: " + e.Message); } finally { done.Set(); } });
             done.Wait(Moment);
         }
 

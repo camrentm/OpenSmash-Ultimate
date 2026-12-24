@@ -247,6 +247,60 @@ class OsMods(unittest.TestCase):
             self.assertIn('No space left', self.result(lines)['error'])
             self.assertEqual([n for n in os.listdir(os.path.join(self.dir, 'mods')) if 'ight' in n or n.startswith('.')], [])
 
+    def test_a_mod_in_use_is_not_lost_when_its_download_is_added_again(self):
+        tree = mods.Tree(self.dir)
+        with tempfile.TemporaryDirectory() as away:
+            folder = os.path.join(away, 'Night')
+            os.makedirs(os.path.join(folder, 'stage'))
+
+            def write(what):
+                with open(os.path.join(folder, 'stage', 'b.nutexb'), 'wb') as f:
+                    f.write(what)
+
+            def there():
+                with open(os.path.join(tree.mods, 'Night', 'stage', 'b.nutexb'), 'rb') as f:
+                    return f.read()
+            write(b'old')
+            self.assertEqual(mods.install(tree, folder, meta={'md5': 'a'}), ['Night'])
+            write(b'new')
+            rename = os.rename
+            for refused in ('Night', '.new-mod'):   # (Windows, with a file of that folder open: either step)
+                def busy(source, to):
+                    if os.path.basename(source) == refused:
+                        raise PermissionError(13, 'The process cannot access the file')
+                    rename(source, to)
+                with unittest.mock.patch('os.rename', busy), unittest.mock.patch('time.sleep'):
+                    with self.assertRaises(PermissionError):
+                        mods.install(tree, folder, meta={'md5': 'a'})
+                self.assertEqual((there(), 'Night' in self.state()['mods']), (b'old', True))
+            waits = []
+
+            def once(source, to):   # (a virus scanner: a moment later it goes)
+                if not waits:
+                    raise PermissionError(13, 'The process cannot access the file')
+                rename(source, to)
+            with unittest.mock.patch('os.rename', once), unittest.mock.patch('time.sleep', waits.append):
+                self.assertEqual(mods.install(tree, folder, meta={'md5': 'a'}), ['Night'])
+            self.assertEqual((there(), [n for n in os.listdir(tree.mods) if n.startswith('.')]), (b'new', []))
+
+    def test_a_list_held_for_a_moment_is_waited_for(self):
+        import builtins
+        tree = mods.Tree(self.dir)
+        tree.save(tree.load())
+        state = tree.load()
+        state['mods']['Alpha']['enabled'] = not state['mods']['Alpha']['enabled']
+        with open(tree.state_path, 'w', encoding='utf-8') as f:   # (as the game writes it: the copy is older now)
+            json.dump(state, f)
+        real, tries = builtins.open, []
+
+        def held(path, *more, **how):
+            if path == tree.state_path and len(tries) < 2:
+                tries.append(path)
+                raise PermissionError(13, 'The process cannot access the file')
+            return real(path, *more, **how)
+        with unittest.mock.patch('builtins.open', held), unittest.mock.patch('time.sleep'):
+            self.assertEqual(tree.read_state()['mods']['Alpha'], state['mods']['Alpha'])
+
     def test_export_then_import_a_list(self):
         listed = os.path.join(self.dir, 'mine.json')
         code, lines = self.run_cmd('export-list', listed)

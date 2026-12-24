@@ -392,7 +392,7 @@ public sealed partial class MainWindow
     // the game starts from; the players online and the leaderboard are then that region's.
     async Task RegionMeasure(string root)
     {
-        if (OfficialLobby.Override(root) != null || ServerRegion.Setting(root) != ServerRegion.Auto) return;
+        if (OfficialLobby.Override(root) != null || ServerRegion.Setting(root) != ServerRegion.Auto) { _regionUnknown = false; return; }   // (chosen meanwhile: nothing is missing)
         string was = OfficialLobby.Current(root);
         try { _regionUnknown = (await ServerRegion.Measure(root)).Region == null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException) { return; }

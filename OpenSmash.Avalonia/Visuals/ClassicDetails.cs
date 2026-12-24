@@ -284,6 +284,8 @@ public sealed partial class ClassicSurface
             _modPictures[name]=new(picture,image,Str(item,"thumb"),written);
             if(group!=""&&(!_modPictures.TryGetValue("g:"+group,out var pack)||pack.File==""&&pack.Url==""))_modPictures["g:"+group]=new(picture,image,Str(item,"group_thumb"),written);
         }
+        // (the code patches' switch does nothing without a mod: on its own it hid that there are none, and what to do about it)
+        if(!HasMods)_mods.Clear();
         BuildModLines();ModsArrived();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];

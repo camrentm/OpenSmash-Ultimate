@@ -61,7 +61,7 @@ public sealed partial class MainWindow
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
             if (type == "remove" && !sure)
             {   // (asked as on the Mods page)
-                Surface.Confirm("Remove mods?", OpenSmash.Launcher.UiLocale.Format("Remove {0} from your mods?", name), () => _ = MarketplaceMessage(message, true), "Remove");
+                Surface.Confirm("Remove mod?", OpenSmash.Launcher.UiLocale.Format("Remove {0} from your mods?", name), () => _ = MarketplaceMessage(message, true), "Remove");
                 return;
             }
             Surface.SetOperationLabel(type=="remove"?"Removing mod":OpenSmash.Launcher.UiLocale.Format("Installing {0}",name));

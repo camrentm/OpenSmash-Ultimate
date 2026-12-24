@@ -153,7 +153,9 @@ public sealed partial class ClassicSurface
         if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(tight ? SetupRed : ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
         PopFade(g, last); last = PushRound(g, n);
         bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
-        bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
+        // (before the first build there are no logs, but questions)
+        if (Installed || BuildBegun || _failedBefore) bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
+        else bx = SetupButton(g, "setup:guide", "Guide", "about", bx, by, "What you need and which game files work, in your browser.");
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
         PopFade(g, last);
         if (_setupSel == _setupNeed && SetupMissing(_setupNeed)) _help = OpenSmash.Launcher.UiLocale.Text(_setupNeedText);
@@ -217,7 +219,7 @@ public sealed partial class ClassicSurface
     Avalonia.Rect _nameRect;   // (where the text box goes: ClassicSurface.cs ArrangeOverride)
     void PaintNameRow(Graphics g, float x, float y, float w, float h, int k)
     {
-        float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Username", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
+        float s = _s, bh = 42 * s, from = SetupRow(g, Sel("setup:name"), "person", "Your name", x, y, w, h, x + Math.Min(330 * s, w * .34f), "Shown to other players online."), bw = x + w - 22 * s - from;
         using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, from, y + (h - bh) / 2, bw, bh, 0, _username.IsFocused);
         if (SetupMissing("setup:name")) using (var pen = new Pen(A(SetupRed), 3 * s)) g.DrawRectangle(pen, from, y + (h - bh) / 2, bw, bh);
         if (!NameWritten || string.IsNullOrEmpty(_username.Text))

@@ -136,6 +136,8 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             void Own(string method) => typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, null);
             window.WindowState = WindowState.Maximized; Own("HideWindow"); window.WindowState = WindowState.Normal; Own("ShowAfterGame");
             Check(window.IsVisible && window.WindowState == WindowState.Maximized, "end: a maximized launcher comes back maximized");
+            For(.2); window.WindowState = WindowState.Minimized; Own("HideWindow"); Own("ShowAfterGame");
+            Check(window.IsVisible && window.WindowState == WindowState.Maximized, "end: a maximized launcher that was minimized meanwhile comes back maximized: " + window.WindowState);
             window.WindowState = WindowState.Normal; window.Width = 1440; window.Height = 810; For(.2);
 
             window.Width = 1200; window.Height = 675; For(.2); var place = window.Position; Own("HideWindow"); Own("ShowAfterGame"); For(.2);

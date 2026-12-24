@@ -4,6 +4,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     bool _pluginPrompt,_newModsPrompt,_rebuildPrompt,_shaderPrompt,_updatePrompt,_updateDontShow;
+    bool _pluginPromptPlays=true;
     string _pluginPromptKind="update",_pluginPromptText="";
     readonly List<string> _newMods=[];
     TaskCompletionSource<string>? _changeChoice;
@@ -14,8 +15,10 @@ public sealed partial class ClassicSurface
     public string[] WaitingPlugins => _mods.Where(m=>m.Enabled&&m.Code=="waiting").Select(m=>m.Title).Distinct().ToArray();
     public Task<string> ShowNewMods(string[] names)
     {_newMods.Clear();_newMods.AddRange(names);_newModsPrompt=true;return ChangeChoice();}
-    public Task<string> ShowPluginPrompt(bool refresh,string text)
-    {_pluginPromptKind=refresh?"refresh":"update";_pluginPromptText=text;_pluginPrompt=true;return ChangeChoice();}
+    /// <param name="game">the game itself changed, no mod's plugin</param>
+    /// <param name="play">it holds up a start, which can go on without it</param>
+    public Task<string> ShowPluginPrompt(bool refresh,string text,bool game=false,bool play=true)
+    {_pluginPromptKind=refresh?"refresh":game?"game":"update";_pluginPromptPlays=play;_pluginPromptText=text;_pluginPrompt=true;return ChangeChoice();}
     public Task<string> ShowRebuildPrompt()
     {_rebuildPrompt=true;return ChangeChoice();}
     public Task<string> ShowShaderPrompt()
@@ -45,7 +48,6 @@ public sealed partial class ClassicSurface
         var completion=_changeChoice;_changeChoice=null;
         UpdateNativeControls();InvalidateVisual();completion?.TrySetResult(choice);
     }
-    bool ModHasPlugin(string name)=>Project!=null&&new ModChanges(Project).HasPlugin(name);
     bool ActivateChangePrompt(string id)
     {
         if(!_pluginPrompt&&!_newModsPrompt&&!_rebuildPrompt&&!_shaderPrompt&&!_updatePrompt)return false;

@@ -91,9 +91,11 @@ public sealed partial class ClassicSurface
                     if (!line.Child)
                     {
                         bool found = find.Length == 0 || line.Find.Contains(find, StringComparison.OrdinalIgnoreCase);
+                        bool patches = line.Names.Contains(OpenSmash.Core.LaunchPresets.CodePatchesName);   // (no mod: Play and Presets do not count it either)
+                        bool warns = line.HasChips && !patches;
                         bool on = line.Enabled || line.Mixed, off = !line.Enabled || line.Mixed;
-                        if (found) { counts[0]++; if (on) counts[1]++; if (off) counts[2]++; if (line.HasChips) counts[3]++; }
-                        keep = found && (_modShow == "on" ? on : _modShow == "off" ? off : _modShow == "warn" ? line.HasChips : true);
+                        if (found && !patches) { counts[0]++; if (on) counts[1]++; if (off) counts[2]++; if (warns) counts[3]++; }
+                        keep = found && (_modShow == "on" ? on : _modShow == "off" ? off : _modShow == "warn" ? warns : true);
                     }
                     if (keep) kept.Add(line);
                 }

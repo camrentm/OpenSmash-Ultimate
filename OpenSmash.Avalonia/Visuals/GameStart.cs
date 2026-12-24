@@ -70,7 +70,7 @@ public sealed partial class ClassicSurface
     {
         if (_behindGame && !GameIsUp) _behindGame = false;
         bool on = (StartingGame || _behindGame) && !HasPrompt;
-        if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) Sound(MenuSound.Start); if (on) _startColor = PanelColor(StartRanked ? "arena" : HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
+        if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) Sound(MenuSound.Start); else _warmOnce.Clear(); /* (Memory.cs let go of the pictures for the game) */ if (on) _startColor = PanelColor(StartRanked ? "arena" : HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
         float t = (float)(Now - _startAt), p = Lively ? Clamp01(t / (on ? .38f : .3f)) : 1;
         if (!on && p >= 1) return;
         float s = _s, top = HeaderH * s, cx = W / 2f, cy = top + (H - top) * .43f, far = MathF.Sqrt(cx * cx + MathF.Pow(Math.Max(cy - top, H - cy), 2)), r = 128 * s;

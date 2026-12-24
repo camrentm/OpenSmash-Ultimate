@@ -6,6 +6,7 @@ using OpenSmash;
 using OpenSmash.Core;
 using OpenSmash.Visuals;
 
+MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else Console.WriteLine("SKIP --real-window: Windows only"); return; }
@@ -39,6 +40,13 @@ if(args.Contains("--sounds"))
     string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--new-player"))
+{   // (only what a first-time player meets, NewPlayerChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-new-player-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--offline"))
@@ -517,6 +525,7 @@ try
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
     MenuFeelChecks.Run(root);
+    NewPlayerChecks.Run(root);NewPlayerChecks.NoController(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
