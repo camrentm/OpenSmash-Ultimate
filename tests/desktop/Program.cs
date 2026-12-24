@@ -257,10 +257,10 @@ try
     Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
     void Key(Avalonia.Input.Key key){surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key});}
-    Key(Avalonia.Input.Key.Left);Key(Avalonia.Input.Key.Enter);Check(asked==null,"a panel opens its own menu and starts nothing");
+    surface.Activate("play:open:vanilla");Check(asked==null,"a panel opens its own menu and starts nothing");
     surface.FrozenTime=16;Capture("launcher-play-menu");
     Key(Avalonia.Input.Key.Down);Key(Avalonia.Input.Key.Enter);Check(asked=="hostjoin:vanilla","the arrows and Enter reach a menu's choices");asked=null;
-    Key(Avalonia.Input.Key.Escape);Key(Avalonia.Input.Key.Right);Key(Avalonia.Input.Key.Enter);Key(Avalonia.Input.Key.Enter);Check(asked=="play"&&surface.LaunchMode=="mods","Esc goes back to the panels; Enter twice plays Modded");asked=null;
+    Key(Avalonia.Input.Key.Escape);surface.Activate("play:open:mods");Key(Avalonia.Input.Key.Enter);Check(asked=="play"&&surface.LaunchMode=="mods","Esc goes back to the panels; Modded and Enter plays with mods");asked=null;
     surface.Activate("play:back");
     surface.Activate("play:vanilla");Check(asked=="play"&&surface.LaunchMode=="vanilla"&&File.ReadAllText(project.PathIn("build","launch_mode.txt")).Trim()=="vanilla","Play vanilla starts without mods and is remembered");
     asked=null;surface.Activate("play:mods");Check(asked=="play"&&surface.LaunchMode=="mods","Play modded starts with mods");

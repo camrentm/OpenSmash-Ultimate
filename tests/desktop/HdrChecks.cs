@@ -180,8 +180,8 @@ static class HdrChecks
         string Selected() => ((string[])choices.GetValue(surface)!)[(int)choice.GetValue(surface)!];
         void Press(Key key) => surface.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key });
         choice.SetValue(surface, 0);
-        Press(Key.Down); Check(Selected() == "play:open:hdr", "Down goes from Vanilla to the panel under it");
-        Press(Key.Right); Check(Selected() == "play:open:arena", "Right goes to Ranked");
+        Press(Key.Down); Check(Selected() == "play:open:hdr", "Down goes from Ranked to the panel under it");
+        Press(Key.Right); Check(Selected() == "play:open:vanilla", "Right goes to Vanilla");
         Press(Key.Up); Check(Selected() == "play:open:mods", "Up goes to the panel above");
         Press(Key.Left); Press(Key.Down); Press(Key.Enter); Check(Selected() == "hdr:play", "Enter opens HDR's menu on Play");
         Press(Key.Right); Check(Selected() == "hdr:room", "Right goes to the choices beside Play");
