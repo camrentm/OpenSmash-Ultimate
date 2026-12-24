@@ -26,6 +26,13 @@ if(args.Contains("--moves"))
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--sounds"))
+{   // (only what a press sounds and looks like, MenuFeelChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--starts"))
 {   // (only from Play to the game and back, StartChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-starts-").FullName;
@@ -40,6 +47,13 @@ if(args.Contains("--stress"))
     if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
     if(args.Contains("memory")){string only=Directory.CreateTempSubdirectory("opensmash-memory-").FullName;try{StabilityChecks.Memory(only,args.Select(a=>int.TryParse(a,out int n)?n:0).Append(60).First(n=>n>15));}finally{Directory.Delete(only,true);}return;}
     StressChecks.Longer(args);return;
+}
+if(args.Contains("--pad-tour"))
+{   // (only the walk over every page with a controller, PadTourChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-pads-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
+    return;
 }
 if(args.Contains("--input-fixture"))
 {
@@ -476,6 +490,7 @@ try
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
+    PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
@@ -484,6 +499,7 @@ try
     ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     FeelChecks.Run(root);
+    MenuFeelChecks.Run(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

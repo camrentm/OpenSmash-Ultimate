@@ -1754,6 +1754,9 @@
     "The game crashed in the plugin {0}, one of the plugins every modded game loads.": "MODを使うと必ず読み込まれるプラグイン {0} の中でゲームが落ちました。",
     "The game crashed in the game's code, called from the plugin {0}.": "プラグイン {0} から呼び出されたゲームのコード内でゲームが落ちました。",
     "The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".": "MOD「{1}」のプラグイン {0} から呼び出されたゲームのコード内でゲームが落ちました。",
-    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "MODを使うと必ず読み込まれるプラグイン {0} から呼び出されたゲームのコード内でゲームが落ちました。"
+    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "MODを使うと必ず読み込まれるプラグイン {0} から呼び出されたゲームのコード内でゲームが落ちました。",
+    "{0} chosen": "{0}件選択中",
+    "Nothing to choose in here.": "ここには選べるものがありません。",
+    "Close OpenSmash?": "OpenSmashを閉じますか？"
   }
 }

@@ -13,6 +13,23 @@ public sealed partial class MainWindow
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    /// <param name="kind">what the files are, for the system's window</param>
+    /// <param name="endings">.zip</param>
+    async Task<string[]> PickFiles(string title, string heading, string kind, string[] endings, bool many, bool others = false)
+    {
+        if (Surface.FoldersHere) return await Surface.ChooseFiles(heading, endings, many, DownloadsFolder());
+        // (both cases: a file window on Linux tells .NSP from .nsp)
+        var type = new FilePickerFileType(kind) { Patterns = [.. endings.SelectMany(e => new[] { "*" + e, "*" + e.ToUpperInvariant() })] };
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = many, FileTypeFilter = others ? [type, FilePickerFileTypes.All] : [type] });
+        return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
+    }
+    /// <summary>where a file that was fetched most likely is; "" without one: the places of this computer</summary>
+    static string DownloadsFolder()
+    {
+        string at = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        return Directory.Exists(at) ? at : "";
+    }
+
     // Where the emulators keep the keys, for those that are there.
     static string[] KeyPlaces()
     {

@@ -1,5 +1,6 @@
 // The folders on the screen: a controller's way to choose one, where the mouse and the keys have the system's own window. Confirm
 // opens the chosen folder, back goes up to the one it lies in, and the start button (or the yellow answer) takes the open one.
+// Asked for files, it shows those that fit, the newest first: confirm takes one, or marks it where several can be taken at once.
 using System.Drawing;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -7,13 +8,17 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     /// <param name="Fits">it holds what is looked for (its keys, say)</param>
-    sealed record FolderRow(string Path, string Name, bool Fits, bool Hidden);
+    sealed record FolderRow(string Path, string Name, bool Fits, bool Hidden, bool File = false);
     sealed class FolderList
     {
         public string Title = "", At = "", Chosen = "folder:use", Trouble = "", FitText = "";
         public Func<string, bool>? Fits; public string[] Places = [];
+        /// <summary>the endings of the files asked for (.zip); null for a folder</summary>
+        public string[]? Files; public bool Many; public readonly List<string> Marked = [];
+        /// <summary>the yellow answer can be given: a folder is open, or something is marked</summary>
+        public bool Ready => Files != null ? Marked.Count > 0 : At != "" && Trouble == "";
         public List<FolderRow> Rows = []; public bool Reading, AtFits; public int First, Way = 1, Asked; public double MovedAt = -9;
-        public readonly TaskCompletionSource<string?> Done = new();
+        public readonly TaskCompletionSource<string[]> Done = new();
     }
     FolderList? _folders; double _foldersAt;
     const int FolderRows = 6;
@@ -25,14 +30,20 @@ public sealed partial class ClassicSurface
     /// <summary>asks for a folder; null when none was chosen</summary>
     /// <param name="start">where to begin: the folder chosen before, or "" for the places of this computer</param>
     /// <param name="file">a file the folder should hold: the folders that do have a check mark</param>
-    public Task<string?> ChooseFolder(string title, string start = "", string file = "", string found = "", params string[] places)
+    public async Task<string?> ChooseFolder(string title, string start = "", string file = "", string found = "", params string[] places)
+        => (await OpenFolders(new() { Title = title, FitText = found, Fits = file == "" ? null : at => File.Exists(Path.Combine(at, file)), Places = places }, start)).FirstOrDefault();
+
+    /// <summary>asks for files; none when nothing was chosen</summary>
+    /// <param name="endings">those that are shown: .zip</param>
+    public Task<string[]> ChooseFiles(string title, string[] endings, bool many, string start = "") => OpenFolders(new() { Title = title, Files = endings, Many = many }, start);
+
+    Task<string[]> OpenFolders(FolderList list, string start)
     {
-        _folders?.Done.TrySetResult(null);
-        _folders = new() { Title = title, FitText = found, Fits = file == "" ? null : at => File.Exists(Path.Combine(at, file)), Places = places };
-        _foldersAt = Now; string from = ""; try { if (start != "" && Directory.Exists(start)) from = Path.GetFullPath(start); } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+        _folders?.Done.TrySetResult([]);
+        _folders = list; _foldersAt = Now; string from = ""; try { if (start != "" && Directory.Exists(start)) from = Path.GetFullPath(start); } catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
         var asked = _folders.Done.Task; OpenFolder(from); UpdateNativeControls(); return asked;
     }
-    void CloseFolders(string? chosen)
+    void CloseFolders(params string[] chosen)
     {
         if (_folders is not { } f) return;
         _folders = null; _hover = ""; UpdateNativeControls(); InvalidateVisual(); f.Done.TrySetResult(chosen);
@@ -63,6 +74,9 @@ public sealed partial class ClassicSurface
         var rows = new List<FolderRow>();
         try
         {
+            if (f.Files is { } endings)
+                rows.AddRange(new DirectoryInfo(at).EnumerateFiles().Where(d => endings.Contains(d.Extension, StringComparer.OrdinalIgnoreCase) && !d.Name.StartsWith('.'))
+                    .OrderByDescending(d => d.LastWriteTimeUtc).Select(d => new FolderRow(d.FullName, d.Name, false, false, true)));
             foreach (var d in new DirectoryInfo(at).EnumerateDirectories())
             {
                 bool hidden = d.Name.StartsWith('.') || d.Attributes.HasFlag(FileAttributes.Hidden);
@@ -71,7 +85,7 @@ public sealed partial class ClassicSurface
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return ([], false, "This folder can't be opened."); }
-        return ([.. rows.OrderBy(r => r.Hidden).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)], f.Fits?.Invoke(at) == true, "");
+        return ([.. rows.Where(r => r.File), .. rows.Where(r => !r.File).OrderBy(r => r.Hidden).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)], f.Fits?.Invoke(at) == true, "");
     }
 
     /// <param name="from">the folder this one is reached from: its row is chosen on the way up</param>
@@ -84,7 +98,7 @@ public sealed partial class ClassicSurface
             if (_folders != f || f.Asked != asked) return;   // (closed, or already in another one)
             (f.At, f.Rows, f.AtFits, f.Trouble, f.Reading, f.Way, f.MovedAt) = (at, read.Rows, read.Fits, read.Trouble, false, from == "" ? 1 : -1, Now);
             int row = from == "" ? f.Rows.FindIndex(r => r.Fits) : f.Rows.FindIndex(r => r.Path == from);
-            f.Chosen = at != "" && (f.AtFits || f.Rows.Count == 0) ? "folder:use" : f.Rows.Count == 0 ? "folder:cancel" : "folder:row:" + Math.Max(0, row);
+            f.Chosen = f.Files == null && at != "" && (f.AtFits || f.Rows.Count == 0) ? "folder:use" : f.Rows.Count == 0 ? "folder:cancel" : "folder:row:" + Math.Max(0, row);
             f.First = 0; if (_keys) _hover = f.Chosen; FolderInSight(f); InvalidateVisual();
         }
         // (a sleeping disk or a network folder can take its time: read beside the window)
@@ -93,7 +107,7 @@ public sealed partial class ClassicSurface
     }
     void FolderUp()
     {
-        var f = _folders!; if (f.At == "") { CloseFolders(null); return; }
+        var f = _folders!; if (f.At == "") { CloseFolders(); return; }
         string? up = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(f.At)); Sound(MenuSound.Back); OpenFolder(up ?? "", f.At);
     }
     static int FolderRowAt(FolderList f) => f.Chosen.StartsWith("folder:row:") ? int.Parse(f.Chosen[11..]) : -1;
@@ -106,7 +120,7 @@ public sealed partial class ClassicSurface
     void FolderKeyDown(Key key)
     {
         var f = _folders!; _keys = true; int at = FolderRowAt(f), last = f.Rows.Count - 1; string to = f.Chosen;
-        string down = f.At != "" ? "folder:use" : "folder:cancel";   // (there is nothing to take among the places)
+        string down = f.Files != null ? f.Ready ? "folder:use" : "folder:cancel" : f.At != "" ? "folder:use" : "folder:cancel";   // (there is nothing to take among the places)
         switch (key)
         {
             case Key.Escape or Key.Back: FolderUp(); return;
@@ -127,11 +141,15 @@ public sealed partial class ClassicSurface
     void ActivateFolder(string id)
     {
         var f = _folders!; if (!id.StartsWith("folder:") || id == "folder:block") return;
-        if (id == "folder:cancel") { Sound(MenuSound.Back); CloseFolders(null); return; }
+        if (id == "folder:cancel") { Sound(MenuSound.Back); CloseFolders(); return; }
         if (id == "folder:up") { FolderUp(); return; }
-        if (id == "folder:use") { if (f.At == "" || f.Trouble != "") { Bump(Key.Right); return; } Sound(MenuSound.Choose); CloseFolders(f.At); return; }
+        if (id == "folder:use") { if (!f.Ready) { Bump(Key.Right); return; } Sound(MenuSound.Choose); CloseFolders(f.Files != null ? [.. f.Marked] : [f.At]); return; }
         if (f.Reading || !int.TryParse(id[11..], out int row) || row < 0 || row >= f.Rows.Count) return;
-        Sound(MenuSound.Choose); f.Chosen = id; OpenFolder(f.Rows[row].Path);
+        Sound(MenuSound.Choose); f.Chosen = id; var chosen = f.Rows[row];
+        if (!chosen.File) OpenFolder(chosen.Path);
+        else if (!f.Many) CloseFolders(chosen.Path);
+        else if (!f.Marked.Remove(chosen.Path)) f.Marked.Add(chosen.Path);
+        InvalidateVisual();
     }
     bool FolderWheel(double by)
     {
@@ -160,7 +178,7 @@ public sealed partial class ClassicSurface
         PromptHead(g, f.Title, x, y, w);
 
         // where it is, and that it holds what is looked for
-        float top = y + 60 * s, left = x + pad, inner = w - 2 * pad; var pf = FB(18 * s); string found = f.AtFits ? OpenSmash.Launcher.UiLocale.Text(f.FitText) : "";
+        float top = y + 60 * s, left = x + pad, inner = w - 2 * pad; var pf = FB(18 * s); string found = f.Marked.Count > 0 ? OpenSmash.Launcher.UiLocale.Format("{0} chosen", f.Marked.Count) : f.AtFits ? OpenSmash.Launcher.UiLocale.Text(f.FitText) : "";
         float said = found == "" ? 0 : ArtworkTheme.TextWidth(g, found, pf, 0, false) + 34 * s, z = 24 * s, line = top + 34 * s; Color good = Color.FromArgb(255, 24, 128, 62);
         DrawMarkIn(g, "folder", left, line - z / 2, z, A(OptSlate));
         string where = f.At == "" ? OpenSmash.Launcher.UiLocale.Text("This computer") : FolderPath(g, f.At, pf, inner - 40 * s - said);
@@ -176,16 +194,16 @@ public sealed partial class ClassicSurface
             {
                 string id = "folder:row:" + i; bool on = _hover == id; if (on) chosen = i; if (on != (pass == 1)) continue;
                 var row = f.Rows[i]; float ry = list + (i - first) * pitch; var lean = g.Save(); Sink(g, id, left, ry, rw, rowH, .985f); if (on) Lean(g);
-                OptRow(g, left, ry, rw, rowH, left + rw - 70 * s, "folder", [], 20 * s, on, OptSince(id));
+                OptRow(g, left, ry, rw, rowH, left + rw - 70 * s, row.File ? "note" : "folder", [], 20 * s, on, OptSince(id));
                 string shown = row.Name; float room = rw - 70 * s - rowH * 1.5f; while (shown.Length > 1 && ArtworkTheme.TextWidth(g, shown, name, 0, false) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 ArtworkTheme.DrawText(g, shown, name, A(on ? Color.White : ArtworkTheme.Fade(Color.FromArgb(255, 228, 234, 242), row.Hidden ? .62f : 1)), left + rowH * 1.24f, ry, room, rowH, localize: false);
                 float mid = left + rw - 32 * s, cy = ry + rowH / 2;
-                if (row.Fits) DrawMarkIn(g, "check", mid - 13 * s, cy - 13 * s, 26 * s, A(good));
-                else Poly(g, on ? OptInk : Color.FromArgb(255, 140, 150, 160), (mid - 5 * s, cy - 9 * s), (mid + 7 * s, cy), (mid - 5 * s, cy + 9 * s));
+                if (row.Fits || f.Marked.Contains(row.Path)) DrawMarkIn(g, "check", mid - 13 * s, cy - 13 * s, 26 * s, A(good));
+                else if (!row.File) Poly(g, on ? OptInk : Color.FromArgb(255, 140, 150, 160), (mid - 5 * s, cy - 9 * s), (mid + 7 * s, cy), (mid - 5 * s, cy + 9 * s));
                 g.Restore(lean); if (i >= f.First && i < f.First + FolderRows) AddHit(id, left, list + (i - f.First) * pitch, rw, rowH);
             }
         if (chosen < 0) OptSince("");
-        if (f.Rows.Count == 0 && !f.Reading) ArtworkTheme.DrawText(g, f.Trouble != "" ? f.Trouble : "No folders in here.", FB(19 * s), A(Color.FromArgb(255, 96, 106, 116)), left, list, inner, FolderRows * pitch - 20 * s, StringAlignment.Center);
+        if (f.Rows.Count == 0 && !f.Reading) ArtworkTheme.DrawText(g, f.Trouble != "" ? f.Trouble : f.Files != null ? "Nothing to choose in here." : "No folders in here.", FB(19 * s), A(Color.FromArgb(255, 96, 106, 116)), left, list, inner, FolderRows * pitch - 20 * s, StringAlignment.Center);
         g.Restore(clip); _alpha = e;
         if (bar > 0)
         {   // how far down the list is
@@ -196,8 +214,9 @@ public sealed partial class ClassicSurface
 
         // the answers
         float aw = Math.Min(250 * s, (inner - 16 * s) / 2), ah = 50 * s, ay = y + h - ah - 24 * s;
-        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - 2 * aw - 16 * s, ay, aw, ah, AnswerPx * s);
-        PaintAnswer(g, new("folder:use", "Use this folder", true, f.At != "" && f.Trouble == ""), left + inner - aw, ay, aw, ah, AnswerPx * s);
+        bool alone = f.Files != null && !f.Many;   // (one file: confirm on it is the answer)
+        PaintAnswer(g, new("folder:cancel", "Cancel"), left + inner - (alone ? aw : 2 * aw + 16 * s), ay, aw, ah, AnswerPx * s);
+        if (!alone) PaintAnswer(g, new("folder:use", f.Files != null ? "Add" : "Use this folder", true, f.Ready), left + inner - aw, ay, aw, ah, AnswerPx * s);
         PopFade(g, st);
     }
 }

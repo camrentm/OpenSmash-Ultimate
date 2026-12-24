@@ -70,7 +70,8 @@ public sealed partial class ClassicSurface
         if (on != _startOn) { (_startOn, _startAt) = (on, Now); if (on) Sound(MenuSound.Start); if (on) _startColor = PanelColor(StartRanked ? "arena" : HdrLaunch ? "hdr" : LaunchMode == "vanilla" ? "vanilla" : "mods"); }
         float t = (float)(Now - _startAt), p = Lively ? Clamp01(t / (on ? .38f : .3f)) : 1;
         if (!on && p >= 1) return;
-        float s = _s, top = HeaderH * s, cx = W / 2f, cy = top + (H - top) * .43f, far = MathF.Sqrt(cx * cx + H * H), r = 128 * s;
+        float s = _s, top = HeaderH * s, cx = W / 2f, cy = top + (H - top) * .43f, far = MathF.Sqrt(cx * cx + MathF.Pow(Math.Max(cy - top, H - cy), 2)), r = 128 * s;
+        // (the hole starts just outside the corners: any wider, and nothing would be seen to happen at first)
         float shut = on ? p * p : 1 - p * p, open = far * (1 - shut);
         if (on) _hits.Clear();   // (nothing of the page under it can be pressed or lights up)
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, H - top));
@@ -107,7 +108,7 @@ public sealed partial class ClassicSurface
         {
             float w = 190 * s, h = 46 * s, x = cx - w / 2, y = Math.Min(H - h - 26 * s, cy + r + 160 * s);
             AddHit("play:stop", x, y, w, h);
-            PaintAnswer(g, new("play:stop", "Cancel"), x, y, w, h, AnswerPx * s);
+            var st = PushFade(g, Lively ? Clamp01((t - .55f) / .12f) : 1, 0); PaintAnswer(g, new("play:stop", "Cancel"), x, y, w, h, AnswerPx * s); PopFade(g, st);
         }
         g.Restore(clip);
     }

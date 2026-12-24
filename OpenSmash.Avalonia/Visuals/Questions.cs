@@ -123,7 +123,7 @@ public sealed partial class ClassicSurface
             bool dense = UiLocaleText(a.Text).Any(c => c >= 0x2e80);   // (kanji and hangul fill up under a black edge at this size)
             if (dense && on && a.Main && !a.Loses) ink = Color.FromArgb(255, 60, 40, 8);
             PaintWord(g, a.Text, x + w / 2, y + h / 2, Math.Min(px, px * (w - 28 * s) / Math.Max(1, WordWidth(a.Text, px))), ink, on && !dense ? 1 : 0);
-        });
+        }, on);
         if (a.On) AddHit(a.Id, x, y, w, h);
     }
 

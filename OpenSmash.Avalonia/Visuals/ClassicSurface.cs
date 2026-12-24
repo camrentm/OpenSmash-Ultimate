@@ -322,6 +322,7 @@ public sealed partial class ClassicSurface : Control
         PaintQuestions(g,W,H);   // (Questions.cs)
         PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
         SelectionSound();   // (MenuSounds.cs)
+        ButtonsSeen();   // (SettingsMenu.cs)
     }
     // The window has no system frame, so its outer few pixels act as the resize border.
     WindowEdge? EdgeAt(Avalonia.Point p)
@@ -412,6 +413,7 @@ public sealed partial class ClassicSurface : Control
         {
             if(HandleFocusKey(e.Key)){}   // (PadMenu.cs)
             else if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
+            else if(e.Key==Key.Escape)Bump(Key.Right);   // (this one has to be answered)
             else if(e.Key==Key.Enter&&_newModsPrompt)FinishChangeChoice("enable");
             else if(e.Key==Key.Enter&&_rebuildPrompt)FinishChangeChoice("refresh");
             else if(e.Key==Key.Enter&&_updatePrompt)FinishChangeChoice("update");
@@ -444,7 +446,10 @@ public sealed partial class ClassicSurface : Control
         if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
-        Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
+        Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)
+    }
+    void CarryOut(string id)
+    {
         if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;

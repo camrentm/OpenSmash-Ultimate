@@ -2411,6 +2411,9 @@
     "The game crashed in the plugin {0}, one of the plugins every modded game loads.": "游戏在插件 {0} 中崩溃，只要使用模组就会加载它。",
     "The game crashed in the game's code, called from the plugin {0}.": "游戏在插件 {0} 调用的游戏代码中崩溃。",
     "The game crashed in the game's code, called from the plugin {0}, from the mod \"{1}\".": "游戏在模组“{1}”的插件 {0} 调用的游戏代码中崩溃。",
-    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "游戏在插件 {0} 调用的游戏代码中崩溃，只要使用模组就会加载该插件。"
+    "The game crashed in the game's code, called from the plugin {0}, one of the plugins every modded game loads.": "游戏在插件 {0} 调用的游戏代码中崩溃，只要使用模组就会加载该插件。",
+    "{0} chosen": "已选择 {0} 个",
+    "Nothing to choose in here.": "这里没有可选择的内容。",
+    "Close OpenSmash?": "要关闭 OpenSmash 吗？"
   }
 }

@@ -173,7 +173,7 @@ public sealed partial class ClassicSurface
     bool HandleRoomsKey(Key key)
     {
         var boxes = new[] { _roomServer, _roomNick, _roomPassword }; int typing = Array.FindIndex(boxes, b => b is { IsFocused: true });
-        if (typing < 0) return HandleFocusKey(key);
+        if (typing < 0) { if (HandleFocusKey(key)) return true; if (key is not (Key.Left or Key.Right)) return false; Bump(key); return true; }   // (Feel.cs)
         if (key is not (Key.Up or Key.Down)) return false;
         _hover = "rooms:field:" + typing; _keys = true; Focus();
         return HandleFocusKey(key);
