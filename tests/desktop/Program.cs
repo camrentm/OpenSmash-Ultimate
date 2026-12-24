@@ -282,7 +282,7 @@ try
     Check(surface.GetSetting("volume")=="45"&&File.ReadAllText(project.ConfigFile("display.ini")).Contains("volume = 45"),"original settings controls persist game configuration");
     Capture("launcher-settings");
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");Capture("launcher-settings-shader-progress");surface.ShaderActivity(false);
-    // (the tabs by name: Game, Display & Graphics, Controls, Online, Manage install's Update and Storage)
+    // (the tabs by name: Game, Display & Graphics, Controls, Online, Manage Install's Update and Storage)
     var tabNames=((Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settingsTabs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!)
         .Cast<object>().Select(t=>(string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray();
     foreach(var (tabName,name) in new[]{("Display & Graphics","graphics"),("Controls","controllers"),("Online","online"),("Update","update"),("Storage","storage")})
@@ -339,10 +339,17 @@ try
     {   // (the keys on the Mods page: the actions are one row of tiles, the list is under them)
         int Picked()=>(int)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_sel",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
         void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
-        surface.Navigate("play");surface.Navigate("mods");
+        string At(){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();return (string)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_modBar",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;}
+        surface.Navigate("play");At();surface.Navigate("mods");
+        Check(At()==""&&Picked()==6,"mods keys: the page opens on its first mod");
+        Go(Avalonia.Input.Key.Up);Check(At()=="modshow:all","mods keys: Up from the first mod goes to the line over the list");
+        Go(Avalonia.Input.Key.Left);Check(At()=="modfind","mods keys: Left there goes to the search");
+        Go(Avalonia.Input.Key.Up);Check(At()==""&&Picked()==0,"mods keys: Up again goes to the actions");
         Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
-        Go(Avalonia.Input.Key.Down);Check(Picked()==6,"mods keys: Down goes from the actions to the first mod");
-        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Up);Go(Avalonia.Input.Key.Up);Check(Picked()==0,"mods keys: Up from the first mod goes back to the actions");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==7,"mods keys: Down goes through the line over the list to the mods");
+        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, its tile is picked");
+        typeof(OpenSmash.Visuals.ClassicSurface).GetField("_openDropdownKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.SetValue(surface,"modpick:pack");
+        Go(Avalonia.Input.Key.Escape);Check(surface.CurrentView=="mods","mods keys: Esc closes an open list of colors and stays on the page");
     }
     TypeText("blue");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: typing keeps the mods whose name holds the text");
     surface.Activate("modfind:clear");TypeText("ann");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: an author's name finds the mod");
@@ -372,9 +379,17 @@ try
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
     Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
+    {   // (what a download says stands on the page in words; the log only opens when it is asked for)
+        void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}
+        surface.PluginActivity(true);surface.PluginActivity(true,"libsmashline_hook.nro 2.1: fetched");surface.PluginActivity(false,"Check your internet connection, then try again.",true);
+        Frame(26);Capture("launcher-plugins-stopped");
+        Key(Avalonia.Input.Key.Down);Frame(27);Check((string?)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_help",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)=="The log shows up here.","plugins: Down picks the log button");
+        Key(Avalonia.Input.Key.Enter);Frame(28);Check(surface.HasPrompt,"plugins: the log opens in a box");Capture("launcher-plugins-log");
+        surface.Activate("modal:yes");Frame(29);Check(!surface.HasPrompt,"plugins: the log closes again");
+    }
     surface.Navigate("play");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
     // Avalonia reads DrawImage's source rect in pixels; a DPI-scaled frame was cropped and magnified on a 175% monitor.
-    var frameDpi=((Avalonia.Media.Imaging.WriteableBitmap)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Dpi;
+    var frameDpi=((OpenSmash.Visuals.WindowFrame)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Pixels.Dpi;
     Check(frameDpi==new Vector(96,96),"the launcher frame is drawn 1:1 at every monitor scaling");
     {   // (the header's Settings, wherever it is)
         var hits=(List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
@@ -422,6 +437,9 @@ try
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);
+    KeyboardChecks.Run(root);
+    PadMenuChecks.Run(root);
+    SetupChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
@@ -432,6 +450,8 @@ try
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    WindowFrameChecks.Run(root);
+    PaceChecks.Run(root);
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

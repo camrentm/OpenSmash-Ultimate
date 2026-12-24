@@ -59,11 +59,11 @@ public sealed partial class ClassicSurface : Control
         set {_frozenTime=value;if(value.HasValue){_lastTick=value.Value;_pendingDt=0;}}
     }
 
-    readonly TextBox _username = new() { PlaceholderText="Shown to other players online", MaxLength=32,
+    readonly TextBox _username = new() { MaxLength=32,
         Background=Avalonia.Media.Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(1,0), MinHeight=0, VerticalContentAlignment=Avalonia.Layout.VerticalAlignment.Center };
     readonly Stopwatch _clock = Stopwatch.StartNew();
     bool _animating;
-    WriteableBitmap? _frame;
+    WindowFrame? _frame;
     double _pixelScale=1;
     Bitmap? _logo;
     float _s=1, _alpha=1;
@@ -100,7 +100,8 @@ public sealed partial class ClassicSurface : Control
     sealed class Step
     {
         public string Id="",Title="",State="wait",Msg="";
-        public double Est=10,Secs,Done,Total;
+        public double Est=10,Secs,Done,Total,Share=-1; // Share: how far the build's own bar says the step is (0 to 1, -1 without one)
+        public double? Left;                           // and the seconds it says are left
         public bool EstP;
         public DateTime? T0;
     }
@@ -113,11 +114,11 @@ public sealed partial class ClassicSurface : Control
     bool? _doneOk;
     DateTime _jobStart,_jobEnd;
     string _status="Looking for your game files…";
-    Color _statusColor=Color.FromArgb(180,180,176);
     bool Installed => Project?.IsBuilt==true;
     sealed class Prompt
     {
-        public string Title="",Body="",Yes="OK",Mid="",No="";
+        public string Title="",Body="",Small="",Yes="OK",Mid="",No="";
+        public List<FoundFile>? Files;   // (FileCheck.cs)
         public Action? OnYes,OnMid,OnNo;
     }
     Prompt? _modal;
@@ -126,32 +127,35 @@ public sealed partial class ClassicSurface : Control
     {
         Focusable=true;
         SizeChanged+=(_,_)=>UpdateNativeControls();
-        _username.FontFamily=new Avalonia.Media.FontFamily(OperatingSystem.IsWindows()?"Segoe UI":"avares://OpenSmash.Avalonia/Assets/Inter-Regular.ttf#Inter");
-        _settingEdit.FontFamily=_username.FontFamily;
+        _username.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-Medium.ttf#M PLUS 1p");   // (as the row round it)
+        _settingEdit.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-ExtraBold.ttf#M PLUS 1p ExtraBold");   // (as the row shows it when it is not being typed)
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
-        ApplyLook();InitializeDetails();   // (Look.cs)
+        ApplyLook();InitializeDetails();InitializeSetup();   // (ApplyLook: Look.cs)
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
-        AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;NextFrame();}};
-        DetachedFromVisualTree+=(_,_)=>_animating=false;
+        AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;_resting=false;NextFrame();}};
+        foreach(var input in new Avalonia.Interactivity.RoutedEvent[]{KeyDownEvent,KeyUpEvent,PointerWheelChangedEvent,PointerReleasedEvent})
+            AddHandler(input,(EventHandler<Avalonia.Interactivity.RoutedEventArgs>)((_,_)=>InvalidateVisual()),Avalonia.Interactivity.RoutingStrategies.Bubble,true);   // (whatever a key or the wheel changed is seen at once)
+        DetachedFromVisualTree+=(_,_)=>{_animating=false;_rest?.Stop();};   // (Pace.cs)
     }
 
-    void NextFrame()=>TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_=>{if(!_animating)return;Tick();NextFrame();});
     void Tick()
     {
         UpdateNativeControls();
         _loadOn=StartingGame||OperationRunning||GameRunning||ModsRunning;_loadLabel=StartingGame?"Starting the game":OperationRunning?_operationLabel:GameRunning?"Game running":"Mod manager open";
-        if(GameRunning&&!StartingGame&&!IsEffectivelyVisible&&_scenes.Count>0)DropPictures();   // (PlayScenes.cs)
         double now=Now;
         if(StartingGame)_loadProgress=Math.Min(.92f,.08f+(float)(now-_startingAt)/45f);
         _pendingDt+=Math.Max(0,now-_lastTick);_lastTick=now;
         if(TopLevel.GetTopLevel(this) is Window window)
-        {if(window.WindowState==WindowState.Minimized){_pendingDt=0;return;}if(!window.IsActive&&_pendingDt<.05)return;}
+        if(window.WindowState==WindowState.Minimized||!IsEffectivelyVisible||GameRunning&&!StartingGame&&!window.IsActive){_pendingDt=0;if(_scenes.Count>0&&Now-_wokenAt>2)DropPictures();return;}   // (nobody looks: PlayScenes.cs)
+        else if(_pendingDt<SetupRest(window.IsActive))return;
         float dt=(float)Math.Min(.1,_pendingDt);_pendingDt=0;
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
-        if(FrozenTime==null)InvalidateVisual();
+        SideFollowPointer();   // (SettingsColumn.cs)
+        if(FrozenTime==null){PollPads();base.InvalidateVisual();}
+        _paintedAt=Now;
     }
     // The list the last status check returned, so rows show at once; the check that follows replaces it.
     public string SavedModsFile(Project project)=>project.PathIn("build","work","launcher_mods.json");
@@ -177,10 +181,10 @@ public sealed partial class ClassicSurface : Control
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
-    public void StartEntrance(){StartEntranceClock();_entering=true;}
+    public void StartEntrance(){StartEntranceClock();_entering=true;UpdateNativeControls();}
     // (the first frame makes the page's pictures, which takes longest: what moves starts after it, so that none of it is missed)
     bool _entering;
-    void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
+    void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -202,23 +206,24 @@ public sealed partial class ClassicSurface : Control
     }
     public void Navigate(string view)
     {
+        if(view=="sticks")view="remap";   // (one page for both: ControllerArtwork.cs)
         CommitEdit();
-        if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
-        LeaveRemap();if(view=="remap")EnterRemap(); // remap page (RemapArtwork.cs)
-        LeaveSticks();if(view=="sticks")EnterSticks(); // sticks page (StickArtwork.cs)
+        if(view=="rooms")EnsureRooms();if(_view=="rooms"&&view!="rooms")PullRoomFields();   // (the room page's fields back into Settings > Online's rows: RoomsArtwork.cs)
+        LeaveRemap();if(view=="remap")EnterRemap(); // (ControllerArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
         _playOpen=_playFrom="";_roomAsking=null;   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
-        if(view=="settings"){if(_view is not ("remap" or "sticks" or "rooms"))_settingsOpen=false;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
-        bool enteringSettings=view=="settings"&&_view!="settings";
+        if(view=="settings"){_sideColumn=_view is not ("remap" or "rooms");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
+        bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
-        _viewAt=Now;_lead=0;
+        _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
+        if(enteringSettings&&_settingsOpen&&Array.FindIndex(GetVisibleSettings(),r=>r.Key==(leaving=="rooms"?"online_mode":leaving)) is >=0 and var row)_sel=row;   // (back on the row that opened the page)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
         if(view=="profile")ActionRequested?.Invoke("community:profile");   // (MainWindow.Discord.cs asks for the player's mastery and the ranked board)
         if(view=="news")NewsEnter();   // (NewsArtwork.cs)
@@ -226,6 +231,7 @@ public sealed partial class ClassicSurface : Control
         _modal=null; InvalidateVisual();
         UpdateNativeControls();
     }
+    public string FolderOf(string kind)=>kind switch{"game"=>_gamePath,"keys"=>_keysPath,_=>_fwPath};
     public void SetFolder(string kind,string path)
     {
         switch(kind) { case "game":_gamePath=path;break;case "keys":_keysPath=path;break;case "firmware":_fwPath=path;break; }
@@ -253,67 +259,61 @@ public sealed partial class ClassicSurface : Control
     public bool CheckFolders()
     {
         _gameOk=Directory.Exists(_gamePath);_keysOk=File.Exists(Path.Combine(_keysPath,"prod.keys"));_fwOk=_fwPath==""||Directory.Exists(_fwPath);
-        _gameStatus=_gameOk==true?"Game folder selected — Check files verifies the dump":"Choose the folder containing your own dumped game";
-        _keysStatus=_keysOk==true?"prod.keys found":"prod.keys was not found in this folder";
-        _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder selected":"Folder not found";
+        _gameStatus=_gameOk==true?"Folder found":_gamePath!=""?"Folder not found":"Choose the folder containing your own dumped game";
+        _keysStatus=_keysOk==true?"prod.keys found":_keysPath==""?"Choose the folder with your prod.keys":"prod.keys was not found in this folder";
+        _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder chosen":"Folder not found";
         _status=Installed?"Check the folders, then Rebuild. Steps already done are skipped.":"Choose your files, type a username, then Set up and build.";
         InvalidateVisual();return _gameOk==true&&_keysOk==true&&_fwOk==true;
     }
     void UpdateNativeControls()
     {
+        SetupMoved();   // (SetupMenu.cs)
         UpdateMarketplace();
-        _username.PlaceholderText=OpenSmash.Launcher.UiLocale.Text("Shown to other players online");
-        _username.IsVisible=IsInstaller&&_view=="setup"&&!HasPrompt;
+        _username.IsVisible=IsInstaller&&_view=="setup"&&_setupTab==0&&!HasPrompt;_username.Opacity=NameWritten?1:0;   // (InstallerArtwork.cs)
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
         float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
-        _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
+        _username.FontSize=16*s;_username.Width=_nameRect.Width;_username.Height=_nameRect.Height;
     }
     protected override Avalonia.Size MeasureOverride(Avalonia.Size available) { _username.Measure(available);_settingEdit.Measure(available);_marketplace?.Measure(available);return new(double.IsInfinity(available.Width)?1280:available.Width,double.IsInfinity(available.Height)?720:available.Height); }
-    // One unit: 1/720 of the height. Setup has two columns that need their width, so a narrow window draws it smaller.
-    double PageScale(double width,double height)=>IsInstaller?Math.Min(height/720,width/1160):height/720;
-    // The setup page's username field (its frame is painted: InstallerArtwork.cs PaintSetup).
-    static Rect UsernameBox(double width,double s)=>new(216*s,517*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
+    // One unit: 1/720 of the height. Setup's rows need their width, so a narrow window draws them smaller.
+    double PageScale(double width,double height)=>IsInstaller?Math.Min(height/720,width/1000):height/720;
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
+        _username.Arrange(_nameRect);_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
     {
-        base.Render(context);
+        base.Render(context);Painted++;
         _pixelScale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
-        if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WriteableBitmap(new PixelSize(W,H),new Vector(96,96),PixelFormat.Bgra8888,AlphaFormat.Premul); }
-        using(var fb=_frame.Lock())
-        using(var surface=SKSurface.Create(new SKImageInfo(W,H,SKColorType.Bgra8888,SKAlphaType.Premul),fb.Address,fb.RowBytes))
-        using(var g=Graphics.ForFrame(surface.Canvas,W,H,fb.Address,fb.RowBytes))
-        {
-            g.GridFit=IsInstaller;_screen=g;
-            ArtworkTheme.Accent=PageColor();_help="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
-            _hits.Clear();_tips.Clear();_hovOn.Clear();
-            if(IsInstaller)
-            {
-                if(IsFirstRun)PaintBootstrap(g,W,H);else if(_view=="build") PaintBuild(g,W,H);else PaintSetup(g,W,H);
-                PaintFooter(g,W,H);using(OnBlack())PaintWindowButtons(g,W);
-            }
-            else
-            {
-                if(_view=="remap")PaintRemap(g,W,H); // remap page (RemapArtwork.cs)
-                else if(_view=="sticks")PaintSticks(g,W,H); // sticks page (StickArtwork.cs)
-                else PaintDetails(g,W,H);
-                g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-                PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
-            }
-            PaintQuestions(g,W,H);   // (Questions.cs)
-            SelectionSound();   // (MenuSounds.cs)
-            surface.Canvas.Flush();
-        }
+        if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
+        _frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PaintWindow(g,W,H));   // (WindowFrame.cs)
+        StartMotions();   // (SettingsMotion.cs)
         if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
-        // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
-        context.DrawImage(_frame,new Rect(0,0,Bounds.Width,Bounds.Height));
+    }
+    void PaintWindow(Graphics g,int W,int H)
+    {
+        g.GridFit=IsInstaller;_screen=g;
+        ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
+        _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
+        if(IsInstaller)
+        {
+            PaintInstaller(g,W,H);   // (InstallerArtwork.cs)
+        }
+        else
+        {
+            if(_view=="remap")PaintRemap(g,W,H); // (ControllerArtwork.cs)
+            else PaintDetails(g,W,H);
+            g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
+            PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
+        }
+        PaintQuestions(g,W,H);   // (Questions.cs)
+        PaintPageFocus(g);PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
+        SelectionSound();   // (MenuSounds.cs)
     }
     // The window has no system frame, so its outer few pixels act as the resize border.
     WindowEdge? EdgeAt(Avalonia.Point p)
@@ -333,36 +333,41 @@ public sealed partial class ClassicSurface : Control
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        _inputAt=Now;base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;
-        _hover=HitAt(p);if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
+        _inputAt=Now;base.OnPointerMoved(e);var p=e.GetPosition(this);_keys=false;_used=UsedLast.Mouse;
+        _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
-        Cursor=new Cursor(edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand);
+        var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
+        if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed=="vol:volume"&&_volTrackValid)ChangeSetting("volume",Math.Clamp((int)Math.Round(((float)(p.X*_pixelScale)-_volTrackX)/_volTrackW*100),0,100).ToString());
-        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (the sticks page's sliders: StickArtwork.cs)
+        if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
+        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
-        InvalidateVisual();
+        SideFollowPointer();InvalidateVisual();
     }
-    protected override void OnPointerExited(PointerEventArgs e) { _hover="";base.OnPointerExited(e); }
+    protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
         var p=e.GetPosition(this);
         if(_modal==null&&EdgeAt(p) is { } edge){ResizeRequested?.Invoke(edge,e);return;}
+        if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
         _pressed=HitAt(p);
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
-        if(_pressed=="vol:volume"&&_volTrackValid)ChangeSetting("volume",Math.Clamp((int)Math.Round(((float)(p.X*_pixelScale)-_volTrackX)/_volTrackW*100),0,100).ToString());
-        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (the sticks page's sliders: StickArtwork.cs)
+        if(_pressed=="vol:volume"&&_volTrackValid)DragVolume((float)(p.X*_pixelScale));
+        DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_pressed==""&&_modal==null){if(e.ClickCount==2&&p.Y*_pixelScale<HeaderH*_s)ActionRequested?.Invoke("max");else DragRequested?.Invoke(e);}else { Focus();e.Pointer.Capture(this); }
         InvalidateVisual();
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);var p=e.GetPosition(this);string hit=HitAt(p);
-        string pressed=_pressed;_pressed="";e.Pointer.Capture(null);if(hit!=""&&hit==pressed)Activate(hit);InvalidateVisual();
+        string pressed=_pressed;_pressed="";e.Pointer.Capture(null);DropSliders();if(hit!=""&&hit==pressed)Activate(hit);InvalidateVisual();
     }
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);DropSliders();}
+    StandardCursorType? _cursorShape;
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        if(FolderWheel(e.Delta.Y)){e.Handled=true;return;}
         if(ScrollSettingsDropdown(e.Delta.Y)){e.Handled=true;InvalidateVisual();return;}
         if(_view=="profile"&&FighterWheel(e.Delta.Y)){e.Handled=true;return;}   // (ProfileArtwork.cs)
         if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)(e.Delta.Y*3));
@@ -374,30 +379,36 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        _inputAt=Now;if(e.Key==Key.Escape)BackSound();   // (MenuSounds.cs)
-        base.OnKeyDown(e);if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
+        if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
+        _inputAt=Now;if(e.Key==Key.Escape&&_board==null&&_folders==null)BackSound();   // (MenuSounds.cs)
+        base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown)_used=UsedLast.Keys;
+        if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
+        if(_folders!=null){FolderKeyDown(e.Key);e.Handled=true;return;}   // (FolderBoard.cs)
+        if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
         if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
         {
-            if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
+            if(HandleFocusKey(e.Key)){}   // (PadMenu.cs)
+            else if(e.Key==Key.Escape&&!_newModsPrompt)FinishChangeChoice("cancel");
             else if(e.Key==Key.Enter&&_newModsPrompt)FinishChangeChoice("enable");
             else if(e.Key==Key.Enter&&_rebuildPrompt)FinishChangeChoice("refresh");
             else if(e.Key==Key.Enter&&_updatePrompt)FinishChangeChoice("update");
             e.Handled=true;return;
         }
-        if(_presetAsk!=""){if(!_presetName!.IsFocused)PresetAskKey(e.Key);e.Handled=true;return;}
-        if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
-        if(e.Key==Key.Escape&&(_sharePrompt||_checkModsPrompt)){_sharePrompt=_checkModsPrompt=false;InvalidateVisual();e.Handled=true;return;}
-        if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // remap page (RemapArtwork.cs)
-        if(!IsInstaller&&_view=="sticks"&&_modal==null&&HandleSticksKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // sticks page (StickArtwork.cs)
+        if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
+        if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)
+        if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else HandleFocusKey(e.Key);InvalidateVisual();e.Handled=true;return;}
+        if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // (ControllerArtwork.cs)
         if(!IsInstaller&&_view=="settings"&&_modal==null&&HandleSettingsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
+        if(!IsInstaller&&_view=="rooms"&&_modal==null&&HandleRoomsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (RoomsArtwork.cs)
         if(_view=="rooms"&&e.Key==Key.Escape&&_modal==null){Navigate("settings");e.Handled=true;return;}   // rooms: back to Settings, where Online mode's Yuzu room is
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="mods"&&ModsSearchOff()){e.Handled=true;return;}   // (Escape empties the Mods search first)
+        if(!IsInstaller&&_view=="mods_browser"&&!HasPrompt&&MarketplaceKey(e.Key)){e.Handled=true;return;}   // (Marketplace.cs)
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
         if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
-        if(_modal!=null){e.Handled=true;return;}
-        if(!IsInstaller&&_view=="mods"&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
+        if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();e.Handled=true;return;}
+        if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
@@ -406,12 +417,14 @@ public sealed partial class ClassicSurface : Control
     }
     public void Activate(string id)
     {
+        if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
+        if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
+        if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
-        if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)
-        if(!IsInstaller&&_view=="sticks"&&_modal==null&&ActivateSticks(id)) { InvalidateVisual();return; } // sticks page (StickArtwork.cs)
+        if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
@@ -433,10 +446,11 @@ public sealed partial class ClassicSurface : Control
         UpdateNativeControls();InvalidateVisual();
     }
     public void Alert(string title,string message) { _modal=new Prompt{Title=title,Body=message};UpdateNativeControls();InvalidateVisual(); }
-    public void Confirm(string title,string message,Action yes) { _modal=new Prompt{Title=title,Body=message,Yes="Yes",No="Cancel",OnYes=yes};UpdateNativeControls();InvalidateVisual(); }
+    /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
+    public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel") { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,OnYes=yes};UpdateNativeControls();InvalidateVisual(); }
     public void BeginInstall()
     {
-        ResetSteps();_running=true;_succeeded=false;_jobStart=DateTime.Now;_view="build";IsInstaller=true;_log.Clear();_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();
+        ResetSteps();_running=true;_succeeded=false;_jobStart=DateTime.Now;_view="build";IsInstaller=true;_log.Clear();_logAt++;_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();
     }
     public void ReceiveInstallLine(string line)
     {
@@ -448,7 +462,7 @@ public sealed partial class ClassicSurface : Control
     }
     public void EndInstall(int exit)
     {
-        _modal=null;_running=false;_jobEnd=DateTime.Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;
+        _modal=null;_running=false;_jobEnd=DateTime.Now;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;Sound(_succeeded?MenuSound.Land:MenuSound.Bump);   // (MenuSounds.cs)
         foreach(var step in _steps.Where(s=>s.State=="run"))SetStepState(step,_succeeded?"done":"fail",null,"");
         if(!_succeeded&&_errMsg=="")_errMsg=$"Setup stopped (exit {exit}). See the log, fix the problem, then resume.";
         _status=_succeeded?"The game is built. Press Continue to open the launcher.":_errMsg;InvalidateVisual();
@@ -465,7 +479,7 @@ public sealed partial class ClassicSurface : Control
         string words=ConsoleBar.Replace(line,"");
         return words.Length>0&&words!=line?char.ToUpperInvariant(words[0])+words[1..]:line;
     }
-    void Log(string text) { if(_log.Count>0&&ConsoleBar.IsMatch(text)&&ConsoleBar.IsMatch(_log[^1]))_log.RemoveAt(_log.Count-1);_log.Add(text);if(_log.Count>3000)_log.RemoveRange(0,500); }
+    void Log(string text) { _logAt++;if(_log.Count>0&&ConsoleBar.IsMatch(text)&&ConsoleBar.IsMatch(_log[^1]))_log.RemoveAt(_log.Count-1);_log.Add(text);if(_log.Count>3000)_log.RemoveRange(0,500); }
     Step? GetStep(string id)=>_steps.FirstOrDefault(s=>s.Id==id);
     static string Str(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()??"":"";
     static double? Num(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out double n)?n:null;
@@ -475,7 +489,8 @@ public sealed partial class ClassicSurface : Control
     float Up(float t,float delay,float dur=.8f)=>ArtworkTheme.Ease(Clamp01((t*6-delay)/dur));
     Color A(Color c)=>ArtworkTheme.Fade(c,_alpha);
     static Color White(int alpha)=>Color.FromArgb(Math.Clamp(alpha,0,255),255,255,255);
-    float Hov(string id,bool on) {if(on)_hovOn.Add(id);if(!_hov.TryGetValue(id,out float value)){if(!on)return 0;_hov[id]=0;return 0;}return value;}
+    // (with the keys or a pad the choice moves at once, as the game's; a pointer's fades)
+    float Hov(string id,bool on) {if(on)_hovOn.Add(id);if(_keys){if(on)return _hov[id]=1;_hov.Remove(id);return 0;}if(!_hov.TryGetValue(id,out float value)){if(!on)return 0;_hov[id]=0;return 0;}return value;}
     float Press(string id)=>_pressed==id?1:0;
     Font FD(float px)=>Fnt(0,px);
     Font FB(float px,bool bold=false)=>Fnt(bold?2:1,px);
@@ -486,5 +501,5 @@ public sealed partial class ClassicSurface : Control
     void Hit(string id,float x,float y,float w,float h)=>AddHit(id,x,y,w,h);
     static Color Blend(Color c)=>Color.FromArgb(255,(c.R*3+245)/4,(c.G*3+245)/4,(c.B*3+245)/4);
     /// <summary>where Back and Esc go from a page</summary>
-    string ParentView=>_view switch{"mods_browser" or "setup_modding" or "presets"=>"mods","remap" or "sticks" or "rooms"=>"settings",_=>"play"};
+    string ParentView=>_view switch{"mods_browser" or "setup_modding" or "presets"=>"mods","remap" or "rooms"=>"settings",_=>"play"};
 }

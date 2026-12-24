@@ -161,8 +161,8 @@ public sealed partial class ClassicSurface
         }
         if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); return; }
         if (!into) e = 1 - e;
-        if (H <= 1500) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
-        // (a very large window has four times the points to fill: what is under way is painted at half the size, which the eye does
+        if (H <= 1500 || g.OnCard) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
+        // (without a graphics card a very large window has four times the points to fill: what is under way is painted at half the size, which the eye does
         // not catch in a third of a second, and it keeps pace)
         int hw = (W + 1) / 2, hh = (int)MathF.Ceiling((bottom - top) / 2);
         if (_flight == null || _flight.Width != hw || _flight.Height != hh) { _flight?.Dispose(); _flight = new Bitmap(hw, hh); }
@@ -492,7 +492,7 @@ public sealed partial class ClassicSurface
                 using var part = new GraphicsPath(); part.AddPolygon(Side(at)); g.SetClip(part, CombineMode.Intersect);
             }
             g.DrawImage(SceneImage(PanelColor(menus[sel].Id), DiscR * 2 * s, DiscR * 2 * s, mark: drift == 0), full, _alpha);
-            if (drift != 0) SceneMark(g, PanelColor(menus[sel].Id), full.X, full.Y, z, z, .5f, .86f, drift);
+            if (drift != 0) FloatingMark(g, PanelColor(menus[sel].Id), full.X, full.Y, z, z, .5f, .86f, drift);
             g.Restore(st);
         }
     }
@@ -500,10 +500,11 @@ public sealed partial class ClassicSurface
     bool WarmMenu(PlayMenu m, int W, float top, float bottom)
     {
         if (_warm == m.Id + W + m.Items.Length || !PlayRoom(W, bottom - top, 4)) return false;
-        _warm = m.Id + W + m.Items.Length;
         var (help, on, at) = (_help, _playSel, _playSelAt);
         using var g = Graphics.FromImage(new Bitmap(1, 1));
-        PaintPlayMenu(g, m, W, top, bottom, false, 1);
+        (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
+        try { PaintPlayMenu(g, m, W, top, bottom, false, 1); } finally { _warming = false; }
+        if (!_warmLeft) _warm = m.Id + W + m.Items.Length;
         (_help, _playSel, _playSelAt) = (help, on, at);   // (what is selected stays so: the next move has its light and its sound)
         return true;
     }
@@ -793,7 +794,7 @@ public sealed partial class ClassicSurface
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
         float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - _playOpenAt) - FlyIn - .4f) : 0;
-        void Float() { if (drift != 0) { PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, drift); PaintMenuName(g, m, top, 1, 0); } }
+        void Float() { if (drift != 0) { PaintMenuPicture(g, m.Id, c, W, top, bottom, 1, drift, Open); PaintMenuName(g, m, top, 1, 0); } }
         if (m.Items.Any(i => i.Id == ""))
         {   // (something is being done: what says how far it is moves all the time, so it is in none of the pictures)
             bool open = live && shown >= 1 && back <= 0; float done = JobShown(m);
@@ -877,7 +878,7 @@ public sealed partial class ClassicSurface
         DrawMark(g, LookOf(id).Behind ?? id, mark.At, Color.White);
         g.Restore(clip);
     }
-    void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, float shown, float drift = 0)
+    void PaintMenuPicture(Graphics g, string id, Color c, int W, float top, float bottom, float shown, float drift = 0, Func<Bitmap>? around = null)
     {
         if (_playRows || shown <= 0 || LookOf(id).Picture.Width <= 0) return;
         float s = _s, h = bottom - top;
@@ -887,12 +888,22 @@ public sealed partial class ClassicSurface
         float f = W / 1280f, v = h / 616; var room = new RectangleF(look.Picture.X * f, top + look.Picture.Y * v, look.Picture.Width * f + 1, look.Picture.Height * v);
         using var path = new GraphicsPath(); path.Holes();
         foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) path.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
-        var clip = g.Save(); g.SetClip(room); g.SetClip(path, CombineMode.Intersect);
+        bool behind = g.OnCard && drift != 0 && shown >= 1 && around != null;   // (the page itself, with a hole in it, goes over the floating mark: no curved clip, which is dear in every frame)
+        var clip = g.Save(); g.SetClip(room); if (!behind) g.SetClip(path, CombineMode.Intersect);
         var image = SceneImage(c, room.Width + 30 * s, room.Height, look.Middle, look.Big, drift == 0);
         var at = new RectangleF(MathF.Round(room.X - 15 * s), MathF.Round(room.Y), image.Width, image.Height);   // (its own size, so that it is only copied)
         g.DrawImage(image, at, _alpha * shown);
-        if (drift != 0) SceneMark(g, c, at.X, at.Y, at.Width, at.Height, look.Middle, look.Big, drift);
+        if (drift != 0) FloatingMark(g, c, at.X, at.Y, at.Width, at.Height, look.Middle, look.Big, drift);
         g.Restore(clip);
+        if (!behind) return;
+        var cut = Rectangle.FromLTRB((int)MathF.Floor(room.X), (int)MathF.Floor(room.Y), (int)MathF.Ceiling(room.Right), (int)MathF.Ceiling(room.Bottom));
+        var frame = Drawn("around:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(around!()) + cut, cut.Width, cut.Height, (to, w, h) =>
+        {
+            using var outside = new GraphicsPath(); outside.Holes(); outside.AddRectangle(new RectangleF(cut.X - 1, cut.Y - 1, cut.Width + 2, cut.Height + 2));
+            foreach (var line in look.PicturePart < 0 ? Mark(look.Behind ?? id)[0] : [Mark(look.Behind ?? id)[0][look.PicturePart]]) outside.AddPolygon(line.Select(p => mark.At(p.X, p.Y)).ToArray());
+            to.TranslateTransform(-cut.X, -cut.Y); to.SetClip(outside, CombineMode.Intersect); to.DrawImage(around!(), new RectangleF(0, top, W, bottom - top));
+        });
+        g.DrawImage(frame, new RectangleF(cut.X, cut.Y, cut.Width, cut.Height), _alpha);
     }
 
     // The way back and the open menu's name, in the corner.

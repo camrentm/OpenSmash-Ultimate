@@ -130,7 +130,9 @@ public sealed partial class ClassicSurface
         if (m.No != "") answers.Add(new("modal:no", m.No));
         if (m.Mid != "") answers.Add(new("modal:mid", m.Mid));
         answers.Add(new("modal:yes", m.Yes, true));
-        Ask(g, W, H, new(m, m.Title, [(m.Body, 18)], [.. answers], m.Mid != "" ? 780 : 640));
+        int files = m.Files?.Count ?? 0;
+        Ask(g, W, H, new(m, m.Title, [(m.Body, 18), (m.Small, 15.5f)], [.. answers], m.Mid != "" ? 780 : files > 0 ? 700 : 640,
+            files > 0 ? files * FoundRow + 14 : 0, files > 0 ? (d, x, y, w) => PaintFoundFiles(d, m.Files!, x, y, w) : null));
     }
 
     void PaintPluginPrompt(Graphics g, int W, int H)

@@ -34,7 +34,7 @@ static class FeelChecks
             Frame(2); Frame();
             byte[] Page()
             {
-                s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } using var spots = ((Avalonia.Media.Imaging.WriteableBitmap)Get("_frame")!).Lock();
+                s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } using var spots = ((WindowFrame)Get("_frame")!).Pixels.Lock();
                 var all = new byte[spots.RowBytes * spots.Size.Height]; System.Runtime.InteropServices.Marshal.Copy(spots.Address, all, 0, all.Length); return all;
             }
             var opened = Page(); typeof(ClassicSurface).GetMethod("DropPictures", Any)!.Invoke(s, null);
@@ -61,7 +61,7 @@ static class FeelChecks
             Check(s.CurrentView == "play", "Page Up goes back to Play");
 
             // during a page change only what shows of the new page is painted: no spot of the window may be left out
-            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = (Avalonia.Media.Imaging.WriteableBitmap)Get("_frame")!;
+            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = ((WindowFrame)Get("_frame")!).Pixels;
             int[] all = new int[frame.PixelSize.Width * frame.PixelSize.Height];
             foreach (string page in new[] { "settings", "play" })
             {
@@ -114,6 +114,23 @@ static class FeelChecks
             }
             Frame(); Frame();
 
+            s.Navigate("mods"); Frame(); Frame();
+            foreach (string id in ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Select(h => (string)h.GetType().GetField("Item1")!.GetValue(h)!).Where(i => i == "act:open" || i.StartsWith("modrow:") || i.StartsWith("modshow:")).Distinct().Take(3).ToArray())
+            {
+                var spot = Spot(id); var point = new Avalonia.Point(spot.X + spot.Width / 2, spot.Y + spot.Height / 2);
+                window.MouseMove(point); Frame(); Frame(); var lit = Seen(id);
+                window.MouseDown(point, MouseButton.Left); var held = Seen(id); window.MouseMove(new(2, 300)); window.MouseUp(new(2, 300), MouseButton.Left);
+                Check(!held.SequenceEqual(lit) && s.CurrentView == "mods", $"{id} sinks in while it is held down");
+            }
+            s.Navigate("mods"); Frame(); Frame(); s.Activate("modfind:clear"); Press(Key.Down); Frame(); heard.Clear();
+            Press(Key.Up); Frame(); Press(Key.Down); Frame();
+            Check(heard.SequenceEqual([MenuSound.Move, MenuSound.Move]), "each step on the Mods page makes the move sound once");
+            s.Navigate("mods_browser"); Frame(); Frame(); heard.Clear();
+            Press(Key.Down); s.MarketplaceSound("bump"); s.MarketplaceHelp("Another line."); Frame(.02); Frame(); s.MarketplaceSound("choose");
+            Check(heard.SequenceEqual([MenuSound.Bump, MenuSound.Choose]), "what is done in Browse mods makes the same sounds, once each");
+            heard.Clear(); s.MarketplaceLeave(); Frame(.02); Frame();
+            Check(s.CurrentView == "mods" && heard.SequenceEqual([MenuSound.Back]), "leaving Browse mods makes the back sound");
+
             // work that goes on rises into the help bar; only what got to its end is said to be done, and it goes by itself
             object? Job() => Get("_job");
             s.ShaderActivity(true, ""); Frame(); typeof(ClassicSurface).GetField("_shaderFrac", Any)!.SetValue(s, .4f); Frame(); heard.Clear(); s.ShaderActivity(false, ""); Frame(.01);
@@ -141,13 +158,16 @@ static class FeelChecks
         }
         finally { MenuSounds.Heard = null; window.Close(); }
 
-        // (GDI+ finds such letters itself, and a system without any Japanese font has none to show)
-        if (!OperatingSystem.IsWindows() && SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
+        // (a system without any Japanese font has none to show)
+        if (SkiaSharp.SKFontManager.Default.MatchCharacter('\u3055') != null)
         {
             using var picture = new OpenSmash.Visuals.Bitmap(200, 60); using var g = OpenSmash.Visuals.Graphics.FromImage(picture);
             var theme = new ArtworkTheme(); using var font = theme.Body(24, true);
             theme.DrawText(g, "\u3055\u304f\u3089", font, System.Drawing.Color.White, 0, 0, 200, 60);
-            Check(picture.Native.Pixels.Count(c => c.Alpha > 128) > 100 && theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false) > 60, "a name in Japanese is drawn in the English launcher");
+// (Windows' Yu Gothic UI sets these letters narrow: 49 points, where others take 72)
+            float wide = theme.TextWidth(g, "\u3055\u304f\u3089", font, 0, false); int ink = picture.Native.Pixels.Sum(c => c.Alpha) / 255;
+            using var found = SkiaSharp.SKFontManager.Default.MatchCharacter(null, SkiaSharp.SKFontStyle.Bold, ["en"], '\u3055');
+            Check(ink > 60 && wide > 40 && found?.ContainsGlyph(0x3055) == true, $"a name in Japanese is drawn in the English launcher ({found?.FamilyName ?? "no font"}: {ink} points of ink, {wide} wide)");
         }
     }
 }

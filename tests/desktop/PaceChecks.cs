@@ -1,0 +1,53 @@
+using System.Diagnostics;
+using System.Reflection;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Visuals;
+
+// How often the window is painted (Visuals/Pace.cs): every frame while something happens, next to never once it rests.
+static class PaceChecks
+{
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
+    static void Check(bool ok, string what) { if (!ok) throw new Exception("FAIL " + what); Console.WriteLine("PASS " + what); }
+
+    public static void Run(string temporary)
+    {
+        string root = Path.Combine(temporary, "pace-checks");
+        foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
+        window.Show(); window.Activate(); var s = window.Surface;
+        var woken = typeof(ClassicSurface).GetField("_wokenAt", Any)!;
+        int Painted(double seconds)
+        {   // (the test's own screen: 60 frames a second)
+            int before = s.Painted; var clock = Stopwatch.StartNew();
+            while (clock.Elapsed.TotalSeconds < seconds) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Thread.Sleep(10); }
+            return s.Painted - before;
+        }
+        void Rest() { woken.SetValue(s, (double)woken.GetValue(s)! - 60); Painted(.2); }
+        try
+        {
+            s.Navigate("play"); int moving = Painted(1);
+            Check(moving > 8, $"a page that opens is painted all the while ({moving} times in a second)");
+            Rest(); int resting = Painted(1.5);
+            Check(resting <= 1, $"a page that nobody touches is hardly painted ({resting} times in a second and a half)");
+            s.Navigate("settings"); int woke = Painted(.5);
+            Check(woke > 4, $"it moves again at once ({woke} times in half a second)");
+            // (asked, not waited for: without a real screen nothing slows the frames down, and they would never end)
+            double Pace() => (double)typeof(ClassicSurface).GetMethod("Pace", Any)!.Invoke(s, null)!;
+            void Since(double seconds) => woken.SetValue(s, (double)typeof(ClassicSurface).GetProperty("Now", Any)!.GetValue(s)! - seconds);
+            Since(.5); Check(Pace() == 0, "what has just been touched moves at the screen's pace");
+            Since(5); Check(Pace() is > 0 and < .02, "what floats goes on at 60 frames a second at most");
+            Since(60); typeof(ClassicSurface).GetMethod("KeepsMoving", Any)!.Invoke(s, null);
+            Check(Pace() is > 0 and < .02, "a bar that runs by itself goes on when the page rests"); typeof(ClassicSurface).GetField("_movesAt", Any)!.SetValue(s, -9.0);
+            var running = typeof(ClassicSurface).GetField("_running", Any)!; running.SetValue(s, true); double working = Pace(); running.SetValue(s, false);
+            Check(working is > 0 and < .02, "so does the setup while it works");
+            Since(60); double rest = Pace(); s.StartingGame = true; Since(60);
+            Check(rest >= 2 && Pace() == 0, "at rest there is no frame of its own; the starting screen always moves"); s.StartingGame = false;
+        }
+        finally { window.Close(); }
+    }
+}

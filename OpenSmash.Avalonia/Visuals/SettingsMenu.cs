@@ -15,13 +15,15 @@ public sealed partial class ClassicSurface
     void OpenSettingsPage(int tab)
     {
         CommitEdit(); _hover = "";
-        bool same = _settingsOpen && TabGroup(tab) == TabGroup(_settingsTab);
+        bool same = _settingsOpen && TabGroup(tab) == TabGroup(_settingsTab); int was = _settingsTab;
+        if (same && tab == was) return;
         _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SectionStart(tab);
-        if (!same) MoveSettings(1);
+        MoveSettings(same ? Math.Sign(tab - was) : 1);
     }
     void CloseSettingsPage()
     {
         CommitEdit();
+        if (SettingsSide) { _sideColumn = true; _openDropdownKey = null; _hover = ""; return; }   // (SettingsColumn.cs)
         _settingsOpen = false; _openDropdownKey = null; _hover = "";
         MoveSettings(-1);
     }
@@ -31,32 +33,43 @@ public sealed partial class ClassicSurface
     void MoveSettings(int way)
     {
         _settingsLeaving?.Dispose();
-        _settingsLeaving = _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
+        _settingsLeaving = SettingsSide || _frame == null || FrozenTime != null && !WipeWhenFrozen ? null : CopyFrame();
         (_settingsPageAt, _settingsWay) = (Now, way);
     }
     void PaintSettingsLeaving(Graphics g, int W, int H)
     {
         if (_settingsLeaving == null) return;
-        float s = _s, t = (float)(Now - _settingsPageAt) / .11f, top = 148 * s, bottom = H - StatusH * s;
+        float s = _s, t = (float)(Now - _settingsPageAt) / (IsInstaller ? .06f : .11f), top = (HeaderH + (IsInstaller ? 84 : 0)) * s, bottom = H - (StatusH + (SetupTabbed ? 112 : 0)) * s;
         if (t >= 1 || _settingsLeaving.Width != W || _settingsLeaving.Height != H) { _settingsLeaving.Dispose(); _settingsLeaving = null; return; }
-        var st = g.Save(); g.SetClip(new RectangleF(0, top, W, bottom - top));
+        // (setup's large corner button stands in the bar too, which stays: it goes at once, not in half)
+        float notch = IsInstaller && !SetupTabbed ? Math.Min(520 * s, W * .66f) : 0, low = bottom - 64 * s; using var seen = PolyPath((0, top), (W, top), (W, low), (W - notch, low), (W - notch, bottom), (0, bottom));
+        var st = g.Save(); g.SetClip(seen, CombineMode.Intersect);
         g.DrawImage(_settingsLeaving, new RectangleF(-_settingsWay * 130 * s * t * t, 0, W, H), 1 - t);
         g.Restore(st);
     }
 
-    // How far a part of the page has come in: the parts follow each other closely, from the right on the way in, from the left
-    // on the way back.
-    float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - Math.Min(i, 9) * .022) / .24f));
+    // How far a part of the page has come in: as one piece in the game, in a sixth of a second, from the right on the way in and
+    // from the left on the way back; here each part is a hair behind the one over it.
+    // (in setup the page before has gone by then: never one over the other)
+    float SettingsIn(int i) => ArtworkTheme.Ease(Clamp01((float)(Now - _settingsPageAt - (IsInstaller ? .045 : 0) - Math.Min(i, 9) * .006) / .17f));
+    // (the chosen row or tile leans the way it was pushed and could not go: Feel.cs; by whole pixels, its letters stay sharp)
+    void Lean(Graphics g) { var (dx, dy) = Nudge; if (_keys) g.TranslateTransform(MathF.Round(dx), MathF.Round(dy)); }
+    // Held down, a button is drawn a little smaller, about its middle (as Feel.cs Pressable, for what is painted here). Until the caller restores.
+    void Sink(Graphics g, string id, float x, float y, float w, float h, float k = .965f)
+    {
+        if (!Down(id)) return;
+        g.TranslateTransform((x + w / 2) * (1 - k), (y + h / 2) * (1 - k)); g.ScaleTransform(k, k);
+    }
     GraphicsState PushIn(Graphics g, int i)
     {
         float e = SettingsIn(i);
         var st = g.Save();
-        g.TranslateTransform(_settingsWay * 150 * _s * (1 - e), 0);
-        _alpha = Math.Min(1, e * 1.6f);
+        g.TranslateTransform((SettingsSide ? 40 : _settingsWay * 150) * _s * (1 - e), 0);
+        _alpha = Math.Min(1, e * 1.6f); if (SettingsSide) _alpha = .3f + .7f * _alpha;   // (never an empty side while the categories are gone through)
         return st;
     }
 
-    // Since when the thing under the frame has had it: it flashes and the frame closes in on it. (Not when a page comes up.)
+    // Since when the thing under the frame has had it: the frame grows out from it. (Not when a page comes up.)
     string _optId = ""; double _optAt = -10;
     float OptSince(string id)
     {
@@ -67,12 +80,12 @@ public sealed partial class ClassicSurface
     // The frame of the selected row or tile: light runs along it, between yellow and orange.
     void OptFrame(Graphics g, float x, float y, float w, float h, float since)
     {
-        float s = _s, o = (1 - ArtworkTheme.Ease(Clamp01(since / .18f))) * 10 * s, wave = .5f + .5f * MathF.Sin((float)(Now % 100) * 2.4f);
+        float s = _s, o = (ArtworkTheme.Ease(Clamp01(since / .09f)) - 1) * 6 * s, wave = .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
         Color gold = Color.FromArgb(255, 255, 232, 74), copper = Color.FromArgb(255, 206, 122, 34);
-        for (int i = 4; i > 0; i--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .045f)))) { float k = 12 * s + o + i * 1.6f * s; g.FillRectangle(b, x - k, y - k + 2 * s, w + 2 * k, h + 2 * k); }
+        for (int i = 4; i > 0; i--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .045f)))) { float k = 12 * s + o + i * 1.6f * s; using var ring = Ring(x, y + 2 * s, w, h, k, 8 * s + o); g.FillPath(b, ring); }
         float d = 12 * s + o;
-        using (var b = new LinearGradientBrush(new RectangleF(x - d, y - d, w + 2 * d, h + 2 * d), A(ArtworkTheme.Mix(copper, gold, wave)), A(ArtworkTheme.Mix(gold, copper, wave)), LinearGradientMode.Horizontal)) g.FillRectangle(b, x - d, y - d, w + 2 * d, h + 2 * d);
-        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - 5 * s, y - 5 * s, w + 10 * s, h + 10 * s);
+        using (var b = new LinearGradientBrush(new RectangleF(x - d, y - d, w + 2 * d, h + 2 * d), A(ArtworkTheme.Mix(copper, gold, wave)), A(ArtworkTheme.Mix(gold, copper, wave)), LinearGradientMode.Horizontal)) using (var ring = Ring(x, y, w, h, d, 4 * s)) g.FillPath(b, ring);
+        using (var b = new SolidBrush(A(Color.Black))) using (var ring = Ring(x, y, w, h, 5 * s, -8 * s)) g.FillPath(b, ring);
     }
     void OptFlash(Graphics g, float x, float y, float w, float h, float since)
     {
@@ -120,8 +133,9 @@ public sealed partial class ClassicSurface
         {
             string id = TileId(tiles[i]), name = TabGroup(tiles[i]);
             float x = (x0 + i % cols * (w + colGap)) * s, y = (y0 + i / cols * (h + rowGap)) * s;
-            var st = PushIn(g, i);
-            PaintSettingsTile(g, name, x, y, w * s, h * s, i == chosen, since);
+            if (Later) continue;
+            var st = PushIn(g, i); if (i == chosen) Lean(g);
+            Sink(g, id, x, y, w * s, h * s); PaintSettingsTile(g, name, x, y, w * s, h * s, i == chosen, since);
             PopFade(g, st);
             if (i == chosen) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(name));
             AddHit(id, x, y, w * s, h * s);
@@ -131,8 +145,14 @@ public sealed partial class ClassicSurface
     void PaintSettingsTile(Graphics g, string name, float x, float y, float w, float h, bool on, float since)
     {
         float s = _s;
-        if (on) { float k = 5 * s; (x, y, w, h) = (x - k, y - k, w + 2 * k, h + 2 * k); OptFrame(g, x, y, w, h, since); }
-        else OptEdge(g, x, y, w, h);
+        if (on) { float k = 5 * s; (x, y, w, h) = (MathF.Round(x - k), MathF.Round(y - k), MathF.Round(w + 2 * k), MathF.Round(h + 2 * k)); OptFrame(g, x, y, w, h, since); }
+        Still(g, "tile:" + name + on, x, y, w, h, 8 * s, (d, l, t) => PaintSettingsTile(d, name, l, t, w, h, on));
+        if (on) OptFlash(g, x, y, w, h, since);
+    }
+    void PaintSettingsTile(Graphics g, string name, float x, float y, float w, float h, bool on)
+    {
+        float s = _s;
+        if (!on) OptEdge(g, x, y, w, h);
         Color body = on ? Vivid(PageColor()) : OptPale;
         using (var b = new SolidBrush(A(body))) g.FillRectangle(b, x, y, w, h);
         if (on) Hatch(g, x + h, y, w - h, h, .1f, 7);
@@ -161,7 +181,6 @@ public sealed partial class ClassicSurface
         }
         for (int i = 0; i < lines.Length; i++)
             PaintName(g, lines[i], left + room / 2, y + h / 2 + (i - (lines.Length - 1) / 2f) * one * 1.1f, one, on ? Color.White : OptInk, on ? 1 : 0, Color.Transparent);
-        if (on) OptFlash(g, x, y, w, h, since);
     }
 
     // The keys on the tiles.
@@ -169,11 +188,11 @@ public sealed partial class ClassicSurface
     {
         var tiles = SettingsTiles(); int n = tiles.Length, at = SettingsTileAt(), cols = _settingsTileCols;
         if (key == Key.Enter) { _keys = true; Activate(TileId(tiles[at])); return true; }
-        int to = key switch { Key.Up => at - cols, Key.Down => at + cols, Key.Left => cols == 1 ? -1 : at % cols > 0 ? at - 1 : -1, Key.Right => cols == 1 ? -1 : at % cols < cols - 1 ? at + 1 : -1, _ => -2 };
-        if (to == -2) return false;
+        int to = key switch { Key.Up => at - cols, Key.Down => at + cols, Key.Left => cols == 1 ? -1 : at % cols > 0 ? at - 1 : -1, Key.Right => cols == 1 ? -1 : at % cols < cols - 1 ? at + 1 : -1, _ => -99 };
+        if (to == -99) return false;
         if (key == Key.Down && to >= n && at / cols < (n - 1) / cols) to = n - 1;
         _keys = true; _hover = "";
-        if (to >= 0 && to < n) _settingsTab = tiles[to];
+        if (to >= 0 && to < n) _settingsTab = tiles[to]; else Bump(key);
         return true;
     }
 
@@ -182,8 +201,15 @@ public sealed partial class ClassicSurface
     // Returns nothing to lay out: the caller puts the choices on the pale end.
     void OptRow(Graphics g, float x, float y, float w, float h, float split, string mark, string[] names, float px, bool on, float since, bool enabled = true)
     {
+        (x, y, split) = (MathF.Round(x), MathF.Round(y), split + MathF.Round(x) - x);
+        if (on) OptFrame(g, x, y, w, h, since);
+        float at = split - x;
+        Still(g, $"row:{mark}:{string.Join('/', names)}:{px}:{at}:{on}:{enabled}", x, y, w, h, 8 * _s, (d, l, t) => OptRowBody(d, l, t, w, h, l + at, mark, names, px, on, enabled));
+    }
+    void OptRowBody(Graphics g, float x, float y, float w, float h, float split, string mark, string[] names, float px, bool on, bool enabled)
+    {
         float s = _s, cut = h * .42f;
-        if (on) OptFrame(g, x, y, w, h, since); else OptEdge(g, x, y, w, h, enabled ? 1 : .5f);
+        if (!on) OptEdge(g, x, y, w, h, enabled ? 1 : .5f);
         using (var b = new SolidBrush(A(on ? Color.White : OptPale))) g.FillRectangle(b, x, y, w, h);
         Color dark = on ? Vivid(PageColor()) : enabled ? OptSlate : ArtworkTheme.Mix(OptSlate, OptPale, .45f);
         using (var p = PolyPath((x, y), (split + cut / 2, y), (split - cut / 2, y + h), (x, y + h)))
@@ -200,7 +226,6 @@ public sealed partial class ClassicSurface
         }
         for (int i = 0; i < names.Length; i++)
             PaintWord(g, names[i], left + WordWidth(names[i], px) / 2, y + h / 2 + (i - (names.Length - 1) / 2f) * px * 1.06f, px, on ? Color.White : ArtworkTheme.Fade(Color.FromArgb(255, 228, 234, 242), enabled ? 1 : .8f), on ? 1 : 0);
-        if (on) OptFlash(g, x, y, w, h, since);
     }
     // The lettering of the rows and their choices: as the names (PlayArtwork.cs), a little wider apart, as in the game.
     readonly Dictionary<string, (GraphicsPath Path, float W)> _spaced = [];
@@ -234,18 +259,24 @@ public sealed partial class ClassicSurface
     }
 
     // A choice as the game draws it: yellow with a black edge when it is the current one, grey otherwise.
-    void OptPill(Graphics g, string text, float x, float y, float w, float h, bool on, bool enabled = true, bool arrow = false, float over = 0, float px = 0)
+    void OptPill(Graphics g, string text, float x, float y, float w, float h, bool on, bool enabled = true, bool arrow = false, float over = 0, float px = 0, bool plain = false)
+    {   // (`plain`: only the word)
+        over = MathF.Round(over * 5) / 5;
+        Still(g, $"pill:{text}:{on}:{enabled}:{arrow}:{over}:{px}:{plain}", x, y, w, h, 6 * _s, (d, l, t) => OptPillBody(d, text, l, t, w, h, on, enabled, arrow, over, px, plain));
+    }
+    void OptPillBody(Graphics g, string text, float x, float y, float w, float h, bool on, bool enabled, bool arrow, float over, float px, bool plain)
     {
-        float s = _s, k = 3.5f * s, r = 5 * s, end = arrow ? 30 * s : 0;
+        float s = _s, k = 3.5f * s, r = 5 * s, end = arrow ? 38 * s : 0;
         px = px > 0 ? px : 19 * s;
         Color fill = on ? enabled ? Color.FromArgb(255, 248, 202, 66) : Color.FromArgb(255, 214, 204, 170) : ArtworkTheme.Mix(Color.FromArgb(255, 183, 194, 200), Color.White, .45f * over);
-        if (on) using (var p = ArtworkTheme.RoundRect(x - k, y - k, w + 2 * k, h + 2 * k, r + 2 * s)) using (var b = new SolidBrush(A(enabled ? Color.Black : Color.FromArgb(255, 120, 128, 134)))) g.FillPath(b, p);
+        if (on && !plain) using (var p = ArtworkTheme.RoundRect(x - k, y - k, w + 2 * k, h + 2 * k, r + 2 * s)) using (var b = new SolidBrush(A(enabled ? Color.Black : Color.FromArgb(255, 120, 128, 134)))) g.FillPath(b, p);
         if (on && over > 0) fill = ArtworkTheme.Mix(fill, Color.White, .3f * over);
-        using (var p = ArtworkTheme.RoundRect(x, y, w, h, r)) using (var b = new SolidBrush(A(fill))) g.FillPath(b, p);
+        if (!plain) using (var p = ArtworkTheme.RoundRect(x, y, w, h, r)) using (var b = new SolidBrush(A(fill))) g.FillPath(b, p);
+        if (text == "") return;
         float room = w - 14 * s - end, tw = WordWidth(text, px); if (tw > room) px *= Math.Max(.5f, room / tw);
         string shown = UiLocaleText(text);
         while (shown.Length > 1 && WordWidth(shown, px) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
-        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 5 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 112, 123, 131));
+        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 112, 123, 131));
         if (arrow) Poly(g, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .5f), (x + w - 30 * s, y + h / 2 - 4 * s), (x + w - 14 * s, y + h / 2 - 4 * s), (x + w - 22 * s, y + h / 2 + 6 * s));
     }
 
@@ -274,7 +305,6 @@ public sealed partial class ClassicSurface
     {
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
         "remap" => ["pad", "retry", "opt:stick", "opt:keys", "opt:page"],
-        "sticks" => ["opt:stick", "opt:resize", "opt:scale", "retry", "pad"],
         "arena_open" => ["gear", "arena", "opt:window", "opt:sound", "pad"],
         "pads" => ["opt:page", "pad", "opt:wrench", "opt:stick", "opt:keys"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
@@ -338,38 +368,49 @@ public sealed partial class ClassicSurface
     void PaintSettingsCorner(Graphics g, int W, int H)
     {
         if (_corner is not { } c) return;
-        float s = _s, w = CornerWidth(W); _corner = null;
+        float s = _s, w = CornerWidth(W);
         if (w == 0) return;
-        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
+        float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s, e = SetupTabbed || !Lively ? 1 : ArtworkTheme.Ease(Clamp01((float)(Now - Math.Max(_viewAt, _settingsPageAt) - .1) / .22f)), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
+        bool chosen = c.On && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
         px *= Math.Min(1, (w - 120 * s) / tw);
-        Poly(g, Color.White, (x + k - 5 * s, y - 5 * s), (W, y - 5 * s), (W, H), (x - 6 * s, H));
+        if (chosen) Poly(g, PillYellow, (x + k - 13 * s, y - 12 * s), (W, y - 12 * s), (W, H), (x - 15 * s, H));
+        Poly(g, chosen ? Color.Black : Color.White, (x + k - 5 * s, y - 5 * s), (W, y - 5 * s), (W, H), (x - 6 * s, H));
         Poly(g, Color.FromArgb(255, 34, 34, 36), (x + k, y), (W, y), (W, H), (x, H));
-        Color yellow = c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
+        Color yellow = chosen ? Vivid(PageColor()) : c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
         Poly(g, yellow, (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
-        PaintName(g, c.Label, (x + black + k / 2 + W) / 2, y + h / 2 + 3 * s, px, c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
+        PaintName(g, c.Label, x + (black + k / 2 + w) / 2, y + h / 2 + 3 * s, px, chosen ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         if (c.On) AddHit(c.Id, x, y, W - x, h);
     }
 
     // A smaller button: pale with a dark end that holds its mark.
-    void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false)
+    void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false, string beside = "")   // (beside: what the button next to it says; both in one size)
     {
-        float s = _s, r = 8 * s, end = h * .92f, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0, k = 2.4f * s;
+        focus |= enabled && _keys && _hover == id;
+        float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
+        hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
+        var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
+        Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}:{beside}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down, beside));
+        g.Restore(st);
+        if (enabled) AddHit(id, x, y, w, h);
+    }
+    void OptButtonBody(Graphics g, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus, float hv, bool down, string beside)
+    {
+        float s = _s, r = 8 * s, end = h * .92f, k = 2.4f * s;
         bool on = focus || hv > 0;
         if (on) using (var p = ArtworkTheme.RoundRect(x - 7 * s, y - 7 * s, w + 14 * s, h + 14 * s, r + 5 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.FromArgb(255, 255, 214, 60), focus ? 1 : hv)))) g.FillPath(b, p);
         Color edge = enabled ? OptInk : ArtworkTheme.Mix(OptInk, OptPale, .5f);
         using (var p = ArtworkTheme.RoundRect(x - k, y - k, w + 2 * k, h + 2 * k, r + k)) using (var b = new SolidBrush(A(edge))) g.FillPath(b, p);
         using (var p = ArtworkTheme.RoundRect(x, y, w, h, r))
         {
-            using (var b = new SolidBrush(A(ArtworkTheme.Mix(OptPale, Color.White, Press(id) > 0 ? 0 : .7f * hv)))) g.FillPath(b, p);
+            using (var b = new SolidBrush(A(ArtworkTheme.Mix(OptPale, Color.White, down ? 0 : .7f * hv)))) g.FillPath(b, p);
             var st = g.Save(); g.SetClip(p, CombineMode.Intersect); using (var b = new SolidBrush(A(edge))) g.FillRectangle(b, x, y, end, h); g.Restore(st);
         }
         float z = h * .52f; DrawMarkIn(g, mark, x + (end - z) / 2, y + (h - z) / 2, z, Color.FromArgb(255, 238, 242, 247));
-        float px = 19 * s, room = w - end - 20 * s; px = Math.Min(px, px * room / NameWidth(label, px));
+        float px = 19 * s, room = w - end - 20 * s; px = Math.Min(px, px * room / Math.Max(NameWidth(label, px), NameWidth(beside, px)));
         PaintName(g, label, x + end + (w - end) / 2, y + h / 2, px, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .55f), 0, Color.Transparent);
-        if (enabled) AddHit(id, x, y, w, h);
     }
 
     // A card with a black head: its title, a picture and lines of facts, as the game's save data card.
@@ -382,19 +423,19 @@ public sealed partial class ClassicSurface
         using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, x, y, w, h);
         float px = 23 * s, tw = Math.Min(NameWidth(title, px), Math.Min(w * .7f, w - 116 * s)), end = Math.Min(w - 12 * s, Math.Max(w * .42f, tw + 110 * s));
         using (var b = new SolidBrush(A(Vivid(tone ?? PageColor())))) g.FillRectangle(b, x, y, w, head);
-        Hatch(g, x, y, w - head, head, .1f, 7);
+        Hatch(g, x, y, w, head, .1f, 7);
         Poly(g, Color.Black, (x, y), (x + end, y), (x + end - 24 * s, y + head), (x, y + head));
         DrawMarkIn(g, mark, x + 22 * s, y + 11 * s, 28 * s, Color.White);
         PaintName(g, title, x + 66 * s + tw / 2, y + head / 2, Math.Min(px, px * tw / Math.Max(1, NameWidth(title, px))), Color.White, 0, Color.Transparent);
     }
     // "Label ....... value" with a thin line under it.
-    void OptFact(Graphics g, string label, string value, float x, float y, float w)
+    void OptFact(Graphics g, string label, string value, float x, float y, float w, Color? ink = null)
     {
         float s = _s, h = 32 * s, vw = w * .66f;
         ArtworkTheme.Label(g, label, FB(16 * s), A(ArtworkTheme.Muted), x, y, h);
         float px = 19 * s, room = Math.Max(40 * s, w - ArtworkTheme.TextWidth(g, label, FB(16 * s)) - 24 * s), tw = NameWidth(value, px); if (tw > room) px *= Math.Max(.68f, room / tw);
         while (value.Length > 4 && NameWidth(value, px) > room) value = "\u2026" + value.TrimStart('\u2026')[1..];   // (a path keeps its end)
-        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, OptInk, 0, Color.Transparent);
+        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, ink ?? OptInk, 0, Color.Transparent);
         using var pen = new Pen(A(ArtworkTheme.Fade(OptInk, .25f)), Math.Max(1, 1.2f * s)); g.DrawLine(pen, x, y + h, x + w, y + h);
     }
 }

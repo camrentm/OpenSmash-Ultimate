@@ -8,6 +8,10 @@
     <AssemblyName>OpenSmash.Avalonia</AssemblyName>
     <ApplicationIcon>../media/opensmash.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- (a small program that rests most of the time: no collector thread of its own, and memory is given back) -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSmash.Tests" />

@@ -35,7 +35,7 @@ public sealed partial class MainWindow
     {
         var p=RequireProject();if(!File.Exists(UpdateState.LauncherMarker(p))||File.Exists(UpdateState.GameMarker(p))||!CanBuildSharedLauncher())return false;
         Surface.Confirm("Finish launcher update?","The launcher update did not finish last time. Rebuild and restart it now? The .NET SDK is required.",async()=>
-        {try{if(!await DotnetSdkAvailable())throw new InvalidOperationException("Install the .NET SDK or download the new launcher release.");ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("Launcher update pending",error.Message);}});
+        {try{if(!await DotnetSdkAvailable())throw new InvalidOperationException("Install the .NET SDK or download the new launcher release.");ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("Launcher update pending",error.Message);}},"Rebuild","Later");
         return true;
     }
     void ScheduleLauncherBuildAndRestart()

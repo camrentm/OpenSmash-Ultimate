@@ -31,9 +31,10 @@ public sealed partial class ClassicSurface
     readonly HashSet<string> _knownGroups=[],_openGroups=[];
     readonly List<(string Name,string Version,bool Fetched,string Status,string Source)> _stdPlugins=[];
     int _setupProgress;
-    string _setupStep="",_setupLog="";
+    string _setupStep="",_setupLog="",_setupSaid="";
     bool _setupModding;
     readonly Dictionary<string,Bitmap> _modThumbs=new();
+    readonly Dictionary<string,string> _modThumbFiles=new();   // (the file each one was read from, and when that was written)
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
@@ -43,19 +44,20 @@ public sealed partial class ClassicSurface
     bool _modFindOn;   // (the search box was clicked: it shows its caret before a letter is typed)
     int[] _modCounts=new int[4];
     static readonly string[] ModShowKeys=["all","on","off","warn"],ModShowNames=["All","On","Off","Warnings"];
-    void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount)_sel=_modLines.Count>0?ModActionCount:0;InvalidateVisual();}
+    void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount){(_modBar,_modPart)=(_modLines.Count>0||_modFind==""?"":"modfind","");_sel=_modLines.Count>0?ModActionCount:0;}InvalidateVisual();}
     void ModsShowStep(int step)
     {
         var keys=ModShowKeys.Where((k,i)=>i<3||_modCounts[3]>0||_modShow=="warn").ToArray();
         int at=Math.Clamp(Array.IndexOf(keys,_modShow)+step,0,keys.Length-1);
         if(keys[at]!=_modShow){_modShow=keys[at];ModsRefilter(false);}
     }
-    bool ModsSearchOff(){if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
+    bool ModsSearchOff(){if(_openDropdownKey?.StartsWith("modpick:")==true){_openDropdownKey=null;InvalidateVisual();return true;}if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
     void ModsFilterOff(){if(_modFind.Length==0&&!_modFindOn&&_modShow=="all")return;_modFind="";_modFindOn=false;_modShow="all";BuildModLines();}   // (they do not outlive the page)
     // (typing on the Mods page searches its list: no box to click first. Not under a prompt or an open list)
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
+        if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
         if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){RoomType(e.Text);e.Handled=true;return;}   // (PlayRoom.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
@@ -71,6 +73,7 @@ public sealed partial class ClassicSurface
 
     void InitializeDetails()
     {
+        AttachedToVisualTree+=(_,_)=>StartMenuPads();DetachedFromVisualTree+=(_,_)=>StopMenuPads();   // (PadMenu.cs)
         InitializeSettings();LogicalChildren.Add(_settingEdit);VisualChildren.Add(_settingEdit);
         AttachedToVisualTree+=(_,_)=>ApplyWindowIcon();
         AttachedToVisualTree+=(_,_)=>UiLocale.Changed+=OnUiLanguageChanged;DetachedFromVisualTree+=(_,_)=>UiLocale.Changed-=OnUiLanguageChanged;
@@ -79,6 +82,7 @@ public sealed partial class ClassicSurface
     }
     void PaintDetails(Graphics g,int W,int H)
     {
+        PageSeen();   // (ModsArtwork.cs)
         if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
     }
     GraphicsState PushReveal(Graphics g,int i,bool repeat=true)=>PushFade(g,ArtworkTheme.Ease(Clamp01(((float)(Now-_viewAt)-.05f-(repeat?i%6:i)*.02f)/.2f)),26*_s);
@@ -86,7 +90,7 @@ public sealed partial class ClassicSurface
     void FitSettingEdit(Rectangle rect)
     {
         _editFitted=rect;
-        _settingEdit.FontSize=15*_s/_pixelScale;_settingEdit.Width=Math.Max(1,(rect.Width-24*_s)/_pixelScale);_settingEdit.Height=Math.Max(1,(rect.Height-8*_s)/_pixelScale);
+        _settingEdit.FontSize=17*_s/_pixelScale;_settingEdit.Width=Math.Max(1,(rect.Width-24*_s)/_pixelScale);_settingEdit.Height=Math.Max(1,(rect.Height-8*_s)/_pixelScale);
         var r=new Rect((rect.X+12*_s)/_pixelScale,(rect.Y+4*_s)/_pixelScale,_settingEdit.Width,_settingEdit.Height);if(r!=_settingRect){_settingRect=r;InvalidateArrange();}
     }
     // A new language: fonts (CJK faces) and text outlines are rebuilt, and the mod browser gets the same catalog.
@@ -126,6 +130,7 @@ public sealed partial class ClassicSurface
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,YuzuLobby)){_editingKey=null;_settingEdit.IsVisible=false;}
             InvalidateVisual();return;
         }
+        if(key=="menu_sounds"){SoundsOn=value=="on";_iniValues[key]=value;_openDropdownKey=null;InvalidateVisual();return;}   // (the launcher's own: MenuSounds.cs)
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
@@ -181,6 +186,8 @@ public sealed partial class ClassicSurface
         if(_modal!=null)return false;
         if(id.StartsWith("modopen:")&&int.TryParse(id[8..],out int row)&&row>=0&&row<_modLines.Count)
         {string group=_mods.FirstOrDefault(m=>_modLines[row].Names.Contains(m.Name))?.Group??"";if(!_openGroups.Remove(group))_openGroups.Add(group);BuildModLines();return true;}
+        if(id.StartsWith("modrow:")||id.StartsWith("modtoggle:")){if(int.TryParse(id[(id.IndexOf(':')+1)..],out int switched))ModToggle(id[3]=='r'?switched-ModActionCount:switched);return true;}   // (anywhere on a mod's row: its switch)
+        if(id=="setup_log"){Alert("Log",string.Join("\n",_setupLog.Split('\n',StringSplitOptions.RemoveEmptyEntries).TakeLast(12)));return true;}
         if(id=="modfind"){_modFindOn=true;return true;}
         if(id=="modfind:clear"){ModsSearchOff();return true;}
         if(id.StartsWith("modshow:")){_modShow=id[8..];ModsRefilter(false);return true;}
@@ -202,10 +209,12 @@ public sealed partial class ClassicSurface
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
+            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+            if(setting.Text&&_padKey){string key=setting.Key;OpenBoard(setting.Label,_iniValues.GetValueOrDefault(key,""),longest,key=="room_password",v=>ChangeSetting(key,key=="room_password"?v:v.Trim()));return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
              // (Room password: masked; a room's address can be a long host name, its nickname 20 characters - YuzuRoomSettings)
-             _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+             _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=longest;
              _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
             if(IsSwitch(setting)){if(SettingOn(setting))ChangeSetting(setting.Key,_iniValues.GetValueOrDefault(setting.Key,setting.Values[0])==setting.Values[0]?setting.Values[1]:setting.Values[0]);return true;}   // (On / Off: flipped, no list)
             if(_pillRows.Contains(setting.Key)){StepSetting(setting,1,true);return true;}   // (every choice is on the row: the next one)
@@ -248,7 +257,8 @@ public sealed partial class ClassicSurface
         using var doc=JsonDocument.Parse(json);
         _plugins=Project!=null&&Directory.Exists(Project.PathIn("skyline","plugins"))?Directory.GetFiles(Project.PathIn("skyline","plugins"),"*.nro").Length:0;
         PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
-        foreach(var thumb in _modThumbs.Values)thumb.Dispose();_modThumbs.Clear();_modThumbsAt++;
+        // (a picture that is still the same file is kept: decoding them all again at every switch held the page up)
+        var had=_modThumbs.ToDictionary(p=>p.Key,p=>p.Value);_modThumbs.Clear();bool anew=false;
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
         if(doc.RootElement.TryGetProperty("plugins",out var plugins))foreach(var item in plugins.EnumerateArray())_stdPlugins.Add((Str(item,"name"),Str(item,"version"),Bool(item,"fetched")??false,Str(item,"status"),Str(item,"source")));
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
@@ -256,25 +266,23 @@ public sealed partial class ClassicSurface
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
             bool on=Bool(item,"enabled")??true;int files=(int)(Num(item,"files")??0);
             string group=Str(item,"group");
-            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
+            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Files=files,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),NewSlots=Bool(item,"new_slots")??false,Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Added=(int)(Num(item,"added")??0),Merged=(int)(Num(item,"merged")??0),Skipped=(int)(Num(item,"skipped")??0),KeptShared=(int)(Num(item,"kept_shared")??0)});
             foreach(var (key,path) in new[]{(name,Str(item,"thumb")),("g:"+group,Str(item,"group_thumb"))})
-                if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));}catch(IOException){}
+                if(path!=""&&File.Exists(path)&&!_modThumbs.ContainsKey(key))try
+                {
+                    string file=path+"|"+File.GetLastWriteTimeUtc(path).Ticks;
+                    if(_modThumbFiles.GetValueOrDefault(key)==file&&had.Remove(key,out var same))_modThumbs[key]=same;
+                    else{_modThumbs[key]=new Bitmap(File.ReadAllBytes(path));_modThumbFiles[key]=file;anew=true;}
+                }
+                catch(IOException){}
         }
-        BuildModLines();_modsChecked=true;InvalidateVisual();
+        foreach(var gone in had.Values)gone.Dispose();if(anew||had.Count>0)_modThumbsAt++;
+        BuildModLines();ModsArrived();_modsChecked=true;InvalidateVisual();
     }
     public string[] ModNames(int index)=>index>=0&&index<_modLines.Count?_modLines[index].Names:[];
     public bool ModEnabled(int index)=>index>=0&&index<_modLines.Count&&_modLines[index].Enabled;
     public string[] SelectedModNames=>ModNames(_sel-ModActionCount);
     public void PluginActivity(bool running,string text="",bool failed=false)
-    {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
+    {_setupModding=running;_setupStep=running?"Downloading the community plugins":failed?"Download stopped":"Community plugins are ready";if(running&&text==""){_setupLog="";_setupProgress=0;}_setupSaid=text;if(text!=""){_setupLog+=text+"\n";_setupProgress=Math.Min(95,_setupProgress+10);}if(!running&&!failed)_setupProgress=100;InvalidateVisual();}
     public void SelectMod(string id) {if(int.TryParse(id.Split(':').Last(),out int row))_sel=row;InvalidateVisual();}
-    public void ShowFileCheck(JsonElement result)
-    {
-        string problem=Str(result,"problem");
-        var lines=result.TryGetProperty("summary",out var summary)&&summary.ValueKind==JsonValueKind.Array?summary.EnumerateArray().Select(v=>v.GetString()??"").ToList():new List<string>();
-        if(problem!="")lines.Add(problem);
-        _gameOk=result.TryGetProperty("program",out var program)&&program.ValueKind==JsonValueKind.Object;
-        _gameStatus=_gameOk==true?"Game files checked and ready":problem!=""?problem:"No supported game program found";
-        Alert(_gameOk==true?"Files ready":"Check your game files",string.Join("\n",lines));
-    }
 }

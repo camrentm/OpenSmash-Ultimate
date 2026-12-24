@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
                         Find = string.Join("\n", parts.SelectMany(p => new[] { p.GroupTitle, p.Group, p.Name, p.Variant, p.Part, p.Category, p.Author })),
                         GroupKey = m.Group,
                         Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
-                        Sub = parts.Length + " colors",
+                        Sub = OpenSmash.Launcher.UiLocale.Format("{0} colors", parts.Length),
                         Files = activePart.Files,
                         Enabled = on > 0,
                         Thumb = "g:" + m.Group,
@@ -111,7 +111,8 @@ public sealed partial class ClassicSurface
         ModLine DetailLine(ModInfo m, string title, string thumb, bool child = false)
         {
             var meta = new List<string>();
-            if (!string.IsNullOrEmpty(m.Category)) meta.Add(m.Category);
+            string kind = !string.IsNullOrEmpty(m.Category) ? m.Category : KindName(KindOf(m));
+            if (kind != "") meta.Add(kind);
             if (!string.IsNullOrEmpty(m.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", m.Author));
             return new ModLine
             {

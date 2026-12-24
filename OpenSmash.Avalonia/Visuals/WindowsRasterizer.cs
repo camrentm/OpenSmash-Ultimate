@@ -1,5 +1,5 @@
-// GDI+ is used only on Windows, where it preserves the original raster output.
-// The portable surface and all drawing methods remain shared with Skia elsewhere.
+// Skia paints the launcher on every system (WindowFrame.cs). GDI+, which the first ports used on Windows, paints on one core and is too slow for
+// menus that move: it is only there to compare with, for OPENSMASH_RENDERER=gdi.
 #pragma warning disable CA1416 // Every entry point is guarded by OperatingSystem.IsWindows().
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -12,7 +12,7 @@ namespace OpenSmash.Visuals;
 
 static class WindowsRasterizer
 {
-    internal static bool Enabled=>OperatingSystem.IsWindows()&&!string.Equals(Environment.GetEnvironmentVariable("OPENSMASH_RENDERER"),"skia",StringComparison.OrdinalIgnoreCase);
+    internal static bool Enabled=>OperatingSystem.IsWindows()&&string.Equals(Environment.GetEnvironmentVariable("OPENSMASH_RENDERER"),"gdi",StringComparison.OrdinalIgnoreCase);
     static readonly Dictionary<string,System.Drawing.FontFamily> Families=new();
     // A collection for each file: with several weights of a family in one, GDI+ takes the regular face for all of them and thickens it.
     static System.Drawing.FontFamily? LoadFont(string file)

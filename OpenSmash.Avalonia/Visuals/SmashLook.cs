@@ -13,10 +13,10 @@ public sealed partial class ClassicSurface
     Color PageColor() => PageColor(_view);
     Color PageColor(string view) => view switch
     {
-        "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
+        "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 20, 142, 176),
         "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
-        "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
+        "settings" or "remap" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => _playOpen != "" ? PanelColor(_playOpen) : PlayOrange,
         _ => Color.FromArgb(255, 36, 106, 212),
     };
@@ -51,7 +51,11 @@ public sealed partial class ClassicSurface
     {
         float s = _s, step = every * s;
         using var pen = new Pen(A(ArtworkTheme.Fade(Color.White, alpha)), Math.Max(1, 1.5f * s));
-        for (float at = x - h; at < x + w; at += step) g.DrawLine(pen, at, y + h, at + h, y);
+        for (float at = x - h; at < x + w; at += step)
+        {   // (each line ends at the sides)
+            float from = Math.Max(0, x - at), to = Math.Min(h, x + w - at);
+            if (to > from) g.DrawLine(pen, at + from, y + h - from, at + to, y + h - to);
+        }
     }
 
     // The light page behind everything but Play: two wide soft curves at the sides.
@@ -125,10 +129,18 @@ public sealed partial class ClassicSurface
     float _bandEnd = 40;   // (how deep the band is at its right end: deeper where tabs hang in it, SettingsMenu.cs)
     // The black corner with the page's name and the page's colour running out to the right.
     void PaintBand(Graphics g, int W, string title, string? parent, float t)
+    {   // (it changes only while its colour runs out to the right: one picture from then on)
+        float top = MathF.Floor(HeaderH * _s) - 2;
+        if (t < .35f) PaintBandOnce(g, W, title, parent, t);
+        else g.DrawImage(Drawn($"band:{_view}:{title}:{parent}:{_bandEnd}:{_s}:{PageColor().ToArgb()}:{OpenSmash.Launcher.UiLocale.Language}", W, 90 * _s, (d, _, _) => { d.TranslateTransform(0, -top); PaintBandOnce(d, W, title, parent, 1); }), new RectangleF(0, top, W, MathF.Ceiling(90 * _s)), _alpha);
+    }
+    void PaintBandOnce(Graphics g, int W, string title, string? parent, float t)
     {
         float s = _s, y = HeaderH * s - 1, px = 25 * s;
+        if (parent != null)   // (a long name in a narrow window: smaller, so that it keeps clear of the edge)
+        { float all = ArtworkTheme.TextWidth(g, parent, FH(px)) + ArtworkTheme.TextWidth(g, title, FH(px)), room = W - Math.Max(Gutter * s, BackWidth + 12 * s) - 66 * s; if (all > room) px *= Math.Max(.6f, room / all); }
         // (a page of its own has its mark before its name; one under another has the way back in the corner)
-        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : "";
+        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
         float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
         var f = FH(px);
@@ -168,33 +180,40 @@ public sealed partial class ClassicSurface
         ArtworkTheme.Label(g, text, f, A(Color.White), x + 32 * s, y, h);
     }
 
-    // The black top of the setup pages.
-    void PaintSetupBand(Graphics g, int W)
-    {
-        float s = _s;
-        Poly(g, ArtworkTheme.Accent, (0, 0), (W, 0), (W, 124 * s), (0, 149 * s));
-        Poly(g, ArtworkTheme.Mix(ArtworkTheme.Accent, Color.White, .2f), (W * .55f, 0), (W, 0), (W, 116 * s), (W * .55f, 126 * s));
-        Poly(g, Color.Black, (0, 0), (W, 0), (W, 106 * s), (0, 143 * s));
-    }
-
     string _help = "";
     // The line about what is selected, along the bottom of every page; who is online at its right end on Play.
     void PaintHelpBar(Graphics g, int W, int H)
     {
         float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
         using var _ = OnBlack();
-        using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, y, W, h);
-        Hatch(g, 0, y, W, h, .07f);
-        if (_help != "")
-        {
-            bool online = _view == "play" && W > 1050 * s;
-            float corner = CornerWidth(W) + _ringWide, room = W - corner - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
-            var (f, text) = FitNav(g, _help, 21 * s, room, false);
-            ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
-        }
+        g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
+        if (_folders != null) _help = "";   // (FolderBoard.cs: only its buttons)
+        // (one line goes, then the next comes, over a tenth of a second: never one over the other)
+        if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
+        float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
+        float most = Math.Min(460 * s, W - CornerWidth(W) - 40 * s);
+        if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
+        float hints = PaintHints(g, 28 * s, y, h, most);   // (PadMenu.cs)
+        if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);
+        else PaintHelpLine(g, _help, W, y, h, (fade - .3f) / .7f, hints);
         if (_view == "play" && W > 1050 * s && _jobUp < 1)   // (work that goes on takes its place: Feel.cs)
         {
             float was = _alpha; _alpha *= 1 - _jobUp; PaintOnlineLine(g, W - 28 * s, y, h); _alpha = was;
+        }
+    }
+    string _helpShown = "", _helpWas = ""; double _helpAt = -1;
+    void PaintHelpLine(Graphics g, string help, int W, float y, float h, float alpha, float after = 0)
+    {
+        float s = _s;
+        if (help != "")
+        {
+            bool online = _view == "play" && W > 1050 * s;
+            float corner = CornerWidth(W) + _ringWide, room = W - corner - Math.Max(0, after - 28 * s) - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
+            var (f, text) = FitNav(g, help, 21 * s, room, false);
+            foreach (float less in new[] { 17.5f, 14.5f }) if (text != help) (f, text) = FitNav(g, help, less * s, room, false);   // (all of it, a little smaller, before any of it is cut off)
+            // (in the middle of the bar, moved over only when the buttons at the left need the room)
+            float free = (W - corner - ArtworkTheme.TextWidth(g, text, f)) / 2, from = after > 0 && free < after + 14 * s ? after : 0;
+            ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, 0, StringAlignment.Center, W - corner - from);
         }
     }
 

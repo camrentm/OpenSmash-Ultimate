@@ -7,6 +7,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import mods  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(mods.__file__), "modmanager"))
+import describe  # noqa: E402
 
 
 def make_mod(tree, name, files, **meta):
@@ -27,6 +29,18 @@ class ModLibrary(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_a_mods_kind_comes_from_its_files(self):
+        for name, files, kind in (
+                ("skin", ["fighter/marth/model/body/c02/a.nutexb", "ui/replace/chara/x.bntx"], "skins"),
+                ("moveset", ["fighter/marth/model/body/c02/a.nutexb", "fighter/marth/plugin.nro"], "moves"),
+                ("stage", ["stage/battlefield/a.bin", "stream;/sound/bgm/a.nus3audio", "ui/a.bntx"], "stages"),
+                ("music", ["stream;/sound/bgm/a.nus3audio"], "audio"),
+                ("sparks", ["effect/system/a.eff"], "effects"),
+                ("menus", ["ui/layout/a.arc"], "ui"),
+                ("code", ["plugin.nro"], "")):
+            make_mod(self.tree, name, files)
+            self.assertEqual(describe.kind(os.path.join(self.tree.mods, name)), kind, name)
 
     def test_conflicts_name_the_mod_the_game_reads(self):
         make_mod(self.tree, "a", ["fighter/mario/model/body/c00/def_mario_001_col.nutexb", "ui/message/msg_name.msbt"])
