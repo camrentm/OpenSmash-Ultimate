@@ -115,6 +115,7 @@ sealed class GraphicsPath : IDisposable
     public void AddArc(float x, float y, float w, float h, float start, float sweep) {Path.ArcTo(new(x,y,x+w,y+h), start, sweep, false);Windows?.AddArc(x,y,w,h,start,sweep);}
     public void AddString(string text, FontFamily family, int style, float size, PointF point, StringFormat format)
     {
+        text=Faces.Stops(text);
         if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Name),style,size,point,f);return;}
         using var paint = new Font(family, size, (FontStyle)style).Paint(Color.White);
         using var textPath = paint.Outline(text, point.X, point.Y - paint.FontMetrics.Ascent);
@@ -238,6 +239,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public void DrawImage(Bitmap image,float x,float y,float w,float h)=>DrawImage(image,new RectangleF(x,y,w,h));
     public SizeF MeasureString(string text, Font font, int max=100000, StringFormat? format=null)
     {
+        text=Faces.Stops(text);
         if(windows!=null){var wf=WindowsRasterizer.Font(font);if(format==null)return windows.MeasureString(text,wf,max);using var sf=WindowsRasterizer.Format(format);return windows.MeasureString(text,wf,max,sf);}
         using var p=font.Paint(Color.White);p.SubpixelText=!GridFit;
         float pad=format?.Typographic==true?0:font.Size/3,lineH=p.FontSpacing+(format?.Typographic==true?0:font.Size/8);
@@ -284,6 +286,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         => DrawString(text,font,brush,rect,format,false);
     void DrawString(string text,Font font,Brush brush,RectangleF rect,StringFormat format,bool point)
     {
+        text=Faces.Stops(text);
         if(windows!=null)
         {
             var f=WindowsRasterizer.Font(font);using var b=WindowsRasterizer.Brush(brush);using var sf=WindowsRasterizer.Format(format);

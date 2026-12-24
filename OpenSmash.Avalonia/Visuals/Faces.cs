@@ -11,6 +11,9 @@ static class Faces
     /// <summary>what a line too long ends in: three full stops, or the sign that Chinese, Japanese and Korean have for it</summary>
     public static string Dots => OpenSmash.Launcher.UiLocale.Language is "ja" or "ko" or "zh-CN" ? "\u2026" : "...";
 
+    /// <summary>a text's own ellipsis, which our font has at half height, as those full stops</summary>
+    public static string Stops(string text) => text.Contains('\u2026') && Dots != "\u2026" ? text.Replace("\u2026", Dots) : text;
+
     static bool Has(SKPaint p, string text)
     {
         foreach (char c in text) if (c >= 0x250) return p.ContainsGlyphs(text);
