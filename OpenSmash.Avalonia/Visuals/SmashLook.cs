@@ -16,7 +16,7 @@ public sealed partial class ClassicSurface
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 20, 142, 176),
         "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
-        "settings" or "remap" or "rooms" => Color.FromArgb(255, 124, 36, 226),
+        "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => _playOpen != "" ? PanelColor(_playOpen) : PlayOrange,
         _ => Color.FromArgb(255, 36, 106, 212),
     };

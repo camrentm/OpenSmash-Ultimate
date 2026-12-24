@@ -43,13 +43,13 @@ static class PadMenuChecks
             int Tab(string name) => Array.IndexOf(tabs, name);
             string Open() => (bool)Get("_settingsOpen")! ? tabs[(int)Get("_settingsTab")!] : "";
             string Row() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", any)!.Invoke(s, [])!).GetValue((int)Get("_sel")!) is { } r ? (string)r.GetType().GetField("Key")!.GetValue(r)! : "";
-            var asked = new List<string>(); s.ActionRequested += id => { asked.Add(id); if (id == "settings:remap") s.Navigate("remap"); };   // (as MainWindow does)
+            var asked = new List<string>(); s.ActionRequested += id => { asked.Add(id); };
 
             FakePads pads = new(); PadDevice pro = new(3, "Pro Controller #2", "switchpro", "030000007e0500000920000000006800"), cube = new(4, "GameCube Controller Adapter", "gamecube", "030000007e0500003703000000016800"), xbox = new(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801");
             void Step(double t = 1 / 60.0) { s.FrozenTime += t; s.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } s.Remap?.Poll(); s.PollMenuPads(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
             void Press(string control) { pads.Held.Add(control); Step(); pads.Held.Remove(control); Step(); }
             void Key(PhysicalKey key) { s.Focus(); window.KeyPressQwerty(key, RawInputModifiers.None); Step(); }
-            void With(PadDevice pad) { pads = new(); pads.List.Add(pad); s.PadSourceFactory = () => pads; typeof(ClassicSurface).GetMethod("DropMenuPads", any)!.Invoke(s, []); s.Navigate("play"); s.Navigate("settings"); Step(); Step(); }
+            void With(PadDevice pad) { pads = new(); pads.List.Add(pad); s.PadSourceFactory = () => pads; Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", any)!, 2)); typeof(ClassicSurface).GetMethod("DropMenuPads", any)!.Invoke(s, []); s.Navigate("play"); s.Navigate("settings"); Step(); Step(); }
 
             // each kind of pad: its own confirm and back
             foreach (var (pad, yes, back) in new[] { (pro, "east", "south"), (cube, "south", "west"), (xbox, "south", "east") })
@@ -116,28 +116,25 @@ static class PadMenuChecks
             }
 
             // the button layout: a button given to another, by the pad alone
-            With(pro); s.Activate("tab:" + Tab("Controls")); Step(); for (int i = 0; i < 12; i++) Press("dpup"); for (int i = 0; i < 12 && Row() != "remap"; i++) Press("dpdown");
-            asked.Clear(); Press("east"); Check(asked.SequenceEqual(["settings:remap"]) && s.CurrentView == "remap", "pad menu: confirm opens Button layout");
-            Step(); Check(s.RemapFocus != "", "pad layout: something is chosen at once");
+            With(pro); s.Activate("tab:" + Tab("Controls")); Step(); Step(); Check(s.OnPadPage && s.Remap?.Selected == pro, "pad menu: Controls is the controller itself"); Check(s.RemapFocus != "", "pad layout: something is chosen at once");
             void To(string id)
             {
                 var seen = new HashSet<string>(); var from = new Queue<string>(); from.Enqueue(s.RemapFocus);
                 while (from.TryDequeue(out var f)) foreach (string way in new[] { "dpup", "dpdown", "dpleft", "dpright" }) { Set("_remapFocus", f); Press(way); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
                 Check(seen.Contains(id), "pad layout: reaches " + id); Set("_remapFocus", id); Step();
             }
-            foreach (string c in new[] { "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger" }) { Press(c); Check(s.CurrentView == "remap", "pad layout: " + c + " can be tried without leaving the page"); }
             To("remap:set:X"); Press("east");
             Check(s.Remap!.Capturing == "X", "pad layout: confirm waits for a button");
             Press("south"); Step();
-            Check(s.Remap.Capturing == null && s.CurrentView == "remap" && File.ReadAllText(ini).Contains("X = south"), "pad layout: the back button can be the answer and does not leave the page");
+            Check(s.Remap.Capturing == null && s.OnPadPage && File.ReadAllText(ini).Contains("X = south"), "pad layout: the back button can be the answer and does not leave the page");
             foreach (var (at, way, to) in new[] { ("UP", "dpdown", "DOWN"), ("DOWN", "dpup", "UP"), ("UP", "dpleft", "LEFT"), ("UP", "dpright", "RIGHT"), ("DOWN", "dpleft", "LEFT"), ("DOWN", "dpright", "RIGHT"), ("LEFT", "dpup", "UP"), ("LEFT", "dpdown", "DOWN"), ("LEFT", "dpright", "RIGHT"), ("RIGHT", "dpleft", "LEFT"), ("RIGHT", "dpup", "UP"), ("RIGHT", "dpdown", "DOWN") })
             { Set("_remapFocus", "remap:set:" + at); Press(way); Check(s.RemapFocus == "remap:set:" + to, $"pad layout: {way} from the D-pad's {at}: {to} ({s.RemapFocus})"); }
             foreach (string id in new[] { "remap:clear:X", "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "sticks:calibrate:0", "sticks:calibrate:1", "remap:reset", "settings:pads" }) To(id);
             To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 1, "pad layout: Right moves a slider");
             Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
             string focus = s.RemapFocus; pads.L = (0, 30000); Step(); Step(); pads.L = (30000, 0); Step(); Check(s.RemapFocus == focus, "pad layout: rolling the stick moves nothing else");
-            pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.CurrentView == "remap", "pad layout: back stops the calibration first");
-            Press("south"); Check(s.CurrentView == "settings" && Open() == "Controls", "pad layout: back returns to Controls"); Check(Row() == "remap", "pad layout: on the row that opened it (" + Row() + ")");
+            pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.OnPadPage, "pad layout: back stops the calibration first");
+            Press("south"); Check(s.CurrentView == "settings" && Open() == "" && s.Remap == null, "pad layout: back returns to the tiles");
 
             // the Yuzu room page
             s.Navigate("rooms"); Step(); Press("dpup");
@@ -203,7 +200,12 @@ static class PadMenuChecks
                 Press("dpleft"); Check(Column() && Open() == "Display & Graphics", "column: left on a list goes back to the column");
                 Press("east"); Press("south"); Check(Column() && s.CurrentView == "settings", "column: back leaves the options first"); Press("south"); Check(s.CurrentView == "play", "column: then Settings");
                 With(pro); s.Activate("tab:" + Tab("Storage")); Step(); Check(Hover() == "", "column: Storage's buttons wait"); Press("dpright"); Step(); Check(Hover().StartsWith("storage:"), "column: right goes to them");
-                With(pro); s.Activate("tab:" + Tab("Controls")); Step(); s.Navigate("remap"); Step(); s.Navigate("settings"); Step(); Check(!Column() && Row() == "remap", "column: Button layout goes back to its row");
+                With(pro); s.Activate("tab:" + Tab("Controls")); Step(); Check(s.OnPadPage && Column() && s.Remap?.Selected == pro, "column: Controls shows the controller beside the categories");
+                Press("dpright"); Check(!Column() && s.RemapFocus == "remap:pads", "column: right goes to it (" + s.RemapFocus + ")");
+                foreach (string c in new[] { "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger" }) { Press(c); Check(s.OnPadPage && !Column(), "column: " + c + " can be tried without leaving the page"); }
+                for (int i = 0; i < 4 && !Column(); i++) Press("dpleft"); Check(Column() && s.OnPadPage, "column: left goes back to the categories");
+                Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", any)!, 0)); s.Navigate("play"); s.Navigate("remap"); Step();
+                foreach (string c in new[] { "south", "east", "dpdown", "leftshoulder" }) { Press(c); Check(s.OnPadPage && !Column() && (int)Get("_used")! == 0, "column: opened with the mouse, " + c + " only lights up"); }
                 With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a shoulder in the options shows the next category");
                 With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the column goes along the top bar"); With(pro);
                 // the pointer: a category shows its options while it is on it, and the options keep them

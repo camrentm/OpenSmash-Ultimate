@@ -116,8 +116,6 @@ void InitializeSettings() {
             {
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
-                case "remap": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "settings:remap"; break;
-                case "pads": row.Values = Array.Empty<string>(); row.Labels = null; row.Action = "settings:pads"; break;   // (a button, not a list with one choice)
             }
             return row;
         }
@@ -157,7 +155,6 @@ void InitializeSettings() {
             if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
             if (s.Key.StartsWith("arena_")) return ArenaSettingButton(s.Key);
-            if (s.Key is "remap" or "pads") return SettingCatalog.Get(s.Key).Labels![0];
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
             if (s.Slider) return v;
@@ -266,20 +263,6 @@ void InitializeSettings() {
             InvalidateVisual();
         }
 
-        // D-pad moves and Stick taunts, one choice for every controller: written to [device default], and taken out of the
-        // sections of single controllers, which would go over it. On when any of them has it on.
-        static IEnumerable<string> PadSections(string text) => PadProfile.Sections(text).Keys.Where(k => k.StartsWith("device ", StringComparison.OrdinalIgnoreCase));
-        static string PadSwitch(string text, string key)
-        {
-            var all = PadProfile.Sections(text);
-            return PadSections(text).Any(k => all[k].GetValueOrDefault(key)?.ToLowerInvariant() is "on" or "yes" or "true" or "1") ? "on" : "off";
-        }
-        static string SetPadSwitch(string text, string key, string value)
-        {
-            foreach (string section in PadSections(text).ToList()) if (!PadProfile.SameName(section, "device default")) text = PadProfile.Set(text, section, key, null);
-            return PadProfile.Set(text, "device default", key, value);
-        }
-
         bool PrivacyOff(string name)
         {
             try { string f = Path.Combine(Project.Root, "config", name); return File.Exists(f) && File.ReadAllText(f).Trim().StartsWith("off", StringComparison.OrdinalIgnoreCase); }
@@ -310,8 +293,6 @@ void InitializeSettings() {
             _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             foreach (string key in new[] { "keyboard_player", "background" })
                 _iniValues[key] = IniValue(pads, "general", key) ?? SettingDefaults.Of(key);
-            string padText = File.Exists(pads) ? File.ReadAllText(pads) : "";
-            foreach (string key in PadProfile.Switches) _iniValues[key] = PadSwitch(padText, key);
             _iniValues["menu_sounds"] = SoundsOn ? "on" : "off";   // (MenuSounds.cs)
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
             // code and the server typed here, for when that choice is picked again.
@@ -393,12 +374,6 @@ void InitializeSettings() {
             if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             foreach (string key in new[] { "keyboard_player", "background" })
                 if (_changedSettings.Contains(key)) SetIni(pads, "general", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
-            if (_changedSettings.Overlaps(PadProfile.Switches))
-            {
-                string text = File.Exists(pads) ? File.ReadAllText(pads) : "";
-                foreach (string key in PadProfile.Switches) if (_changedSettings.Contains(key)) text = SetPadSwitch(text, key, _iniValues.GetValueOrDefault(key, "off"));
-                Directory.CreateDirectory(Path.GetDirectoryName(pads)!); File.WriteAllText(pads, text, new System.Text.UTF8Encoding(false));
-            }
             bool serverChanged = _changedSettings.Overlaps(["lobby", "code", "server"]);
             if (serverReady && serverChanged) SetFirstLine(Project.ConfigFile("online_server.txt"), SettingDefaults.LineFromLobby(lobby, code, host));
             if (_changedSettings.Contains("name")) SetFirstLine(Project.ConfigFile("online_name.txt"), _iniValues.GetValueOrDefault("name", "").Trim());

@@ -66,7 +66,7 @@ public sealed partial class ClassicSurface
         }
         _menuHeld = held;
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
-        bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring, skip = _menuSkip || taken || !active;
+        bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
         if (skip)
         {
@@ -146,8 +146,8 @@ public sealed partial class ClassicSurface
     void KeepFocus()
     {
         if (!_keys) return;
-        if (_view == "remap" && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
-        { _remapFocus = _hits.FirstOrDefault(h => RemapFocusable(h.Id)).Id ?? ""; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
+        if (OnPadPage && !InColumn && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
+        { _remapFocus = FirstPadItem(); if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         string first = new[] { "key:q", "modal:no", "newmods:build", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
@@ -220,7 +220,7 @@ public sealed partial class ClassicSurface
             return [.. hints];
         }
         if (_view != "play" || _playOpen != "" || HasPrompt) hints.Add(([Sign(Key.Escape)], "Back"));
-        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
+        if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && _view == "mods" && !HasPrompt && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
             hints.Add(([Sign(Key.Space)], "Remove"));

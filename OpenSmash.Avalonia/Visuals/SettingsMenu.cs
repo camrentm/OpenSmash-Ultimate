@@ -18,14 +18,14 @@ public sealed partial class ClassicSurface
         bool same = _settingsOpen && TabGroup(tab) == TabGroup(_settingsTab); int was = _settingsTab;
         if (same && tab == was) return;
         _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SectionStart(tab);
-        MoveSettings(same ? Math.Sign(tab - was) : 1);
+        MoveSettings(same ? Math.Sign(tab - was) : 1); FollowPadPage();   // (ControllerArtwork.cs)
     }
     void CloseSettingsPage()
     {
-        CommitEdit();
+        CommitEdit(); StopWaiting();
         if (SettingsSide) { _sideColumn = true; _openDropdownKey = null; _hover = ""; return; }   // (SettingsColumn.cs)
         _settingsOpen = false; _openDropdownKey = null; _hover = "";
-        MoveSettings(-1);
+        MoveSettings(-1); FollowPadPage();
     }
 
     // From the tiles to a page and back: what was there leaves the way the rest goes, quickly, as the new one comes in.
@@ -304,9 +304,7 @@ public sealed partial class ClassicSurface
     static string[] RowCards(string key) => key switch
     {
         "game_files" => ["opt:card", "get", "opt:key", "opt:drive", "opt:page"],
-        "remap" => ["pad", "retry", "opt:stick", "opt:keys", "opt:page"],
         "arena_open" => ["gear", "arena", "opt:window", "opt:sound", "pad"],
-        "pads" => ["opt:page", "pad", "opt:wrench", "opt:stick", "opt:keys"],
         _ => ["note", "opt:wrench", "opt:page", "retry", "pad"],
     };
     void OptCards(Graphics g, string key, float x, float y, float w, float h, bool on)

@@ -1,4 +1,4 @@
-// The keyboard on the Button layout page (ControllerArtwork.cs): chosen in the list of controllers, or shown when none is
+// The keyboard on the Controls page (ControllerArtwork.cs): chosen in the list of controllers, or shown when none is
 // connected. A drawn keyboard has on its keys what the game takes them for and lights up as they are pressed; over it is the
 // key for each button and stick direction. Written to controllers.ini as [keyboard], as the game's own menu does
 // (runtime/hle_pad.c kb_line, runtime/gpu_menu.c R_KEYS); its player is [general] keyboard_player.
@@ -97,7 +97,7 @@ public sealed partial class ClassicSurface
     readonly HashSet<int> _keysHeld = [];
     internal KeyMap? Keyboard => _keyMap;
     // The page is about the keyboard: picked in the list, or there is no controller.
-    internal bool OnKeyboard => _view == "remap" && _keyMap != null && (_keyboardPicked || _remap?.Selected == null);
+    internal bool OnKeyboard => OnPadPage && _keyMap != null && (_keyboardPicked || _remap?.Selected == null);
 
     static int KeyCode(Key key) => key switch
     {
@@ -158,44 +158,18 @@ public sealed partial class ClassicSurface
     }
 
     // ---- the page ----
-    void PaintKeyboardPage(Graphics g, int W, int H, float top, float bottom)
+    void PaintKeyboardPage(Graphics g, float left, float room, float top, float bottom)   // (in units, over what is under it: ControllerArtwork.cs)
     {
-        float s = _s, wide = W / s; var map = _keyMap!; bool roomy = wide >= PadWide;
+        if (_keyMap is not { } map) return;
+        float s = _s, gap = 10; bool roomy = room >= PadWide;
         if (FrozenTime == null && TopLevel.GetTopLevel(this) is Window { IsActive: false }) _keysHeld.Clear();   // (a key let go elsewhere)
-        float margin = roomy ? Math.Max(wide < 1100 ? 40 : 56, (wide - 1200) / 2) : 24, room = wide - 2 * margin, gap = roomy ? 14 : 10;
-        bool At(string id) => _hover == id || _hover == "" && _keys && _remapFocus == id;
+        bool At(string id) => _hover == id || _hover == "" && _keys && !InColumn && _remapFocus == id;
         var held = _keysHeld; string focus = map.Capturing ?? "";
         foreach (string b in KeyMap.Buttons) if (focus == "" && (At("keys:set:" + b) || At("keys:clear:" + b))) focus = b;
         if (focus == "") foreach (string b in KeyMap.Buttons) if (focus == "" && map.Keys(b).Any(k => _hover == "keys:key:" + k)) focus = b;
 
-        // its player at the left, the two buttons at the right; what the page is about is in the middle (PaintRemap)
-        float rowH = 38, sideW = roomy ? Math.Min(300, (room - 2 * 24 - Math.Min(400, room * .34f)) / 2) : 0;
-        float py = roomy ? top : top + rowH + 12, pw = roomy ? sideW : room, choose = roomy ? 128 : 170;
-        bool on = At("keys:player") || At("keys:less");
-        var (names, npx, _) = OptName("Player", 18 * s, (pw - choose - 70) * s);
-        var row0 = g.Save(); Sink(g, "keys:player", margin * s, py * s, pw * s, rowH * s);
-        OptRow(g, margin * s, py * s, pw * s, rowH * s, (margin + pw - choose - 24) * s, "", names, npx, on, on ? OptSince("keys:player") : 1);
-        string who = map.Player == "0" ? "None" : map.Player; float cx0 = margin + pw - choose - 8;
-        OptPill(g, who, (cx0 + 30) * s, (py + 6) * s, (choose - 60) * s, (rowH - 12) * s, true, true, px: 17 * s);
-        for (int i = 0; i < 2; i++)
-        {
-            float ax = (cx0 + (i == 0 ? 12 : choose - 12)) * s, ay = (py + rowH / 2) * s, a = (i == 0 && Down("keys:less") ? 6.4f : 8) * s * (i == 0 ? -1 : 1); bool hot = _hover == (i == 0 ? "keys:less" : "keys:player");
-            Poly(g, hot ? Vivid(PageColor()) : OptInk, (ax + a, ay), (ax - a * .6f, ay - 9 * s), (ax - a * .6f, ay + 9 * s));
-        }
-        g.Restore(row0);
-        AddHit("keys:player", margin * s, py * s, pw * s, rowH * s); AddHit("keys:less", cx0 * s, py * s, 28 * s, rowH * s);
-        float bw = roomy ? (sideW - 12) / 2 : 0;
-        bool Focused(string id) => _keys && _hover == "" && _remapFocus == id;
-        if (roomy)
-        {
-            OptButton(g, "keys:reset", "Reset", "retry", (margin + room - sideW) * s, top * s, bw * s, rowH * s, true, Focused("keys:reset"), "File");
-            OptButton(g, "settings:pads", "File", "opt:page", (margin + room - bw) * s, top * s, bw * s, rowH * s, Project != null, Focused("settings:pads"), "Reset");
-            if (At("settings:pads")) _help = UiLocaleText("Open controllers.ini");
-        }
-        else OptButton(g, "keys:reset", "Reset", "retry", (margin + room - 178) * s, top * s, 178 * s, rowH * s, true, Focused("keys:reset"));
-
         // the key for each button
-        var later = new List<Action>(); float title = roomy ? 28 : 24, boxH = roomy ? 160 : 132, boxesY = py + rowH + 14;
+        var later = new List<Action>(); float title = roomy ? 28 : 24, boxH = roomy ? Math.Min(160, (bottom - top) * .46f) : 132, boxesY = top;
         void Cell(string b, string label, float x, float y, float w, float h, bool beside)
         {
             void Paint()
@@ -233,15 +207,33 @@ public sealed partial class ClassicSurface
         ];
         if (roomy)
         {   // (two buttons beside each other need more than a cross does, where there is little)
-            float each = (room - 4 * gap) / 5, more = Math.Clamp(190 - each, 0, each * .12f), x = margin;
+            float each = (room - 4 * gap) / 5, more = Math.Clamp(190 - each, 0, each * .12f), x = left;
             for (int i = 0; i < 5; i++) { float w = i is 2 or 3 ? each + 1.5f * more : each - more; boxes[i](x, boxesY, w); x += w + gap; }
         }
-        else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](margin + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }
+        else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](left + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }
 
         float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
-        PaintKeys(g, map, margin, boardY, room, bottom - boardY, focus, held, At);
+        PaintKeys(g, map, left, boardY, room, bottom - boardY, focus, held, At);
         foreach (var paint in later) paint();
         if (focus != "" && _help == "" && map.Capturing == null && (map.Status == "" || map.About != focus)) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
+    }
+
+    // Who the keyboard plays as: a row with a step at either side.
+    void KeyboardPlayer(Graphics g, float x, float y, float w, float h)
+    {
+        if (_keyMap is not { } map) return;
+        float s = _s, choose = Math.Min(176, w * .42f), cx = x + w - choose - 12;
+        bool on = _hover is "keys:player" or "keys:less" || _hover == "" && _keys && !InColumn && _remapFocus == "keys:player";
+        var (names, px, _) = OptName("Keyboard player", 17.5f * s, (w - choose - 82) * s); var row = g.Save(); if (on) Lean(g);
+        OptRow(g, x * s, y * s, w * s, h * s, (cx - 20) * s, "opt:keys", names, px, on, on ? OptSince("keys:player") : 1);
+        OptPill(g, map.Player == "0" ? "None" : map.Player, (cx + 30) * s, (y + 6) * s, (choose - 60) * s, (h - 12) * s, true, true, px: 16 * s);
+        for (int i = 0; i < 2; i++)
+        {
+            float ax = (cx + (i == 0 ? 12 : choose - 12)) * s, ay = (y + h / 2) * s, a = (Down(i == 0 ? "keys:less" : "keys:player") ? 6.4f : 8) * s * (i == 0 ? -1 : 1); bool hot = _hover == (i == 0 ? "keys:less" : "keys:player");
+            Poly(g, hot ? Vivid(PageColor()) : OptInk, (ax + a, ay), (ax - a * .6f, ay - 9 * s), (ax - a * .6f, ay + 9 * s));
+        }
+        g.Restore(row);
+        AddHit("keys:player", x * s, y * s, w * s, h * s); AddHit("keys:less", (cx - 4) * s, y * s, 34 * s, h * s);
     }
 
     // ---- the drawn keyboard ----

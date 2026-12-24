@@ -110,7 +110,7 @@ public sealed partial class ClassicSurface
     bool StepTopBar(Key key)
     {
         if (key is not (Key.PageUp or Key.PageDown)) return false;
-        int at = Array.IndexOf(TopPages, _view switch { "remap" or "sticks" or "rooms" => "settings", "mods_browser" or "setup_modding" or "presets" => "mods", _ => _view }), to = at + (key == Key.PageUp ? -1 : 1);
+        int at = Array.IndexOf(TopPages, _view switch { "rooms" => "settings", "mods_browser" or "setup_modding" or "presets" => "mods", _ => _view }), to = at + (key == Key.PageUp ? -1 : 1);
         if (at < 0) return false;
         if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); Sound(MenuSound.Bump); return true; }
         Activate("nav:" + TopPages[to]); _keys = true;
