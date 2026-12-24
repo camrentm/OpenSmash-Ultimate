@@ -61,20 +61,20 @@ static class FeelChecks
             Check(s.CurrentView == "play", "Page Up goes back to Play");
 
             // during a page change only what shows of the new page is painted: no spot of the window may be left out
-            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = ((WindowFrame)Get("_frame")!).Pixels;
+            int left = 0; const int Unpainted = unchecked((int)0xFFFF00FF); var frame = (WindowFrame)Get("_frame")!; Frame(); Frame();   // (the processor paints into two bitmaps in turn: neither may show what was in it)
             int[] all = new int[frame.PixelSize.Width * frame.PixelSize.Height];
             foreach (string page in new[] { "settings", "play" })
             {
                 s.Navigate(page);
                 for (int i = 0; i < 14; i++)
                 {
-                    Array.Fill(all, Unpainted); using (var spots = frame.Lock()) System.Runtime.InteropServices.Marshal.Copy(all, 0, spots.Address, all.Length);
+                    Array.Fill(all, Unpainted); foreach (var one in frame.Both) using (var spots = one.Lock()) System.Runtime.InteropServices.Marshal.Copy(all, 0, spots.Address, all.Length);
                     Frame(1 / 60.0);
-                    using (var spots = frame.Lock()) System.Runtime.InteropServices.Marshal.Copy(spots.Address, all, 0, all.Length); left += all.Count(c => c == Unpainted);
+                    using (var spots = frame.Pixels.Lock()) System.Runtime.InteropServices.Marshal.Copy(spots.Address, all, 0, all.Length); left += all.Count(c => c == Unpainted);
                 }
                 Frame();
             }
-            Check(left == 0, "a page change paints the whole window in every frame");
+            Check(left == 0 && frame.Both.Count() == 2, "a page change paints the whole window in every frame");
 
             Press(Key.Right); string at = (string)Get("_playSel")!; Frame();
             heard.Clear(); Press(Key.Right);

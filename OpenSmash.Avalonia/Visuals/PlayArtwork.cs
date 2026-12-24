@@ -188,8 +188,8 @@ public sealed partial class ClassicSurface
         }
         if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); return; }
         if (!into) e = 1 - e;
-        if (H <= 1500 || g.OnCard) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
-        // (without a graphics card a very large window has four times the points to fill: what is under way is painted at half the size, which the eye does
+        if (H <= (Plain ? 700 : 1500) || g.OnCard) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
+        // (without a graphics card a very large window, or any but a small one on a slow PC, has more points to fill than it can: what is under way is painted at half the size, which the eye does
         // not catch in a third of a second, and it keeps pace)
         int hw = (W + 1) / 2, hh = (int)MathF.Ceiling((bottom - top) / 2);
         if (_flight == null || _flight.Width != hw || _flight.Height != hh) { _flight?.Dispose(); _flight = new Bitmap(hw, hh); }
@@ -445,7 +445,7 @@ public sealed partial class ClassicSurface
             if (live) _playKept = (state, state + "+only+" + at);
             DrawWhole(g); PaintPanelBars(g, menus, W, top, bottom, _ => 0);
             if (live && !_playRows && Drift(since - .5f) is var drift && drift != 0) Pour(g, since, DiscR * s, PanelShape(sel, n, W, top, bottom, s, false), drift);
-            if (live && !_playRows) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
+            if (live && !_playRows && !Plain) IdleLight(g, cx, cy, DiscR * s, (float)(Now - Math.Max(_playSelAt, _viewAt)));   // (Feel.cs)
             if (live && chosen == null && since > (CardPictures.Ready ? .15f : .4f) && !WarmMenu(menus[sel], W, top, bottom)) WarmPlates();   // (one thing a frame)
             return;
         }
@@ -502,6 +502,10 @@ public sealed partial class ClassicSurface
             g.SetClip(new RectangleF(own[0].X - 6 * s, own[0].Y - 6 * s, own[1].X - own[0].X + 12 * s, own[2].Y - own[0].Y + 12 * s));
             g.DrawImage(Alone(), WindowFrame.OnCard ? Around(false) : page, _alpha); float lit = .5f * (1 - since / .14f);
             if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, lit)))) g.FillRectangle(b, own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y);
+        }
+        else if (live && !bare && since > .3f && !WindowFrame.OnCard && !Down(at) && Flash(at) <= 0)
+        {   // (nudged at the edge: its picture is moved, by whole points. Painted anew in each frame it took one processor 30 ms)
+            g.TranslateTransform(MathF.Round(dx) - dx, MathF.Round(dy) - dy); g.DrawImage(Alone(), page, _alpha);
         }
         else Panel(g, since, bare);
         g.Restore(aside);

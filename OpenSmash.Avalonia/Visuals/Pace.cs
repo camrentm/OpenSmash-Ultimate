@@ -13,12 +13,38 @@ public sealed partial class ClassicSurface
     public new void InvalidateVisual() { _wokenAt = Now; base.InvalidateVisual(); if (_resting) { Rested(); NextFrame(); } }
 
     /// <summary>1 while what is selected breathes and pictures float, 0 once they rest</summary>
-    float Life => _calm ? 0 : FrozenTime != null ? 1 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
+    float Life => _calm ? 0 : FrozenTime != null ? 1 : Plain ? 0 : Clamp01((float)(Living - (Now - _wokenAt)) / 1.5f);
 
     /// <summary>called while painting by what goes on by itself until its work is done (a bar that runs, a light over a job): it is
     /// not left standing when the rest of the page comes to rest</summary>
     void KeepsMoving() => _movesAt = Now;
     double _movesAt = -9;
+
+    // ---- a PC that cannot keep up ----
+    // Two processor cores without a graphics card manage 30 to 50 frames a second in a window of 1920x1080, and what floats and breathes
+    // then takes all they have for 12 s after every key. Such a PC does without it: menus still open and close with their moves, and
+    // the page is at rest as soon as they are done.
+    /// <summary>nothing floats or breathes, and a menu is flown into at half the points where the processor paints it</summary>
+    internal bool Plain { get; private set; }
+    /// <summary>OPENSMASH_MOTION=full or plain: chosen by hand (and less: Calm.cs). (tests/desktop: full, a test's own frames come as slowly as it makes them)</summary>
+    internal static string Motion = Environment.GetEnvironmentVariable("OPENSMASH_MOTION") ?? "";
+    const int Judged = 40; const double Late = 1 / 45.0;
+    int _frames, _late; double _frameAt = -9; bool _again;
+    // (every frame that follows on another at the screen's own pace. Not while the launcher opens, a game starts or something is being
+    // built: then the computer is busy with that, however fast it is. Three quarters of them have to be late, so that a few pictures that are made do not count)
+    void Judge()
+    {
+        double took = Now - _frameAt; _frameAt = Now;
+        if (Motion == "full" || FrozenTime != null) return;
+        if (Motion == "plain") { Plain = true; return; }
+        if (_loadOn || GameRunning || IsInstaller || Now - _shownAt < 3 || took > .5 || TopLevel.GetTopLevel(this) is not Window { IsActive: true }) return;
+        _frames++; if (took > Late) _late++;
+        if (_frames < (Plain ? 3 : 1) * Judged) return;
+        // (once it may have been something else that kept the PC busy, and it all comes back. A second time it stays: no to and fro)
+        if (!Plain) Plain = _late * 4 >= _frames * 3; else if (!_again && _late * 10 <= _frames) (Plain, _again) = (false, true);
+        _frames = _late = 0;
+    }
+    double _madeAt = -9;   // (when a kept picture was last made: more are waiting, one a frame, PlayArtwork.cs)
 
     // Seconds between two frames: 0 is as fast as the screen.
     double Pace()
@@ -29,7 +55,8 @@ public sealed partial class ClassicSurface
         if (GameRunning) return since < Full && front ? 0 : 10;   // (and nothing is painted behind the game: Tick)
         if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
         if (since < Full) return front ? 0 : 1 / 30.0;
-        if (front && (busy || since < Living)) return 1 / 60.0;
+        if (front && Plain && since < Living && Now - _madeAt < .1) return 1 / 30.0;
+        if (front && (busy || since < Living && !Plain)) return Plain || !WindowFrame.OnCard ? 1 / 30.0 : 1 / 60.0;   // (painted by the processor, 60 took more than one of it)
         return busy ? .25 : front ? 2 : 10;
     }
 
@@ -38,15 +65,16 @@ public sealed partial class ClassicSurface
         if (!_animating) return;
         double pace = Pace();
         if (pace > 0)
-        {   // (a timer, not a frame of the screen: those would go on 60 to 165 times a second for nothing. And one that nothing is painted
+        {
+            _frameAt = -9;   // (a timer, not a frame of the screen: those would go on 60 to 165 times a second for nothing. And one that nothing is painted
             // in is followed by the next only 1/60 s later: skipping those until it was time gave 33 a second in place of 60)
             _resting = true;
             if (_rest == null) { _rest = new DispatcherTimer(); _rest.Tick += (_, _) => Waken(); }
-            if (pace >= 2) GiveBack(_wokenAt);
+            if (pace >= 2 && (!Plain || Now - _wokenAt > Living)) GiveBack(_wokenAt);   // (a slow PC rests sooner, and needs what it freed at the next key)
             _rest.Interval = TimeSpan.FromSeconds(pace < .1 && OperatingSystem.IsWindows() ? pace - .005 : pace);   // (Windows' own timer goes in steps of 1/64 s, up from what is asked)
             _rest.Start(); return;
         }
-        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; Tick(); NextFrame(); });
+        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; Judge(); Tick(); NextFrame(); });
     }
     // Linux keeps what a program has freed, in case it asks again: after 200 s of random use 427 MB stayed at rest and 325 when
     // minimized, 279 and 148 when it is asked for them. Once each time the launcher comes to rest or out of sight, and beside

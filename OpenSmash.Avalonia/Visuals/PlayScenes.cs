@@ -186,13 +186,13 @@ public sealed partial class ClassicSurface
             finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
-        _scenes[key] = (image, ++_sceneUse);
+        _scenes[key] = (image, ++_sceneUse); _madeAt = Now;
         if (_drawingIn == 0) { if (_shown != null) _shown.Add(image); else if (_warming) CardPictures.Want(image); }
         return image;
     }
     // (by the window's size: ten pages in a 4K one, where a page takes a quarter of a second to make)
     // (with a graphics card they are only written down here, a few KB each: what the card itself holds of them has its own limit, Program.cs)
-    long SceneRoom => WindowFrame.OnCard ? Math.Max(60_000_000, WindowPoints * 40) : Math.Max(36_000_000, WindowPoints * 10);
+    long SceneRoom => WindowFrame.OnCard ? Math.Max(60_000_000, WindowPoints * 40) : LittleMemory ? Math.Max(8_000_000, WindowPoints * 12) : Math.Max(36_000_000, WindowPoints * 10);   // (LittleMemory: Memory.cs)
     long WindowPoints => _frame == null ? 0 : (long)_frame.PixelSize.Width * _frame.PixelSize.Height;
     // (what coming back to Play begins with goes last)
     (string Panels, string Alone) _playKept = ("", "");

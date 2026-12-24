@@ -13,12 +13,13 @@ using OpenSmash.Visuals;
 using SkiaSharp;
 
 // --memory [large] [detail]: what the launcher's memory goes to in a real window, at rest on Play and after each page (about 60 s).
-// "large": the window fills the screen. "detail": every picture the graphics card holds. A measurement for a person to read, not a check:
+// "large": the window fills the screen. "little": as on a PC with little memory (Memory.cs). "detail": every picture the graphics card holds. A measurement for a person to read, not a check:
 // it has no limit to pass. On a PC whose graphics chip shares the memory, "private" has a part of the card's pictures in it as well.
 static class MemoryChecks
 {
     public static void Run(string[] args)
     {
+        if (args.Contains("little")) ClassicSurface.LittleMemory = true;
         var thread = new Thread(() => Measure(args.Contains("large"), args.Contains("detail")));
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start(); thread.Join();
@@ -65,7 +66,8 @@ static class MemoryChecks
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
         string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         MenuSounds.Heard = _ => { };
-        OpenSmash.Program.Builder().With(new X11PlatformOptions { GlxRendererBlacklist = [] }).SetupWithoutStarting();   // (Linux without a graphics card: Mesa's software one counts as one here)
+        if (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") == "cpu") OpenSmash.Program.Builder().SetupWithoutStarting();
+        else OpenSmash.Program.Builder().With(new X11PlatformOptions { GlxRendererBlacklist = [] }).SetupWithoutStarting();   // (Linux without a graphics card: Mesa's software one counts as one here)
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
         var asker = new Asker { IsHitTestVisible = false, Width = 1, Height = 1, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
         var content = (Control)window.Content!; window.Content = null; var both = new Panel(); both.Children.Add(content); both.Children.Add(asker); window.Content = both;
