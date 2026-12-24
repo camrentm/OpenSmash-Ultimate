@@ -55,8 +55,7 @@ public sealed partial class MainWindow
         {
         // (asked before the folder picker, so the choice is seen up front)
         string choice=await Surface.ChooseModImport();if(choice=="cancel"||_closed)return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = choice=="link" ? "Choose a mod folder to add as a link" : "Choose a mod folder to copy", AllowMultiple = false });
-        if (folders.FirstOrDefault()?.TryGetLocalPath() is not string path) return;
+        if (await PickFolder(choice=="link" ? "Choose a mod folder to add as a link" : "Choose a mod folder to copy", "Add mod") is not { } path) return;
         CheckModIdle();
         string name=Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
         string destination=RequireProject().PathIn("mods",name);

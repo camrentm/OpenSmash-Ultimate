@@ -165,8 +165,19 @@ public sealed partial class ClassicSurface
         if (failed && _errAction == "msvc") bx = SetupButton(g, "act:msvc", "Install build tools", "opt:wrench", bx, by, "Installs Microsoft's compiler.");
         SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
         PopFade(g, last);
+        if (BuildTip() is var tip and not "") _help = OpenSmash.Launcher.UiLocale.Text(tip);
         if (_succeeded && !_running && game) { _corner = ("act:continue", Installed ? "Continue" : "Close", "play", true); if (Sel("act:continue")) _help = OpenSmash.Launcher.UiLocale.Text("The game is built."); }
         else if (failed) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Goes on where it stopped. Nothing that finished is lost."); }
+    }
+
+    // A build takes its time: once nothing was touched for a while, the help line tells what else the launcher does, one thing after
+    // another, as the game's loading screens do. Any key or move brings the chosen button's own line back.
+    static readonly string[] BuildTips = ["Tip: a private room lets you play a friend online.", "Tip: Browse mods finds mods on GameBanana.", "Tip: Share mods sends your mods to a friend as a code.",
+        "Tip: presets keep sets of mods to switch between.", "Tip: each controller has its own button layout in Settings.", "Tip: the whole launcher works with a controller."];
+    string BuildTip()
+    {
+        double rest = Now - Math.Max(_inputAt, Math.Max(_viewAt, _settingsPageAt)) - 8;
+        return _running && rest > 0 && !HasPrompt ? BuildTips[(int)(rest / 10) % BuildTips.Length] : "";
     }
 
     // The picture at the left with how far it is, and the rest beside it; in a tall window the picture comes first and the rest under it.

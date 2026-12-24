@@ -93,7 +93,7 @@ public sealed partial class ClassicSurface
     {
         (_used, _usedPad) = (UsedLast.Pad, pad);
         if (!_keys) { _keys = true; _hover = ""; }
-        if (_board == null)
+        if (_board == null && _folders == null)
         {
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
             {
@@ -203,6 +203,7 @@ public sealed partial class ClassicSurface
             return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
         if (_board != null) return pad ? [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")] : [];
+        if (_folders is { } folders) return [([Sign(Key.Enter)], folders.Chosen.StartsWith("folder:row:") ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.At != "" ? new[] { (new[] { Sign(Key.F10) }, "Use this folder") } : []];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
         if (IsInstaller)

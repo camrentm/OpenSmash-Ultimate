@@ -23,6 +23,32 @@ public sealed partial class ClassicSurface
         _status = "Choose where OpenSmash will live, then download and continue.";
         InvalidateVisual();
     }
+    // The room on the drive of a folder in GB, looked up beside the window (a sleeping drive takes seconds) and again every few seconds.
+    (string At, double When, double? Free) _space = ("", -100, null);
+    internal Func<string, double?>? SpaceForTest;
+    double? FreeSpace(string at)
+    {
+        if (SpaceForTest != null) return SpaceForTest(at);
+        if (_space.At != at || Math.Abs(Now - _space.When) > 5)
+        {
+            _space = (at, Now, _space.At == at ? _space.Free : null);
+            Task.Run(() =>
+            {
+                double? free = null;
+                try
+                {
+                    string? there = Path.GetFullPath(at); while (there != null && !Directory.Exists(there)) there = Path.GetDirectoryName(there);
+                    if (there != null) free = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(there)! : there).AvailableFreeSpace / 1073741824.0;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }   // (a network folder: not known)
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (_space.At == at && _space.Free != free) { _space = (at, _space.When, free); InvalidateVisual(); } });
+            });
+        }
+        return _space.Free;
+    }
+    /// <summary>about what a build takes, in GB (docs/INSTALL.md, LINUX.md, MACOS.md)</summary>
+    static int BuildSpace(OpenSmash.Core.Project? project) => (project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform) switch { OpenSmash.Core.DesktopPlatform.Windows => 60, OpenSmash.Core.DesktopPlatform.MacOS => 40, _ => 30 };
+
     public void StartBootstrap()
     {
         _bootstrapBusy = true; _bootstrapError = ""; _bootstrapPhase = "download";
@@ -55,7 +81,12 @@ public sealed partial class ClassicSurface
             y = PaintSetupStop(g, x, y, w, by - 60 * s - 68 * s - y, _bootstrapError, "") + 32 * s;
             PaintPathRow(g, "", "folder", "Folder", BootstrapTarget, "OpenSmash is kept here", null, "OpenSmash makes its own folder in the one you choose.", x, y, w, 68 * s, "bootstrap:browse");
         }
-        else PaintInstallCard(g, x, y, w, "folder", "Install location", [("Folder", BootstrapTarget)], failed ? "" : "OpenSmash and the game you build are kept here. Next, you choose your own game files.");
+        else
+        {
+            double? free = FreeSpace(_bootstrapParent); bool tight = free < BuildSpace(null);
+            PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", $"{Math.Floor(gb):N0}"))] : [("Folder", BootstrapTarget)],
+                tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : "");
+        }
         PopFade(g, st); st = PushIn(g, 1);
         float bx = x + 4 * s; if (!failed) bx = SetupButton(g, "bootstrap:browse", "Change folder", "folder", bx, by, "OpenSmash makes its own folder in the one you choose.");
         SetupButton(g, "project:choose", "Use existing copy", "check", bx, by, "Choose the folder of an OpenSmash you already have.");

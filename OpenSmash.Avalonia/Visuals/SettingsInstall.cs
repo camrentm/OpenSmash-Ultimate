@@ -7,11 +7,11 @@ public sealed partial class ClassicSurface
     // The card's place and what is in it from the top: the picture at the left where there is room, facts at the right, then a text.
     // It stays the same until one of them changes, so it is painted once (its height with it). Only the picture's mark is drawn every time: it floats.
     (string Key, float H) _installCard; (string Name, double At) _installArt = ("", -1);
-    float PaintInstallCard(Graphics g, float x, float y, float w, string mark, string title, (string Label, string Value)[] facts, string text, Color? tone = null, string? art = null)
+    float PaintInstallCard(Graphics g, float x, float y, float w, string mark, string title, (string Label, string Value)[] facts, string text, Color? tone = null, string? art = null, string bad = "")
     {
-        string key = $"install:{mark}|{title}|{string.Join('|', facts)}|{text}|{tone?.ToArgb()}|{w}|{_s}|{OpenSmash.Launcher.UiLocale.Language}";
-        if (_installCard.Key != key) _installCard = (key, PaintInstallCard(g, x, y, w, mark, title, facts, text, tone, measure: true));
-        Still(g, key, x, y, w, _installCard.H, 24 * _s, (d, l, t) => PaintInstallCard(d, l, t, w, mark, title, facts, text, tone, measure: false));
+        string key = $"install:{mark}|{title}|{string.Join('|', facts)}|{bad}|{text}|{tone?.ToArgb()}|{w}|{_s}|{OpenSmash.Launcher.UiLocale.Language}";
+        if (_installCard.Key != key) _installCard = (key, PaintInstallCard(g, x, y, w, mark, title, facts, text, tone, bad, measure: true));
+        Still(g, key, x, y, w, _installCard.H, 24 * _s, (d, l, t) => PaintInstallCard(d, l, t, w, mark, title, facts, text, tone, bad, measure: false));
         if (InstallPicture(w) is var pw && pw > 0)
         {
             art ??= mark; if (_installArt.Name != art) _installArt = (art, Now);
@@ -26,7 +26,7 @@ public sealed partial class ClassicSurface
         return y + _installCard.H;
     }
     float InstallPicture(float w) => w > 700 * _s ? 250 * _s : 0;
-    float PaintInstallCard(Graphics g, float x, float y, float w, string mark, string title, (string Label, string Value)[] facts, string text, Color? tone, bool measure)
+    float PaintInstallCard(Graphics g, float x, float y, float w, string mark, string title, (string Label, string Value)[] facts, string text, Color? tone, string bad, bool measure)
     {
         float s = _s, pad = 28 * s, head = 50 * s, factH = 38 * s;
         float pw = InstallPicture(w); bool picture = pw > 0;
@@ -43,7 +43,7 @@ public sealed partial class ClassicSurface
             using (var b = new SolidBrush(A(Vivid(tone ?? PageColor())))) g.FillRectangle(b, x + pad, iy, pw, ph);
             iy += (ph - inner) / 2;
         }
-        foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw); iy += factH; }
+        foreach (var (label, value) in facts) { OptFact(g, label, value, ix, iy, iw, label == bad ? SetupRed : null); iy += factH; }
         if (th > 0) ArtworkTheme.DrawWrapped(g, text, tf, A(ArtworkTheme.Muted), ix - 2 * s, iy + (facts.Length > 0 ? 18 * s : 0), iw, th);
         return h;
     }

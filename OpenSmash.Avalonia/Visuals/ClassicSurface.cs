@@ -228,6 +228,7 @@ public sealed partial class ClassicSurface : Control
         _modal=null; InvalidateVisual();
         UpdateNativeControls();
     }
+    public string FolderOf(string kind)=>kind switch{"game"=>_gamePath,"keys"=>_keysPath,_=>_fwPath};
     public void SetFolder(string kind,string path)
     {
         switch(kind) { case "game":_gamePath=path;break;case "keys":_keysPath=path;break;case "firmware":_fwPath=path;break; }
@@ -307,7 +308,7 @@ public sealed partial class ClassicSurface : Control
                 PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: Feel.cs)
             }
             PaintQuestions(g,W,H);   // (Questions.cs)
-            PaintPageFocus(g);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
+            PaintPageFocus(g);PaintFolders(g,W,H);PaintBoard(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
             SelectionSound();   // (MenuSounds.cs)
             surface.Canvas.Flush();
         }
@@ -366,6 +367,7 @@ public sealed partial class ClassicSurface : Control
     StandardCursorType? _cursorShape;
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        if(FolderWheel(e.Delta.Y)){e.Handled=true;return;}
         if(ScrollSettingsDropdown(e.Delta.Y)){e.Handled=true;InvalidateVisual();return;}
         if(_view=="profile"&&FighterWheel(e.Delta.Y)){e.Handled=true;return;}   // (ProfileArtwork.cs)
         if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)(e.Delta.Y*3));
@@ -377,9 +379,10 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        _inputAt=Now;if(e.Key==Key.Escape&&_board==null)BackSound();   // (MenuSounds.cs)
+        _inputAt=Now;if(e.Key==Key.Escape&&_board==null&&_folders==null)BackSound();   // (MenuSounds.cs)
         base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown)_used=UsedLast.Keys;
         if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
+        if(_folders!=null){FolderKeyDown(e.Key);e.Handled=true;return;}   // (FolderBoard.cs)
         if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)
         if(_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt)
         {
@@ -412,6 +415,7 @@ public sealed partial class ClassicSurface : Control
     public void Activate(string id)
     {
         if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
+        if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&id is not ("close" or "min" or "max")&&!id.StartsWith("modal:"))return;
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateSetup(id)){UpdateNativeControls();InvalidateVisual();return;}   // (SetupMenu.cs)

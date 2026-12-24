@@ -417,13 +417,13 @@ public sealed partial class ClassicSurface
         PaintName(g, title, x + 66 * s + tw / 2, y + head / 2, Math.Min(px, px * tw / Math.Max(1, NameWidth(title, px))), Color.White, 0, Color.Transparent);
     }
     // "Label ....... value" with a thin line under it.
-    void OptFact(Graphics g, string label, string value, float x, float y, float w)
+    void OptFact(Graphics g, string label, string value, float x, float y, float w, Color? ink = null)
     {
         float s = _s, h = 32 * s, vw = w * .66f;
         ArtworkTheme.Label(g, label, FB(16 * s), A(ArtworkTheme.Muted), x, y, h);
         float px = 19 * s, room = Math.Max(40 * s, w - ArtworkTheme.TextWidth(g, label, FB(16 * s)) - 24 * s), tw = NameWidth(value, px); if (tw > room) px *= Math.Max(.68f, room / tw);
         while (value.Length > 4 && NameWidth(value, px) > room) value = "\u2026" + value.TrimStart('\u2026')[1..];   // (a path keeps its end)
-        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, OptInk, 0, Color.Transparent);
+        PaintName(g, value, x + w - NameWidth(value, px) / 2, y + h / 2, px, ink ?? OptInk, 0, Color.Transparent);
         using var pen = new Pen(A(ArtworkTheme.Fade(OptInk, .25f)), Math.Max(1, 1.2f * s)); g.DrawLine(pen, x, y + h, x + w, y + h);
     }
 }

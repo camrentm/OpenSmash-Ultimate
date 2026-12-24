@@ -7,7 +7,7 @@ public sealed partial class ClassicSurface
     string _pluginPromptKind="update",_pluginPromptText="";
     readonly List<string> _newMods=[];
     TaskCompletionSource<string>? _changeChoice;
-    public bool HasPrompt => _modal!=null||_board!=null||_sharePrompt||_checkModsPrompt||_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt||_presetAsk!="";
+    public bool HasPrompt => _modal!=null||_board!=null||_folders!=null||_sharePrompt||_checkModsPrompt||_pluginPrompt||_newModsPrompt||_rebuildPrompt||_shaderPrompt||_updatePrompt||_presetAsk!="";
     public string PluginBuildReason {get;private set;}="";
     public string VanillaBuildReason {get;private set;}="";
     public string PluginRefreshReason {get;private set;}="";

@@ -162,8 +162,7 @@ public sealed partial class MainWindow
 
     async Task ArenaChooseFolder()
     {
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = UiLocale.Text("Where SSBU Arena is installed (about 4 GB)"), AllowMultiple = false });
-        if (picked.FirstOrDefault()?.TryGetLocalPath() is string folder) await ArenaRun(() => _arena!.InstallAsync(folder));
+        if (await PickFolder(UiLocale.Text("Where SSBU Arena is installed (about 4 GB)"), "SSBU Arena") is { } folder) await ArenaRun(() => _arena!.InstallAsync(folder));
     }
 
     async Task ArenaUpdate()

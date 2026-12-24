@@ -84,6 +84,7 @@ public sealed partial class MainWindow
     }
     async Task AddPluginFiles()
     {
+        if(Surface.FoldersHere){if(await PickFolder("","Add plugins") is { } one)await ImportPlugins([one]);return;}
         var folders=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions{Title="Add plugins from a folder",AllowMultiple=true});
         await ImportPlugins(folders.Select(f=>f.TryGetLocalPath()).OfType<string>());
     }

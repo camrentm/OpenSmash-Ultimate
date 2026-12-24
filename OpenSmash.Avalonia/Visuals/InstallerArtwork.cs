@@ -79,6 +79,8 @@ public sealed partial class ClassicSurface
         bool windows = Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows, files = _setupTab == 0;
         int n = files && !windows ? 4 : 5; float h = (n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 4 ? files ? 13 : 15 : 18) * s;
         string note = files ? windows ? "Building downloads Microsoft's compiler, about 570 MB." : "Missing build tools are installed first. Your system may ask for your password." : "";
+        bool tight = files && !Installed && !_failedBefore && Project != null && !Directory.Exists(Project.PathIn("dump", "exefs")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project);
+        if (tight) note = OpenSmash.Launcher.UiLocale.Format("Only {0} GB free on this drive. Building needs about {1} GB.", Math.Floor(FreeSpace(Project!.Root)!.Value), BuildSpace(Project));
         float all = n * h + (n - 1) * gap, room = foot - 146 * s - 116 * s, y = 146 * s + Math.Max(8 * s, (room - all) * .45f); int i = 0;
         // (the chosen row last: its frame lies over its neighbours)
         var rows = new List<(string Id, Action<float, int> Paint)>();
@@ -103,7 +105,7 @@ public sealed partial class ClassicSurface
 
         float by = foot - 100 * s, bx = x + 4 * s;
         var last = PushIn(g, n);
-        if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
+        if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(tight ? SetupRed : ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
         PopFade(g, last); last = PushRound(g, n);
         bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
         bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");

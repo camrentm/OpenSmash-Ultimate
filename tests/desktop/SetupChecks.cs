@@ -30,7 +30,9 @@ static class SetupChecks
         public Page(string[] args, string root)
         {
             Window = new MainWindow(args, root, enableBackgroundActions: false); S = Window.Surface; S.PadSourceFactory = () => Pad;
-            Window.Show(); Window.Width = 1280; Window.Height = 720; S.FrozenTime = 5; S.ActionRequested += Asked.Add; Step();
+            Window.Show(); Window.Width = 1280; Window.Height = 720; S.FrozenTime = 5; S.ActionRequested += Asked.Add;
+            // (the window does what is asked for only with its background work, but choosing a folder in the launcher needs none)
+            S.ActionRequested += id => { if (S.FoldersHere && (id.StartsWith("pick:") || id == "bootstrap:browse")) typeof(MainWindow).GetMethod("Action", any)!.Invoke(Window, [id]); }; Step();
         }
         public T Get<T>(string field) => (T)typeof(ClassicSurface).GetField(field, any)!.GetValue(S)!;
         public void Set(string field, object? value) => typeof(ClassicSurface).GetField(field, any)!.SetValue(S, value);
@@ -84,14 +86,37 @@ static class SetupChecks
     {
         p.S.SetBootstrapParent(temporary); p.Step();
         Check(p.Chosen == "bootstrap:download", "setup: the first start has Download chosen");
+        p.S.SpaceForTest = _ => 5; p.Step(); p.Clear("folder without room"); p.S.SpaceForTest = _ => 500; p.Step();
         p.Clear("folder"); p.Reach("folder", w => p.Key(Arrow(w))); p.Reach("folder with a pad", w => p.Press("dp" + w));
         p.Press("east"); Check(!p.Asked.Contains("close"), "setup: a pad's back does not close the launcher");
         p.Set("_setupSel", "bootstrap:browse"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("bootstrap:browse"), "setup: a pad's confirm asks for the folder");
+        Check(p.S.FolderAt == temporary, "setup: a pad gets the folders on the screen, from the one chosen before"); p.Press("start"); Check(p.S.FolderAt == null && p.S.BootstrapParent == temporary, "setup: Start takes the open folder");
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step();
         Check(p.Chosen == "bootstrap:cancel", "setup: the download has Cancel chosen"); p.Clear("download");
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("bootstrap:cancel") && !p.Asked.Contains("close"), "setup: Esc cancels a download");
         p.S.FinishBootstrap("Synthetic connection failure."); p.Step(); p.Clear("stopped download"); p.Reach("stopped download", w => p.Key(Arrow(w)));
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("close"), "setup: Esc closes the first start");
+    }
+
+    // A controller chooses a folder in the launcher (FolderBoard.cs), since it cannot use the system's window.
+    static void Folders(Page p, string keys)
+    {
+        string over = Path.GetDirectoryName(keys)!; for (int n = 0; n < 9; n++) Directory.CreateDirectory(Path.Combine(over, "more " + n));
+        string At() => p.Get<string>("_hover");
+        p.Set("_setupSel", "pick:keys"); p.Press("south"); Check(p.S.FolderAt == keys && At() == "folder:use", "folders: open at the keys chosen before, ready to take them");
+        p.Press("dpright"); p.Press("east"); Check(p.S.FolderAt == over && At().StartsWith("folder:row:"), "folders: back goes up, to the row of the folder that was left");
+        foreach (var (w, h) in new[] { (1280, 720), (960, 540), (800, 1000) })
+        {
+            p.Window.Width = w; p.Window.Height = h; p.Step(); var hits = p.Hits.Where(x => x.Id.StartsWith("folder:") && x.Id != "folder:block").ToList();
+            Check(hits.Count == 8 && hits.All(a => a.R.Left >= 0 && a.R.Right <= w && a.R.Top >= 0 && a.R.Bottom <= h && hits.All(b => a.Id == b.Id || !RectangleF.Inflate(a.R, -1, -1).IntersectsWith(b.R))), $"folders: nothing overlaps at {w}x{h}");
+        }
+        p.Window.Width = 1280; p.Window.Height = 720; p.Step();
+        for (int n = 0; n < 14; n++) p.Press("dpdown"); Check(At() == "folder:use" && p.Hits.Any(h => h.Id == "folder:row:11"), "folders: Down goes through the whole list, then to the answers");
+        p.Press("dpleft"); Check(At() == "folder:cancel", "folders: Left is Cancel"); p.Press("dpup"); Check(At() == "folder:row:11", "folders: Up goes back to the list");
+        p.Press("south"); Check(p.S.FolderAt == Path.Combine(over, "OpenSmash"), "folders: confirm opens one"); p.Press("east"); p.Press("start"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == over, "folders: Start takes the open one");
+        p.Press("south"); Check(p.S.FolderAt == over && At() == "folder:row:1", "folders: the one with the keys is chosen first"); p.Press("south"); p.Press("south"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: confirm twice takes it");
+        p.Press("south"); for (int n = 0; n < 40 && p.S.FolderAt != ""; n++) p.Press("east"); Check(p.S.FolderAt == "" && p.Hits.All(h => h.Id != "folder:use"), "folders: at the top are this computer's places, and none is taken there");
+        p.Press("east"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: back from there changes nothing"); p.Step();
     }
 
     static void Files(Page p, string root, string games, string keys)
@@ -108,6 +133,7 @@ static class SetupChecks
         p.Set("_setupSel", "setup:name"); p.Key(PhysicalKey.Enter); Check(p.Get<Avalonia.Controls.TextBox>("_username").IsFocused, "setup: Enter goes into the username's box");
         p.Window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.None); p.Step(); Check(!p.Get<Avalonia.Controls.TextBox>("_username").IsFocused && p.Chosen is "pick:firmware" or "clear:firmware", "setup: the arrows leave the username's box");
 
+        Folders(p, keys);
         p.Key(PhysicalKey.PageDown); Check(p.Chosen == "opt:shortcuts", "setup: PgDn opens the options"); p.Clear("options"); p.Reach("options", w => p.Key(Arrow(w)));
         p.Set("_setupSel", "opt:shaders"); bool was = p.Get<bool>("_optShaders");
         p.Press("south"); Check(p.Get<bool>("_optShaders") != was, "setup: confirm changes an option"); p.Key(was ? PhysicalKey.ArrowRight : PhysicalKey.ArrowLeft); Check(p.Get<bool>("_optShaders") == was, "setup: Left and Right choose Off and On");

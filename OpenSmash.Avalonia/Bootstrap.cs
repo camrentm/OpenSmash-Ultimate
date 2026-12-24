@@ -17,8 +17,7 @@ public sealed partial class MainWindow
     async Task ChooseBootstrapParent()
     {
         if (_bootstrapCancel != null) return;
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose where to create the OpenSmash folder", AllowMultiple = false });
-        if (picked.FirstOrDefault()?.TryGetLocalPath() is string parent) Surface.SetBootstrapParent(parent);
+        if (await PickFolder("Choose where to create the OpenSmash folder", "Install location", Surface.BootstrapParent) is { } parent) Surface.SetBootstrapParent(parent);
     }
 
     async Task DownloadProject()
