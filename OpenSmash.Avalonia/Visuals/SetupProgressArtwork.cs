@@ -57,7 +57,7 @@ public sealed partial class ClassicSurface
     // The steps in the room there is: those round the one under way when there are too many.
     void PaintSetupSteps(Graphics g, IReadOnlyList<SetupStep> steps, float x, float y, float w, float room, float most = 48)
     {
-        float s = _s, pitch = Math.Clamp(room / Math.Max(1, steps.Count), 42 * s, most * s), h = pitch - 9 * s; int fit = Math.Max(1, (int)((room + 9.5f * s) / pitch));
+        float s = _s, pitch = Math.Clamp(room / Math.Max(1, steps.Count), 37 * s, most * s), h = pitch - Math.Min(9 * s, pitch * .2f); int fit = Math.Max(1, (int)((room + 9.5f * s) / pitch));
         int focus = 0; for (int i = 0; i < steps.Count; i++) if (steps[i].State is "run" or "fail") { focus = i; break; } else if (steps[i].State != "wait") focus = i;
         int first = Math.Clamp(focus - fit / 2, 0, Math.Max(0, steps.Count - fit)), last = Math.Min(steps.Count, first + fit);
         for (int i = first; i < last; i++) { var st = PushIn(g, i - first); PaintSetupStep(g, i, steps[i], x, y + (i - first) * pitch, w, h); PopFade(g, st); }
