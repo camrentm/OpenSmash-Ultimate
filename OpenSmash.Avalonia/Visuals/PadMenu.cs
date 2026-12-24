@@ -136,6 +136,7 @@ public sealed partial class ClassicSurface
             {
                 if (_view == "mods" && !IsInstaller && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
+                else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && FighterSearchHere) { SearchFighters(); InvalidateVisual(); }   // (ProfileArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
@@ -236,7 +237,7 @@ public sealed partial class ClassicSurface
         bool pad = _used == UsedLast.Pad && _usedPad != null;
         string Sign(Key key)
         {
-            if (!pad) return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", _ => "PgDn" };
+            if (!pad) return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.Delete => "Del", _ => "PgDn" };
             var (yes, back) = PadConfirm(_usedPad!); bool cube = IsGameCube(_usedPad!);
             return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
         }
@@ -254,6 +255,8 @@ public sealed partial class ClassicSurface
         if (!_newModsPrompt && (_view != "play" || _playOpen != "" || HasPrompt)) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first; the box about new mods has one answer and no way back)
         if (_view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !(pad && OnPadPage) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
+        if (CanReset) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Reset"));
+        if (pad && OnPadPage && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
         if (pad && FighterSearchHere) hints.Add(([Sign(Key.Space)], "Search"));
         if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
         if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)

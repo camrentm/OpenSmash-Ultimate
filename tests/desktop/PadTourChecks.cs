@@ -71,7 +71,6 @@ static class PadTourChecks
         {
             var words = id.Split(':');
             if (words[0] == "set" && words.Length > 2 && !s.HasPrompt) return "set:" + words[1];
-            if (id.StartsWith("remap:background:")) return "remap:background";
             if (words[0] == "vol") return "set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == words[1]);
             if (words[0] is "modrow") return "modtoggle:" + (int.Parse(words[1]) - 6);
             return id;

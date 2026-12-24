@@ -1784,6 +1784,13 @@
     "Ranked matches": "Partidas Ranked",
     "SSBU Arena did not take that change.": "SSBU Arena no aceptó ese cambio.",
     "Save replays": "Guardar repeticiones",
-    "They are made once from your game files (about 240 MB).": "Se crean una sola vez a partir de los archivos de tu juego (unos 240 MB)."
+    "They are made once from your game files (about 240 MB).": "Se crean una sola vez a partir de los archivos de tu juego (unos 240 MB).",
+    "Reset all": "Restablecer todo",
+    "Reset this controller?": "¿Restablecer este mando?",
+    "Every button and stick setting of this controller goes back to default.": "Todos los ajustes de botones y sticks de este mando vuelven a sus valores predeterminados.",
+    "Reset the keyboard?": "¿Restablecer el teclado?",
+    "Every key goes back to default.": "Todas las teclas vuelven a sus valores predeterminados.",
+    "Mod X": "Mod X",
+    "Mod Y": "Mod Y"
   }
 }

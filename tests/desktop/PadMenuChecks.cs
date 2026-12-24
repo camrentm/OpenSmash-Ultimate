@@ -163,8 +163,14 @@ static class PadMenuChecks
             Check(s.Remap.Capturing == null && s.OnPadPage && File.ReadAllText(ini).Contains("X = south"), "pad layout: the back button can be the answer and does not leave the page");
             foreach (var (at, way, to) in new[] { ("UP", "dpdown", "DOWN"), ("DOWN", "dpup", "UP"), ("UP", "dpleft", "LEFT"), ("UP", "dpright", "RIGHT"), ("DOWN", "dpleft", "LEFT"), ("DOWN", "dpright", "RIGHT"), ("LEFT", "dpup", "UP"), ("LEFT", "dpdown", "DOWN"), ("LEFT", "dpright", "RIGHT"), ("RIGHT", "dpleft", "LEFT"), ("RIGHT", "dpup", "UP"), ("RIGHT", "dpdown", "DOWN") })
             { Set("_remapFocus", "remap:set:" + at); Press(way); Check(s.RemapFocus == "remap:set:" + to, $"pad layout: {way} from the D-pad's {at}: {to} ({s.RemapFocus})"); }
-            foreach (string id in new[] { "remap:clear:X", "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "sticks:calibrate:0", "sticks:calibrate:1", "remap:reset", "settings:pads" }) To(id);
+            foreach (string id in new[] { "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "sticks:calibrate:0", "sticks:calibrate:1", "remap:reset", "settings:pads" }) To(id);
             To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 1, "pad layout: Right moves a slider");
+            Press("north"); Check(s.Sticks.IsDefault(true, 0), "pad layout: the upper button puts the slider back to its default");
+            Check(!((List<(string Id, System.Drawing.RectangleF)>)Get("_hits")!).Any(h => h.Id.Contains(":clear:")), "pad layout: no Default to walk to");
+            To("remap:set:X"); Press("north"); Check(!File.ReadAllText(ini).Contains("X = south") && s.RemapFocus == "remap:set:X" && !s.HasPrompt, "pad layout: and the chosen button");
+            s.Remap.Write("X", "south"); s.Remap.Write("A", "north"); Press("start"); Check(s.HasPrompt && Hover() == "modal:no" && File.ReadAllText(ini).Contains("X = south"), "pad layout: start asks before everything is reset");
+            Press("south"); Check(!s.HasPrompt && s.OnPadPage && File.ReadAllText(ini).Contains("X = south"), "pad layout: back leaves it as it is");
+            Press("start"); Press("dpright"); Press("east"); Check(!s.HasPrompt && s.OnPadPage && !File.ReadAllText(ini).Contains("X = south") && !File.ReadAllText(ini).Contains("A = north"), "pad layout: Reset puts all of it back");
             Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
             string focus = s.RemapFocus; pads.L = (0, 30000); Step(); Step(); pads.L = (30000, 0); Step(); Check(s.RemapFocus == focus, "pad layout: rolling the stick moves nothing else");
             pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.OnPadPage, "pad layout: back stops the calibration first");

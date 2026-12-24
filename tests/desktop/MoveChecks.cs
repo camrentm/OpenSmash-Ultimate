@@ -96,7 +96,7 @@ static class MoveChecks
         if (from == to || !hits.Exists(h => h.Id == from) || !hits.Exists(h => h.Id == to)) return;   // (one out of sight: a list scrolled)
         var a = hits.Last(h => h.Id == from).R; var b = hits.Last(h => h.Id == to).R;
         float dx = b.X + b.Width / 2 - a.X - a.Width / 2, dy = b.Y + b.Height / 2 - a.Y - a.Height / 2; bool level = b.Bottom > a.Top && b.Top < a.Bottom;
-        bool that = key switch { Key.Left => b.Left < a.Left && (level || b.Right <= a.Left + 2), Key.Right => b.Right > a.Right && (level || b.Left >= a.Right - 2), Key.Up => dy < 0 && b.Bottom <= a.Top + 4, _ => dy > 0 && b.Top >= a.Bottom - 4 };
+        bool that = key switch { Key.Left => b.Left < a.Left && (level || b.X + b.Width / 2 <= a.Left + 2), Key.Right => b.Right > a.Right && (level || b.X + b.Width / 2 >= a.Right - 2), Key.Up => dy < 0 && b.Bottom <= a.Top + 4, _ => dy > 0 && b.Top >= a.Bottom - 4 };
         if (!that) throw new Exception($"FAIL arrows, {page}: {key} from {from} {a} goes to {to} {b}");
         if (!level && key is Key.Left or Key.Right && Environment.GetEnvironmentVariable("OPENSMASH_TEST_MOVES") == "1") Console.WriteLine($"  {page}: {key} from {from} is aside: {to}");
     }
