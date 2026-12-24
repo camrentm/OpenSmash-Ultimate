@@ -224,7 +224,15 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         using var p=new SKPaint{Color=new SKColor(c.R,c.G,c.B,c.A)};
         canvas.DrawVertices(SKVertexMode.Triangles,triangles.Select(t=>new SKPoint(t.X,t.Y)).ToArray(),null,null,p);
         p.IsAntialias=true;p.IsStroke=true;p.StrokeWidth=1;   // (triangles have hard edges)
-        for(int i=0;i+1<edges.Length;i+=2)canvas.DrawLine(edges[i].X,edges[i].Y,edges[i+1].X,edges[i+1].Y,p);
+        // (not along the end of what is painted: there half of the line would lie over what the shape leaves free, and nothing is seen of the other half)
+        var m=canvas.TotalMatrix;canvas.GetDeviceClipBounds(out var end);
+        for(int i=0;i+1<edges.Length;i+=2)
+        {
+            SKPoint from=m.MapPoint(edges[i].X,edges[i].Y),to=m.MapPoint(edges[i+1].X,edges[i+1].Y);
+            bool Along(float a,float b,float at)=>MathF.Abs(a-at)<1&&MathF.Abs(b-at)<1;
+            if(Along(from.X,to.X,end.Left)||Along(from.X,to.X,end.Right)||Along(from.Y,to.Y,end.Top)||Along(from.Y,to.Y,end.Bottom))continue;
+            canvas.DrawLine(edges[i].X,edges[i].Y,edges[i+1].X,edges[i+1].Y,p);
+        }
     }
     bool _kept;   // (a picture that is kept, not a frame of the window)
     public bool OnCard {get;private init;}
