@@ -48,9 +48,10 @@ static class DlcChecks
         Check(s.DlcCount == 0 && Has("dlc:files") && Has("dlc:folder"), "DLC: none on, both buttons there");
         var asked = new List<string>(); void Seen(string id) => asked.Add(id);
         s.ActionRequested += Seen;
-        s.Activate("dlc:folder"); s.Focus(); window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        s.Activate("dlc:folder"); s.Focus();
+        for (int i = 0; i < 2; i++) window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);   // (from the column into the page, then its main button)
         s.ActionRequested -= Seen;
-        Check(asked.SequenceEqual(new[] { "dlc:folder", "dlc:files" }), "DLC: the buttons ask for a folder or files, Enter for files");
+        Check(asked.SequenceEqual(new[] { "dlc:folder", "dlc:files" }), "DLC: the buttons ask for a folder or files, Enter for files: " + string.Join(",", asked));
 
         // (the list written by something else - a build, by hand - is read again without a button)
         Directory.CreateDirectory(modules);
