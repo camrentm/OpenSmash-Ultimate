@@ -262,7 +262,7 @@ public sealed partial class ClassicSurface
         }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right) || _presetFocusables.Count == 0) return false;
         _keys = true; _hover = _presetHover = "";
-        if (!_presetFocusables.Any(f => f.Id == _presetFocus)) 
+        if (!_presetFocusables.Any(f => f.Id == _presetFocus))
         {   // (from the preset that has the frame; scrolled out of sight, it comes back first)
             _presetFocus = _presetFocusables.FirstOrDefault(f => f.Id == "ps:sel:" + _presetEdit).Id ?? "";
             if (_presetFocus == "") { _presetFocus = _presetFocusables[0].Id; return true; }
