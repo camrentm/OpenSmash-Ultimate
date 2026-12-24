@@ -126,7 +126,7 @@ public sealed partial class ClassicSurface
                 if (_modBar != "") return _modBar;
                 if (_sel < ModActionCount) return ModActionIds[Math.Clamp(_sel, 0, ModActionIds.Length - 1)];
                 int row = _sel - ModActionCount;
-                return _modPart switch { "remove" => "modremove:" + row, "pick" => "modpick:dd:" + row, "open" => "modopen:" + row, _ => "modrow:" + _sel };
+                return _modPart switch { "remove" => "modremove:" + row, "folder" => "modfolder:" + row, "pick" => "modpick:dd:" + row, "open" => "modopen:" + row, _ => "modrow:" + _sel };
             case "settings":
                 if (InColumn) return "tab:" + _settingsTab;
                 if (!_settingsOpen) return _hover != "" ? _hover : TileId(SettingsTiles()[Math.Clamp(SettingsTileAt(), 0, SettingsTiles().Length - 1)]);
@@ -184,9 +184,10 @@ public sealed partial class ClassicSurface
                 return (Joined(T(s.Label), s.Slider ? value + "%" : two ? "" : value), s.Text ? AutomationControlType.Edit : s.Slider ? AutomationControlType.Slider : two ? tick : s.Values.Length > 0 ? AutomationControlType.ComboBox : button, two ? GetSetting(s.Key) == "1" : null);
             case "modpick" when of[1] == "opt" && _modLines.FirstOrDefault(m => "modpick:" + m.GroupKey == _openDropdownKey) is { } picks && n >= 0 && n < picks.Variants.Length: return (picks.Variants[n], choice, n == picks.Active);
             case "modshow": int shown = Array.IndexOf(ModShowKeys, of[1]); return (Joined(T(ModShowNames[Math.Max(0, shown)]), shown >= 0 && shown < _modCounts.Length ? _modCounts[shown].ToString(CultureInfo.CurrentCulture) : ""), choice, _modShow == of[1]);
-            case "modrow" or "modopen" or "modtoggle" or "modremove" or "modpick" when n >= 0 && n < _modLines.Count:
+            case "modrow" or "modopen" or "modtoggle" or "modremove" or "modfolder" or "modpick" when n >= 0 && n < _modLines.Count:
                 var m = _modLines[n];
                 if (of[0] == "modremove") return (Joined(T("Remove"), m.Title), button, null);
+                if (of[0] == "modfolder") return (Joined(T("Open folder"), m.Title), button, null);
                 if (of[0] == "modpick") return (Joined(m.Title, m.Variants.Length > 0 ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : ""), AutomationControlType.ComboBox, null);
                 if (of[0] == "modopen") return (Joined(m.Title, m.Meta), AutomationControlType.TreeItem, null);
                 return (Joined(m.Title, of[0] == "modrow" ? !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta : ""), tick, m.Enabled);
