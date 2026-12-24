@@ -415,6 +415,9 @@ public sealed partial class ClassicSurface
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
             string line = c.Busy ? "Finish in the browser." : lost ? "Can't reach your account. Check your internet connection." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
             var lines = ProfileLines(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
+            // (each sentence on its own lines, where there is room: the second one began at the end of the first line)
+            var apart = UiLocale.Text(line).Replace(". ", ".\n").Replace("。", "。\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).SelectMany(q => ProfileLines(g, q, FB(16 * s), w - 48 * s)).ToList();
+            if (lines.Count > 1 && apart.Count <= 3) lines = apart;
             if (lines.Count > 3) lines = [lines[0], lines[1], NewsFit(g, string.Join(' ', lines.Skip(2)), FB(16 * s), w - 48 * s)];
             float said = lines.Count * 24 * s, disc = Math.Min(108 * s, (sh - 46 * s - said - 76 * s) / 2), mark = disc * 1.35f, my = y + 46 * s + (sh - 46 * s - 2 * disc - said - 22 * s) / 2 + disc - mark / 2;
             Color c0 = PageColor();
@@ -744,7 +747,7 @@ public sealed partial class ClassicSurface
         {
             string id = tab == "ranked" ? "community:arena-board" : "community:board";
             ProfileTile(g, id, "Full leaderboard", "board", x, fy, Math.Min(270 * s, cw), fh, false, 21 * s, 26 * s, 0, true);
-            if (tab != "gsp" && cw > 520 * s) ArtworkTheme.Label(g, "Stock icons by Max_Hamm", FB(12.5f * s), A(ArtworkTheme.Fade(Color.White, .75f)), x, fy, fh, 0, StringAlignment.Far, cw);
+            if (tab != "gsp" && cw > 520 * s && had > 0 && _fighterIcons.Values.Any(i => i != null)) ArtworkTheme.Label(g, "Stock icons by Max_Hamm", FB(12.5f * s), A(ArtworkTheme.Fade(Color.White, .75f)), x, fy, fh, 0, StringAlignment.Far, cw);
         }
         float rowsTop = y + pillH + 34 * s, rowsBottom = fy - 16 * s;
         if (tab == "ranked") PaintRankedRows(g, x, cw, rowsTop, rowsBottom);
