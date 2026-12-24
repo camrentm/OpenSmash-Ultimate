@@ -213,6 +213,7 @@ public sealed partial class ClassicSurface : Control
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
+        if(_view=="profile"&&view!="profile")Community.Error="";   // (what went wrong has been read)
         if(view=="settings"){if(_view is not ("remap" or "sticks" or "rooms"))_settingsOpen=false;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";
         if(view=="setup") { IsInstaller=true; _view="setup"; }

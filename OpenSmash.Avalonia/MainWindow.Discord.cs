@@ -38,8 +38,14 @@ public sealed partial class MainWindow
         if (_serviceTimer == null)
         {
             _serviceTimer = new DispatcherTimer { Interval = CommunityPoll.Next() };
-            _serviceTimer.Tick += (_, _) => { if (CommunityShown) _ = ServiceRefresh(); };   // (hidden: asked when shown again)
+            _serviceTimer.Tick += (_, _) => { if (CommunityShown) { _ = ServiceRefresh(); _ = AccountAgain(); } };   // (hidden: asked when shown again)
             _serviceTimer.Start();
+        }
+        if (_healTimer == null)
+        {
+            _healTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            _healTimer.Tick += (_, _) => { if (CommunityShown && Surface.CurrentView == "profile" && DateTime.UtcNow >= _healAt) _ = ProfileHeal(); };
+            _healTimer.Start();
         }
         if (!_shownHooked)
         {
@@ -84,6 +90,42 @@ public sealed partial class MainWindow
         await NewsRefresh();
     }
 
+    // What did not come for the Profile page is asked for again by itself while the page is open: after 15 seconds, then after
+    // twice as long each time, up to 5 minutes. A page opened during a break in the connection stayed empty until then.
+    DispatcherTimer? _healTimer;
+    DateTime _healAt = DateTime.MinValue;
+    int _healTries; bool _healing;
+    void HealSoon() { _healTries = 0; _healAt = DateTime.UtcNow.AddSeconds(15); }
+
+    /// <summary>something the open Profile page shows has not come</summary>
+    internal static bool ProfileLacks(Visuals.CommunityView c) =>
+        c.Unreachable || c.RankedAsked && c.RankedFailed || c.TopMasteryAsked && c.TopMastery == null && Mastery.UiOn && Mastery.TopOn
+        || c.BoardFighter != null && c.FighterAsked && c.FighterRows == null || c.AccountMode && c.SignedIn && c.MasteryAsked && c.Mastery == null;
+
+    async Task ProfileHeal()
+    {
+        var c = Surface.Community;
+        if (_healing) return;
+        if (!ProfileLacks(c)) { HealSoon(); return; }
+        _healing = true;
+        try
+        {
+            await AccountAgain();
+            // (one after the other, not all at once at a service that may be down)
+            if (c.RankedAsked && c.RankedFailed) await RankedRefresh(force: true);
+            if (c.TopMasteryAsked && c.TopMastery == null) await ServiceRefresh();
+            if (c.BoardFighter != null && c.FighterAsked && c.FighterRows == null) await FighterRefresh();
+            if (_communityRoot is { } root && AccountMode && c.SignedIn && c.MasteryAsked && c.Mastery == null) await AccountLoadGsp(root);
+        }
+        finally { _healing = false; _healAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 15 << Math.Min(++_healTries, 5))); }
+    }
+
+    // the session that could not be taken up again for want of an answer: once more, without a word on the page
+    async Task AccountAgain()
+    {
+        if (Surface.Community.Unreachable && _communityRoot is { } root) await AccountTakeUp(root, quiet: true);
+    }
+
     // the window is on screen: not minimized, not hidden (while the game runs)
     bool CommunityShown => IsVisible && WindowState != Avalonia.Controls.WindowState.Minimized;
 
@@ -99,6 +141,7 @@ public sealed partial class MainWindow
         _communityOn = false;
         _communityTimer?.Stop(); _communityTimer = null;
         _serviceTimer?.Stop(); _serviceTimer = null;
+        _healTimer?.Stop(); _healTimer = null;
         _discordCancel?.Cancel();
         PresenceStop();
     }
@@ -154,24 +197,43 @@ public sealed partial class MainWindow
     {
         var c = Surface.Community;
         _ = RankedMineRefresh();
-        if (_rankedBusy || (!force && c.RankedAsked && CommunityPoll.Fresh(_rankedAt, DateTime.UtcNow, CommunityPoll.Interval))) return;   // (the accounts service: at most every 5 minutes)
+        // (the accounts service: at most every 5 minutes; an ask that failed sooner, but not at every visit)
+        if (_rankedBusy || (!force && c.RankedAsked && (c.RankedFailed ? DateTime.UtcNow - _rankedAt < TimeSpan.FromSeconds(10) : CommunityPoll.Fresh(_rankedAt, DateTime.UtcNow, CommunityPoll.Interval)))) return;
         _rankedBusy = true;
         try
         {
-            int region; List<RankedRow>? rows;
-            do
+            while (true)
             {
-                region = c.RankedRegion;
-                rows = await RankedBoard.TopAsync(_account, RankedBoard.Regions[Math.Clamp(region, 0, RankedBoard.Regions.Length - 1)], 10);
+                int region = c.RankedRegion;
+                var rows = await RankedBoard.TopAsync(_account, RankedBoard.Regions[Math.Clamp(region, 0, RankedBoard.Regions.Length - 1)], 10);
+                if (rows != null) _rankedKept[region] = (rows, DateTime.UtcNow);
+                if (region != c.RankedRegion)
+                {   // (another region was picked meanwhile: that one is asked for, unless it is known)
+                    if (RankedKept(c.RankedRegion)) break;
+                    continue;
+                }
+                c.RankedFailed = rows == null;
+                if (rows != null) c.RankedRows = rows;
+                c.RankedAsked = true;
+                _rankedAt = DateTime.UtcNow;
+                break;
             }
-            while (region != c.RankedRegion);   // (another region was picked meanwhile: that one is asked for)
-            c.RankedFailed = rows == null;
-            if (rows != null) c.RankedRows = rows;
-            c.RankedAsked = true;
-            _rankedAt = DateTime.UtcNow;
         }
         finally { _rankedBusy = false; }
         Surface.InvalidateVisual();
+    }
+
+    // The boards already seen come back at once when their region or fighter is picked again; one older than 5 minutes is
+    // shown too, and asked for once more behind it.
+    readonly Dictionary<int, (List<RankedRow> Rows, DateTime At)> _rankedKept = new();
+    readonly Dictionary<string, (List<MasteryRow> Rows, DateTime At)> _fighterKept = new();
+    /// <summary>the region's board as it was last seen, shown; true when it is young enough not to be asked for</summary>
+    bool RankedKept(int region)
+    {
+        var c = Surface.Community;
+        if (!_rankedKept.TryGetValue(region, out var kept)) return false;
+        (c.RankedRows, c.RankedAsked, c.RankedFailed, _rankedAt) = (kept.Rows, true, false, kept.At);
+        return CommunityPoll.Fresh(kept.At, DateTime.UtcNow, CommunityPoll.Interval);
     }
 
     // The signed-in player's own ranked row, wherever on the board it is: asked for by name, at most every 5 minutes.
@@ -193,12 +255,19 @@ public sealed partial class MainWindow
     async Task FighterRefresh()
     {
         var c = Surface.Community;
-        if (c.BoardFighter is not { } fighter || _account == null) return;
+        if (c.BoardFighter is not { } fighter) return;
+        if (_account == null) { c.FighterAsked = true; Surface.InvalidateVisual(); return; }   // (nobody to ask)
+        if (_fighterKept.TryGetValue(fighter, out var kept))
+        {
+            (c.FighterRows, c.FighterAsked) = (kept.Rows, true); Surface.InvalidateVisual();
+            if (CommunityPoll.Fresh(kept.At, DateTime.UtcNow, CommunityPoll.Interval)) return;
+        }
         List<MasteryRow>? rows = null;
         try { rows = await Mastery.ServiceBoardAsync(_account, 10, fighter); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        if (rows != null) _fighterKept[fighter] = (rows, DateTime.UtcNow);
         if (fighter != c.BoardFighter) return;   // (another was picked meanwhile: its own answer follows)
-        c.FighterRows = rows;
+        c.FighterRows = rows ?? c.FighterRows;
         c.FighterAsked = true;
         Surface.InvalidateVisual();
     }
@@ -241,7 +310,7 @@ public sealed partial class MainWindow
     {
         var c = Surface.Community;
         string? root = _communityRoot;
-        if (AccountMode && root != null && id is "community:signin" or "community:shown" or "community:manage" or "community:signout")
+        if (AccountMode && root != null && id is "community:signin" or "community:shown" or "community:manage" or "community:signout" or "community:retry:account")
         {
             await AccountAction(id, root);   // (MainWindow.Account.cs)
             return;
@@ -250,8 +319,15 @@ public sealed partial class MainWindow
         {
             case "community:board": Commands.OpenPath(CommunityFeed.SitePage); break;
             case "community:profile":   // (the Profile page was opened)
-                if (root != null && c.SignedIn) await (AccountMode ? AccountLoadGsp(root) : DiscordLoadGsp(root));
-                await RankedRefresh();
+                HealSoon();
+                var board = RankedRefresh();   // (first: it waited for the lobbies' answers, 8 seconds when one is down)
+                if (OperatingSystem.IsMacOS()) await board;   // (one after the other there: CommunityStart)
+                if (c.Unreachable) await AccountAgain();   // (it loads the rest itself)
+                else if (root != null && c.SignedIn && !AccountMode) await DiscordLoadGsp(root);
+                // (going back and forth between the pages asks once a minute; what is missing is asked for at each visit)
+                else if (root != null && c.SignedIn && (c.Mastery == null && Mastery.UiOn || DateTime.UtcNow - _accountLoadedAt > TimeSpan.FromMinutes(1))) await AccountLoadGsp(root);
+                if (c.TopMasteryAsked && c.TopMastery == null) await ServiceRefresh();
+                await board;
                 break;
             case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)
             // (a leaderboard that did not come: asked for again)
@@ -260,7 +336,7 @@ public sealed partial class MainWindow
             case "community:retry:fighter": c.FighterAsked = false; Surface.InvalidateVisual(); await FighterRefresh(); break;
             case "community:arena-board": Commands.OpenPath(RankedBoard.LeaderboardPage); break;
             case var region when region.StartsWith("community:region:") && int.TryParse(region["community:region:".Length..], out int r) && r >= 0 && r < RankedBoard.Regions.Length:
-                if (r != c.RankedRegion) { c.RankedRegion = r; c.RankedRows = null; c.RankedAsked = false; Surface.InvalidateVisual(); await RankedRefresh(force: true); }
+                if (r != c.RankedRegion) { c.RankedRegion = r; c.RankedRows = null; c.RankedAsked = c.RankedFailed = false; bool known = RankedKept(r); Surface.InvalidateVisual(); if (!known) await RankedRefresh(force: true); }
                 break;
             case "community:cancel": _discordCancel?.Cancel(); break;
             case "community:signin" when root != null && !c.Busy:

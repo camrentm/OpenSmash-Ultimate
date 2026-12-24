@@ -148,22 +148,22 @@ public sealed partial class ClassicSurface
         var ids = tabs.Select(t => "comp:tab:" + t).ToList();
         if (me && (!narrow || tab == "me" || tabs.Count == 0))
         {
-            if (!c.SignedIn) ids.Add(c.Busy ? "community:cancel" : "community:signin");
+            if (!c.SignedIn) { if (c.Busy) ids.Add("community:cancel"); else if (c.Unreachable) ids.Add("community:retry:account"); else if (!c.Resuming) ids.Add("community:signin"); }
             else { if (c.AccountMode && c.AccountPage) ids.Add("community:manage"); ids.AddRange(["community:signout", "community:shown"]); if (CardOpens && c.Mastery is { } my) ids.AddRange(my.Fighters.Where(f => Mastery.FighterKeys.Contains(f.Fighter)).Select(f => "comp:mine:" + f.Fighter)); }
         }
         if (tab == "ranked") ids.AddRange(RankedBoard.Regions.Select((_, i) => "community:region:" + i.ToString(CultureInfo.InvariantCulture)));
         if (tab == "mastery" && c.AccountMode) ids.Add("comp:fighter");
         if (tab == "ranked" && c.RankedAsked && c.RankedFailed && c.RankedRows is not { Count: > 0 }) ids.Add("community:retry:ranked");
-        if (tab == "mastery" && !(c.AccountMode && c.BoardFighter != null) && c.TopMasteryAsked && c.TopMastery is not { Count: > 0 }) ids.Add("community:retry:mastery");
+        if (tab == "mastery" && !(c.AccountMode && c.BoardFighter != null) && c.TopMasteryAsked && c.TopMastery == null) ids.Add("community:retry:mastery");
         if (tab == "mastery" && c.AccountMode && c.BoardFighter != null && c.FighterAsked && c.FighterRows == null) ids.Add("community:retry:fighter");
         if (tab is not ("" or "me")) ids.Add(tab == "ranked" ? "community:arena-board" : "community:board");
         _profIds = ids;
         if (_profViewAt != _viewAt) { _profViewAt = _viewAt; _profSel = ""; _profHover = _hover; }
         if (_hover != _profHover) { _profHover = _hover; if (!_fighterPickOpen && ids.Contains(_hover)) SelectProfile(_hover); }
         if (ids.Contains(_profSel)) return;
-        if (_profSel.StartsWith("community:retry:") && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)
+        if (_profSel.StartsWith("community:retry:") && _profSel != "community:retry:account" && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)
         // (signing in comes first; its place is kept while the browser has it)
-        SelectProfile(ids.FirstOrDefault(i => i is "community:signin" or "community:cancel") ?? (tab != "" ? "comp:tab:" + tab : ids.FirstOrDefault() ?? ""));
+        SelectProfile(ids.FirstOrDefault(i => i is "community:signin" or "community:cancel" or "community:retry:account") ?? (tab != "" ? "comp:tab:" + tab : ids.FirstOrDefault() ?? ""));
     }
     // A fighter on the player's card leads to its best players, where there is a board of them.
     bool CardOpens => Community.AccountMode && Mastery.UiOn && Mastery.TopOn;
@@ -207,6 +207,7 @@ public sealed partial class ClassicSurface
         "comp:tab:gsp" => "The players with the highest GSP.",
         "community:signin" => Community.AccountMode ? "Sign in with your OpenSmash account." : "Sign in with Discord.",
         "community:cancel" => "Stop signing in.",
+        "community:retry:account" => "Try to reach your account again.",
         "community:manage" => "Open your account page in your browser.",
         "community:signout" => "Sign out on this computer.",
         "community:shown" => "Let other players see your name on the leaderboards.",
@@ -352,12 +353,14 @@ public sealed partial class ClassicSurface
 
     // The player's card, as the game shows a save file: a sheet of paper over another, a black corner with the name, a picture
     // and lines of numbers; under it the leaderboard choice and what the account can do.
-    bool? _cardIn; bool _cardRated, _cardPoints; double _cardAt, _ratedAt, _pointsAt;
+    bool? _cardIn; bool _cardWaited, _cardRated, _cardPoints; double _cardAt, _ratedAt, _pointsAt;
     // Whose card it is changes when the player signs in or out: the new one comes in like a page. A number that arrives runs up.
     void CardShows()
     {
         var c = Community; bool rated = MyRankedRow() != null, points = c.Mastery != null;
-        if (_cardIn != c.SignedIn) (_cardIn, _cardAt) = (c.SignedIn, Now);
+        // (the session kept from last time: its card stands there already, only what is on it arrives)
+        if (_cardIn != c.SignedIn) { if (_cardWaited && c.SignedIn) _ratedAt = _pointsAt = Now; else _cardAt = Now; _cardIn = c.SignedIn; }
+        _cardWaited = c.Resuming && !c.Unreachable;
         if (rated != _cardRated) (_cardRated, _ratedAt) = (rated, Now);
         if (points != _cardPoints) (_cardPoints, _pointsAt) = (points, Now);
     }
@@ -365,25 +368,41 @@ public sealed partial class ClassicSurface
     {
         float s = _s, gap = 14 * s;
         var c = Community;
+        if (!c.SignedIn && c.Resuming && !c.Unreachable && !c.Busy)
+        {   // (signed in as last time in a moment: the card as it will be, its lines still empty)
+            bool slim = bottom - y < 400 * s; float rest = slim ? (11 * 2 + 46 + 40 + 6) * s : (14 * 2 + 52 + 44 + 6) * s, ch = bottom - rest - y, disk = (w > 480 * s ? 78 : 96) * s;
+            PaintSheet(g, x, y, w, ch, UiLocale.Text("Your account"));
+            using (var faint = new SolidBrush(A(ArtworkTheme.Mix(Paper, PaperLine, .7f))))
+            {
+                float lx0 = x + 27 * s, ly0 = y + 70 * s, right = x + w - 22 * s;
+                g.FillEllipse(faint, lx0 - 5 * s, ly0 - 5 * s, disk + 10 * s, disk + 10 * s);
+                for (int i = 0; i < 3; i++) { g.FillRectangle(faint, lx0 + disk + 22 * s, ly0 + (8 + 30 * i) * s, 60 * s, 8 * s); g.FillRectangle(faint, right - 48 * s, ly0 + (8 + 30 * i) * s, 48 * s, 8 * s); }
+            }
+            CardBlanks(g, x + 22 * s, y + 70 * s + disk + 28 * s, w - 44 * s, y + ch - 10 * s);
+            Sweep(g, x, y + 46 * s, w, ch - 46 * s, (float)(Now % 1.1 / 1.1), Paper, .9f); KeepsMoving();
+            return;
+        }
         if (!c.SignedIn)
         {
+            bool lost = c.Unreachable && !c.Busy;   // (there is a session, and no answer about it)
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
-            string line = c.Busy ? "Finish in the browser." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
+            string line = c.Busy ? "Finish in the browser." : lost ? "Can't reach your account. Check your internet connection." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
             var lines = ProfileLines(g, UiLocale.Text(line), FB(16 * s), w - 48 * s);
             if (lines.Count > 3) lines = [lines[0], lines[1], NewsFit(g, string.Join(' ', lines.Skip(2)), FB(16 * s), w - 48 * s)];
             float said = lines.Count * 24 * s, disc = Math.Min(108 * s, (sh - 46 * s - said - 76 * s) / 2), mark = disc * 1.35f, my = y + 46 * s + (sh - 46 * s - 2 * disc - said - 22 * s) / 2 + disc - mark / 2;
             Color c0 = PageColor();
             using (var b = new SolidBrush(A(ArtworkTheme.Mix(c0, Color.White, .8f)))) g.FillEllipse(b, x + w / 2 - disc, my + mark / 2 - disc, 2 * disc, 2 * disc);
-            LivingMark(g, "vanilla", x + w / 2, my + mark / 2, mark * .92f, c0, (float)(Now - _viewAt) - .12f);   // (Feel.cs)
-            if (c.Busy)
-            {   // (a piece of the ring runs round while the browser has the sign-in)
+            LivingMark(g, lost ? "plug" : "vanilla", x + w / 2, my + mark / 2, mark * .92f, c0, (float)(Now - _viewAt) - .12f);   // (Feel.cs)
+            if (c.Busy || c.Resuming)
+            {   // (a piece of the ring runs round while the browser has the sign-in, or the account is asked for again)
+                KeepsMoving();
                 float turn = (float)(Now % 1.2 / 1.2 * 360);
                 Poly(g, PageColor(), ArcBand(x + w / 2, my + mark / 2, disc + 9 * s, 7 * s, turn, 80));
             }
-            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy ? PaperBad : PaperInk, x, my + mark / 2 + disc + (22 + 24 * i) * s, w, 24 * s);
-            string id = c.Busy ? "community:cancel" : "community:signin";
-            ProfileTile(g, id, c.Busy ? "Cancel" : "Sign in", c.Busy ? "cancel" : "person", x, bottom - th, w, th, false, 44 * s, 46 * s, 46 * s, true);
+            for (int i = 0; i < lines.Count; i++) DrawCentered(g, lines[i], FB(16 * s), c.Error != "" && !c.Busy && !lost ? PaperBad : PaperInk, x, my + mark / 2 + disc + (22 + 24 * i) * s, w, 24 * s);
+            string id = c.Busy ? "community:cancel" : lost ? "community:retry:account" : "community:signin";
+            ProfileTile(g, id, c.Busy ? "Cancel" : lost ? "Try again" : "Sign in", c.Busy ? "cancel" : lost ? "retry" : "person", x, bottom - th, w, th, false, 44 * s, 46 * s, 46 * s, true);
             return;
         }
 
@@ -545,12 +564,8 @@ public sealed partial class ClassicSurface
         {
             if (!Community.MasteryAsked)
             {
-                for (int i = 0; y + (i + 1) * rowH <= bottom; i++)
-                {
-                    using var faint = new SolidBrush(A(ArtworkTheme.Mix(Paper, PaperLine, .7f)));
-                    g.FillEllipse(faint, x, y + i * rowH + 3 * s, icon, icon); g.FillRectangle(faint, x + 36 * s, y + i * rowH + 11 * s, (70 + i * 37 % 50) * s, 8 * s); g.FillRectangle(faint, x + w - 50 * s, y + i * rowH + 11 * s, 50 * s, 8 * s);
-                }
-                Sweep(g, x, y, w, bottom - y, (float)(Now % 1.1 / 1.1), Paper, .9f);
+                CardBlanks(g, x, y, w, bottom);
+                Sweep(g, x, y, w, bottom - y, (float)(Now % 1.1 / 1.1), Paper, .9f); KeepsMoving();
                 return;
             }
             CardNote(g, x, y, w, bottom, m == null ? "plug" : "medal", m == null ? "Not available now." : "No mastery points yet. You get them by playing online.");
@@ -593,6 +608,15 @@ public sealed partial class ClassicSurface
             if (_profIds.Contains(id)) ProfileChoice(g, id, x - 6 * s, ry + 2.5f * s, w + 12 * s, rowH - 4 * s, 0, Row, .38f); else Row();
             PopFade(g, st); _alpha = whole;
         }
+    }
+
+    // The lines of the card that are still to come.
+    void CardBlanks(Graphics g, float x, float y, float w, float bottom)
+    {
+        float s = _s, rowH = 30 * s, icon = 24 * s;
+        using var faint = new SolidBrush(A(ArtworkTheme.Mix(Paper, PaperLine, .7f)));
+        for (int i = 0; y + (i + 1) * rowH <= bottom; i++)
+        { g.FillEllipse(faint, x, y + i * rowH + 3 * s, icon, icon); g.FillRectangle(faint, x + 36 * s, y + i * rowH + 11 * s, (70 + i * 37 % 50) * s, 8 * s); g.FillRectangle(faint, x + w - 50 * s, y + i * rowH + 11 * s, 50 * s, 8 * s); }
     }
 
     // The card with nothing to list: a small mark and what is the case.
@@ -751,8 +775,16 @@ public sealed partial class ClassicSurface
         BoardBlanksGo(g, x, cw, top, rowH, gap);
         var st = ProfileIn(g, 0, 0, _vaultAt);
         for (int i = 0; i < 10; i++) BoardBlank(g, i, x, top + i * (rowH + gap), cw, rowH);
-        Sweep(g, x, top, cw, bottom - top, run, Color.White, .1f);
+        Sweep(g, x, top, cw, bottom - top, run, Color.White, .1f); KeepsMoving();
         PopFade(g, st);
+        // (a slow connection: said after a while, over the middle rows)
+        float late = Clamp01(((float)(Now - _vaultAt) - 5) / .2f);
+        if (late <= 0) return;
+        float s = _s, h = 2 * rowH + gap, y = top + 4 * (rowH + gap); var said = PushFade(g, late, 0);
+        using (var b = new SolidBrush(A(TileDark(c)))) g.FillRectangle(b, x, y, cw, h);
+        string text = UiLocale.Text("Still loading"); float px = 24 * s;
+        PaintName(g, text, x + cw / 2, y + h / 2, px * Math.Min(1, (cw - 40 * s) / NameWidth(text, px)), TilePale(c), 0, Color.Transparent);
+        PopFade(g, said);
     }
     // The row that stands for one still to come.
     void BoardBlank(Graphics g, int i, float x, float y, float cw, float rowH, bool lines = true)
@@ -816,7 +848,7 @@ public sealed partial class ClassicSurface
         BoardPlaces(g, x, cw, top, rowH, gap);
         BoardBlanksGo(g, x, cw, top, rowH, gap);
         // (a light runs down the three medals once the rows are in, and again now and then)
-        float shine = (float)(Now - Math.Max(_vaultAt, _viewAt)) - .35f, glint = !Lively || shine < 0 ? -1 : shine % 6 / .55f;
+        float shine = (float)(Now - Math.Max(_vaultAt, _viewAt)) - .35f, glint = !Lively || shine < 0 || Life < 1 ? -1 : shine % 6 / .55f;
         if (_ownBelow) own = count;
         foreach (int i in Enumerable.Range(0, count + (_ownBelow ? 1 : 0)).Where(i => i == own || top + (i + 1) * rowH + i * gap <= bottom + 2 * s).OrderBy(i => i == own))
         {
@@ -916,7 +948,7 @@ public sealed partial class ClassicSurface
         {
             bool asked = !mastery ? c.Asked : only != null ? c.FighterAsked : c.TopMasteryAsked;
             if (!asked) BoardWait(g, x, cw, top, bottom);
-            else if (only != null && rows != null) BoardNote(g, x, top - 18 * s, bottom, cw, "medal", "No one yet", "Play online as this fighter to be the first.");
+            else if (mastery ? rows != null : !c.Down) BoardNote(g, x, top - 18 * s, bottom, cw, "medal", "No one yet", only != null ? "Play online as this fighter to be the first." : "Play online to be the first.");
             else BoardFailed(g, x, top, bottom, cw, !mastery ? "" : only != null ? "fighter" : "mastery");
             return;
         }
@@ -994,7 +1026,7 @@ public sealed partial class ClassicSurface
         DrawMark(g, "find", new Turn(fz / 48, 0, tx, y + (searchH - fz) / 2).At, TilePale(PageColor()));
         if (_fighterQuery == "") ArtworkTheme.Label(g, "Type to search", FB(15 * s), A(ArtworkTheme.Muted), tx + 28 * s, y, searchH);
         else DrawName(g, _fighterQuery, FB(15 * s, true), ArtworkTheme.Text, tx + 28 * s, y, searchH);
-        if (_fighterQuery != "" && Now % 1 < .6)
+        if (_fighterQuery != "" && (Now % 1 < .6 || Life < 1))
         {
             float qw = ArtworkTheme.TextWidth(g, _fighterQuery, FB(15 * s, true), 0, false);
             using var b = new SolidBrush(A(PillYellow)); g.FillRectangle(b, tx + 31 * s + qw, y + 11 * s, 2 * s, searchH - 22 * s);
