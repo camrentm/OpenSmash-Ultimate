@@ -158,9 +158,10 @@ public sealed partial class ClassicSurface
         {   // (the slab that the page itself shows when GameBanana does not answer)
             float y = 206 * s, w = W - 2 * x, h = 112 * s;
             var st = PushModsIn(g, 1);
-            RowPlate(g, x, y, w, h, true);
-            RowText(g, "Could not open Browse mods", 22 * s, PillInk, x + 28 * s, y + 18 * s, w - 56 * s, 28 * s);
-            ArtworkTheme.DrawWrapped(g, _marketplaceError.Replace("\n", " "), FB(15 * s), A(PillInk), x + 26 * s, y + 52 * s, w - 52 * s, h - 58 * s);
+            RowPlate(g, "mods", x, y, w, h, false);
+            Poly(g, PillYellow, (x, y), (x + 18 * s, y), (x + 8 * s, y + h), (x, y + h));
+            RowText(g, "Could not open Browse mods", 22 * s, PillInk, x + 36 * s, y + 18 * s, w - 56 * s, 28 * s);
+            ArtworkTheme.DrawWrapped(g, _marketplaceError.Replace("\n", " "), FB(15 * s), A(PillInk), x + 34 * s, y + 52 * s, w - 60 * s, h - 58 * s);
             PopFade(g, st);
             return;
         }
@@ -169,7 +170,7 @@ public sealed partial class ClassicSurface
         float u = (H - (176 + StatusH + 1) * s) / 503, top = 176 * s, gap = 18 * u;
         float pad = Math.Clamp(96 - (1000 - W / u) * .18f, 28, 96) * u, wide = W - 2 * pad, run = (float)(Now * 1.1 % 1.6) - .3f;
         void Place(float px, float py, float pw, float ph, Color c) { using var b = new SolidBrush(A(c)); g.FillRectangle(b, px, py, pw, ph); }
-        Color edge = Color.FromArgb(255, 160, 219, 173), fill = Color.FromArgb(255, 236, 249, 239), dark = ModOff;
+        Color edge = Color.FromArgb(255, 160, 210, 228), fill = Color.FromArgb(255, 240, 249, 253), dark = ModOff;
         float sort = 190 * u;
         Place(pad, top + 8 * u, wide - sort - 56 * u, 40 * u, edge); Place(pad + 2 * u, top + 10 * u, wide - sort - 60 * u, 36 * u, fill);
         Place(W - pad - sort, top + 8 * u, sort, 40 * u, edge); Place(W - pad - sort + 2 * u, top + 10 * u, sort - 4 * u, 36 * u, fill);

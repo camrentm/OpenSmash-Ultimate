@@ -14,9 +14,32 @@ public sealed partial class ClassicSurface
             : Has("moveset", "gameplay", "fighter") ? "moves" : c == "ui" || Has("hud", "interface", "menu") ? "ui" : "mods";
     }
 
+    /// <summary>its color: each kind has its own, as in ARCropolis' list</summary>
+    static Color KindColor(string kind) => kind switch
+    {
+        "skins" => Color.FromArgb(255, 236, 61, 59), "stages" => Color.FromArgb(255, 44, 116, 232), "audio" => Color.FromArgb(255, 116, 72, 206), "effects" => Color.FromArgb(255, 240, 172, 24),
+        "ui" => Color.FromArgb(255, 232, 70, 148), "moves" => Color.FromArgb(255, 244, 116, 32), _ => Color.FromArgb(255, 20, 150, 184),
+    };
+    // Its mark in one color, for the block at a row's start.
+    void PaintKindMark(Graphics g, string kind, float x, float y, float z, Color c)
+    {
+        void Part(params (float X, float Y)[] at) => Poly(g, c, at.Select(p => (x + p.X * z / 100, y + p.Y * z / 100)).ToArray());
+        switch (kind)
+        {
+            case "skins": Part((33, 12), (42, 21), (58, 21), (67, 12), (100, 32), (87, 55), (77, 49), (77, 90), (23, 90), (23, 49), (13, 55), (0, 32)); break;
+            case "stages": Part((0, 50), (100, 50), (100, 62), (72, 84), (28, 84), (0, 62)); Part((10, 24), (42, 24), (42, 35), (10, 35)); Part((58, 24), (90, 24), (90, 35), (58, 35)); break;
+            case "audio":
+                Part((32, 14), (90, 4), (90, 24), (42, 32), (42, 80), (32, 80)); Part((80, 14), (90, 14), (90, 70), (80, 70));
+                Part(ArcLine(27, 80, 15, 0, 360)); Part(ArcLine(75, 70, 15, 0, 360)); break;
+            case "effects": Part((44, 4), (56, 40), (92, 54), (56, 66), (44, 100), (32, 66), (0, 54), (32, 40)); Part((84, 0), (89, 14), (100, 19), (89, 24), (84, 38), (79, 24), (68, 19), (79, 14)); break;
+            case "ui": Part((0, 12), (100, 12), (100, 74), (0, 74)); Part((30, 82), (70, 82), (70, 92), (30, 92)); break;
+            default: DrawMark(g, kind == "moves" ? "pad" : kind == "plugins" ? "plug" : kind == "presets" ? "presets" : "mods", (a, b) => new(x + a * z / 48, y + b * z / 48), c); break;
+        }
+    }
+
     void PaintModScene(Graphics g, string kind, float x, float y, float w, float h, float cx)
     {
-        Color c = PageColor(), dark = ArtworkTheme.Mix(c, Color.FromArgb(255, 10, 18, 14), .62f), pale = ArtworkTheme.Mix(c, Color.White, .72f), yellow = Color.FromArgb(255, 255, 206, 48);
+        Color c = KindColor(kind), dark = ArtworkTheme.Mix(c, Color.FromArgb(255, 12, 14, 22), .62f), pale = ArtworkTheme.Mix(c, Color.White, .72f), yellow = Color.FromArgb(255, 255, 206, 48);
         using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.White, .88f)))) g.FillRectangle(b, x, y, w, h);
         // (slow and small: a rise and fall of about four seconds, everything else in step with it)
         double time = Now;

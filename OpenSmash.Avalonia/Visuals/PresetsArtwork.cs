@@ -344,7 +344,7 @@ public sealed partial class ClassicSurface
         void Button(string id, string label, float bx, float by, float bw, float bh, bool primary, float px)
         {
             if (id == _presetFramed) CloseIn(g, bx, by, bw, bh, (float)(Now - _presetFramedAt));
-            Color second = ArtworkTheme.Second; ArtworkTheme.Second = ModOn;   // (green, as the rows)
+            Color second = ArtworkTheme.Second; ArtworkTheme.Second = PageColor();
             ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, _presetFramed == id), true, px, _alpha, press: Press(id));
             ArtworkTheme.Second = second;
             Focusable(id, bx, by, bw, bh);
@@ -409,8 +409,8 @@ public sealed partial class ClassicSurface
                 bool sel = p.Id == _presetEdit;
                 float ry = from + (i - shown + (i >= _presetGoneFrom ? gone : 0)) * rowH;
                 st = Enter(i - (int)shown + 1, -90);
-                Color ink = sel ? Color.White : ModOffInk;
-                Bar(id, ry, itemH, sel ? ModOn : Color.White, sel ? ModEdge : ModOn, "presets", Color.White);
+                Color ink = sel ? Color.White : ModInkOn;
+                Bar(id, ry, itemH, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White);
                 float tx = x + block + 8 * s, tw = lw - block - 20 * s;
                 RowText(g, p.Name, 21 * s, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: id == framed ? (float)(Now - _presetFramedAt) : 0);
                 string about = About(p, tw); bool missing = _modsChecked && p.Mods.Any(m => !installed.ContainsKey(m));
@@ -469,13 +469,8 @@ public sealed partial class ClassicSurface
             bool under = rw < 430 * s, on = framed.StartsWith("ps:code:");
             float h = (under ? 82 : rowTall) * s, pw = under ? (rw - 28 * s - 16 * s) / 3 : 82 * s, end = under ? 0 : 3 * pw + 16 * s + 34 * s;
             if (on && !_presetFramedWas.StartsWith("ps:code:")) CloseIn(g, rx, y, rw, h, (float)(Now - _presetFramedAt));
-            if (!under) RowPlate(g, rx, y, rw, h, on, end);
-            else
-            {
-                RowPlate(g, rx, y, rw, h, on);
-                using var b = new SolidBrush(A(Color.White)); g.FillRectangle(b, rx, y + 40 * s, rw, h - 40 * s);
-            }
-            RowText(g, "Code patches", 20 * s, ModInk(on, true), rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
+            RowPlate(g, "presets", rx, y, rw, h, on);
+            RowText(g, "Code patches", 20 * s, ModInk("presets", on, true), rx + 16 * s, y, rw - end - (under ? 32 : 44) * s, (under ? 40 : rowTall) * s);
             float px = under ? rx + 14 * s : rx + rw - 14 * s - 3 * pw - 16 * s, py = under ? y + 47 * s : y + 8 * s, ph = 28 * s;
             for (int i = 0; i < 3; i++, px += pw + 8 * s)
             {
@@ -507,9 +502,11 @@ public sealed partial class ClassicSurface
             float ry = y + (i - modsShown) * modH, right = rx + rw - (PillW + (rw <= 400 * s ? 48 : 56)) * s, pic = (rw <= 400 * s ? 42 : 58) * s;
             var st = Enter(i - (int)modsShown + 2, 90);
             if (hot) CloseIn(g, rx, ry, rw, barH, (float)(Now - _presetFramedAt));
-            RowPlate(g, rx, ry, rw, barH, hot, (PillW + 36) * s, on);
-            PaintPresetPicture(g, m.Name, rx, ry, pic, barH, on || hot);
-            using (new Scheme(ArtworkTheme, ModFill(hot, on), ModInk(hot, on), Slate))
+            string kind = KindOf([m.Name]);
+            RowPlate(g, kind, rx, ry, rw, barH, hot, on);
+            if (id == _presetFlipped) ModSweep(g, rx, ry, rw, barH, (float)(Now - _presetFlippedAt), on);
+            KindBlock(g, kind, rx, ry, pic, barH, hot, on);
+            using (new Scheme(ArtworkTheme, ModFill(kind, hot, on), ModInk(kind, hot, on), Slate))
             {
                 ModSwitch(g, on ? "On" : "Off", rx + rw - (14 + PillW) * s, ry + (barH - SwitchH * s) / 2, PillW * s, SwitchH * s, on);
                 if (id == _presetFlipped) ModsFlash(g, rx + rw - (14 + PillW) * s, ry + (barH - SwitchH * s) / 2, PillW * s, SwitchH * s, (float)(Now - _presetFlippedAt));
@@ -518,7 +515,7 @@ public sealed partial class ClassicSurface
                 else if (m.Missing)
                 {
                     right -= ArtworkTheme.TextWidth(g, "Not installed", FB(11.5f * s, true)) + 16 * s;
-                    Badge(g, "Not installed", right, ry + (barH - 20 * s) / 2, hot ? PillInk : PillYellow, hot ? PillYellow : PillInk);
+                    Badge(g, "Not installed", right, ry + (barH - 20 * s) / 2, PillYellow, PillInk);
                     right -= 10 * s;
                 }
                 else if (m.Plugin && rw > 400 * s)
@@ -578,22 +575,6 @@ public sealed partial class ClassicSurface
     }
 
     // The left end of a mod's row: its picture, filling a slanted block, or the mark of a mod.
-    void PaintPresetPicture(Graphics g, string name, float x, float y, float w, float h, bool lit)
-    {
-        float cut = 12 * _s;
-        Poly(g, lit ? Color.FromArgb(255, 14, 98, 38) : Color.FromArgb(255, 122, 196, 140), (x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
-        if (_modThumbs.TryGetValue(name, out var pic) && pic.Width > 0 && pic.Height > 0)
-        {
-            using var path = PolyPath((x, y), (x + w, y), (x + w - cut, y + h), (x, y + h));
-            var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
-            g.DrawImage(Drawn("row:" + _modThumbsAt + name, w, h, (to, w, h) => { float k = Math.Max(w / pic.Width, h / pic.Height); to.DrawImage(pic, new RectangleF((w - pic.Width * k) / 2, (h - pic.Height * k) / 2, pic.Width * k, pic.Height * k), 1); }), new RectangleF(x, y, w, h), _alpha * (lit ? 1 : .55f));
-            g.Restore(st);
-            return;
-        }
-        float z = 24 * _s;
-        DrawMark(g, "mods", new Turn(z / 48, 0, x + (w - cut / 2 - z) / 2, y + (h - z) / 2).At, Color.White);
-    }
-
     // A name in the heavy face, its capitals in the middle of the row: smaller where it is too long, then cut.
     void RowText(Graphics g, string text, float px, Color c, float x, float y, float w, float h, bool localize = true, float since = 0)
     {

@@ -506,12 +506,12 @@
     .gallery { position: static; }
   }
   /* ---------------- the look of the game's menus ----------------
-   * As the launcher's own pages (Visuals/SmashLook.cs): bright green plates, square corners, heavy names,
+   * As the launcher's own pages (Visuals/SmashLook.cs): white plates with black edges and a bright color for each kind of mod (as ARCropolis), square corners, heavy names,
    * yellow for what is chosen, and one frame, yellow to orange, round what the pointer or the keys are on. */
   :root {
     --heavy: "M PLUS 1p", system-ui, sans-serif;
-    --slate: #2e3a42; --slate-edge: #181f24; --pale: #dce3ea; --pill: #ffcc40; --pill-ink: #221e14; --off: #cef0d4; --off-ink: #165426;
-    --row: #1ea03e; --row-edge: #0a2e14; --row-picked: #ffd93a;   /* (as the rows of the launcher's list of mods) */
+    --slate: #2e3a42; --slate-edge: #181f24; --pale: #dce3ea; --pill: #ffcc40; --pill-ink: #221e14; --off: #d9f0f8; --off-ink: #2c5a72;
+    --row-edge: #0e1014; --teal: #148eb0;   /* (as the rows of the launcher's list of mods) */
     --round: 0; --round-card: 0;
   }
   .search, .select { height: 4rem; border: .2rem solid var(--slate-edge); background-color: #fff; color: #161b20; }
@@ -529,9 +529,11 @@
   .tab.active { background: var(--pill); color: var(--pill-ink); box-shadow: 0 0 0 .25rem #000; }
 
   .grid { gap: 1.8rem; padding-top: .9rem; padding-bottom: 1.4rem; }
-  .card { background: var(--row); border: 0; color: #fff; overflow: visible; box-shadow: 0 0 0 .15rem var(--row-edge); transition: none; }
+  .card { background: #fff; border: 0; color: #14181f; overflow: visible; box-shadow: 0 0 0 .2rem var(--row-edge); transition: none; }
   .card.picked { box-shadow: none; position: relative; z-index: 1; }
-  .card.picked .body { background: var(--row-picked); color: var(--pill-ink); }
+  .card .body { border-top: .5rem solid var(--kind); }
+  .card.picked .body { background: var(--kind); color: var(--kind-ink); }
+  .card.picked .title { color: #fff; -webkit-text-stroke: .42rem #000; paint-order: stroke fill; }
   .card.picked::before { content: ""; position: absolute; inset: -.75rem; z-index: -1; padding: .4rem; background: linear-gradient(#000, #000) content-box, linear-gradient(90deg, #ffe23c, #f08022); animation: closein .05s linear; }
   .card.picked .body { position: relative; }
   .card.picked .body::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash .16s linear; }
@@ -539,10 +541,10 @@
   @keyframes flash { from { opacity: .6; } }
   .body { padding: 1.1rem 1.4rem 1.2rem; }
   .title { font: 900 1.6rem/1.25 var(--heavy); }
-  .author { color: #fff; }
-  .stats { color: #e6f8ea; }
-  .card.picked .stats, .card.picked .author { color: var(--pill-ink); }
-  .badge { left: 0; top: 0; border-radius: 0; background: #0e1014; color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
+  .author { color: #465058; }
+  .stats { color: #5a6670; }
+  .card.picked .stats, .card.picked .author { color: inherit; }
+  .badge { left: 0; top: 0; border-radius: 0; background: var(--kind, #0e1014); color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
   .badge.installed { right: 0; bottom: 0; background: var(--pill); color: var(--pill-ink); padding: .35rem 1rem .35rem 1.8rem; clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); }
 
   /* (slanted buttons: the black edge is the button, the face lies inside it) */
@@ -566,11 +568,12 @@
   .strip button { border: .3rem solid #0e1014; opacity: 1; }
   .strip button.active { border-color: #ffe23c; }
   .nav { border-radius: 0; background: #0e1014; color: #fff; }
-  .file { background: var(--off); color: #123f1e; border: 0; box-shadow: 0 0 0 .15rem var(--row-edge); padding: 1rem 1.6rem; margin-top: .9rem; }
-  .file .f-meta, .file .f-icon { color: var(--off-ink); }
+  .file { background: #fff; color: #14181f; border: 0; box-shadow: 0 0 0 .2rem var(--row-edge); padding: 1rem 1.6rem 1rem 6.4rem; margin-top: .9rem; }
+  .file .f-meta { color: #465058; }
+  .file .f-icon { position: absolute; inset: 0 auto 0 0; width: 5.4rem; padding-right: .8rem; color: #fff; background: var(--teal); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
   /* the file that is being downloaded fills up, and its button says how far it is */
   .file { position: relative; isolation: isolate; }
-  .file .fill { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 0; background: #7fdc92; transition: width .18s linear; }
+  .file .fill { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 0; background: #9adcf0; transition: width .18s linear; }
   .file .fill::after { content: ""; position: absolute; inset: 0 0 0 auto; width: .4rem; background: var(--pill); }
   .file:not(.busy) .fill { display: none; }
   .file.busy .btn:disabled { opacity: 1; color: #fff; font-variant-numeric: tabular-nums; }
@@ -628,31 +631,30 @@
   .stage img { transition: opacity .1s; }
 
   /* a mod without a picture (scene) */
-  .thumb .fallback { opacity: 1; background: #e4efe6; }
+  .thumb .fallback { opacity: 1; background: color-mix(in srgb, var(--kind) 12%, #fff); }
   .thumb .fallback.later { opacity: 0; }   /* (its picture is on the way) */
   .thumb .fallback .scene, .stage .empty .scene { width: auto; height: 92%; stroke: none; opacity: 1; }
-  .stage .empty { background: #e4efe6; }
+  .stage .empty { background: color-mix(in srgb, var(--kind) 12%, #fff); }
   .scene > g { transform-origin: 50px 50px; }
   .card.picked .scene > g, .stage .scene > g { animation: float 4s ease-in-out infinite; }
   @keyframes float { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-2.2px) rotate(1.2deg); } 75% { transform: translateY(2.2px) rotate(-1.2deg); } }
 
   /* loading: the places of the cards, with a light running over them */
-  .card.empty { box-shadow: 0 0 0 .15rem #a0dbad; background: #ecf9ef; cursor: default; pointer-events: none; }
+  .card.empty { box-shadow: 0 0 0 .15rem #a0d2e4; background: #f0f9fd; cursor: default; pointer-events: none; }
   .card.empty .thumb { background: var(--off); }
-  .card.empty .body { gap: .9rem; min-height: 8.4rem; }
-  .card.empty i { display: block; height: 1.3rem; background: #a0dbad; }
+  .card.empty .body { border-top: 0; gap: .9rem; min-height: 8.4rem; }
+  .card.empty i { display: block; height: 1.3rem; background: #a0d2e4; }
   .card.empty i + i { width: 45%; height: 1rem; }
   .grid.waiting { position: relative; overflow: hidden; }
   .grid.waiting::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 60rem; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.7) 50%, transparent 62%); animation: sweep 1.3s linear infinite; }
   @keyframes sweep { from { transform: translateX(-60rem); } to { transform: translateX(150rem); } }
 
   /* nothing to show, or it could not be loaded */
-  .notice { grid-column: 1 / -1; display: flex; align-items: center; gap: 2.2rem; margin-top: 2rem; padding: 2.2rem 2.6rem; background: var(--row-picked); color: var(--pill-ink); box-shadow: 0 0 0 .15rem var(--row-edge); }
+  .notice { grid-column: 1 / -1; display: flex; align-items: center; gap: 2.2rem; margin-top: 2rem; padding: 2.2rem 2.6rem 2.2rem 4rem; background: linear-gradient(97deg, var(--pill) 1.6rem, #fff 1.7rem); color: #14181f; box-shadow: 0 0 0 .2rem var(--row-edge); }
   .notice svg { flex: 0 0 auto; width: 5rem; height: 5rem; stroke: var(--pill-ink); stroke-width: 2; fill: none; }
   .notice b { display: block; font: 900 2.2rem/1.2 var(--heavy); }
   .notice span { display: block; margin-top: .5rem; font-size: 1.45rem; line-height: 1.5; }
   .notice div { flex: 1 1 auto; }
-  .notice .btn::after { background: #fff; }
 
   .pager { position: relative; min-height: 5.6rem; }
   .credit { position: absolute; right: var(--pad); color: var(--muted); font-size: 1.25rem; }
@@ -1589,23 +1591,31 @@ function renderGrid() {
   pick.again();
 }
 
+/* The color of a mod's kind, as in the launcher's own list (KindColor, ModsScenes.cs). */
+function kindStyle(category) {
+  const c = String(category || "").toLowerCase(), has = (...any) => any.some(word => c.includes(word));
+  const color = has("stage") ? "#2c74e8" : has("skin", "costume") ? "#ec3d3b" : has("audio", "sound", "music", "voice") ? "#7448ce" : has("effect") ? "#f0ac18"
+    : has("moveset", "gameplay", "fighter") ? "#f47420" : c === "ui" || has("hud", "interface", "menu") ? "#e84694" : "#1496b8";
+  return "--kind:" + color + ";--kind-ink:" + (has("effect") ? "#14181f" : "#fff");
+}
+
 /* A mod without a picture: one flat shape for its kind on a plain field, as on the launcher's own Mods page (ModsScenes.cs). */
 function scene(category) {
   const c = String(category || "").toLowerCase(), has = (...any) => any.some(word => c.includes(word));
-  const G = "#268a34", D = "#153c1c", Y = "#ffce30", P = "#c2dfc6";
-  const box = (x, y, w, h, fill, r = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"/>`;
-  const line = (fill, points) => `<path fill="${fill}" d="M${points}Z"/>`;
+  const G = "var(--kind)", D = "color-mix(in srgb, var(--kind) 38%, #0c0e16)", Y = "#ffce30", P = "color-mix(in srgb, var(--kind) 28%, #fff)";
+  const box = (x, y, w, h, fill, r = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" style="fill:${fill}"/>`;
+  const line = (fill, points) => `<path style="fill:${fill}" d="M${points}Z"/>`;
   const spark = (x, y, r, fill) => line(fill, [...Array(8).keys()].map(i => { const a = Math.PI / 4 * i, q = i % 2 ? r * .3 : r; return (x + q * Math.sin(a)).toFixed(1) + " " + (y - q * Math.cos(a)).toFixed(1); }).join("L"));
-  const piece = (fill, dy) => `<path fill="${fill}" transform="rotate(-12 50 50) translate(22.2 ${dy}) scale(1.16)" d="M3 15L15.4 15A6.5 6.5 0 1 1 23.6 15L36 15L36 26.5L36.9 26.5A6.5 6.5 0 1 1 36.9 36.5L36 36.5L36 47L23.6 47A6.5 6.5 0 1 0 15.4 47L3 47Z"/>`;
+  const piece = (fill, dy) => `<path style="fill:${fill}" transform="rotate(-12 50 50) translate(22.2 ${dy}) scale(1.16)" d="M3 15L15.4 15A6.5 6.5 0 1 1 23.6 15L36 15L36 26.5L36.9 26.5A6.5 6.5 0 1 1 36.9 36.5L36 36.5L36 47L23.6 47A6.5 6.5 0 1 0 15.4 47L3 47Z"/>`;
   const shape =
     has("stage") ? line(D, "12 60L88 60L68 79L52 86L32 79") + box(4, 52, 92, 11, G, 3) + box(15, 34, 24, 6, Y, 2) + box(61, 34, 24, 6, Y, 2) + box(38, 16, 24, 6, Y, 2)
     : has("skin", "costume") ? line(G, "33 13L41 19L50 21L59 19L67 13L76 40L76 88L24 88L24 40") + line(D, "33 13L24 46L15 51L3 30") + line(D, "67 13L76 46L85 51L97 30") + line(Y, "24 55L76 49L76 61L24 67")
-    : has("audio", "sound", "music", "voice") ? box(35, 24, 7, 52, G) + box(79, 16, 7, 52, G) + `<circle cx="29" cy="76" r="13" fill="${G}"/><circle cx="73" cy="68" r="13" fill="${G}"/>` + line(Y, "35 20L86 11L86 26L35 35")
+    : has("audio", "sound", "music", "voice") ? box(35, 24, 7, 52, G) + box(79, 16, 7, 52, G) + `<circle cx="29" cy="76" r="13" style="fill:${G}"/><circle cx="73" cy="68" r="13" style="fill:${G}"/>` + line(Y, "35 20L86 11L86 26L35 35")
     : has("effect") ? spark(46, 53, 42, G) + spark(82, 22, 17, Y) + spark(84, 80, 11, D)
-    : has("moveset", "gameplay", "fighter") ? `<g transform="translate(.8 1) scale(2.05)"><path fill="${G}" d="M13 11L19 11L21 14L27 14L29 11L37 11A9 9 0 0 1 45.86 18.44L48 33L47.53 33.7A4.6 4.6 0 0 1 40.7 38.48L34 32L14 32L7.3 38.48A4.6 4.6 0 0 1 .47 33.7L2 20L2.14 18.44A9 9 0 0 1 11 11Z"/><path fill="${P}" d="M11 17h3.6v3.2h3.2v3.6h-3.2V27H11v-3.2H7.8v-3.6H11Z"/>` + [[35, 18], [35, 26], [31, 22], [39, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2" fill="${Y}"/>`).join("") + "</g>"
+    : has("moveset", "gameplay", "fighter") ? `<g transform="translate(.8 1) scale(2.05)"><path style="fill:${G}" d="M13 11L19 11L21 14L27 14L29 11L37 11A9 9 0 0 1 45.86 18.44L48 33L47.53 33.7A4.6 4.6 0 0 1 40.7 38.48L34 32L14 32L7.3 38.48A4.6 4.6 0 0 1 .47 33.7L2 20L2.14 18.44A9 9 0 0 1 11 11Z"/><path style="fill:${P}" d="M11 17h3.6v3.2h3.2v3.6h-3.2V27H11v-3.2H7.8v-3.6H11Z"/>` + [[35, 18], [35, 26], [31, 22], [39, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.2" style="fill:${Y}"/>`).join("") + "</g>"
     : c === "ui" || has("hud", "interface", "menu") ? box(4, 12, 92, 62, D, 6) + box(10, 18, 80, 50, "#fff", 2) + box(43, 74, 14, 9, D) + box(29, 82, 42, 6, D, 3) + box(17, 26, 28, 5, P) + box(17, 35, 20, 5, P) + box(17, 50, 30, 11, P, 2) + box(53, 50, 30, 11, P, 2) + box(17, 50, 24, 11, G, 2) + box(53, 50, 16, 11, Y, 2)
     : piece(Y, 42) + piece(G, 1);
-  return `<svg class="scene" viewBox="-14 -14 128 128" aria-hidden="true"><circle cx="50" cy="50" r="62" fill="${P}"/><g>${shape}</g></svg>`;
+  return `<svg class="scene" viewBox="-14 -14 128 128" aria-hidden="true"><circle cx="50" cy="50" r="62" style="fill:${P}"/><g>${shape}</g></svg>`;
 }
 
 function renderCard(mod) {
@@ -1622,7 +1632,7 @@ function renderCard(mod) {
 
   return (
     '<article class="card' + (installed ? " installed" : "") +
-      '" data-mod-id="' + escapeAttr(id) + '" tabindex="0" role="button"' +
+      '" style="' + kindStyle(category) + '" data-mod-id="' + escapeAttr(id) + '" tabindex="0" role="button"' +
       ' aria-label="View details for ' + escapeAttr(name) + '">' +
       '<div class="thumb">' + thumbMarkup +
         '<span class="badge">' + escapeHtml(category) + "</span>" +
@@ -1822,7 +1832,7 @@ function renderGallery(way) {
   el.nextImg.disabled = images.length < 2;
 
   if (!images.length) {
-    el.stageFrame.innerHTML = '<div class="empty">' + scene(modCategory(profile)) + "</div>";
+    el.stageFrame.innerHTML = '<div class="empty" style="' + kindStyle(modCategory(profile)) + '">' + scene(modCategory(profile)) + "</div>";
     el.strip.innerHTML = "";
     return;
   }
