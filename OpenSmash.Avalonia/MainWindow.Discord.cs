@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         if (_healTimer == null)
         {
             _healTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            _healTimer.Tick += (_, _) => { if (CommunityShown && Surface.CurrentView == "profile" && DateTime.UtcNow >= _healAt) _ = ProfileHeal(); };
+            _healTimer.Tick += (_, _) => { if (CommunityShown && !Surface.GameRunning && Surface.CurrentView == "profile" && DateTime.UtcNow >= _healAt) _ = ProfileHeal(); };
             _healTimer.Start();
         }
         if (!_shownHooked)

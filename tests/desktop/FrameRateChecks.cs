@@ -9,17 +9,18 @@ using OpenSmash.Visuals;
 
 // --frame-rate [sounds] [large]: how many frames the menus reach in a real window on this PC (about 30 s; it has to stay in front).
 // OPENSMASH_RENDERER=skia measures Skia in place of GDI+ on Windows. A measurement for a person to read, not a check: it has no
-// limit to pass. "sounds": they are played as well, silently. "large": the window fills the screen.
+// limit to pass. "sounds": they are played as well, silently. "large": the window fills the screen. "rest": what the launcher
+// takes while nobody touches it instead (processor, memory), with and without reading the controllers (about 70 s).
 static class FrameRateChecks
 {
     public static void Run(string[] args)
     {
-        var thread = new Thread(() => Measure(args.Contains("sounds"), args.Contains("large")));
+        var thread = new Thread(() => Measure(args.Contains("sounds"), args.Contains("large"), args.Contains("rest")));
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start(); thread.Join();
     }
 
-    static void Measure(bool sounds, bool large)
+    static void Measure(bool sounds, bool large, bool rest)
     {
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash frame rate " + Guid.NewGuid().ToString("N"));
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
@@ -47,6 +48,16 @@ static class FrameRateChecks
             Console.WriteLine($"{name,-28} {1000 / f.Average(),6:0.0} fps   between frames: middle {f[f.Length / 2],6:0.0} ms, slowest 5% {f[f.Length * 95 / 100],6:0.0} ms, longest {f[^1],6:0.0} ms   own work: middle {b[b.Length / 2],6:0.0} ms, slowest 5% {b[b.Length * 95 / 100],6:0.0} ms" + (inactive > 0 ? $"   ({inactive} frames not in front)" : ""));
         }
         void Press(Key key) => s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s });
+        async Task AtRest(string name)
+        {
+            const double Seconds = 15; var me = Process.GetCurrentProcess();
+            Dictionary<int, double> Threads() { me.Refresh(); var of = new Dictionary<int, double>(); foreach (ProcessThread t in me.Threads) try { of[t.Id] = t.TotalProcessorTime.TotalMilliseconds; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } return of; }
+            var before = Threads(); var used = me.TotalProcessorTime; long made = GC.GetTotalAllocatedBytes(); int painted = s.Painted; double from = clock.Elapsed.TotalMilliseconds;
+            await Task.Delay(TimeSpan.FromSeconds(Seconds));
+            double took = clock.Elapsed.TotalMilliseconds - from; var after = Threads();
+            var most = after.Select(t => (t.Key, Ms: t.Value - before.GetValueOrDefault(t.Key))).OrderByDescending(t => t.Ms).Take(5).Where(t => t.Ms > 0);
+            Console.WriteLine($"{name,-28} {(me.TotalProcessorTime - used).TotalMilliseconds / took * 100,6:0.00} % of one core, painted {s.Painted - painted} times in {took / 1000:0} s, {(GC.GetTotalAllocatedBytes() - made) / took:0.0} KB made a second, {me.PrivateMemorySize64 >> 20} MB private{(window.IsActive ? "" : ", not in front")}   threads: {string.Join(", ", most.Select(t => $"{t.Key} {t.Ms / took * 100:0.00}"))}");
+        }
         async void Go()
         {
             try
@@ -55,9 +66,16 @@ static class FrameRateChecks
                 window.Activate(); await Task.Delay(2500);
                 double k = window.RenderScaling;
                 Console.WriteLine($"drawn with {(WindowsRasterizer.Enabled ? "GDI+" : "Skia")}, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
+                if (rest)
+                {
+                    await Task.Delay(15000); await AtRest("Play");
+                    s.StopMenuPads(); await AtRest("Play, no controllers read"); s.StartMenuPads();
+                    s.OpenPlayMenu("vanilla"); await Task.Delay(15000); await AtRest("Vanilla");
+                    return;
+                }
                 await Scene("Play, at rest", 4);
                 await Scene("Play, moving about", 4, i => Press(i % 4 < 2 ? Key.Right : Key.Left));
-                await Scene("into Vanilla and back", 5, i => s.OpenPlayMenu(i % 2 == 0 ? "vanilla" : ""), 700); s.OpenPlayMenu("vanilla"); await Task.Delay(900);
+                await Scene("into Vanilla and back", 5, i => Press(i % 2 == 0 ? Key.Enter : Key.Escape), 700); s.OpenPlayMenu("vanilla"); await Task.Delay(900);
                 await Scene("Vanilla, at rest", 3);
                 await Scene("Vanilla, moving about", 4, i => Press(i % 4 < 2 ? Key.Down : Key.Up)); s.OpenPlayMenu("");
                 await Scene("page to page", 5, i => Press(i % 8 < 4 ? Key.PageDown : Key.PageUp), 600);
@@ -66,7 +84,7 @@ static class FrameRateChecks
             catch (Exception error) { Console.WriteLine(error); }
             finally { stop.Cancel(); }
         }
-        try { window.Show(); window.RequestAnimationFrame(Frame); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
+        try { window.Show(); if (!rest) window.RequestAnimationFrame(Frame); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
         finally { MenuSounds.Heard = null; window.Close(); try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 }

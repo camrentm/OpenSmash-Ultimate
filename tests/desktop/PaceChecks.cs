@@ -44,6 +44,10 @@ static class PaceChecks
                 pads.Held.Add(control); int pressed = Painted(.5); pads.Held.Clear(); Painted(.1);
                 Check(still <= 1 && pressed > 4, $"a controller wakes it at once ({control}: {still} times in the second before, {pressed} in the half second after)");
             }
+            s.InvalidateVisual(); int used = s.MenuPadsWait(); Rest(); int idle = s.MenuPadsWait();
+            void Pads(PadMenuChecks.FakePads of) { s.PadSourceFactory = () => of; typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []); Painted(.2); }
+            Pads(new()); int none = s.MenuPadsWait(); Pads(pads);
+            Check(used == 16 && idle == 32 && none == 250, $"the controllers are read every frame in use, less at rest, and next to never without one ({used}, {idle}, {none} ms)");
             s.Navigate("remap"); Painted(1); Rest(); int quiet = Painted(1); pads.L = (12000, 0); int stirred = Painted(.4); pads.L = (0, 0);
             Check(quiet <= 1 && stirred > 3, $"the button layout wakes when a stick moves ({quiet}, {stirred})"); pads.L = (780, 0); Painted(.3); Rest();
             int trembling = 0; for (int i = 0; i < 16; i++) { pads.L = (i % 2 == 0 ? 980 : 620, 0); trembling += Painted(.06); } pads.L = (0, 0);
@@ -55,8 +59,8 @@ static class PaceChecks
             Since(5); Check(Pace() is > 0 and < .02, "what floats goes on at 60 frames a second at most");
             Since(60); typeof(ClassicSurface).GetMethod("KeepsMoving", Any)!.Invoke(s, null);
             Check(Pace() is > 0 and < .02, "a bar that runs by itself goes on when the page rests"); typeof(ClassicSurface).GetField("_movesAt", Any)!.SetValue(s, -9.0);
-            var running = typeof(ClassicSurface).GetField("_running", Any)!; running.SetValue(s, true); double working = Pace(); running.SetValue(s, false);
-            Check(working is > 0 and < .02, "so does the setup while it works");
+            var running = typeof(ClassicSurface).GetField("_running", Any)!; var installer = typeof(ClassicSurface).GetProperty("IsInstaller")!; running.SetValue(s, true); installer.SetValue(s, true); double left = Pace(); Since(5); double working = Pace(); running.SetValue(s, false); installer.SetValue(s, false);
+            Check(working is > .02 and < .05 && left == 1, "a build beside its page has the processor: half the frames, and one a second once the page is left alone");
             Since(60); double rest = Pace(); s.StartingGame = true; Since(60);
             Check(rest >= 2 && Pace() == 0, "at rest there is no frame of its own; the starting screen always moves"); s.StartingGame = false;
         }

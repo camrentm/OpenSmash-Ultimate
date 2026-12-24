@@ -121,9 +121,9 @@ public sealed partial class ClassicSurface
         float s = _s; var (down, foot) = SetupSpan(H); var (x, w) = SetupColumn(W);
         PaintSetupHead(g, W, Installed ? "Rebuild the game" : "Set up the game", Installed ? "Play" : null, ["Your files", "Options"], _setupTab);
         bool windows = Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows, files = _setupTab == 0;
-        int n = files && !windows ? 4 : 5; float h = (n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 4 ? files ? 13 : 15 : 18) * s;
+        int n = files ? windows ? 5 : 4 : SaveDiskSupported ? 6 : 5; float h = (n > 5 ? 56 : n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 5 ? 12 : n > 4 ? files ? 13 : 15 : 18) * s;
         string note = files ? windows ? "Building downloads Microsoft's compiler, about 570 MB." : "Missing build tools are installed first. Your system may ask for your password." : "";
-        bool tight = files && !Installed && !_failedBefore && Project != null && !Directory.Exists(Project.PathIn("dump", "exefs")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project);
+        bool tight = files && ShortOfSpace;
         if (tight) note = OpenSmash.Launcher.UiLocale.Format("Only {0} GB free on this drive. Building needs about {1} GB.", Math.Floor(FreeSpace(Project!.Root)!.Value), BuildSpace(Project));
         float all = n * h + (n - 1) * gap, room = foot - 146 * s - down - 116 * s, y = 146 * s + down + Math.Max(8 * s, (room - all) * .45f); int i = 0;
         // (the chosen row last: its frame lies over its neighbours)
@@ -142,6 +142,7 @@ public sealed partial class ClassicSurface
             rows.Add(("firewall", (ry, k) => PaintOption(g, "opt:firewall", "opt:online", "Allow online play", "Off", "On", windows ? "Opens Windows Firewall for the game. Asks for administrator rights once." : "Opens the firewall for the game. Asks for administrator rights once.", x, ry, w, h)));
             rows.Add(("shaders", (ry, k) => PaintOption(g, "opt:shaders", "opt:spark", "Prepare shaders", "Off", "On", "Stops the first-time stutter of effects. Adds a step after the build.", x, ry, w, h)));
             rows.Add(("jobs", (ry, k) => PaintJobs(g, x, ry, w, h)));
+            if (SaveDiskSupported) rows.Add(("save_disk", (ry, k) => PaintOption(g, "opt:save_disk", "opt:drive", "Save disk space", "Off", "On", "About 14 GB less. Don't move your game files. Applies at the next build.", x, ry, w, h)));
             rows.Add(("updates", (ry, k) => PaintOption(g, "opt:updates", "opt:manage", "Check for updates first", "Off", "On", "Looks for a newer OpenSmash on GitHub before building.", x, ry, w, h)));
         }
         var places = rows.Select(r => (r.Id, r.Paint, Y: y + i * (h + gap), K: i++)).ToList();
@@ -156,7 +157,7 @@ public sealed partial class ClassicSurface
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
         PopFade(g, last);
         if (_setupSel == _setupNeed && SetupMissing(_setupNeed)) _help = OpenSmash.Launcher.UiLocale.Text(_setupNeedText);
-        string label = _failedBefore ? "Resume" : _succeeded && _jobKind == "install" && !_jobDry ? "Build again" : Installed ? "Rebuild" : "Build the game";
+        string label = _failedBefore || BuildBegun ? "Resume" : _succeeded && _jobKind == "install" && !_jobDry ? "Build again" : Installed ? "Rebuild" : "Build the game";
         _corner = ("act:install", label, "build", true);
         if (Sel("act:install")) _help = OpenSmash.Launcher.UiLocale.Text(_gameOk == true && _keysOk == true ? "Takes 30 minutes to a few hours. You can stop and pick up later." : "Choose your game files and keys first.");
     }

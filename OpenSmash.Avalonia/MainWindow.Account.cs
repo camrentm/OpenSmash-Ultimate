@@ -71,8 +71,8 @@ public sealed partial class MainWindow
         if (err != "" && !quiet) Updater.Log(root, "account: " + err);
         Surface.InvalidateVisual();
         if (!c.SignedIn) return;
-        _ = AccountStandingPass(root);
-        _ = AccountLoadGsp(root);   // (not awaited: Play waits for the session only, never for the lobbies' answers)
+        async Task Rest() { await AccountStandingPass(root); await AccountLoadGsp(root); }   // (one after the other: the same ticket does for both)
+        _ = Rest();   // (not awaited: Play waits for the session only, never for the lobbies' answers)
     }
 
     /// <summary>what the player reads of a sign-in that failed; the log has all of it</summary>

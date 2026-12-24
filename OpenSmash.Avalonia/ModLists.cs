@@ -12,7 +12,7 @@ public sealed partial class MainWindow
         string? line = output.Split('\n').LastOrDefault(l => l.StartsWith("RESULT "));
         if (line == null) throw new InvalidOperationException(output);
         using var doc = JsonDocument.Parse(line[7..]);
-        if (!doc.RootElement.GetProperty("ok").GetBoolean()) throw new InvalidOperationException(output);
+        if (!doc.RootElement.GetProperty("ok").GetBoolean()) throw new InvalidOperationException(FetchError(output));
         return doc.RootElement.Clone();
     }
 
@@ -28,20 +28,16 @@ public sealed partial class MainWindow
         try
         {
             var conflicts = ModResult(await Python("os_mods.py", "conflicts"));
-            var updates = ModResult(await Python("os_mods.py", "updates"));
-            var text = new StringBuilder();
-            var list = conflicts.GetProperty("conflicts");
-            int count = list.GetArrayLength();
-            text.AppendLine(count == 0 ? "No file is changed by two turned-on mods." : $"{count} file(s) changed by more than one turned-on mod (the game reads the last one's):");
-            foreach (var item in list.EnumerateArray().Take(12))
-                text.AppendLine($"  {item.GetProperty("path").GetString()}: {string.Join(", ", item.GetProperty("mods").EnumerateArray().Select(m => m.GetString()))} -> {item.GetProperty("wins").GetString()}");
-            if (count > 12) text.AppendLine($"  ... and {count - 12} more");
-            text.AppendLine();
-            var available = updates.GetProperty("updates").EnumerateArray().Select(item =>
-                (gb: item.GetProperty("gamebanana").GetString() ?? "", file: item.GetProperty("file_id").ToString(), title: item.GetProperty("title").GetString() ?? "")).ToList();
-            text.AppendLine(available.Count == 0 ? "Every GameBanana mod is up to date." : $"{available.Count} mod(s) with a newer file on GameBanana:");
-            foreach (var item in available) text.AppendLine("  " + item.title);
-            Surface.ShowModCheck(text.ToString().Trim(), available);
+            var shared = conflicts.GetProperty("conflicts").EnumerateArray().Select(item =>
+                (item.GetProperty("mods").EnumerateArray().Select(m => m.GetString() ?? "").ToArray(), item.GetProperty("wins").GetString() ?? "")).ToList();
+            List<(string gb, string file, string title)>? available = null;   // (GameBanana did not say: what was found here is still shown)
+            try
+            {
+                available = ModResult(await Python("os_mods.py", "updates")).GetProperty("updates").EnumerateArray().Select(item =>
+                    (gb: item.GetProperty("gamebanana").GetString() ?? "", file: item.GetProperty("file_id").ToString(), title: item.GetProperty("title").GetString() ?? "")).ToList();
+            }
+            catch (InvalidOperationException) { }
+            Surface.ShowModCheck(Surface.ModCheckText(shared, available?.Select(item => item.title).ToArray()), available ?? []);
         }
         finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
     }
@@ -169,7 +165,7 @@ public sealed partial class MainWindow
                 }
                 finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
             }
-            catch (Exception error) { Surface.Alert("Could not install", error.Message); }
+            catch (Exception error) { Surface.Alert("Could not install", PlainCause(error.Message)); }
         }, "Install");
     }
 }
