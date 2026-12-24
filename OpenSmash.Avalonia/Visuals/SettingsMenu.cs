@@ -392,7 +392,9 @@ public sealed partial class ClassicSurface
         focus |= enabled && _keys && _hover == id;
         float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
         hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
+        var st = g.Save(); Sink(g, id, x, y, w, h, .94f);
         Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down));
+        g.Restore(st);
         if (enabled) AddHit(id, x, y, w, h);
     }
     void OptButtonBody(Graphics g, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus, float hv, bool down)
