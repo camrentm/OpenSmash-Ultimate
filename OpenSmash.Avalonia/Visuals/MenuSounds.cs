@@ -1,0 +1,170 @@
+// The menus' sounds: short ones for moving, choosing, going back, changing page and bumping the edge, one when the launcher opens and
+// one when the game starts. All of them are made here from plain tones and noise; none comes from a file or from the game.
+using System.Runtime.InteropServices;
+using Avalonia.Input;
+namespace OpenSmash.Visuals;
+
+/// <summary>Move: the selection goes on; Choose: a choice is confirmed; Back; Page: along the top bar; Bump: nothing that way;
+/// Land: the launcher opens; Start: the game starts; Done: a piece of work got to its end</summary>
+enum MenuSound { Move, Choose, Back, Page, Bump, Land, Start, Done }
+
+static class MenuSounds
+{
+    public const int Rate = 44100;
+    static readonly Dictionary<MenuSound, short[]> Made = [];
+    /// <summary>the sound's samples, one channel</summary>
+    public static short[] Samples(MenuSound sound)
+    {
+        lock (Made) { if (Made.TryGetValue(sound, out var known)) return known; }
+        double length = sound switch { MenuSound.Move => .07, MenuSound.Choose => .34, MenuSound.Back => .2, MenuSound.Page => .26, MenuSound.Bump => .1, MenuSound.Land => 1.3, MenuSound.Done => .9, _ => 1.5 };
+        var mix = new double[(int)(length * Rate)];
+        // a tone that starts at once and rings out: `ring` is the time in which it falls to a third, `to` where its pitch ends up
+        void Tone(double at, double hz, double loud, double ring, double to = 0, double bright = .25)
+        {
+            double turn = 0;
+            for (int i = (int)(at * Rate); i < mix.Length; i++)
+            {
+                double t = (double)i / Rate - at, f = to > 0 ? to + (hz - to) * Math.Exp(-t / (ring * .6)) : hz;
+                turn += 2 * Math.PI * f / Rate;
+                double body = Math.Sin(turn) + bright * Math.Sin(2 * turn) * Math.Exp(-t / (ring * .5)) + bright * .5 * Math.Sin(3 * turn) * Math.Exp(-t / (ring * .3));
+                mix[i] += loud * Math.Min(1, t / .002) * Math.Exp(-t / ring) * body;
+            }
+        }
+        // air: noise through a narrow band that moves from one pitch to another, loudest at `peak`
+        void Air(double at, double lasts, double from, double to, double loud, double peak = .4)
+        {
+            var noise = new Random(7); double low = 0, band = 0;
+            for (int i = 0; i < (int)(lasts * Rate) && (int)(at * Rate) + i < mix.Length; i++)
+            {
+                double p = i / (lasts * Rate), f = 2 * Math.Sin(Math.PI * (from * Math.Pow(to / from, p)) / Rate), shape = p < peak ? p / peak : (1 - p) / (1 - peak);
+                double high = noise.NextDouble() * 2 - 1 - low - .7 * band; band += f * high; low += f * band;
+                mix[(int)(at * Rate) + i] += loud * shape * shape * band;
+            }
+        }
+        switch (sound)
+        {
+            case MenuSound.Move: Tone(0, 1480, .3, .014, 1100); Air(0, .012, 5000, 3000, .25, .1); break;
+            case MenuSound.Choose: Tone(0, 880, .3, .05, bright: .4); Tone(.05, 1318.5, .34, .09, bright: .35); Tone(.05, 1760, .14, .08); Air(0, .02, 6000, 3000, .3, .1); break;
+            case MenuSound.Back: Tone(0, 880, .28, .04, bright: .3); Tone(.045, 587.3, .3, .06, bright: .3); break;
+            case MenuSound.Page: Air(0, .2, 700, 4200, .5, .5); Tone(.1, 1174.7, .2, .05); break;
+            case MenuSound.Bump: Tone(0, 230, .42, .025, 130, .1); break;
+            case MenuSound.Land:
+                Tone(0, 190, .55, .12, 62, .15); Air(0, .05, 2500, 700, .4, .05);
+                foreach (var (hz, at) in new[] { (659.3, .16), (987.8, .2), (1318.5, .24), (1975.5, .28) }) Tone(at, hz, .13, .3, bright: .2);
+                Air(.45, .3, 600, 3600, .28, .6); break;
+            case MenuSound.Done:
+                foreach (var (hz, at) in new[] { (784.0, 0.0), (1046.5, .08), (1318.5, .16), (1568, .24) }) Tone(at, hz, .22, at < .2 ? .09 : .24, bright: .3);
+                break;
+            default:
+                Tone(0, 880, .24, .06, bright: .4); Tone(.06, 1318.5, .28, .1, bright: .35); Air(.05, .42, 3200, 260, .55, .5); Tone(.4, 120, .5, .16, 52, .1);
+                foreach (var (hz, at) in new[] { (440.0, .44), (659.3, .47), (880, .5), (1318.5, .53) }) Tone(at, hz, .13, .34, bright: .2);
+                break;
+        }
+        int fade = Rate / 100;
+        var done = mix.Select((v, i) => (short)(Math.Tanh(v) * 26000 * Math.Min(1, (mix.Length - i) / (double)fade))).ToArray();
+        lock (Made) return Made[sound] = done;
+    }
+    /// <summary>the sound as a wave file at this loudness (0 to 1)</summary>
+    public static byte[] Wave(MenuSound sound, double loud)
+    {
+        var at = Samples(sound); var to = new MemoryStream(); using var w = new BinaryWriter(to);
+        w.Write("RIFF"u8); w.Write(36 + at.Length * 2); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(Rate); w.Write(Rate * 2); w.Write((short)2); w.Write((short)16);
+        w.Write("data"u8); w.Write(at.Length * 2); foreach (short v in at) w.Write((short)(v * loud));
+        w.Flush(); return to.ToArray();
+    }
+
+    // ---- played ----
+    /// <summary>for the tests: called instead of playing</summary>
+    public static Action<MenuSound>? Heard;
+    static readonly System.Collections.Concurrent.BlockingCollection<(MenuSound Sound, double Loud)> Wanted = [];
+    static bool _started, _broken;
+    public static void Play(MenuSound sound, double loud)
+    {
+        if (Heard != null) { Heard(sound); return; }
+        if (loud <= 0 || _broken) return;
+        if (!_started) { _started = true; new Thread(Run) { IsBackground = true, Name = "menu sounds" }.Start(); }
+        Wanted.Add((sound, loud));
+    }
+    // On a thread of its own: neither making a sound nor a slow sound system holds the window up. Without a way to play one there is silence.
+    static void Run()
+    {
+        try
+        {
+            foreach (var (sound, loud) in Wanted.GetConsumingEnumerable())
+            {
+                if (Wanted.Count > 1) continue;   // (more came meanwhile: only the newest)
+                if (OperatingSystem.IsWindows()) PlayWindows(sound, loud);
+                else PlayFile(sound, loud);
+            }
+        }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException) { _broken = true; }
+    }
+    [DllImport("winmm.dll", EntryPoint = "PlaySoundW", ExactSpelling = true)] static extern bool PlaySound(IntPtr wave, IntPtr module, uint how);
+    static readonly Dictionary<(MenuSound, int), IntPtr> Waves = [];   // (they stay where they are for as long as the launcher runs: Windows reads them while it plays)
+    static void PlayWindows(MenuSound sound, double loud)
+    {
+        var key = (sound, (int)Math.Round(loud * 20));
+        if (!Waves.TryGetValue(key, out var at)) { var wave = Wave(sound, key.Item2 / 20.0); at = Marshal.AllocHGlobal(wave.Length); Marshal.Copy(wave, 0, at, wave.Length); Waves[key] = at; }
+        PlaySound(at, IntPtr.Zero, 0x0001 | 0x0002 | 0x0004);   // (without waiting, nothing if it cannot, from memory)
+    }
+    static string? _folder, _player;
+    static void PlayFile(MenuSound sound, double loud)
+    {
+        _folder ??= Directory.CreateTempSubdirectory("opensmash-sounds").FullName;
+        _player ??= (OperatingSystem.IsMacOS() ? ["/usr/bin/afplay"] : new[] { "/usr/bin/pw-play", "/usr/bin/paplay", "/usr/bin/aplay" }).FirstOrDefault(File.Exists) ?? "";
+        if (_player == "") { _broken = true; return; }
+        int level = (int)Math.Round(loud * 20); string file = Path.Combine(_folder, $"{sound}-{level}.wav");
+        if (!File.Exists(file)) File.WriteAllBytes(file, Wave(sound, level / 20.0));
+        var how = new System.Diagnostics.ProcessStartInfo(_player) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }; how.ArgumentList.Add(file);
+        using var run = System.Diagnostics.Process.Start(how);
+    }
+}
+
+public sealed partial class ClassicSurface
+{
+    bool? _sounds;
+    /// <summary>the menus' sounds, on until they are switched off; remembered in build/menu_sounds.txt</summary>
+    internal bool SoundsOn
+    {
+        get
+        {
+            if (_sounds is { } known) return known;
+            if (Project == null) return true;
+            try { string file = Project.PathIn("build", "menu_sounds.txt"); _sounds = !File.Exists(file) || File.ReadAllText(file).Trim() != "off"; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _sounds = true; }
+            return _sounds.Value;
+        }
+        set
+        {
+            _sounds = value; if (Project == null) return;
+            try { Directory.CreateDirectory(Project.PathIn("build")); File.WriteAllText(Project.PathIn("build", "menu_sounds.txt"), value ? "on\n" : "off\n"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (not remembered)
+        }
+    }
+    /// <summary>as loud as the game is set, and quiet beside it</summary>
+    internal void Sound(MenuSound sound)
+    {
+        if (!Lively || !SoundsOn || IsInstaller || GameRunning && !StartingGame) return;
+        MenuSounds.Play(sound, .5 * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
+    }
+
+    // Moving makes its sound on every page alike: when what is selected changed right after a key or a move of the pointer.
+    double _inputAt = -9, _backAt = -9; string _heardAt = "", _heardPage = "", _backFrom = "";
+    string SoundPage => _view + ":" + _newsOpen + ":" + _playOpen + ":" + _settingsOpen + ":" + (_settingsOpen ? _settingsTab : 0) + ":" + HasPrompt;
+    /// <summary>what is chosen on a page that keeps it elsewhere than in _sel</summary>
+    string _soundAt = "";
+    void SelectionSound()
+    {
+        string page = SoundPage, now = HasPrompt ? _hover : _view == "play" ? _playSel : _sel + "|" + _soundAt + "|" + _help;
+        if (_backFrom != "" && Now - _backAt < .1 && page != _backFrom) Sound(MenuSound.Back);   // (Escape left a page, a menu or a question)
+        _backFrom = "";
+        bool same = page == _heardPage; string was = _heardAt; (_heardPage, _heardAt) = (page, now);
+        if (same && was != "" && now != "" && now != was && Now - _inputAt < .1 && Now - _firedAt > .05) Sound(MenuSound.Move);   // (a new page chooses its first one by itself)
+    }
+    void BackSound() => (_backFrom, _backAt) = (SoundPage, Now);
+    void ChoiceSound(string id)
+    {
+        if (id is "close" or "min" or "max") return;
+        Sound(id.StartsWith("nav:") && id != "nav:back" || id == "brand" ? MenuSound.Page : id.EndsWith(":back") || id.EndsWith(":no") || id.EndsWith(":cancel") ? MenuSound.Back : MenuSound.Choose);
+    }
+}

@@ -15,7 +15,7 @@ enum FontStyle { Regular, Bold }
 enum GraphicsUnit { Pixel }
 enum CombineMode { Intersect }
 enum LinearGradientMode { Horizontal, Vertical }
-enum LineJoin { Miter }
+enum LineJoin { Miter, Round }
 sealed class StringFormat : IDisposable
 {
     public StringAlignment Alignment, LineAlignment;
@@ -26,9 +26,11 @@ sealed class StringFormat : IDisposable
     public object Clone() => MemberwiseClone();
     public void Dispose() { }
 }
-sealed class FontFamily(SKTypeface face)
+// A face of the system, or one from a file in Assets. The file is its name then: the weights of one family can have the same family name.
+sealed class FontFamily(SKTypeface face, string? file = null)
 {
     public SKTypeface Face { get; } = face;
+    public string Name { get; } = file ?? face.FamilyName;
 }
 sealed class Font(FontFamily family, float size, FontStyle style = FontStyle.Regular, GraphicsUnit unit = GraphicsUnit.Pixel) : IDisposable
 {
@@ -37,7 +39,7 @@ sealed class Font(FontFamily family, float size, FontStyle style = FontStyle.Reg
     public Font(string family, float size, FontStyle style = FontStyle.Regular, GraphicsUnit unit = GraphicsUnit.Pixel)
         : this(new FontFamily(SKTypeface.FromFamilyName(family, style == FontStyle.Bold ? SKFontStyle.Bold : SKFontStyle.Normal)), size, style, unit) { }
     public FontFamily FontFamily { get; } = family;
-    public string Name => FontFamily.Face.FamilyName;
+    public string Name => FontFamily.Name;
     public float Size { get; } = size;
     public FontStyle Style { get; } = style;
     public GraphicsUnit Unit { get; } = unit;
@@ -69,7 +71,7 @@ sealed class LinearGradientBrush(RectangleF rect, Color from, Color to, LinearGr
         if(InterpolationColors!=null)b.InterpolationColors=new System.Drawing.Drawing2D.ColorBlend(InterpolationColors.Colors.Length){Colors=InterpolationColors.Colors,Positions=InterpolationColors.Positions};return b;
     }
     public ColorBlend? InterpolationColors;
-    internal override SKPaint Paint() => new() { IsAntialias = true,
+    internal override SKPaint Paint() => new() { IsAntialias = true, IsDither = true,
         Shader = SKShader.CreateLinearGradient(new(rect.Left, rect.Top),
             mode == LinearGradientMode.Horizontal ? new(rect.Right, rect.Top) : new(rect.Left, rect.Bottom),
             InterpolationColors?.Colors.Select(Graphics.C).ToArray() ?? [Graphics.C(from), Graphics.C(to)],
@@ -83,7 +85,7 @@ sealed class PathGradientBrush(GraphicsPath path) : Brush
     internal override SKPaint Paint()
     {
         var r = path.Path.Bounds;
-        return new SKPaint { IsAntialias=true, Shader=SKShader.CreateRadialGradient(
+        return new SKPaint { IsAntialias=true, IsDither=true, Shader=SKShader.CreateRadialGradient(
             new(r.MidX,r.MidY), r.Width/2, [Graphics.C(CenterColor),Graphics.C(SurroundColors[0])],
             [0,1],SKShaderTileMode.Clamp, SKMatrix.CreateScale(1,r.Height/r.Width,r.MidX,r.MidY)) };
     }
@@ -94,12 +96,12 @@ sealed class Pen(Color color, float width = 1) : IDisposable
     public float Width=>width;
     public LineJoin LineJoin;
     internal SKPaint Paint() => new() { Color = Graphics.C(color), StrokeWidth = width,
-        Style = SKPaintStyle.Stroke, StrokeJoin = SKStrokeJoin.Miter, IsAntialias = true };
+        Style = SKPaintStyle.Stroke, StrokeJoin = LineJoin == LineJoin.Round ? SKStrokeJoin.Round : SKStrokeJoin.Miter, IsAntialias = true };
     public void Dispose() { }
 }
 sealed class GraphicsPath : IDisposable
 {
-    public System.Drawing.Drawing2D.GraphicsPath? Windows { get; }=WindowsRasterizer.Enabled?new():null;
+    public System.Drawing.Drawing2D.GraphicsPath? Windows { get; private set; }=WindowsRasterizer.Enabled?new():null;
     public SKPath Path { get; } = new();
     public void AddRectangle(RectangleF r) {Path.AddRect(Graphics.R(r));Windows?.AddRectangle(r);}
     public void AddEllipse(RectangleF r) {Path.AddOval(Graphics.R(r));Windows?.AddEllipse(r);}
@@ -113,14 +115,38 @@ sealed class GraphicsPath : IDisposable
     public void AddArc(float x, float y, float w, float h, float start, float sweep) {Path.ArcTo(new(x,y,x+w,y+h), start, sweep, false);Windows?.AddArc(x,y,w,h,start,sweep);}
     public void AddString(string text, FontFamily family, int style, float size, PointF point, StringFormat format)
     {
-        if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Face.FamilyName),style,size,point,f);return;}
-        using var paint = new Font(family, size).Paint(Color.White);
-        using var textPath = paint.GetTextPath(text, point.X, point.Y - paint.FontMetrics.Ascent);
+        text=Faces.Stops(text);
+        if(Windows!=null){using var f=WindowsRasterizer.Format(format);Windows.AddString(text,WindowsRasterizer.Family(family.Name),style,size,point,f);return;}
+        using var paint = new Font(family, size, (FontStyle)style).Paint(Color.White);
+        using var textPath = paint.Outline(text, point.X, point.Y - paint.FontMetrics.Ascent);
         Path.AddPath(textPath);
     }
+    /// <summary>every point moved, as text drawn on a tilted surface</summary>
+    public void Warp(Perspective to)
+    {
+        if(Windows!=null){var data=Windows.PathData;using var old=Windows;Windows=new(data.Points!.Select(p=>to.At(p.X,p.Y)).ToArray(),data.Types!,old.FillMode);return;}
+        Path.Transform(to.Native);
+    }
+    /// <summary>shapes inside another are holes in it</summary>
+    public void Holes(){Path.FillType=SKPathFillType.EvenOdd;}   // (GDI+ does so by itself)
     public void CloseFigure() {Path.Close();Windows?.CloseFigure();}
     public RectangleF GetBounds() {if(Windows!=null)return Windows.GetBounds();var r = Path.TightBounds; return new(r.Left, r.Top, r.Width, r.Height); }
     public void Dispose() {Path.Dispose();Windows?.Dispose();}
+}
+/// <summary>a w x h box seen at an angle: its corners land on four given points</summary>
+readonly struct Perspective
+{
+    readonly float _a,_b,_c,_d,_e,_f,_g,_h;
+    public Perspective(float w,float h,PointF tl,PointF tr,PointF br,PointF bl)
+    {
+        float sx=tl.X-tr.X+br.X-bl.X,sy=tl.Y-tr.Y+br.Y-bl.Y,dx1=tr.X-br.X,dx2=bl.X-br.X,dy1=tr.Y-br.Y,dy2=bl.Y-br.Y,det=dx1*dy2-dx2*dy1;
+        float g=(sx*dy2-dx2*sy)/det,k=(dx1*sy-sx*dy1)/det;
+        (_a,_b,_c)=((tr.X-tl.X+g*tr.X)/w,(bl.X-tl.X+k*bl.X)/h,tl.X);
+        (_d,_e,_f)=((tr.Y-tl.Y+g*tr.Y)/w,(bl.Y-tl.Y+k*bl.Y)/h,tl.Y);
+        (_g,_h)=(g/w,k/h);
+    }
+    public PointF At(float x,float y){float z=_g*x+_h*y+1;return new((_a*x+_b*y+_c)/z,(_d*x+_e*y+_f)/z);}
+    public SKMatrix Native=>new(){ScaleX=_a,SkewX=_b,TransX=_c,SkewY=_d,ScaleY=_e,TransY=_f,Persp0=_g,Persp1=_h,Persp2=1};
 }
 sealed class GraphicsState(int count,System.Drawing.Drawing2D.GraphicsState? windows=null) { public int Count { get; } = count;public System.Drawing.Drawing2D.GraphicsState? Windows=>windows; }
 sealed class Matrix(float a,float b,float c,float d,float x,float y)
@@ -133,9 +159,22 @@ sealed class Bitmap : IDisposable
     internal System.Drawing.Bitmap? Windows;
     SKBitmap? _scaled;
     public byte[]? Encoded { get; }
-    public SKBitmap Native { get; }
-    public int Width => Native.Width;
-    public int Height => Native.Height;
+    SKBitmap? _native; Shot? _shot; SKImage? _image,_small;
+    public SKBitmap Native { get=>_native??=Painted(); private set=>_native=value; }
+    public int Width => _native?.Width??_w;
+    public int Height => _native?.Height??_h;
+    readonly int _w,_h;
+    /// <summary>a frame of the window, as it is written down (WindowFrame.cs)</summary>
+    public Bitmap(Shot shot,int w,int h) {(_shot,_w,_h)=(shot,w,h);}
+    internal Shot? Shot => _shot;
+    SKBitmap Painted()
+    {
+        var all=new SKBitmap(_w,_h,SKColorType.Bgra8888,SKAlphaType.Premul);all.Erase(SKColors.Transparent);
+        using(var c=new SKCanvas(all))c.DrawPicture(_shot!.Picture);return all;
+    }
+    // For the graphics card: the same points, not copied. They must not change any more, or the card would go on showing the old ones.
+    internal SKImage Image() {if(_image==null){Native.SetImmutable();_image=SKImage.FromBitmap(Native);}return _image;}
+    internal SKImage Image(int w,int h) {if(_small==null||_small.Width!=w||_small.Height!=h){_small?.Dispose();var one=Scaled(w,h);one.SetImmutable();_small=SKImage.FromBitmap(one);}return _small;}
     public Bitmap(int w, int h) { Native = new(w,h, SKColorType.Bgra8888, SKAlphaType.Premul); Native.Erase(SKColors.Transparent); }
     public Bitmap(SKBitmap bitmap) { Native = bitmap; }
     public Bitmap(byte[] encoded) {Encoded=encoded;Native=SKBitmap.Decode(encoded);}
@@ -146,7 +185,7 @@ sealed class Bitmap : IDisposable
         return _scaled??Native;
     }
     internal static bool Shrinks(Bitmap image,Rectangle dest)=>dest.Width>0&&dest.Height>0&&dest.Width*2<=image.Width&&dest.Height*2<=image.Height;
-    public void Dispose() {Windows?.Dispose();_scaled?.Dispose();Native.Dispose();}
+    public void Dispose() {Windows?.Dispose();_image?.Dispose();_small?.Dispose();_scaled?.Dispose();_native?.Dispose();_shot?.Release();_shot=null;}
 }
 sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics? windows=null,System.Drawing.Bitmap? windowsFrame=null) : IDisposable
 {
@@ -154,16 +193,51 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public bool GridFit {get=>_gridFit;set{_gridFit=value;if(windows!=null)windows.TextRenderingHint=value?System.Drawing.Text.TextRenderingHint.AntiAliasGridFit:System.Drawing.Text.TextRenderingHint.AntiAlias;}}
     public static Graphics ForFrame(SKCanvas canvas,int w,int h,IntPtr pixels,int stride)
     {
-        if(!WindowsRasterizer.Enabled)return new(canvas);
+        if(!WindowsRasterizer.Enabled)return new(canvas){_frame=(w,h,pixels,stride)};
         var bitmap=new System.Drawing.Bitmap(w,h,stride,System.Drawing.Imaging.PixelFormat.Format32bppPArgb,pixels);
         return new(canvas,false,WindowsRasterizer.CreateGraphics(bitmap,false),bitmap);
+    }
+    /// <summary>what is written down for the graphics card to draw (WindowFrame.cs)</summary>
+    public static Graphics ForCard(SKCanvas canvas)=>new(canvas){OnCard=true};
+    public bool OnCard {get;private init;}
+    /// <summary>whether an earlier frame of the window lies in what was drawn</summary>
+    public bool HoldsShot {get;private set;}
+    void DrawOnCard(Bitmap image,RectangleF r,float alpha,SKSamplingOptions how,SKBlendMode blend=SKBlendMode.SrcOver)
+    {
+        using var p=new SKPaint{Color=SKColors.White.WithAlpha((byte)(255*alpha)),BlendMode=blend};
+        if(image.Shot is {Nested:false} shot)
+        {
+            HoldsShot=true;int save=canvas.Save();canvas.Translate(r.X,r.Y);canvas.Scale(r.Width/image.Width,r.Height/image.Height);canvas.ClipRect(new SKRect(0,0,image.Width,image.Height));
+            canvas.DrawPicture(shot.Picture,alpha<1?p:null);canvas.RestoreToCount(save);return;
+        }
+        var dest=Rectangle.Round(r);
+        canvas.DrawImage(!_moving&&Bitmap.Shrinks(image,dest)?image.Image(dest.Width,dest.Height):image.Image(),R(r),how,p);
+    }
+    /// <summary>images resized roughly but fast: for a picture that is on the move</summary>
+    public bool Moving {get=>_moving;set{_moving=value;if(windows!=null)windows.InterpolationMode=value?System.Drawing.Drawing2D.InterpolationMode.Bilinear:System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;}}
+    bool _moving;
+    (int W,int H,IntPtr Pixels,int Stride) _frame;
+    // A page that is moved and scaled, drawn to the window by all cores at once, each its own rows. (Skia; not under a curved clip)
+    bool DrawInBands(Bitmap image,RectangleF r,float alpha,bool same=false)
+    {
+        if(!_moving&&!same||_frame.Pixels==IntPtr.Zero||(long)image.Width*image.Height<500_000||!canvas.IsClipRect||!canvas.GetDeviceClipBounds(out var clip))return false;
+        int n=Math.Clamp(Environment.ProcessorCount,1,8);if(n<2)return false;
+        canvas.Flush();var matrix=canvas.TotalMatrix;var frame=_frame;using var pixels=image.Native.PeekPixels();using var source=SKImage.FromPixels(pixels);
+        Parallel.For(0,n,i=>
+        {
+            int from=clip.Top+clip.Height*i/n,to=clip.Top+clip.Height*(i+1)/n;if(to<=from)return;
+            using var surface=SKSurface.Create(new SKImageInfo(frame.W,to-from,SKColorType.Bgra8888,SKAlphaType.Premul),frame.Pixels+from*frame.Stride,frame.Stride);
+            using var p=new SKPaint{Color=SKColors.White.WithAlpha((byte)(255*alpha))};var c=surface.Canvas;
+            c.ClipRect(new SKRect(clip.Left,0,clip.Right,to-from));c.Translate(0,-from);c.Concat(in matrix);c.DrawImage(source,R(r),new SKSamplingOptions(same?SKFilterMode.Nearest:SKFilterMode.Linear),p);c.Flush();
+        });
+        return true;
     }
     public SKCanvas Canvas => canvas;
     public static SKColor C(Color c) => new(c.R,c.G,c.B,c.A);
     public static SKRect R(RectangleF r) => new(r.Left,r.Top,r.Right,r.Bottom);
     public static Graphics FromImage(Bitmap image)
     {
-        if(!WindowsRasterizer.Enabled)return new(new SKCanvas(image.Native),true);
+        if(!WindowsRasterizer.Enabled)return new(new SKCanvas(image.Native),true){_frame=(image.Width,image.Height,image.Native.GetPixels(),image.Native.RowBytes)};
         var bitmap=WindowsRasterizer.View(image);return new(new SKCanvas(image.Native),true,WindowsRasterizer.CreateGraphics(bitmap,false));
     }
     public GraphicsState Save() => new(canvas.Save(),windows?.Save());
@@ -174,7 +248,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public void MultiplyTransform(Matrix matrix) { var m=matrix.Native; canvas.Concat(in m);if(windows!=null){using var w=matrix.Windows;windows.MultiplyTransform(w);} }
     public void SetClip(RectangleF r, CombineMode mode) {canvas.ClipRect(R(r));windows?.SetClip(r,System.Drawing.Drawing2D.CombineMode.Intersect);}
     public void SetClip(RectangleF r) {canvas.ClipRect(R(r));windows?.SetClip(r);}
-    public void SetClip(GraphicsPath path, CombineMode mode) {canvas.ClipPath(path.Path);windows?.SetClip(path.Windows!,System.Drawing.Drawing2D.CombineMode.Intersect);}
+    public void SetClip(GraphicsPath path, CombineMode mode) {canvas.ClipPath(path.Path,SKClipOperation.Intersect,true);windows?.SetClip(path.Windows!,System.Drawing.Drawing2D.CombineMode.Intersect);}
     public void FillPath(Brush b, GraphicsPath path) {if(windows!=null){using var wb=WindowsRasterizer.Brush(b);windows.FillPath(wb,path.Windows!);return;}using var p = b.Paint(); canvas.DrawPath(path.Path,p); }
     public void DrawPath(Pen pen, GraphicsPath path) {if(windows!=null){using var wp=WindowsRasterizer.Pen(pen);windows.DrawPath(wp,path.Windows!);return;}using var p = pen.Paint(); canvas.DrawPath(path.Path,p); }
     public void FillRectangle(Brush b, float x, float y, float w, float h) {if(windows!=null){using var wb=WindowsRasterizer.Brush(b);windows.FillRectangle(wb,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawRect(x,y,Math.Max(0,w),Math.Max(0,h),p); }
@@ -187,43 +261,87 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
     public void FillEllipse(Brush b,float x,float y,float w,float h) {if(windows!=null){using var wb=WindowsRasterizer.Brush(b);windows.FillEllipse(wb,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawOval(new SKRect(x,y,x+w,y+h),p); }
     public void FillEllipse(Brush b,RectangleF r) => FillEllipse(b,r.X,r.Y,r.Width,r.Height);
     public void DrawEllipse(Pen b,float x,float y,float w,float h) {if(windows!=null){using var wp=WindowsRasterizer.Pen(b);windows.DrawEllipse(wp,x,y,w,h);return;}using var p = b.Paint(); canvas.DrawOval(new SKRect(x,y,x+w,y+h),p); }
-    public void DrawImageUnscaled(Bitmap image,int x,int y) {if(windows!=null){var view=WindowsRasterizer.View(image);windows.DrawImageUnscaled(view,x,y);return;}canvas.DrawBitmap(image.Native,x,y);}
+    /// <summary>an image at twice its size, each of its points as four</summary>
+    public void DrawDoubled(Bitmap image,float x,float y)
+    {
+        var to=new RectangleF(MathF.Round(x),MathF.Round(y),image.Width*2,image.Height*2);
+        if(windows!=null){var mode=windows.InterpolationMode;var offset=windows.PixelOffsetMode;windows.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;windows.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;windows.DrawImage(WindowsRasterizer.View(image),to);windows.InterpolationMode=mode;windows.PixelOffsetMode=offset;return;}
+        if(OnCard){DrawOnCard(image,to,1,new(SKFilterMode.Nearest));return;}
+        if(DrawInBands(image,to,1,true))return;
+        using var p=new SKPaint{FilterQuality=SKFilterQuality.None};canvas.DrawBitmap(image.Native,R(to),p);
+    }
+    public void DrawImageUnscaled(Bitmap image,int x,int y) {if(windows!=null){var view=WindowsRasterizer.View(image);windows.DrawImageUnscaled(view,x,y);return;}if(OnCard){DrawOnCard(image,new RectangleF(x,y,image.Width,image.Height),1,new(SKFilterMode.Nearest));return;}canvas.DrawBitmap(image.Native,x,y);}
     // An opaque full-frame layer: copy it instead of blending it over the previous frame.
     public void CopyImage(Bitmap image)
     {
         if(windows!=null){var mode=windows.CompositingMode;windows.CompositingMode=System.Drawing.Drawing2D.CompositingMode.SourceCopy;windows.DrawImageUnscaled(WindowsRasterizer.View(image),0,0);windows.CompositingMode=mode;return;}
+        if(OnCard){DrawOnCard(image,new RectangleF(0,0,image.Width,image.Height),1,new(SKFilterMode.Nearest),SKBlendMode.Src);return;}
         using var p=new SKPaint{BlendMode=SKBlendMode.Src};canvas.DrawBitmap(image.Native,0,0,p);
     }
     public void DrawImage(Bitmap image, RectangleF r, float alpha=1)
     {
         var dest=Rectangle.Round(r);
+        // (a kept picture is made for the whole points that hold it, a part of one larger than its place: resized for that, it would cost ten times as much and be soft)
+        if(!_moving&&image.Width-r.Width is >=0 and <1&&image.Height-r.Height is >=0 and <1)dest=new(dest.X,dest.Y,image.Width,image.Height);
+        bool same=!_moving&&dest.Width==image.Width&&dest.Height==image.Height;   // (pixel for pixel: nothing to smooth, and many times faster)
         if(windows!=null)
         {
             var view=WindowsRasterizer.View(image);
+            if(same){var mode=windows.InterpolationMode;windows.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;_moving=true;DrawImage(image,dest,alpha);_moving=false;windows.InterpolationMode=mode;return;}
             if(alpha>=1){windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel);return;}
             using var ia=new System.Drawing.Imaging.ImageAttributes();ia.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix33=alpha});windows.DrawImage(view,dest,0,0,view.Width,view.Height,System.Drawing.GraphicsUnit.Pixel,ia);return;
         }
-        using var p = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255*alpha)), FilterQuality=SKFilterQuality.High }; canvas.DrawBitmap(Bitmap.Shrinks(image,dest)?image.Scaled(dest.Width,dest.Height):image.Native,R(r),p);
+        if(OnCard)
+        {
+            bool grows=dest.Width>image.Width||dest.Height>image.Height;
+            DrawOnCard(image,same?dest:r,alpha,same?new(SKFilterMode.Nearest):_moving?new(SKFilterMode.Linear):grows?new(SKCubicResampler.Mitchell):new(SKFilterMode.Linear,SKMipmapMode.Linear));return;
+        }
+        if(same?DrawInBands(image,dest,alpha,true):DrawInBands(image,r,alpha))return;
+        using var p = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255*alpha)), FilterQuality=same?SKFilterQuality.None:_moving?SKFilterQuality.Low:SKFilterQuality.High }; canvas.DrawBitmap(!_moving&&Bitmap.Shrinks(image,dest)?image.Scaled(dest.Width,dest.Height):image.Native,same?R(dest):R(r),p);
     }
     public void DrawImage(Bitmap image,float x,float y,float w,float h)=>DrawImage(image,new RectangleF(x,y,w,h));
     public SizeF MeasureString(string text, Font font, int max=100000, StringFormat? format=null)
     {
+        text=Faces.Stops(text);
         if(windows!=null){var wf=WindowsRasterizer.Font(font);if(format==null)return windows.MeasureString(text,wf,max);using var sf=WindowsRasterizer.Format(format);return windows.MeasureString(text,wf,max,sf);}
         using var p=font.Paint(Color.White);p.SubpixelText=!GridFit;
         float pad=format?.Typographic==true?0:font.Size/3,lineH=p.FontSpacing+(format?.Typographic==true?0:font.Size/8);
         var lines=max<100000&&!((format?.FormatFlags.HasFlag(StringFormatFlags.NoWrap))??false)?Wrap(text,p,Math.Max(1,max-pad)):text.Split('\n').ToList();
-        return new(lines.Max(p.MeasureText)+pad,lineH*lines.Count);
+        return new(lines.Max(p.Wide)+pad,lineH*lines.Count);
     }
     static List<string> Wrap(string text,SKPaint paint,float width)
     {
         var lines=new List<string>();
         foreach(string paragraph in text.Replace("\r","").Split('\n'))
         {
-            string line="";foreach(string word in paragraph.Split(' '))
-            {string next=line.Length==0?word:line+" "+word;if(paint.MeasureText(next)>width&&line.Length>0){lines.Add(line);line=word;}else line=next;}
+            string line="";
+            foreach(var (word,space) in Words(paragraph))
+            {
+                string next=line+(space&&line.Length>0?" ":"")+word;
+                if(paint.Wide(next)>width&&line.Length>0){lines.Add(line);line=word;}else line=next;
+            }
             lines.Add(line);
         }
         return lines;
+    }
+    // The pieces a line can be broken between: words, and in Chinese and Japanese, which have no spaces, every character
+    // but the punctuation that may not begin a line.
+    static IEnumerable<(string Word,bool Space)> Words(string paragraph)
+    {
+        static bool Ideograph(char c)=>c is >='\u3040' and <='\u30ff' or >='\u3400' and <='\u9fff';
+        const string stays="ーぁぃぅぇぉっゃゅょァィゥェォッャュョ";
+        foreach(string word in paragraph.Split(' '))
+        {
+            int from=0;
+            for(int i=1;i<word.Length;i++)
+            {
+                bool begins=Ideograph(word[i])&&!stays.Contains(word[i])&&word[i-1] is not ('「' or '（' or '“' or '『');
+                bool ends=Ideograph(word[i-1])&&(char.IsAsciiLetterOrDigit(word[i])||word[i] is '「' or '（' or '“' or '『');
+                if(!begins&&!ends)continue;
+                yield return (word[from..i],from==0);from=i;
+            }
+            yield return (word[from..],from==0);
+        }
     }
     public void DrawString(string text,Font font,Brush brush,float x,float y,StringFormat format)
         => DrawString(text,font,brush,new RectangleF(x,y,100000,100000),format,true);
@@ -231,6 +349,7 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         => DrawString(text,font,brush,rect,format,false);
     void DrawString(string text,Font font,Brush brush,RectangleF rect,StringFormat format,bool point)
     {
+        text=Faces.Stops(text);
         if(windows!=null)
         {
             var f=WindowsRasterizer.Font(font);using var b=WindowsRasterizer.Brush(brush);using var sf=WindowsRasterizer.Format(format);
@@ -255,18 +374,18 @@ sealed class Graphics(SKCanvas canvas, bool owns = false,System.Drawing.Graphics
         foreach(string raw in lines)
         {
             string line=raw;
-            if(!point && p.MeasureText(line)>rect.Width)
+            if(!point && p.Wide(line)>rect.Width)
             {
                 if(format.Trimming==StringTrimming.EllipsisPath)
                 {
                     int n=line.Length/2;
-                    while(n>0 && p.MeasureText(line[..n]+"…"+line[^n..])>rect.Width) n--;
-                    line=n==0?"…":line[..n]+"…"+line[^n..];
+                    while(n>0 && p.Wide(line[..n]+Faces.Dots+line[^n..])>rect.Width) n--;
+                    line=n==0?Faces.Dots:line[..n]+Faces.Dots+line[^n..];
                 }
-                else { while(line.Length>0 && p.MeasureText(line+"…")>rect.Width) line=line[..^1]; line+="…"; }
+                else { while(line.Length>0 && p.Wide(line+Faces.Dots)>rect.Width) line=line[..^1]; line+=Faces.Dots; }
             }
-            float x=rect.X+(format.Alignment==StringAlignment.Center?(rect.Width-p.MeasureText(line))/2:format.Alignment==StringAlignment.Far?rect.Width-p.MeasureText(line):0);
-            canvas.DrawText(line,x,top-p.FontMetrics.Ascent,p); top+=lineH;
+            float x=rect.X+(format.Alignment==StringAlignment.Center?(rect.Width-p.Wide(line))/2:format.Alignment==StringAlignment.Far?rect.Width-p.Wide(line):0);
+            canvas.Write(line,x,top-p.FontMetrics.Ascent,p); top+=lineH;
         }
         canvas.RestoreToCount(save);
     }

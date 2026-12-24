@@ -164,7 +164,7 @@ try
     File.WriteAllText(project.ConfigFile("display.ini"),"renderer = auto\nwindow = windowed\nwidth = 1280\nheight = 720\npacing = clock\n");
     var window = new MainWindow(["--project", root], root,enableBackgroundActions:false);
     window.Show(); window.Width=1440;window.Height=810;
-    var surface=window.Surface;surface.FrozenTime=5;
+    var surface=window.Surface;surface.FrozenTime=5;surface.HdrSupported=surface.ArenaSupported=true;   // (every panel, as on Windows, whatever this test runs on)
     var restoreAfterGame=typeof(MainWindow).GetMethod("RestoreAfterGame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
     surface.GameRunning=true;window.Hide();
     restoreAfterGame.Invoke(window,[normalExit,crashLog,root]);
@@ -202,13 +202,28 @@ try
         if(screenshot!=null){Directory.CreateDirectory(Path.GetDirectoryName(screenshot)!);frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,name+".png"));}
         using(var png=new MemoryStream()){frame!.Save(png);ReferenceImages.Compare(name,png.ToArray());}
     }
+    void NarrowSetup(string name)
+    {
+        foreach(var (w,h) in new[]{(960,1040),(800,1000),(1280,720)})
+        {
+            window.Width=w;window.Height=h;surface.InvalidateVisual();
+            using(var frame=window.CaptureRenderedFrame())if(screenshot!=null)frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,$"{name}-{w}x{h}.png"));
+            var hits=((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Where(x=>x.Id.Contains(':')&&!x.Id.StartsWith("win:")).ToList();
+            Check(hits.Count>1&&hits.All(a=>a.R.Left>=0&&a.R.Right<=w&&a.R.Bottom<=h&&hits.All(b=>a.Id==b.Id||!System.Drawing.RectangleF.Inflate(a.R,-1,-1).IntersectsWith(b.R))),$"{name}: everything clickable stays in the window and clear of the rest at {w}x{h}");
+        }
+        window.Width=1440;window.Height=810;
+    }
     Capture("installer-setup");
+    NarrowSetup("installer-setup");
     surface.BeginInstall();
     string[] titles=["Check the tools","Install the Python packages","Your folders","Copy the game's program","The fonts: your firmware's","Connect your game data","Turn on your DLC","Take out the fighters","Build the game"];
     for(int n=0;n<titles.Length;n++)surface.ReceiveInstallLine($"[{n+1}/9] {titles[n]}");
     surface.ReceiveInstallLine("[-------------------------]  2% estimating the time left (writing the C code: synthetic_module, 54 of 101 modules)");
     Check(surface.CurrentView=="installer:build"&&surface.Progress>0 && surface.Progress<1,"installer progress uses real module counts and original step parser");
+    surface.ReceiveInstallLine("[#------------------------]  4% about 25 min left (writing the C code: synthetic_module, 54 of 101 modules)");
+    Check(((List<string>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_log",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Count(x=>x.Contains("synthetic_module"))==1,"the build log keeps only the newest of the console's bars");
     Capture("installer-build");
+    NarrowSetup("installer-build");
     surface.BeginInstall();
     surface.ReceiveInstallLine("##ssbu {\"ev\":\"plan\",\"steps\":[{\"id\":\"build\",\"title\":\"Build the game\",\"est_s\":100}]}");
     surface.ReceiveInstallLine("##ssbu {\"ev\":\"step\",\"id\":\"build\",\"state\":\"start\"}");
@@ -223,9 +238,9 @@ try
     Check(surface.IsInstaller,"failed installation stays in installer for resume");
     Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!);File.WriteAllText(project.GameExecutable,"synthetic fixture");
     surface.Navigate("setup");surface.SetProject(project);
-    Check(!surface.IsInstaller&&surface.CurrentView=="home","built projects open the regular launcher");
+    Check(!surface.IsInstaller&&surface.CurrentView=="play","built projects open the regular launcher");
     surface.FrozenTime=10;
-    Capture("launcher-home");
+    Capture("launcher-play-first");
     foreach(string mode in new[]{"mods","vanilla"})
     {
         surface.InvalidateVisual();
@@ -236,23 +251,29 @@ try
         Check(hits.Where(hit=>hit.Id.StartsWith("nav:")).All(hit=>hit.R.Right<minimize.Left),
             mode+": header navigation leaves the minimize button clear");
     }
-    // PLAY opens the Play page and starts nothing; the cards start the game.
-    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "hostjoin:vanilla" or "hostjoin:mods" or "community:arena")asked=id;}
-    surface.Activate("nav:play");
-    Check(surface.CurrentView=="play"&&asked==null,"PLAY opens the Play page without starting the game");
+    // Play in the header opens its page and starts nothing; the cards start the game.
+    string? asked=null;surface.ActionRequested+=Asked;void Asked(string id){if(id is "play" or "arena:install")asked=id;}
+    surface.Navigate("mods");surface.Activate("nav:play");
+    Check(surface.CurrentView=="play"&&asked==null,"Play opens the Play page without starting the game");
     surface.FrozenTime=14;Capture("launcher-play");
+    void Key(Avalonia.Input.Key key){surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key});}
+    string Playing()=>(string)surface.GetType().GetField("_playOpen",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
+    surface.Activate("play:open:vanilla");Check(asked==null,"a panel opens its own menu and starts nothing");
+    surface.FrozenTime=16;Capture("launcher-play-menu");
+    Key(Avalonia.Input.Key.Down);Key(Avalonia.Input.Key.Enter);Check(Playing()=="vanilla/room","the arrows and Enter reach a menu's choices");Key(Avalonia.Input.Key.Escape);
+    Key(Avalonia.Input.Key.Escape);surface.Activate("play:open:mods");Key(Avalonia.Input.Key.Enter);Check(asked=="play"&&surface.LaunchMode=="mods","Esc goes back to the panels; Modded and Enter plays with mods");asked=null;
+    surface.Activate("play:back");
     surface.Activate("play:vanilla");Check(asked=="play"&&surface.LaunchMode=="vanilla"&&File.ReadAllText(project.PathIn("build","launch_mode.txt")).Trim()=="vanilla","Play vanilla starts without mods and is remembered");
     asked=null;surface.Activate("play:mods");Check(asked=="play"&&surface.LaunchMode=="mods","Play modded starts with mods");
-    asked=null;surface.Activate("play:vanilla:room");Check(asked=="hostjoin:vanilla"&&surface.LaunchMode=="mods","VANILLA's Private room asks for a room without mods, Play's choice kept");
-    asked=null;surface.Activate("play:mods:room");Check(asked=="hostjoin:mods","MODDED's Private room asks for a room with mods");
+    asked=null;surface.Activate("play:vanilla:room");Check(asked==null&&Playing()=="vanilla/room"&&surface.LaunchMode=="mods","VANILLA's Private room opens its menu, Play's choice kept");
+    surface.Activate("play:mods:room");Check(asked==null&&Playing()=="mods/room","MODDED's Private room opens its own");
     surface.PrivatePlay=new();surface.PrivatePlayMods=false;Check(surface.LaunchMode=="vanilla","a VANILLA private room starts without mods");
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
-    surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");
-    surface.ArenaSupported=true;surface.Activate("play:arena");Check(asked=="community:arena","SSBU Arena card hands over");
-    surface.ArenaSupported=OperatingSystem.IsWindows();surface.ActionRequested-=Asked;
-    surface.FrozenTime=10;surface.Activate("nav:back");Check(surface.CurrentView=="home","BACK leaves the Play page");
-    surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
+    surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");Check(!((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Any(hit=>hit.Id=="play:open:arena"),"Ranked is not on the Play page where SSBU Arena does not run");
+    surface.ArenaSupported=true;surface.ActionRequested-=Asked;
+    surface.FrozenTime=10;
+    surface.Navigate("play");surface.FrozenTime=14;surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
     Check(surface.StartingGame,"Play exposes the Starting game state while readiness is pending");
     surface.GameRunning=false;surface.StartingGame=false;
     surface.Navigate("settings");surface.FrozenTime=15;
@@ -313,6 +334,15 @@ try
     string[] Found()=>Rows().Distinct().ToArray();
     void TypeText(string text)=>surface.RaiseEvent(new Avalonia.Input.TextInputEventArgs{RoutedEvent=Avalonia.Input.InputElement.TextInputEvent,Text=text});
     Check(Found().Length==4,"mods search: every mod is listed before a letter is typed");
+    surface.FrozenTime=24;Capture("launcher-mods-list");surface.FrozenTime=20;
+    {   // (the keys on the Mods page: the actions are one row of tiles, the list is under them)
+        int Picked()=>(int)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_sel",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
+        void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
+        surface.Navigate("play");surface.Navigate("mods");
+        Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
+        Go(Avalonia.Input.Key.Down);Check(Picked()==6,"mods keys: Down goes from the actions to the first mod");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Up);Go(Avalonia.Input.Key.Up);Check(Picked()==0,"mods keys: Up from the first mod goes back to the actions");
+    }
     TypeText("blue");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: typing keeps the mods whose name holds the text");
     surface.Activate("modfind:clear");TypeText("ann");Check(Found().SequenceEqual(new[]{"blue-suit"}),"mods search: an author's name finds the mod");
     surface.Activate("modfind:clear");TypeText("dusk");Check(Found().SequenceEqual(new[]{"pack-a","pack-b"}),"mods search: a part's name keeps its whole group");
@@ -321,10 +351,10 @@ try
     surface.Activate("modshow:off");Check(Found().SequenceEqual(new[]{"night-stage","pack-a","pack-b"}),"mods filter: OFF keeps the mods off and a group with a part off");
     surface.Activate("modshow:warn");Check(Found().SequenceEqual(new[]{"night-stage"}),"mods filter: WARNINGS keeps the mods with a warning");
     TypeText("zzz");Check(Found().Length==0,"mods search: no row when nothing fits");
-    surface.Navigate("home");surface.Navigate("mods");Check(Found().Length==4,"mods search: the text and the filter do not outlive the page");
+    surface.Navigate("play");surface.Navigate("mods");Check(Found().Length==4,"mods search: the text and the filter do not outlive the page");
     surface.SetMods("{\"mods\":[]}");surface.FrozenTime=20;
 
-    surface.Navigate("home");surface.FrozenTime=30;
+    surface.Navigate("play");surface.FrozenTime=30;
     var prompt=surface.ShowNewMods(["Synthetic mod"]);surface.FrozenTime=31;Capture("launcher-new-mod");
     surface.Activate("nav:play");Check(!prompt.IsCompleted,"new-mod prompt blocks background actions");
     surface.Activate("newmods:build");Check(prompt.Result=="enable","original new-mod button enables the discovered mod");
@@ -335,19 +365,22 @@ try
     Check(surface.UpdatePromptEnabled,"update notifications default to enabled with no preference file");
     surface.SetUpdateResult("available","Synthetic update available.");prompt=surface.ShowUpdatePrompt();surface.FrozenTime=36;Capture("launcher-update-prompt");surface.Activate("update_prompt:dont");surface.Activate("update_prompt:later");Check(prompt.Result=="later"&&!surface.UpdatePromptEnabled,"original update opt-out persists in project configuration");
     var importChoice=surface.ChooseModImport();surface.Activate("modal:mid");Check(importChoice.Result=="link","Add mod preserves symbolic-link option");
-    surface.Navigate("home");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
+    surface.Navigate("play");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
     Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
-    surface.Navigate("home");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
+    surface.Navigate("play");surface.FrozenTime=30;surface.InvalidateVisual();using(var frame=window.CaptureRenderedFrame()){}
     // Avalonia reads DrawImage's source rect in pixels; a DPI-scaled frame was cropped and magnified on a 175% monitor.
-    var frameDpi=((Avalonia.Media.Imaging.WriteableBitmap)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Dpi;
+    var frameDpi=((OpenSmash.Visuals.WindowFrame)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_frame",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Pixels.Dpi;
     Check(frameDpi==new Vector(96,96),"the launcher frame is drawn 1:1 at every monitor scaling");
-    window.MouseDown(new Avalonia.Point(1142,36),Avalonia.Input.MouseButton.Left);
-    window.MouseUp(new Avalonia.Point(1142,36),Avalonia.Input.MouseButton.Left);
-    Check(surface.CurrentView=="settings","original header hit targets navigate through real pointer events");
+    {   // (the header's Settings, wherever it is)
+        var hits=(List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
+        var link=hits.Single(hit=>hit.Id=="nav:settings").R;var at=new Avalonia.Point(link.X+link.Width/2,link.Y+link.Height/2);
+        window.MouseDown(at,Avalonia.Input.MouseButton.Left);window.MouseUp(at,Avalonia.Input.MouseButton.Left);
+    }
+    Check(surface.CurrentView=="settings","header hit targets navigate through real pointer events");
     {
         var settingRows=(Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settings",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
         int gameRow=-1;for(int i=0;i<settingRows.Length;i++)if((string?)settingRows.GetValue(i)!.GetType().GetField("Key")!.GetValue(settingRows.GetValue(i))=="game_files")gameRow=i;
@@ -357,7 +390,7 @@ try
         surface.Navigate("setup");
         Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","adding DLC reopens setup for a built game");
         surface.Activate("act:home");
-        Check(!surface.IsInstaller&&surface.CurrentView=="home","setup opened from Settings has a way back to the launcher");
+        Check(!surface.IsInstaller&&surface.CurrentView=="play","setup opened from Settings has a way back to the launcher");
     }
     surface.SetProject(project,forceInstaller:true);
     Check(surface.IsInstaller,"explicit installer mode still opens setup for built projects");
@@ -377,20 +410,28 @@ try
     var moved=new MainWindow([],empty,enableBackgroundActions:false);
     Check(moved.Surface.IsFirstRun,"moving the launcher to an empty folder shows download setup, regardless of working directory or remembered projects");moved.Close();
     var local=new MainWindow([],root,enableBackgroundActions:false);
-    Check(local.Surface.CurrentView=="home","placing the launcher beside a built game shows the regular launcher");local.Close();
+    Check(local.Surface.CurrentView=="play","placing the launcher beside a built game shows the regular launcher");local.Close();
     string fresh=Path.Combine(root,"new-project");Directory.CreateDirectory(Path.Combine(fresh,"runtime"));Directory.CreateDirectory(Path.Combine(fresh,"tools"));File.WriteAllText(Path.Combine(fresh,"tools","os_mods.py"),"");
     var unbuilt=new MainWindow([],fresh,enableBackgroundActions:false);
     Check(unbuilt.Surface.CurrentView=="installer:setup","placing the launcher beside an unbuilt project shows the installer");unbuilt.Close();
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
-    ThemeChecks.Run(root);
-    ThemePresetChecks.Run(root);
-    ThemePersistenceChecks.Run(root);
+    LookChecks.Run(root);
+    RandomChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    NewsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    ArenaChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    HdrChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    FeelChecks.Run(root);
+    PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    WindowFrameChecks.Run(root);
+    PaceChecks.Run(root);
     AccountChecks.Run(root,fixture);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);

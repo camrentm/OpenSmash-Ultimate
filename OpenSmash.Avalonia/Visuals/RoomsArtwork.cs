@@ -44,7 +44,7 @@ public sealed partial class ClassicSurface
         {
             var box = new TextBox { Name = name, PlaceholderText = placeholder, MaxLength = max, IsVisible = false,
                 PasswordChar = secret ? '\u2022' : default, FontFamily = _username.FontFamily,
-                Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg3)), Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text)),
+                Background = Avalonia.Media.Brushes.Transparent, Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text)),
                 BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0), Padding = new Thickness(1, 0), MinHeight = 0,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center };
             box.KeyDown += (_, e) =>
@@ -86,9 +86,9 @@ public sealed partial class ClassicSurface
 
     void PaintRooms(Graphics g, int W, int H)
     {
-        PaintSectionHead(g, "04 / SETTINGS", "YUZU ROOM");
+        PaintSectionHead(g, "Yuzu room", sub: true);
         EnsureRooms();
-        float s = _s, ox = Gutter * s, oy = 212 * s, pw = W - 2 * ox;
+        float s = _s, ox = Gutter * s, oy = ContentTop * s, pw = W - 2 * ox;
         float lw = pw / s * .57f, rx = lw + 28, rw = pw / s - rx;
         float X(float v) => ox + v * s; float Y(float v) => oy + v * s;
         void Text(string text, float x, float y, float w, float h, float size, Color color, bool bold = false, bool wrap = false)
@@ -99,51 +99,49 @@ public sealed partial class ClassicSurface
         bool edit = !_roomBusy && !RoomGameRunning;
         void Field(int i, float x, float y, float w, TextBox box)
         {
-            using (var fill = new SolidBrush(A(ArtworkTheme.Bg3))) g.FillRectangle(fill, X(x), Y(y), w * s, 48 * s);
-            using (var pen = new Pen(A(box.IsFocused ? ArtworkTheme.Accent : ArtworkTheme.Line), Math.Max(1, s))) g.DrawRectangle(pen, X(x), Y(y), w * s, 48 * s);
-            var r = new Rect((X(x) + 14 * s) / _pixelScale, (Y(y) + 10 * s) / _pixelScale, Math.Max(1, (w - 28) * s / _pixelScale), 28 * s / _pixelScale);
+            SettingsBox(g, X(x), Y(y), w * s, 44 * s, 0, box.IsFocused);
+            var r = new Rect((X(x) + 14 * s) / _pixelScale, (Y(y) + 8 * s) / _pixelScale, Math.Max(1, (w - 28) * s / _pixelScale), 28 * s / _pixelScale);
             if (r != _roomRects[i] || Math.Abs(box.FontSize - 16 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 16 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }
-        void Button(string id, string label, float x, float y, float w, float h, bool primary, bool enabled, float size = 12)
+        void Button(string id, string label, float x, float y, float w, float h, bool primary, bool enabled, float size = 13.5f)
         {
             ArtworkTheme.ButtonAnimated(g, label, X(x), Y(y), w * s, h * s, s, primary, Hov(id, enabled && _hover == id), enabled, size * s, _alpha, press: Press(id));
             if (enabled) AddHit(id, X(x), Y(y), w * s, h * s);
         }
-        Text("ROOM DETAILS", 0, 0, lw, 24, 13, ArtworkTheme.Muted, true);
-        Text("SERVER", 0, 28, lw, 24, 11, ArtworkTheme.Dim, true); Field(0, 0, 53, lw, _roomServer!);
-        Text("NICKNAME", 0, 111, lw * .48f, 22, 11, ArtworkTheme.Dim, true);
-        Text("PASSWORD  /  NOT SAVED", lw * .48f + 8, 111, lw * .52f - 8, 22, 11, ArtworkTheme.Dim, true);
+        Text("Room details", -2, 0, lw, 24, 17, ArtworkTheme.Text, true);
+        Text("Server", 0, 28, lw, 24, 14, ArtworkTheme.Muted, false); Field(0, 0, 53, lw, _roomServer!);
+        Text("Nickname", 0, 111, lw * .48f, 22, 14, ArtworkTheme.Muted, false);
+        Text("Password (not saved)", lw * .48f + 8, 111, lw * .52f - 8, 22, 14, ArtworkTheme.Muted, false);
         Field(1, 0, 135, lw * .48f - 8, _roomNick!); Field(2, lw * .48f + 8, 135, lw * .52f - 8, _roomPassword!);
-        Text("COMPATIBILITY", 0, 199, lw, 22, 11, ArtworkTheme.Dim, true);
-        Button("rooms:eden", "EDEN / COMPATIBLE", 0, 227, lw * .51f - 5, 42, _roomProfile == "eden", edit);
-        Button("rooms:legacy", "HISTORICAL YUZU", lw * .51f + 5, 227, lw * .49f - 5, 42, _roomProfile == "yuzu", edit);
+        Text("Compatibility", 0, 199, lw, 22, 14, ArtworkTheme.Muted, false);
+        Button("rooms:eden", "Eden / compatible", 0, 227, lw * .51f - 5, 42, _roomProfile == "eden", edit);
+        Button("rooms:legacy", "Historical Yuzu", lw * .51f + 5, 227, lw * .49f - 5, 42, _roomProfile == "yuzu", edit);
         Text("Eden is the default. Use Historical yuzu for older clients.", 0, 281, lw, 37, 13, ArtworkTheme.Muted, wrap: true);
-        Button("rooms:connect", "CONNECT & PLAY", 0, 333, lw * .48f, 50, true, edit, 13);
-        Button("rooms:check", "CHECK SETUP", lw * .48f + 12, 333, lw * .31f - 12, 50, false, edit);
-        Button("rooms:save", "SAVE", lw * .79f + 12, 333, lw * .21f - 12, 50, false, edit);
-        Text("Your server and nickname are remembered. Password stays private to this launch.", 0, 398, lw, 36, 12, ArtworkTheme.Dim, wrap: true);
+        Button("rooms:connect", "Connect & play", 0, 333, lw * .48f, 50, true, edit, 14.5f);
+        Button("rooms:check", "Check setup", lw * .48f + 12, 333, lw * .31f - 12, 50, false, edit);
+        Button("rooms:save", "Save", lw * .79f + 12, 333, lw * .21f - 12, 50, false, edit);
+        Text("Your server and nickname are remembered. Password stays private to this launch.", 0, 398, lw, 36, 12.5f, ArtworkTheme.Dim, wrap: true);
 
-        using (var panel = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(panel, X(rx), Y(0), rw * s, 407 * s);
-        using (var accent = new SolidBrush(A(_roomError ? ArtworkTheme.Bad : RoomGameRunning ? ArtworkTheme.Ready : ArtworkTheme.Accent))) g.FillRectangle(accent, X(rx), Y(0), 3 * s, 52 * s);
-        Text(_roomError ? "NEEDS ATTENTION" : _roomBusy ? "PREPARING" : RoomGameRunning ? "GAME SESSION" : "READY TO CONNECT", rx + 22, 18, rw - 44, 24, 13, _roomError ? ArtworkTheme.Bad : ArtworkTheme.Text, true);
+        ArtworkTheme.Card(g, X(rx), Y(0), rw * s, 407 * s, s, _alpha);
+        Text(_roomError ? "Needs attention" : _roomBusy ? "Preparing" : RoomGameRunning ? "Game session" : "Ready to connect", rx + 22, 18, rw - 44, 24, 17, _roomError ? ArtworkTheme.Bad : ArtworkTheme.Text, true);
         Text(_roomStatus, rx + 22, 55, rw - 44, 93, 15, _roomError ? ArtworkTheme.Bad : ArtworkTheme.Muted, wrap: true);
         using (var line = new Pen(A(ArtworkTheme.Line), Math.Max(1, s))) g.DrawLine(line, X(rx + 22), Y(151), X(rx + rw - 22), Y(151));
         if (_roomRecent.Count == 0)
         {
-            Text("01   CONNECT TO THE ROOM", rx + 22, 178, rw - 44, 26, 12, ArtworkTheme.Text, true);
+            Text("1. Connect to the room", rx + 22, 178, rw - 44, 26, 14.5f, ArtworkTheme.Text, true);
             Text("Use the same server as your friends.", rx + 22, 208, rw - 44, 34, 13, ArtworkTheme.Muted, wrap: true);
-            Text("02   OPEN LOCAL WIRELESS", rx + 22, 253, rw - 44, 26, 12, ArtworkTheme.Text, true);
+            Text("2. Open local wireless", rx + 22, 253, rw - 44, 26, 14.5f, ArtworkTheme.Text, true);
             Text("Create a Room, or find a game in Rooms List.", rx + 22, 283, rw - 44, 44, 13, ArtworkTheme.Muted, wrap: true);
         }
         else
         {
             var lines = _roomRecent.TakeLast(9).ToArray();
             for (int i = 0; i < lines.Length; i++)
-                ArtworkTheme.DrawText(g, lines[i], FM(11 * s), A(ArtworkTheme.Muted), X(rx + 22), Y(166 + i * 18), (rw - 44) * s, 18 * s, localize: false);
+                ArtworkTheme.DrawText(g, lines[i], FM(11.5f * s), A(ArtworkTheme.Muted), X(rx + 22), Y(166 + i * 18), (rw - 44) * s, 18 * s, localize: false);
         }
-        Button("rooms:log:connection", "CONNECTION LOG", rx + 20, 351, (rw - 48) * .58f, 36, false, true);
-        Button("rooms:log:setup", "SETUP LOG", rx + 28 + (rw - 48) * .58f, 351, (rw - 48) * .42f, 36, false, true);
-        Text("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", rx + 4, 416, rw - 8, 35, 11, ArtworkTheme.Dim, wrap: true);
+        Button("rooms:log:connection", "Connection log", rx + 20, 351, (rw - 48) * .58f, 36, false, true);
+        Button("rooms:log:setup", "Setup log", rx + 28 + (rw - 48) * .58f, 351, (rw - 48) * .42f, 36, false, true);
+        Text("Use Local Wireless in-game. Current enabled mods apply; rollback and run-ahead are off.", rx + 4, 416, rw - 8, 35, 12.5f, ArtworkTheme.Dim, wrap: true);
     }
 
     bool ActivateRooms(string id)
@@ -175,9 +173,9 @@ public sealed partial class ClassicSurface
         CommitEdit(); if (!_settingsLoaded) LoadSettings();
         if (_roomBusy || RoomGameRunning) { Navigate("rooms"); return; }
         var room = RoomRowSettings();
-        if (room.Validate(GetSetting("room_password")) is string error) { Alert("CHECK YOUR ROOM", error); return; }
+        if (room.Validate(GetSetting("room_password")) is string error) { Alert("Check your room", error); return; }
         try { room.Save(Project.Root); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Alert("COULD NOT SAVE", e.Message); return; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Alert("Could not save", e.Message); return; }
         PushRoomFields();
         Navigate("rooms");
         _ = RoomLaunch(false);

@@ -184,7 +184,7 @@ public sealed partial class ClassicSurface
         _sticks = new StickState(Project.ConfigFile("controllers.ini"), PadSourceFactory ?? (() => PadSources.ForProject(root)));
         _sticks.Start();
         _sticksTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
-        _sticksTimer.Tick += (_, _) => { _sticks?.Poll(); InvalidateVisual(); };
+        _sticksTimer.Tick += (_, _) => { _sticks?.Poll(); if (FrozenTime == null) InvalidateVisual(); };
         _sticksTimer.Start();
     }
 
@@ -249,83 +249,49 @@ public sealed partial class ClassicSurface
 
     void PaintSticks(Graphics g, int W, int H)
     {
-        float s = _s, x = Gutter * s, cw = W - 2 * x, colW = (cw - 24 * s) / 2;
-        PaintSectionHead(g, "04 / SETTINGS", "CALIBRATE STICKS");
-        var r = _sticks;
-        var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
-        float top = ContentTop * s - 4 * s;
-        bool Focus(string id) => _keys && _remapFocus == id;
-        void Btn(string id, string label, float bx, float by, float bw, float bh, bool primary, bool enabled)
-        {
-            ArtworkTheme.ButtonAnimated(g, label, bx, by, bw, bh, s, primary, Hov(id, enabled && _hover == id), enabled, 12 * s, _alpha, press: Press(id));
-            if (enabled && Focus(id))
-            {   // (the arrows' button: an accent edge, as on the remap page)
-                using var path = ArtworkTheme.Para(bx, by, bw, bh, Math.Min(12 * s, bh * 0.24f));
-                var clip = g.Save();
-                g.SetClip(path, CombineMode.Intersect);
-                using (var pen = new Pen(A(ArtworkTheme.Accent), 4 * s)) g.DrawPath(pen, path);
-                g.Restore(clip);
-            }
-            if (enabled) AddHit(id, bx, by, bw, bh);
-        }
+        float s = _s, margin = Math.Min(Gutter, 40) * s, cw = Math.Min(1120 * s, W - 2 * margin), x = (W - cw) / 2, between = 30 * s, colW = (cw - between) / 2;
+        PaintSectionHead(g, "Calibrate sticks", sub: true);
+        var r = _sticks; var cal = r?.Cal;
         var pads = r?.Pads ?? Array.Empty<PadDevice>();
         var sel = r?.Selected;
-        bool ready = r?.Ready == true, on = ready && r?.Measuring != true;
-        float pw = Math.Min(420 * s, colW - 212 * s), fieldH = 40 * s;
-        if (pads.Count == 0 || sel == null)
-            ArtworkTheme.Label(g, "NO CONTROLLER CONNECTED", FM(12 * s), A(ArtworkTheme.Muted), x, top, fieldH, 12 * s * 0.16f);
-        else
-        {   // (the controller dropdown, as a Settings row's list: a slanted field, the pad's name, a chevron; its list is
-            // drawn last, over the page)
-            float fh = Hov("sticks:pads", on && (_hover == "sticks:pads" || _stickPadsOpen));
-            using (var p = ArtworkTheme.Para(x, top, pw, fieldH, 8 * s))
-            {
-                using (var b = new SolidBrush(A(White(14 + (int)(10 * fh))))) g.FillPath(b, p);
-                using (var pen = new Pen(A(_stickPadsOpen || Focus("sticks:pads") ? ArtworkTheme.Accent : ArtworkTheme.Mix(ArtworkTheme.Line, White(150), fh)), Math.Max(1, s))) g.DrawPath(pen, p);
-            }
-            using var font = FM(13 * s);
-            ArtworkTheme.Label(g, ArtworkTheme.FitText(g, sel.Name.ToUpperInvariant(), font, 13 * s * 0.06f, pw - 64 * s), font, A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), x + 20 * s, top, fieldH, 13 * s * 0.06f);
-            float chx = x + pw - 32 * s, chy = top + fieldH / 2, ca = 4.5f * s, dir = _stickPadsOpen ? -1 : 1;
-            using (var pen = new Pen(A(_stickPadsOpen ? ArtworkTheme.Accent : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, fh)), Math.Max(1.2f, 1.6f * s)))
-                g.DrawLines(pen, new[] { new PointF(chx - ca, chy - ca * 0.5f * dir), new PointF(chx, chy + ca * 0.5f * dir), new PointF(chx + ca, chy - ca * 0.5f * dir) });
-            if (on) AddHit("sticks:pads", x, top, pw, fieldH);
-        }
-        Btn("sticks:reset", "RESET STICKS", x + pw + 12 * s, top + 1 * s, 200 * s, fieldH - 2 * s, false, ready);   // (beside the dropdown: this pad's sticks)
+        bool ready = r?.Ready == true, on = ready && r?.Measuring != true, tight = colW < 380 * s;
+        bool Focus(string id) => _keys && _remapFocus == id && (_hover == "" || _hover == id);
+        var step = cal?.Now ?? StickCalibration.Step.Idle;
 
-        var cal = r?.Cal;
-        float rad = 88 * s, circlesTop = top + fieldH + 20 * s, cy = circlesTop + 26 * s + rad;
-        float dzY = cy + rad + 36 * s, rangeY = dzY + 38 * s, sh = 34 * s;
-        void Slider(string id, string label, int value, int min, int max, float sx, float sw, float sy, out float trackX, out float trackW)
-        {   // (as the Volume row's)
-            float labelW = 120 * s, valueW = 56 * s, tx = sx + labelW, tw = sw - labelW - valueW, mid = sy + sh / 2, th = 4 * s, at = (value - min) / (float)(max - min);
-            trackX = tx; trackW = tw;
-            ArtworkTheme.DrawText(g, UiLocale.Text(label).ToUpperInvariant(), FM(12 * s, true), A(ArtworkTheme.Muted), sx, sy + (sh - 20 * s) / 2, labelW - 12 * s, 20 * s, localize: false);
-            using (var b = new SolidBrush(A(White(40)))) g.FillRectangle(b, tx, mid - th / 2, tw, th);
-            using (var b = new SolidBrush(A(on ? ArtworkTheme.Accent : ArtworkTheme.Muted))) g.FillRectangle(b, tx, mid - th / 2, tw * at, th);
-            float kr = 7 * s, kx = tx + tw * at;
-            using (var b = new SolidBrush(A(on ? ArtworkTheme.Text : ArtworkTheme.Muted))) g.FillEllipse(b, kx - kr, mid - kr, 2 * kr, 2 * kr);
-            if (on && Focus(id))
-                using (var pen = new Pen(A(ArtworkTheme.Accent), 2 * s)) g.DrawEllipse(pen, kx - kr - 3 * s, mid - kr - 3 * s, 2 * (kr + 3 * s), 2 * (kr + 3 * s));
-            ArtworkTheme.DrawText(g, value + "%", FB(13 * s, true), A(on ? ArtworkTheme.Text : ArtworkTheme.Muted), tx + tw, sy + (sh - 22 * s) / 2, valueW, 22 * s, StringAlignment.Far, localize: false);
-            if (on) AddHit(id, tx - kr, sy, tw + 2 * kr, sh);
+        // which controller, and back to its defaults
+        float top = 148 * s, fieldH = 40 * s, resetW = Math.Min(230 * s, cw * .36f), pw = Math.Min(420 * s, cw - resetW - 26 * s), x0 = (W - pw - resetW - 26 * s) / 2;
+        if (pads.Count == 0 || sel == null) OptPill(g, "No controller connected", x0, top, pw, fieldH, false, false);
+        else
+        {
+            if (_stickPadsOpen || Focus("sticks:pads")) OptFrame(g, x0, top, pw, fieldH, 1);
+            OptPill(g, sel.Name, x0, top, pw, fieldH, true, on, arrow: true, Hov("sticks:pads", on && _hover == "sticks:pads"));
+            if (on) AddHit("sticks:pads", x0, top, pw, fieldH);
         }
+        OptButton(g, "sticks:reset", "Reset sticks", "retry", x0 + pw + 26 * s, top, resetW, fieldH, ready, Focus("sticks:reset"));
+
+        string prompt = r?.Status is { Length: > 0 } text ? text
+            : step == StickCalibration.Step.Idle && sel != null ? ""   // (the sliders show what is saved)
+            : StickCalibration.Prompt(step);
+        float cardY = top + fieldH + 28 * s, head = 50 * s, cardH = 444 * s;
         for (int k = 0; k < 2; k++)
         {
-            float px = x + k * (colW + 24 * s), cx = px + colW / 2;
+            float px = x + k * (colW + between), pad = (tight ? 14 : 24) * s, inner = colW - 2 * pad, rad = (tight ? 68 : 80) * s;
             int slider = r?.Deadzone[k] ?? 0, range = r?.Range[k] ?? 100;
-            bool measured = cal?.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done && cal.Measures(k);
-            ArtworkTheme.DrawText(g, k == 0 ? "LEFT STICK" : "RIGHT STICK", FM(12 * s, true), A(ArtworkTheme.Muted), px, circlesTop, colW, 20 * s, StringAlignment.Center);
-            using (var fill = new SolidBrush(A(White(10)))) g.FillEllipse(fill, cx - rad, cy - rad, 2 * rad, 2 * rad);
-            using (var pen = new Pen(A(ArtworkTheme.Muted), 1.5f * s)) g.DrawEllipse(pen, cx - rad, cy - rad, 2 * rad, 2 * rad);
+            bool turn = r?.Measuring == true && cal!.Stick == k, measured = cal?.Now is StickCalibration.Step.Roll or StickCalibration.Step.Done && cal.Measures(k);
+            OptCard(g, px, cardY, colW, cardH, "opt:stick", k == 0 ? "Left stick" : "Right stick", ready || sel == null ? null : OptSlate);
+            float cx = tight ? px + colW / 2 : px + pad + rad + 4 * s, cy = cardY + head + 22 * s + rad;
+            using (var fill = new SolidBrush(A(OptPale))) g.FillEllipse(fill, cx - rad, cy - rad, 2 * rad, 2 * rad);
             int dz = cal?.Now == StickCalibration.Step.Roll && cal.Measures(k) ? cal.DriftPercent(k) : slider;   // (rolling: the drift it saw; else the slider's)
             if (dz > 0)
-                using (var fill = new SolidBrush(A(White(28)))) g.FillEllipse(fill, cx - rad * dz / 100f, cy - rad * dz / 100f, 2 * rad * dz / 100f, 2 * rad * dz / 100f);
+                using (var fill = new SolidBrush(A(Color.FromArgb(255, 176, 189, 199)))) g.FillEllipse(fill, cx - rad * dz / 100f, cy - rad * dz / 100f, 2 * rad * dz / 100f, 2 * rad * dz / 100f);
+            using (var pen = new Pen(A(ArtworkTheme.Fade(OptInk, .16f)), Math.Max(1, 1.2f * s))) { g.DrawLine(pen, cx - rad, cy, cx + rad, cy); g.DrawLine(pen, cx, cy - rad, cx, cy + rad); }
             if (!measured && range < 100)
             {   // (the Range: past this ring counts as pushed all the way)
                 float rr = rad * range / 100f;
-                using var pen = new Pen(A(Color.FromArgb(150, ArtworkTheme.Accent)), 1.5f * s);
+                using var pen = new Pen(A(Vivid(PageColor())), 2 * s);
                 g.DrawEllipse(pen, cx - rr, cy - rr, 2 * rr, 2 * rr);
             }
+            using (var pen = new Pen(A(OptInk), 4 * s)) g.DrawEllipse(pen, cx - rad, cy - rad, 2 * rad, 2 * rad);
             if (measured)
             {   // (the reach so far: each direction's farthest, joined to its neighbours reached too)
                 var reach = cal!.ReachOf(k);
@@ -334,7 +300,7 @@ public sealed partial class ClassicSurface
                     double a = (i + 0.5) / reach.Length * 2 * Math.PI - Math.PI, len = Math.Min(1, reach[i]) * rad;
                     return new PointF((float)(cx + Math.Cos(a) * len), (float)(cy - Math.Sin(a) * len));
                 }
-                using var pen = new Pen(A(ArtworkTheme.Accent), 2 * s);
+                using var pen = new Pen(A(Color.FromArgb(255, 240, 150, 24)), 4 * s);
                 for (int i = 0; i < reach.Length; i++)
                 {
                     int j = (i + 1) % reach.Length;
@@ -343,68 +309,70 @@ public sealed partial class ClassicSurface
             }
             var (sx, sy) = r == null ? (0, 0) : k == 0 ? r.Left : r.Right;
             float dx = (float)Math.Clamp(sx / 32767.0, -1, 1) * rad, dy = (float)Math.Clamp(sy / 32767.0, -1, 1) * rad;
-            {   // (where the stick is: a fine crosshair and a 4 px dot, to read against the dead zone and the Range ring)
-                float px0 = cx + dx, py0 = cy + dy, arm = 10 * s, gap = 3 * s;
-                var c = A(sel == null ? ArtworkTheme.Muted : ArtworkTheme.Accent);
-                using (var pen = new Pen(c, Math.Max(1, 1.2f * s)))
+            {   // (where the stick is: a fine crosshair and a small dot, to read against the dead zone and the Range ring)
+                float px0 = cx + dx, py0 = cy + dy, arm = 11 * s, gap = 3.5f * s;
+                var c = A(sel == null ? ArtworkTheme.Muted : Vivid(PageColor()));
+                using (var pen = new Pen(c, Math.Max(1, 1.6f * s)))
                 {
                     g.DrawLine(pen, px0 - arm, py0, px0 - gap, py0); g.DrawLine(pen, px0 + gap, py0, px0 + arm, py0);
                     g.DrawLine(pen, px0, py0 - arm, px0, py0 - gap); g.DrawLine(pen, px0, py0 + gap, px0, py0 + arm);
                 }
-                using (var fill = new SolidBrush(c)) g.FillEllipse(fill, px0 - 2 * s, py0 - 2 * s, 4 * s, 4 * s);
+                using (var fill = new SolidBrush(c)) g.FillEllipse(fill, px0 - 2.4f * s, py0 - 2.4f * s, 4.8f * s, 4.8f * s);
             }
-            // (under the stick: the measurement while calibrating; else how far it is pushed now, dim inside the dead zone
-            // and in the accent once it counts as all the way)
+            // beside it: how far it is pushed now, in the page's colour once it counts as all the way; what it measured or asks for
             int now = StickCalibration.Percent(sx, sy);
-            if (measured)
-                ArtworkTheme.DrawText(g, UiLocale.Format("Drift {0}%   Reach {1}%", cal!.DriftPercent(k), cal.ReachPercent(k)), FB(13 * s), A(ArtworkTheme.Text),
-                    px, cy + rad + 6 * s, colW, 22 * s, StringAlignment.Center, localize: false);
-            else if (sel != null)
-                ArtworkTheme.DrawText(g, now + "%", FB(14 * s, true), A(now <= slider ? ArtworkTheme.Muted : now >= range ? ArtworkTheme.Accent : ArtworkTheme.Text),
-                    px, cy + rad + 6 * s, colW, 22 * s, StringAlignment.Center, localize: false);
-            // (the stick's own Dead zone, then its Range, stacked under it)
-            Slider("sticks:dz:" + k, "Dead zone", slider, 0, StickCalibration.MaxDeadzone, px, colW, dzY, out _dzTrackX[k], out _dzTrackW[k]);
-            Slider("sticks:range:" + k, "Range", range, StickCalibration.MinOuter, 100, px, colW, rangeY, out _rangeTrackX[k], out _rangeTrackW[k]);
-        }
-
-        float bh = 38 * s, bw = 200 * s, by = rangeY + sh + 16 * s;
-        for (int k = 0; k < 2; k++)   // (each stick's CALIBRATE under its sliders)
-            Btn("sticks:calibrate:" + k, r?.Measuring == true && cal!.Stick == k ? "START OVER" : "CALIBRATE", x + k * (colW + 24 * s), by, bw, bh, true, ready);
-        var step = cal?.Now ?? StickCalibration.Step.Idle;
-        string prompt = r?.Status is { Length: > 0 } text ? text
-            : step == StickCalibration.Step.Idle && sel != null ? ""   // (the sliders show what is saved)
-            : StickCalibration.Prompt(step);
-        float promptX = r?.Measuring == true && cal!.Stick == 1 ? x + colW + 24 * s : x;   // (under the stick being measured)
-        ArtworkTheme.DrawText(g, prompt, FB(14 * s, step != StickCalibration.Step.Idle), A(r?.StatusBad == true ? ArtworkTheme.Bad : step == StickCalibration.Step.Idle ? ArtworkTheme.Muted : ArtworkTheme.Text),
-            promptX, by + bh + 12 * s, cw - (promptX - x), 24 * s);
-        ArtworkTheme.DrawText(g, "Changes apply the next time the game starts.", FB(13 * s), A(ArtworkTheme.Muted), x + colW + 24 * s, top + (fieldH - 22 * s) / 2, colW, 22 * s, StringAlignment.Far);   // (top right, out of the way)
-        if (_stickPadsOpen && sel != null)
-        {   // (the dropdown's list, over the page, as a Settings row's (DetailsArtwork.cs PaintDropdown): a cut-corner
-            // panel, the hovered row washed in the accent with a bar at its left, the chosen one marked at its right)
-            float itemH = 34 * s, ly = top + fieldH + 6 * s, listH = pads.Count * itemH + 8 * s;
-            using (var p = ArtworkTheme.CutCorner(x, ly, pw, listH, 14 * s))
+            string line = turn ? prompt : measured ? UiLocale.Format("Drift {0}%   Reach {1}%", cal!.DriftPercent(k), cal.ReachPercent(k)) : "";
+            if (!tight)
             {
-                using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillPath(b, p);
-                using (var pen = new Pen(A(White(60)), Math.Max(1, s))) g.DrawPath(pen, p);
+                float tx = cx + rad + 30 * s, tw = px + colW - pad - tx;
+                if (sel != null) { string pc = now + "%"; float big = 54 * s; PaintName(g, pc, tx + NameWidth(pc, big) / 2, cy - (line == "" ? 0 : 40 * s), big, now <= slider ? ArtworkTheme.Mix(OptInk, OptPale, .55f) : now >= range ? Vivid(PageColor()) : OptInk, 0, Color.Transparent); }
+                if (line != "") ArtworkTheme.DrawWrapped(g, line, FB(18 * s, true), A(OptInk), tx - 2 * s, cy + 2 * s, tw, 92 * s);
             }
-            using var font = FM(13 * s);
+            // the stick's own Dead zone, then its Range, stacked under it
+            float sh = (tight ? 54 : 44) * s, dzY = cy + rad + 24 * s, rangeY = dzY + sh + 14 * s;
+            void Slider(string id, string label, int value, int min, int max, float y0, out float trackX, out float trackW)
+            {
+                bool here = Focus(id) || _hover == id && on;
+                string number = value + "%"; float vpx = 17 * s;
+                if (tight)
+                {   // (a narrow window: the name and the number over the slider)
+                    var (one, opx, ow) = OptName(label, 17 * s, inner - 70 * s);
+                    Color ink = here ? Vivid(PageColor()) : OptInk;
+                    PaintWord(g, one[0], px + pad + ow / 2, y0 + 7 * s, opx, ink); PaintWord(g, number, px + pad + inner - WordWidth(number, vpx) / 2, y0 + 7 * s, vpx, ink);
+                    (trackX, trackW) = (px + pad + 5 * s, inner - 10 * s);
+                    OptSlider(g, trackX, y0 + 28 * s, trackW, 24 * s, (value - min) / (float)(max - min), here, on);
+                    if (on) AddHit(id, trackX - 5 * s, y0, trackW + 10 * s, sh);
+                    return;
+                }
+                float split = px + pad + inner * (tight ? .42f : .34f), end = 70 * s, cut = sh * .42f;
+                var (names, npx, _) = OptName(label, (tight ? 15 : 19) * s, split - px - pad - sh * .3f - 14 * s);
+                OptRow(g, px + pad, y0, inner, sh, split, "", names, npx, here, here ? OptSince(id) : 1, sel != null);
+                Poly(g, here ? Color.Black : OptBlock, (px + pad + inner - end + cut / 2, y0), (px + pad + inner, y0), (px + pad + inner, y0 + sh), (px + pad + inner - end - cut / 2, y0 + sh));
+                PaintName(g, number, px + pad + inner - 10 * s - NameWidth(number, vpx) / 2, y0 + sh / 2, vpx, here ? Color.White : OptInk, 0, Color.Transparent);
+                trackX = split + 24 * s; trackW = px + pad + inner - end - 26 * s - trackX;
+                OptSlider(g, trackX, y0, trackW, sh, (value - min) / (float)(max - min), here, on);
+                if (on) AddHit(id, trackX - 8 * s, y0, trackW + 16 * s, sh);
+            }
+            Slider("sticks:dz:" + k, "Dead zone", slider, 0, StickCalibration.MaxDeadzone, dzY, out _dzTrackX[k], out _dzTrackW[k]);
+            Slider("sticks:range:" + k, "Range", range, StickCalibration.MinOuter, 100, rangeY, out _rangeTrackX[k], out _rangeTrackW[k]);
+            float bw = Math.Min(260 * s, inner);
+            OptButton(g, "sticks:calibrate:" + k, turn ? "Start over" : "Calibrate", "opt:stick", px + colW / 2 - bw / 2, cardY + cardH - 62 * s, bw, 44 * s, ready, Focus("sticks:calibrate:" + k));
+        }
+        _help = prompt != "" ? UiLocaleText(prompt) : UiLocaleText("Changes apply the next time the game starts.");
+        if (_stickPadsOpen && sel != null)
+        {   // (the dropdown's list, over the page, as a Settings row's (DetailsArtwork.cs PaintDropdown))
+            float itemH = 40 * s, ly = top + fieldH + 9 * s, listH = pads.Count * itemH + 8 * s;
+            ListBox(g, x0, ly, pw, listH);
             for (int i = 0; i < pads.Count; i++)
             {
                 string id = "sticks:pad:" + i;
-                float iy = ly + 4 * s + i * itemH;
+                float iy = ly + 4 * s + i * itemH, px = 18 * s;
                 bool hot = _hover == id || Focus(id), chosen = pads[i] == sel;
-                if (hot)
-                {
-                    using (var b = new SolidBrush(A(Color.FromArgb(46, ArtworkTheme.Accent)))) g.FillRectangle(b, x + 1, iy, pw - 2, itemH);
-                    using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillRectangle(b, x + 1, iy, 3 * s, itemH);
-                }
-                ArtworkTheme.Label(g, ArtworkTheme.FitText(g, pads[i].Name.ToUpperInvariant(), font, 13 * s * 0.06f, pw - 64 * s), font, A(hot || chosen ? ArtworkTheme.Text : ArtworkTheme.Muted), x + 20 * s, iy, itemH, 13 * s * 0.06f);
-                if (chosen)
-                    using (var b = new SolidBrush(A(ArtworkTheme.Accent)))
-                        g.FillPolygon(b, new[] { new PointF(x + pw - 28 * s, iy + itemH / 2 - 4 * s), new PointF(x + pw - 18 * s, iy + itemH / 2 - 4 * s), new PointF(x + pw - 21 * s, iy + itemH / 2 + 4 * s), new PointF(x + pw - 31 * s, iy + itemH / 2 + 4 * s) });
-                AddHit(id, x, iy, pw, itemH);
+                ListLine(g, x0, iy, pw, itemH, chosen, hot);
+                px *= Math.Min(1, (pw - 60 * s) / WordWidth(pads[i].Name, px));
+                PaintWord(g, pads[i].Name, x0 + 18 * s + WordWidth(pads[i].Name, px) / 2, iy + itemH / 2, px, OptInk);
+                AddHit(id, x0, iy, pw, itemH);
             }
         }
-        PopFade(g, st);
     }
 }

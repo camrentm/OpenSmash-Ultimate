@@ -70,7 +70,7 @@ static class RemapChecks
         Check(PadProfile.Buttons.All(PadProfile.Positional.ContainsKey) && PadProfile.Positional.Values.All(PadProfile.Sources.Contains), "remap: every button has a default control");
     }
 
-    // A long pad name ran past its button into the next one: it is cut with "…" to the button's width.
+    // A long pad name ran past its button into the next one: it is cut with dots to the button's width.
     static void Fit()
     {
         using var bitmap = new OpenSmash.Visuals.Bitmap(600, 100);
@@ -78,7 +78,7 @@ static class RemapChecks
         var theme = new ArtworkTheme();
         using var font = theme.Body(12, true);
         string cut = theme.FitText(g, "XBOX SERIES X CONTROLLER WITH A VERY LONG NAME", font, 1.2f, 200);
-        Check(cut.EndsWith("\u2026") && cut.StartsWith("XBOX") && theme.TextWidth(g, cut, font, 1.2f, false) <= 200, "remap: a long pad name is cut to its button");
+        Check(cut.EndsWith("...") && cut.StartsWith("XBOX") && theme.TextWidth(g, cut, font, 1.2f, false) <= 200, "remap: a long pad name is cut to its button");
         Check(theme.FitText(g, "PRO CONTROLLER #2", font, 1.2f, 200) == "PRO CONTROLLER #2", "remap: a short pad name is whole");
     }
 
@@ -162,7 +162,9 @@ static class RemapChecks
             Action("settings:remap");
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Check(surface.CurrentView == "remap" && surface.Remap?.Selected?.Name == "Pro Controller #2", "remap: settings:remap opens the page with the pads listed");
-            window.CaptureRenderedFrame();
+            surface.FrozenTime = 10;
+            using (var frame = window.CaptureRenderedFrame())
+                if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is string shot) frame!.Save(Path.Combine(Path.GetDirectoryName(shot)!, "launcher-settings-remap.png"));
             surface.Activate("remap:set:PLUS");
             pads.Held.Add("start");
             surface.Remap!.Poll();
@@ -186,14 +188,21 @@ static class RemapChecks
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Check(surface.RemapFocus == "remap:pad:0", "remap: the first arrow shows the focus on the first button");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:set:A", "remap: Down goes to A's SET");
-            Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            Check(surface.RemapFocus == "remap:set:L", "remap: Down goes to the first button, L");
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:clear:B", "remap: Down then Right: B's DEFAULT");
+            for (int i = 0; i < 4; i++) Key(Avalonia.Input.PhysicalKey.ArrowDown);
+            surface.Remap!.Write("B", null); surface.InvalidateVisual();
+            using (window.CaptureRenderedFrame()) { }
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "remap:set:MINUS", "remap: Right goes on to the next column");
+            Check(surface.RemapFocus == "remap:set:B", "remap: a button that was not changed has no Default");
+            surface.Remap!.Write("B", "east"); surface.InvalidateVisual();
+            using (window.CaptureRenderedFrame()) { }
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
+            Check(surface.RemapFocus == "remap:clear:B", "remap: Right again: B's Default, once it was changed");
             Key(Avalonia.Input.PhysicalKey.ArrowLeft);
             Key(Avalonia.Input.PhysicalKey.ArrowLeft);
+            Check(surface.RemapFocus == "remap:set:UP", "remap: Left goes on to the other column");
+            Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Remap?.Capturing == "B", "remap: Enter presses the focused SET");
             Key(Avalonia.Input.PhysicalKey.Escape);

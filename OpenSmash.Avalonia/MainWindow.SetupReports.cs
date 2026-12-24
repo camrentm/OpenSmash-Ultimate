@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         if(found==null)return false;
         _staleSaid=true;ReportLog(p.Root,"stale game: "+found.Detail);
         string line=ReportSetup(StaleGame.Failure(p.Root,found),(before,now)=>Surface.ShowReportLine(before,now));
-        Surface.Alert("UPDATE NOT FINISHED",found.Message+" Press Play again to start it as it is."+(line.Length>0?"\n\n"+line:""));
+        Surface.Alert("Update not finished",found.Message+" Press Play again to start it as it is."+(line.Length>0?"\n\n"+line:""));
         return true;
     }
 

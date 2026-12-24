@@ -7,12 +7,12 @@ public sealed partial class MainWindow
     // restarted by the same helper an update uses, when the .NET SDK is installed.
     async Task RebuildAll()
     {
-        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("CLOSE THE GAME","Close the game before building again.");return;}
+        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before building again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling)return;
         var p=RequireProject();
         string script=p.PathIn("tools",p.Platform==DesktopPlatform.Windows?"rebuild-all.ps1":"build_game.py");
         if(!File.Exists(script)){Surface.Alert("OPENSMASH","Build script not found: "+script);return;}
-        _updateBusy=true;Surface.SetOperationLabel("BUILDING THE GAME");Surface.OperationRunning=true;Surface.InvalidateVisual();
+        _updateBusy=true;Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
         string failure="";bool launcher=false;
         try
         {
@@ -26,9 +26,9 @@ public sealed partial class MainWindow
         catch(Exception error){failure=error.Message;}
         finally{_updateBusy=false;Surface.OperationRunning=false;Surface.InvalidateVisual();}
         if(_closed)return;
-        if(failure.Length>0){Surface.Alert("BUILD DID NOT FINISH",failure+"\n\nThe log is build/logs/rebuild_all.log.");return;}
-        if(launcher){try{ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("LAUNCHER BUILD PENDING",error.Message);}return;}
+        if(failure.Length>0){Surface.Alert("Build did not finish",failure+"\n\nThe log is build/logs/rebuild_all.log.");return;}
+        if(launcher){try{ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("Launcher build pending",error.Message);}return;}
         Surface.SetProject(p);
-        Surface.Alert("GAME BUILT","The game was rebuilt. The launcher was not: install the .NET 8 SDK to rebuild it, or use the release launcher.");
+        Surface.Alert("Game built","The game was rebuilt. The launcher was not: install the .NET 8 SDK to rebuild it, or use the release launcher.");
     }
 }

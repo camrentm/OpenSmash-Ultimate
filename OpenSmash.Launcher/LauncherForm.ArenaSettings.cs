@@ -458,22 +458,8 @@ namespace OpenSmash.Launcher
         }
 
         /// <summary>the folders of an uninstall, at most 10 a list: what goes, what is kept (the saves), what is left as not SSBU Arena's</summary>
-        internal static string ArenaRemovalText(string? goesTitle, string[]? goes, string[]? kept, string[]? left)
-        {
-            var sb = new System.Text.StringBuilder();
-            void List(string title, string[]? paths)
-            {
-                if (paths == null || paths.Length == 0) return;
-                if (sb.Length > 0) sb.Append("\n\n");
-                sb.Append(title);
-                foreach (string p in paths.Take(10)) sb.Append("\n  ").Append(p);
-                if (paths.Length > 10) sb.Append("\n  ").Append(UiLocale.Format("... and {0} more", paths.Length - 10));
-            }
-            if (goesTitle != null) List(goesTitle, goes);
-            List(UiLocale.Text("Kept:"), kept);
-            List(UiLocale.Text("Left as they are (not SSBU Arena's files):"), left);
-            return sb.ToString();
-        }
+        internal static string ArenaRemovalText(string? goesTitle, string[]? goes, string[]? kept, string[]? left) =>
+            ArenaText.Removal(goesTitle, goes, kept, left, UiLocale.Text);
 
         // ---- the tab's heading: what the last change did
 

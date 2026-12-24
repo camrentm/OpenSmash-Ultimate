@@ -72,7 +72,7 @@ static class AccountChecks
             var window = new MainWindow([], root, enableBackgroundActions: false);
             window.Show(); window.Width = 1440; window.Height = 810;
             var surface = window.Surface; surface.FrozenTime = 10;
-            Check(surface.CurrentView == "home", "the account is checked on the home page");
+            surface.Navigate("profile");
             var c = surface.Community;
             window.AccountInit(root);
             var account = window.AccountForTests!;
@@ -81,7 +81,7 @@ static class AccountChecks
             c.Enabled = true;
             var hits = (List<(string Id, System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
             using (window.CaptureRenderedFrame()) { }
-            Check(hits.Any(h => h.Id == "community:signin"), "signed out: the home page offers SIGN IN");
+            Check(hits.Any(h => h.Id == "community:signin"), "signed out: the Profile page offers Sign in");
 
             OnUi(async () => { await window.AccountAction("community:signin", root); return 0; });
             Check(c.SignedIn && c.Error == "" && c.ShownName == "Tester#1234", "sign-in in the browser (PKCE through the loopback address): the account card shows name#tag (" + c.ShownName + ")");
@@ -108,7 +108,7 @@ static class AccountChecks
             code = Task.Run(() => OnlinePass.WriteForStartAsync(root, said.Add, 60)).GetAwaiter().GetResult();
             Check(code == 0 && said.Single() == "online pass: the one there is still good", "--online-pass: a ticket still good is left as it is (the accounts service not asked)");
 
-            c.Open = true; surface.InvalidateVisual();
+            surface.InvalidateVisual();
             using (window.CaptureRenderedFrame()) { }
             Check(hits.Any(h => h.Id == "community:signout") && hits.Any(h => h.Id == "community:shown") && !hits.Any(h => h.Id == "community:manage"),
                   "the account card: leaderboard choice and sign out (no Manage account without an account page)");

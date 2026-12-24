@@ -29,15 +29,15 @@ public sealed partial class ClassicSurface
                     if (active < 0) active = 0;
                     var activePart = parts[active];
                     var meta = new List<string>();
-                    if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(activePart.Category.ToUpperInvariant());
-                    if (!string.IsNullOrEmpty(activePart.Author)) meta.Add("BY " + activePart.Author.ToUpperInvariant());
+                    if (!string.IsNullOrEmpty(activePart.Category)) meta.Add(activePart.Category);
+                    if (!string.IsNullOrEmpty(activePart.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", activePart.Author));
                     lines.Add(new ModLine
                     {
                         Pick = true,
                         Find = string.Join("\n", parts.SelectMany(p => new[] { p.GroupTitle, p.Group, p.Name, p.Variant, p.Part, p.Category, p.Author })),
                         GroupKey = m.Group,
                         Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
-                        Sub = parts.Length + " COLORS",
+                        Sub = parts.Length + " colors",
                         Files = activePart.Files,
                         Enabled = on > 0,
                         Thumb = "g:" + m.Group,
@@ -66,7 +66,7 @@ public sealed partial class ClassicSurface
                     Find = string.Join("\n", parts.SelectMany(p => new[] { p.GroupTitle, p.Group, p.Name, p.Title, p.Part, p.Category, p.Author })),
                     Open = open,
                     Title = string.IsNullOrEmpty(m.GroupTitle) ? m.Group : m.GroupTitle,
-                    Sub = parts.Length + " PARTS" + (on == parts.Length ? "" : "  ·  " + on + " ON"),
+                    Sub = OpenSmash.Launcher.UiLocale.Format("{0} parts", parts.Length) + (on == parts.Length ? "" : "  ·  " + OpenSmash.Launcher.UiLocale.Format("{0} on", on)),
                     Files = parts.Sum(p => p.Files),
                     Enabled = on == parts.Length,
                     Mixed = on > 0 && on < parts.Length,
@@ -111,8 +111,8 @@ public sealed partial class ClassicSurface
         ModLine DetailLine(ModInfo m, string title, string thumb, bool child = false)
         {
             var meta = new List<string>();
-            if (!string.IsNullOrEmpty(m.Category)) meta.Add(m.Category.ToUpperInvariant());
-            if (!string.IsNullOrEmpty(m.Author)) meta.Add("BY " + m.Author.ToUpperInvariant());
+            if (!string.IsNullOrEmpty(m.Category)) meta.Add(m.Category);
+            if (!string.IsNullOrEmpty(m.Author)) meta.Add(OpenSmash.Launcher.UiLocale.Format("By {0}", m.Author));
             return new ModLine
             {
                 Child = child,
@@ -135,5 +135,5 @@ public sealed partial class ClassicSurface
         }
 
         // (2026-12-20) every mod is one line now (name, category and warnings side by side), so a long list fits
-        static int ModLineHeight(ModLine m) => 34;   // (40 until the list got the room of the buttons under it)
+        static int ModLineHeight(ModLine m) => 38;
 }

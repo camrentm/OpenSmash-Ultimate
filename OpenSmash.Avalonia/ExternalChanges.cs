@@ -24,22 +24,25 @@ public sealed partial class MainWindow
             await PrepareExternalChanges(forPlay:false,force);
 
         }
-        catch(Exception error){if(!_closed)Surface.Alert("COULD NOT CHECK MODS",error.Message);}
+        catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}
         finally{_checkingChanges=false;}
         if(_playQueued){_playQueued=false;if(!_closed&&!Surface.HasPrompt)await Action("play");}
         if(atBoot&&!_closed&&!Surface.IsInstaller&&!Surface.HasPrompt)
         {
             try{await AskShaders();if(!_closed)await CheckUpdates(atBoot:true);}
-            catch(Exception error){if(!_closed)Surface.Alert("STARTUP CHECK",error.Message);}
+            catch(Exception error){if(!_closed)Surface.Alert("Startup check",error.Message);}
         }
     }
     async Task<bool> PrepareExternalChanges(bool forPlay,bool force=false)
     {
         if(forPlay&&!await FinishPendingGameUpdate())return false;
+        bool hdr=forPlay&&Surface.HdrLaunch;   // (HDR runs alone: the player's own mods, new or waiting for a build, are not in it)
+        if(forPlay&&!await HdrBeforePlay())return false;   // (MainWindow.Hdr.cs)
+        if(hdr&&_hdrPluginsChecked)return true;
         long mutationVersion=_modMutationVersion;
         var changes=new ModChanges(RequireProject());
         // Snapshot BEFORE Python status: its Tree.load can register newly found folders.
-        string[] added=changes.Scan();
+        string[] added=hdr?[]:changes.Scan();
         await RefreshMods();
         if(_closed)return false;
         if(!forPlay&&(_addingLocalMod||Surface.OperationRunning||mutationVersion!=_modMutationVersion))return false;
@@ -50,11 +53,12 @@ public sealed partial class MainWindow
             await ModCommand("enable",added); // Acknowledge only once the backend succeeds.
         }
         bool vanilla=forPlay&&Surface.LaunchMode=="vanilla";
+        if(forPlay&&!vanilla&&!hdr&&!await SwitchPreset())return false;   // (MainWindow.Presets.cs; after the new mods, so a preset turns them off too)
         string buildReason=vanilla?Surface.VanillaBuildReason:Surface.PluginBuildReason;
         bool full=buildReason.Length>0;
         if(!forPlay&&added.Length>0)return true;
         if(vanilla&&!full)return true;
-        var waiting=vanilla?new List<string>():Surface.WaitingPlugins.ToList();
+        var waiting=vanilla||hdr?new List<string>():Surface.WaitingPlugins.ToList();
         string why=full?PluginUpdateWhy(waiting,buildReason):PluginRefreshWhy(waiting,Surface.PluginRefreshReason);
         if(why.Length==0){_dismissedPluginState="";return true;}
         string state=PluginPromptState();

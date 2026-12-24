@@ -115,8 +115,8 @@ public sealed partial class MainWindow
     }
     async Task ApplyUpdate()
     {
-        if(_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning)return;
-        _updateBusy=true;Surface.SetOperationLabel("UPDATING OPENSMASH");Surface.OperationRunning=true;Surface.SetUpdateResult("updating","Updating OpenSmash...");
+        if(_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning||ArenaHoldsUpdate())return;
+        _updateBusy=true;Surface.SetOperationLabel("Updating OpenSmash");Surface.OperationRunning=true;Surface.SetUpdateResult("updating","Updating OpenSmash...");
         string failure="";bool restart=false,launcherReplaced=false;
         Exception? failureError=null;string stage="sources";   // (v0.5.5: the report's error and the step it stopped in)
         var p=RequireProject();
@@ -139,7 +139,7 @@ public sealed partial class MainWindow
             // with the SDK or the newest release's - so it is not built a second time; it is used from the next start)
             if(p.Platform==DesktopPlatform.Windows&&fingerprint!=UpdateState.LauncherFingerprint(p)&&CanBuildSharedLauncher())UpdateState.Mark(UpdateState.LauncherMarker(p),after);
             launcherReplaced=p.Platform!=DesktopPlatform.Windows&&LauncherStamp()!=launcherBefore;
-            Surface.SetOperationLabel("UPDATING PYTHON PACKAGES");stage="python packages";
+            Surface.SetOperationLabel("Updating Python packages");stage="python packages";
             if(p.Platform==DesktopPlatform.Windows)await EnsureToolsPython(force:true);
             else await RunUpdateStep(Commands.PythonSetup(p),"python_setup.log");
             stage="rebuild";await RebuildUpdatedGame();stage="online files";
@@ -153,12 +153,12 @@ public sealed partial class MainWindow
         {
             string line=failureError!=null?ReportUpdateStop(p,failureError,stage):"";   // (v0.5.5: MainWindow.SetupReports.cs)
             Surface.SetUpdateResult("error","Update did not finish: "+failure);
-            Surface.Alert("UPDATE DID NOT FINISH",failure+"\n\nCompleted work is kept. Pending rebuilds will be retried."+(line.Length>0?"\n\n"+line:""));
+            Surface.Alert("Update did not finish",failure+"\n\nCompleted work is kept. Pending rebuilds will be retried."+(line.Length>0?"\n\n"+line:""));
             return;
         }
-        if(restart){try{ScheduleLauncherBuildAndRestart();return;}catch(Exception error){Surface.Alert("LAUNCHER UPDATE PENDING",error.Message);return;}}
+        if(restart){try{ScheduleLauncherBuildAndRestart();return;}catch(Exception error){Surface.Alert("Launcher update pending",error.Message);return;}}
         await CheckUpdates();
-        if(!_closed)Surface.Alert("OPENSMASH UPDATED",launcherReplaced
+        if(!_closed)Surface.Alert("OpenSmash updated",launcherReplaced
             ?"Your game files, settings and save were kept. The game rebuild completed. The launcher was updated too: close it and open it again to use the new one."
             :"Your game files, settings and save were kept. The game rebuild completed. If launcher sources changed, install its new release asset or rebuild it with the .NET SDK.");
     }

@@ -1,0 +1,245 @@
+// The look taken from the game's menus: slanted colour panels, a black help bar along the bottom, a colour band with the
+// page's name at the top, slate rows, and a yellow and orange frame round what is selected. All of it is drawn here; none of
+// the game's own pictures are used.
+using System.Drawing;
+namespace OpenSmash.Visuals;
+public sealed partial class ClassicSurface
+{
+    static readonly Color Slate = Color.FromArgb(255, 46, 58, 66), SlateEdge = Color.FromArgb(255, 24, 31, 36), Pale = Color.FromArgb(255, 220, 227, 234);
+    static readonly Color FrameYellow = Color.FromArgb(255, 255, 226, 60), FrameOrange = Color.FromArgb(255, 240, 128, 34);
+    static readonly Color PlayRed = Color.FromArgb(255, 208, 38, 26), ModdedBlue = Color.FromArgb(255, 34, 98, 222), HdrGreen = Color.FromArgb(255, 42, 152, 62), PlayOrange = Color.FromArgb(255, 228, 146, 30);
+
+    /// <summary>each page's own colour, as the game's menus have</summary>
+    Color PageColor() => PageColor(_view);
+    Color PageColor(string view) => view switch
+    {
+        "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
+        "news" => NewsYellow,
+        "profile" => Color.FromArgb(255, 214, 52, 110),
+        "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
+        "play" => _playOpen != "" ? PanelColor(_playOpen) : PlayOrange,
+        _ => Color.FromArgb(255, 36, 106, 212),
+    };
+
+    // Colours for one part of a page (white on a panel's colour, white on the black bars), and the page's again after it.
+    readonly struct Scheme : IDisposable
+    {
+        readonly ArtworkTheme _t; readonly Color _bg, _bg2, _bg3, _text, _muted, _dim, _button, _ready, _bad, _warn;
+        public Scheme(ArtworkTheme t, Color bg, Color text, Color button)
+        {
+            _t = t; (_bg, _bg2, _bg3, _text, _muted, _dim, _button) = (t.Bg, t.Bg2, t.Bg3, t.Text, t.Muted, t.Dim, t.Second);
+            t.Bg = bg; t.Bg2 = t.Mix(bg, text, .06f); t.Bg3 = t.Mix(bg, text, .12f); t.Text = text; t.Muted = t.Mix(bg, text, .86f); t.Dim = t.Mix(bg, text, .6f); t.Second = button;
+            (_ready, _bad, _warn) = (t.Ready, t.Bad, t.Warn);
+            if (ArtworkTheme.Luminance(text) > .5f) (t.Ready, t.Bad, t.Warn) = (Color.FromArgb(255, 70, 236, 130), Color.FromArgb(255, 255, 138, 128), Color.FromArgb(255, 255, 204, 64));
+        }
+        public void Dispose() { (_t.Bg, _t.Bg2, _t.Bg3, _t.Text, _t.Muted, _t.Dim, _t.Second) = (_bg, _bg2, _bg3, _text, _muted, _dim, _button); (_t.Ready, _t.Bad, _t.Warn) = (_ready, _bad, _warn); }
+    }
+    Scheme OnBlack() => new(ArtworkTheme, Color.Black, Color.White, Slate);
+
+    void Poly(Graphics g, Color c, params (float X, float Y)[] at)
+    {
+        using var b = new SolidBrush(A(c));
+        g.FillPolygon(b, at.Select(p => new PointF(p.X, p.Y)).ToArray());
+    }
+    static GraphicsPath PolyPath(params (float X, float Y)[] at)
+    {
+        var p = new GraphicsPath(); p.AddPolygon(at.Select(q => new PointF(q.X, q.Y)).ToArray()); return p;
+    }
+
+    // Thin slanted lines over a dark surface, as on the game's rows and bars.
+    void Hatch(Graphics g, float x, float y, float w, float h, float alpha, float every = 6)
+    {
+        float s = _s, step = every * s;
+        using var pen = new Pen(A(ArtworkTheme.Fade(Color.White, alpha)), Math.Max(1, 1.5f * s));
+        for (float at = x - h; at < x + w; at += step) g.DrawLine(pen, at, y + h, at + h, y);
+    }
+
+    // The light page behind everything but Play: two wide soft curves at the sides.
+    void PaintBackdrop(Graphics g, int W, int H)
+    {
+        if (!IsInstaller && _view == "play") return;   // (Play covers all of it: PaintPlayPage)
+        if (WindowsRasterizer.Enabled) g.CopyImage(Drawn("backdrop", W, H, (d, _, _) => PaintBackdropOnce(d, W, H)));   // (GDI+ takes long for the large curves; Skia is quicker than the copy)
+        else PaintBackdropOnce(g, W, H);
+    }
+    void PaintBackdropOnce(Graphics g, int W, int H)
+    {
+        float s = _s, r = H * 1.5f;
+        using var side = new SolidBrush(Color.FromArgb(255, 226, 228, 232));
+        g.FillRectangle(side, 0, 0, W, H);
+        using var mid = new SolidBrush(ArtworkTheme.Bg);
+        float inset = 34 * s;
+        var st = g.Save();
+        g.SetClip(new RectangleF(0, 0, W / 2f + 1, H)); g.FillEllipse(mid, inset, H * .55f - r, 2 * r, 2 * r); g.Restore(st);
+        st = g.Save();
+        g.SetClip(new RectangleF(W / 2f, 0, W / 2f + 1, H)); g.FillEllipse(mid, W - inset - 2 * r, H * .55f - r, 2 * r, 2 * r); g.Restore(st);
+    }
+
+    // The yellow and orange frame of the selected row or button, round (x, y, w, h).
+    void SelectFrame(Graphics g, float x, float y, float w, float h, float e = 1)
+    {
+        if (e <= 0) return;
+        float s = _s, o = 7 * s, k = 3 * s;
+        var (dx, dy) = ReferenceEquals(g, _screen) ? Nudge : (0, 0); (x, y) = (x + dx, y + dy);   // (Feel.cs; a kept picture stays at rest)
+        using (var b = new LinearGradientBrush(new RectangleF(x - o, y - o, w + 2 * o, h + 2 * o), A(ArtworkTheme.Fade(FrameYellow, e)), A(ArtworkTheme.Fade(FrameOrange, e)), LinearGradientMode.Horizontal))
+            g.FillRectangle(b, x - o, y - o, w + 2 * o, h + 2 * o);
+        if (ReferenceEquals(g, _screen) && Breath is > .02f and var light) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .5f * light * e)))) g.FillRectangle(b, x - o, y - o, w + 2 * o, h + 2 * o);
+        using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, e)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
+    }
+
+    // The way back, in the page's corner.
+    float BackWidth => Math.Max(Gutter - 18, 46) * _s;
+    void PaintBack(Graphics g)
+    {
+        float s = _s, y = HeaderH * s + 1, w = BackWidth, h = 46 * s, hv = ArtworkTheme.Ease(Hov("nav:back", _hover == "nav:back"));
+        Poly(g, ArtworkTheme.Mix(PageColor(), Color.White, .1f + .25f * hv), (0, y), (w, y), (w - 14 * s, y + h), (0, y + h - 8 * s));
+        PaintBackArrow(g, (w - 14 * s) / 2, y + h / 2 - 1 * s);
+        AddHit("nav:back", 0, y, w, h);
+    }
+
+    // A page's mark and name in a black corner, as the game's menus have it; with a colour, the way back before them
+    // (`over`: how far it is lit up under the pointer).
+    float CornerWidth(string title, bool back) => (back ? 58 + 24 : 40) * _s + (26 + 11 + 42) * _s + NameWidth(title, 23 * _s);
+    void PaintCorner(Graphics g, string title, string mark, float top, Color? back = null, float over = 0)
+    {
+        float s = _s, h = 46 * s, z = 26 * s, px = 23 * s, w = CornerWidth(title, back != null), x = (back != null ? 58 + 24 : 40) * s;
+        Poly(g, Color.FromArgb(255, 10, 8, 10), (0, top), (w, top), (w - 14 * s, top + h), (0, top + h));
+        if (back is { } c)
+        {
+            Poly(g, ArtworkTheme.Mix(ArtworkTheme.Mix(c, Color.Black, .1f), Color.White, .3f * ArtworkTheme.Ease(over)), (0, top), (66 * s, top), (52 * s, top + h), (0, top + h));
+            PaintBackArrow(g, 26 * s, top + h / 2);
+        }
+        DrawMark(g, mark, new Turn(z / 48, 0, x, top + (h - z) / 2).At, Color.White);
+        PaintName(g, title, x + z + 11 * s + NameWidth(title, px) / 2, top + h / 2, px, Color.White, 0, Color.Transparent);
+    }
+
+    void PaintBackArrow(Graphics g, float cx, float cy)
+    {
+        float s = _s;
+        foreach (string id in new[] { "nav:back", "play:back" })   // (it pulls to the left under the pointer, further while it is held down)
+            if (_hov.TryGetValue(id, out float over)) cx -= (4 * ArtworkTheme.Ease(over) + (Down(id) ? 4 : 0)) * s;
+        using (var pen = new Pen(A(Color.White), 4 * s))
+        using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 4 * s, cy - 6 * s); }
+        Poly(g, Color.White, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));
+    }
+
+    float _bandEnd = 40;   // (how deep the band is at its right end: deeper where tabs hang in it, SettingsMenu.cs)
+    // The black corner with the page's name and the page's colour running out to the right.
+    void PaintBand(Graphics g, int W, string title, string? parent, float t)
+    {
+        float s = _s, y = HeaderH * s - 1, px = 25 * s;
+        // (a page of its own has its mark before its name; one under another has the way back in the corner)
+        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : "";
+        float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
+        Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
+        var f = FH(px);
+        float pw = parent == null ? mark == "" ? 0 : z + 12 * s : ArtworkTheme.TextWidth(g, parent, f) + 34 * s, w = pw + ArtworkTheme.TextWidth(g, title, f);
+        float end = Math.Max(x + w + 40 * s, 300 * s), grow = ArtworkTheme.Ease(Clamp01(t / .35f));
+        // (the band: darker by the corner, with a few flat pieces that catch the light, as if it were folded)
+        float low = _bandEnd * s, far = Math.Max(1, W * grow);
+        (float X, float Y)[] band = [(0, y), (W, y), (W, y + low), (0, y + 60 * s)];
+        using (var path = PolyPath(band)) using (var b = new LinearGradientBrush(new RectangleF(0, y, W, 62 * s), A(ArtworkTheme.Mix(c, Color.Black, .3f)), A(ArtworkTheme.Mix(c, Color.White, .06f)), LinearGradientMode.Horizontal)) g.FillPath(b, path);
+        using (var path = PolyPath(band))
+        {
+            var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
+            float from = end + 40 * s, room = far - from; Color shine = ArtworkTheme.Mix(Vivid(c), Color.White, .22f);
+            void Fold(float a, float b, float c2, float d, float k) => Poly(g, ArtworkTheme.Fade(shine, k), (from + room * a, y), (from + room * b, y), (from + room * c2, y + 62 * s), (from + room * d, y + 62 * s));
+            Fold(0, .3f, .02f, -.12f, .34f); Fold(.3f, .62f, .5f, .02f, .16f); Fold(.74f, .8f, .52f, .5f, .5f); Fold(.8f, 1.02f, 1.02f, .9f, .26f);
+            g.Restore(st);
+        }
+        Poly(g, Color.Black, (0, y), (end + 74 * s, y), (end, y + 52 * s), (0, y + 82 * s));
+        float ty = y + 8 * s, th = 38 * s;
+        if (parent != null)
+        {
+            ArtworkTheme.Label(g, parent, f, A(light), x, ty, th);
+            Poly(g, ArtworkTheme.Fade(Color.White, .7f), (x + pw - 23 * s, ty + th / 2 - 6 * s), (x + pw - 13 * s, ty + th / 2), (x + pw - 23 * s, ty + th / 2 + 6 * s));
+        }
+        if (mark != "") DrawMark(g, mark, (px2, py) => new(x + px2 * z / 48, ty + (th - z) / 2 + py * z / 48), Color.White);
+        ArtworkTheme.Label(g, title, f, A(Color.White), x + pw, ty, th);
+    }
+
+    // The black top of a question's box, with the page's colour cut in at its right.
+    void PromptHead(Graphics g, string title, float x, float y, float w)
+    {
+        float s = _s, h = 60 * s;
+        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x, y, w, h);
+        Poly(g, ArtworkTheme.Accent, (x + w * .74f, y), (x + w, y), (x + w, y + h), (x + w * .74f - 26 * s, y + h));
+        var st = g.Save(); g.SetClip(new RectangleF(x, y, w * .7f, h), CombineMode.Intersect); Hatch(g, x, y, w * .7f, h, .06f); g.Restore(st);
+        var (f, text) = FitNav(g, title, 24 * s, w * .7f - 40 * s);
+        ArtworkTheme.Label(g, text, f, A(Color.White), x + 32 * s, y, h);
+    }
+
+    // The black top of the setup pages.
+    void PaintSetupBand(Graphics g, int W)
+    {
+        float s = _s;
+        Poly(g, ArtworkTheme.Accent, (0, 0), (W, 0), (W, 124 * s), (0, 149 * s));
+        Poly(g, ArtworkTheme.Mix(ArtworkTheme.Accent, Color.White, .2f), (W * .55f, 0), (W, 0), (W, 116 * s), (W * .55f, 126 * s));
+        Poly(g, Color.Black, (0, 0), (W, 0), (W, 106 * s), (0, 143 * s));
+    }
+
+    string _help = "";
+    // The line about what is selected, along the bottom of every page; who is online at its right end on Play.
+    void PaintHelpBar(Graphics g, int W, int H)
+    {
+        float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
+        using var _ = OnBlack();
+        using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, y, W, h);
+        Hatch(g, 0, y, W, h, .07f);
+        if (_help != "")
+        {
+            bool online = _view == "play" && W > 1050 * s;
+            float corner = CornerWidth(W) + _ringWide, room = W - corner - 56 * s - (online ? 620 * s : 0);   // (SettingsMenu.cs)
+            var (f, text) = FitNav(g, _help, 21 * s, room, false);
+            ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
+        }
+        if (_view == "play" && W > 1050 * s && _jobUp < 1)   // (work that goes on takes its place: Feel.cs)
+        {
+            float was = _alpha; _alpha *= 1 - _jobUp; PaintOnlineLine(g, W - 28 * s, y, h); _alpha = was;
+        }
+    }
+
+    // One row of a list as the game draws it: dark, with a slanted pale end that is `end` wide; framed when it is selected.
+    void RowBar(Graphics g, float x, float y, float w, float h, bool on, float end = 0, float hover = 0, Color? dark = null)
+    {
+        float s = _s, cut = Math.Min(h * .4f, 18 * s), split = x + w - end;
+        if (on) SelectFrame(g, x, y, w, h);
+        else using (var b = new SolidBrush(A(SlateEdge))) g.FillRectangle(b, x - 1.5f * s, y - 1.5f * s, w + 3 * s, h + 3 * s);
+        if (end > 0) using (var b = new SolidBrush(A(on ? Color.White : Pale))) g.FillRectangle(b, x, y, w, h);
+        using var p = end > 0 ? PolyPath((x, y), (split + cut / 2, y), (split - cut / 2, y + h), (x, y + h)) : PolyPath((x, y), (x + w, y), (x + w, y + h), (x, y + h));
+        using (var b = new SolidBrush(A(dark ?? (on ? ArtworkTheme.Accent : ArtworkTheme.Mix(Slate, Color.White, .12f * hover))))) g.FillPath(b, p);
+        var st = g.Save(); g.SetClip(p, CombineMode.Intersect); Hatch(g, x, y, w - end + cut, h, .06f); g.Restore(st);
+    }
+
+    // An open list over the page: a black edge, the current line yellow and the one under the pointer pale.
+    static readonly Color PillYellow = Color.FromArgb(255, 255, 204, 64), PillInk = Color.FromArgb(255, 34, 30, 20);
+    void ListBox(Graphics g, float x, float y, float w, float h)
+    {
+        float k = 2.5f * _s;
+        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
+        using (var b = new SolidBrush(A(ArtworkTheme.Bg2))) g.FillRectangle(b, x, y, w, h);
+    }
+    void ListLine(Graphics g, float x, float y, float w, float h, bool current, bool hot)
+    {
+        if (!current && !hot) return;
+        using var b = new SolidBrush(A(current ? PillYellow : Pale));
+        g.FillRectangle(b, x + 4 * _s, y, w - 8 * _s, h);
+    }
+
+    // A choice of two or three as the game draws it: every choice there, the current one yellow.
+    void PaintPills(Graphics g, string[] names, int at, float x, float y, float w, float h, bool enabled)
+    {
+        float s = _s, gap = 8 * s, pw = (w - gap * (names.Length - 1)) / names.Length;
+        for (int i = 0; i < names.Length; i++, x += pw + gap) PaintPill(g, names[i], x, y, pw, h, i == at, enabled);
+    }
+    void PaintPill(Graphics g, string name, float x, float y, float w, float h, bool on, bool enabled, bool arrow = false)
+    {
+        float s = _s, k = enabled ? 1 : .45f, end = arrow ? 26 * s : 0;
+        if (on) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, k)))) g.FillRectangle(b, x - 2.5f * s, y - 2.5f * s, w + 5 * s, h + 5 * s);
+        using (var b = new SolidBrush(A(on ? ArtworkTheme.Fade(Color.FromArgb(255, 255, 204, 64), enabled ? 1 : .6f) : Color.FromArgb(255, 176, 184, 190)))) g.FillRectangle(b, x, y, w, h);
+        float px = 15.5f * s, room = w - 12 * s - end, tw = ArtworkTheme.TextWidth(g, name, FB(px, true));
+        if (tw > room) px *= Math.Max(.62f, room / tw);   // (smaller before it is cut: "Désactivé" in a switch)
+        var (f, text) = FitNav(g, name, px, room);
+        ArtworkTheme.Label(g, text, f, A(on ? Color.FromArgb(255, 34, 30, 20) : Color.FromArgb(255, 96, 105, 112)), x + (arrow ? 4 * s : 0), y, h, 0, StringAlignment.Center, w - end);
+        if (arrow) Poly(g, Color.FromArgb(255, 34, 30, 20), (x + w - 24 * s, y + h / 2 - 3.5f * s), (x + w - 12 * s, y + h / 2 - 3.5f * s), (x + w - 18 * s, y + h / 2 + 4 * s));
+    }
+}

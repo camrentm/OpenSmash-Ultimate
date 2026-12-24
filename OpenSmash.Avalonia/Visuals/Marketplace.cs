@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
 {
     NativeWebView? _marketplace;
     bool _marketplaceReady;
-    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ThemeScript());}
+    public void MarketplaceLoaded(){_marketplaceReady=true;_ = MarketplaceScript(ColorScript());}
     string _marketplaceError = "";
     public event Action<string>? MarketplaceMessage;
     public string[] InstalledModIds => _mods.Where(m => !string.IsNullOrEmpty(m.GamebananaId)).Select(m => m.GamebananaId).Distinct().ToArray();
@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
     static readonly Lazy<string> MarketplaceFonts = new(() =>
     {
         var css = new System.Text.StringBuilder();
-        foreach (var (family, file, weight) in new[] { ("Anton", "Anton-Regular.ttf", 400), ("Inter", "Inter-Regular.ttf", 400), ("Inter", "Inter-Bold.ttf", 700) })
+        foreach (var (family, file, weight) in new[] { ("Anton", "Anton-Regular.ttf", 400), ("M PLUS 1p", "MPLUS1p-Medium.ttf", 400), ("M PLUS 1p", "MPLUS1p-ExtraBold.ttf", 700), ("M PLUS 1p", "MPLUS1p-Black.ttf", 900) })
         {
             try
             {
@@ -85,7 +85,7 @@ public sealed partial class ClassicSurface
             {
                 if (!e.IsSuccess) MarketplaceFailed("The system web view could not load the mod browser.");
             };
-            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ThemeScript() + "});</script></head>"));
+            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
             _marketplace = view;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);
@@ -133,9 +133,9 @@ public sealed partial class ClassicSurface
     void PaintMarketplace(Graphics g, int W, int H)
     {
         float s = _s, x = Gutter * s;
-        PaintSectionHead(g, "02 / MODS", "BROWSE MODS");
+        PaintSectionHead(g, "Browse mods", sub: true);
         var state = PushFade(g, Up((float)(Now - _viewAt), .4f), 16 * s);
-        ArtworkTheme.Label(g, "POWERED BY GAMEBANANA", FM(12 * s), A(ArtworkTheme.Dim), 0, SectionTitleTop * s + 14 * s, 20 * s, 12 * s * .16f, StringAlignment.Far, W - x);
+        ArtworkTheme.Label(g, "Powered by GameBanana", FB(12 * s), A(ArtworkTheme.Dim), 0, SectionTitleTop * s + 14 * s, 20 * s, 0, StringAlignment.Far, W - x);
         PopFade(g, state);
         if (_marketplaceError.Length > 0)
             ArtworkTheme.DrawText(g, _marketplaceError, FB(15 * s), ArtworkTheme.Bad, x, H / 2 - 40 * s, W - 2 * x, 90 * s, StringAlignment.Center, StringAlignment.Center);

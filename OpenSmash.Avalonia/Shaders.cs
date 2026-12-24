@@ -53,7 +53,7 @@ public sealed partial class MainWindow
     async Task CompileShaders(string priority)
     {
         if(_shaderCancel!=null||_closed)return;
-        if(_project?.IsBuilt!=true){Surface.Alert("BUILD THE GAME FIRST","Finish installing the game before compiling shaders.");return;}
+        if(_project?.IsBuilt!=true){Surface.Alert("Build the game first","Finish installing the game before compiling shaders.");return;}
         var p=RequireProject();using var cancel=new CancellationTokenSource();_shaderCancel=cancel;Surface.ShaderActivity(true);
         try
         {
@@ -62,10 +62,10 @@ public sealed partial class MainWindow
                 {
                     if(!_closed&&ReferenceEquals(_shaderCancel,cancel))Surface.ShaderActivity(true,line);
                 }),cancel.Token,logPath:p.PathIn("build","logs","shader_window.log"));
-            if(exit!=0&&!_closed)Surface.Alert("SHADER COMPILE STOPPED","See build/logs/shader_window.log. The next start resumes completed work.");
+            if(exit!=0&&!_closed)Surface.Alert("Shader compile stopped","See build/logs/shader_window.log. The next start resumes completed work.");
         }
         catch(OperationCanceledException){}
-        catch(Exception error){if(!_closed)Surface.Alert("SHADER COMPILE STOPPED",error.Message);}
+        catch(Exception error){if(!_closed)Surface.Alert("Shader compile stopped",error.Message);}
         finally{_shaderCancel=null;Surface.ShaderActivity(false);}
     }
 }
