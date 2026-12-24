@@ -74,7 +74,7 @@ public sealed partial class ClassicSurface
                 {
                     _help = OpenSmash.Launcher.UiLocale.Text(SettingHelp(set.Key));
                     if (_help == "" && set.Key is "remap") _help = OpenSmash.Launcher.UiLocale.Text("Buttons, dead zones and stick calibration.");
-                    if (_help == "" && set.Key is "dpad_moves" or "stick_taunts") _help = OpenSmash.Launcher.UiLocale.Text(set.Key == "dpad_moves" ? "The D-pad moves your fighter." : "Taunt with the left stick.");
+                    if (_help == "" && set.Key is "dpad_moves" or "stick_taunts") _help = OpenSmash.Launcher.UiLocale.Text(set.Key == "dpad_moves" ? "Use the D-pad to move, not to taunt." : "Use the left stick to taunt, not to move.");
                     if (_help == "" && set.Key is "pads") _help = OpenSmash.Launcher.UiLocale.Text(val);   // (the file it opens)
                 }
                 if (set.Text && (inView || _sel == i))   // (where its text box goes: where the row will be, not where it is on the way there)

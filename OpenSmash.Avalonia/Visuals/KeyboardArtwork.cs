@@ -54,7 +54,7 @@ internal sealed class KeyMap(string iniPath)
         keys = Buttons.ToDictionary(b => b, b => (Line(b) ?? Standard.GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray());
     }
     public int[] Keys(string button) { Read(); return keys[button]; }
-    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => UiLocale.Text(Name(k))));
+    public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k == 8 ? "Back" : UiLocale.Text(Name(k))));   // (Back: as it is printed on the drawn key, and it fits)
     public bool Changed(string button) => string.Join(',', Keys(button).Select(Name)) != Standard.GetValueOrDefault(button, "");
     public IEnumerable<string> On(int code) => Buttons.Where(b => Keys(b).Contains(code));
 
@@ -65,7 +65,7 @@ internal sealed class KeyMap(string iniPath)
         "LSTICK" => "Left stick click", "RSTICK" => "Right stick click", "WALK" => "Walk", _ => PadProfile.ButtonLabel(button),
     });
 
-    public void Begin(string button, IEnumerable<int> held) { Capturing = button; before = [.. held]; Status = UiLocale.Format("Press a key for {0}. Esc to cancel.", Called(button)); }
+    public void Begin(string button, IEnumerable<int> held, bool pad = false) { Capturing = button; before = [.. held]; Status = UiLocale.Format(pad ? "Choose a key for {0}." : "Press a key for {0}. Esc to cancel.", Called(button)); }
     public bool Cancel() { if (Capturing == null) return false; Capturing = null; Status = "Cancelled."; return true; }
     public void LetGo(int code) => before.Remove(code);
     // A key pressed while one is waited for. (One still held from before does not count.)
@@ -133,7 +133,7 @@ public sealed partial class ClassicSurface
             }
             return true;
         }
-        if (_keys && _hover == "" && _remapFocus == "keys:player" && key is Key.Left or Key.Right && _remapFocus == "keys:player" && !_padsOpen) { StepKeyboardPlayer(key == Key.Right ? 1 : -1); return true; }
+        if (_keys && _hover == "" && _remapFocus == "keys:player" && !_padsOpen && key is Key.Left or Key.Right) { StepKeyboardPlayer(key == Key.Right ? 1 : -1); return true; }
         return key is Key.Space or Key.Tab or Key.Back;   // (they only light up)
     }
     void StepKeyboardPlayer(int way) => Said(() => { _keyMap!.StepPlayer(way); _iniValues["keyboard_player"] = _keyMap.Player; });
@@ -142,13 +142,13 @@ public sealed partial class ClassicSurface
     {
         if (!id.StartsWith("keys:") || _keyMap is not { } map) return false;
         _padsOpen = false; string b = id[(id.LastIndexOf(':') + 1)..];
-        if (id.StartsWith("keys:set:")) { Said(() => map.Begin(b, _keysHeld)); if (_padKey) _remapFocus = "keys:key:" + (map.Keys(b) is [var first, ..] ? first : 'G'); }
+        if (id.StartsWith("keys:set:")) { Said(() => map.Begin(b, _keysHeld, _padKey)); if (_padKey) _remapFocus = "keys:key:" + (map.Keys(b) is [var first, ..] ? first : 'G'); }
         else if (id.StartsWith("keys:clear:")) { Said(() => map.Default(b)); _remapFocus = _keys ? "keys:set:" + b : ""; }
         else if (id.StartsWith("keys:key:"))
         {   // (a key of the drawn keyboard: the answer, or the button it is for)
             int code = int.Parse(b); string? was = map.Capturing;
             if (was != null) { Said(() => { map.LetGo(code); map.Pressed(code); }); _remapFocus = _keys ? "keys:set:" + was : ""; }
-            else if (map.On(code).FirstOrDefault() is { } on) Said(() => map.Begin(on, _keysHeld));
+            else if (map.On(code).FirstOrDefault() is { } on) Said(() => map.Begin(on, _keysHeld, _padKey));
         }
         else if (id == "keys:player") StepKeyboardPlayer(1);
         else if (id == "keys:less") StepKeyboardPlayer(-1);
@@ -228,13 +228,17 @@ public sealed partial class ClassicSurface
             (x, y, w) => Pairs("Buttons", x, y, w, [("X", "X"), ("A", "A"), ("Y", "Y"), ("B", "B"), ("WALK", "Walk")]),
             (x, y, w) => Cross("Right stick", "RSTICK_", "RSTICK", x, y, w),
         ];
-        if (roomy) for (int i = 0; i < 5; i++) boxes[i](margin + i * ((room - 4 * gap) / 5 + gap), boxesY, (room - 4 * gap) / 5);
+        if (roomy)
+        {   // (two buttons beside each other need more than a cross does, where there is little)
+            float each = (room - 4 * gap) / 5, more = Math.Clamp(190 - each, 0, each * .12f), x = margin;
+            for (int i = 0; i < 5; i++) { float w = i is 2 or 3 ? each + 1.5f * more : each - more; boxes[i](x, boxesY, w); x += w + gap; }
+        }
         else for (int i = 0; i < 5; i++) { int n = i < 3 ? 3 : 2, at = i < 3 ? i : i - 3; float w = (room - (n - 1) * gap) / n; boxes[i](margin + at * (w + gap), boxesY + i / 3 * (boxH + gap), w); }
 
         float boardY = boxesY + (roomy ? boxH : 2 * boxH + gap) + 16;
         PaintKeys(g, map, margin, boardY, room, bottom - boardY, focus, held, At);
         foreach (var paint in later) paint();
-        if (focus != "" && _help == "" && map.Capturing == null) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("none"));
+        if (focus != "" && _help == "" && map.Capturing == null) _help = KeyMap.Called(focus) + ": " + (map.Shown(focus) is { Length: > 0 } key ? key : UiLocaleText("None"));
     }
 
     // ---- the drawn keyboard ----
@@ -309,7 +313,7 @@ public sealed partial class ClassicSurface
         if (!used) { Print(face.X + face.Width / 2, face.Y + face.Height / 2, u * .3f * s, ink); return; }
         float small = u * .23f * s, pw = arrow ? small * .8f : Math.Min(WordWidth(print, small), face.Width - 8 * s);
         Print(face.X + 5 * s + pw / 2, face.Y + 4 * s + small * .45f, small, ArtworkTheme.Mix(ink, top, .35f));
-        float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .62f;
+        float z = u * .5f * s, step = z * 1.12f, cx0 = face.X + face.Width / 2 + (does.Length == 1 ? u * .07f * s : 0) - (does.Length - 1) * step / 2, cy0 = face.Y + face.Height * .63f;
         if (does.Length * step > face.Width) { z = face.Width / does.Length * .86f; step = z * 1.1f; cx0 = face.X + face.Width / 2 - (does.Length - 1) * step / 2; }
         for (int i = 0; i < does.Length; i++) ButtonSign(g, does[i], cx0 + i * step, cy0, z);
     }

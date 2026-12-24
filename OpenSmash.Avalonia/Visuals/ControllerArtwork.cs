@@ -379,18 +379,18 @@ public sealed partial class ClassicSurface
             float from = l + 6 * s, room = w - 12 * s;
             void Name(float cx, float cy, Color c)
             {
-                float px = 15 * s; px *= Math.Min(1, (beside ? 30 * s : w - (undoable ? 44 : 4) * s) / WordWidth(label, px));
+                float px = 15 * s; px *= Math.Min(1, (beside ? Math.Min(30 * s, w * .36f - 3 * s) : w - (undoable ? 44 : 4) * s) / WordWidth(label, px));
                 PaintWord(d, label, cx, cy, px, c);
             }
             if (beside)
             {   // (the name on a dark end of the box)
-                float end = 34 * s; var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
+                float end = Math.Min(34 * s, w * .36f); var clip = d.Save(); d.SetClip(new RectangleF(l, top, end, bh));
                 using (var p = ArtworkTheme.RoundRect(l, top, w, bh, 4 * s)) using (var br = new SolidBrush(OptSlate)) d.FillPath(br, p);
                 d.Restore(clip); Name(l + end / 2, top + bh / 2, Color.White); from += end; room -= end + (undoable ? 18 * s : 0);
             }
             else if (bare) room -= undoable ? 18 * s : 0;
             else Name(l + w / 2, t + 8 * s, OptInk);
-            string value = capturing ? "Press..." : text; if (value == "") return;
+            string value = capturing ? w < 84 * s ? "..." : "Press..." : text; if (value == "") return;
             if (bare && (value is "dpup" or "dpdown" or "dpleft" or "dpright"))
             {   // (an arrow on that arm)
                 float cx = from + room / 2, cy = top + bh / 2, a = 8 * s;
@@ -404,7 +404,7 @@ public sealed partial class ClassicSurface
             }
             else
             {
-                float vpx = 17 * s, vw = WordWidth(value, vpx); if (vw > room) vpx *= Math.Max(.5f, room / vw);
+                float vpx = 17 * s, vw = WordWidth(value, vpx); room = Math.Max(room, Math.Min(vw, room + 6 * s)); if (vw > room) vpx *= Math.Max(.5f, room / vw);
                 string cut = UiLocaleText(value); while (cut.Length > 2 && WordWidth(cut, vpx) > room + 1) cut = cut.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 PaintWord(d, cut, from + room / 2, top + bh / 2, vpx, ink);
             }

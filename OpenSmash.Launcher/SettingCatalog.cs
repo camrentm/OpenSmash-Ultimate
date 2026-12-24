@@ -147,9 +147,9 @@ namespace OpenSmash.Launcher
             new() { Key = "remap", Tab = "Controls", Section = "Controllers", Label = "Button layout", Kind = SettingKind.Button,
                     Values = new[] { "open" }, Labels = new[] { "Remap" } },
             // (for every controller; the Windows launcher has them on its Button layout page, for each kind of controller)
-            new() { Key = "dpad_moves", Tab = "Controls", Section = "Controllers", Label = "D-pad moves", In = SettingLaunchers.Avalonia,
+            new() { Key = "dpad_moves", Tab = "Controls", Section = "Controllers", Label = "D-pad moves", GameLabel = "D-pad moves", In = SettingLaunchers.Avalonia,
                     Values = OnOff, Labels = OnOffLabels },
-            new() { Key = "stick_taunts", Tab = "Controls", Section = "Controllers", Label = "Stick taunts", In = SettingLaunchers.Avalonia,
+            new() { Key = "stick_taunts", Tab = "Controls", Section = "Controllers", Label = "Stick taunts", GameLabel = "Stick taunts", In = SettingLaunchers.Avalonia,
                     Values = OnOff, Labels = OnOffLabels },
             new() { Key = "sticks", Tab = "Controls", Section = "Controllers", Label = "Calibrate sticks", Kind = SettingKind.Button, In = SettingLaunchers.WinForms,   // (dead zone and outer zone for the pad: StickPage.cs; in Avalonia they are on the Button layout page)
                     Values = new[] { "open" }, Labels = new[] { "Start" } },
