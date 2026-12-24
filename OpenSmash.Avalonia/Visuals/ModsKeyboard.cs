@@ -73,7 +73,7 @@ public sealed partial class ClassicSurface
             else if(_sel<ModActionCount){if(ModActionIds[_sel]!="act:add"||!Busy)Activate(ModActionIds[_sel]);}
             else if(picked>=0)
             {
-                Activate(_modPart switch{"remove"=>"modremove:","pick"=>"modpick:dd:","open"=>"modopen:",_=>"modtoggle:"}+picked);
+                Activate(_modPart switch{"remove"=>"modremove:","folder"=>"modfolder:","pick"=>"modpick:dd:","open"=>"modopen:",_=>"modtoggle:"}+picked);
                 if(_modPart=="pick")_dropdownHoverIndex=_modLines[picked].Active;
             }
             return true;

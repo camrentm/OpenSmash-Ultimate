@@ -100,7 +100,9 @@ static class MemoryChecks
                 s.OpenPlayMenu("");
                 foreach (string page in new[] { "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
                 await Task.Delay(20000); await Report("20 s later");
-                s.StartingGame = true; s.InvalidateVisual(); await Task.Delay(Wait); await Report("a game starts"); s.StartingGame = false;
+                s.StartingGame = true; s.InvalidateVisual(); await Task.Delay(Wait); await Report("a game starts");
+                s.GameRunning = true; s.GameOpened(); await Task.Delay(300); await s.LetGoOfCard(); await Report("behind the game");   // (as it is hidden: BehindGame.cs)
+                s.BackInSight(); s.GameRunning = false;
             }
             catch (Exception error) { Console.WriteLine(error); }
             finally { stop.Cancel(); }
@@ -127,7 +129,7 @@ static class MemoryChecks
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int QueryVideoMemoryInfo(IntPtr self, uint node, int segment, out VideoMemory info);
     struct VideoMemory { public ulong Budget, Used, Free, Reserved; }
     static T Method<T>(IntPtr self, int at) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self), at * IntPtr.Size));
-    static (long Own, long Shared)? CardMemory()
+    internal static (long Own, long Shared)? CardMemory()
     {
         if (!OperatingSystem.IsWindows() || CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) != 0) return null;
         (long own, long shared) = (0, 0); var three = new Guid("645967A4-1392-4310-A798-8053CE3E93FD");   // (IDXGIFactory1, IDXGIAdapter3)

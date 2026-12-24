@@ -56,7 +56,7 @@ static class PadTourChecks
                     if ((string)Get("_modBar")! is { Length: > 0 } bar) return bar;
                     var actions = (string[])typeof(ClassicSurface).GetField("ModActionIds", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
                     if (sel < actions.Length) return actions[sel];
-                    return (string)Get("_modPart")! switch { "remove" => "modremove:", "pick" => "modpick:dd:", "open" => "modopen:", _ => "modtoggle:" } + (sel - actions.Length);
+                    return (string)Get("_modPart")! switch { "remove" => "modremove:", "folder" => "modfolder:", "pick" => "modpick:dd:", "open" => "modopen:", _ => "modtoggle:" } + (sel - actions.Length);
                 case "settings":
                     if (s.InColumn) return "tab:" + Get("_settingsTab");
                     if (s.OnPadPage) return s.RemapFocus;

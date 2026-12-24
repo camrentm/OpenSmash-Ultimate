@@ -106,6 +106,8 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save); StartTimes.Drawn();
             // (what Skia made for itself on the card and has not used for a while goes, not only when its room is full)
             if (lease.GrContext is { } card && Environment.TickCount64 - _tidiedAt > Math.Min(2000, Unused)) { _tidiedAt = Environment.TickCount64; card.PurgeUnusedResources(Unused); }
+            // (the last frame before the window hides for a game: BehindGame.cs)
+            if (CardPictures.Resting is { } drawn && lease.GrContext is { } all) { all.Flush(); all.PurgeUnusedResources(0); drawn(); }
         }
     }
 }
