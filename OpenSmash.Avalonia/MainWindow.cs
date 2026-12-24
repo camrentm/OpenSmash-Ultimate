@@ -66,7 +66,7 @@ public sealed partial class MainWindow : Window
                 Position=new PixelPoint(screen.WorkingArea.X+(screen.WorkingArea.Width-w)/2,screen.WorkingArea.Y+(screen.WorkingArea.Height-h)/2);
             }
         };
-        Closed+=(_,_)=>{_closed=true;ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
+        Closed+=(_,_)=>{_closed=true;_=_fileCheckCancel?.CancelAsync();ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
         if(enableBackgroundActions)Activated+=(_,_)=>{if(_opened)_=CheckExternalChanges();};
         if(enableBackgroundActions)Activated+=(_,_)=>_=ArenaLook();   // (installed, updated or started by SSBU Arena itself meanwhile)
         Activated+=(_,_)=>Surface.InvalidateVisual();   // (Pace.cs)
@@ -226,23 +226,6 @@ public sealed partial class MainWindow : Window
         catch(Exception error){Surface.Alert("OPENSMASH",error.Message);}
     }
 
-    async Task CheckFiles()
-    {
-        if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. Firmware can be left empty.");return;}
-        if(Surface.CheckingFiles)return;
-        var p=RequireProject();var output=new StringBuilder();Surface.CheckingFiles=true;
-        try
-        {
-            await EnsureToolsPython();
-            await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","gamefiles.py"),Surface.GameFolder,"--keys",Surface.KeysFolder,"--json"],p.Root),line=>output.AppendLine(line),CancellationToken.None);
-        }
-        finally{Surface.CheckingFiles=false;}
-        string json=output.ToString();
-        JsonDocument doc;
-        try{doc=JsonDocument.Parse(json);}   // (the check itself stopped: its last line says why)
-        catch(JsonException){string last=json.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).LastOrDefault()??"";Surface.Alert("The check stopped",last==""?"The files could not be checked. Try again.":last);return;}
-        using(doc)Surface.ShowFileCheck(doc.RootElement);
-    }
     bool _blockAsked;
     // Closing every program of a build, or clearing away an unpacked download, takes a moment: not on the window's thread.
     void StopInstall() { if(_installerCancel is not { } cancel)return;Surface.StoppingInstall();_=cancel.CancelAsync(); }
@@ -262,6 +245,7 @@ public sealed partial class MainWindow : Window
         var options=new Commands.InstallOptions(Surface.GameFolder,Surface.KeysFolder,Surface.FirmwareFolder,Surface.Username,Surface.Jobs,
             Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
         Directory.CreateDirectory(p.PathIn("build","logs"));
+        await EndFileCheck();if(Surface.IsInstalling)return;
         Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;var awake=new KeepAwake();
         try
         {

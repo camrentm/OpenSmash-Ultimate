@@ -158,7 +158,7 @@ public sealed partial class ClassicSurface
         {
             var steps = _steps.Select(st => new SetupStep(st.Title, st.State, st.State switch
             {
-                "run" when st.Total > 0 && !st.EstP => $"{st.Done:N0} / {st.Total:N0}" + (st.Msg == "MB" ? " MB" : ""), "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
+                "run" when st.Total > 0 && !st.EstP => st.Msg == "MB" ? Megabytes($"{st.Done:N0} / {st.Total:N0}") : $"{st.Done:N0} / {st.Total:N0}", "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
                 "skip" => "Skipped", "dry" => "Would run", "fail" or "stop" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
             }, st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
             string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((DateTime.Now - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
