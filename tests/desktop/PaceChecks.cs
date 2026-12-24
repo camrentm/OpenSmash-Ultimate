@@ -24,7 +24,7 @@ static class PaceChecks
         int Painted(double seconds)
         {   // (the test's own screen: 60 frames a second)
             int before = s.Painted; var clock = Stopwatch.StartNew();
-            while (clock.Elapsed.TotalSeconds < seconds) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Thread.Sleep(10); }
+            while (clock.Elapsed.TotalSeconds < seconds) { Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); s.PollMenuPads(); Thread.Sleep(10); }   // (the pads by hand: at rest no timer goes off here)
             return s.Painted - before;
         }
         void Rest() { woken.SetValue(s, (double)woken.GetValue(s)! - 60); Painted(.2); }
@@ -36,6 +36,16 @@ static class PaceChecks
             Check(resting <= 1, $"a page that nobody touches is hardly painted ({resting} times in a second and a half)");
             s.Navigate("settings"); int woke = Painted(.5);
             Check(woke > 4, $"it moves again at once ({woke} times in half a second)");
+            var pads = new PadMenuChecks.FakePads(); pads.List.Add(new OpenSmash.Launcher.PadDevice(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));
+            s.PadSourceFactory = () => pads; typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []); s.Navigate("play"); Painted(1.2);
+            foreach (string control in new[] { "dpright", "dpdown" })
+            {
+                Rest(); int still = Painted(1);
+                pads.Held.Add(control); int pressed = Painted(.5); pads.Held.Clear(); Painted(.1);
+                Check(still <= 1 && pressed > 4, $"a controller wakes it at once ({control}: {still} times in the second before, {pressed} in the half second after)");
+            }
+            s.Navigate("remap"); Painted(1); Rest(); int quiet = Painted(1); pads.L = (12000, 0); int stirred = Painted(.4); pads.L = (0, 0);
+            Check(quiet <= 1 && stirred > 3, $"the button layout wakes when a stick moves ({quiet}, {stirred})"); s.Navigate("play");
             // (asked, not waited for: without a real screen nothing slows the frames down, and they would never end)
             double Pace() => (double)typeof(ClassicSurface).GetMethod("Pace", Any)!.Invoke(s, null)!;
             void Since(double seconds) => woken.SetValue(s, (double)typeof(ClassicSurface).GetProperty("Now", Any)!.GetValue(s)! - seconds);

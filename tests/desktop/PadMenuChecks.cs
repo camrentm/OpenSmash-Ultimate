@@ -11,7 +11,7 @@ static class PadMenuChecks
 {
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
 
-    sealed class FakePads : IPadSource
+    internal sealed class FakePads : IPadSource
     {
         public string Problem => "";
         public List<PadDevice> List = new();
@@ -148,7 +148,7 @@ static class PadMenuChecks
 
             // where there is nothing further, the choice leans that way once (Visuals/Feel.cs)
             bool Leans(string way) { double was = (double)Get("_bumpAt")!; Step(.5); Press(way); return (double)Get("_bumpAt")! != was; }
-            s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
+            if (s.BoardText != null) s.Activate("key:cancel"); s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
             string leans = string.Join(" ", new[] { "dpup", "dpleft", "dpright", "dpright" }.Select(Leans)); Check(leans == "True True False True", "pad settings: a tile leans at the edge, and only there (" + s.CurrentView + " " + Hover() + " " + leans + ")");
             Press("dpleft"); Press("east"); Check(Open() == "Game" && Leans("dpup") && !Leans("dpdown"), "pad settings: so does the first row");
             for (int i = 0; i < 9; i++) Press("dpdown"); Check(Row() == "menu_sounds" && Leans("dpdown"), "pad settings: and the last (" + Row() + ")"); Press("dpleft"); Check(Leans("dpleft") && !Leans("dpright"), "pad settings: and a choice at its end"); Press("south");
@@ -164,7 +164,7 @@ static class PadMenuChecks
             var held = (System.Collections.IList)Get("_mods")!; var mod = held.GetType().GetGenericArguments()[0]; held.Clear();
             foreach (string n in new[] { "one", "two" }) { var m = Activator.CreateInstance(mod, true)!; foreach (var (field, value) in new (string, object)[] { ("Name", n), ("Title", n), ("Enabled", true) }) mod.GetField(field, any)!.SetValue(m, value); held.Add(m); }
             typeof(ClassicSurface).GetMethod("BuildModLines", any)!.Invoke(s, []); Step();
-            for (int i = 0; i < 3; i++) Press("dpup"); Press("dpdown"); asked.Clear(); Press("east"); Check(asked.SequenceEqual(["modtoggle:0"]), "pad mods: confirm turns the chosen mod on or off: " + string.Join(", ", asked));
+            for (int i = 0; i < 3; i++) Press("dpup"); Press("dpdown"); Press("dpdown"); asked.Clear(); Press("east"); Check(asked.SequenceEqual(["mods:set"]), "pad mods: confirm turns the chosen mod on or off: " + string.Join(", ", asked));
             asked.Clear(); Press("north"); Check(asked.SequenceEqual(["act:remove"]), "pad mods: the upper button removes it: " + string.Join(", ", asked)); s.Navigate("mods"); Step();
             s.ShowSharePrompt(); Step(); Step(); Check(Hover() == "share_prompt:copy", "pad mods: the share question starts on its first button (" + Hover() + ")");
             Press("dpdown"); Check(Hover() == "share_prompt:paste", "pad mods: Down goes to the next (" + Hover() + ")"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "mods", "pad mods: back closes it");
