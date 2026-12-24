@@ -7,7 +7,7 @@ public sealed partial class ClassicSurface
     bool _sharePrompt, _checkModsPrompt;
     string _checkModsText = "";
     List<(string gb, string file, string title)> _checkModsUpdates = [];
-    public IReadOnlyList<(string gb, string file, string title)> ModUpdates => _checkModsUpdates;
+    public IReadOnlyList<(string name, string file, string title)> ModUpdates => _checkModsUpdates;
     public void ShowSharePrompt() { _sharePrompt = true; InvalidateVisual(); }
     /// <summary>What Check found, by the mods' names: whose files are replaced by whose, and what has a newer file (null: GameBanana did not say).</summary>
     public string ModCheckText(IEnumerable<(string[] Mods, string Wins)> shared, string[]? newer)
@@ -25,7 +25,7 @@ public sealed partial class ClassicSurface
                 : UiLocale.Text("Newer on GameBanana:") + "\n" + Lines(newer.ToList()));
     }
 
-    public void ShowModCheck(string text, List<(string gb, string file, string title)> updates)
+    public void ShowModCheck(string text, List<(string name, string file, string title)> updates)
     { _checkModsText = text; _checkModsUpdates = updates; _checkModsPrompt = true; InvalidateVisual(); }
 
     public void ShowGameFailure(string reason, Action openLogs)

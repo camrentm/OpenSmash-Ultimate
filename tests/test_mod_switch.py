@@ -177,7 +177,7 @@ class OsMods(unittest.TestCase):
             def get(path):
                 if path.startswith('/Mod/1?'):
                     raise error(path, code, 'no', {}, None)
-                return {'_aFiles': [{'_idRow': 5, '_tsDateAdded': 1}, {'_idRow': 9, '_tsDateAdded': 2, '_sFile': 'new.zip'}]}, None
+                return {'_aFiles': [{'_idRow': 9, '_tsDateAdded': 2, '_sFile': 'new.zip'}]}, None
             return unittest.mock.patch.object(os_mods.mods, 'gamebanana_get', get)
         with answer(404):
             self.assertEqual([(u['name'], u['file_id']) for u in os_mods.mods.updates(self.tree)], [('Beta', 9)])

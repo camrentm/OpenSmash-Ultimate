@@ -31,16 +31,26 @@ public sealed partial class MainWindow
             var conflicts = ModResult(await Python("os_mods.py", "conflicts"));
             var shared = conflicts.GetProperty("conflicts").EnumerateArray().Select(item =>
                 (item.GetProperty("mods").EnumerateArray().Select(m => m.GetString() ?? "").ToArray(), item.GetProperty("wins").GetString() ?? "")).ToList();
-            List<(string gb, string file, string title)>? available = null;   // (GameBanana did not say: what was found here is still shown)
+            List<(string name, string file, string title)>? available = null;   // (GameBanana did not say: what was found here is still shown)
             try
             {
                 available = ModResult(await Python("os_mods.py", "updates")).GetProperty("updates").EnumerateArray().Select(item =>
-                    (gb: item.GetProperty("gamebanana").GetString() ?? "", file: item.GetProperty("file_id").ToString(), title: item.GetProperty("title").GetString() ?? "")).ToList();
+                    (name: item.GetProperty("name").GetString() ?? "", file: item.GetProperty("file_id").ToString(), title: item.GetProperty("title").GetString() ?? "")).ToList();
             }
             catch (InvalidOperationException) { }
-            Surface.ShowModCheck(Surface.ModCheckText(shared, available?.Select(item => item.title).ToArray()), available ?? []);
+            Surface.ShowModCheck(Surface.ModCheckText(shared, available?.Select(item => item.title).Distinct().ToArray()), available ?? []);
         }
         finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
+    }
+
+    // (each download once, though it may have brought many folders; one that fails does not stop the others)
+    async Task UpdateMods()
+    {
+        var failed = new List<string>(); string why = "";
+        foreach (var mod in Surface.ModUpdates.GroupBy(item => item.file).ToList())
+            try { await ModCommand("update", [mod.Key, .. mod.Select(item => item.name)]); }
+            catch (InvalidOperationException error) { failed.Add(mod.First().title); why = PlainCause(error.Message); }
+        if (failed.Count > 0) Surface.Alert("Check mods", UiLocale.Format("Not updated: {0}", string.Join(", ", failed)) + "\n\n" + UiLocale.Text(why));
     }
 
     async Task AddLocalMod()

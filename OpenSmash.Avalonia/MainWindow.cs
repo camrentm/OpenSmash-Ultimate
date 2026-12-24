@@ -188,7 +188,7 @@ public sealed partial class MainWindow : Window
                 case "mods:pastecode":await PasteModCode();break;
                 case "mods:export":await ShareModList(true);break;
                 case "mods:import":await ShareModList(false);break;
-                case "mods:update":foreach(var update in Surface.ModUpdates)await ModCommand("install",[update.gb,update.file]);break;
+                case "mods:update":await UpdateMods();break;   // (ModLists.cs)
                 case "act:add":await AddLocalMod();break;
                 case "setup_start":case "setup_again":
                     Surface.PluginActivity(true);
@@ -360,7 +360,7 @@ public sealed partial class MainWindow : Window
     {
         if(Surface.ModsRunning)throw new InvalidOperationException("Close the mod manager before changing mods here.");
         if(Surface.OperationRunning)throw new InvalidOperationException("Wait for the current mod operation to finish.");
-        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","add"=>"Adding mod","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
+        Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","add"=>"Adding mod","update"=>"Updating mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
         _modMutationVersion++;
         Surface.OperationRunning=true;Surface.InvalidateVisual();
         bool pluginJob=command is "enable" or "disable" or "refresh" or "build";
@@ -372,10 +372,10 @@ public sealed partial class MainWindow : Window
         if(line==null)throw new InvalidOperationException(result);
         using var document=JsonDocument.Parse(line[7..]);if(!document.RootElement.GetProperty("ok").GetBoolean())throw new InvalidOperationException(result);
         if(command=="enable"&&names!=null)new ModChanges(RequireProject()).Remember(names);
-        if(command is "install" or "add"&&document.RootElement.TryGetProperty("names",out var added))
+        if(command is "install" or "add" or "update"&&document.RootElement.TryGetProperty("names",out var added))
             new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!).Where(n=>n!=null));
         if(refresh)await RefreshMods();
-        if(command is "enable" or "install" or "add")_dismissedPluginState=PluginPromptState();
+        if(command is "enable" or "install" or "add" or "update")_dismissedPluginState=PluginPromptState();
         }
         finally{if(pluginJob)Surface.PluginBuildActivity(false);Surface.OperationRunning=false;Surface.InvalidateVisual();}
     }

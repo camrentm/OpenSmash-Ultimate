@@ -249,7 +249,7 @@ def remove_folder(folder):
     link = stat.S_ISLNK(st.st_mode) or (
         reparse and tag in (stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT))
     if link:
-        os.rmdir(folder)
+        (os.rmdir if os.name == "nt" else os.unlink)(folder)   # (elsewhere a link to a folder is a file)
         return
     shutil.rmtree(folder)
 
@@ -644,10 +644,17 @@ def import_list(tree, path, log=print, progress=None):
     return out
 
 
+def file_stem(name):
+    """A download's name without its version: "red_suit_v1.2_3f2a1.zip" -> "redsuit" (GameBanana adds the five letters)."""
+    stem = re.sub(r"_[0-9a-f]{5}$", "", os.path.splitext(str(name or "").lower())[0])
+    return re.sub(r"[^a-z]+", "", re.sub(r"(?<![a-z])(v|ver|version)(?=[\W_]*\d)", "", stem))
+
+
 def updates(tree):
     """[{"name", "title", "installed", "newest", "file_id"}] for each GameBanana mod whose page has a file newer
     than the one installed (by GameBanana's upload date; a mod installed from a file the page no longer lists
-    counts as out of date)."""
+    counts as out of date). While its own file is still there, a newer one with another name is another choice
+    ("blue.zip" beside "red.zip"), not its update."""
     state = tree.load()
     out = []
     names = [n for n in state["order"] if state["mods"][n].get("gamebanana") and state["mods"][n].get("file_id")]
@@ -669,11 +676,49 @@ def updates(tree):
         if not files:
             continue
         mine = next((f for f in files if str(f.get("_idRow")) == str(m["file_id"])), None)
+        if mine is not None:
+            files = [f for f in files if f is mine or file_stem(f.get("_sFile")) == file_stem(mine.get("_sFile"))]
         newest = max(files, key=lambda f: f.get("_tsDateAdded") or 0)
+        if any(str(o.get("gamebanana")) == str(m["gamebanana"]) and str(o.get("file_id")) == str(newest.get("_idRow"))
+               for o in state["mods"].values()):   # (it is here already, beside the older one)
+            continue
         if mine is None or (newest.get("_tsDateAdded") or 0) > (mine.get("_tsDateAdded") or 0):
             out.append({"name": n, "title": m.get("title", n), "installed": m.get("file", ""), "newest": newest.get("_sFile", ""),
                         "file_id": newest.get("_idRow")})
     return out
+
+
+def gamebanana_update(tree, names, file_id, progress=None):
+    """Install the newer file of the mod that the folders `names` came from, in their place: under the same
+    name where there is one of each (presets know mods by it), on or off and in the order as they were.
+    The old folders go once the new ones are there."""
+    state = tree.load()
+    names = [n for n in state["order"] if n in names]
+    pages = {state["mods"][n].get("gamebanana") for n in names}
+    if len(pages) != 1 or None in pages:
+        raise Error("that mod is not installed")
+    was = {n: bool(state["mods"][n].get("enabled")) for n in names}
+    added = gamebanana_install(tree, pages.pop(), file_id, progress)
+    state = tree.load()
+    at = state["order"].index(names[0])
+    names = [n for n in names if n not in added]   # (the same file again took its folder already)
+    fresh = {}   # (the new folder: the name it takes)
+    for n in added:
+        base = names[0] if len(added) == len(names) == 1 else re.sub(r" \(\d+\)$", "", n)
+        fresh[n] = base if base in names and base not in fresh.values() else n
+    for n in names:
+        remove_folder(os.path.join(tree.mods, n))
+        state["mods"].pop(n)
+    for n, final in fresh.items():
+        entry = state["mods"].pop(n)
+        if n != final:
+            os.rename(os.path.join(tree.mods, n), os.path.join(tree.mods, final))
+        entry["enabled"] = was[final] if final in was else entry.get("enabled", True) and any(was.values())
+        state["mods"][final] = entry
+    rest = [n for n in state["order"] if n not in names and n not in fresh]
+    state["order"] = rest[:at] + list(fresh.values()) + rest[at:]
+    tree.save(state)
+    return list(fresh.values())
 
 
 # ---- applying --------------------------------------------------------------------------------

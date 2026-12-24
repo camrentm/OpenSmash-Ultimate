@@ -392,6 +392,8 @@
     "{0} installed.": "{0} instalado.",
     "1 plugin is missing": "Falta 1 plugin",
     "{0} plugins are missing": "Faltan {0} plugins",
+    "Updating mods": "Actualizando los mods",
+    "Not updated: {0}": "Sin actualizar: {0}",
     "GameBanana did not answer": "GameBanana no responde",
     "Check your internet connection, then try again.": "Revisa tu conexión a internet e inténtalo de nuevo.",
     "No mods found": "No se encontraron mods",

@@ -902,6 +902,8 @@
     "{0} installed.": "已安装 {0}。",
     "1 plugin is missing": "缺少 1 个插件",
     "{0} plugins are missing": "缺少 {0} 个插件",
+    "Updating mods": "正在更新模组",
+    "Not updated: {0}": "未更新：{0}",
     "GameBanana did not answer": "GameBanana 没有响应",
     "Check your internet connection, then try again.": "请检查网络连接，然后重试。",
     "No mods found": "未找到模组",
