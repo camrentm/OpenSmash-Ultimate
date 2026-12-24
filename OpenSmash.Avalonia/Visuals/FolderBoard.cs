@@ -175,7 +175,7 @@ public sealed partial class ClassicSurface
             for (int i = (int)first; i < Math.Min(f.Rows.Count, (int)MathF.Ceiling(first) + FolderRows); i++)
             {
                 string id = "folder:row:" + i; bool on = _hover == id; if (on) chosen = i; if (on != (pass == 1)) continue;
-                var row = f.Rows[i]; float ry = list + (i - first) * pitch; var lean = g.Save(); if (on) Lean(g);
+                var row = f.Rows[i]; float ry = list + (i - first) * pitch; var lean = g.Save(); Sink(g, id, left, ry, rw, rowH, .985f); if (on) Lean(g);
                 OptRow(g, left, ry, rw, rowH, left + rw - 70 * s, "folder", [], 20 * s, on, OptSince(id));
                 string shown = row.Name; float room = rw - 70 * s - rowH * 1.5f; while (shown.Length > 1 && ArtworkTheme.TextWidth(g, shown, name, 0, false) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
                 ArtworkTheme.DrawText(g, shown, name, A(on ? Color.White : ArtworkTheme.Fade(Color.FromArgb(255, 228, 234, 242), row.Hidden ? .62f : 1)), left + rowH * 1.24f, ry, room, rowH, localize: false);

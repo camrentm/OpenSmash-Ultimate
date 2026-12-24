@@ -67,26 +67,14 @@ public sealed partial class ClassicSurface
         _smash = defaults; ArtworkTheme.Line = ArtworkTheme.Fade(ArtworkTheme.Text, .14f);
         ApplyLogoTheme();
         ApplyWindowIcon();
-        _settingEdit.Background = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Bg2));
-        _settingEdit.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text)); _username.Foreground = Avalonia.Media.Brush.Parse(Hex(OptInk));
+        _settingEdit.Foreground = _settingEdit.CaretBrush = _username.Foreground = _username.CaretBrush = Avalonia.Media.Brush.Parse(Hex(OptInk));   // (their fields are light in every theme)
         _settingEdit.SelectionBrush = _username.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));
-        _settingEdit.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Dim));
-        OwnBox(_settingEdit); OwnBox(_username);
+        _settingEdit.PlaceholderForeground = Avalonia.Media.Brush.Parse(Hex(Color.FromArgb(255, 110, 120, 128)));
+        Bare(_settingEdit); Bare(_username);
         if (_marketplaceReady) _ = MarketplaceScript(ThemeScript());
         InvalidateVisual();
     }
 
-    // The page draws the boxes to write in: under the pointer and while written in, the theme would lay its own black one with a red edge over them.
-    static void OwnBox(Avalonia.Controls.TextBox box)
-    {
-        foreach (string state in new[] { "PointerOver", "Focused" })
-        {
-            box.Resources["TextControlBackground" + state] = box.Background;
-            box.Resources["TextControlForeground" + state] = box.Foreground;
-            box.Resources["TextControlBorderBrush" + state] = Avalonia.Media.Brushes.Transparent;
-        }
-        box.Resources["TextControlBorderThemeThicknessFocused"] = new Avalonia.Thickness(0);
-    }
     static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     string ThemeScript()

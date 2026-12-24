@@ -181,6 +181,12 @@ public sealed partial class ClassicSurface
         return split + h * .21f + 18 * s;
     }
 
+    // A row's own button gives way while it is held, as every other one (SettingsMenu.cs Sink).
+    void SinkPill(Graphics g, string id, string label, float x, float y, float w, float h, bool on)
+    {
+        var st = g.Save(); Sink(g, id, x, y, w, h, .94f); OptPill(g, label, x, y, w, h, on); g.Restore(st);
+    }
+
     void PaintPathRow(Graphics g, string id, string mark, string title, string path, string status, bool? ok, string hint, float x, float y, float w, float h, string? pick = null)
     {
         pick ??= "pick:" + id;
@@ -189,9 +195,9 @@ public sealed partial class ClassicSurface
         float from = SetupRow(g, on, mark, title, x, y, w, h, x + Math.Min(330 * s, w * .34f), hint), py = y + (h - ph) / 2;
         if (clear)
         {
-            OptPill(g, "Clear", end - pw, py, pw, ph, Sel("clear:" + id)); AddHit("clear:" + id, end - pw - 6 * s, y, pw + 6 * s + 22 * s, h); end -= pw + 14 * s;
+            SinkPill(g, "clear:" + id, "Clear", end - pw, py, pw, ph, Sel("clear:" + id)); AddHit("clear:" + id, end - pw - 6 * s, y, pw + 6 * s + 22 * s, h); end -= pw + 14 * s;
         }
-        OptPill(g, "Browse", end - pw, py, pw, ph, Sel(pick));
+        SinkPill(g, pick, "Browse", end - pw, py, pw, ph, Sel(pick));
         AddHit(pick, x, y, (clear ? end + 7 * s : x + w) - x, h);
         // the folder, and under it what was found there
         float room = end - pw - 22 * s - from; Color tone = ok == false && chosen || SetupMissing(pick) ? SetupRed : ok == true && chosen ? SetupGreen : ArtworkTheme.Fade(OptInk, .75f);
@@ -241,9 +247,10 @@ public sealed partial class ClassicSurface
         foreach (int way in new[] { -1, 1 })
         {
             string id = way < 0 ? "jobs:-" : "jobs:+"; float at = way < 0 ? cx : cx + ctl - pw; bool can = way < 0 ? _jobs > 1 : _jobs < 64;
+            var st = g.Save(); if (can) Sink(g, id, at, y + (h - ph) / 2, pw, ph, .94f);
             OptPill(g, "", at, y + (h - ph) / 2, pw, ph, on, can, false, Hov(id, can && _hover == id));
             using (var b = new SolidBrush(A(can ? OptInk : ArtworkTheme.Fade(OptInk, .4f)))) { g.FillRectangle(b, at + pw / 2 - 8 * s, y + h / 2 - 2 * s, 16 * s, 4 * s); if (way > 0) g.FillRectangle(b, at + pw / 2 - 2 * s, y + h / 2 - 8 * s, 4 * s, 16 * s); }
-            if (can) AddHit(id, at, y, pw, h);
+            g.Restore(st); if (can) AddHit(id, at, y, pw, h);
         }
         PaintName(g, _jobs.ToString(CultureInfo.InvariantCulture), cx + ctl / 2, y + h / 2, 25 * s, OptInk, 0, Color.Transparent);
     }
