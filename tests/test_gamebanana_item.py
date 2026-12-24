@@ -132,6 +132,26 @@ class Update(unittest.TestCase):
         self.run_with_page(lambda: mods.gamebanana_install(self.tree, 1, 5))
         self.assertEqual(self.run_with_page(lambda: mods.updates(self.tree)), [])
 
+    def test_a_shared_pack_keeps_its_switches_and_order(self):
+        self.page(5, "pack.zip", 1, "One/fighter/mario/a.nutexb", "Two/stage/b.nutexb", "Three/sound/c.nutexb")
+        self.run_with_page(lambda: mods.gamebanana_install(self.tree, 1, 5))
+        state = self.tree.load()
+        state["order"] = ["Red Suit - Three", "Red Suit - One", "Red Suit - Two"]
+        state["mods"]["Red Suit - One"]["enabled"] = False
+        self.tree.save(state)
+        with tempfile.TemporaryDirectory() as away:
+            listed = os.path.join(away, "list.json")
+            mods.export_list(self.tree, listed)
+            friend = mods.Tree(os.path.join(away, "friend"))
+            os.makedirs(friend.mods)
+            self.assertEqual(len(mods.plan_list(friend, listed)["install"]), 1)
+            got = self.run_with_page(lambda: mods.import_list(friend, listed, log=lambda *a: None))
+            self.assertEqual((len(got["installed"]), got["already"]), (3, []))
+            self.assertEqual(friend.load()["order"], state["order"])
+            self.assertEqual([friend.load()["mods"][n]["enabled"] for n in state["order"]], [True, False, True])
+            again = mods.import_list(friend, listed, log=lambda *a: None)   # (nothing is asked for again)
+            self.assertEqual((again["installed"], again["already"]), ([], state["order"]))
+
     def test_a_failed_download_changes_nothing(self):
         self.page(5, "red.zip", 1)
         self.run_with_page(lambda: mods.gamebanana_install(self.tree, 1, 5))

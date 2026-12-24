@@ -582,11 +582,22 @@ def read_list(path):
     return data
 
 
-def _list_have(state, m):
-    """The installed mod a list's row means: the same folder name, or the same GameBanana file."""
-    return next((n for n, e in state["mods"].items() if n == m["name"] or
-                 (m.get("gamebanana") and str(e.get("gamebanana")) == str(m["gamebanana"]) and
-                  str(e.get("file_id", "")) == str(m.get("file_id", "")))), None)
+def _list_rows(data):
+    return [m for m in data["mods"] if isinstance(m, dict) and m.get("name")]
+
+
+def _list_file(m):
+    return str(m.get("gamebanana") or ""), str(m.get("file_id", ""))
+
+
+def _list_have(state, m, rows, taken):
+    """The installed mod a list's row means: the same folder name, or the same GameBanana file. A pack is
+    many rows with one file: a folder that another row names, or that a row has already, is not this one's."""
+    if m["name"] in state["mods"] and m["name"] not in taken:
+        return m["name"]
+    named = {r["name"] for r in rows}
+    return next((n for n, e in state["mods"].items() if m.get("gamebanana") and _list_file(e) == _list_file(m)
+                 and n not in taken and n not in named), None)
 
 
 def plan_list(tree, path):
@@ -594,14 +605,15 @@ def plan_list(tree, path):
     "already" (folders here), "missing" (names with no GameBanana source)}."""
     out = {"install": [], "already": [], "missing": []}
     state = tree.load()
-    for m in read_list(path)["mods"]:
-        if not isinstance(m, dict) or not m.get("name"):
-            continue
-        have = _list_have(state, m)
+    rows, asked = _list_rows(read_list(path)), set()
+    for m in rows:
+        have = _list_have(state, m, rows, out["already"])
         if have:
             out["already"].append(have)
         elif m.get("gamebanana"):
-            out["install"].append(m.get("title") or m["name"])
+            if _list_file(m) not in asked:   # (a pack's parts come in one download)
+                out["install"].append(m.get("title") or m["name"])
+            asked.add(_list_file(m))
         else:
             out["missing"].append(m["name"])
     return out
@@ -611,17 +623,19 @@ def import_list(tree, path, log=print, progress=None):
     """Install the mods of a shared list this folder doesn't have (those with a GameBanana source), then turn
     them on or off and order them as the list says. A mod that does not download is named in "failed" and
     the rest go on. Returns {"installed", "already", "missing", "failed"}."""
-    data = read_list(path)
+    rows, asked = _list_rows(read_list(path)), set()
     out = {"installed": [], "already": [], "missing": [], "failed": []}
     names = []
-    for m in data["mods"]:
-        if not isinstance(m, dict) or not m.get("name"):
-            continue
+    for m in rows:
         state = tree.load()
-        have = _list_have(state, m)
+        have = _list_have(state, m, rows, names)
         if have:
-            out["already"].append(have)
+            if have not in out["installed"]:
+                out["already"].append(have)
+        elif m.get("gamebanana") and _list_file(m) in asked:
+            continue   # (a part of a pack that its download does not bring, or that did not download: said once)
         elif m.get("gamebanana"):
+            asked.add(_list_file(m))
             log(f"downloading {m.get('title') or m['name']} from GameBanana")
             try:
                 got = gamebanana_install(tree, m["gamebanana"], m.get("file_id"), progress)
@@ -630,7 +644,7 @@ def import_list(tree, path, log=print, progress=None):
                 out["failed"].append(m.get("title") or m["name"])
                 continue
             out["installed"] += got
-            have = got[0] if got else None
+            have = _list_have(tree.load(), m, rows, names)
         else:
             out["missing"].append(m["name"])
         if have:
