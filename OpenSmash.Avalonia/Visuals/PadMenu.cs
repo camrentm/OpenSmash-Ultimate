@@ -15,7 +15,7 @@ public sealed partial class ClassicSurface
     SharedPads? _menuPads;
     IReadOnlyList<PadDevice> _menuList = [];
     DispatcherTimer? _menuTimer;
-    long _menuMoved; HashSet<string> _menuHeld = [];
+    int[] _menuMoved = []; HashSet<string> _menuHeld = [];
     string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
     double _menuWayAt, _menuScanAt;
     bool _menuSkip, _padKey, _menuSetup;   // (_menuSetup: opened for the setup pages, which read them another way on Windows)
@@ -58,9 +58,11 @@ public sealed partial class ClassicSurface
         }
         if (_remap != null)
         {   // (the layout and the sticks page show what the pads do: they stay awake while something is pressed or moved)
-            long moved = _menuList.Sum(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return (long)(lx / 800) + ly / 800 * 101L + rx / 800 * 10007L + ry / 800 * 1000003L; });
-            if (!held.SetEquals(_menuHeld) || moved != _menuMoved) InvalidateVisual();
-            _menuMoved = moved;
+            // (measured from where they were when that was last shown: a worn stick that trembles between two values does not count)
+            int[] sticks = [.. _menuList.SelectMany(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return new[] { lx, ly, rx, ry }; })];
+            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 700).Any();
+            if (moved) _menuMoved = sticks;
+            if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
         _menuHeld = held;
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
