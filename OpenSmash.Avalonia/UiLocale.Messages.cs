@@ -44,6 +44,15 @@ public static partial class UiLocale
         ("not enough disk space for HDR's update: it needs about {0} GB, {1} GB is free", []),
         ("HDR didn't download (GitHub said {0}): try again later", []),
         ("HDR didn't download ({0}): try again - it carries on from where it stopped", []),
+        ("{0} is incomplete: the file ends before the game's data does (a download or an unpacking cut short, or one part of a split archive).", []),
+        ("There are another game's files here ({0}), but not Super Smash Bros. Ultimate's ({1}).", []),
+        ("There are the files of {0} other games here ({1}), but not Super Smash Bros. Ultimate's ({2}).", []),
+        ("OpenSmash needs version {0}, and this is the game's update {1}: put the {2} update (.nsp) in this folder instead.", []),
+        ("OpenSmash needs version {0}, and this is an early release of the game without its {1} update: put that update (.nsp) in this folder.", []),
+        ("OpenSmash needs version {0}, and this is the game at {1} without its {2} update: put that update (.nsp) in this folder.", []),
+        ("HDR's stage plugin {0} isn't among the plugins yet", []),
+        ("{0} files could not be read: keys missing or too old?", []),
+        ("{0} files under title keys that are not in title.keys, skipped", []),
         ("about {0} h {1} min left", []),
         ("about {0} min left", []),
     ];
@@ -78,6 +87,9 @@ public static partial class UiLocale
             return Format(template, Enumerable.Range(0, found.Groups.Count - 1)
                 .Select(i => found.Groups["p" + i].Value).Select((part, i) => (object)(saidParts.Contains(i) ? MessageLine(part) : part)).ToArray());
         }
-        return line;
+        // (what the check of a folder says is two sentences, each a message: both or none, never half of each language)
+        string[] sentences = sentenceEnd.Split(line), told = sentences.Length > 1 ? sentences.Select(MessageLine).ToArray() : [];
+        return told.Length > 0 && sentences.Zip(told).All(s => s.First != s.Second) ? string.Join(Language is "ja" or "zh-CN" ? "" : " ", told) : line;
     }
+    static readonly Regex sentenceEnd = new(@"(?<=[a-z)}][.:?!]) (?=[A-Z])", RegexOptions.CultureInvariant);
 }

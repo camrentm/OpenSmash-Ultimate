@@ -296,6 +296,9 @@ static class SettingsChecks
         Check(UiLocale.Message(stopped).StartsWith("Das Spiel hat keine genaue Ursache gemeldet. Exit-Code: 9 (0x00000009)."), "a message with numbers is translated, and so is the message inside it");
         Check(UiLocale.Message(path).EndsWith("C:\\{0}\\setup.py") && UiLocale.Message(path) != path, "a path in a message stays as it is");
         Check(UiLocale.Message("Not signed in.\nsynthetic words") == "Nicht angemeldet.\nsynthetic words", "a message is translated line by line, and another program's words are left alone");
+        const string folder = "There are no game files here (.nsp, .xci, .nsz or .nca). ";
+        Check(UiLocale.Message(folder + "Choose the folder with the game's .nsp or .xci and its 13.0.5 update.") == "Hier sind keine Spieldateien (.nsp, .xci, .nsz oder .nca). Wähle den Ordner mit der .nsp oder .xci des Spiels und dem Update 13.0.5.", "two sentences are translated one by one");
+        Check(UiLocale.Message(folder + "Synthetic words.") == folder + "Synthetic words.", "a message is never half translated");
         foreach (string code in UiLocale.Codes.Where(c => c is not ("auto" or "en")))
         {
             UiLocale.Select(code);
