@@ -270,15 +270,23 @@ public sealed partial class ClassicSurface
         var caps = KeyCaps.Where(k => pads || k.X < 18.5f).ToArray(); bool waiting = map.Capturing != null; var of = waiting ? map.Keys(map.Capturing!) : focus != "" ? map.Keys(focus) : [];
         string does = string.Join(';', KeyMap.Buttons.Select(b => string.Join(',', map.Keys(b))));
         RectangleF Place((float X, float Y, float W, float H, int, string) k, float ox, float oy) => new(ox + (14 + k.X * u + 2) * s, oy + (14 + k.Y * u + 2) * s, (k.W * u - 4) * s, (k.H * u - 4) * s);
-        Still(g, $"keyboard:{does}:{pads}:{waiting}", x * s, y * s, bw * s, bh * s, 14 * s, (d, l, t) =>
+        Still(g, $"keyboard:{pads}", x * s, y * s, bw * s, bh * s, 14 * s, (d, l, t) =>
         {
             // (a body as the controllers': dark, lit from above, on a soft shadow)
             for (int i = 5; i > 0; i--) using (var p = ArtworkTheme.RoundRect(l - i * 1.6f * s, t + (4 - i * 1.2f) * s, (bw + i * 3.2f) * s, (bh + i * 2f) * s, (18 + i) * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .05f))) d.FillPath(b, p);
             using (var p = ArtworkTheme.RoundRect(l - 3 * s, t - 3 * s, (bw + 6) * s, (bh + 6) * s, 18 * s)) using (var b = new SolidBrush(Color.FromArgb(255, 16, 18, 22))) d.FillPath(b, p);
             using (var p = ArtworkTheme.RoundRect(l, t, bw * s, bh * s, 15 * s)) using (var b = new LinearGradientBrush(new RectangleF(l, t, bw * s, bh * s), Color.FromArgb(255, 74, 79, 88), Color.FromArgb(255, 38, 42, 49), LinearGradientMode.Vertical)) d.FillPath(b, p);
             using (var p = ArtworkTheme.RoundRect(l + 2 * s, t + 2 * s, (bw - 4) * s, (bh - 4) * s, 13 * s)) using (var pen = new Pen(ArtworkTheme.Fade(Color.White, .1f), 1.5f * s)) d.DrawPath(pen, p);
-            foreach (var k in caps) KeyCap(d, Place(k, l, t), k.Code, k.Print, map.On(k.Code).ToArray(), 0, false, waiting && KeyMap.Usable(k.Code), u);
         });
+        // (each row of keys a picture of its own: all of them at once would hold up a frame)
+        for (int row = 0; row < 5; row++)
+        {
+            var keys = caps.Where(k => (int)k.Y == row).ToArray(); float ky = y + 14 + row * u;
+            Still(g, $"keys:{row}:{does}:{pads}:{waiting}", x * s, ky * s, bw * s, 2 * u * s, 8 * s, (d, l, t) =>
+            {
+                foreach (var k in keys) KeyCap(d, Place(k, l, t - (14 + row * u) * s), k.Code, k.Print, map.On(k.Code).ToArray(), 0, false, waiting && KeyMap.Usable(k.Code), u);
+            });
+        }
         foreach (var k in caps)
         {
             string id = "keys:key:" + k.Code; bool usable = KeyMap.Usable(k.Code), used = usable && map.On(k.Code).Any(); var r = Place(k, x * s, y * s);

@@ -15,13 +15,13 @@ public sealed partial class ClassicSurface
 
     // How long this frame has spent on new pictures. A page that comes in for the first time has many: its rows are then drawn a
     // few in each frame, and the ones further down follow, instead of all of them holding up the first frame.
-    double _drawing;
+    double _drawing; int _drawingIn;   // (pictures inside a picture belong to it)
     bool Later => _drawing > 5 && (_warming || Now - Math.Max(_settingsPageAt, _viewAt) < .6) && (FrozenTime == null || WipeWhenFrozen);
 
     // The pages one press away have their pictures drawn while nothing moves, a few in each frame, so that opening one does not
     // wait for them: the chosen tile's page, or the ones before and after the open page.
     readonly HashSet<string> _warmed = [];
-    bool _warming; string _warmFor = ""; double _warmFrom;
+    bool _warming, _warmLeft; Bitmap? _nothing; string _warmFor = ""; double _warmFrom;
     void WarmSettings(Graphics g, int W, int H)
     {
         if (_view != "settings" || HasPrompt || _settingsTabs.Length == 0 || FrozenTime != null && !WipeWhenFrozen) return;
@@ -46,11 +46,11 @@ public sealed partial class ClassicSurface
     {
         string name = $"remap:{W}x{H}:{_usedPad?.Id}:{_menuList.Count}:{OpenSmash.Launcher.UiLocale.Language}";
         if (_menuPads == null || Now - _warmFrom < .5) return;
-        bool board = _warmed.Contains(name); if (board && (_menuList.Count == 0 || !_warmed.Add(name + ":keyboard"))) return;
-        _warmed.Add(name); string help = _help, view = _view; var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
-        EnterRemap(); (_view, _keyboardPicked) = ("remap", board);
-        try { PollPads(); PaintRemap(g, W, H); }
-        finally { _view = view; LeaveRemap(); g.Restore(st); _help = help; }
+        bool board = _warmed.Contains(name); if (board && (_menuList.Count == 0 || _warmed.Contains(name + ":keyboard"))) return;
+        string help = _help, view = _view; var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
+        EnterRemap(); (_view, _keyboardPicked, _warming, _warmLeft, _drawing) = ("remap", board, true, false, 0);
+        try { PollPads(); PaintRemap(g, W, H); if (!_warmLeft) _warmed.Add(board ? name + ":keyboard" : name); }
+        finally { _warming = false; _view = view; LeaveRemap(); g.Restore(st); _help = help; }
     }
 
     // The first frame of a page can still take a moment. What moves on it starts with that frame, not while it is being drawn.

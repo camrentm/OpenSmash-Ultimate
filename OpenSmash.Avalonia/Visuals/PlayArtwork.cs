@@ -334,9 +334,10 @@ public sealed partial class ClassicSurface
             foreach (var m in menus)
             {
                 at = "play:open:" + m.Id; if (_scenes.ContainsKey((state + "+plate+" + at, W, (int)MathF.Ceiling(bottom - top)))) continue;
-                sel = Array.IndexOf(menus, m); Plate(); break;
+                sel = Array.IndexOf(menus, m); Plate(); (sel, at) = now; return;
             }
             (sel, at) = now;
+            if (!_scenes.ContainsKey((state + "+only+" + at, W, (int)MathF.Ceiling(bottom - top)))) Alone();   // (for when Play is come back to)
         }
         float Slide(int i, (float X, float Y)[] shape) => MathF.Round((_playRows || (shape[0].X + shape[1].X) / 2 < cx - 1 ? -1 : 1) * (1 - In(i)) * W * .55f);   // (whole pixels, so that a picture is only copied)
         bool still = !live || !Moving("play:open:" + menus[sel].Id);   // (Feel.cs)

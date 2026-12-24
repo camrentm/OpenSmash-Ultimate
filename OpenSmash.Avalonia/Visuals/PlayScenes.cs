@@ -125,6 +125,8 @@ public sealed partial class ClassicSurface
     {
         var key = (id, Math.Max(1, (int)MathF.Ceiling(w)), Math.Max(1, (int)MathF.Ceiling(h)));
         if (_scenes.TryGetValue(key, out var ready)) { _scenes[key] = (ready.Image, ++_sceneUse); return ready.Image; }
+        // (a page being warmed, SettingsMotion.cs: what is too much for this frame waits for the next one)
+        if (_warming && _drawing > 5 && _drawingIn == 0) { _warmLeft = true; return _nothing ??= new Bitmap(1, 1); }
         // (the ones not used for longest make room: the window was resized, or another menu is open)
         long size = (long)key.Item2 * key.Item3, room = Math.Max(36_000_000, size * 8);
         while (_scenes.Count > 0 && _scenes.Values.Sum(v => (long)v.Image.Width * v.Image.Height) + size > room)
@@ -133,7 +135,8 @@ public sealed partial class ClassicSurface
         {
             image = new Bitmap(key.Item2, key.Item3);
             float alpha = _alpha; _alpha = 1; long from = System.Diagnostics.Stopwatch.GetTimestamp();
-            using (var g = Graphics.FromImage(image)) paint(g, key.Item2, key.Item3);
+            _drawingIn++;
+            try { using var g = Graphics.FromImage(image); paint(g, key.Item2, key.Item3); } finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
         _scenes[key] = (image, ++_sceneUse);
