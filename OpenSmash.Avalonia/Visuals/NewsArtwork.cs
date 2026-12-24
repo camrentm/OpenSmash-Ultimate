@@ -1,8 +1,9 @@
 // The News page: posts from the OpenSmash team (OpenSmash.Core/Notices.cs, fetched once at start by MainWindow.News.cs), laid
 // out as the game's own News: a black top with an envelope and a yellow line under it, a wall of pictures with their titles,
 // and a page for the opened post with its picture on the left, its text on the right, and OK beside the post's own button if it
-// has one. While the posts are on their way the wall shows blank cards. A post without a picture gets one drawn here (its version in large figures, or a mark). A post is read (config/news_read.txt, shared with
-// the game) once it is opened; until then it wears a "New" tag, and News in the header a dot.
+// has one. While the posts are on their way the wall shows blank cards. A post without a picture gets a white mark on a plain
+// colour (its version in large figures, or what it is about). A post is read (config/news_read.txt, shared with the game) once
+// it is opened; until then it wears a "New" tag, and News in the header a dot.
 using System.Drawing;
 using Avalonia.Input;
 using OpenSmash.Core;
@@ -388,11 +389,13 @@ public sealed partial class ClassicSurface
             }
             // the whole card is one picture, moved and faded as such
             bool blank = _newsAwaited.Contains(post.Id), unread = !_newsRead.Contains(post.Id);
-            string look = $"news:card:{OpenSmash.Launcher.UiLocale.Language}:{post.Id}:{post.Title}:{i}/{_news.Count}:{unread}:{blank}:{_newsImages.GetValueOrDefault(post.Id)?.GetHashCode()}";
-            var card = Drawn(look, r.Width + 2 * edge, r.Height + 2 * edge, (to, _, _) => DrawNewsCard(to, post, new(edge, edge, r.Width, r.Height), ph, unread));
+            string look = $"news:card:{OpenSmash.Launcher.UiLocale.Language}:{post.Id}:{post.Title}:{blank}:{_newsImages.GetValueOrDefault(post.Id)?.GetHashCode()}";
+            var card = Drawn(look, r.Width + 2 * edge, r.Height + 2 * edge, (to, _, _) => DrawNewsCard(to, post, new(edge, edge, r.Width, r.Height), ph));
             g.DrawImage(card, new RectangleF(r.X - edge, r.Y - edge, card.Width, card.Height), _alpha);
+            if (!blank && !_newsImages.ContainsKey(post.Id)) PaintNewsOwn(g, post, new(r.X, r.Y, r.Width, MathF.Ceiling(ph)), on, since + .1f);
             if (blank) NewsShine(g, new(r.X, r.Y, r.Width, ph));
             else if (_newsImageAt.TryGetValue(post.Id, out double shown) && Now - shown < .15) using (var b = new SolidBrush(A(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - shown) / .15f)))) g.FillRectangle(b, r.X, r.Y, r.Width, ph);
+            if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
             if (on)
             {
                 float k = 5 * s;
@@ -404,18 +407,17 @@ public sealed partial class ClassicSurface
     static (float X, float Y)[] Corners(RectangleF r, float off) => [(r.X - off, r.Y - off), (r.Right + off, r.Y - off), (r.Right + off, r.Bottom + off), (r.X - off, r.Bottom + off)];
     // (it breathes as the yellow frames of the other pages do: Feel.cs)
     Color NewsFrame => ArtworkTheme.Mix(NewsOrange, Color.White, .4f * Breath);
-    void DrawNewsCard(Graphics g, Notice post, RectangleF r, float ph, bool unread)
+    void DrawNewsCard(Graphics g, Notice post, RectangleF r, float ph)
     {
         float s = _s;
         for (int k = 3; k > 0; k--) using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .07f))) g.FillRectangle(b, r.X - k * .6f * s, r.Y + .5f * s, r.Width + k * 1.2f * s, r.Height + k * .9f * s);
         using (var b = new SolidBrush(Color.White)) g.FillRectangle(b, r.X, r.Y, r.Width, r.Height);
-        g.DrawImage(NewsPicture(post, r.Width, ph), new RectangleF(r.X, r.Y, r.Width, MathF.Ceiling(ph)));
+        if (NewsPicture(post, r.Width, ph) is { } picture) g.DrawImage(picture, new RectangleF(r.X, r.Y, r.Width, MathF.Ceiling(ph)));
         bool narrow = r.Width < 320 * s; float px = (NewsColumns == 3 || narrow ? 17 : 20) * s, lh = 24 * s, room = r.Width - (narrow ? 32 : 48) * s;
         var title = narrow ? NewsLines(post.Title, t => NewsNameWidth(g, t, px), room) : [post.Title];
         if (title.Count > 2) title = [title[0], string.Join(' ', title.Skip(1))];
         float ty = r.Y + ph + (r.Height - ph - title.Count * lh) / 2;
         foreach (string line in title) { DrawNewsName(g, NewsNameFit(g, line, px, room), px, Color.FromArgb(255, 12, 12, 12), r.X, ty, lh, r.Width); ty += lh; }
-        if (unread) PaintNewsTag(g, r.Right - 12 * s, r.Y + 12 * s);
     }
 
     // ---- on its way ----
@@ -467,36 +469,64 @@ public sealed partial class ClassicSurface
         PaintName(g, text, right - w / 2, y + h / 2, px, Color.FromArgb(255, 140, 98, 12), 0, Color.Transparent);
     }
 
-    static readonly System.Text.RegularExpressions.Regex VersionNumber = new(@"\b\d+(\.\d+){1,3}\b");
-    // A post's picture at this size: its own, cut to fill, or one drawn for it.
-    Bitmap NewsPicture(Notice post, float w, float h)
+    // ---- a post's picture ----
+    // Its own, cut to fill; null where it has none.
+    Bitmap? NewsPicture(Notice post, float w, float h)
     {
         if (_newsAwaited.Contains(post.Id)) return NewsBlankPicture(w, h);
-        if (_newsImages.TryGetValue(post.Id, out var img)) return Drawn("news:image:" + post.Id + img.GetHashCode(), w, h, (g, w, h) =>
+        if (!_newsImages.TryGetValue(post.Id, out var img)) return null;
+        return Drawn("news:image:" + post.Id + img.GetHashCode(), w, h, (g, w, h) =>
         {
             var cut = _newsCut.GetValueOrDefault(post.Id, new(0, 0, 1, 1)); float cw = img.Width * cut.Width, ch = img.Height * cut.Height;
             float k = Math.Max(w / cw, h / ch);
             g.DrawImage(img, new RectangleF((w - cw * k) / 2 - img.Width * cut.X * k, (h - ch * k) / 2 - img.Height * cut.Y * k, img.Width * k, img.Height * k));
         });
-        if (VersionNumber.Match(post.Title) is { Success: true } number) return Drawn("news:version:" + number.Value, w, h, (g, w, h) => PaintVersion(g, number.Value, w, h));
-        // (the others take turns, counted from the oldest: a new post on top leaves theirs as they are)
-        Color[] turns = [VanillaRed, ModdedBlue, HdrGreen];
-        return SceneImage(post.Page == "ranked" ? RankedOrange : turns[Math.Max(0, _news.Count - 1 - _news.IndexOf(post)) % turns.Length], w, h);
     }
 
-    // "Ver. 0.6.0" in large white letters over a slanted line, on black stripes.
+    // A post without one gets a white mark on a plain colour, by what it is about: a version's number, or one of the marks the
+    // launcher has for the thing it names.
+    static readonly System.Text.RegularExpressions.Regex VersionNumber = new(@"\b\d+(\.\d+){1,3}\b");
+    static (string Word, string Mark, Color Ground)[] NewsMarks =>   // (not a stored list: the colours of SmashLook.cs may be set later than this)
+    [
+        ("hdr", "hdr", HdrGreen), ("preset", "presets", ModdedBlue), ("mod", "mods", ModdedBlue), ("ranked", "arena", RankedOrange), ("arena", "arena", RankedOrange),
+        ("controller", "pad", Slate), ("room", "room", Color.FromArgb(255, 118, 66, 178)), ("discord", "room", Color.FromArgb(255, 88, 101, 242)), ("community", "room", Color.FromArgb(255, 118, 66, 178)),
+    ];
+    (Color Ground, string Mark, string Version) NewsOwn(Notice post)
+    {
+        if (post.Page == "ranked") return (RankedOrange, "arena", "");
+        if (VersionNumber.Match(post.Title) is { Success: true } number) return (Color.FromArgb(255, 22, 23, 25), "", number.Value);
+        foreach (var (word, mark, ground) in NewsMarks) if (System.Text.RegularExpressions.Regex.IsMatch(post.Title, $@"\b{word}s?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return (ground, mark, "");
+        return (VanillaRed, "vanilla", "");
+    }
+    // Drawn straight on the window at any size. A living one lands `since` seconds after it was chosen and then floats a little (Feel.cs).
+    void PaintNewsOwn(Graphics g, Notice post, RectangleF r, bool living, float since = 9)
+    {
+        var (ground, mark, version) = NewsOwn(post);
+        using (var b = new SolidBrush(A(ground))) g.FillRectangle(b, r);
+        float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, size = r.Height * .6f;
+        if (mark != "")
+        {
+            if (living) { LivingMark(g, mark, cx, cy, size, Color.White, since); return; }
+            var box = MarkBox(mark); float z = size / 48;
+            DrawMark(g, mark, (x, y) => new(cx + (x - box.X - box.Width / 2) * z, cy + (y - box.Y - box.Height / 2) * z), Color.White);
+            return;
+        }
+        bool moves = living && Lively; float t = moves ? (float)(Now % 1000) : 0, k = moves ? .9f + .1f * Land(since / .28f) : 1;
+        var st = g.Save();
+        g.TranslateTransform(cx, cy + size * .02f * MathF.Sin(t * MathF.Tau / 3.6f)); g.ScaleTransform(k, k);
+        PaintVersion(g, version, r.Width, r.Height);
+        g.Restore(st);
+    }
+    // "Ver. 0.6.0" in large white letters over a slanted line, its middle at 0, 0.
     void PaintVersion(Graphics g, string number, float w, float h)
     {
-        using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, 0, 0, w, h);
-        float step = h / 13.5f;
-        using (var pen = new Pen(Color.FromArgb(255, 30, 30, 30), step * .42f)) for (float x = -h; x < w + h; x += step) g.DrawLine(pen, x, h + 2, x + h + 4, -2);
         // (the two parts closer together than a space sets them)
         const string word = "Ver."; float Wide(float at) => NameWidth(word, at) + at * .2f + NameWidth(number, at);
-        float px = h * .46f * Math.Min(1, w * .87f / Wide(h * .46f)), tw = Wide(px), cy = h * .48f, vw = NameWidth(word, px), nw = NameWidth(number, px);
-        PaintName(g, word, w / 2 - tw / 2 + vw / 2, cy, px, Color.White, 0, Color.Transparent);
-        PaintName(g, number, w / 2 + tw / 2 - nw / 2, cy, px, Color.White, 0, Color.Transparent);
-        float y = cy + px * .5f, l = w / 2 - tw / 2 - h * .02f, r = w / 2 + tw / 2 + h * .02f, thick = h * .022f;
-        using var white = new SolidBrush(Color.White);
+        float px = h * .44f * Math.Min(1, w * .8f / Wide(h * .44f)), tw = Wide(px), cy = -px * .1f, vw = NameWidth(word, px), nw = NameWidth(number, px);
+        PaintName(g, word, -tw / 2 + vw / 2, cy, px, Color.White, 0, Color.Transparent);
+        PaintName(g, number, tw / 2 - nw / 2, cy, px, Color.White, 0, Color.Transparent);
+        float y = cy + px * .5f, l = -tw / 2 - h * .02f, r = tw / 2 + h * .02f, thick = h * .022f;
+        using var white = new SolidBrush(A(Color.White));
         g.FillPolygon(white, [new(l + thick, y), new(r + thick, y), new(r - thick * .4f, y + thick), new(l - thick * .4f, y + thick)]);
     }
 
@@ -634,7 +664,7 @@ public sealed partial class ClassicSurface
             _alpha = 1;
             using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .16f))) g.FillRectangle(b, place.X - s, place.Y - .5f * s, place.Width + 2.5f * s, place.Height + 3 * s);
             g.Moving = !live;
-            g.DrawImage(NewsPicture(post, pw, ph), place);
+            if (NewsPicture(post, pw, ph) is { } picture) g.DrawImage(picture, place); else PaintNewsOwn(g, post, place, true);
             g.Moving = false;
             if (_newsAwaited.Contains(post.Id)) NewsShine(g, place);
             else if (_newsImageAt.TryGetValue(post.Id, out double came) && Now - came < .15) using (var b = new SolidBrush(ArtworkTheme.Fade(NewsGrey, 1 - (float)(Now - came) / .15f))) g.FillRectangle(b, place);
