@@ -151,7 +151,7 @@ public sealed partial class ClassicSurface : Control
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
         SideFollowPointer();   // (SettingsColumn.cs)
-        FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();}
+        FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();LetGoOfUnseen();}   // (Memory.cs)
     }
     // What a file or a folder says, and something else while it can't be read (another program holds it, or it is somebody else's):
     // that is no reason for a page, or the launcher, not to open.

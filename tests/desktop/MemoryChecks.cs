@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Visuals;
+using SkiaSharp;
+
+// --memory [large] [detail]: what the launcher's memory goes to in a real window, at rest on Play and after each page (about 60 s).
+// "large": the window fills the screen. "detail": every picture the graphics card holds. A measurement for a person to read, not a check:
+// it has no limit to pass. On a PC whose graphics chip shares the memory, "private" has a part of the card's pictures in it as well.
+static class MemoryChecks
+{
+    public static void Run(string[] args)
+    {
+        var thread = new Thread(() => Measure(args.Contains("large"), args.Contains("detail")));
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start(); thread.Join();
+    }
+
+    // what Skia holds on the card, asked on the thread that draws
+    sealed class Kinds : SKTraceMemoryDump
+    {
+        public readonly Dictionary<string, (string Type, string Category, ulong Size, bool Purgeable)> All = [];
+        public Kinds() : base(true, true) { }
+        (string Type, string Category, ulong Size, bool Purgeable) Of(string name) => All.TryGetValue(name, out var one) ? one : ("", "", 0, false);
+        protected override void OnDumpNumericValue(string dumpName, string valueName, string units, ulong value)
+        {
+            var one = Of(dumpName);
+            if (valueName == "size") one.Size = value; else if (valueName == "purgeable_size") one.Purgeable = value > 0;
+            All[dumpName] = one;
+        }
+        protected override void OnDumpStringValue(string dumpName, string valueName, string value)
+        {
+            var one = Of(dumpName);
+            if (valueName == "type") one.Type = value; else if (valueName == "category") one.Category = value;
+            All[dumpName] = one;
+        }
+    }
+    sealed class Asking(Rect bounds, Action<GRContext?> ask) : ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+        public bool HitTest(Point p) => false;
+        public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
+        public void Dispose() { }
+        public void Render(ImmediateDrawingContext context) { using var lease = context.TryGetFeature<ISkiaSharpApiLeaseFeature>()?.Lease(); ask(lease?.GrContext); }
+    }
+    sealed class Asker : Control
+    {
+        public Action<GRContext?>? Ask;
+        public override void Render(DrawingContext context) { if (Ask is { } ask) { Ask = null; context.Custom(new Asking(new Rect(Bounds.Size), ask)); } }
+    }
+
+    static readonly int Wait = OperatingSystem.IsLinux() ? 5000 : 2500;   // (Mesa's software card is slow)
+    static void Measure(bool large, bool detail)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "OpenSmash memory " + Guid.NewGuid().ToString("N"));
+        foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        MenuSounds.Heard = _ => { };
+        OpenSmash.Program.Builder().With(new X11PlatformOptions { GlxRendererBlacklist = [] }).SetupWithoutStarting();   // (Linux without a graphics card: Mesa's software one counts as one here)
+        var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource();
+        var asker = new Asker { IsHitTestVisible = false, Width = 1, Height = 1, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
+        var content = (Control)window.Content!; window.Content = null; var both = new Panel(); both.Children.Add(content); both.Children.Add(asker); window.Content = both;
+        var me = Process.GetCurrentProcess();
+        async Task Report(string name)
+        {
+            var answer = new TaskCompletionSource<string>(); Kinds? kinds = null;
+            asker.Ask = card =>
+            {
+                if (card == null) { answer.TrySetResult("no graphics card"); return; }
+                card.GetResourceCacheUsage(out int count, out long bytes); kinds = new Kinds(); card.DumpMemoryStatistics(kinds);
+                answer.TrySetResult($"Skia on the card {bytes >> 20} of {card.GetResourceCacheLimit() >> 20} MB in {count}, " + string.Join(", ", kinds.All.Values.GroupBy(v => v.Type + "/" + v.Category).OrderByDescending(g => g.Sum(v => (long)v.Size)).Take(6).Select(g => $"{g.Key} {g.Sum(v => (long)v.Size) >> 20} ({g.Count()})")));
+            };
+            asker.InvalidateVisual(); string card = await Task.WhenAny(answer.Task, Task.Delay(3000)) == answer.Task ? answer.Task.Result : "no answer from the card";
+            me.Refresh(); var gc = GC.GetGCMemoryInfo();
+            Console.WriteLine($"{name,-18} {s.Painted,4} frames, {me.PrivateMemorySize64 >> 20,5} MB private, {me.WorkingSet64 >> 20,5} in memory, {Resident(),5} own; .NET {GC.GetTotalMemory(false) >> 20} used, {gc.TotalCommittedBytes >> 20} held; {card}");
+            var kept = Kept(s); Console.WriteLine($"      kept pictures on the card: {kept.Count(k => k.On)} of {kept.Count}, {kept.Where(k => k.On).Sum(k => k.Size) >> 20} MB" + (CardMemory() is { } used ? $"; the card for this program: {used.Own >> 20} MB of its own, {used.Shared >> 20} shared" : ""));
+            if (detail) foreach (var one in kept.OrderByDescending(k => k.Size).Where(k => k.Size > 1 << 20)) Console.WriteLine($"      {one.Size / 1048576.0,7:0.0} {(one.On ? "on the card" : "written down")}, shown {one.Ago / 1000.0:0.0} s ago: {one.Name}");
+            if (detail && kinds != null) foreach (var one in kinds.All.OrderByDescending(v => v.Value.Size).Take(25)) Console.WriteLine($"      {one.Value.Size / 1048576.0,7:0.0} {one.Value.Type}/{one.Value.Category}{(one.Value.Purgeable ? " (not in use)" : "")} {one.Key}");
+        }
+        async void Go()
+        {
+            try
+            {
+                if (large) window.WindowState = WindowState.Maximized;
+                window.Activate(); await Task.Delay(1000);
+                double k = window.RenderScaling; Console.WriteLine($"{window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, on a card: {WindowFrame.OnCard}");
+                await Report("Play, after 1 s"); await Task.Delay(2 * Wait); await Report("Play");
+                foreach (string menu in new[] { "vanilla", "mods", "hdr", "ranked" }) { s.OpenPlayMenu(menu); await Task.Delay(Wait); await Report("Play, " + menu); }
+                s.OpenPlayMenu("");
+                foreach (string page in new[] { "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
+                await Task.Delay(20000); await Report("20 s later");
+            }
+            catch (Exception error) { Console.WriteLine(error); }
+            finally { stop.Cancel(); }
+        }
+        if (large && OperatingSystem.IsLinux()) (window.Width, window.Height) = (2560, 1540);   // (without a window manager nothing maximizes it)
+        try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
+        finally { MenuSounds.Heard = null; window.Close(); try { Directory.Delete(root, true); } catch (IOException) { } }
+    }
+    // the pictures a page keeps, by their names (PlayScenes.cs), and whether the card has them now
+    static List<(string Name, long Size, bool On, long Ago)> Kept(ClassicSurface s)
+    {
+        var scenes = (System.Collections.IDictionary)typeof(ClassicSurface).GetField("_scenes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(s)!; var all = new List<(string, long, bool, long)>();
+        foreach (System.Collections.DictionaryEntry one in scenes)
+        {
+            var ((name, w, h), (image, _)) = (((string, int, int))one.Key, ((OpenSmash.Visuals.Bitmap, long))one.Value!);
+            all.Add(($"{name} {w}x{h}", 4L * w * h, image.OnCard != null, Environment.TickCount64 - image.Shown));
+        }
+        return all;
+    }
+
+    // Windows: what the graphics cards hold for this program, as the Task Manager counts it (dedicated and shared)
+    [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(in Guid what, out IntPtr factory);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumAdapters1(IntPtr self, uint at, out IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int QueryVideoMemoryInfo(IntPtr self, uint node, int segment, out VideoMemory info);
+    struct VideoMemory { public ulong Budget, Used, Free, Reserved; }
+    static T Method<T>(IntPtr self, int at) where T : Delegate => Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self), at * IntPtr.Size));
+    static (long Own, long Shared)? CardMemory()
+    {
+        if (!OperatingSystem.IsWindows() || CreateDXGIFactory1(new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), out var factory) != 0) return null;
+        (long own, long shared) = (0, 0); var three = new Guid("645967A4-1392-4310-A798-8053CE3E93FD");   // (IDXGIFactory1, IDXGIAdapter3)
+        for (uint i = 0; Method<EnumAdapters1>(factory, 12)(factory, i, out var adapter) == 0; i++)
+        {
+            if (Marshal.QueryInterface(adapter, ref three, out var third) == 0)
+            {
+                var ask = Method<QueryVideoMemoryInfo>(third, 14);
+                if (ask(third, 0, 0, out var a) == 0) own += (long)a.Used; if (ask(third, 0, 1, out var b) == 0) shared += (long)b.Used;
+                Marshal.Release(third);
+            }
+            Marshal.Release(adapter);
+        }
+        Marshal.Release(factory); return (own, shared);
+    }
+    // (Linux: what is really in memory and nobody else's, for PrivateMemorySize64 counts what was only set aside there)
+    static long Resident()
+    {
+        if (!OperatingSystem.IsLinux()) return 0;
+        return File.ReadLines("/proc/self/smaps_rollup").Where(l => l.StartsWith("Private_")).Sum(l => long.Parse(l.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1])) >> 10;
+    }
+}
