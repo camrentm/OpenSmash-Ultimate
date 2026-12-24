@@ -213,6 +213,7 @@ static class StickChecks
             Action("settings:remap");
             using (window.CaptureRenderedFrame()) { }
             surface.Focus();
+            surface.Activate("sticks:open"); using (window.CaptureRenderedFrame()) { }
             void To(string id) { surface.Activate("remap:set:LSTICK"); surface.Remap!.CancelCapture(); typeof(OpenSmash.Visuals.ClassicSurface).GetField("_remapFocus", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(surface, id); }
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             To("remap:set:LSTICK");
@@ -223,9 +224,9 @@ static class StickChecks
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
             Check(surface.RemapFocus == "sticks:range:0", "sticks: its Range under it (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowUp);
-            int before = surface.Sticks!.Deadzone[0];
+            int before = surface.Sticks!.Deadzone[0]; Key(Avalonia.Input.PhysicalKey.Enter);
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
-            Check(surface.RemapFocus == "sticks:dz:0" && surface.Sticks!.Deadzone[0] == before + 1 && surface.Sticks!.Deadzone[1] == 0, "sticks: Up from its Range: back on the left Dead zone slider, Right moves it alone (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "sticks:dz:0" && surface.Sticks!.Deadzone[0] == before + 1 && surface.Sticks!.Deadzone[1] == 0, "sticks: Up from its Range: back on the left Dead zone slider, Enter and Right move it alone (" + surface.RemapFocus + ")");
             var heard = new List<MenuSound>(); (MenuSounds.Heard, surface.WipeWhenFrozen) = (heard.Add, true);
             try
             {
@@ -236,6 +237,7 @@ static class StickChecks
                 for (int i = 0; i <= before; i++) Key(Avalonia.Input.PhysicalKey.ArrowRight);
             }
             finally { (MenuSounds.Heard, surface.WipeWhenFrozen) = (null, false); }
+            Key(Avalonia.Input.PhysicalKey.Enter);
             // (dragged: shown at once, written when it is let go)
             string written = File.ReadAllText(ini);
             surface.Sticks!.SetDeadzone(0, before + 9, save: false);
@@ -246,8 +248,8 @@ static class StickChecks
             Key(Avalonia.Input.PhysicalKey.Enter);
             Check(surface.Sticks?.Measuring == true && surface.Sticks.Cal.Stick == 0, "sticks: Enter presses Calibrate: the left stick measured");
             Key(Avalonia.Input.PhysicalKey.Escape);
-            Key(Avalonia.Input.PhysicalKey.Escape);
-            Check(surface.CurrentView == "settings", "sticks: Esc twice goes back");
+            Key(Avalonia.Input.PhysicalKey.Escape); Check(surface.OnPadPage && !surface.InColumn && surface.RemapFocus == "sticks:open", "sticks: Esc stops it, then closes the sticks (" + surface.RemapFocus + ")");
+            Key(Avalonia.Input.PhysicalKey.Escape); Check(surface.InColumn, "sticks: then goes back");
         }
         finally
         {

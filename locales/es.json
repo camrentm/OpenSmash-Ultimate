@@ -1791,6 +1791,8 @@
     "Reset the keyboard?": "¿Restablecer el teclado?",
     "Every key goes back to default.": "Todas las teclas vuelven a sus valores predeterminados.",
     "Mod X": "Mod X",
-    "Mod Y": "Mod Y"
+    "Mod Y": "Mod Y",
+    "Sticks": "Sticks",
+    "Dead zone, range and calibration.": "Zona muerta, alcance y calibración."
   }
 }

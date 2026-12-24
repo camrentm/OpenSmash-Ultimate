@@ -88,7 +88,7 @@ static class KeyboardChecks
                 }
             }
             for (int i = 0; i < 12; i++) Step();
-            Sinks("remap:set:X", "remap:set:UP", "remap:pads", "sticks:calibrate:0", "remap:reset");
+            Sinks("remap:set:X", "remap:set:UP", "remap:pads", "sticks:open", "remap:reset"); s.Activate("sticks:open"); Step(); Sinks("sticks:calibrate:0", "remap:set:LSTICK", "sticks:done"); s.Activate("sticks:done"); Step();
             s.Activate("remap:pads"); Step(); s.Activate("remap:pad:keyboard"); Step();
             Check(s.OnKeyboard, "keyboard page: chosen in the same list");
             Sinks("keys:set:X", "keys:player", "keys:less", "keys:key:85");

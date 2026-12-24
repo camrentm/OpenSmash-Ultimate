@@ -195,8 +195,8 @@ static class RemapChecks
             var rest = new Avalonia.Point(window.Width * .8, window.Height * .5); window.MouseMove(rest); To("remap:set:X"); Key(Avalonia.Input.PhysicalKey.ArrowDown); string chosen = surface.RemapFocus;
             window.MouseMove(rest); Check(ByKeys() && surface.RemapFocus == chosen, "remap: a pointer that rests does not take the highlight from the arrows");
             window.MouseMove(rest + new Avalonia.Vector(3, 0)); Check(!ByKeys(), "remap: one that moves does"); Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            To("remap:pads"); Key(Avalonia.Input.PhysicalKey.ArrowRight); Check(surface.RemapFocus == "remap:set:X", "remap: Right from the list of controllers: the buttons beside it (" + surface.RemapFocus + ")");
-            To("remap:pads"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Check(surface.RemapFocus == "remap:set:LSTICK" && !surface.InColumn, "remap: Left from it: the left stick (" + surface.RemapFocus + ")");
+            To("remap:pads"); Key(Avalonia.Input.PhysicalKey.ArrowRight); Check(surface.RemapFocus == "remap:set:ZR", "remap: Right from the list of controllers: the shoulders beside it (" + surface.RemapFocus + ")");
+            To("remap:pads"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Check(surface.RemapFocus == "remap:set:ZL" && !surface.InColumn, "remap: Left from it: the left ones (" + surface.RemapFocus + ")");
             To("remap:set:X");
             Key(Avalonia.Input.PhysicalKey.ArrowRight);
             Check(surface.RemapFocus == "remap:set:A", "remap: Right from X: A (" + surface.RemapFocus + ")");
@@ -217,10 +217,11 @@ static class RemapChecks
                 To("remap:set:LEFT"); Key(Avalonia.Input.PhysicalKey.ArrowLeft); Check(surface.InColumn && Chosen() == "remap:set:LEFT", "remap: Left from the first column goes to the categories, Right comes back to it");
                 MoveChecks.Walk(window, Chosen, $"Controls at {w:0} x {h:0}"); (window.Width, window.Height) = size;
             }
-            To("remap:set:DOWN");
+            To("remap:pads");
             using (window.CaptureRenderedFrame()) { }
+            Key(Avalonia.Input.PhysicalKey.ArrowDown); Check(surface.RemapFocus == "sticks:open", "remap: Down from the list of controllers: the sticks (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.ArrowDown);
-            Check(surface.RemapFocus == "remap:reset" && surface.OnPadPage && !surface.InColumn, "remap: Down from the D-pad reaches Reset at the bottom (" + surface.RemapFocus + ")");
+            Check(surface.RemapFocus == "remap:reset" && surface.OnPadPage && !surface.InColumn, "remap: then Reset at the bottom (" + surface.RemapFocus + ")");
             Key(Avalonia.Input.PhysicalKey.Escape);
             Check(surface.OnPadPage && surface.InColumn, "remap: Esc goes back after the arrows");
 

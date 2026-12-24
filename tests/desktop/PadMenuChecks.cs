@@ -163,18 +163,24 @@ static class PadMenuChecks
             Check(s.Remap.Capturing == null && s.OnPadPage && File.ReadAllText(ini).Contains("X = south"), "pad layout: the back button can be the answer and does not leave the page");
             foreach (var (at, way, to) in new[] { ("UP", "dpdown", "DOWN"), ("DOWN", "dpup", "UP"), ("UP", "dpleft", "LEFT"), ("UP", "dpright", "RIGHT"), ("DOWN", "dpleft", "LEFT"), ("DOWN", "dpright", "RIGHT"), ("LEFT", "dpup", "UP"), ("LEFT", "dpdown", "DOWN"), ("LEFT", "dpright", "RIGHT"), ("RIGHT", "dpleft", "LEFT"), ("RIGHT", "dpup", "UP"), ("RIGHT", "dpdown", "DOWN") })
             { Set("_remapFocus", "remap:set:" + at); Press(way); Check(s.RemapFocus == "remap:set:" + to, $"pad layout: {way} from the D-pad's {at}: {to} ({s.RemapFocus})"); }
-            foreach (string id in new[] { "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "sticks:calibrate:0", "sticks:calibrate:1", "remap:reset", "settings:pads" }) To(id);
-            To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 1, "pad layout: Right moves a slider");
-            Press("north"); Check(s.Sticks.IsDefault(true, 0), "pad layout: the upper button puts the slider back to its default");
+            foreach (string id in new[] { "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "remap:set:ZL", "remap:set:MINUS", "remap:set:PLUS", "remap:reset", "settings:pads", "sticks:open" }) To(id);
+            // (the sticks: pressed to open, a slider pressed to change)
+            Press("east"); Check(s.RemapFocus == "remap:set:LSTICK", "pad layout: confirm opens the sticks (" + s.RemapFocus + ")");
+            foreach (string id in new[] { "remap:set:RSTICK", "sticks:calibrate:0", "sticks:calibrate:1", "sticks:range:1", "sticks:done" }) To(id);
+            To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz && s.RemapFocus != "sticks:dz:0", "pad layout: Right goes past a slider that was not pressed (" + s.RemapFocus + ")");
+            Set("_remapFocus", "sticks:dz:0"); Press("east"); Press("dpright"); Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 2 && s.RemapFocus == "sticks:dz:0", "pad layout: pressed, Right moves it");
+            Press("dpdown"); Check(s.RemapFocus == "sticks:dz:0", "pad layout: and Down does not leave it"); Press("south"); Check(s.Sticks.Deadzone[0] == dz && s.OnPadPage, "pad layout: back puts it back as it was");
+            Press("east"); Press("dpright"); Press("east"); Press("dpdown"); Check(s.Sticks.Deadzone[0] == dz + 1 && s.RemapFocus == "sticks:range:0", "pad layout: confirm keeps it, and Down goes on (" + s.RemapFocus + ")"); Set("_remapFocus", "sticks:dz:0");
+            Press("north"); Check(s.Sticks.IsDefault(true, 0), "pad layout: the upper button puts the slider back to its default"); Press("south"); Check(s.RemapFocus == "sticks:open" && s.OnPadPage, "pad layout: back closes the sticks (" + s.RemapFocus + ")");
             Check(!((List<(string Id, System.Drawing.RectangleF)>)Get("_hits")!).Any(h => h.Id.Contains(":clear:")), "pad layout: no Default to walk to");
             To("remap:set:X"); Press("north"); Check(!File.ReadAllText(ini).Contains("X = south") && s.RemapFocus == "remap:set:X" && !s.HasPrompt, "pad layout: and the chosen button");
             s.Remap.Write("X", "south"); s.Remap.Write("A", "north"); Press("start"); Check(s.HasPrompt && Hover() == "modal:no" && File.ReadAllText(ini).Contains("X = south"), "pad layout: start asks before everything is reset");
             Press("south"); Check(!s.HasPrompt && s.OnPadPage && File.ReadAllText(ini).Contains("X = south"), "pad layout: back leaves it as it is");
             Press("start"); Press("dpright"); Press("east"); Check(!s.HasPrompt && s.OnPadPage && !File.ReadAllText(ini).Contains("X = south") && !File.ReadAllText(ini).Contains("A = north"), "pad layout: Reset puts all of it back");
-            Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
+            Set("_remapFocus", "sticks:open"); Press("east"); Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
             string focus = s.RemapFocus; pads.L = (0, 30000); Step(); Step(); pads.L = (30000, 0); Step(); Check(s.RemapFocus == focus, "pad layout: rolling the stick moves nothing else");
             pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.OnPadPage, "pad layout: back stops the calibration first");
-            Press("south"); Check(s.CurrentView == "settings" && Open() == "" && s.Remap == null, "pad layout: back returns to the tiles");
+            Press("south"); Check(s.RemapFocus == "sticks:open", "pad layout: then the sticks"); Press("south"); Check(s.CurrentView == "settings" && Open() == "" && s.Remap == null, "pad layout: back returns to the tiles");
 
             // the Yuzu room page
             s.Navigate("rooms"); Step(); Press("dpup");
@@ -250,7 +256,8 @@ static class PadMenuChecks
                 foreach (string c in new[] { "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger" }) { Press(c); Check(s.OnPadPage && !Column(), "column: " + c + " can be tried without leaving the page"); }
                 for (int i = 0; i < 4 && !Column(); i++) Press("dpleft"); Check(Column() && s.OnPadPage, "column: left goes back to the categories");
                 Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", any)!, 0)); s.Navigate("play"); s.Navigate("remap"); Step();
-                foreach (string c in new[] { "south", "east", "dpdown", "leftshoulder" }) { Press(c); Check(s.OnPadPage && !Column() && (int)Get("_used")! == 0, "column: opened with the mouse, " + c + " only lights up"); }
+                foreach (string c in new[] { "south", "east", "leftshoulder" }) { Press(c); Check(s.OnPadPage && !Column() && (int)Get("_used")! == 0, "column: opened with the mouse, " + c + " only lights up"); }
+                Press("dpdown"); string to = s.RemapFocus; Check((int)Get("_used")! == 2 && to != "", "column: a direction goes on with the controller (" + to + ")"); Press("east"); Check(s.Remap!.Capturing != null || ((bool)Get("_sticksOpen")!) || (bool)Get("_padsOpen")!, "column: and confirm presses what is chosen");
                 With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a shoulder in the options shows the next category");
                 With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the column goes along the top bar"); With(pro);
                 // the pointer: a category shows its options while it is on it, and the options keep them

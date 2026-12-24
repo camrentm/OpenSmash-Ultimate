@@ -1790,6 +1790,8 @@
     "Reset the keyboard?": "キーボードをリセットしますか？",
     "Every key goes back to default.": "すべてのキーを初期設定に戻します。",
     "Mod X": "Mod X",
-    "Mod Y": "Mod Y"
+    "Mod Y": "Mod Y",
+    "Sticks": "スティック",
+    "Dead zone, range and calibration.": "デッドゾーン、範囲、調整。"
   }
 }
