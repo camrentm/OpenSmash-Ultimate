@@ -106,7 +106,6 @@ public sealed partial class ClassicSurface
         PaintName(g, step.End, ex + er / 2, cy, epx, state == "fail" ? SetupRed : state is "run" or "stop" ? OptInk : ArtworkTheme.Fade(OptInk, .72f), 0, Color.Transparent);
     }
 
-    // What stopped it, on a red card. Returns where it ends.
     // The scripts write for a console: on the page the card says that it is an error, the log is another tab and a button runs it again.
     internal static string ForThePage(string error)
     {
@@ -124,6 +123,7 @@ public sealed partial class ClassicSurface
     }
     internal static bool DriveFull(string line) => new[] { "No space left on device", "[Errno 28]", "WinError 112", "not enough space on the disk" }.Any(words => line.Contains(words, StringComparison.OrdinalIgnoreCase));
 
+    // What stopped it, on a red card. Returns where it ends.
     float PaintSetupStop(Graphics g, float x, float y, float w, float most, string error, string hint, string title = "What stopped it", string mark = "opt:warn", Color? tone = null)
     {
         float s = _s, pad = 24 * s, iw = w - 2 * pad; var ef = FB(17 * s, true); var hf = FB(15.5f * s);
