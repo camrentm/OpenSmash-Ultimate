@@ -831,7 +831,8 @@ public sealed partial class ClassicSurface
         {
             bool can = _newsSel + way >= 0 && _newsSel + way < _news.Count; float mx = at + size / 2, a = 9 * s;
             float hv = can ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0, go = _newsTurnWay == way && Lively ? Clamp01((float)(Now - _newsTurnAt) / .2f) : 1, y = cy + way * 5 * s * MathF.Sin(MathF.PI * go);
-            if (_bumpY == way && _news.Count > 0) y += Nudge.Y * .6f;
+            if (_bumpY == way) y += Nudge.Y * .6f;
+            y += way * (3 * hv + (Down(id) ? 4 : 0)) * s;   // (it leans its way under the pointer, further while it is held down: as the way back does)
             if (hv > 0) using (var p = ArtworkTheme.RoundRect(at, cy - size / 2, size, size, 4 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(dark ? Color.White : Color.Black, (dark ? .2f : .09f) * hv)))) g.FillPath(b, p);
             using (var b = new SolidBrush(A(can ? dark ? NewsYellow : Color.FromArgb(255, 60, 62, 64) : dark ? Color.FromArgb(255, 78, 78, 78) : Color.FromArgb(255, 212, 213, 214)))) g.FillPolygon(b, [new(mx - a * 1.15f, y - way * a * .6f), new(mx + a * 1.15f, y - way * a * .6f), new(mx, y + way * a * .75f)]);
             if (live && can) AddHit(id, at, cy - size / 2, size, size);
