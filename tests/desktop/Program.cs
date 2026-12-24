@@ -416,6 +416,7 @@ try
     ChangeChecks.Controller(root);
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
+    RandomChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);
