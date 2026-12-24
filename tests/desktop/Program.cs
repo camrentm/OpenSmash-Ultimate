@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Interactivity;
 using OpenSmash;
 using OpenSmash.Core;
+using OpenSmash.Visuals;
 
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
@@ -23,6 +24,13 @@ if(args.Contains("--moves"))
     AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
+}
+if(args.Contains("--stress"))
+{   // (longer than the suite's own round: StressChecks.cs)
+    Environment.SetEnvironmentVariable("OPENSMASH_SETUP_REPORTS","0");WindowFrame.UseCard(false);
+    AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
+    StressChecks.Longer(args);return;
 }
 if(args.Contains("--input-fixture"))
 {
@@ -447,6 +455,8 @@ try
     LookChecks.Run(root);
     MoveChecks.Run(root);
     RandomChecks.Run(root);
+    StabilityChecks.Run(root);
+    StressChecks.Run(root);
     SettingsChecks.Run(root);
     RemapChecks.Run(root);
     StickChecks.Run(root);

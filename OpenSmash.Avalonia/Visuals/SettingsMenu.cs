@@ -363,7 +363,7 @@ public sealed partial class ClassicSurface
 
     // The page's one main action, in the bottom right corner over the help bar, as the game's OK.
     (string Id, string Label, string Mark, bool On)? _corner;
-    float CornerWidth(int W) => _corner is { } c && !HasPrompt ? Math.Clamp(NameWidth(c.Label, 30 * _s) + 190 * _s, 290 * _s, W * .62f) : 0;
+    float CornerWidth(int W) => _corner is { } c && !HasPrompt ? Within(NameWidth(c.Label, 30 * _s) + 190 * _s, 290 * _s, W * .62f) : 0;
     void PaintSettingsCorner(Graphics g, int W, int H)
     {
         if (_corner is not { } c) return;
