@@ -93,6 +93,8 @@ static class ModsChecks
                 "mods: many files that were not added are listed under each reason");
             Check(Plain("urlopen error\nConnection refused") == "Check your internet connection, then try again.", "mods: no internet is said once");
 
+            Check(Plain("[Errno 28] No space left on device: '/mods/a: b'") == "The drive is full. Free some space, then try again." && Plain("[WinError 32] in use: 'x'") == "A file is in use. Close the game, then try again.", "mods: a full drive and a file in use in plain words");
+
             // (three switches while something else runs, one of them back again: one run for the two that are left)
             var sets = new List<string>(); void Asked(string id) { if (id == "mods:set") { var want = ((string[] Names, bool On))typeof(ClassicSurface).GetProperty("ModWanted", Any)!.GetValue(s)!; sets.Add(want.On + ":" + string.Join(",", want.Names)); } }
             s.ActionRequested += Asked; s.OperationRunning = true;

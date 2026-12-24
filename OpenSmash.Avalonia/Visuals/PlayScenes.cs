@@ -249,6 +249,7 @@ public sealed partial class ClassicSurface
         foreach (var one in _scenes.Values) one.Image.Dispose();
         _scenes.Clear(); foreach (var old in _early.Keys) if (_early.TryRemove(old, out var image)) image.Dispose();
         (_earlyFor, _warm, _givenBack) = ("", "", -9);
+        GC.Collect(2, GCCollectionMode.Aggressive, true, true);   // (Memory.cs)
     }
 
     // A colour field with shafts of light and shade across it, as behind the game's menus.

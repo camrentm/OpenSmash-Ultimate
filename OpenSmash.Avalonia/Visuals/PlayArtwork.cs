@@ -415,7 +415,7 @@ public sealed partial class ClassicSurface
         });
         void WarmPlates()
         {   // (one at a time while nothing moves, so that no move waits for its picture)
-            if (!Lively || !PlayRoom(W, bottom - top, 2)) return;
+            if (!Lively || StartingGame || !PlayRoom(W, bottom - top, 2)) return;
             var now = (sel, at);
             foreach (var m in menus)
             {
@@ -551,6 +551,7 @@ public sealed partial class ClassicSurface
     // The selected panel's menu is drawn ahead, so that flying into it does not wait for it.
     bool WarmMenu(PlayMenu m, int W, float top, float bottom)
     {
+        if (StartingGame) return false;   // (Memory.cs: the game needs the room)
         if (_warm == m.Id + W + m.Items.Length || !PlayRoom(W, bottom - top, 4)) return false;
         var (help, on, at) = (_help, _playSel, _playSelAt);
         (_warming, _warmLeft, _drawing) = (true, false, 0);   // (a few pictures in each frame, so that a key pressed meanwhile does not wait: Drawn)
