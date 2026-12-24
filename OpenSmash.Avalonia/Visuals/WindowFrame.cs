@@ -1,6 +1,6 @@
 // How what is painted reaches the window. With a graphics card a frame is only written down (an SKPicture) and the card draws it,
 // on Avalonia's own render thread: the menus then keep the screen's pace, however large the window is. Without one it is painted
-// into a bitmap by the processor. The first frame finds out which it is. OPENSMASH_RENDERER=cpu, gpu or gdi (WindowsRasterizer.cs)
+// into a bitmap by the processor. The window opens on one black frame that finds out which it is. OPENSMASH_RENDERER=cpu, gpu or gdi (WindowsRasterizer.cs)
 // chooses by hand.
 using Avalonia;
 using Avalonia.Media;
@@ -34,16 +34,30 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     WriteableBitmap? _pixels; Shot? _shot;
     internal WriteableBitmap Pixels => _pixels!;   // (tests/desktop: what the processor painted)
 
-    public void Paint(DrawingContext context, Rect bounds, double scale, Action<Graphics> paint)
+    // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
+    // for a fifth of a second as it opened. No answer in half a second: it is painted without one)
+    static long _askedAt;
+
+    /// <summary>false when the page was not painted yet: only black, to be painted again at the next frame of the screen</summary>
+    public bool Paint(DrawingContext context, Rect bounds, double scale, Action<Graphics> paint, bool mayWait = false)
     {
         int w = size.Width, h = size.Height;
+        if (_card == 0 && mayWait)
+        {
+            if (_askedAt == 0) _askedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(_askedAt).TotalSeconds < .5)
+            {
+                context.FillRectangle(Avalonia.Media.Brushes.Black, bounds); context.Custom(new Operation(null, bounds, scale, size));
+                return false;
+            }
+        }
         if (_card > 0)
         {
             using var recorder = new SKPictureRecorder(); bool nested;
             using (var g = Graphics.ForCard(recorder.BeginRecording(new SKRect(0, 0, w, h)))) { paint(g); nested = g.HoldsShot; }
             _shot?.Release(); _shot = new Shot(recorder.EndRecording(), nested); _pixels?.Dispose(); _pixels = null;
             context.Custom(new Operation(_shot.Hold(), bounds, scale, size));
-            return;
+            return true;
         }
         _pixels ??= new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using (var fb = _pixels.Lock())
@@ -52,6 +66,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
         context.DrawImage(_pixels, bounds);
         if (_card == 0) context.Custom(new Operation(null, bounds, scale, size));
+        return true;
     }
 
     /// <summary>the window as it was last drawn</summary>
