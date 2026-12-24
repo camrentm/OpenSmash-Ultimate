@@ -162,7 +162,7 @@ public sealed partial class ClassicSurface
             InvalidateVisual();return;
         }
         _changedSettings.Add(key);
-        _iniValues[key]=value;
+        _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
         if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
         try { WriteSettingsFiles(); }catch(Exception error){Alert("Could not save",error.Message);}
         if(OpenSmash.Core.Arena.ArenaShared.ArenaIdOf(key)!=null)ArenaSharedChanged?.Invoke(key);

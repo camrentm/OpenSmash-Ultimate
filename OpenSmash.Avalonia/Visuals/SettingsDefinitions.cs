@@ -133,9 +133,19 @@ void InitializeSettings() {
         // lobby has no code, no server of one's own, no Direct connections; a server of one's own has no region; a Yuzu room
         // has its own rows and none of the netplay ones)
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
-            ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null)
+            ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
             : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
-            : key!="preload_shaders"||_shaderUi||ShadersPending();
+            : key!="preload_shaders"||_shaderUi||ShadersWanted();
+        // What the rows ask of the files (the shaders' marker, the server an install names as its own official one): looked up
+        // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
+        (double At, bool Own, bool Shaders)? _fileAnswers;
+        (double At, bool Own, bool Shaders) FileAnswers()
+        {
+            if (_fileAnswers is not { } a || Math.Abs(Now - a.At) > 3) _fileAnswers = a = (Now, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null, !_shaderUi && ShadersPending());
+            return a;
+        }
+        bool OwnOfficial() => FileAnswers().Own;
+        bool ShadersWanted() => FileAnswers().Shaders;
 
         bool SettingOn(Setting s)
         {
@@ -147,7 +157,7 @@ void InitializeSettings() {
             // only: no Direct connections; the official lobby has no code and no server of one's own; the region is the
             // official lobby's - an install that names its own official server has none)
             if (s.Key is "name" or "net_ping" or "online_delay" or "direct" or "code" or "server" or "region" || s.Key.StartsWith("room_"))
-                return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null);
+                return OpenSmash.Core.OnlineSettings.Shown(s.Key, lobby, OwnOfficial());
             return true;
         }
 
@@ -275,7 +285,7 @@ void InitializeSettings() {
             // (the room's password is this run's only, and a room row not yet complete enough to save is kept: read again, they stay)
             string roomPassword = _iniValues.GetValueOrDefault("room_password", "");
             var roomPending = RoomFileKeys.Where(_changedSettings.Contains).ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
-            _iniValues.Clear();_changedSettings.Clear();
+            _iniValues.Clear();_changedSettings.Clear();_fileAnswers=null;
             _iniValues["room_password"] = roomPassword;
             string display = Project.ConfigFile("display.ini");
             string pads = Project.ConfigFile("controllers.ini");

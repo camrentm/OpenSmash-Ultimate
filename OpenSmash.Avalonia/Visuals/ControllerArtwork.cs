@@ -20,12 +20,19 @@ internal sealed class SharedPads(IPadSource pads) : IPadSource
     public void Dispose() { if (--left == 0) pads.Dispose(); }
 }
 
-// controllers.ini as it is now, read again only when it has changed: the page asks for it many times a frame.
+// controllers.ini as it is now, read again only when it has changed. The page asks for it about 1,200 times a frame, so while a
+// frame is painted the file is looked at once; what writes it, between frames, always looks.
 internal sealed class PadFile(string path)
 {
+    static int frame; static bool painting; int seen = -1;
+    internal static int Looked;   // (tests/desktop/PaceChecks.cs)
+    public static void InOneFrame(Action paint) { frame++; painting = true; try { paint(); } finally { painting = false; } }
+
     (DateTime At, long Size) read; string text = "";
     public string Text()
     {
+        if (painting && seen == frame) return text;
+        seen = frame; Looked++;
         try
         {
             var file = new FileInfo(path);
@@ -34,7 +41,7 @@ internal sealed class PadFile(string path)
             if (now != read) { text = File.ReadAllText(path); read = now; }
             return text;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { read = default; return text = ""; }
     }
     public void Forget() => read = default;
 }

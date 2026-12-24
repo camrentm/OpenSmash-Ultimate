@@ -7,7 +7,7 @@ public sealed partial class ClassicSurface
 {
     internal const double Full = 1.2, Living = 12;   // (seconds since the last thing happened)
     double _wokenAt, _paintedAt = -9; bool _resting; DispatcherTimer? _rest;
-    internal int Painted;   // (tests/desktop --idle)
+    internal int Painted;   // (tests/desktop/PaceChecks.cs)
 
     /// <summary>something has changed: it is painted, and what it sets moving is seen at the screen's own pace</summary>
     public new void InvalidateVisual() { _wokenAt = Now; base.InvalidateVisual(); if (_resting) { Rested(); NextFrame(); } }
