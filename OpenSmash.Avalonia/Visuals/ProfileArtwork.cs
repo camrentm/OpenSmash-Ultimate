@@ -720,15 +720,17 @@ public sealed partial class ClassicSurface
     // A board with nothing to show: its mark, what is the case and what to do about it; after a failure, the way to ask again.
     void BoardNote(Graphics g, float x, float top, float bottom, float cw, string mark, string title, string line, string again = "")
     {
-        float s = _s, px = 28 * s, disc = Math.Min(74 * s, (bottom - top) * .19f), z = disc * 1.06f, th = 48 * s, cx = x + cw / 2, room = cw - 60 * s;
+        float s = _s, px = 28 * s, th = 48 * s, cx = x + cw / 2, room = cw - 60 * s;
+        var lines = Wrap2(g, UiLocale.Text(line), FB(16.5f * s), Math.Min(room, 520 * s));
+        float under = 54 * s + lines.Count * 24 * s + (again != "" ? th + 30 * s : 0);   // (what stands below the disc)
+        float disc = Math.Min(Math.Min(74 * s, (bottom - top) * .19f), (bottom - top - under - 48 * s) / 2), z = disc * 1.06f;
         Color c = PageColor();
-        float first = top + 24 * s; var (rowH, gap) = TenRows(bottom - first);   // (the rows' places, below their headings)
+        float first = top + 18 * s; var (rowH, gap) = TenRows(bottom - first);   // (the rows' places, below their headings)
         BoardBlanksGo(g, x, cw, first, rowH, gap);
         var st = ProfileIn(g, 1, _boardWaited ? 0 : _boardSide, _vaultAt);
         using (var b = new SolidBrush(A(ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillRectangle(b, x, top, cw, bottom - top);
         Hatch(g, x, top, cw, bottom - top, .035f);
-        var lines = Wrap2(g, UiLocale.Text(line), FB(16.5f * s), Math.Min(room, 520 * s));
-        float y = top + (bottom - top - 2 * disc - 54 * s - lines.Count * 24 * s - (again != "" ? th + 30 * s : 0)) / 2;
+        float y = top + (bottom - top - 2 * disc - under) / 2;
         using (var b = new SolidBrush(A(ArtworkTheme.Mix(c, Color.Black, .56f)))) g.FillEllipse(b, cx - disc, y, 2 * disc, 2 * disc);
         LivingMark(g, mark, cx, y + disc, z, mark == "plug" ? ArtworkTheme.Mix(c, Color.White, .3f) : PillYellow, (float)(Now - Math.Max(_vaultAt, _viewAt)));   // (Feel.cs)
         y += 2 * disc + 30 * s;
@@ -859,7 +861,7 @@ public sealed partial class ClassicSurface
         {
             if (!c.RankedAsked) BoardWait(g, x, cw, top, bottom);
             else if (c.RankedFailed) BoardFailed(g, x, top, bottom, cw, "ranked");
-            else BoardNote(g, x, top - 24 * s, bottom, cw, "arena", "No ranked results yet", "Players show up here after their placement matches.");
+            else BoardNote(g, x, top - 18 * s, bottom, cw, "arena", "No ranked results yet", "Players show up here after their placement matches.");
             return;
         }
         bool narrow = cw < 560 * s;
@@ -900,7 +902,7 @@ public sealed partial class ClassicSurface
     }
 
     void BoardFailed(Graphics g, float x, float top, float bottom, float cw, string board) =>
-        BoardNote(g, x, top - 24 * _s, bottom, cw, "plug", "Can't load the leaderboard", "Check your internet connection, then try again.", board == "" ? "" : "community:retry:" + board);
+        BoardNote(g, x, top - 18 * _s, bottom, cw, "plug", "Can't load the leaderboard", "Check your internet connection, then try again.", board == "" ? "" : "community:retry:" + board);
 
     // The top mastery (each row with its main fighter) or, with OPENSMASH_MASTERY_UI=0, the GSP top 10.
     void PaintPointsRows(Graphics g, float x, float cw, float top, float bottom, bool mastery)
@@ -914,7 +916,7 @@ public sealed partial class ClassicSurface
         {
             bool asked = !mastery ? c.Asked : only != null ? c.FighterAsked : c.TopMasteryAsked;
             if (!asked) BoardWait(g, x, cw, top, bottom);
-            else if (only != null && rows != null) BoardNote(g, x, top - 24 * s, bottom, cw, "medal", "No one yet", "Play online as this fighter to be the first.");
+            else if (only != null && rows != null) BoardNote(g, x, top - 18 * s, bottom, cw, "medal", "No one yet", "Play online as this fighter to be the first.");
             else BoardFailed(g, x, top, bottom, cw, !mastery ? "" : only != null ? "fighter" : "mastery");
             return;
         }
