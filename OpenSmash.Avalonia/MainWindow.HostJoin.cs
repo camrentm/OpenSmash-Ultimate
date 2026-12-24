@@ -2,7 +2,7 @@ namespace OpenSmash;
 
 // The Play cards' PRIVATE ROOM (as OpenSmash.Launcher/LauncherForm.HostJoin.cs; only the Windows launcher's is tested by
 // hand): the game started once, without mods (VANILLA) or with the enabled ones (MODDED), hosting a room or joining one by
-// its code. The box that asks which is painted in Visuals/RoomPrompt.cs.
+// its code. The menu that asks which is Visuals/PlayRoom.cs.
 public sealed partial class MainWindow
 {
     IReadOnlyDictionary<string, string>? WithPrivatePlay(IReadOnlyDictionary<string, string>? ticket)
@@ -13,45 +13,40 @@ public sealed partial class MainWindow
         return all;
     }
 
-    async Task HostJoin(bool withMods, bool hdr = false)
+    async Task StartRoom(bool host)
     {
         var p = RequireProject();
         if (!p.IsBuilt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning || Surface.HasPrompt || ArenaInTheWay()) return;
-        // (the last code typed and the router warning: files of their own, launcher.ini being the settings page's)
+        string way = Surface.RoomPanel, code = Surface.RoomCode;   // ("vanilla", "mods" or "hdr")
+        // (the last code joined and the router warning: files of their own, launcher.ini being the settings page's)
         string codeFile = p.ConfigFile("join_code.txt"), quietFile = p.ConfigFile("upnp_warn_off.txt");
-        string code = File.Exists(codeFile) ? File.ReadAllText(codeFile).Trim() : "";
-        bool host;
-        Surface.RoomAskOpen(code, withMods && !hdr);
+        void Keep(string file, string text) { try { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, text); } catch (IOException) { } }
+        var asked = Surface.RoomAsk();
         try
         {
-            while (true)
+            if (host)
             {
-                if (await Surface.RoomChoice() is not { } chosen) return;
-                (host, code) = chosen;
-                if (!host)
-                {
-                    try { Directory.CreateDirectory(Path.GetDirectoryName(codeFile)!); File.WriteAllText(codeFile, code + "\n"); } catch (IOException) { }
-                    bool answers = await OpenSmash.Core.PrivatePlay.HostAnswersAsync(code);
-                    if (!Surface.RoomAsking) return;   // (closed meanwhile)
-                    if (answers || await Surface.RoomWarn("The host does not answer", "Check the room code, and that the host's game is running.", "Join anyway") == "yes") break;
-                    continue;
-                }
                 bool open = File.Exists(quietFile) || await Task.Run(OpenSmash.Core.PrivatePlay.RouterOpensPorts);
-                if (!Surface.RoomAsking) return;
-                if (open) break;
-                string answer = await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Don't warn again");
-                if (answer == "no") continue;
-                if (answer == "mid") try { Directory.CreateDirectory(Path.GetDirectoryName(quietFile)!); File.WriteAllText(quietFile, ""); } catch (IOException) { }
-                break;
+                if (!Surface.RoomAsked(asked)) return;   // (the menu was left meanwhile)
+                string answer = open ? "yes" : await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Don't warn again");
+                if (answer == "no") return;
+                if (answer == "mid") Keep(quietFile, "");
+            }
+            else
+            {
+                Keep(codeFile, code + "\n");
+                bool answers = await OpenSmash.Core.PrivatePlay.HostAnswersAsync(code);
+                if (!Surface.RoomAsked(asked)) return;
+                if (!answers && await Surface.RoomWarn("The host does not answer", "Check the room code, and that the host's game is running.", "Join anyway") != "yes") return;
             }
         }
-        finally { Surface.RoomAskClose(); }
+        finally { Surface.RoomAskEnd(asked); }
         try
         {
             while ((_checkingChanges || Surface.HasPrompt) && !_closed) await Task.Delay(100);   // (Play would return unseen during the start-up check of the mods folder, or under its prompts)
             if (_closed) return;
-            Surface.HdrLaunch = hdr;   // (MainWindow.Hdr.cs)
-            Surface.PrivatePlayMods = withMods;
+            Surface.HdrLaunch = way == "hdr";   // (MainWindow.Hdr.cs)
+            Surface.PrivatePlayMods = way != "vanilla";
             Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)
             await Play();
         }
