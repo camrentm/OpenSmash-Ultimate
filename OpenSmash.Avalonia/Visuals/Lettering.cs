@@ -14,7 +14,7 @@ public sealed partial class ClassicSurface
     // A letter's ink: its ends, and how far each band of it stays back from them. Skia measures on every system, so that a name is as wide on each.
     Letter LetterOf(string c) => Letters.GetOrAdd(OpenSmash.Launcher.UiLocale.Language + c, _ =>
     {
-        using var paint = FH(100).Paint(Color.White); using var path = paint.GetTextPath(c, 0, 0);
+        using var paint = FH(100).Paint(Color.White); using var path = paint.Outline(c, 0, 0);
         var box = path.TightBounds; var (l, r) = (new float[LetterBands], new float[LetterBands]);
         Array.Fill(l, float.MaxValue); Array.Fill(r, float.MinValue);
         using var along = new SKPathMeasure(path);
@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
             l[band] = Math.Min(l[band], p.X); r[band] = Math.Max(r[band], p.X);
         }
         while (along.NextContour());
-        return new(box.Left, box.Right, paint.MeasureText(c), l.Select(x => Math.Min(LetterDeep, x == float.MaxValue ? LetterDeep : x - box.Left)).ToArray(), r.Select(x => Math.Min(LetterDeep, x == float.MinValue ? LetterDeep : box.Right - x)).ToArray());
+        return new(box.Left, box.Right, paint.Wide(c), l.Select(x => Math.Min(LetterDeep, x == float.MaxValue ? LetterDeep : x - box.Left)).ToArray(), r.Select(x => Math.Min(LetterDeep, x == float.MinValue ? LetterDeep : box.Right - x)).ToArray());
     });
 
     // Where each letter of a name goes, its first one's ink at 0, and where the last one's ends.

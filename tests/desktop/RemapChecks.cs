@@ -70,7 +70,7 @@ static class RemapChecks
         Check(PadProfile.Buttons.All(PadProfile.Positional.ContainsKey) && PadProfile.Positional.Values.All(PadProfile.Sources.Contains), "remap: every button has a default control");
     }
 
-    // A long pad name ran past its button into the next one: it is cut with "…" to the button's width.
+    // A long pad name ran past its button into the next one: it is cut with dots to the button's width.
     static void Fit()
     {
         using var bitmap = new OpenSmash.Visuals.Bitmap(600, 100);
@@ -78,7 +78,7 @@ static class RemapChecks
         var theme = new ArtworkTheme();
         using var font = theme.Body(12, true);
         string cut = theme.FitText(g, "XBOX SERIES X CONTROLLER WITH A VERY LONG NAME", font, 1.2f, 200);
-        Check(cut.EndsWith("\u2026") && cut.StartsWith("XBOX") && theme.TextWidth(g, cut, font, 1.2f, false) <= 200, "remap: a long pad name is cut to its button");
+        Check(cut.EndsWith("...") && cut.StartsWith("XBOX") && theme.TextWidth(g, cut, font, 1.2f, false) <= 200, "remap: a long pad name is cut to its button");
         Check(theme.FitText(g, "PRO CONTROLLER #2", font, 1.2f, 200) == "PRO CONTROLLER #2", "remap: a short pad name is whole");
     }
 

@@ -125,50 +125,36 @@ public sealed partial class ClassicSurface
                 PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
         }
 
+        // Work that goes on while the launcher is used: a yellow line along the help bar, and at its right end a ring with what is
+        // done and how long it takes. Only the ring and its number where the bar is short or ends in a page's button.
         void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta)
         {
-            float barH = Math.Max(3, 5 * s);
             using var dark = OnBlack();
-            using (var back = new SolidBrush(Color.Black)) g.FillRectangle(back, 0, y, W, h);
-            Hatch(g, 0, y, W, h, .07f);
-            using (var track = new SolidBrush(ArtworkTheme.Fade(ArtworkTheme.Text, 0.14f))) g.FillRectangle(track, 0, y, W, barH);
-            if (frac < 0)
-            {
-                float span = 0.28f * W;
-                float t = (float)(Now % 1.3 / 1.3);
-                float x0 = t * (W + span) - span;
-                float c0 = Math.Max(0, x0), c1 = Math.Min(W, x0 + span);
-                if (c1 > c0)
-                {
-                    using var fill = new SolidBrush(A(FrameYellow));
-                    g.FillRectangle(fill, c0, y, c1 - c0, barH);
-                }
-            }
-            else
-            {
-                using var fill = new SolidBrush(A(FrameYellow));
-                g.FillRectangle(fill, 0, y, Math.Max(barH, W * Math.Clamp(frac, 0f, 1f)), barH);
-            }
+            float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
+            string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
+            step = char.ToUpper(step[0]) + step[1..];
+            string done = frac < 0 ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
+            Font big = FB(15 * s, true), low = FB((small ? 16 : 13.5f) * s, small);
+            float z = 30 * s, pad = 22 * s, room = W * .31f - z - 2 * pad;
+            string name = small ? "" : ArtworkTheme.FitText(g, step, big, 0, room);
+            float words = Math.Max(ArtworkTheme.TextWidth(g, name, big), left == "" ? 0 : ArtworkTheme.TextWidth(g, left, low));
+            float wide = pad + z + (words > 0 ? 12 * s + words : 0) + pad, x = right - wide;
+            using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, x - 6 * s, y, wide + 6 * s, h);
 
-            string step = string.IsNullOrEmpty(detail) ? "Working" : detail;
-            if (step.Length > 0) step = char.ToUpper(step[0]) + step.Substring(1);
-            string right = frac < 0 ? "" : $"{(int)Math.Round(frac * 100)}%   {eta}".Trim();
-            var font = FB(14 * s, true);
-            float pad = 40 * s;
-            float rw = string.IsNullOrEmpty(right) ? 0 : g.MeasureString(right, font).Width;
-            float maxW = Math.Max(40 * s, W - pad * 2 - rw - 18 * s);
-            string full = step;
-            while (step.Length > 12 && g.MeasureString(step, font).Width > maxW)
-                step = step.Substring(0, step.Length - 2);
-            if (step.Length < full.Length)
-                step = step.TrimEnd() + "\u2026";
+            using (var track = new SolidBrush(ArtworkTheme.Fade(Color.White, .16f))) g.FillRectangle(track, 0, y, right, line);
+            float turn = (float)(Now % 1.3 / 1.3), span = .28f * right, from = frac < 0 ? turn * (right + span) - span : 0, to = frac < 0 ? from + span : right * Clamp01(frac);
+            (from, to) = (Math.Max(0, from), Math.Min(right, to));
+            if (to > from) using (var fill = new SolidBrush(FrameYellow)) g.FillRectangle(fill, from, y, to - from, line);
 
-            float textTop = y + barH;
-            float textH = Math.Max(1, h - barH);
-            float sp = 0;
-            ArtworkTheme.Label(g, step, font, A(ArtworkTheme.Text), pad, textTop, textH, sp);
-            if (right.Length > 0)
-                ArtworkTheme.Label(g, right, font, A(ArtworkTheme.Muted), 0, textTop, textH, sp, StringAlignment.Far, W - pad);
+            float cx = x + pad, cy = y + line + (h - line - z) / 2, thick = 5 * s;
+            var ring = new RectangleF(cx + thick / 2, cy + thick / 2, z - thick, z - thick);
+            using (var pen = new Pen(ArtworkTheme.Fade(Color.White, .22f), thick)) g.DrawEllipse(pen, ring.X, ring.Y, ring.Width, ring.Height);
+            using (var arc = new GraphicsPath()) using (var pen = new Pen(FrameYellow, thick))
+            { arc.AddArc(ring.X, ring.Y, ring.Width, ring.Height, frac < 0 ? turn * 360 - 90 : -90, frac < 0 ? 100 : Math.Max(8, 360 * Clamp01(frac))); g.DrawPath(pen, arc); }
+            float tx = cx + z + 12 * s, top = y + line, tall = h - line;
+            if (small) { if (left != "") ArtworkTheme.Label(g, left, low, Color.White, tx, top, tall); return; }
+            ArtworkTheme.Label(g, name, big, Color.White, tx, top + (left == "" ? 0 : 1 * s), left == "" ? tall : tall * .54f);
+            if (left != "") ArtworkTheme.Label(g, left, low, ArtworkTheme.Fade(Color.White, .72f), tx, top + tall * .5f, tall * .46f);
         }
 
         Font Fnt(int kind, float px)
@@ -253,13 +239,5 @@ public sealed partial class ClassicSurface
             if (e <= 0) return;
             using var b = new SolidBrush(A(ArtworkTheme.Fade(ArtworkTheme.Text, strength * e)));
             g.FillRectangle(b, x, y, w, h);
-        }
-
-        // The box of a question over the page, and its heading.
-        void PaintPrompt(Graphics g, string title, float x, float y, float w, float h)
-        {
-            float s = _s;
-            ArtworkTheme.Card(g, x, y, w, h, s, _alpha);
-            PromptHead(g, title, x, y, w);
         }
 }
