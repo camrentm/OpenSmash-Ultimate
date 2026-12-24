@@ -151,7 +151,7 @@ public sealed partial class ClassicSurface : Control
         {if(window.WindowState==WindowState.Minimized){_pendingDt=0;return;}if(!window.IsActive&&_pendingDt<.05)return;}
         float dt=(float)Math.Min(.1,_pendingDt);_pendingDt=0;
         foreach(string key in _hov.Keys.ToArray())
-        {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.3f):Math.Max(0,value-dt/.3f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
+        {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
         if(FrozenTime==null)InvalidateVisual();
     }

@@ -56,6 +56,33 @@ static class FeelChecks
             Check(over > 40, "the pointer can go over everything on every page");
             window.MouseMove(new(2, 300)); Frame(); Frame();
 
+            // what can be pressed shows that it is: under the pointer, and again while it is held down
+            byte[] Seen(string id)
+            {
+                s.FrozenTime += .01; s.InvalidateVisual(); using var f = window.CaptureRenderedFrame()!; var r = Spot(id); int w = (int)r.Width, h = (int)r.Height; var all = new byte[w * h * 4];
+                var hold = System.Runtime.InteropServices.GCHandle.Alloc(all, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try { f.CopyPixels(new Avalonia.PixelRect((int)r.X, (int)r.Y, w, h), hold.AddrOfPinnedObject(), all.Length, w * 4); } finally { hold.Free(); }
+                return all;
+            }
+            System.Drawing.RectangleF Spot(string id) => ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Where(h => (string)h.GetType().GetField("Item1")!.GetValue(h)! == id).Select(h => (System.Drawing.RectangleF)h.GetType().GetField("Item2")!.GetValue(h)!).First();
+            var tick = typeof(ClassicSurface).GetMethod("Tick", Any)!; var last = typeof(ClassicSurface).GetField("_lastTick", Any)!;
+            foreach (string id in new[] { "nav:mods", "nav:profile", "close" })
+            {
+                window.MouseMove(new(2, 300)); Frame(); Frame(); var rest = Seen(id); var at2 = Spot(id); var point = new Avalonia.Point(at2.X + at2.Width / 2, at2.Y + at2.Height / 2);
+                window.MouseMove(point); Frame(.05); for (int i = 0; i < 5; i++) { last.SetValue(s, s.FrozenTime!.Value - .1); tick.Invoke(s, null); Frame(.05); }
+                var lit = Seen(id); window.MouseDown(point, MouseButton.Left); var held = Seen(id); window.MouseMove(new(2, 300)); window.MouseUp(new(2, 300), MouseButton.Left);
+                Check(!lit.SequenceEqual(rest) && !held.SequenceEqual(lit) && s.CurrentView == "play", $"{id} answers to the pointer and to being held down, and letting go elsewhere does nothing");
+            }
+            Frame(); Frame();
+
+            s.Navigate("mods"); Frame(); Frame();
+            foreach (string id in ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Select(h => (string)h.GetType().GetField("Item1")!.GetValue(h)!).Where(i => i == "act:open" || i.StartsWith("modrow:") || i.StartsWith("modshow:")).Distinct().Take(3).ToArray())
+            {
+                var spot = Spot(id); var point = new Avalonia.Point(spot.X + spot.Width / 2, spot.Y + spot.Height / 2);
+                window.MouseMove(point); Frame(); Frame(); var lit = Seen(id);
+                window.MouseDown(point, MouseButton.Left); var held = Seen(id); window.MouseMove(new(2, 300)); window.MouseUp(new(2, 300), MouseButton.Left);
+                Check(!held.SequenceEqual(lit) && s.CurrentView == "mods", $"{id} sinks in while it is held down");
+            }
             s.Navigate("mods"); Frame(); Frame(); s.Activate("modfind:clear"); Press(Key.Down); Frame(); heard.Clear();
             Press(Key.Up); Frame(); Press(Key.Down); Frame();
             Check(heard.SequenceEqual([MenuSound.Move, MenuSound.Move]), "each step on the Mods page makes the move sound once");
