@@ -37,10 +37,16 @@ public sealed partial class ClassicSurface
         (float X, float Y)[][] Person(float cx, float cy, float k) => [Dot(cx, cy, 7 * k), [.. ArcLine(cx, cy + 20.5f * k, 12 * k, 180, 180), (cx + 12 * k, cy + 25 * k), (cx - 12 * k, cy + 25 * k)]];
         // (OpenSmash's own emblem, without its cross: drawn from a 700 x 700 outline)
         (float X, float Y)[] E(params (float X, float Y)[] at) => at.Select(p => ((p.X - 20) * .0672f + 2, (p.Y - 65) * .0672f + 5)).ToArray();
+        // (a curve through a corner of it, fine enough to stay round at the mark's largest)
+        (float X, float Y)[] Bend(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3) => Enumerable.Range(0, 25).Select(i =>
+        {
+            float t = i / 24f, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+            return (a * x0 + b * x1 + c * x2 + d * x3, a * y0 + b * y1 + c * y2 + d * y3);
+        }).ToArray();
         (float X, float Y)[][][] parts = kind switch
         {
-            "vanilla" => [[E((200, 78), (207, 326), (92, 331), (124, 172), (133, 143), (148, 116), (170, 94)), E((275, 70), (672, 70), (622, 306), (458, 313), (484, 190), (300, 190), (288, 194), (270, 222)),
-                E((75, 404), (210, 413), (217, 628), (28, 628)), E((266, 509), (398, 509), (412, 505), (419, 492), (431, 431), (594, 443), (574, 536), (560, 572), (532, 602), (494, 622), (450, 628), (264, 628))]],
+            "vanilla" => [[E([(207, 326), (92, 331), .. Bend(124, 172, 131, 133, 155, 97, 200, 78)]), E([(275, 70), (672, 70), (622, 306), (458, 313), (484, 190), .. Bend(300, 190, 286, 190, 280, 204, 270, 222)]),
+                E((75, 404), (210, 413), (217, 628), (28, 628)), E([(266, 509), .. Bend(398, 509, 413, 509, 417, 502, 419, 492), (431, 431), (594, 443), .. Bend(574, 536, 562, 594, 518, 628, 450, 628), (264, 628)])]],
             "mods" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 26), .. ArcLine(41, 31.5f, 6.5f, 230.3f, 259.4f), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],
             "hdr:page" => [[HdrBolt()]],   // (PlayHdr.cs)
             "hdr" => [[P((30, 0), (7, 27), (20.5f, 27), (15, 48), (41, 18.5f), (27.5f, 18.5f))]],

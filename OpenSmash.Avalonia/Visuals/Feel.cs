@@ -72,6 +72,27 @@ public sealed partial class ClassicSurface
         g.DrawPath(pen, p);
     }
 
+    // ---- work that goes on ----
+    (string Detail, float Frac, string Eta)? _job; double _jobCame = -9, _jobLeft = -1; bool _jobDone; float _jobUp;
+    /// <summary>what the help bar shows of it: it comes up from below, and goes there again; what got to its end is said to be done first
+    /// (Up: how far it stands in the bar; Done: for how long it has been)</summary>
+    (string Detail, float Frac, string Eta, float Up, float Done)? JobStrip((string Detail, float Frac, string Eta)? now)
+    {
+        if (now is { } going)
+        {
+            if (_job == null) _jobCame = Now;
+            _job = going; _jobLeft = -1;
+            _jobUp = Lively ? ArtworkTheme.Ease(Clamp01((float)(Now - _jobCame) / .18f)) : 1;
+            return (going.Detail, going.Frac, going.Eta, _jobUp, 0);
+        }
+        if (_job is not { } last) return null;
+        if (_jobLeft < 0) { _jobLeft = Now; _jobDone = last.Frac >= .995f && !HasPrompt; if (_jobDone) Sound(MenuSound.Done); }   // (a question that comes with the end may say that it failed)
+        float gone = (float)(Now - _jobLeft), stay = _jobDone ? 1.6f : 0;
+        if (!Lively || gone >= stay + .15f) { _job = null; _jobUp = 0; return null; }
+        _jobUp = 1 - ArtworkTheme.Ease(Clamp01((gone - stay) / .15f));
+        return _jobDone ? ("Done", 1, "", _jobUp, gone + .001f) : (last.Detail, last.Frac, last.Eta, _jobUp, 0);
+    }
+
     // ---- pictures ----
     /// <summary>a picture on a page: one flat mark in one colour on a plain ground. It lands when it is new (`since` seconds ago)
     /// and then floats a little. Drawn straight on the window, never into a kept picture.</summary>
