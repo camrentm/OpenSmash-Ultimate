@@ -50,7 +50,7 @@ namespace OpenSmash.Launcher
             // stay together here, in the order shown (tests/test_setting_catalog.py).
 
             // ---- Game (the complete save rows: 0.6.0, OpenSmash.Core CompleteSave.cs, written before each start with the game closed, after a copy in save_backups)
-            new() { Key = "game_files", Tab = "Game", Section = "General", Label = "Add DLC or change game files", Kind = SettingKind.Button, In = SettingLaunchers.Avalonia },
+            new() { Key = "game_files", Tab = "Game", Section = "General", Label = "Change game files", Kind = SettingKind.Button, In = SettingLaunchers.Avalonia },
             new() { Key = "ui_language", Tab = "Game", Section = "General", Label = "Interface language", GameLabel = "Interface language" },
             // (display.ini language, as the in-game menu's Game language row: gpu_menu.c R_LANGUAGE)
             new() { Key = "language", Tab = "Game", Section = "General", Label = "Game language", GameLabel = "Game language",

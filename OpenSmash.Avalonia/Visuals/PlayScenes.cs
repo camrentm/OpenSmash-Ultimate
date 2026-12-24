@@ -116,8 +116,40 @@ public sealed partial class ClassicSurface
             yield return p;
         }
     }
+    // A mark's parts as triangles, and their outlines. For the graphics card: an outline with corners that turn inwards is painted by the
+    // processor and sent over, several MB for a mark as large as the window, and again for every frame in which it moves.
+    static readonly Dictionary<string, ((float X, float Y)[] Triangles, (float X, float Y)[] Edges)> Solid = [];
+    internal static ((float X, float Y)[] Triangles, (float X, float Y)[] Edges) SolidMark(string kind)
+    {
+        if (Solid.TryGetValue(kind, out var known)) return known;
+        var triangles = new List<(float X, float Y)>(); var edges = new List<(float X, float Y)>();
+        foreach (var part in Mark(kind))
+        {
+            var lines = part.SelectMany(line => line.Select((p, i) => (A: p, B: line[(i + 1) % line.Length]))).Where(l => l.A != l.B).ToArray();
+            foreach (var (a, b) in lines) { edges.Add(a); edges.Add(b); }
+            // (in strips from one corner's height to the next: in each, every second space between two lines is inside)
+            var heights = lines.Select(l => l.A.Y).Distinct().Order().ToArray();
+            for (int i = 1; i < heights.Length; i++)
+            {
+                float up = heights[i - 1], down = heights[i], mid = (up + down) / 2;
+                static float X(((float X, float Y) A, (float X, float Y) B) l, float y) => l.A.X + (y - l.A.Y) / (l.B.Y - l.A.Y) * (l.B.X - l.A.X);
+                var across = lines.Where(l => Math.Min(l.A.Y, l.B.Y) < mid && Math.Max(l.A.Y, l.B.Y) > mid).OrderBy(l => X(l, mid)).ToArray();
+                for (int k = 0; k + 1 < across.Length; k += 2)
+                {
+                    var (l, r) = (across[k], across[k + 1]);
+                    triangles.AddRange([(X(l, up), up), (X(r, up), up), (X(r, down), down), (X(l, up), up), (X(r, down), down), (X(l, down), down)]);
+                }
+            }
+        }
+        return Solid[kind] = ([.. triangles], [.. edges]);
+    }
     void DrawMark(Graphics g, string kind, Func<float, float, PointF> at, Color c)
     {
+        if (g.EveryFrame && A(c).A == 255 && at(48, 0) is var far && at(0, 0) is var near && MathF.Abs(far.X - near.X) + MathF.Abs(far.Y - near.Y) > 300)
+        {
+            var (triangles, edges) = SolidMark(kind);
+            g.FillSolid(A(c), triangles.Select(p => at(p.X, p.Y)).ToArray(), edges.Select(p => at(p.X, p.Y)).ToArray()); return;
+        }
         using var b = new SolidBrush(A(c));
         foreach (var p in MarkPaths(kind, at)) using (p) g.FillPath(b, p);
     }

@@ -187,7 +187,7 @@ public sealed partial class ClassicSurface
         float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
         using var _ = OnBlack();
         g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
-        if (_folders != null) _help = "";   // (FolderBoard.cs: only its buttons)
+        if (_folders != null || _board is { Code: true }) _help = "";   // (FolderBoard.cs, PadBoard.cs: only their buttons)
         // (one line goes, then the next comes, over a tenth of a second: never one over the other)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;

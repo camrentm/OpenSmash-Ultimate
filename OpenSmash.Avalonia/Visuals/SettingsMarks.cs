@@ -8,7 +8,7 @@ public sealed partial class ClassicSurface
     static string PageMark(string page) => page switch
     {
         "Game" => "opt:game", "Display & Graphics" => "opt:display", "Controls" => "pad", "Online" => "opt:online", "Privacy" => "opt:privacy",
-        ManageInstallGroup or "Update" => "opt:manage", "Storage" => "opt:drive", _ => "arena",
+        ManageInstallGroup or "Update" => "opt:manage", "DLC" => "opt:more", "Storage" => "opt:drive", _ => "arena",
     };
 
     // The mark of a row, by its key.
@@ -61,6 +61,7 @@ public sealed partial class ClassicSurface
             "opt:privacy" => [[[(24, 1), (43, 8), (43, 24), .. ArcLine(24, 24, 19, 8, 60, 8).Select(p => (p.X, p.Y * 1.12f - 2.5f)), (24, 47), .. ArcLine(24, 24, 19, 112, 60, 8).Select(p => (p.X, p.Y * 1.12f - 2.5f)), (5, 24), (5, 8)], [.. ArcLine(24, 19.5f, 5.2f, 140, 260, 20), (28, 33), (20, 33)]]],
             "opt:manage" => [[[.. Round(4, 9, 40, 35, 3)], P((20, 15), (28, 15), (28, 26), (36, 26), (24, 38), (12, 26), (20, 26))], [Box(8, 3, 32, 3.6f)]],
             "opt:drive" => [[Round(3, 6, 42, 15, 3), Dot(37, 13.5f, 2.6f), Box(9, 11.7f, 16, 3.6f)], [Round(3, 26, 42, 15, 3), Dot(37, 33.5f, 2.6f), Box(9, 31.7f, 16, 3.6f)]],
+            "opt:more" => [[Round(4, 4, 40, 40, 5), P((20.5f, 12), (27.5f, 12), (27.5f, 20.5f), (36, 20.5f), (36, 27.5f), (27.5f, 27.5f), (27.5f, 36), (20.5f, 36), (20.5f, 27.5f), (12, 27.5f), (12, 20.5f), (20.5f, 20.5f))]],
             // the rows
             "opt:card" => [[[(8, 2), (34, 2), (41, 9), (41, 46), (8, 46)], Box(14, 8, 4, 9), Box(21, 8, 4, 9), Box(28, 8, 4, 9), Box(14, 25, 21, 15)]],
             "opt:letter" => [[Round(2, 2, 35, 35, 5), .. LetterA(19.5f, 19.5f, 1.1f)], [[(41, 10), .. ArcLine(41, 15, 5, -90, 90, 8), .. ArcLine(41, 41, 5, 0, 90, 8), .. ArcLine(15, 41, 5, 90, 90, 8), (10, 40.5f), (37, 40.5f), .. ArcLine(36, 36, 5, 80, -80, 8)]]],

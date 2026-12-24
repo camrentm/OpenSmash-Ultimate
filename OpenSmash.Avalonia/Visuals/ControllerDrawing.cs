@@ -3,6 +3,7 @@
 // keeps its colour and has a yellow line round it, and the sticks lean as they are pushed.
 using System.Drawing;
 using System.Globalization;
+using static OpenSmash.Visuals.ClassicSurface.PadShapes;
 namespace OpenSmash.Visuals;
 internal enum PadKind { Pro, Cube, Xbox, Sony, SonyBlack }   // (SonyBlack: the PlayStation controllers before the white one)
 public sealed partial class ClassicSurface
@@ -47,21 +48,25 @@ public sealed partial class ClassicSurface
         return [.. to];
     }
 
-    static readonly (float X, float Y)[] CubeBody = Both([.. Through("300 0 282.4 0.2 250.4 3.2 202.4 10.8 154.4 20.8 106.4 36.8 82.4 48 61.2 61.2 42.4 81.2 30.4 100 20 124 12.8 148 8 180 4.8 228 2.8 276 1.6 324 2.4 360 4.8 388 12.4 420 24.8 436 42.4 441.6 58.4 437.2 72 420 84.8 388 98.8 340 108 308 117.6 278"),
-        .. Through("117.6 278 130.4 294.8 142.4 313.6 154.4 328.8 172.4 342.4 202.4 348.8 232.4 342.8 256 324 272 292 273.6 274 270.4 260 264.4 244 252.8 228 244 212 237.6 193.2"), .. Through("237.6 193.2 266.4 184.8 286.4 182.2 300 182")]);
-    static readonly (float X, float Y)[] CubePlate = Through("122.4 47.6 146.4 51.2 178.4 66 202.4 86 218.4 112 225.2 144 230.4 172 237.6 193.2 244 212 252.8 228 264.4 244 270.4 260 273.6 274 272 292 256 324 232.4 342.8 202.4 348.8 172.4 342.4 154.4 328.8 142.4 313.6 130.4 294.8 117.6 278 102.4 262 66.4 236 42.4 214 28.4 184 20.8 148 22.4 120 32.4 94 52.4 72 82.4 54.8 122.4 47.6");
-    static readonly (float X, float Y)[] CubeTrigger = [.. Through("60 64.8 62.4 40 70.4 22 86.4 8 110.4 2 126.4 5.6 143.2 24.8"), (120, 60)];
-    static readonly (float X, float Y)[] CubeZ = [.. Through("450.4 20 466.4 14.6 490.4 20.2 510.4 29 530.4 41 543.2 60"), (500, 80), (450, 60)];
-    static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 14 C 236 14 190 6 146 12 C 92 20 56 44 40 92 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 146 316 170 302 208 302 L 300 302"));
-    static readonly (float X, float Y)[] ProGrip = Curve("M 41 90 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 134 338 140 330 148 323 C 104 300 76 262 62 214 C 50 172 44 130 41 90 Z");
-    static readonly (float X, float Y)[] ProBumper = Curve("M 36 92 C 44 32 86 -8 148 -20 C 178 -24 208 -22 228 -16 C 241 -10 240 12 230 28 L 120 60 Z");
-    static readonly (float X, float Y)[] ProTrigger = Curve("M 68 30 C 72 -14 102 -46 148 -46 C 182 -46 202 -32 206 0 L 160 30 Z");
-    static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 24 C 262 24 238 16 212 8 C 176 -4 136 2 110 20 C 78 37 56 68 44 112 C 25 180 6 266 4 334 C 2 388 22 420 54 420 C 92 420 118 382 146 346 C 168 318 190 304 222 304 L 300 304"));
-    static readonly (float X, float Y)[] SonyBody = Both(Curve("M 300 12 L 196 12 C 168 6 122 4 98 12 C 70 22 56 44 48 78 C 28 160 4 262 4 342 C 4 398 26 424 58 424 C 92 424 108 392 122 352 C 134 316 150 296 184 296 L 300 296"));
-    static readonly (float X, float Y)[] SonyMiddle = Both(Curve("M 300 150 L 214 150 C 184 150 160 176 149 214 C 139 250 130 300 122 351 C 134 316 150 296 184 296 L 300 296"));
-    static readonly (float X, float Y)[] SonyPlate = Both(Curve("M 300 14 L 194 14 L 206 132 C 208 146 216 152 230 152 L 300 152"));
-    static readonly (float X, float Y)[] SonyBumper = Curve("M 68 44 C 72 -4 100 -23 136 -23 C 170 -23 188 -12 192 34 Z");
-    static readonly (float X, float Y)[] SonyTrigger = Curve("M 80 10 C 84 -32 104 -48 136 -48 C 168 -48 184 -32 188 8 Z");
+    // (in a class of their own: worked out when the first controller is drawn, not as the launcher starts)
+    internal static class PadShapes
+    {
+        internal static readonly (float X, float Y)[] CubeBody = Both([.. Through("300 0 282.4 0.2 250.4 3.2 202.4 10.8 154.4 20.8 106.4 36.8 82.4 48 61.2 61.2 42.4 81.2 30.4 100 20 124 12.8 148 8 180 4.8 228 2.8 276 1.6 324 2.4 360 4.8 388 12.4 420 24.8 436 42.4 441.6 58.4 437.2 72 420 84.8 388 98.8 340 108 308 117.6 278"),
+            .. Through("117.6 278 130.4 294.8 142.4 313.6 154.4 328.8 172.4 342.4 202.4 348.8 232.4 342.8 256 324 272 292 273.6 274 270.4 260 264.4 244 252.8 228 244 212 237.6 193.2"), .. Through("237.6 193.2 266.4 184.8 286.4 182.2 300 182")]);
+        internal static readonly (float X, float Y)[] CubePlate = Through("122.4 47.6 146.4 51.2 178.4 66 202.4 86 218.4 112 225.2 144 230.4 172 237.6 193.2 244 212 252.8 228 264.4 244 270.4 260 273.6 274 272 292 256 324 232.4 342.8 202.4 348.8 172.4 342.4 154.4 328.8 142.4 313.6 130.4 294.8 117.6 278 102.4 262 66.4 236 42.4 214 28.4 184 20.8 148 22.4 120 32.4 94 52.4 72 82.4 54.8 122.4 47.6");
+        internal static readonly (float X, float Y)[] CubeTrigger = [.. Through("60 64.8 62.4 40 70.4 22 86.4 8 110.4 2 126.4 5.6 143.2 24.8"), (120, 60)];
+        internal static readonly (float X, float Y)[] CubeZ = [.. Through("450.4 20 466.4 14.6 490.4 20.2 510.4 29 530.4 41 543.2 60"), (500, 80), (450, 60)];
+        internal static readonly (float X, float Y)[] ProBody = Both(Curve("M 300 14 C 236 14 190 6 146 12 C 92 20 56 44 40 92 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 146 316 170 302 208 302 L 300 302"));
+        internal static readonly (float X, float Y)[] ProGrip = Curve("M 41 90 C 22 156 6 236 2 312 C -2 380 16 424 52 424 C 88 424 106 392 128 350 C 134 338 140 330 148 323 C 104 300 76 262 62 214 C 50 172 44 130 41 90 Z");
+        internal static readonly (float X, float Y)[] ProBumper = Curve("M 36 92 C 44 32 86 -8 148 -20 C 178 -24 208 -22 228 -16 C 241 -10 240 12 230 28 L 120 60 Z");
+        internal static readonly (float X, float Y)[] ProTrigger = Curve("M 68 30 C 72 -14 102 -46 148 -46 C 182 -46 202 -32 206 0 L 160 30 Z");
+        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 24 C 262 24 238 16 212 8 C 176 -4 136 2 110 20 C 78 37 56 68 44 112 C 25 180 6 266 4 334 C 2 388 22 420 54 420 C 92 420 118 382 146 346 C 168 318 190 304 222 304 L 300 304"));
+        internal static readonly (float X, float Y)[] SonyBody = Both(Curve("M 300 12 L 196 12 C 168 6 122 4 98 12 C 70 22 56 44 48 78 C 28 160 4 262 4 342 C 4 398 26 424 58 424 C 92 424 108 392 122 352 C 134 316 150 296 184 296 L 300 296"));
+        internal static readonly (float X, float Y)[] SonyMiddle = Both(Curve("M 300 150 L 214 150 C 184 150 160 176 149 214 C 139 250 130 300 122 351 C 134 316 150 296 184 296 L 300 296"));
+        internal static readonly (float X, float Y)[] SonyPlate = Both(Curve("M 300 14 L 194 14 L 206 132 C 208 146 216 152 230 152 L 300 152"));
+        internal static readonly (float X, float Y)[] SonyBumper = Curve("M 68 44 C 72 -4 100 -23 136 -23 C 170 -23 188 -12 192 34 Z");
+        internal static readonly (float X, float Y)[] SonyTrigger = Curve("M 80 10 C 84 -32 104 -48 136 -48 C 168 -48 184 -32 188 8 Z");
+    }
 
     // Each part goes by the console's name for its place (ZL, X...). `printed`: what the controller itself has written there.
     void PaintController(Graphics g, float x, float y, float w, PadKind kind, Func<string, bool> asked, bool beat, Func<string, bool> down, Func<string, string> printed, (int X, int Y) left, (int X, int Y) right)

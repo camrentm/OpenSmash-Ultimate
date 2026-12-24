@@ -6,7 +6,7 @@ using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift; public required Action<string> Done; }
+    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift, Code; public required Action<string> Done; }
     TextBoard? _board; double _boardAt;
     static readonly string[] BoardSmall = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm.:/"], BoardLarge = ["!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM,;'"];
     internal string? BoardText => _board?.Text;
@@ -23,8 +23,27 @@ public sealed partial class ClassicSurface
     }
     string _boardBack = "";   // (what was chosen under it)
 
+    // For a room code: only the letters a code has, and its ten places in place of the text box (PlayRoom.cs). The game's digits, room_code.h.
+    static readonly string[] BoardCode = ["01234567", "89abcdef", "ghjkmnpq", "rstvwxyz"];
+    void OpenCodeBoard()
+    {
+        OpenBoard("Room code", _roomTyped, CodeLetters, false, v => { if (v == _roomTyped) return; if (_roomTyped != "") RoomErase(true); RoomType(v); });
+        _board!.Code = true;
+    }
+    static bool CodeKey(TextBoard b, char small) => b.Text.Length != 0 || small <= '7';   // (the first one is 0 to 7)
+
     void BoardType(string text)
     {
+        if (_board is { Code: true } b)
+        {
+            foreach (char c in CodeOnly(text).ToLowerInvariant())
+            {
+                if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Bump(Key.Right); continue; }
+                b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
+                if (b.Text.Length == CodeLetters) _hover = "key:done";
+            }
+            return;
+        }
         foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
     }
     void BoardDelete() { if (_board!.Text.Length > 0) _board.Text = _board.Text[..^1]; }
@@ -35,7 +54,7 @@ public sealed partial class ClassicSurface
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
         else if (key == Key.Space && _padKey) BoardType(" ");
-        else if (key is Key.PageUp or Key.PageDown && _padKey) _board!.Shift = !_board.Shift;
+        else if (key is Key.PageUp or Key.PageDown && _padKey && !_board!.Code) _board!.Shift = !_board.Shift;
         else HandleFocusKey(key);
         InvalidateVisual();
     }
@@ -49,7 +68,9 @@ public sealed partial class ClassicSurface
             case "key:delete": BoardDelete(); break;
             case "key:cancel": CloseBoard(false); break;
             case "key:done": CloseBoard(true); break;
-            default:   // (named by the small letter, so that the choice stays where it is when the letters change)
+            default:
+                if (_board!.Code) { BoardType(id[4..]); break; }
+                // (named by the small letter, so that the choice stays where it is when the letters change)
                 for (int r = 0; r < 4; r++) if (BoardSmall[r].IndexOf(id[4..]) is var i and >= 0) BoardType((_board!.Shift ? BoardLarge : BoardSmall)[r][i].ToString());
                 break;
         }
@@ -71,16 +92,23 @@ public sealed partial class ClassicSurface
 
         // what is typed, its end always in sight
         float fx = x + 26 * k, fy = y + 72 * k, fw = w - 52 * k, fh = 54 * k;
-        SettingsBox(g, fx, fy, fw, fh, 1, true);
-        string shown = b.Secret ? new string('\u2022', b.Text.Length) : b.Text; var f = FB(24 * k, true);
+        if (b.Code)
+        {   // (the places as they are on the page)
+            fh = 96 * k;
+            using (var under = new SolidBrush(A(ArtworkTheme.Mix(PageColor(), Color.Black, .84f)))) g.FillRectangle(under, fx, fy, fw, fh);
+            PaintCode(g, [(fx, fy), (fx + fw, fy), (fx + fw, fy + fh), (fx, fy + fh)], PageColor(), true, b.Text, false);
+        }
+        else SettingsBox(g, fx, fy, fw, fh, 1, true);
+        string shown = b.Code ? "" : b.Secret ? new string('\u2022', b.Text.Length) : b.Text; var f = FB(24 * k, true);
         float Width(string t) => t == "" ? 0 : ArtworkTheme.TextWidth(g, t + "|", f, localize: false) - ArtworkTheme.TextWidth(g, "|", f, localize: false);
         while (shown.Length > 0 && Width(shown) > fw - 44 * k) shown = shown[1..];
         if (shown != "") ArtworkTheme.DrawText(g, shown, f, A(OptInk), fx + 16 * k, fy + 10 * k, fw, fh - 12 * k, localize: false);
-        if (FrozenTime != null || (Now - _boardAt) % 1 < .6) using (var caret = new SolidBrush(A(Vivid(PageColor())))) g.FillRectangle(caret, fx + 19 * k + Width(shown), fy + 11 * k, 3 * k, fh - 22 * k);
+        if (!b.Code && (FrozenTime != null || (Now - _boardAt) % 1 < .6)) using (var caret = new SolidBrush(A(Vivid(PageColor())))) g.FillRectangle(caret, fx + 19 * k + Width(shown), fy + 11 * k, 3 * k, fh - 22 * k);
 
         float gap = 8 * k, cw = (fw - 9 * gap) / 10, ch = 52 * k, top = fy + fh + 20 * k;
-        void Cap(string id, string label, float cx, float cy, float wide, bool lit = false)
+        void Cap(string id, string label, float cx, float cy, float wide, bool lit = false, bool off = false)
         {
+            float full = _alpha; if (off) _alpha *= .35f;
             bool on = _hover == id, down = Press(id) > 0;
             Still(g, $"cap:{label}:{on}:{lit}:{down}:{wide}", cx, cy, wide, ch, 8 * k, (d, l, t) =>
             {
@@ -91,12 +119,18 @@ public sealed partial class ClassicSurface
                 if (label.Length == 1 && !char.IsLetterOrDigit(label[0])) { var cf = FB(25 * k, true); ArtworkTheme.Label(d, label, cf, on ? Color.White : OptInk, l, t, ch, 0, StringAlignment.Center, wide); }
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
             });
-            AddHit(id, cx, cy, wide, ch);
+            _alpha = full; if (!off) AddHit(id, cx, cy, wide, ch);
         }
-        for (int r = 0; r < 4; r++) for (int i = 0; i < 10; i++) Cap("key:" + BoardSmall[r][i], (b.Shift ? BoardLarge : BoardSmall)[r][i].ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw);
+        if (b.Code)
+        {
+            ch = 47 * k; gap = 7 * k; cw = (fw - 7 * gap) / 8; top = fy + fh + 16 * k; float third = (fw - 2 * gap) / 3;
+            for (int r = 0; r < 4; r++) for (int i = 0; i < 8; i++) Cap("key:" + BoardCode[r][i], char.ToUpperInvariant(BoardCode[r][i]).ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw, off: !CodeKey(b, BoardCode[r][i]));
+            for (int i = 0; i < 3; i++) Cap(new[] { "key:delete", "key:cancel", "key:done" }[i], new[] { "Delete", "Cancel", "Done" }[i], fx + i * (third + gap), top + 4 * (ch + gap), third, i == 2 && b.Text.Length == CodeLetters);
+        }
+        else for (int r = 0; r < 4; r++) for (int i = 0; i < 10; i++) Cap("key:" + BoardSmall[r][i], (b.Shift ? BoardLarge : BoardSmall)[r][i].ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw);
         string[] low = ["key:shift", "key:space", "key:delete", "key:cancel", "key:done"], names = [b.Shift ? "abc" : "ABC", "Space bar", "Delete", "Cancel", "Done"];
         float bw = (fw - 4 * gap) / 5;
-        for (int i = 0; i < 5; i++) Cap(low[i], names[i], fx + i * (bw + gap), top + 4 * (ch + gap), bw);
+        if (!b.Code) for (int i = 0; i < 5; i++) Cap(low[i], names[i], fx + i * (bw + gap), top + 4 * (ch + gap), bw);
         _alpha = was;
     }
 }

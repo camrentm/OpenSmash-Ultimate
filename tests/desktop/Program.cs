@@ -97,9 +97,9 @@ try
     ChangeChecks.Tracker(root);
     // (v0.5.7) a copy on main after the release (an older installer took main) is offered the release, as on Windows;
     // main's channel and a git checkout keep "newer than main" up to date (stale_game 00183F10, 02-03/12)
-    Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is available: this copy is not the release's sources.",1),"update: a copy ahead of the release is offered the release");
+    Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is ready to install.",1),"update: a copy ahead of the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","diverged",3,false).State=="available","update: a copy on another line than the release is offered the release");
-    Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer version is on GitHub: 4 new commit(s).",4),"update: a newer release, as before");
+    Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer OpenSmash is ready to install.",4),"update: a newer release, as before");
     Check(MainWindow.UpdateDecision("v0.5.6","identical",0,false).State=="uptodate","update: the release's own tree");
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false,newer:true).State=="uptodate","update: a launcher newer than the release is never taken back to it");
     Check(MainWindow.UpdateDecision("main","behind",0,false).State=="uptodate","update: the main channel ahead of main: up to date, as before");
@@ -424,9 +424,9 @@ try
         int gameRow=-1;for(int i=0;i<settingRows.Length;i++)if((string?)settingRows.GetValue(i)!.GetType().GetField("Key")!.GetValue(settingRows.GetValue(i))=="game_files")gameRow=i;
         string? requested=null;void Seen(string id)=>requested=id;surface.ActionRequested+=Seen;
         surface.Navigate("settings");surface.Activate($"set:{gameRow}");surface.ActionRequested-=Seen;
-        Check(gameRow>=0&&requested=="settings:game","Settings offers adding DLC to a built game");
+        Check(gameRow>=0&&requested=="settings:game","Settings offers changing a built game's files");
         surface.Navigate("setup");
-        Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","adding DLC reopens setup for a built game");
+        Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","changing the game files reopens setup for a built game");
         surface.Activate("act:home");
         Check(!surface.IsInstaller&&surface.CurrentView=="play","setup opened from Settings has a way back to the launcher");
     }
@@ -456,8 +456,10 @@ try
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
     MoveChecks.Run(root);
+    WindowChecks.Run(root);
     RandomChecks.Run(root);
     SettingsChecks.Run(root);
+    DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
