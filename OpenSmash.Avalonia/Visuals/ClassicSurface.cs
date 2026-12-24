@@ -179,7 +179,10 @@ public sealed partial class ClassicSurface : Control
         _mods.AddRange(folders.Select(name=>new ModInfo{Name=name,Title=name}));
         BuildModLines();
     }
-    public void StartEntrance(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;if(_lead>0)Sound(MenuSound.Land);}   // (Feel.cs)
+    public void StartEntrance(){StartEntranceClock();_entering=true;}
+    // (the first frame makes the page's pictures, which takes longest: what moves starts after it, so that none of it is missed)
+    bool _entering;
+    void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=IsInstaller||_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
@@ -312,6 +315,7 @@ public sealed partial class ClassicSurface : Control
             surface.Canvas.Flush();
         }
         StartMotions();   // (SettingsMotion.cs)
+        if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);}
         // Avalonia takes DrawImage's source rect as pixels but derives it from the DPI-scaled size; at 96 DPI both agree.
         context.DrawImage(_frame,new Rect(0,0,Bounds.Width,Bounds.Height));
     }
