@@ -55,7 +55,7 @@ public sealed partial class ClassicSurface
 
             // the player: their picture (or first letter) and name; signed out, the way to sign in
             bool profile = _view == "profile", signedIn = Community.SignedIn;
-            string who = signedIn ? Community.ShownName ?? "You" : Community.AccountMode || Community.HasApp ? "Sign in" : "Profile";
+            string who = signedIn ? Community.ShownName ?? "You" : (Community.AccountMode || Community.HasApp) && !Community.Resuming && !Community.Unreachable ? "Sign in" : "Profile";
             float av = 30 * s, room = right - 20 * s - (wx + w1) - navW - 2 * 30 * s;
             var pf = FH(16 * s);
             float nameW = Math.Min(ArtworkTheme.TextWidth(g, who, pf, 0, !signedIn), 170 * s);
