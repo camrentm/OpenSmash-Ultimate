@@ -31,7 +31,7 @@ public sealed partial class ClassicSurface
     (List<(string Letter, float X)> At, float W) Spaced(string text, float apart = 0)
     {
         var at = new List<(string, float)>(); float x = 0, end = 0; Letter? last = null; bool space = false;
-        for (var e = System.Globalization.StringInfo.GetTextElementEnumerator(text); e.MoveNext();)
+        for (var e = System.Globalization.StringInfo.GetTextElementEnumerator(Faces.Stops(text)); e.MoveNext();)
         {
             string c = e.GetTextElement();
             if (c.Trim() == "") { if (last != null) { if (space) x += LetterSpace; space = true; } continue; }
