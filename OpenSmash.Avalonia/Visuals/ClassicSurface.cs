@@ -208,7 +208,7 @@ public sealed partial class ClassicSurface : Control
         LeaveSticks();if(view=="sticks")EnterSticks(); // sticks page (StickArtwork.cs)
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
-        _playOpen="";   // (Play opens on its panels: PlayArtwork.cs)
+        _playOpen=_playFrom="";_roomAsking=null;   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         KeepPage(view);   // (PageWipe.cs)
@@ -267,7 +267,6 @@ public sealed partial class ClassicSurface : Control
         if(IsInstaller||_view!="settings"||HasPrompt)_settingEdit.IsVisible=false;
         UpdateRoomControls();   // rooms: RoomsArtwork.cs
         UpdatePresetControls();   // PresetsArtwork.cs
-        UpdateRoomCode();   // RoomPrompt.cs
         float s=(float)(Bounds.Height>0?PageScale(Bounds.Width,Bounds.Height):1);
         _username.FontSize=15*s;_username.Width=UsernameBox(Bounds.Width,s).Width;_username.Height=UsernameBox(Bounds.Width,s).Height;
     }
@@ -278,7 +277,7 @@ public sealed partial class ClassicSurface : Control
     static Rect UsernameBox(double width,double s)=>new(216*s,517*s,Math.Max(1,width-(96+392+56+216+12)*s),34*s);
     protected override Avalonia.Size ArrangeOverride(Avalonia.Size final)
     {
-        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();ArrangeRoomCode();return final;
+        _username.Arrange(UsernameBox(final.Width,PageScale(final.Width,final.Height)));_settingEdit.Arrange(_settingRect);ArrangeMarketplace(final);ArrangeRooms();ArrangePresets();return final;
     }
 
     public override void Render(Avalonia.Media.DrawingContext context)
@@ -386,7 +385,6 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(_presetAsk!=""){if(!_presetName!.IsFocused)PresetAskKey(e.Key);e.Handled=true;return;}
-        if(_roomAsk&&_modal==null){RoomAskKey(e.Key);e.Handled=true;return;}   // (RoomPrompt.cs)
         if(IsFirstRun&&e.Key==Key.Escape&&_modal==null) { ActionRequested?.Invoke(_bootstrapBusy?"bootstrap:cancel":"close");e.Handled=true;return; }
         if(e.Key==Key.Escape&&(_sharePrompt||_checkModsPrompt)){_sharePrompt=_checkModsPrompt=false;InvalidateVisual();e.Handled=true;return;}
         if(!IsInstaller&&_view=="remap"&&_modal==null&&HandleRemapKey(e.Key)){e.Handled=true;InvalidateVisual();return;} // remap page (RemapArtwork.cs)
@@ -397,10 +395,11 @@ public sealed partial class ClassicSurface : Control
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true; }
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=null;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){e.Handled=true;return;}
         if(!IsInstaller&&_view=="mods"&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
+        if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)
         if(!IsInstaller&&_view=="play"&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
         if(!IsInstaller&&_view=="news"&&!HasPrompt&&HandleNewsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (NewsArtwork.cs)
         if(!IsInstaller&&!HasPrompt&&!StartingGame&&StepTopBar(e.Key)){e.Handled=true;InvalidateVisual();}   // (Feel.cs)
@@ -411,7 +410,6 @@ public sealed partial class ClassicSurface : Control
         Fired(id);ChoiceSound(id);   // (Feel.cs, MenuSounds.cs)
         if(_modal==null&&ActivateChangePrompt(id))return;
         if(_modal==null&&ActivateModDialog(id))return;
-        if(_modal==null&&ActivateRoomAsk(id))return;   // (RoomPrompt.cs)
         if(!IsInstaller&&_view=="remap"&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // remap page (RemapArtwork.cs)
         if(!IsInstaller&&_view=="sticks"&&_modal==null&&ActivateSticks(id)) { InvalidateVisual();return; } // sticks page (StickArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs

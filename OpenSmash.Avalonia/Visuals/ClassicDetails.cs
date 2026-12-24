@@ -56,6 +56,7 @@ public sealed partial class ClassicSurface
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
+        if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){RoomType(e.Text);e.Handled=true;return;}   // (PlayRoom.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
