@@ -19,6 +19,7 @@ public sealed partial class ClassicSurface
     string _playFrom = "";   // (the menu that is being left)
     double _playOpenAt = -9;
     bool _playRows;   // (a narrow window: the panels one under the other)
+    bool _launched;  // (one was started before, or chosen)
     bool _lastHdr;   // (the game was last started with HDR)
 
     PlayMenu[] PlayMenus()
@@ -31,7 +32,7 @@ public sealed partial class ClassicSurface
             ModdedMenu(together),   // (PlayModded.cs)
         };
         if (HdrSupported) menus.Add(HdrMenu());
-        if (RankedShown) menus.Add(RankedMenu());
+        if (RankedShown) { menus.Add(menus[0]); menus[0] = RankedMenu(); }   // (Ranked has the large panel, to be noticed; Vanilla takes the last one)
         return menus.ToArray();
     }
 
@@ -52,7 +53,7 @@ public sealed partial class ClassicSurface
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
         Navigate("play");
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
-        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started)
+        _sel = !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started, at first the large one)
     }
 
     bool ActivatePlayHit(string id)
@@ -81,6 +82,7 @@ public sealed partial class ClassicSurface
     {
         if (PrivatePlay != null) return;   // (a private room's start leaves the choice as it was)
         _lastHdr = mode == "hdr";   // (only remembered: Play's own mode stays as it was, as on Windows)
+        _launched = true;
         if (!_lastHdr) _launchMode = mode;
         if (Project == null) return;
         try
@@ -132,6 +134,7 @@ public sealed partial class ClassicSurface
         return best;
     }
 
+    static float LitShade(string id) => id == "arena" ? .15f : .34f;   // (how much darker the selected panel is towards the picture: gold turns brown sooner than the others)
     static Color PanelColor(string id) => id switch { "vanilla" => VanillaRed, "mods" => ModdedBlue, "hdr" => HdrGreen, _ => RankedOrange };
     static string UiLocaleText(string t) => OpenSmash.Launcher.UiLocale.Text(t);
 
@@ -241,8 +244,12 @@ public sealed partial class ClassicSurface
         }
         var (dx, _) = DiscAt(menus.Length, W, top, bottom);
         bool wide = menus.Length == 3 && i == 2;
-        if (wide) t += 60 * s;   // (under the picture)
-        else if ((l + r) / 2 < dx) r = dx - (DiscBlack - 14) * s;
+        if (wide)
+        {   // (under the picture: the mark beside the name)
+            float under = DiscAt(3, W, top, bottom).Y + DiscBlack * s, z = Math.Min(58 * s, (b - under) * .5f), name = z * .95f, all = z + 18 * s + NameWidth(UiLocaleText(menus[i].Title), name), from = (W - all) / 2, mid = (under + b) / 2 - 2 * s;
+            return (new(z / 48, 0, from, mid - z / 2), from + z + 18 * s, mid - (menus[i].Percent < 0 ? 0 : 10 * s), name, W * .5f, true);
+        }
+        if ((l + r) / 2 < dx) r = dx - (DiscBlack - 14) * s;
         else l = dx + (DiscBlack - 14) * s;
         h = b - t;
         // (the first way to play is the large one, as Smash is; everything is measured on the letters themselves, not on their lines)
@@ -295,7 +302,7 @@ public sealed partial class ClassicSurface
                 for (int i = 0; i < n; i++)
                 {
                     var c = PanelColor(menus[i].Id); var box = PanelShape(i, n, W, top, bottom, s, _playRows);
-                    yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, .34f);
+                    yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, LitShade(menus[i].Id));
                     yield return ("menu:" + menus[i].Id, c, W, bottom - top, 91, LookOf(menus[i].Id).Shade);
                 }
             }
@@ -403,10 +410,10 @@ public sealed partial class ClassicSurface
     {
         if (_warm == m.Id + W + m.Items.Length) return;
         _warm = m.Id + W + m.Items.Length;
-        string help = _help;
+        var (help, on, at) = (_help, _playSel, _playSelAt);
         using var g = Graphics.FromImage(new Bitmap(1, 1));
         PaintPlayMenu(g, m, W, top, bottom, false, 1);
-        _help = help;
+        (_help, _playSel, _playSelAt) = (help, on, at);   // (what is selected stays so: the next move has its light and its sound)
     }
     string _warm = "";
     string _discNow = "", _discOld = "";
@@ -426,7 +433,7 @@ public sealed partial class ClassicSurface
         }
         var box = new RectangleF(x, y, w, h);
         var st = g.Save(); g.SetClip(box);
-        g.DrawImage(FieldImage(m.Id + (on ? "+" : ""), on ? c : c, w, h, 40 + i * 13, on ? .34f : 0), box, _alpha);
+        g.DrawImage(FieldImage(m.Id + (on ? "+" : ""), on ? c : c, w, h, 40 + i * 13, on ? LitShade(m.Id) : 0), box, _alpha);
         var mark = PanelWords(menus, i, W, top, bottom).Mark.At(24, 24);
         if (on)
         {
