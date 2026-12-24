@@ -85,7 +85,7 @@ public sealed partial class ClassicSurface
         bool me = Community.AccountMode || Community.HasApp || Community.SignedIn, narrow = W < 860 * s;
         if (me && tabs.Count > 0 && narrow) tabs.Insert(0, "me");
         ProfileSelect(tabs, me, narrow);
-        float split = narrow || !me ? 0 : tabs.Count == 0 ? W : Math.Clamp(W * .342f, 400 * s, 460 * s), margin = (narrow ? 30 : 40) * s;
+        float split = ProfileSplit(W), margin = (narrow ? 30 : 40) * s;
         g.DrawImage(PageImage("profile:" + (int)split, W, top, bottom, q => PaintProfileField(q, W, top, bottom, split, c)), new RectangleF(0, top, W, bottom - top));
         PaintCorner(g, "Profile", "person", top);
         if (split > 0)
@@ -100,6 +100,11 @@ public sealed partial class ClassicSurface
         using (new Scheme(ArtworkTheme, TileDark(c), Color.White, Slate)) PaintBoard(g, x, W - x - margin, y, bottom - 30 * s, tabs);
     }
 
+    // How wide the card's side is: none in a narrow window, all of it without a leaderboard.
+    float ProfileSplit(int W) => W < 860 * _s || !(Community.AccountMode || Community.HasApp || Community.SignedIn) ? 0 : BoardTabs().Count == 0 ? W : Math.Clamp(W * .342f, 400 * _s, 460 * _s);
+    static readonly Color ProfilePink = Color.FromArgb(255, 214, 52, 110);
+    /// <summary>the colour field behind the leaderboard, for FieldsEarly (PlayScenes.cs)</summary>
+    (string, Color, float, float, int, float) ProfileField(int W, float top, float bottom) => ("profile", ProfilePink, W - ProfileSplit(W), bottom - top, 23, .34f);
     Color TileDark(Color c) => ArtworkTheme.Mix(c, Color.Black, .84f);
     Color TilePale(Color c) => ArtworkTheme.Mix(c, Color.White, .84f);
 
@@ -148,7 +153,7 @@ public sealed partial class ClassicSurface
     bool ProfileMove(Key key)
     {
         var at = _hits.LastOrDefault(h => h.Id == _profSel).R;
-        if (at.Width <= 0) return false;
+        if (at.Width <= 0) return true;
         bool across = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1;
         (string Id, float Far) best = ("", float.MaxValue);
         foreach (var (id, q) in _hits)
@@ -234,28 +239,39 @@ public sealed partial class ClassicSurface
     void ProfileTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left = 0, float right = 0, bool low = false, Color? dark = null)
     {
         AddHit(id, x, y, w, h);
-        if (_profSel == id) _help = ProfileHelp(id);
-        if (_profSel != id || Now - _profSelAt < .2 || Press(id) > 0 || _alpha < 1) { DrawTile(g, id, label, mark, x, y, w, h, lit, px, left, right, low, dark); return; }
-        // (its glow and shades are the page's dearest part: once they stand still, one picture)
-        float edge = 32 * _s, ox = MathF.Floor(x - edge), oy = MathF.Floor(y - edge);
-        var still = Drawn($"profile:tile:{UiLocale.Language}{id}{label}{lit}{x - ox}{y - oy}", x + w + edge - ox, y + h + edge - oy, (to, _, _) => { to.TranslateTransform(-ox, -oy); DrawTile(to, id, label, mark, x, y, w, h, lit, px, left, right, low, dark); });
-        g.DrawImage(still, new RectangleF(ox, oy, still.Width, still.Height));
+        bool on = _profSel == id;
+        if (on) _help = ProfileHelp(id);
+        void Tile(Graphics to) => DrawTile(to, id, label, mark, x, y, w, h, lit, px, left, right, low, dark);
+        if (!on) { Tile(g); return; }
+        var at = TileShape(x, y, w, h, left, right, low);
+        Pressable(g, id, at, () =>
+        {   // (its glow and shades are the page's dearest part: once they stand still, one picture; Feel.cs has the rest)
+            if (Now - _profSelAt < .2 || _alpha < 1) { Tile(g); return; }
+            float edge = 32 * _s, ox = MathF.Floor(x - edge), oy = MathF.Floor(y - edge);
+            var still = Drawn($"profile:tile:{UiLocale.Language}{id}{label}{lit}{x - ox}{y - oy}", x + w + edge - ox, y + h + edge - oy, (to, _, _) => { to.TranslateTransform(-ox, -oy); Tile(to); });
+            g.DrawImage(still, new RectangleF(ox, oy, still.Width, still.Height));
+        });
+        if (!Moving(id)) BreatheFrame(g, at, (h < 60 * _s ? 4.5f : 7.75f) * _s, (h < 60 * _s ? 3.5f : 6) * _s);
+    }
+    static (float X, float Y)[] TileShape(float x, float y, float w, float h, float left, float right, bool low)
+    {
+        (float X, float Y)[] at = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+        return left + right == 0 ? at : low ? Rounded(at, 0, 0, right, left) : Rounded(at, left, right);
     }
     // The size at which every one of these names fits a tile this wide: tiles side by side are lettered alike.
     float TileSize(float px, float w, params string[] labels) => px * labels.Min(l => Math.Min(1, (w - 48 * _s) / (px * 1.9f + NameWidth(UiLocale.Text(l), px))));
     void DrawTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left, float right, bool low, Color? dark)
     {
-        float s = _s, since = (float)(Now - _profSelAt), down = Press(id);
+        float s = _s, since = (float)(Now - _profSelAt);
         bool on = _profSel == id, small = h < 60 * s;
         Color c = PageColor(), bright = Vivid(c);
-        (float X, float Y)[] at = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
-        at = left + right == 0 ? at : low ? Rounded(at, 0, 0, right, left) : Rounded(at, left, right);
+        var at = TileShape(x, y, w, h, left, right, low);
         if (lit) Poly(g, on ? Color.FromArgb(255, 255, 244, 58) : bright, (x + w / 2 - 15 * s, y + h + (on ? 13 : -1) * s), (x + w / 2 + 15 * s, y + h + (on ? 13 : -1) * s), (x + w / 2, y + h + (on ? 25 : 12) * s));
         if (on) ProfileFrame(g, at, small ? .58f : 1);
         using (var path = PolyPath(on ? Wider(at, (small ? -3.5f : -6) * s) : at))
         {
             var box = path.GetBounds();
-            if (on) using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(ArtworkTheme.Mix(bright, Color.Black, .1f + .12f * down)), A(ArtworkTheme.Mix(bright, Color.Black, .12f * down)), LinearGradientMode.Vertical)) g.FillPath(b, path);
+            if (on) using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(ArtworkTheme.Mix(bright, Color.Black, .1f)), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
             else using (var b = new SolidBrush(A(lit ? bright : dark ?? ArtworkTheme.Fade(TileDark(c), .95f)))) g.FillPath(b, path);
             if (lit || on)
             {
@@ -280,14 +296,17 @@ public sealed partial class ClassicSurface
         PaintName(g, label, mx + z + gap + nw / 2, cy, px, ink, on ? 1 : 0, Color.Transparent);
     }
 
-    // The frame of a selected pill or box, drawn before it.
-    void ProfilePillFrame(Graphics g, string id, float x, float y, float w, float h)
+    // A pill, a box or a row that can be selected: its frame round it, and what it answers when it is pressed.
+    void ProfileChoice(Graphics g, string id, float x, float y, float w, float h, float out_, Action paint)
     {
         AddHit(id, x, y, w, h);
-        if (_profSel != id || _fighterPickOpen) return;   // (the open list has the frame)
-        ProfileFrame(g, [(x - 2 * _s, y - 2 * _s), (x + w + 2 * _s, y - 2 * _s), (x + w + 2 * _s, y + h + 2 * _s), (x - 2 * _s, y + h + 2 * _s)], .5f);
+        if (_profSel != id || _fighterPickOpen) { paint(); return; }   // (an open list has the frame)
+        (float X, float Y)[] at = [(x - out_, y - out_), (x + w + out_, y - out_), (x + w + out_, y + h + out_), (x - out_, y + h + out_)];
+        Pressable(g, id, at, () => { ProfileFrame(g, at, .54f); paint(); });
+        if (!Moving(id)) BreatheFrame(g, at, 4.2f * _s, 3.2f * _s);
         _help = ProfileHelp(id);
     }
+
     // The board's part of the page comes in again when it shows something else: from the side its tab lies on.
     string _boardShown = "";
     double _boardAt;
@@ -332,14 +351,14 @@ public sealed partial class ClassicSurface
         float ry = by - gap - rowH;
         bool shownOn = _profSel == "community:shown"; float end = 112 * s;
         Color rc = PageColor();
-        if (shownOn) { ProfileFrame(g, [(x, ry), (x + w, ry), (x + w, ry + rowH), (x, ry + rowH)], .58f); _help = ProfileHelp(_profSel); }
+        ProfileChoice(g, "community:shown", x, ry, w, rowH, 0, () => {
         RowBar(g, x, ry, w, rowH, false, end, 0, shownOn ? Vivid(rc) : TileDark(rc));
         string show = UiLocale.Text("Show me on leaderboards");
         float spx = 19 * s, sw = NameWidth(show, spx), sroom = w - end - 48 * s;
         if (sw > sroom) { spx *= sroom / sw; sw = sroom; }
         PaintName(g, show, x + 22 * s + sw / 2, ry + rowH / 2, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
         PaintPill(g, UiLocale.Text(c.Shown ? "On" : "Off"), x + w - 90 * s, ry + 8 * s, 76 * s, rowH - 16 * s, c.Shown, true);
-        AddHit("community:shown", x, ry, w, rowH);
+        });
 
         float h = ry - gap - 6 * s - y, head = 46 * s, pad = 22 * s;
         bool wide = w > 480 * s;   // (the lines in two columns)
@@ -398,6 +417,12 @@ public sealed partial class ClassicSurface
 
     // A sheet of paper lying on another, its black corner with a name and the page's colour beside it.
     void PaintSheet(Graphics g, float x, float y, float w, float h, string name)
+    {
+        float edge = 14 * _s, ox = MathF.Floor(x - edge), oy = MathF.Floor(y - edge);
+        var sheet = Drawn($"profile:sheet:{UiLocale.Language}{name}{x - ox}{y - oy}", x + w + edge - ox, y + h + edge - oy, (to, _, _) => { to.TranslateTransform(-ox, -oy); DrawSheet(to, x, y, w, h, name); });
+        g.DrawImage(sheet, new RectangleF(ox, oy, sheet.Width, sheet.Height), _alpha);
+    }
+    void DrawSheet(Graphics g, float x, float y, float w, float h, string name)
     {
         float s = _s, head = 46 * s, k = 2 * s;
         Poly(g, ArtworkTheme.Fade(Color.Black, .22f), (x - 4 * s, y + 12 * s), (x + w + 10 * s, y - 6 * s), (x + w + 7 * s, y + h + 3 * s), (x + 5 * s, y + h + 11 * s));
@@ -539,15 +564,17 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < n; i++, px += pw + pg)
             {
                 bool here = i == c.RankedRegion;
-                ProfilePillFrame(g, "community:region:" + i.ToString(CultureInfo.InvariantCulture), px, y, pw, pillH);
-                PaintPill(g, "", px, y, pw, pillH, here, true);
-                DrawCentered(g, RegionName(i), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 84, 92, 98), px, y, pw, pillH);
+                int at = i; float left = px;
+                ProfileChoice(g, "community:region:" + i.ToString(CultureInfo.InvariantCulture), px, y, pw, pillH, 2 * s, () =>
+                {
+                    PaintPill(g, "", left, y, pw, pillH, here, true);
+                    DrawCentered(g, RegionName(at), FB(15.5f * s, true), here ? PillInk : Color.FromArgb(255, 84, 92, 98), left, y, pw, pillH);
+                });
             }
         }
         else if (pick)
         {
-            ProfilePillFrame(g, "comp:fighter", boxX, y, boxW, pillH);
-            PaintPill(g, c.BoardFighter != null ? Mastery.FighterName(c.BoardFighter) : UiLocale.Text("All fighters"), boxX, y, boxW, pillH, true, true, arrow: true);
+            ProfileChoice(g, "comp:fighter", boxX, y, boxW, pillH, 2 * s, () => PaintPill(g, c.BoardFighter != null ? Mastery.FighterName(c.BoardFighter) : UiLocale.Text("All fighters"), boxX, y, boxW, pillH, true, true, arrow: true));
         }
         if (cw > 640 * s || tab != "ranked") PaintHeading(g, "Top 10", x, y, pillH, 26 * s, Color.White);
         PopFade(g, st);
@@ -806,7 +833,7 @@ public sealed partial class ClassicSurface
         foreach (int at in Enumerable.Range(first, shown + 1).Where(i => i >= 0 && i < rows.Count).OrderBy(i => i == _fighterSel))
         {
             string? key = rows[at];
-            float ry = ly + (at - _fighterScroll) * rowH, icon = 24 * s, bh = rowH - 4 * s;
+            float ry = ly + (at - _fighterScroll) * rowH + (at == _fighterSel ? Nudge.Y * .5f : 0), icon = 24 * s, bh = rowH - 4 * s;
             bool current = key == Community.BoardFighter, on = at == _fighterSel;
             if (on)
             {
@@ -849,7 +876,7 @@ public sealed partial class ClassicSurface
     {
         if (!_fighterPickOpen)
         {
-            if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; ProfileMove(key); return true; }
+            if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!ProfileMove(key)) Bump(key); return true; }
             if (key == Key.Enter && _profSel != "") { Activate(_profSel); return true; }
             return false;
         }
@@ -858,6 +885,7 @@ public sealed partial class ClassicSurface
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {   // (Left and Right: a whole list's height at a time)
             _keys = true;
+            if (key == Key.Up && _fighterSel == 0 || key == Key.Down && _fighterSel >= rows.Count - 1) Bump(key);
             PickFighterLine(Math.Clamp(_fighterSel + key switch { Key.Down => 1, Key.Up => -1, Key.Right => _fighterShown, _ => -_fighterShown }, 0, Math.Max(0, rows.Count - 1)));
             if (_fighterSel < _fighterFirst) _fighterFirst = _fighterSel;
             if (_fighterSel >= _fighterFirst + _fighterShown) _fighterFirst = _fighterSel - _fighterShown + 1;
