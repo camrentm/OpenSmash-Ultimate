@@ -256,13 +256,32 @@ public sealed partial class ClassicSurface
         if (mark) SceneMark(g, c, 0, 0, w, h, middle, big, 0);
     });
     // The mark on that paper. `drift` lifts it off its shadow, from -1 to 1: where the picture is seen for a while it floats a little.
-    void SceneMark(Graphics g, Color c, float x0, float y0, float w, float h, float middle, float big, float drift)
+    void SceneMark(Graphics g, Color c, float x0, float y0, float w, float h, float middle, float big, float drift, int only = 0)
     {
         float cx = x0 + w * middle, cy = y0 + h * (w < h ? .46f : .5f), size = Math.Min(w, h) * big, lean = -.2f + .012f * drift, u = size / 48, up = size * .016f * drift;
         Func<float, float, PointF> On(float o, float dy) => (x, y) => { float px = (x - 24) * u, py = (y - 24) * u; return new(cx + o + px * MathF.Cos(lean) - py * MathF.Sin(lean), cy + o + dy + px * MathF.Sin(lean) + py * MathF.Cos(lean)); };
-        DrawMark(g, "vanilla", On(size * .035f, up * .3f), ArtworkTheme.Mix(c, Color.FromArgb(255, 8, 4, 20), .8f));
+        if (only != 2) DrawMark(g, "vanilla", On(size * .035f, up * .3f), ArtworkTheme.Mix(c, Color.FromArgb(255, 8, 4, 20), .8f));
+        if (only == 1) return;   // (the shadow alone: 1, the mark alone: 2)
         using var ink = new LinearGradientBrush(new RectangleF(x0, cy - size * .6f, w, size * 1.2f), Lit(c), c, LinearGradientMode.Vertical);
         foreach (var p in MarkPaths("vanilla", On(0, -up))) using (p) g.FillPath(ink, p);
+    }
+    // The same floating, for the graphics card: the mark and its shadow as two kept pictures that are only moved. (A large curved shape
+    // that changes in every frame is worked out by the processor and sent to the card each time.)
+    void FloatingMark(Graphics g, Color c, float x0, float y0, float w, float h, float middle, float big, float drift)
+    {
+        if (!g.OnCard) { SceneMark(g, c, x0, y0, w, h, middle, big, drift); return; }
+        float cx = x0 + w * middle, cy = y0 + h * (w < h ? .46f : .5f), size = Math.Min(w, h) * big, up = size * .016f * drift;
+        float side = MathF.Ceiling(size * 1.4f), left = MathF.Floor(cx - side / 2), over = MathF.Floor(cy - side / 2);
+        Bitmap Part(bool shadow) => Drawn((shadow ? "markshadow:" : "mark:") + c.ToArgb() + (left - x0) + "/" + (over - y0) + "/" + w + "x" + h + big, side, side, (to, _, _) =>
+        {
+            to.TranslateTransform(x0 - left, y0 - over); SceneMark(to, c, 0, 0, w, h, middle, big, 0, shadow ? 1 : 2);
+        });
+        void Place(bool shadow, float dy)
+        {
+            var st = g.Save(); g.TranslateTransform(cx, cy + dy); g.RotateTransform(.012f * drift * 180 / MathF.PI); g.TranslateTransform(-cx, -cy);
+            g.Moving = true; g.DrawImage(Part(shadow), new RectangleF(left, over, side, side), _alpha); g.Moving = false; g.Restore(st);
+        }
+        Place(true, up * .3f); Place(false, -up);
     }
     // How far it has floated, `since` seconds after the page came to rest: it starts from where the kept pictures have it.
     float Drift(float since) => Lively && since > 0 ? MathF.Sin(since * MathF.Tau / 4.2f) * Clamp01(since / 1.5f) * Life : 0;
