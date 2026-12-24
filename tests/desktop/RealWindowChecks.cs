@@ -198,6 +198,18 @@ static class RealWindowChecks
                     await Task.Delay(300); bool gone; try { gone = Process.GetProcessById(child).HasExited; } catch (ArgumentException) { gone = true; } Check(gone, "installer: and what it started stops with it");
                 });
                 await Part("mods from files", async () => await Mods(root, In));
+                await Part("every page, maximized", async () =>
+                {
+                    foreach (string name in new[] { "Pokémon Skin", "A stage with a rather long name for its row", "Music" }) { Directory.CreateDirectory(In($"mods/{name}/ui/replace")); File.WriteAllText(In($"mods/{name}/ui/replace/a.bntx"), "x"); }
+                    window.WindowState = WindowState.Maximized; await Task.Delay(700);
+                    async Task Look(string name) { await Task.Delay(1100); Picture("large-" + name); Check(!s.HasPrompt, $"{name}: opens without a question ({Said()})"); if (s.HasPrompt) s.Activate("modal:no"); }
+                    foreach (string page in new[] { "play", "mods", "plugins", "presets", "mods_browser", "news", "profile", "rooms", "setup" }) { s.Navigate(page); await Look(page); }
+                    s.Navigate("profile"); s.Activate("comp:tab:mastery"); await Look("mastery");
+                    foreach (string menu in new[] { "vanilla", "vanilla/room", "vanilla/room/code", "mods", "hdr", "arena" }) { s.Navigate("play"); s.OpenPlayMenu(menu); await Look("menu-" + menu.Replace('/', '-')); }
+                    s.Navigate("settings"); await Task.Delay(300); var tabs = Get<Array>("_settingsTabs");
+                    for (int i = 0; i < tabs.Length; i++) { typeof(ClassicSurface).GetMethod("OpenSettingsPage", Any)!.Invoke(s, [i]); await Look("settings-" + new string([.. $"{i}-{tabs.GetValue(i)!.GetType().GetProperty("Name")?.GetValue(tabs.GetValue(i)) ?? tabs.GetValue(i)!.GetType().GetField("Name")?.GetValue(tabs.GetValue(i))}".Where(c => char.IsLetterOrDigit(c) || c == '-')])); }
+                    s.Navigate("sticks"); await Look("sticks"); s.Navigate("play"); await Task.Delay(500);
+                });
                 await Part("closing", async () => { window.Close(); await Task.Delay(400); Check(!IsWindowVisible(hwnd), "close: gone"); });
             }
             catch (Exception error) { Check(false, error.ToString()); }
