@@ -178,6 +178,7 @@ public sealed partial class ClassicSurface
     bool HandleRemapKey(Key key)
     {
         if (OnKeyboard && KeyboardKey(key)) return true;   // (KeyboardArtwork.cs)
+        if (key is Key.PageUp or Key.PageDown) return true;   // (the shoulders are tried out here: they do not change the page)
         if (key == Key.Escape)
         {
             bool stopped = false;
@@ -222,7 +223,7 @@ public sealed partial class ClassicSurface
         };
         if (letter && to != null) to = "remap:set:" + to[10..] switch { "UP" => "X", "LEFT" => "Y", "RIGHT" => "A", _ => "B" };
         if (to == null || !items.Exists(h => h.Id == to)) to = NextItem(items, at, key);
-        if (to != null) _remapFocus = to; else Bump(key);   // (Feel.cs)
+        if (to != null) { _remapFocus = to; _padSays = ""; } else Bump(key);   // (Feel.cs)
         return true;
     }
 

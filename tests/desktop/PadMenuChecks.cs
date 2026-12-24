@@ -124,6 +124,7 @@ static class PadMenuChecks
                 while (from.TryDequeue(out var f)) foreach (string way in new[] { "dpup", "dpdown", "dpleft", "dpright" }) { Set("_remapFocus", f); Press(way); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
                 Check(seen.Contains(id), "pad layout: reaches " + id); Set("_remapFocus", id); Step();
             }
+            foreach (string c in new[] { "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger" }) { Press(c); Check(s.CurrentView == "remap", "pad layout: " + c + " can be tried without leaving the page"); }
             To("remap:set:X"); Press("east");
             Check(s.Remap!.Capturing == "X", "pad layout: confirm waits for a button");
             Press("south"); Step();
@@ -135,7 +136,7 @@ static class PadMenuChecks
             Set("_remapFocus", "sticks:calibrate:0"); Press("east"); Check(s.Sticks.Measuring, "pad layout: confirm starts a calibration");
             string focus = s.RemapFocus; pads.L = (0, 30000); Step(); Step(); pads.L = (30000, 0); Step(); Check(s.RemapFocus == focus, "pad layout: rolling the stick moves nothing else");
             pads.L = (0, 0); Step(); Press("south"); Check(!s.Sticks!.Measuring && s.CurrentView == "remap", "pad layout: back stops the calibration first");
-            Press("south"); Check(s.CurrentView == "settings" && Open() == "Controls", "pad layout: back returns to Controls");
+            Press("south"); Check(s.CurrentView == "settings" && Open() == "Controls", "pad layout: back returns to Controls"); Check(Row() == "remap", "pad layout: on the row that opened it (" + Row() + ")");
 
             // the Yuzu room page
             s.Navigate("rooms"); typeof(ClassicSurface).GetMethod("EnsureRooms", any)!.Invoke(s, []); Step(); Press("dpup");

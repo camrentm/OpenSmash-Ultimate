@@ -41,15 +41,16 @@ public sealed partial class ClassicSurface
         finally { g.Restore(st); _warming = false; (_settingsTab, _settingsOpen, _sel, _hover, _settingsScroll, _settingsMaxScroll, _settingsScrollScale, _optId, _optAt, _corner) = was; }
     }
 
-    // Button layout, one press away from Controls, the same way: in one go, once the pads are open.
+    // Button layout, one press away from Controls, the same way, once the pads are open: the page as it opens, then the keyboard.
     void WarmRemap(Graphics g, int W, int H)
     {
         string name = $"remap:{W}x{H}:{_usedPad?.Id}:{_menuList.Count}:{OpenSmash.Launcher.UiLocale.Language}";
-        if (_menuPads == null || Now - _warmFrom < .5 || !_warmed.Add(name)) return;
-        string help = _help; var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
-        EnterRemap();
+        if (_menuPads == null || Now - _warmFrom < .5) return;
+        bool board = _warmed.Contains(name); if (board && (_menuList.Count == 0 || !_warmed.Add(name + ":keyboard"))) return;
+        _warmed.Add(name); string help = _help, view = _view; var st = g.Save(); g.SetClip(new RectangleF(0, 0, 0, 0));
+        EnterRemap(); (_view, _keyboardPicked) = ("remap", board);
         try { PollPads(); PaintRemap(g, W, H); }
-        finally { LeaveRemap(); g.Restore(st); _help = help; }
+        finally { _view = view; LeaveRemap(); g.Restore(st); _help = help; }
     }
 
     // The first frame of a page can still take a moment. What moves on it starts with that frame, not while it is being drawn.
