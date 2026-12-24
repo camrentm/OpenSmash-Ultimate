@@ -33,6 +33,7 @@ else:print('RESULT '+json.dumps({'ok':True}))
 cd "$(dirname "$0")/../.."
 case "$(cat game)" in
  plays) sleep .3; echo "[gfx] window ready (stand-in)"; sleep 2; exit 0;;
+ held) echo "[gfx] window ready (stand-in)"; while [ -f held ]; do sleep .1; done; exit 0;;
  crashes) sleep .1; echo "[gfx] window ready (stand-in)"; sleep .6; mkdir -p reports; echo "*** host exception c0000005 at 1 - in plugin example (example+0x10)" > reports/crash_1.txt; exit 139;;
  stops) echo "*** stopped during start: cannot open the game's RomFS at /gone/data.arc"; exit 3;;
  refuses) echo "Some libraries the game needs are not installed:"; echo "libexample.so"; exit 1;;
@@ -159,9 +160,9 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             }
 
             // the game's news asks for a page of the launcher: that page is seen, not the starting screen, and the game keeps the controllers
-            play = Play("plays"); Until(() => !window.IsVisible, "hidden for the news"); Directory.CreateDirectory(NewsExport.Folder(p.PathIn("build"))); File.WriteAllText(Path.Combine(NewsExport.Folder(p.PathIn("build")), NewsExport.PageRequestFile), "ranked\n");
+            Put("held", ""); play = Play("held"); Until(() => !window.IsVisible, "hidden for the news"); Directory.CreateDirectory(NewsExport.Folder(p.PathIn("build"))); File.WriteAllText(Path.Combine(NewsExport.Folder(p.PathIn("build")), NewsExport.PageRequestFile), "ranked\n");
             window.NewsPageRequest(); For(.7); Frame("news-page");
-            Check(window.IsVisible && s.GameRunning && !Get<bool>("_startOn") && Get<string>("_playOpen") == "arena" && Get<object?>("_menuPads") == null, "news: a page the game asks for is seen while it runs");
+            Check(window.IsVisible && s.GameRunning && !Get<bool>("_startOn") && Get<string>("_playOpen") == "arena" && Get<object?>("_menuPads") == null, $"news: a page the game asks for is seen while it runs (visible {window.IsVisible}, running {s.GameRunning}, starting screen {Get<bool>("_startOn")}, menu \"{Get<string>("_playOpen")}\")"); File.Delete(In("held"));
             Over(play, "over after the news"); Check(window.IsVisible && !s.HasPrompt, "news: and the launcher stays after the game");
 
             // stopped: while it is prepared, and while the game hangs

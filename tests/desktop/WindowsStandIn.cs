@@ -47,6 +47,7 @@ static class StandIn
         switch (how)
         {
             case "plays": Thread.Sleep(300); Say("[gfx] window ready (stand-in)"); Thread.Sleep(2000); return 0;
+            case "held": Say("[gfx] window ready (stand-in)"); while (File.Exists(Path.Combine(root, "held"))) Thread.Sleep(100); return 0;
             case "crashes":
                 Thread.Sleep(100); Say("[gfx] window ready (stand-in)"); Thread.Sleep(600);
                 Directory.CreateDirectory(Path.Combine(root, "reports"));
