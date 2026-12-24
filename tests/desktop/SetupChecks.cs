@@ -79,6 +79,7 @@ static class SetupChecks
         try { FirstStart(first, temporary); } finally { first.Window.Close(); }
         var p = new Page(["--project", root], root);
         try { Files(p, root, games, keys); Build(p, root); } finally { p.Window.Close(); }
+        AtRandom(root);
         Check(XInputPadSource.Controls(0x1000 | 0x0002, 0, 200).SetEquals(["south", "dpdown", "righttrigger"]) && XInputPadSource.Controls(0, 0, 0).Count == 0, "setup: XInput's bits are the right buttons");
     }
 
@@ -105,6 +106,50 @@ static class SetupChecks
         Check(own.Count > 1 && own.All(r => r.Text.Length <= 80) && own.Sum(r => r.Text.Split(' ').Count(w => w == word)) == 60, "setup log: a long line goes on in the next rows, every word of it");
         p.Set("_logScroll", 10); p.S.ReceiveInstallLine(line); rows.Invoke(p.S, [80]); Check(p.Get<int>("_logScroll") == 10 + own.Count, "setup log: what is being read stays in place while more comes in"); p.Set("_logScroll", 0); p.Set("_errMsg", "");
         static List<(double Done, double Total)> Get(Page p) => p.Get<System.Collections.IList>("_steps").Cast<object>().Select(s => ((double)s.GetType().GetField("Done")!.GetValue(s)!, (double)s.GetType().GetField("Total")!.GetValue(s)!)).ToList();
+    }
+
+    // Keys, clicks and what a download or a build says, at random over the setup pages (RandomChecks.cs has the others): nothing may end the launcher.
+    static void AtRandom(string root)
+    {
+        int Given(string name, int usual) => int.TryParse(Environment.GetEnvironmentVariable(name), out int n) ? n : usual;
+        int seed = Given("OPENSMASH_TEST_SEED", 1), steps = Given("OPENSMASH_TEST_STEPS", 300); var random = new Random(seed); var seen = new HashSet<string>();
+        Key[] keys = [Key.Up, Key.Down, Key.Left, Key.Right, Key.Up, Key.Down, Key.Left, Key.Right, Key.Enter, Key.Enter, Key.Escape, Key.PageUp, Key.PageDown, Key.Tab, Key.Space, Key.Back, Key.A];
+        string[] lines = ["[1/3] Check this PC", "[2/3] Build the game", "[3/3] Shaders", "  part 1.0: 3 of 18 MB", "  part 1.0: 18.0 MB in 1s", "[####----]  15%  about 1 h 05 min left  (compiling the game: 1,204 of 2,660 files)",
+            "ERROR: synthetic (see above). " + new string('x', 400), "", "##ssbu {\"ev\":\"error\",\"msg\":\"Synthetic.\",\"hint\":\"Hint.\"}", "SHADER_PRIORITY?", "[9/2] no such step"];
+        foreach (string[] start in new[] { new[] { "--first-run" }, ["--project", root] })
+        {
+            var last = new Queue<string>(); var p = new Page(start, root); var s = p.S; s.WipeWhenFrozen = true; if (random.Next(2) == 0) s.StartEntrance();
+            s.ActionRequested += id => { if (id is "act:install" or "act:resume") s.BeginInstall(); else if (id == "bootstrap:download") s.StartBootstrap(); };
+            void Did(string what) { last.Enqueue(s.CurrentView + ": " + what); if (last.Count > 12) last.Dequeue(); }
+            try
+            {
+                for (int i = 0; i < steps; i++)
+                {
+                    seen.Add(s.CurrentView); int what = random.Next(100);
+                    if (what < 45) { var key = keys[random.Next(keys.Length)]; Did(key.ToString()); s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s }); }
+                    else if (what < 70 && p.Hits.Where(h => !h.Id.StartsWith("window") && h.Id is not ("close" or "min" or "max") && h.R.Width > 1).ToList() is { Count: > 0 } spots)
+                    {
+                        var (id, at) = spots[random.Next(spots.Count)]; var point = new Avalonia.Point(at.X + at.Width / 2, at.Y + at.Height / 2); Did("click " + id);
+                        p.Window.MouseMove(point); p.Window.MouseDown(point, MouseButton.Left); p.Step(); p.Window.MouseUp(point, MouseButton.Left);
+                    }
+                    else if (what < 74) { Did("wheel"); p.Window.MouseWheel(new(400, 300), new Avalonia.Vector(0, random.Next(-3, 4))); }
+                    else if (what < 78) { string pad = new[] { "south", "east", "dpup", "dpdown", "leftshoulder", "north" }[random.Next(6)]; Did("pad " + pad); p.Press(pad); }
+                    else if (what < 81) { Did("another size"); (p.Window.Width, p.Window.Height) = random.Next(3) switch { 0 => (960, 540), 1 => (800, 1000), _ => (1280, 720) }; }
+                    else if (what < 83) { Did("a question"); s.Confirm("Question", "Words.", () => { }, "Go", "Stay"); }
+                    else if (s.IsFirstRun)
+                    {
+                        if (what < 86) { Did("stopped"); s.FinishBootstrap("Synthetic trouble.\n\nCode"); } else { Did("progress"); s.BootstrapProgress(new BootstrapProgress(new[] { "download", "verify", "extract", "launcher" }[random.Next(4)], random.Next(100), random.Next(-1, 100))); }
+                    }
+                    else if (what < 85) { Did("build"); s.BeginInstall(); }
+                    else if (what < 87) { Did("end"); s.EndInstall(random.Next(2)); }
+                    else { string line = lines[random.Next(lines.Length)]; Did(line); s.ReceiveInstallLine(line); }
+                    p.Step(); s.FrozenTime += random.Next(3) switch { 0 => 0, 1 => .05, _ => .5 };
+                }
+            }
+            catch (Exception e) { throw new Exception($"FAIL setup at random, {seed}, after: {string.Join(", ", last)}\n{e}"); }
+            finally { p.Window.Close(); }
+        }
+        Check(seen.Count(v => v.StartsWith("installer")) >= 3, $"setup: {2 * steps} random keys, clicks and messages do not end the launcher ({string.Join(", ", seen)})");
     }
 
     static void FirstStart(Page p, string temporary)
