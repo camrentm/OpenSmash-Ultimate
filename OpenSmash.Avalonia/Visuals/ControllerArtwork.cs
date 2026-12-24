@@ -115,7 +115,7 @@ public sealed partial class ClassicSurface
     // Controls is open, beside its category or (OPENSMASH_SETTINGS=tiles) by itself. The pads are read while it is.
     internal bool OnPadPage => _view == "settings" && !IsInstaller && _settingsOpen && PadTab(_settingsTab);
     bool PadTab(int tab) => tab >= 0 && tab < _settingsTabs.Length && _settingsTabs[tab].Name == "Controls";
-    bool PadsBusy => OnPadPage && (_padsOpen || _stickEdit != "" || _remap?.Capturing != null || _keyMap?.Capturing != null || _sticks?.Measuring == true);
+    bool PadsBusy => OnPadPage && (_padsOpen || _editRow != null || _remap?.Capturing != null || _keyMap?.Capturing != null || _sticks?.Measuring == true);
     bool PadsFree => !GameRunning && !StartingGame && !RoomGameRunning;   // (a running game has them: PadMenu.cs)
     bool _padsWereFree, _padsTried;   // (_padsTried: opened with the mouse or the keyboard, the controller only shows what it does and moves nothing: every button can be tried)
     void FollowPadPage()
@@ -138,7 +138,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _padShown = ("", -9); _sticksOpen = false; _remapFocus = _stickEdit = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _padShown = ("", -9); _sticksOpen = false; _editRow = null; _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -209,7 +209,6 @@ public sealed partial class ClassicSurface
             else if (id is "sticks:calibrate:0" or "sticks:calibrate:1") { r.CancelCapture(); st.Calibrate(id[^1] - '0'); _padSays = ""; }
             else if (id == "sticks:open") { r.CancelCapture(); _padSays = ""; _sticksOpen = true; _remapFocus = _keys ? Layout()?.GameCube == true ? "sticks:calibrate:0" : "remap:set:LSTICK" : ""; }
             else if (id == "sticks:done") CloseSticks();
-            else if (StickSliderOf(id) is { } sl && _keys) { if (_stickEdit == id) _stickEdit = ""; else (_stickEdit, _stickWas) = (id, sl.Dz ? st.Deadzone[sl.Stick] : st.Range[sl.Stick]); }
             else known = StickSliderOf(id) != null;   // (a press sets a slider: DragStickSlider)
         });
         return known;
@@ -239,12 +238,11 @@ public sealed partial class ClassicSurface
     }
 
     // The sticks are one part of the page until they are opened, and a slider there moves only once it was pressed.
-    bool _sticksOpen; string _stickEdit = ""; int _stickWas;
-    void CloseSticks() { _sticks?.Cancel(); _sticksOpen = false; _stickEdit = ""; _padSays = ""; _remapFocus = _keys ? "sticks:open" : ""; }
+    bool _sticksOpen;
+    void CloseSticks() { _sticks?.Cancel(); _sticksOpen = false; _editRow = null; _padSays = ""; _remapFocus = _keys ? "sticks:open" : ""; }
 
     bool HandleRemapKey(Key key)
     {
-        if (_stickEdit != "" && (_stickEdit != _remapFocus || !_keys)) _stickEdit = "";   // (the mouse went on with something else)
         if (key == Key.Delete && CanReset) { ResetFocused(); return true; }
         if (InColumn && !PadsBusy) { if (OnKeyboard && !_padKey) _keysHeld.Add(KeyCode(key)); return false; }   // (the arrows are on the categories: SettingsColumn.cs)
         if (HandlePadEdit(key) is bool held) return held;   // (SettingsEdit.cs)
@@ -254,20 +252,8 @@ public sealed partial class ClassicSurface
         {
             bool stopped = false;
             if (_padsOpen) { _padsOpen = false; _remapFocus = _keys ? "remap:pads" : ""; return true; }
-            if (_stickEdit != "" && StickSliderOf(_stickEdit) is { } back)
-            {   // (as it was)
-                _stickEdit = ""; Said(() => { if (back.Dz) _sticks!.SetDeadzone(back.Stick, _stickWas); else _sticks!.SetRange(back.Stick, _stickWas); }); _padSays = ""; return true;
-            }
             Said(() => stopped = _remap?.CancelCapture() == true || _sticks?.Cancel() == true);
             if (!stopped) { if (_sticksOpen) CloseSticks(); else LeavePads(); }
-            return true;
-        }
-        if (_stickEdit != "" && key is Key.Up or Key.Down) { Bump(key); return true; }
-        if (_stickEdit != "" && key is Key.Left or Key.Right && _sticks is { } r && StickSliderOf(_stickEdit) is { } sl)
-        {
-            int step = key == Key.Right ? 1 : -1, was = sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick];
-            Said(() => { if (sl.Dz) r.SetDeadzone(sl.Stick, r.Deadzone[sl.Stick] + step); else r.SetRange(sl.Stick, r.Range[sl.Stick] + step); });
-            if ((sl.Dz ? r.Deadzone[sl.Stick] : r.Range[sl.Stick]) == was) Bump(key); else Sound(MenuSound.Move);   // (at its end: the nudge)
             return true;
         }
         var items = PadItems();
@@ -312,12 +298,12 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    void StopWaiting() { _padsOpen = _sticksOpen = false; _stickEdit = ""; _remap?.CancelCapture(); _keyMap?.Cancel(); _sticks?.Cancel(); }
+    void StopWaiting() { _padsOpen = _sticksOpen = false; _editRow = null; _remap?.CancelCapture(); _keyMap?.Cancel(); _sticks?.Cancel(); }
     void LeavePads() { string was = _remapFocus; _remapFocus = ""; CloseSettingsPage(); _padLeft = was; }   // (to the categories: SettingsMenu.cs; Right comes back to where it was)
     string _padLeft = "";
     string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""; }
     // What the arrows can stand on, also where it is scrolled out of sight.
-    List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && !h.Id.StartsWith("remap:background:") && (!_padsOpen || h.Id.StartsWith("remap:pad"))).ToList();
+    List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && (!_padsOpen || h.Id.StartsWith("remap:pad"))).ToList();
     readonly List<(string Id, RectangleF R)> _padParts = []; bool _padReveal;
 
     // ---- the page ----
@@ -328,7 +314,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, top = SettingsSide ? SideTop(W) : 148 * s, bottom = H - (StatusH + 16) * s; int from = _hits.Count;
         _soundAt = _remapFocus;   // (MenuSounds.cs)
-        if (_sticksOpen && _remap?.Selected == null) (_sticksOpen, _stickEdit) = (false, "");   // (unplugged)
+        if (_sticksOpen && _remap?.Selected == null) (_sticksOpen, _editRow) = (false, null);   // (unplugged)
         bool scrolls = room < PadWide * s; float scrolled = scrolls ? MathF.Round(Glide("scroll:pads", _settingsScroll, 24, _pressed == "setscroll")) : 0;
         var whole = g.Save(); g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));
         var st = PushIn(g, 0);
@@ -649,7 +635,7 @@ public sealed partial class ClassicSurface
 
         void Slider(string id, string label, int value, int min, int max, float top, out float trackX, out float trackW)
         {
-            bool here = Here(id) && on, edit = here && _stickEdit == id;
+            bool here = Here(id) && on, edit = _editRow == id;
             if (here && _keys && _hover == "")
             {
                 float fx = (x + inset - 5) * s, fy = (top - 4) * s, fw = (w - 2 * inset + 10) * s, fh = 41 * s; CellFrame(g, fx, fy, fw, fh);
@@ -658,10 +644,10 @@ public sealed partial class ClassicSurface
             float px = 15.5f * s; string number = value + "%"; Color ink = here ? Vivid(PageColor()) : on ? OptInk : ArtworkTheme.Mix(OptInk, OptPale, .5f);
             var (names, npx, nw) = OptName(label, px, (w - 2 * inset - 60) * s);
             PaintWord(g, names[0], (x + inset) * s + nw / 2, (top + 7) * s, npx, ink);
-            float nx = (x + w - inset - (edit ? 14 : 0)) * s - WordWidth(number, px) / 2; PaintWord(g, number, nx, (top + 7) * s, px, ink);
-            if (edit) for (int i = -1; i < 2; i += 2) Arrow(g, i < 0 ? 0 : 2, nx + i * (WordWidth(number, px) / 2 + 9 * s), (top + 7) * s, 5 * s, ink);   // (Left and Right change it now)
+            PaintWord(g, number, (x + w - inset) * s - WordWidth(number, px) / 2, (top + 7) * s, px, ink);
             (trackX, trackW) = ((x + inset + 4) * s, (w - 2 * inset - 8) * s);
-            PadSlider(g, trackX, (top + 18) * s, trackW, 17 * s, Glide(id, (value - min) / (float)(max - min), 45, _pressed == id), edit || here && !_keys, on);
+            PadSlider(g, trackX, (top + 20) * s, trackW, 16 * s, Glide(id, (value - min) / (float)(max - min), 45, _pressed == id), edit || here && !_keys, on);
+            if (edit) { float at = trackX + trackW * (value - min) / (max - min); EditArrows(g, at - 10 * s, at + 10 * s, (top + 28) * s, value > min, value < max); }   // (SettingsEdit.cs)
             if (on) AddHit(id, trackX - 6 * s, top * s, trackW + 12 * s, slide * s);
         }
         float sy0 = y + head + 12 + 2 * rad + 16;

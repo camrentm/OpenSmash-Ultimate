@@ -32,27 +32,33 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    // The same on Controls for Keyboard player, which is shown at once. (The sticks' sliders: ControllerArtwork.cs _stickEdit)
+    // The same on Controls: a stick's slider or Keyboard player. What they do is seen at once, on the drawn sticks too.
     bool? HandlePadEdit(Key key)
     {
         if (_editRow == null) return null;
-        if (InColumn || _remapFocus != _editRow || _editRow != "keys:player" || !OnKeyboard || _keyMap == null) { _editRow = null; return null; }
+        var slider = _sticks?.Selected != null ? StickSliderOf(_editRow) : null; bool player = _editRow == "keys:player" && OnKeyboard && _keyMap != null;
+        if (InColumn || _remapFocus != _editRow || slider == null && !player) { _editRow = null; return null; }
         if (key is Key.Enter or Key.Escape)
         {
-            if (key == Key.Escape) for (int i = 0; i < 9 && _keyMap.Player != _editValue; i++) StepKeyboardPlayer(1);
+            if (key == Key.Escape && slider != null) SetStick(slider.Value, int.Parse(_editValue));
+            else if (key == Key.Escape) for (int i = 0; i < 9 && _keyMap!.Player != _editValue; i++) StepKeyboardPlayer(1);
             EndEdit(key == Key.Enter); return true;
         }
         if (key is not (Key.Left or Key.Right)) { if (key is Key.Up or Key.Down) Bump(key); return true; }
         int way = key == Key.Left ? -1 : 1;
-        StepKeyboardPlayer(way); Sound(MenuSound.Move);
+        if (slider is { } at) { int was = StickAt(at); SetStick(at, was + way); if (StickAt(at) == was) Bump(key); else Sound(MenuSound.Move); }
+        else { StepKeyboardPlayer(way); Sound(MenuSound.Move); }
         return true;
     }
     bool StartPadEdit()
     {
-        if (_remapFocus != "keys:player" || _keyMap == null) return false;
-        StartEdit(_remapFocus, _keyMap.Player);
+        if (_sticks?.Selected != null && StickSliderOf(_remapFocus) is { } at) StartEdit(_remapFocus, StickAt(at).ToString());
+        else if (_remapFocus == "keys:player" && _keyMap != null) StartEdit(_remapFocus, _keyMap.Player);
+        else return false;
         return true;
     }
+    int StickAt((bool Dz, int Stick) of) => of.Dz ? _sticks!.Deadzone[of.Stick] : _sticks!.Range[of.Stick];
+    void SetStick((bool Dz, int Stick) of, int value) => Said(() => { if (of.Dz) _sticks!.SetDeadzone(of.Stick, value); else _sticks!.SetRange(of.Stick, value); });
 
     // The two arrows beside what is held, each while there is something on its side.
     void EditArrows(Graphics g, float left, float right, float cy, bool less, bool more)

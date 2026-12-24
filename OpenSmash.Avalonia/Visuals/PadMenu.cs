@@ -243,7 +243,6 @@ public sealed partial class ClassicSurface
         }
         if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
         if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
-        if (_stickEdit != "" && OnPadPage) return [([Sign(Key.Enter)], "Done"), ([Sign(Key.Escape)], "Cancel")];
         if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
         if (_editRow != null && !HasPrompt) return [([Sign(Key.Enter)], "Done"), ([Sign(Key.Escape)], "Cancel")];   // (SettingsEdit.cs)
         var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
