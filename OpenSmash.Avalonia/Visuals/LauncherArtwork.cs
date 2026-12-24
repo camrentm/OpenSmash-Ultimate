@@ -11,7 +11,9 @@ public sealed partial class ClassicSurface
             float bx = W - 40 * s, a = 6.5f * s;
             foreach (string id in new[] { "close", "max", "min" })
             {
-                Color ink = A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, Hov(id, _hover == id)));
+                float lit = ArtworkTheme.Ease(Hov(id, _hover == id)); bool held = Down(id);
+                if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(held ? ArtworkTheme.Mix(WindowButton(id), Color.Black, .25f) : WindowButton(id), lit)))) g.FillRectangle(b, bx - 20 * s, cy - 20 * s, 40 * s, 40 * s);
+                Color ink = A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, lit));
                 using var pen = new Pen(ink, Math.Max(1.3f, 1.6f * s));
                 if (id == "close") { g.DrawLine(pen, bx - a, cy - a, bx + a, cy + a); g.DrawLine(pen, bx + a, cy - a, bx - a, cy + a); }
                 else if (id == "min") g.DrawLine(pen, bx - a, cy, bx + a, cy);
@@ -28,6 +30,8 @@ public sealed partial class ClassicSurface
             return bx + 10 * s;
         }
 
+        static Color WindowButton(string id) => id == "close" ? Color.FromArgb(255, 214, 32, 40) : Color.FromArgb(255, 62, 62, 68);
+
         // The header on every page: the brand, the pages in the middle (the open one in white on its own colour), the player and the window's
         // buttons at the right. A narrow window drops the player's name, then the brand's second word.
         void PaintHeader(Graphics g, int W, int H)
@@ -35,6 +39,7 @@ public sealed partial class ClassicSurface
             float s = _s, h = HeaderH * s, cy = h / 2;
             var st = PushFade(g, _shownAt < 0 ? 0 : _lead > 0 ? 1 : Up((float)(Now - _shownAt), 0, 0.6f), 0); g.TranslateTransform(0, -h * BarAway);   // (Feel.cs)
             using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h * 2 * (BarAway > 0 ? 1 : .5f));
+            ArtworkTheme.Accent = BarColor();
 
             float right = PaintWindowButtons(g, W);
             using (var pen = new Pen(A(ArtworkTheme.Fade(ArtworkTheme.Text, 0.22f)), Math.Max(1, s))) g.DrawLine(pen, right, cy - 15 * s, right, cy + 15 * s);
@@ -57,6 +62,7 @@ public sealed partial class ClassicSurface
             bool named = av + 12 * s + nameW <= room;
             float chipW = av + (named ? 12 * s + nameW : 0), px = right - 20 * s - chipW;
             float ph = ArtworkTheme.Ease(Hov("nav:profile", _hover == "nav:profile"));
+            var chip = g.Save(); NavLift(g, "nav:profile", px + chipW / 2, cy, ph);
             PaintAvatar(g, px, cy - av / 2, av);
             if (named)
             {
@@ -65,7 +71,8 @@ public sealed partial class ClassicSurface
                 using var b = new SolidBrush(A(profile ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, 0.6f + 0.4f * ph)));
                 g.DrawString(shown, pf, b, px + av + 12 * s, cy - cap / 2 - top, ArtworkTheme.Typo);
             }
-            if (profile) NavPointer(g, NavPlace(px + chipW / 2), h);
+            g.Restore(chip);
+            if (profile) NavPointer(g, NavPlace(px + chipW / 2), h); else NavPeek(g, "profile", px + chipW / 2, h, ph);
             AddHit("nav:profile", px - 8 * s, cy - 22 * s, chipW + 16 * s, 44 * s);
 
             // the brand
@@ -98,44 +105,76 @@ public sealed partial class ClassicSurface
                 bool on = ids[i] == active;
                 float hv = ArtworkTheme.Ease(Hov(ids[i], _hover == ids[i]));
                 Color ink = on ? ArtworkTheme.Text : ArtworkTheme.Mix(ArtworkTheme.Bg, ArtworkTheme.Text, .7f + .3f * hv);
+                var lift = g.Save(); if (!on) NavLift(g, ids[i], x + w / 2, cy, hv);
                 if (lead > 0) { var at = new Turn(z / 48, 0, x, cy - z / 2); DrawMark(g, marks[i], at.At, ink); }
                 ArtworkTheme.Label(g, names[i], nf, A(ink), x + lead, 0, h);
-                if (on) NavPointer(g, NavPlace(x + w / 2), h);
-                if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(ArtworkTheme.Accent))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);
+                g.Restore(lift);
+                if (on) NavPointer(g, NavPlace(x + w / 2), h); else NavPeek(g, ids[i][4..], x + w / 2, h, hv);
+                if (ids[i] == "nav:news" && NewsUnseen) using (var b = new SolidBrush(A(NewsYellow))) g.FillEllipse(b, x + w + 4 * s, cy - 11 * s, 7 * s, 7 * s);   // (News' own colour)
                 AddHit(ids[i], x - gap / 2, 0, w + gap, h - s);
                 x += w + gap;
             }
+            ArtworkTheme.Accent = PageColor();
             PopFade(g, st);
+        }
+
+        // A page's name under the pointer stands up a little, and sinks while it is held down.
+        void NavLift(Graphics g, string id, float cx, float cy, float over)
+        {
+            float k = 1 + .07f * over - (Down(id) ? .1f : 0); if (k == 1) return;
+            g.TranslateTransform(cx - cx * k, cy - cy * k); g.ScaleTransform(k, k);
+        }
+        // The arrow of a page one could go to rises under its name, in that page's colour.
+        void NavPeek(Graphics g, string page, float cx, float h, float over)
+        {
+            if (over <= 0) return;
+            float s = _s, up = 11 * s * over;
+            var c = page == _view ? PageColor() : PageColor(page);
+            Poly(g, ArtworkTheme.Mix(c, Color.White, .12f), (cx, h - up), (cx + up, h), (cx - up, h));
+        }
+
+        // The page's colour in the header: a new one flashes up, as a selection does.
+        Color _barNow; double _barAt = -9;
+        Color BarColor()
+        {
+            var c = PageColor(); if (c != _barNow) (_barAt, _barNow) = (_barNow.A == 0 ? -9 : Now, c);
+            return Lively ? ArtworkTheme.Mix(c, Color.White, .7f * (1 - ArtworkTheme.Ease(Clamp01((float)(Now - _barAt) / .25f)))) : c;
         }
 
         // The open page in the header: a small arrow up at its name, in the page's colour.
         void NavPointer(Graphics g, float cx, float h)
         {
             float s = _s;
-            Poly(g, ArtworkTheme.Mix(PageColor(), Color.White, .12f), (cx, h - 11 * s), (cx + 11 * s, h), (cx - 11 * s, h));
+            Poly(g, ArtworkTheme.Mix(ArtworkTheme.Accent, Color.White, .12f), (cx, h - 11 * s), (cx + 11 * s, h), (cx - 11 * s, h));
         }
 
         // Work going on (the game starting, shaders, plugins, mods): a strip along the window's bottom. Nothing is there otherwise.
         void PaintStatus(Graphics g, int W, int H)
         {
             float s = _s, h = StatusH * s, y = H - h, was = _ringWide; _ringWide = 0;
+            (string, float, string)? job = null;
             if (_shaderUi || _pluginBuildUi)
-                PaintJobStrip(g, W, y, h, s, _shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
+                job = (_shaderUi ? _shaderDetail : _pluginDetail, _shaderUi ? _shaderFrac : _pluginFrac, _shaderUi ? _shaderEta : _pluginEta);
             else if (_loadOn && !_startOn && !StartingGame && !(HdrJob != "" && _view == "play"))   // (there the HDR panel and its menu show it: HdrArtwork.cs)
-                PaintJobStrip(g, W, y, h, s, _loadLabel, _loadProgress, "");
+                job = (_loadLabel, _loadProgress, "");
+            if (JobStrip(job) is { } shown)   // (Feel.cs)
+            {
+                var st = g.Save(); g.SetClip(new RectangleF(0, y, W, h)); g.TranslateTransform(0, h * (1 - shown.Up));
+                PaintJobStrip(g, W, y, h, s, shown.Detail, shown.Frac, shown.Eta, shown.Done); g.Restore(st);
+            }
             if (was != _ringWide) Avalonia.Threading.Dispatcher.UIThread.Post(InvalidateVisual);   // (the help line makes room)
         }
         float _ringWide;   // (what the ring takes of a short help bar)
 
         // Work that goes on while the launcher is used: a yellow line along the help bar, and at its right end a ring with what is
         // done and how long it takes. Only the ring and its number where the bar is short or ends in a page's button.
-        void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta)
+        void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta, float ready = 0)
         {
             using var dark = OnBlack();
             float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
             string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
             step = char.ToUpper(step[0]) + step[1..];
-            string done = frac < 0 ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
+            string done = frac < 0 || ready > 0 && !small ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
             Font big = FB(15 * s, true), low = FB((small ? 16 : 13.5f) * s, small);
             float z = 30 * s, pad = 22 * s, room = W * .31f - z - 2 * pad;
             string name = small ? "" : ArtworkTheme.FitText(g, step, big, 0, room);
@@ -143,6 +182,7 @@ public sealed partial class ClassicSurface
             float wide = pad + z + (words > 0 ? 12 * s + words : 0) + pad, x = right - wide;
             if (small) _ringWide = pad + z + 12 * s + ArtworkTheme.TextWidth(g, "100%", low);   // (one width all along: the help line stands still)
             using (var b = new SolidBrush(Color.Black)) g.FillRectangle(b, x - 6 * s, y, wide + 6 * s, h);
+            var under = g.Save(); g.SetClip(new RectangleF(x - 6 * s, y, wide + 6 * s, h), CombineMode.Intersect); Hatch(g, 0, y, W, h, .07f); g.Restore(under);   // (the bar's own lines go on)
 
             using (var track = new SolidBrush(ArtworkTheme.Fade(Color.White, .16f))) g.FillRectangle(track, 0, y, right, line);
             float turn = (float)(Now % 1.3 / 1.3), span = .28f * right, from = frac < 0 ? turn * (right + span) - span : 0, to = frac < 0 ? from + span : right * Clamp01(frac);
@@ -154,6 +194,12 @@ public sealed partial class ClassicSurface
             using (var pen = new Pen(ArtworkTheme.Fade(Color.White, .22f), thick)) g.DrawEllipse(pen, ring.X, ring.Y, ring.Width, ring.Height);
             using (var arc = new GraphicsPath()) using (var pen = new Pen(FrameYellow, thick))
             { arc.AddArc(ring.X, ring.Y, ring.Width, ring.Height, frac < 0 ? turn * 360 - 90 : -90, frac < 0 ? 100 : Math.Max(8, 360 * Clamp01(frac))); g.DrawPath(pen, arc); }
+            if (ready > 0)
+            {   // (all of it done: a tick in the ring, which shines up once)
+                float mx = cx + z / 2, my = cy + z / 2, k = z / 30 * (1 + .5f * MathF.Max(0, 1 - ready / .2f));
+                using (var b = new SolidBrush(FrameYellow)) g.FillEllipse(b, mx - 15 * k, my - 15 * k, 30 * k, 30 * k);
+                using var tick = new Pen(Color.Black, 4 * k); g.DrawLines(tick, [new PointF(mx - 7 * k, my), new PointF(mx - 2 * k, my + 5.5f * k), new PointF(mx + 7.5f * k, my - 5 * k)]);
+            }
             float tx = cx + z + 12 * s, top = y + line, tall = h - line;
             if (small) { if (left != "") ArtworkTheme.Label(g, left, low, Color.White, tx, top, tall); return; }
             ArtworkTheme.Label(g, name, big, Color.White, tx, top + (left == "" ? 0 : 1 * s), left == "" ? tall : tall * .54f);

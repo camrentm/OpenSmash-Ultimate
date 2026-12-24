@@ -72,6 +72,27 @@ public sealed partial class ClassicSurface
         g.DrawPath(pen, p);
     }
 
+    // ---- work that goes on ----
+    (string Detail, float Frac, string Eta)? _job; double _jobCame = -9, _jobLeft = -1; bool _jobDone; float _jobUp;
+    /// <summary>what the help bar shows of it: it comes up from below, and goes there again; what got to its end is said to be done first
+    /// (Up: how far it stands in the bar; Done: for how long it has been)</summary>
+    (string Detail, float Frac, string Eta, float Up, float Done)? JobStrip((string Detail, float Frac, string Eta)? now)
+    {
+        if (now is { } going)
+        {
+            if (_job == null) _jobCame = Now;
+            _job = going; _jobLeft = -1;
+            _jobUp = Lively ? ArtworkTheme.Ease(Clamp01((float)(Now - _jobCame) / .18f)) : 1;
+            return (going.Detail, going.Frac, going.Eta, _jobUp, 0);
+        }
+        if (_job is not { } last) return null;
+        if (_jobLeft < 0) { _jobLeft = Now; _jobDone = last.Frac >= .995f && !HasPrompt; if (_jobDone) Sound(MenuSound.Done); }   // (a question that comes with the end may say that it failed)
+        float gone = (float)(Now - _jobLeft), stay = _jobDone ? 1.6f : 0;
+        if (!Lively || gone >= stay + .15f) { _job = null; _jobUp = 0; return null; }
+        _jobUp = 1 - ArtworkTheme.Ease(Clamp01((gone - stay) / .15f));
+        return _jobDone ? ("Done", 1, "", _jobUp, gone + .001f) : (last.Detail, last.Frac, last.Eta, _jobUp, 0);
+    }
+
     // ---- pictures ----
     /// <summary>a picture on a page: one flat mark in one colour on a plain ground. It lands when it is new (`since` seconds ago)
     /// and then floats a little. Drawn straight on the window, never into a kept picture.</summary>
@@ -127,6 +148,40 @@ public sealed partial class ClassicSurface
         float x = cx - 2.1f * r + 4.2f * r * p, w = r * .42f, lean = r * .5f; Color c = ArtworkTheme.Fade(Color.White, bright * MathF.Sin(MathF.PI * p));
         Poly(g, c, (x + lean, cy - r), (x + lean + w, cy - r), (x - lean + w, cy + r), (x - lean, cy + r));
         Poly(g, c, (x + lean + w * 1.3f, cy - r), (x + lean + w * 1.5f, cy - r), (x - lean + w * 1.5f, cy + r), (x - lean + w * 1.3f, cy + r));
+        g.Restore(st);
+    }
+    // How far something is, moving on to each new number instead of jumping there.
+    string _jobOf = ""; float _jobFrom, _jobTo; double _jobAt = -9;
+    float JobShown(PlayMenu m)
+    {
+        if (m.Percent < 0) return -1;
+        float now = _jobFrom + (_jobTo - _jobFrom) * ArtworkTheme.Ease(Clamp01((float)(Now - _jobAt) / .6f));
+        if (!Lively || _jobOf != m.Id || m.Percent < _jobTo) { _jobOf = m.Id; _jobFrom = _jobTo = now = m.Percent; }
+        else if (m.Percent != _jobTo) { _jobFrom = now; _jobTo = m.Percent; _jobAt = Now; }
+        return now;
+    }
+    // The part of a tile that is done: from its left side, the edge turning from that side's slope to the right one's.
+    static GraphicsPath Done((float X, float Y)[] at, float percent)
+    {
+        float far = Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y);
+        (float, float) Along((float X, float Y) a, (float X, float Y) b) => (a.X + (b.X - a.X) * far, a.Y + (b.Y - a.Y) * far);
+        return at.Length == 4 ? PolyPath([(l, t), Along(at[0], at[1]), Along(at[3], at[2]), (l, b)]) : PolyPath([(l, t), (l + (r - l) * far, t), (l + (r - l) * far, b), (l, b)]);
+    }
+    /// <summary>a light that keeps passing over a tile while something is being done: over the part that is done, or all of it where that isn't known</summary>
+    void WorkingLight(Graphics g, (float X, float Y)[] at, (float X, float Y)[] outline, float percent)
+    {
+        if (!Lively) return;
+        float far = percent < 0 ? 1 : Math.Clamp(percent, 0, 100) / 100f, l = at.Min(p => p.X), r = at.Max(p => p.X), t = at.Min(p => p.Y), b = at.Max(p => p.Y), h = b - t;
+        float p = (float)(Now % 2.2) / 1.3f; if (p >= 1 || far <= 0) return;
+        using var path = PolyPath(outline); var st = g.Save(); g.SetClip(path, CombineMode.Intersect);
+        if (percent >= 0)
+        {
+            using var done = Done(at, percent);
+            g.SetClip(done, CombineMode.Intersect);
+        }
+        float wide = 90 * _s, lean = h * .22f, x = l - wide - lean + (r - l + 2 * (wide + lean)) * ArtworkTheme.Ease(p); Color c = ArtworkTheme.Fade(Color.White, percent < 0 ? .1f : .2f);
+        Poly(g, c, (x + lean, t), (x + lean + wide, t), (x - lean + wide, b), (x - lean, b));
+        Poly(g, c, (x + lean + wide * 1.25f, t), (x + lean + wide * 1.45f, t), (x - lean + wide * 1.45f, b), (x - lean + wide * 1.25f, b));
         g.Restore(st);
     }
     // Past its size and back, like something that lands.

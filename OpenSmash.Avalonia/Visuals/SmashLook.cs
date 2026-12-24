@@ -10,13 +10,14 @@ public sealed partial class ClassicSurface
     static readonly Color PlayRed = Color.FromArgb(255, 208, 38, 26), ModdedBlue = Color.FromArgb(255, 34, 98, 222), HdrGreen = Color.FromArgb(255, 42, 152, 62), PlayOrange = Color.FromArgb(255, 228, 146, 30);
 
     /// <summary>each page's own colour, as the game's menus have</summary>
-    Color PageColor() => _view switch
+    Color PageColor() => PageColor(_view);
+    Color PageColor(string view) => view switch
     {
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 38, 138, 52),
         "news" => NewsYellow,
         "profile" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "remap" or "sticks" or "rooms" => Color.FromArgb(255, 124, 36, 226),
-        "play" => Color.FromArgb(255, 226, 142, 32),
+        "play" => _playOpen != "" ? PanelColor(_playOpen) : PlayOrange,
         _ => Color.FromArgb(255, 36, 106, 212),
     };
 
@@ -110,8 +111,10 @@ public sealed partial class ClassicSurface
     void PaintBackArrow(Graphics g, float cx, float cy)
     {
         float s = _s;
-        using (var pen = new Pen(Color.White, 4 * s))
-        using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 3 * s, cy - 6 * s); }
+        foreach (string id in new[] { "nav:back", "play:back" })   // (it pulls to the left under the pointer, further while it is held down)
+            if (_hov.TryGetValue(id, out float over)) cx -= (4 * ArtworkTheme.Ease(over) + (Down(id) ? 4 : 0)) * s;
+        using (var pen = new Pen(A(Color.White), 4 * s))
+        using (var p = new GraphicsPath()) { p.AddArc(cx - 4 * s, cy - 6 * s, 14 * s, 14 * s, -90, 180); g.DrawPath(pen, p); g.DrawLine(pen, cx - 5 * s, cy - 6 * s, cx + 4 * s, cy - 6 * s); }
         Poly(g, Color.White, (cx - 14 * s, cy - 6 * s), (cx - 4 * s, cy - 14 * s), (cx - 4 * s, cy + 2 * s));
     }
 
@@ -185,7 +188,10 @@ public sealed partial class ClassicSurface
             var (f, text) = FitNav(g, _help, 21 * s, room, false);
             ArtworkTheme.Label(g, text, f, Color.White, 0, y, h, 0, StringAlignment.Center, W - corner);
         }
-        if (_view == "play" && W > 1050 * s) PaintOnlineLine(g, W - 28 * s, y, h);
+        if (_view == "play" && W > 1050 * s && _jobUp < 1)   // (work that goes on takes its place: Feel.cs)
+        {
+            float was = _alpha; _alpha *= 1 - _jobUp; PaintOnlineLine(g, W - 28 * s, y, h); _alpha = was;
+        }
     }
 
     // One row of a list as the game draws it: dark, with a slanted pale end that is `end` wide; framed when it is selected.
