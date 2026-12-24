@@ -53,6 +53,13 @@ public sealed partial class MainWindow
         if (failed.Count > 0) Surface.Alert("Check mods", UiLocale.Format("Not updated: {0}", string.Join(", ", failed)) + "\n\n" + UiLocale.Text(why));
     }
 
+    async Task AddMods(string[] paths)
+    {
+        try{await ModCommand("add",paths);}
+        // (os_mods.py names each file it left out; anything else went wrong after they were added)
+        catch(InvalidOperationException error) when(paths.Any(path=>error.Message.StartsWith(Path.GetFileName(Path.TrimEndingDirectorySeparator(path))+": "))){Surface.Alert("Not added",Visuals.ClassicSurface.NotAddedText(PlainCause(error.Message)));}
+    }
+
     async Task AddLocalMod()
     {
         CheckModIdle();
@@ -67,7 +74,7 @@ public sealed partial class MainWindow
             var files=await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
                 {Title="Choose the mods you downloaded",AllowMultiple=true,FileTypeFilter=[new FilePickerFileType("Mods (*.zip, *.7z, *.rar)"){Patterns=["*.zip","*.7z","*.rar"]}]});
             string[] picked=[..files.Select(f=>f.TryGetLocalPath()).OfType<string>()];
-            if(picked.Length>0)await ModCommand("add",picked);
+            if(picked.Length>0)await AddMods(picked);
             return;
         }
         if (await PickFolder(choice=="link" ? "Choose a mod folder to add as a link" : "Choose a mod folder to copy", "Add mod") is not { } path) return;
@@ -80,7 +87,7 @@ public sealed partial class MainWindow
             throw new IOException("Choose the mod folder itself, outside this project's mods folder.");
         Directory.CreateDirectory(RequireProject().PathIn("mods"));
         if(choice=="link"){Directory.CreateSymbolicLink(destination,path);await ModCommand("enable",[name]);}
-        else await ModCommand("add",[path]);   // (it finds the mod inside the folder, also one level down, and says when there is none)
+        else await AddMods([path]);   // (it finds the mod inside the folder, also one level down, and says when there is none)
         }
         finally{_addingLocalMod=false;}
     }
