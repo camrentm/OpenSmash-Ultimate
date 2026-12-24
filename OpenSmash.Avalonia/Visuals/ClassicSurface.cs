@@ -348,7 +348,9 @@ public sealed partial class ClassicSurface : Control
     protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        base.OnPointerPressed(e);if(!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)return;
+        base.OnPointerPressed(e);var pointer=e.GetCurrentPoint(this).Properties;
+        if(pointer.PointerUpdateKind==PointerUpdateKind.XButton1Pressed){MouseBack();e.Handled=true;return;}
+        if(!pointer.IsLeftButtonPressed)return;
         var p=e.GetPosition(this);
         if(_modal==null&&EdgeAt(p) is { } edge){ResizeRequested?.Invoke(edge,e);return;}
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
@@ -358,6 +360,13 @@ public sealed partial class ClassicSurface : Control
         DragStickSlider(_pressed,(float)(p.X*_pixelScale)); // (a stick's sliders: StickArtwork.cs)
         if(_pressed==""&&_modal==null){if(e.ClickCount==2&&p.Y*_pixelScale<HeaderH*_s)ActionRequested?.Invoke("max");else DragRequested?.Invoke(e);}else { Focus();e.Pointer.Capture(this); }
         InvalidateVisual();
+    }
+    // The mouse's back button is Escape everywhere. Focus first: a text box would keep the key to itself.
+    void MouseBack()
+    {
+        var used=_used;Focus();
+        RaiseEvent(new KeyEventArgs{RoutedEvent=KeyDownEvent,Source=this,Key=Key.Escape});
+        _used=used;InvalidateVisual();   // (the hints stay the mouse's)
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
@@ -371,11 +380,12 @@ public sealed partial class ClassicSurface : Control
         if(FolderWheel(e.Delta.Y)){e.Handled=true;return;}
         if(ScrollSettingsDropdown(e.Delta.Y)){e.Handled=true;InvalidateVisual();return;}
         if(_view=="profile"&&FighterWheel(e.Delta.Y)){e.Handled=true;return;}   // (ProfileArtwork.cs)
+        if(HasPrompt){e.Handled=true;return;}   // (the page under a question box stays where it is)
         if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)(e.Delta.Y*3));
         else if(_view=="settings")_settingsScroll=Math.Clamp(_settingsScroll-(float)e.Delta.Y*40*_s,0,_settingsMaxScroll);
         else if(_view=="news")NewsWheel(e.Delta.Y);   // (NewsArtwork.cs)
         else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)(e.Delta.Y*40),0,_modMaxScroll);
-        else if(_view=="presets"&&!HasPrompt)PresetsWheel(e.Delta.Y,e.GetPosition(this).X);   // (PresetsArtwork.cs)
+        else if(_view=="presets")PresetsWheel(e.Delta.Y,e.GetPosition(this).X);   // (PresetsArtwork.cs)
         InvalidateVisual();base.OnPointerWheelChanged(e);
     }
     protected override void OnKeyDown(KeyEventArgs e)

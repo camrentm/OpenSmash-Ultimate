@@ -448,6 +448,7 @@ try
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
     MoveChecks.Run(root);
+    WindowChecks.Run(root);
     RandomChecks.Run(root);
     SettingsChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

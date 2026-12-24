@@ -58,15 +58,9 @@ public sealed partial class MainWindow : Window
             _opened=true;
             if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();_=GameSoundsStart();if(_project!=null)ArenaInit(_project.Root);}
             Surface.Focus();
-            if(Screens.Primary is { } screen)
-            {
-                int h=Math.Min((int)(screen.WorkingArea.Height*.88),(int)(810*screen.Scaling));int w=(int)(h*16d/9);
-                if(w>screen.WorkingArea.Width*.94){w=(int)(screen.WorkingArea.Width*.94);h=(int)(w*9d/16);}
-                Width=w/screen.Scaling;Height=h/screen.Scaling;
-                Position=new PixelPoint(screen.WorkingArea.X+(screen.WorkingArea.Width-w)/2,screen.WorkingArea.Y+(screen.WorkingArea.Height-h)/2);
-            }
+            OpenAtSize();   // (MainWindow.Size.cs)
         };
-        Closed+=(_,_)=>{_closed=true;_=_fileCheckCancel?.CancelAsync();ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
+        Closed+=(_,_)=>{_closed=true;KeepSize();_=_fileCheckCancel?.CancelAsync();ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
         if(enableBackgroundActions)Activated+=(_,_)=>{if(_opened)_=CheckExternalChanges();};
         if(enableBackgroundActions)Activated+=(_,_)=>_=ArenaLook();   // (installed, updated or started by SSBU Arena itself meanwhile)
         Activated+=(_,_)=>Surface.InvalidateVisual();   // (Pace.cs)

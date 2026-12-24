@@ -4,7 +4,8 @@ using System.Drawing;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    sealed record Answer(string Id, string Text, bool Main = false, bool On = true);
+    /// <param name="Loses">what it does takes something away: red instead of yellow</param>
+    sealed record Answer(string Id, string Text, bool Main = false, bool On = true, bool Loses = false);
     /// <param name="Key">the same for as long as it is the same question</param>
     /// <param name="Extra">paints what stands between the words and the answers, in the box's inner width: at x, y, width</param>
     /// <param name="Still">it only fades in, for a text box of the window's own that lies over it</param>
@@ -99,7 +100,7 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
     }
 
-    // One answer: a slanted tile, yellow for what the box is for and slate for the others, framed while it is the chosen one.
+    // One answer: a slanted tile, yellow for what the box is for (red where that takes something away) and pale for the others, framed while it is the chosen one.
     void PaintAnswer(Graphics g, Answer a, float x, float y, float w, float h, float px)
     {
         float s = _s, k = Math.Min(h * .24f, 13 * s);
@@ -110,10 +111,10 @@ public sealed partial class ClassicSurface
         {
             if (on) { Fill(Wider(shape, 8 * s), FrameOrange); Fill(Wider(shape, 6.5f * s), FrameYellow); BreatheFrame(g, shape, 6 * s, 3.5f * s); }
             Fill(Wider(shape, 3 * s), a.On ? Color.Black : Color.FromArgb(255, 150, 156, 163));
-            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(tint) : ArtworkTheme.Mix(tint, Color.White, .8f);   // (the page's colour: pale, and full once chosen)
+            Color fill = !a.On ? Color.FromArgb(255, 196, 201, 207) : a.Loses ? SetupRed : a.Main ? Color.FromArgb(255, 253, 228, 62) : on ? Vivid(tint) : ArtworkTheme.Mix(tint, Color.White, .8f);   // (the page's colour: pale, and full once chosen)
             Fill(shape, fill);
-            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Main || !on ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
-            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Main ? Color.FromArgb(255, 44, 32, 6) : on && tint.R * .3f + tint.G * .59f + tint.B * .11f < 170 ? Color.White : ArtworkTheme.Mix(tint, Color.Black, .72f);
+            if (a.On) Poly(g, ArtworkTheme.Mix(fill, Color.White, a.Loses ? .16f : a.Main || !on ? .45f : .1f), (x + k, y), (x + w, y), (x + w - k * .5f, y + h * .5f), (x + k * .5f, y + h * .5f));
+            Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : a.Loses ? Color.White : a.Main ? Color.FromArgb(255, 44, 32, 6) : on && tint.R * .3f + tint.G * .59f + tint.B * .11f < 170 ? Color.White : ArtworkTheme.Mix(tint, Color.Black, .72f);
             string text = OpenSmash.Launcher.UiLocale.Text(a.Text);
             float at = Math.Min(px, px * (w - 28 * s) / Math.Max(1, ArtworkTheme.TextWidth(g, text, FB(px, true))));
             var f = FB(at, true); float tw = ArtworkTheme.TextWidth(g, text, f);
@@ -130,7 +131,7 @@ public sealed partial class ClassicSurface
         if (m.No != "") answers.Add(new("modal:no", m.No));
         if (m.Mid != "") answers.Add(new("modal:mid", m.Mid));
         if (m.Also != "") answers.Add(new("modal:also", m.Also));
-        answers.Add(new("modal:yes", m.Yes, true));
+        answers.Add(new("modal:yes", m.Yes, true, Loses: m.Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall"));
         int files = m.Files?.Count ?? 0;
         Ask(g, W, H, new(m, m.Title, [(m.Body, 18), (m.Small, 15.5f)], [.. answers], m.Also != "" ? 900 : m.Mid != "" ? 780 : files > 0 ? 700 : 640,
             files > 0 ? files * FoundRow + 14 : 0, files > 0 ? (d, x, y, w) => PaintFoundFiles(d, m.Files!, x, y, w) : null));
