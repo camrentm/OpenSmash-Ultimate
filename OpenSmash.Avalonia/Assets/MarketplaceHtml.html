@@ -566,9 +566,19 @@
   .nav { border-radius: 0; background: #0e1014; color: #fff; }
   .file { background: var(--lines), var(--slate); color: #fff; border: 0; box-shadow: 0 0 0 .15rem var(--slate-edge); padding: 1rem 1.6rem; margin-top: .9rem; }
   .file .f-meta, .file .f-icon { color: #d3dbe0; }
+  /* the file that is being downloaded fills up, and its button says how far it is */
+  .file { position: relative; isolation: isolate; }
+  .file .fill { position: absolute; z-index: -1; inset: 0 auto 0 0; width: 0; background: var(--accent); transition: width .18s linear; }
+  .file .fill::after { content: ""; position: absolute; inset: 0 0 0 auto; width: .4rem; background: var(--pill); }
+  .file:not(.busy) .fill { display: none; }
+  .file .btn-ghost::after { background: #4d5b65; }
+  .file.busy .btn:disabled { opacity: 1; color: #fff; font-variant-numeric: tabular-nums; }
+  .file.busy .btn:disabled::before { inset: 0; background: #000; box-shadow: none; }
+  .file.busy .btn:disabled::after { inset: .25rem; background: #0e1014; box-shadow: none; }
   .umc { background: var(--bg-2); border: .2rem solid var(--slate-edge); }
   .sheet { background: var(--bg-2); border: .3rem solid #000; padding-top: 0; }
   .sheet .sheet-title { margin: 0 -2.8rem 2rem; padding: 1.5rem 2.8rem; background: linear-gradient(105deg, #000 74%, var(--accent) 74.2%); color: #fff; }
+  .toasts { right: auto; left: var(--pad); max-width: 32rem; }   /* (clear of the files, the pages' buttons and their words) */
   .toast { background: #0e1014; color: #fff; border: 0; border-left: .6rem solid var(--pill); }
   .toast small { color: #cbd3d8; }
   .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
@@ -1903,8 +1913,8 @@ function renderFiles() {
       : installed ? "Reinstall" : "Download";
 
     return (
-      '<div class="file' + (archived ? " archived" : "") + '">' +
-        '<div class="f-icon">' + ICON.file + "</div>" +
+      '<div class="file' + (archived ? " archived" : "") + (busy && String(file._idRow || "") === state.busyFile ? " busy" : "") + '">' +
+        '<i class="fill"></i><div class="f-icon">' + ICON.file + "</div>" +
         '<div class="f-main">' +
           '<div class="f-name" title="' + escapeAttr(fileName) + '">' + escapeHtml(fileName) + "</div>" +
           '<div class="f-meta">' + escapeHtml(meta) + "</div>" +
@@ -1929,6 +1939,7 @@ function renderFiles() {
 
   el.dFiles.querySelectorAll("[data-download]").forEach(button => {
     button.addEventListener("click", () => {
+      state.busyFile = button.dataset.fileId || "";
       const modIdValue = button.dataset.download;
       const name = modName(state.detail.profile || state.detail.mod);
       startDownload({
@@ -1974,6 +1985,10 @@ function applyJobStatus() {
       state.jobs.delete(id);
     }
 
+    const row = button.closest(".file"), here = busy && (button.dataset.fileId || "") === state.busyFile;
+    row.classList.toggle("busy", !!here);
+    row.querySelector(".fill").style.width = here ? (Number(job.percent) || 0) + "%" : "0";
+    if (busy && !here) { button.disabled = true; return; }
     if (!busy) {
       button.disabled = !button.dataset.url;
       button.textContent = state.installed.has(id) ? "Reinstall" : "Download";
@@ -1985,6 +2000,13 @@ function applyJobStatus() {
       ? "Installing…"
       : (job.percent > 0 ? job.percent + "%" : "Starting…");
   });
+  // (done: the frame goes back to the file it was on)
+  const job2 = state.jobs.get(id);
+  if (!job2 && state.busyFile) {
+    const again = el.dFiles.querySelector('[data-file-id="' + CSS.escape(state.busyFile) + '"]:not(:disabled)');
+    state.busyFile = "";
+    if (again) pick.go(again, true);
+  }
 }
 
 el.prevImg.addEventListener("click", () => stepImage(-1));
@@ -2067,6 +2089,10 @@ function closeRequirementPrompt() {
 
 function announceInstall(payload) {
   if (!payload || !payload.notice) return;
+  if (payload.type === "install" && payload.modId) {   // (its button says so at once)
+    state.jobs.set(String(payload.modId), { state: "downloading", message: payload.notice, percent: 0 });
+    applyJobStatus();
+  }
   showToast({
     modId: payload.modId || payload.component || "global",
     state: "downloading",
@@ -2118,6 +2144,9 @@ const toasts = new Map();
 function showToast(payload) {
   const id = String(payload.modId || "global");
   const kind = payload.state || "info";
+  // (the file's own row shows how far it is while its page is open)
+  if ((kind === "downloading" || kind === "installing") && state.busyFile && state.detail && modId(state.detail.mod) === id) { clearToast(id); return; }
+  if (kind === "done" || kind === "error") bridge.post("sound", { name: kind === "done" ? "choose" : "bump" });
   const message = payload.message || "";
 
   let node = toasts.get(id);

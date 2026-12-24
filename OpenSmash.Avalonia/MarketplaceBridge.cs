@@ -58,7 +58,7 @@ public sealed partial class MainWindow
             }
             if (_checkingChanges || _playPreflight || Surface.HasPrompt || Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning)
             { await MarketplaceStatus(id, "error", "Close the game and wait for the current operation to finish.", 0); return; }
-            Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name.ToUpperInvariant());
+            Surface.SetOperationLabel(type=="remove"?"Removing mod":"Installing "+name);
             Surface.OperationRunning = true;
             try
             {
