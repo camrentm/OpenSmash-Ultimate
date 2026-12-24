@@ -5,8 +5,8 @@ using OpenSmash.Visuals;
 
 namespace OpenSmash;
 
-// The News page's posts (OpenSmash.Core/Notices.cs): the repository's notices/launcher.json, read once at start, then each
-// post's picture. Painted by Visuals/NewsArtwork.cs, and written for the game's own news (NewsExport.cs), whose button may
+// The News page's posts (OpenSmash.Core/Notices.cs): the ones kept from last time (NewsKept.cs), then, once at start, what is newer
+// in the repository's notices/launcher.json, and each post's picture. Painted by Visuals/NewsArtwork.cs, and written for the game's own news (NewsExport.cs), whose button may
 // ask for a page of this launcher.
 public sealed partial class MainWindow
 {
@@ -15,31 +15,80 @@ public sealed partial class MainWindow
     readonly Dictionary<string, string> _newsImageOf = new();   // (each post's picture, by its bytes)
     DispatcherTimer? _newsPageTimer;
 
-    async Task NewsRefresh()
+    NewsKept? _newsKept;
+    bool _newsLacks;   // (something of it did not come: asked for again by itself, MainWindow.Connection.cs)
+    int _newsPictureTries;   // (a picture that is not there at all is not asked for all day)
+    string _newsShown = "";   // (the file whose posts are shown)
+
+    /// <param name="quiet">asked again by itself: the page goes on showing what it shows until there is an answer</param>
+    async Task NewsRefresh(bool quiet = false)
     {
         NewsPageWatch();
         if (_newsAsked) { if (_newsReady) await NewsExportWrite(); return; }   // (another project: its game gets them too)
         _newsAsked = true;
-        Surface.SetNewsAnswer(ClassicSurface.NewsAnswer.Loading);
-        string? json = await Notices.Fetch(Http, CancellationToken.None);
-        if (_closed) return;
-        if (json == null) { _newsAsked = false; Surface.SetNewsAnswer(ClassicSurface.NewsAnswer.Failed); return; }   // (asked again with the next project, or from the page: "newsagain")
-        var posts = Notices.Current(Notices.Parse(json), DateTime.UtcNow);
-        Surface.SetNews(posts, pictures: true);
-        foreach (var post in posts.Where(n => n.Image.Length > 0))
+        // the last answer first: the page opens with it, whatever the connection is like
+        if (_newsKept == null)
         {
-            byte[]? png = await Notices.FetchImage(Http, post.Image, CancellationToken.None);
-            _newsImageOf[post.Id] = png == null ? "" : NewsExport.Digest(png);
-            var picture = await Task.Run(() => ClassicSurface.ReadNewsImage(png));
+            string? folder = _project?.PathIn("build", "cache", "news");
+            var kept = _newsKept = await Task.Run(() => NewsKept.Open(folder, Notices.Source));
             if (_closed) return;
-            Surface.ShowNewsImage(post.Id, picture);
+            if (kept.Json != "" && NewsPosts(kept.Json) is { Count: > 0 } last) { _newsShown = kept.Json; Surface.SetNews(last, pictures: true); await NewsPictures(kept, last, ask: false); }
         }
-        _newsReady = true;
+        if (!quiet && _newsShown == "") Surface.SetNewsAnswer(ClassicSurface.NewsAnswer.Loading);
+        var news = _newsKept;
+        var answer = await Notices.AskFile(Http, news.Mark, CancellationToken.None);
+        if (_closed) return;
+        if (answer == null)
+        {   // (asked again by itself, with the next project, or from the page: "newsagain")
+            _newsAsked = false; _newsLacks = true;
+            if (_newsShown == "") Surface.SetNewsAnswer(ClassicSurface.NewsAnswer.Failed);
+            else await NewsExportWrite();
+            return;
+        }
+        if (!answer.Same) await Task.Run(() => news.Keep(answer.Bytes, answer.Mark));
+        var posts = NewsPosts(news.Json);
+        if (_newsShown != news.Json) { _newsShown = news.Json; Surface.SetNews(posts, pictures: true); }
+        bool all = await NewsPictures(news, posts, ask: true, again: !answer.Same);
+        if (_closed) return;
+        _newsReady = all; _newsAsked = all; _newsLacks = !all && ++_newsPictureTries < 5; _newsFolder = "";   // (the game's posts too, where something is new: NewsExport.Kept)
         await NewsExportWrite();
     }
 
+    static List<Notice> NewsPosts(string json) => Notices.Current(Notices.Parse(json), DateTime.UtcNow);
+
+    // The posts' pictures: the ones kept, or (ask) GitHub's where none is kept, the news have changed, or it is a day old. True: every
+    // one is there.
+    async Task<bool> NewsPictures(NewsKept news, List<Notice> posts, bool ask, bool again = false)
+    {
+        bool all = true;
+        foreach (var post in posts.Where(n => n.Image.Length > 0))
+        {
+            byte[]? png = await Task.Run(() => news.Picture(post.Image));
+            if (ask && (png == null || again || !news.Fresh(post.Image)))
+            {
+                var got = await Notices.AskImage(Http, post.Image, png == null ? "" : news.MarkOf(post.Image), CancellationToken.None);
+                if (_closed) return false;
+                if (got == null) all = false;
+                else
+                {
+                    if (!got.Same) png = got.Bytes;
+                    await Task.Run(() => news.KeepPicture(post.Image, got.Bytes, got.Mark));
+                }
+            }
+            if (png == null && !ask) continue;   // (it is on its way)
+            string digest = png == null ? "" : NewsExport.Digest(png);
+            if (digest != "" && _newsImageOf.TryGetValue(post.Id, out string? shown) && shown == digest && Surface.HasNewsImage(post.Id)) continue;
+            _newsImageOf[post.Id] = digest;
+            var picture = await Task.Run(() => ClassicSurface.ReadNewsImage(png));
+            if (_closed) return false;
+            Surface.ShowNewsImage(post.Id, picture);
+        }
+        return all;
+    }
+
     // The posts for the game, build/work/news, the first NewsExport.MaxCards each drawn as its card at the largest monitor's
-    // size (the game may go full screen on any of them). Only after a fetch that worked: a failed one leaves the last files.
+    // size (the game may go full screen on any of them). A failed fetch leaves the last files, or writes
+    // the posts that were kept.
     async Task NewsExportWrite()
     {
         if (_project == null) return;

@@ -71,7 +71,7 @@ public sealed partial class MainWindow
         if (err != "" && !quiet) Updater.Log(root, "account: " + err);
         Surface.InvalidateVisual();
         if (!c.SignedIn) return;
-        async Task Rest() { await AccountStandingPass(root); await AccountLoadGsp(root); }   // (one after the other: the same ticket does for both)
+        async Task Rest() { await AccountStandingPass(root); if (_profileSeen) await AccountLoadGsp(root); }   // (one after the other: the same ticket does for both. The points are Profile's: asked for once it is opened)
         _ = Rest();   // (not awaited: Play waits for the session only, never for the lobbies' answers)
     }
 
@@ -194,19 +194,21 @@ public sealed partial class MainWindow
     }
 
     /// <summary>before the game starts: a fresh ticket in the file the game reads, and the variable naming it (null: not
-    /// signed in or no ticket now - the game then says "sign in in the launcher" and stays off the official lobbies)</summary>
+    /// signed in - the game then says "sign in in the launcher" and stays off the official lobbies)</summary>
     internal async Task<IReadOnlyDictionary<string, string>?> AccountPassForGame(string root)
     {
         if (_accountResume != null) { try { await _accountResume; } catch (Exception e) when (e is AccountException or HttpRequestException) { } }
         if (!AccountMode || _account == null) return null;
         _pass?.Dispose();
         _pass = new OnlinePass(_account, root) { Log = s => Updater.Log(root, s) };
-        if (!_account.SignedIn) { _pass.Remove(); return null; }
-        return await _pass.WriteAsync() ? new Dictionary<string, string> { ["SSBU_ONLINE_TICKET_FILE"] = _pass.File } : null;
+        await _pass.WriteAsync();
+        return AccountPassLater(root);
     }
 
-    /// <summary>the ticket's file for a game that starts before the ticket has come</summary>
-    IReadOnlyDictionary<string, string>? AccountPassLater() => _pass == null || !AccountMode ? null : new Dictionary<string, string> { ["SSBU_ONLINE_TICKET_FILE"] = _pass.File };
+    /// <summary>the ticket's file for a game that may start before the ticket has come: the last one is in it while it is good, the
+    /// next one goes there</summary>
+    IReadOnlyDictionary<string, string>? AccountPassLater(string root) => !AccountMode || _account is not { } a || !a.SignedIn && !a.HasSession ? null
+        : new Dictionary<string, string> { ["SSBU_ONLINE_TICKET_FILE"] = new OnlinePass(a, root).File };
 
     /// <summary>signed in: the ticket written now and kept fresh while the launcher is open, so a game started without the
     /// launcher has one too (before this, only Play here wrote it: a player signed in here and starting Play SSBU had
@@ -217,13 +219,14 @@ public sealed partial class MainWindow
         if (!AccountMode || _account == null || !_account.SignedIn || root != _accountRoot) return;
         var pass = new OnlinePass(_account, root) { Log = s => Updater.Log(root, s) };
         _standingPass = pass;
-        if (await pass.WriteAsync() && _standingPass == pass) pass.KeepFresh();
+        await pass.WriteAsync();
+        if (_standingPass == pass) pass.KeepFresh();   // (without a ticket too: it is asked for again)
     }
 
     /// <summary>the game's window opened: the ticket kept fresh while it runs</summary>
     void AccountGameStarted()
     {
-        if (_pass != null && File.Exists(_pass.File)) _pass.KeepFresh();
+        if (_pass != null && _account is { SignedIn: true }) _pass.KeepFresh();   // (not signed in yet: AccountStandingPass, once it is)
     }
 
     /// <summary>(v0.5.5) after the game: the report it wrote (reports/crash_*.txt, freeze_*, rollback_*), or one made from its
@@ -248,6 +251,7 @@ public sealed partial class MainWindow
     internal void AccountGameEnded(string root)
     {
         _pass?.Dispose(); _pass = null;
-        if (AccountMode && _backgroundActions) _ = AccountLoadGsp(root);
+        _accountLoadedAt = DateTime.MinValue;   // (Profile asks when it is opened next)
+        if (AccountMode && _backgroundActions && Surface.CurrentView == "profile") _ = AccountLoadGsp(root);
     }
 }

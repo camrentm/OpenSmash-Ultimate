@@ -45,14 +45,18 @@ public sealed class CommunityView
     public Func<string, byte[]?>? IconBytes;
     public int Icons;   // (goes up when one has come: what was drawn without it is drawn again)
 
+    public bool NoInternet;    // (it is this computer that has no connection, not the lobby: Internet.cs)
+    public bool BoardAsked;    // (the leaderboard has come: it is asked for with Profile only)
+
     // One answer of CommunityFeed.Fetch: a lobby that answers nothing is offline, the last numbers kept.
     public void Apply(LobbyStatus? status, string? board, string accountHash)
     {
         Asked = true;
-        Down = status == null && board == null;
+        Down = status == null;
         if (status != null) Lobby = status;
         if (board != null && CommunityFeed.ParseBoard(board) is { } parsed)
         {
+            BoardAsked = true;
             Top = parsed.Top;
             Ranked = parsed.Ranked;
             Mine = CommunityFeed.Mine(board, accountHash);
