@@ -14,12 +14,18 @@ static class StabilityChecks
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
     static void Check(bool condition, string message) { if (!condition) throw new Exception("FAIL " + message); Console.WriteLine("PASS " + message); }
 
-    public static void Run(string temporary)
+    static Project Install(string root)
     {
-        string root = Path.Combine(temporary, "stability-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "config", "version.ini"), "1");
         var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        return project;
+    }
+
+    public static void Run(string temporary)
+    {
+        string root = Path.Combine(temporary, "stability-checks");
+        var project = Install(root);
         Presets(); Keyboard(Path.Combine(root, "keys.ini"));
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
@@ -93,6 +99,23 @@ static class StabilityChecks
             Check(!closed && loop, "single errors never add up to closing the launcher, one that keeps coming back does");
         }
         finally { window.Close(); }
+    }
+
+    // Every page, at sizes that change, again and again: what is kept to draw them has a limit. (Linux, and only when asked for: --stress memory)
+    public static void Memory(string root, int rounds)
+    {
+        long early = 0, late = 0; Install(root);
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show(); var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
+        s.SetNews([new Notice { Id = "a", Title = "Post", Text = "Text", Button = "Open the page", Url = "https://ssbuarena.com/" }, new Notice { Id = "b", Title = "Post", Text = "Text" }]);
+        for (int r = 0; r < rounds; r++)
+        {
+            (window.Width, window.Height) = r % 3 == 0 ? (960, 540) : r % 3 == 1 ? (1440, 810) : (640 + r * 37 % 900, 360 + r * 23 % 500);
+            foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup_modding" }) { s.Navigate(page); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
+            foreach (string menu in new[] { "vanilla", "modded", "hdr", "arena" }) { s.Navigate("play"); s.Activate("play:open:" + menu); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } } }
+            if (r % 5 == 4) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); late = Private(); if (r == 14) early = late; Console.WriteLine($"  round {r + 1}: {late} MB"); }
+        }
+        window.Close(); Check(late - early < 60, $"memory stays level over {rounds} rounds through every page: {early} MB, then {late} MB");
+        static long Private() => long.Parse(File.ReadLines("/proc/self/smaps_rollup").First(l => l.StartsWith("Private_Dirty")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) / 1024;
     }
 
     static void Presets()
