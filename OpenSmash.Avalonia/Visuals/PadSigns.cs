@@ -288,6 +288,8 @@ public sealed partial class ClassicSurface
         if (!pad) { if (CanReset) does[Key.Delete] = "Reset"; if (mod) does[Key.Delete] = "Remove"; return; }
         if (CanReset) does[Key.Space] = "Reset";
         if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy) does[Key.F10] = "Reset all";
+        // (Controls: a trigger, like any button the menus have no use for, goes to its own box; a GameCube controller's sign for this key is the C-stick, which does not)
+        if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy && !PadJumps && !OnKeyboard && _usedPad is { } held && !IsGameCube(held)) does[Key.Home] = "Jump";
         if (PresetToDelete != "") does[Key.Space] = "Delete";
         if (mod) does[Key.Space] = "Remove";
         if (MarketplaceOpen && _marketplaceAct != "") does[Key.Space] = _marketplaceAct;
