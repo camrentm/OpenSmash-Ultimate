@@ -447,6 +447,14 @@ static DWORD WINAPI end_watch(LPVOID unused) {
     return 0;
 }
 
+/* (hle_replay.c) Its recording is over, or the match: a run that is to end (SSBU_DEBUG_END) ends now, though the game may never come
+ * to that many fight frames. */
+void fight_test_over(long long frames) {
+    if (!end_limit || end_fired) return;
+    end_count = frames;
+    end_fired = shown > 0 ? shown : 1;
+}
+
 /* The vsync thread, at each frame shown (ipc_vi.c): the fight frames SSBU_DEBUG_END counts, and
  * the debug match's line when a fight starts. */
 volatile long long test_fight_frame;   /* the current fight's frame (0 outside fights): SSBU_CAPTURE_FROM / _TO */

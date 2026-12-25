@@ -114,6 +114,11 @@ static inline int replay_other_motion(const ReplayStep *now, int status, long lo
 static inline int replay_damage(int off, long long game, long long recorded) {
     return off > REPLAY_HITS || (off > 0 && game <= REPLAY_HITS && recorded <= REPLAY_HITS);
 }
+/* Whether there is nothing more to watch. line: the frame of the recording the fighters are in; off: for how many frames the game's match
+ * has been over, which it may be before the recording is ("GAME!" is still seen). */
+#define REPLAY_AFTER 45
+#define REPLAY_GAME 180
+static inline int replay_over(long long line, long long frames, long long off) { return line > frames + REPLAY_AFTER || off > REPLAY_GAME; }
 /* How fast a motion has to run in this frame to be where the recording is in the next one: at most a frame is made up for. */
 static inline float replay_rate(float at, float now, float next) {
     float goes = next - now, behind = now - at;
