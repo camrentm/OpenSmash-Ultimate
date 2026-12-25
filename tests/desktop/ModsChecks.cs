@@ -118,7 +118,7 @@ static class ModsChecks
             Check(sets.SequenceEqual(["False:Mod 03,Mod 05"]), "mods: switches that wait go over together (" + string.Join(" ", sets) + ")");
 
             // the menu that the Mods tab opens on: five buttons, each opens its page, and back leads to the button it was opened from
-            string[] Places() => [.. ((IEnumerable)Get("_hits")!).Cast<object>().Select(h => (string)h.GetType().GetField("Item1")!.GetValue(h)!)];
+            string[] Places() => [.. ((IEnumerable)Get("_hits")!).Cast<object>().Select(h => (string)h.GetType().GetField("Item1")!.GetValue(h)!).Distinct()];   // (a slanted button has many)
             string Chosen() => ((string[])typeof(ClassicSurface).GetProperty("MenuChoices", Any)!.GetValue(s)!)[(int)Get("_sel")!];
             void Opens(string id) { if (id == "act:browse") s.Navigate("mods_browser"); else if (id == "act:setup") s.Navigate("setup_modding"); else if (id == "act:share") s.ShowSharePrompt(); }   // (MainWindow.cs)
             var ways = new[] { ("hub:mods", "mods"), ("act:browse", "mods_browser"), ("act:presets", "presets"), ("act:setup", "setup_modding"), ("act:share", "mods_home") };

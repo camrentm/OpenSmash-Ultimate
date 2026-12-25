@@ -391,6 +391,7 @@ public sealed partial class ClassicSurface
                     yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, LitShade(c));
                     yield return ("menu:" + menus[i].Id, c, W, bottom - top, 91, MenuShade(menus[i].Id));
                 }
+                yield return ("menu:" + ModsHome, PanelColor(ModsHome), W, bottom - top, 91, MenuShade(ModsHome));   // (the Mods tab's: ModsMenu.cs)
             }
             FieldsEarly(Fields().ToArray(), W + "x" + bottom + ":" + n + _playRows);
         }
