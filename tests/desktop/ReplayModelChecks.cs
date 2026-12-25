@@ -29,11 +29,7 @@ static class ReplayModelChecks
         void Draw(SKCanvas canvas, ReplayFrame fr, int ww, int hh, float k, float left, float top)
         {
             canvas.Clear(new SKColor(0xfff6dde4));
-            foreach (var (sheet, moved) in scene.Stage(r, fr))
-            {
-                float x = left + (sheet.Left + moved.X) * k, y = top - (sheet.Top + moved.Y) * k, to = k / sheet.Fine;
-                canvas.DrawImage(sheet.Picture, new SKRect(x, y, x + sheet.Picture.Width * to, y + sheet.Picture.Height * to), new SKSamplingOptions(SKFilterMode.Linear, to < .75f ? SKMipmapMode.Linear : SKMipmapMode.None));
-            }
+            foreach (var (sheet, moved) in scene.Stage(r, fr)) sheet.Draw(canvas, moved, k, left, top, null);
             var part = scene.Paint(r, fr, ref ink, ww, hh, k, left, top); if (part.W == 0) return;
             using var on = SKImage.FromPixelCopy(new SKImageInfo(part.W, part.H, SKColorType.Bgra8888, SKAlphaType.Premul), MemoryMarshal.AsBytes(ink.AsSpan(0, part.W * part.H))); canvas.DrawImage(on, part.X, part.Y);
         }

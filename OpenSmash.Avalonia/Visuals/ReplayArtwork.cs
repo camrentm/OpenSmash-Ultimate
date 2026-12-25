@@ -265,11 +265,7 @@ public sealed partial class ClassicSurface
     {
         float seen = _alpha * ArtworkTheme.Ease((float)Math.Clamp((Now - _replaySceneAt) / .25, 0, 1)); if (seen < _alpha || scene.Changing) KeepsMoving();
         using var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White.WithAlpha((byte)(255 * seen)) };
-        foreach (var (sheet, moved) in scene.Stage(r, fr))
-        {
-            float x = left + (sheet.Left + moved.X) * k, y = ground - (sheet.Top + moved.Y) * k, to = k / sheet.Fine;
-            g.Canvas.DrawImage(sheet.Picture, new SkiaSharp.SKRect(x, y, x + sheet.Picture.Width * to, y + sheet.Picture.Height * to), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear, to < .75f ? SkiaSharp.SKMipmapMode.Linear : SkiaSharp.SKMipmapMode.None), paint);
-        }
+        foreach (var (sheet, moved) in scene.Stage(r, fr)) sheet.Draw(g.Canvas, moved, k, left, ground, paint);
         int y0 = (int)top; float high = bottom - y0, fine = Math.Min(1, MathF.Sqrt(1_600_000 / Math.Max(1, W * high))); int w = Math.Max(1, (int)(W * fine)), h = Math.Max(1, (int)(high * fine));
         float at = (float)w / W; var now = (fr, w, h, k * at, left * at, (ground - y0) * at);
         if (_replayPainted != now)

@@ -60,8 +60,30 @@ sealed class ModelTexture
     }
 }
 
-/// <summary>a part of the stage as a picture: where its upper left corner lies in the game, and how many points make one of the game's units</summary>
-sealed record ReplaySheet(SKImage Picture, float Left, float Top, float Fine) { public int Of; }
+/// <summary>a part of the stage as a picture, and again at half and at a quarter of that size: where its upper left corner lies in the game</summary>
+sealed class ReplaySheet(float left, float top) : IDisposable
+{
+    public int Of; readonly List<(SKImage Picture, float Fine)> _sizes = [];
+    /// <summary>fine: how many points make one of the game's units</summary>
+    public void Add(uint[] ink, int w, int h, float fine)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            _sizes.Add((SKImage.FromPixelCopy(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), System.Runtime.InteropServices.MemoryMarshal.AsBytes(ink.AsSpan(0, w * h))), fine)); if (w < 4 || h < 4) return;
+            int half = w / 2, low = h / 2, from = w; var next = new uint[half * low];
+            Parallel.For(0, low, y => { for (int x = 0; x < half; x++) next[y * half + x] = ModelTexture.Mix(ModelTexture.Mix(ink[y * 2 * from + x * 2], ink[y * 2 * from + x * 2 + 1], 128), ModelTexture.Mix(ink[(y * 2 + 1) * from + x * 2], ink[(y * 2 + 1) * from + x * 2 + 1], 128), 128); });
+            (ink, w, h, fine) = (next, half, low, fine / 2);
+        }
+    }
+    /// <summary>drawn where (x, y) of the game, once the part has moved, lies at (left + x * k, top - y * k)</summary>
+    public void Draw(SKCanvas to, Vector2 moved, float k, float x, float y, SKPaint? paint)
+    {
+        // (never made smaller than by half in one step: that is as smooth as it gets without looking at the whole picture in every frame)
+        var (picture, fine) = _sizes[^1]; for (int i = _sizes.Count - 1; i >= 0 && _sizes[i].Fine < k; i--) (picture, fine) = _sizes[Math.Max(0, i - 1)];
+        x += (left + moved.X) * k; y -= (top + moved.Y) * k; float by = k / fine; to.DrawImage(picture, new SKRect(x, y, x + picture.Width * by, y + picture.Height * by), new SKSamplingOptions(SKFilterMode.Linear), paint);
+    }
+    public void Dispose() { foreach (var (picture, _) in _sizes) picture.Dispose(); _sizes.Clear(); }
+}
 
 sealed class ReplayScene : IDisposable
 {
@@ -81,7 +103,7 @@ sealed class ReplayScene : IDisposable
         foreach (var (k, t) in read) _textures[k] = t;
         _parts = models.Stage?.Parts() ?? []; if (_parts.Length == 0 || r.Frames.Count == 0) return;
         var at = models.Stage!.Places(r, r.Frames[0]); var still = Still(at); _still = Key(still);
-        _sheets = [.. _parts.Select((p, i) => Bake(i == 0 ? still : p) is { } made ? made with { Of = i } : null)];
+        _sheets = [.. _parts.Select((p, i) => Bake(i == 0 ? still : p, i))];
     }
 
     // ---- the stage
@@ -101,8 +123,8 @@ sealed class ReplayScene : IDisposable
                 _wanted = key;
                 Task.Run(() =>
                 {
-                    var made = Bake(still); SKImage? was = null;
-                    lock (_baking) { if (_gone) was = made?.Picture; else (was, _sheets[0], _still) = (_sheets[0]?.Picture, made, key); _wanted = null; }
+                    var made = Bake(still, 0); ReplaySheet? was;
+                    lock (_baking) { if (_gone) was = made; else (was, _sheets[0], _still) = (_sheets[0], made, key); _wanted = null; }
                     if (was != null) Avalonia.Threading.Dispatcher.UIThread.Post(was.Dispose);   // (it may be drawn at this moment)
                 });
             }
@@ -112,7 +134,7 @@ sealed class ReplayScene : IDisposable
 
     // (far enough out that the blast zones are inside; as fine as a large window needs it, but no larger than a graphics card takes)
     const float Wide = 280, High = 200, Finest = 12, Most = 3600;
-    ReplaySheet? Bake(int[] meshes)
+    ReplaySheet? Bake(int[] meshes, int of)
     {
         var stage = _models.Stage!.Model; if (meshes.Length == 0) return null; var painter = new ReplayPainter();
         foreach (int i in meshes) { var p = painter.Next(stage.Meshes[i], _textures.GetValueOrDefault((stage.Folder, stage.Meshes[i].Texture))); p.Place = Matrix4x4.Identity; p.OneSide = !p.Of.BothSides; }
@@ -120,10 +142,10 @@ sealed class ReplayScene : IDisposable
         painter.Turn(1, 0, 0); var (l, t, rr, b) = painter.Reach(); (l, t, rr, b) = (Math.Max(l, -Wide), Math.Max(t, -High), Math.Min(rr, Wide), Math.Min(b, High)); if (!(rr > l && b > t)) return null;
         float fine = Math.Min(Finest, Most / Math.Max(rr - l, b - t)); int w = (int)Math.Ceiling((rr - l) * fine) + 2, h = (int)Math.Ceiling((b - t) * fine) + 2; var ink = new uint[w * h];
         painter.Turn(fine, 1 - l * fine, 1 - t * fine); painter.Fill(ink, w, h);
-        return new(SKImage.FromPixelCopy(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul), System.Runtime.InteropServices.MemoryMarshal.AsBytes(ink.AsSpan())), l - 1 / fine, -t + 1 / fine, fine);
+        var sheet = new ReplaySheet(l - 1 / fine, -t + 1 / fine) { Of = of }; sheet.Add(ink, w, h, fine); return sheet;
     }
 
-    public void Dispose() { lock (_baking) { _gone = true; foreach (var s in _sheets) s?.Picture.Dispose(); _sheets = []; } }
+    public void Dispose() { lock (_baking) { _gone = true; foreach (var s in _sheets) s?.Dispose(); _sheets = []; } }
 
     // ---- the fighters and items
 
