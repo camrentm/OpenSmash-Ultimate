@@ -29,6 +29,13 @@ if(args.Contains("--moves"))
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--signs"))
+{   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadSignChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--old-launcher"))
 {   // (only a player's files from the Windows launcher and back, OldLauncherChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-old-").FullName;
@@ -532,6 +539,7 @@ try
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
+    PadSignChecks.Run(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);

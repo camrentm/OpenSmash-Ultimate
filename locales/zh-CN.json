@@ -2446,6 +2446,12 @@
     "Every key goes back to default.": "所有按键都将恢复为默认。",
     "Mod X": "Mod X",
     "Mod Y": "Mod Y",
-    "Dead zone, range and calibration.": "死区、范围和校准。"
+    "Dead zone, range and calibration.": "死区、范围和校准。",
+    "Plus button": "加号键",
+    "Minus button": "减号键",
+    "Cross": "叉键",
+    "Circle": "圆圈键",
+    "Square": "方块键",
+    "Triangle": "三角键"
   }
 }

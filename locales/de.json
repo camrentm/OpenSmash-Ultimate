@@ -1793,6 +1793,12 @@
     "Mod X": "Mod X",
     "Mod Y": "Mod Y",
     "Sticks": "Sticks",
-    "Dead zone, range and calibration.": "Totzone, Reichweite und Kalibrierung."
+    "Dead zone, range and calibration.": "Totzone, Reichweite und Kalibrierung.",
+    "Plus button": "Plus-Taste",
+    "Minus button": "Minus-Taste",
+    "Cross": "Kreuz",
+    "Circle": "Kreis",
+    "Square": "Quadrat",
+    "Triangle": "Dreieck"
   }
 }

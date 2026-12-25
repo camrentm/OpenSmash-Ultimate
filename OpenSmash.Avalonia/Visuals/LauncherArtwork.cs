@@ -98,17 +98,16 @@ public sealed partial class ClassicSurface
             }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
-            // (with a controller: the two buttons that lead from page to page, at both ends, where there is room)
-            if (_used == UsedLast.Pad && _usedPad is { } by && !IsInstaller)
+            // (with a controller: the two buttons that lead from page to page, at both ends, where there is room; not where they do
+            // something else: inside Controls they are tried out)
+            if (_used == UsedLast.Pad && !IsInstaller && !StartingGame && !(OnPadPage && !InColumn) && SignFor(Avalonia.Input.Key.PageUp) is { } before && SignFor(Avalonia.Input.Key.PageDown) is { } after)
             {
-                string l = PadLayout.PrintedOn(by, IsGameCube(by) ? "lefttrigger" : "leftshoulder") ?? "", r = PadLayout.PrintedOn(by, IsGameCube(by) ? "righttrigger" : "rightshoulder") ?? "";
-                float sign = Math.Max(NameWidth(l, 13 * s), NameWidth(r, 13 * s)) + 16 * s, off = 24 * s, tall = 24 * s;
-                if (l != "" && r != "" && x - off - sign >= lo - 14 * s && x + navW + off + sign <= hi + 14 * s)
-                    foreach (var (text, at) in new[] { (l, x - off - sign), (r, x + navW + off) })
-                    {
-                        using (var p = ArtworkTheme.RoundRect(at, cy - tall / 2, sign, tall, tall / 2)) using (var b = new SolidBrush(A(Color.FromArgb(255, 238, 242, 247)))) g.FillPath(b, p);
-                        PaintName(g, text, at + sign / 2, cy, 13 * s, OptInk, 0, Color.Transparent);
-                    }
+                foreach (float high in new[] { 27, 22 })   // (smaller, and closer to the names, where these are long)
+                {
+                    float tall = MathF.Round(high * s), l = SignWidth(before, tall), r = SignWidth(after, tall), off = Math.Min(24 * s, Math.Min(x - l - lo, hi - x - navW - r) + 16 * s);
+                    if (off < (high > 22 ? 10 : 5) * s) continue;
+                    PaintSign(g, before, x - off - l, cy, tall); PaintSign(g, after, x + navW + off, cy, tall); break;
+                }
             }
             string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)

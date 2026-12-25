@@ -651,12 +651,7 @@ public sealed partial class ClassicSurface
                         using var caret = new SolidBrush(A(ArtworkTheme.Accent));
                         g.FillRectangle(caret, fx + shown + s, hy + 5 * s, Math.Max(1, 1.5f * s), hh - 10 * s);
                     }
-                    if (ByPad && _usedPad != null && _modFind.Length == 0 && PadLayout.PrintedOn(_usedPad, PadSearch(_usedPad)) is { Length: > 0 } sign)
-                    {   // (the button that searches)
-                        float z = 22 * s, wide = Math.Max(z, NameWidth(sign, 12 * s) + 12 * s), bx = hx + fw - wide - 7 * s;
-                        using (var p = ArtworkTheme.RoundRect(bx, hy + (hh - z) / 2, wide, z, z / 2)) using (var b = new SolidBrush(A(ModEdge))) g.FillPath(b, p);
-                        PaintName(g, sign, bx + wide / 2, hy + hh / 2, 12 * s, Color.White, 0, Color.Transparent);
-                    }
+                    if (ByPad && _modFind.Length == 0 && SignFor(Avalonia.Input.Key.F3) is { } sign) { float z = MathF.Round(23 * s); PaintSign(g, sign, hx + fw - SignWidth(sign, z) - 6 * s, hy + hh / 2, z); }   // (the button that searches: PadSigns.cs)
                     AddHit("modfind", hx, hy, fw - 28 * s, hh);
                     if (_modFind.Length > 0)
                     {
