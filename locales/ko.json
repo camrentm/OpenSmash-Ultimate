@@ -1977,6 +1977,12 @@
     "Could not put your mods back": "내 모드로 되돌릴 수 없습니다",
     "The mods you had on before the preset are not back yet. OpenSmash tries again at the next start.": "프리셋을 사용하기 전에 켜 둔 모드로 아직 돌아오지 않았습니다. 다음에 OpenSmash를 시작할 때 다시 시도합니다.",
     "\"{0}\" has mods that are no longer installed: {1}. Install them again, or take them out of the preset.": "\"{0}\"에 더 이상 설치되어 있지 않은 모드가 있습니다: {1}. 다시 설치하거나 프리셋에서 빼세요.",
-    "A preset is a set of mods to play with. Make one, then add mods to it.": "프리셋은 플레이할 때 쓰는 모드 묶음입니다. 하나 만든 다음 모드를 추가하세요."
+    "A preset is a set of mods to play with. Make one, then add mods to it.": "프리셋은 플레이할 때 쓰는 모드 묶음입니다. 하나 만든 다음 모드를 추가하세요.",
+    "Manage mods": "모드 관리",
+    "Your mods, presets, plugins and new mods.": "내 모드, 프리셋, 플러그인, 새 모드.",
+    "No preset": "프리셋 없음",
+    "No presets yet. Make one to switch sets of mods here.": "아직 프리셋이 없습니다. 하나 만들면 여기서 모드 세트를 바꿀 수 있습니다.",
+    "Preset {0} of {1}. Press to switch.": "프리셋 {0}/{1}. 누르면 바뀝니다.",
+    "Play starts what is on in Your mods. Press to switch to a preset.": "플레이는 내 모드에서 켜진 것으로 시작합니다. 누르면 프리셋으로 바뀝니다."
   }
 }

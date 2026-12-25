@@ -101,7 +101,7 @@ else:
         Mods();
         Check(Line().Contains("4 mods"), "presets: without one, Modded says how many mods are on (the code patches' switch is not a mod)");
         surface.Navigate("play"); surface.OpenPlayMenu("mods"); Frame("modded-1440x810");
-        foreach (string id in new[] { "room", "presets", "list", "get" }) { typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hover", Any)!.SetValue(surface, "play:mods:" + id); Frame("modded-" + id); }
+        foreach (string id in new[] { "room", "list", "presets" }) { typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hover", Any)!.SetValue(surface, "play:mods:" + id); Frame("modded-" + id); }
         typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hover", Any)!.SetValue(surface, "");
         surface.Navigate("mods_home"); Frame("mods-presets-button");
         Check(hits.Any(h => h.Id == "act:presets"), "presets: the Mods page has a Presets button");
@@ -163,7 +163,7 @@ else:
         surface.Navigate("play"); Frame("play-preset");
         surface.OpenPlayMenu("mods"); Frame("modded-preset");
         window.Width = 800; window.Height = 1000; Frame("modded-800x1000"); window.Width = 1440; window.Height = 810; Frame();
-        Check(Line().Contains("Tournament night"), "presets: the Modded card names the preset in use");
+        Check(((string)typeof(OpenSmash.Visuals.ClassicSurface).GetProperty("ModdedPreset", Any)!.GetValue(surface)!)is var strip && strip.Contains("Tournament night") && strip.Contains("mods"), "presets: Modded's menu names the preset in use on its strip, and says how many mods it has (" + strip + ")");
         surface.Navigate("mods"); Frame("mods-preset-used"); Check(Note() == "Modded plays the preset \"Tournament night\".", "presets: and so does the Mods page (" + Note() + ")");
 
         // Play Modded: SwitchPreset is the step before the plugin check
@@ -177,10 +177,14 @@ else:
         Check(LaunchPresets.CodePatchesSetting(home) == false && Saved().Applied == tournament.Id && Saved().Base!.Mods.Order().SequenceEqual(own), "presets: its code patches too, and the player's own set is kept");
         File.Delete(calls);
         Check(Play() && On().SequenceEqual(["Pink Mario", "Victory Fix"]) && Saved().Base!.Mods.Order().SequenceEqual(own), "presets: played again before they came back, the own set that is kept is still the player's");
-        surface.Navigate("play"); surface.OpenPlayMenu("mods"); Frame(); surface.Activate("play:mods:presets"); Frame("presets-from-play");
-        Check(surface.CurrentView == "presets", "presets: Modded's menu opens the page");
-        Key(PhysicalKey.Escape); Frame();
-        Check(surface.CurrentView == "play" && Get<string>("_playOpen") == "mods" && hits.Any(h => h.Id == "play:mods:get"), "presets: Esc then goes back to Modded's menu");
+        surface.Navigate("play"); surface.OpenPlayMenu("mods"); Frame("modded-preset-played");
+        Check(hits.Where(h => h.Id.StartsWith("play:mods")).Select(h => h.Id).Distinct().Order().SequenceEqual(["play:mods", "play:mods:list", "play:mods:presets", "play:mods:room"]), "presets: Modded's menu has Play, Private room, Manage mods and the preset (" + string.Join(", ", hits.Where(h => h.Id.StartsWith("play:mods")).Select(h => h.Id).Distinct()) + ")");
+        { var was = Saved().Default; var order = Saved().Presets.Select(p => p.Id).ToList(); var seen = new List<string?>();
+          for (int i = 0; i <= order.Count; i++) { surface.Activate("play:mods:presets"); Frame(i == 0 ? "modded-preset-next" : null); seen.Add(Saved().Default); }
+          int from = was == null ? -1 : order.IndexOf(was); var want = Enumerable.Range(1, order.Count + 1).Select(i => (from + i) % (order.Count + 1) is var k && k < order.Count ? order[k] : null).ToList();
+          Check(surface.CurrentView == "play" && seen.SequenceEqual(want) && Saved().Default == was, "presets: the preset tile on Modded goes through every preset and none, and round (" + string.Join(", ", seen.Select(x => x ?? "none")) + ")"); }
+        surface.Activate("play:mods:list"); Frame(); Check(surface.CurrentView == "mods_home", "presets: Manage mods opens the Mods menu");
+        Key(PhysicalKey.Escape); Frame(); Check(surface.CurrentView == "play" && Get<string>("_playOpen") == "mods", "presets: and Esc goes back to Modded's menu");
         surface.Navigate("mods"); Frame("mods-preset-on");
         Check(Note() == "Playing the preset \"Tournament night\". Your own mods come back when the game closes.", "presets: the Mods page says that a preset is played (" + Note() + ")");
         var asked = new List<string>(); Action<string> hear = asked.Add; surface.ActionRequested += hear; surface.Activate("modtoggle:0"); surface.Activate("modrow:7"); surface.ActionRequested -= hear;
