@@ -62,9 +62,8 @@ namespace OpenSmash.Core.Arena
     {
         public static TimeSpan RenewIn(string ticket, long nowUnix)
         {
-            long exp = OnlinePass.Expiry(ticket);
-            long wait = exp > nowUnix ? Math.Max((exp - nowUnix) / 2, 30) : 60;
-            return TimeSpan.FromSeconds(Math.Min(wait, 3600));
+            long wait = OnlinePass.HalfLeft(ticket, nowUnix, just: true);   // (one just given, always)
+            return TimeSpan.FromSeconds(wait == 0 ? 60 : Math.Min(wait, 3600));
         }
 
         /// <summary>a ticket's expiry as a time for the log ("HH:mm"); never the ticket</summary>

@@ -67,7 +67,8 @@ public sealed partial class ClassicSurface
     }
 
     static string SizeText(long bytes) => bytes < 1L << 30 ? UiLocale.Format("{0} MB", (bytes / 1048576.0).ToString("N0", Numbers)) : UiLocale.Format("{0} GB", (bytes / 1073741824.0).ToString("N1", Numbers));
-    static CultureInfo Numbers => CultureInfo.GetCultureInfo(UiLocale.Language);   // (1.3 GB, 1,3 GB: as the language writes it, not as the PC does)
+    static CultureInfo? _numbers; static string _numbersOf = "";
+    static CultureInfo Numbers => _numbersOf == UiLocale.Language ? _numbers! : _numbers = UiLocale.Shown(CultureInfo.GetCultureInfo(_numbersOf = UiLocale.Language));   // (1.3 GB, 1,3 GB: as the language writes it, not as the PC does)
 
     /// <summary>what the player can do about a failed install, for the reasons that tools/hdr.py and Python give; "" for any other (Details has it as it was said)</summary>
     internal static string HdrAdvice(string error)
@@ -125,8 +126,8 @@ public sealed partial class ClassicSurface
             case HdrPhase.Ready:
                 items = [new("hdr:play", "Play", "Start the game with HDR.", true, live), new("hdr:room", "Private room", "Play with friends by sharing a room code.", On: live),
                     new("hdr:uninstall", "Uninstall", "Remove HDR. Your other mods stay.", On: live)];
-                if (_hdrQueueLanguage != UiLocale.Language || (DateTime.UtcNow - _hdrQueueAt).TotalSeconds >= 2)
-                    (_hdrQueueText, _hdrQueueLanguage, _hdrQueueAt) = (HdrQueueText(Project!.Root), UiLocale.Language, DateTime.UtcNow);
+                if (_hdrQueueLanguage != UiLocale.Language || (SteadyClock.UtcNow - _hdrQueueAt).TotalSeconds >= 2)
+                    (_hdrQueueText, _hdrQueueLanguage, _hdrQueueAt) = (HdrQueueText(Project!.Root), UiLocale.Language, SteadyClock.UtcNow);
                 detail = _hdrQueueText;
                 break;
             case HdrPhase.UpdateAvailable:

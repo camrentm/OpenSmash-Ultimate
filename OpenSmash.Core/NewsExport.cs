@@ -93,7 +93,7 @@ namespace OpenSmash.Core
                 DateTime at = File.GetLastWriteTimeUtc(file);
                 string page = File.ReadAllText(file).Trim();
                 File.Delete(file);
-                if (nowUtc - at > TimeSpan.FromMinutes(1)) return null;
+                if ((nowUtc - at).Duration() > TimeSpan.FromMinutes(1)) return null;   // (or from a clock that was ahead)
                 return Array.IndexOf(Notices.Pages, page) >= 0 ? page : null;
             }
             catch (IOException) { return null; }

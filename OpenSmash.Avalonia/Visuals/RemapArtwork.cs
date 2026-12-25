@@ -34,7 +34,7 @@ internal sealed class RemapState
     {
         this.iniPath = iniPath; file = new(iniPath);
         this.makeSource = makeSource;
-        this.clock = clock ?? (() => DateTime.UtcNow);
+        this.clock = clock ?? (() => OpenSmash.Core.SteadyClock.UtcNow);
     }
 
     readonly PadFile file;

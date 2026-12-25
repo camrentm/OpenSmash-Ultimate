@@ -43,8 +43,8 @@ public sealed partial class MainWindow
             _healTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
             _healTimer.Tick += (_, _) =>
             {
-                if (ProfileShown && !Surface.GameRunning && DateTime.UtcNow >= _healAt) _ = ProfileHeal();
-                if (LobbyShown && DateTime.UtcNow - _communityAt >= CommunityFeed.Every) _ = CommunityRefresh();
+                if (ProfileShown && !Surface.GameRunning && SteadyClock.UtcNow >= _healAt) _ = ProfileHeal();
+                if (LobbyShown && SteadyClock.UtcNow - _communityAt >= CommunityFeed.Every) _ = CommunityRefresh();
                 ConnectionTick();
             };
             _healTimer.Start();
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
     DispatcherTimer? _healTimer;
     DateTime _healAt = DateTime.MinValue;
     int _healTries; bool _healing;
-    void HealSoon() { _healTries = 0; _healAt = DateTime.UtcNow.AddSeconds(15); }
+    void HealSoon() { _healTries = 0; _healAt = SteadyClock.UtcNow.AddSeconds(15); }
 
     /// <summary>something the open Profile page shows has not come</summary>
     internal static bool ProfileLacks(Visuals.CommunityView c) =>
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
             if (c.BoardFighter != null && c.FighterAsked && c.FighterRows == null) await FighterRefresh();
             if (_communityRoot is { } root && AccountMode && c.SignedIn && c.MasteryAsked && c.Mastery == null) await AccountLoadGsp(root);
         }
-        finally { _healing = false; _healAt = DateTime.UtcNow.AddSeconds(Math.Min(300, 15 << Math.Min(++_healTries, 5))); }
+        finally { _healing = false; _healAt = SteadyClock.UtcNow.AddSeconds(Math.Min(300, 15 << Math.Min(++_healTries, 5))); }
     }
 
     // the session that could not be taken up again for want of an answer: once more, without a word on the page
@@ -137,7 +137,7 @@ public sealed partial class MainWindow
     void CommunityShownAgain()
     {
         if (!_communityOn || _serviceTimer == null || !ProfileShown) return;
-        if (CommunityPoll.Due(_serviceAt, DateTime.UtcNow, CommunityPoll.Interval)) _ = ServiceRefresh();
+        if (CommunityPoll.Due(_serviceAt, SteadyClock.UtcNow, CommunityPoll.Interval)) _ = ServiceRefresh();
     }
 
     void CommunityStop()
@@ -156,7 +156,7 @@ public sealed partial class MainWindow
         try
         {
             again:
-            _communityNext = false; _communityAt = DateTime.UtcNow;
+            _communityNext = false; _communityAt = SteadyClock.UtcNow;
             var (status, board, noInternet) = await CommunityFeed.Fetch(Http, CancellationToken.None, _project?.Root, board: Surface.CurrentView == "profile");
             if (_communityNext && !_closed) goto again;
             bool back = Surface.Community.Down && status != null;
@@ -178,18 +178,18 @@ public sealed partial class MainWindow
     {
         if (_serviceBusy || !_communityOn) return;
         _serviceBusy = true;
-        _serviceAt = DateTime.UtcNow;
+        _serviceAt = SteadyClock.UtcNow;
         if (_serviceTimer != null) { _serviceTimer.Stop(); _serviceTimer.Interval = CommunityPoll.Next(); _serviceTimer.Start(); }   // (the next one an interval from now)
         try
         {
             var c0 = Surface.Community;
             // (the top mastery at most every CommunityPoll.BoardInterval: the service keeps that board for an hour)
-            var top = Mastery.UiOn && Mastery.TopOn && _project != null && CommunityPoll.BoardDue(_boardAt, DateTime.UtcNow, CommunityPoll.BoardInterval)
+            var top = Mastery.UiOn && Mastery.TopOn && _project != null && CommunityPoll.BoardDue(_boardAt, SteadyClock.UtcNow, CommunityPoll.BoardInterval)
                 ? Mastery.TopAsync(_account, Http, OfficialLobby.All(_project.Root), CancellationToken.None, 10) : null;
             if (top != null)
             {
                 var rows = await top;
-                if (rows != null) { c0.TopMastery = rows; _boardAt = DateTime.UtcNow; }   // (a failed ask: tried again at the next poll)
+                if (rows != null) { c0.TopMastery = rows; _boardAt = SteadyClock.UtcNow; }   // (a failed ask: tried again at the next poll)
                 c0.TopMasteryAsked = true;
             }
         }
@@ -207,7 +207,7 @@ public sealed partial class MainWindow
         var c = Surface.Community;
         _ = RankedMineRefresh();
         // (the accounts service: at most every 5 minutes; an ask that failed sooner, but not at every visit)
-        if (_rankedBusy || (!force && c.RankedAsked && (c.RankedFailed ? DateTime.UtcNow - _rankedAt < TimeSpan.FromSeconds(10) : CommunityPoll.Fresh(_rankedAt, DateTime.UtcNow, CommunityPoll.Interval)))) return;
+        if (_rankedBusy || (!force && c.RankedAsked && (c.RankedFailed ? SteadyClock.UtcNow - _rankedAt < TimeSpan.FromSeconds(10) : CommunityPoll.Fresh(_rankedAt, SteadyClock.UtcNow, CommunityPoll.Interval)))) return;
         _rankedBusy = true;
         try
         {
@@ -215,7 +215,7 @@ public sealed partial class MainWindow
             {
                 int region = c.RankedRegion;
                 var rows = await RankedBoard.TopAsync(_account, RankedBoard.Regions[Math.Clamp(region, 0, RankedBoard.Regions.Length - 1)], 10);
-                if (rows != null) _rankedKept[region] = (rows, DateTime.UtcNow);
+                if (rows != null) _rankedKept[region] = (rows, SteadyClock.UtcNow);
                 if (region != c.RankedRegion)
                 {   // (another region was picked meanwhile: that one is asked for, unless it is known)
                     if (RankedKept(c.RankedRegion)) break;
@@ -224,7 +224,7 @@ public sealed partial class MainWindow
                 c.RankedFailed = rows == null;
                 if (rows != null) c.RankedRows = rows;
                 c.RankedAsked = true;
-                _rankedAt = DateTime.UtcNow;
+                _rankedAt = SteadyClock.UtcNow;
                 break;
             }
         }
@@ -242,7 +242,7 @@ public sealed partial class MainWindow
         var c = Surface.Community;
         if (!_rankedKept.TryGetValue(region, out var kept)) return false;
         (c.RankedRows, c.RankedAsked, c.RankedFailed, _rankedAt) = (kept.Rows, true, false, kept.At);
-        return CommunityPoll.Fresh(kept.At, DateTime.UtcNow, CommunityPoll.Interval);
+        return CommunityPoll.Fresh(kept.At, SteadyClock.UtcNow, CommunityPoll.Interval);
     }
 
     // The signed-in player's own ranked row, wherever on the board it is: asked for by name, at most every 5 minutes.
@@ -252,8 +252,8 @@ public sealed partial class MainWindow
     {
         var c = Surface.Community;
         if (_account == null || c.Me is not { Username.Length: > 0 } me) return;
-        if (_rankedMineOf == me.Display && CommunityPoll.Fresh(_rankedMineAt, DateTime.UtcNow, CommunityPoll.Interval)) return;
-        (_rankedMineOf, _rankedMineAt) = (me.Display, DateTime.UtcNow);
+        if (_rankedMineOf == me.Display && CommunityPoll.Fresh(_rankedMineAt, SteadyClock.UtcNow, CommunityPoll.Interval)) return;
+        (_rankedMineOf, _rankedMineAt) = (me.Display, SteadyClock.UtcNow);
         var row = await RankedBoard.PlayerAsync(_account, me.Username, me.Tag);
         if (row == null || c.Me?.Display != me.Display) return;   // (no answer: what was known stays)
         c.RankedMine = row;
@@ -269,12 +269,12 @@ public sealed partial class MainWindow
         if (_fighterKept.TryGetValue(fighter, out var kept))
         {
             (c.FighterRows, c.FighterAsked) = (kept.Rows, true); Surface.InvalidateVisual();
-            if (CommunityPoll.Fresh(kept.At, DateTime.UtcNow, CommunityPoll.Interval)) return;
+            if (CommunityPoll.Fresh(kept.At, SteadyClock.UtcNow, CommunityPoll.Interval)) return;
         }
         List<MasteryRow>? rows = null;
         try { rows = await Mastery.ServiceBoardAsync(_account, 10, fighter); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
-        if (rows != null) _fighterKept[fighter] = (rows, DateTime.UtcNow);
+        if (rows != null) _fighterKept[fighter] = (rows, SteadyClock.UtcNow);
         if (fighter != c.BoardFighter) return;   // (another was picked meanwhile: its own answer follows)
         c.FighterRows = rows ?? c.FighterRows;
         c.FighterAsked = true;
@@ -329,14 +329,14 @@ public sealed partial class MainWindow
             case "community:board": Commands.OpenPath(CommunityFeed.SitePage); break;
             case "community:profile":   // (the Profile page was opened)
                 _profileSeen = true; HealSoon();
-                if (DateTime.UtcNow - _communityAt >= CommunityFeed.Every || !c.BoardAsked) _ = CommunityRefresh();
+                if (SteadyClock.UtcNow - _communityAt >= CommunityFeed.Every || !c.BoardAsked) _ = CommunityRefresh();
                 var board = RankedRefresh();   // (first: it waited for the lobbies' answers, 8 seconds when one is down)
                 if (OperatingSystem.IsMacOS()) await board;   // (one after the other there: CommunityStart)
                 if (c.Unreachable) await AccountAgain();   // (it loads the rest itself)
                 else if (root != null && c.SignedIn && !AccountMode) await DiscordLoadGsp(root);
                 // (going back and forth between the pages asks once a minute; what is missing is asked for at each visit)
-                else if (root != null && c.SignedIn && (c.Mastery == null && Mastery.UiOn || DateTime.UtcNow - _accountLoadedAt > TimeSpan.FromMinutes(1))) await AccountLoadGsp(root);
-                if (c.TopMastery == null || CommunityPoll.BoardDue(_boardAt, DateTime.UtcNow, CommunityPoll.BoardInterval)) await ServiceRefresh();
+                else if (root != null && c.SignedIn && (c.Mastery == null && Mastery.UiOn || SteadyClock.UtcNow - _accountLoadedAt > TimeSpan.FromMinutes(1))) await AccountLoadGsp(root);
+                if (c.TopMastery == null || CommunityPoll.BoardDue(_boardAt, SteadyClock.UtcNow, CommunityPoll.BoardInterval)) await ServiceRefresh();
                 await board;
                 break;
             case "community:fighter": await FighterRefresh(); break;   // (a fighter was picked for the mastery board)

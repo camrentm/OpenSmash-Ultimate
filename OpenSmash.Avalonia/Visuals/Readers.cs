@@ -252,7 +252,7 @@ public sealed partial class ClassicSurface
         };
         return job == "" ? page : Sentences([page, job]);
         IEnumerable<string> Leaders() => (_boardTab == "" ? _profTab : _boardTab) == "mastery"
-            ? ((Community.BoardFighter != null ? Community.FighterRows : Community.TopMastery) ?? []).Take(10).Select(r => $"{r.Pos}, {r.Name}, {r.Points.ToString("N0", CultureInfo.CurrentCulture)}")
+            ? ((Community.BoardFighter != null ? Community.FighterRows : Community.TopMastery) ?? []).Take(10).Select(r => $"{r.Pos}, {r.Name}, {OpenSmash.Launcher.UiLocale.Number(r.Points)}")
             : [];
     }
 

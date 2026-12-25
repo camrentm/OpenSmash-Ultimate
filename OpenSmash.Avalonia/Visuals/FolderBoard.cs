@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return ([], false, "This folder can't be opened."); }
-        return ([.. rows.Where(r => r.File), .. rows.Where(r => !r.File).OrderBy(r => r.Hidden).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)], f.Fits?.Invoke(at) == true, "");
+        return ([.. rows.Where(r => r.File), .. rows.Where(r => !r.File).OrderBy(r => r.Hidden).ThenBy(r => r.Name, StringComparer.Create(OpenSmash.Core.Region.Own, true))], f.Fits?.Invoke(at) == true, "");
     }
 
     /// <param name="from">the folder this one is reached from: its row is chosen on the way up</param>
