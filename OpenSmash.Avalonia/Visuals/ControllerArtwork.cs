@@ -299,6 +299,10 @@ public sealed partial class ClassicSurface
         {
             var from = items[at].R; to = items.Where(h => key == Key.Left ? h.R.Right <= from.Left : h.R.Left >= from.Right).OrderBy(h => h.R.Top).ThenBy(h => key == Key.Left ? from.Left - h.R.Right : h.R.Left - from.Right).FirstOrDefault().Id;
         }
+        if (to == null && _padsOpen && GoesRound && key is Key.Up or Key.Down)
+        {   // (the open list goes round at its ends: PadMenu.cs)
+            var lines = items.Where(h => h.Id.StartsWith("remap:pad:")).OrderBy(h => h.R.Top).ToList(); to = lines.Count < 2 ? null : (key == Key.Down ? lines[0] : lines[^1]).Id;
+        }
         if (to != null) { _remapFocus = to; _padSays = ""; _padReveal = true; } else if (key == Key.Left && SettingsSide && !_padsOpen) LeavePads(); else Bump(key);   // (Feel.cs)
         return true;
     }

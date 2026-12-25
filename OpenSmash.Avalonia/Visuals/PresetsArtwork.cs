@@ -328,13 +328,13 @@ public sealed partial class ClassicSurface
             if (_presetFocus.StartsWith("ps:mod:"))
             {
                 int next = int.Parse(_presetFocus[7..]) + step, n = _presets.Find(_presetEdit) is { } p ? PresetMods(p).Count : 0;
-                if (next >= n) return true;
+                if (next >= n && (next = ListStep(next, n)) != 0) return true;   // (PadMenu.cs)
                 if (next >= 0) { _presetModFirst = RowInView(_presetModFirst, _presetModRows, next); _presetFocus = "ps:mod:" + next; return true; }
             }
             else if (_presetFocus.StartsWith("ps:sel:"))
             {
                 int next = _presets.Presets.FindIndex(x => x.Id == _presetFocus[7..]) + step;
-                if (next >= _presets.Presets.Count) return true;   // (not over into the mods beside the list)
+                if (next >= _presets.Presets.Count && (next = ListStep(next, _presets.Presets.Count)) != 0) return true;   // (not over into the mods beside the list)
                 if (next >= 0) { _presetFirst = RowInView(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
             }
         }

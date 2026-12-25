@@ -93,6 +93,29 @@ static class SameEverywhereChecks
             }
             Check(wrong.Count == 0, $"every button does on every page what it does on the others ({tried} presses){string.Concat(wrong.Select(w => "\n  " + w))}");
 
+            // a list held to its end stops there with the soft tick; pressed again it goes round (upwards too, where nothing stands over it)
+            void Round(string list, Action open, Func<object?> line, bool both, int last)
+            {
+                string Hold(string way) { heard.Clear(); pads.Held.Add(way); for (int i = 0; i < 12 + last && !heard.Contains(MenuSound.Edge); i++) Step(.09); Step(.09); pads.Held.Clear(); Step(); return heard.Count == 0 ? "" : heard[^1].ToString(); }
+                Open(open); object? first = line(); string held = Hold("dpdown"); object? end = line(); string down = Press("dpdown"); object? round = line();
+                if (Equals(first, end) || held != "Edge" || !Equals(round, first) || down != "Move") throw new Exception($"FAIL same everywhere: {list}: held down from {first} to {end} ({held}), pressed again {round} ({down})");
+                if (both)
+                {
+                    string up = Press("dpup"); object? back = line(); string top = Hold("dpup");
+                    if (!Equals(back, end) || up != "Move" || !Equals(line(), first) || top != "Edge") throw new Exception($"FAIL same everywhere: {list}: up from the first is {back} ({up}), held on {line()} ({top})");
+                }
+                Check(true, $"{list}: held it stops at the end, pressed again it goes round");
+            }
+            object? Row() => Get("_sel"); object? Line() => Get("_dropdownHoverIndex"); object? Focus() => Get("_presetFocus");
+            foreach (string tab in new[] { "Game", "Display & Graphics", "Online" }) Round("the rows of " + tab, () => Settings(tab, true), Row, true, 20);
+            Round("an open list in Settings", () => { Settings("Display & Graphics", true); s.Activate("set:" + Array.FindIndex((Array.ConvertAll(((Array)Get("_settings")!).Cast<object>().ToArray(), x => (string)x.GetType().GetField("Key")!.GetValue(x)!)), k => k == "pacing")); Set("_dropdownHoverIndex", 0); }, Line, true, 10);
+            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 3); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
+            Round("the list of fighters", pages.First(p => p.Name == "the list of fighters").Open, () => Get("_fighterSel"), true, 90);
+            Round("the presets", () => { Presets(); Step(); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); Set("_presetFocus", "ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); }, Focus, false, 4);
+            Round("the mods of a preset", () => { Presets(); Step(); Set("_presetFocus", "ps:mod:0"); }, Focus, false, 24);
+            pads.List.Add(new(6, "XInput Controller #2", "xboxone", "0300fa67380700002647000000017802"));
+            Round("the list of controllers", () => { Settings("Controls", true); Step(1); s.Activate("remap:pads"); Step(); Set("_remapFocus", "remap:pad:0"); }, () => s.RemapFocus, false, 4); pads.List.RemoveAt(1);
+
             // a box with one answer: yellow, and back's sign lies on it
             s.Navigate("mods"); s.ShowModCheck("Nothing to do.", []); Step(); var close = Of("BackAnswer") as (string Id, string Word)?; s.Activate("check_prompt:close"); Step();
             s.Alert("Files ready", "All there."); Step(); var ok = Of("BackAnswer") as (string Id, string Word)?; Check(close?.Id == "check_prompt:close" && ok?.Id == "modal:yes", "back's sign is on the answer of a box that has only one");

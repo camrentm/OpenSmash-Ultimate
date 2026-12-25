@@ -176,6 +176,15 @@ static class PadFaultChecks
             string none = ""; try { Press(one, "righttrigger"); Press(one, "lefttrigger"); } catch (Exception e) { none = e.GetBaseException().Message; }
             Check(none == "", "News without a post, a trigger: nothing is thrown " + none);
 
+            // Controls with a button's box chosen, in low and wide windows: the line from the box to the button on the drawing is painted
+            With(one); window.Width = 1280; window.Height = 720; Step(); s.Activate("tab:" + Tab("Controls")); Step(); Set("_sideColumn", false); Step();
+            string low = "";
+            foreach (var (w, h) in new[] { (3000, 400), (2400, 300), (1600, 420), (1280, 360), (1100, 300), (1920, 1080) })
+                foreach (string way in new[] { "dpdown", "dpright", "dpdown", "dpleft" })
+                    try { window.Width = w; window.Height = h; Step(); Press(one, way); Step(); } catch (Exception e) { low = w + "x" + h + ", " + Get("_remapFocus") + ": " + e.GetBaseException().Message; }
+            window.Width = 1280; window.Height = 720; Step();
+            Check(low == "", "Controls in low and wide windows with a box chosen: every frame is painted " + low);
+
             // two controllers: the one whose slider is held is unplugged, and the other one's back button must not write into its own section
             File.WriteAllText(ini, "[general]\nkeyboard_player = 0\n");
             With(one, two); s.Activate("tab:" + Tab("Controls")); Step(); Set("_sideColumn", false); Step(); Step();
