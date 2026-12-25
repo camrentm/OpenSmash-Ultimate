@@ -28,6 +28,7 @@ public sealed partial class MainWindow
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game, then try again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling||_shaderCancel!=null){Surface.Alert("Not done yet","Wait until this is done, then try again.");return;}
         Surface.SetOperationLabel("Moving game files");Surface.OperationRunning=true;Surface.MovingStorage(target);string where="",failure="";
+        using(WorksAlone())   // (WindowsChrome.cs)
         try{where=await Python("data_location.py","--move",target);}
         catch(Exception error){failure=error.Message;try{where=await Python("data_location.py");}catch(Exception){where="";}}   // (the page says where they are now; read again when it says nothing)
         finally{Surface.OperationRunning=false;Surface.SetStorageResult(where);}
@@ -50,6 +51,7 @@ public sealed partial class MainWindow
         if(!File.Exists(script)){Surface.Alert("Something went wrong",OpenSmash.Launcher.UiLocale.Format("This file is missing: {0}",script));return;}
         _updateBusy=true;Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
         string failure="";bool launcher=false;
+        using(WorksAlone())   // (WindowsChrome.cs)
         try
         {
             await EnsureToolsPython();

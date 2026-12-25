@@ -84,6 +84,32 @@ static class ComfortChecks
         made.Save(root); s.Navigate("presets"); Step(); var presets = (LaunchPresets)Get("_presets")!; Key(PhysicalKey.End); Check((string)Get("_presetEdit")! == presets.Presets[^1].Id, "End in Presets is the last preset"); Key(PhysicalKey.Home); Check((string)Get("_presetEdit")! == presets.Presets[0].Id, "Home the first");
         Set("_presetFocus", "ps:mod:0"); Step(); Key(PhysicalKey.End); Check((string)Get("_presetFocus")! == "ps:mod:39" && (int)Get("_presetModFirst")! > 0, "and in a preset's mods the last of them, in view"); Key(PhysicalKey.Home); Check((string)Get("_presetFocus")! == "ps:mod:0", "and the first");
         s.SetMods("{\"mods\":[]}"); s.Navigate("mods"); Step(); Key(PhysicalKey.End); Key(PhysicalKey.Home); Check(s.CurrentView == "mods", "without a mod they do nothing");
+
+        // ---- work that is left alone for a while keeps the PC awake, as the first build does (Linux: a stand-in for systemd-inhibit says when it is asked) ----
+        if (OperatingSystem.IsLinux())
+        {
+            string bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, note = Path.Combine(root, "awake"), stand = Path.Combine(bin, "systemd-inhibit"), path = Environment.GetEnvironmentVariable("PATH")!;
+            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{note}'\nexec sleep 60\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,sys,time\nfor i in range(200):\n    if os.path.exists('{note}') and open('{note}').read().strip(): break\n    time.sleep(.05)\ntime.sleep(.4)\n");
+            bool Awake() => File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } id && Directory.Exists("/proc/" + id);
+            void Job(string what, bool holds, Func<Task> start)
+            {
+                File.Delete(note); var job = start(); bool held = false; var end = DateTime.UtcNow.AddSeconds(30);
+                while (!job.IsCompleted) { Dispatcher.UIThread.RunJobs(); held |= Awake(); if (DateTime.UtcNow > end) throw new TimeoutException(what); Thread.Sleep(5); }
+                for (int i = 0; i < 200 && Awake(); i++) Thread.Sleep(10);
+                Check(held == holds && !Awake(), $"{what}: the PC {(holds ? "stays awake until it is over" : "may sleep")}"); Set("_modal", null); Step();
+            }
+            Task Call(string method, params object?[] with) => (Task)typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, with)!;
+            Environment.SetEnvironmentVariable("PATH", bin + ":" + path);
+            try
+            {
+                Job("HDR's install", true, () => Call("HdrJob", "Installing HDR", (Func<CancellationToken, Task>)(_ => Task.Delay(700)), true));
+                Job("switching HDR off, a moment's work", false, () => Call("HdrJob", "Uninstalling HDR", (Func<CancellationToken, Task>)(_ => Task.Delay(300)), false));
+                Job("moving the game's files", true, () => Call("MoveStorage", Path.Combine(root, "elsewhere")));
+                Job("rebuilding the game", true, () => Call("RebuildAll"));
+            }
+            finally { Environment.SetEnvironmentVariable("PATH", path); }
+        }
         window.Close();
     }
 }

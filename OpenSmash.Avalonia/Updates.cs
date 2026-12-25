@@ -162,6 +162,7 @@ public sealed partial class MainWindow
         Exception? failureError=null;string stage="sources";   // (v0.5.5: the report's error and the step it stopped in)
         var p=RequireProject();
         string launcherBefore=LauncherStamp();
+        using(WorksAlone())   // (WindowsChrome.cs)
         try
         {
             string before=await LocalSourceCommit(),fingerprint=UpdateState.LauncherFingerprint(p);
