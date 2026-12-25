@@ -9,8 +9,8 @@
  * happens by itself: its effects, sounds, projectiles, and also its hits, as both fighters stand where they stood.
  *
  * What can't be asked of one fighter alone (being hit, grabbed or thrown, a ledge) is left to the game; where it does something
- * else than the recording, the fighter gets the recorded motion without its status, and with that motion's scripts asleep: a hit
- * on a fighter who was grabbed asks that fighter's grabber, and there may be none (the game crashed there).
+ * else than the recording, the fighter gets the recorded motion without its status, and with that motion's scripts asleep. A
+ * throw that has nobody to throw is left out: the game would ask the one who throws, and crashed there.
  *
  * The recording begins with the fight, when the game says go. Until then the fighters are brought to where it begins, so that
  * they don't have to jump there.

@@ -19,6 +19,7 @@ int main(int n, char **a) {
     ReplayScript s;
     const char *why = replay_read(&s, a[1]);
     if (why) { printf("%s\n", why); return 0; }
+    if (n == 3) { ReplayStep now = {0}; now.status = (int16_t)atoi(a[2]); printf("%d%d\n", replay_other_motion(&now, now.status, 99), replay_other_motion(&now, 0, 99)); return 0; }
     if (n == 4) { printf("%d\n", replay_far((float)atof(a[2]), (float)atof(a[3]), &s.step[0])); return 0; }
     printf("%u %u\n", s.players, s.frames);
     for (int i = 2; i + 4 < n; i += 5) {        /* player, frame, status, since, plain */
@@ -87,6 +88,12 @@ class ReplayScriptTests(unittest.TestCase):
         Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))      # (at 1, 2)
         far = [subprocess.run([self.exe, file, x, y], capture_output=True, text=True, timeout=30).stdout.strip() for x, y in (('1', '2'), ('9', '-4'), ('1', '26'), ('-40', '2'))]
         self.assertEqual(far, ['0', '0', '1', '1'])
+
+    def test_nobody_is_thrown_alone(self):
+        file = os.path.join(self.dir, 'thrown.osrp')
+        Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))
+        says = {s: subprocess.run([self.exe, file, str(s)], capture_output=True, text=True, timeout=30).stdout.strip() for s in (39, 61, 64, 67, 70, 73, 230)}
+        self.assertEqual(says, {39: '11', 61: '11', 64: '11', 67: '11', 70: '10', 73: '11', 230: '10'}, 'in the same status, in another one')
 
     def test_plain_or_away(self):
         self.assertEqual(self.wants([step(0), step(39)], (1, 0, 99, 1)), [KEEP])

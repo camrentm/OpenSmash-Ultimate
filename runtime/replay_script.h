@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* the status they wait in for the game's go */ };
+enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */ };
 
 /* One fighter as they are at the start of a frame, before the game moves them on. */
 typedef struct ReplayStep {
@@ -61,6 +61,13 @@ static inline int replay_own(int status) {
 /* Whether a fighter is too far from where they have to be to have walked, been hit or been moved there in a frame. */
 static inline int replay_far(float x, float y, const ReplayStep *to) { x -= to->x; y -= to->y; return x * x + y * y > 12 * 12; }
 
+/* Whether the recorded motion of a status the game is not in can be set. A fighter who is thrown plays a motion through the one who
+ * throws them, and without that one the game reads nothing at its address: they keep the pose they were held in. The same for what
+ * other fighters' moves do to them, whose statuses come after CLIFF_ESCAPE. */
+static inline int replay_bare(int status) {
+    return replay_own(status) || (status >= 56 && status <= 64) || (status >= 65 && status <= 69) || (status >= 71 && status <= 79) || (status >= 91 && status <= 125);
+}
+
 typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
 enum { REPLAY_OWN = 3 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
@@ -73,6 +80,7 @@ static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *ne
 }
 /* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. */
 static inline int replay_other_motion(const ReplayStep *now, int status, long long since) {
+    if (status != now->status && !replay_bare(now->status)) return 0;
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
 }
 /* How fast a motion has to run in this frame to be where the recording is in the next one: at most a frame is made up for. */
