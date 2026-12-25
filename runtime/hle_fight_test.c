@@ -518,6 +518,18 @@ static void shaders_end(Cpu *c, const u64 args[8], void *ctx) {
     }
 }
 
+/* (hle_replay.c, a game that was started before anybody chose the match: on its own thread, before the match is set up; that there will be one is said before the game runs) */
+void fight_test_match_later(void) {
+    if (!match_on) frame_hook_add(FRAME_HOOK_RECORD, FRAME_ORDER_FIGHT_TEST, record_before, record_after, NULL);
+    match_on = 1;
+}
+void fight_test_match(const char *text, const char *ends) {
+    dm_init(&match);
+    dm_parse(&match, text);
+    fprintf(stderr, "[fight] debug match: %s\n", text);
+    if (!end_limit && (end_limit = dm_end_parse(ends))) CloseHandle(CreateThread(NULL, 0, end_watch, NULL, 0, NULL));
+}
+
 /* ---- start --------------------------------------------------------------------------------- */
 /* (main, before the game runs) */
 void test_fight_start(void) {

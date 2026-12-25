@@ -115,6 +115,7 @@ void display_speed_tick(void);
 void display_hide(void);
 void display_unhide(void);
 int display_hidden(void);
+#define REPLAY_CALL "replay"   /* (hle_replay.c) SSBU_SEQ's mark for a hidden game that waits: it has been told which match to play */
 
 /* The settings menu (gpu_menu.c), which saves display.ini itself: the settings in effect, and
  * changes that take effect now. The window's size and the graphics card count at the next start. */

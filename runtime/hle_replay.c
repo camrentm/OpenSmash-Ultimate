@@ -15,8 +15,10 @@
  * The recording begins with the fight, when the game says go. Until then the fighters are brought to where it begins, so that
  * they don't have to jump there.
  *
- * The file (OpenSmash.Core/Arena/ReplayScript.cs writes it; little endian): "OSRP", version 1, players, frames; then for every
- * frame, from the first call of a fighter's frame line on, one ReplayStep per player, in the order of their entries. */
+ * The file (OpenSmash.Core/Arena/ReplayScript.cs writes it; little endian): "OSRP", version 2, players, frames; then for every
+ * frame, from the first call of a fighter's frame line on, one ReplayStep per player, in the order of their entries; then
+ * how many projectiles and items and how many places of theirs, each one's ReplayThing, and the ReplaySpots. (Version 1 ends
+ * before these.) */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
 #include <stdio.h>
@@ -26,6 +28,7 @@
 #include "frame_hooks.h"
 #include "game_addr.h"
 #include "host.h"
+#include "input_seq.h"
 #include "replay_script.h"
 
 #define BOMA "EPNS_26BattleObjectModuleAccessorE"
@@ -34,10 +37,12 @@
 int game_fight_on(void);     /* (hle_fight_test.c, as the next) */
 int fight_test_entry(Cpu *c, u64 boma);
 void fight_test_over(long long frames);
+void fight_test_match_later(void);
+void fight_test_match(const char *text, const char *ends);
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep; float damage, recorded; long long asked_at, lines, hit_at, hit_then; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep, stopped; float damage, recorded; long long asked_at, lines, hit_at, hit_then; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -115,6 +120,10 @@ static void frame(Cpu *c, u64 boma, int entry) {
 
     /* what they do: asked for in the frame before the one the recording has it in, as the game then does it in this frame */
     ReplayWant want = replay_want(now, next, status, f - who[entry].asked_at, quiet);
+    if (want == REPLAY_KEEP && next->status == REPLAY_ITEM_THROW && now->status != next->status && status != next->status && !quiet) {
+        const u64 hand = 0;
+        if (call(c, FN("29ItemModule__is_have_item_impl") "i", boma, &hand, 1, NULL, 0, NULL) & 1) want = REPLAY_ASK;
+    }
     if (want == REPLAY_ASK) {
         const u64 to[2] = {(u64)(i64)next->status, 1};
         scripts(c, boma, entry, 0);
@@ -181,6 +190,94 @@ static void frame(Cpu *c, u64 boma, int entry) {
     }
 }
 
+/* A fighter's scripts ask for another status (replay_stops). Every fighter module comes here, so it is a look at one number in a normal match.
+ * (No code signature yet, as hle_fight_test.c's.) */
+HLE_WRAP_EXPORT(_ZN3app8lua_bind52StatusModule__change_status_request_from_script_implEPNS_26BattleObjectModuleAccessorEib) {
+    if (seen && !quiet && game_fight_on()) {
+        u64 boma = c->x[0];
+        for (int i = 0; i < REPLAY_PLAYERS; i++) {
+            if (who[i].boma != boma || !who[i].frame) continue;
+            const ReplayStep *now = replay_step(&script, i, who[i].frame), *next = replay_step(&script, i, who[i].frame + 1);
+            if (!now || !next || !replay_stops(now, next, (int)ask(c, FN("30StatusModule__status_kind_impl"), boma), (int)(i32)c->x[1])) break;
+            who[i].stopped++;
+            return;
+        }
+    }
+    orig(c);
+}
+
+/* ---- projectiles and items. The game makes them as the moves do; which way they go depends on the stick (a grenade is thrown where it points,
+ * and dropped only with a button of its own), on when it was let go of and on chance. So each is found in the recording, and as soon as it is
+ * elsewhere than there it is led to where it was. What it does (it bursts, it hits) stays the game's. */
+enum { THINGS = 64, THING_TABLES = 5 };
+static struct { u32 id; int which, led; long long born, seen; float most; } things[THINGS];
+static u8 *taken;
+static FILE *things_log;   /* SSBU_REPLAY_THINGS=<file>: a line for each in each frame */
+
+static void thing(Cpu *c, u64 object, u32 id, int category, long long f) {
+    int at = -1, spare = -1;
+    for (int i = 0; i < THINGS; i++) {
+        if (things[i].id == id && things[i].seen >= f - 2) { at = i; break; }
+        if (spare < 0 && (!things[i].id || things[i].seen < f - 2)) spare = i;
+    }
+    if (at < 0) {
+        if (spare < 0) return;
+        memset(&things[at = spare], 0, sizeof things[0]);
+        things[at].id = id;
+        things[at].which = -1;
+        things[at].born = f;
+    }
+    things[at].seen = f;
+    u64 boma = ld64(object + 0x20);
+    /* (its places and its speeds: not everything has them) */
+    if (!boma || !ld64(boma + 0x38) || !ld64(boma + 0x68)) return;
+    int kind = (int)ld32(object + 0xc);
+    if (things[at].which < 0 && f - things[at].born <= REPLAY_BORN) {
+        u64 does = ld64(object), whose = does ? ld64(does + 0x3e8) : 0;
+        if (!whose) return;
+        Cpu saved = *c;
+        c->sp = (c->sp - 0x100) & ~15ull;
+        c->x[0] = object;
+        rt_call(c, whose);
+        u32 owner = (u32)c->x[0];
+        *c = saved;
+        for (int i = 0; i < REPLAY_PLAYERS; i++)
+            if (who[i].boma && ld32(who[i].boma + 8) == owner) things[at].which = replay_which(&script, taken, category, kind, i, things[at].born, f);
+        if (things[at].which >= 0) taken[things[at].which] = 1;
+    }
+    float x = number(c, FN("25PostureModule__pos_x_impl"), boma), y = number(c, FN("25PostureModule__pos_y_impl"), boma);
+    const ReplaySpot *now = replay_spot(&script, things[at].which, f), *next = replay_spot(&script, things[at].which, f + 1);
+    if (things_log)
+        fprintf(things_log, "%lld,%x,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f\n", f, id, category, kind, things[at].which, things[at].led, x, y, now ? now->x : 0, now ? now->y : 0);
+    if (!now) return;
+    float off = fabsf(x - now->x) + fabsf(y - now->y);
+    if (off > things[at].most) things[at].most = off;
+    if (off > REPLAY_ASTRAY) things[at].led = 1;
+    if (!things[at].led) return;
+    if (!next) next = now;
+    ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
+    place(c, boma, next->x, next->y, off > REPLAY_ASTRAY * 4);
+    float lr = number(c, FN("22PostureModule__lr_impl"), boma), side = next->facing < 0 ? -1.0f : 1.0f;
+    if (lr != side) call(c, FN("26PostureModule__set_lr_impl") "f", boma, NULL, 0, &side, 1, NULL);
+}
+
+static void all_things(Cpu *c, long long f) {
+    static const u32 size[THING_TABLES] = {0xf940, 0x3c30, 0x60c0, 0x300, 0x2b0};
+    u64 tables = script.things ? ld64(GAME_ADDR(BATTLE_OBJECTS)) : 0;
+    if (!tables) return;
+    for (int category = 1; category < THING_TABLES; category += 3) {      /* (projectiles, items) */
+        u64 table = ld64(tables + 8ull * (u64)category), entries = table ? ld64(table + 8) : 0;
+        u32 n = table ? ld32(table + 0x18) : 0;
+        if (!entries || n > 4096) continue;
+        for (u32 i = 0; i < n; i++) {
+            u64 object = entries + (u64)i * size[category];
+            if (ld8(object + 0x3a) <= 3) continue;
+            u32 id = ld32(object + 8);
+            if ((int)(id >> 28) == category && (id >> 16 & 0xfff) == i) thing(c, object, id, category, f);
+        }
+    }
+}
+
 static void frame_line(Cpu *c, const u64 args[8], void *unused) {
     (void)unused;
     u64 agent = args[0], boma = agent ? ld64(agent + 0x40) : 0;
@@ -199,9 +296,10 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
         fprintf(stderr, "[replay] player %d is there\n", e + 1);
     }
     frame(c, boma, entry);
+    if (entry == 0 && who[0].frame && who[0].frame <= script.frames && game_fight_on() && !quiet) all_things(c, who[0].frame);
     if (who[entry].frame && who[entry].frame % 600 == 0)
-        fprintf(stderr, "[replay] player %d, frame %lld of %u: %d frames in another status, %d motions set\n", entry + 1, who[entry].frame,
-                script.frames, who[entry].off, who[entry].plain);
+        fprintf(stderr, "[replay] player %d, frame %lld of %u: %d frames in another status, %d motions set, %d changes stopped\n", entry + 1, who[entry].frame,
+                script.frames, who[entry].off, who[entry].plain, who[entry].stopped);
 }
 
 /* (the game's main thread, once a frame) */
@@ -215,20 +313,80 @@ static void frame_end(Cpu *c, const u64 args[8], void *unused) {
     if (replay_over(line, script.frames, off)) fight_test_over(line);
 }
 
+static const char *begin(const char *file) {
+    static ReplayScript s;
+    const char *why = replay_read(&s, file);
+    if (why) return why;
+    if (s.things && !(taken = calloc(s.things, 1))) s.things = 0;
+    script = s;
+    fprintf(stderr, "[replay] %u players, %u frames, %u projectiles and items\n", script.players, script.frames, script.things);
+    return NULL;
+}
+
+/* SSBU_REPLAY_WAIT=<file>: the game was started before anybody chose a match. SSBU_SEQ walks it to the fighters' screen and holds there
+ * at the mark REPLAY_CALL, unseen; once the file is there (written whole, then given its name) the match in it is played. So
+ * only the match has to load. It ends with the program that started it (SSBU_REPLAY_PARENT=<process id>): nobody else knows of it. */
+static DWORD WINAPI wait_main(LPVOID file) {
+    const char *parent = getenv("SSBU_REPLAY_PARENT");
+    HANDLE from = NULL;
+#ifdef _WIN32
+    if (parent && *parent && !(from = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)strtoul(parent, NULL, 10)))) ExitProcess(0);
+#else
+    (void)parent;
+#endif
+    static char text[8192];
+    ULONGLONG started = GetTickCount64();
+    int ready = 0;
+    for (;;) {
+        if (!ready && input_seq_waits(REPLAY_CALL)) {
+            ready = 1;
+            char there[4096];
+            snprintf(there, sizeof there, "%s.ready", (const char *)file);   /* (for the program that started it) */
+            FILE *say = fopen(there, "wb");
+            if (say) fclose(say);
+            fprintf(stderr, "[replay] ready for a match, %.1f s after its start\n", (double)(GetTickCount64() - started) / 1000);
+        }
+        FILE *f = fopen(file, "rb");
+        if (f) {
+            size_t n = fread(text, 1, sizeof text - 1, f);
+            fclose(f);
+            text[n] = 0;
+            char *line[3];
+            const char *why = replay_told(text, line) ? begin(line[0]) : "it is not said what to play";
+            if (why) {
+                fprintf(stderr, "[replay] %s\n", why);
+                fflush(NULL);
+                ExitProcess(2);   /* (nobody would see the game) */
+            }
+            fprintf(stderr, "[replay] told what to play, %.1f s after its start\n", (double)(GetTickCount64() - started) / 1000);
+            fight_test_match(line[1], line[2]);
+            input_seq_mark(REPLAY_CALL);
+            if (from) CloseHandle(from);   /* (from here on it is a game like any other) */
+            return 0;
+        }
+        if (!from) Sleep(50);
+        else if (WaitForSingleObject(from, 50) != WAIT_TIMEOUT) ExitProcess(0);
+    }
+}
+
 /* (main, before the game runs) */
 void replay_start(void) {
-    const char *file = getenv("SSBU_REPLAY"), *plain = getenv("SSBU_REPLAY_PLAIN"), *hide = getenv("SSBU_REPLAY_HIDE");
-    if (!file || !*file) return;
+    const char *file = getenv("SSBU_REPLAY"), *wait = getenv("SSBU_REPLAY_WAIT"), *plain = getenv("SSBU_REPLAY_PLAIN"), *hide = getenv("SSBU_REPLAY_HIDE");
+    int waits = wait && *wait, hidden = hide && *hide == '1';
+    if (!waits && (!file || !*file)) return;
     quiet = plain && *plain && *plain != '0';
-    const char *why = replay_read(&script, file);
-    int hidden = hide && *hide == '1';
+    const char *why = waits ? NULL : begin(file);
     if (why) {
         fprintf(stderr, "[replay] %s: %s\n", file, why);
         if (hidden) exit(2);   /* (nobody would see the game) */
         return;
     }
+    const char *log = getenv("SSBU_REPLAY_THINGS");
+    if (log && *log && (things_log = fopen(log, "w"))) fprintf(things_log, "frame,id,category,kind,recorded,led,x,y,recorded_x,recorded_y\n");
     if (hidden) display_hide();
-    fprintf(stderr, "[replay] %u players, %u frames\n", script.players, script.frames);
     frame_hook_add(FRAME_HOOK_LINE, FRAME_ORDER_FIGHT_TEST + 10, frame_line, NULL, NULL);
     frame_hook_add(FRAME_HOOK_END, FRAME_ORDER_FIGHT_TEST + 10, NULL, frame_end, NULL);
+    if (!waits) return;
+    fight_test_match_later();
+    CloseHandle(CreateThread(NULL, 0, wait_main, (void *)wait, 0, NULL));
 }

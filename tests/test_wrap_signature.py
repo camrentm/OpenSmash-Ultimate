@@ -95,7 +95,8 @@ class HleWraps(unittest.TestCase):
     # (runtime/hle_fight_test.c; the frame end and the frame line in runtime/hle_each_frame.c).
     AWAITING = {0x71038701e0, 0x71017880c0}
     AWAITING_EXPORTS = {'_ZN7lua2cpp16L2CFighterCommon31sys_line_system_control_fighterEv', '_ZN2nn2os13GetSystemTickEv',
-                        'nnosGetSystemTick', '_ZN2nn2os19GenerateRandomBytesEPvm'}
+                        'nnosGetSystemTick', '_ZN2nn2os19GenerateRandomBytesEPvm',
+                        '_ZN3app8lua_bind52StatusModule__change_status_request_from_script_implEPNS_26BattleObjectModuleAccessorEib'}   # (runtime/hle_replay.c)
 
     def test_the_runtimes_own_hooks_all_carry_a_hash(self):
         wraps, by_name = recomp.runtime_wraps()   # (raises on a signature that spells out words)
