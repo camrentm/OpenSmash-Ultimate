@@ -189,6 +189,8 @@ public sealed partial class ClassicSurface
             });
             InvalidateVisual();return;
         }
+        // (shown as it is saved: a code has no spaces, and a line that starts with # is a comment to the game, a name so begun was lost)
+        if(key=="code")value=value.Replace(" ","");else if(key=="name")value=value.TrimStart('#',' ').TrimEnd();
         SaveChange(()=>
         {
             _changedSettings.Add(key);
@@ -241,7 +243,7 @@ public sealed partial class ClassicSurface
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
-            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
+            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
             if(setting.Text&&_padKey){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
