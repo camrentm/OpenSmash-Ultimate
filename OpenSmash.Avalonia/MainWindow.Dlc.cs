@@ -50,7 +50,8 @@ public sealed partial class MainWindow
         {
             // (a tool's last lines say what went wrong; the rest is its trace)
             var lines = error.Message.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToArray();
-            failed = true; answer = string.Join("\n", lines.TakeLast(3));
+            failed = true; answer = PlainCause(string.Join("\n", lines.TakeLast(lines.Any(l => l.StartsWith("Traceback")) ? 1 : 3)));
+            Updater.Log(root, "DLC: " + error.Message);
         }
         finally { Surface.EndDlc(answer, failed); }
     }

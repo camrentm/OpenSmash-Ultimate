@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using OpenSmash.Core;
+using OpenSmash.Visuals;
 namespace OpenSmash;
 public sealed partial class MainWindow
 {
@@ -18,7 +19,26 @@ public sealed partial class MainWindow
         using var response=await Http.SendAsync(request);response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync();
     }
-    async Task<JsonDocument> GitHub(string path)=>JsonDocument.Parse(await GitHubText(path));
+    async Task<JsonDocument> GitHub(string path)
+    {
+        var answer=JsonDocument.Parse(await GitHubText(path));
+        if(answer.RootElement.ValueKind==JsonValueKind.Object)return answer;
+        using(answer)throw new JsonException("not an answer of GitHub's: "+answer.RootElement.ValueKind);
+    }
+    /// <summary>a commit to show, "" for anything else that stood in its place</summary>
+    static string Commit(string text)=>Regex.IsMatch(text,@"^[0-9a-fA-F]{40}$")?text:"";
+    /// <summary>what the player reads of a step that stopped: the cause in plain words where it is known, else the step's last line that
+    /// names an error. The rest of its output, a download's every percent and a program's trace, is in the log (and in the report)</summary>
+    internal static string StepSays(string message)
+    {
+        string[] lines=message.Replace("\r","").Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        if(lines.Length<3)return message;
+        if(ClassicSurface.DriveFull(message))return PlainLine(message);
+        string said=LastError(lines);if(said.Length==0)return lines[0]+"\n"+string.Join("\n",lines[^2..]);
+        string plain=PlainLine(said);
+        return plain!=said?plain:lines[0]+"\n"+said;
+    }
+    static string LastError(string[] lines)=>lines.Skip(1).LastOrDefault(l=>Regex.IsMatch(l,@"\b(\w*error|failed|fatal|cannot|could not|denied|in use)\b",RegexOptions.IgnoreCase))??"";
     /// <summary>what the player reads of a check that failed; the log has the rest</summary>
     internal static string UpdateSays(Exception error)=>(error is InvalidOperationException?error.InnerException:error) switch
     {
@@ -59,8 +79,8 @@ public sealed partial class MainWindow
             else
             {
                 using var comparison=await GitHub("/compare/"+local+"..."+head+"?per_page=1&page=2");   // (which is newer, and by how much. The changed files, megabytes, come with the first page only)
-                string status=comparison.RootElement.GetProperty("status").GetString()??"";
-                behind=comparison.RootElement.TryGetProperty("ahead_by",out var count)?count.GetInt32():0;
+                string status=comparison.RootElement.GetProperty("status").Text();
+                behind=comparison.RootElement.TryGetProperty("ahead_by",out var count)&&count.ValueKind==JsonValueKind.Number&&count.TryGetInt32(out int many)?many:0;
                 (_updateStatus,message,behind)=UpdateDecision(updateRef,status,behind,gitCheckout,UpdateChannel(p)!="testing"&&NewerThanTag(updateRef));   // (testing goes by the commit: Updater.NewerThanRelease)
             }
         }
@@ -70,7 +90,7 @@ public sealed partial class MainWindow
             _updateUnknown=Internet.Passing(error is InvalidOperationException{InnerException:{} inner}?inner:error);
             if(!quiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
         }
-        finally{_updateBusy=false;if(!failed)_updateUnknown=false;if(!_closed&&!(quiet&&failed))Surface.SetUpdateResult(_updateStatus,message,local,head,behind);}
+        finally{_updateBusy=false;if(!failed)_updateUnknown=false;if(!_closed&&!(quiet&&failed))Surface.SetUpdateResult(_updateStatus,message,Commit(local),Commit(head),behind);}
         // (0.6.0) the forced update, as the Windows launcher's start screen and SSBU Arena's: a release copy updates at once at
         // its start, with no "Remind later" / "Don't show this again" popup (the game's update runs on the operation bar, PLAY
         // waits for it). Failed: the alert says why and the copy plays as it was (Settings > Update, or the next start, tries
@@ -121,8 +141,8 @@ public sealed partial class MainWindow
         _staleRelease=LatestRelease(p);
         // (pre-releases too; no answer: the newest stable one, as Releases.LatestAsync falls back)
         if(channel=="testing"&&await _staleRelease is {Tag.Length:>0} testing)return Uri.EscapeDataString(testing.Tag);
-        string problem="its answer names no release";Exception? cause=null;
-        try{using var release=await GitHub("/releases/latest");string tag=release.RootElement.TryGetProperty("tag_name",out var name)?name.GetString()?.Trim()??"":"";if(tag.Length>0)return Uri.EscapeDataString(tag);}
+        string problem="its answer names no release";Exception? cause=new JsonException(problem);
+        try{using var release=await GitHub("/releases/latest");string tag=release.RootElement.TryGetProperty("tag_name",out var name)?name.Text().Trim():"";if(tag.Length>0)return Uri.EscapeDataString(tag);}
         catch(HttpRequestException error) when(error.StatusCode==System.Net.HttpStatusCode.NotFound){return "main";}   // (no release yet)
         catch(Exception error) when(error is HttpRequestException or JsonException or TaskCanceledException){problem=error.Message;cause=error;}
         // GitHub's API not answering (no network, its hourly limit) is not main, which a release copy must never be compared
@@ -194,6 +214,7 @@ public sealed partial class MainWindow
         if(failure.Length>0)
         {
             string line=failureError!=null?ReportUpdateStop(p,failureError,stage):"";   // (v0.5.5: MainWindow.SetupReports.cs)
+            failure=StepSays(failure);
             Surface.SetUpdateResult("error","Update did not finish: "+failure);
             Surface.Alert("Update did not finish",failure+"\n\n"+OpenSmash.Launcher.UiLocale.Text("Nothing that finished is lost. Update again to go on.")+(line.Length>0?"\n\n"+line:""));
             return;
