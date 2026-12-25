@@ -66,6 +66,7 @@ public sealed partial class MainWindow
             view.Note = s.Kind == ArenaStateKind.Error || s.Cancelled ? "" : UiLocale.Text(ArenaText.Result(before.Operation, s.Result));
         else if (before.Kind != s.Kind) view.Note = "";
         Surface.ArenaSettingsUpdate();
+        if (before.Kind != s.Kind || before.InstallDir != s.InstallDir) Surface.ReplaysLook();   // (a match may have been recorded)
         if (before.Kind == ArenaStateKind.Installing && s.Kind == ArenaStateKind.Error && Surface.CurrentView == "settings")
             Surface.Alert("SSBU Arena", UiLocale.Text(ArenaText.Error(s.ErrorName)));   // (asked for in Settings: its error said there too)
         _ = ArenaReadRows();
