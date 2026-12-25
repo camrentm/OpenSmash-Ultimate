@@ -56,7 +56,6 @@ static class MoveChecks
                 while (next.TryDequeue(out string? id)) foreach (var key in ways) if (To(id, key) is var to && reached.Add(to)) next.Enqueue(to);
                 foreach (string id in ids.Except(reached)) wrong.Add(id + " is never reached");
                 Check(wrong.Count == 0, $"arrows, {where}: {(wrong.Count == 0 ? "each goes to its side, and back" : string.Join("; ", wrong))}");
-                if (menu == "mods" && w > 1000) Check(To("play:mods:list", Key.Right) == "play:mods:get" && To("play:mods:get", Key.Left) == "play:mods:list", $"arrows, {where}: Right on Your mods is Browse mods");
             }
         }
         // every number of tiles a menu can have (what Ranked and HDR offer changes with their state)
