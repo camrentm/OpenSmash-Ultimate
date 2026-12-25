@@ -47,7 +47,7 @@ static class LongRunChecks
         Put("tools/os_mods.py", StartChecks.Mods); Put("status.json", "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
         Put("mods/mods.json", "{\"mods\":{}}"); Put("data.arc", ""); Put("dump/modules/romfs.cfg", Path.Combine(root, "data.arc") + "\n0\n"); Put("tools/source_version.txt", Mine);
         string exe = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
-        if (OperatingSystem.IsLinux()) File.Copy("/bin/sleep", exe); else File.WriteAllText(exe, "stand-in");   // (a game that runs for as many seconds as it is told)
+        if (OperatingSystem.IsLinux()) File.Copy("/bin/sleep", exe); else File.WriteAllText(exe, "stand-in SSBU-BUILD-COMMIT:" + Mine);   // (Windows asks the program which commit it was built from)   // (a game that runs for as many seconds as it is told)
         Put("tools/linux/play.sh", "cd \"$(dirname \"$0\")/../..\"\necho x >> started\necho \"[gfx] window ready (stand-in)\"\nexec build-linux/ssbu \"$(cat seconds)\"\n"); Put("seconds", "1");
     }
     static MainWindow Opened(string root) { var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 640, Height = 360 }; window.Show(); window.Surface.FrozenTime = 10; return window; }
@@ -114,7 +114,9 @@ static class LongRunChecks
 
     static void Session(string root, StandIn net)
     {
-        Made(root); net.Way = Way.Good; long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); string file = Path.Combine(root, "config", "session.dat"); File.WriteAllText(file, "first");
+        Made(root); net.Way = Way.Good; long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); string file = Path.Combine(root, "config", "session.dat");
+        if (OperatingSystem.IsWindows()) File.WriteAllBytes(file, System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes("first"), System.Text.Encoding.ASCII.GetBytes("opensmash session"), System.Security.Cryptography.DataProtectionScope.CurrentUser));   // (as Account keeps it there)
+        else File.WriteAllText(file, "first");
         net.Text["/auth/v1/token"] = ("{\"access_token\":\"x\",\"refresh_token\":\"second\",\"expires_in\":3600,\"user\":{\"id\":\"id1\"}}", ""); net.Text["/rest/v1/profiles"] = ("[{\"username\":\"Tester\",\"tag\":1}]", "");
         net.Text["/rest/v1/rpc/lobby_ticket"] = ($"\"id1|Tester|{now + 14400}|{now}.x\"", ""); OnlinePass.Look = TimeSpan.FromMilliseconds(100);
         var window = Opened(root); var c = window.Surface.Community; window.AccountInit(root); _ = window.AccountTakeUp(root);
