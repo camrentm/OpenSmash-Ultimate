@@ -110,6 +110,13 @@ if(args.Contains("--setup-pad"))
     try{SetupPadChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--browse"))
+{   // (only what the launcher and Browse mods tell each other with a controller, BrowseChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-browse-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{BrowseChecks.Run(only,args[^1]=="--browse"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--pad-tour"))
 {   // (only the walk over every page with a controller, PadTourChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-pads-").FullName;
@@ -554,6 +561,7 @@ try
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
     PadSignChecks.Run(root);
+    BrowseChecks.Run(root,null);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     SetupPadChecks.Run(root);
