@@ -1227,8 +1227,8 @@ public sealed partial class ClassicSurface
             p.Warp(text.On);
             InkName(g, p, px, ink, lit || job && item.Main ? 1 : 0, Color.Transparent);
         }
-        if (value && text.Lines.Length == 1)
-        {   // (an arrow before and after: it changes)
+        if (value && text.Lines.Length == 1 && _presets.Presets.Count > 0)
+        {   // (an arrow before and after: it changes. None while there is no preset to change to)
             float px = text.Px, half = NameWidth(UiLocaleText(text.Lines[0]), px) / 2, z = px * .34f, y = text.At[0].Y, gap = px * .9f;
             float left = Math.Min(text.MarkX, text.At[0].X - half) - gap, right = text.At[0].X + half + gap;
             using var b = new SolidBrush(A(ink));
