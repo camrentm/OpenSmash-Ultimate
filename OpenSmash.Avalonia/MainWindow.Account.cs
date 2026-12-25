@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         _standingPass?.Dispose(); _standingPass = null;
         try { _account = new Account(root) { OpenBrowser = Commands.OpenPath }; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { _account = null; }
-        if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && !Surface.Community.Busy) AccountForgotten(root); });
+        if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && !Surface.Community.Busy) AccountLook(); });
         var c = Surface.Community;
         c.AccountMode = AccountMode;
         c.AccountPage = _account?.Service.AccountPage != null;
@@ -79,6 +79,7 @@ public sealed partial class MainWindow
     /// <summary>what the player reads of a sign-in that failed; the log has all of it</summary>
     internal static string SignInSays(Exception e) =>
         e is not AccountException ? "The sign-in didn't work. Try again."
+        : e.Message.StartsWith(Account.Failed, StringComparison.Ordinal) ? "The sign-in didn't work. Try again."   // (what the browser brought back, in English and not for players: its tab says it too)
         : e.Message.StartsWith(Account.Unreachable, StringComparison.Ordinal) || e.Message.StartsWith("The accounts server answered", StringComparison.Ordinal) ? "Can't reach the accounts server. Check your internet connection."
         : e.Message;
 
@@ -88,6 +89,27 @@ public sealed partial class MainWindow
         if (_account == null || !_account.SignedIn) return null;
         try { return await _account.LobbyTicketAsync(); }
         catch (AccountException e) { Updater.Log(root, "leaderboard: no lobby ticket now: " + e.Message); return LobbyBoard.StoredTicket(root); }
+    }
+
+    /// <summary>the accounts server ended the session while the launcher was open (signed out everywhere, the account deleted): the card
+    /// went on showing the player, with no ticket for the lobbies and no numbers, until the next start signed them out</summary>
+    internal void AccountLook()
+    {
+        if (_account is not { Ended: true } || _communityRoot is not { } root || !Surface.Community.SignedIn) return;
+        Updater.Log(root, "account: the accounts server ended the session");
+        AccountGone(root);
+    }
+
+    Task AccountGone(string root)
+    {
+        var c = Surface.Community;
+        var signedOut = _account!.SignOutAsync();   // (this PC forgets the session at once, whatever the connection is like)
+        _standingPass?.Dispose(); _standingPass = null;
+        new OnlinePass(_account, root).Remove();
+        c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
+        c.Mastery = null; c.MasteryAsked = false; c.RankedMine = null; _rankedMineOf = "";
+        Surface.InvalidateVisual();
+        return signedOut;
     }
 
     /// <summary>the account's GSP, places, row and shown choice from the official lobbies, by the ticket</summary>
@@ -181,23 +203,10 @@ public sealed partial class MainWindow
                 if (_account?.Service.AccountPage is { } page) Commands.OpenPath(page);
                 break;
             case "community:signout" when _account != null:
-                var signedOut = _account.SignOutAsync();   // (this PC forgets the session at once, whatever the connection is like)
-                AccountForgotten(root);
-                await signedOut;
+                await AccountGone(root);
                 _ = CommunityRefresh();
                 break;
         }
-        Surface.InvalidateVisual();
-    }
-
-    /// <summary>signed out, here or on the accounts site: nothing of the account is shown or handed to the game any more</summary>
-    void AccountForgotten(string root)
-    {
-        var c = Surface.Community;
-        _standingPass?.Dispose(); _standingPass = null;
-        if (_account != null) new OnlinePass(_account, root).Remove();
-        c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
-        c.Mastery = null; c.MasteryAsked = false;
         Surface.InvalidateVisual();
     }
 

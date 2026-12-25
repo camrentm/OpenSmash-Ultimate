@@ -45,6 +45,7 @@ public sealed partial class MainWindow
             {
                 if (ProfileShown && !Surface.GameRunning && SteadyClock.UtcNow >= _healAt) _ = ProfileHeal();
                 if (LobbyShown && SteadyClock.UtcNow - _communityAt >= CommunityFeed.Every) _ = CommunityRefresh();
+                AccountLook();   // (MainWindow.Account.cs)
                 ConnectionTick();
             };
             _healTimer.Start();

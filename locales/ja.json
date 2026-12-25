@@ -1215,6 +1215,7 @@
     "This can take from 30 minutes to a few hours, and you can't play until it's done.": "30分から数時間かかることがあり、終わるまでプレイできません。",
     "Rebuild OpenSmash": "OpenSmash を再ビルド",
     "These folders take tens of GB. You can move them to another drive.": "これらのフォルダーは数十 GB あります。別のドライブに移動できます。",
+    "Can't tell where the game's folders are.": "ゲームのフォルダーの場所がわかりません。",
     "Saves about 14 GB, starting with the next build. Leave your game files where they are.": "次のビルドから約 14 GB 節約します。ゲームファイルは今の場所に置いたままにしてください。",
     "Get the newest OpenSmash.": "最新の OpenSmash を入手します。",
     "See and add your DLC.": "DLC の確認と追加をします。",

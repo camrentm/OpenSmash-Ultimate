@@ -65,11 +65,12 @@ namespace OpenSmash.Launcher
                     {
                         Rank = Int(p, "rank"), Fighter = p.TryGetProperty("fighter", out var f) && f.ValueKind == JsonValueKind.Number && f.TryGetInt32(out int k) ? k : -1,
                         Gsp = p.TryGetProperty("gsp", out var g) && g.ValueKind == JsonValueKind.Number && g.TryGetUInt32(out uint gsp) ? gsp : 0,
-                        Id = p.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String ? id.GetString() ?? "" : "",
-                        Name = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? Clean(n.GetString() ?? "") : "",
+                        Id = p.TryGetProperty("id", out var id) ? OpenSmash.Core.JsonText.Text(id) : "",
+                        Name = p.TryGetProperty("name", out var n) ? Clean(OpenSmash.Core.JsonText.Text(n)) : "",
                     };
                     if (row.Rank > 0) rows.Add(row);
                 }
+                if (rows.Count == 0 && players.GetArrayLength() > 0) return null;   // (rows, and not one that is a player's: not an empty board)
                 rows.Sort((a, b) => a.Rank.CompareTo(b.Rank));
                 int ranked = Int(r, "ranked");
                 return (rows.GetRange(0, Math.Min(take, rows.Count)), Math.Max(ranked, rows.Count));

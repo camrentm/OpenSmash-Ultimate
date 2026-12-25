@@ -14,6 +14,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -106,7 +107,8 @@ namespace OpenSmash.Core
     {
         public readonly AccountService Service;
         readonly string sessionFile;
-        readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        // (a page that redirects to itself was followed 50 times for every question)
+        readonly HttpClient http = new HttpClient(new HttpClientHandler { MaxAutomaticRedirections = 8 }) { Timeout = TimeSpan.FromSeconds(20) };
         string access, refresh;
         DateTime accessUntil;
         public Profile Me { get; private set; }
@@ -114,6 +116,11 @@ namespace OpenSmash.Core
         public bool SignedIn => Me != null && !string.IsNullOrEmpty(Me.Username);
         /// <summary>a session of an earlier start is kept on this PC (it may turn out to have been revoked)</summary>
         public bool HasSession => File.Exists(sessionFile);
+        /// <summary>the accounts server took the session back while this program had it (signed out everywhere, the account deleted):
+        /// it is not asked again, and what shows the account can say so</summary>
+        public bool Ended => endedWith != null;
+        string endedWith;           // (the refresh token it refused)
+        int signedOut;              // (how often this program signed out: an answer that was on its way then is nobody's)
         /// <summary>how the message of an AccountException begins when no answer came from the accounts server</summary>
         public const string Unreachable = "Cannot reach the accounts server: ";
         /// <summary>opens a URL in the player's browser (the launcher's own way; tests catch it)</summary>
@@ -134,16 +141,20 @@ namespace OpenSmash.Core
         {
             string rt = LoadRefresh();
             if (rt == null || !Service.Configured) return false;
-            try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = rt }); await LoadProfileAsync(); return true; }
-            catch (AccountException e) when (EndedBy(e)) { SignOutLocal(); return false; }
+            try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = rt }); }
+            catch (AccountException e) when (Refused(e)) { SignOutLocal(); return false; }
+            catch (Exception e) { error?.Invoke(e.Message); return false; }
+            // (the session is good: a profile that cannot be read just now, whatever the reason, does not end it)
+            try { await LoadProfileAsync(); return true; }
             catch (Exception e) { error?.Invoke(e.Message); return false; }
         }
 
-        /// <summary>the session was ended (signed out everywhere, or too old) while this program ran: signed out here too. On any thread</summary>
-        public Action SessionEnded;
+        /// <summary>the session is over: only the accounts server itself says so, a sign-in page or a filter of the network that
+        /// answers 401 does not</summary>
+        static bool Refused(AccountException e) => (e.Status == 400 || e.Status == 401) && IsObject(e.Body);
 
-        // (only the accounts server itself ends a session: a sign-in page or a filter of the network that says 401 does not)
-        static bool EndedBy(AccountException e) => (e.Status == 400 || e.Status == 401) && IsObject(e.Body);
+        /// <summary>the session was ended (signed out everywhere, or too old) while this program ran. On any thread</summary>
+        public Action SessionEnded;
 
         static bool IsObject(string text)
         {
@@ -168,36 +179,80 @@ namespace OpenSmash.Core
                     : Service.Url + "/auth/v1/authorize?provider=discord&redirect_to=" + Uri.EscapeDataString(redirect) +
                       "&code_challenge=" + Challenge(verifier) + "&code_challenge_method=s256";
                 OpenBrowser(url);
-                var until = SteadyClock.UtcNow.AddMinutes(10);
-                while (true)
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                timeout.CancelAfter(TimeSpan.FromMinutes(10));
+                // (a browser opens connections ahead that say nothing: they are read side by side, or the first one held up the
+                // answer, and the window with it, and then ended the sign-in)
+                var open = new List<Task<(TcpClient From, string Line)>>();
+                var next = listener.AcceptTcpClientAsync(timeout.Token).AsTask();
+                try
                 {
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                    timeout.CancelAfter(until - SteadyClock.UtcNow);
-                    TcpClient c;
-                    try { c = await listener.AcceptTcpClientAsync(timeout.Token); }
-                    catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new AccountException("The sign-in in the browser took too long: try again."); }
-                    using (c)
-                    using (var stream = c.GetStream())
+                    while (true)
                     {
-                        stream.ReadTimeout = 5000;
-                        string line = new StreamReader(stream, Encoding.ASCII).ReadLine() ?? "";
-                        var cb = Callback.Parse(line, state);
-                        bool ours = cb.Code != null || cb.RefreshToken != null;
-                        string text = ours ? "Signed in: go back to the OpenSmash launcher. You can close this tab."
-                                    : cb.Error != null ? "The sign-in did not work: " + cb.Error : "This is the OpenSmash launcher's sign-in: nothing to do here.";
-                        Reply(stream, text);
-                        if (cb.Error != null) throw new AccountException("The sign-in did not work: " + cb.Error);
-                        if (!ours) continue;          // (a stray request: favicon, another page)
-                        if (cb.Code != null)
-                            await TokenAsync("pkce", new Dictionary<string, string> { ["auth_code"] = cb.Code, ["code_verifier"] = verifier });
-                        else
-                            await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = cb.RefreshToken });
-                        await LoadProfileAsync();
-                        return;
+                        if (await Task.WhenAny(open.Cast<Task>().Append(next)) == next)
+                        {
+                            try { open.Add(FirstLine(await next, timeout.Token)); }
+                            catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new AccountException("The sign-in in the browser took too long: try again."); }
+                            next = listener.AcceptTcpClientAsync(timeout.Token).AsTask();
+                            continue;
+                        }
+                        var said = open.First(t => t.IsCompleted); open.Remove(said);
+                        var (c, line) = await said;
+                        using (c)
+                        {
+                            if (line == "") continue;
+                            var cb = Callback.Parse(line, state);
+                            bool ours = cb.Code != null || cb.RefreshToken != null;
+                            string text = ours ? "Signed in: go back to the OpenSmash launcher. You can close this tab."
+                                        : cb.Error != null ? "The sign-in did not work: " + cb.Error : "This is the OpenSmash launcher's sign-in: nothing to do here.";
+                            try { Reply(c.GetStream(), text); } catch (Exception e) when (e is IOException || e is InvalidOperationException) { }   // (the tab was closed: what it brought counts)
+                            if (cb.Error != null) throw new AccountException(Failed + cb.Error);
+                            if (!ours) continue;          // (a stray request: favicon, another page)
+                            string had = refresh;
+                            async Task Rest()
+                            {
+                                if (cb.Code != null)
+                                    await TokenAsync("pkce", new Dictionary<string, string> { ["auth_code"] = cb.Code, ["code_verifier"] = verifier });
+                                else
+                                    await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = cb.RefreshToken });
+                                await LoadProfileAsync();
+                            }
+                            var rest = Rest();
+                            try { await rest.WaitAsync(cancel); }
+                            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+                            {   // (stopped while the server takes its time: at once, and its answer is nobody's)
+                                if (refresh != had) SignOutLocal(); else signedOut++;
+                                _ = rest.ContinueWith(d => _ = d.Exception, TaskScheduler.Default);
+                                throw;
+                            }
+                            return;
+                        }
                     }
                 }
+                finally { timeout.Cancel(); foreach (var t in open) _ = t.ContinueWith(d => d.Result.From.Dispose(), TaskScheduler.Default); _ = next.ContinueWith(d => { if (d.IsCompletedSuccessfully) d.Result.Dispose(); else _ = d.Exception; }, TaskScheduler.Default); }
             }
             finally { listener.Stop(); }
+        }
+
+        /// <summary>how the message of an AccountException begins when the browser came back with an error in place of a sign-in</summary>
+        public const string Failed = "The sign-in did not work: ";
+
+        /// <summary>the first line a connection sends; "" when it ends, or nothing more is waited for, without one. Never throws</summary>
+        static async Task<(TcpClient, string)> FirstLine(TcpClient c, CancellationToken cancel)
+        {
+            var line = new StringBuilder(); var buf = new byte[2048];
+            try
+            {
+                var stream = c.GetStream(); int n;
+                while (line.Length < 65536 && (n = await stream.ReadAsync(buf, cancel)) > 0)
+                {
+                    line.Append(Encoding.ASCII.GetString(buf, 0, n));
+                    string so = line.ToString(); int end = so.IndexOf('\n');
+                    if (end >= 0) return (c, so.Substring(0, end).TrimEnd('\r'));
+                }
+            }
+            catch (Exception e) when (e is IOException || e is OperationCanceledException || e is SocketException || e is ObjectDisposedException || e is InvalidOperationException) { }
+            return (c, "");
         }
 
         /// <summary>what came back to the loopback address: "GET /callback/&lt;state&gt;?code=.. HTTP/1.1" (Supabase's PKCE) or
@@ -249,6 +304,7 @@ namespace OpenSmash.Core
 
         void SignOutLocal()
         {
+            signedOut++; endedWith = null;
             access = refresh = null; Me = null; ticketKept = null;
             try { File.Delete(sessionFile); } catch { }
         }
@@ -262,10 +318,12 @@ namespace OpenSmash.Core
         {
             string again = ticketKept;
             if (again != null && Reusable(again, Me?.Id, ticketKeptAt, DateTime.UtcNow, TicketReuse)) return again;
+            int mine = signedOut;
             await EnsureAccessAsync();
             string answer = await RequestAsync("POST", "/rest/v1/rpc/lobby_ticket", "{}", access), t = null;
             try { t = JsonSerializer.Deserialize<string>(answer); } catch (JsonException) { }
             if (OnlinePass.Expiry(t) == 0) throw new AccountException("The accounts server answered with something that is no ticket");
+            if (mine != signedOut) throw new AccountException("Not signed in.");   // (signed out while it was on its way)
             ticketKept = t; ticketKeptAt = DateTime.UtcNow;
             return t;
         }
@@ -327,14 +385,14 @@ namespace OpenSmash.Core
                 // token is used again, so a token in the file that this program did not write is the newer one)
                 string onDisk = LoadRefresh(false);
                 if (onDisk != null && onDisk != sessionSeen) { refresh = onDisk; sessionSeen = onDisk; }
-                if (refresh == null) throw new AccountException("Not signed in.");
-                try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh }); }
-                catch (AccountException e) when (EndedBy(e))
-                {   // (another program of this user was just quicker: its token is in the file now)
-                    onDisk = LoadRefresh(false);
-                    if (onDisk == null || onDisk == sessionSeen) { SignOutLocal(); SessionEnded?.Invoke(); throw new AccountException("Not signed in."); }
-                    refresh = sessionSeen = onDisk;
-                    await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+                if (refresh == null || refresh == endedWith) throw new AccountException("Not signed in.");
+                string used = refresh; int mine = signedOut;
+                try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = used }); }
+                catch (AccountException e) when (Refused(e))
+                {   // (unless another program renewed it in this moment: its token is in the file for the next time)
+                    string now = LoadRefresh(false);
+                    if (mine == signedOut && (now == null || now == used)) { endedWith = used; SessionEnded?.Invoke(); }
+                    throw;
                 }
             }
             finally { renewing.Release(); }
@@ -342,25 +400,38 @@ namespace OpenSmash.Core
 
         async Task TokenAsync(string grant, Dictionary<string, string> body)
         {
+            int mine = signedOut;
             string text = await RequestAsync("POST", "/auth/v1/token?grant_type=" + grant, JsonSerializer.Serialize(body), null);
-            using var d = JsonDocument.Parse(text);
-            var r = d.RootElement;
-            access = r.GetProperty("access_token").GetString();
-            refresh = r.GetProperty("refresh_token").GetString();
-            accessUntil = SteadyClock.UtcNow.AddSeconds(r.GetProperty("expires_in").GetDouble() - 60);
-            var user = r.GetProperty("user");
-            string id = user.GetProperty("id").GetString();
-            string email = user.TryGetProperty("email", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : "";
-            string discord = null;
-            if (user.TryGetProperty("identities", out var ids) && ids.ValueKind == JsonValueKind.Array)
-                foreach (var i in ids.EnumerateArray())
-                    if (i.TryGetProperty("provider", out var p) && p.GetString() == "discord" && i.TryGetProperty("id", out var did))
-                        discord = did.ValueKind == JsonValueKind.String ? did.GetString() : did.ToString();
+            // (all of it is read before any of it counts: half an answer left a session without its token, "Not signed in" until the next start)
+            string newAccess, newRefresh, id, email, discord = null; double seconds;
+            try
+            {
+                using var d = JsonDocument.Parse(text);
+                var r = d.RootElement;
+                newAccess = r.GetProperty("access_token").GetString();
+                newRefresh = r.GetProperty("refresh_token").GetString();
+                seconds = r.TryGetProperty("expires_in", out var ex) && ex.ValueKind == JsonValueKind.Number && ex.TryGetDouble(out double given) ? Math.Clamp(given, 0, 30 * 86400) : 3600;
+                var user = r.GetProperty("user");
+                id = user.GetProperty("id").GetString();
+                email = user.TryGetProperty("email", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : "";
+                if (user.TryGetProperty("identities", out var ids) && ids.ValueKind == JsonValueKind.Array)
+                    foreach (var i in ids.EnumerateArray())
+                        if (i.ValueKind == JsonValueKind.Object && i.TryGetProperty("provider", out var p) && p.ValueKind == JsonValueKind.String && p.GetString() == "discord" && i.TryGetProperty("id", out var did))
+                            discord = did.ValueKind == JsonValueKind.String ? did.GetString() : did.ToString();
+            }
+            catch (Exception e) when (NoAnswer(e)) { throw new AccountException(Unreachable + "its answer is no session (" + e.Message + ")"); }
+            if (string.IsNullOrEmpty(newAccess) || string.IsNullOrEmpty(newRefresh) || string.IsNullOrEmpty(id)) throw new AccountException(Unreachable + "its answer is no session");
+            if (mine != signedOut) throw new AccountException("Not signed in.");   // (signed out while it was on its way: it brought the session back)
+            access = newAccess; refresh = newRefresh; endedWith = null;
+            accessUntil = SteadyClock.UtcNow.AddSeconds(seconds - 60);
             // (a refresh keeps the profile already read: SSBU Arena 0.2.29, an empty name went to the game)
             if (Me != null && Me.Id == id) { Me.Email = email; Me.DiscordId = discord ?? Me.DiscordId; }
             else Me = new Profile { Id = id, Email = email, DiscordId = discord };
             SaveRefresh(refresh);
         }
+
+        /// <summary>what reading an answer throws that is not JSON, or JSON of another shape</summary>
+        static bool NoAnswer(Exception e) => e is JsonException || e is InvalidOperationException || e is KeyNotFoundException || e is FormatException;
 
         /// <summary>signed in always means a username: a session without a readable profile is no session</summary>
         async Task LoadProfileAsync()
@@ -372,9 +443,11 @@ namespace OpenSmash.Core
                 var row = d.RootElement[0];
                 string name = row.TryGetProperty("username", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
                 if (string.IsNullOrWhiteSpace(name)) throw new AccountException("This account has no username yet: choose one on the account page.");
-                Me.Username = name;
-                Me.Tag = row.TryGetProperty("tag", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetInt32() : 0;
+                int tag = row.TryGetProperty("tag", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt32(out int number) ? number : 0;
+                if (Me is not { } me) throw new AccountException("Not signed in.");   // (signed out meanwhile)
+                (me.Username, me.Tag) = (name, tag);
             }
+            catch (Exception e) when (NoAnswer(e)) { Me = null; throw new AccountException(Unreachable + "its answer is no profile (" + e.Message + ")"); }
             catch { Me = null; throw; }
         }
 
@@ -418,14 +491,18 @@ namespace OpenSmash.Core
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(sessionFile));
                 byte[] data = Encoding.UTF8.GetBytes(token);
+                // (beside it first, then in its place: another program that read it meanwhile, or a PC that lost its power, found half
+                // a token, and the server ends a session for that)
+                string tmp = sessionFile + ".tmp";
                 if (OperatingSystem.IsWindows())
-                    File.WriteAllBytes(sessionFile, ProtectedData.Protect(data, Entropy, DataProtectionScope.CurrentUser));
+                    File.WriteAllBytes(tmp, ProtectedData.Protect(data, Entropy, DataProtectionScope.CurrentUser));
                 else
                 {
-                    using (File.Create(sessionFile)) { }
-                    File.SetUnixFileMode(sessionFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                    File.WriteAllBytes(sessionFile, data);
+                    using (File.Create(tmp)) { }
+                    File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                    File.WriteAllBytes(tmp, data);
                 }
+                File.Move(tmp, sessionFile, true);
                 sessionSeen = token;
             }
             catch { }
