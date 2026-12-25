@@ -384,6 +384,7 @@ public sealed partial class ClassicSurface
     float CornerWidth(int W) => _corner is { } c && !HasPrompt ? Within(NameWidth(c.Label, 30 * _s) + 190 * _s, 290 * _s, W * .62f) : 0;
     void PaintSettingsCorner(Graphics g, int W, int H)
     {
+        _cornerPage = PageNow;
         if (_corner is not { } c) return;
         float s = _s, w = CornerWidth(W);
         if (w == 0) return;
@@ -398,7 +399,8 @@ public sealed partial class ClassicSurface
         Poly(g, Color.FromArgb(255, 34, 34, 36), (x + k, y), (W, y), (W, H), (x, H));
         Color yellow = chosen && c.On ? Vivid(PageColor()) : c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
         Poly(g, yellow, (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
-        DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
+        // (with a controller, Start's sign instead of the mark: PadSigns.cs)
+        if (!c.On || PaintStart(g, c.Id, x + (black + k) / 2, y + h / 2 + 2 * s, MathF.Round(38 * s), true) == 0) DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
         PaintName(g, c.Label, x + (black + k / 2 + w) / 2, y + h / 2 + 3 * s, px, chosen && c.On ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         if (white > 0) Poly(g, ArtworkTheme.Fade(Color.White, white), (x + k, y), (W, y), (W, H), (x, H));

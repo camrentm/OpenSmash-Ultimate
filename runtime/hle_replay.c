@@ -33,6 +33,7 @@
 
 int game_fight_on(void);     /* (hle_fight_test.c, as the next) */
 int fight_test_entry(Cpu *c, u64 boma);
+void fight_test_over(long long frames);
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
@@ -203,6 +204,17 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
                 script.frames, who[entry].off, who[entry].plain);
 }
 
+/* (the game's main thread, once a frame) */
+static void frame_end(Cpu *c, const u64 args[8], void *unused) {
+    (void)c; (void)args; (void)unused;
+    static long long off;
+    long long line = 0;
+    for (int i = 0; i < REPLAY_PLAYERS; i++) if (who[i].frame > line) line = who[i].frame;
+    if (!line) return;
+    off = game_fight_on() ? 0 : off + 1;
+    if (replay_over(line, script.frames, off)) fight_test_over(line);
+}
+
 /* (main, before the game runs) */
 void replay_start(void) {
     const char *file = getenv("SSBU_REPLAY"), *plain = getenv("SSBU_REPLAY_PLAIN"), *hide = getenv("SSBU_REPLAY_HIDE");
@@ -218,4 +230,5 @@ void replay_start(void) {
     if (hidden) display_hide();
     fprintf(stderr, "[replay] %u players, %u frames\n", script.players, script.frames);
     frame_hook_add(FRAME_HOOK_LINE, FRAME_ORDER_FIGHT_TEST + 10, frame_line, NULL, NULL);
+    frame_hook_add(FRAME_HOOK_END, FRAME_ORDER_FIGHT_TEST + 10, NULL, frame_end, NULL);
 }

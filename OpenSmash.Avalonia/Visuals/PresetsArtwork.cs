@@ -26,7 +26,13 @@ public sealed partial class ClassicSurface
     Rect _presetNameRect;
 
     /// <summary>the presets as the file has them now</summary>
-    internal LaunchPresets PresetsReload() => _presets = Project == null ? new LaunchPresets() : LaunchPresets.Load(Project.Root);
+    internal LaunchPresets PresetsReload()
+    {
+        _presets = Project == null ? new LaunchPresets() : LaunchPresets.Load(Project.Root);
+        // (HDR's folders could be picked while they were listed as mods, and it never runs with others: such a preset played nothing)
+        if (HdrFiles is { } hdr) foreach (var preset in _presets.Presets) preset.Mods.RemoveAll(hdr.OwnsFolder);
+        return _presets;
+    }
 
     /// <summary>the installed mods (folder -> on), without the code patches' switch</summary>
     internal Dictionary<string, bool> InstalledMods() => RealMods.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First().Enabled);
@@ -186,7 +192,7 @@ public sealed partial class ClassicSurface
             if (id == "ps:ask:cancel") PresetAskClose();
             else if (PresetPicking) ActivatePicker(id);   // (PresetPicker.cs)
             else if (id == "ps:ask:save") PresetAskDone();
-            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => { _presetName.Text = v; _hover = "ps:ask:save"; }, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
+            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => { _presetName.Text = v; _hover = PresetNamed ? "ps:ask:save" : "ps:ask:name"; }, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
             return true;
         }
         if (ModsHeld && (id.StartsWith("modtoggle:") || id.StartsWith("modrow:") || id.StartsWith("modpick:"))) { Refuse(Avalonia.Input.Key.Right); return true; }   // (PresetNote says why)
@@ -265,6 +271,7 @@ public sealed partial class ClassicSurface
                 _presetName.Resources["TextControlBorderBrush" + state] = Avalonia.Media.Brushes.Transparent;
             }
             _presetName.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Escape) { PresetAskKey(e.Key); e.Handled = true; } };
+            _presetName.TextChanged += (_, _) => InvalidateVisual();   // (Save is grey as long as there is no name)
             _presetName.SelectionBrush = Avalonia.Media.Brush.Parse(Hex(PillYellow));   // (as the other boxes: Look.cs)
             LogicalChildren.Add(_presetName); VisualChildren.Add(_presetName);
         }
@@ -280,6 +287,7 @@ public sealed partial class ClassicSurface
         if (key == Key.Escape) PresetAskClose();
         else if (key == Key.Enter) PresetAskDone();
     }
+    bool PresetNamed => LaunchPresets.CleanName(_presetName?.Text) != "";
     void PresetAskDone()
     {
         string name = LaunchPresets.CleanName(_presetName.Text);
@@ -309,7 +317,7 @@ public sealed partial class ClassicSurface
         if (PresetPicking) { PaintPicker(g, W, H); return; }   // (PresetPicker.cs)
         bool rename = _presetAsk == "rename";
         Ask(g, W, H, new("preset:" + _presetAsk, rename ? "Rename preset" : "New preset", [],
-            [new("ps:ask:cancel", "Cancel"), new("ps:ask:save", "Save", true)], 600, 50, (d, x, y, w) =>
+            [new("ps:ask:cancel", "Cancel"), new("ps:ask:save", "Save", true, PresetNamed)], 600, 50, (d, x, y, w) =>
             {
                 if (_presetName == null) return;
                 float s = _s;

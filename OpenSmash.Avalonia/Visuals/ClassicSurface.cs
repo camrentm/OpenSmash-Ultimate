@@ -89,6 +89,8 @@ public sealed partial class ClassicSurface : Control
     string _operationLabel="Working";
     public void SetOperationLabel(string label){_operationLabel=label;_loadLabel=label;_loadProgress=-1;InvalidateVisual();}
     float _loadProgress=-1;
+    /// <summary>how far the running job is, and at what: the strip along the window's bottom shows both</summary>
+    public void SetOperationProgress(string label,float done){_operationLabel=label;_loadLabel=label;_loadProgress=done;InvalidateVisual();}
 
     string _gamePath="",_keysPath="",_fwPath="";
     string _gameStatus="Not chosen",_keysStatus="Not chosen",_fwStatus="Optional: open-source fonts will be used";
@@ -167,7 +169,9 @@ public sealed partial class ClassicSurface : Control
     public string SavedModsFile(Project project)=>project.PathIn("build","work","launcher_mods.json");
     void ShowSavedMods(Project project)
     {
-        var folders=Reading<List<string>>(()=>Directory.Exists(project.PathIn("mods"))?Directory.GetDirectories(project.PathIn("mods")).Select(path=>Path.GetFileName(path)).ToList():[],[]);
+        var hdr=new OpenSmash.Core.HdrInstall(project.Root);
+        var folders=Reading<List<string>>(()=>Directory.Exists(project.PathIn("mods"))?Directory.GetDirectories(project.PathIn("mods")).Select(path=>Path.GetFileName(path)).Where(IsMod).ToList():[],[]);
+        bool IsMod(string name)=>!name.StartsWith('.')&&!hdr.OwnsFolder(name);   // (as tools/mods.py lists them)
         try
         {
             string saved=SavedModsFile(project);
@@ -176,7 +180,7 @@ public sealed partial class ClassicSurface : Control
                 string json=File.ReadAllText(saved);
                 using(var doc=JsonDocument.Parse(json))
                 {
-                    var names=doc.RootElement.GetProperty("mods").EnumerateArray().Select(m=>m.GetProperty("name").GetString()??"").Where(n=>!n.StartsWith(':'));
+                    var names=doc.RootElement.GetProperty("mods").EnumerateArray().Select(m=>m.GetProperty("name").GetString()??"").Where(n=>!n.StartsWith(':')&&!hdr.OwnsFolder(n));
                     if(names.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(folders)){SetMods(json);return;}
                 }
             }
@@ -237,7 +241,7 @@ public sealed partial class ClassicSurface : Control
         if(view=="settings"){_sideColumn=_view is not ("rooms" or "setup");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
         if(view=="setup") { bool opened=!IsInstaller&&Project?.IsBuilt==true;IsInstaller=true; _view="setup"; if(opened){(_gamePath,_keysPath,_fwPath)=("","","");LoadFolders();}else CheckFolders(); }   // (opened from the finished install: the files in use, not some that were chosen and left)
-        else { IsInstaller=false; _view=view; }
+        else { IsInstaller=false; _view=view; if(view==ModsHome)MarketplaceAhead(); }   // (Marketplace.cs: Browse mods starts unseen)
         _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
@@ -326,7 +330,7 @@ public sealed partial class ClassicSurface : Control
     void PaintWindow(Graphics g,int W,int H)
     {
         g.GridFit=IsInstaller;_screen=g;HoldStill();   // (Calm.cs)
-        ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
+        ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;StartPainted="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
         _hits.Clear();_cant.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
         if(IsInstaller)
         {

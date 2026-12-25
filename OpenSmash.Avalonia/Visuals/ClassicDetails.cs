@@ -325,6 +325,7 @@ public sealed partial class ClassicSurface
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
         {
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
+            if(HdrFiles?.OwnsFolder(name)==true)continue;   // (HDR has its own menu on Play. tools/mods.py leaves it out too; one from before that did not)
             bool on=Bool(item,"enabled")??true;
             string group=Str(item,"group");
             _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),FileId=item.TryGetProperty("file_id",out var file)&&file.ValueKind is JsonValueKind.Number or JsonValueKind.String?file.ToString():"",Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Skipped=(int)(Num(item,"skipped")??0)});
