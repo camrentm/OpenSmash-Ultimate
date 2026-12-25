@@ -51,7 +51,7 @@ static class WindowChecks
         Back(); Check(s.CurrentView == "play", "window: then it leaves the page: " + s.CurrentView);
         s.Navigate("settings"); for (int tab = 0; tab < 8; tab++) { s.Activate("tab:" + tab); Frame(); if (Value("_settingsMaxScroll") > 0) break; }
         window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame(); float at = Scrolled();
-        Check(at > 0, "window: the wheel scrolls Settings");
+        Check(at > 0, $"window: the wheel scrolls Settings: {at} of {Value("_settingsMaxScroll")}, {window.ClientSize}, {s.CurrentView}, question {s.HasPrompt}");
         s.SetMods("{\"mods\":[" + string.Join(",", Enumerable.Range(1, 60).Select(i => $"{{\"name\":\"m{i}\",\"title\":\"Mod {i}\",\"enabled\":true}}")) + "]}"); s.Navigate("mods"); Frame();
         int Mods() => (int)typeof(ClassicSurface).GetField("_modScroll", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
         void Stroke(double by, int parts) { for (int i = 0; i < parts; i++) { s.FrozenTime += .01; window.MouseWheel(new Point(500, 500), new Vector(0, by)); } Jobs(); }

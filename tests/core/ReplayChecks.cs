@@ -26,6 +26,8 @@ static class ReplayChecks
         check(a.Version == 4 && a.Frames.Count == 400 && a.Length == 400 && a.When.ToUniversalTime() == When, "a replay's frames and date are read");
         check(a.Players.Select(p => p.Name).SequenceEqual(new[] { "One", "Zwölf" }) && a.Players[0].Fighter == "mario" && a.Players[1].Fighter == "ptrainer", "a replay's players and fighters are named");
         static string Called(string fighter, int colour) => new ReplayPlayer { Chara = ReplayNames.Hash40("ui_chara_" + fighter), Colour = colour }.CostumeName;
+        ulong flame = 0xc10073143829f67e, light = 0xc1007414c6fc852a;      // (as the records of played matches hold them)
+        check(ReplayNames.Fighter(flame) == "eflame" && ReplayNames.Fighter(light) == "elight" && ReplayNames.FighterInGame(flame) == "flame_first" && ReplayNames.FighterInGame(ReplayNames.Hash40("ui_chara_popo")) == "popo" && ReplayNames.FighterInGame(1) == null, "Pyra and Mythra are known by the names a match has them under");
         check(Called("pickel", 0) == null && Called("pickel", 3) == "Alex" && Called("pickel", 7) == "Enderman" && Called("koopajr", 2) == "Roy" && Called("mario", 1) == null, "costumes with a name of their own have it");
         check(ReplayNames.Stage(a.Stage) == "Battlefield" && a.Lines.Count == 7 && a.Lines[4].Passable && !a.Lines[0].Passable && a.Blast == (-240, 240, 192, -140), "a replay's stage and blast zones are read");
         check(a.Me == 0 && a.Won == null, "a match without an end has no winner");
@@ -37,6 +39,7 @@ static class ReplayChecks
 
         // the match in the game: on a copy of the save, which alone is completed
         string root = Path.Combine(dir, "game"), save = CompleteSave.SaveFile(root); check(ReplayGame.Fits(a) && !ReplayGame.HasSave(root), "a match fits the game; without a save there is nothing to play it on");
+        var body = a.Frames[200].Main[1]; a.Frames[200].Main[1] = null; bool gone = ReplayGame.Fits(a); var others = a.Frames[200].Others; a.Frames[200].Others = new() { (1, body) }; check(gone && !ReplayGame.Fits(a), "a match in which somebody changes into another fighter does not"); (a.Frames[200].Main[1], a.Frames[200].Others) = (body, others);
         Directory.CreateDirectory(Path.GetDirectoryName(save)); var kept = new byte[CompleteSave.Size]; BitConverter.GetBytes(CompleteSave.Size).CopyTo(kept, 0); BitConverter.GetBytes(CompleteSave.Format).CopyTo(kept, 4); BitConverter.GetBytes(CompleteSave.Version1305).CopyTo(kept, 8); foreach (int n in CompleteSave.Starters) kept[CompleteSave.Flags + 8 * n] = 1; File.WriteAllBytes(save, kept);
         for (int again = 0; again < 2; again++)
         {

@@ -26,7 +26,13 @@ public sealed partial class ClassicSurface
     Rect _presetNameRect;
 
     /// <summary>the presets as the file has them now</summary>
-    internal LaunchPresets PresetsReload() => _presets = Project == null ? new LaunchPresets() : LaunchPresets.Load(Project.Root);
+    internal LaunchPresets PresetsReload()
+    {
+        _presets = Project == null ? new LaunchPresets() : LaunchPresets.Load(Project.Root);
+        // (HDR's folders could be picked while they were listed as mods, and it never runs with others: such a preset played nothing)
+        if (HdrFiles is { } hdr) foreach (var preset in _presets.Presets) preset.Mods.RemoveAll(hdr.OwnsFolder);
+        return _presets;
+    }
 
     /// <summary>the installed mods (folder -> on), without the code patches' switch</summary>
     internal Dictionary<string, bool> InstalledMods() => RealMods.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.First().Enabled);

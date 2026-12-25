@@ -121,6 +121,7 @@ public sealed partial class ClassicSurface
             case Key.Left or Key.Right or Key.Up or Key.Down when _roomAsking != null: Bump(key); break;
             case Key.Back or Key.Delete when CodeOpen: string had = _roomTyped; RoomErase(key == Key.Delete); if (_roomTyped != had) Sound(MenuSound.Erase); break;
             case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
+            case Key.Left or Key.Right when choices[at] == ModdedPresetId && _presets.Presets.Count > 0: NextModdedPreset(key == Key.Left ? -1 : 1); Sound(MenuSound.Move); break;   // (PlayModded.cs: its arrows)
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 _sel = !_playSpots.Any(p => p.Id == choices[at]) ? Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1)   // (not drawn yet: in their order)
                     : Neighbour(_playSpots, choices[at], key) is { } next && Array.IndexOf(choices, next) is >= 0 and var to ? to : at;   // (Moves.cs)
@@ -1115,6 +1116,7 @@ public sealed partial class ClassicSurface
         var fills = MarkBox(job ? "note" : kind);   // (laid out by what is seen of a mark: a pad is wide and low, a bolt narrow and high)
         bool tall = !_playRows && w < h * look.Above;
         var inner = Wider(shape, -Math.Min((item.Main ? 40 : 34) * s, h * .28f));
+        if (item.Id == ModdedPresetId) { float mid = (l + r) / 2, arrow = 44 * s; inner = inner.Select(p => (p.X > mid ? p.X - arrow : p.X + arrow, p.Y)).ToArray(); }   // (room for its arrows: PaintMenuTile)
         float y0 = inner.Min(p => p.Y) + 1, y1 = inner.Max(p => p.Y) - 1;
         // (above one another: each in the middle of the tile at its own height, so that the group leans as the tile does)
         float Lean(float y) => !tall || at.Length != 4 ? 0 : ((at[0].X + at[1].X) * (1 - y / h) + (at[3].X + at[2].X) * (y / h) - l - r) / 2;
@@ -1148,7 +1150,7 @@ public sealed partial class ClassicSurface
         }
         string label = UiLocaleText(item.Label); full = Math.Min(full, most);
         var one = Best(label.Split('\n'), full);
-        if (one.Lines.Length > 1 || !label.Contains(' ') || one.Px > full * (tall || job ? .86f : .72f)) return one;
+        if (one.Lines.Length > 1 || !label.Contains(' ') || item.Id == ModdedPresetId || one.Px > full * (tall || job ? .86f : .72f)) return one;
         // (in two lines, cut where they come out most alike, if that makes the name larger)
         int cut = Enumerable.Range(0, label.Length).Where(i => label[i] == ' ').MinBy(i => Math.Max(NameWidth(label[..i], 100), NameWidth(label[(i + 1)..], 100)));
         var two = Best([label[..cut], label[(cut + 1)..]], tall ? full : Math.Min(full, h * (job ? .36f : .3f)));
@@ -1169,8 +1171,9 @@ public sealed partial class ClassicSurface
         float s = _s;
         Color bright = look.Lit ?? Vivid(c), above = ArtworkTheme.Mix(bright, Color.Black, .1f);   // (the selected tile runs from this down to bright)
         if (item.Tint is { } tint) { c = tint; if (item.Main) above = Vivid(tint); else { bright = Vivid(tint); above = ArtworkTheme.Mix(bright, Color.Black, .1f); } }
-        bool lit = on && item.On, job = item.Id == "";
+        bool lit = on && item.On, job = item.Id == "", value = item.Id == ModdedPresetId;   // (a value to switch, not a place to go: PlayModded.cs)
         Color dark = ArtworkTheme.Mix(c, Color.Black, item.Tint == null ? look.Dark : .66f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
+        if (value) (dark, pale) = (ArtworkTheme.Mix(c, Color.White, .88f), ArtworkTheme.Mix(c, Color.Black, .62f));   // (pale, its words dark)
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         var inside = at;
         if (lit)
@@ -1224,6 +1227,14 @@ public sealed partial class ClassicSurface
             foreach (var (letter, x) in Spaced(line).At) p.AddString(letter, f.FontFamily, (int)f.Style, px, new PointF(x0 + x * k, y), ArtworkTheme.Typo);
             p.Warp(text.On);
             InkName(g, p, px, ink, lit || job && item.Main ? 1 : 0, Color.Transparent);
+        }
+        if (value && text.Lines.Length == 1 && _presets.Presets.Count > 0)
+        {   // (an arrow before and after: it changes. None while there is no preset to change to)
+            float px = text.Px, half = NameWidth(UiLocaleText(text.Lines[0]), px) / 2, z = px * .34f, y = text.At[0].Y, gap = px * .9f;
+            float left = Math.Min(text.MarkX, text.At[0].X - half) - gap, right = text.At[0].X + half + gap;
+            using var b = new SolidBrush(A(ink));
+            g.FillPolygon(b, new[] { text.On.At(left, y - z), text.On.At(left - z * 1.2f, y), text.On.At(left, y + z) });
+            g.FillPolygon(b, new[] { text.On.At(right, y - z), text.On.At(right + z * 1.2f, y), text.On.At(right, y + z) });
         }
         _alpha = dim;
     }

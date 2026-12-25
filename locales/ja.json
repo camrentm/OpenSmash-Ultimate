@@ -1984,6 +1984,19 @@
     "Could not put your mods back": "自分のMODに戻せませんでした",
     "The mods you had on before the preset are not back yet. OpenSmash tries again at the next start.": "プリセットを使う前にオンだったMODにまだ戻っていません。次にOpenSmashを起動したときにもう一度試します。",
     "\"{0}\" has mods that are no longer installed: {1}. Install them again, or take them out of the preset.": "「{0}」にはインストールされていないMODがあります: {1}。もう一度インストールするか、プリセットから外してください。",
-    "A preset is a set of mods to play with. Make one, then add mods to it.": "プリセットは、プレイに使うMODの組み合わせです。1つ作って、MODを追加しましょう。"
+    "A preset is a set of mods to play with. Make one, then add mods to it.": "プリセットは、プレイに使うMODの組み合わせです。1つ作って、MODを追加しましょう。",
+    "Manage mods": "MODを管理",
+    "Your mods, presets, plugins and new mods.": "自分のMOD、プリセット、プラグイン、新しいMODはこちらです。",
+    "No preset": "プリセットなし",
+    "No presets yet. Make one to switch sets of mods here.": "プリセットはまだありません。作成すると、ここでMODのセットを切り替えられます。",
+    "Preset {0} of {1}. Press to switch.": "プリセット {0}/{1}。押すと切り替わります。",
+    "Play starts what is on in Your mods. Press to switch to a preset.": "「プレイ」は「自分のMOD」でオンのものを起動します。押すとプリセットに切り替わります。",
+    "Downloading {0}": "{0}をダウンロード中",
+    "Unpacking {0}": "{0}を展開中",
+    "Adding {0} to the game": "{0}をゲームに追加中",
+    "the mod": "MOD",
+    "Close anyway": "それでも閉じる",
+    "Wait": "待つ",
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "今閉じるとこの作業は止まります。途中のものは片付けられ、ほかのMODはそのままです。"
   }
 }

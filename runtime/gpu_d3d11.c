@@ -1824,7 +1824,20 @@ static u32 prewarm_queue_common(Shader **head, Shader **tail, Prewarm ***order, 
     if (set && *set == '0') return 0;
     return prewarm_queue_named("shader_prewarm_common.txt", prewarm_list_total(), head, tail, order, cap, queued, listed);
 }
-/* (the same for any list: shader_prewarm.txt, shader_prewarm_first.txt) */
+/* Cache file names in one order whatever their case, as the file system compares them. */
+static int found_by_name(const void *a, const void *b) {
+    const unsigned char *x = (const unsigned char *)((const Found *)a)->name, *y = (const unsigned char *)((const Found *)b)->name;
+    for (;; x++, y++) {
+        int c = *x >= 'A' && *x <= 'Z' ? *x + 32 : *x, d = *y >= 'A' && *y <= 'Z' ? *y + 32 : *y;
+        if (c != d || !c) return c - d;
+    }
+}
+
+/* (the same for any list: shader_prewarm.txt, shader_prewarm_first.txt)
+ * Which listed programs the cache holds is looked up in one listing of the folder, not asked of the file system name
+ * by name: a list has some 18,000 names, and on an exFAT drive each question takes longer the more files the folder
+ * holds (measured 2026-12-25, 18,383 names: 7 s with 1,406 files in the folder, 50 s with 7,224, the Vulkan
+ * renderer's .spv files among them, all before the first frame). */
 static u32 prewarm_queue_named(const char *list, u32 total, Shader **head, Shader **tail, Prewarm ***order, u32 *cap, u32 *queued, u32 *listed) {
     if (*queued >= total) return 0;
     FILE *f = NULL;
@@ -1842,6 +1855,9 @@ static u32 prewarm_queue_named(const char *list, u32 total, Shader **head, Shade
     if (!f) return 0;
     u32 added = 0;
     char line[160], fname[200], file[1300];
+    Found *have = NULL, key;
+    u32 nhave = cache_files(cache_dir(), &have, 1);
+    if (nhave) qsort(have, nhave, sizeof *have, found_by_name);
     while (fgets(line, sizeof line, f)) {
         size_t m = strcspn(line, "\r\n");
         line[m] = 0;
@@ -1850,7 +1866,10 @@ static u32 prewarm_queue_named(const char *list, u32 total, Shader **head, Shade
         if (*queued >= total) continue;
         snprintf(fname, sizeof fname, "v%u_%s.dxbc", SHADER_CACHE_DXBC_VERSION, line);
         snprintf(file, sizeof file, "%s/%s", cache_dir(), fname);
-        if (GetFileAttributesA(file) == INVALID_FILE_ATTRIBUTES) continue;   /* (not made by Prepare Shaders here) */
+        if (strlen(fname) < sizeof key.name) {   /* (not made by Prepare Shaders here) */
+            snprintf(key.name, sizeof key.name, "%s", fname);
+            if (!nhave || !bsearch(&key, have, nhave, sizeof *have, found_by_name)) continue;
+        } else if (GetFileAttributesA(file) == INVALID_FILE_ATTRIBUTES) continue;   /* (a name the listing cuts short) */
         if (*queued == *cap) {
             Prewarm **more = realloc(*order, sizeof **order * (*cap = *cap * 2 + 1024));
             if (!more) break;
@@ -1859,6 +1878,7 @@ static u32 prewarm_queue_named(const char *list, u32 total, Shader **head, Shade
         added += (u32)prewarm_queue_file(fname, head, tail, *order, queued);
     }
     fclose(f);
+    free(have);
     return added;
 }
 

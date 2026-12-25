@@ -117,6 +117,31 @@ static class FrameRateChecks
                 await Scene("Vanilla, moving about", 4, i => Press(i % 4 < 2 ? Key.Down : Key.Up)); s.OpenPlayMenu("");
                 await Scene("page to page", 5, i => Press(i % 8 < 4 ? Key.PageDown : Key.PageUp), 600);
                 foreach (string page in new[] { "mods", "settings" }) { s.Navigate(page); await Task.Delay(900); await Scene(page + ", at rest", 3); }
+                // (the pages about mods, with as many mods as a keen player has, each with a picture of its own)
+                string picture = Path.Combine(root, "picture.png");
+                using (var made = new SkiaSharp.SKBitmap(1280, 720)) { made.Erase(new SkiaSharp.SKColor(40, 90, 160)); using var to = File.Create(picture); made.Encode(to, SkiaSharp.SKEncodedImageFormat.Png, 90); }
+                s.SetMods(System.Text.Json.JsonSerializer.Serialize(new { mods = Enumerable.Range(1, 60).Select(i => new { name = "mod-" + i, title = "Example mod " + i, enabled = i % 3 != 0, author = "Ann", category = i % 2 == 0 ? "Skins" : "Stages", picture, about = "What this mod changes, in a sentence or two." }) }));
+                s.Navigate("play"); await Task.Delay(900);
+                await Scene("Mods: the menu, opened", 6, i => s.Navigate(i % 2 == 0 ? "mods_home" : "play"), 750);
+                s.Navigate("mods_home"); await Task.Delay(900);
+                await Scene("Mods: the menu, moving about", 4, i => Press(i % 4 < 2 ? Key.Right : Key.Left));
+                await Scene("Mods: Your mods, opened", 6, i => s.Navigate(i % 2 == 0 ? "mods" : "mods_home"), 750);
+                s.Navigate("mods"); await Task.Delay(900);
+                await Scene("Mods: Your mods, down the list", 5, i => Press(i % 40 < 20 ? Key.Down : Key.Up), 120);
+                s.Navigate("mods_home"); await Task.Delay(900);
+                await Scene("Mods: Presets, opened", 6, i => s.Navigate(i % 2 == 0 ? "presets" : "mods_home"), 750);
+                s.Navigate("mods_home"); await Task.Delay(900);
+                // (Browse mods is a web page in a view of its own: from the press to the page being there, the first time and again)
+                foreach (string time in new[] { "first", "again" })
+                {
+                    if (only.Length > 0 && !only.Any("Mods: Browse mods".Contains)) break;
+                    frames.Clear(); busy.Clear(); last = 0; counting = true; double from = clock.Elapsed.TotalMilliseconds, ready = -1;
+                    s.Navigate("mods_browser"); s.EnsureMarketplace();
+                    while (clock.Elapsed.TotalMilliseconds - from < 15000 && ready < 0) { await Task.Delay(5); if (s.MarketplaceIsReady) ready = clock.Elapsed.TotalMilliseconds - from; }
+                    await Task.Delay(500); counting = false;
+                    Console.WriteLine($"{"Mods: Browse mods, " + time,-28} the page is there after {(ready < 0 ? "more than 15000" : $"{ready:0}")} ms; longest wait between frames {(frames.Count > 0 ? frames.Max() : 0):0} ms, the window's longest work at once {(busy.Count > 0 ? busy.Max() : 0):0} ms");
+                    s.Navigate("mods_home"); await Task.Delay(1500);
+                }
             }
             catch (Exception error) { Console.WriteLine(error); }
             finally { stop.Cancel(); }

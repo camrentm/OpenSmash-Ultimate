@@ -263,6 +263,13 @@ if(args.Contains("--setup-pad"))
     try{SetupPadChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--hdr"))
+{   // (only the HDR menu, HdrChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-hdr-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{HdrChecks.Run(only,null);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--presets"))
 {   // (only Mods > Presets and Modded with one, PresetChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-presets-").FullName;

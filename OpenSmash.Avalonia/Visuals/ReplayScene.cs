@@ -98,8 +98,8 @@ sealed class ReplayScene : IDisposable
     public ReplayScene(ReplayModels models, ReplayFile r)
     {
         _models = models; _fighters = new bool[models.Fighters.Length];
-        _poses = [.. models.Fighters.Select((a, i) => a == null || i >= r.Players.Count ? null : new ReplayPoses(a, r, fr => fr.Main[i]))];
-        foreach (var (slot, a) in models.Others) _otherPoses[slot] = new(a, r, fr => fr.Others?.FirstOrDefault(o => o.Body.Slot == slot).Body);
+        _poses = [.. models.Fighters.Select((a, i) => a == null || i >= r.Players.Count ? null : new ReplayPoses(a, r, fr => fr.Main[i], fr => models.Throwers(fr, i)))];
+        foreach (var (slot, a) in models.Others) _otherPoses[slot] = new(a, r, fr => fr.Others?.FirstOrDefault(o => o.Body.Slot == slot).Body, fr => models.Throwers(fr, -1));
         foreach (var m in models.Fighters.Concat(models.Others.Values).Concat(models.Objects.Values).Select(a => a?.Model).Append(models.Stage?.Model).OfType<ReplayModel>().Distinct())
             for (int i = 0; i < m.Textures; i++) _textures.TryAdd((m.Folder, i), null);
         var read = new System.Collections.Concurrent.ConcurrentDictionary<(string, int), ModelTexture?>();

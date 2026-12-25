@@ -100,6 +100,7 @@ class ArenaReplayTests(unittest.TestCase):
 
     def test_a_fighter_without_a_model(self):
         self.assertEqual([self.arena.fighter_of(ui) for ui in (1, 2, 3)], ['mario', None, None])
+        self.assertEqual([self.arena.fighter_of(name_hash('ui_chara_' + n)) for n in ('flame_first', 'light_first')], ['eflame', 'elight'])
 
     def test_tracks_without_compression(self):
         data = struct.pack('<22f', *range(22))
@@ -173,6 +174,32 @@ class ArenaReplayTests(unittest.TestCase):
                  2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0, 0, 0, 0, 1]
             self.assertAlmostEqual(abs(np.dot(self.tool.at_rest(struct.pack('<16f', *m))[3:7], q)), 1, 5)
 
+    def test_who_is_thrown_moves_as_the_throwers_files_say(self):
+        def bones(height):
+            return dict(bone_entries=[dict(name='Rot'), dict(name='Hip')], local=[struct.pack('<16f', 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, height, 0, 1)] * 2)
+        sys.modules['brawl'].ssbh.parse = lambda data: (1, 0, bones(6 if data == b'mario' else 12))
+        self.arena.Files = lambda arc, tree, group, folder: {'model.nusktb': folder.split('/')[1].encode(), 'of': folder}
+        self.arena.fighter_of = {1: 'mario', 2: 'link'}.get
+        asked = []
+        def write(files, model, missing, folder):
+            asked.append((files['of'], model['of'], missing, Path(folder).name, Path(folder).parent.name))
+            track = dict(name='Hip', tracks=[dict(flags=0x501, frame_count=1, transform_flags=0, data_offset=0, data_size=44)])
+            self.arena.write_motion('', dict(groups=[dict(type=1, nodes=[track])], buffer=struct.pack('<11f', 1, 1, 1, 0, 0, 0, 1, 2, 4, 6, 0)), {})
+            t, anim = track['tracks'][0], self.motions[-1]
+            asked.append(self.tool.decode_any_track(anim['buffer'][t['data_offset']:], t['flags'], 1)[0, 7:].tolist())
+            Path(folder, '%010x.rva' % missing[0]).write_text('')
+        self.tool.write_files_motions = write
+        self.tool.needed_fighters[:] = [(1, 0, 0, 0), (2, 0, 1, 1)]
+        frames = [dict(f={0: dict(status=s, motion=m), 1: dict(status=64, motion=9)}) for s, m in ((0, 5), (70, 7), (70, 7))]
+        self.tool.sizes[name_hash('fighter_kind_mario')] = 1
+        with tempfile.TemporaryDirectory() as d:
+            for _ in range(2):                # (the second time they are there)
+                self.arena.scale_of(None, None, 'mario', 0, 0, types.SimpleNamespace(frames=frames), d)
+                self.arena.scale_of(None, None, 'link', 0, 1, types.SimpleNamespace(frames=frames), d)
+        self.assertEqual(asked[0], ('fighter/link/motion/body/c00', 'fighter/mario/model/body/c00', [7], 'link_om4', 'mario_om4'))
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(asked[1], [1, 2, 3])
+
     def test_the_bones_that_go_after_others_are_kept(self):
         # (the file as the game has it: offsets count from where they stand)
         def text(at, name, end):
@@ -221,8 +248,8 @@ class ArenaReplayTests(unittest.TestCase):
         prc.Prc = lambda data: types.SimpleNamespace(root=('struct', [(name_hash('fighter_param_table'), ('list', [row]))]))
         self.modules['brawl'].prc = prc
         self.arena.Files = lambda *a: {'fighter_param.prc': b''}
-        self.assertEqual(self.arena.scale_of(None, None, 'popo', 0, 0, None, ''), '0.94')
-        self.assertEqual(self.arena.scale_of(None, None, 'mario', 0, 0, None, ''), '1.04')
+        self.assertEqual(self.arena.scale_of(None, None, 'popo', 0, 0, types.SimpleNamespace(frames=[]), ''), '0.94')
+        self.assertEqual(self.arena.scale_of(None, None, 'mario', 0, 0, types.SimpleNamespace(frames=[]), ''), '1.04')
 
     def test_steves_tools_show_one_material(self):
         self.meshes = [(n, 'a', dict(default=False)) for n in ('swordwood', 'swordiron', 'swordiron')]
@@ -232,8 +259,8 @@ class ArenaReplayTests(unittest.TestCase):
         self.assertFalse(any(m['default'] for m in self.arena.mesh_data({})))
 
     def test_models_of_older_versions_are_cleared_out(self):
-        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om3', 'obj_mario_fireball_om2', 'replays4'
-        kept = 'mario_c00_o4', 'mario_om4', 'replays5', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
+        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om3', 'obj_mario_fireball_om2', 'replays6'
+        kept = 'mario_c00_o4', 'mario_om4', 'replays7', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
         with tempfile.TemporaryDirectory() as d:
             for home, left in (('replay_assets_opensmash', kept), ('replay_assets', old + kept)):
                 for name in old + kept:
