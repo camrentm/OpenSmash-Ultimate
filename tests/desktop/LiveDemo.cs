@@ -2,9 +2,12 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using OpenSmash;
+using OpenSmash.Core;
 using OpenSmash.Core.Arena;
 using OpenSmash.Launcher;
 using OpenSmash.Visuals;
@@ -12,6 +15,9 @@ using OpenSmash.Visuals;
 // throwaway: the launcher in a real window on Windows, with a real project, driven by simulated controller presses and recorded
 // from the screen. Nothing is heard: every sound is noted with its time and put into <out>/live.s16.
 //   --live <out> <project> <stand-in SSBU Arena install with the recordings> [try]     try: no recording, a picture at each step
+//     setup <new empty folder> log <a real build's output, "seconds<tab>line">: setup first, on stand-in files; nothing is downloaded,
+//       built or changed by it, the build page is given the real build's lines faster
+//     get "<mod>|<mod>" (with own): these are installed from Browse mods, into the test copy
 // It never presses Play, Install, Remove, On/Off or a value, and stops as soon as somebody uses the mouse or the keyboard.
 static partial class Demo
 {
@@ -27,13 +33,13 @@ static partial class Demo
 
     static readonly Stopwatch clock = new(); static uint lastInput; static IntPtr hwnd; static bool trying, rolling, guard; static double began; static int shots; static bool mayChange;
     static readonly List<(double At, MenuSound S, double Loud)> noted = []; static readonly List<string> chapters = [];
-    static string watch = "";   // (own: the project is a test copy, a preset may be made in it; watch <name>: the recording that is played in the game)
+    static string watch = "", project = "", setupIn = "", setupLog = ""; static string[] getMods = [];   // (own: the project is a test copy, a preset may be made in it; watch <name>: the recording that is played in the game)
     sealed class Used(string why) : Exception(why);
 
     [SupportedOSPlatform("windows6.1")]
     public static void Live(string[] a)
     {
-        int at = Array.IndexOf(a, "--live"); string outTo = Path.GetFullPath(a[at + 1]), root = a[at + 2], arena = a[at + 3]; trying = a.Contains("try"); mayChange = a.Contains("own"); watch = a.SkipWhile(x => x != "watch").Skip(1).FirstOrDefault() ?? ""; outDir = outTo; Directory.CreateDirectory(outTo);
+        int at = Array.IndexOf(a, "--live"); string outTo = Path.GetFullPath(a[at + 1]), root = a[at + 2], arena = a[at + 3]; trying = a.Contains("try"); mayChange = a.Contains("own"); string After(string word) => a.SkipWhile(x => x != word).Skip(1).FirstOrDefault() ?? ""; watch = After("watch"); setupIn = After("setup"); setupLog = After("log"); getMods = After("get").Split('|', StringSplitOptions.RemoveEmptyEntries); project = Path.GetFullPath(root); outDir = outTo; Directory.CreateDirectory(outTo);
         if (Directory.GetFiles(arena, "SSBU-Arena*", SearchOption.AllDirectories).Length > 0) { Console.WriteLine("STOP: the stand-in install holds SSBU Arena's program"); Environment.ExitCode = 2; return; }
         if ((uint)Environment.TickCount - InputAt() < 5 * 60000 && !a.Contains("now")) { Console.WriteLine("STOP: the PC was used in the last 5 minutes"); Environment.ExitCode = 3; return; }
         var thread = new Thread(() => LiveRun(root, arena)); thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
@@ -70,6 +76,28 @@ static partial class Demo
         Console.WriteLine($"DONE {end - began:0.0} s, {noted.Count} sounds");
     }
 
+    // --live-dry <out> <new folder>: the setup part and the presets without a screen, on a made-up project (to try the route on any system)
+    static bool dryRun;
+    public static void LiveDry(string[] a)
+    {
+        int at = Array.IndexOf(a, "--live-dry"); outDir = Path.GetFullPath(a[at + 1]); string temp = Path.GetFullPath(a[at + 2]); project = Path.Combine(temp, "real"); setupIn = Path.Combine(temp, "setup"); setupLog = Path.Combine(temp, "log.txt"); Directory.CreateDirectory(outDir); Hollow(project); File.WriteAllText(Path.Combine(project, "tools", "os_mods.py"), "import json\nprint(json.dumps({'mods': [{'name': n, 'title': n + ' mod', 'enabled': True} for n in ('First', 'Second', 'Third', 'Fourth', 'Fifth')], 'plugins': []}))\n"); trying = dryRun = mayChange = true;
+        File.WriteAllLines(setupLog, Enumerable.Range(1, 10).SelectMany(i => new[] { $"{i * 20}\t[{i}/10] " + new[] { "Get the newest OpenSmash", "Check this PC", "Python", "The compiler", "SDL3 (controllers other than Xbox pads)", "Music and movie codecs", "Your game files", "Shortcut and firewall", "Build the game", "Shaders" }[i - 1], $"{i * 20 + 9}\t  part of it" }));
+        string game = new Project(project, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting(); clock.Start();
+        window = new MainWindow(["--project", project]) { Width = 1280, Height = 720 }; s = window.Surface; s.ArenaSupported = false; s.PadSourceFactory = () => pads; pads.List.Add(Pad); window.Show(); using var stop = new CancellationTokenSource();
+        async void Go()
+        {
+            try
+            {
+                await Task.Delay(1500); await Asked(); await SetupShow(""); await Rest(1); Still("play"); await Asked();
+                await Page("mods_home"); if (await Reach("act:presets")) { await Keys("A-"); await NewPreset("tournament", "A.D.D.A."); await NewPreset("just for fun", "D.A.D.A."); if (await Reach("ps:use")) { await Sure("ps:use"); await Keys("R."); await Sure("ps:use"); } Still("presets"); }
+            }
+            catch (Exception e) { Console.WriteLine("FAILED: " + e); Environment.ExitCode = 4; }
+            stop.Cancel();
+        }
+        Go(); Dispatcher.UIThread.MainLoop(stop.Token);
+    }
+
     static void Look()
     {
         if (guard && InputAt() != lastInput) throw new Used("somebody used the mouse or the keyboard");
@@ -91,16 +119,15 @@ static partial class Demo
         {
             if (c is '.' or '-') { await Rest(c == '.' ? .4 : 1); continue; }
             // (nothing that changes something is ever confirmed)
-            if (c == 'A' && Focus() is var on && (s.CurrentView == "play" && !(on.StartsWith("play:open:") || on.EndsWith(":room") || on.EndsWith(":list") || on.EndsWith(":pad")) || on is "ps:ask:save" or "ps:use" && !mayChange || on.StartsWith("modtoggle") || on.StartsWith("modremove") || on is "modal:yes" or "play:start" or "community:shown" || on.Contains("signout"))) throw new Exception("A on " + on + " is not allowed");
+            if (c == 'A' && Focus() is var on && (s.CurrentView == "play" && !(on.StartsWith("play:open:") || on.EndsWith(":room") || on.EndsWith(":list") || on.EndsWith(":pad")) || on is "ps:ask:save" or "ps:use" && !mayChange || on.StartsWith("modtoggle") || on.StartsWith("modremove") || on is "modal:yes" or "play:start" or "community:shown" || on.Contains("signout") || s.IsInstaller && Get("_board") == null && !(on is "pick:game" or "pick:keys" or "setup:name" || on.StartsWith("folder:")))) throw new Exception("A on " + on + " is not allowed");
             string b = c switch { 'U' => "dpup", 'D' => "dpdown", 'L' => "dpleft", 'R' => "dpright", 'A' => "south", 'B' => "east", 'X' => "west", 'Y' => "north", 'S' => "start", 'l' => "leftshoulder", 'r' => "rightshoulder", '<' => "lefttrigger", '>' => "righttrigger", _ => throw new Exception("key " + c) };
             await Hold(b, "UDLR".Contains(c) ? .3 : c is '<' or '>' ? .7 : .9); if (trying) Console.WriteLine($"  {c} -> {Where()}");
         }
     }
     static void Chapter(string name) { if (rolling) chapters.Add($"{clock.Elapsed.TotalSeconds - began:0.000}\t{name}"); Console.WriteLine($"-- {name} ({Where()})"); }
-    [SupportedOSPlatform("windows6.1")]
     static void Still(string name)
     {
-        if (!trying) return; GetWindowRect(hwnd, out var r); using var b = new System.Drawing.Bitmap(r.R - r.L, r.B - r.T); using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(r.L, r.T, 0, 0, b.Size); b.Save(Path.Combine(outDir, $"{shots++:00}-{name}.png"));
+        if (!trying) return; if (dryRun) { Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window)?.Save(Path.Combine(outDir, $"{shots++:00}-{name}.png")); return; } GetWindowRect(hwnd, out var r); using var b = new System.Drawing.Bitmap(r.R - r.L, r.B - r.T); using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(r.L, r.T, 0, 0, b.Size); b.Save(Path.Combine(outDir, $"{shots++:00}-{name}.png"));
     }
     static async Task<bool> Reach(string id)
     {
@@ -127,6 +154,75 @@ static partial class Demo
         if (film == null) return; film.StandardInput.Write("q"); film.StandardInput.Flush(); var done = film.WaitForExitAsync(); if (await Task.WhenAny(done, Task.Delay(15000)) != done) film.Kill(); film = null;
     }
 
+    // A on something that changes the test copy (own), and only on what is named.
+    static async Task Sure(string id) { if (!mayChange || Focus() != id) throw new Exception($"wanted {id}: {Where()}"); await Hold("south", .9); if (trying) Console.WriteLine("  A on " + id + " -> " + Where()); }
+    static async Task Spell(string text) { foreach (char c in text) { if (char.IsUpper(c)) s.Activate("key:shift"); s.Activate(c == ' ' ? "key:space" : "key:" + char.ToLowerInvariant(c)); if (char.IsUpper(c) && Get("_board") is { } b && (bool)b.GetType().GetField("Shift", Any)!.GetValue(b)!) s.Activate("key:shift"); await Rest(.09); } await Rest(.4); await Keys("S"); }
+    static async Task NewPreset(string name, string ticks)
+    {
+        if (!await Reach("ps:new")) return; await Keys("A."); if (await Reach("ps:ask:name")) { await Keys("A."); await Spell(name); }
+        if (await Reach("ps:ask:save")) await Keys("A-"); Still("preset-new"); if (!await Reach("ps:add")) return; await Keys("A." + ticks); Still("preset-pick"); await Keys("S-"); Still("preset-made");
+    }
+    static async Task GetMods()
+    {
+        foreach (string name in getMods)
+        {
+            Chapter("Install " + name); await Keys("X."); if (Get("_board") == null) { Console.WriteLine("!! no board for the search"); return; } await Spell(name); await Rest(3); Still("search");
+            await Keys("Y"); if (!await Till(() => s.HasPrompt, 6)) { Console.WriteLine("!! it does not ask: " + Where()); return; } await Rest(.8); Still("ask"); await Sure("modal:yes"); await Rest(1);
+        }
+        await Home(); if (!await Reach("act:downloads")) return; Chapter("Downloads"); await Keys("A."); Still("downloads");
+        bool done = await Till(() => s.ModNow == null && s.ModQueue.Count == 0, 240); Console.WriteLine($"  all there {done}: " + string.Join(", ", s.ModsDone.Select(d => d.Job.Name))); await Rest(1.5); Still("downloads-done");
+    }
+    static void Mine(string method, params object[] with) => typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, with);
+    // (a project with nothing in it, as setup looks for one)
+    static void Hollow(string at) { foreach (string d in new[] { "tools", "runtime", "config" }) Directory.CreateDirectory(Path.Combine(at, d)); File.WriteAllText(Path.Combine(at, "tools", "os_mods.py"), "print('{\"mods\": [], \"plugins\": []}')\n"); }
+    // Setup in the same window. Its own answers are never used: the yellow buttons are not pressed but only heard, and the real project is
+    // put back at the end.
+    static async Task SetupShow(string arena)
+    {
+        string own = Path.GetFullPath(setupIn), root = Path.Combine(own, "OpenSmash"), files = Path.Combine(own, "My files"), games = Path.Combine(files, "Games"), keys = Path.Combine(files, "Keys");
+        if (Directory.Exists(own) && Directory.EnumerateFileSystemEntries(own).Any()) throw new Exception(own + " is not empty");
+        foreach (string d in new[] { games, keys }) Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(games, "stand-in.nsp"), "x"); File.WriteAllText(Path.Combine(keys, "prod.keys"), "stand-in");
+        typeof(ClassicSurface).GetField("EmulatorsIn", Any)!.SetValue(null, (own, own)); s.ArenaSupported = false;
+        s.ShowFirstRun(own); s.StartEntrance(); Chapter("Setup, first start"); await Rest(2.6); await Keys("DU."); Still("setup-first");
+        if (!await Reach("bootstrap:download")) throw new Exception("setup: " + Where()); s.Sound(MenuSound.Choose); s.StartBootstrap();
+        for (int i = 0; i <= 100; i += 2) { s.BootstrapProgress(new BootstrapProgress("download", i, 100)); await Rest(.04); } Still("setup-download"); await Rest(.3);
+        Hollow(root); s.FinishBootstrap(); Mine("SetProject", root, true); s.SetFolder("game", ""); s.SetFolder("keys", ""); s.SetFolder("firmware", ""); Chapter("Setup, your files"); await Rest(1.4); Still("setup-files");
+        foreach (var (id, at) in new[] { ("pick:game", games), ("pick:keys", keys) })
+        {   // (the list opens in the stand-in's folder, so that none of this PC's own are seen)
+            s.SetFolder(id[5..], files); if (!await Reach(id)) throw new Exception("setup: " + Where()); await Keys("A"); await Till(() => Get("_folders") is { } f && !(bool)f.GetType().GetField("Reading", Any)!.GetValue(f)!, 5); await Rest(.6);
+            if (Get("_folders") == null) throw new Exception("no folder list: " + Where()); Still("setup-folder"); if (Focus() != "folder:use") { if (!await Reach("folder:row:0")) throw new Exception("folder: " + Where()); await Keys("A."); }   // (the keys' one is found by itself)
+             await Till(() => Get("_folders") is { } f && !(bool)f.GetType().GetField("Reading", Any)!.GetValue(f)!, 5); await Keys("S."); if (Get("_folders") != null || !string.Equals(s.FolderOf(id[5..]), at)) throw new Exception("folder not taken: " + s.FolderOf(id[5..]));   // (back would go up, to this PC's own folders)
+        }
+        if (await Reach("setup:name")) { await Keys("A."); if (Get("_board") != null) { for (int i = 0; i < 20; i++) s.Activate("key:delete"); await Spell("Player"); } await Rest(.5); } Still("setup-named");
+        Chapter("Setup, options"); await Keys("r-DDD."); Still("setup-options"); await Keys("l."); await Reach("act:install"); await Rest(.8);
+        Chapter("Setup, building"); s.Sound(MenuSound.Choose); s.BeginInstall(); await SetupBuild(root); await Rest(2.6); Still("setup-ready");
+        s.Sound(MenuSound.Choose); Mine("SetProject", project, false); await Rest(.2); if (s.IsInstaller) throw new Exception("still in setup"); if (s.CurrentView != "play") s.Navigate("play");
+        if (arena != "") { s.ArenaSupported = true; s.Arena.State = ReplayPageChecks.State(arena); }
+    }
+    static async Task SetupBuild(string root)
+    {
+        const double Shown = 13; var lines = File.ReadAllLines(setupLog).Select(l => l.Split('\t', 2)).Where(l => l.Length == 2).Select(l => (At: double.Parse(l[0], System.Globalization.CultureInfo.InvariantCulture), Text: l[1])).ToArray(); double all = Math.Max(1, lines[^1].At);
+        var steps = (System.Collections.IList)Get("_steps")!; var began = new Dictionary<object, double>(); var from = Stopwatch.StartNew(); int n = 0; bool half = false;
+        while (n < lines.Length)
+        {
+            double now = Math.Min(all, from.Elapsed.TotalSeconds / Shown * all);
+            for (; n < lines.Length && lines[n].At <= now; n++)
+            {
+                s.ReceiveInstallLine(lines[n].Text);
+                foreach (object step in steps)
+                {   // (each step's time is the real one)
+                    string state = (string)step.GetType().GetField("State", Any)!.GetValue(step)!; if (state == "run") began.TryAdd(step, lines[n].At); else if (state == "done" && began.Remove(step, out double at)) step.GetType().GetField("Secs", Any)!.SetValue(step, lines[n].At - at);
+                }
+            }
+            typeof(ClassicSurface).GetField("_jobStart", Any)!.SetValue(s, OpenSmash.Core.SteadyClock.UtcNow - TimeSpan.FromSeconds(now));
+            if (!half && now > all / 2) { half = true; Still("setup-building"); }
+            await Rest(.05);
+        }
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, ""); s.EndInstall(0);
+        foreach (var (step, at) in began) step.GetType().GetField("Secs", Any)!.SetValue(step, all - at);
+        typeof(ClassicSurface).GetField("_jobStart", Any)!.SetValue(s, OpenSmash.Core.SteadyClock.UtcNow - TimeSpan.FromSeconds(all));
+    }
+
     [SupportedOSPlatform("windows6.1")]
     static async Task LiveShow(string arena)
     {
@@ -150,6 +246,7 @@ static partial class Demo
         // a page of plain magenta for a moment: that picture is where the sounds' clock starts
         var content = window.Content; window.Content = new Border { Background = Avalonia.Media.Brushes.Magenta }; var shown = new TaskCompletionSource(); window.RequestAnimationFrame(_ => window.RequestAnimationFrame(_ => shown.TrySetResult())); await shown.Task; began = clock.Elapsed.TotalSeconds; await Task.Delay(300); window.Content = content; s.Focus(); await Task.Delay(700); rolling = true;
 
+        if (setupIn != "") await SetupShow(arena);
         s.StartEntrance(); Chapter("Opening and Play"); await Rest(3); await Keys("RDLU"); Still("play");
         foreach (var (name, id) in new[] { ("Ranked", "ranked"), ("HDR", "hdr"), ("Vanilla", "vanilla"), ("Modded", "mods") })
         {
@@ -160,15 +257,11 @@ static partial class Demo
         }
         await Page("mods_home"); Chapter("Mods"); await Rest(1); await Keys("RRDL."); Still("mods-menu");
         if (await Reach("hub:mods")) { Chapter("Your mods"); await Keys("A"); await Rest(1); await Keys("DDDD.UU."); Still("your-mods"); await Home(); }
-        if (await Reach("act:browse")) { Chapter("Browse mods"); await Keys("A"); await Till(() => s.MarketplaceIsReady, 20); await Rest(3); await Keys("RRD.L"); Still("browse"); await Rest(1); await Keys("A"); await Rest(2.5); Still("browse-mod"); await Keys("DD-B-"); await Keys(">--"); Still("browse-kind"); await Home(); }
+        if (await Reach("act:browse")) { Chapter("Browse mods"); await Keys("A"); await Till(() => s.MarketplaceIsReady, 20); await Rest(3); await Keys("RRD.L"); Still("browse"); await Rest(1); await Keys("A"); await Rest(2.5); Still("browse-mod"); await Keys("DD-B-"); await Keys(">--"); Still("browse-kind"); if (mayChange && getMods.Length > 0) { await Keys("<."); await GetMods(); } await Home(); }
         if (await Reach("act:presets"))
         {
             Chapter("Presets"); await Keys("A-");
-            if (mayChange && await Reach("ps:new"))
-            {   // (a new one with two mods in it; it stays in the test copy)
-                await Keys("A."); if (await Reach("ps:ask:name")) { await Keys("A."); foreach (char c in "tournament") { s.Activate("key:" + c); await Rest(.12); } await Rest(.4); await Keys("S."); } if (await Reach("ps:ask:save")) await Keys("A-"); Still("preset-new");
-                if (await Reach("ps:add")) { await Keys("A.A.D.A."); Still("preset-pick"); await Keys("S-"); }
-            }
+            if (mayChange) { await NewPreset("tournament", "A.D.D.A."); await NewPreset("just for fun", "D.A.D.A.D.A."); if (await Reach("ps:use")) { await Sure("ps:use"); await Keys("R."); await Sure("ps:use"); } }
             Still("presets"); await Rest(1); await Home();
         }
         if (await Reach("act:setup")) { Chapter("Plugins"); await Keys("A-DD."); Still("plugins"); await Home(); }
