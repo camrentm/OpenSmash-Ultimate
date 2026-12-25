@@ -254,13 +254,15 @@ public sealed partial class ClassicSurface : Control
         switch(kind) { case "game":_gamePath=path;break;case "keys":_keysPath=path;break;case "firmware":_fwPath=path;break; }
         CheckFolders();
     }
+    /// <summary>where the emulators' folders are looked for (the checks look in a folder of their own: a real one would fill in the files)</summary>
+    internal static (string Data,string Home) EmulatorsIn=(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     void LoadFolders()
     {
         if(Project==null) return;
         string saved=Project.PathIn("dump","build_folders.txt");
         if(File.Exists(saved)) foreach(var line in Reading(()=>File.ReadAllLines(saved),[]))
         { int i=line.IndexOf('='); if(i<0)continue; string key=line[..i],value=line[(i+1)..]; if(key=="game")_gamePath=value; if(key=="keys")_keysPath=value; if(key=="firmware")_fwPath=value; }
-        string app=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var (app,home)=EmulatorsIn;
         var bases=new[]{app,Path.Combine(home,".local","share"),Path.Combine(home,"Library","Application Support")};
         foreach(string basePath in bases) foreach(string name in new[]{"yuzu","eden","sudachi","citron","suyu","Ryujinx"})
         {

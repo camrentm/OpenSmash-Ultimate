@@ -77,6 +77,7 @@ static class SetupChecks
 
         var first = new Page(["--first-run"], root);
         try { FirstStart(first, temporary); } finally { first.Window.Close(); }
+        Emulator(root, temporary);
         var p = new Page(["--project", root], root);
         try { Files(p, root, games, keys); Build(p, root); } finally { p.Window.Close(); }
         AtRandom(root);
@@ -200,6 +201,22 @@ static class SetupChecks
         p.Press("south"); Check(p.S.FolderAt == over && At() == "folder:row:1", "folders: the one with the keys is chosen first"); p.Press("south"); p.Press("south"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: confirm twice takes it");
         p.Press("south"); for (int n = 0; n < 40 && p.S.FolderAt != ""; n++) p.Press("east"); Check(p.S.FolderAt == "" && p.Hits.All(h => h.Id != "folder:use"), "folders: at the top are this computer's places, and none is taken there");
         p.Press("east"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: back from there changes nothing"); p.Step();
+    }
+
+    // An emulator on this PC: its folders are filled in. (The other checks see none, whatever the PC they run on has.)
+    static void Emulator(string root, string temporary)
+    {
+        string home = Path.Combine(temporary, "setup-emulator"), eden = Path.Combine(home, "data", "eden"), keys = Path.Combine(eden, "keys");
+        string game = Path.Combine(eden, "nand", "user", "Contents", "registered"), firmware = Path.Combine(eden, "nand", "system", "Contents", "registered");
+        foreach (string folder in new[] { keys, game, firmware }) Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic");
+        var none = ClassicSurface.EmulatorsIn; ClassicSurface.EmulatorsIn = (Path.Combine(home, "data"), home);
+        try
+        {
+            var p = new Page(["--project", root], root);
+            try { Check(p.S.FolderOf("game") == game && p.S.FolderOf("keys") == keys && p.S.FolderOf("firmware") == firmware, "setup: an emulator's folders are filled in"); } finally { p.Window.Close(); }
+        }
+        finally { ClassicSurface.EmulatorsIn = none; }
     }
 
     static void Files(Page p, string root, string games, string keys)

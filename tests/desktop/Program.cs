@@ -7,6 +7,7 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 
 MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
+ClassicSurface.EmulatorsIn = (Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"), Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"));   // (not this PC's own: SetupChecks.cs)
 ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the launcher)
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
