@@ -85,6 +85,12 @@ if(args.Contains("--same"))
     try{SameEverywhereChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--layout-dates"))
+{   // (only the dates of the scripts written into an older install, LayoutDateChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-layout-").FullName;
+    try{LayoutDateChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--place-edges"))
 {   // (only unusual folders, other regions and a clock that is set back, PlaceEdgeChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-places-").FullName;
@@ -664,7 +670,7 @@ try
     StressChecks.Run(root);
     SettingsChecks.Run(root);
     OptionEdgeChecks.Run(root);
-    RowStateChecks.Run(root);
+    RowStateChecks.Run(Directory.CreateDirectory(Path.Combine(root,"row-states")).FullName);   // (its own folder: it leaves Window mode and Complete save changed, and the next checks count rows)
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
@@ -707,6 +713,7 @@ try
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
     PlaceEdgeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"places")).FullName);
+    LayoutDateChecks.Run(Directory.CreateDirectory(Path.Combine(root,"layout-dates")).FullName);
     LongRunChecks.Run(Directory.CreateDirectory(Path.Combine(root,"long run")).FullName);
     SetupReportChecks.Run(root);   // (v0.5.5)
     Console.WriteLine("All desktop launcher checks passed.");
