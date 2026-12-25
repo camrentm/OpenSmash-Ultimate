@@ -2321,6 +2321,34 @@ static void pipe_mem_line(u64 before, u64 t0) {
             (unsigned long long)vs, (unsigned long long)ps, (unsigned long long)((after - before) >> 20), (rt_clock_ns() - t0) / 1e6,
             (unsigned long long)(after >> 20));
 }
+/* (and SSBU_VK_PIPE_MEM_MB's watch: ten times a second, when the process has grown by n MB since its last line, what
+ * every compiling thread has at the driver now and for how long, or that it has nothing there, with the counts of
+ * shaders and pipelines so far. The lines above come only when a pipeline is done: the climb of 2026-12-25 went from
+ * 2 to 12 GB in three seconds with no such line, so either its pipelines never came back or it was not in a pipeline.) */
+static volatile LONG64 vk_stat_warm_loaded, vk_stat_warm_pipelines;
+static DWORD WINAPI pipe_mem_watch(void *unused) {
+    (void)unused;
+    u64 last = private_bytes(), t0 = rt_clock_ns();
+    for (;;) {
+        Sleep(100);
+        u64 now = private_bytes();
+        if (now < last + ((u64)pipe_mem_mb() << 20)) continue;
+        u64 tick = GetTickCount64();
+        char text[4096];
+        int at = snprintf(text, sizeof text, "[vulkan] %.2f s: the process grew by %llu MB to %llu MB; %llu shaders, %llu pipelines and %lld of the warm start's, "
+                          "%lld of its programs loaded; at the driver now:", (rt_clock_ns() - t0) / 1e9, (unsigned long long)((now - last) >> 20),
+                          (unsigned long long)(now >> 20), (unsigned long long)vk_stat_shaders, (unsigned long long)vk_stat_pipelines, (long long)vk_stat_warm_pipelines, (long long)vk_stat_warm_loaded);
+        LONG n = making_n < MAKING_SLOTS ? making_n : MAKING_SLOTS, idle = 0;
+        for (LONG i = 0; i < n && at < (int)sizeof text - 120; i++) {
+            if (!making[i].busy) { idle++; continue; }
+            at += snprintf(text + at, sizeof text - (size_t)at, " %08x (kind %u, vs %016llx ps %016llx, %llu ms)", making[i].sum, making[i].kind,
+                           (unsigned long long)making[i].vs, (unsigned long long)making[i].ps, (unsigned long long)(tick - making[i].since));
+        }
+        snprintf(text + at, sizeof text - (size_t)at, "; %ld compiling threads with nothing there\n", (long)idle);
+        fputs(text, stderr);
+        last = now;
+    }
+}
 static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsPipelineCreateInfo *pci, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
     u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
@@ -2336,6 +2364,7 @@ static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsP
 }
 static __declspec(noinline) VkResult guarded_compute_pipeline(const VkComputePipelineCreateInfo *cpi, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
+    u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
     vk_landing_guard(1);
     __try {
         r = vkCreateComputePipelines(device, pipeline_cache, 1, cpi, NULL, p);
@@ -2343,6 +2372,7 @@ static __declspec(noinline) VkResult guarded_compute_pipeline(const VkComputePip
         r = VK_ERROR_UNKNOWN;
     }
     if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
+    if (mem0) pipe_mem_line(mem0, t0);
     return r;
 }
 
@@ -5218,7 +5248,12 @@ static void warm_start(void) {
      * yet confirmed): one thread there.) SSBU_VK_WARM_BG=<n>: that many threads behind the menus. */
     if (limits_integrated) warm_threads_bg = 1;
     if (getenv("SSBU_VK_WARM_BG") && atoi(getenv("SSBU_VK_WARM_BG")) > 0) warm_threads_bg = (u32)atoi(getenv("SSBU_VK_WARM_BG"));
+    /* SSBU_VK_WARM_THREADS=<n>: at most that many warm threads from the very start (to tell one pipeline's cost from
+     * its neighbours'). */
+    if (getenv("SSBU_VK_WARM_THREADS") && atoi(getenv("SSBU_VK_WARM_THREADS")) > 0 && (u32)atoi(getenv("SSBU_VK_WARM_THREADS")) < warm_threads_all)
+        warm_threads_all = (u32)atoi(getenv("SSBU_VK_WARM_THREADS"));
     if (warm_threads_bg > warm_threads_all) warm_threads_bg = warm_threads_all;
+    if (pipe_mem_mb()) { HANDLE w = CreateThread(NULL, 0, pipe_mem_watch, NULL, 0, NULL); if (w) CloseHandle(w); }
     InterlockedExchange(&warm_urgent, 1);   /* (until the first frame's shader loading: vk_warm_gate) */
     InterlockedExchange(&warm_running, (LONG)warm_threads_all);
     warm_tries = tries;
