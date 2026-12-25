@@ -10,7 +10,7 @@ public sealed partial class ClassicSurface
     bool _bootstrapBusy;
     public bool IsFirstRun => _view == "bootstrap";
     public string BootstrapParent => _bootstrapParent;
-    public string BootstrapTarget => ProjectBootstrap.Destination(_bootstrapParent);
+    public string BootstrapTarget { get; private set; } = "";
 
     public void ShowFirstRun(string parent)
     {
@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
     }
     public void SetBootstrapParent(string parent)
     {
-        _bootstrapParent = Path.GetFullPath(parent); _bootstrapError = _bootstrapNote = ""; LookAtPlace();
+        _bootstrapParent = Path.GetFullPath(parent); _bootstrapError = _bootstrapNote = ""; BootstrapTarget = ProjectBootstrap.Destination(_bootstrapParent); LookAtPlace();
         _status = "Choose where OpenSmash will live, then download and continue.";
         InvalidateVisual();
     }

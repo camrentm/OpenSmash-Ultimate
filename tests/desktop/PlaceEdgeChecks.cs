@@ -52,9 +52,9 @@ static class PlaceEdgeChecks
         string root = Path.Combine(temporary, Odd); Directory.CreateDirectory(Path.Combine(root, "runtime")); Directory.CreateDirectory(Path.Combine(root, "tools")); File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         var window = new MainWindow(["--project", root], temporary, enableBackgroundActions: false); window.Show();
         Check(window.Surface.Project?.Root == root && !window.Surface.HasPrompt, "folder: an install with an unusual name opens"); window.Close();
-        string drive = Path.GetPathRoot(temporary)!;
+        string drive = Path.GetPathRoot(temporary)!, place = Path.Combine(temporary, "games' place");
         Check(ProjectBootstrap.IsWork(Path.Combine(drive, ".OpenSmash-download-1"), ProjectBootstrap.Destination(drive)), "folder: a download straight onto a drive is cleared away after it");
-        Check(ProjectBootstrap.IsWork(Path.Combine(root, ".OpenSmash-download-1"), ProjectBootstrap.Destination(root)) && !ProjectBootstrap.IsWork(Path.Combine(root, "x", ".OpenSmash-download-1"), ProjectBootstrap.Destination(root)) && !ProjectBootstrap.IsWork(root, ProjectBootstrap.Destination(temporary)), "folder: and nothing but the download is");
+        Check(ProjectBootstrap.IsWork(Path.Combine(place, ".OpenSmash-download-1"), ProjectBootstrap.Destination(place)) && !ProjectBootstrap.IsWork(Path.Combine(place, "x", ".OpenSmash-download-1"), ProjectBootstrap.Destination(place)) && !ProjectBootstrap.IsWork(root, ProjectBootstrap.Destination(temporary)), "folder: and nothing but the download is");
         if (!OperatingSystem.IsLinux()) return;
         // (a stand-in for the desktop's own opener says what it was given)
         string bin = Path.Combine(temporary, "bin"), said = Path.Combine(temporary, "opened.txt"), path = Environment.GetEnvironmentVariable("PATH")!; Directory.CreateDirectory(bin);

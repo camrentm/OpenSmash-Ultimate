@@ -27,6 +27,7 @@ public sealed partial class MainWindow
         HttpRequestException or HttpIOException or IOException { InnerException: System.Net.Sockets.SocketException } => "The connection to GitHub was lost. Check your internet connection and try again.",
         OperationCanceledException => "GitHub took too long to answer. Try again.",
         UnauthorizedAccessException => "OpenSmash can't write to this folder. Choose another one.",
+        DirectoryNotFoundException or DriveNotFoundException => "This folder is gone. Choose another one.",
         IOException when (error.HResult & 0xffff) is var full && (OperatingSystem.IsWindows() ? full is 0x70 or 0x27 : full == 28) => "The drive is full. Free some space or choose another folder.",
         _ => error.Message,
     });
