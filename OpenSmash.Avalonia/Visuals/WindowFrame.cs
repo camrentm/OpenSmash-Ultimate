@@ -102,7 +102,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             if (shot == null) { if (_card == 0) { _card = lease?.GrContext != null ? 1 : -1; StartTimes.Mark(_card > 0 ? "card" : "no-card"); } return; }
             if (lease == null) return;
             FrameLog.Note?.Invoke("draw");
-            CardPictures.Give(lease.GrContext);
+            CardPictures.Give(lease.GrContext); FrameLog.Note?.Invoke("gave");
             var canvas = lease.SkCanvas; int save = canvas.Save(); canvas.Scale((float)(1 / scale));
             // (point for point: a window scaled by 125 % comes out as good as 1, which would soften every edge)
             var m = canvas.TotalMatrix;

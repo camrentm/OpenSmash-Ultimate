@@ -24,6 +24,7 @@ if (args.Contains("--real-pad")) { if (OperatingSystem.IsWindowsVersionAtLeast(6
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--handover")) { HandoverChecks.Run(args); return; }
 if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
+if (args.Contains("--page-change") && args.Contains("real")) { PageChangeChecks.Real(args); return; }
 if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
 if (args.Contains("--process-fixture"))
 {
@@ -90,6 +91,13 @@ if(args.Contains("--same"))
     string only=Directory.CreateTempSubdirectory("opensmash-same-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{SameEverywhereChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--page-change"))
+{   // (only what a change from page to page gives the graphics card, PageChangeChecks.cs; "real" before: what each costs)
+    string only=Directory.CreateTempSubdirectory("opensmash-page-change-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PageChangeChecks.Run(only);WindowFrameChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--layout-dates"))
@@ -714,6 +722,7 @@ try
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     WindowFrameChecks.Run(root);
+    PageChangeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"page-change-checks")).FullName);
     PaceChecks.Run(root);
     StartChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);

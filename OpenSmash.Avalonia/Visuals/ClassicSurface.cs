@@ -303,14 +303,14 @@ public sealed partial class ClassicSurface : Control
 
     public override void Render(Avalonia.Media.DrawingContext context)
     {
-        base.Render(context);Painted++;StopAskEnds();   // (StopQuestion.cs)
+        base.Render(context);Painted++;FrameLog.Note?.Invoke("paint");StopAskEnds();   // (StopQuestion.cs)
         _pixelScale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;
         if(_frame==null||_frame.PixelSize.Width!=W||_frame.PixelSize.Height!=H) { _frame?.Dispose();_frame=new WindowFrame(new PixelSize(W,H)); }
         if(!_frame.Paint(context,new Rect(0,0,Bounds.Width,Bounds.Height),_pixelScale,g=>PadFile.InOneFrame(()=>PaintWindow(g,W,H)),FrozenTime==null&&_animating))return;   // (WindowFrame.cs)
         StartTimes.Mark("painted");if(!WindowFrame.OnCard)StartTimes.Drawn();
-        StartMotions();ReaderLooks();   // (SettingsMotion.cs, Readers.cs)
+        FrameLog.Note?.Invoke("painted");StartMotions();ReaderLooks();   // (SettingsMotion.cs, Readers.cs)
         if(_entering){_entering=false;StartEntranceClock();if(_lead>0)Sound(MenuSound.Land);AfterOpening();}
     }
     void PaintWindow(Graphics g,int W,int H)
