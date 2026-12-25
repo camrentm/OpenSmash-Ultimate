@@ -5168,7 +5168,7 @@ void vk_match_wait(void) {
  * be taken back from the driver, so the process cannot be kept: when the process has grown by n MB since a pipeline
  * that has been at the driver for 1.5 s or more was first seen there, every such pipeline goes to vulkan_skip_auto.txt
  * (left out from the next start on, as a pipeline the driver crashed on) and the game ends with a message, before the
- * computer runs out of memory. Looked at five times a second, only while a compile is that old. */
+ * computer runs out of memory; under renderer = auto the next start takes Direct3D 11 (lost_note). Looked at five times a second, only while a compile is that old. */
 static DWORD WINAPI compile_mem_watch(void *limit_mb) {
     u64 limit = (u64)(uintptr_t)limit_mb << 20;
     static struct { u64 since, bytes; } seen[MAKING_SLOTS];
@@ -5196,11 +5196,15 @@ static DWORD WINAPI compile_mem_watch(void *limit_mb) {
                                (unsigned long long)making[i].vs, (unsigned long long)making[i].ps, (tick - making[i].since) / 1000.0);
         }
         if (warm_marker[0]) DeleteFileA(warm_marker);   /* (not a driver crash: the next warm start is not capped for it) */
+        /* (five skip-file rounds on that card found a new such pipeline each time, 12 in the list's first 4,200: one
+         * start per pipeline is no way to play, so renderer = auto takes Direct3D 11 on this card and driver from here) */
+        lost_note("The graphics driver's compiler took memory without end on a pipeline");
         rt_fatal("the graphics driver's compiler took %llu MB of memory on one pipeline and did not stop (Vulkan; the process is at %llu MB): %s. "
-                 "The game ends here before the computer runs out of memory. Start it again: %s from now on (draws that need it are skipped; %s). "
+                 "The game ends here before the computer runs out of memory. Start it again: %s from now on (draws that need it are skipped; %s)%s. "
                  "SSBU_VK_COMPILE_MEM_MB=0 turns this off.", (unsigned long long)((now - seen[over].bytes) >> 20), (unsigned long long)(now >> 20), names,
                  auto_skip_off == 0 && auto_skip_path[0] ? "it is left out" : "SSBU_VK_AUTO_SKIP=0, so it is not left out",
-                 auto_skip_path[0] ? auto_skip_path : "no skip file");
+                 auto_skip_path[0] ? auto_skip_path : "no skip file",
+                 lost_written ? ", and the next start draws with Direct3D 11 on this card (Esc > Settings > Display > Renderer = vulkan tries Vulkan again)" : "");
     }
 }
 static void compile_mem_watch_go(void) {
