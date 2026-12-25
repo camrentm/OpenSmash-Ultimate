@@ -127,6 +127,7 @@ for line in sys.stdin:
                 var hits = Hits(); var me = hits.LastOrDefault(h => Row(h.Id) == on).R; var there = hits.LastOrDefault(h => Row(h.Id) == to).R;
                 float dx = there.X + there.Width / 2 - me.X - me.Width / 2, dy = there.Y + there.Height / 2 - me.Y - me.Height / 2;
                 string[] order = on.StartsWith("set:") ? ["down", "up"] : there.Width == 0 ? ways : [.. ways.OrderByDescending(d => d switch { "right" => dx, "left" => -dx, "down" => dy, _ => -dy })];
+                if (on.StartsWith("sticks:") || s.RemapFocus.EndsWith("STICK")) order = [.. order.OrderBy(d => d == "left")];   // (out of the sticks and to the categories)
                 string? way = null; var from = new Queue<(string At, string First)>(order.Select(d => (on, d))); var been = new HashSet<string> { on };
                 while (way == null && from.TryDequeue(out var q))
                     foreach (string d in q.At == on ? [q.First] : order)
@@ -135,7 +136,7 @@ for line in sys.stdin:
                 if (way == null) break;
                 await Press(way); leads[(on, way)] = On(); if (s.InColumn && !on.StartsWith("tab:")) await Press("right");   // (Left at the edge leads to the categories)
             }
-            throw new Exception($"{to} is not reached from {first}: it ends on {On()} ({s.CurrentView}, {Asked()})");
+            throw new Exception($"{to} is not reached from {first}: it ends on {On()} ({s.CurrentView}, {Asked()}; {string.Join(", ", leads.Select(l => $"{l.Key.Item1} {l.Key.Item2} {l.Value}"))})");
         }
         async Task Do(string id) { await Go(id); await Press("a"); }
         bool Ready() => doing.IsCompleted && !s.OperationRunning;
