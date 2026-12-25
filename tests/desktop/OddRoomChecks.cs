@@ -126,7 +126,7 @@ static class OddRoomChecks
         }
         // (a region that is no longer there, and one measured by nothing)
         Directory.CreateDirectory(p.Config); File.WriteAllText(p.At("server_region.txt"), "asia\n"); File.WriteAllText(p.At("server_region_auto.txt"), "asia 20 1\n"); p.S.ChangeSetting("lobby", "auto"); p.Open();
-        Check(p["region"] == "eu" && p.Text("server_region.txt") == "asia\n", "a region that is gone shows as the one the game plays on", p["region"]);
+        Check(p["region"] == "auto" && p.Text("server_region.txt") == "asia\n", "a region that is gone shows as Closest, which the game goes by then", p["region"]);
         p.S.ChangeSetting("online_delay", "25"); Check(p.Text("online_delay.txt").Trim() == "25", "an input delay of 25"); p.Tab("Online"); p.Shot("online-rows");
         p.S.ChangeSetting("online_delay", "0"); Check(p.Text("online_delay.txt").Trim() == "0" && p.Shown("online_delay") == "0 frames", "an input delay of 0", p.Shown("online_delay"));
     }

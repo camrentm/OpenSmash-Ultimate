@@ -1870,6 +1870,8 @@
     "Europe": "欧洲",
     "NA East": "北美东部",
     "North America East": "北美东部",
+    "Closest": "最近的区域",
+    "Closest ({0})": "最近的区域（{0}）",
     "South America": "南美",
     "Show ping on screen": "在屏幕上显示延迟",
     "Next to each player in every online match: green up to 60 ms, yellow up to 120, red above.": "每场在线对战中显示在每位玩家旁边：60 ms 以内为绿色，120 以内为黄色，更高为红色。",

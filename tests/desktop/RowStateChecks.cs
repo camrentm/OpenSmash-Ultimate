@@ -56,7 +56,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Systems, Last })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Region, Systems, Last })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -114,6 +114,21 @@ static class RowStateChecks
         foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); if (UiLocale.Text(said) == said) Check(false, "aspect: its help line in " + language); }
         UiLocale.Select("en"); p.Outside("display.ini", "aspect = 21:9\nexperimental_ultrawide_online = 1\n"); p.S.ReloadSettingsIfChanged();
         said = Point(p, "aspect"); Check(said == "", "aspect: not where the game's Ultrawide online is on", said);
+    }
+
+    // Closest is the state with no region chosen: the one measured, named beside it once it is known.
+    static void Region(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "region"); p.Tab("Online"); int measured = 0; p.S.RegionChangedRequested += () => measured++;
+        Check(p.Values("region")[0] == "auto" && p.Labels("region")[0] == "Closest" && p["region"] == "auto" && p.Shown("region") == "Closest" && p.Text("server_region.txt") == "", "region: with none chosen the row is on Closest, its first choice", p.Shown("region"));
+        p.Outside("server_region_auto.txt", "na-east 24 1700000000\n"); p.S.RegionMeasured(); p.Frame(); Check(p.Shown("region") == "Closest (North America East)", "region: measured, its name is beside it", p.Shown("region")); p.Shot("region-closest");
+        foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); p.Frame(); p.Shot("region-closest-" + language); Check(UiLocale.Text("Closest") != "Closest" && p.Shown("region") == UiLocale.Format("Closest ({0})", UiLocale.Text("North America East")) && p.Shown("region") != "Closest (North America East)", "region: Closest in " + language, p.Shown("region")); }
+        UiLocale.Select("en");
+        p.S.ChangeSetting("region", "sa"); Check(p.Shown("region") == "South America" && ServerRegion.Current(p.Root).Id == "sa" && p.S.ArenaSharedValues()["region"] == "sa", "region: one that is picked is played on", p.Shown("region"));
+        p.OpenRow("region"); p.Shot("region-list"); p.Press(PhysicalKey.Escape); measured = 0;
+        p.S.ChangeSetting("region", "auto"); Check(p.Text("server_region.txt").Trim() == "auto" && ServerRegion.Current(p.Root).Id == "na-east" && measured == 1 && p.Shown("region") == "Closest (North America East)", "region: Closest goes back to the measured one, and it is measured again", p.Text("server_region.txt") + p.Shown("region"));
+        Check(p.S.ArenaSharedValues()["region"] == "na-east", "region: SSBU Arena is told the measured one, as before", p.S.ArenaSharedValues()["region"]);
+        p.Open(); Check(p["region"] == "auto", "region: Closest is there after a restart", p["region"]);
     }
 
     // The graphics rows the game of each system uses (runtime/gpu_menu.c lists the same).

@@ -117,6 +117,7 @@ void InitializeSettings() {
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
                 case "renderer" when RowsOf != DesktopPlatform.Windows: (row.Values, row.Labels) = (["auto", "vulkan"], ["Auto", "Vulkan"]); break;   // (Direct3D 11 is Auto there: runtime/renderer.h renderer_parse)
+                case "region": (row.Values, row.Labels) = ([OpenSmash.Core.ServerRegion.Auto, .. spec.Values], ["Closest", .. spec.Labels]); break;   // (the measured one, as with no region chosen)
                 case "hide_cursor": row.Labels = new[] { "On", "Off" }; break;   // ("When idle" or "Never" is on or off, and its help line says when)
             }
             return row;
@@ -132,8 +133,8 @@ void InitializeSettings() {
         public Func<bool> ShadersPending {get;set;}=()=>false;
         /// <summary>(v0.5.0) the server region was saved here</summary>
         public event Action RegionChangedRequested;
-        /// <summary>(v0.5.0) Auto measured the regions: the row shows the pick ("Auto (EU, 24 ms)")</summary>
-        public void RegionMeasured() => InvalidateVisual();
+        /// <summary>(v0.5.0) the regions were measured: the row shows the pick ("Closest (Europe)")</summary>
+        public void RegionMeasured() { _fileAnswers = null; InvalidateVisual(); }
         // (the Online rows a lobby choice does not use are not shown at all - OpenSmash.Core.OnlineSettings.Listed: the official
         // lobby has no code, no server of one's own, no Direct connections; a server of one's own has no region; a Yuzu room
         // has its own rows and none of the netplay ones)
@@ -142,14 +143,16 @@ void InitializeSettings() {
             : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
             : key is "gpu" or "renderer" ? RowsOf==DesktopPlatform.Windows   // (picked there only: Linux always draws through DXVK, macOS through Metal; the game's own menu leaves the card out too)
             : key!="preload_shaders"||_shaderUi||ShadersWanted();
-        // What the rows ask of the files (the shaders' marker, the server an install names as its own official one): looked up
+        // What the rows ask of the files (the shaders' marker, the server an install names as its own official one, the closest region's name): looked up
         // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
-        (double At, bool Own, bool Shaders)? _fileAnswers;
-        (double At, bool Own, bool Shaders) FileAnswers()
+        (double At, bool Own, bool Shaders, string Closest)? _fileAnswers;
+        (double At, bool Own, bool Shaders, string Closest) FileAnswers()
         {
-            if (_fileAnswers is not { } a || Math.Abs(Now - a.At) > 3) _fileAnswers = a = (Now, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null, !_shaderUi && ShadersPending());
+            if (_fileAnswers is not { } a || Math.Abs(Now - a.At) > 3) _fileAnswers = a = (Now, Project == null || OpenSmash.Core.OfficialLobby.Override(Project.Root) != null, !_shaderUi && ShadersPending(), ClosestRegion());
             return a;
         }
+        // (null: not measured yet)
+        string ClosestRegion() => Project != null && OpenSmash.Core.ServerRegion.AutoPick(Project.Root).Region is { } r ? SettingDefaults.RegionLabels[Array.IndexOf(OpenSmash.Core.ServerRegion.All, r)] : null;
         bool OwnOfficial() => FileAnswers().Own;
         bool ShadersWanted() => FileAnswers().Shaders;
 
@@ -177,6 +180,7 @@ void InitializeSettings() {
             if (s.Key.StartsWith("arena_") || IsArenaRow(s.Key) && s.Action != null) return ArenaSettingButton(s.Key);
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
             if (s.Key == "region" && Project != null && SettingDefaults.RegionShown(Project.Root, v) is { } region) return region;   // (an install's own official server)
+            if (s.Key == "region" && v == OpenSmash.Core.ServerRegion.Auto && FileAnswers().Closest is { } closest) return UiLocale.Format("Closest ({0})", UiLocale.Text(closest));
             if (s.Slider) return v;
             if (s.Key == "room_password" && v != "") return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";   // (never shown, nor its length)
             if (s.Text) return v == "" ? SettingCatalog.Placeholder(s.Key) : v;
@@ -365,8 +369,8 @@ void InitializeSettings() {
             string direct = File.Exists(directFile) ? FirstLine(directFile) : SettingDefaults.OfFile("online_direct.txt");
             _iniValues["direct"] = direct.StartsWith("off", StringComparison.OrdinalIgnoreCase) ? "off" : "on";
             _iniValues["name"] = FirstLine(Project.ConfigFile("online_name.txt"));
-            // (Europe, North America East or South America: "auto" shows as the region it plays on, written only when one is picked)
-            _iniValues["region"] = OpenSmash.Core.OnlineSettings.RegionShown(Project.Root);
+            // ("auto", no file and a region that is none: Closest)
+            _iniValues["region"] = OpenSmash.Core.ServerRegion.Setting(Project.Root);
             // (Privacy: config/crash_reports.txt and setup_reports.txt, "off" stops each; no file is on, as on Windows)
             _iniValues["reports"] = PrivacyOff(OpenSmash.Core.SetupReport.CrashSettingFile) ? "off" : "on";
             _iniValues["setup_reports"] = OpenSmash.Core.SetupReport.SettingOn(Project.Root) ? "on" : "off";
