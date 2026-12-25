@@ -356,7 +356,8 @@ void InitializeSettings() {
             string line = File.Exists(serverFile) ? FirstLine(serverFile) : "";
             bool unset = string.IsNullOrWhiteSpace(line);
             if (unset) line = OpenSmash.Core.OnlineSettings.Official;
-            var (lobby, code, server) = SettingDefaults.LobbyFromLine(line);
+            // (HDR's Quickplay code is not a private lobby of the player's: after an HDR game it is in the file until the next other start)
+            var (lobby, code, server) = SettingDefaults.LobbyFromLine(OpenSmash.Core.HdrQueue.PlayersLine(Project.Root, line));
             string launcherIni = Project.ConfigFile("launcher.ini");
             _iniValues["lobby"] = lobby;
             _iniValues["code"] = code != "" || lobby is "host" or "custom" ? code : IniValue(launcherIni, "opensmash", "code") ?? "";
