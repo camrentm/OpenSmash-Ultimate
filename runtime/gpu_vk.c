@@ -7316,7 +7316,13 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
     if (GetFileAttributesA(lost_path) != INVALID_FILE_ATTRIBUTES) {
         unsigned was = 0;
         FILE *lf = fopen(lost_path, "rb");
-        if (lf) { if (fscanf(lf, "driver %u", &was) != 1) was = 0; fclose(lf); }
+        char what[200] = "";   /* (the note's second line says what happened: a lost device, or a compile that took memory without end) */
+        if (lf) {
+            if (fscanf(lf, "driver %u", &was) != 1) was = 0;
+            if (fscanf(lf, " %199[^\r\n]", what) != 1) what[0] = 0;
+            fclose(lf);
+        }
+        if (!what[0]) snprintf(what, sizeof what, "Vulkan lost its device.");
         if (!automatic) {
             fprintf(stderr, "[vulkan] renderer = vulkan: %s taken away (Vulkan lost its device on this card before; asked for by name, it is tried again)\n", lost_path);
             DeleteFileA(lost_path);
@@ -7324,8 +7330,8 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
             fprintf(stderr, "[vulkan] renderer = auto: %s lost its device with another driver (%u, now %u): Vulkan is tried again\n", card, was, props.driverVersion);
             DeleteFileA(lost_path);
         } else {
-            snprintf(why, size, "Vulkan lost its device on %s with this driver before: Direct3D 11. Esc > Settings > Display > "
-                     "Renderer = vulkan, a new driver, or deleting %s tries Vulkan again", card, lost_path);
+            snprintf(why, size, "on %s with this driver before: %s Direct3D 11 instead. Esc > Settings > Display > "
+                     "Renderer = vulkan, a new driver, or deleting %s tries Vulkan again", card, what, lost_path);
             lost_auto = 0;
             return start_undo();
         }
