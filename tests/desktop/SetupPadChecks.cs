@@ -49,7 +49,9 @@ static class SetupPadChecks
     static void Download(SetupChecks.Page p, string at)
     {
         p.S.SetBootstrapParent(at + "-new"); p.Press("dpleft"); p.Press("dpright"); Check(p.Chosen == "bootstrap:download", "the first page goes on with Download"); Snap(p, "first");
-        p.Press("start"); Asks(p, "Close OpenSmash?", "Start on the first page");
+        p.Press("start"); Check(Title(p) == "Close OpenSmash?" && Hover(p) == "modal:yes", $"Start on the first page asks before it closes, and starts on Close ({Title(p)}, {Hover(p)})"); p.Press("east"); Check(!p.S.HasPrompt, "and back stays");
+        p.Press("start"); p.Press("dpleft"); Check(Hover(p) == "modal:no", "Cancel is one step to the left"); p.Asked.Clear(); p.Press("south"); Check(!p.S.HasPrompt && !p.Asked.Contains("close"), "and stays");
+        p.Press("start"); p.Press("south"); Check(!p.S.HasPrompt && p.Asked.Contains("close"), "Start and confirm close the launcher");
         var cancel = new CancellationTokenSource(); typeof(MainWindow).GetField("_bootstrapCancel", Any)!.SetValue(p.Window, cancel);
         p.S.ActionRequested += id => { if (id == "bootstrap:cancel") Act(p, id); };
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step(); Snap(p, "download");

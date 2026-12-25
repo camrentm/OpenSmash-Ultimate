@@ -1,5 +1,6 @@
 // A finger or a pen on the page. A mouse is over a thing before it presses it and stays there after; a finger is there only while it
 // presses, is never quite still, and is what a list is moved with. The mouse's own way is in ClassicSurface.cs, as it was.
+using System.Drawing;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -13,6 +14,22 @@ public sealed partial class ClassicSurface
 
     static bool ByFinger(PointerEventArgs e) => e.Pointer.Type is PointerType.Touch or PointerType.Pen;
     bool IsSlide(string id) => id.StartsWith("vol:") || id == "replay:line" || OnPadPage && StickSliderOf(id) != null;
+
+    // What a finger presses: HitAt, but a choice in a row of Settings takes the row's whole height (4.1 mm of it were drawn on a Steam
+    // Deck, and a tap a little over or under Off pressed the row, which turns it round), and two beside each other share the gap.
+    string TouchAt(Avalonia.Point p)
+    {
+        string hit = HitAt(p);
+        if (_openDropdownKey != null || !hit.StartsWith("set:") || hit.IndexOf(':', 4) >= 0) return hit;
+        float x = (float)(p.X * _pixelScale); var parts = _hits.Where(h => h.Id.StartsWith(hit + ":")).ToList();
+        return parts.Count == 0 || x < parts.Min(h => h.R.Left) || x > parts.Max(h => h.R.Right) ? hit : parts.MinBy(h => Math.Max(h.R.Left - x, x - h.R.Right)).Id;
+    }
+    // The same for two answers outside of those rows, whose one target is the whole row (SettingsEdit.cs).
+    static RectangleF FingerAnswer((RectangleF No, RectangleF Yes) two, bool yes, float y)
+    {
+        float middle = (two.No.Right + two.Yes.Left) / 2;
+        return yes ? RectangleF.FromLTRB(middle, y - 1, two.Yes.Right, y + 1) : RectangleF.FromLTRB(two.No.Left, y - 1, middle, y + 1);
+    }
 
     // A tap on a text box: the box would take it, and a handheld has no keys to fill it with.
     void TakeTapsOnText() => AddHandler(PointerPressedEvent, (_, e) =>
@@ -33,7 +50,7 @@ public sealed partial class ClassicSurface
         if (_modal == null && EdgeAt(p) is { } edge) { ResizeRequested?.Invoke(edge, e); return; }
         if (SkipOpening()) return;
         (_mouseRests, _mouseStarts, _keys, _used) = (false, null, false, UsedLast.Mouse);
-        _pressed = _hover = HitAt(p); _pointerAt = new((float)(p.X * _pixelScale), (float)(p.Y * _pixelScale)); if (_pressed != "") _editRow = null;
+        _pressed = _hover = TouchAt(p); _pointerAt = new((float)(p.X * _pixelScale), (float)(p.Y * _pixelScale)); if (_pressed != "") _editRow = null;
         if (_view == "play" && !IsInstaller && !HasPrompt) PlayPointed(_hover);
         InvalidateVisual();
         if (_pressed == "" && _modal == null && p.Y * _pixelScale < HeaderH * _s) { if (e.ClickCount == 2) ActionRequested?.Invoke("max"); else DragRequested?.Invoke(e); return; }
@@ -51,7 +68,7 @@ public sealed partial class ClassicSurface
             if (IsSlide(_pressed) && Math.Abs(dx) >= Math.Abs(dy)) _fingerDoes = FingerDoes.Slides;
             else if (Math.Abs(dy) > Math.Abs(dx) && ListUnder() is { } list) { _fingerDoes = FingerDoes.Scrolls; _fingerMoves = list; _pressed = _hover = ""; _pointerAt = null; _fingerY = 0; _fingerAt = Now; }
             else if (Math.Abs(dx) > 48 && Math.Abs(dx) > 2 * Math.Abs(dy) && _view == "news" && _newsOpen && !IsInstaller && !HasPrompt) { _fingerDoes = FingerDoes.Done; _pressed = _hover = ""; NewsWheel(Math.Sign(dx)); }   // (a page is turned)
-            else { _fingerDoes = FingerDoes.Strays; _hover = HitAt(p); _pointerAt = new((float)(p.X * _pixelScale), (float)(p.Y * _pixelScale)); }
+            else { _fingerDoes = FingerDoes.Strays; _hover = TouchAt(p); _pointerAt = new((float)(p.X * _pixelScale), (float)(p.Y * _pixelScale)); }
         }
         if (_fingerDoes == FingerDoes.Slides) Slide(p);
         if (_fingerDoes == FingerDoes.Scrolls)
@@ -75,12 +92,12 @@ public sealed partial class ClassicSurface
         if (finger != _finger) return;
         var does = _fingerDoes; string pressed = _pressed; if (does == FingerDoes.Presses) p = _fingerFrom;
         if (does == FingerDoes.Presses && IsSlide(pressed)) Slide(p);
-        string hit = HitAt(p); _finger = null; _pressed = ""; finger.Capture(null); DropSliders();
+        string hit = TouchAt(p); _finger = null; _pressed = ""; finger.Capture(null); DropSliders();
         _pointerAt = new((float)(p.X * _pixelScale), (float)(p.Y * _pixelScale));
         bool run = does == FingerDoes.Scrolls && !_calm && Now - _fingerAt < .06 && Math.Abs(_fling) > 120 * _s;
         if (run) (_flingAt, _flingOn) = (Now, _view); else _fling = 0;
         bool touch = finger.Type == PointerType.Touch;
-        if (does is FingerDoes.Presses or FingerDoes.Strays && hit != "" && hit == pressed && !JustChanged(hit) && !AnsweredSo(hit))
+        if (does is FingerDoes.Presses or FingerDoes.Strays && hit != "" && hit == pressed && !JustChanged(hit) && !AnsweredSo(hit, true))
         {
             bool was = _padKey; _padKey = was || touch && WantsText(hit);   // (as from a controller: the keyboard on the screen opens. A real one types into it too)
             try { Activate(hit); } finally { _padKey = was; }
