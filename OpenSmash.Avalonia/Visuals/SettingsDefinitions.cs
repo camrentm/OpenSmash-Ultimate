@@ -2,6 +2,7 @@
 #nullable disable
 #pragma warning disable CS0649 // Original view-model fields include optional mod variants.
 using System.Text;
+using OpenSmash.Core;
 using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
     class ModInfo
@@ -104,6 +105,9 @@ void InitializeSettings() {
             lobbyList.Labels = LobbyLabels(false);
 }
 
+        // The system the graphics rows are for: what the game does not use there is not listed, and stays in the file as it is.
+        internal static DesktopPlatform RowsOf = Project.CurrentPlatform;
+
         // A Settings row from SettingCatalog.cs, drawn this launcher's way: a button row runs its action
         static Setting SettingRow(SettingSpec spec)
         {
@@ -112,6 +116,7 @@ void InitializeSettings() {
             {
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
+                case "renderer" when RowsOf != DesktopPlatform.Windows: (row.Values, row.Labels) = (["auto", "vulkan"], ["Auto", "Vulkan"]); break;   // (Direct3D 11 is Auto there: runtime/renderer.h renderer_parse)
                 case "hide_cursor": row.Labels = new[] { "On", "Off" }; break;   // ("When idle" or "Never" is on or off, and its help line says when)
             }
             return row;
@@ -133,6 +138,8 @@ void InitializeSettings() {
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
             ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
             : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
+            : key=="gpu" ? RowsOf==DesktopPlatform.Windows   // (the card is picked there only: gpu_d3d11.c, as the game's own menu has it)
+            : key=="renderer" ? RowsOf!=DesktopPlatform.MacOS   // (always Metal)
             : key!="preload_shaders"||_shaderUi||ShadersWanted();
         // What the rows ask of the files (the shaders' marker, the server an install names as its own official one): looked up
         // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
@@ -321,6 +328,7 @@ void InitializeSettings() {
                 _iniValues[key] = Math.Max(least, int.TryParse(_iniValues[key], out int n) ? n : 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), OpenSmash.Core.IniFile.Value(display, null, "renderer_menu", last: true));   // (#429)
+            if (RowsOf != DesktopPlatform.Windows && _iniValues["renderer"] == "direct3d11") _iniValues["renderer"] = "auto";   // (the same there)
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
             _iniValues["language"] = SettingDefaults.Language(D("language"));
             _iniValues["aspect"] = D("aspect");

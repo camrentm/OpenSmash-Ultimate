@@ -55,7 +55,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Systems })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -111,5 +111,26 @@ static class RowStateChecks
         foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); if (UiLocale.Text(said) == said) Check(false, "aspect: its help line in " + language); }
         UiLocale.Select("en"); p.Outside("display.ini", "aspect = 21:9\nexperimental_ultrawide_online = 1\n"); p.S.ReloadSettingsIfChanged();
         said = Point(p, "aspect"); Check(said == "", "aspect: not where the game's Ultrawide online is on", said);
+    }
+
+    // The graphics rows the game of each system uses (runtime/gpu_menu.c lists the same).
+    static void Systems(string temporary)
+    {
+        var here = ClassicSurface.RowsOf; string file = "gpu = warp\nrenderer = direct3d11\nvolume = 40\n";
+        try
+        {
+            foreach (var system in Enum.GetValues<DesktopPlatform>())
+            {
+                ClassicSurface.RowsOf = system; bool windows = system == DesktopPlatform.Windows, mac = system == DesktopPlatform.MacOS;
+                using var p = new OptionEdgeChecks.Place(temporary, "on-" + system, ("display.ini", file)); var rows = Listed(p);
+                Check(rows.Contains("gpu") == windows && rows.Contains("renderer") == !mac, $"{system}: Graphics card {(windows ? "listed" : "not listed")}, Renderer {(mac ? "not listed" : "listed")}", string.Join(" ", rows));
+                Check(p.Values("renderer").SequenceEqual(windows ? ["auto", "direct3d11", "vulkan"] : ["auto", "vulkan"]) && p.Labels("renderer").Length == p.Values("renderer").Length && p.Shown("renderer") == (windows ? "Direct3D 11" : "Auto"), $"{system}: Renderer's choices", string.Join(" ", p.Values("renderer")) + ", " + p.Shown("renderer"));
+                p.Tab("Display & Graphics"); p.Shot("graphics-" + system.ToString().ToLowerInvariant()); var stops = Stops(p, "Display & Graphics"); p.S.Navigate("play"); p.S.ValidateSettingsForPlay();
+                Check(p.Text("display.ini") == file && stops.Contains("pacing") && stops.Contains("overlay"), $"{system}: what is not listed stays in the file");
+                p.S.ChangeSetting("volume", "50"); Check(p.Text("display.ini") == file.Replace("40", "50"), $"{system}: also when another row is changed", p.Text("display.ini"));
+                if (!mac) { p.S.ChangeSetting("renderer", "vulkan"); Check(p.Shown("renderer") == "Vulkan" && p.Text("display.ini").Contains("renderer = vulkan"), $"{system}: Vulkan is written"); }
+            }
+        }
+        finally { ClassicSurface.RowsOf = here; }
     }
 }
