@@ -75,7 +75,8 @@ public sealed partial class ClassicSurface
         {
             var r = places[id]; var spot = _spots[id];
             var (name, kind, on) = id == Words ? (PageWords(), AutomationControlType.Text, null) : id == Buttons ? (HintWords(), AutomationControlType.Text, null) : told[id];
-            if (name != "") spot.Tell(name, kind, on, id == at ? _help : "");
+            bool off = !HasPrompt && _cant.ContainsKey(id); string why = off ? UiLocaleText(_cant[id]) : "";   // (grey: CantUse.cs)
+            if (name != "") spot.Tell(name, kind, on, why != "" ? why : id == at ? _help : "", off);
             spot.Measure(Avalonia.Size.Infinity); spot.Arrange(new(r.X / _pixelScale, r.Y / _pixelScale, Math.Max(1, r.Width / _pixelScale), Math.Max(1, r.Height / _pixelScale)));
         }
         var gone = _spots.Values.Where(p => !places.ContainsKey(p.Id)).ToArray();
@@ -117,6 +118,7 @@ public sealed partial class ClassicSurface
         if (IsInstaller) return _setupSel;
         if (_openDropdownKey is { } open)
             return open.StartsWith("modpick:") ? "modpick:opt:" + _dropdownHoverIndex : $"set:{Array.FindIndex(_settings, s => s.Key == open)}:opt:{_dropdownHoverIndex}";
+        if (!_keys && !InColumn && _cant.ContainsKey(_hover)) return _hover;   // (a grey row is never the selected one, but it can be gone to and read)
         switch (_view)
         {
             case "play": return _playSel;
@@ -271,11 +273,11 @@ public sealed partial class ClassicSurface
     sealed class Spot : Control
     {
         readonly ClassicSurface _of; internal readonly string Id;
-        internal string Name_ = "", Help = ""; internal AutomationControlType Kind; internal bool? On;
+        internal string Name_ = "", Help = ""; internal AutomationControlType Kind; internal bool? On; internal bool Off;
         internal Spot(ClassicSurface of, string id) { (_of, Id) = (of, id); IsHitTestVisible = false; Focusable = id != Words; IsTabStop = false; FocusAdorner = null; }
-        internal void Tell(string name, AutomationControlType kind, bool? on, string help)
+        internal void Tell(string name, AutomationControlType kind, bool? on, string help, bool off = false)
         {
-            var (was, wasOn, wasHelp) = (Name_, On, Help); (Name_, Kind, On, Help) = (name, kind, on, help);
+            var (was, wasOn, wasHelp) = (Name_, On, Help); (Name_, Kind, On, Help, Off) = (name, kind, on, help, off);
             if (ControlAutomationPeer.FromElement(this) is not SpotPeer peer) return;
             if (was != name) peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, was, name);
             if (wasHelp != help) peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.HelpTextProperty, wasHelp, help);
@@ -293,6 +295,7 @@ public sealed partial class ClassicSurface
         internal bool Ticks => of.Kind == AutomationControlType.CheckBox;
         protected override string GetNameCore() => of.Name_;
         protected override string GetHelpTextCore() => of.Help;
+        protected override bool IsEnabledCore() => !of.Off;   // (it can still be gone to, so that its reason is read)
         protected override AutomationControlType GetAutomationControlTypeCore() => of.Kind;
         protected override string GetAutomationIdCore() => of.Id;
         protected override AutomationLiveSetting GetLiveSettingCore() => of.Id == Words ? AutomationLiveSetting.Polite : AutomationLiveSetting.Off;

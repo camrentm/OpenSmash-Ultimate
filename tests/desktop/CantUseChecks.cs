@@ -27,7 +27,7 @@ static class CantUseChecks
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); UiLocale.Select("en"); MenuSounds.Heard = Heard.Add;
         try
         {
-            foreach (var part in new Action<string>[] { Buttons, Tiles, Pad, Rows, Finger, Words })
+            foreach (var part in new Action<string>[] { Buttons, Tiles, Pad, Rows, Finger, Words, Reader })
                 try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         }
         finally { MenuSounds.Heard = null; UiLocale.Select("en"); }
@@ -129,5 +129,19 @@ static class CantUseChecks
             Check(bare.Length == 0, "every reason is there in " + language, string.Join(" ", bare));
         }
         UiLocale.Select("en");
+    }
+
+    // A screen reader is told of them, that they are off, and why.
+    static void Reader(string temporary)
+    {
+        using var p = Open(temporary, "reader"); var peer = ControlAutomationPeer.CreatePeerForElement(p.S); Dispatcher.UIThread.RunJobs();
+        AutomationPeer? One(string id) { p.Frame(); p.S.TellReader(); Dispatcher.UIThread.RunJobs(); return peer.GetChildren().FirstOrDefault(c => c.GetAutomationId() == id); }
+        void Off(string where, string id, string name, string why) { var it = One(id); Check(it != null && it.GetName().StartsWith(name) && !it.IsEnabled() && it.GetHelpText() == why, $"reader: {where}: {name} is off, and why", it == null ? "not told of" : $"{it.GetName()}, {(it.IsEnabled() ? "on" : "off")}, {it.GetHelpText()}"); }
+        void On(string where, string id) { var it = One(id); Check(it?.IsEnabled() == true, $"reader: {where}: {id} is on", it == null ? "not told of" : "off"); }
+        p.Tab("Storage"); p.S.SetStorageResult("dump: /made/up"); On("Storage", "storage:shaders"); p.S.OperationRunning = true; Off("a job runs", "storage:shaders", "Rebuild shaders", Busy); Off("a job runs", "storage:move", "Move to another drive", Busy);
+        p.S.Navigate("play"); p.S.OpenPlayMenu("vanilla"); p.Frame(); Off("a job runs", "play:vanilla", "Play", Busy); On("a job runs", "play:vanilla:pad"); p.S.OperationRunning = false; On("the job is done", "play:vanilla");
+        p.S.Navigate("settings"); p.S.ChangeSetting("lobby", "offline"); p.Tab("Online"); string id = "set:" + ((Array)p.Get("_settings")).Cast<object>().ToList().IndexOf(p.Row("net_ping")); Off("offline", id, (string)p.Row("net_ping").GetType().GetField("Label")!.GetValue(p.Row("net_ping"))!, "Not used offline.");
+        One(id)!.SetFocus(); p.Frame(); p.S.TellReader(); Dispatcher.UIThread.RunJobs(); Check(One(id)!.HasKeyboardFocus(), "reader: it can go to a grey row and stays there");
+        One(id)!.GetProvider<Avalonia.Automation.Provider.IInvokeProvider>()!.Invoke(); Check(p.Get("_openDropdownKey") == null, "reader: a press there does nothing");
     }
 }
