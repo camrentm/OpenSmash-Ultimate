@@ -426,7 +426,7 @@ static class ArenaPlayChecks
             Clear();
             var none = await a.SyncSharedAsync(new Dictionary<string, string> { ["region"] = gs["region"].ValueText, ["net_ping"] = "1", ["reports"] = "on" }, gs);
             check(none.Nothing && Lines("settings_set.txt").Length == 0, "arena settings run: the same values: nothing run");
-            check((await a.SetSharedAsync("volume", "3")).ErrorCode == 2 && (await a.SetSettingsAsync(new Dictionary<string, object>())).Nothing, "arena settings run: not a shared key, nothing to set");
+            check((await a.SetSharedAsync("no such setting", "3")).ErrorCode == 2 && (await a.SetSettingsAsync(new Dictionary<string, object>())).Nothing, "arena settings run: not a shared key, nothing to set");
 
             // an action and the uninstall's dry run (as a setup: Installing, then the install looked at again)
             Clear(); seen.Clear();

@@ -65,7 +65,7 @@ static class MoveChecks
         {
             Set("_rankedSays", says); Set("_rankedJob", job);
             var look = typeof(ClassicSurface).GetMethod("LookOf", Any)!.Invoke(s, [menu])!; var tiles = (Func<int, List<(float X, float Y)[]>>)look.GetType().GetProperty("Tiles")!.GetValue(look)!;
-            foreach (int n in menu switch { "vanilla" => new[] { 3 }, "mods" or "mods_home" => [5], "arena" when job => [2, 3], _ => [1, 2, 3, 4, 5] })
+            foreach (int n in menu switch { "vanilla" => new[] { 3 }, "mods" => [5], "mods_home" => [6], "arena" when job => [2, 3], _ => [1, 2, 3, 4, 5] })
             {
                 var at = tiles(n).Take(n).Select((t, i) => (Id: "" + i, At: t)).ToList(); var wrong = new List<string>(); var reached = new HashSet<string> { "0" }; var next = new Queue<string>(reached);
                 while (next.TryDequeue(out string? id)) foreach (var key in ways) if (neighbour.Invoke(s, [at, id, key]) is string to && reached.Add(to)) next.Enqueue(to);

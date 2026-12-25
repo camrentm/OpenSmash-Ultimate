@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     Color PageColor() => PageColor(_view);
     Color PageColor(string view) => view switch
     {
-        ModsHome or "mods" or "mods_browser" or "setup_modding" or "presets" => ModsTeal,
+        ModsHome or "mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage => ModsTeal,
         "news" => NewsYellow,
         "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),

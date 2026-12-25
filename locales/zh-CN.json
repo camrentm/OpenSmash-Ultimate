@@ -673,7 +673,7 @@
     "Tools": "工具",
     "Likes": "点赞",
     "Views": "浏览",
-    "Downloads": "下载量",
+    "Downloads": "下载",
     "added {0}": "添加于 {0}",
     "Loading files…": "正在加载文件…",
     "Installed. Downloading a file again replaces it.": "已安装。再次下载文件会将其替换。",
@@ -2655,6 +2655,19 @@
     "the mod": "模组",
     "Close anyway": "仍然关闭",
     "Wait": "等待",
-    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "现在关闭会中止此操作。未完成的部分会被清除，你的其他模组保持不变。"
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "现在关闭会中止此操作。未完成的部分会被清除，你的其他模组保持不变。",
+    "See what is downloading and what is waiting.": "查看正在下载和等待中的内容。",
+    "{0} waiting": "{0} 个等待中",
+    "Waiting": "等待中",
+    "Nothing is downloading. Mods you install from Browse mods show up here.": "当前没有下载。从“浏览模组”安装的模组会显示在这里。",
+    "Stop this install?": "停止这次安装？",
+    "What is half done is cleared away. Your other mods stay as they are.": "未完成的部分会被清除。你的其他模组保持不变。",
+    "The mods that wait come after this one.": "等待中的模组会在这个之后安装。",
+    "This mod is being installed. You can leave this page.": "正在安装该模组。你可以离开此页面。",
+    "This one starts when the ones before it are done.": "前面的完成后就会开始。",
+    "It is in Your mods now.": "它现在在“你的模组”里。",
+    "This mod is no longer installed.": "该模组已不再安装。",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "有一个模组没有安装：启动器在完成前关闭了。请在“浏览模组”中重新安装。",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} 没有安装：启动器在完成前关闭了。请在“浏览模组”中重新安装。"
   }
 }
