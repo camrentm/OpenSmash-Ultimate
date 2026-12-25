@@ -26,12 +26,16 @@ public sealed partial class ClassicSurface
 
     // How long ago a row's value became another one; long ago when it is shown for the first time. (Its choice blinks then, as in the game.)
     readonly Dictionary<string, (string Value, double At)> _valuesShown = [];
-    void ValueLands(Graphics g, string key, string value, float x, float y, float w, float h)
+    bool Blinks(string key, string value)
     {
         if (!_valuesShown.TryGetValue(key, out var was)) _valuesShown[key] = was = (value, -10);
         if (was.Value != value) _valuesShown[key] = was = (value, Now);
-        float t = (float)(Now - was.At);
-        if (t is < 0 or >= .16f || !Lively) return;
+        return Lively && Now - was.At is >= 0 and < .16;
+    }
+    void ValueLands(Graphics g, string key, string value, float x, float y, float w, float h)
+    {
+        if (!Blinks(key, value)) return;
+        float t = (float)(Now - _valuesShown[key].At);
         using var p = ArtworkTheme.RoundRect(x, y, w, h, 5 * _s); using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .75f * (1 - t / .16f)))); g.FillPath(b, p);
     }
 
