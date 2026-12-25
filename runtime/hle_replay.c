@@ -33,6 +33,7 @@
 
 #define BOMA "EPNS_26BattleObjectModuleAccessorE"
 #define FN(s) "_ZN3app8lua_bind" s BOMA
+#define CHANGE_STATUS FN("52StatusModule__change_status_request_from_script_impl") "ib"
 
 int game_fight_on(void);     /* (hle_fight_test.c, as the next) */
 int fight_test_entry(Cpu *c, u64 boma);
@@ -127,7 +128,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (want == REPLAY_ASK) {
         const u64 to[2] = {(u64)(i64)next->status, 1};
         scripts(c, boma, entry, 0);
-        call(c, FN("52StatusModule__change_status_request_from_script_impl") "ib", boma, to, 2, NULL, 0, NULL);
+        call(c, CHANGE_STATUS, boma, to, 2, NULL, 0, NULL);
         who[entry].asked = next->status;
         who[entry].asked_at = f;
     }
@@ -190,9 +191,10 @@ static void frame(Cpu *c, u64 boma, int entry) {
     }
 }
 
-/* A fighter's scripts ask for another status (replay_stops). Every fighter module comes here, so it is a look at one number in a normal match.
- * (No code signature yet, as hle_fight_test.c's.) */
-HLE_WRAP_EXPORT(_ZN3app8lua_bind52StatusModule__change_status_request_from_script_implEPNS_26BattleObjectModuleAccessorEib) {
+/* A fighter's scripts ask for another status (replay_stops). Hooked while the game runs, and only for a replay (hold_on, from the first
+ * frame end, long before there is a fighter): a wrap by name (HLE_WRAP_EXPORT) would be part of every player's game code. */
+static GuestFn *change_status;
+static void held(Cpu *c) {
     if (seen && !quiet && game_fight_on()) {
         u64 boma = c->x[0];
         for (int i = 0; i < REPLAY_PLAYERS; i++) {
@@ -203,7 +205,15 @@ HLE_WRAP_EXPORT(_ZN3app8lua_bind52StatusModule__change_status_request_from_scrip
             return;
         }
     }
-    orig(c);
+    change_status(c);
+}
+static void hold_on(void) {
+    static int tried;
+    if (tried) return;
+    tried = 1;
+    u64 at = rt_symbol(CHANGE_STATUS), was = at ? rt_hook_function(at, rt_native(held, "replay: a held move is not let go of")) : 0;
+    if (was) change_status = rt_lookup(was);
+    fprintf(stderr, "[replay] the fighters' own changes of status: %s\n", was ? "hooked" : "NOT hooked, held moves will be let go of early");
 }
 
 /* ---- projectiles and items. The game makes them as the moves do; which way they go depends on the stick (a grenade is thrown where it points,
@@ -306,6 +316,7 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
 static void frame_end(Cpu *c, const u64 args[8], void *unused) {
     (void)c; (void)args; (void)unused;
     static long long off;
+    hold_on();
     long long line = 0;
     for (int i = 0; i < REPLAY_PLAYERS; i++) if (who[i].frame > line) line = who[i].frame;
     if (!line) return;
@@ -361,7 +372,9 @@ static DWORD WINAPI wait_main(LPVOID file) {
             fprintf(stderr, "[replay] told what to play, %.1f s after its start\n", (double)(GetTickCount64() - started) / 1000);
             fight_test_match(line[1], line[2]);
             input_seq_mark(REPLAY_CALL);
-            if (from) CloseHandle(from);   /* (from here on it is a game like any other) */
+            /* (until it is seen it is still nobody else's) */
+            while (from && display_hidden()) if (WaitForSingleObject(from, 100) != WAIT_TIMEOUT && display_hidden()) ExitProcess(0);
+            if (from) CloseHandle(from);
             return 0;
         }
         if (!from) Sleep(50);
