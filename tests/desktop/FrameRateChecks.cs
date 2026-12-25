@@ -52,7 +52,7 @@ static class FrameRateChecks
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash frame rate " + Guid.NewGuid().ToString("N"));
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         int heard = 0; if (!sounds) MenuSounds.Heard = _ => heard++;
         var app = OpenSmash.Program.Builder();
         if (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") == "gpu") app = app.With(new X11PlatformOptions { GlxRendererBlacklist = [] });   // (Mesa's software card stands for one, as in MemoryChecks.cs)

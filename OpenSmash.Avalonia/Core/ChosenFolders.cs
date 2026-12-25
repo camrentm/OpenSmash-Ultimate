@@ -25,7 +25,7 @@ public static class ChosenFolders
         DirectoryInfo d when Nca(d.Name) && File.Exists(Path.Combine(d.FullName, "00")) => Size(new FileInfo(Path.Combine(d.FullName, "00"))),
         _ => null,
     };
-    static long Size(FileInfo f) { try { return f.ResolveLinkTarget(true) is FileInfo to ? to.Length : f.Length; } catch (Exception e) when (Trouble(e)) { return 1; } }
+    internal static long Size(FileInfo f) { try { return f.ResolveLinkTarget(true) is FileInfo to ? to.Length : f.Length; } catch (Exception e) when (Trouble(e)) { return 1; } }
 
     /// <summary>the folder with the game files: they are looked for in it and two levels down, as the build does</summary>
     public static Look Game(string folder) => At(folder, 2, GameFile);

@@ -231,7 +231,7 @@ static class HdrChecks
             Directory.CreateDirectory(Path.GetDirectoryName(script)!);
             File.WriteAllText(script, "echo \"PROTOCOL=${SSBU_NET_PROTOCOL-none}\"\necho \"[gfx] window ready (stand-in)\"\n");
             // (a start looks first whether what the game needs is there: Core/GameFiles.cs)
-            foreach (string file in new[] { project.GameExecutable, At("data.arc"), At("dump", "modules", "romfs.cfg") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, file.EndsWith("romfs.cfg") ? At("data.arc") + "\n0\n" : ""); }
+            foreach (string file in new[] { project.GameExecutable, At("data.arc"), At("dump", "modules", "romfs.cfg") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, file.EndsWith("romfs.cfg") ? At("data.arc") + "\n0\n" : "stand-in"); }
             string log = At("build", "opensmash-play.log");
             Do("hdr:play");
             Check(File.ReadAllText(log).Contains("PROTOCOL=2") && Calls().SequenceEqual(["os_mods.py hdr-only on", "os_mods.py hdr-ready"]), "HDR's Play starts the game in HDR's workspace, with no apply of the player's mods");

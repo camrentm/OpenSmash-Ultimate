@@ -77,7 +77,7 @@ static class UnixWindowChecks
         foreach (string d in new[] { "tools/linux", "tools/mac", "runtime", "build", "config", "dump/modules", "build-mac/OpenSmash.app/Contents/MacOS", "build-linux" }) Directory.CreateDirectory(In(d));
         File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), Mods()); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
         File.WriteAllText(In("config/version.ini"), "1"); File.WriteAllText(In("config/no_controller_ok.txt"), "");
-        File.WriteAllText(In("build-mac/OpenSmash.app/Contents/MacOS/ssbu"), ""); File.WriteAllText(In("build-linux/ssbu"), "");
+        File.WriteAllText(In("build-mac/OpenSmash.app/Contents/MacOS/ssbu"), "stand-in"); File.WriteAllText(In("build-linux/ssbu"), "stand-in");
         const string game = "cd \"$(dirname \"$0\")/../..\"\nsay() { echo \"$1\"; [ \"$(uname)\" = Darwin ] && echo \"$1\" >> build/play.log; }\n: > build/play.log\nsleep .3; say '[gfx] window ready (stand-in)'; sleep 2.5\n";
         File.WriteAllText(In("tools/mac/launch.sh"), game); File.WriteAllText(In("tools/linux/play.sh"), game);
         using var life = new ClassicDesktopStyleApplicationLifetime { ShutdownMode = ShutdownMode.OnExplicitShutdown };
