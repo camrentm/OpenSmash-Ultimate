@@ -69,6 +69,10 @@ static class ModelChecks
         var body = Of("Back", .7f, out var stands); var thing = Of("Have", -.4f, out var held); var to = body.Hung("Back", stands, thing, "Have", held);
         bool Same(Vector3 at) => Vector3.Distance(Vector3.Transform(at, Bone(thing, held) * to.Value), Vector3.Transform(at, Bone(body, stands))) < .001f;
         check(to != null && Same(Vector3.Zero) && Same(Vector3.UnitY) && Same(Vector3.UnitZ), "models: what hangs from a fighter lies on their bone and turns with it");
+        var large = stands.ToArray(); large[1] = body.Model.Inverse[1] * Matrix4x4.CreateScale(4) * Bone(body, stands); var kept = body.Hung("Back", large, thing, "Have", held).Value;
+        check(Vector3.Distance(Vector3.Transform(Vector3.UnitY, Bone(thing, held) * kept), Vector3.Transform(Vector3.UnitY, Bone(body, stands))) < .001f, "models: and keeps its size where a motion makes that bone larger");
+        var two = body.Model; two.ShownNames = new[] { "link_tate", "link_tateb" }; ModelMesh hand = new ModelMesh { Shown = 0, Default = true }, back = new ModelMesh { Shown = 1, Default = true }; two.Meshes.Clear(); two.Meshes.Add(hand); two.Meshes.Add(back);
+        bool both = ReplayActor.Shows(two, hand, null, 0) && !ReplayActor.Shows(two, back, null, 0); hand.Default = false; check(both && ReplayActor.Shows(two, back, null, 0), "models: a shield is in the hand or on the back, not both");
         check(body.Hung("Belt", stands, thing, "Have", held) == null && body.Hung("Back", stands, thing, "Hold", held) == null, "models: and is nowhere without that bone");
     }
 
