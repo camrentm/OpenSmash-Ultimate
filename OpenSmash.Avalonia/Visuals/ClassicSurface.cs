@@ -117,6 +117,7 @@ public sealed partial class ClassicSurface : Control
     {
         public string Title="",Body="",Small="",Yes="OK",Mid="",Also="",No="";
         public bool Loses=>Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall";   // (something is gone after it)
+        public bool BackIsYes;   // (back closes it as OK does; its other answer does something)
         public bool Main;   // (starts on its yellow answer: nothing can be lost with it)
         public List<FoundFile>? Files;   // (FileCheck.cs)
         public Action? OnYes,OnMid,OnAlso,OnNo;
@@ -224,19 +225,19 @@ public sealed partial class ClassicSurface : Control
         PresetsEnter(view);   // (PresetsArtwork.cs)
         _playOpen=_playFrom="";_roomAsking=null;   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
-        if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
+        if(view=="setup")SetupFrom(_view);if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         ReplayLeave(view);   // (ReplayArtwork.cs)
         if(view=="play"&&_view!="play"&&Array.IndexOf(PlayChoices,_playWas) is >0 and var panel)_sel=panel;
         KeepPage(view);   // (PageWipe.cs)
         if(_view=="profile"&&view!="profile")Community.Error="";   // (what went wrong has been read)
-        if(view=="settings"){_sideColumn=_view!="rooms";if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
+        if(view=="settings"){_sideColumn=_view is not ("rooms" or "setup");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
         if(view=="setup") { IsInstaller=true; _view="setup"; }
         else { IsInstaller=false; _view=view; }
         _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)
-        if(enteringSettings&&_settingsOpen&&Array.FindIndex(GetVisibleSettings(),r=>r.Key==(leaving=="rooms"?"online_mode":leaving)) is >=0 and var row)_sel=row;   // (back on the row that opened the page)
+        if(enteringSettings&&_settingsOpen&&Array.FindIndex(GetVisibleSettings(),r=>r.Key==(leaving switch{"rooms"=>"online_mode","setup"=>_setupRow,_=>leaving})) is >=0 and var row)_sel=row;   // (back on the row that opened the page)
         if(pads)OpenPads();FollowPadPage();   // (ControllerArtwork.cs)
         if(view=="mods")ActionRequested?.Invoke("mods:refresh");
         if(view=="profile"){ActionRequested?.Invoke("community:profile");ReplaysLook();}   // (MainWindow.Discord.cs asks for the player's mastery and the ranked board)
@@ -451,7 +452,7 @@ public sealed partial class ClassicSurface : Control
         if(ReplayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (ReplayArtwork.cs)
         if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter){if(_modal is{No:"",Mid:""})Activate("modal:yes");else ShowFocus();}e.Handled=true;return;}   // (one that only tells something: Enter closes it)
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
@@ -465,6 +466,7 @@ public sealed partial class ClassicSurface : Control
         if(_board!=null&&id is not ("close" or "min" or "max")){Choose(id,ActivateBoard);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
+        if(!HasPrompt&&_greyed.Contains(id)){Refuse(Key.Right);return;}   // (its work is still under way: SettingsInstall.cs)
         Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)
     }
     void CarryOut(string id)
@@ -488,7 +490,6 @@ public sealed partial class ClassicSurface : Control
         else if(id is "nav:mods" or "nav:news" or "nav:settings" or "nav:profile")Navigate(id[4..]);
         else if(id is "nav:play" or "brand")OpenPlayPage();
         else if(id=="act:back")Navigate("setup");
-        else if(id=="act:home"&&Installed&&!_running)OpenPlayPage();
         else if(id=="act:continue") { if(Installed){OpenPlayPage();ActionRequested?.Invoke("project:ready");}else ActionRequested?.Invoke("close"); }
         else ActionRequested?.Invoke(id);
         UpdateNativeControls();InvalidateVisual();
