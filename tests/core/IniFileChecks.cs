@@ -54,6 +54,13 @@ static class IniFileChecks
             IniFile.SetFirstLine(server, "");
             check(File.ReadAllText(server) == "# The online lobby\n# host:port\n\n" && IniFile.FirstLine(server) == "", "first line: an empty value removes it");
 
+            string twice = Path.Combine(root, "twice.ini"), both = "[display]\nwindow = windowed ; first\nvolume = 20\n[more]\nWindow = fullscreen\n";
+            File.WriteAllText(twice, both);
+            check(IniFile.Value(twice, null, "window") == "windowed" && IniFile.Value(twice, null, "window", last: true) == "fullscreen" && IniFile.Value(twice, "", "window") == null,
+                  "ini: anywhere in the file, the first or the last of a key that is there twice");
+            IniFile.Set(twice, null, "window", "borderless", every: true); IniFile.Set(twice, null, "overlay", "0", every: true);
+            check(File.ReadAllText(twice) == "[display]\nwindow = borderless ; first\nvolume = 20\n[more]\nWindow = borderless\noverlay = 0\n", "ini: each line of a key that is there twice changed, a new key at the end");
+
             string ansi = Path.Combine(root, "ansi.ini");
             File.WriteAllBytes(ansi, Encoding.Latin1.GetBytes("; größer\nwindow = windowed\nname = José\n"));
             IniFile.Set(ansi, "", "window", "fullscreen");

@@ -39,6 +39,13 @@ if(args.Contains("--pad-faults"))
     try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--option-edges"))
+{   // (only Settings against files edited by hand, held or changed meanwhile, OptionEdgeChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-option-edges-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OptionEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--same"))
 {   // (only whether the same button does the same on every page, SameEverywhereChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-same-").FullName;
@@ -589,6 +596,7 @@ try
     StabilityChecks.Run(root);
     StressChecks.Run(root);
     SettingsChecks.Run(root);
+    OptionEdgeChecks.Run(root);
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);

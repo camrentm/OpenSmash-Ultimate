@@ -60,18 +60,8 @@ public static partial class UiLocale
 
     public static void Initialize(string repo)
     {
-        string preference = "auto";
-        string file = OpenSmash.Core.Project.ConfigFile(repo, "display.ini");
-        if (File.Exists(file))
-            foreach (string raw in File.ReadLines(file))
-            {
-                string line = raw.Trim();
-                if (line.StartsWith(';') || line.StartsWith('#')) continue;
-                int eq = line.IndexOf('=');
-                if (eq >= 0 && line[..eq].Trim().Equals("ui_language", StringComparison.OrdinalIgnoreCase))
-                    preference = line[(eq + 1)..].Split(';', '#')[0].Trim();
-            }
-        Select(preference);
+        // (as Settings reads it, SettingsAsGame.cs: a file the two read differently showed one language and spoke another)
+        Select(OpenSmash.Core.IniFile.Value(OpenSmash.Core.Project.ConfigFile(repo, "display.ini"), null, "ui_language"));
     }
 
     public static void Select(string? preference)

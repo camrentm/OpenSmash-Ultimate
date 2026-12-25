@@ -228,9 +228,9 @@ void InitializeSettings() {
         }
 
         // (the settings files' reader and writer: OpenSmash.Core/IniFile.cs, shared with the Windows launcher)
-        static string IniValue(string path, string section, string key) => OpenSmash.Core.IniFile.Value(path, section, key);
+        static string IniValue(string path, string section, string key) => OpenSmash.Core.IniFile.Value(path, section, key, last: section == "general");   // (controllers.ini: the last of two, as hle_pad.c)
         static string FirstLine(string path) => OpenSmash.Core.IniFile.FirstLine(path);
-        static void SetIni(string path, string section, string key, string value) => OpenSmash.Core.IniFile.Set(path, section, key, value);
+        static void SetIni(string path, string section, string key, string value) => OpenSmash.Core.IniFile.Set(path, section, key, value, every: true);
         static void SetFirstLine(string path, string value) => OpenSmash.Core.IniFile.SetFirstLine(path, value);
 
         // The files the Settings page shows, newest change first: the game's settings menu (Esc) writes the same ones.
@@ -290,20 +290,21 @@ void InitializeSettings() {
             _iniValues["room_password"] = roomPassword;
             string display = Project.ConfigFile("display.ini");
             string pads = Project.ConfigFile("controllers.ini");
-            // A value the files don't have is the game's own default (SettingDefaults.cs, checked against the runtime).
-            string D(string key) => IniValue(display, "", key) ?? SettingDefaults.Of(key);
+            // A value the files don't have is the game's own default (SettingDefaults.cs, checked against the runtime); one the
+            // game cannot use shows as what the game does instead, and stays in the file until the row is changed (SettingsAsGame.cs).
+            string D(string key) => SettingsAsGame.Value(display, key);
             _iniValues["ui_language"] = D("ui_language");
             UiLocale.Select(_iniValues["ui_language"]);
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "hide_cursor", "overlay", "net_ping", "volume" })
                 _iniValues[key] = D(key);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
-            _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), IniValue(display, "", "renderer_menu"));   // (#429)
+            _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), OpenSmash.Core.IniFile.Value(display, null, "renderer_menu", last: true));   // (#429)
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
             _iniValues["language"] = SettingDefaults.Language(D("language"));
-            _iniValues["aspect"] = D("aspect").Trim();
+            _iniValues["aspect"] = D("aspect");
             string delayFile = Project.ConfigFile("online_delay.txt");
             _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
-            _iniValues["keyboard_player"] = IniValue(pads, "general", "keyboard_player") ?? SettingDefaults.Of("keyboard_player");
+            _iniValues["keyboard_player"] = SettingsAsGame.Used("keyboard_player", IniValue(pads, "general", "keyboard_player") ?? SettingDefaults.Of("keyboard_player"));
             // (controllers always work in the background: an Off saved by the Windows launcher ends here)
             // (a file that cannot be written now is left: this is only read here, and the rest of the page still has to be)
             if (IniValue(pads, "general", "background")?.Trim() == "0")
@@ -384,9 +385,9 @@ void InitializeSettings() {
             // files too, while the launcher waits for the game to close.
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "renderer", "hide_cursor", "overlay", "net_ping", "volume", "language", "aspect" })
-                if (_changedSettings.Contains(key)) SetIni(display, "", key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
+                if (_changedSettings.Contains(key)) SetIni(display, null, key, _iniValues.GetValueOrDefault(key, SettingDefaults.Of(key)));
             // (as the in-game menu writes it, so an older launcher's "renderer = d3d11" later still means this choice: runtime/gpu_display.c, #429)
-            if (_changedSettings.Contains("renderer")) SetIni(display, "", "renderer_menu", _iniValues.GetValueOrDefault("renderer", SettingDefaults.Of("renderer")));
+            if (_changedSettings.Contains("renderer")) SetIni(display, null, "renderer_menu", _iniValues.GetValueOrDefault("renderer", SettingDefaults.Of("renderer")));
             if (_changedSettings.Contains("online_delay")) SetFirstLine(Project.ConfigFile("online_delay.txt"), _iniValues.GetValueOrDefault("online_delay", SettingDefaults.OfFile("online_delay.txt")));
             if (_changedSettings.Contains("keyboard_player")) SetIni(pads, "general", "keyboard_player", _iniValues.GetValueOrDefault("keyboard_player", SettingDefaults.Of("keyboard_player")));
             bool serverChanged = _changedSettings.Overlaps(["lobby", "code", "server"]);
