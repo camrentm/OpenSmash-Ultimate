@@ -114,7 +114,6 @@ for line in sys.stdin:
         }
 
         IntPtr hwnd = IntPtr.Zero;
-        // (Windows lets a program to the front that got the last key: Alt, as nothing else was pressed on this machine)
         // the front, whatever Windows shows when the machine starts: Esc closes its Start menu, any other window is put down
         // (Windows lets the program with the last input come to the front: Esc, or a key that does nothing)
         async Task ToFront()
@@ -123,7 +122,8 @@ for line in sys.stdin:
             for (int i = 0; i < 12 && GetForegroundWindow() != hwnd; i++)
             {
                 Console.WriteLine("   in front: " + InFront());
-                if (InFront().Contains("CoreWindow")) { keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); } else { ShowWindow(GetForegroundWindow(), 6); keybd_event(0x88, 0, 2, UIntPtr.Zero); }
+                if (i > 5) { foreach (uint up in new uint[] { 0, 2 }) { keybd_event(0x5B, 0, up, UIntPtr.Zero); if (up == 0) { keybd_event(0x44, 0, 0, UIntPtr.Zero); keybd_event(0x44, 0, 2, UIntPtr.Zero); } } }   // (Windows and D: the desktop)
+                else if (InFront().Contains("SearchHost") || InFront().Contains("StartMenu")) { keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); } else { ShowWindow(GetForegroundWindow(), 6); keybd_event(0x88, 0, 2, UIntPtr.Zero); }
                 await Task.Delay(500); window.Activate(); await Task.Delay(400);
             }
         }
@@ -278,7 +278,7 @@ for line in sys.stdin:
             catch (Exception error) { Check(false, error.ToString()); }
             finally { if (pad != null) Unplug(); window.Close(); await Task.Delay(400); stop.Cancel(); }
         }
-        Dispatcher.UIThread.UnhandledException += (_, e) => { Check(false, "unhandled: " + e.Exception); e.Handled = true; };
+        Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; if (LauncherCrash.Expected(e.Exception)) Console.WriteLine("   expected: " + e.Exception.Message); else Check(false, "unhandled: " + e.Exception); };
         try { window.Show(); Walk(); Dispatcher.UIThread.MainLoop(stop.Token); }
         finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(200); } }   // (its copy of SDL stays loaded)
     }

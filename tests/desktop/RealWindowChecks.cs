@@ -211,7 +211,7 @@ static class RealWindowChecks
             catch (Exception error) { Check(false, error.ToString()); }
             finally { stop.Cancel(); }
         }
-        Dispatcher.UIThread.UnhandledException += (_, e) => { Check(false, "unhandled: " + e.Exception); e.Handled = true; };
+        Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; if (LauncherCrash.Expected(e.Exception)) Console.WriteLine("   expected: " + e.Exception.Message); else Check(false, "unhandled: " + e.Exception); };
         try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
         finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (i == 19 && !e.Message.Contains("SDL3-")) Check(false, "the test's folder is still held: " + e.Message); Thread.Sleep(200); } }
     }

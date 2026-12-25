@@ -97,6 +97,7 @@ static class StandIn
     [DllImport("user32.dll")] static extern bool PeekMessageW(out Msg m, IntPtr w, uint a, uint b, uint r);
     [DllImport("user32.dll")] static extern IntPtr DispatchMessageW(ref Msg m);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(uint c);
     static Proc keep = (w, m, a, b) => DefWindowProcW(w, m, a, b);
@@ -104,7 +105,8 @@ static class StandIn
     {
         var c = new Class(); c.proc = keep; c.name = "ssbu"; c.back = CreateSolidBrush(0x804020); RegisterClassW(ref c);
         IntPtr w = CreateWindowExW(0, "ssbu", "Stand-in game", 0x90000000, 0, 0, GetSystemMetrics(0), GetSystemMetrics(1), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-        SetForegroundWindow(w); File.WriteAllText(Path.Combine(root, "window"), Process.GetCurrentProcess().Id.ToString());
+        // (the player's last input went to this window, not to the launcher: a key that does nothing)
+        keybd_event(0x88, 0, 2, UIntPtr.Zero); SetForegroundWindow(w); File.WriteAllText(Path.Combine(root, "window"), Process.GetCurrentProcess().Id.ToString());
         var clock = Stopwatch.StartNew(); Msg m;
         while (clock.ElapsedMilliseconds < lasts) { while (PeekMessageW(out m, IntPtr.Zero, 0, 0, 1)) DispatchMessageW(ref m); Thread.Sleep(10); }
     }
