@@ -31,6 +31,10 @@ static class ReplayChecks
         check(a.Me == 0 && a.Won == null, "a match without an end has no winner");
         check(a.Frames.Any(f => f.Main[0]?.Hits.Length > 0) && a.Frames.All(f => f.Main[0] == null || f.Main[0].Hurts.Length == 10), "a replay's hit and hurt boxes are read");
 
+        string script = Path.Combine(dir, "small.osrp"); ReplayScript.Write(a, script); byte[] said = File.ReadAllBytes(script); int number = a.Frames[^1].Number, last = 16 + (number * 2 - 1) * 40; var end = a.Frames[^1].Main[1];
+        check(said.Length == 16 + number * 80 && BitConverter.ToInt32(said, 8) == 2 && BitConverter.ToUInt64(said, last) == (end.Motion & 0xffffffffff) && BitConverter.ToSingle(said, last + 8) == end.X && BitConverter.ToInt16(said, last + 28) == end.Status && said[last + 33] == 1, "a match is written down for the game to play it back");
+        check(ReplayScript.Match(a) is { } match && match.StartsWith("p1=mario,c1=") && match.Contains(",p2=human,stage=battle_field,form=normal,items=off,stock=3"), $"and how it has to be set up ({ReplayScript.Match(a)})");
+
         var b = ReplayFile.Read(Path.Combine(AppContext.BaseDirectory, "arena", "replay5.ssbv")); double most = 0, box = 0; bool same = b.Frames.Count == a.Frames.Count;
         for (int i = 0; same && i < a.Frames.Count; i++)
             for (int k = 0; k < 2; k++)

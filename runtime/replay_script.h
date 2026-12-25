@@ -1,0 +1,82 @@
+/* A recorded match as the game plays it back (hle_replay.c): the file, and what follows from two of its frames. Without the
+ * game, so that tests/test_replay_script.py can run it. */
+#pragma once
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { REPLAY_PLAYERS = 4 };
+
+/* One fighter as they are at the start of a frame, before the game moves them on. */
+typedef struct ReplayStep {
+    uint64_t motion;                                  /* hash40 */
+    float x, y, motion_frame, damage, shield;
+    int16_t status;
+    int8_t facing;
+    uint8_t situation, stocks, there, unused[6];
+} ReplayStep;
+_Static_assert(sizeof(ReplayStep) == 40, "ReplayStep is the file's");
+
+typedef struct ReplayScript { uint32_t players, frames; ReplayStep *step; } ReplayScript;
+
+/* NULL, or why it can't be played. */
+static inline const char *replay_read(ReplayScript *s, const char *file) {
+    uint32_t head[4];
+    memset(s, 0, sizeof *s);
+    FILE *f = fopen(file, "rb");
+    if (!f) return "can't be opened";
+    const char *why = NULL;
+    if (fread(head, 4, 4, f) != 4 || memcmp(head, "OSRP", 4)) why = "is no recorded match";
+    else if (head[1] != 1) why = "is of another version";
+    else if (head[2] < 1 || head[2] > REPLAY_PLAYERS || head[3] < 1 || head[3] > 60 * 60 * 60) why = "is damaged";
+    else {
+        size_t n = (size_t)head[2] * head[3];
+        s->step = malloc(n * sizeof *s->step);
+        if (!s->step) why = "is too large";
+        else if (fread(s->step, sizeof *s->step, n, f) != n) { free(s->step); s->step = NULL; why = "is cut short"; }
+        else { s->players = head[2]; s->frames = head[3]; }
+    }
+    fclose(f);
+    return why;
+}
+
+/* frame: from 1, as the fighter's frame line counts. NULL: not in the recording */
+static inline const ReplayStep *replay_step(const ReplayScript *s, int player, long long frame) {
+    return player < 0 || player >= (int)s->players || frame < 1 || frame > s->frames ? NULL : &s->step[(size_t)(frame - 1) * s->players + (size_t)player];
+}
+
+/* FIGHTER_STATUS_KIND_..., by their numbers in 13.0.5. DEAD, and STANDBY, the second until the platform comes */
+static inline int replay_away(int status) { return status == 181 || status == 470; }
+/* Whether a status can be asked for of one fighter alone. Not what needs the other fighter's part in it (the pulling after a grab, being
+ * grabbed, thrown, hit, buried, a Final Smash's victims), a ledge or a wall, nor the return on the platform. */
+static inline int replay_own(int status) {
+    if (status == 56 || status == 58 || (status >= 60 && status <= 64)) return 0;     /* CATCH_PULL, CATCH_DASH_PULL, CATCH_WAIT..THROW */
+    return (status >= 0 && status <= 59) ||                                            /* WAIT..CATCH_TURN: moving, shield, dodges, attacks */
+           (status >= 80 && status <= 90) || status == 103 || status == 104 ||         /* DOWN..DOWN_DAMAGE, PASSIVE, PASSIVE_FB */
+           status == 116 || (status >= 126 && status <= 128) || status == 181 ||       /* PASS, OTTOTTO..MISS_FOOT, DEAD */
+           status == 471 || status == 472 || status >= 476;                            /* APPEAL, SMASH_APPEAL, the specials and each fighter's own */
+}
+
+typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
+enum { REPLAY_OWN = 3 };
+/* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
+static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *next, int status, long long since, int plain) {
+    if (plain || !now->there || !next->there) return REPLAY_KEEP;
+    if (next->status != now->status) return replay_own(next->status) && next->status != status ? REPLAY_ASK : REPLAY_KEEP;
+    /* the game went elsewhere by itself: asked for again, not in every frame */
+    if (status != now->status && now->status != 181 && replay_own(now->status) && since > REPLAY_OWN * 2) return REPLAY_ASK;
+    return since < 1 ? REPLAY_LEAVE : REPLAY_KEEP;
+}
+/* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. */
+static inline int replay_other_motion(const ReplayStep *now, int status, long long since) {
+    return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
+}
+/* How fast a motion has to run in this frame to be where the recording is in the next one: at most a frame is made up for. */
+static inline float replay_rate(float at, float now, float next) {
+    float goes = next - now, behind = now - at;
+    if (goes < 0 || goes > 8) return 1.0f;     /* (it began again) */
+    if (behind > 4 || behind < -4) behind = 0;
+    float rate = goes + (behind > 1 ? 1 : behind < -1 ? -1 : behind);
+    return rate < 0 ? 0 : rate;
+}

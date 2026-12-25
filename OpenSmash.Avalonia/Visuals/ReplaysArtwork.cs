@@ -48,6 +48,7 @@ public sealed partial class ClassicSurface
             }
             InvalidateVisual();
             if (_replaysAgain) { _replaysAgain = false; ReplaysLook(); }
+            _replayFor = ""; ReplayPrepares();
         }
     }
 
@@ -193,7 +194,7 @@ public sealed partial class ClassicSurface
     int ReplaySelected => _profSel.StartsWith("comp:replay:") && int.TryParse(_profSel[12..], NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n < _replayList.Count ? n : -1;
     void ReplayTo(int n)
     {   // (the row comes into view, with its day's heading where it is the first)
-        _replayAt = n; int line = _replayLines.FindIndex(l => l.At == n); if (line < 0) return;
+        _replayAt = n; ReplayPrepares(); int line = _replayLines.FindIndex(l => l.At == n); if (line < 0) return;
         if (line > 0 && _replayLines[line - 1].At < 0) line--;
         if (line < _replayFirst) _replayFirst = line; else if (line > _replayFirst + _replayShown - 3) _replayFirst = Math.Clamp(line - _replayShown + 3, 0, line);
     }

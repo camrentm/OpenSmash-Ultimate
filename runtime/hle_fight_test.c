@@ -81,6 +81,12 @@ static int entry_work_id(Cpu *c, u64 *id) {
     return state > 0;
 }
 
+/* (hle_replay.c) The player a fighter's module accessor belongs to, from 0; -1 not known. */
+int fight_test_entry(Cpu *c, u64 boma) {
+    u64 id;
+    return entry_work_id(c, &id) ? (int)getter(c, FD("24WorkModule__get_int_impl") "i", boma, id, NULL) : -1;
+}
+
 /* The game's FighterManager says a fight is on: its ready-go flag (impl + 0xd2). Any thread. */
 static int ready_go(void);
 /* (gpu_overlay.c's ping badge: hidden while a fight is on) Read on the game's thread at each frame end and kept

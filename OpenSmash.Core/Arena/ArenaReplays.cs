@@ -71,6 +71,8 @@ namespace OpenSmash.Core.Arena
         /// <summary>a stock lost, or in a match on time a knockout: whose, the place in Frames, the damage it had</summary>
         public List<(int At, int Player, float Damage)> Knockouts = new List<(int, int, float)>();
         public Player[] Players;
+        /// <summary>every hit: the first frame with its damage, who took it and how much it was</summary>
+        public List<(int At, int Player, float Damage)> Struck = new List<(int, int, float)>();
 
         public static ReplayStats Of(ReplayFile r)
         {
@@ -82,6 +84,7 @@ namespace OpenSmash.Core.Arena
                     var now = r.Frames[at].Of(k); if (now == null) continue;
                     var was = last[k]; last[k] = now;
                     if (was != null && now.Stocks == was.Stocks && !now.Out && now.Damage - was.Damage > .05f && n == 2) { s.Players[1 - k].Dealt += now.Damage - was.Damage; s.Players[1 - k].Hits++; }
+                    if (was != null && now.Stocks == was.Stocks && !now.Out && now.Damage - was.Damage > .05f) s.Struck.Add((at, k, now.Damage - was.Damage));
                     if (was != null && now.Stocks < was.Stocks) { s.Players[k].Lost += was.Stocks - now.Stocks; s.Knockouts.Add((at, k, was.Damage)); }
                     if (r.Timed && now.Out && was is { Out: false }) { s.Players[k].Lost++; s.Knockouts.Add((at, k, was.Damage)); }
                     if ((was == null || was.Motion != now.Motion) && ReplayNames.Move(now.Motion) is { } move) moves[k][move] = moves[k].GetValueOrDefault(move) + 1;
@@ -111,14 +114,16 @@ namespace OpenSmash.Core.Arena
             .GroupBy(f => Hash40("ui_chara_" + f.Item1)).ToDictionary(g => g.Key, g => g.First().Item2);
         public static string Fighter(ulong chara) => _fighters.GetValueOrDefault(chara & Bits40);
 
-        static readonly Dictionary<ulong, string> _stages = new[]
+        static readonly Dictionary<ulong, (string Key, string Name)> _stages = new[]
         {
             ("battle_field", "Battlefield"), ("battle_field_s", "Small Battlefield"), ("battle_field_l", "Big Battlefield"), ("end", "Final Destination"), ("poke_stadium2", "Pokémon Stadium 2"),
             ("animal_village", "Smashville"), ("animal_city", "Town and City"), ("yoshi_story", "Yoshi's Story"), ("fox_lylatcruise", "Lylat Cruise"), ("kalos_pokemon_league", "Kalos Pokémon League"),
             ("dolly_stadium", "King of Fighters Stadium"), ("trail_castle", "Hollow Bastion"),
-        }.ToDictionary(s => Hash40("ui_stage_" + s.Item1), s => s.Item2);
+        }.ToDictionary(s => Hash40("ui_stage_" + s.Item1));
         /// <summary>the stage's name, "" for one that is not known here</summary>
-        public static string Stage(ulong stage) => _stages.GetValueOrDefault(stage & Bits40, "");
+        public static string Stage(ulong stage) => _stages.GetValueOrDefault(stage & Bits40).Name ?? "";
+        /// <summary>the game's own key for it ("battle_field"), null for one that is not known here</summary>
+        public static string StageKey(ulong stage) => _stages.GetValueOrDefault(stage & Bits40).Key;
 
         static readonly Dictionary<ulong, string> _moves = MakeMoves();
         static Dictionary<ulong, string> MakeMoves()
