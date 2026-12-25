@@ -72,7 +72,7 @@ public sealed partial class ClassicSurface
         float s = _s, z = 27 * s, mid = marks ? w / 2 : 29 * s;
         if (on || hover > 0)
         {
-            using (var b = new SolidBrush(A(on ? Vivid(PageColor()) : ArtworkTheme.Fade(OptBlock, .7f * hover)))) g.FillRectangle(b, x, y, w, h);
+            using (var b = new SolidBrush(A(here ? Vivid(PageColor()) : on ? OptSlate : ArtworkTheme.Fade(OptBlock, .7f * hover)))) g.FillRectangle(b, x, y, w, h);
             if (on) Hatch(g, x, y, w, h, .1f, 7);
         }
         DrawMarkIn(g, PageMark(name), x + mid - z / 2, y + (h - z) / 2, z, on ? Color.White : OptMark);

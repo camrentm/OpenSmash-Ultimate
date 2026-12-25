@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
             // (the rows grow and shrink with the window: a resize keeps the list where it was, and its scroll bar with it)
             if (_settingsScrollScale > 0 && _settingsScrollScale != s) _settingsScroll *= s / _settingsScrollScale;
             _settingsScrollScale = s;
-            _levelTracks.Clear(); _headsShown.Clear(); _settingRowRects.Clear(); _pillRows.Clear();
+            _heldShade = 0; _levelTracks.Clear(); _headsShown.Clear(); _settingRowRects.Clear(); _pillRows.Clear();
             if (_settingsTabs[tab].Name is "Storage" or "Update" or "DLC")
             {
                 _settingsMaxScroll = _settingsScroll = 0;
@@ -74,6 +74,9 @@ public sealed partial class ClassicSurface
             var clip = g.Save();
             g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));   // (the list runs under the band at the top and the help bar)
             int openIdx = -1; RectangleF openAt = default;
+            // (beside the categories every name on the page has one size: the longest's)
+            float nameRoom = cw - SideChoices(cw) - (14 + 24 + 26) * s - OptNameLeft(bh, true), pagePx = side && pageCount > 0 ? Enumerable.Range(pageStart, pageCount).Min(i => OptName(vis[i].Label, namePx, nameRoom).Px) : 0;
+            pagePx = Math.Max(pagePx, namePx * .74f);   // (one very long word does not make all of them small)
             bool Lit(int i) { return SettingOn(vis[i]) && (_openDropdownKey == vis[i].Key || _openDropdownKey == null && _sel == i && !InColumn); }
             foreach (int i in Enumerable.Range(pageStart, pageCount).OrderBy(Lit))   // (the selected one last: its frame lies over its neighbours)
             {
@@ -92,6 +95,7 @@ public sealed partial class ClassicSurface
                 if (!inView && (ry - rowHeadH[i] > listTop + viewH || ry < listTop) || SettingsIn(i - pageStart) <= 0 || Later) continue;
                 // (beside the categories a row goes out as it leaves the list at the top: no sliver of it stays under the band)
                 float left = side ? 1 - Clamp01((listTop - ry) / (bh * .8f)) : 1; if (left <= 0) continue;
+                if (on) HeldShade(g, W, H, _editRow == set.Key || _openDropdownKey == set.Key || _editingKey == set.Key);   // (SettingsEdit.cs)
                 var st = PushIn(g, i - pageStart); _alpha *= left; if (on && _openDropdownKey == null && _editingKey == null) Lean(g);
                 // (a heading is above its row, so it leaves the list first: gone before its letters reach the band)
                 float headLeft = side ? 1 - Clamp01((SideTop(W) - ry) / (8 * s)) : 1;
@@ -124,6 +128,7 @@ public sealed partial class ClassicSurface
                 if (set.Slider && !side) ctlW = Math.Min(620 * s, cw * .56f);
                 float ctlX = x + cw - ctlW - inset, cy = ry + (bh - ctlH) / 2, split = cards ? ctlX - (side ? 24 * s : 0) : ctlX - (side ? 24 : 34) * s;
                 var (names, npx, shownW) = OptName(set.Label, namePx, split - x - nameLeft - 26 * s);
+                if (side && npx > pagePx) (shownW, npx) = (shownW * pagePx / npx, pagePx);
                 OptRow(g, x, ry, cw, bh, split, RowMark(set.Key), names, npx, on, since, enabled);
                 var control = new RectangleF(ctlX, cy, ctlW, ctlH);
                 if (inView) _settingRowRects.Add((set.Key, new RectangleF(x + nameLeft, ry + bh / 2 - names.Length * npx * .55f, shownW, names.Length * npx * 1.1f), control));
@@ -141,7 +146,7 @@ public sealed partial class ClassicSurface
                     _pillRows.Add(set.Key);
                     int current = Array.IndexOf(set.Values, HeldValue(set));
                     OptChoices(g, set.Key, id, set.Labels!, order, current, ctlX, cy, pw, ctlH, gap * s, enabled, optPx);
-                    if (_editRow == set.Key && current >= 0) EditArrows(g, ctlX + current * (pw + gap * s) - 3 * s, ctlX + current * (pw + gap * s) + pw + 3 * s, cy + ctlH / 2, current > 0, current < order.Length - 1);
+                    if (_editRow == set.Key && current >= 0) EditArrows(g, ctlX + current * (pw + gap * s) - 4.5f * s, ctlX + current * (pw + gap * s) + pw + 4.5f * s, cy + ctlH / 2, current > 0, current < order.Length - 1, .62f);
                     for (int n = 0; n < order.Length; n++) Hit($"{id}:opt:{order[n]}", ctlX + n * (pw + gap * s), cy, pw, ctlH);
                 }
                 else if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)
@@ -150,7 +155,7 @@ public sealed partial class ClassicSurface
                 {
                     using var field = new Scheme(ArtworkTheme, Color.White, OptInk, Slate);
                     bool editing = _editingKey == set.Key, hint = string.IsNullOrEmpty(_iniValues.GetValueOrDefault(set.Key, ""));
-                    SettingsBox(g, ctlX, cy, ctlW, ctlH, Hov(id + ":dd", enabled && _hover == id + ":dd"), editing, enabled);
+                    SettingsBox(g, ctlX, cy, ctlW, ctlH, Hov(id + ":dd", enabled && _hover == id + ":dd"), editing, enabled, side);
                     if (!editing)
                     {
                         var (vf, shown) = FitNav(g, val, 17 * s, ctlW - 32 * s, !hint);
@@ -158,7 +163,7 @@ public sealed partial class ClassicSurface
                     }
                     Hit(id + ":dd", ctlX, cy, ctlW, ctlH);
                 }
-                else { var pill = g.Save(); Sink(g, id + ":dd", ctlX, cy, ctlW, ctlH); OptPill(g, val, ctlX, cy, ctlW, ctlH, true, enabled, set.Action == null, Hov(id + ":dd", enabled && _hover == id + ":dd"), optPx); g.Restore(pill); Hit(id + ":dd", ctlX, cy, ctlW, ctlH); }
+                else { var pill = g.Save(); Sink(g, id + ":dd", ctlX, cy, ctlW, ctlH); OptValue(g, set, val, id, ctlX, cy, ctlW, ctlH, on, enabled, optPx); g.Restore(pill); Hit(id + ":dd", ctlX, cy, ctlW, ctlH); }
                 PopFade(g, st);
             }
             g.Restore(clip);
@@ -186,7 +191,7 @@ public sealed partial class ClassicSurface
             float trackX = Math.Min(x + cw + 26 * s, W - 12 * s), thumbH = Math.Max(36 * s, viewH * viewH / content), trackH = viewH - 14 * s, thumbY = listTop + (trackH - thumbH) * (scrolled / _settingsMaxScroll);
             (_settingsTrackTop, _settingsTrackH, _settingsThumbH) = (listTop, trackH, thumbH);
             using (var p = ArtworkTheme.RoundRect(trackX, listTop, 7 * s, trackH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(OptInk, .14f))) g.FillPath(b, p);
-            using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(_pressed == "setscroll" ? Vivid(PageColor()) : OptMark)) g.FillPath(b, p);
+            using (var p = ArtworkTheme.RoundRect(trackX, thumbY, 7 * s, thumbH, 3.5f * s)) using (var b = new SolidBrush(ArtworkTheme.Mix(_pressed == "setscroll" ? Vivid(PageColor()) : OptMark, HeldDark, .45f * _heldShade))) g.FillPath(b, p);
             AddHit("setscroll", trackX - 9 * s, listTop, 25 * s, viewH);
         }
 
@@ -212,7 +217,7 @@ public sealed partial class ClassicSurface
             int.TryParse(HeldValue(set), out int vol); vol = Math.Clamp(vol, set.Min, set.Max); bool sound = set.Key == "volume";
             Poly(g, on ? Color.Black : OptBlock, (x + w - end + cut / 2, y), (x + w, y), (x + w, y + h), (x + w - end - cut / 2, y + h));
             string number = vol.ToString(); PaintName(g, number, x + w - 14 * s - NameWidth(number, 24 * s) / 2, y + h / 2, 24 * s, on ? Color.White : OptInk, 0, Color.Transparent);
-            float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s;
+            float l = split + cut / 2 + 16 * s, r = x + w - end - cut / 2 - 10 * s; sound &= r - l > 150 * s;   // (in a narrow window the level has the room of its two speakers)
             if (sound) { DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72)); }
             float trackX = sound ? l + z + 12 * s : l, trackW = Math.Max(30 * s, r - (sound ? z * 1.2f + 18 * s : 8 * s) - trackX);
             OptSlider(g, trackX, y, trackW, h, Glide("level:" + set.Key, (vol - set.Min) / (float)(set.Max - set.Min), 30, _pressed == "vol:" + set.Key), on, enabled);

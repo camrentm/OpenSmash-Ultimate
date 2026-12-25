@@ -88,10 +88,12 @@ public sealed partial class ClassicSurface
         return Math.Max(Flash(id), .6f * (1 - Clamp01((float)(Now - _buttonAt) / .16f)));
     }
 
-    // The frame of the selected row or tile: light runs along it, between yellow and orange.
+    // The frame of the selected row or tile: light runs along it, between yellow and orange. (The game's reaches an eighth of
+    // a row's height out from it; round the low rows beside the categories it is as much thinner, clear of the rows and the
+    // heading next to it.)
     void OptFrame(Graphics g, float x, float y, float w, float h, float since)
     {
-        float s = _s, o = (ArtworkTheme.Ease(Clamp01(since / .09f)) - 1) * 6 * s, wave = .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
+        float s = _s * (SettingsSide && !IsInstaller && h < 50 * _s ? .74f : 1), o = (ArtworkTheme.Ease(Clamp01(since / .09f)) - 1) * 6 * s, wave = .5f + .5f * Life * MathF.Sin((float)(Now % 100) * 2.4f);
         Color gold = Color.FromArgb(255, 255, 232, 74), copper = Color.FromArgb(255, 206, 122, 34);
         for (int i = 4; i > 0; i--) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .045f)))) { float k = 12 * s + o + i * 1.6f * s; using var ring = Ring(x, y + 2 * s, w, h, k, 8 * s + o); g.FillPath(b, ring); }
         float d = 12 * s + o;
@@ -282,7 +284,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, k = 3.5f * s, r = 5 * s, end = arrow ? 38 * s : 0;
         px = px > 0 ? px : 19 * s;
-        Color fill = on ? enabled ? Color.FromArgb(255, 248, 202, 66) : Color.FromArgb(255, 214, 204, 170) : ArtworkTheme.Mix(Color.FromArgb(255, 183, 194, 200), Color.White, .45f * over);
+        Color fill = on ? enabled ? Color.FromArgb(255, 248, 202, 66) : Color.FromArgb(255, 205, 212, 217) : enabled ? ArtworkTheme.Mix(Color.FromArgb(255, 183, 194, 200), Color.White, .45f * over) : Color.FromArgb(255, 211, 218, 224);
         if (on && !plain) using (var p = ArtworkTheme.RoundRect(x - k, y - k, w + 2 * k, h + 2 * k, r + 2 * s)) using (var b = new SolidBrush(A(enabled ? Color.Black : Color.FromArgb(255, 120, 128, 134)))) g.FillPath(b, p);
         if (on && over > 0) fill = ArtworkTheme.Mix(fill, Color.White, .3f * over);
         if (!plain) using (var p = ArtworkTheme.RoundRect(x, y, w, h, r)) using (var b = new SolidBrush(A(fill))) g.FillPath(b, p);
@@ -291,7 +293,7 @@ public sealed partial class ClassicSurface
         string shown = UiLocaleText(text);
         for (int i = 0; i < 4 && WordWidth(shown, px) > room; i++) px *= .985f;   // (the width does not shrink quite as the size does)
         while (shown.Length > 1 && WordWidth(shown, px) > room) shown = shown.TrimEnd('\u2026')[..^1].TrimEnd() + "\u2026";
-        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : Color.FromArgb(255, 72, 79, 85));
+        PaintWord(g, shown, x + (w - end) / 2 + (arrow ? 6 * s : 0), y + h / 2, px, on ? enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f) : enabled ? Color.FromArgb(255, 72, 79, 85) : Color.FromArgb(255, 128, 137, 144));
         if (arrow) Poly(g, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .5f), (x + w - 30 * s, y + h / 2 - 4 * s), (x + w - 14 * s, y + h / 2 - 4 * s), (x + w - 22 * s, y + h / 2 + 6 * s));
     }
 
