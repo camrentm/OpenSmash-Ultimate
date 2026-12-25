@@ -7,6 +7,7 @@ import sys
 import tempfile
 import types
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -31,7 +32,8 @@ class ArenaReplayTests(unittest.TestCase):
         arena.VM, arena.MM, arena.LIST = '_v5', '_m5', 'replays5'
         self.meshes = [('body', 'a', {}), ('body', 'a', dict(layer=True))]
         arena.mesh_data = lambda files: [dict(name=name, tex=tex, material='SFX_PBS_010002000804826b_opaque', **more) for name, tex, more in self.meshes]
-        arena.texture_png = lambda data, path, shader='': shader
+        arena.TEX_MAX, arena.fighter_of = 512, {1: 'mario', 2: 'miigunner'}.get
+        arena.texture_png = lambda data, path, shader='': data and (data.save(path) or shader)
         arena.write_model = lambda path, bones, meshes, names: Path(path).write_text('model')
         arena.decode_track = lambda data, flags, frames: 'its own'
         arena.bool_track = lambda data, flags, count: [bool(data[0])] if flags >> 8 == 5 else [bool(x) for x in data[:count]] if flags >> 8 == 1 else None
@@ -66,8 +68,25 @@ class ArenaReplayTests(unittest.TestCase):
             self.arena.write_model(os.path.join(d, 'model.rvm'), [], meshes, [])
             self.assertEqual(Path(d, 'looks.txt').read_text(), 'cut front\nblend front\n')
             self.assertEqual(Path(d, 'model.rvm').read_text(), 'model')
-        self.assertIn('alpha', self.arena.texture_png(b'', '', 'SFX_opaque'))
         self.assertNotEqual((self.arena.VM, self.arena.MM, self.arena.LIST), ('_v5', '_m5', 'replays5'))
+
+    @unittest.skipUnless(importlib.util.find_spec('PIL'), "SSBU Arena's Python has PIL, this one does not")
+    def test_a_smaller_picture_keeps_the_colours_without_alpha(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'tex0.png')
+            self.assertIn('alpha', self.arena.texture_png(Image.new('RGBA', (1024, 512), (200, 150, 100, 0)), path, 'SFX_opaque'))
+            with Image.open(path) as im:
+                self.assertEqual((im.size, im.getpixel((9, 9))), ((512, 256), (200, 150, 100, 0)))
+            self.assertFalse(self.arena.texture_png(None, path))
+        self.assertEqual(self.arena.TEX_MAX, 512)
+
+    def test_parts_for_far_away(self):
+        self.meshes = [(n, 'a', {}) for n in ('shield', 'shield_low', 'body_high', 'body_low', 'fur', 'fur_vlow', 'belly_low', 'Eyeblow', 'fur_group_high', 'fur_group_middle', 'body_middle_part', 'waist_middle')]
+        self.assertEqual([m['name'] for m in self.arena.mesh_data({})], ['shield', 'body_high', 'fur', 'belly_low', 'Eyeblow', 'fur_group_high', 'body_middle_part', 'waist_middle'])
+
+    def test_a_fighter_without_a_model(self):
+        self.assertEqual([self.arena.fighter_of(ui) for ui in (1, 2, 3)], ['mario', None, None])
 
     def test_tracks_without_compression(self):
         data = struct.pack('<22f', *range(22))
@@ -95,17 +114,17 @@ class ArenaReplayTests(unittest.TestCase):
         self.arena.mesh_data.__globals__['mesh_data'] = lambda files: [dict(name='main', tex='rings', material='floor', uv=points)]
         self.assertEqual(self.arena.mesh_data({'model.numatb': b''})[0]['uv'].tolist(), [[1.25, .25], [1.25, .75], [-.5, .75], [0, 0]])
 
-    def test_what_no_motion_starts_without_is_shown(self):
-        motions = {1: dict(hair=b'\1\1', blink=b'\1\1', other=b'\1\1'), 2: dict(hair=b'\1\0', other=b'\0\1')}
+    def test_what_calm_motions_start_with_is_shown(self):
+        motions = {1: dict(hair=b'\1\1', blink=b'\1\1', other=b'\1\1', talk=b'\0\1'), 2: dict(hair=b'\1\0', other=b'\0\1', talk=b'\0\0'), 3: dict(talk=b'\1\1', angry=b'\1\1')}
 
         def anim(tracks):
             nodes = [dict(name=n, tracks=[dict(data_offset=i * 2, data_size=2, flags=0x108, frame_count=2)]) for i, n in enumerate(tracks)]
             return dict(groups=[dict(type=2, nodes=nodes)], buffer=b''.join(tracks.values()))
         self.arena.M40 = (1 << 40) - 1
-        self.arena.motion_rows = lambda listed: {7: (1,), 8: (2,), 9: ()}
-        self.arena.Files = lambda *a: {'motion_list.bin': b'list', 1: motions[1], 2: motions[2]}
+        self.arena.motion_rows = lambda listed: {1: (), **{len(n) << 32 | zlib.crc32(n.encode()): r for n, r in dict(walk_slow=(1,), turn=(2,), squat=(), attack_11=(3,)).items()}}
+        self.arena.Files = lambda *a: {'motion_list.bin': b'list', 1: motions[1], 2: motions[2], 3: motions[3]}
         self.modules['brawl'].ssbh.parse = lambda data: (1, 6, anim(data))
-        self.assertEqual(self.arena.wait_visibility(None, None, 'mario'), dict(face=True, blink=False, hair=True))
+        self.assertEqual(self.arena.wait_visibility(None, None, 'mario'), dict(face=True, blink=False, hair=True, other=False, talk=False))
 
 
 if __name__ == '__main__':
