@@ -24,7 +24,7 @@ static class OddRoomChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Codes, CodePage, Servers, WhatPlaySays, Names, LateLobby, YuzuMode, Hosting })
+        foreach (var part in new Action<string>[] { Codes, CodePage, Servers, WhatPlaySays, Names, LateLobby, YuzuMode, Hosting, Travelled })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the odd rooms:\n" + string.Join("\n", Failed));
@@ -211,5 +211,22 @@ static class OddRoomChecks
         File.Delete(In("asked"));
         var play = (Task)typeof(MainWindow).GetMethod("Play", Any)!.Invoke(p.Window, [])!; Until(() => play.IsCompleted, "a plain Play");
         Check(File.Exists(In("asked")) && File.ReadAllText(In("asked")).StartsWith("none\n"), "the next plain Play is in no room", (File.Exists(In("asked")) ? File.ReadAllText(In("asked")).Replace("\n", " ") : "not started"));
+    }
+
+    // ---- a launcher left open on a laptop that is somewhere else now
+    static void Travelled(string temporary)
+    {
+        using var p = new Place(temporary, "travelled", ("server_region_auto.txt", "eu 20 1\n")); var asker = ServerRegion.Asker; string? was = Environment.GetEnvironmentVariable("SSBU_OFFICIAL_LOBBY");
+        try
+        {
+            Environment.SetEnvironmentVariable("SSBU_OFFICIAL_LOBBY", null); int asked = 0;
+            ServerRegion.Asker = (region, _) => { Interlocked.Increment(ref asked); return region.Id == "na-east" ? [15] : region.Id == "eu" ? [110] : []; };
+            typeof(MainWindow).GetField("_communityRoot", Any)!.SetValue(p.Window, p.Root);
+            void Seen() { var seen = (Task)typeof(MainWindow).GetMethod("SeenAgain", Any)!.Invoke(p.Window, [])!; Until(() => seen.IsCompleted, "what is asked again"); }
+            Seen(); Check(p.Text("server_region_auto.txt").StartsWith("na-east 15 "), "a launcher seen again after an hour looks for the closest region again", p.Text("server_region_auto.txt").Trim());
+            ServerRegion.Asker = (_, _) => []; Seen(); Check(p.Text("server_region_auto.txt").StartsWith("na-east 15 "), "and keeps the last one when none answers", p.Text("server_region_auto.txt").Trim());
+            asked = 0; ServerRegion.SetSetting(p.Root, "sa"); Seen(); Check(asked == 0 && ServerRegion.Current(p.Root).Id == "sa", "a region the player chose is kept, and nothing is asked");
+        }
+        finally { ServerRegion.Asker = asker; Environment.SetEnvironmentVariable("SSBU_OFFICIAL_LOBBY", was); }
     }
 }
