@@ -226,21 +226,23 @@ unsigned overlay_image(OverlayVertex v[OVL_IMAGE_PARTS * 6], unsigned *under, co
 
 #define RGBA OVL_RGBA
 
-/* Text at (x, y), letters size high, one line per '\n'; returns the y below it. */
-static float text_sized(float x, float y, float size, unsigned color, const char *s) {
+/* Text at (x, y), letters size high, one line per '\n'; returns the y below it. shaded: a dark copy under it, a pixel or two
+ * down and right, which keeps light letters readable over the game's picture (dark letters on a bright page go without). */
+static float text_laid(float x, float y, float size, unsigned color, const char *s, int shaded) {
     float cx = x, w = size / 2, shadow = size >= 32 ? 2.0f : 1.0f;
     while (*s) {
         unsigned c = ui_utf8_next(&s);
         if (c == '\n') { cx = x; y += size; continue; }
         int columns = ui_columns(c), cell = ui_font_cell(c);
         if (c > 32 && columns) {
-            quad(cx + shadow, y + shadow, w * columns, size, cell, RGBA(0, 0, 0, 200));
+            if (shaded) quad(cx + shadow, y + shadow, w * columns, size, cell, RGBA(0, 0, 0, 200));
             quad(cx, y, w * columns, size, cell, color);
         }
         cx += w * columns;
     }
     return y + size;
 }
+static float text_sized(float x, float y, float size, unsigned color, const char *s) { return text_laid(x, y, size, color, s, 1); }
 
 static float text(float x, float y, unsigned color, const char *s) { return text_sized(x, y, TEXT_H, color, s); }
 
@@ -271,6 +273,7 @@ void ovl_quad_soft(const float p[8], unsigned color) {
     }
 }
 float ovl_text(float x, float y, float size, unsigned color, const char *s) { return text_sized(x, y, size, color, s); }
+float ovl_text_flat(float x, float y, float size, unsigned color, const char *s) { return text_laid(x, y, size, color, s, 0); }
 
 static int lines_of(const char *s, int *widest) {
     int n = 1, w = 0, cur = 0;

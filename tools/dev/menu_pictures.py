@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""The settings menu (runtime/gpu_menu.c) painted to PNG files with no game: its pages as
+tools/dev/lobbymenutest.c draws them ("picture": every rectangle, four-cornered shape and line of
+text the menu asks the overlay for), painted here as runtime/gpu_overlay.c would, with the glyph
+atlas of a Linux build (tools/linux/make_overlay_font.py: the system's bold monospace font, so the
+letters are not Consolas as on Windows; their places and sizes are the same). Behind the menu is a
+made-up backdrop, not the game.
+
+For looking at a change of the menu's drawing in seconds, in every language and at any size; it
+checks nothing by itself. Linux and macOS (clang, Pillow, numpy).
+
+Usage: menu_pictures.py OUT_FOLDER [--language CODE[,CODE...]] [--size WxH[,WxH...]] [--scene NAME[,NAME...]]
+                        [--pad N] [--list]
+  --language  the menu's language (SSBU_UI_LANGUAGE; default en; "all": every one in locales/)
+  --size      the picture's size (default 1920x1080)
+  --scene     only these scenes (--list names them)
+  --pad N     LOBBYMENUTEST_PCPAD (a made-up GameCube adapter as player 1)
+A file per scene, language and size: OUT_FOLDER/<scene>-<language>-<W>x<H>.png."""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+sys.path.insert(0, str(ROOT / 'tools' / 'linux'))
+
+D3D11_STAND_IN = ('typedef struct ID3D11Device ID3D11Device;\ntypedef struct ID3D11DeviceContext ID3D11DeviceContext;\n'
+                  'typedef struct ID3D11RenderTargetView ID3D11RenderTargetView;\n')   # (as tests/test_lobby_menu.py)
+
+# A scene: its name and lobbymenutest's commands before the picture (the menu starts closed).
+PAGES = ['display', 'controllers', 'online', 'game', 'lobby', 'mods', 'experimental']
+SCENES = [(name, ['key ESC'] + (['key TAB %d' % i] if i else [])) for i, name in enumerate(PAGES)]
+SCENES += [
+    ('pages-cursor', ['key ESC', 'key LEFT']),
+    ('adjusting', ['key ESC', 'key DOWN 2', 'key ENTER', 'key RIGHT']),
+    ('display-lower', ['key ESC', 'key DOWN 9']),
+    ('foot', ['key ESC', 'key UP']),
+    ('quit', ['key ESC', 'key UP', 'key RIGHT', 'key ENTER']),
+    ('typing', ['key ESC', 'key TAB 2', 'key DOWN', 'key ENTER']),
+]
+
+
+def build(folder):
+    exe = os.path.join(folder, 'lobbymenutest')
+    Path(folder, 'd3d11.h').write_text(D3D11_STAND_IN)
+    layer = ['runtime/linux/win32.c']
+    layer += ['runtime/macos/memory.c', 'runtime/macos/platform.c'] if sys.platform == 'darwin' else ['-lpthread', '-lm']
+    cmd = ['clang', '-O1', '-w', '-I', folder, '-I', 'runtime/macos/include', '-I', 'runtime/linux/include', '-I', 'runtime',
+           'tools/dev/lobbymenutest.c', 'runtime/net_relay.c', 'runtime/net_region.c', 'runtime/hle_settings.c', *layer, '-o', exe]
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit('lobbymenutest.c did not build:\n' + r.stdout + r.stderr)
+    return exe
+
+
+def draw_list(exe, folder, commands, language, w, h, pad):
+    """The menu's shapes after the commands: (kind, numbers, colour, text) each."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('SSBU_')}
+    env.update(SSBU_NET_UPNP='0', SSBU_UI_LANGUAGE=language)
+    if pad:
+        env['LOBBYMENUTEST_PCPAD'] = pad
+    run = tempfile.mkdtemp(dir=folder)
+    out = os.path.join(run, 'picture.txt')
+    script = '\n'.join(commands + ['picture %s %d %d' % (out, w, h), 'quit']) + '\n'
+    r = subprocess.run([exe], input=script, capture_output=True, text=True, encoding='utf-8', env=env, cwd=run, timeout=60)
+    if 'error' in r.stdout.split('\n'):
+        print('  (a command answered "error": %s)' % ' | '.join(commands))
+    shapes = []
+    for line in Path(out).read_text(encoding='utf-8').split('\n'):
+        if not line:
+            continue
+        kind = line[0]
+        if kind in 'TF':
+            _, x, y, size, color, text = line.split(' ', 5)
+            shapes.append((kind, [float(x), float(y), float(size)], int(color, 16), text.replace('\\n', '\n').replace('\\\\', '\\')))
+        else:
+            f = line.split(' ')
+            shapes.append((kind, [float(v) for v in f[1:-1]], int(f[-1], 16), None))
+    return shapes
+
+
+class Painter:
+    """gpu_overlay.c's drawing: straight alpha over the picture, letters from the atlas's cells."""
+
+    def __init__(self):
+        import numpy as np
+        from PIL import Image, ImageFont
+        import make_overlay_font as mof
+        from localization import font_layout
+        self.np, self.Image = np, Image
+        self.cell_w, self.cell_h, self.cols, _rows, glyphs = font_layout()
+        font = mof.find_font()
+        self.atlas = Image.frombytes('L', (mof.ATLAS_W, mof.ATLAS_H), mof.atlas(ImageFont.truetype(font, mof.SIZE)))
+        self.glyphs = {cp: 96 + i * 2 for i, cp in enumerate(glyphs)}
+        self.cache = {}
+
+    @staticmethod
+    def columns(c):   # (ui_utf8.h: ui_columns)
+        if c in (10, 13) or 0x300 <= c <= 0x36f:
+            return 0
+        wide = c >= 0x1100 and (c <= 0x115f or c in (0x2329, 0x232a) or 0x2e80 <= c <= 0xa4cf or 0xac00 <= c <= 0xd7a3
+                                or 0xf900 <= c <= 0xfaff or 0xfe10 <= c <= 0xfe6f or 0xff01 <= c <= 0xff60
+                                or 0xffe0 <= c <= 0xffe6 or c >= 0x1f000)
+        return 2 if wide else 1
+
+    def backdrop(self, w, h):
+        np = self.np
+        y = np.linspace(0, 1, h)[:, None]
+        x = np.linspace(0, 1, w)[None, :]
+        img = np.zeros((h, w, 3), np.float32)
+        img[..., 0] = 60 + 70 * y + 30 * x
+        img[..., 1] = 120 + 60 * (1 - y) + 0 * x
+        img[..., 2] = 190 - 90 * y + 0 * x
+        ground = (y > 0.72) * np.ones_like(x)
+        img[ground > 0] = img[ground > 0] * 0.35 + np.array([40, 90, 50], np.float32) * 0.65
+        return img
+
+    def blend(self, img, x0, y0, mask, color):
+        """mask (0..255 coverage) at x0, y0 in the colour (0xAABBGGRR)."""
+        np = self.np
+        h, w = img.shape[:2]
+        mh, mw = mask.shape
+        ax, ay, bx, by = max(x0, 0), max(y0, 0), min(x0 + mw, w), min(y0 + mh, h)
+        if ax >= bx or ay >= by:
+            return
+        m = mask[ay - y0:by - y0, ax - x0:bx - x0].astype(np.float32) * ((color >> 24) / 255.0 / 255.0)
+        rgb = np.array([color & 255, color >> 8 & 255, color >> 16 & 255], np.float32)
+        part = img[ay:by, ax:bx]
+        part += (rgb - part) * m[..., None]
+
+    def quad(self, img, p, color, soft):
+        from PIL import ImageDraw
+        np = self.np
+        xs, ys = p[0::2], p[1::2]
+        x0, y0 = int(min(xs)) - 2, int(min(ys)) - 2
+        w, h = int(max(xs)) + 3 - x0, int(max(ys)) + 3 - y0
+        if w <= 0 or h <= 0 or w > 8192 or h > 8192:
+            return
+        k = 4 if soft else 1   # (the feather outside a slanted edge: painted finer and averaged)
+        mask = self.Image.new('L', (w * k, h * k), 0)
+        pts = [((p[i] - x0) * k - (0.5 if k == 1 else 0), (p[i + 1] - y0) * k - (0.5 if k == 1 else 0)) for i in range(0, 8, 2)]
+        ImageDraw.Draw(mask).polygon(pts, fill=255)
+        if k > 1:
+            mask = mask.resize((w, h), self.Image.BOX)
+        self.blend(img, x0, y0, np.asarray(mask), color)
+
+    def letter(self, cell, span, gw, gh):
+        key = (cell, gw, gh)
+        if key not in self.cache:
+            cx, cy = cell % self.cols * self.cell_w, cell // self.cols * self.cell_h
+            box = (cx + 0.5, cy + 0.5, cx + self.cell_w * span - 0.5, cy + self.cell_h - 0.5)   # (half a texel in, as quad())
+            self.cache[key] = self.np.asarray(self.atlas.resize((gw, gh), self.Image.BILINEAR, box=box))
+        return self.cache[key]
+
+    def text(self, img, x, y, size, color, s, shaded):
+        cx, w, shadow = x, size / 2, 2.0 if size >= 32 else 1.0
+        for ch in s:
+            c = ord(ch)
+            if c == 10:
+                cx, y = x, y + size
+                continue
+            cols = self.columns(c)
+            cell = c - 32 if 32 <= c < 127 else self.glyphs.get(c, ord('?') - 32)
+            if c > 32 and cols:
+                gw, gh = max(1, round(w * cols)), max(1, round(size))
+                m = self.letter(cell, cols if cell >= 96 else 1, gw, gh)
+                if shaded:
+                    self.blend(img, round(cx + shadow), round(y + shadow), m, 200 << 24)
+                self.blend(img, round(cx), round(y), m, color)
+            cx += w * cols
+        return
+
+    def paint(self, shapes, w, h):
+        np = self.np
+        img = self.backdrop(w, h)
+        for kind, n, color, text in shapes:
+            if kind == 'R':
+                x, y, rw, rh = n
+                self.quad(img, [x, y, x + rw, y, x + rw, y + rh, x, y + rh], color, False)
+            elif kind in 'QS':
+                self.quad(img, n, color, kind == 'S')
+            elif kind in 'TF':
+                self.text(img, n[0], n[1], n[2], color, text, kind == 'T')
+        return self.Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8), 'RGB')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('out', nargs='?')
+    ap.add_argument('--language', default='en')
+    ap.add_argument('--size', default='1920x1080')
+    ap.add_argument('--scene', default='')
+    ap.add_argument('--pad', default='')
+    ap.add_argument('--list', action='store_true')
+    a = ap.parse_args()
+    if a.list or not a.out:
+        for name, commands in SCENES:
+            print('%-18s %s' % (name, ' | '.join(commands)))
+        return 0
+    languages = sorted(p.stem for p in (ROOT / 'locales').glob('*.json')) if a.language == 'all' else a.language.split(',')
+    sizes = [tuple(int(v) for v in s.split('x')) for s in a.size.split(',')]
+    want = set(a.scene.split(',')) if a.scene else None
+    os.makedirs(a.out, exist_ok=True)
+    painter = Painter()
+    with tempfile.TemporaryDirectory() as folder:
+        exe = build(folder)
+        for name, commands in SCENES:
+            if want and name not in want:
+                continue
+            for language in languages:
+                for w, h in sizes:
+                    shapes = draw_list(exe, folder, commands, language, w, h, a.pad)
+                    file = os.path.join(a.out, '%s-%s-%dx%d.png' % (name, language, w, h))
+                    painter.paint(shapes, w, h).save(file)
+                    print('%s: %d shapes' % (file, len(shapes)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

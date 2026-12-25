@@ -119,21 +119,23 @@ static void rect(float x, float y, float w, float h, unsigned color) { quad(x, y
 
 #define RGBA OVL_RGBA
 
-/* Text at (x, y), letters size high, one line per '\n'; returns the y below it. */
-static float text_sized(float x, float y, float size, unsigned color, const char *s) {
+/* Text at (x, y), letters size high, one line per '\n'; returns the y below it. shaded: a dark copy under it, a pixel or two
+ * down and right, which keeps light letters readable over the game's picture (dark letters on a bright page go without). */
+static float text_laid(float x, float y, float size, unsigned color, const char *s, int shaded) {
     float cx = x, w = size / 2, shadow = size >= 32 ? 2.0f : 1.0f;
     while (*s) {
         unsigned c = ui_utf8_next(&s);
         if (c == '\n') { cx = x; y += size; continue; }
         int columns = ui_columns(c), cell = ui_font_cell(c);
         if (c > 32 && columns) {
-            quad(cx + shadow, y + shadow, w * columns, size, cell, RGBA(0, 0, 0, 200));
+            if (shaded) quad(cx + shadow, y + shadow, w * columns, size, cell, RGBA(0, 0, 0, 200));
             quad(cx, y, w * columns, size, cell, color);
         }
         cx += w * columns;
     }
     return y + size;
 }
+static float text_sized(float x, float y, float size, unsigned color, const char *s) { return text_laid(x, y, size, color, s, 1); }
 
 static float text(float x, float y, unsigned color, const char *s) { return text_sized(x, y, TEXT_H, color, s); }
 
@@ -148,6 +150,7 @@ void ovl_quad(const float p[8], unsigned color) {
 }
 void ovl_quad_soft(const float p[8], unsigned color) { ovl_quad(p, color); }
 float ovl_text(float x, float y, float size, unsigned color, const char *s) { return text_sized(x, y, size, color, s); }
+float ovl_text_flat(float x, float y, float size, unsigned color, const char *s) { return text_laid(x, y, size, color, s, 0); }
 /* (the news post's card: not drawn on this renderer yet, the post's words are: gpu_menu.c news_draw) */
 void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x, float y,
                float dw, float dh) {

@@ -39,6 +39,7 @@ void ovl_rect(float x, float y, float w, float h, unsigned color);
 void ovl_quad(const float p[8], unsigned color);
 void ovl_quad_soft(const float p[8], unsigned color); /* ovl_quad with a 1-pixel feather on slanted edges */
 float ovl_text(float x, float y, float size, unsigned color, const char *s);
+float ovl_text_flat(float x, float y, float size, unsigned color, const char *s); /* ovl_text without the dark copy under the letters: for dark text on a bright ground */
 /* A part of a picture (the news post's card, gpu_menu.c): its pixels (sx, sy, sw x sh) in (x, y, dw x dh), under everything
  * else drawn this frame; one picture a frame, up to OVL_IMAGE_PARTS parts of it, drawn in order. rgba is w x h RGBA bytes
  * (straight alpha) the caller keeps while it shows; version changes whenever the pixels do (the texture is made again). */

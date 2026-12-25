@@ -367,8 +367,10 @@ class Pages(MenuTest):
         self.assertEqual(m.page()[1], LOBBY_PAGE)
         drawn = m.draw()
         for i, name in enumerate(('Display', 'Controllers', 'Online', 'Game', 'Lobby', 'Mods', 'Experimental')):
-            self.assertIn(f'{i + 1} {name}', drawn)
-        self.assertIn('Up/Down: choose   Left/Right: change   A/Enter: select   L/R, Q/E or Tab: page   B/Esc: close', drawn)
+            self.assertIn(name, drawn)   # (down the left side, its number key before it)
+            self.assertIn(str(i + 1), drawn)
+        for key in ('A / Enter', 'B / Left', 'L / R', 'Esc'):   # (the keys, on caps)
+            self.assertIn(key, drawn)
         for icon in ('L', 'R', 'Restart game', 'Quit game'):   # (the tab bar's buttons, and under the rows)
             self.assertIn(icon, drawn)
         m.key('PGDN')
@@ -394,7 +396,9 @@ class Pages(MenuTest):
         self.assertEqual(m.at()['label'], 'Frame pacing')   # (Viewtype is passed over at 16:9)
         m.key('DOWN', 3)   # (Frame rate, Motion between frames)
         self.assertEqual(m.at()['label'], 'Show advanced settings')
-        m.key('RIGHT')
+        m.key('RIGHT')   # (the arrows only move the cursor: nothing changes)
+        self.assertEqual(m.labels(), display)
+        m.key('ENTER')   # (an on/off row: A turns it)
         display = ['Window mode', 'Window size', 'Render scale', 'Aspect ratio', 'Viewtype', *renderer, 'Frame pacing', 'Frame rate',
                    'Motion between frames', 'Show advanced settings', 'Hide mouse cursor', 'Timer position', 'Frames queued ahead', 'Show FPS'] + (['Graphics card'] if os.name == 'nt' else [])   # (the advanced rows under the switch)
         self.assertEqual(m.labels(), display)   # (in sections: Window, Picture, Smoothness, Graphics)
@@ -437,6 +441,9 @@ class Pages(MenuTest):
         self.assertIn('Vulkan on an AMD, NVIDIA or Intel card' if os.name == 'nt' else 'Vulkan: in development', m.row('Renderer')['help'])
         m.key('DOWN', sum(1 for r in m.rows()[:at] if r['kind'] != 0))   # (read-only rows are passed over: Viewtype at 16:9)
         self.assertEqual(m.at()['label'], 'Renderer')
+        m.key('RIGHT')   # (not chosen with A yet: nothing changes)
+        self.assertEqual(m.row('Renderer')['value'], own)
+        m.key('ENTER')   # (chosen: now Left / Right change it)
         if os.name == 'nt':
             m.key('RIGHT')
             self.assertEqual(m.row('Renderer')['value'], 'Direct3D 11')
@@ -460,6 +467,74 @@ class Pages(MenuTest):
         self.assertIn('choose a lobby in Online > Online mode', rows[0]['help'])
 
 
+class Rules(MenuTest):
+    """The launcher's controller rules: the arrows only move, A before a value changes, Left or B back to the pages' names."""
+    def where(self, m):
+        return tuple(int(v) for v in m.ask('where').split()[1:])
+
+    def test_left_and_b_go_to_the_pages_and_b_there_closes(self):
+        m = self.menu()
+        m.key('ESC')
+        self.assertEqual(self.where(m), (0, 0))   # (it opens on the page's rows)
+        m.key('LEFT')
+        self.assertEqual(self.where(m), (1, 0))
+        m.key('DOWN', 2)   # (there Up / Down show the next page)
+        self.assertEqual(m.page()[:2], (1, 2))
+        m.key('UP', 3)     # (round)
+        self.assertEqual(m.page()[:2], (1, PAGES - 1))
+        m.key('RIGHT')     # (to its rows)
+        self.assertEqual(self.where(m), (0, 0))
+        m.pad('B')         # (B: back to the names, the menu stays)
+        self.assertEqual((m.page()[0], self.where(m)), (1, (1, 0)))
+        m.pad('A')
+        self.assertEqual(self.where(m), (0, 0))
+        m.pad('B', 2)      # (and B on the names closes it)
+        self.assertEqual(m.page()[0], 0)
+
+    def test_nothing_changes_before_a(self):
+        m = self.menu()
+        m.key('ESC')
+        m.go_to('Frame rate')
+        before = m.row('Frame rate')['value']
+        m.pad('RIGHT', 2)
+        self.assertEqual((m.row('Frame rate')['value'], self.where(m)), (before, (0, 0)))
+        m.pad('A')
+        self.assertEqual(self.where(m), (0, 1))
+        m.pad('DOWN')      # (while it is chosen the cursor stays)
+        self.assertEqual(m.at()['label'], 'Frame rate')
+        m.type('3')        # (and so does the page)
+        self.assertEqual(m.page()[1], 0)
+        m.pad('RIGHT')
+        self.assertNotEqual(m.row('Frame rate')['value'], before)
+        m.pad('LEFT')
+        self.assertEqual(m.row('Frame rate')['value'], before)
+        m.pad('B')         # (kept as it is; the cursor still on the row)
+        self.assertEqual((self.where(m), m.page()[0]), ((0, 0), 1))
+        m.pad('LEFT')      # (now Left moves again: to the pages' names)
+        self.assertEqual((self.where(m), m.row('Frame rate')['value']), ((1, 0), before))
+
+    def test_a_turns_a_switch_at_once(self):
+        m = self.menu()
+        m.key('ESC')
+        m.type('3')
+        m.go_to('Direct connections')
+        before = m.row('Direct connections')['value']
+        self.assertIn(before, ('On', 'Off'))
+        m.pad('A')
+        self.assertEqual((m.row('Direct connections')['value'], self.where(m)), ('Off' if before == 'On' else 'On', (0, 0)))
+
+    def test_picture_lists_the_shapes(self):
+        m = self.menu()
+        m.key('ESC')
+        out = m.dir / 'picture.txt'
+        n = int(m.ask('picture picture.txt 1280 720').split()[1])   # (in the folder it runs in)
+        lines = out.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(lines), n)
+        self.assertTrue(any(line.startswith('S ') for line in lines))   # (the slanted bars)
+        self.assertTrue(any(line[0] in 'TF' and line.endswith(' Window mode') for line in lines))
+        self.assertTrue(all(line[0] in 'RQSTF' for line in lines))
+
+
 class Mouse(MenuTest):
     """The pointer on the menu. Places are menu_draw's at 1920 x 1080, where its scale is 1."""
     GAME_PAGE = 3
@@ -470,12 +545,12 @@ class Mouse(MenuTest):
 
     @staticmethod
     def tab(i):
-        return round(218.5 + 1482 / PAGES * (i + 0.5)), 185   # (the tabs across the top, sharing the bar between L and R)
+        return 190, 219 + 72 * i   # (the pages' names down the left side)
 
     @staticmethod
     def row_y(j):
-        assert j < 14   # (the rows that fit: the first ones, with nothing scrolled)
-        return int(262 + 50 * j)
+        assert j < 11   # (the rows that fit: the first ones, with nothing scrolled)
+        return int(213 + 60 * j)
 
     def index(self, m, label):
         rows = m.rows()   # (its place on the screen: the empty rows above it count)
@@ -504,7 +579,7 @@ class Mouse(MenuTest):
         y = self.row_y(self.index(m, 'Frame pacing'))
         self.click(m, 1500, y)   # (right of the value: forward)
         forward = re.search(r'pacing\s*=\s*(\w+)', m.file('display.ini')).group(1)
-        self.click(m, 805, y)    # (the value's left half: back)
+        self.click(m, 980, y)    # (the value's left half: back)
         back = re.search(r'pacing\s*=\s*(\w+)', m.file('display.ini')).group(1)
         self.assertNotEqual(forward, back)
 
@@ -548,10 +623,10 @@ class Mouse(MenuTest):
         m.key('ESC')
         for page in (1, 5):
             m.type(str(page))
-            self.click(m, 1426, 978)   # (restart: under the rows, right; y 955 to 1001)
+            self.click(m, 1518, 1037)   # (restart: on the black band, right; y 1014 to 1060)
             self.assertIn('Start the game again?', m.draw())
             self.click(m, 900, 590)   # (no)
-            self.click(m, 1662, 978)   # (quit: right of it)
+            self.click(m, 1754, 1037)   # (quit: right of it)
             self.assertIn('Quit the game?', m.draw())
             self.click(m, 900, 590)   # (no)
             self.assertEqual(m.page()[:2], (1, page - 1))
@@ -559,9 +634,9 @@ class Mouse(MenuTest):
     def test_l_and_r_buttons(self):
         m = self.menu()
         m.key('ESC')
-        self.click(m, 175, 185)   # (R's twin at the left: L)
+        self.click(m, 98, 720)   # (under the pages' names: L)
         self.assertEqual(m.page()[1], PAGES - 1)
-        self.click(m, 1745, 185)   # (R)
+        self.click(m, 164, 720)   # (R, beside it)
         self.assertEqual(m.page()[1], 0)
 
     def test_text_grid(self):
@@ -700,6 +775,8 @@ class Pad(MenuTest):
         m.key('ESC')
         m.pad('R')   # (Controllers)
         m.go_to('Keyboard controls')
+        self.assertNotIn('< Standard >', m.draw())   # (its arrows show once A has chosen it)
+        m.key('ENTER')
         self.assertIn('< Standard >', m.draw())
         m.key('RIGHT')
         self.assertIn('movement = ssf2', ini.read_text())
@@ -707,6 +784,7 @@ class Pad(MenuTest):
         m.key('RIGHT')
         self.assertIn('movement = leverless', ini.read_text())
         self.assertIn('< Leverless (WASD) >', m.draw())
+        m.key('ENTER')   # (kept: the cursor moves again)
         m.go_to('Keyboard keys...')
         m.pad('A')
         self.assertEqual(len(m.labels()), 28)   # (27, and MODY)
@@ -825,7 +903,9 @@ class Version(MenuTest):
     def test_setting_saved(self):
         m = self.menu()
         m.open_lobby()
+        m.key('ENTER')
         m.key('RIGHT')
+        m.key('ENTER')
         self.assertEqual(m.row('Netplay version')['value'], '3 (being tried out)')
         self.assertEqual(m.file('online_protocol.txt'), '3')
         self.assertIn('Restart now', m.labels())   # (next start)
@@ -835,6 +915,7 @@ class Version(MenuTest):
         self.assertEqual((r['value'], r['note'], r['kind']), ('3 (being tried out)', '', 1))
         self.assertIn('Restart now', m.labels())
         m.go_to('Netplay version')
+        m.key('ENTER')
         m.key('LEFT')
         self.assertEqual(m.file('online_protocol.txt'), '2')
         m.key('RIGHT')
@@ -918,6 +999,7 @@ class Region(MenuTest):
         self.assertIn('Server region', e.labels())
         self.assertNotIn('Epic', ' '.join(e.labels()))
         e.go_to('Online mode')
+        e.key('ENTER')
         e.key('LEFT')   # (the first choice: around to the last, Host a room; then LAN)
         e.key('LEFT')
         self.assertEqual((e.row('Online mode')['value'], e.file('online_server.txt')), ('LAN', 'lan'))
@@ -929,6 +1011,7 @@ class Region(MenuTest):
         self.assertIn('Players on another region are not listed.', r['help'])
         self.assertEqual(m.labels().index('Server region'), m.labels().index('Online mode') + 1)
         m.go_to('Server region')
+        m.key('ENTER')
         for value, saved in (('Europe', 'eu'), ('North America East', 'na-east'), ('South America', 'sa'), ('Auto (Europe, 24 ms)', 'auto')):
             m.key('RIGHT')
             self.assertEqual((m.row('Server region')['value'], m.file('config/server_region.txt')), (value, saved))
@@ -1259,6 +1342,7 @@ class Lan(MenuTest):
         m.key('ESC')
         m.type('3')
         m.go_to('Online mode')
+        m.key('ENTER')
         for _ in range(5):
             if m.row('Online mode')['value'] == 'LAN':
                 break

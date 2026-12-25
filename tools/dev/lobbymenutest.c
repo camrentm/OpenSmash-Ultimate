@@ -22,6 +22,10 @@
  *                  lines "row ID KIND|LABEL|VALUE|NOTE|HELP"
  *                  (a HELP of several lines on one, " / " between them)
  *   draw           the menu drawn at 1920 x 1080: "draw N", then N lines, the text drawn
+ *   where          a frame, then "where PAGES ADJUSTING" (PAGES: 1 the cursor is on the pages' names; ADJUSTING: 1 a
+ *                  row's value was chosen with A, so Left / Right change it)
+ *   picture FILE [W H]  a frame, then the menu drawn at W x H (1920 x 1080) into FILE, a line a shape or text
+ *                  ("R x y w h colour", "Q"/"S" (soft) and 8 corner numbers, "T x y size colour text", "F" the same without its shadow): "picture N"
  *   mouse X Y [W H] the pointer moved to X, Y in a window of W x H (1920 x 1080), after a draw, then a frame: "ok"
  *   click L|R      a button pressed, after a draw, then a frame: "ok"
  *   wheel U|D      a wheel notch, then a frame: "ok"
@@ -193,17 +197,35 @@ int ldn_in_network(u32 ip) { (void)ip; return 0; }
 void ldn_listing(u32 seq, u32 owner, const u8 *info) { (void)seq; (void)owner; (void)info; }
 void ldn_list_end(u32 seq) { (void)seq; }
 
-/* The overlay: the text the menu draws, kept while "draw" asks for it. */
+/* The overlay: the text the menu draws, kept while "draw" asks for it; and, while "picture" asks, every shape and
+ * line of text with its place, size and colour, a line each in the file it names (tools/dev/menu_pictures.py paints them). */
 static char drawn[64][700];
 static int ndrawn, drawing;
-void ovl_rect(float x, float y, float w, float h, unsigned color) { (void)x; (void)y; (void)w; (void)h; (void)color; }
-float ovl_text(float x, float y, float size, unsigned color, const char *s) {
-    (void)x; (void)color;
+static FILE *picture;
+static int npicture;
+void ovl_rect(float x, float y, float w, float h, unsigned color) {
+    if (picture) { fprintf(picture, "R %.3f %.3f %.3f %.3f %08x\n", x, y, w, h, color); npicture++; }
+}
+static float picture_text(char kind, float x, float y, float size, unsigned color, const char *s) {
     if (drawing && ndrawn < (int)(sizeof drawn / sizeof *drawn)) snprintf(drawn[ndrawn++], sizeof drawn[0], "%s", s);
+    if (picture) {   /* (the text last on its line: '\n' and '\\' escaped) */
+        fprintf(picture, "%c %.3f %.3f %.3f %08x ", kind, x, y, size, color);
+        for (const char *c = s; *c; c++) { if (*c == '\n') fputs("\\n", picture); else if (*c == '\\') fputs("\\\\", picture); else fputc(*c, picture); }
+        fputc('\n', picture);
+        npicture++;
+    }
+    for (const char *c = s; *c; c++) if (*c == '\n') y += size;   /* (gpu_overlay.c's: the y below the text) */
     return y + size;
 }
-void ovl_quad(const float p[8], unsigned color) { (void)p; (void)color; }
-void ovl_quad_soft(const float p[8], unsigned color) { (void)p; (void)color; }
+float ovl_text(float x, float y, float size, unsigned color, const char *s) { return picture_text('T', x, y, size, color, s); }
+float ovl_text_flat(float x, float y, float size, unsigned color, const char *s) { return picture_text('F', x, y, size, color, s); }
+static void picture_quad(char kind, const float p[8], unsigned color) {
+    if (!picture) return;
+    fprintf(picture, "%c %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %08x\n", kind, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], color);
+    npicture++;
+}
+void ovl_quad(const float p[8], unsigned color) { picture_quad('Q', p, color); }
+void ovl_quad_soft(const float p[8], unsigned color) { picture_quad('S', p, color); }
 void ovl_image(const unsigned char *rgba, unsigned w, unsigned h, unsigned version, float sx, float sy, float sw, float sh, float x, float y,
                float dw, float dh) {
     (void)rgba; (void)w; (void)h; (void)version; (void)sx; (void)sy; (void)sw; (void)sh; (void)x; (void)y; (void)dw; (void)dh;
@@ -287,6 +309,18 @@ static void cmd_draw(void) {
         one_line(drawn[i], t, sizeof t);
         say("%s", t);
     }
+}
+
+static void cmd_picture(const char *line) {
+    char file[400];
+    int w = 1920, h = 1080;
+    if (sscanf(line, "picture %399s %d %d", file, &w, &h) < 1 || !(picture = fopen(file, "w"))) { say("error"); return; }
+    frame();
+    npicture = 0;
+    menu_draw((float)w, (float)h);
+    fclose(picture);
+    picture = NULL;
+    say("picture %d", npicture);
 }
 
 static void cmd_toast(void) {
@@ -378,6 +412,8 @@ int main(int argc, char **argv) {
         } else if (!strcmp(what, "frame") && sscanf(line, "frame %lf", &secs) == 1) { frames(secs); say("ok"); }
         else if (!strcmp(what, "rows")) cmd_rows();
         else if (!strcmp(what, "draw")) cmd_draw();
+        else if (!strcmp(what, "picture")) cmd_picture(line);
+        else if (!strcmp(what, "where")) { frame(); say("where %d %d", on_pages, adjusting != 0); }
         else if (!strcmp(what, "toast")) cmd_toast();
         else if (!strcmp(what, "mouse")) {
             int x = 0, y = 0, w = 1920, h = 1080;

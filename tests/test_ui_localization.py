@@ -159,6 +159,7 @@ class MenuLocaleTests(unittest.TestCase):
         menu = self.menu('', files={'display.ini': before})
         menu.type('4')
         menu.go_to('界面语言')
+        menu.key('ENTER')   # (A first: then Left / Right change it)
         for _ in range(next(i for i, (code, _) in enumerate(L.load_catalogs()) if code == 'zh-CN')):
             menu.key('LEFT')
         self.assertIn('Interface language', menu.labels())
