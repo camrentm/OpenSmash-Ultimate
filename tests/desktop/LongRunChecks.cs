@@ -47,7 +47,8 @@ static class LongRunChecks
         Put("tools/os_mods.py", StartChecks.Mods); Put("status.json", "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
         Put("mods/mods.json", "{\"mods\":{}}"); Put("data.arc", ""); Put("dump/modules/romfs.cfg", Path.Combine(root, "data.arc") + "\n0\n"); Put("tools/source_version.txt", Mine);
         string exe = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
-        if (OperatingSystem.IsLinux()) File.Copy("/bin/sleep", exe); else File.WriteAllText(exe, "stand-in SSBU-BUILD-COMMIT:" + Mine);   // (Windows asks the program which commit it was built from)   // (a game that runs for as many seconds as it is told)
+        if (OperatingSystem.IsLinux()) File.Copy(File.Exists("/usr/bin/gnusleep") ? "/usr/bin/gnusleep" : "/bin/sleep", exe);   // (Ubuntu 26.04: its own sleep is one program with many names, and ssbu is none of them)
+        else File.WriteAllText(exe, "stand-in SSBU-BUILD-COMMIT:" + Mine);   // (Windows asks the program which commit it was built from)   // (a game that runs for as many seconds as it is told)
         Put("tools/linux/play.sh", "cd \"$(dirname \"$0\")/../..\"\necho x >> started\necho \"[gfx] window ready (stand-in)\"\nexec build-linux/ssbu \"$(cat seconds)\"\n"); Put("seconds", "1");
     }
     static MainWindow Opened(string root) { var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 640, Height = 360 }; window.Show(); window.Surface.FrozenTime = 10; return window; }
