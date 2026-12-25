@@ -200,8 +200,8 @@ static class OptionEdgeChecks
         File.SetAttributes(p.At("display.ini"), FileAttributes.Normal); Directory.Delete(blocker);
         if (!OperatingSystem.IsWindows())
         {
-            var mode = File.GetUnixFileMode(p.Config); File.SetUnixFileMode(p.Config, UnixFileMode.UserRead | UnixFileMode.UserExecute); bool refused; try { File.WriteAllText(p.At("try"), ""); File.Delete(p.At("try")); refused = false; } catch (UnauthorizedAccessException) { refused = true; }
-            if (refused) { took = Quickest("windowed"); Check(took < 90 && p["window"] == "fullscreen", "a read-only folder: the same", took + " ms, " + p["window"]); } else Console.WriteLine("(a read-only folder: not tried, this user may write there all the same)");
+            var mode = File.GetUnixFileMode(p.Config); File.SetUnixFileMode(p.Config, UnixFileMode.UserRead | UnixFileMode.UserExecute); bool shut; try { File.WriteAllText(p.At("try"), ""); File.Delete(p.At("try")); shut = false; } catch (UnauthorizedAccessException) { shut = true; }
+            if (shut) { took = Quickest("windowed"); Check(took < 90 && p["window"] == "fullscreen", "a read-only folder: the same", took + " ms, " + p["window"]); } else Console.WriteLine("(a read-only folder: not tried, this user may write there all the same)");
             File.SetUnixFileMode(p.Config, mode); return;
         }
         File.SetAttributes(p.At("display.ini"), FileAttributes.ReadOnly); p.S.ChangeSetting("window", "windowed"); Check(p.Prompt == "asked" && p["window"] == "fullscreen", "a read-only file: said, and the row goes back"); p.S.Activate("modal:yes"); File.SetAttributes(p.At("display.ini"), FileAttributes.Normal);
