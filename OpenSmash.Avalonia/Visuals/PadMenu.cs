@@ -214,7 +214,7 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
                 else if (key == Key.F10 && ReplayGameHere && ReplayToDelete is { } watched) ReplayInGame(watched.Path);   // (ReplayArtwork.cs)
                 else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
-                else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
+                else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close", main: true);   // (starts on Close: nothing is lost with it. A job that runs has a question of its own: MainWindow.cs)
                 return;
             }
         }

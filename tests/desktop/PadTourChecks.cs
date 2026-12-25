@@ -213,7 +213,7 @@ static class PadTourChecks
         Tasks("quit", () =>
         {
             Say(HintText().Contains("Menu Quit"), "Play says what Start does"); Press("start"); Step();
-            Say(s.HasPrompt && Focus() == "modal:no" && asked.Count == 0, "Start asks first, and begins on Cancel");
+            Say(s.HasPrompt && Focus() == "modal:yes" && asked.Count == 0, "Start asks first, and begins on Close");
             Press("east"); Step(); Say(!s.HasPrompt && s.CurrentView == "play", "back closes the question");
             Snap("play"); Press("start"); Step(); Snap("quit"); Do("modal:yes"); Say(asked.Contains("close"), "Close closes the launcher");
         });
