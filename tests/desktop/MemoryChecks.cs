@@ -19,6 +19,7 @@ static class MemoryChecks
 {
     public static void Run(string[] args)
     {
+        if (args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw) Environment.SetEnvironmentVariable("OPENSMASH_RENDERER", draw[5..]);   // (as --frame-rate)
         if (args.Contains("little")) ClassicSurface.LittleMemory = true;
         if (args.Contains("notrim")) CardTrim.On = false;   // (CardTrim.cs: to compare)
         var thread = new Thread(() => Measure(args.Contains("large"), args.Contains("detail")));
