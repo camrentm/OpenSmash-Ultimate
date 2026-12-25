@@ -114,14 +114,16 @@ namespace OpenSmash.Core.Arena
             .GroupBy(f => Hash40("ui_chara_" + f.Item1)).ToDictionary(g => g.Key, g => g.First().Item2);
         public static string Fighter(ulong chara) => _fighters.GetValueOrDefault(chara & Bits40);
 
-        static readonly Dictionary<ulong, string> _stages = new[]
+        static readonly Dictionary<ulong, (string Key, string Name)> _stages = new[]
         {
             ("battle_field", "Battlefield"), ("battle_field_s", "Small Battlefield"), ("battle_field_l", "Big Battlefield"), ("end", "Final Destination"), ("poke_stadium2", "Pokémon Stadium 2"),
             ("animal_village", "Smashville"), ("animal_city", "Town and City"), ("yoshi_story", "Yoshi's Story"), ("fox_lylatcruise", "Lylat Cruise"), ("kalos_pokemon_league", "Kalos Pokémon League"),
             ("dolly_stadium", "King of Fighters Stadium"), ("trail_castle", "Hollow Bastion"),
-        }.ToDictionary(s => Hash40("ui_stage_" + s.Item1), s => s.Item2);
+        }.ToDictionary(s => Hash40("ui_stage_" + s.Item1));
         /// <summary>the stage's name, "" for one that is not known here</summary>
-        public static string Stage(ulong stage) => _stages.GetValueOrDefault(stage & Bits40, "");
+        public static string Stage(ulong stage) => _stages.GetValueOrDefault(stage & Bits40).Name ?? "";
+        /// <summary>the game's own key for it ("battle_field"), null for one that is not known here</summary>
+        public static string StageKey(ulong stage) => _stages.GetValueOrDefault(stage & Bits40).Key;
 
         static readonly Dictionary<ulong, string> _moves = MakeMoves();
         static Dictionary<ulong, string> MakeMoves()
