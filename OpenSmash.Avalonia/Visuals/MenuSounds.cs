@@ -192,6 +192,7 @@ public sealed partial class ClassicSurface
         // (a value that the arrows change counts as well, and the buttons of the pages without rows)
         "settings" => $"{_settingsTab}|{InColumn}|{_sel}|{_soundAt}|{_help}|{SelectedValue}|{_openDropdownKey}{(_openDropdownKey != null ? _dropdownHoverIndex : 0)}|{ButtonAt("update:", "dlc:", "storage:")}",
         "rooms" => ButtonAt("rooms:"),
+        "replay" => _keys ? "" : ButtonAt("replay:"),
         "profile" => $"{_profSel}|{_fighterPickOpen}{(_fighterPickOpen ? _fighterSel : 0)}",
         _ => _sel + "|" + _soundAt + "|" + _help,
     };
@@ -220,7 +221,7 @@ public sealed partial class ClassicSurface
         if (!_sounded && !(StartingGame && !starting && !HasPrompt)) ChoiceSound(id, ChoicePlace != place);
     }
     string ChoicePlace => SoundPage + ":" + (_boardTab == "" ? _profTab : _boardTab) + ":" + InColumn + (IsInstaller ? _setupTab + ":" + _logTab : "");
-    static bool Inert(string id) => id.EndsWith(":block") || id is "modscroll" or "setscroll" or "comp:fighter:panel" || id.StartsWith("comp:bar:");   // (the dark round a question, a bar that was dragged)
+    static bool Inert(string id) => id.EndsWith(":block") || id is "modscroll" or "setscroll" or "comp:fighter:panel" or "replay:line" || id.StartsWith("comp:bar:");   // (the dark round a question, a bar that was dragged)
     void ChoiceSound(string id, bool elsewhere)
     {
         if (id is "close" or "min" or "max" || Inert(id)) return;

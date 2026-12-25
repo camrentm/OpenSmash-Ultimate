@@ -1,7 +1,7 @@
 // The launcher with a controller: any connected pad moves through its pages as the keys do. The D-pad or the left stick is the
 // arrows, the pad's own confirm and back buttons are Enter and Esc. On every page the shoulder buttons go from page to page, the
 // triggers or the right stick jump inside it (PadJump), the upper button does something to what is chosen and the left one
-// searches. Text is typed on a keyboard on the screen. The help bar shows the buttons of whatever was used last. The pads are open only while no
+// searches. Text is typed on a keyboard on the screen. The help bar shows the buttons of whatever was used last (PadSigns.cs). The pads are open only while no
 // game runs or starts and nothing is being set up, so the game finds them free.
 using System.Drawing;
 using Avalonia.Controls;
@@ -49,6 +49,16 @@ public sealed partial class ClassicSurface
     /// <summary>nothing the game could be played with: the controllers were read, there is none, and the keyboard is no player</summary>
     internal bool NothingToPlayWith => _menuPads is { Opening: false, Problem: "" } && _menuScanAt >= 0 && _menuList.Count == 0 && GetSetting("keyboard_player") is "" or "0";
 
+    // The controller that was used last is gone: the signs are those of the one that is still there, or the keyboard's. (Plugged
+    // in again it can have another number: it is known by its name and kind.)
+    void KeepUsedPad()
+    {
+        if (_used != UsedLast.Pad || _usedPad is not { } pad || _menuList.Contains(pad)) return;
+        _usedPad = _menuList.FirstOrDefault(p => p.Guid == pad.Guid && p.Name == pad.Name) ?? _menuList.FirstOrDefault();
+        if (_usedPad == null) _used = UsedLast.Keys;
+        InvalidateVisual();
+    }
+
     // One reading of the pads (the timer's; the tests call it with their own pads and clock).
     internal void PollMenuPads()
     {
@@ -62,7 +72,7 @@ public sealed partial class ClassicSurface
             MenuPads(Project?.Root ?? AppContext.BaseDirectory);
         }
         if (_menuPads!.Opening) return;   // (PadThread.cs)
-        if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1) { _menuList = _menuPads!.Pads(); _menuScanAt = Now; }
+        if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1) { _menuList = _menuPads!.Pads(); _menuScanAt = Now; KeepUsedPad(); }
 
         var held = new HashSet<string>(); string way = ""; PadDevice? from = null; var pressed = new List<(PadDevice Pad, string Control)>();
         foreach (var pad in _menuList)
@@ -92,6 +102,8 @@ public sealed partial class ClassicSurface
             if (measuring && active) foreach (var (pad, c) in pressed) if (PadMeaning(pad, c) == Key.Escape) { PadKey(pad, Key.Escape); break; }
             return;
         }
+        // (any button of a controller, one the menus have no use for too, brings its signs into the help bar)
+        if (pressed.Count > 0 && (_used != UsedLast.Pad || _usedPad != pressed[^1].Pad)) { (_used, _usedPad) = (UsedLast.Pad, pressed[^1].Pad); if (!_keys) { _keys = true; _hover = ""; } InvalidateVisual(); }
         pressed.RemoveAll(p => PadGoesTo(p.Pad, p.Control));   // (Controls: ControllerArtwork.cs)
         foreach (var (pad, c) in pressed)
             if (PadMeaning(pad, c) is { } key) { PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
@@ -162,6 +174,8 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
+                else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
+                else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
             }
@@ -201,7 +215,7 @@ public sealed partial class ClassicSurface
     {
         "settings" => _settingsOpen && (InColumn || !OnPadPage || !SettingsSide),
         "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
-        "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, _ => false,
+        "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, "replay" => ReplayReady, _ => false,
     };
     void PadJump(int way)
     {
@@ -221,6 +235,7 @@ public sealed partial class ClassicSurface
                 int to = Math.Clamp(_newsSel + way * NewsColumns * Math.Max(1, (int)(NewsRoom / (NewsCardSize.H + NewsGap))), 0, _news.Count - 1);
                 if (to != _newsSel) SelectNews(to); else Bump(along);
                 break;
+            case "replay": ReplayStepKnockout(way); break;   // (ReplayArtwork.cs)
             case "profile" when _fighterPickOpen: FighterPickKey(way > 0 ? Key.Right : Key.Left); break;
             case "profile":
                 var boards = _profIds.Where(i => i.StartsWith("comp:tab:")).ToArray(); int next = Array.IndexOf(boards, "comp:tab:" + _profTab) + way;
@@ -256,7 +271,7 @@ public sealed partial class ClassicSurface
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }
@@ -296,66 +311,5 @@ public sealed partial class ClassicSurface
         if (to != null) _lastMove = (me.Id, to, key);
         return to;
         static (float X, float Y)[] Corners(RectangleF r) => [(r.Left, r.Top), (r.Right, r.Top), (r.Right, r.Bottom), (r.Left, r.Bottom)];
-    }
-
-    // ---- the buttons at the left of the help bar ----
-    (string[] Signs, string What)[] Hints()
-    {
-        if (_used == UsedLast.Mouse || _remap?.Capturing != null || _used == UsedLast.Keys && _keyMap?.Capturing != null) return [];
-        bool pad = _used == UsedLast.Pad && _usedPad != null;
-        string Sign(Key key)
-        {
-            if (!pad) return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.Delete => "Del", _ => "PgDn" };
-            var (yes, back) = PadConfirm(_usedPad!); bool cube = IsGameCube(_usedPad!);
-            return PadLayout.PrintedOn(_usedPad!, key switch { Key.Enter => yes, Key.Escape => back, Key.F10 => "start", Key.Space => "north", Key.PageUp => cube ? "lefttrigger" : "leftshoulder", Key.Home => "lefttrigger", Key.End => "righttrigger", Key.F3 => PadSearch(_usedPad!), _ => cube ? "righttrigger" : "rightshoulder" }) ?? "";
-        }
-        if (_board != null) return !pad ? [] : _board.Code ? [([Sign(Key.Enter)], "Select"), ([Sign(Key.Escape)], "Delete"), ([Sign(Key.F10)], "Done")] : [([Sign(Key.Escape)], "Delete"), ([Sign(Key.Space)], "Space bar"), ([Sign(Key.F10)], "Done")];
-        if (_folders is { } folders) return [([Sign(Key.Enter)], FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"), ([Sign(Key.Escape)], folders.At == "" ? "Cancel" : "Back"), .. pad && folders.Ready ? new[] { (new[] { Sign(Key.F10) }, folders.Files != null ? "Add" : "Use this folder") } : []];
-        if (_sticks?.Measuring == true) return [([Sign(Key.Escape)], "Cancel")];
-        if (_editRow != null && !HasPrompt) return [([Sign(Key.Enter)], "Done"), ([Sign(Key.Escape)], "Cancel")];   // (SettingsEdit.cs)
-        var hints = new List<(string[], string)> { ([Sign(Key.Enter)], "Select") };
-        if (IsInstaller)
-        {
-            if (HasPrompt || SetupBack != "") hints.Add(([Sign(Key.Escape)], _running && !HasPrompt ? "Stop" : _bootstrapBusy ? "Cancel" : "Back"));
-            if (!IsFirstRun && !HasPrompt) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
-            if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
-            return [.. hints];
-        }
-        if (!_newModsPrompt && (_view != "play" || _playOpen != "" || HasPrompt)) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first; the box about new mods has one answer and no way back)
-        if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
-        if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
-        if (CanReset) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Reset"));
-        if (pad && OnPadPage && !_sticksOpen && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
-        if (pad && PresetToDelete != "") hints.Add(([Sign(Key.Space)], "Delete"));
-        if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
-        if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
-        {
-            hints.Add(([Sign(Key.Space)], "Remove"));
-            if (_modLines[_sel - ModActionCount].Pick) hints.Add(([Sign(Key.F10)], "Versions"));
-        }
-        if (pad && PadFindHere && _view != "mods") hints.Add(([Sign(Key.F3)], "Search"));   // (Mods has the button in its search box)
-        if (pad && PadJumps && !IsGameCube(_usedPad!)) hints.Add(([Sign(Key.Home), Sign(Key.End)], "Page"));
-        return [.. hints];
-    }
-    // Paints them and returns where they end.
-    float PaintHints(Graphics g, float x, float y, float h, float room)
-    {
-        float s = _s, z = 28 * s, start = x; bool pad = _used == UsedLast.Pad;
-        foreach (var (signs, what) in Hints())
-        {
-            var f = FB(17 * s); float words = ArtworkTheme.TextWidth(g, what, f), wide = words + 30 * s;
-            var sizes = signs.Select(t => (Text: t, W: Math.Max(z, NameWidth(t, 14 * s) + 16 * s))).ToArray();
-            wide += sizes.Sum(q => q.W + 5 * s);
-            if (x + wide > start + room) break;
-            foreach (var (text, w) in sizes)
-            {
-                using (var p = ArtworkTheme.RoundRect(x, y + (h - z) / 2, w, z, pad ? z / 2 : 5 * s)) using (var b = new SolidBrush(Color.FromArgb(255, 238, 242, 247))) g.FillPath(b, p);
-                PaintName(g, text, x + w / 2, y + h / 2, 14 * s, OptInk, 0, Color.Transparent);
-                x += w + 5 * s;
-            }
-            ArtworkTheme.Label(g, what, f, Color.FromArgb(255, 214, 220, 227), x + 3 * s, y, h);
-            x += words + 25 * s;
-        }
-        return x == start ? 0 : x;
     }
 }

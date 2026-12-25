@@ -15,7 +15,7 @@ public sealed partial class ClassicSurface
     {
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 20, 142, 176),
         "news" => NewsYellow,
-        "profile" => Color.FromArgb(255, 214, 52, 110),
+        "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => PanelColor(_playOpen != "" ? _playOpen : _playPanel != "" ? _playPanel : PlayMenus()[0].Id),
         _ => Color.FromArgb(255, 36, 106, 212),
@@ -188,13 +188,14 @@ public sealed partial class ClassicSurface
         float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
         using var _ = OnBlack();
         g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
-        if (_folders != null || _board is { Code: true }) _help = "";   // (FolderBoard.cs, PadBoard.cs: only their buttons)
+        if (_folders != null || _board != null || HasPrompt) _help = "";   // (FolderBoard.cs, PadBoard.cs, Questions.cs: only their buttons, not a line about the page under them)
         // (one line goes, then the next comes, over a tenth of a second: never one over the other)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
-        float most = Math.Min((OnPadPage ? 620 : 460) * s, W - CornerWidth(W) - 40 * s);
+        // (all the room there is while no line stands beside them; else enough of it is left for that line, in two rows, in a narrow window)
+        float free = W - CornerWidth(W) - 40 * s, most = _help == "" || _view == "replay" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
         if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
-        float hints = PaintHints(g, 28 * s, y, h, most);   // (PadMenu.cs)
+        float hints = PaintHints(g, 28 * s, y + h / 2, most);   // (PadSigns.cs)
         if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);
         else PaintHelpLine(g, _help, W, y, h, (fade - .3f) / .7f, hints);
         if (_view == "play" && W > 1050 * s && _jobUp < 1)   // (work that goes on takes its place: Feel.cs)
@@ -213,9 +214,11 @@ public sealed partial class ClassicSurface
             var (f, text) = FitNav(g, help, 21 * s, room, false);
             foreach (float less in new[] { 17.5f, 14.5f }) if (text != help) (f, text) = FitNav(g, help, less * s, room, false);   // (all of it, a little smaller, before any of it is cut off)
             if (text != help && PaintHelpLines(g, UiLocaleText(help), room, W - corner - (online ? 620 * s : 0) - room / 2 - 28 * s, y, h, alpha)) return;
-            // (in the middle of the bar, moved over only when the buttons at the left need the room)
-            float free = (W - corner - ArtworkTheme.TextWidth(g, text, f)) / 2, from = after > 0 && free < after + 14 * s ? after : 0;
-            ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, 0, StringAlignment.Center, W - corner - from);
+            // (in the middle of the bar, moved over only as far as the buttons at the left need: it stays about where it was when
+            // these change with the controller)
+            float wide = ArtworkTheme.TextWidth(g, text, f), from = after > 0 ? Math.Clamp(2 * (after + 14 * s) + wide - (W - corner), 0, Math.Max(0, W - corner - wide - 8 * s)) : 0;
+            if (!PaintHelpWithKey(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, W - corner - from))   // (PadSigns.cs)
+                ArtworkTheme.Label(g, text, f, ArtworkTheme.Fade(Color.White, alpha), from, y, h, 0, StringAlignment.Center, W - corner - from);
         }
     }
 
@@ -223,7 +226,7 @@ public sealed partial class ClassicSurface
     bool PaintHelpLines(Graphics g, string help, float room, float middle, float y, float h, float alpha)
     {
         static bool Wide(char c) => c >= 0x2e80 && c is not ('\u3001' or '\u3002' or '\u30fc' or '\uff01' or '\uff09' or '\uff0c' or '\uff1a' or '\uff1f' or '\u300d');
-        foreach (float px in new[] { 15f, 13.5f, 12f })
+        foreach (float px in new[] { 15f, 13.5f, 12f, 11f })
         {
             var f = FB(px * _s); float best = room; (string First, string Then)? lines = null;
             for (int i = 1; i < help.Length; i++)
