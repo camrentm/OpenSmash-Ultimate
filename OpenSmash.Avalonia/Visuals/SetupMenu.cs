@@ -130,7 +130,8 @@ public sealed partial class ClassicSurface
         {
             if (SetupBack == "setup:tab:0") SetupTab(-1);
             else if (SetupBack != "") Activate(SetupBack);
-            else if (IsFirstRun && !_padKey) ActionRequested?.Invoke("close");
+            else if (_padKey) AskQuit();
+            else if (IsFirstRun) ActionRequested?.Invoke("close");
             else Bump(Key.Left);
             return true;
         }

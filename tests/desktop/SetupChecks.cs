@@ -165,7 +165,7 @@ static class SetupChecks
         Opening(p); p.Set("_setupSel", "bootstrap:download"); p.Step();
         p.S.SpaceForTest = _ => 5; p.Step(); p.Clear("folder without room"); p.S.SpaceForTest = _ => 500; p.Step();
         p.Clear("folder"); p.Reach("folder", w => p.Key(Arrow(w))); p.Reach("folder with a pad", w => p.Press("dp" + w));
-        p.Press("east"); Check(!p.Asked.Contains("close"), "setup: a pad's back does not close the launcher");
+        p.Press("east"); Check(p.S.HasPrompt && !p.Asked.Contains("close"), "setup: a pad's back asks before it closes the launcher"); p.Press("east"); Check(!p.S.HasPrompt, "setup: and back again stays");
         p.Set("_setupSel", "bootstrap:browse"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("bootstrap:browse"), "setup: a pad's confirm asks for the folder");
         Check(p.S.FolderAt == temporary, "setup: a pad gets the folders on the screen, from the one chosen before"); p.Press("start"); Check(p.S.FolderAt == null && p.S.BootstrapParent == temporary, "setup: Start takes the open folder");
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step();
@@ -228,7 +228,7 @@ static class SetupChecks
         typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(root, DesktopPlatform.Windows)); p.Step(); p.Clear("files on Windows"); p.Reach("files on Windows", w => p.Key(Arrow(w)));
         typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); p.Step();
 
-        p.Set("_setupSel", "setup:name"); p.Press("south"); Check(p.S.BoardText != null, "setup: a pad types the username on the on-screen keyboard"); p.Press("start"); p.Press("east"); p.Step();
+        p.Set("_setupSel", "setup:name"); p.Press("south"); Check(p.S.BoardText != null, "setup: a pad types the username on the on-screen keyboard"); p.Press("start"); p.Step();
         Check(p.S.BoardText == null, "setup: the on-screen keyboard closes again");
         p.Set("_setupSel", "setup:name"); p.Key(PhysicalKey.Enter); Check(p.Get<Avalonia.Controls.TextBox>("_username").IsFocused, "setup: Enter goes into the username's box");
         using (var frame = p.Window.CaptureRenderedFrame()!) using (var file = new MemoryStream())

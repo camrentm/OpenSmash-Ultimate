@@ -163,6 +163,13 @@ if(args.Contains("--signs"))
     try{PadSignChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--start-sign"))
+{   // (only the yellow button that Start presses, StartSignChecks.cs; a folder after it gets a picture of every place)
+    string only=Directory.CreateTempSubdirectory("opensmash-start-sign-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{StartSignChecks.Run(only,args[^1]=="--start-sign"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if (args.Length == 5 && args[0] == "--replay-match") { ReplayModelChecks.Match(args[1..]); return; }
 if (args.Length == 4 && args[0] == "--replay-models") { ReplayModelChecks.Paint(args[1..]); return; }
 if (args.Length == 4 && args[0] == "--replay-page") { ReplayModelChecks.Page(args[1..]); return; }
@@ -741,6 +748,7 @@ try
     PadFaultChecks.Run(root);
     OddPadChecks.Run(root);
     PadSignChecks.Run(root);
+    StartSignChecks.Run(root);
     SameEverywhereChecks.Run(root);
     BrowseChecks.Run(root,null);
     PlayPadChecks.Run(root);

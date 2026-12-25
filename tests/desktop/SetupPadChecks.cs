@@ -49,7 +49,8 @@ static class SetupPadChecks
     static void Download(SetupChecks.Page p, string at)
     {
         p.S.SetBootstrapParent(at + "-new"); p.Press("dpleft"); p.Press("dpright"); Check(p.Chosen == "bootstrap:download", "the first page goes on with Download"); Snap(p, "first");
-        p.Press("start"); Asks(p, "Close OpenSmash?", "Start on the first page");
+        p.Press("east"); Asks(p, "Close OpenSmash?", "back on the first page");
+        Check(p.S.StartPainted == "bootstrap:download", "Start's sign is on Download");
         var cancel = new CancellationTokenSource(); typeof(MainWindow).GetField("_bootstrapCancel", Any)!.SetValue(p.Window, cancel);
         p.S.ActionRequested += id => { if (id == "bootstrap:cancel") Act(p, id); };
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step(); Snap(p, "download");
@@ -81,7 +82,8 @@ static class SetupPadChecks
         p.S.SetFolder("firmware", games); p.Window.MouseMove(new Avalonia.Point(300, 400)); p.Step(); p.Step(); Check(p.Hits.Any(h => h.Id == "clear:firmware"), "the mouse has its button back"); p.S.SetFolder("firmware", "");
 
         // the options
-        p.Press("rightshoulder"); Check(p.Chosen == "opt:shortcuts" && Hints(p).Contains("Back"), "R opens the options"); Snap(p, "options"); p.Press("east"); Check(p.Chosen == "pick:game", "back leads to the files again"); p.Press("east"); Check(p.S.CurrentView == "installer:setup" && !p.S.HasPrompt, "and stays there before the first build");
+        p.Press("rightshoulder"); Check(p.Chosen == "opt:shortcuts" && Hints(p).Contains("Back"), "R opens the options"); Snap(p, "options"); p.Press("east"); Check(p.Chosen == "pick:game", "back leads to the files again"); Check(Hints(p).Contains("Quit"), "before the first build there is no page to go back to");
+        p.Press("east"); Asks(p, "Close OpenSmash?", "back there"); Check(p.S.CurrentView == "installer:setup", "and it stays there");
         p.Press("rightshoulder"); p.Set("_setupSel", "opt:jobs"); p.Set("_jobs", 3); p.Press("south"); p.Press("dpright"); p.Press("leftshoulder"); Check(p.Chosen == "opt:jobs" && p.Get<int>("_jobs") == 4, "the shoulders do nothing while a value is held"); p.S.Activate("setup:tab:0"); p.Step(); Check(p.Get<int>("_jobs") == 3 && p.Get<string?>("_editRow") == null, "a click on the other tab puts back a value that was not kept");
         p.S.CheckingFiles = true; p.Asked.Clear(); p.Set("_setupSel", "act:check"); p.Press("south"); Check(p.Asked.Count == 0, "a check that runs is not started twice"); p.S.CheckingFiles = false;
     }
