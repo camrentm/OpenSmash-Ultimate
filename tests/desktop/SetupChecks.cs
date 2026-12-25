@@ -14,17 +14,17 @@ static class SetupChecks
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
     const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
-    sealed class OnePad : IPadSource
+    internal sealed class OnePad : IPadSource
     {
         public HashSet<string> Held = [];
         public string Problem => "";
         public IReadOnlyList<PadDevice> Pads() => [new(5, "XInput Controller #1", "xbox360", "")];
         public ISet<string> Pressed(uint id) => new HashSet<string>(Held);
-        public (int X, int Y) Stick(uint id, bool right) => (0, 0);
+        public (int X, int Y) Stick(uint id, bool right) => right ? R : (0, 0); public (int X, int Y) R;
         public void Dispose() { }
     }
 
-    sealed class Page
+    internal sealed class Page
     {
         public readonly MainWindow Window; public readonly ClassicSurface S; public readonly OnePad Pad = new(); public readonly List<string> Asked = [];
         public Page(string[] args, string root)
@@ -41,7 +41,7 @@ static class SetupChecks
         public void Step() { S.FrozenTime += 1 / 60.0; S.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (Window.CaptureRenderedFrame()) { } S.PollMenuPads(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (Window.CaptureRenderedFrame()) { } }
         public void Key(PhysicalKey key) { S.Focus(); Window.KeyPressQwerty(key, RawInputModifiers.None); Step(); }
         public void Press(string control) { Pad.Held.Add(control); Step(); Pad.Held.Remove(control); Step(); }
-        public static bool Choice(string id) => id.StartsWith("pick:") || id.StartsWith("clear:") || id.StartsWith("opt:") || id.StartsWith("act:") || id.StartsWith("bootstrap:") || id is "setup:name" or "setup:terms" or "project:choose" or "log";
+        public static bool Choice(string id) => id.StartsWith("pick:") || id.StartsWith("clear:") || id.StartsWith("opt:") || id.StartsWith("act:") || id.StartsWith("bootstrap:") || id is "setup:name" or "setup:terms" or "setup:guide" or "project:choose" or "log";
 
         /// <summary>every choice of the page is reached from the first one with the arrows, or with a pad's</summary>
         public void Reach(string name, Action<string> go)

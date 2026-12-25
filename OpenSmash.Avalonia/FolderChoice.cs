@@ -13,6 +13,9 @@ public sealed partial class MainWindow
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    /// <summary>what game files end in (tools/gamefiles.py): the folders that hold some have a check mark</summary>
+    const string GameFileNames = "*.nsp|*.xci|*.nsz|*.nca";
+
     /// <param name="kind">what the files are, for the system's window</param>
     /// <param name="endings">.zip</param>
     async Task<string[]> PickFiles(string title, string heading, string kind, string[] endings, bool many, bool others = false)

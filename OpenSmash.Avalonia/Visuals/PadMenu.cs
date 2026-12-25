@@ -158,6 +158,7 @@ public sealed partial class ClassicSurface
         if (_editRow != null && key is Key.Home or Key.End or Key.PageUp or Key.PageDown) return;   // (a setting is being changed: SettingsEdit.cs)
         if (key is Key.Home or Key.End)
         {
+            if (_board == null && _folders == null && !HasPrompt && IsInstaller && SetupPage == "log") { JumpLog(key == Key.End ? 1 : -1); InvalidateVisual(); return; }   // (SetupMenu.cs)
             if (_board == null && _folders == null && !IsInstaller) { if (!HasPrompt && !StartingGame) PadJump(key == Key.End ? 1 : -1); InvalidateVisual(); return; }
             key = key == Key.Home ? Key.PageUp : Key.PageDown;   // (capitals, a list of files, the setup's pages)
         }
@@ -170,6 +171,7 @@ public sealed partial class ClassicSurface
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
             {
                 if (_view == "mods" && !IsInstaller && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
+                else if (key == Key.Space && FirmwareToClear) { AskClearFirmware(); InvalidateVisual(); }   // (SetupMenu.cs)
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)

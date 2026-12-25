@@ -64,7 +64,7 @@ public sealed partial class ClassicSurface
     string SetupDone => _jobKind == "install" && !_jobDry ? "act:continue" : "act:back";
 
     // What can be chosen: everything that can be clicked but the tabs, the way back and the window's buttons.
-    static bool SetupItem(string id) => id.StartsWith("pick:") || id.StartsWith("clear:") || id.StartsWith("opt:") || id.StartsWith("act:") || id.StartsWith("bootstrap:") || id is "setup:name" or "setup:terms" or "project:choose" or "log";
+    static bool SetupItem(string id) => id.StartsWith("pick:") || id.StartsWith("clear:") || id.StartsWith("opt:") || id.StartsWith("act:") || id.StartsWith("bootstrap:") || id is "setup:name" or "setup:terms" or "setup:guide" or "project:choose" or "log";
     static string SetupOwner(string id) => id.StartsWith("jobs:") ? "opt:jobs" : id;
     bool Sel(string id) => _setupSel == id && _modal == null;
     /// <summary>the thing under the pointer is the chosen one, and stays it when the pointer moves off</summary>
@@ -77,19 +77,46 @@ public sealed partial class ClassicSurface
         if (to != _setupSel) { _setupSel = to; Avalonia.Threading.Dispatcher.UIThread.Post(InvalidateVisual); }
     }
 
-    string SetupBack => _view == "setup" ? Installed ? "act:home" : "" : _view == "build" ? _running ? "act:stop" : _jobKind == "bootstrap" ? "" : "act:back" : _bootstrapBusy ? "bootstrap:cancel" : "";
+    // (from a page's second tab back leads to its first)
+    string SetupBack => _setupTab == 1 && _view == "setup" || _logTab && _view == "build" ? "setup:tab:0" : SetupUp;
+    string SetupUp => _view == "setup" ? Installed ? "act:home" : "" : _view == "build" ? _running ? "act:stop" : _jobKind == "bootstrap" ? "" : "act:back" : _bootstrapBusy ? "bootstrap:cancel" : "";
     void SetupTab(int way)
     {
         if (_view == "setup") { int to = _setupTab + way; if (to is < 0 or > 1) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _setupTab = to); }
         else if (_view == "build") { if (_logTab == way > 0) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _logTab = way > 0); }
-        void SwitchTo(Action to) { to(); if (_keys) Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
+        void SwitchTo(Action to) { if (_editRow == "opt:jobs") { _jobs = int.Parse(_editValue); EndEdit(false); } to(); if (_keys && _backFrom == "") Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
         UpdateNativeControls();
+    }
+
+    // Setup was opened from Settings (Game > Change game files): back leads there, not to Play.
+    bool _setupFromSettings; string _setupRow = "";   // (and to the row that opened it)
+    void SetupFrom(string view)
+    {
+        if (IsInstaller) return;   // (from the build back to the files: where setup was opened from stays)
+        _setupFromSettings = view == "settings"; var rows = _setupFromSettings ? GetVisibleSettings() : [];
+        _setupRow = _sel >= 0 && _sel < rows.Length ? rows[_sel].Key : "";
+    }
+    string SetupParent => _setupFromSettings ? "Settings" : "Play";
+    void LeaveSetup() { if (_setupFromSettings) Navigate("settings"); else OpenPlayPage(); }
+
+    // What only the mouse and the keyboard have: a controller clears the firmware with its upper button and reads the log on its tab, and
+    // the folder's window is nothing for it (as on Mods: ModsArtwork.cs).
+    bool FirmwareToClear => ByPad && IsInstaller && !HasPrompt && !_running && _view == "setup" && _setupTab == 0 && _setupSel == "pick:firmware" && _fwPath != "";
+    void AskClearFirmware() => Confirm("Clear the firmware?", "The folder itself is left alone. The game uses open-source fonts instead.", () => SetFolder("firmware", ""), "Clear");
+
+    // The triggers and the right stick on the log: a page of it at a time.
+    int _logPage = 1, _logOver;   // (what the log shows, and how many lines are above it: PaintSetupLog)
+    void JumpLog(int way)
+    {
+        _keys = true; _hover = ""; _setupSel = "log"; int was = _logScroll;
+        _logScroll = Math.Clamp(was - way * Math.Max(1, _logPage - 2), 0, _logOver); if (_logScroll == was) Bump(way < 0 ? Key.Up : Key.Down);
     }
 
     bool HandleSetupKey(Key key)
     {
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Escape or Key.PageUp or Key.PageDown)) return false;
         _keys = true; _hover = "";
+        if (_padKey) _setupSel = _setupSel switch { "clear:firmware" => "pick:firmware", "act:logs" => SetupFirst(SetupPage), _ => _setupSel };   // (chosen with the mouse before)
         if (_editRow != null && _setupSel == _editRow)
         {   // (the compiler jobs, held: SettingsEdit.cs)
             if (key is Key.Left or Key.Right) StepJobs(key == Key.Left ? -1 : 1);
@@ -100,7 +127,8 @@ public sealed partial class ClassicSurface
         _editRow = null;
         if (key == Key.Escape)
         {
-            if (SetupBack != "") Activate(SetupBack);
+            if (SetupBack == "setup:tab:0") SetupTab(-1);
+            else if (SetupBack != "") Activate(SetupBack);
             else if (IsFirstRun && !_padKey) ActionRequested?.Invoke("close");
             else Bump(Key.Left);
             return true;
@@ -114,7 +142,11 @@ public sealed partial class ClassicSurface
         if (_setupSel == "log" && (key == Key.Up || key == Key.Down && _logScroll > 0)) { _logScroll = Math.Max(0, _logScroll + (key == Key.Up ? 3 : -3)); return true; }
         var items = _hits.Where(h => SetupItem(h.Id)).ToList(); int at = items.FindIndex(i => i.Id == _setupSel);
         if (at < 0) { _setupSel = SetupFirst(SetupPage); return true; }
-        if (NextItem(items, at, key) is { } to) _setupSel = to; else Bump(key);
+        // (the corner's button hangs lower than the small ones on its left, and is still in one row with them)
+        string? to = NextItem(items, at, key); var low = items.Where(i => i.Id != _corner?.Id && i.Id != "log").ToList(); float foot = low.Count == 0 ? 0 : low.Max(i => i.R.Bottom); low.RemoveAll(i => i.R.Bottom < foot - 2);
+        if (to == null && key == Key.Left && _setupSel == _corner?.Id && low.Count > 0) to = low.MaxBy(i => i.R.X).Id;
+        else if (to == null && key == Key.Right && low.Any(i => i.Id == _setupSel) && items.Any(i => i.Id == _corner?.Id)) to = _corner!.Value.Id;
+        if (to != null) _setupSel = to; else Bump(key);
         return true;
     }
     void StepJobs(int way)
@@ -142,13 +174,22 @@ public sealed partial class ClassicSurface
     {
         if (!IsInstaller) return false;
         if (id.StartsWith("setup:tab:")) { SetupTab(id[^1] - '0' - (_view == "setup" ? _setupTab : _logTab ? 1 : 0)); return true; }
-        if (id == "nav:back") { if (SetupBack != "") Activate(SetupBack); return true; }
+        if (id == "nav:back") { if (SetupUp != "") Activate(SetupUp); return true; }   // (the page it names)
         if (id == "act:stop" && _stopping || id == "bootstrap:cancel" && _bootstrapCancelling) return true;   // (asked for already)
+        if (id == "act:check" && CheckingFiles) { Refuse(Key.Right); return true; }
+        if (id == "act:home") { if (Installed && !_running) LeaveSetup(); return true; }
         if (id == "opt:save_disk") { ToggleSaveDisk(); return true; }
         if (id == "bootstrap:download" && _bootstrapPlace == FolderState.Taken) { _setupSel = "bootstrap:browse"; Refuse(Key.Down); return true; }
         if (id is "act:install" or "act:check" && _view == "setup" && SetupNeeds(id == "act:install")) return true;
         if (id == "setup:terms") { OpenOrSay("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
-        if (id == "setup:guide") { OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" })); return true; }
+        if (id == "setup:guide" && ByPad)
+        {   // (a browser is nothing for a controller: the main points here, and the browser only when it is asked for)
+            string Line(string what, string text) => UiLocaleText(what) + ": " + UiLocaleText(text);
+            _modal = new Prompt { Title = "Guide", Body = string.Join("\n\n", Line("Game files", GameHint), Line("Keys", KeysHint), Line("Firmware", FirmwareHint), Line("Time", BuildHint)), Yes = "OK", No = "Open in browser", Main = true, OnNo = OpenGuide, BackIsYes = true };
+            return true;
+        }
+        if (id == "setup:guide") { OpenGuide(); return true; }
+        void OpenGuide() => OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" }));
         if (id != "setup:name") return false;
         if (_used == UsedLast.Pad) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
         else { _username.Focus(); _username.SelectAll(); }

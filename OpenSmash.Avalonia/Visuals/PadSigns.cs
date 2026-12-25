@@ -276,8 +276,10 @@ public sealed partial class ClassicSurface
         if (ConfirmHere) does[Key.Enter] = "Select";
         if (IsInstaller)
         {
-            if (SetupBack != "") does[Key.Escape] = _running ? "Stop" : _bootstrapBusy ? "Cancel" : "Back";
+            if (SetupBack != "") does[Key.Escape] = SetupBack == "setup:tab:0" ? "Back" : _running ? "Stop" : _bootstrapBusy ? "Cancel" : "Back";
             if (!IsFirstRun) does[Key.PageUp] = "Page";
+            if (FirmwareToClear) does[Key.Space] = "Clear";
+            if (pad && SetupPage == "log") does[Key.Home] = "Scroll";
             if (pad && PadQuits) does[Key.F10] = "Quit";
             return;
         }
@@ -297,7 +299,7 @@ public sealed partial class ClassicSurface
     }
 
     // What back answers in the box that is asked now, and the word on that answer. null: it has to be answered another way.
-    (string Id, string Word)? BackAnswer => _presetAsk != "" ? ("ps:ask:cancel", "Cancel") : _modal is { } m ? m.No != "" ? ("modal:no", m.No) : ("", "Close")
+    (string Id, string Word)? BackAnswer => _presetAsk != "" ? ("ps:ask:cancel", "Cancel") : _modal is { } m ? m.BackIsYes ? ("modal:yes", m.Yes) : m.No != "" ? ("modal:no", m.No) : ("", "Close")
         : _newModsPrompt ? null : _pluginPrompt ? ("plugin_prompt:cancel", _pluginPromptPlays ? "Cancel" : "Later") : _rebuildPrompt ? ("rebuild_prompt:cancel", "Cancel") : _shaderPrompt ? ("shader_prompt:later", "Later")
         : _updatePrompt ? ("update_prompt:later", "Remind later") : _sharePrompt ? ("share_prompt:cancel", "Close") : _checkModsPrompt ? ("check_prompt:close", "Close") : null;
 
@@ -322,7 +324,7 @@ public sealed partial class ClassicSurface
                 case "profile": return _fighterPickOpen ? _fighterSel < FighterEntries().Count : _profSel != "";
                 case "settings" when _settingsOpen && !InColumn:
                     if (OnPadPage) return _remapFocus != "" && (OnKeyboard || _remap?.Ready == true || !_remapFocus.StartsWith("remap:set:"));
-                    if (_settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage") return _hover != "" && _hits.Any(h => h.Id == _hover);
+                    if (_settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage") return _hover != "" && !_greyed.Contains(_hover) && (_corner is { On: true } main && main.Id == _hover || _hits.Any(h => h.Id == _hover));   // (the corner is painted after this)
                     var rows = GetVisibleSettings(); return _sel >= 0 && _sel < rows.Length && SettingOn(rows[_sel]);
                 default: return true;
             }

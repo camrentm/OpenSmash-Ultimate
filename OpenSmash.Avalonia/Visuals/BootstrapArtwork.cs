@@ -98,6 +98,7 @@ public sealed partial class ClassicSurface
     /// <param name="note">said in the help line: the player's own cancelling is not an error</param>
     public void FinishBootstrap(string error = "", string note = "")
     {
+        if (_bootstrapBusy) _modal = null;   // ("Stop the download?" has nothing left to stop)
         _bootstrapBusy = _bootstrapCancelling = false; _bootstrapError = error; _bootstrapNote = note; LookAtPlace();
         _status = error.Length > 0 ? "Download stopped. You can retry or choose another location." : "Ready to continue.";
         InvalidateVisual();
