@@ -67,7 +67,8 @@ public sealed partial class ClassicSurface
     }
 
     static string SizeText(long bytes) => bytes < 1L << 30 ? UiLocale.Format("{0} MB", (bytes / 1048576.0).ToString("N0", Numbers)) : UiLocale.Format("{0} GB", (bytes / 1073741824.0).ToString("N1", Numbers));
-    static CultureInfo Numbers => CultureInfo.GetCultureInfo(UiLocale.Language);   // (1.3 GB, 1,3 GB: as the language writes it, not as the PC does)
+    static CultureInfo? _numbers; static string _numbersOf = "";
+    static CultureInfo Numbers => _numbersOf == UiLocale.Language ? _numbers! : _numbers = UiLocale.Shown(CultureInfo.GetCultureInfo(_numbersOf = UiLocale.Language));   // (1.3 GB, 1,3 GB: as the language writes it, not as the PC does)
 
     /// <summary>what the player can do about a failed install, for the reasons that tools/hdr.py and Python give; "" for any other (Details has it as it was said)</summary>
     internal static string HdrAdvice(string error)

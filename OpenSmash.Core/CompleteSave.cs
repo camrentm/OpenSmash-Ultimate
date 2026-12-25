@@ -325,7 +325,7 @@ namespace OpenSmash.Core
                 string f = LogFile(root);
                 Directory.CreateDirectory(Path.GetDirectoryName(f));
                 if (File.Exists(f) && new FileInfo(f).Length > 256 * 1024) File.Delete(f);
-                File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + s + Environment.NewLine);
+                File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ", System.Globalization.CultureInfo.InvariantCulture) + s + Environment.NewLine);
             }
             catch { }
         }
@@ -364,7 +364,7 @@ namespace OpenSmash.Core
                 if (c == null || c.Total == 0) return "";
                 string backups = Path.Combine(root, "save_backups");
                 Directory.CreateDirectory(backups);
-                string backup = Path.Combine(backups, "system_data.bin.before-" + (complete ? "complete-" : "unlock-") + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+                string backup = Path.Combine(backups, "system_data.bin.before-" + (complete ? "complete-" : "unlock-") + DateTime.Now.ToString("yyyyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture));
                 if (File.Exists(backup)) backup += "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
                 File.WriteAllBytes(backup, before);
                 string tmp = file + ".complete.tmp";

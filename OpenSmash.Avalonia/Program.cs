@@ -13,6 +13,7 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        Core.Region.Settle();   // (files, addresses and comparisons the same on every PC: OpenSmash.Core Region.cs)
         StartTimes.Mark("main");
         if(args.Contains("--licenses")) { Core.LegalNotices.Open(); return; }
         if(args.Contains("--source-info")) { Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Core.BootstrapSource.Bundled())); return; }
