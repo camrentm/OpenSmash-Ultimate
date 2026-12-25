@@ -138,7 +138,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _padShown = ("", -9); _sticksOpen = false; _editRow = null; _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _padShown = ("", -9); _sticksOpen = _padPinned = false; _editRow = null; _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -201,13 +201,13 @@ public sealed partial class ClassicSurface
                 _padsOpen = !wasOpen && !st.Measuring && r.Pads.Count > 0;
                 if (_padsOpen && _keys) _remapFocus = "remap:pad:" + (OnKeyboard ? "keyboard" : r.Pads.ToList().IndexOf(r.Selected!));   // (starts on the one that is used)
             }
-            else if (id == "remap:pad:keyboard") { r.CancelCapture(); _keyboardPicked = true; _padSays = ""; _remapFocus = _keys ? "remap:pads" : ""; }
-            else if (id.StartsWith("remap:pad:") && int.TryParse(id[10..], out int pad)) { r.Choose(pad); st.Choose(pad); _keyboardPicked = false; _keyMap?.Cancel(); _padSays = ""; _remapFocus = _keys ? "remap:pads" : ""; }
+            else if (id == "remap:pad:keyboard") { r.CancelCapture(); _keyboardPicked = _padPinned = true; _padSays = ""; _remapFocus = _keys ? "remap:pads" : ""; }
+            else if (id.StartsWith("remap:pad:") && int.TryParse(id[10..], out int pad)) { r.Choose(pad); st.Choose(pad); _keyboardPicked = false; _padPinned = true; _keyMap?.Cancel(); _padSays = ""; _remapFocus = _keys ? "remap:pads" : ""; }
             else if (id.StartsWith("remap:set:")) { st.Cancel(); r.BeginCapture(id[10..], byPad: _padKey); }
             else if (id.StartsWith("remap:clear:")) { r.Write(id[12..], null); _remapFocus = _keys ? "remap:set:" + id[12..] : ""; }
             else if (id == "remap:reset") AskReset();
             else if (id is "sticks:calibrate:0" or "sticks:calibrate:1") { r.CancelCapture(); st.Calibrate(id[^1] - '0'); _padSays = ""; }
-            else if (id == "sticks:open") { r.CancelCapture(); _padSays = ""; _sticksOpen = true; _remapFocus = _keys ? Layout()?.GameCube == true ? "sticks:calibrate:0" : "remap:set:LSTICK" : ""; }
+            else if (id == "sticks:open") { r.CancelCapture(); _padSays = ""; _sticksOpen = true; _remapFocus = _keys ? "sticks:dz:0" : ""; }   // (on the dead zone: what the card is mostly opened for)
             else if (id == "sticks:done") CloseSticks();
             else known = StickSliderOf(id) != null;   // (a press sets a slider: DragStickSlider)
         });
@@ -226,7 +226,7 @@ public sealed partial class ClassicSurface
     {
         if (!CanReset) return;
         string b = _remapFocus[(_remapFocus.LastIndexOf(':') + 1)..];
-        if (StickSliderOf(_remapFocus) is { } sl) { if (_sticks!.IsDefault(sl.Dz, sl.Stick)) Refuse(Key.Right); else Said(() => _sticks.Default(sl.Dz, sl.Stick)); }
+        if (StickSliderOf(_remapFocus) is { } sl) { if (_sticks!.IsDefault(sl.Dz, sl.Stick)) Refuse(Key.Right); else { Said(() => _sticks.Default(sl.Dz, sl.Stick)); Sound(MenuSound.Reset); } }
         else if (OnKeyboard ? !_keyMap!.Changed(b) : Layout()?.Changed(b) != true) Refuse(Key.Right);   // (it is there already: the nudge)
         else Activate(_remapFocus.Replace(":set:", ":clear:"));
     }
@@ -283,6 +283,11 @@ public sealed partial class ClassicSurface
             _ => null
         };
         if (letter && to != null) to = "remap:set:" + to[10..] switch { "UP" => "X", "LEFT" => "Y", "RIGHT" => "A", _ => "B" };
+        if ((to == null || !items.Exists(h => h.Id == to)) && key is Key.Left or Key.Right && at >= 0 && !_padsOpen && !_sticksOpen && !OnKeyboard)
+        {   // (left and right stay at their height, across the drawing: ZL to ZR, the D-pad to the sticks to the buttons)
+            var from = items[at].R; to = items.Where(h => h.Id != "remap:pads" && h.R.Top < from.Bottom && h.R.Bottom > from.Top && (key == Key.Left ? h.R.Right <= from.Left + 1 : h.R.Left >= from.Right - 1))
+                .OrderBy(h => key == Key.Left ? from.Left - h.R.Right : h.R.Left - from.Right).ThenBy(h => Math.Abs(h.R.Top + h.R.Height / 2 - from.Top - from.Height / 2)).FirstOrDefault().Id;
+        }
         if (to == null || !items.Exists(h => h.Id == to))
         {   // (up and down keep to what is right over or under it: the columns stand close together)
             var from = items[at]; var column = key is Key.Up or Key.Down ? items.Where(h => h.Id == from.Id || h.R.Left < from.R.Right && h.R.Right > from.R.Left).ToList() : items;
@@ -298,12 +303,32 @@ public sealed partial class ClassicSurface
         return true;
     }
 
+    // A button of the controller that moves nothing in the menus (a shoulder, a trigger, a stick's click, the small left one, the
+    // left of the four) brings the frame to the box it presses. Another controller's button shows that one, unless one was picked from the list.
+    bool _padPinned;
+    internal bool PadGoesTo(PadDevice pad, string control)
+    {
+        if (!OnPadPage || InColumn || HasPrompt || PadsBusy || OnKeyboard || _remap is not { Ready: true } r) return false;
+        if (pad != r.Selected)
+        {
+            int other = r.Pads.ToList().IndexOf(pad); if (_padPinned || other < 0) return false;
+            r.Choose(other); _sticks?.Choose(other); _padSays = ""; (_used, _usedPad, _keys, _hover) = (UsedLast.Pad, pad, true, ""); InvalidateVisual(); return true;   // (that press only shows it)
+        }
+        if (control.StartsWith("dp") || PadMeaning(pad, control) is var does && (does is Key.Enter or Key.Escape or Key.Space or Key.F10 || does is Key.Home or Key.End && PadJumps) || Layout() is not { } layout) return false;   // (as tiles, the triggers go from category to category)
+        string? to = control is "leftstick" or "rightstick" && !_sticksOpen ? "sticks:open" : PadProfile.Buttons.Where(b => layout.Has(b, control)).Select(b => "remap:set:" + b).FirstOrDefault(id => PadItems().Exists(i => i.Id == id));
+        if (to == null || !PadItems().Exists(i => i.Id == to)) return false;
+        (_used, _usedPad, _keys, _hover) = (UsedLast.Pad, pad, true, "");
+        if (_remapFocus != to) { _remapFocus = to; _padSays = ""; _padReveal = true; }
+        InvalidateVisual(); return true;
+    }
+
     void StopWaiting() { _padsOpen = _sticksOpen = false; _editRow = null; _remap?.CancelCapture(); _keyMap?.Cancel(); _sticks?.Cancel(); }
     void LeavePads() { string was = _remapFocus; _remapFocus = ""; CloseSettingsPage(); _padLeft = was; }   // (to the categories: SettingsMenu.cs; Right comes back to where it was)
     string _padLeft = "";
-    string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""; }
+    string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.FirstOrDefault(i => i.Id.StartsWith("remap:set:")).Id ?? (items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""); }   // (the first box at the left: the list of controllers is one step up)
     // What the arrows can stand on, also where it is scrolled out of sight.
-    List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && (!_padsOpen || h.Id.StartsWith("remap:pad"))).ToList();
+    // With a controller the buttons under the page are no stops: Start resets all, back closes the sticks, and the file is the mouse's.
+    List<(string Id, RectangleF R)> PadItems() => _padParts.Where(h => RemapFocusable(h.Id) && (!_padsOpen || h.Id.StartsWith("remap:pad")) && !(_used == UsedLast.Pad && h.Id is "remap:reset" or "keys:reset" or "settings:pads" or "sticks:done")).ToList();
     readonly List<(string Id, RectangleF R)> _padParts = []; bool _padReveal;
 
     // ---- the page ----
@@ -390,14 +415,15 @@ public sealed partial class ClassicSurface
         }
 
         // the console's buttons: a name beside what presses it, the one under the frame last
+        RectangleF chosen = default; var boxes = new List<Action>();   // (the boxes after their cards: the line to the drawing runs between the two)
         void Cell(string b, string label, float x, float y, float w, float h, bool beside)
         {
             void Paint() => PadCell(g, b, label, x * s, y * s, w * s, h * s, beside, layout, ready && !measuring, focus == b, Down(b));
-            if (focus == b) later.Add(Paint); else Paint();
+            if (focus == b) { later.Add(Paint); chosen = new(x * s, y * s, w * s, h * s); } else boxes.Add(Paint);
         }
         const float title = 28, inset = 13;
         bool Asked(string b) => focus != "" && (layout?.Itself == true ? layout.Has(focus, PadProfile.Positional[b]) : focus == b);
-        if (_sticksOpen && ready) { Sticks(); foreach (var paint in later) paint(); Say(); return end; }
+        if (_sticksOpen && ready) { Sticks(); foreach (var paint in boxes.Concat(later)) paint(); Say(); return end; }
 
         // at each side what is on it there: the shoulders with the small button, and the four under the thumb; between them the controller, both sticks under it
         string[] lefts = cube ? ["L", "PLUS"] : ["ZL", "L", "MINUS"], rights = cube ? ["R", "ZR"] : ["ZR", "R", "PLUS"];
@@ -407,7 +433,8 @@ public sealed partial class ClassicSurface
             float room = stickY - 14 - padTop; padW = Math.Min(padW, room / PadTall(kind)); padTop += (room - padW * PadTall(kind)) * .5f;
         }
         else { padW = Math.Min(padW, 340); colTop = padTop + padW * PadTall(kind) + 18; foursH = 192; stickY = colTop + topH + space + foursH + space; strip = stickY + stickH + space; }
-        PaintController(g, (midX + (midW - padW) / 2) * s, (padTop + ComesUp($"{sel?.Id} {sel?.Name} {kind}")) * s, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
+        float padX = (midX + (midW - padW) / 2) * s, padY = (padTop + ComesUp($"{sel?.Id} {sel?.Name} {kind}")) * s;
+        PaintController(g, padX, padY, padW * s, kind, Asked, r?.Capturing != null, Lights, b => layout?.Name(PadProfile.Positional[b]) ?? "", st?.Left ?? default, st?.Right ?? default);
         void Shoulders(float x, string[] of)
         {
             PadGroup(g, "Shoulders", x * s, colTop * s, side * s, topH * s, title * s, false);
@@ -424,6 +451,36 @@ public sealed partial class ClassicSurface
         Shoulders(left, lefts); Shoulders(right, rights);
         Cross("D-pad", left, ("UP", "dpup", 1, 0), ("LEFT", "dpleft", 0, 1), ("RIGHT", "dpright", 2, 1), ("DOWN", "dpdown", 1, 2));
         Cross("Buttons", right, cube ? [("Y", "Y", 1, 0), ("A", "A", 0, 1), ("X", "X", 2, 1), ("B", "B", 1, 2)] : [("X", "X", 1, 0), ("Y", "Y", 0, 1), ("A", "A", 2, 1), ("B", "B", 1, 2)]);
+        // (a line from the box in question to its button on the drawing, behind the boxes it passes)
+        if (roomy && focus != "" && chosen.Width > 0 && PadProfile.Buttons.FirstOrDefault(Asked) is { } shown && PadSpot(kind, shown) is var (px, py, pr))
+        {
+            // (out of its card at the box's height, along the gap beside the drawing where a card lies in the way, then straight to the button)
+            float u = padW * s / 600, bx = padX + px * u, by = padY + (PadAbove(kind) + py) * u; bool atLeft = chosen.X + chosen.Width / 2 < bx;
+            float ax = atLeft ? chosen.Right + 7 * s : chosen.Left - 7 * s, ay = chosen.Y + chosen.Height / 2, gx = (atLeft ? left + side + between / 2 : right - between / 2) * s, low = (top + pickH + 12) * s, high = (stickY - 12) * s;
+            // (it leaves the gap at the box's height, or where that keeps it clear of the other buttons)
+            float Clear(float from)
+            {
+                float least = 99 * u;
+                foreach (string other in PadProfile.Buttons) if (other != shown && PadSpot(kind, other) is var (ox, oy, or))
+                {
+                    float qx = padX + ox * u, qy = padY + (PadAbove(kind) + oy) * u, vx = bx - gx, vy = by - from, t = Math.Clamp(((qx - gx) * vx + (qy - from) * vy) / (vx * vx + vy * vy), 0, 1), ex = gx + t * vx - qx, ey = from + t * vy - qy;
+                    least = Math.Min(least, MathF.Sqrt(ex * ex + ey * ey) - or * u);
+                }
+                return least;
+            }
+            float gy = new[] { ay, by, by + 80 * u, by - 80 * u, by + 160 * u, by - 160 * u }.Select(v => Math.Clamp(v, low, high)).OrderByDescending(v => Math.Min(Clear(v), 6 * u)).First();
+            float dx = bx - gx, dy = by - gy, far = MathF.Sqrt(dx * dx + dy * dy), stop = (pr + 9) * u;
+            if (far > stop + 4 * s)
+            {
+                (float X, float Y)[] at = [(ax, ay), (gx, ay), (gx, gy), (bx - dx / far * stop, by - dy / far * stop)];
+                foreach (var (thick, c) in new[] { (7f, Color.Black), (3.4f, Color.FromArgb(255, 255, 222, 66)) })
+                {
+                    using (var pen = new Pen(A(c), thick * s)) for (int i = 0; i + 1 < at.Length; i++) g.DrawLine(pen, at[i].X, at[i].Y, at[i + 1].X, at[i + 1].Y);
+                    using (var b = new SolidBrush(A(c))) for (int i = 0; i < at.Length; i++) { float dot = (thick * .5f + (i == at.Length - 1 ? 2.2f : 0)) * s; g.FillEllipse(b, at[i].X - dot, at[i].Y - dot, 2 * dot, 2 * dot); }
+                }
+            }
+        }
+        foreach (var paint in boxes) paint();
         SticksCard(midX, stickY, midW, stickH);
         Strip();
         foreach (var paint in later) paint();

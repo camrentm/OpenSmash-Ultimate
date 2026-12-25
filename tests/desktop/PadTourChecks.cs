@@ -107,12 +107,12 @@ static class PadTourChecks
                     leads[(on, way)] = Focus(); if (say) Console.WriteLine($"    {on} {way} -> {Focus()}");
                 }
                 want.ExceptWith(seen); if (column) want.RemoveWhere(id => !id.StartsWith("tab:")); else want.RemoveWhere(id => id.StartsWith("tab:") || s.CurrentView == "profile" && (id.StartsWith("comp:") || id.StartsWith("community:")) && !Hits().Any(h => h.Id == id));
-                string hints = string.Join(" | ", ((Array)Call("Hints")!).Cast<(string[] Signs, string What)>().Select(q => string.Join("/", q.Signs) + " " + q.What));
+                string hints = string.Join(" | ", s.Hints().Select(q => string.Join("/", q.Signs.Select(ClassicSurface.SignName)) + " " + q.What));
                 if (want.Count > 0) wrong.Add($"{at}: not reached: {string.Join(", ", want)}");
                 if (left.Count > 0) wrong.Add($"{at}: leaves the page: {string.Join(", ", left)}");
                 if (lost.Count > 0) wrong.Add($"{at}: chosen but not on the page: {string.Join(", ", lost)}");
                 Console.WriteLine($"  {at}: {seen.Count} places from {first}; {hints}");
-                if (name.StartsWith("question")) { Press("east"); Step(); if (s.HasPrompt == hints.Contains("Back")) wrong.Add($"{at}: back does not do what the hint says"); }
+                if (name.StartsWith("question")) { bool back = s.Hints().Any(q => q.Signs[0].Control == "east"); Press("east"); Step(); if (s.HasPrompt == back) wrong.Add($"{at}: back does not do what the hint says"); }
                 if (s.HasPrompt) { if (Get("_modal") != null) s.Activate("modal:no"); Set("_board", null); Set("_presetAsk", ""); }
             }
         }
@@ -155,6 +155,7 @@ static class PadTourChecks
         Tour("question", () => s.Confirm("Question", "Words", () => { }));
         Tour("question of four", () => typeof(ClassicSurface).GetMethod("ChooseModImport")!.Invoke(s, []));
         foreach (string box in new[] { "_checkModsPrompt", "_pluginPrompt", "_newModsPrompt", "_rebuildPrompt", "_shaderPrompt", "_updatePrompt" }) Tour("question " + box, () => { Set(box, true); s.InvalidateVisual(); });
+        foreach (string box in new[] { "_checkModsPrompt", "_pluginPrompt", "_newModsPrompt", "_rebuildPrompt", "_shaderPrompt", "_updatePrompt" }) Set(box, false);   // (one that has no way back stood before the tasks)
         Tour("keyboard", () => { s.Navigate("mods"); Call("OpenBoard", "Name", "abc", 32, false, (Action<string>)(_ => { }), false); });
         Tour("setup", () => s.Navigate("setup"));
 
@@ -199,7 +200,7 @@ static class PadTourChecks
         }
         void Page(string view) { for (int i = 0; i < 12 && s.CurrentView != view; i++) { Press(i < 6 ? "rightshoulder" : "leftshoulder"); Step(); } Say(s.CurrentView == view, "the shoulders lead to " + view); }
         void Say(bool ok, string what) { if (!ok) throw new Exception("FAIL by controller: " + what); Console.WriteLine("PASS by controller: " + what); }
-        string HintText() => string.Join(" | ", ((Array)Call("Hints")!).Cast<(string[] Signs, string What)>().Select(q => string.Join("/", q.Signs) + " " + q.What));
+        string HintText() => string.Join(" | ", s.Hints().Select(q => string.Join("/", q.Signs.Select(ClassicSurface.SignName)) + " " + q.What));
         void Tasks(string name, Action run)
         {
             if (!("tasks " + name).Contains(only, StringComparison.OrdinalIgnoreCase)) return;

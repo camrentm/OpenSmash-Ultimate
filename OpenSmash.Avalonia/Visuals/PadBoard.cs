@@ -6,7 +6,7 @@ using OpenSmash.Launcher;
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
-    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift, Code, Fresh; public required Action<string> Done; }
+    sealed class TextBoard { public string Title = "", Text = ""; public int Max; public bool Secret, Shift, Code, Fresh; public required Action<string> Done; public Func<string, string[]>? Offer; public string[] Offered => Fresh || Offer == null ? [] : Offer(Text); }   // (Offer: whole words for what is typed so far)
     TextBoard? _board; double _boardAt;
     static readonly string[] BoardSmall = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm.:/"], BoardLarge = ["!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM,;'"];
     internal string? BoardText => _board?.Text;
@@ -40,30 +40,38 @@ public sealed partial class ClassicSurface
             foreach (char c in CodeOnly(text).ToLowerInvariant())
             {
                 if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Refuse(Key.Right); continue; }
-                b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
+                Sound(MenuSound.Type); b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
                 if (b.Text.Length == CodeLetters) _hover = "key:done";
             }
             return;
         }
         if (_board!.Fresh && text.Any(c => !char.IsControl(c))) { _board.Text = ""; _board.Fresh = false; }
-        foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
+        bool full = _board!.Text.Length >= _board.Max;
+        foreach (char c in text) if (!char.IsControl(c)) { if (full) { Refuse(Key.Right); break; } Sound(MenuSound.Type); _board.Text += c; full = _board.Text.Length >= _board.Max; }
     }
-    void BoardDelete() { if (_board!.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    void BoardDelete() { if (_board!.Text == "") { Bump(Key.Left); return; } Sound(MenuSound.Erase); if (_board.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
     double _boardDeleted = -9;   // (when a controller last deleted there)
     void BoardKeyDown(Key key)
     {
         // (a controller's back deletes; on an empty box it closes without saving, so that back leads back here too. Not in a row
         // of quick presses: the one after the last letter would close it, and the next would leave the page.)
-        if (key == Key.Escape && _padKey && _board!.Text.Length == 0 && Now - _boardDeleted > .5) { _boardDeleted = -9; CloseBoard(false); }
-        else if (key == Key.Escape && _padKey) { BoardDelete(); _boardDeleted = Now; }
-        else if (key == Key.Escape) CloseBoard(false);
+        if (key == Key.Escape && _padKey && _board!.Text.Length == 0 && Now - _boardDeleted > .5) { _boardDeleted = -9; Activate("key:cancel"); }
+        else if (key == Key.Escape && _padKey) { if (_board!.Text.Length > 0) _boardDeleted = Now; BoardDelete(); }
+        else if (key == Key.Escape) Activate("key:cancel");
         else if (key == Key.Back) BoardDelete();
-        else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
+        else if (key == Key.F10 || key == Key.Enter && !_padKey) Activate("key:done");
         else if (key == Key.Space && _padKey) BoardType(" ");
         else if (key is Key.PageUp or Key.PageDown && _padKey && !_board!.Code) _board!.Shift = !_board.Shift;
         else if (key is Key.Left or Key.Right && _keys && !_padStill && RowEnd(key) is { } end) _hover = end;
         else HandleFocusKey(key);
         InvalidateVisual();
+    }
+    // The triggers go along the words that are offered, from wherever on the keyboard; without any they are the capitals.
+    bool StepOffer(int way)
+    {
+        int n = _board?.Offered.Length ?? 0; if (n == 0) return false;
+        int at = _hover.StartsWith("key:offer:") && int.TryParse(_hover[10..], out int on) ? on + way : way > 0 ? 0 : n - 1;
+        _hover = "key:offer:" + (at + n) % n; Sound(MenuSound.Move); return true;
     }
     // Past the end of a row of keys: its other end, so that p is one press from q.
     string? RowEnd(Key key)
@@ -82,6 +90,9 @@ public sealed partial class ClassicSurface
             case "key:delete": BoardDelete(); break;
             case "key:cancel": CloseBoard(false); break;
             case "key:done": CloseBoard(true); break;
+            case { } word when word.StartsWith("key:offer:"):
+                if (int.TryParse(word[10..], out int nth) && _board!.Offered is var offered && nth < offered.Length) { _board.Text = offered[nth]; CloseBoard(true); }
+                break;
             default:
                 if (_board!.Code) { BoardType(id[4..]); break; }
                 // (named by the small letter, so that the choice stays where it is when the letters change)
@@ -97,7 +108,7 @@ public sealed partial class ClassicSurface
         float s = _s, k = Math.Min(1, (W / s - 32) / 800) * s, e = ArtworkTheme.Ease(Clamp01((float)(Now - _boardAt) / .14f));
         _hits.Clear();
         using (var veil = new SolidBrush(Color.FromArgb((int)(170 * e), 0, 0, 0))) g.FillRectangle(veil, 0, 0, W, H - StatusH * s);
-        float w = 800 * k, h = 472 * k, x = (W - w) / 2, y = (H - StatusH * s - h) / 2 + 12 * s + (1 - e) * 24 * s;
+        float w = 800 * k, h = (b.Offer != null ? 526 : 472) * k, x = (W - w) / 2, y = (H - StatusH * s - h) / 2 + 12 * s + (1 - e) * 24 * s;
         float was = _alpha; _alpha = e;
         using (var edge = new SolidBrush(A(Color.Black))) g.FillRectangle(edge, x - 4 * k, y - 4 * k, w + 8 * k, h + 8 * k);
         using (var paper = new SolidBrush(A(OptPale))) g.FillRectangle(paper, x, y, w, h);
@@ -119,7 +130,7 @@ public sealed partial class ClassicSurface
         if (shown != "") ArtworkTheme.DrawText(g, shown, f, A(OptInk), fx + 16 * k, fy + 10 * k, fw, fh - 12 * k, localize: false);
         if (!b.Code && (FrozenTime != null || (Now - _boardAt) % 1 < .6)) using (var caret = new SolidBrush(A(Vivid(PageColor())))) g.FillRectangle(caret, fx + 19 * k + Width(shown), fy + 11 * k, 3 * k, fh - 22 * k);
 
-        float gap = 8 * k, cw = (fw - 9 * gap) / 10, ch = 52 * k, top = fy + fh + 20 * k;
+        float gap = 8 * k, cw = (fw - 9 * gap) / 10, ch = 52 * k, top = fy + fh + (b.Offer != null ? 74 : 20) * k;
         void Cap(string id, string label, float cx, float cy, float wide, bool lit = false, bool off = false)
         {
             float full = _alpha; if (off) _alpha *= .35f;
@@ -133,7 +144,21 @@ public sealed partial class ClassicSurface
                 if (label.Length == 1 && !char.IsLetterOrDigit(label[0])) { var cf = FB(25 * k, true); ArtworkTheme.Label(d, label, cf, on ? Color.White : OptInk, l, t, ch, 0, StringAlignment.Center, wide); }
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
             });
-            _alpha = full; if (!off) AddHit(id, cx, cy, wide, ch);
+            _alpha = full; if (off) return;
+            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad => Key.Escape, "key:cancel" when _used == UsedLast.Keys => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
+            if (key is { } does) PaintBadge(g, does, cx + 2 * k, cy + 2 * k, MathF.Round(26 * k));   // (PadSigns.cs)
+            AddHit(id, cx, cy, wide, ch);
+        }
+        if (b.Offered is { Length: > 0 } words)
+        {   // (over the keys: one press up from their top row, and the search is done)
+            float full = ch, each = (fw - 3 * gap) / 4; ch = 42 * k;
+            for (int i = 0; i < words.Length; i++) Cap("key:offer:" + i, words[i], fx + i * (each + gap), top - 54 * k, each, true);
+            if (_used == UsedLast.Pad && _usedPad is { } with && !IsGameCube(with))   // (a GameCube controller's triggers are the capitals)
+            {
+                PaintBadge(g, Key.Home, fx + 2 * k, top - 52 * k, MathF.Round(26 * k));
+                PaintBadge(g, Key.End, fx + words.Length * (each + gap) - gap - 6 * k, top - 52 * k, MathF.Round(26 * k));
+            }
+            ch = full;
         }
         if (b.Code)
         {

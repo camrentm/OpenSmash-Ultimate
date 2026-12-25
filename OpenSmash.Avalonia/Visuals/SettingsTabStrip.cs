@@ -51,12 +51,12 @@ public sealed partial class ClassicSurface
         box.Resources["TextControlBorderThemeThicknessFocused"] = new Avalonia.Thickness(0);
     }
     // The outline of a list, a text box or a button (active: open or being typed in).
-    void SettingsBox(Graphics g, float x, float y, float w, float h, float hover, bool active = false, bool enabled = true)
+    void SettingsBox(Graphics g, float x, float y, float w, float h, float hover, bool active = false, bool enabled = true, bool round = false)   // (round: its corners as the choices' in the rows above and below)
     {
         float s = _s;
-        float k = (active ? 3.5f : 2) * s;
-        using (var b = new SolidBrush(A(active ? FrameOrange : ArtworkTheme.Fade(SlateEdge, enabled ? 1 : .4f)))) g.FillRectangle(b, x - k, y - k, w + 2 * k, h + 2 * k);
-        using (var b = new SolidBrush(A(ArtworkTheme.Mix(ArtworkTheme.Bg3, ArtworkTheme.Bg2, enabled ? 1 - .5f * hover : 0)))) g.FillRectangle(b, x, y, w, h);
+        float k = (active ? 3.5f : 2) * s, r = round ? 5 * s : 0;
+        using (var b = new SolidBrush(A(active ? FrameOrange : ArtworkTheme.Fade(SlateEdge, enabled ? 1 : .4f)))) using (var p = ArtworkTheme.RoundRect(x - k, y - k, w + 2 * k, h + 2 * k, r > 0 ? r + k : 0)) g.FillPath(b, p);
+        using (var b = new SolidBrush(A(ArtworkTheme.Mix(ArtworkTheme.Bg3, ArtworkTheme.Bg2, enabled ? 1 - .5f * hover : 0)))) using (var p = ArtworkTheme.RoundRect(x, y, w, h, r)) g.FillPath(b, p);
     }
 
     // An On / Off switch, its right end at right. (The knob sits on the saved value even when the row is dimmed, and only

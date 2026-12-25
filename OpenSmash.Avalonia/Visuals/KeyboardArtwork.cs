@@ -306,11 +306,11 @@ public sealed partial class ClassicSurface
         RectangleF Place((float X, float Y, float W, float H, int, string) k, float ox, float oy) => new(ox + (14 + k.X * u + 2) * s, oy + (14 + k.Y * u + 2) * s, (k.W * u - 4) * s, (k.H * u - 4) * s);
         Still(g, $"keyboard:{pads}", x * s, y * s, bw * s, bh * s, 14 * s, (d, l, t) =>
         {
-            // (a body as the controllers': dark, lit from above, on a soft shadow)
+            // (a body as the controllers': one flat tone with a dark line round it, its lower edge in shade, the keys in a darker tray, on a soft shadow)
             for (int i = 5; i > 0; i--) using (var p = ArtworkTheme.RoundRect(l - i * 1.6f * s, t + (4 - i * 1.2f) * s, (bw + i * 3.2f) * s, (bh + i * 2f) * s, (18 + i) * s)) using (var b = new SolidBrush(ArtworkTheme.Fade(Color.Black, .05f))) d.FillPath(b, p);
-            using (var p = ArtworkTheme.RoundRect(l - 3 * s, t - 3 * s, (bw + 6) * s, (bh + 6) * s, 18 * s)) using (var b = new SolidBrush(Color.FromArgb(255, 16, 18, 22))) d.FillPath(b, p);
-            using (var p = ArtworkTheme.RoundRect(l, t, bw * s, bh * s, 15 * s)) using (var b = new LinearGradientBrush(new RectangleF(l, t, bw * s, bh * s), Color.FromArgb(255, 74, 79, 88), Color.FromArgb(255, 38, 42, 49), LinearGradientMode.Vertical)) d.FillPath(b, p);
-            using (var p = ArtworkTheme.RoundRect(l + 2 * s, t + 2 * s, (bw - 4) * s, (bh - 4) * s, 13 * s)) using (var pen = new Pen(ArtworkTheme.Fade(Color.White, .1f), 1.5f * s)) d.DrawPath(pen, p);
+            void Plate(float inset, float lift, float round, Color c) { using var p = ArtworkTheme.RoundRect(l + inset * s, t + inset * s, (bw - 2 * inset) * s, (bh - 2 * inset - lift) * s, round * s); using var b = new SolidBrush(c); d.FillPath(b, p); }
+            Plate(-3, 0, 18, KeyEdge); Plate(0, 0, 15, ArtworkTheme.Mix(KeyShell, Color.Black, .38f)); Plate(0, 4, 15, KeyShell);
+            Plate(9.5f, 2.5f, 8, ArtworkTheme.Mix(KeyShell, Color.White, .1f)); Plate(9.5f, 4, 8, KeyTray);
         });
         // (each row of keys a picture of its own: all of them at once would hold up a frame)
         for (int row = 0; row < 5; row++)
@@ -329,7 +329,7 @@ public sealed partial class ClassicSurface
             if (lit > 0 || chosen)
                 Still(g, $"key:{k.Print}:{k.X}:{string.Join(',', map.On(k.Code))}:{lit}:{chosen}:{waiting}", r.X, r.Y, r.Width, r.Height, 8 * s, (d, l, t) =>
                 {
-                    using (var p = ArtworkTheme.RoundRect(l - 2 * s, t - 2 * s, r.Width + 4 * s, r.Height + 4 * s, 6 * s)) using (var b = new SolidBrush(ArtworkTheme.Mix(Color.FromArgb(255, 74, 79, 88), Color.FromArgb(255, 38, 42, 49), (k.Y + k.H / 2) / 5))) d.FillPath(b, p);
+                    using (var p = ArtworkTheme.RoundRect(l - 2 * s, t - 2 * s, r.Width + 4 * s, r.Height + 4 * s, 6 * s)) using (var b = new SolidBrush(KeyTray)) d.FillPath(b, p);
                     KeyCap(d, new(l, t, r.Width, r.Height), k.Code, k.Print, map.On(k.Code).ToArray(), lit, chosen, waiting && usable, u);
                 });
             g.Restore(cap);
@@ -337,17 +337,18 @@ public sealed partial class ClassicSurface
         }
     }
 
+    static readonly Color KeyShell = Color.FromArgb(255, 60, 68, 78), KeyEdge = Color.FromArgb(255, 26, 31, 37), KeyTray = Color.FromArgb(255, 42, 48, 55);   // (the controllers' tones: ControllerDrawing.cs)
     // One key: a dark side with its lit top, sunk when it is pressed. What it does in the game is on it, large; its own letter small.
     void KeyCap(Graphics g, RectangleF r, int code, string print, string[] does, float lit, bool chosen, bool open, float u)
     {
         float s = _s, deep = u * .11f * s, down = deep * .8f * lit, round = Math.Min(6 * s, u * .14f * s); bool used = does.Length > 0;
         if (chosen) foreach (var (o, c) in new[] { (5.5f, Color.Black), (4f, Color.FromArgb(255, 255, 222, 66)) }) using (var p = ArtworkTheme.RoundRect(r.X - o * s, r.Y - o * s, r.Width + 2 * o * s, r.Height + 2 * o * s, round + o * s)) using (var b = new SolidBrush(c)) g.FillPath(b, p);
-        Color top = used || open ? Color.FromArgb(255, 232, 237, 243) : Color.FromArgb(255, 62, 67, 76), side = used || open ? Color.FromArgb(255, 146, 157, 169) : Color.FromArgb(255, 25, 28, 33);
+        Color top = used || open ? Color.FromArgb(255, 232, 237, 243) : ArtworkTheme.Mix(KeyShell, Color.White, .07f), side = used || open ? Color.FromArgb(255, 146, 157, 169) : KeyEdge;
         if (open && !used) (top, side) = (Color.FromArgb(255, 176, 187, 197), Color.FromArgb(255, 112, 122, 134));
         top = ArtworkTheme.Mix(top, Vivid(PageColor()), lit); side = ArtworkTheme.Mix(side, ArtworkTheme.Mix(Vivid(PageColor()), Color.Black, .45f), lit);
         using (var p = ArtworkTheme.RoundRect(r.X, r.Y + down, r.Width, r.Height - down, round)) using (var b = new SolidBrush(side)) g.FillPath(b, p);
         var face = new RectangleF(r.X + 1.5f * s, r.Y + down + 1 * s, r.Width - 3 * s, r.Height - deep - 1 * s);
-        using (var p = ArtworkTheme.RoundRect(face.X, face.Y, face.Width, face.Height, round)) using (var b = new LinearGradientBrush(face, ArtworkTheme.Mix(top, Color.White, used || open ? .5f : .08f), top, LinearGradientMode.Vertical)) g.FillPath(b, p);
+        using (var p = ArtworkTheme.RoundRect(face.X, face.Y, face.Width, face.Height, round)) using (var b = new SolidBrush(top)) g.FillPath(b, p);   // (flat, as the controllers' buttons)
         Color ink = lit > .5f ? Color.White : used || open ? OptInk : Color.FromArgb(255, 188, 195, 202);
         bool arrow = code is >= 37 and <= 40;
         void Print(float cx, float cy, float px, Color c)
@@ -383,8 +384,13 @@ public sealed partial class ClassicSurface
         }
         else if (way >= 0)
         {
-            float a = z * .5f, t = a / 3; using (var br = new SolidBrush(dark)) { g.FillRectangle(br, cx - a, cy - t * 1.1f, 2 * a, 2.2f * t); g.FillRectangle(br, cx - t * 1.1f, cy - a, 2.2f * t, 2 * a); }
-            var (dx, dy) = way switch { 0 => (-1, 0), 1 => (0, -1), 2 => (1, 0), _ => (0, 1) }; using var lit = new SolidBrush(Color.FromArgb(255, 255, 222, 66)); g.FillRectangle(lit, cx - t * .8f + dx * 1.95f * t, cy - t * .8f + dy * 1.95f * t, 1.6f * t, 1.6f * t);
+            // (a cross with round ends, as the D-pads drawn on the controllers, and an arrow on the arm that is meant)
+            float a = z * .54f, t = a * .37f; using (var br = new SolidBrush(dark))
+            {
+                using (var r = ArtworkTheme.RoundRect(cx - a, cy - t, 2 * a, 2 * t, t * .45f)) g.FillPath(br, r);
+                using (var r = ArtworkTheme.RoundRect(cx - t, cy - a, 2 * t, 2 * a, t * .45f)) g.FillPath(br, r);
+            }
+            var (dx, dy) = way switch { 0 => (-1, 0), 1 => (0, -1), 2 => (1, 0), _ => (0, 1) }; Arrow(g, way, cx + dx * a * .58f, cy + dy * a * .58f, t * .72f, Color.FromArgb(255, 255, 222, 66));
         }
         else
         {

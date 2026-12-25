@@ -11,6 +11,7 @@ namespace OpenSmash.Visuals;
         public bool Plugin;
         public bool Enabled = true;
         public string GamebananaId;
+        public string FileId = "";   // (GameBanana's file that it came from)
         public string Group;
         public string Part;
         public string GroupTitle;

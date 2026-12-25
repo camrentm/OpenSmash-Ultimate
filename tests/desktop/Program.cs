@@ -37,6 +37,20 @@ if(args.Contains("--pad-faults"))
     try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--signs"))
+{   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadSignChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--replays"))
+{   // (only SSBU Arena's replays, ReplayPageChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-replays-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{ReplayPageChecks.Run(only,Path.GetDirectoryName(Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT")));}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--old-launcher"))
 {   // (only a player's files from the Windows launcher and back, OldLauncherChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-old-").FullName;
@@ -60,11 +74,12 @@ if(args.Contains("--arena"))
     try{ArenaChecks.Run(only,args[^1]=="--arena"?null:args[^1]);SettingsChecks.HeadingsLeave(only,args[^1]=="--arena"?null:args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--voices")){VoiceChecks.Run();return;}
 if(args.Contains("--sounds"))
-{   // (only what a press sounds and looks like, MenuFeelChecks.cs)
+{   // (only what a press sounds and looks like, MenuFeelChecks.cs, and how loud, GameSoundChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    try{Task.Run(()=>GameSoundChecks.Run(only)).GetAwaiter().GetResult();MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--new-player"))
@@ -96,6 +111,13 @@ if(args.Contains("--stress"))
     if(args.Contains("known")){string only=Directory.CreateTempSubdirectory("opensmash-stability-").FullName;try{StabilityChecks.Run(only);}finally{Directory.Delete(only,true);}return;}   // (only what was found before: StabilityChecks.cs)
     if(args.Contains("memory")){string only=Directory.CreateTempSubdirectory("opensmash-memory-").FullName;try{StabilityChecks.Memory(only,args.Select(a=>int.TryParse(a,out int n)?n:0).Append(60).First(n=>n>15));}finally{Directory.Delete(only,true);}return;}
     StressChecks.Longer(args);return;
+}
+if(args.Contains("--browse"))
+{   // (only what the launcher and Browse mods tell each other with a controller, BrowseChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-browse-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{BrowseChecks.Run(only,args[^1]=="--browse"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
 }
 if(args.Contains("--pad-tour"))
 {   // (only the walk over every page with a controller, PadTourChecks.cs)
@@ -541,6 +563,8 @@ try
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
     PadFaultChecks.Run(root);
+    PadSignChecks.Run(root);
+    BrowseChecks.Run(root,null);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);
@@ -555,6 +579,7 @@ try
     AccessChecks.Run(root);
     NewPlayerChecks.Run(root);NewPlayerChecks.NoController(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
+    VoiceChecks.Run();
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

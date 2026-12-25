@@ -6,7 +6,7 @@
 The game keeps the sounds of its menus as named tracks ("se_system_cursor") of one sound bank,
 sound/bank/common/se_common: a .nus3audio with the tracks and a .nus3bank that says how loud each one
 is (names, formats and order seen in 13.0.5's). Each one asked for is written into <dir> as <name>.wav
-(16 bit, at the track's own rate, as loud as the bank sets it), which the launcher keeps there and plays
+(16 bit, at the track's own rate, as loud as the bank sets it or as 16 bits can hold), which the launcher keeps there and plays
 (OpenSmash.Avalonia/Core/GameSounds.cs). Nothing is sent anywhere, and nothing is written outside <dir>.
 
 One line for each: "ok <name>" or "none <name>" (not in this game, or not in a format read here). Exit
@@ -113,7 +113,8 @@ def decode(d):
 
 
 def write_wave(path, rate, channels, db):
-    loud = 10 ** (db / 20)
+    # (a few of the bank's are louder than 16 bits can hold, se_system_check_on by 3 dB: softer then, not cut off)
+    loud = min(10 ** (db / 20), 32767 / (max((abs(v) for c in channels for v in c), default=0) or 1))
     mixed = array("h", (max(-32768, min(32767, round(v * loud))) for at in zip(*channels) for v in at))
     if sys.byteorder == "big":
         mixed.byteswap()
