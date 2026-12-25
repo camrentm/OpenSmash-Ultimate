@@ -51,7 +51,7 @@ With `n` other than 1 there is no refresh clock:
 
 What it does not guarantee: the game counts refreshes on a thread of its own and compares the count at the end of each frame. If that thread runs late, one frame can still see two refreshes and run two logic frames. ssbu-recomp waited until the game had counted each refresh; this runtime does not read that count yet. The deterministic mode ([`SSBU_DETERMINISTIC`](#ssbu_deterministic)) removes those extra steps.
 
-**Audio is not touched.** The sound device still sets the pace of the game's mixer ([`ipc_audio.c`](../runtime/ipc_audio.c)), so the sound does not speed up with the picture. OpenSmash has no switch to mute it (`SSBU_AUDIO` only picks the Windows output; ssbu-recomp's scripts used an `SSBU_AUDIO_MUTE` that OpenSmash doesn't have). Turn the volume down.
+**Audio is not touched.** The sound device still sets the pace of the game's mixer ([`ipc_audio.c`](../runtime/ipc_audio.c)), so the sound does not speed up with the picture. OpenSmash has no switch to mute it (`SSBU_AUDIO` only picks the Windows output; ssbu-recomp's scripts used an `SSBU_AUDIO_MUTE` that OpenSmash doesn't have). Turn the volume down (`SSBU_VOLUME=0`). `SSBU_WAV=<file>` writes the game's own sound to a file, whatever the volume: the first 30 seconds, or `SSBU_WAV_SECONDS=<n>`; of a replay started with `SSBU_REPLAY_HIDE=1` from when its window is there.
 
 Not yet checked in a run:
 
