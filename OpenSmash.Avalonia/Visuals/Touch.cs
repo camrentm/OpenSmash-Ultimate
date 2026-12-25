@@ -38,7 +38,7 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
         if (_pressed == "" && _modal == null && p.Y * _pixelScale < HeaderH * _s) { if (e.ClickCount == 2) ActionRequested?.Invoke("max"); else DragRequested?.Invoke(e); return; }
         Focus(); (_finger, _fingerFrom, _fingerDoes) = (e.Pointer, p, FingerDoes.Presses); e.Pointer.Capture(this);
-        if (_pressed is "modscroll" or "setscroll") { _fingerDoes = FingerDoes.Slides; Slide(p); }
+        if (_pressed is "modscroll" or "setscroll" || _pressed.StartsWith("comp:bar:")) { _fingerDoes = FingerDoes.Slides; Slide(p); }
     }
 
     void FingerMove(PointerEventArgs e)
@@ -65,7 +65,7 @@ public sealed partial class ClassicSurface
     void Slide(Avalonia.Point p)
     {
         float x = (float)(p.X * _pixelScale), y = (float)(p.Y * _pixelScale); _pointerAt = new(x, y);
-        if (_pressed is "modscroll" or "setscroll") ScrollDetailsTo(y);
+        if (_pressed is "modscroll" or "setscroll") ScrollDetailsTo(y); else if (_pressed.StartsWith("comp:bar:")) _hover = HitAt(p);   // (the fighters' bar: ProfileArtwork.cs)
         if (_pressed.StartsWith("vol:")) DragLevel(x);
         DragStickSlider(_pressed, x); ReplayDrag();
     }

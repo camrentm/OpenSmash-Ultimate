@@ -163,7 +163,7 @@ static class ScreenEdgeChecks
         void Say(bool ok, string what) => Check(ok, $"{name}: {what} ({Place()})");
         // (the programs are told of the last change of this kind; Avalonia learns of it a moment later)
         async Task Told(int width) { Tool("xrandr", "--output", "screen", "--primary"); Tool("xrandr", "--output", "screen", "--noprimary"); for (int i = 0; i < 60 && (window.Screens.All.Count != 1 || window.Screens.All[0].Bounds.Width != width); i++) await Task.Delay(100); await Task.Delay(1500); }
-        await Task.Delay(name == "ultrawide" ? 9000 : 2500); Picture();   // (the way in takes long without a graphics card)
+        await Task.Delay(name is "ultrawide" or "gamescope" ? 9000 : 2500); Picture();   // (the way in takes long without a graphics card)
         if (name.StartsWith("gamescope"))
         {
             Say(window.Position == default && window.ClientSize == new Size(1280, 800), "fills the screen by itself");
