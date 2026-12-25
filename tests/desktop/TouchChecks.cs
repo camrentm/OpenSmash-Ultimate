@@ -83,6 +83,7 @@ static class TouchChecks
         s.Confirm("Question", "Words", () => { }); Frame(); Tap("modal:no"); Check(!s.HasPrompt, "and Cancel");
 
         // ---- Settings ----
+        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = DesktopPlatform.Windows;   // (the longest Graphics page: on Linux, without Renderer and Graphics card, no page moves far enough to drag)
         s.Navigate("settings"); Frame(); int page = 0; for (; page < 20; page++) { s.Activate("tab:" + page); Frame(); if ((float)Get("_settingsMaxScroll")! > 100) break; }
         var before = ((Dictionary<string, string>)Get("_iniValues")!).ToDictionary();
         bool Same() => ((Dictionary<string, string>)Get("_iniValues")!).OrderBy(v => v.Key).SequenceEqual(before.OrderBy(v => v.Key));
@@ -195,6 +196,7 @@ static class TouchChecks
 
         if (sizes) Sizes(s, window, Frame, Hits, Get, Set, Call);
         // ---- setup, last: the install is taken away ----
+        ClassicSurface.RowsOf = rowsWere;
         window.Close(); File.Delete(game); var fresh = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 800 }; fresh.Show(); window = fresh; s = fresh.Surface; s.FrozenTime = 900; s.Navigate("setup"); Frame(); Frame(); Frame(); if (sizes) Sizes(s, window, Frame, Hits, Get, Set, Call);
         if (s.IsInstaller && There("setup:name")) Types("Setup", "setup:name", () => s.Username); else Check(false, $"setup is open: {s.CurrentView} " + string.Join(" ", Hits().Select(h => h.Id)));
         s.BeginInstall(); for (int i = 0; i < 200; i++) s.ReceiveInstallLine("Line " + i); Frame(); Call("SetupTab", 1); Frame(); Frame(); Check(There("log"), "the log is open"); { double was = (int)Get("_logScroll")!; Drag(At("log"), 0, 120); Check((int)Get("_logScroll")! > was, "the log goes with the finger: " + Get("_logScroll")); }
