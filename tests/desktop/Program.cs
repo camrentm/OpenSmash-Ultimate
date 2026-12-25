@@ -64,10 +64,10 @@ if(args.Contains("--option-edges"))
     return;
 }
 if(args.Contains("--odd-rooms"))
-{   // (only rooms, servers and names with unusual input, OddRoomChecks.cs)
+{   // (only rooms, servers and names with unusual input, OddRoomChecks.cs, then the usual ones)
     string only=Directory.CreateTempSubdirectory("opensmash-odd-rooms-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{OddRoomChecks.Run(only);}finally{Directory.Delete(only,true);}
+    try{OddRoomChecks.Run(only);PlayRoomChecks.Run(only,null);RoomsChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--pad-menu"))
