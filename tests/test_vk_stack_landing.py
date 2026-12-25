@@ -231,6 +231,48 @@ int main(void) {
             run = self.build_and_run(self.skip_program(), {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache, 'SSBU_VK_AUTO_SKIP': '0'})
             self.assertEqual(run.stdout.split(), ['0', '0', '0', '0', '0', '0'])
 
+    def test_auto_skip_names_the_faulting_threads_pipeline(self):
+        # The crash of 2026-12-24: four warm threads were making pipelines, so nothing was written. The compiler runs
+        # on the thread that asked: the faulting thread's own pipeline is written; a thread of the driver's own with
+        # several being made, nothing; with one being made, that one (as before).
+        making = block('/* What each compiling thread is making', 'static DWORD WINAPI maker_main')
+        note = block('extern unsigned long rt_crash_thread;', 'static char warm_marker')
+        program = PRELUDE + "#include <string.h>\n#include <stdint.h>\n" + making + r'''
+static const char *cache_dir(void) { return getenv("TEST_CACHE_DIR"); }
+unsigned long rt_crash_thread;
+''' + note + r'''
+static HANDLE go;
+static volatile LONG ready;
+static DWORD WINAPI maker(void *arg) {
+    making_begin(MAKING_WARM_PIPE, (u32)(uintptr_t)arg, 1, 2);
+    InterlockedIncrement(&ready);
+    WaitForSingleObject(go, INFINITE);
+    making_end();
+    return 0;
+}
+int main(void) {
+    static const u32 sums[4] = {0x55e2752b, 0x11eb4d69, 0x6d9b549e, 0x80f2413c};
+    int n = atoi(getenv("MAKERS"));
+    HANDLE t[4];
+    DWORD id[4];
+    go = CreateEventW(NULL, TRUE, FALSE, NULL);
+    for (int i = 0; i < n; i++) t[i] = CreateThread(NULL, 0, maker, (void *)(uintptr_t)sums[i], 0, &id[i]);
+    while (ready < n) Sleep(5);
+    pipe_skip_listed(1, 0, 0);   /* (the first one asked sets the file's path) */
+    rt_crash_thread = !strcmp(getenv("CRASHED"), "own") ? id[1] : GetCurrentThreadId();
+    auto_skip_note();
+    SetEvent(go);
+    WaitForMultipleObjects(n, t, TRUE, INFINITE);
+    return 0;
+}
+'''
+        for makers, crashed, written in (('4', 'own', '11eb4d69\n'), ('4', 'drivers', ''), ('1', 'drivers', '55e2752b\n')):
+            with tempfile.TemporaryDirectory() as cache:
+                run = self.build_and_run(program, {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache, 'MAKERS': makers, 'CRASHED': crashed})
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                path = Path(cache) / 'vulkan_skip_auto.txt'
+                self.assertEqual(path.read_text() if path.exists() else '', written, (makers, crashed))
+
 
 if __name__ == '__main__':
     unittest.main()
