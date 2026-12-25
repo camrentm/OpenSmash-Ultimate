@@ -22,14 +22,14 @@ public static class StoppedModJob
     static string[] Folders(string mods) => Directory.Exists(mods) ? [.. Directory.GetDirectories(mods).Select(d => Path.GetFileName(d)!).Where(n => !n.StartsWith('.'))] : [];
 
     /// <summary>before the job: which mods are there now. False where the note can't be written, and the job can't be stopped then.</summary>
-    public static bool Begin(string root, string? temp = null)
+    public static bool Begin(string root, string? temp = null, string name = "")
     {
         try
         {
             temp ??= Path.GetTempPath();
             var there = Directory.Exists(temp) ? Directory.GetDirectories(temp).Select(d => Path.GetFileName(d)!).Where(n => TempStarts.Any(n.StartsWith)).ToArray() : [];
             Directory.CreateDirectory(Path.GetDirectoryName(Note(root))!);
-            File.WriteAllText(Note(root), JsonSerializer.Serialize(new { before = Folders(Path.Combine(root, "mods")), temp = there }));
+            File.WriteAllText(Note(root), JsonSerializer.Serialize(new { name, before = Folders(Path.Combine(root, "mods")), temp = there }));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
@@ -39,6 +39,27 @@ public static class StoppedModJob
     public static void End(string root) { try { File.Delete(Note(root)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     public static bool Left(string root) => File.Exists(Note(root));
+
+    /// <summary>the mod that the note is about, for telling the player at the next start that it was not installed; "" when it has no name</summary>
+    public static string Name(string root)
+    {
+        try { using var note = JsonDocument.Parse(File.ReadAllText(Note(root))); return note.RootElement.TryGetProperty("name", out var name) ? name.GetString() ?? "" : ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return ""; }
+    }
+
+    /// <summary>downloads and unpacked archives of the mods tool that an earlier launcher left in the temporary files, a day old or more
+    /// (a launcher that was ended while a mod installed, before there was a note: 79 MB of Dry Bowser stayed that way)</summary>
+    public static void ClearOld(string? temp = null, DateTime? now = null)
+    {
+        temp ??= Path.GetTempPath(); var limit = (now ?? DateTime.UtcNow).AddDays(-1);
+        try
+        {
+            foreach (string dir in Directory.GetDirectories(temp).Where(d => TempStarts.Any(Path.GetFileName(d)!.StartsWith)))
+                try { if (Newest(dir) < limit) Gone(dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+    static DateTime Newest(string folder) => Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories).Select(File.GetLastWriteTimeUtc).Append(Directory.GetLastWriteTimeUtc(folder)).Max();
 
     /// <summary>clears away what a stopped job left. True when nothing is left; else the note stays and the next start tries again.</summary>
     public static bool Clean(string root, string? temp = null)

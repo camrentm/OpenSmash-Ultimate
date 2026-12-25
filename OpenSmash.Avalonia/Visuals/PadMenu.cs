@@ -211,6 +211,7 @@ public sealed partial class ClassicSurface
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
                 else if (key == Key.Space && PresetModPicked is >= 0 and var out_) { Activate("ps:out:" + out_); InvalidateVisual(); }
+                else if (key == Key.Space && DownloadAct != "") { DownloadPress(); InvalidateVisual(); }   // (DownloadsArtwork.cs)
                 else if (key == Key.F10 && PresetToPlay is { } play) PresetPlay(play);   // (PresetsArtwork.cs)
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
                 else if (key == Key.F10 && ReplayGameHere && ReplayToDelete is { } watched) ReplayInGame(watched.Path);   // (ReplayArtwork.cs)
@@ -255,7 +256,7 @@ public sealed partial class ClassicSurface
     bool PadJumps => !IsInstaller && _editRow == null && !HasPrompt && !StartingGame && _openDropdownKey == null && _view switch
     {
         "settings" => _settingsOpen && (InColumn || !OnPadPage || !SettingsSide),
-        "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
+        "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, DownloadsPage => _dlMost > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
         "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, "replay" => ReplayReady, _ => false,
     };
     void PadJump(int way)
@@ -270,6 +271,7 @@ public sealed partial class ClassicSurface
                 break;
             case "mods": if (!JumpMods(way)) Bump(along); break;   // (ModsKeyboard.cs)
             case "presets": if (!JumpPresets(way)) Bump(along); break;   // (PresetsArtwork.cs)
+            case DownloadsPage: if (!JumpDownloads(way)) Bump(along); break;   // (DownloadsArtwork.cs)
             case "mods_browser": _ = MarketplaceScript($"window.__osm&&window.__osm.jump({way})"); break;
             case "news":
                 if (_newsOpen) { TurnNewsPost(way); break; }

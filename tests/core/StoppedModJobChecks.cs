@@ -45,6 +45,12 @@ static class StoppedModJobChecks
             StoppedModJob.Begin(root, temp); StoppedModJob.End(root); Mod("Dropped in by hand");
             check(StoppedModJob.Clean(root, temp) && There("Dropped in by hand"), "stopped job: after a job that ended by itself nothing is cleared");
 
+            // (what an earlier launcher left in the temporary files goes after a day, and nothing younger or of another program)
+            Directory.CreateDirectory(Path.Combine(temp, "opensmash-dl-fresh")); File.WriteAllText(Path.Combine(temp, "opensmash-dl-older", "dry.7z"), "x");
+            StoppedModJob.ClearOld(temp, DateTime.UtcNow.AddDays(2)); check(!Directory.Exists(Path.Combine(temp, "opensmash-dl-older")) && !Directory.Exists(Path.Combine(temp, "opensmash-dl-fresh")) && Directory.Exists(Path.Combine(temp, "other")), "stopped job: downloads left by an earlier launcher go after a day, other programs' folders stay");
+            Directory.CreateDirectory(Path.Combine(temp, "opensmash-dl-fresh")); StoppedModJob.ClearOld(temp); check(Directory.Exists(Path.Combine(temp, "opensmash-dl-fresh")), "stopped job: a download of today stays, for it may be running");
+            StoppedModJob.Begin(root, temp, "Dry Bowser"); check(StoppedModJob.Name(root) == "Dry Bowser", "stopped job: the note names the mod, for the next start to say"); StoppedModJob.End(root);
+
             // (the list can't be read: no folder is taken for new, and the note stays for the next start)
             StoppedModJob.Begin(root, temp); Mod("Unknown"); File.WriteAllText(Path.Combine(mods, "mods.json"), "{"); File.WriteAllText(Path.Combine(mods, "mods.json.bak"), "{");
             check(!StoppedModJob.Clean(root, temp) && There("Unknown") && StoppedModJob.Left(root), "stopped job: with a list that does not read no mod folder is removed, and it is tried again later");

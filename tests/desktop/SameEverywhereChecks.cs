@@ -55,12 +55,18 @@ static class SameEverywhereChecks
             foreach (int i in Enumerable.Range(0, 20)) if (((LaunchPresets)Get("_presets")!).Presets[1] is var filled && !filled.Mods.Contains("Mod " + i)) filled.Mods.Add("Mod " + i);
             s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[1].Id);
         }
+        void Downloads(int waiting)
+        {
+            s.ModEnds("Stopped", false); s.ModQueue.Clear(); s.ModsDone.Clear();
+            if (waiting > 0) { s.ModBegins(new("", "", "Done")); s.ModEnds("Installed", true); s.ModBegins(new("", "", "Mod")); s.ModCanStop = true; }
+            for (int i = 0; i < waiting; i++) s.ModQueue.Add(new("", "", "Mod " + i)); s.Navigate("mods_downloads");
+        }
         void InPreset(string row) { Presets(); Step(); Set("_presetFocus", row); }
 
         (string Name, Action Open)[] pages =
         [
             ("Play", () => s.Navigate("play")), .. new[] { "vanilla", "mods", "hdr", "arena", "vanilla/room" }.Select(m => ("Play's menu " + m, (Action)(() => { s.Navigate("play"); s.OpenPlayMenu(m); }))),
-            ("the Mods menu", () => s.Navigate("mods_home")), ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Presets", Presets), ("a preset's use", () => InPreset("ps:use")), ("a preset's Add mods", () => InPreset("ps:add")), ("a preset's mod", () => InPreset("ps:mod:3")), ("a preset's code patches", () => InPreset("ps:code")),
+            ("the Mods menu", () => s.Navigate("mods_home")), ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Downloads with nothing in it", () => { Downloads(0); }), ("Downloads", () => { Downloads(3); }), ("a mod that waits", () => { Downloads(3); Step(); Press("dpdown"); }), ("a mod that is done", () => { Downloads(3); Step(); Press("dpup"); }), ("Presets", Presets), ("a preset's use", () => InPreset("ps:use")), ("a preset's Add mods", () => InPreset("ps:add")), ("a preset's mod", () => InPreset("ps:mod:3")), ("a preset's code patches", () => InPreset("ps:code")),
             ("News", () => s.Navigate("news")), ("a post", () => { s.Navigate("news"); Step(); s.Activate("news:3"); }),
             ("Profile", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); }), ("the list of fighters", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); Step(); if (!(bool)Get("_fighterPickOpen")!) s.Activate("comp:fighter"); }),
             ("Yuzu room", () => s.Navigate("rooms")), .. new[] { "Game", "Controls", "Update" }.Select(t => ("Settings, " + t, (Action)(() => Settings(t, false)))), .. new[] { "Game", "Display & Graphics", "DLC", "Storage" }.Select(t => ("the rows of " + t, (Action)(() => Settings(t, true)))),

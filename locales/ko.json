@@ -162,7 +162,7 @@
     "Files": "파일",
     "Likes": "좋아요",
     "Views": "조회수",
-    "Downloads": "다운로드 수",
+    "Downloads": "다운로드",
     "added {0}": "{0} 추가",
     "Reinstall": "다시 설치",
     "Remove mod": "모드 제거",
@@ -1990,6 +1990,19 @@
     "the mod": "모드",
     "Close anyway": "그래도 닫기",
     "Wait": "기다리기",
-    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "지금 닫으면 이 작업이 중지됩니다. 하다 만 것은 지워지고 다른 모드는 그대로 남습니다."
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "지금 닫으면 이 작업이 중지됩니다. 하다 만 것은 지워지고 다른 모드는 그대로 남습니다.",
+    "See what is downloading and what is waiting.": "받는 중인 것과 대기 중인 것을 봅니다.",
+    "{0} waiting": "{0}개 대기 중",
+    "Waiting": "대기 중",
+    "Nothing is downloading. Mods you install from Browse mods show up here.": "받는 중인 것이 없습니다. 모드 찾아보기에서 설치하는 모드가 여기에 나옵니다.",
+    "Stop this install?": "이 설치를 중단할까요?",
+    "What is half done is cleared away. Your other mods stay as they are.": "하다 만 것은 지워집니다. 다른 모드는 그대로 남습니다.",
+    "The mods that wait come after this one.": "대기 중인 모드는 이 모드 다음에 설치됩니다.",
+    "This mod is being installed. You can leave this page.": "이 모드를 설치하는 중입니다. 이 페이지를 떠나도 됩니다.",
+    "This one starts when the ones before it are done.": "앞의 모드가 끝나면 시작합니다.",
+    "It is in Your mods now.": "이제 내 모드에 있습니다.",
+    "This mod is no longer installed.": "이 모드는 더 이상 설치되어 있지 않습니다.",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "모드가 설치되지 않았습니다. 끝나기 전에 런처가 닫혔습니다. 모드 찾아보기에서 다시 설치하세요.",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0}이(가) 설치되지 않았습니다. 끝나기 전에 런처가 닫혔습니다. 모드 찾아보기에서 다시 설치하세요."
   }
 }
