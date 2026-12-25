@@ -434,6 +434,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(what, "rows")) cmd_rows();
         else if (!strcmp(what, "draw")) cmd_draw();
         else if (!strcmp(what, "picture")) cmd_picture(line);
+        else if (!strcmp(what, "cost")) {   /* cost N: N frames of the menu (input and draw, the overlay's calls counted and dropped) timed: "cost NS_A_FRAME" */
+            int n = 100000;
+            sscanf(line, "cost %d", &n);
+            struct timespec t0, t1;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            for (int i = 0; i < n; i++) { frame(); menu_draw(1920, 1080); }
+            clock_gettime(CLOCK_MONOTONIC, &t1);
+            say("cost %.1f", ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / n);
+        }
         else if (!strcmp(what, "where")) { frame(); say("where %d %d", on_pages, adjusting != 0); }
         else if (!strcmp(what, "toast")) cmd_toast();
         else if (!strcmp(what, "mouse")) {
