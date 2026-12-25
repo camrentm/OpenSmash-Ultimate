@@ -221,6 +221,7 @@ static class PadMenuChecks
             if (s.BoardText != null) s.Activate("key:cancel"); s.Navigate("settings"); Step(); while (Open() != "") Press("south"); for (int i = 0; i < 4; i++) Press("dpup"); Press("dpleft");
             string leans = string.Join(" ", new[] { "dpup", "dpleft", "dpright", "dpright" }.Select(Leans)); Check(leans == "True True False True", "pad settings: a tile leans at the edge, and only there (" + s.CurrentView + " " + Hover() + " " + leans + ")");
             Press("dpleft"); Press("east"); int top = (int)Get("_sel")!; Check(Open() == "Game" && !Leans("dpup") && (int)Get("_sel")! > top + 1 && !Leans("dpdown") && (int)Get("_sel")! == top, "pad settings: the rows go round instead, up from the first and down from the last"); Press("dpdown");
+            s.ChangeSetting("complete_save", "off");   // (with it on, the row under it is grey: RowStateChecks.cs)
             for (int i = 0; i < 9 && Row() != "unlock_fighters"; i++) Press("dpdown"); Check(Row() == "unlock_fighters" && !Leans("dpdown") && (int)Get("_sel")! == top && !Leans("dpup") && Row() == "unlock_fighters", "pad settings: and round from the last (" + Row() + ")"); string unlocked = s.GetSetting("unlock_fighters"); Check(Leans("dpleft") && Leans("dpright") && s.GetSetting("unlock_fighters") == unlocked, "pad settings: and a switch, which the arrows do not turn"); Press("south");
 
             // the pages outside Settings

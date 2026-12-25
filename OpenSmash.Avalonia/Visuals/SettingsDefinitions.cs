@@ -147,6 +147,7 @@ void InitializeSettings() {
         bool SettingOn(Setting s)
         {
             if (s.Key.StartsWith("arena")) return ArenaSettingOn(s.Key);
+            if (s.Key == "unlock_fighters") return _iniValues.GetValueOrDefault("complete_save", "on") == "off";   // (Complete save unlocks them: CompleteSave.cs CompleteIn)
             if (s.Key == "preload_shaders") return Project?.IsBuilt == true;
             if (s.Key == "window_size") return _iniValues.GetValueOrDefault("window", SettingDefaults.Of("window")) == "windowed";   // (as the game's own menu: gpu_menu.c R_SIZE)
             if (s.Key == "game_files") return Project?.IsBuilt == true && !Busy;

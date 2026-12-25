@@ -54,7 +54,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -80,5 +80,14 @@ static class RowStateChecks
         p.S.ChangeSetting("window", "windowed"); Check(On(p, "window_size") && p["window_size"] == "1600x900" && Stops(p, "Display & Graphics").Contains("window_size"), "window_size: windowed, it is there again with its value");
         p.Outside("display.ini", "window = Banana\n"); p.S.ReloadSettingsIfChanged(); Check(On(p, "window_size"), "window_size: a mode the game does not know is windowed to it");
         p.Outside("display.ini", ""); p.S.ReloadSettingsIfChanged(); Check(On(p, "window_size") == (SettingDefaults.Of("window") == "windowed"), "window_size: with no mode in the file, by the game's default");
+    }
+
+    static void Fighters(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "fighters", ("unlock_fighters.txt", "off\n"));
+        p.Tab("Game"); Point(p, "unlock_fighters"); p.Shot("fighters");
+        Grey(p, "Game", "unlock_fighters", "Complete save already unlocks them.");
+        p.S.ChangeSetting("complete_save", "off"); Check(On(p, "unlock_fighters") && p["unlock_fighters"] == "off" && Stops(p, "Game").Contains("unlock_fighters"), "unlock_fighters: without Complete save it is there again with its value");
+        p.S.ChangeSetting("complete_save", "on"); Check(!On(p, "unlock_fighters") && p.Text("unlock_fighters.txt") == "off\n", "unlock_fighters: its file is not touched");
     }
 }

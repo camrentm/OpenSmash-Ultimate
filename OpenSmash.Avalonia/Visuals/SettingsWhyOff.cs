@@ -12,6 +12,7 @@ public sealed partial class ClassicSurface
             case "window_size": return "Only in windowed mode.";
             case "game_files" or "preload_shaders":
                 return Project?.IsBuilt != true ? "Set up the game first" : GameRunning ? "Close the game first." : "OpenSmash is busy: wait for it to finish.";
+            case "unlock_fighters": return "Complete save already unlocks them.";
             case "name" or "net_ping" or "online_delay":
                 return RoomMode ? "Not used in Yuzu rooms." : "Not used offline.";
             default: return "";
