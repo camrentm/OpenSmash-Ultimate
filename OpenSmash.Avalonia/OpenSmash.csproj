@@ -28,7 +28,6 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.1" />
-    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
 
     <AvaloniaResource Include="Assets/emblem-white.png" />
     <AvaloniaResource Include="Assets/*.ttf" />

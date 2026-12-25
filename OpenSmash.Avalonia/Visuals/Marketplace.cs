@@ -182,6 +182,7 @@ public sealed partial class ClassicSurface
     // The web view's own processes end with it. The page is loaded again the next time Browse mods is opened.
     void CloseMarketplace()
     {
+        _marketplaceRest?.Stop();
         if (_marketplace is not { } view) return;
         _marketplace = null; _marketplaceReady = false; _marketplaceHelp = "";
         if (view.TryGetPlatformHandle() != null) { DropMarketplace(view); return; }
@@ -240,6 +241,28 @@ public sealed partial class ClassicSurface
     void UpdateMarketplace()
     {
         if (_marketplace != null) _marketplace.IsVisible = !IsInstaller && _view == "mods_browser" && !HasPrompt && _marketplaceError.Length == 0;
+        RestMarketplace();
+    }
+
+    // The system's web view is a browser of its own beside the launcher (WebView2: four or five processes), and it stayed for as long
+    // as the launcher was open once Browse mods had been seen. It is kept for a minute after the page is left, so that the way back
+    // from Mods is as quick as before, and then goes as it does behind a game. Not while something it asked for is still running.
+    internal static TimeSpan MarketplaceRest = TimeSpan.FromSeconds(60);   // (tests/desktop: shorter)
+    DispatcherTimer? _marketplaceRest;
+    void RestMarketplace()
+    {
+        bool left = _marketplace != null && _view != "mods_browser";
+        if (!left) { _marketplaceRest?.Stop(); return; }
+        if (_marketplaceRest?.IsEnabled == true) return;
+        _marketplaceRest ??= new DispatcherTimer(DispatcherPriority.Background);
+        _marketplaceRest.Tick -= MarketplaceRested; _marketplaceRest.Tick += MarketplaceRested;
+        _marketplaceRest.Interval = MarketplaceRest; _marketplaceRest.Start();
+    }
+    void MarketplaceRested(object? sender, EventArgs e)
+    {
+        if (OperationRunning && _marketplace != null && _view != "mods_browser") return;   // (asked again after another minute)
+        _marketplaceRest?.Stop();
+        if (_view != "mods_browser") CloseMarketplace();
     }
 
     void ArrangeMarketplace(Avalonia.Size size)
