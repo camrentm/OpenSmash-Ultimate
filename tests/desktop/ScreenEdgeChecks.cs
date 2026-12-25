@@ -70,6 +70,23 @@ static class ScreenEdgeChecks
             Check(error == null && window.Width >= 640 && window.Width <= area.Width && window.Height <= area.Height, $"screens: a remembered width of \"{width}\" opens a usable window: {error ?? window.Width + " x " + window.Height}");
             window.Close();
         }
+        // the game's own window, from a file written by hand
+        string game = Install(Path.Combine(temporary, "screen-edges"), ""), display = new Project(game, Project.CurrentPlatform).ConfigFile("display.ini");
+        (string Window, string Pacing, string Size, int Sizes) Shown(params string[] lines)
+        {
+            MainWindow? w = null; int sizes = 0;
+            foreach (string line in lines)
+            {
+                File.WriteAllText(display, line); if (w == null) { w = new MainWindow([], game, enableBackgroundActions: false); w.Surface.GetType().GetMethod("ReadSettings", Any)!.Invoke(w.Surface, null); } else w.Surface.GetType().GetMethod("ReadSettings", Any)!.Invoke(w.Surface, null);
+                var row = ((Array)w.Surface.GetType().GetField("_settings", Any)!.GetValue(w.Surface)!).Cast<object>().Single(x => (string)x.GetType().GetField("Key")!.GetValue(x)! == "window_size"); sizes = ((string[])row.GetType().GetField("Values")!.GetValue(row)!).Length;
+            }
+            var s = w!.Surface; var all = (s.GetSetting("window"), s.GetSetting("pacing"), s.GetSetting("window_size"), sizes); w.Close(); return all;
+        }
+        void Game(string what, (string, string, string, int) now, (string, string, string, int) wanted) => Check(now == wanted, $"game window: {what}: {now}");
+        Game("large letters are read as the game reads them", Shown("window = Fullscreen\npacing = VRR\nwidth = 1600\nheight = 900\n"), ("fullscreen", "vrr", "1600x900", 5));
+        Game("what the game does not know is its default", Shown("window = maximized\npacing = 144\n"), ("windowed", "clock", "1280x720", 5));
+        Game("a size without sense is the smallest the game makes", Shown("width = wide\nheight = -3\n"), ("windowed", "clock", "320x180", 6));
+        Game("sizes of the in-game menu at 21:9 do not gather in the list", Shown("width = 1720\nheight = 720\n", "width = 2150\nheight = 900\n", "width = 2580\nheight = 1080\n"), ("windowed", "clock", "2580x1080", 6));
         if (failures > 0) throw new Exception($"{failures} of the checks of unusual screens failed");
     }
 
