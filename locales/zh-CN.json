@@ -2288,7 +2288,6 @@
     "Your friend gets the code when they host.": "好友创建房间后会得到代码。",
     "Send it only to people you trust: it holds your internet address.": "其中包含你的网络地址，只发给你信任的人。",
     "The game copies your room code when it starts.": "游戏启动时会复制你的房间代码。",
-    "The game puts your room code in netplay_address.txt.": "游戏会把你的房间代码写入 netplay_address.txt。",
     "A room code has {0} letters and digits.": "房间代码由 {0} 个字母和数字组成。",
     "That is not a room code. Check it with your friend.": "这不是房间代码。请向好友确认。",
     "There is no room code to paste. Copy it first.": "没有可粘贴的房间代码。请先复制。",

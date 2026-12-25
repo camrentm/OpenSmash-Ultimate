@@ -18,7 +18,8 @@ namespace OpenSmash.Visuals;
 
 public sealed partial class ClassicSurface
 {
-    public static bool RoomsSupported => OperatingSystem.IsWindows();
+    internal static bool? RoomsHere;   // (tests: as on Windows)
+    public static bool RoomsSupported => RoomsHere ?? OperatingSystem.IsWindows();
     TextBox? _roomServer, _roomNick, _roomPassword;
     readonly Rect[] _roomRects = new Rect[3];
     double _roomFont = 16;

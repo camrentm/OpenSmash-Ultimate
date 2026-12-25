@@ -1630,7 +1630,6 @@
     "Your friend gets the code when they host.": "Tu amigo recibe el código al crear la sala.",
     "Send it only to people you trust: it holds your internet address.": "Envíalo solo a gente de confianza: contiene tu dirección de internet.",
     "The game copies your room code when it starts.": "El juego copia tu código de sala al iniciarse.",
-    "The game puts your room code in netplay_address.txt.": "El juego guarda tu código de sala en netplay_address.txt.",
     "A room code has {0} letters and digits.": "Un código de sala tiene {0} letras y números.",
     "That is not a room code. Check it with your friend.": "Ese no es un código de sala. Compruébalo con tu amigo.",
     "There is no room code to paste. Copy it first.": "No hay ningún código de sala que pegar. Cópialo primero.",

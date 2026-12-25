@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning) return;
         if (_playPreflight || _checkingChanges || Surface.HasPrompt || ArenaInTheWay()) return;
         if (GameMissing(p)) return;
-        if (Surface.RoomMode && !Surface.HdrLaunch) { Surface.PlayRoom(); return; }   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
+        if (Surface.RoomMode && !Surface.HdrLaunch && Surface.PrivatePlay == null) { Surface.PlayRoom(); return; }   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
         using var stop = _startStop = new CancellationTokenSource();
         _playPreflight = true; Surface.StartStopping = false; Surface.StartingGame = true;
         Surface.FinishOpening();   // (the account, whose ticket the game takes along)

@@ -64,6 +64,13 @@ if(args.Contains("--option-edges"))
     try{OptionEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--odd-rooms"))
+{   // (only rooms, servers and names with unusual input, OddRoomChecks.cs, then the usual ones)
+    string only=Directory.CreateTempSubdirectory("opensmash-odd-rooms-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OddRoomChecks.Run(only);PlayRoomChecks.Run(only,null);RoomsChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--pad-menu"))
 {   // (only the launcher's menus with a controller, PadMenuChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-pad-menu-").FullName;
@@ -721,6 +728,7 @@ try
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
+    OddRoomChecks.Run(Directory.CreateDirectory(Path.Combine(root,"odd-rooms")).FullName);
     WindowFrameChecks.Run(root);
     PageChangeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"page-change-checks")).FullName);
     PaceChecks.Run(root);

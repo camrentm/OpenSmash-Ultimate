@@ -72,6 +72,7 @@ public sealed partial class MainWindow
             if (_newsReady && !_newsLacks) { _newsAsked = false; await NewsRefresh(quiet: true); }
             if (!_closed && _updateStatus is "uptodate" or "available" or "error" && !Surface.OperationRunning) await CheckUpdates(quiet: true);
             if (!_closed && ProfileShown && _accountRoot is { } root) await AccountLoadGsp(root);
+            if (!_closed && _communityRoot is { } here) await RegionMeasure(here);   // (a laptop that has travelled while the launcher was open)
         }
         finally { _askingAgain = false; }
     }

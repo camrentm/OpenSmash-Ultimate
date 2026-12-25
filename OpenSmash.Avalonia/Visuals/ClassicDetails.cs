@@ -93,7 +93,10 @@ public sealed partial class ClassicSurface
     // (a file that another program holds: the page opens with what was read last, and says so)
     void LoadSettings()
     {
-        if(Project!=null&&ReadSettingsOrKeep() is {} fault)
+        // (Online mode's Private lobby or Your own server, still without its code or address, is no longer forgotten with the page)
+        var pending=_settingsLoaded?_changedSettings.Where(k=>k is "lobby" or "code" or "server").ToDictionary(k=>k,k=>_iniValues.GetValueOrDefault(k,"")):[];
+        var read=Project==null?null:ReadSettingsOrKeep();if(read==null)KeepPending(pending);
+        if(read is {} fault)
             Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!HasPrompt)Alert("Could not read the settings",fault.Message);});   // (after the page has opened: Navigate closes what is open)
     }
     // (reading begins by forgetting what was read before: what a file refuses to give is put back)
@@ -108,14 +111,29 @@ public sealed partial class ClassicSurface
         }
     }
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
+    // (OpenSmash.Core.OnlineSettings: a code, a host:port; and OnlineInput: one the game can use)
+    static string MissingOnline(string lobby,string code,string host)=>OpenSmash.Core.OnlineSettings.Missing(lobby,code,lobby=="custom"?OpenSmash.Core.OnlineInput.Server(host)??"":host);
+    // What Play has to know first: OK leads to its row, and back from there to the menu of Play it was asked in.
+    void OnlineRow(string key)
+    {
+        void Open()
+        {
+            Navigate("settings");OpenSettingsPage(Array.FindIndex(_settingsTabs,t=>t.Name=="Online"));
+            if(Array.FindIndex(GetVisibleSettings(),r=>r.Key==key) is >=0 and var row){_sel=row;_sideColumn=false;_rowReveal=true;}
+        }
+        if(_view=="play"&&_playOpen!=""&&PlayChoices.ElementAtOrDefault(_sel) is {} choice)OpenFromPlay(_playOpen,choice,"settings",Open);else if(_view!="settings")Open();
+        InvalidateVisual();
+    }
     public bool ValidateSettingsForPlay()
     {
         CommitEdit();if(!_settingsLoaded)LoadSettings();
         string lobby=GameLobby(),code=GetSetting("code").Replace(" ",""),host=GetSetting("server").Trim();
-        string missing=OpenSmash.Core.OnlineSettings.Missing(lobby,code,host);   // (OpenSmash.Core.OnlineSettings: a code, a host:port)
+        // (a line written by hand that the game could not use as it stands, http:// in front: made one it can)
+        if(lobby=="custom"&&OpenSmash.Core.OnlineInput.Server(host) is {} usable&&usable!=host){_iniValues["server"]=host=usable;_changedSettings.Add("server");}
+        string missing=MissingOnline(lobby,code,host);
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
-        if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
-        if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
+        if(missing=="code"){Confirm("Type a lobby code","Type a lobby code: a word your friends type too.",()=>OnlineRow("code"),"OK","",main:true);return false;}
+        if(missing=="server"){Confirm("Check your server","Type your friend's room code, or a server as host:port.",()=>OnlineRow("server"),"OK","",main:true);return false;}
         return SaveSettings();
     }
     /// <summary>the changed settings written; false, said and in the launcher's log when a file could not be</summary>
@@ -159,6 +177,7 @@ public sealed partial class ClassicSurface
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
+            if(key=="room_server")value=OpenSmash.Core.OnlineInput.Address(value);
             SaveChange(()=>{_iniValues[key]=value;_changedSettings.Add(key);});
             InvalidateVisual();return;
         }
@@ -183,6 +202,8 @@ public sealed partial class ClassicSurface
             SaveChange(()=>
             {
                 _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
+                // (Off there was the official servers', not the player's: from Offline on to LAN it stayed, and a room there was not announced)
+                if(value=="offline"&&OpenSmash.Core.OnlineSettings.OfficialServer(before)){_iniValues["direct"]=OpenSmash.Core.OnlineSettings.DirectDefault;_changedSettings.Add("direct");}
                 // (hosting keeps launcher.ini's remembered code: back to the private lobby with it)
                 if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
                 {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
@@ -190,7 +211,8 @@ public sealed partial class ClassicSurface
             InvalidateVisual();return;
         }
         // (shown as it is saved: a code has no spaces, and a line that starts with # is a comment to the game, a name so begun was lost)
-        if(key=="code")value=value.Replace(" ","");else if(key=="name")value=value.TrimStart('#',' ').TrimEnd();
+        // (and as the game can use it: OpenSmash.Core/OnlineInput.cs. A server that is none stays as typed, and Play asks for one)
+        if(key=="code")value=OpenSmash.Core.OnlineInput.LobbyCode(value);else if(key=="name")value=OpenSmash.Core.OnlineInput.Name(value);else if(key=="server")value=OpenSmash.Core.OnlineInput.Server(value)??value.Trim();
         SaveChange(()=>
         {
             _changedSettings.Add(key);
@@ -243,7 +265,7 @@ public sealed partial class ClassicSurface
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
-            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
+            int longest=setting.Key switch{"room_server" or "server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
             if(setting.Text&&_padKey){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
