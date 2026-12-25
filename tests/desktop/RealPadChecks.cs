@@ -60,7 +60,7 @@ for line in sys.stdin:
         string? repo = AppContext.BaseDirectory; while (repo != null && !File.Exists(Path.Combine(repo, "tools", "os_mods.py"))) repo = Path.GetDirectoryName(repo);
         if (repo == null || Environment.GetEnvironmentVariable("OPENSMASH_TEST_SDL") is not { Length: > 0 } sdl) { Console.WriteLine("SKIP real pad: not in the repository, or no OPENSMASH_TEST_SDL"); return; }
         foreach (string part in new[] { "tools", "tools/modmanager" }) foreach (string f in Directory.GetFiles(Path.Combine(repo, part), "*.py")) File.Copy(f, Path.Combine(In(part), Path.GetFileName(f)), true);
-        File.WriteAllText(In("config/version.ini"), "1"); File.WriteAllText(In("tools/pad.py"), Presser); File.WriteAllText(In("game"), "window");
+        File.WriteAllText(In("config/version.ini"), "1"); File.WriteAllText(In("tools/pad.py"), Presser); File.WriteAllText(In("game"), "window"); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
         // (made-up mods: a folder each, with a file of a kind the tools take)
         foreach (int i in Enumerable.Range(1, 24)) { string mod = In($"mods/Mod {i:00}/ui/message"); Directory.CreateDirectory(mod); File.WriteAllText(Path.Combine(mod, $"made_up_{i}.msbt"), "made up"); }
         WindowsStandIn.Make(In("build/ssbu.exe")); File.Copy(sdl, In("build/SDL3.dll"));
@@ -103,7 +103,7 @@ for line in sys.stdin:
         async Task<bool> Until(Func<bool> done, double seconds) { var c = Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(20); } return true; }
         async Task Part(string name, Func<Task> part)
         {
-            var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name); try { await part(); } catch (Exception e) { Check(false, $"{name}: {e}"); Picture("stopped"); }
+            var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name); try { await part(); } catch (Exception e) { Check(false, $"{name}: {e}"); Picture("stopped"); if (s.HasPrompt) s.Activate("modal:no"); }
             Console.WriteLine($"   ({c.Elapsed.TotalSeconds:0.0} s)");
         }
 
@@ -138,7 +138,10 @@ for line in sys.stdin:
             throw new Exception($"{to} is not reached from {first}: it ends on {On()} ({s.CurrentView}, {Asked()})");
         }
         async Task Do(string id) { await Go(id); await Press("a"); }
-        async Task Page(string view) { string[] order = ["play", "mods", "news", "profile", "settings"]; for (int i = 0; i < 8 && s.CurrentView != view; i++) { await Press(Array.IndexOf(order, s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
+        bool Ready() => doing.IsCompleted && !s.OperationRunning;
+        // (the first time on Mods: the plugins that mods need are not there)
+        async Task Questions() { await Until(Ready, 20); for (int i = 0; i < 3 && s.HasPrompt; i++) { Console.WriteLine($"   asks: {Asked()} ({On()})"); await Press("b"); await Until(Ready, 20); } }
+        async Task Page(string view) { string[] order = ["play", "mods", "news", "settings", "profile"]; for (int i = 0; i < 8 && s.CurrentView != view; i++) { await Press(Array.IndexOf(order, s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); if (s.CurrentView == "mods") await Questions(); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
         async Task Category(string tab) { await Page("settings"); for (int i = 0; i < 4 && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 12 && Tab() != tab; i++) await Press("down"); if (Tab() != tab) throw new Exception(tab + " is not reached"); await Press("right"); await Task.Delay(300); }
         async Task Type(string text) { foreach (char c in text) if (c == ' ') await Press("y"); else await Do("key:" + c); }
 
@@ -180,9 +183,8 @@ for line in sys.stdin:
         }
         async Task Mods()
         {
-            int Folders() => Directory.GetDirectories(In("mods")).Count(d => Path.GetFileName(d).StartsWith("Mod ")); bool Ready() => doing.IsCompleted && !s.OperationRunning;
-            await Page("mods"); await Until(() => ((System.Collections.ICollection)Get("_modLines")!).Count > 0 && Ready(), 20); for (int i = 0; i < 3 && s.HasPrompt; i++) { Console.WriteLine($"   asks: {Asked()} ({On()})"); await Press("b"); await Until(Ready, 20); }
-            Check(((System.Collections.ICollection)Get("_modLines")!).Count == 24, $"mods: the made-up ones are listed ({((System.Collections.ICollection)Get("_modLines")!).Count})");
+            int Folders() => Directory.GetDirectories(In("mods")).Count(d => Path.GetFileName(d).StartsWith("Mod "));
+            await Page("mods"); Check(await Until(() => ((System.Collections.ICollection)Get("_modLines")!).Count == 25, 20), $"mods: the 24 made-up ones and the code patches are listed ({((System.Collections.ICollection)Get("_modLines")!).Count})");
             await Go("modtoggle:0"); await Press("down"); string kept = On(); Picture("mods"); await Press("y"); Check(Asked() == "Remove mod?" && On() == "modal:no", $"mods: the upper button asks first ({Asked()}, {On()})"); Picture("mods-remove");
             await Press("a"); Check(!s.HasPrompt && Folders() == 24 && On() == kept, "mods: A on Cancel keeps the mod, and the same row"); await Press("y", "b"); Check(!s.HasPrompt && Folders() == 24 && s.CurrentView == "mods", "mods: so does B");
             await Press("y", "right"); Check(On() == "modal:yes", "mods: Right goes to Remove"); await Press("a"); Check(await Until(() => Folders() == 23 && Ready(), 20), $"mods: Remove removes its folder ({Folders()} left)"); await Task.Delay(600); Picture("mods-removed");
@@ -230,7 +232,7 @@ for line in sys.stdin:
                 if (!await Plug()) { Console.WriteLine("SKIP real pad: no virtual controller here (the ViGEm driver, and vgamepad for Python)"); return; }
                 s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => Pads().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (Pads().Count == 0) return; await Task.Delay(500);
                 string name = PadNames.Of(Pads()[0], Pads()); Console.WriteLine($"   {Pads()[0]}, called \"{name}\""); Check(!name.Contains('#'), $"controller: called by its own name (\"{name}\")");
-                await Press("right"); string right = On(); await Press("left"); string left = On(); await Send("left 1 0", 120); await Send("left 0 0", 300); Check(left != right && On() == right, $"controller: the D-pad and the stick move ({left}, {right})"); Picture("play");
+                string first = On(); bool across = Hits().Where(h => h.Id.StartsWith("play:open:")).Select(h => (int)h.R.Y).Distinct().Count() < 4; string on = across ? "right" : "down", back = across ? "left" : "up"; await Press(back, back); await Press(on); string right = On(); await Press(back); string left = On(); await Send(across ? "left 1 0" : "left 0 1", 120); await Send("left 0 0", 300); Check(left != right && On() == right, $"controller: the D-pad and the stick move ({left}, {right})"); Picture("play");
                 await Part("settings", Settings); await Part("controls", Controls); await Part("mods", Mods); await Part("presets", PresetPages); await Part("unplugged and plugged in", Plugging); await Part("the game", Game);
             }
             catch (Exception error) { Check(false, error.ToString()); }

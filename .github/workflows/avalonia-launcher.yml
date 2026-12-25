@@ -55,7 +55,9 @@ jobs:
           "PYTHONPATH=$d\vgamepad-0.2.0" >> $env:GITHUB_ENV
       # (the program for x64, as it is published, whatever the machine is)
       - run: dotnet build tests/desktop -c Release -r win-x64 --self-contained true -o real-pad
-      - run: .\real-pad\OpenSmash.Tests.exe --real-pad
+      - run: |
+          if (Get-Command Set-DisplayResolution -ErrorAction Ignore) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+          .\real-pad\OpenSmash.Tests.exe --real-pad
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/window.png
           OPENSMASH_TEST_LOG_PICTURES: '1'
