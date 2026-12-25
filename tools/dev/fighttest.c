@@ -162,7 +162,7 @@ static void test_player(void) {
     dm_parse(&rule, "rule=time,seconds=0,time=2");
     dm_player(&rule, 0, on_time, 0, NULL);
     dm_rule(&rule, block);
-    CHECK(on_time[5] == 0 && block[2] == 0 && block[0x14] == 0 && block[0x1a] == 1 && block[0x1e] == 0 && fight_get32(block + 0x48) == 7200, "rule=time");
+    CHECK(on_time[5] == 0 && block[2] == 0 && block[0x14] == 0 && block[0x1a] == 1 && block[0x1e] == 0 && block[0x4c] == 0 && fight_get32(block + 0x48) == 7200, "rule=time");
     DebugMatch col;   /* c1..c4: a player's costume */
     dm_init(&col);
     dm_parse(&col, "p1=dedede,c1=0,p2=dedede,c2=4,p3=kirby,c3=6");
