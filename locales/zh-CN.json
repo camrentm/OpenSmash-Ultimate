@@ -2648,6 +2648,13 @@
     "Where OpenSmash goes (about 8 GB free for the build, about 6 GB once installed)": "OpenSmash 安装位置（构建约需 8 GB 可用空间，安装完成后约占 6 GB）",
     "Working… this can take from 10 minutes to an hour. If you close the window, the next start goes on from where it stopped.": "处理中，可能需要 10 分钟至 1 小时。关闭窗口后，下次启动会从中断处继续。",
     "{0:N0} GB for the build, the game read from your game file": "构建需要 {0:N0} GB，游戏直接从你的游戏文件读取",
-    "{0:N0} GB for a plain copy of the .nsz": ".nsz 的解压副本需要 {0:N0} GB"
+    "{0:N0} GB for a plain copy of the .nsz": ".nsz 的解压副本需要 {0:N0} GB",
+    "Downloading {0}": "正在下载 {0}",
+    "Unpacking {0}": "正在解压 {0}",
+    "Adding {0} to the game": "正在把 {0} 加入游戏",
+    "the mod": "模组",
+    "Close anyway": "仍然关闭",
+    "Wait": "等待",
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "现在关闭会中止此操作。未完成的部分会被清除，你的其他模组保持不变。"
   }
 }

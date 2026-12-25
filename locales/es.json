@@ -1985,6 +1985,13 @@
     "No preset": "Sin preajuste",
     "No presets yet. Make one to switch sets of mods here.": "Aún no hay preajustes. Crea uno para cambiar aquí de conjunto de mods.",
     "Preset {0} of {1}. Press to switch.": "Preajuste {0} de {1}. Pulsa para cambiar.",
-    "Play starts what is on in Your mods. Press to switch to a preset.": "Jugar inicia lo que está activado en Tus mods. Pulsa para cambiar a un preajuste."
+    "Play starts what is on in Your mods. Press to switch to a preset.": "Jugar inicia lo que está activado en Tus mods. Pulsa para cambiar a un preajuste.",
+    "Downloading {0}": "Descargando {0}",
+    "Unpacking {0}": "Descomprimiendo {0}",
+    "Adding {0} to the game": "Añadiendo {0} al juego",
+    "the mod": "el mod",
+    "Close anyway": "Cerrar de todos modos",
+    "Wait": "Esperar",
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "Si cierras ahora, esto se detiene. Lo que quedó a medias se borra y tus otros mods siguen igual."
   }
 }

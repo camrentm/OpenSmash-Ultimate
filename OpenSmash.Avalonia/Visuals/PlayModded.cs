@@ -35,10 +35,11 @@ public sealed partial class ClassicSurface
     string ModdedPresetHelp => _presets.Presets.Count == 0 ? "No presets yet. Make one to switch sets of mods here."
         : _presets.Find(_presets.Default) is { } used ? OpenSmash.Launcher.UiLocale.Format("Preset {0} of {1}. Press to switch.", _presets.Presets.IndexOf(used) + 1, _presets.Presets.Count)
         : "Play starts what is on in Your mods. Press to switch to a preset.";
-    void NextModdedPreset()
+    // (the presets in their order and, after the last one, none: Left and Right on the strip step through them both ways, round)
+    void NextModdedPreset(int way = 1)
     {
-        var all = _presets.Presets; int at = all.FindIndex(p => p.Id == _presets.Default);
-        _presets.Default = at + 1 < all.Count ? all[at + 1].Id : null;
+        var all = _presets.Presets; int at = all.FindIndex(p => p.Id == _presets.Default), to = at + way;
+        _presets.Default = to >= 0 && to < all.Count ? all[to].Id : to < -1 ? all[^1].Id : null;
         PresetsSave(); InvalidateVisual();
     }
 

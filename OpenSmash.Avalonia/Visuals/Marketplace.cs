@@ -124,8 +124,33 @@ public sealed partial class ClassicSurface
     });
 
     internal static bool WebViewUsed { get; private set; }   // (Program.cs)
-    public void EnsureMarketplace()
+    // Browse mods is one press away from the Mods menu, and the system's web view takes a second or more to start and to load
+    // the page: so it starts as soon as that menu stands, unseen, and Browse mods is there at the press. It goes again after a
+    // minute like one that was left (RestMarketplace). Not on a weak PC (WeakPc.cs), which has no memory to spare for it.
+    public bool MarketplaceEarly { get; set; }   // (the launcher itself: not the checks, which have no web view)
+    bool _marketplaceAhead;
+    DispatcherTimer? _marketplaceSoon;
+    void MarketplaceAhead()
     {
+        _marketplaceSoon?.Stop();
+        if (!MarketplaceEarly || Plain || _marketplace != null || _marketplaceError.Length > 0) return;
+        _marketplaceSoon ??= new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(.45) };   // (after the menu has come in)
+        _marketplaceSoon.Tick -= Soon; _marketplaceSoon.Tick += Soon; _marketplaceSoon.Start();
+        void Soon(object? sender, EventArgs e)
+        {
+            _marketplaceSoon!.Stop();
+            if (_view == ModsHome && !IsInstaller && !GameRunning && !StartingGame && _marketplace == null) EnsureMarketplace(ahead: true);
+        }
+    }
+
+    public void EnsureMarketplace(bool ahead = false)
+    {
+        if (_marketplace != null && !ahead && _marketplaceAhead)
+        {   // (started ahead: from now on it is waited for, and a controller's signs go to the page that is there)
+            _marketplaceAhead = false; UpdateMarketplace(); InvalidateMeasure();
+            if (_marketplaceReady) MarketplaceSigns(); else _ = CheckMarketplaceStartup(_marketplace);
+            return;
+        }
         if (_marketplace != null || _marketplaceError.Length > 0) return;
         if (_marketplaceLeft is { } left)
         {   // (left a moment ago and still starting: the same one goes on)
@@ -167,11 +192,12 @@ public sealed partial class ClassicSurface
                 if (!e.IsSuccess && _marketplace == view) MarketplaceFailed("The system web view could not load the mod browser.");
             };
             view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
-            _marketplace = view; WebViewUsed = true;
+            _marketplace = view; WebViewUsed = true; _marketplaceAhead = ahead;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);
             InvalidateMeasure();
-            _ = CheckMarketplaceStartup(view);
+            if (ahead) UpdateMarketplace();   // (unseen, and gone after a minute if Browse mods is not opened)
+            else _ = CheckMarketplaceStartup(view);
         }
         catch (Exception error) { MarketplaceFailed(error.Message); }
     }
@@ -184,7 +210,7 @@ public sealed partial class ClassicSurface
     {
         _marketplaceRest?.Stop();
         if (_marketplace is not { } view) return;
-        _marketplace = null; _marketplaceReady = false; _marketplaceHelp = "";
+        _marketplace = null; _marketplaceReady = false; _marketplaceHelp = ""; _marketplaceAhead = false;
         if (view.TryGetPlatformHandle() != null) { DropMarketplace(view); return; }
         view.IsVisible = false; _marketplaceLeft = view;
         _ = DropLater();

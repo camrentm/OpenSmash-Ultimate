@@ -1984,6 +1984,13 @@
     "No preset": "プリセットなし",
     "No presets yet. Make one to switch sets of mods here.": "プリセットはまだありません。作成すると、ここでMODのセットを切り替えられます。",
     "Preset {0} of {1}. Press to switch.": "プリセット {0}/{1}。押すと切り替わります。",
-    "Play starts what is on in Your mods. Press to switch to a preset.": "「プレイ」は「自分のMOD」でオンのものを起動します。押すとプリセットに切り替わります。"
+    "Play starts what is on in Your mods. Press to switch to a preset.": "「プレイ」は「自分のMOD」でオンのものを起動します。押すとプリセットに切り替わります。",
+    "Downloading {0}": "{0}をダウンロード中",
+    "Unpacking {0}": "{0}を展開中",
+    "Adding {0} to the game": "{0}をゲームに追加中",
+    "the mod": "MOD",
+    "Close anyway": "それでも閉じる",
+    "Wait": "待つ",
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "今閉じるとこの作業は止まります。途中のものは片付けられ、ほかのMODはそのままです。"
   }
 }

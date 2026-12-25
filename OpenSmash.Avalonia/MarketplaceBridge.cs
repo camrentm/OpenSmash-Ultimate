@@ -81,14 +81,16 @@ public sealed partial class MainWindow
             try
             {
                 await MarketplaceStatus(id, "downloading", OpenSmash.Launcher.UiLocale.Format(type == "remove" ? "Removing {0}" : "Installing {0}", name), 0);
+                var stop = script == "os_mods.py" && type != "remove" ? ModStoppable() : default;
                 string result = await Python(script, arguments, line =>
                 {
+                    if (script == "os_mods.py" && type != "remove") ModProgress(line, name);
                     if (!line.StartsWith("LOG ")) return;
                     string text = line[4..].Trim();
                     var percent = Regex.Match(text, @"^percent (\d+)$");
                     int progress = percent.Success ? Math.Clamp(int.Parse(percent.Groups[1].Value), 0, 100) : 92;
                     Dispatcher.UIThread.Post(async () => await MarketplaceStatus(id, progress < 85 ? "downloading" : "installing", percent.Success ? OpenSmash.Launcher.UiLocale.Format("Installing {0}", name) : text, progress));
-                });
+                }, stop);
                 if (script == "os_mods.py")
                 {
                     var response = ModResult(result);   // (ModLists.cs)
@@ -104,7 +106,7 @@ public sealed partial class MainWindow
                 if (type != "remove" && why.StartsWith("HTTP Error")) why = "GameBanana has a problem. Try again in a few minutes.";
                 await MarketplaceStatus(id, "error", why, 0, name);
             }
-            finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
+            finally { ModStoppableDone(); if (!_closingAnyway) Surface.OperationRunning = false; Surface.InvalidateVisual(); }
         }
         catch (JsonException) { /* Malformed web messages must not close the launcher. */ }
         catch (Exception error) { Surface.Alert("Mod browser", error.Message); }
