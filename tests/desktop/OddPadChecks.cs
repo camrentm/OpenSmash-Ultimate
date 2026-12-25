@@ -196,6 +196,7 @@ static class OddPadChecks
             foreach (var (gave, shown) in new[] { ("", "XInput Controller #1"), (new string('x', 300), "XInput Controller #1"), ("Pico", "Pico") })
             { PadNames.Forget(); PadNames.Ask = (_, _) => gave; string got = PadNames.Of(a, [a]); Check(got == shown, $"Windows' name of {gave.Length} letters: shown as {shown} ({got.Length} letters)"); }
             Check(PadNames.Of(a, [a, b]) == "Pico #1" && PadNames.Of(b, [a, b]) == "Pico #2", "two of the same have their numbers");
+            Check(new PadLayout("", Pad(1, "8BitDo", "standard")) is var other && other.Face("A") == "east" && other.Face("L") == "" && new PadLayout("", a).Face("A") == "" && new PadLayout("", Pad(1, "Pro", "switchpro")).Face("A") == "", "the four buttons of a controller of no known make are drawn, those with letters are not");
         }
         finally { PadNames.Ask = ask; PadNames.Forget(); }
     }
