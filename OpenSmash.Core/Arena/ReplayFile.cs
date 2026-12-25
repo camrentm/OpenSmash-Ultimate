@@ -22,7 +22,7 @@ namespace OpenSmash.Core.Arena
     }
 
     /// <summary>a part of a fighter that can be hit; Safe: attacks don't get it now (a dodge, a ledge, a respawn)</summary>
-    public struct ReplayHurt { public float X, Y, X2, Y2, R; public bool Safe; }
+    public struct ReplayHurt { public float X, Y, X2, Y2, R; public int Part; public bool Safe; }
 
     public sealed class ReplayBody
     {
@@ -51,7 +51,8 @@ namespace OpenSmash.Core.Arena
 
     public sealed class ReplayFrame
     {
-        public int Number;
+        /// <summary>the game's own count, and this frame's place in the file</summary>
+        public int Number, At;
         /// <summary>each player's fighter; null: not in this frame</summary>
         public ReplayBody[] Main;
         /// <summary>the players' other bodies (Nana, the Trainer's next Pokemon): whose, and the body; null: none</summary>
@@ -208,7 +209,7 @@ namespace OpenSmash.Core.Arena
                     o += 44;
                     for (int i = 0; i < s.Hits.Length; i++, o += 20) s.Hits[i] = Hit(b, o);
                     for (int i = 0; i < s.Hurts.Length; i++, o += 12)
-                        s.Hurts[i] = new ReplayHurt { X = I16(b, o) / 16f, Y = I16(b, o + 2) / 16f, X2 = I16(b, o + 4) / 16f, Y2 = I16(b, o + 6) / 16f, R = U16(b, o + 8) / 16f, Safe = b[o + 11] != 0 };
+                        s.Hurts[i] = new ReplayHurt { X = I16(b, o) / 16f, Y = I16(b, o + 2) / 16f, X2 = I16(b, o + 4) / 16f, Y2 = I16(b, o + 6) / 16f, R = U16(b, o + 8) / 16f, Part = b[o + 10], Safe = b[o + 11] != 0 };
                     // (the player whose own slot it is, else another body of the one with the same entry)
                     int who = Players.FindIndex(p => p.Slot == slot);
                     if (who >= 0) { fr.Main[who] = s; continue; }
@@ -225,7 +226,7 @@ namespace OpenSmash.Core.Arena
                     for (int h = 0; h < it.Hits.Length; h++, o += 20) it.Hits[h] = Hit(b, o);
                     fr.Objects[i] = it;
                 }
-                Frames.Add(fr);
+                fr.At = Frames.Count; Frames.Add(fr);
             }
             Length = Frames.Count;
             DropHelpers();
@@ -242,6 +243,8 @@ namespace OpenSmash.Core.Arena
         { X = I16(b, o) / 16f, Y = I16(b, o + 2) / 16f, X2 = I16(b, o + 4) / 16f, Y2 = I16(b, o + 6) / 16f, R = U16(b, o + 8) / 16f, Flags = b[o + 11], Damage = U16(b, o + 12) / 10f };
 
         // What the game keeps for itself (Link's bow while it is put away): there nearly the whole match, never moving, never hitting.
+        // Not Steve's crafting table, which does the same but is seen.
+        const int SteveTable = 565;
         void DropHelpers()
         {
             var seen = new Dictionary<uint, (int Frames, float Left, float Right, float Low, float High, bool Hits, (int, int) Kind)>();
@@ -251,7 +254,7 @@ namespace OpenSmash.Core.Arena
                     var was = seen.TryGetValue(it.Id, out var w) ? w : (0, it.X, it.X, it.Y, it.Y, false, (it.Category, it.Kind));
                     seen[it.Id] = (was.Item1 + 1, Math.Min(was.Item2, it.X), Math.Max(was.Item3, it.X), Math.Min(was.Item4, it.Y), Math.Max(was.Item5, it.Y), was.Item6 || it.Hits.Length > 0, was.Item7);
                 }
-            var still = seen.Values.Where(s => s.Frames > Frames.Count * .9 && !s.Hits && s.Right - s.Left < 2 && s.High - s.Low < 2).Select(s => s.Kind).ToHashSet();
+            var still = seen.Values.Where(s => s.Frames > Frames.Count * .9 && !s.Hits && s.Right - s.Left < 2 && s.High - s.Low < 2 && s.Kind != (1, SteveTable)).Select(s => s.Kind).ToHashSet();
             if (still.Count > 0) foreach (var fr in Frames) if (fr.Objects.Length > 0) fr.Objects = fr.Objects.Where(i => !still.Contains((i.Category, i.Kind))).ToArray();
         }
 

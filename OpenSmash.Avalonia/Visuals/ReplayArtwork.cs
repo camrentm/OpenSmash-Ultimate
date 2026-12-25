@@ -253,8 +253,18 @@ public sealed partial class ClassicSurface
         foreach (var it in fr.Objects)
         {
             int of = r.Players.FindIndex(p => p.Slot == it.Owner); Color ink = of >= 0 ? Sides[of % 4] : ArtworkTheme.Mix(c, Color.Black, .5f); var m = On(it.X, it.Y); float z = 2.2f * k;
-            if (scene?.ObjectShown(it.Id) != true) Poly(g, Color.FromArgb(255, 20, 16, 22), (m.X, m.Y - z * 1.35f), (m.X + z * 1.35f, m.Y), (m.X, m.Y + z * 1.35f), (m.X - z * 1.35f, m.Y));
-            if (scene?.ObjectShown(it.Id) != true) Poly(g, ink, (m.X, m.Y - z), (m.X + z, m.Y), (m.X, m.Y + z), (m.X - z, m.Y));
+            if (scene?.ObjectShown(it.Id) == true) { }
+            else if (Glow(scene?.Called(it) ?? "") is { } light)
+            {   // (fire, ice and lightning have no model in the game either: a ball of light)
+                float far = (it.Hits.Length > 0 ? Math.Clamp(it.Hits.Max(h => h.R), 1.5f, 8) : 2.2f) * k;
+                foreach (var (size, tone) in new[] { (1.25f, ArtworkTheme.Fade(light, .3f)), (.95f, ArtworkTheme.Fade(light, .85f)), (.55f, ArtworkTheme.Mix(light, Color.White, .75f)) })
+                { using var brush = new SolidBrush(A(tone)); g.FillEllipse(brush, m.X - far * size, m.Y - far * size, 2 * far * size, 2 * far * size); }
+            }
+            else
+            {
+                Poly(g, Color.FromArgb(255, 20, 16, 22), (m.X, m.Y - z * 1.35f), (m.X + z * 1.35f, m.Y), (m.X, m.Y + z * 1.35f), (m.X - z * 1.35f, m.Y));
+                Poly(g, ink, (m.X, m.Y - z), (m.X + z, m.Y), (m.X, m.Y + z), (m.X - z, m.Y));
+            }
             if (_replayBoxes) foreach (var h in it.Hits) Box(h);
         }
     }
@@ -290,6 +300,11 @@ public sealed partial class ClassicSurface
             float half = (3 + 3 * off) * k; using var brush = new SolidBrush(ArtworkTheme.Fade(Color.Black, .34f * off * seen)); g.FillEllipse(brush, left + b.X * k - half, ground - floor * k - half * .2f, 2 * half, half * .4f);
         }
     }
+
+    static Color? Glow(string called) =>
+        new[] { "fire", "flame", "flare", "burn" }.Any(called.Contains) ? called.StartsWith("luigi", StringComparison.Ordinal) ? Color.FromArgb(255, 72, 196, 92) : Color.FromArgb(255, 255, 122, 24)
+        : new[] { "blizzard", "ice", "freez" }.Any(called.Contains) ? Color.FromArgb(255, 120, 208, 255)
+        : new[] { "star", "thunder", "spark", "dengeki", "kaminari", "lightning", "elec" }.Any(called.Contains) ? Color.FromArgb(255, 255, 208, 40) : null;
 
     // A thick line with round ends.
     void Capsule(Graphics g, PointF a, PointF b, float r, Color c)

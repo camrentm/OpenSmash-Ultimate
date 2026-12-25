@@ -17,6 +17,10 @@ def material(shader, *states):
     return dict(label=shader, shader_label=shader, attributes=[dict(param_id=i, param=p) for i, p in enumerate(states)])
 
 
+def name_hash(name):
+    return len(name) << 32 | zlib.crc32(name.encode())
+
+
 def blend(behind, coverage=0):
     return 0x11, struct.pack('<12I', 1, 0, behind, 1, 0, 0, coverage, 0, 0, 0, 0, 0)
 
@@ -39,6 +43,12 @@ class ArenaReplayTests(unittest.TestCase):
         arena.bool_track = lambda data, flags, count: [bool(data[0])] if flags >> 8 == 5 else [bool(x) for x in data[:count]] if flags >> 8 == 1 else None
         arena.vec4_track = lambda data, flags, frames: 'once' if flags >> 8 == 5 else None
         arena.wait_visibility = lambda arc, tree, fighter: dict(face=True, blink=False)
+        arena.M40 = (1 << 40) - 1
+        arena.write_files_motions = lambda files, model, missing, folder: len(missing)
+        arena.replay_needs = lambda path: ('match', [], {0: {name_hash('fall')}, 1: {name_hash('run')}})
+        arena.scale_of = lambda *a: '1.04'
+        arena.object_place = lambda cat, kind: ({570: 'pickel_sword', 30: 'link_bow'}[kind], None)
+        arena.make_object = lambda arc, tree, cat, kind, *a: arena.mesh_data({})
         brawl, ssbh = types.ModuleType('brawl'), types.ModuleType('ssbh')
         brawl.ssbh = ssbh
         ssbh.parse = lambda data: (1, 6, dict(entries=[material('SFX_PBS_010002000804826b_opaque', blend(0), raster(0))]))
@@ -120,11 +130,42 @@ class ArenaReplayTests(unittest.TestCase):
         def anim(tracks):
             nodes = [dict(name=n, tracks=[dict(data_offset=i * 2, data_size=2, flags=0x108, frame_count=2)]) for i, n in enumerate(tracks)]
             return dict(groups=[dict(type=2, nodes=nodes)], buffer=b''.join(tracks.values()))
-        self.arena.M40 = (1 << 40) - 1
         self.arena.motion_rows = lambda listed: {1: (), **{len(n) << 32 | zlib.crc32(n.encode()): r for n, r in dict(walk_slow=(1,), turn=(2,), squat=(), attack_11=(3,)).items()}}
         self.arena.Files = lambda *a: {'motion_list.bin': b'list', 1: motions[1], 2: motions[2], 3: motions[3]}
         self.modules['brawl'].ssbh.parse = lambda data: (1, 6, anim(data))
         self.assertEqual(self.arena.wait_visibility(None, None, 'mario'), dict(face=True, blink=False, hair=True, other=False, talk=False))
+
+    def test_the_list_of_motions_is_kept(self):
+        def row(name, flags, blends, files):
+            return struct.pack('<QQHBBI', name_hash(name), 0, flags, blends, files, 28) + bytes(8 * files + (files + 3) // 4 * 4 + 28)
+        listed = struct.pack('<QQQ', 0, 0, 3) + row('wait', 2, 4, 1) + row('entry', 0, 0, 0) + row('turn', 0x481, 5, 2)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.arena.write_files_motions({'motion_list.bin': listed}, None, [1, 2], d), 2)
+            self.assertEqual(Path(d, 'moves.txt').read_text(), ''.join('%010x %d %d\n' % (name_hash(n) & self.arena.M40, f, b) for n, f, b in (('wait', 2, 4), ('entry', 0, 0), ('turn', 0x481, 5))))
+            self.assertEqual(os.listdir(d), ['moves.txt'])
+        with tempfile.TemporaryDirectory() as d:
+            self.arena.write_files_motions({}, None, [1], d)
+            self.assertEqual(os.listdir(d), [])
+
+    def test_motions_the_game_mixes_in_are_made_too(self):
+        motions = self.arena.replay_needs('a.ssbv')[2]
+        self.assertEqual(motions, {0: {name_hash(n) for n in ('fall', 'fall_f', 'fall_b', 'wait')}, 1: {name_hash('run'), name_hash('wait')}})
+
+    def test_sizes_from_the_games_parameters(self):
+        prc = types.ModuleType('prc')
+        row = ('struct', [(name_hash('fighter_kind'), ('hash', name_hash('fighter_kind_popo'))), (name_hash('scale'), ('f32', 0.9399999976158142))])
+        prc.Prc = lambda data: types.SimpleNamespace(root=('struct', [(name_hash('fighter_param_table'), ('list', [row]))]))
+        self.modules['brawl'].prc = prc
+        self.arena.Files = lambda *a: {'fighter_param.prc': b''}
+        self.assertEqual(self.arena.scale_of(None, None, 'popo', 0, 0, None, ''), '0.94')
+        self.assertEqual(self.arena.scale_of(None, None, 'mario', 0, 0, None, ''), '1.04')
+
+    def test_steves_tools_show_one_material(self):
+        self.meshes = [(n, 'a', dict(default=False)) for n in ('swordwood', 'swordiron', 'swordiron')]
+        shown = [(m['name'], m['default']) for m in self.arena.make_object(None, None, 1, 570)]
+        self.assertEqual(shown, [('swordwood', False), ('seen_swordiron', True), ('seen_swordiron', True)])
+        self.assertFalse(any(m['default'] for m in self.arena.make_object(None, None, 1, 30)))
+        self.assertFalse(any(m['default'] for m in self.arena.mesh_data({})))
 
 
 if __name__ == '__main__':

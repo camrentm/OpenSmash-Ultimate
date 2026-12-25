@@ -89,7 +89,7 @@ sealed class ReplaySheet(float left, float top) : IDisposable
 
 sealed class ReplayScene : IDisposable
 {
-    readonly ReplayModels _models; readonly Dictionary<(string, int), ModelTexture?> _textures = [];
+    readonly ReplayModels _models; readonly ReplayPoses?[] _poses; readonly Dictionary<int, ReplayPoses> _otherPoses = []; readonly Dictionary<(string, int), ModelTexture?> _textures = [];
     readonly ReplayPainter _painter = new(); readonly HashSet<uint> _objects = []; readonly bool[] _fighters; readonly HashSet<int> _others = [];
     readonly int[][] _parts; readonly object _baking = new(); ReplaySheet?[] _sheets = []; string _still = ""; string? _wanted; bool _gone;
     static readonly ParallelOptions Hands = new() { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 6) };
@@ -98,6 +98,8 @@ sealed class ReplayScene : IDisposable
     public ReplayScene(ReplayModels models, ReplayFile r)
     {
         _models = models; _fighters = new bool[models.Fighters.Length];
+        _poses = [.. models.Fighters.Select((a, i) => a == null || i >= r.Players.Count ? null : new ReplayPoses(a, r, fr => fr.Main[i]))];
+        foreach (var (slot, a) in models.Others) _otherPoses[slot] = new(a, r, fr => fr.Others?.FirstOrDefault(o => o.Body.Slot == slot).Body);
         foreach (var m in models.Fighters.Concat(models.Others.Values).Concat(models.Objects.Values).Select(a => a?.Model).Append(models.Stage?.Model).OfType<ReplayModel>().Distinct())
             for (int i = 0; i < m.Textures; i++) _textures.TryAdd((m.Folder, i), null);
         var read = new System.Collections.Concurrent.ConcurrentDictionary<(string, int), ModelTexture?>();
@@ -156,12 +158,23 @@ sealed class ReplayScene : IDisposable
     public bool Shown(int player) => player < _fighters.Length && _fighters[player];
     public bool OtherShown(int slot) => _others.Contains(slot);
     public bool ObjectShown(uint id) => _objects.Contains(id);
+    /// <summary>what a kind of projectile is called, "" when nobody knows</summary>
+    public string Called(ReplayObject o) => _models.Called.GetValueOrDefault((o.Category, o.Kind), "");
 
-    bool Stand(ReplayActor actor, ReplayMotion? motion, float frame, float x, float y, int facing, float scale, float turn = 0)
+    bool Stand(ReplayActor actor, ReplayPoses? poses, int at, ReplayBody b)
     {
-        var skin = new Matrix4x4[actor.Model.Parent.Length]; actor.Pose(motion, frame, skin); float k = actor.Scale * scale, lr = facing < 0 ? -1 : 1; bool any = false;
+        var skin = new Matrix4x4[actor.Model.Parent.Length]; if (poses?.Pose(at, skin, out float facing, out float swing) != true) return false;
+        return Stand(actor, actor.Motion(b.Motion), b.MotionFrame, skin, Matrix4x4.CreateRotationY(-swing), facing, actor.Scale, Matrix4x4.CreateTranslation(b.X, b.Y, 0));
+    }
+    bool Stand(ReplayActor actor, ReplayObject o)
+    {
+        var skin = new Matrix4x4[actor.Model.Parent.Length]; var motion = actor.Motion(o.Motion); actor.Pose(motion, o.MotionFrame, skin);
+        return Stand(actor, motion, o.MotionFrame, skin, Matrix4x4.Identity, o.Facing < 0 ? -1 : 1, actor.Scale * (o.Scale > 0 ? o.Scale : 1), Matrix4x4.CreateRotationZ(o.Turn * MathF.PI / 180) * Matrix4x4.CreateTranslation(o.X, o.Y, 0));
+    }
+    bool Stand(ReplayActor actor, ReplayMotion? motion, float frame, Matrix4x4[] skin, Matrix4x4 swung, float lr, float k, Matrix4x4 to)
+    {
         // (seen from the side: a model's front, +z, is where it faces)
-        var place = new Matrix4x4(0, 0, -k * lr, 0, 0, k, 0, 0, k * lr, 0, 0, 0, 0, 0, 0, 1) * Matrix4x4.CreateRotationZ(turn * MathF.PI / 180) * Matrix4x4.CreateTranslation(x, y, 0);
+        bool any = false; var place = swung * new Matrix4x4(0, 0, -k * lr, 0, 0, k, 0, 0, k * lr, 0, 0, 0, 0, 0, 0, 1) * to;
         foreach (var mesh in actor.Model.Meshes)
         {
             if (!ReplayActor.Shows(actor.Model, mesh, motion, frame)) continue; any = true;
@@ -177,11 +190,11 @@ sealed class ReplayScene : IDisposable
     {
         _painter.Clear(); _objects.Clear(); _others.Clear(); Array.Clear(_fighters);
         for (int i = 0; i < _fighters.Length && i < fr.Main.Length; i++)
-            if (_models.Fighters[i] is { } a && fr.Main[i] is { Out: false } b && a.Motion(b.Motion) is { } m) _fighters[i] = Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1);
+            if (_models.Fighters[i] is { } a && fr.Main[i] is { Out: false } b) _fighters[i] = Stand(a, _poses[i], fr.At, b);
         if (fr.Others != null)
-            foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && a.Motion(b.Motion) is { } m && Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1)) _others.Add(b.Slot);
+            foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && Stand(a, _otherPoses.GetValueOrDefault(b.Slot), fr.At, b)) _others.Add(b.Slot);
         foreach (var o in fr.Objects)
-            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && Stand(a, a.Motion(o.Motion), o.MotionFrame, o.X, o.Y, o.Facing, o.Scale > 0 ? o.Scale : 1, o.Turn)) _objects.Add(o.Id);
+            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && Stand(a, o)) _objects.Add(o.Id);
         _painter.Turn(k, left, top); var (l, t, rr, under) = _painter.Reach(); if (!(rr > 0 && under > 0 && l < w && t < h)) return default;
         int x = Math.Max(0, (int)l), y = Math.Max(0, (int)t), wide = Math.Min(w, (int)rr + 1) - x, high = Math.Min(h, (int)under + 1) - y; if (wide <= 0 || high <= 0) return default;
         if (to.Length < wide * high) to = new uint[Math.Max(wide * high, Math.Min(w * h, wide * high * 3 / 2))];
