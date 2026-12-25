@@ -55,10 +55,13 @@ jobs:
           "PYTHONPATH=$d\vgamepad-0.2.0" >> $env:GITHUB_ENV
       # (the program for x64, as it is published, whatever the machine is)
       - run: dotnet build tests/desktop -c Release -r win-x64 --self-contained true -o real-pad
-      - run: |
+      - timeout-minutes: 9
+        run: |
           Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Format-Table -AutoSize
           if (Get-Command Set-DisplayResolution -ErrorAction Ignore) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
-          .\real-pad\OpenSmash.Tests.exe --real-pad
+          # (the machine with Windows 11 stands on the first sign-in's pages, over every window: the launcher gets a desktop of its own)
+          if ("${{ matrix.os }}" -eq "windows-11-arm") { python tests\desktop\own_desktop.py real-pad\OpenSmash.Tests.exe --real-pad } else { .\real-pad\OpenSmash.Tests.exe --real-pad }
+          exit $LASTEXITCODE
         env:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/window.png
           OPENSMASH_TEST_LOG_PICTURES: '1'

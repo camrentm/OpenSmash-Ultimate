@@ -53,7 +53,7 @@ for line in sys.stdin:
 
     public static void Run() => RealWindowChecks.Run(Measure);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window, int how);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, char[] name, int length);
     static string InFront() { var name = new char[200]; IntPtr w = GetForegroundWindow(); int n = GetClassNameW(w, name, name.Length); GetWindowThreadProcessId(w, out uint process); try { return $"{new string(name, 0, n)} of {Process.GetProcessById((int)process).ProcessName}"; } catch (ArgumentException) { return $"{w}"; } }
@@ -123,7 +123,7 @@ for line in sys.stdin:
             {
                 Console.WriteLine("   in front: " + InFront());
                 if (i > 5) { foreach (uint up in new uint[] { 0, 2 }) { keybd_event(0x5B, 0, up, UIntPtr.Zero); if (up == 0) { keybd_event(0x44, 0, 0, UIntPtr.Zero); keybd_event(0x44, 0, 2, UIntPtr.Zero); } } }   // (Windows and D: the desktop)
-                else if (InFront().Contains("SearchHost") || InFront().Contains("StartMenu")) { keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); } else { ShowWindow(GetForegroundWindow(), 6); keybd_event(0x88, 0, 2, UIntPtr.Zero); }
+                else if (InFront().Contains("SearchHost") || InFront().Contains("StartMenu")) { keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); } else { ShowWindowAsync(GetForegroundWindow(), 6); keybd_event(0x88, 0, 2, UIntPtr.Zero); }
                 await Task.Delay(500); window.Activate(); await Task.Delay(400);
             }
         }
