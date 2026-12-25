@@ -111,6 +111,10 @@ static class OddRoomChecks
         p.S.ValidateSettingsForPlay(); p.Frame(); p.Press(PhysicalKey.Enter); p.Frame(); string row = ((Array)p.Call("GetVisibleSettings")!).GetValue((int)p.Get("_sel")) is { } at0 ? (string)at0.GetType().GetField("Key")!.GetValue(at0)! : "";
         Check(p.S.CurrentView == "settings" && row == "server" && !p.S.HasPrompt, "OK leads to Server address", p.S.CurrentView + ", " + row); p.Shot("server-row");
         p.Press(PhysicalKey.Enter); Check(p.Box.IsVisible, "where Enter opens the text box"); p.Press(PhysicalKey.Escape); p.Call("GoBack"); p.Frame(); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "vanilla", "and back leads to Vanilla's menu", p.S.CurrentView + " " + p.Get("_playOpen"));
+        // (Direct connections is off on the official servers because the launcher writes it: by way of Offline it stayed so, and a LAN room was not announced)
+        string Direct(params string[] modes) { foreach (string mode in modes) { p.S.ChangeSetting("lobby", mode); p.S.Navigate("play"); p.S.Navigate("settings"); } return p.Text("online_direct.txt").Trim(); }
+        Check(Direct("auto", "lan") == "on" && Direct("auto", "offline", "lan") == "on", "from the official servers to LAN, by way of Offline too: Direct connections is on", p.Text("online_direct.txt").Trim());
+        p.S.ChangeSetting("direct", "off"); Check(Direct("offline", "lan") == "off", "an Off of the player's own stays through Offline", p.Text("online_direct.txt").Trim());
         // (lines written by hand: what the game can use is played, http:// is taken off)
         foreach (var (hand, line) in new[] { ("my.host", "my.host:39420"), ("http://my.host:39420", "my.host:39420"), ("my.host:39420 abc", "my.host:39420 abc"), ("3z000-03f43", "3Z000-03F43") })
         {

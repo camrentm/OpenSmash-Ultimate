@@ -202,6 +202,8 @@ public sealed partial class ClassicSurface
             SaveChange(()=>
             {
                 _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
+                // (Off there was the official servers', not the player's: from Offline on to LAN it stayed, and a room there was not announced)
+                if(value=="offline"&&OpenSmash.Core.OnlineSettings.OfficialServer(before)){_iniValues["direct"]=OpenSmash.Core.OnlineSettings.DirectDefault;_changedSettings.Add("direct");}
                 // (hosting keeps launcher.ini's remembered code: back to the private lobby with it)
                 if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
                 {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
