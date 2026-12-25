@@ -19,7 +19,8 @@ static class PadMenuChecks
         public (int X, int Y) L, R;
         public bool Disposed;
         public IReadOnlyList<PadDevice> Pads() => List.ToList();
-        public ISet<string> Pressed(uint id) => id == List[0].Id ? new HashSet<string>(Held) : new HashSet<string>();
+        public Dictionary<uint, string[]> HeldBy = new();   // (what another pad than the first holds)
+        public ISet<string> Pressed(uint id) => id == List[0].Id ? new HashSet<string>(Held) : new HashSet<string>(HeldBy.GetValueOrDefault(id) ?? []);
         public (int X, int Y) Stick(uint id, bool right) => id != List[0].Id ? (0, 0) : right ? R : L;
         public void Dispose() => Disposed = true;
     }
@@ -156,6 +157,25 @@ static class PadMenuChecks
                 var seen = new HashSet<string>(); var from = new Queue<string>(); from.Enqueue(s.RemapFocus);
                 while (from.TryDequeue(out var f)) foreach (string way in new[] { "dpup", "dpdown", "dpleft", "dpright" }) { Set("_remapFocus", f); Press(way); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
                 Check(seen.Contains(id), "pad layout: reaches " + id); Set("_remapFocus", id); Step();
+            }
+            // a button that moves nothing in the menus goes to its own box; left and right keep their height across the drawing
+            Check(s.RemapFocus == "remap:set:ZL", "pad layout: it opens on the first box at the left (" + s.RemapFocus + ")");
+            Press("dpright"); Check(s.RemapFocus == "remap:set:ZR", "pad layout: right of ZL is ZR, across the drawing (" + s.RemapFocus + ")"); Press("dpleft"); Check(s.RemapFocus == "remap:set:ZL", "pad layout: and left of it ZL again");
+            Press("rightshoulder"); Check(s.RemapFocus == "remap:set:R" && s.OnPadPage && s.Remap!.Capturing == null, "pad layout: a shoulder goes to its box (" + s.RemapFocus + ")");
+            Press("back"); Check(s.RemapFocus == "remap:set:MINUS", "pad layout: the small left button goes to its box");
+            Press("west"); Check(s.RemapFocus == "remap:set:Y", "pad layout: the left of the four goes to its box (" + s.RemapFocus + ")"); Press("dpright"); Check(s.RemapFocus == "remap:set:A", "pad layout: one step from there to A");
+            Press("leftstick"); Check(s.RemapFocus == "sticks:open" && !(bool)Get("_sticksOpen")!, "pad layout: a stick's click goes to the sticks");
+            Press("east"); Check((bool)Get("_sticksOpen")! && s.RemapFocus == "sticks:dz:0", "pad layout: the sticks open on the dead zone (" + s.RemapFocus + ")");
+            { var stops = new HashSet<string>(); foreach (string way in new[] { "dpdown", "dpdown", "dpdown", "dpright", "dpdown", "dpdown", "dpdown", "dpup", "dpup", "dpup", "dpup" }) { Press(way); stops.Add(s.RemapFocus); } Check(!stops.Contains("sticks:done") && stops.Contains("sticks:range:1"), "pad layout: Done is no stop with a controller: back closes the sticks"); }
+            Press("south"); Check(!(bool)Get("_sticksOpen")! && s.RemapFocus == "sticks:open", "pad layout: back closes them");
+            {   // another controller's button shows that one, until one is picked from the list
+                var second = new PadDevice(9, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"); pads.List.Add(second); typeof(RemapState).GetMethod("Scan", any)!.Invoke(s.Remap, []); Set("_menuScanAt", -1.0); Step();
+                pads.HeldBy[second.Id] = ["east"]; Step(); pads.HeldBy.Clear(); Step();
+                Check(s.Remap!.Selected == second && s.OnPadPage && s.Remap.Capturing == null, "pad layout: a press on another controller shows that one, and does nothing else");
+                Press("dpup"); Press("dpup"); Press("dpup"); Press("dpup"); Press("dpup"); Check(s.RemapFocus == "remap:pads", "pad layout: up from the top is the list of controllers (" + s.RemapFocus + ")");
+                Press("east"); Press("dpup"); Press("dpup"); Press("east"); Check(s.Remap.Selected == pro, "pad layout: the first one picked from the list");
+                pads.HeldBy[second.Id] = ["leftshoulder"]; Step(); pads.HeldBy.Clear(); Step(); Check(s.Remap.Selected == pro, "pad layout: once picked, the other's buttons leave it");
+                pads.List.Remove(second); typeof(RemapState).GetMethod("Scan", any)!.Invoke(s.Remap, []); Set("_menuScanAt", -1.0); Step();
             }
             To("remap:set:X"); Press("east");
             Check(s.Remap!.Capturing == "X", "pad layout: confirm waits for a button");

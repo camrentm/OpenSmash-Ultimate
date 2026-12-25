@@ -455,7 +455,19 @@ public sealed partial class ClassicSurface
         {
             // (out of its card at the box's height, along the gap beside the drawing where a card lies in the way, then straight to the button)
             float u = padW * s / 600, bx = padX + px * u, by = padY + (PadAbove(kind) + py) * u; bool atLeft = chosen.X + chosen.Width / 2 < bx;
-            float ax = atLeft ? chosen.Right + 7 * s : chosen.Left - 7 * s, ay = chosen.Y + chosen.Height / 2, gx = (atLeft ? left + side + between / 2 : right - between / 2) * s, gy = Math.Clamp(ay, (top + pickH + 12) * s, (stickY - 12) * s);
+            float ax = atLeft ? chosen.Right + 7 * s : chosen.Left - 7 * s, ay = chosen.Y + chosen.Height / 2, gx = (atLeft ? left + side + between / 2 : right - between / 2) * s, low = (top + pickH + 12) * s, high = (stickY - 12) * s;
+            // (it leaves the gap at the box's height, or where that keeps it clear of the other buttons)
+            float Clear(float from)
+            {
+                float least = 99 * u;
+                foreach (string other in PadProfile.Buttons) if (other != shown && PadSpot(kind, other) is var (ox, oy, or))
+                {
+                    float qx = padX + ox * u, qy = padY + (PadAbove(kind) + oy) * u, vx = bx - gx, vy = by - from, t = Math.Clamp(((qx - gx) * vx + (qy - from) * vy) / (vx * vx + vy * vy), 0, 1), ex = gx + t * vx - qx, ey = from + t * vy - qy;
+                    least = Math.Min(least, MathF.Sqrt(ex * ex + ey * ey) - or * u);
+                }
+                return least;
+            }
+            float gy = new[] { ay, by, by + 80 * u, by - 80 * u, by + 160 * u, by - 160 * u }.Select(v => Math.Clamp(v, low, high)).OrderByDescending(v => Math.Min(Clear(v), 6 * u)).First();
             float dx = bx - gx, dy = by - gy, far = MathF.Sqrt(dx * dx + dy * dy), stop = (pr + 9) * u;
             if (far > stop + 4 * s)
             {
