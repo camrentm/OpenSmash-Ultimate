@@ -250,7 +250,7 @@ public sealed partial class ClassicSurface
         if (_board != null)
         {
             if (!pad) { does[Key.Enter] = "Done"; does[Key.Escape] = "Cancel"; return; }
-            does[Key.Enter] = "Select"; does[Key.Escape] = BoardBacksOut ? "Cancel" : "Delete"; does[Key.F10] = "Done"; if (!_board.Code) does[Key.Space] = "Space bar";
+            does[Key.Enter] = "Select"; does[Key.Escape] = _board.Text.Length == 0 ? "Back" : "Delete"; does[Key.F10] = "Done"; if (!_board.Code) does[Key.Space] = "Space bar";
             return;
         }
         if (_folders is { } folders)

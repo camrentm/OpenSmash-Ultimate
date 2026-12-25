@@ -50,12 +50,13 @@ public sealed partial class ClassicSurface
         foreach (char c in text) if (!char.IsControl(c)) { if (full) { Refuse(Key.Right); break; } Sound(MenuSound.Type); _board.Text += c; full = _board.Text.Length >= _board.Max; }
     }
     void BoardDelete() { if (_board!.Text == "") { Bump(Key.Left); return; } Sound(MenuSound.Erase); if (_board.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
-    // Back on an empty room code leaves it, as that keyboard comes up by itself (PlayRoom.cs). In any other text back only takes letters away.
-    bool BoardBacksOut => _board is { Code: true, Text: "" };
+    double _boardDeleted = -9;   // (when a controller last deleted there)
     void BoardKeyDown(Key key)
     {
-        if (key == Key.Escape && _padKey && BoardBacksOut) Activate("key:cancel");
-        else if (key == Key.Escape && _padKey) BoardDelete();
+        // (a controller's back deletes; on an empty box it closes without saving, so that back leads back here too. Not in a row
+        // of quick presses: the one after the last letter would close it, and the next would leave the page.)
+        if (key == Key.Escape && _padKey && _board!.Text.Length == 0 && Now - _boardDeleted > .5) { _boardDeleted = -9; Activate("key:cancel"); }
+        else if (key == Key.Escape && _padKey) { if (_board!.Text.Length > 0) _boardDeleted = Now; BoardDelete(); }
         else if (key == Key.Escape) Activate("key:cancel");
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) Activate("key:done");
