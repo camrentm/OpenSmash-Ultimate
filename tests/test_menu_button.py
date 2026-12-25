@@ -123,6 +123,22 @@ class ColourBlocks(unittest.TestCase):
         self.assertEqual(len(mb.bc7_encode(p, n, n)), (n // 4) ** 2 * 16)
 
 
+class Sign(unittest.TestCase):
+    def test_runtime_knows_the_same_block(self):
+        import re
+        with open(os.path.join(ROOT, 'runtime', 'hle_hid.c'), encoding='utf-8') as f:
+            m = re.search(r'door_sign\[16\] = \{([^}]*)\}', f.read())
+        sign = bytes(int(v, 16) for v in m.group(1).split(','))
+        self.assertEqual(sign + bytes(16 - len(sign)), mb.SIGN)
+
+    def test_sign_is_a_clear_block_and_first(self):
+        self.assertEqual({p[3] for p in mb.bc7_values(mb.SIGN)}, {0})
+        arc = mb.make_layout(layout_arc())
+        tex = {n: b for n, b, _a in css_layout.sarc_read(arc)}[mb.TEXTURES]
+        w, h, bh, at, size, block = mb._one_level(tex, mb.PREVIEW, mb.BC7_SRGB)
+        self.assertEqual(mb.from_block_linear(tex[at:at + size], (w + 3) // 4 * block, (h + 3) // 4, bh)[:16], mb.SIGN)
+
+
 class BlockLinear(unittest.TestCase):
     def test_size(self):
         self.assertEqual(mb._level(280, 35, 2), (2, 20480))   # (140 x 140 in BC4: 5 GOBs across, 2 blocks of 4 down)

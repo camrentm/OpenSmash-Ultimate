@@ -19,6 +19,9 @@ OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and
     main_menu_lct_center_image_tutorial (colour, 4x4 blocks of BC7), the shop's own art. It is drawn again too
     (preview(): the mark, white with red lines, on a dark striped ground), every block in BC7's mode 6.
 
+    Its first block, in the clear corner, is a sign: the runtime knows the picture by it when the game draws it,
+    which is how it knows the button is the picked one and opens the menu on A itself (runtime/hle_hid.c).
+
 Nothing of the game is in this file: the layout is made from the player's own copy of it, and the picture is drawn
 by the code below."""
 import argparse
@@ -39,7 +42,7 @@ NAME, HELP = "OpenSmash", "Change OpenSmash settings"
 BC4_UNORM = 0x1D01
 BC7_SRGB = 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 2                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 3                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -346,6 +349,20 @@ def bc7_decode(data, w, h):
     return bytes(out)
 
 
+def _mark_block():
+    """The preview's first block (its top left corner, clear): a sign the runtime knows the picture by as the game
+    draws it (runtime/hle_hid.c door_sign), so it can tell that the button is the picked one. Mode 6, both ends
+    clear, their colours the letters O S m a s h, every pick the first end."""
+    bits, at = 1 << 6, 7
+    for letter in b"OSmash":
+        bits |= (letter & 0x7F) << at
+        at += 7
+    return bits.to_bytes(16, "little")
+
+
+SIGN = _mark_block()
+
+
 # ---- the layout's pictures (BNTX) ------------------------------------------------------------------------
 def textures(bntx):
     """{name: (format, width, height, levels, block height log2, offset of the data, its length)}."""
@@ -393,6 +410,8 @@ def put_picture(bntx, name, draw, fmt=BC4_UNORM):
     """`bntx` (a bytearray) with picture `name` drawn again: draw(w, h) gives its bytes (as read_picture's)."""
     w, h, bh, at, size, block = _one_level(bntx, name, fmt)
     blocks = (bc7_encode if fmt == BC7_SRGB else bc4_encode)(draw(w, h), w, h)
+    if fmt == BC7_SRGB:
+        blocks = SIGN + blocks[16:]
     bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 

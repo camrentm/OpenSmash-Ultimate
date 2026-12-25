@@ -254,6 +254,39 @@ static u64 keyboard_buttons(i32 *lx, i32 *ly, i32 *rx, i32 *ry) {
  * logic frame, and the sampling number follows the logic frame. */
 void rb_pad(u32 id, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i32 *rt);
 int rb_pad_sampling(u64 *sampling);
+/* ---- SSBU_SHOP_MENU=1 (a trial): A on the main menu's OpenSmash button opens the menu at once ------------------
+ * The game darkens the picture for about 0.3 s before it asks for the shop (hle_applet.c), a black moment before the
+ * menu. So the press is taken here instead: while the button is the picked one, a new A opens the menu and is not
+ * given to the game, which then neither darkens nor asks. The button is known to be picked by its round preview being
+ * drawn: tools/menu_button.py draws that picture with door_sign as its first block, and the renderer notes each
+ * frame it is used in (gfx_door_seen: Direct3D 11 only; with another renderer, or a preview the game draws without
+ * showing it, nothing is taken here and the game's own call opens the menu as before). */
+const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
+u64 gfx_door_seen;                 /* the frame (frames shown + 1) the preview was last used for a draw; 0 never */
+extern u64 gfx_stat_presented;
+void menu_request_open(void);      /* gpu_menu.c */
+
+static void door_press(u32 id, u64 *buttons) {
+    static int on = -1;
+    static u8 held[8], taken[8];
+    static int picked;
+    if (on < 0) { const char *e = getenv("SSBU_SHOP_MENU"); on = e && *e == '1'; }
+    if (!on || id >= 8) return;
+    int now = gfx_door_seen && gfx_stat_presented + 1 - gfx_door_seen <= 3;
+    if (now != picked) {
+        picked = now;
+        fprintf(stderr, "[applet] the OpenSmash button is %s\n", now ? "the picked one: A opens the menu" : "no longer the picked one");
+    }
+    if (!(*buttons & 1ull << B_A)) { held[id] = taken[id] = 0; return; }
+    if (!held[id] && now) {
+        taken[id] = 1;
+        fprintf(stderr, "[applet] A on the OpenSmash button: the settings menu opens (SSBU_SHOP_MENU=1)\n");
+        menu_request_open();
+    }
+    held[id] = 1;
+    if (taken[id]) *buttons &= ~(1ull << B_A);   /* (not the game's, for as long as it is held) */
+}
+
 static void npad_state(u64 out, u32 id, u32 style) {
     u64 buttons = 0;
     i32 lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
@@ -275,6 +308,7 @@ static void npad_state(u64 out, u32 id, u32 style) {
         if (menu_blocks_input() || (input_gate && !bench_on() && !input_seq_on() && !getenv("SSBU_INPUT"))) {
             buttons = 0; lx = ly = rx = ry = 0;   /* (the menu, or the shader preparation, has them; still connected) */
         }
+        door_press(id, &buttons);
         rb_pad(id, &buttons, &lx, &ly, &rx, &ry, &lt, &rt);
         if (id == NPAD_NO1) { void vi_lat_poll(u64 b); vi_lat_poll(buttons); }   /* (SSBU_LAT_TRACE: ipc_vi.c) */
         {
