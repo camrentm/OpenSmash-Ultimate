@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface : Control
     public string GameFolder => _gamePath;
     public string KeysFolder => _keysPath;
     public string FirmwareFolder => _fwPath;
-    public string Username => _username.Text?.Trim() ?? "";
+    public string Username => OpenSmash.Core.OnlineInput.Name(_username.Text);
     public bool Shortcuts => _optShortcuts;
     public bool Firewall => _optFirewall;
     public bool Shaders => _optShaders;

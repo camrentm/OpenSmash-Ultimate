@@ -108,11 +108,15 @@ public sealed partial class ClassicSurface
         }
     }
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
+    // (OpenSmash.Core.OnlineSettings: a code, a host:port; and OnlineInput: one the game can use)
+    static string MissingOnline(string lobby,string code,string host)=>OpenSmash.Core.OnlineSettings.Missing(lobby,code,lobby=="custom"?OpenSmash.Core.OnlineInput.Server(host)??"":host);
     public bool ValidateSettingsForPlay()
     {
         CommitEdit();if(!_settingsLoaded)LoadSettings();
         string lobby=GameLobby(),code=GetSetting("code").Replace(" ",""),host=GetSetting("server").Trim();
-        string missing=OpenSmash.Core.OnlineSettings.Missing(lobby,code,host);   // (OpenSmash.Core.OnlineSettings: a code, a host:port)
+        // (a line written by hand that the game could not use as it stands, http:// in front: made one it can)
+        if(lobby=="custom"&&OpenSmash.Core.OnlineInput.Server(host) is {} usable&&usable!=host){_iniValues["server"]=host=usable;_changedSettings.Add("server");}
+        string missing=MissingOnline(lobby,code,host);
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
         if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
         if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
@@ -159,6 +163,7 @@ public sealed partial class ClassicSurface
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
+            if(key=="room_server")value=OpenSmash.Core.OnlineInput.Address(value);
             SaveChange(()=>{_iniValues[key]=value;_changedSettings.Add(key);});
             InvalidateVisual();return;
         }
@@ -190,7 +195,8 @@ public sealed partial class ClassicSurface
             InvalidateVisual();return;
         }
         // (shown as it is saved: a code has no spaces, and a line that starts with # is a comment to the game, a name so begun was lost)
-        if(key=="code")value=value.Replace(" ","");else if(key=="name")value=value.TrimStart('#',' ').TrimEnd();
+        // (and as the game can use it: OpenSmash.Core/OnlineInput.cs. A server that is none stays as typed, and Play asks for one)
+        if(key=="code")value=OpenSmash.Core.OnlineInput.LobbyCode(value);else if(key=="name")value=OpenSmash.Core.OnlineInput.Name(value);else if(key=="server")value=OpenSmash.Core.OnlineInput.Server(value)??value.Trim();
         SaveChange(()=>
         {
             _changedSettings.Add(key);
@@ -243,7 +249,7 @@ public sealed partial class ClassicSurface
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
-            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
+            int longest=setting.Key switch{"room_server" or "server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
             if(setting.Text&&_padKey){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;

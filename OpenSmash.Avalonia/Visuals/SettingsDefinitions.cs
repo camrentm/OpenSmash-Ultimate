@@ -412,7 +412,7 @@ void InitializeSettings() {
             string host = _iniValues.GetValueOrDefault("server", "").Trim();
             // (a private lobby needs its code, a server of one's own its host:port: until then the game's file keeps the
             // last complete choice - never a made-up address)
-            bool serverReady = OpenSmash.Core.OnlineSettings.Missing(lobby, code, host) == null;
+            bool serverReady = MissingOnline(lobby, code, host) == null;
             // Only what was changed here since the files were read: the game's own settings menu (Esc) writes these
             // files too, while the launcher waits for the game to close.
             string display = Project.ConfigFile("display.ini"), pads = Project.ConfigFile("controllers.ini");
