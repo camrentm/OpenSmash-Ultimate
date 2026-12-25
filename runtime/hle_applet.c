@@ -11,6 +11,7 @@
 
 void watchdog_pause(int on);   /* debug_watchdog.c */
 void menu_request_open(void);   /* gpu_menu.c */
+int menu_run_open(void);   /* gpu_menu.c */
 int menu_osk_run(const char *title, const char *guide, const char *initial, int min_len, int max_len, char *out, size_t cap);   /* gpu_menu.c */
 
 #define R_CANCELED RESULT(162, 1)         /* "the user closed the applet" */
@@ -392,14 +393,31 @@ HLE(_ZN2nn5swkbd12ShowKeyboardEPNS0_6StringERKNS0_15ShowKeyboardArgE) {
 #endif
 
 /* The shop: unavailable offline, so each call answers "closed by the player".
- * SSBU_SHOP_MENU=1 (a trial, off by default): the call also opens the settings menu (gpu_menu.h menu_request_open), which
- * makes the main menu's Nintendo eShop button (its Lua's common.show_eshop, the name in the menu's own script) a way into
- * that menu. Which of the four the button calls is not known: the log line of each call says. */
+ * SSBU_SHOP_MENU=1 (a trial, off by default): the call also opens the settings menu, which makes the main menu's
+ * Nintendo eShop button (its Lua's common.show_eshop; it calls ShowShopAddOnContentList with a user) a way into that
+ * menu. The game waits in the call until the menu is closed, as it would for the console's shop (gpu_menu.h
+ * menu_run_open): it darkens the picture before the call and brightens it after, so the menu stands on the dark
+ * picture in between. SSBU_SHOP_MENU_WAIT=0, or a renderer that can't show a frame again: the call returns at once
+ * and the menu opens over the running game (menu_request_open). tools/menu_button.py gives the button OpenSmash's
+ * name and picture under the same switch. The log line of each call says which of the four it was. */
 static void shop(Cpu *c, const char *which) {
-    static int on = -1;
-    if (on < 0) { const char *e = getenv("SSBU_SHOP_MENU"); on = e && *e == '1'; }
+    static int on = -1, wait = 1;
+    if (on < 0) {
+        const char *e = getenv("SSBU_SHOP_MENU"), *w = getenv("SSBU_SHOP_MENU_WAIT");
+        on = e && *e == '1';
+        wait = !(w && *w == '0');
+    }
     fprintf(stderr, "[applet] the game asked for the shop (%s)%s\n", which, on ? ": the settings menu opens (SSBU_SHOP_MENU=1)" : "");
-    if (on) menu_request_open();
+    if (on) {
+        int waited = 0;
+        if (wait) {
+            watchdog_pause(1);   /* (the game waits for the menu: no frames of its own meanwhile) */
+            waited = menu_run_open();
+            watchdog_pause(0);
+        }
+        if (waited) fprintf(stderr, "[applet] the settings menu was closed: the game goes on\n");
+        else menu_request_open();
+    }
     c->x[0] = R_CANCELED;
 }
 HLE(_ZN2nn2ec19ShowShopProductListEPKNS0_5NsUidEiPKcRKNS_7account10UserHandleE) { shop(c, "ShowShopProductList"); }

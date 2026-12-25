@@ -4750,3 +4750,21 @@ int menu_osk_run(const char *title, const char *guide, const char *initial, int 
     InterlockedExchange(&osk_state, 0);
     return ok;
 }
+
+/* (hle_applet.c, on the game's thread) the menu opened by the game and kept until the player closes it, the last
+ * frame shown again under it while the game waits, as it would wait for the console's shop. The game darkens the
+ * picture before it asks, so the menu stands on that dark picture and the game brightens it again once this
+ * returns: no bright main menu flashing up in between. 1 opened and closed, 0 not here (the renderer can't show a
+ * frame again: the caller opens it over the running game, menu_request_open). */
+int menu_run_open(void)
+{
+    if (!gfx_present_again())
+        return 0;
+    menu_request_open();
+    do
+    { /* (the next present takes the request and opens it; one that can't open leaves neither set) */
+        gfx_present_again();
+        Sleep(16);
+    } while (open_request || open_);
+    return 1;
+}

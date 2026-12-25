@@ -33,5 +33,8 @@ void menu_draw(float w, float h);
 /* Opens the menu at the next present, as the Home button would (from any thread; nothing if it is open): the main
  * menu's Nintendo eShop button under SSBU_SHOP_MENU=1 (hle_applet.c). */
 void menu_request_open(void);
+/* The same from the game's own thread, which waits here until the menu is closed again (the last frame shown again
+ * under it, as for the game's text box): 1, or 0 where the renderer can't show a frame again (nothing was opened). */
+int menu_run_open(void);
 void menu_toast(const char *text);
 void menu_toast_for(const char *text, unsigned ms);   /* (the same, shown ms from its first draw) */
