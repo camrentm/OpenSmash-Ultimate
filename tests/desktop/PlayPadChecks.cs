@@ -95,7 +95,7 @@ static class PlayPadChecks
 
         // ---- a private room ----
         Go("DRADAA", "play:room:host", "hosting a room"); Say(asked.Contains("room:host"), "the room is asked for");
-        Go("DRADADA", "key:0", "joining starts on the keyboard for the code"); Say(Hint("B") == "Back", "with nothing typed back leaves it");
+        Go("DRADADA", "key:0", "joining starts on the keyboard for the code"); Say(Hint("B") == "Cancel", "with nothing typed back leaves it");
         Go("AB", "key:0", "back takes a letter away", home: false); Go("B", "play:room:code", "and leaves the empty keyboard", home: false); Go("B", "play:room:join", "then the page", home: false); Go("BB", "play:open:vanilla", "and so on to the panels", home: false);
         Go("DRADADA", "key:0", "the keyboard again"); foreach (char c in "3Z00003F43") s.Activate("key:" + char.ToLowerInvariant(c)); Step(); Say(At() == "key:done", "a whole code goes on to Done");
         Go("AA", "play:room:go", "Done, then Join", home: false); Say(asked.Contains("room:join"), "the room is joined");

@@ -39,6 +39,13 @@ if(args.Contains("--pad-faults"))
     try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--same"))
+{   // (only whether the same button does the same on every page, SameEverywhereChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-same-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{SameEverywhereChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--signs"))
 {   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
@@ -586,6 +593,7 @@ try
     PadMenuChecks.Run(root);
     PadFaultChecks.Run(root);
     PadSignChecks.Run(root);
+    SameEverywhereChecks.Run(root);
     BrowseChecks.Run(root,null);
     PlayPadChecks.Run(root);
     PlayTriesChecks.Run(root);

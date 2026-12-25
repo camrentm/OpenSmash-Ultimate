@@ -233,7 +233,7 @@ public sealed partial class ClassicSurface
     void PadFind()
     {
         if (!PadFindHere) return;
-        if (_view == "profile") SearchFighters();   // (ProfileArtwork.cs)
+        if (_view == "profile") { SearchFighters(); Sound(MenuSound.Choose); }   // (ProfileArtwork.cs)
         else if (_view == "mods") { _padKey = true; try { Activate("modfind"); } finally { _padKey = false; } }
         else _ = MarketplaceScript("window.__osm&&window.__osm.find()");
     }

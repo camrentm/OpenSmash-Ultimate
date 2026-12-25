@@ -1096,6 +1096,7 @@ public sealed partial class ClassicSurface
         DrawMark(g, "find", new Turn(fz / 48, 0, tx, y + (searchH - fz) / 2).At, TilePale(PageColor()));
         if (_fighterQuery == "") ArtworkTheme.Label(g, "Type to search", FB(15 * s), A(ArtworkTheme.Muted), tx + 28 * s, y, searchH);
         else DrawName(g, _fighterQuery, FB(15 * s, true), ArtworkTheme.Text, tx + 28 * s, y, searchH);
+        if (_used == UsedLast.Pad && _fighterQuery == "" && SignFor(Key.F3) is { } sign) { float z = MathF.Round(23 * s); PaintSign(g, sign, x + w - SignWidth(sign, z) - 10 * s, y + searchH / 2, z); }   // (in the box, as on Mods: PadSigns.cs)
         if (_fighterQuery != "" && (Now % 1 < .6 || Life < 1))
         {
             float qw = ArtworkTheme.TextWidth(g, _fighterQuery, FB(15 * s, true), 0, false);
@@ -1176,6 +1177,8 @@ public sealed partial class ClassicSurface
         {
             if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!(ReplaysMove(key) ?? ProfileMove(key))) Bump(key); return true; }
             if (key == Key.Delete && ReplayToDelete is { } replay) { ReplayDelete(replay); return true; }   // (ReplaysArtwork.cs)
+            // (on the open tab confirm goes on to what it shows, as from a category in Settings)
+            if (key == Key.Enter && _profSel == "comp:tab:" + _profTab) { _keys = true; if (!(ReplaysMove(Key.Down) ?? ProfileMove(Key.Down))) Bump(Key.Down); return true; }
             if (key == Key.Enter && _profSel != "") { Activate(_profSel); return true; }
             return false;
         }
