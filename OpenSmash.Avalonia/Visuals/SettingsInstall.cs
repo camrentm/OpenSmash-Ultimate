@@ -48,6 +48,16 @@ public sealed partial class ClassicSurface
         return h;
     }
 
+    // A button that was pressed and has its work under way stays the chosen one, greyed: the choice went on to another button, which
+    // the next press set off (Check for updates, then Report a problem in the browser). Pressed again it only says no.
+    readonly HashSet<string> _greyed = [];
+    bool Waits(string id, bool enabled)
+    {
+        bool waits = !enabled && !IsInstaller && _keys && _hover == id && !HasPrompt && (id.StartsWith("update:") || id.StartsWith("dlc:") || id.StartsWith("storage:"));
+        if (waits) _greyed.Add(id); else _greyed.Remove(id);
+        return waits;
+    }
+
     // The versions of this copy and of its game, looked up in their files again every few seconds, not for every frame.
     (string Root, double At, string Copy, string Game) _versions = ("", -100, "", "");
     (string Copy, string Game) Versions()

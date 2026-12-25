@@ -13,6 +13,7 @@ if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-ch
 if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else UnixWindowChecks.Run(); return; }
 if (args.Contains("--real-pad")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealPadChecks.Run(); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
+if (args.Contains("--handover")) { HandoverChecks.Run(args); return; }
 if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
 if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
 if (args.Contains("--process-fixture"))
@@ -113,6 +114,13 @@ if(args.Contains("--stress"))
     if(args.Contains("memory")){string only=Directory.CreateTempSubdirectory("opensmash-memory-").FullName;try{StabilityChecks.Memory(only,args.Select(a=>int.TryParse(a,out int n)?n:0).Append(60).First(n=>n>15));}finally{Directory.Delete(only,true);}return;}
     StressChecks.Longer(args);return;
 }
+if(args.Contains("--setup-pad"))
+{   // (only setup and the pages under Manage install with a controller, SetupPadChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-setup-pad-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{SetupPadChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--browse"))
 {   // (only what the launcher and Browse mods tell each other with a controller, BrowseChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-browse-").FullName;
@@ -125,6 +133,13 @@ if(args.Contains("--pad-tour"))
     string only=Directory.CreateTempSubdirectory("opensmash-pads-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--play-pad"))
+{   // (only Play and what it opens with a controller, PlayPadChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-play-pad-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PlayPadChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--input-fixture"))
@@ -524,7 +539,7 @@ try
         surface.Navigate("setup");
         Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","changing the game files reopens setup for a built game");
         surface.Activate("act:home");
-        Check(!surface.IsInstaller&&surface.CurrentView=="play","setup opened from Settings has a way back to the launcher");
+        Check(!surface.IsInstaller&&surface.CurrentView=="settings","setup opened from Settings leads back there");
     }
     surface.SetProject(project,forceInstaller:true);
     Check(surface.IsInstaller,"explicit installer mode still opens setup for built projects");
@@ -566,8 +581,10 @@ try
     PadFaultChecks.Run(root);
     PadSignChecks.Run(root);
     BrowseChecks.Run(root,null);
+    PlayPadChecks.Run(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
+    SetupPadChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     ProfileChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

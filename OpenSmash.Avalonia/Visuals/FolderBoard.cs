@@ -29,9 +29,18 @@ public sealed partial class ClassicSurface
 
     /// <summary>asks for a folder; null when none was chosen</summary>
     /// <param name="start">where to begin: the folder chosen before, or "" for the places of this computer</param>
-    /// <param name="file">a file the folder should hold: the folders that do have a check mark</param>
+    /// <param name="file">a file the folder should hold, or endings such as "*.nsp|*.xci": the folders that do have a check mark</param>
     public async Task<string?> ChooseFolder(string title, string start = "", string file = "", string found = "", params string[] places)
-        => (await OpenFolders(new() { Title = title, FitText = found, Fits = file == "" ? null : at => File.Exists(Path.Combine(at, file)), Places = places }, start)).FirstOrDefault();
+        => (await OpenFolders(new() { Title = title, FitText = found, Fits = file == "" ? null : at => Holds(at, file), Places = places }, start)).FirstOrDefault();
+
+    // (an emulator's game folder has each .nca as a folder of that name, Ryujinx' way)
+    internal static bool Holds(string at, string file)
+    {
+        if (!file.StartsWith('*')) return File.Exists(Path.Combine(at, file));
+        string[] endings = file.Split('|').Select(e => e[1..]).ToArray();
+        try { return Directory.EnumerateFileSystemEntries(at).Take(2000).Any(e => endings.Contains(Path.GetExtension(e), StringComparer.OrdinalIgnoreCase)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
 
     /// <summary>asks for files; none when nothing was chosen</summary>
     /// <param name="endings">those that are shown: .zip</param>
@@ -203,7 +212,7 @@ public sealed partial class ClassicSurface
                 g.Restore(lean); if (i >= f.First && i < f.First + FolderRows) AddHit(id, left, list + (i - f.First) * pitch, rw, rowH);
             }
         if (chosen < 0) OptSince("");
-        if (f.Rows.Count == 0 && !f.Reading) ArtworkTheme.DrawText(g, f.Trouble != "" ? f.Trouble : f.Files != null ? "Nothing to choose in here." : "No folders in here.", FB(19 * s), A(Color.FromArgb(255, 96, 106, 116)), left, list, inner, FolderRows * pitch - 20 * s, StringAlignment.Center);
+        if (f.Rows.Count == 0 && !f.Reading) ArtworkTheme.DrawText(g, f.Trouble != "" ? f.Trouble : f.Files != null ? "Nothing to choose in here." : f.AtFits ? "No more folders in here." : "No folders in here.", FB(19 * s), A(Color.FromArgb(255, 96, 106, 116)), left, list, inner, FolderRows * pitch - 20 * s, StringAlignment.Center);
         g.Restore(clip); _alpha = e;
         if (bar > 0)
         {   // how far down the list is

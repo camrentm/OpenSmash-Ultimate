@@ -217,7 +217,7 @@ static class PadTourChecks
         });
         Tasks("room", () =>
         {
-            Do("play:open:vanilla"); Do("play:vanilla:room"); Do("play:room:join"); Press("south"); Step();
+            Do("play:open:vanilla"); Do("play:vanilla:room"); Do("play:room:join"); Step(); Step();
             Type("3Z00003F43"); Say(On() == "key:done", "a whole room code goes on to Done"); Press("south"); Step(); Do("play:room:go");
             Say(asked.LastOrDefault() == "room:join" && (string)Get("_roomTyped")! == "3Z00003F43", "a room is joined with its code");
             for (int i = 0; i < 6 && (string)Get("_playOpen")! != ""; i++) { Press("east"); Step(); } Say((string)Get("_playOpen")! == "" && s.CurrentView == "play", "back leads out to Play again");

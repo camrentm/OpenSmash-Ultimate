@@ -253,7 +253,7 @@ public sealed partial class ClassicSurface
             bool stopped = false;
             if (_padsOpen) { _padsOpen = false; _remapFocus = _keys ? "remap:pads" : ""; return true; }
             Said(() => stopped = _remap?.CancelCapture() == true || _sticks?.Cancel() == true);
-            if (!stopped) { if (_sticksOpen) CloseSticks(); else LeavePads(); }
+            if (!stopped) { if (_sticksOpen) CloseSticks(); else if (!BackToPlay()) LeavePads(); }
             return true;
         }
         var items = PadItems();
@@ -520,7 +520,7 @@ public sealed partial class ClassicSurface
         // opened: the two beside each other, as large as the page
         void Sticks()
         {
-            float half = (wide - between) / 2, under = ComesUp("sticks"), slide = roomy ? 54 : 40, y = top + pickH + 14 + under, room = strip - 14 - y + under, rad = Math.Clamp((room - title - 36 - 2 * slide) / 2, 40, Math.Min(100, half * .24f)), h = title + 36 + 2 * rad + 2 * slide;
+            float half = (wide - between) / 2, under = ComesUp("sticks"), slide = roomy ? 54 : 40, y = top + pickH + 14 + under, room = strip - 14 - y + under, rad = Within((room - title - 36 - 2 * slide) / 2, 40, Math.Min(100, half * .24f)), h = title + 36 + 2 * rad + 2 * slide;
             for (int k = 0; k < 2; k++) PadStick(g, k, k == 0 ? "Left stick" : cube ? "C-stick" : "Right stick", left + k * (half + between), y, half, h, title, inset, rad, slide, layout, ready, Cell);
             float bw = Math.Min(200, wide); bool on = _keys && _hover == "" && !InColumn && _remapFocus == "sticks:done"; strip = Math.Min(strip, y - under + h + 18);
             OptButton(g, "sticks:done", "Done", "check", (left + (wide - bw) / 2) * s, strip * s, bw * s, stripH * s, !measuring, on, "Done"); end = strip + stripH;

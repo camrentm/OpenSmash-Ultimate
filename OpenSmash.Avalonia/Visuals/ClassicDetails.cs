@@ -251,6 +251,8 @@ public sealed partial class ClassicSurface
         catch(Exception error){_storageText=error.Message;}
         finally{_storageBusy=false;if(!ok)_storageFailed=_settingsPageAt;InvalidateVisual();}
     }
+    /// <summary>the folders are on their way to another drive, which takes minutes</summary>
+    public void MovingStorage(string to) { _storageBusy=true;_storageText=OpenSmash.Launcher.UiLocale.Format("Moving the game's files to {0}. Keep the launcher open.",to);InvalidateVisual(); }
     double? _storageFailed;   // (the page as it was opened when the folders could not be read)
     public void SetStorageResult(string text) { _storageText=text;_storageFailed=null;_storageBusy=false;InvalidateVisual(); }
 

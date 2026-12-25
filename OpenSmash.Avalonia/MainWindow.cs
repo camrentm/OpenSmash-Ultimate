@@ -210,7 +210,8 @@ public sealed partial class MainWindow : Window
                 case "project:choose":await ChooseProject();break;
                 case "bootstrap:browse":await ChooseBootstrapParent();break;
                 case "bootstrap:download":await DownloadProject();break;
-                case "bootstrap:cancel":CancelDownload();break;
+                case "bootstrap:cancel":
+                    if(_bootstrapCancel is{IsCancellationRequested:false})Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",CancelDownload,"Stop","Keep going");break;
                 case "play":await Play();break;
                 case "play:stop":StopStart();break;   // (MainWindow.Play.cs)
                 case "room:host":case "room:join":await StartRoom(host:id=="room:host");break;   // (the private room's menu: MainWindow.HostJoin.cs)
@@ -222,7 +223,7 @@ public sealed partial class MainWindow : Window
                 case "shaders:cancel":_shaderCancel?.Cancel();break;
                 case "pick:game":case "pick:keys":case "pick:firmware":
                     bool keys=id=="pick:keys";
-                    if(await PickFolder(keys?"Choose the folder with your keys":id=="pick:game"?"Choose the folder with your game files":"Choose the folder with your firmware",keys?"Keys":id=="pick:game"?"Game files":"Firmware",Surface.FolderOf(id[5..]),keys?"prod.keys":"",keys?"prod.keys found":"",keys?KeyPlaces():[]) is { } folder)Surface.SetFolder(id[5..],folder);break;
+                    if(await PickFolder(keys?"Choose the folder with your keys":id=="pick:game"?"Choose the folder with your game files":"Choose the folder with your firmware",keys?"Keys":id=="pick:game"?"Game files":"Firmware",Surface.FolderOf(id[5..]),keys?"prod.keys":id=="pick:game"?GameFileNames:"*.nca",keys?"prod.keys found":id=="pick:game"?"Game files found":"Firmware found",keys?KeyPlaces():[]) is { } folder)Surface.SetFolder(id[5..],folder);break;
                 case "clear:firmware":Surface.SetFolder("firmware","");break;
                 case "act:check" when Surface.IsInstaller:await CheckFiles();break;
                 case "act:install":case "act:resume":await Install();break;
@@ -265,13 +266,13 @@ public sealed partial class MainWindow : Window
                     string pads=RequireProject().ConfigFile("controllers.ini");if(!File.Exists(pads))File.WriteAllText(pads,"[general]\nkeyboard_player = 1\nbackground = 1\n");Commands.OpenPath(pads);break;
                 case "update:check":await CheckUpdates();break;
                 case "update:apply":await ApplyUpdate();break;
-                case "update:build":await RebuildAll();break;   // Maintenance.cs
+                case "update:build":AskRebuildAll();break;   // Maintenance.cs
                 case "update:report":ReportProblem();break;   // Maintenance.cs
                 case "storage:shaders":AskRebuildShaders();break;   // Shaders.cs
                 case "dlc:files":case "dlc:folder":await DlcAdd(folder:id=="dlc:folder");break;   // MainWindow.Dlc.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
                 case "storage:move":
-                    if(await PickFolder("Choose where the game's files go","Move game files") is { } target)Surface.Confirm("Move game files?",OpenSmash.Launcher.UiLocale.Format("Move the game's files to {0}? Close the game first. This can take a while.",target),async()=>{try{Surface.SetStorageResult(await Python("data_location.py","--move",target));}catch(Exception error){Surface.Alert("Move stopped",error.Message);}},"Move");break;
+                    if(await PickFolder("Choose where the game's files go","Move game files") is { } target)Surface.Confirm("Move game files?",OpenSmash.Launcher.UiLocale.Format("Move the game's files to {0}? Close the game first. This can take a while.",target),()=>_=MoveStorage(target),"Move");break;   // Maintenance.cs
                 default:
                     if(id.StartsWith("modfolder:"))
                     {   // (deleted by hand since the list was read: opening it would do nothing, or show another folder)

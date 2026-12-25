@@ -3,6 +3,7 @@
 // state's (ArenaText.Buttons, the same as the Windows launcher's). Windows only: SSBU Arena has no Linux or macOS build.
 using System.Drawing;
 using System.Globalization;
+using Avalonia.Input;
 using OpenSmash.Core;
 using OpenSmash.Core.Arena;
 using OpenSmash.Launcher;
@@ -59,8 +60,13 @@ public sealed partial class ClassicSurface
         if (!RankedShown) return true;
         if (id == "play:arena:settings")
         {
-            Navigate("settings");
-            if (Array.FindIndex(_settingsTabs, t => t.Name == "SSBU Arena") is >= 0 and var tab) Activate("tab:" + tab);
+            OpenFromPlay("arena", id, "settings", () =>
+            {
+                Navigate("settings");
+                if (Array.FindIndex(_settingsTabs, t => t.Name == "SSBU Arena") is not (>= 0 and var tab)) return;
+                Activate("tab:" + tab);
+                if (InColumn && _used != UsedLast.Mouse) HandleColumnKey(Key.Right);   // (its options are what was asked for, not the categories)
+            });
             return true;
         }
         var buttons = RankedButtons();

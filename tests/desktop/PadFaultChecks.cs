@@ -153,14 +153,36 @@ static class PadFaultChecks
             }
             finally { if (OperatingSystem.IsWindows()) File.SetAttributes(ini, FileAttributes.Normal); else File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); if (s.HasPrompt) s.Activate("modal:yes"); Step(); }
 
+            // the keyboard on the screen: back deletes, and on an empty box a press of its own closes it without saving
+            With(one); ToRow("Online", "name"); name = s.GetSetting("name"); s.ChangeSetting("name", "ab"); Step();
+            Press(one, "south"); Check(s.BoardText == "ab", "(the keyboard is open with the name)");
+            for (int i = 0; i < 6; i++) Press(one, "east"); Check(s.BoardText == "" && Open() == "Online", "keyboard on the screen: back pressed quickly deletes to the end and neither closes it nor leaves the page");
+            Step(1); Press(one, "east"); Check(s.BoardText == null && Open() == "Online" && s.GetSetting("name") == "ab", "keyboard on the screen: back on the empty box closes it, and the name is as it was (" + s.GetSetting("name") + ")");
+            s.ChangeSetting("name", name);
+
+            // Controls in a very narrow window: the opened sticks are painted (their size was clamped between 40 and less than 40)
+            With(one); window.Width = 400; window.Height = 900; Step(); s.Activate("tab:" + Tab("Controls")); Step(); Set("_sideColumn", false); Step();
+            string narrow = ""; try { s.Activate("sticks:open"); Step(); Step(); } catch (Exception e) { narrow = e.GetBaseException().Message; }
+            window.Width = 1280; window.Height = 720; Step();
+            Check(narrow == "", "Controls at 400 pixels wide: the opened sticks are painted " + narrow);
+
+            // Mods: one of the buttons over the list is chosen, the last mod goes (removed outside the launcher), and for a controller that bar is then empty
+            With(one); s.Activate("nav:mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
+            string empty = ""; try { Press(one, "dpleft"); Press(one, "dpright"); Press(one, "dpdown"); Press(one, "dpup"); } catch (Exception e) { empty = e.GetBaseException().Message; }
+            Check(empty == "", "Mods without a mod while a button over the list is chosen, a controller's arrows: nothing is thrown " + empty);
+
+            // News without a post (none arrived yet, or no connection): a trigger's jump has nowhere to go
+            With(one); s.Activate("nav:news"); Step(); Set("_news", new List<Notice>()); Step();
+            string none = ""; try { Press(one, "righttrigger"); Press(one, "lefttrigger"); } catch (Exception e) { none = e.GetBaseException().Message; }
+            Check(none == "", "News without a post, a trigger: nothing is thrown " + none);
+
             // two controllers: the one whose slider is held is unplugged, and the other one's back button must not write into its own section
             File.WriteAllText(ini, "[general]\nkeyboard_player = 0\n");
             With(one, two); s.Activate("tab:" + Tab("Controls")); Step(); Set("_sideColumn", false); Step(); Step();
             Check(s.OnPadPage && s.Sticks?.Selected?.Id == one.Id, "(Controls shows the first controller: " + s.Sticks?.Selected?.Name + ")");
             s.Sticks!.SetDeadzone(0, 20); s.Activate("sticks:open"); Step(); Set("_keys", true); Set("_remapFocus", "sticks:dz:0"); Step();
             Press(one, "south"); Check(Get("_editRow") as string == "sticks:dz:0", "(the first controller's dead zone is held)");
-            pads.List.Remove(one); for (int i = 0; i < 90; i++) Step();
-            for (var c = System.Diagnostics.Stopwatch.StartNew(); s.Sticks.Selected?.Id == one.Id && c.Elapsed.TotalSeconds < 5;) Step();   // (the page looks once a second by the real clock, which 90 steps can be shorter than)
+            pads.List.Remove(one); var gone = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 90 || gone.ElapsedMilliseconds < 1300; i++) Step();   // (that page looks for controllers once in a real second)
             Check(s.Sticks.Selected?.Id != one.Id, "(the first controller is gone)");
             int before = s.Sticks.Selected == null ? -1 : s.Sticks.Deadzone[0];
             Press(two, "east"); Press(two, "dpright"); Press(two, "dpright");

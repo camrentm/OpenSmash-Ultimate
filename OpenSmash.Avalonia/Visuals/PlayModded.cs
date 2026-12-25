@@ -19,9 +19,9 @@ public sealed partial class ClassicSurface
     {
         switch (id)
         {
-            case "play:mods:list": Navigate("mods"); return true;
-            case "play:mods:get": ActionRequested?.Invoke("act:browse"); return true;
-            case "play:mods:presets": Navigate("presets"); _presetsFromPlay = true; return true;
+            case "play:mods:list": OpenFromPlay("mods", id, "mods", () => Navigate("mods")); return true;   // (PlayReturn.cs)
+            case "play:mods:get": OpenFromPlay("mods", id, "mods_browser", () => ActionRequested?.Invoke("act:browse")); return true;
+            case "play:mods:presets": OpenFromPlay("mods", id, "presets", () => Navigate("presets")); return true;
             default: return false;
         }
     }
