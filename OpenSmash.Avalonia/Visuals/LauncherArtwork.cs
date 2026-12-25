@@ -182,7 +182,7 @@ public sealed partial class ClassicSurface
         void PaintJobStrip(Graphics g, int W, float y, float h, float s, string detail, float frac, string eta, float ready = 0)
         {
             using var dark = OnBlack();
-            float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
+            float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0 || _view == "mods_downloads" && !IsInstaller;   // (Downloads names the job itself: its help line keeps the room)
             string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
             step = char.ToUpperInvariant(step[0]) + step[1..];
             eta = OpenSmash.Launcher.UiLocale.Message(eta);
