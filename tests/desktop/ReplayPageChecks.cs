@@ -106,6 +106,9 @@ static class ReplayPageChecks
             }
             (window.Width, window.Height) = (1280, 720); Draw(1); var seenIn = (ReplayFile)Get("_replay")!; int thrown = seenIn.Frames.FindIndex(f => f.Objects.Length > 0); Set("_replayPos", (double)thrown); Frame("replay-models-item"); Check(((ReplayScene)Get("_replayScene")!).ObjectShown(seenIn.Frames[thrown].Objects[0].Id), "replays: an item with a model shows it");
             if (pictures != null) { var ko = ((ReplayStats)Get("_replayStats")!).Knockouts[0].At; Set("_replayPos", (double)ko + 8); Frame("replay-models-ko"); s.Activate("replay:boxes"); Set("_replayPos", 300.0); Frame("replay-models-plain"); s.Activate("replay:boxes"); }
+            var left = Held(); s.Navigate("profile"); Read(); Draw(1); Draw(1); for (int i = 0; i < 5; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); Dispatcher.UIThread.RunJobs(); }
+            Check(!left.Match.IsAlive && !left.Scene.IsAlive, $"replays: a match that was left gives its memory back {left.Match.IsAlive} {left.Scene.IsAlive}");
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)] (WeakReference Match, WeakReference Scene) Held() { Tab(); s.Activate("comp:replay:0"); Read(); Models(); Draw(1); return (new(((ReplayFile)Get("_replay")!).Frames), new(Get("_replayScene"))); }
             foreach (string f in Directory.GetFiles(Path.Combine(install, "build", "replay_assets", "red_m5"))) File.WriteAllBytes(f, []); s.Navigate("profile"); Read(); Check(Get("_replayScene") == null, "replays: nothing of the models is kept"); Tab(); s.Activate("comp:replay:0"); Read(); Models(); Set("_replayPos", 700.0); Set("_replayPlays", false); Frame("replay-models-one");
             Check(!((ReplayScene)Get("_replayScene")!).Shown(0) && ((ReplayScene)Get("_replayScene")!).Shown(1), "replays: a motion without an animation is the plain figure");
             File.WriteAllBytes(Path.Combine(install, "build", "replay_assets", "blue_c00_v5", "model.rvm"), [1, 2, 3]); File.WriteAllBytes(Path.Combine(install, "build", "replay_assets", "red_c00_v5", "model.rvm"), []); File.Delete(Path.Combine(install, "build", "replay_assets", "stage3_battlefield", "model.rvm")); Tab(); s.Activate("comp:replay:0"); Read(); Models(); Frame(null); Check(s.CurrentView == "replay" && Get("_replayScene") == null && said.Count > 0, "replays: damaged models are left out and written down, the match plays with figures"); Directory.Delete(Path.Combine(install, "build", "replay_assets"), true); Tab();
@@ -114,6 +117,11 @@ static class ReplayPageChecks
             Tab(); int all = ((List<ReplayFile>)Get("_replayList")!).Count; Check(all == 18, "replays: every match is listed, a file that is none is not");
             s.Activate("comp:rshow:won"); Draw(1); int won = ((List<ReplayFile>)Get("_replayList")!).Count; s.Activate("comp:rshow:lost"); Draw(1); int lost = ((List<ReplayFile>)Get("_replayList")!).Count; Frame("replays-lost");
             Check(won > 0 && lost > 0 && won + lost == all - 1, $"replays: wins and losses ({won}, {lost}), and one match of two others is neither"); s.Activate("comp:rshow:all"); Draw(1);
+
+            // a match on time: nobody is out from the beginning, and the knockouts are counted
+            string onTime = Path.Combine(root, "time.ssbv"); ReplaySample.Write(onTime, new() { Name = "Player" }, new() { Type = 1, Fighter = "link" }, Day, seed: 3, kind: 0, timed: true); typeof(ClassicSurface).GetMethod("ReplayOpen", Any)!.Invoke(s, [ReplayFile.Read(onTime)]); Read(); Set("_replayPlays", false); Draw(1);
+            var told = (((float, int Stocks)[][])Get("_replayTold")!); var first = ((ReplayStats)Get("_replayStats")!).Knockouts[0]; Check(told[0][0].Stocks == -1 && told[first.Player][first.At].Stocks == 0 && told[first.Player][first.At - 1].Stocks == -1, "replays: on time a player is out only until they are back");
+            Set("_replayPos", (double)first.At + 6); Frame("replay-on-time"); s.Navigate("profile"); Read(); Tab();
 
             // the time goes on as the clock does, at every speed
             Press(Key.Down); if (At() != "comp:replay:0") Press(Key.Down); Press(Key.Enter); Read(); Draw(.1); double from = Pos();

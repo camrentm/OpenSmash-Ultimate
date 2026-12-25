@@ -68,7 +68,7 @@ namespace OpenSmash.Core.Arena
     public sealed class ReplayStats
     {
         public sealed class Player { public float Dealt; public int Hits, Lost; public List<(string Move, int Times)> Moves = new List<(string, int)>(); }
-        /// <summary>a stock lost: whose, the place in Frames, the damage it had</summary>
+        /// <summary>a stock lost, or in a match on time a knockout: whose, the place in Frames, the damage it had</summary>
         public List<(int At, int Player, float Damage)> Knockouts = new List<(int, int, float)>();
         public Player[] Players;
 
@@ -81,8 +81,9 @@ namespace OpenSmash.Core.Arena
                 {
                     var now = r.Frames[at].Of(k); if (now == null) continue;
                     var was = last[k]; last[k] = now;
-                    if (was != null && now.Stocks == was.Stocks && now.Damage - was.Damage > .05f && n == 2) { s.Players[1 - k].Dealt += now.Damage - was.Damage; s.Players[1 - k].Hits++; }
+                    if (was != null && now.Stocks == was.Stocks && !now.Out && now.Damage - was.Damage > .05f && n == 2) { s.Players[1 - k].Dealt += now.Damage - was.Damage; s.Players[1 - k].Hits++; }
                     if (was != null && now.Stocks < was.Stocks) { s.Players[k].Lost += was.Stocks - now.Stocks; s.Knockouts.Add((at, k, was.Damage)); }
+                    if (r.Timed && now.Out && was is { Out: false }) { s.Players[k].Lost++; s.Knockouts.Add((at, k, was.Damage)); }
                     if ((was == null || was.Motion != now.Motion) && ReplayNames.Move(now.Motion) is { } move) moves[k][move] = moves[k].GetValueOrDefault(move) + 1;
                 }
             // (the last knockout comes after the last frame that is recorded: only the stocks at the end tell of it)
@@ -138,7 +139,6 @@ namespace OpenSmash.Core.Arena
         }
         /// <summary>the move a motion is; null: none that counts as one (standing, running, being hit)</summary>
         public static string Move(ulong motion) => _moves.GetValueOrDefault(motion & Bits40);
-        public static readonly IReadOnlyCollection<string> MoveNames = _moves.Values.Distinct().ToArray();
 
         static readonly HashSet<ulong> _guard = new[] { "guard", "guard_on", "guard_damage" }.Select(Hash40).ToHashSet();
         public static bool Shielding(ReplayBody b) => b.Shield >= 0 && b.Shield <= 50 && _guard.Contains(b.Motion & Bits40);

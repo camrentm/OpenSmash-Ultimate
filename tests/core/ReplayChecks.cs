@@ -47,6 +47,9 @@ static class ReplayChecks
         var c = ReplayFile.Read(full); var s = ReplayStats.Of(c); int loser = 1 - c.Winner;
         check(c.Winner >= 0 && c.Me == 0 && c.Won == (c.Winner == 0) && s.Players[loser].Lost == 3 && s.Knockouts.Count(k => k.Player == loser) == 3, "a match against a computer is this PC's player's, and its knockouts are counted");
         check(s.Players[0].Dealt > 0 && s.Players[0].Hits > 0 && s.Players[0].Moves.Count > 0 && s.Knockouts.All(k => k.Damage >= 0 && k.At > 0), "damage, hits and moves are counted");
+        string time = Path.Combine(dir, "time.ssbv"); ReplaySample.Write(time, new ReplaySample.Side { Name = "One" }, new ReplaySample.Side { Name = "CPU", Fighter = "link", Type = 1 }, When, seed: 3, most: 9000, kind: 0, timed: true);
+        var d = ReplayFile.Read(time); File.Delete(time); var o = ReplayStats.Of(d); int away = Enumerable.Range(0, 2).Sum(k => Enumerable.Range(1, d.Frames.Count - 1).Count(i => d.Frames[i].Main[k].Out && !d.Frames[i - 1].Main[k].Out));
+        check(d.Timed && !c.Timed && d.Won == null && away > 2 && o.Knockouts.Count == away && o.Players.Sum(p => p.Lost) == away, $"a match on time: who is out is counted, without any stocks ({away})");
         check(ReplayNames.Move(ReplayNames.Hash40("attack_s4_s")) == "Forward smash" && ReplayNames.Move(ReplayNames.Hash40("wait")) == null && ReplayNames.Fighter(1) == null && ReplayNames.Stage(1) == "", "unknown moves, fighters and stages say so");
 
         // damaged files are refused, never a crash

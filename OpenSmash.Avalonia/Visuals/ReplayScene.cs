@@ -177,9 +177,9 @@ sealed class ReplayScene : IDisposable
     {
         _painter.Clear(); _objects.Clear(); _others.Clear(); Array.Clear(_fighters);
         for (int i = 0; i < _fighters.Length && i < fr.Main.Length; i++)
-            if (_models.Fighters[i] is { } a && fr.Main[i] is { } b && a.Motion(b.Motion) is { } m) _fighters[i] = Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1);
+            if (_models.Fighters[i] is { } a && fr.Main[i] is { Out: false } b && a.Motion(b.Motion) is { } m) _fighters[i] = Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1);
         if (fr.Others != null)
-            foreach (var (_, b) in fr.Others) if (_models.Others.GetValueOrDefault(b.Slot) is { } a && a.Motion(b.Motion) is { } m && Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1)) _others.Add(b.Slot);
+            foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && a.Motion(b.Motion) is { } m && Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1)) _others.Add(b.Slot);
         foreach (var o in fr.Objects)
             if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && Stand(a, a.Motion(o.Motion), o.MotionFrame, o.X, o.Y, o.Facing, o.Scale > 0 ? o.Scale : 1)) _objects.Add(o.Id);
         _painter.Turn(k, left, top); var (l, t, rr, under) = _painter.Reach(); if (!(rr > 0 && under > 0 && l < w && t < h)) return default;

@@ -71,7 +71,7 @@ public sealed partial class ClassicSurface
     {
         _replayBack = ""; if (_view != "replay" || to == "replay") return;
         _replayAsked++; _replay = null; _replayStats = null; _replayView = []; _replayTold = []; _replayPlays = false;
-        _replayStop?.Cancel(); _replayStop = null; ReplayNoScene();
+        _replayStop?.Cancel(); _replayStop = null; ReplayNoScene(); _ground = default;
         if (to == "profile" && _replayAt < _replayList.Count) { _boardTab = "replays"; _replayBack = "comp:replay:" + _replayAt; }
     }
 
@@ -85,7 +85,7 @@ public sealed partial class ClassicSurface
         {
             float left = float.MaxValue, right = float.MinValue, low = float.MaxValue, high = float.MinValue;
             for (int p = 0; p < r.Players.Count; p++)
-                if (r.Frames[f].Of(p) is { } b)
+                if (r.Frames[f].Of(p) is { Out: false } b)
                 {
                     float x = Math.Clamp(b.X, zone.Left, zone.Right), y = Math.Clamp(b.Y, zone.Bottom, zone.Top);
                     (left, right, low, high) = (Math.Min(left, x), Math.Max(right, x), Math.Min(low, y), Math.Max(high, y));
@@ -105,7 +105,7 @@ public sealed partial class ClassicSurface
     static (float, int)[][] ReplayTelling(ReplayFile r) => [.. r.Players.Select((p, k) =>
     {
         var told = new (float Damage, int Stocks)[r.Frames.Count]; (float, int) was = (0, r.Frames.Select(f => f.Of(k)).FirstOrDefault(b => b != null)?.Stocks ?? 0);
-        for (int f = 0; f < told.Length; f++) told[f] = was = r.Frames[f].Of(k) is { } b ? (b.Damage, b.Stocks) : was;
+        for (int f = 0; f < told.Length; f++) told[f] = was = r.Frames[f].Of(k) is { } b ? (b.Damage, r.Timed ? b.Out ? 0 : -1 : b.Stocks) : was;   // (on time nobody has stocks: -1)
         if (r.Ended && told.Length > 0 && p.EndStocks < was.Item2) told[^1] = (was.Item1, p.EndStocks);   // (the last knockout is not in a frame)
         return told;
     })];
@@ -216,8 +216,8 @@ public sealed partial class ClassicSurface
         for (int p = 0; p < r.Players.Count; p++)
         {
             Color side = Sides[p % 4];
-            if (fr.Others != null) foreach (var (of, body) in fr.Others) if (of == p) Figure(body, side, false);
-            if (fr.Main[p] is { } main) Figure(main, side, true);
+            if (fr.Others != null) foreach (var (of, body) in fr.Others) if (of == p && !body.Out) Figure(body, side, false);
+            if (fr.Main[p] is { Out: false } main) Figure(main, side, true);
         }
         void Figure(ReplayBody b, Color side, bool named)
         {
@@ -307,11 +307,11 @@ public sealed partial class ClassicSurface
     }
 
     // The stage's lines joined end to end, kept for as long as none of them moves.
-    (float[][]? Of, ulong On, int First, List<(PointF[] Points, bool Closed, bool Thin)> Is) _ground;
+    (float[][]? Of, ulong On, int First, List<(PointF[] Points, bool Closed, bool Thin)>? Is) _ground;
     List<(PointF[] Points, bool Closed, bool Thin)> ReplayGround(ReplayFile r, ReplayFrame fr)
     {
         int there = Enumerable.Range(0, r.Lines.Count).Count(i => fr.Shows(r.Lines[i], i));
-        if (_ground.Of == fr.Lines && _ground.On == fr.LinesOn && _ground.First == there) return _ground.Is;
+        if (_ground.Of == fr.Lines && _ground.On == fr.LinesOn && _ground.First == there && _ground.Is != null) return _ground.Is;
         var made = new List<(PointF[], bool, bool)>(); var left = new List<(PointF A, PointF B)>();
         for (int i = 0; i < r.Lines.Count; i++)
         {
@@ -352,10 +352,11 @@ public sealed partial class ClassicSurface
             Poly(g, side, (x + lean, y), (x + lean + 9 * s, y), (x + 9 * s, y + h), (x, y + h));
             float icon = 50 * s, ix = x + 26 * s; DrawFighter(g, FighterOf(r.Players[p]), ix, y + 5 * s, icon);
             var nf = FB(14 * s, true); float room = w - 48 * s; DrawName(g, NewsFit(g, ReplayName(r, p), nf, room - 60 * s), nf, Color.White, x + 22 * s, y + h - 21 * s, 18 * s);
-            if (stocks <= 5) for (int i = 0; i < stocks; i++) using (var b = new SolidBrush(A(side))) g.FillEllipse(b, x + w - lean - (20 + i * 15) * s, y + h - 18 * s, 11 * s, 11 * s);
+            if (r.Timed) { if (n == 2) ArtworkTheme.Label(g, _replayStats!.Knockouts.Count(o => o.Player != p && o.At <= at) + " KO", nf, A(Color.White), 0, y + h - 21 * s, 18 * s, 0, StringAlignment.Far, x + w - lean - 8 * s); }
+            else if (stocks <= 5) for (int i = 0; i < stocks; i++) using (var b = new SolidBrush(A(side))) g.FillEllipse(b, x + w - lean - (20 + i * 15) * s, y + h - 18 * s, 11 * s, 11 * s);
             else ArtworkTheme.Label(g, "x" + stocks, nf, A(Color.White), 0, y + h - 21 * s, 18 * s, 0, StringAlignment.Far, x + w - lean - 8 * s);
             string whole = ((int)damage).ToString(); float px = 44 * s, cx = x + w - 34 * s - NameWidth(whole + "%", px) / 2;
-            if (stocks > 0) PaintName(g, whole + "%", cx, y + 28 * s, px, PercentInk(damage), 1, Color.Transparent);
+            if (stocks != 0) PaintName(g, whole + "%", cx, y + 28 * s, px, PercentInk(damage), 1, Color.Transparent);
             else PaintName(g, "KO", x + w - 60 * s, y + 28 * s, px * .8f, LostGrey, 0, Color.Transparent);
         }
     }

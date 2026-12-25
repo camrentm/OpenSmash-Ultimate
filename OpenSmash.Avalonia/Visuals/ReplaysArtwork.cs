@@ -83,7 +83,7 @@ public sealed partial class ClassicSurface
     }
     // Who is told about first: this PC's player.
     static (int Mine, int Theirs) ReplaySides(ReplayFile r) => r.Players.Count < 2 ? (0, 0) : r.Me == 1 ? (1, 0) : (0, 1);
-    static string ReplayScore(ReplayFile r) => !r.Ended || r.Players.Count != 2 ? "" : ReplaySides(r) is var (a, b) ? $"{r.Players[a].EndStocks} - {r.Players[b].EndStocks}" : "";
+    static string ReplayScore(ReplayFile r) => !r.Ended || r.Timed || r.Players.Count != 2 ? "" : ReplaySides(r) is var (a, b) ? $"{r.Players[a].EndStocks} - {r.Players[b].EndStocks}" : "";
     static string ReplayResult(ReplayFile r) => r.Won switch { true => "Win", false => "Loss", _ => "" };
 
     // ---- the tab
