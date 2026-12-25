@@ -132,6 +132,8 @@ static class StickChecks
         now = now.AddSeconds(2); page.Poll();
         page.Choose(1);
         Check(page.Selected?.Id == 8 && page.Deadzone.SequenceEqual(new[] { 10, 10 }) && page.Range.SequenceEqual(new[] { 98, 98 }), "sticks: another pad from the list: its own defaults");
+        var cube = pads.List[1]; page.Calibrate(0); pads.List.RemoveAt(1); now = now.AddSeconds(1.1); page.Poll();
+        Check(!page.Measuring && page.Selected?.Id == 7, "sticks: unplugged while it is measured: the measurement ends"); pads.List.Add(cube); now = now.AddSeconds(2); page.Poll(); page.Choose(1);
         page.SetDeadzone(0, 14);
         page.Choose(0);
         Check(page.Deadzone[0] == 0 && File.ReadAllText(file).Contains("[device 03000000790000004418000000000000]") && !File.ReadAllText(file).Contains("[device " + guid + "]\n; XInput Controller #1 (xboxone)\ndeadzone"), "sticks: each pad keeps its own");

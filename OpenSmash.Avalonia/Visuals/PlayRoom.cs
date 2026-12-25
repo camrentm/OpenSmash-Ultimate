@@ -33,12 +33,14 @@ public sealed partial class ClassicSurface
                 new("play:room:go", "Join", "In the game: Local Wireless > Rooms List.", On: on),
             ]);
         }
+        // (the line under the two is about the one that is chosen)
+        bool join = !RoomLooking && _playOpen == id && _sel == 1; string same = panel.Id == "mods" ? "Everyone in the room needs the same mods." : "";
         string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
-        return new(id, "Private room", "", OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
+        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
         [
             new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
             new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),
-        ], panel.Id == "mods" ? trust + "\n" + UiLocaleText("Everyone in the room needs the same mods.") : trust);
+        ], join ? same : same != "" ? trust + "\n" + UiLocaleText(same) : trust);
     }
 
     // Two buttons of the size of Vanilla's, one over the other, beside the logo in a head of the room's mark. The code's page is laid out alike, with its own mark whole.
@@ -92,6 +94,15 @@ public sealed partial class ClassicSurface
         _roomWrong = false; _roomSays = ""; OpenPlayMenu(PanelOf(_playOpen) + "/room/code");
         _roomKept = _roomTyped.Length == CodeLetters;
         if (_roomKept) _sel = 2;
+        _codeBoardDue = _padKey && _roomTyped == "";
+    }
+    // With a controller the code is the only thing to do there: its keyboard comes up by itself once the page has arrived.
+    bool _codeBoardDue;
+    void CodeBoardComes()
+    {
+        if (!_codeBoardDue || !CodeOpen) return;
+        _codeBoardDue = false;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (CodeOpen && _roomTyped == "" && _roomAsking == null && _board == null && !Busy && !HasPrompt) OpenCodeBoard(); });   // (not while painting)
     }
 
     // (O is written 0, and I and L are 1, as the game reads them: no code has these letters)

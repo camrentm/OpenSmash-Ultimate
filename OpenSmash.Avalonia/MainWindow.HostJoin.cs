@@ -46,7 +46,7 @@ public sealed partial class MainWindow
             {
                 bool open = RouterWarningOff(p) || await Task.Run(OpenSmash.Core.PrivatePlay.RouterOpensPorts);
                 if (!Surface.RoomAsked(asked)) return;   // (the menu was left meanwhile)
-                string answer = open ? "yes" : await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Don't warn again");
+                string answer = open ? "yes" : await Surface.RoomWarn("Your router did not open the port", "Friends outside your network may not be able to join (UPnP).", "Host anyway", "Don't warn again", main: true);
                 if (answer == "no") return;
                 if (answer == "mid") Keep("upnp_warn", "off");
             }
@@ -60,8 +60,8 @@ public sealed partial class MainWindow
                     // (a code made for the host's own network holds an address that means nothing outside it)
                     bool near = OpenSmash.Core.PrivatePlay.ReadRoomCode(code, out var address, out _) && !System.Net.IPAddress.IsLoopback(address) && !OpenSmash.Core.PrivatePlay.Reachable(address.ToString());
                     string next = answer == OpenSmash.Core.PrivatePlay.HostAnswer.NoNetwork
-                        ? await Surface.RoomWarn("No internet connection", "Check your internet connection, then try again.", "Try again")
-                        : await Surface.RoomWarn("The host does not answer", near ? "This code only works on the host's own network, and only while their game is running." : "The host's game has to be running. If it is, ask for a new code.", "Try again", "Join anyway");
+                        ? await Surface.RoomWarn("No internet connection", "Check your internet connection, then try again.", "Try again", main: true)
+                        : await Surface.RoomWarn("The host does not answer", near ? "This code only works on the host's own network, and only while their game is running." : "The host's game has to be running. If it is, ask for a new code.", "Try again", "Join anyway", main: true);
                     if (next == "no") return;
                     if (next == "mid") break;
                     Surface.RoomAskAgain(asked);

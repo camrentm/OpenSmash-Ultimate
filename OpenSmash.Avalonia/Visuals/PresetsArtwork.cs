@@ -39,7 +39,7 @@ public sealed partial class ClassicSurface
     // Called from Navigate.
     void PresetsEnter(string view)
     {
-        _presetAsk = ""; _presetsFromPlay = false;
+        _presetAsk = "";
         if (view is not ("play" or "mods" or "presets")) return;
         PresetsReload();
         _presetFocus = ""; _presetFramed = ""; _presetHover = _hover;
@@ -47,14 +47,24 @@ public sealed partial class ClassicSurface
         else if (view == "presets") _presetHad = _presets.Find(_presetEdit)!.Mods.ToHashSet();
     }
 
-    bool _presetsFromPlay;   // (opened from Modded's menu on Play: Back and Esc go there again)
-    bool PresetsBack()
+    bool PresetsFromPlay => _playWay?.View == "presets";   // (opened from Modded's menu on Play: back goes there again, PlayReturn.cs)
+    // Back from what is in a preset is on that preset in the list; from the list it leaves the page.
+    bool PresetsStepOut()
     {
-        if (_view != "presets" || !_presetsFromPlay || HasPrompt) return false;
-        Navigate("play"); OpenPlayMenu("mods"); _playOpenAt = Now - FlyIn; _keys = true;   // (straight to the menu, without the flight)
-        _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:mods:presets"));
-        InvalidateVisual();
-        return true;
+        if (_view != "presets" || HasPrompt || _used == UsedLast.Mouse || _presetFocus is "" or "ps:new" || _presetFocus.StartsWith("ps:sel:") || _presets.Find(_presetEdit) == null) return false;
+        (_presetFocus, _keys, _hover, _presetHover) = ("ps:sel:" + _presetEdit, true, "", "");
+        _presetFirst = RowInView(_presetFirst, _presetRows, _presets.Presets.FindIndex(x => x.Id == _presetEdit));
+        InvalidateVisual(); return true;
+    }
+
+    // The preset a controller's start button plays: the one that is shown. It becomes the default one, as Modded's Play starts no other.
+    LaunchPreset PresetToPlay => _view != "presets" || IsInstaller || HasPrompt || Busy || !_built || (_presetFocus == "" ? _presetFramed : _presetFocus) == "ps:new" ? null : _presets.Find(_presetEdit);
+    void PresetPlay(LaunchPreset p)
+    {
+        var missing = _modsChecked ? p.Mods.Where(m => ModByName(m) == null).ToList() : [];
+        if (missing.Count > 0) { ShowPresetMissing(p.Id, missing); return; }
+        if (_presets.Default != p.Id) { _presets.Default = p.Id; PresetsSave(); if (HasPrompt) return; }   // (it could not be saved)
+        SetLaunchMode("mods"); ActionRequested?.Invoke("play");
     }
 
     HashSet<string> _presetHad = [];                // (its mods when it was chosen: they stand first, and stay in place when switched)
@@ -83,9 +93,13 @@ public sealed partial class ClassicSurface
         string names = string.Join(", ", missing.Take(8)) + (missing.Count > 8 ? UiLocale.Format(" and {0} more", missing.Count - 8) : "");
         _modal = new Prompt
         {
-            Title = "Mods missing", Yes = "Open preset", No = "Cancel",
+            Title = "Mods missing", Main = true, Yes = "Open preset", No = "Cancel",
             Body = UiLocale.Format("\"{0}\" has mods that are no longer installed: {1}. Install them again, or turn them off in the preset.", _presets.Find(id)?.Name, names),
-            OnYes = () => { _presetEdit = id; Navigate("presets"); PresetSelect(id); }
+            OnYes = () =>
+            {
+                _presetEdit = id; void Open() { Navigate("presets"); PresetSelect(id); }
+                if (_view == "play" && PanelOf(_playOpen) == "mods") OpenFromPlay("mods", "play:mods", "presets", Open); else Open();
+            }
         };
         UpdateNativeControls(); InvalidateVisual();
     }
@@ -145,11 +159,10 @@ public sealed partial class ClassicSurface
         {
             if (id is "ps:ask:save" or "ps:ask:empty" or "ps:ask:current") PresetAskDone(id[7..]);
             else if (id == "ps:ask:cancel") PresetAskClose();
-            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => _presetName.Text = v, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
+            else if (id == "ps:ask:name") { if (_padKey) OpenBoard(_presetAsk == "rename" ? "Rename preset" : "New preset", _presetName!.Text ?? "", LaunchPresets.MaxName, false, v => { _presetName.Text = v; _hover = _presetAsk == "rename" ? "ps:ask:save" : "ps:ask:current"; }, fresh: _presetAsk != "rename"); else _presetName!.Focus(); }   // (PadBoard.cs)
             else if (id is "close" or "min" or "max") return false;
             return true;
         }
-        if (id == "nav:back" && PresetsBack()) return true;
         if (id == "act:presets") { Navigate("presets"); return true; }
         if (!id.StartsWith("ps:")) return false;
         var p = _presets.Find(_presetEdit);
@@ -209,7 +222,7 @@ public sealed partial class ClassicSurface
         _presetName.Foreground = Avalonia.Media.Brush.Parse(Hex(ArtworkTheme.Text));
         _presetName.Text = name;
         UpdateNativeControls(); InvalidateVisual();
-        Dispatcher.UIThread.Post(() => { if (_presetAsk != "") { _presetName.Focus(); _presetName.SelectAll(); } });
+        if (_used != UsedLast.Pad) Dispatcher.UIThread.Post(() => { if (_presetAsk != "") { _presetName.Focus(); _presetName.SelectAll(); } });
     }
     void PresetAskClose() { _presetAsk = ""; Focus(); UpdateNativeControls(); InvalidateVisual(); }
     void PresetAskKey(Key key)
@@ -252,7 +265,7 @@ public sealed partial class ClassicSurface
             {
                 if (_presetName == null) return;
                 float s = _s;
-                SettingsBox(d, x, y, w, 50 * s, 0, _presetName.IsFocused || _keys && _hover == "ps:ask:name");
+                SettingsBox(d, x, y, w, 50 * s, 0, _used == UsedLast.Pad ? _hover == "ps:ask:name" : _presetName.IsFocused || _keys && _hover == "ps:ask:name");
                 AddHit("ps:ask:name", x, y, w, 50 * s);   // (PadMenu.cs: the on-screen keyboard)
                 var r = new Rect((x + 16 * s) / _pixelScale, (y + 10 * s) / _pixelScale, Math.Max(1, (w - 32 * s) / _pixelScale), 30 * s / _pixelScale);
                 double font = 18 * s / _pixelScale;
@@ -321,7 +334,8 @@ public sealed partial class ClassicSurface
             else if (_presetFocus.StartsWith("ps:sel:"))
             {
                 int next = _presets.Presets.FindIndex(x => x.Id == _presetFocus[7..]) + step;
-                if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = RowInView(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
+                if (next >= _presets.Presets.Count) return true;   // (not over into the mods beside the list)
+                if (next >= 0) { _presetFirst = RowInView(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
             }
         }
         string from = _presetFocus;
@@ -387,7 +401,7 @@ public sealed partial class ClassicSurface
             ArtworkTheme.Second = second;
             Focusable(id, bx, by, bw, bh);
         }
-        PaintBand(g, W, "Presets", _presetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
+        PaintBand(g, W, "Presets", PresetsFromPlay ? "Modded" : "Mods", (float)(Now - _viewAt)); PaintBack(g);
         if (_presets.Presets.Count == 0) { if (_keys && _presetFocus == "") _presetFocus = _presetFramed = "ps:new"; PaintNoPresets(g, W, x, cw, top, bottom, Button); return; }
 
         string framed = _presetFocus != "" ? _presetFocus : "ps:sel:" + _presetEdit;

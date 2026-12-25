@@ -19,6 +19,7 @@ static class MemoryChecks
 {
     public static void Run(string[] args)
     {
+        if (args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw) Environment.SetEnvironmentVariable("OPENSMASH_RENDERER", draw[5..]);   // (as --frame-rate)
         if (args.Contains("little")) ClassicSurface.LittleMemory = true;
         var thread = new Thread(() => Measure(args.Contains("large"), args.Contains("detail")));
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
@@ -85,6 +86,8 @@ static class MemoryChecks
             me.Refresh(); var gc = GC.GetGCMemoryInfo();
             Console.WriteLine($"{name,-18} {s.Painted,4} frames, {me.PrivateMemorySize64 >> 20,5} MB private, {me.WorkingSet64 >> 20,5} in memory, {Resident(),5} own; .NET {GC.GetTotalMemory(false) >> 20} used, {gc.TotalCommittedBytes >> 20} held; {card}");
             var kept = Kept(s); Console.WriteLine($"      kept pictures on the card: {kept.Count(k => k.On)} of {kept.Count}, {kept.Where(k => k.On).Sum(k => k.Size) >> 20} MB" + (CardMemory() is { } used ? $"; the card for this program: {used.Own >> 20} MB of its own, {used.Shared >> 20} shared" : ""));
+            // (what "private" is made of: .NET by generation, Skia's own caches beside the card, and Windows' count of the blocks by size)
+            Console.WriteLine($"      .NET held by generation: {string.Join(" ", gc.GenerationInfo.ToArray().Select(g => $"{g.SizeAfterBytes / 1048576.0:0.0}"))} MB, free in it {gc.FragmentedBytes / 1048576.0:0.0}; Skia beside the card: pictures {SKGraphics.GetResourceCacheTotalBytesUsed() / 1048576.0:0.0} MB, letters {SKGraphics.GetFontCacheUsed() / 1048576.0:0.0} MB; threads {me.Threads.Count}{Blocks()}");
             if (detail) foreach (var one in kept.OrderByDescending(k => k.Size).Where(k => k.Size > 1 << 20)) Console.WriteLine($"      {one.Size / 1048576.0,7:0.0} {(one.On ? "on the card" : "written down")}, shown {one.Ago / 1000.0:0.0} s ago: {one.Name}");
             if (detail && kinds != null) foreach (var one in kinds.All.OrderByDescending(v => v.Value.Size).Take(25)) Console.WriteLine($"      {one.Value.Size / 1048576.0,7:0.0} {one.Value.Type}/{one.Value.Category}{(one.Value.Purgeable ? " (not in use)" : "")} {one.Key}");
         }
@@ -102,6 +105,7 @@ static class MemoryChecks
                 await Task.Delay(20000); await Report("20 s later");
                 s.StartingGame = true; s.InvalidateVisual(); await Task.Delay(Wait); await Report("a game starts");
                 s.GameRunning = true; s.GameOpened(); await Task.Delay(300); await s.LetGoOfCard(); await Report("behind the game");   // (as it is hidden: BehindGame.cs)
+                s.RestBehindGame(); await Task.Delay(1500); await Report("and at rest there");   // (what follows Hide(): the window itself stays here, so that the card can be asked)
                 s.BackInSight(); s.GameRunning = false;
             }
             catch (Exception error) { Console.WriteLine(error); }
@@ -144,6 +148,23 @@ static class MemoryChecks
             Marshal.Release(adapter);
         }
         Marshal.Release(factory); return (own, shared);
+    }
+    // Windows: the program's own committed memory by the size of the block it lies in (a block is what was set aside in one piece:
+    // a picture's points are one of 16 MB, the heaps grow in small ones), and what is mapped from files
+    [StructLayout(LayoutKind.Sequential)] struct Region { public nint Base, AllocationBase; public uint AllocationProtect; public ushort Partition; public nint Size; public uint State, Protect, Type; }
+    [DllImport("kernel32.dll")] static extern nint VirtualQuery(nint address, out Region region, nint length);
+    static string Blocks()
+    {
+        if (!OperatingSystem.IsWindows()) return "";
+        long[] edges = [1 << 16, 1 << 20, 4 << 20, 16 << 20, long.MaxValue]; var sums = new long[edges.Length]; long image = 0, mapped = 0;
+        var blocks = new Dictionary<nint, long>();
+        for (nint at = 0; VirtualQuery(at, out var r, Marshal.SizeOf<Region>()) != 0 && r.Size > 0; at = r.Base + r.Size)
+        {
+            if (r.State != 0x1000) continue;   // (MEM_COMMIT)
+            if (r.Type == 0x20000) blocks[r.AllocationBase] = blocks.GetValueOrDefault(r.AllocationBase) + r.Size; else if (r.Type == 0x1000000) image += r.Size; else mapped += r.Size;
+        }
+        foreach (long size in blocks.Values) sums[Array.FindIndex(edges, e => size <= e)] += size;
+        return $"; own blocks up to 64 KB / 1 / 4 / 16 MB / larger: {string.Join(" / ", sums.Select(v => $"{v / 1048576.0:0.0}"))} MB in {blocks.Count}, programs {image >> 20}, mapped {mapped >> 20}";
     }
     // (Linux: what is really in memory and nobody else's, for PrivateMemorySize64 counts what was only set aside there)
     static long Resident()

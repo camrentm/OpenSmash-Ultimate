@@ -56,25 +56,62 @@ public sealed partial class ClassicSurface
         if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
         if (since < Full) return front ? 0 : 1 / 30.0;
         if (front && Plain && since < Living && Now - _madeAt < .1) return 1 / 30.0;
+        if (Pacing == "every" && front && since < Living) return 0;
         if (front && (busy || since < Living && !Plain)) return Plain || !WindowFrame.OnCard ? 1 / 30.0 : 1 / 60.0;   // (painted by the processor, 60 took more than one of it)
         return busy ? .25 : front ? 2 : 10;
+    }
+
+    /// <summary>OPENSMASH_PACE=timer: what floats is paced by a timer, as before, and not by the screen's own frames; every: it is painted in
+    /// every frame of the screen (tests/desktop --handover compares them)</summary>
+    internal static string Pacing = Environment.GetEnvironmentVariable("OPENSMASH_PACE")?.ToLowerInvariant() ?? "";
+    static bool ByTimer => Pacing is "timer" or "render";   // (render: tried, the timer before all that waits)
+    double _screenAt = -9; bool _leftOut; readonly double[] _apart = new double[8]; int _apartN;
+    // What floats and breathes is painted about 60 times a second (30 by the processor), on a screen that may show 165. A timer of 1/60 s
+    // did that unevenly: Avalonia's render thread waits for the screen's next refresh before it draws, and on a laptop whose screen
+    // slows down while nothing new is shown (Camren's: 5 ms until the next refresh after a frame was drawn, 10 after one without,
+    // 12 to 17 after two) the frames came 8 to 30 ms apart, and in every second menu one came after 30 to 45. The timer itself was
+    // late as well: Avalonia puts off what it wakes while anything else waits in the window's queue, by 10 ms or more each time.
+    // So the screen's own frames go on, and on a fast screen every second one is left out, never two in a row. Fast: one of the
+    // last eight came sooner than 0.57 of the pace after the one before (above 105 Hz; 53 for the processor). One that is left out
+    // hands the window nothing new, so nothing is drawn or shown for it. Tried and worse there: leaving out by the time since the
+    // last painted frame (two in a row: 155 to 184 late frames in 90 menus), and by the time since the frame before alone (after
+    // one left out that is 10 ms, so two were painted, then one left out: 6 and 21 ms apart in turn).
+    void Paced()
+    {
+        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ =>
+        {
+            if (!_animating) return;
+            double now = Now, pace = Pace(); _apart[_apartN++ % _apart.Length] = now - _screenAt; _screenAt = now;
+            if (pace > 0 && pace < .1 && !ByTimer && !_leftOut && _apartN >= _apart.Length && _apart.Min() < pace * .57)
+            {
+                _leftOut = true; FrameLog.Note?.Invoke("left out");
+                // (an empty hand-over: without one the next frame would be called by a timer of Avalonia's, 16 ms later)
+                Avalonia.Rendering.Composition.ElementComposition.GetElementVisual(this)?.Compositor.RequestCommitAsync();
+                Paced(); return;
+            }
+            _leftOut = false;
+            if (pace == 0) { FrameLog.Note?.Invoke("frame"); Judge(); } else { FrameLog.Note?.Invoke("paced"); _frameAt = -9; }
+            Tick(); NextFrame();
+        });
     }
 
     void NextFrame()
     {
         if (!_animating) return;
         double pace = Pace();
+        if (pace > 0 && pace < .1 && !ByTimer) { Paced(); return; }
         if (pace > 0)
         {
             _frameAt = -9;   // (a timer, not a frame of the screen: those would go on 60 to 165 times a second for nothing. And one that nothing is painted
             // in is followed by the next only 1/60 s later: skipping those until it was time gave 33 a second in place of 60)
             _resting = true;
-            if (_rest == null) { _rest = new DispatcherTimer(); _rest.Tick += (_, _) => Waken(); }
+            if (_rest == null) { _rest = new DispatcherTimer(Pacing == "render" ? DispatcherPriority.Render : DispatcherPriority.Background); _rest.Tick += (_, _) => Waken(); }
+            FrameLog.Note?.Invoke("timer set");
             if (pace >= 2 && (!Plain || Now - _wokenAt > Living)) GiveBack(_wokenAt);   // (a slow PC rests sooner, and needs what it freed at the next key)
             _rest.Interval = TimeSpan.FromSeconds(pace < .1 && OperatingSystem.IsWindows() ? pace - .005 : pace);   // (Windows' own timer goes in steps of 1/64 s, up from what is asked)
             _rest.Start(); return;
         }
-        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; Judge(); Tick(); NextFrame(); });
+        Paced();
     }
     // Linux keeps what a program has freed, in case it asks again: after 200 s of random use 427 MB stayed at rest and 325 when
     // minimized, 279 and 148 when it is asked for them. Once each time the launcher comes to rest or out of sight, and beside
@@ -87,6 +124,6 @@ public sealed partial class ClassicSurface
     }
     [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "malloc_trim")] static extern int malloc_trim(nuint keep);
 
-    void Waken() { Rested(); if (!_animating) return; Tick(); NextFrame(); }
+    void Waken() { FrameLog.Note?.Invoke("timer"); Rested(); if (!_animating) return; Tick(); NextFrame(); }
     void Rested() { _rest?.Stop(); _resting = false; }
 }

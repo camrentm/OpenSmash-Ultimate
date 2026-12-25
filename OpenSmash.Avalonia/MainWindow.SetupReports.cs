@@ -135,7 +135,9 @@ static class LauncherCrash
     internal static bool Expected(Exception ex)
     {
         var b=ex is AggregateException a&&a.InnerExceptions.Count==1?a.InnerExceptions[0]:ex;
-        return b is OperationCanceledException or HttpRequestException or SocketException or ObjectDisposedException;
+        return b is OperationCanceledException or HttpRequestException or SocketException or ObjectDisposedException
+            // (E_ABORT: Browse mods' web view was still opening as a game started and closed it, Visuals/BehindGame.cs)
+            or System.Runtime.InteropServices.COMException{HResult:unchecked((int)0x80004004)};
     }
 
     public static void Install()

@@ -253,7 +253,7 @@ public sealed partial class ClassicSurface
             bool stopped = false;
             if (_padsOpen) { _padsOpen = false; _remapFocus = _keys ? "remap:pads" : ""; return true; }
             Said(() => stopped = _remap?.CancelCapture() == true || _sticks?.Cancel() == true);
-            if (!stopped) { if (_sticksOpen) CloseSticks(); else LeavePads(); }
+            if (!stopped) { if (_sticksOpen) CloseSticks(); else if (!BackToPlay()) LeavePads(); }
             return true;
         }
         var items = PadItems();

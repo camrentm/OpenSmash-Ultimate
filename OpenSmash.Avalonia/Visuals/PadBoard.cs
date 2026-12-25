@@ -145,7 +145,7 @@ public sealed partial class ClassicSurface
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
             });
             _alpha = full; if (off) return;
-            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad => Key.Escape, "key:cancel" when _used == UsedLast.Keys => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
+            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad && _board!.Text != "" => Key.Escape, "key:cancel" when _used == UsedLast.Keys || _used == UsedLast.Pad && _board!.Text == "" => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
             if (key is { } does) PaintBadge(g, does, cx + 2 * k, cy + 2 * k, MathF.Round(26 * k));   // (PadSigns.cs)
             AddHit(id, cx, cy, wide, ch);
         }

@@ -55,5 +55,5 @@ public sealed partial class MainWindow
         finally { Surface.EndDlc(answer, failed); }
     }
 
-    async Task<string[]> PickDlcFolder(string title, string heading) => await PickFolder(UiLocale.Text(title), heading) is { } folder ? [folder] : [];
+    async Task<string[]> PickDlcFolder(string title, string heading) => await PickFolder(UiLocale.Text(title), heading, file: "*" + string.Join("|*", DlcList.Extensions), found: "Game files found") is { } folder ? [folder] : [];
 }

@@ -66,7 +66,7 @@ internal sealed class RemapState
         nextScan = clock().AddSeconds(1);
         if (source == null) { Pads = Array.Empty<PadDevice>(); Selected = null; return; }
         Pads = source.Pads();
-        if (Selected != null && !Pads.Contains(Selected)) { Selected = null; Capturing = null; }
+        if (Selected != null && !Pads.Contains(Selected)) { Selected = null; CancelCapture(); }
         if (Selected == null && Pads.Count > 0) Selected = Pads[0];
         if (source.Problem == "" && Pads.Count == 0) SetStatus(NoPads, false);
         else if (source.Problem == "" && Status == NoPads) SetStatus("", false);
@@ -81,7 +81,7 @@ internal sealed class RemapState
     // One step of the capture (the surface's timer; the tests call it with their own pad).
     public void Poll()
     {
-        if (clock() >= nextScan && Capturing == null) Scan();
+        if (clock() >= nextScan) Scan();   // (while it waits too: unplugged then, the pad could not answer, and plugged in again it was not heard until the time was up)
         if (Selected == null || source == null) { Held = new HashSet<string>(); return; }
         var now = Held = source.Pressed(Selected.Id);
         if (Capturing == null) return;
