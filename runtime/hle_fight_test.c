@@ -396,7 +396,7 @@ static void record_before(Cpu *c, const u64 args[8], void *ctx) {
         fprintf(stderr, "[fight] debug match: the screens' stage choice: ui_stage %llx form %u, hazards %u; rule: stock %u, item appear %u\n",
                 (unsigned long long)ld64(sel), ld32(sel + 8), ld8(GAME_ADDR(STAGE_HAZARDS)), ld8(block + 0x4c), ld32(block + 0x54));
         dm_stage(&match, P(u8, sel), P(u8, GAME_ADDR(STAGE_HAZARDS)), P(u8, block + 0x54));
-        if (match.time > 0) st32(block + 0x48, (u32)match.time * 3600);   /* (the time limit, in frames: 25200 is 7 minutes) */
+        dm_rule(&match, P(u8, block));
     }
     /* A human player 2 plays on controller slot 2 when something drives it: SSBU_SEQ2's sequence, else a pad
      * connected there (a remap test's scripted pad, tools/dev/fakexi.c). Set as a controller that joined the
@@ -445,6 +445,14 @@ static DWORD WINAPI end_watch(LPVOID unused) {
 #endif
     ExitProcess(0);
     return 0;
+}
+
+/* (hle_replay.c) Its recording is over, or the match: a run that is to end (SSBU_DEBUG_END) ends now, though the game may never come
+ * to that many fight frames. */
+void fight_test_over(long long frames) {
+    if (!end_limit || end_fired) return;
+    end_count = frames;
+    end_fired = shown > 0 ? shown : 1;
 }
 
 /* The vsync thread, at each frame shown (ipc_vi.c): the fight frames SSBU_DEBUG_END counts, and
