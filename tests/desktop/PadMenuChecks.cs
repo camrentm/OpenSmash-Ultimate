@@ -113,6 +113,9 @@ static class PadMenuChecks
             s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "pacing"; i++) Press("dpdown");
             Press("south"); bool open = (string?)Get("_openDropdownKey") == "pacing"; Press("east");
             Check(open && Get("_openDropdownKey") == null && Open() == "Display & Graphics", "pad menu: confirm opens a list, back only closes the list");
+            // (the pages beside this one have their pictures made while nothing moves, Controls' too: that must not let go of a held row)
+            for (int i = 0; i < 14 && Row() != "window"; i++) Press("dpup"); s.WipeWhenFrozen = true; Press("south"); for (int i = 0; i < 90; i++) Step();
+            Check(Row() == "window" && (string?)Get("_editRow") == "window", "pad menu: a held row is held until it is let go"); Press("east"); s.WipeWhenFrozen = false;
 
             // a text box: the keyboard on the screen
             s.ChangeSetting("lobby", "auto"); s.Activate("tab:" + Tab("Online")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "name"; i++) Press("dpdown");

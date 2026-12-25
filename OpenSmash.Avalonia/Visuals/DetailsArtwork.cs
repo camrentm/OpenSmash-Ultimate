@@ -146,7 +146,7 @@ public sealed partial class ClassicSurface
                     _pillRows.Add(set.Key);
                     int current = Array.IndexOf(set.Values, HeldValue(set));
                     OptChoices(g, set.Key, id, set.Labels!, order, current, ctlX, cy, pw, ctlH, gap * s, enabled, optPx);
-                    if (_editRow == set.Key && current >= 0) EditArrows(g, ctlX + current * (pw + gap * s) - 4.5f * s, ctlX + current * (pw + gap * s) + pw + 4.5f * s, cy + ctlH / 2, current > 0, current < order.Length - 1, .62f);
+                    if (_editRow == set.Key && current >= 0 && ctlX + _glides["pill:" + set.Key].Value * (pw + gap * s) is var held) EditArrows(g, held - 4.5f * s, held + pw + 4.5f * s, cy + ctlH / 2, current > 0, current < order.Length - 1, .62f);
                     for (int n = 0; n < order.Length; n++) Hit($"{id}:opt:{order[n]}", ctlX + n * (pw + gap * s), cy, pw, ctlH);
                 }
                 else if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)
@@ -221,7 +221,7 @@ public sealed partial class ClassicSurface
             if (sound) { DrawMarkIn(g, "opt:sound", l, y + (h - z * .8f) / 2, z * .8f, Color.FromArgb(255, 82, 140, 240)); DrawMarkIn(g, "opt:sound", r - z * 1.2f, y + (h - z * 1.2f) / 2, z * 1.2f, Color.FromArgb(255, 222, 60, 72)); }
             float trackX = sound ? l + z + 12 * s : l, trackW = Math.Max(30 * s, r - (sound ? z * 1.2f + 18 * s : 8 * s) - trackX);
             OptSlider(g, trackX, y, trackW, h, Glide("level:" + set.Key, (vol - set.Min) / (float)(set.Max - set.Min), 30, _pressed == "vol:" + set.Key), on, enabled);
-            if (_editRow == set.Key) { float at = trackX + trackW * (vol - set.Min) / (set.Max - set.Min); EditArrows(g, at - 11 * s, at + 11 * s, y + h / 2, vol > set.Min, vol < set.Max); }
+            if (_editRow == set.Key) { float at = trackX + trackW * _glides["level:" + set.Key].Value; EditArrows(g, at - 11 * s, at + 11 * s, y + h / 2, vol > set.Min, vol < set.Max); }
             _levelTracks[set.Key] = (trackX, trackW);
         }
 
