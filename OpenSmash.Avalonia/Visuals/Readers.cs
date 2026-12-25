@@ -205,7 +205,9 @@ public sealed partial class ClassicSurface
             case "comp" when of[1] is "pick" or "mine": return (of[2] == "" ? T("All fighters") : Mastery.FighterName(of[2]), of[1] == "pick" ? list : button, of[1] == "pick" ? (Community.BoardFighter ?? "") == of[2] : null);
             case "community" when of[1] == "region" && n >= 0: return (n == 0 ? T("All") : RegionName(n), choice, Community.RankedRegion == n);
             case "rooms" when of[1] == "field" && n >= 0: EnsureRooms(); return (Joined(T(new[] { "Server", "Nickname", "Password", "Room format" }[Math.Min(n, 3)]), n is 0 or 1 ? (n == 0 ? _roomServer : _roomNick)!.Text ?? "" : ""), n < 3 ? AutomationControlType.Edit : button, null);
-            case "remap" when of[1] is "pads": return (T("Controller"), AutomationControlType.ComboBox, null);
+            case "remap" when of[1] is "pads": return (Joined(T("Controller"), OnKeyboard ? T("Keyboard") : _remap is { Selected: { } used } from ? PadNames.Of(used, from.Pads) : ""), AutomationControlType.ComboBox, null);
+            case "remap" when id == "remap:pad:keyboard": return (T("Keyboard"), choice, OnKeyboard);
+            case "remap" when of[1] == "pad" && n >= 0 && _remap is { } all && n < all.Pads.Count: return (PadNames.Of(all.Pads[n], all.Pads), choice, !OnKeyboard && ReferenceEquals(all.Pads[n], all.Selected));
             case "remap" or "keys" when of[1] == "clear": return (Joined(KeyMap.Called(of[2]), T("Default")), button, null);
             case "keys" when of[1] == "key" && n >= 0: return (Joined([KeyMap.Name(n), .. _keyMap?.On(n).Select(KeyMap.Called) ?? []]), button, null);
             case "sticks" when n is 0 or 1:

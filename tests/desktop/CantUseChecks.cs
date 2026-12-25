@@ -143,5 +143,21 @@ static class CantUseChecks
         p.S.Navigate("settings"); p.S.ChangeSetting("lobby", "offline"); p.Tab("Online"); string id = "set:" + ((Array)p.Get("_settings")).Cast<object>().ToList().IndexOf(p.Row("net_ping")); Off("offline", id, (string)p.Row("net_ping").GetType().GetField("Label")!.GetValue(p.Row("net_ping"))!, "Not used offline.");
         One(id)!.SetFocus(); p.Frame(); p.S.TellReader(); Dispatcher.UIThread.RunJobs(); Check(One(id)!.HasKeyboardFocus(), "reader: it can go to a grey row and stays there");
         One(id)!.GetProvider<Avalonia.Automation.Provider.IInvokeProvider>()!.Invoke(); Check(p.Get("_openDropdownKey") == null, "reader: a press there does nothing");
+
+        // nothing on any page is without a name
+        void Named(string where)
+        {
+            p.Frame(); p.Frame(); p.S.TellReader(); Dispatcher.UIThread.RunJobs();
+            string[] nameless = [.. ((List<(string Id, RectangleF R)>)p.Get("_hits")).Select(h => h.Id).Distinct().Where(i => !i.EndsWith(":block") && p.S.Spoken(i) && p.S.Tell(i).Name.Trim() == "")];
+            Check(nameless.Length == 0, "reader: everything has a name: " + where, string.Join(" ", nameless));
+        }
+        foreach (string tab in ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!)) { p.S.Navigate("settings"); p.Tab(tab); Named(tab); p.S.OperationRunning = true; Named(tab + ", a job runs"); p.S.OperationRunning = false; }
+        foreach (string menu in new[] { "", "vanilla", "mods", "hdr", "vanilla/room", "vanilla/room/code" }) { p.S.Navigate("play"); p.S.OpenPlayMenu(menu); Named("Play " + menu); }
+        foreach (string page in new[] { "news", "profile", "rooms" }) { p.S.Navigate(page); Named(page); }
+        p.S.Navigate("settings"); p.Tab("Display & Graphics"); foreach (var row in ((Array)p.Get("_settings")).Cast<object>().Where(r => ((Array)r.GetType().GetField("Values")!.GetValue(r)!).Length > 2).Take(8).ToArray()) { string key = (string)row.GetType().GetField("Key")!.GetValue(row)!; p.OpenRow(key); if ((p.Get("_openDropdownKey") as string) != key) continue; Named("the open list of " + key); p.Press(PhysicalKey.Escape); }
+        // a list of controllers that is longer than the page
+        var pads = new PadMenuChecks.FakePads(); for (int i = 0; i < 24; i++) pads.List.Add(new PadDevice((uint)(5 + i), $"XInput Controller #{i + 1}", "xbox360", $"0300fa67380700002647000000{i:x2}7801")); p.S.StopMenuPads(); p.S.PadSourceFactory = () => pads;
+        p.Tab("Controls"); for (int i = 0; i < 20; i++) { p.S.FrozenTime += .1; p.S.PollMenuPads(); p.Frame(); } p.S.Activate("remap:pads"); Named("the list of 24 controllers");
+        Check(((List<(string Id, RectangleF R)>)p.Get("_hits")).Count(h => h.Id.StartsWith("remap:pad:")) > 3, "reader: the list of controllers is open"); Check(p.S.Tell("remap:pad:0").On == true && p.S.Tell("remap:pad:1").On == false && p.S.Tell("remap:pad:0").Name != p.S.Tell("remap:pad:1").Name && p.S.Tell("remap:pads").Name.Contains(p.S.Tell("remap:pad:0").Name), "reader: which controller is which, and which one is used", string.Join("; ", new[] { "remap:pads", "remap:pad:0", "remap:pad:1" }.Select(i => p.S.Tell(i).ToString()))); p.Shot("many-controllers");
     }
 }
