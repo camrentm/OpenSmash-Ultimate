@@ -247,9 +247,9 @@ sealed class ReplayPainter
     }
 
     // ---- the triangles, in strips of 32 rows that fit a core's own memory
-    const int Rows = 32;
+    const int Rows = 32, Block = 64;
     (int Piece, int At)[] _order = []; int[] _starts = [];
-    sealed class Strip { public Vector128<float>[] Deep = []; public Vector128<uint>[] Ink = []; }
+    sealed class Strip { public bool[] Used = []; public Vector128<float>[] Deep = []; public Vector128<uint>[] Ink = []; }
     readonly System.Collections.Concurrent.ConcurrentBag<Strip> _strips = [];
 
     public void Fill(uint[] to, int w, int h)
@@ -278,24 +278,29 @@ sealed class ReplayPainter
             int size = w * Rows, y0 = s * Rows, y1 = Math.Min(h, y0 + Rows), from = s == 0 ? 0 : _starts[s - 1], end = _starts[s];
             if (from == end) { Array.Clear(to, y0 * w, (y1 - y0) * w); _strips.Add(strip); return; }
             if (strip.Deep.Length < size) (strip.Deep, strip.Ink) = (new Vector128<float>[size], new Vector128<uint>[size]);
-            // (only as wide as there is something in it)
-            float least = w, most = 0;
-            for (int i = from; i < end; i++) { var (p, at) = _order[i]; var index = _pieces[p].Of.Index; for (int j = 0; j < 3; j++) { float x = _pieces[p].Corners[index[at + j]].X; if (x < least) least = x; if (x > most) most = x; } }
-            int x0 = Math.Clamp((int)least, 0, w - 1), x1 = Math.Clamp((int)most, x0, w - 1), wide = x1 - x0 + 1;
-            for (int y = 0; y < y1 - y0; y++) { Array.Fill(strip.Deep, Vector128.Create(float.MinValue), y * w + x0, wide); Array.Clear(strip.Ink, y * w + x0, wide); }
+            // (only where there is something in it: two fighters at both ends of the stage have nothing between them)
+            int blocks = (w + Block - 1) / Block; if (strip.Used.Length < blocks) strip.Used = new bool[blocks]; Array.Clear(strip.Used);
+            for (int i = from; i < end; i++)
+            {
+                var (p, at) = _order[i]; var index = _pieces[p].Of.Index; var c = _pieces[p].Corners; float a = c[index[at]].X, b = c[index[at + 1]].X, d = c[index[at + 2]].X;
+                for (int n = (int)Math.Max(0, Math.Min(a, Math.Min(b, d))) / Block, last = (int)Math.Min(w - 1, Math.Max(a, Math.Max(b, d))) / Block; n <= last; n++) strip.Used[n] = true;
+            }
+            for (int n = 0; n < blocks; n++)
+                if (strip.Used[n]) for (int y = 0; y < y1 - y0; y++) { int x = n * Block, wide = Math.Min(Block, w - x); Array.Fill(strip.Deep, Vector128.Create(float.MinValue), y * w + x, wide); Array.Clear(strip.Ink, y * w + x, wide); }
             for (int i = from; i < end; i++) { var (p, at) = _order[i]; Triangle(_pieces[p], at, strip, w, y0, y1); }
             for (int y = y0; y < y1; y++)
-            {
-                Array.Clear(to, y * w, x0); Array.Clear(to, y * w + x1 + 1, w - x1 - 1);
-                for (int x = x0; x <= x1; x++)
+                for (int n = 0; n < blocks; n++)
                 {
-                    var ink = strip.Ink[(y - y0) * w + x]; uint one = ink.ToScalar();
-                    if (Vector128.EqualsAll(ink, Vector128.Create(one))) { to[y * w + x] = one; continue; }
-                    // (the samples are premultiplied, and so is what lies between them)
-                    var even = ink & Vector128.Create(0xff00ffu); var odd = Vector128.ShiftRightLogical(ink, 8) & Vector128.Create(0xff00ffu);
-                    uint a = Vector128.Sum(even) + 0x20002, b = Vector128.Sum(odd) + 0x20002; to[y * w + x] = (a >> 2 & 0xff00ff) | (b << 6 & 0xff00ff00);
+                    int x0 = n * Block, x1 = Math.Min(w, x0 + Block); if (!strip.Used[n]) { Array.Clear(to, y * w + x0, x1 - x0); continue; }
+                    for (int x = x0; x < x1; x++)
+                    {
+                        var ink = strip.Ink[(y - y0) * w + x]; uint one = ink.ToScalar();
+                        if (Vector128.EqualsAll(ink, Vector128.Create(one))) { to[y * w + x] = one; continue; }
+                        // (the samples are premultiplied, and so is what lies between them)
+                        var even = ink & Vector128.Create(0xff00ffu); var odd = Vector128.ShiftRightLogical(ink, 8) & Vector128.Create(0xff00ffu);
+                        uint a = Vector128.Sum(even) + 0x20002, b = Vector128.Sum(odd) + 0x20002; to[y * w + x] = (a >> 2 & 0xff00ff) | (b << 6 & 0xff00ff00);
+                    }
                 }
-            }
             _strips.Add(strip);
         });
     }
@@ -303,11 +308,14 @@ sealed class ReplayPainter
     // (where in a point its four samples lie)
     static readonly Vector128<float> SampleX = Vector128.Create(-.125f, .375f, -.375f, .125f), SampleY = Vector128.Create(-.375f, -.125f, .125f, .375f);
 
+    const float Behind = .4f;
     static void Triangle(Piece p, int at, Strip strip, int w, int y0, int y1)
     {
         var index = p.Of.Index; Corner a = p.Corners[index[at]], b = p.Corners[index[at + 1]], c = p.Corners[index[at + 2]];
         float area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X); if (!(Math.Abs(area) > 1e-6f)) return;   // (also what is no number)
-        bool back = area > 0; bool layer = p.Of.Layer; if (back && (layer || p.OneSide)) return;
+        bool back = area > 0; bool layer = p.Of.Layer; if (back && (layer || p.OneSide && p.Look == ModelLook.Blend)) return;
+        // (the game leaves back sides out; here they stay, a little further back: they close a gap in a head of hair, and no longer shine through the cloth they line)
+        if (back && p.OneSide) (a.Z, b.Z, c.Z) = (a.Z - Behind, b.Z - Behind, c.Z - Behind);
         int top = Math.Max(y0, (int)MathF.Floor(Math.Min(a.Y, Math.Min(b.Y, c.Y)))), bottom = Math.Min(y1 - 1, (int)MathF.Floor(Math.Max(a.Y, Math.Max(b.Y, c.Y))));
         int left = Math.Max(0, (int)MathF.Floor(Math.Min(a.X, Math.Min(b.X, c.X)))), right = Math.Min(w - 1, (int)MathF.Floor(Math.Max(a.X, Math.Max(b.X, c.X)))); if (top > bottom || left > right) return;
         // how much of b and of c there is in a point, and how that changes from one to the next

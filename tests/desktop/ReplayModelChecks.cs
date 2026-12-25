@@ -16,21 +16,21 @@ static class ReplayModelChecks
         var (models, why) = Task.Run(() => ReplayModels.Load(a[0], a[1], () => Console.WriteLine("made by the tool"), default)).Result; Console.WriteLine(why ?? "read"); if (models == null) return;
         var t = Stopwatch.StartNew(); var r = ReplayFile.Read(a[1]); using var scene = new ReplayScene(models, r); Console.WriteLine($"pictures {t.ElapsedMilliseconds} ms");
         foreach (var (name, m) in models.Fighters.Select((f, i) => ("fighter " + i, f?.Model)).Append(("stage", models.Stage?.Model))) if (m != null) Console.WriteLine($"{name}: {m.Meshes.Count} meshes, {m.Meshes.Sum(q => q.Points.Length)} points, {m.Meshes.Sum(q => q.Index.Length) / 3} triangles, {m.Textures} pictures, {m.Parent.Length} bones");
-        Directory.CreateDirectory(a[2]); int w = 1440, h = 640; var ink = new uint[w * h]; int n = r.Frames.Count;
+        Directory.CreateDirectory(a[2]); int w = 1440, h = 640; var ink = new uint[w * h]; TimeSpan painted = default; int n = r.Frames.Count;
         for (int i = 0; i < 8; i++) Save(Path.Combine(a[2], $"whole{i}.png"), r.Frames[n * i / 8], 6, 0, 24);
         // (close to each fighter in turn)
         for (int i = 0; i < 12; i++) { var fr = r.Frames[n * i / 12]; if (fr.Of(i % 2) is { } b) Save(Path.Combine(a[2], $"near{i}.png"), fr, 24, b.X, b.Y + 8); if (!scene.Shown(i % 2)) Console.WriteLine($"near{i}: no motion, a plain figure"); }
         foreach (var (ww, hh) in new[] { (1440, 640), (1920, 853) })
         {
-            t.Restart(); var each = new List<double>(); double was = 0; using var on = SKSurface.Create(new SKImageInfo(ww, hh)); for (int i = 0; i < Math.Min(600, n); i++) { Draw(on.Canvas, r.Frames[i], ww, hh, ww / 240f, ww / 2f, hh * .7f); each.Add(t.Elapsed.TotalMilliseconds - was); was = t.Elapsed.TotalMilliseconds; }
-            each.Sort(); Console.WriteLine($"{ww}x{hh}: {each.Average():0.0} ms a frame, one in twenty over {each[each.Count * 19 / 20]:0.0} ms, {Environment.ProcessorCount} cores");
+            painted = default; t.Restart(); var each = new List<double>(); double was = 0; using var on = SKSurface.Create(new SKImageInfo(ww, hh)); for (int i = 0; i < Math.Min(600, n); i++) { Draw(on.Canvas, r.Frames[i], ww, hh, ww / 240f, ww / 2f, hh * .7f); each.Add(t.Elapsed.TotalMilliseconds - was); was = t.Elapsed.TotalMilliseconds; }
+            each.Sort(); Console.WriteLine($"{ww}x{hh}: {each.Average():0.0} ms a frame, one in twenty over {each[each.Count * 19 / 20]:0.0} ms, {Environment.ProcessorCount} cores; {painted.TotalMilliseconds / each.Count:0.0} ms of it the fighters and items");
         }
         // (as PaintReplayScene does)
         void Draw(SKCanvas canvas, ReplayFrame fr, int ww, int hh, float k, float left, float top)
         {
             canvas.Clear(new SKColor(0xfff6dde4));
             foreach (var (sheet, moved) in scene.Stage(r, fr)) sheet.Draw(canvas, moved, k, left, top, null);
-            var part = scene.Paint(r, fr, ref ink, ww, hh, k, left, top); if (part.W == 0) return;
+            long began = Stopwatch.GetTimestamp(); var part = scene.Paint(r, fr, ref ink, ww, hh, k, left, top); painted += Stopwatch.GetElapsedTime(began); if (part.W == 0) return;
             using var on = SKImage.FromPixelCopy(new SKImageInfo(part.W, part.H, SKColorType.Bgra8888, SKAlphaType.Premul), MemoryMarshal.AsBytes(ink.AsSpan(0, part.W * part.H))); canvas.DrawImage(on, part.X, part.Y);
         }
         void Save(string file, ReplayFrame fr, float k, float x, float y)
