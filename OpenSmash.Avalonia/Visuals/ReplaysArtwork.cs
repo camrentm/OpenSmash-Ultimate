@@ -40,9 +40,11 @@ public sealed partial class ClassicSurface
             (_replayFolder, _replaysRecorded) = (folder, recorded);
             if (_replays == null || !_replays.Select(r => (r.Path, r.UnixTime)).SequenceEqual(list.Select(r => (r.Path, r.UnixTime))))
             {   // (the same match stays selected when a new one comes in above it)
-                string on = _replayAt < _replayList.Count ? _replayList[_replayAt].Path : "";
+                string on = _replayAt < _replayList.Count ? _replayList[_replayAt].Path : "", chosen = ReplaySelected is >= 0 and var row ? _replayList[row].Path : "";
                 _replays = list; ReplaysSort();
                 if (_replayList.FindIndex(r => r.Path == on) is > 0 and var at) ReplayTo(at);
+                // (and the row the arrows are on: its number is another match's now, which Delete or the upper button would ask about)
+                if (chosen != "" && _replayList.FindIndex(r => r.Path == chosen) is >= 0 and var same) { _profSel = "comp:replay:" + same.ToString(CultureInfo.InvariantCulture); ReplayTo(same); }
             }
             InvalidateVisual();
             if (_replaysAgain) { _replaysAgain = false; ReplaysLook(); }

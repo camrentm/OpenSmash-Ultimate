@@ -27,8 +27,38 @@ static class PadFaultChecks
         public void Dispose() { }
     }
 
+    // Profile's Replays: a match recorded since comes in above the one that is chosen, and the upper button must still ask about that one.
+    static void Replays(string temporary)
+    {
+        string root = Path.Combine(temporary, "pad-fault-replays"), install = ReplayPageChecks.Install(Path.Combine(root, "arena"), 6);
+        foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+        var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
+        var s = window.Surface; s.FrozenTime = 50; s.ArenaSupported = true; s.Community.AccountMode = s.Community.Enabled = true; s.Community.RankedAsked = s.Community.TopMasteryAsked = true; s.Community.IconBytes = ProfileChecks.StandIn;
+        var today = ClassicSurface.Today; ClassicSurface.Today = () => new DateTime(2026, 3, 14);
+        try
+        {
+            object? Get(string field) => typeof(ClassicSurface).GetField(field, any)!.GetValue(s);
+            void Draw(double after) { s.FrozenTime += after; s.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
+            void Read() { for (int i = 0; i < 400 && !s.ReplayWork.IsCompleted; i++) { Thread.Sleep(10); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); } Avalonia.Threading.Dispatcher.UIThread.RunJobs(); s.ReplayWork.GetAwaiter().GetResult(); }
+            void Press(Key key) { s.RaiseEvent(new KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = key, Source = s }); Draw(.02); }
+            string Chosen() => typeof(ClassicSurface).GetProperty("ReplayToDelete", any)!.GetValue(s) is ReplayFile r ? Path.GetFileName(r.Path) : "";
+            s.Arena.State = ReplayPageChecks.State(install); s.Navigate("profile"); Draw(1); s.Activate("comp:tab:replays"); Read(); Draw(1);
+            for (int i = 0; i < 12 && !((string)Get("_profSel")!).StartsWith("comp:replay:"); i++) Press(Key.Down);
+            Press(Key.Down); Press(Key.Down); string on = Chosen();
+            Check(on != "", "(a recorded match is chosen: " + Get("_profSel") + ")");
+            ReplaySample.Write(Path.Combine(install, "build", "saves", "replays", "newest.ssbv"), new() { Name = "Player", Fighter = "fox" }, new() { Name = "Late", Fighter = "wolf" }, new DateTime(2026, 3, 14, 23, 30, 0), seed: 99, most: 300, me: 0, winner: 0, stage: "end");
+            s.ReplaysLook(); Read(); Draw(1);
+            Check(Chosen() == on, $"replays: a match recorded since comes in above, and the one that was chosen is still the one a delete asks about ({on} -> {Chosen()})");
+        }
+        finally { ClassicSurface.Today = today; window.Close(); }
+    }
+
     public static void Run(string root)
     {
+        Replays(root);
         var project = new Project(root, Project.CurrentPlatform);
         if (!project.IsBuilt) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture"); }
         string ini = project.ConfigFile("controllers.ini"); string? saved = File.Exists(ini) ? File.ReadAllText(ini) : null;
