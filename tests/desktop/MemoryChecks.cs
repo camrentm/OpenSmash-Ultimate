@@ -12,7 +12,7 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 using SkiaSharp;
 
-// --memory [large] [detail] [notrim]: what the launcher's memory goes to in a real window, at rest on Play and after each page (about 60 s).
+// --memory [large] [detail]: what the launcher's memory goes to in a real window, at rest on Play and after each page (about 60 s).
 // "large": the window fills the screen. "little": as on a PC with little memory (Memory.cs). "detail": every picture the graphics card holds. A measurement for a person to read, not a check:
 // it has no limit to pass. On a PC whose graphics chip shares the memory, "private" has a part of the card's pictures in it as well.
 static class MemoryChecks
@@ -21,7 +21,6 @@ static class MemoryChecks
     {
         if (args.FirstOrDefault(a => a.StartsWith("draw=")) is { } draw) Environment.SetEnvironmentVariable("OPENSMASH_RENDERER", draw[5..]);   // (as --frame-rate)
         if (args.Contains("little")) ClassicSurface.LittleMemory = true;
-        if (args.Contains("notrim")) CardTrim.On = false;   // (CardTrim.cs: to compare)
         var thread = new Thread(() => Measure(args.Contains("large"), args.Contains("detail")));
         if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
         thread.Start(); thread.Join();
@@ -98,7 +97,7 @@ static class MemoryChecks
             {
                 if (large) window.WindowState = WindowState.Maximized;
                 window.Activate(); await Task.Delay(1000);
-                double k = window.RenderScaling; Console.WriteLine($"{window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, on a card: {WindowFrame.OnCard}{(CardTrim.On ? "" : ", the driver not asked to let go behind a game")}");
+                double k = window.RenderScaling; Console.WriteLine($"{window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, on a card: {WindowFrame.OnCard}");
                 await Report("Play, after 1 s"); await Task.Delay(2 * Wait); await Report("Play");
                 foreach (string menu in s.HdrSupported ? new[] { "vanilla", "mods", "hdr", "arena" } : ["vanilla", "mods"]) { s.OpenPlayMenu(menu); s.InvalidateVisual(); await Task.Delay(Wait); await Report("Play, " + menu); }
                 s.OpenPlayMenu("");
