@@ -252,8 +252,10 @@ static void thing(Cpu *c, u64 object, u32 id, int category, long long f) {
         rt_call(c, whose);
         u32 owner = (u32)c->x[0];
         *c = saved;
+        int player = REPLAY_NOBODY;
         for (int i = 0; i < REPLAY_PLAYERS; i++)
-            if (who[i].boma && ld32(who[i].boma + 8) == owner) things[at].which = replay_which(&script, taken, category, kind, i, things[at].born, f);
+            if (who[i].boma && ld32(who[i].boma + 8) == owner) player = i;
+        things[at].which = replay_which(&script, taken, category, kind, player, things[at].born, f, number(c, FN("25PostureModule__pos_x_impl"), boma), number(c, FN("25PostureModule__pos_y_impl"), boma));
         if (things[at].which >= 0) taken[things[at].which] = 1;
     }
     float x = number(c, FN("25PostureModule__pos_x_impl"), boma), y = number(c, FN("25PostureModule__pos_y_impl"), boma);

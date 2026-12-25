@@ -1,6 +1,7 @@
 /* A recorded match as the game plays it back (hle_replay.c): the file, and what follows from two of its frames. Without the
  * game, so that tests/test_replay_script.py can run it. */
 #pragma once
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -90,19 +91,23 @@ static inline const ReplaySpot *replay_spot(const ReplayScript *s, int thing, lo
     const ReplayThing *t = &s->thing[thing];
     return frame < t->first || frame - t->first >= t->count ? NULL : &s->spot[t->at + (uint32_t)(frame - t->first)];
 }
-/* Which of the recorded projectiles and items the game's own one is, that is there since the frame born: of the same kind and player, not
- * another one's (taken), and there since about the same time. -1: none, or not yet. */
+/* Which of the recorded projectiles and items the game's own one is, that is there at x, y since the frame born: of the same kind and
+ * player, not another one's (taken), and there since about the same time. The recording knows no player for most items: then the nearest
+ * in time and place. -1: none, or not yet. */
 #define REPLAY_BORN 45
+#define REPLAY_NOBODY 255
 #define REPLAY_ASTRAY 0.75f     /* so far from where it was it goes another way (they are recorded to a sixteenth) */
-static inline int replay_which(const ReplayScript *s, const uint8_t *taken, int category, int kind, int owner, long long born, long long frame) {
+static inline int replay_which(const ReplayScript *s, const uint8_t *taken, int category, int kind, int owner, long long born, long long frame, float x, float y) {
     int found = -1;
-    long long nearest = REPLAY_BORN + 1;
+    float nearest = 1e9f;
     for (uint32_t i = 0; i < s->things; i++) {
         const ReplayThing *t = &s->thing[i];
         long long off = (long long)t->first - born;
         if (off < 0) off = -off;
-        if (taken[i] || t->category != category || t->kind != kind || t->owner != owner || frame >= (long long)t->first + t->count) continue;
-        if (off < nearest) { nearest = off; found = (int)i; }
+        if (taken[i] || off > REPLAY_BORN || t->category != category || t->kind != kind || (t->owner != owner && t->owner != REPLAY_NOBODY) || frame >= (long long)t->first + t->count) continue;
+        const ReplaySpot *at = &s->spot[t->at + (uint32_t)(frame > t->first ? frame - t->first : 0)];
+        float dx = at->x - x, dy = at->y - y, apart = (float)off + sqrtf(dx * dx + dy * dy) / 2;     /* (two units weigh as much as a frame) */
+        if (apart < nearest) { nearest = apart; found = (int)i; }
     }
     return found;
 }
@@ -145,7 +150,7 @@ static inline int replay_sudden(const ReplayStep *before, const ReplayStep *now,
  * throws them, and without that one the game reads nothing at its address: they keep the pose they were held in. The same for what
  * other fighters' moves do to them, whose statuses come after CLIFF_ESCAPE. */
 static inline int replay_bare(int status) {
-    return replay_own(status) || (status >= 56 && status <= 64) || (status >= 65 && status <= 69) || (status >= 71 && status <= 79) || (status >= 91 && status <= 125);
+    return replay_own(status) || status == 143 /* throwing an item, which they may not have here */ || (status >= 56 && status <= 64) || (status >= 65 && status <= 69) || (status >= 71 && status <= 79) || (status >= 91 && status <= 125);
 }
 
 enum { REPLAY_ITEM_THROW = 143 };   /* (only with an item in the hand) */
@@ -161,10 +166,12 @@ static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *ne
     return since < 1 ? REPLAY_LEAVE : REPLAY_KEEP;
 }
 /* Whether a change of status the game's own scripts ask for is left out. Nobody holds a button here, so what is held (a shield, a grenade in
- * the hand, a charge) would be let go of at once, and also a frame before the recorded end, in place of what is asked for. As long as they
- * are in the recorded status, only the recorded one can follow; being hit and the like is not theirs to choose. */
+ * the hand, a charge) would be let go of at once, and also a frame before the recorded end, in place of what is asked for. So only a
+ * recorded status can follow, also where the game is a little behind and in another one: a shield goes through several. Being hit and
+ * the like is not theirs to choose. */
 static inline int replay_stops(const ReplayStep *now, const ReplayStep *next, int status, int to) {
-    if (!now->there || !next->there || status != now->status || to == next->status || !replay_own(to)) return 0;
+    if (!now->there || !next->there || to == next->status || to == now->status || !replay_own(to)) return 0;
+    if (status != now->status && !replay_own(now->status)) return 0;
     return next->status == now->status || replay_own(next->status);
 }
 /* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. wrong: for how
