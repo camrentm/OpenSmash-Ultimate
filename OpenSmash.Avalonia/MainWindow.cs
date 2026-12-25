@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
         Surface.InputRequested+=answer=> {if(_shaderPriority!=null){_shaderPriority.TrySetResult(answer);return;}try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("Input failed",error.Message);} };
         Closing+=(_,e)=>
         {
+            // (the PC shuts down with a game open or starting: the launcher is hidden behind it, and its "no" would hold Windows up without a word to be seen)
+            if(e.CloseReason==WindowCloseReason.OSShutdown&&(Surface.GameRunning||Surface.StartingGame)&&!Surface.OperationRunning)return;
             if((_startStop!=null||_arenaStarting)&&Surface.StartingGame&&Surface.StartCanStop){e.Cancel=true;_closeAfterStart=true;StopStart();}   // (nothing of a start is left behind: MainWindow.Play.cs)
             else if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("Close the game","Close the game before exiting the launcher.");}
             else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;CancelDownload();},"Stop","Keep going");}
