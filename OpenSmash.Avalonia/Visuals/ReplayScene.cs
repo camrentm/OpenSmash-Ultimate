@@ -181,7 +181,9 @@ sealed class ReplayScene : IDisposable
     bool Stand(ReplayActor actor, ReplayObject o)
     {
         var skin = new Matrix4x4[actor.Model.Parent.Length]; var motion = actor.Motion(o.Motion); actor.Pose(motion, o.MotionFrame, skin);
-        return Stand(actor, motion, o.MotionFrame, skin, Matrix4x4.Identity, o.Facing < 0 ? -1 : 1, actor.Scale * (o.Scale > 0 ? o.Scale : 1), Matrix4x4.CreateRotationZ(o.Turn * MathF.PI / 180) * Matrix4x4.CreateTranslation(o.X, o.Y, 0));
+        // (a drawn bow is always recorded as facing right: it faces as its archer does)
+        float faces = o.Category == 1 && Bows.Contains(o.Kind) && _stands.TryGetValue(o.Owner, out var by) ? by.Facing : o.Facing < 0 ? -1 : 1;
+        return Stand(actor, motion, o.MotionFrame, skin, Matrix4x4.Identity, faces, actor.Scale * (o.Scale > 0 ? o.Scale : 1), Matrix4x4.CreateRotationZ(o.Turn * MathF.PI / 180) * Matrix4x4.CreateTranslation(o.X, o.Y, 0));
     }
     bool Stand(ReplayActor actor, ReplayMotion? motion, float frame, Matrix4x4[] skin, Matrix4x4 swung, float lr, float k, Matrix4x4 to)
     {
