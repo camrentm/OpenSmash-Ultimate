@@ -20,7 +20,7 @@ public sealed partial class MainWindow
     {
         if (Surface.RoomGameRunning) { Surface.Navigate("rooms"); return; }   // rooms: the room session owns the game
         var p = RequireProject();
-        if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning) return;
+        if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning && _ownModsBack is not { IsCompleted: false }) return;
         if (_playPreflight || _checkingChanges || Surface.HasPrompt || ArenaInTheWay()) return;
         if (GameMissing(p)) return;
         if (Surface.RoomMode && !Surface.HdrLaunch) { Surface.PlayRoom(); return; }   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
@@ -32,13 +32,14 @@ public sealed partial class MainWindow
         {
             if (await Task.Run(() => CompleteSave.GameRunning(p.Root)))
             { Surface.Alert("The game is already open", "Close it first, then press Play again."); return; }
+            if (_ownModsBack is { IsCompleted: false } back) await back;   // (pressed right after a game with a preset: MainWindow.Presets.cs)
             if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;
             if (stop.IsCancellationRequested || !Surface.ValidateSettingsForPlay()) return;
             if (!await SomethingToPlayWith(p) || stop.IsCancellationRequested) return;
             if (_closed || await CheckStaleGame(p)) return;   // (v0.5.5: a game not rebuilt after an update said first; Play again starts it as it is)
             go = !stop.IsCancellationRequested && !_closed;
         }
-        finally { _playPreflight = false; if (!go) StartEnded(); }
+        finally { _playPreflight = false; if (!go) { StartEnded(); await OwnModsHome(); } }   // (a preset may have been switched to already)
         if (!go) return;
         Surface.StartingGame = true; Surface.GameRunning = true; Surface.InvalidateVisual();
         bool opened = false;
@@ -85,7 +86,7 @@ public sealed partial class MainWindow
             if (!_closed) Surface.ShowGameFailure(new("The game didn't start", why, ""), () => Surface.OpenOrSay(p.PathIn("build")), again: Surface.PrivatePlay == null);
             ShowAfterGame();
         }
-        finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
+        finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); await OwnModsHome(); }
     }
 
     internal static bool AsksForController = true;   // (tests: a machine without one starts its stand-in games unasked)
@@ -202,14 +203,17 @@ public sealed partial class MainWindow
             var hint = _project == null ? (null, null) : CrashBlame.Hint(_project.Root, started);
             string? mod = hint.Mod != null && Surface.ModIsOn(hint.Mod) ? hint.Mod : null;
             if (hint.Text != null) { end = end with { Body = hint.Text }; Updater.Log(_project!.Root, "crash: " + hint.Text); }
-            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: Surface.PrivatePlay == null);
+            // (a preset was played: its list is what the mod was on by, not the player's own switches)
+            string? preset = mod == null ? null : Surface.PresetPlayedWith(mod);
+            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : preset != null ? () => TakeOutAfterCrash(preset, mod) : () => _ = TurnOffAfterCrash(mod),
+                again: Surface.PrivatePlay == null, preset != null ? "Take out of preset" : "Turn off the mod");
         }
         ShowAfterGame();
     }
 
     async Task TurnOffAfterCrash(string mod)
     {
-        try { await ModCommand("disable", [mod]); }
+        try { await OwnModsBack(); await ModCommand("disable", [mod]); }
         catch (Exception error) when (error is InvalidOperationException or IOException or System.ComponentModel.Win32Exception) { Surface.Alert("Could not switch mods", FetchError(error.Message)); }
     }
 }

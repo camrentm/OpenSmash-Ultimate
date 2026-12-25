@@ -185,6 +185,11 @@ public sealed partial class ClassicSurface
         if (_modBar is "modfind" or "act:open") _modBar = _mods.Count > 0 ? "modshow:" + _modShow : "";
         if (_presetFocus == "ps:delete") _presetFocus = "";
         if (_editRow != null && key is Key.Home or Key.End or Key.PageUp or Key.PageDown) return;   // (a setting is being changed: SettingsEdit.cs)
+        if (key is Key.Home or Key.End or Key.F3 or Key.F10 && PresetPicking && _modal == null && _board == null)
+        {   // (PresetPicker.cs)
+            _inputAt = Now; if (key == Key.F10) PickPress("ps:ask:add"); else if (key == Key.F3) PickFind(); else PickJump(key == Key.End ? 1 : -1);
+            InvalidateVisual(); return;
+        }
         if (key is Key.Home or Key.End)
         {
             if (_board == null && _folders == null && !HasPrompt && IsInstaller && SetupPage == "log") { JumpLog(key == Key.End ? 1 : -1); InvalidateVisual(); return; }   // (SetupMenu.cs)
@@ -205,6 +210,7 @@ public sealed partial class ClassicSurface
                 else if (MarketplaceOpen) MarketplacePress(key == Key.Space ? "act" : "start");   // (Marketplace.cs: the mod itself, the order of the list)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
+                else if (key == Key.Space && PresetModPicked is >= 0 and var out_) { Activate("ps:out:" + out_); InvalidateVisual(); }
                 else if (key == Key.F10 && PresetToPlay is { } play) PresetPlay(play);   // (PresetsArtwork.cs)
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
                 else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
@@ -300,10 +306,10 @@ public sealed partial class ClassicSurface
         if (!_keys) return;
         if (OnPadPage && !InColumn && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
         { _remapFocus = FirstPadItem(); _padReveal = true; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
-        if (_hover != "" && !HasPrompt) return;
+        if (_hover != "" && !HasPrompt || _board == null && PickAt >= 0) return;   // (PresetPicker.cs: a row that is still scrolling into sight)
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", PickRow + _pickFirst, "ps:ask:cancel", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }

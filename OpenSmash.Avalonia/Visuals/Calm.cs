@@ -25,7 +25,7 @@ public sealed partial class ClassicSurface
         if (!_calm) return;
         double then = Now - 2; _lead = 0;
         Past(ref _viewAt); Past(ref _settingsPageAt); Past(ref _playOpenAt); Past(ref _newsAt); Past(ref _newsCameAt); Past(ref _newsOpenAt);
-        Past(ref _modGapAt); Past(ref _modShowAt); Past(ref _presetGoneAt); Past(ref _sideAt);
+        Past(ref _modGapAt); Past(ref _modShowAt); Past(ref _presetGoneAt); Past(ref _presetOutAt); Past(ref _sideAt);
         void Past(ref double at) { if (at > then) at = then; }
     }
 }

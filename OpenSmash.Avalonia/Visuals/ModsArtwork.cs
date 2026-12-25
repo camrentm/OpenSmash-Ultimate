@@ -586,7 +586,7 @@ public sealed partial class ClassicSurface
             if (note != "")
             {
                 var st = PushModsIn(g, 1);
-                if (ArtworkTheme.TextWidth(g, note, FB(14.5f * s, true), 0, false) > cw - 28 * s) note = OpenSmash.Launcher.UiLocale.Format("Preset \"{0}\" is on.", _presets.Find(_presets.Applied)!.Name);
+                if (ArtworkTheme.TextWidth(g, note, FB(14.5f * s, true), 0, false) > cw - 28 * s) note = PresetNote(shorter: true);
                 // (on yellow, as everything that is on)
                 float ny = top - 74 * s, nw = Math.Min(cw + 2 * s, ArtworkTheme.TextWidth(g, note, FB(14.5f * s, true), 0, false) + 30 * s);
                 Poly(g, PillYellow, (x - 2 * s, ny), (x + nw, ny), (x + nw - 8 * s, ny + 23 * s), (x - 2 * s, ny + 23 * s));

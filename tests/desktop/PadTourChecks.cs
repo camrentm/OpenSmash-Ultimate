@@ -129,7 +129,8 @@ static class PadTourChecks
         Tour("plugins log", () => { Set("_setupLog", "one\ntwo\n"); s.Navigate("setup_modding"); });
         Tour("presets none", () => s.Navigate("presets"));
         Tour("presets new", () => { s.Navigate("presets"); s.Activate("ps:new"); });
-        Tour("presets three", () => { s.SetMods(list); s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 3; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:current"); Step(); } });
+        Tour("presets three", () => { s.SetMods(list); s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 3; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:save"); Step(); foreach (int n in i == 0 ? new int[0] : Enumerable.Range(0, 24)) ((LaunchPresets)Get("_presets")!).Presets[^1].Mods.Add("Mod " + n); } });
+        Tour("presets add mods", () => { s.SetMods(list); s.Navigate("presets"); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); s.Activate("ps:add"); });
 
         s.SetNews(Enumerable.Range(0, 11).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = string.Concat(Enumerable.Repeat("Some words of this post. ", i == 0 ? 260 : 8)), Button = i < 2 ? "Open" : "", Url = i < 2 ? "https://github.com/" : "" }).ToList());
         Tour("news", () => s.Navigate("news"));
@@ -232,7 +233,9 @@ static class PadTourChecks
         Tasks("presets", () =>
         {
             s.SetMods(list); Page("mods"); Do("act:presets"); Say(s.CurrentView == "presets", "Mods leads to the presets"); LaunchPresets All() => (LaunchPresets)Get("_presets")!; int had = All().Presets.Count;
-            Do("ps:new"); Do("ps:ask:name"); Snap("preset-name"); Type("ab"); Press("start"); Step(); Do("ps:ask:current"); Press("north"); Step(); Say(s.HasPrompt && Focus() == "modal:no", "the upper button asks before it deletes a preset"); Press("east"); Step();
+            Do("ps:new"); Do("ps:ask:name"); Snap("preset-name"); Type("ab"); Press("start"); Step(); Do("ps:ask:save");
+            Say(Focus() == "ps:add", "a new preset opens on Add mods (" + Focus() + ")"); Press("south"); Step(); Say(HintText().Contains("Select"), "its mods can be ticked"); Press("south"); Press("dpdown"); Press("south"); Snap("preset-add"); Say(HintText().Contains("Add"), "Start adds them"); Press("start"); Step();
+            Say(All().Presets[^1].Mods.Count == 2 && Focus() == "ps:add", "two are added (" + string.Join(", ", All().Presets[^1].Mods) + ")"); Press("dpdown"); Say(HintText().Contains("Take out"), "the upper button takes a mod out"); Press("north"); Step(); Say(All().Presets[^1].Mods.Count == 1 && !s.HasPrompt, "at once"); Press("dpleft"); Press("north"); Step(); Say(s.HasPrompt && Focus() == "modal:no", "the upper button asks before it deletes a preset"); Press("east"); Step();
             Snap("presets"); Say(All().Presets.Count == had + 1 && All().Presets.Any(p => p.Name.Equals("ab", StringComparison.OrdinalIgnoreCase)), "a preset is made and named: " + string.Join(", ", All().Presets.Select(p => p.Name)));
         });
         Tasks("fighter", () =>

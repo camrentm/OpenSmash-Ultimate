@@ -416,6 +416,7 @@ public sealed partial class ClassicSurface : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         if(_folders!=null||_openDropdownKey!=null&&_modal==null||_view=="profile"&&_fighterPickOpen){if(WheelWhole(e.Delta.Y) is var rows&&rows!=0&&(FolderWheel(rows)||ScrollSettingsDropdown(rows)||FighterWheel(rows)))InvalidateVisual();e.Handled=true;return;}
+        if(PresetPicking&&_modal==null&&_board==null){if(WheelWhole(e.Delta.Y) is var picks&&picks!=0)PickWheel(picks);e.Handled=true;return;}   // (PresetPicker.cs)
         if(HasPrompt){e.Handled=true;return;}   // (the page under a question box stays where it is)
         if(IsInstaller)_logScroll=Math.Max(0,_logScroll+(int)Math.Round(WheelWhole(e.Delta.Y,1/3d)*3));
         else if(_view=="settings")_settingsScroll=Math.Clamp(_settingsScroll-(float)e.Delta.Y*40*_s,0,_settingsMaxScroll);
@@ -444,6 +445,7 @@ public sealed partial class ClassicSurface : Control
             else if(e.Key==Key.Enter)ShowFocus();
             e.Handled=true;return;
         }
+        if(PresetPicking){PickKey(e.Key);InvalidateVisual();e.Handled=true;return;}   // (PresetPicker.cs)
         if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
         if(StartingGame&&!HasPrompt){if(e.Key==Key.Escape)Activate("play:stop");e.Handled=true;return;}   // (GameStart.cs)
         if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)

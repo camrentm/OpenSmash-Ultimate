@@ -51,6 +51,7 @@ public sealed partial class ClassicSurface
         base.OnTextInput(e);
         if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
         if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){string had=_roomTyped;RoomType(e.Text);if(_roomTyped!=had&&!_roomWrong)Sound(MenuSound.Type);e.Handled=true;return;}   // (PlayRoom.cs)
+        if(PresetPicking&&_modal==null&&e.Text is{Length:>0}&&!char.IsControl(e.Text[0])){PickSearch(_pickFind+e.Text);e.Handled=true;return;}   // (PresetPicker.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
@@ -76,6 +77,7 @@ public sealed partial class ClassicSurface
     {
         PageSeen();   // (ModsArtwork.cs)
         if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
+        if(_view=="mods"&&ModsHeld&&_modBar==""&&_sel>=ModActionCount&&_modPart!="remove"&&_modPart!="folder")_help=PresetNote();   // (PresetsArtwork.cs: why nothing can be switched now)
     }
     Rectangle _editFitted;
     void FitSettingEdit(Rectangle rect)

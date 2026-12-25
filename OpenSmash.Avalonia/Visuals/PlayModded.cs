@@ -8,12 +8,15 @@ public sealed partial class ClassicSurface
 
     PlayMenu ModdedMenu(string together) => new("mods", "Modded", "Play with your mods on.", ModdedLine(),
     [
-        new("play:mods", "Play", NoModsYet ? "No mods yet. This plays like Vanilla." : "Start the game with your mods on.", true, !Taken, Tint: ModdedBlue),
+        new("play:mods", "Play", ModdedPlayHelp, true, !Taken, Tint: ModdedBlue),
         new("play:mods:room", "Private room", together, On: !Taken, Tint: ModdedPurple),
         new("play:mods:presets", "Presets", "Keep sets of mods and choose which one to play.", Tint: ModdedPurple),
         new("play:mods:list", "Your mods", "Turn mods on and off.", Tint: ModdedNavy),
         new("play:mods:get", "Browse mods", "Find new mods and install them.", Tint: ModdedNavy),
     ]);
+
+    string ModdedPlayHelp => _presets.Find(_presets.Default) is { } used ? used.Mods.Count == 0 ? "This preset has no mods yet. It plays like Vanilla." : OpenSmash.Launcher.UiLocale.Format("Start the game with the preset \"{0}\".", used.Name)
+        : NoModsYet ? "No mods yet. This plays like Vanilla." : "Start the game with your mods on.";
 
     bool ActivateModded(string id)
     {

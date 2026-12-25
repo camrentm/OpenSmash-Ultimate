@@ -234,7 +234,7 @@ for line in sys.stdin:
         }
         async Task PresetPages()
         {
-            await Do("act:presets"); await Task.Delay(600); int had = Presets().Presets.Count; foreach (int i in new[] { 1, 2 }) { await Do("ps:new"); await Do("ps:ask:current"); await Task.Delay(300); }
+            await Do("act:presets"); await Task.Delay(600); int had = Presets().Presets.Count; foreach (int i in new[] { 1, 2 }) { await Do("ps:new"); await Do("ps:ask:save"); await Task.Delay(300); }
             Check(Presets().Presets.Count == had + 2, "presets: two are made"); for (int i = 0; i < 6 && !On().StartsWith("ps:sel:"); i++) await Press("left"); string chosen = On(); Picture("presets"); await Press("y"); Check(s.HasPrompt && On() == "modal:no", "presets: the upper button asks first"); Picture("presets-delete");
             await Press("b"); Check(!s.HasPrompt && Presets().Presets.Count == had + 2 && s.CurrentView == "presets", "presets: B keeps it"); await Press("y", "right", "a"); await Task.Delay(300);
             Check(Presets().Presets.Count == had + 1 && !Presets().Presets.Any(p => "ps:sel:" + p.Id == chosen), "presets: Delete deletes that one"); await Press("b"); await Task.Delay(600); Check(s.CurrentView == "mods" && On() == "act:presets", $"presets: B goes back to its tile ({On()})");

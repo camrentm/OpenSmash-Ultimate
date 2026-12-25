@@ -250,7 +250,7 @@ static class PadMenuChecks
             for (int i = 0; i < 4 && Hover() != "ps:ask:name"; i++) Press("dpup"); Check(Hover() == "ps:ask:name", "pad presets: the name is reached (" + Hover() + ")");
             Press("east"); string named = s.BoardText ?? ""; Check(named != "", "pad presets: it opens the keyboard"); s.Activate("key:q"); Press("start");
             Check(s.BoardText == null && s.HasPrompt && ((Avalonia.Controls.TextBox)Get("_presetName")!).Text == "q", "pad presets: what is typed takes the place of the suggested name"); Press("south"); Check(!s.HasPrompt && s.CurrentView == "presets", "pad presets: back closes the question");
-            s.Activate("ps:new"); Step(); s.Activate("ps:ask:empty"); Step(); Step(); int kept = ((LaunchPresets)Get("_presets")!).Presets.Count; string[] Places() => ((List<(string Id, System.Drawing.RectangleF R)>)Get("_hits")!).Select(h => h.Id).ToArray();
+            s.Activate("ps:new"); Step(); s.Activate("ps:ask:save"); Step(); Step(); int kept = ((LaunchPresets)Get("_presets")!).Presets.Count; string[] Places() => ((List<(string Id, System.Drawing.RectangleF R)>)Get("_hits")!).Select(h => h.Id).ToArray();
             Check(kept == 1 && !Places().Contains("ps:delete") && Places().Contains("ps:rename"), "pad presets: no Delete to walk to");
             Press("dpright"); Press("north"); Check(!((string)Get("_presetFocus")!).StartsWith("ps:sel:") && !s.HasPrompt, "pad presets: the upper button deletes nothing beside the list (" + Get("_presetFocus") + ")");
             for (int i = 0; i < 4 && !((string)Get("_presetFocus")!).StartsWith("ps:sel:"); i++) Press("dpleft");
