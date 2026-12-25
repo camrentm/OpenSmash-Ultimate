@@ -29,6 +29,14 @@ if(args.Contains("--moves"))
     try{MoveChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--pad-faults"))
+{   // (only a controller while something else happens, PadFaultChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-pad-faults-").FullName;
+    Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--old-launcher"))
 {   // (only a player's files from the Windows launcher and back, OldLauncherChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-old-").FullName;
@@ -532,6 +540,7 @@ try
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
+    PadFaultChecks.Run(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);

@@ -62,7 +62,11 @@ public sealed partial class ClassicSurface
             MenuPads(Project?.Root ?? AppContext.BaseDirectory);
         }
         if (_menuPads!.Opening) return;   // (PadThread.cs)
-        if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1) { _menuList = _menuPads!.Pads(); _menuScanAt = Now; }
+        if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1)
+        {   // (one that turns up with a button down, as when it was pressed to wake it: that is no press)
+            var was = _menuList; _menuList = _menuPads!.Pads(); _menuScanAt = Now;
+            if (_menuList.Any(pad => !was.Any(p => p.Id == pad.Id))) _menuSkip = true;
+        }
 
         var held = new HashSet<string>(); string way = ""; PadDevice? from = null; var pressed = new List<(PadDevice Pad, string Control)>();
         foreach (var pad in _menuList)
@@ -92,8 +96,9 @@ public sealed partial class ClassicSurface
             if (measuring && active) foreach (var (pad, c) in pressed) if (PadMeaning(pad, c) == Key.Escape) { PadKey(pad, Key.Escape); break; }
             return;
         }
+        bool button = false;
         foreach (var (pad, c) in pressed)
-            if (PadMeaning(pad, c) is { } key) { PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
+            if (PadMeaning(pad, c) is { } key) { button = true; PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
         int far = 0;
         foreach (var pad in _menuList)
             if (_menuPads!.Stick(pad.Id, true) is var (rx, ry) && Math.Abs(ry) > (_menuFar == 0 ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx)) { far = Math.Sign(ry); from ??= pad; break; }
@@ -102,6 +107,7 @@ public sealed partial class ClassicSurface
         if (way == "") { _menuWay = ""; return; }
         _padStill = way == _menuWay;
         if (!_padStill) (_menuWay, _menuWayAt) = (way, Now + .36);
+        else if (button) { _menuWayAt = double.MaxValue; _padStill = false; return; }   // (held through a confirm or a back: not carried on into what that opened or closed, until it is let go)
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
         try { PadKey(from!, Enum.Parse<Key>(way)); } finally { _padStill = false; }

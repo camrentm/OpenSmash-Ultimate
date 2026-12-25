@@ -281,8 +281,9 @@ public sealed partial class ClassicSurface
             if (next == at || at < 0 && way < 0) return false;
             _presetFirst = RowInView(_presetFirst, _presetRows, next); PresetSelect(_presets.Presets[next].Id); _presetFocus = "ps:sel:" + _presetEdit; return true;
         }
-        int mods = PresetMods(p).Count, was = on.StartsWith("ps:mod:") ? int.Parse(on[7..]) : -1, to = was < 0 ? 0 : Math.Clamp(was + way * Math.Max(1, _presetModRows - 1), 0, mods - 1);
-        if (mods == 0 || to == was || was < 0 && way < 0) return false;
+        int mods = PresetMods(p).Count; if (mods == 0) return false;   // (the last mod was deleted since: nothing to clamp to)
+        int was = on.StartsWith("ps:mod:") ? int.Parse(on[7..]) : -1, to = was < 0 ? 0 : Math.Clamp(was + way * Math.Max(1, _presetModRows - 1), 0, mods - 1);
+        if (to == was || was < 0 && way < 0) return false;
         _presetModFirst = RowInView(_presetModFirst, _presetModRows, to); _presetFocus = "ps:mod:" + to; return true;
     }
     // (with the row after it in view too, as in the list of mods; the painting clamps the end)

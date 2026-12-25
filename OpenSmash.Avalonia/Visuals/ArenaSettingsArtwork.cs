@@ -37,13 +37,18 @@ public sealed partial class ClassicSurface
         int at = Array.FindIndex(_settingsTabs, t => t.Name == ArenaTab);
         if ((at < 0 ? [] : _settingsTabs[at].SettingKeys).SequenceEqual(rows)) return;
         string open = _settingsTabs[_settingsTab].Name;
+        var shown = GetVisibleSettings(); string? chosen = _sel >= 0 && _sel < shown.Length ? shown[_sel].Key : null;
         var tabs = _settingsTabs.Where(t => t.Name != ArenaTab).ToList();
         if (rows.Length > 0) tabs.Insert(tabs.FindIndex(t => t.Name == "Controls") + 1, new SettingTab { Name = ArenaTab, SettingKeys = rows });
         _settingsTabs = tabs.ToArray();
         int now = Array.FindIndex(_settingsTabs, t => t.Name == open);
         _settingsTab = Math.Max(0, now);
         if (CurrentView == "settings" && now < 0 && _settingsOpen) CloseSettingsPage();
-        if (CurrentView == "settings") { _openDropdownKey = null; _settingsScroll = 0; _sel = SectionStart(_settingsTab); }
+        if (CurrentView != "settings") return;
+        // (this happens by itself, when SSBU Arena was looked at in the background: the row that was chosen stays
+        // chosen, and its list, the scrolling and what is held stay as they are)
+        int same = !_settingsOpen || now < 0 || chosen == null ? -1 : Array.FindIndex(GetVisibleSettings(), s => s.Key == chosen);
+        if (same >= 0) _sel = same; else { _openDropdownKey = null; _editRow = null; _settingsScroll = 0; _sel = SectionStart(_settingsTab); }
     }
 
     // ---- SSBU Arena's own settings
