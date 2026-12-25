@@ -209,7 +209,7 @@ static class SetupChecks
         string home = Path.Combine(temporary, "setup-emulator"), eden = Path.Combine(home, "data", "eden"), keys = Path.Combine(eden, "keys");
         string game = Path.Combine(eden, "nand", "user", "Contents", "registered"), firmware = Path.Combine(eden, "nand", "system", "Contents", "registered");
         foreach (string folder in new[] { keys, game, firmware }) Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic");
+        File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic"); foreach (string folder in new[] { game, firmware }) File.WriteAllText(Path.Combine(folder, "synthetic.nca"), "synthetic");
         var none = ClassicSurface.EmulatorsIn; ClassicSurface.EmulatorsIn = (Path.Combine(home, "data"), home);
         try
         {

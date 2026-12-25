@@ -75,14 +75,14 @@ static class ComfortChecks
         s.Navigate("settings"); Step(); Key(PhysicalKey.F, RawInputModifiers.Control); Check(s.CurrentView == "settings" && !(bool)Get("_modFindOn")!, "elsewhere it does nothing");
 
         // ---- Home and End: the ends of the long lists ----
-        Mods(); int first = 6; Set("_modBar", ""); Set("_sel", first + 3); Step();   // (the six tiles over the list come first)
+        Mods(); int first = 2; Set("_modBar", ""); Set("_sel", first + 3); Step();   // (the two tiles over the list come first)
         Key(PhysicalKey.End); Check((int)Get("_sel")! == first + 39 && (int)Get("_modScroll")! > 0, "End in Mods is the last mod, in view");
         Key(PhysicalKey.Home); Check((int)Get("_sel")! == first && (int)Get("_modScroll")! == 0, "Home the first"); asked.Clear(); Key(PhysicalKey.Enter); Check(asked.SequenceEqual(["mods:set"]), "Enter goes on from there");
         s.SetNews(Enumerable.Range(0, 11).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = "Some words." }).ToList()); s.Navigate("news"); Step();
         Key(PhysicalKey.End); Check((int)Get("_newsSel")! == 10, "End in News is the last post"); Key(PhysicalKey.Home); Check((int)Get("_newsSel")! == 0, "Home the first");
         var made = LaunchPresets.Load(root); foreach (string name in new[] { "A", "B", "C" }) made.Add(name, [.. Enumerable.Range(0, 30).Select(i => "Mod " + i)], null);
         made.Save(root); s.Navigate("presets"); Step(); var presets = (LaunchPresets)Get("_presets")!; Key(PhysicalKey.End); Check((string)Get("_presetEdit")! == presets.Presets[^1].Id, "End in Presets is the last preset"); Key(PhysicalKey.Home); Check((string)Get("_presetEdit")! == presets.Presets[0].Id, "Home the first");
-        Set("_presetFocus", "ps:mod:0"); Step(); Key(PhysicalKey.End); Check((string)Get("_presetFocus")! == "ps:mod:39" && (int)Get("_presetModFirst")! > 0, "and in a preset's mods the last of them, in view"); Key(PhysicalKey.Home); Check((string)Get("_presetFocus")! == "ps:mod:0", "and the first");
+        Set("_presetFocus", "ps:mod:0"); Step(); Key(PhysicalKey.End); Check((string)Get("_presetFocus")! == "ps:mod:29" && (int)Get("_presetModFirst")! > 0, "and in a preset's mods the last of them, in view"); Key(PhysicalKey.Home); Check((string)Get("_presetFocus")! == "ps:mod:0", "and the first");
         s.SetMods("{\"mods\":[]}"); s.Navigate("mods"); Step(); Key(PhysicalKey.End); Key(PhysicalKey.Home); Check(s.CurrentView == "mods", "without a mod they do nothing");
 
         // ---- work that is left alone for a while keeps the PC awake, as the first build does (Linux: a stand-in for systemd-inhibit says when it is asked) ----
