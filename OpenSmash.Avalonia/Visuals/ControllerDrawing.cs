@@ -9,7 +9,7 @@ internal enum PadKind { Pro, Cube, Xbox, Sony, SonyBlack }   // (SonyBlack: the 
 public sealed partial class ClassicSurface
 {
     // Height to width with the triggers, and how far those stand over the body.
-    static float PadTall(PadKind kind) => kind switch { PadKind.Cube => 454, PadKind.Xbox => 456, PadKind.Pro => 450, _ => 474 } / 600f;
+    static float PadTall(PadKind kind) => kind switch { PadKind.Cube => 454, PadKind.Xbox => 464, PadKind.Pro => 450, _ => 474 } / 600f;
     static float PadAbove(PadKind kind) => kind switch { PadKind.Cube => 4, PadKind.Xbox => 40, PadKind.Pro => 32, _ => 46 };
 
     // An outline in the letters of an SVG path (M, L, C and Z, all absolute) as the points of a line.
@@ -61,13 +61,27 @@ public sealed partial class ClassicSurface
         internal static readonly (float X, float Y)[] ProBumper = Curve("M 76 66 C 88 28 122 2 164 -5 C 186 -9 206 -8 214 -2 C 219 3 219 12 218 26 L 120 62 Z");
         internal static readonly (float X, float Y)[] XboxTrigger = Curve("M 92 22 C 96 -12 112 -30 142 -33 C 170 -35 186 -26 194 -6 L 180 20 Z");
         internal static readonly (float X, float Y)[] ProTrigger = Curve("M 100 30 C 108 0 130 -21 160 -25 C 184 -28 199 -20 203 -4 L 184 16 Z");
-        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 16 L 216 14 C 202 13 190 11 176 11 C 148 11 120 14 100 25 C 78 37 64 62 54 96 C 36 156 14 232 4 306 C -3 354 10 390 44 404 C 62 411 78 408 92 392 C 112 368 130 344 166 340 C 174 339 182 339 190 339 L 300 339"));
+        internal static readonly (float X, float Y)[] XboxBody = Both(Curve("M 300 18 L 218 16 C 204 15 192 12 178 12 C 150 12 122 16 102 27 C 80 40 66 64 56 98 C 38 158 16 234 8 306 C 2 356 14 400 50 414 C 84 424 108 404 126 372 C 140 346 156 324 196 322 L 300 322"));
         internal static readonly (float X, float Y)[] XboxBumper = Curve("M 58 88 C 68 34 96 6 134 -4 C 160 -11 186 -11 203 -7 C 212 -4 212 6 220 16 L 200 40 L 100 60 Z");
         internal static readonly (float X, float Y)[] SonyBody = Both(Curve("M 300 10 L 150 12 C 120 12 104 14 88 20 C 58 32 44 54 36 78 C 20 130 2 210 2 276 C 2 330 14 384 40 408 C 48 416 56 418 66 418 L 84 418 C 94 418 98 410 102 396 C 112 352 118 318 134 298 C 144 286 156 282 172 282 L 300 282"));
-        internal static readonly (float X, float Y)[] SonySide = Curve("M 150 12 C 120 12 104 14 88 20 C 58 32 44 54 36 78 C 20 130 2 210 2 276 C 2 330 14 384 40 408 C 48 416 55 416 58 408 C 62 390 62 364 66 338 C 72 298 86 266 108 234 C 130 202 154 178 166 148 C 173 124 164 72 160 32 C 159 18 157 12 150 12 Z");
+        internal static readonly (float X, float Y)[] SonyMiddle = Both(Curve("M 300 132 L 204 132 C 166 136 130 166 126 210 C 124 244 138 268 158 279 C 162 281 167 282 172 282 L 300 282"));
         internal static readonly (float X, float Y)[] SonyPlate = Both(Curve("M 300 8 L 176 9 C 169 9 166 13 167 20 L 181 118 C 184 138 194 148 212 149 L 300 150"));
         internal static readonly (float X, float Y)[] SonyBumper = Curve("M 60 44 C 64 6 84 -13 118 -15 C 142 -15 154 -6 158 18 Z");
         internal static readonly (float X, float Y)[] SonyTrigger = Curve("M 72 12 C 76 -28 94 -41 118 -41 C 142 -41 152 -28 154 4 Z");
+    }
+
+    // Where a part is on the sheet, and about how large: the line from its box on the page ends there (ControllerArtwork.cs).
+    internal static (float X, float Y, float R)? PadSpot(PadKind kind, string b)
+    {
+        static (float, float, float)? Arm(string b, float cx, float cy, float o) => b switch { "UP" => (cx, cy - o, 15), "DOWN" => (cx, cy + o, 15), "LEFT" => (cx - o, cy, 15), "RIGHT" => (cx + o, cy, 15), _ => null };
+        static (float, float, float)? Side(string b, float lx, float ly, float zx, float zy) => b switch { "L" => (lx, ly, 14), "R" => (600 - lx, ly, 14), "ZL" => (zx, zy, 14), "ZR" => (600 - zx, zy, 14), _ => null };
+        return kind switch
+        {
+            PadKind.Cube => b switch { "LSTICK" => (122.4f, 151.2f, 44), "RSTICK" => (397.6f, 280.8f, 31), "A" => (477.6f, 151.2f, 39), "B" => (410, 184.8f, 25), "X" => (539.7f, 135.7f, 20), "Y" => (458.9f, 90, 20), "PLUS" => (300, 151.2f, 16), "L" => (100, 22, 14), "R" => (500, 22, 14), "ZR" => (496, 42, 12), _ => Arm(b, 202.4f, 280.8f, 25) },
+            PadKind.Xbox => b switch { "LSTICK" => (122, 128, 41), "RSTICK" => (390, 246, 41), "X" => (478, 95, 26), "B" => (478, 187, 26), "Y" => (432, 141, 26), "A" => (524, 141, 26), "MINUS" => (249, 136, 19), "PLUS" => (351, 136, 19), _ => Arm(b, 210, 246, 32.5f) ?? Side(b, 150, 3, 142, -24) },
+            PadKind.Pro => b switch { "LSTICK" => (130, 108, 39), "RSTICK" => (376, 192, 39), "X" => (466, 63, 25), "B" => (466, 157, 25), "Y" => (419, 110, 25), "A" => (513, 110, 25), "MINUS" => (218, 62, 17), "PLUS" => (382, 62, 17), _ => Arm(b, 214, 192, 29) ?? Side(b, 128, 22, 160, -16) },
+            _ => b switch { "LSTICK" => (184, 212, 41), "RSTICK" => (416, 212, 41), "X" => (504, 78, 25), "B" => (504, 166, 25), "Y" => (460, 122, 25), "A" => (548, 122, 25), "MINUS" => (143, 46, 14), "PLUS" => (457, 46, 14), _ => Arm(b, 96, 122, 38) ?? Side(b, 100, 2, 112, -32) },
+        };
     }
 
     // Each part goes by the console's name for its place (ZL, X...). `printed`: what the controller itself has written there.
@@ -130,7 +144,7 @@ public sealed partial class ClassicSurface
                 Pair(d, l, t, "ZL", "ZR", sony ? SonyTrigger : xbox ? XboxTrigger : ProTrigger, white ? Color.FromArgb(255, 52, 60, 69) : Dim(shell, .38f));
                 Pair(d, l, t, "L", "R", sony ? SonyBumper : xbox ? XboxBumper : ProBumper, white ? Dim(shell, .13f) : Lit(shell, .12f));
             }
-            Fill(d, l, t, body, sony ? part : shell, 3.5f);
+            Fill(d, l, t, body, shell, 3.5f);
             if (cube)
             {
                 // (the two raised ends, the round dishes in them and the eight-sided gates)
@@ -142,8 +156,8 @@ public sealed partial class ClassicSurface
             }
             else if (sony)
             {
-                // (the dark middle runs down the inside of the grips; the pale sides and the touch pad lie on it)
-                foreach (var side in new[] { SonySide, Mirrored(SonySide) }) Fill(d, l, t, side, shell);
+                // (the shell is one colour down to the ends of the grips; the dark middle holds the sticks, the touch pad lies over its top)
+                Fill(d, l, t, SonyMiddle, white ? part : Dim(shell, .3f));
                 Fill(d, l, t, SonyPlate, Lit(shell, white ? .4f : .08f), 3.5f, pit);
                 foreach (float cx in new[] { 184f, 416 }) { Disc(d, l, t, cx, 212, 50, Lit(part, .1f)); Disc(d, l, t, cx, 212, 44, pit); }
                 Fill(d, l, t, Box(300, 250, 17, 4.5f, 4), Lit(part, .3f));
@@ -196,12 +210,17 @@ public sealed partial class ClassicSurface
         void Stick(string b, float cx, float cy, float r, float reach, (int X, int Y) at, Color cap, string letter = "")
         {
             float dx = (float)Math.Clamp(at.X / 32767.0, -1, 1), dy = (float)Math.Clamp(at.Y / 32767.0, -1, 1), far = MathF.Sqrt(dx * dx + dy * dy); if (far > 1) (dx, dy) = (dx / far, dy / far);
-            var state = cube ? (0, 0) : State(b); float m = r + 12;
+            var state = cube ? (0, 0) : State(b); float m = r + 12; int push = (int)MathF.Round(Math.Min(1, far) * 3);
+            if (far > .2f)
+            {   // (the rim lights toward where it is pushed, wider and brighter the further)
+                float way = MathF.Atan2(dy, dx) * 180 / MathF.PI, half = 24 + 26 * Math.Min(1, far);
+                Fill(g, x, y, [.. ArcLine(cx, cy, r + 20, way - half, 2 * half, 16), .. ArcLine(cx, cy, r + 12.5f, way + half, -2 * half, 16)], A(ArtworkTheme.Fade(lamp, .35f + .65f * Math.Min(1, far))));
+            }
             // (the neck under it, then the cap, further along)
             Disc(g, x, y, cx + dx * reach * .45f, cy + dy * reach * .45f, r * .72f, A(letter != "" ? Dim(cap, .3f) : Dim(part, .2f)));
-            Still(g, $"padstick:{kind}:{b}:{state}", x + (cx + dx * reach - m) * u, y + (cy + dy * reach - m) * u, 2 * m * u, 2 * m * u, 2 * u, (d, l, t) =>
+            Still(g, $"padstick:{kind}:{b}:{state}:{push}", x + (cx + dx * reach - m) * u, y + (cy + dy * reach - m) * u, 2 * m * u, 2 * m * u, 2 * u, (d, l, t) =>
             {
-                Color c = cube ? cap : Tone(b, cap); l += m * u; t += m * u;
+                Color c = ArtworkTheme.Mix(cube ? cap : Tone(b, cap), lamp, letter != "" ? 0 : push * .07f); l += m * u; t += m * u;
                 if (state.Item2 > 0) Disc(d, l, t, 0, 0, r + 7, Line(b));
                 Disc(d, l, t, 0, 0, r + 2.5f, cube ? Dim(cap, .55f) : edge); Disc(d, l, t, 0, 0, r, c);
                 if (letter != "") { Say(d, l, t, letter, 0, 0, r * 1.05f, OptInk); return; }
@@ -255,7 +274,7 @@ public sealed partial class ClassicSurface
         {
             Stick("LSTICK", 130, 108, 35, 12, left, stick); Stick("RSTICK", 376, 192, 35, 12, right, stick);
             Arms(214, 192, 43, 15);
-            foreach (var (b, px, py) in new[] { ("X", 466f, 65f), ("B", 466, 151), ("Y", 423, 108), ("A", 509, 108) }) Button(b, px, py, 22.5f, part, Color.White, 28, b);
+            foreach (var (b, px, py) in new[] { ("X", 466f, 63f), ("B", 466, 157), ("Y", 419, 110), ("A", 513, 110) }) Button(b, px, py, 21.5f, part, Color.White, 28, b);
             Button("MINUS", 218, 62, 13, part, Color.White, 0, "-"); Button("PLUS", 382, 62, 13, part, Color.White, 0, "+");
         }
     }
