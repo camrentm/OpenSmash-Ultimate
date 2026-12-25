@@ -946,6 +946,7 @@
     "Show ping on screen": "Mostrar el ping en pantalla",
     "Next to each player in every online match: green up to 60 ms, yellow up to 120, red above.": "Junto a cada jugador en todas las partidas en línea: verde hasta 60 ms, amarillo hasta 120, rojo por encima.",
     "Send crash reports": "Enviar informes de errores",
+    "Only sent while you are signed in.": "Solo se envían si has iniciado sesión.",
     "When the game crashes, its log goes to the Arena server to help fix it: your account, game version, graphics card and Windows version.": "Cuando el juego se bloquea, su registro va al servidor de Arena para ayudar a solucionarlo: tu cuenta, la versión del juego, la tarjeta gráfica y la versión de Windows.",
     "Replays": "Repeticiones",
     "Win": "Victoria",

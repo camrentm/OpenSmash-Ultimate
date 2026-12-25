@@ -946,6 +946,7 @@
     "Show ping on screen": "画面に ping を表示",
     "Next to each player in every online match: green up to 60 ms, yellow up to 120, red above.": "すべてのオンライン対戦で各プレイヤーの横に表示: 60 ms まで緑、120 まで黄、それ以上は赤。",
     "Send crash reports": "クラッシュレポートを送信",
+    "Only sent while you are signed in.": "ログインしているときだけ送信します。",
     "When the game crashes, its log goes to the Arena server to help fix it: your account, game version, graphics card and Windows version.": "ゲームがクラッシュすると、修正に役立てるためログが Arena サーバーに送られます: アカウント、ゲームバージョン、グラフィックカード、Windows のバージョン。",
     "Replays": "リプレイ",
     "Win": "勝ち",

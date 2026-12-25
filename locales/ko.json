@@ -946,6 +946,7 @@
     "Show ping on screen": "화면에 핑 표시",
     "Next to each player in every online match: green up to 60 ms, yellow up to 120, red above.": "모든 온라인 대전에서 각 플레이어 옆에 표시: 60ms까지 초록, 120까지 노랑, 그 이상은 빨강.",
     "Send crash reports": "오류 보고서 보내기",
+    "Only sent while you are signed in.": "로그인한 동안에만 보냅니다.",
     "When the game crashes, its log goes to the Arena server to help fix it: your account, game version, graphics card and Windows version.": "게임이 비정상 종료되면 문제 해결을 위해 로그가 Arena 서버로 전송됩니다: 계정, 게임 버전, 그래픽 카드, Windows 버전.",
     "Replays": "리플레이",
     "Win": "승리",

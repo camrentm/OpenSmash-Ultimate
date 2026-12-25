@@ -1877,6 +1877,7 @@
     "Show ping on screen": "在屏幕上显示延迟",
     "Next to each player in every online match: green up to 60 ms, yellow up to 120, red above.": "每场在线对战中显示在每位玩家旁边：60 ms 以内为绿色，120 以内为黄色，更高为红色。",
     "Send crash reports": "发送崩溃报告",
+    "Only sent while you are signed in.": "仅在登录时发送。",
     "When the game crashes, its log goes to the Arena server to help fix it: your account, game version, graphics card and Windows version.": "游戏崩溃时，其日志会发送到 Arena 服务器以帮助修复：你的账号、游戏版本、显卡和 Windows 版本。",
     "Replays": "回放",
     "Win": "胜利",

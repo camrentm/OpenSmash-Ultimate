@@ -100,6 +100,8 @@ static class RowStateChecks
         Grey(p, "Privacy", "setup_reports", "Only with crash reports on.");
         Check(p.Text("setup_reports.txt") == "", "setup_reports: its file is not made");
         p.S.ChangeSetting("reports", "on"); Check(On(p, "setup_reports") && p["setup_reports"] == "on" && SetupReport.Enabled(p.Root) && Stops(p, "Privacy").Contains("setup_reports"), "setup_reports: with crash reports on it is there again with its value");
+        p.Tab("Privacy"); string said = Point(p, "reports"); p.Shot("reports-signed-out"); Check(said == "Only sent while you are signed in.", "reports: signed out, the help bar says that none are sent", said);
+        p.S.Community.AccountMode = true; p.S.Community.Me = new Profile { Username = "synthetic" }; said = Point(p, "reports"); Check(said == "", "reports: signed in, nothing needs saying", said);
     }
 
     // The game holds online matches at 16:9 unless its experimental switch is on (runtime/gpu_display.c display_aspect_take).
