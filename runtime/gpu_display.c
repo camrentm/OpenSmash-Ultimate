@@ -46,6 +46,7 @@
 #include "display.h"
 #include "gpu_menu.h"
 #include "host.h"
+#include "input_seq.h"
 #include "testrun.h"
 #include <wchar.h>
 #ifndef __APPLE__
