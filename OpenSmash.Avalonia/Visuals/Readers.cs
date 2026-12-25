@@ -96,8 +96,8 @@ public sealed partial class ClassicSurface
     }
     // "A: Select. B: Back.": the signs of the help bar by their names (PadSigns.cs).
     string HintWords() => Sentences(Hints().Select(h => string.Join(", ", h.Signs.Select(SignName)) + ": " + UiLocaleText(h.What)));
-    // (a list's own arrow says again what its row says)
-    internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && of[2] == "dd")
+    // (a list's own arrow, and Off and On beside each other, say again what their row says)
+    internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && (of[2] == "dd" || IsSwitch(_settings[at])))
         && id is not ("modscroll" or "setscroll" or "vol:volume" or "comp:fighter:panel" or "replay:field" or "replay:bar") && !id.StartsWith("comp:bar:");
 
     // (a mod's row counts the tiles over the list, as _sel does; its buttons don't)

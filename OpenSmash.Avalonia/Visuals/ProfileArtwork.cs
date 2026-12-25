@@ -468,9 +468,9 @@ public sealed partial class ClassicSurface
         ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + mw + gap : x, by, manage ? w - gap - mw : w, bh, false, bpx, manage ? 0 : 26 * s, 26 * s, true);
         float ry = by - gap - rowH;
         bool shownOn = _profSel == "community:shown";
-        float pw = Math.Min(SwitchWide(15.5f * s), (w > 480 * s ? 150 : 112) * s), end = pw + 36 * s;   // (the switch of Settings: SettingsMotion.cs)
+        float gapTwo = 7 * s, pw = Math.Clamp(2 * Math.Max(WordWidth("Off", 15.5f * s), WordWidth("On", 15.5f * s)) + 40 * s + gapTwo, 130 * s, Math.Min(230 * s, w * .5f)), end = pw + 36 * s;   // (Off and On as in Settings: SettingsMotion.cs)
         Color rc = PageColor();
-        bool resting = !shownOn && _valuesShown.TryGetValue("community:shown", out var last) && last.Value == (c.Shown ? "on" : "off") && Now - Math.Max(last.At, Math.Max(_viewAt, _cardAt)) > .4;
+        bool resting = !shownOn && _valuesShown.TryGetValue("community:shown", out var last) && last.Value == (c.Shown ? "On" : "Off") && Now - Math.Max(last.At, Math.Max(_viewAt, _cardAt)) > .4;
         ProfileChoice(g, "community:shown", x, ry, w, rowH, 0, () => Still(g, "shown", resting, x - 4 * s, ry - 4 * s, w + 8 * s, rowH + 8 * s, [c.Shown], g => {
         RowBar(g, x, ry, w, rowH, false, end, 0, shownOn ? Vivid(rc) : TileDark(rc));
         string show = UiLocale.Text("Show me on leaderboards");
@@ -482,7 +482,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < lines.Length; i++)
             PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 18.5f * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
         float px = x + w - pw - 14 * s, py = ry + 8 * s, ph = rowH - 16 * s;
-        OptSwitch(g, "community:shown", c.Shown, px, py, pw, ph, true, Hov("community:shown", _hover == "community:shown"), 15.5f * s);
+        OptTwo(g, "community:shown", "Off", "On", px, py, pw, ph, gapTwo, 15.5f * s);
         }));
 
         float h = ry - gap - 6 * s - y; var ranked = MyRankedRow(); var mastery = c.Mastery;
@@ -1179,6 +1179,9 @@ public sealed partial class ClassicSurface
     {
         if (!_fighterPickOpen)
         {
+            if (_editRow == "community:shown" && _profSel == _editRow && HandleTwoWay(key) is { } held) return held;   // (SettingsEdit.cs)
+            _editRow = null;
+            if (key == Key.Enter && _profSel == "community:shown") { StartTwoWay(_profSel); return true; }
             if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!(ReplaysMove(key) ?? ProfileMove(key))) Bump(key); return true; }
             if (key == Key.Delete && ReplayToDelete is { } replay) { ReplayDelete(replay); return true; }   // (ReplaysArtwork.cs)
             // (on the open tab confirm goes on to what it shows, as from a category in Settings)

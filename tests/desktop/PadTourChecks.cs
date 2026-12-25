@@ -310,7 +310,7 @@ static class PadTourChecks
                 if (!(bool)Call("SettingOn", row)!) continue;
                 Go(Id(key)); string before = Value(key); Press("south"); Step();
                 if (Get("_openDropdownKey") != null) { Press(Array.IndexOf(values, before) > 0 ? "dpup" : "dpdown"); Press("south"); Step(); }
-                else if (Get("_editRow") != null) { Press(Array.IndexOf(values, before) > 0 ? "dpleft" : "dpright"); Press("south"); Step(); }   // (SettingsEdit.cs)
+                else if (Get("_editRow") != null) { bool offOn = row.GetType().GetField("Labels")!.GetValue(row) is string[] and ["On", "Off"]; Press(Array.IndexOf(values, before) > 0 != offOn ? "dpleft" : "dpright"); Press("south"); Step(); }   // (SettingsEdit.cs; Off is at the left)
                 if (s.HasPrompt) { Say(true, key + " asks first"); Press("east"); Step(); continue; }
                 Say(Value(key) != before && Set1() == key && !s.InColumn, $"{tab}, {key}: {before} becomes {Value(key)}, and stays chosen"); s.ChangeSetting(key, before); Step();
             }
