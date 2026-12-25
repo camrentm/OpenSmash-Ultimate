@@ -90,10 +90,10 @@ public sealed partial class MainWindow : Window
     // A monitor with other scaling keeps the size in DIPs, so the window can grow past that screen.
     void FitToScreen()
     {
-        if(_closed||WindowState!=WindowState.Normal||Screens.ScreenFromWindow(this) is not { } screen)return;
+        if(_closed||OwnScreen() is not { } screen)return;LeastFor(screen);if(WindowState!=WindowState.Normal)return;
         double scale=RenderScaling;var now=new PixelRect(Position,PixelSize.FromSize(ClientSize,scale));
         var fit=FitToArea(now,screen.WorkingArea);if(fit==now)return;
-        Width=fit.Width/scale;Height=fit.Height/scale;Position=fit.Position;
+        _fitted=fit.Width/scale;Width=fit.Width/scale;Height=fit.Height/scale;Position=fit.Position;
     }
     internal static PixelRect FitToArea(PixelRect window,PixelRect area)
     {

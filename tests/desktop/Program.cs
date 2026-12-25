@@ -11,6 +11,15 @@ ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the lau
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else UnixWindowChecks.Run(); return; }
+if (args.Contains("--screen-edges") && args.Contains("real")) { ScreenEdgeChecks.Real(args); return; }
+if (args.Length == 4 && args[0] == "--screen-edges" && args[1] == "one") { ScreenEdgeChecks.One(args[2], args[3]); return; }
+if (args.Contains("--screen-edges"))
+{   // (only unusual screens, ScreenEdgeChecks.cs; "real" before: on made-up screens)
+    string only=Directory.CreateTempSubdirectory("opensmash-screens-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{ScreenEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if (args.Contains("--real-pad")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealPadChecks.Run(); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--handover")) { HandoverChecks.Run(args); return; }
@@ -584,7 +593,7 @@ try
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
     MoveChecks.Run(root);
-    WindowChecks.Run(root);
+    WindowChecks.Run(root);ScreenEdgeChecks.Run(root);
     RandomChecks.Run(root);
     StabilityChecks.Run(root);
     StressChecks.Run(root);
