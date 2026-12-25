@@ -552,16 +552,17 @@ public sealed partial class ClassicSurface
         void PadList()
         {
             if (!_padsOpen || pads.Count == 0) return;   // (the list, over the page, as a Settings row's: DetailsArtwork.cs PaintDropdown)
-            float itemH = 40, ly = top + pickH + 9;
+            // (more controllers than have room, as an adapter and virtual ones can make up: lower rows)
+            float ly = top + pickH + 9, itemH = Math.Clamp((bottom - ly - 8) / (pads.Count + 1), 16, 40);
             ListBox(g, midX * s, ly * s, midW * s, ((pads.Count + 1) * itemH + 8) * s);
             for (int i = 0; i <= pads.Count; i++)   // (the keyboard last)
             {
-                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : PadNames.Of(pads[i], pads); float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
+                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : PadNames.Of(pads[i], pads); float iy = (ly + 4 + i * itemH) * s, px = Math.Min(18, itemH * .62f) * s;
                 bool hot = At(id); if (hot) using (var b = new SolidBrush(Vivid(PageColor()))) g.FillRectangle(b, (midX + 4) * s, iy, (midW - 8) * s, itemH * s);
                 else ListLine(g, midX * s, iy, midW * s, itemH * s, board ? keys : !keys && pads[i] == sel, false);
                 px *= Math.Min(1, (midW - 60) * s / WordWidth(called, px));
                 PaintWord(g, called, (midX + 18) * s + WordWidth(called, px) / 2, iy + itemH * s / 2, px, hot ? Color.White : OptInk);
-                if (board ? keys : !keys && pads[i] == sel) DrawMarkIn(g, "check", (midX + midW - 34) * s, iy + (itemH / 2 - 9) * s, 18 * s, hot ? Color.White : OptInk);   // (the one shown, as in every other list)
+                if (board ? keys : !keys && pads[i] == sel) DrawMarkIn(g, "check", (midX + midW - 34) * s, iy + (itemH - Math.Min(18, itemH * .62f)) / 2 * s, Math.Min(18, itemH * .62f) * s, hot ? Color.White : OptInk);   // (the one shown, as in every other list)
                 AddHit(id, midX * s, iy, midW * s, itemH * s);
             }
         }
