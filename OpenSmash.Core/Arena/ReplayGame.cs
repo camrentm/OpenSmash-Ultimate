@@ -59,6 +59,8 @@ namespace OpenSmash.Core.Arena
                 ["SSBU_DATA_ROOT"] = at, ["SSBU_REPLAY_WAIT"] = Told(root), ["SSBU_REPLAY_PARENT"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture), ["SSBU_REPLAY_HIDE"] = "1", ["SSBU_SEQ"] = Walk,
                 ["SSBU_FIXED_SEED"] = "1", ["SSBU_DETERMINISTIC"] = "1", ["SSBU_SPEED"] = "1", ["SSBU_RUNAHEAD"] = "0", ["SSBU_FRAME_RATE"] = "60", ["SSBU_MOTION"] = "off",
                 ["SSBU_SKIP_MOVIES"] = "1", ["SSBU_ERROR_DIALOG"] = "0", ["SSBU_DISCORD"] = "0", ["SSBU_NEWS"] = "0", ["SSBU_RESULTS_LOBBY"] = "off",
+                // (nobody plays: a controller that only one program can have stays with the game or the launcher that has it)
+                ["SSBU_GC_USB"] = "0", ["SSBU_SWITCH2"] = "0", ["SSBU_PAD_BACKEND"] = "xinput",
             };
         }
 
