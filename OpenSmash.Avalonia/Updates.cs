@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         _updateBusy=true;if(!quiet){_updateStatus="checking";Surface.SetUpdateResult("checking","");}
         bool failed=false;
         string local="",head="",message="";int behind=0;
-        _releaseCommit=null;
+        string? found=_releaseCommit;_releaseCommit=null;
         try
         {
             local=await LocalSourceCommit();
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         }
         catch(Exception error)
         {
-            failed=true;message=UpdateSays(error);if(!quiet)_updateStatus="error";
+            failed=true;message=UpdateSays(error);if(!quiet)_updateStatus="error";else _releaseCommit=found;   // (the page still offers the update that was found before)
             _updateUnknown=Internet.Passing(error is InvalidOperationException{InnerException:{} inner}?inner:error);
             if(!quiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
         }
