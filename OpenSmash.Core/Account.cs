@@ -150,8 +150,19 @@ namespace OpenSmash.Core
         }
 
         /// <summary>the session is over: only the accounts server itself says so, a sign-in page or a filter of the network that
-        /// answers 401 does not</summary>
-        static bool Refused(AccountException e) => (e.Status == 400 || e.Status == 401) && IsObject(e.Body);
+        /// answers 401 does not, in JSON or not</summary>
+        static bool Refused(AccountException e) => (e.Status == 400 || e.Status == 401) && EndsSession(e.Body);
+
+        // (Supabase's accounts server names the reason in error_code, an older one says OAuth's invalid_grant: its public sources,
+        // supabase/auth internal/tokens/service.go. The gateway in front of it, a proxy, or a request it did not understand end nothing)
+        static bool EndsSession(string text)
+        {
+            if (!IsObject(text)) return false;
+            using var d = JsonDocument.Parse(text);
+            string Said(string name) => d.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetRawText().Trim('"') : "";   // (raw: letters cut in half throw)
+            return Said("error") == "invalid_grant" || Said("error_code") is "refresh_token_not_found" or "refresh_token_already_used" or "session_not_found" or "session_expired" or "user_not_found" or "user_banned"
+                || Said("error_code") != "" && Said("msg").StartsWith("Invalid Refresh Token", StringComparison.Ordinal);
+        }
 
         /// <summary>the session was ended (signed out everywhere, or too old) while this program ran. On any thread</summary>
         public Action SessionEnded;

@@ -24,6 +24,7 @@ static class OfflineChecks
     internal sealed class StandIn : IDisposable
     {
         public volatile Way Way = Way.Good;
+        public volatile Task? Hold;   // (every answer waits for it)
         public readonly ConcurrentQueue<string> Asked = new();
         public readonly ConcurrentDictionary<string, (string Body, string Mark)> Text = new();
         public readonly ConcurrentDictionary<string, byte[]> Files = new();
@@ -49,6 +50,7 @@ static class OfflineChecks
                 int length = lines.FirstOrDefault(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) is { } sent ? int.Parse(sent[15..]) : 0;
                 while (length-- > 0) await s.ReadAsync(one, _stop.Token);
                 var way = Way;
+                if (Hold is { } hold) await hold.WaitAsync(_stop.Token);
                 if (way == Way.Gone) { c.Client.LingerState = new(true, 0); return; }
                 if (way == Way.Silent) { await Task.Delay(Timeout.Infinite, _stop.Token); return; }
                 string kind = "application/json", tag = ""; int code = 200; byte[] body = [];
