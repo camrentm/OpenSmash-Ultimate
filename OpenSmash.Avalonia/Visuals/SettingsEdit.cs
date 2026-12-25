@@ -11,8 +11,30 @@ public sealed partial class ClassicSurface
     string? _editRow;          // (a setting's key, or the id of a slider or a step on Controls or in Setup)
     string _editValue = "";    // (a setting: the value shown, written when it is kept. The others show theirs at once: the value to put back)
     uint _editPad;             // (a stick's slider: the controller it is of)
-    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _keys = true; Sound(MenuSound.Choose); }
-    void EndEdit(bool keep) { _editRow = null; if (keep) Sound(MenuSound.Choose); }
+    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _optAt = Now; _keys = true; Sound(MenuSound.Choose); }
+    void EndEdit(bool keep) { _editRow = null; if (keep) { _optAt = Now; Sound(MenuSound.Choose); } }
+
+    // While a row is held or its list is open, the rest of the page lies in the shade: what the arrows change is plain at a glance.
+    // Painted over everything but that row, which comes last.
+    float _heldShade; static readonly Color HeldDark = Color.FromArgb(255, 16, 18, 26);
+    void HeldShade(Graphics g, int W, int H, bool held)
+    {
+        float k = _heldShade = Glide("held", held ? 1 : 0, 34);
+        if (k <= .01f) return;
+        using var b = new SolidBrush(ArtworkTheme.Fade(HeldDark, .45f * k));
+        g.FillRectangle(b, 0, HeaderH * _s, W, H - (HeaderH + StatusH) * _s);
+    }
+
+    // How long ago a row's value became another one; long ago when it is shown for the first time. (Its choice blinks then, as in the game.)
+    readonly Dictionary<string, (string Value, double At)> _valuesShown = [];
+    void ValueLands(Graphics g, string key, string value, float x, float y, float w, float h)
+    {
+        if (!_valuesShown.TryGetValue(key, out var was)) _valuesShown[key] = was = (value, -10);
+        if (was.Value != value) _valuesShown[key] = was = (value, Now);
+        float t = (float)(Now - was.At);
+        if (t is < 0 or >= .16f || !Lively) return;
+        using var p = ArtworkTheme.RoundRect(x, y, w, h, 5 * _s); using var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .75f * (1 - t / .16f)))); g.FillPath(b, p);
+    }
 
     // What a row shows: while it is held, the value that is not written yet.
     string HeldValue(Setting row) => _editRow == row.Key ? _editValue : _iniValues.GetValueOrDefault(row.Key, row.Slider ? row.Max.ToString() : row.Values.Length > 0 ? row.Values[0] : "");
@@ -61,10 +83,10 @@ public sealed partial class ClassicSurface
     int StickAt((bool Dz, int Stick) of) => of.Dz ? _sticks!.Deadzone[of.Stick] : _sticks!.Range[of.Stick];
     void SetStick((bool Dz, int Stick) of, int value) => Said(() => { if (of.Dz) _sticks!.SetDeadzone(of.Stick, value); else _sticks!.SetRange(of.Stick, value); });
 
-    // The two arrows beside what is held, each while there is something on its side.
-    void EditArrows(Graphics g, float left, float right, float cy, bool less, bool more)
+    // The two arrows beside what is held, each while there is something on its side. (Smaller between two choices, where they have only the gap.)
+    void EditArrows(Graphics g, float left, float right, float cy, bool less, bool more, float size = 1)
     {
-        float s = _s, a = 8 * s, h = 7.5f * s, out_ = 1.5f * s * Life * (1 + MathF.Sin((float)(Now % 100) * 6));
+        float s = _s * size, a = 8 * s, h = 7.5f * s, out_ = 1.5f * s * Life * (1 + MathF.Sin((float)(Now % 100) * 6));
         void Arrow(float x, int way)
         {   // (with a white edge: a level's own colours are under it)
             foreach (float k in new[] { 2.5f * s, 0 })
