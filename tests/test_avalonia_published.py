@@ -15,6 +15,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTS = 5
+# The most the one file may weigh, in bytes. 2026-12-25: 81,197,269 on Windows and 86,042,780 on Linux, published on Linux. Past
+# it, find what came along (tests/test_avalonia_weight.py lists what is meant to be in it) before raising it. macOS is a folder.
+HEAVIEST = {"win32": 83_500_000, "linux": 88_500_000}
 
 
 def published():
@@ -78,6 +81,12 @@ class PublishedLauncherTests(unittest.TestCase):
                 print("start", i + 1, " ".join(f"{step} {ms}" for step, ms in took.items()))
                 self.assertIn("answers", took)
             self.assertFalse((root / "build" / "launcher_crash.log").exists())
+
+    def test_weight(self):
+        size = self.program.stat().st_size
+        print("the published launcher:", size, "bytes")
+        if sys.platform in HEAVIEST:
+            self.assertLessEqual(size, HEAVIEST[sys.platform], "the published launcher grew past its limit")
 
 
 if __name__ == "__main__":
