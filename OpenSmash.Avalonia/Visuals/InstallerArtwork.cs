@@ -235,13 +235,12 @@ public sealed partial class ClassicSurface
         if (r != _nameRect || NameWritten != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
 
-    // A switch, as in Settings. Two answers that are not Off and On (the license terms) stand beside each other.
+    // Off and On (or the license terms' two answers) beside each other, as in Settings.
     void PaintOption(Graphics g, string id, string mark, string label, string no, string yes, string help, float x, float y, float w, float h)
     {
         float s = _s, ph = 38 * s, pw = Math.Max(136 * s, Math.Max(WordWidth(no, 19 * s), WordWidth(yes, 19 * s)) + 30 * s), ctl = 2 * pw + 14 * s, cx = x + w - 24 * s - ctl;
         SetupRow(g, Sel(id), mark, label, x, y, w, h, cx - 40 * s, help);
-        if ((no, yes) == ("Off", "On")) OptSwitch(g, id, SetupOption(id), cx, y + (h - ph) / 2, ctl, ph, true, Hov(id, _hover == id));
-        else OptChoices(g, id, id, [no, yes], [0, 1], SetupOption(id) ? 1 : 0, cx, y + (h - ph) / 2, pw, ph, 14 * s, true);
+        OptTwo(g, id, no, yes, cx, y + (h - ph) / 2, ctl, ph, 14 * s);
         Says(id, label); AddHit(id, x, y, w, h);
     }
 

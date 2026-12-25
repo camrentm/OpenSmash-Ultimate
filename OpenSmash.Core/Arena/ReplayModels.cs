@@ -146,9 +146,21 @@ namespace OpenSmash.Core.Arena
         {
             int a = Model.Names == null ? -1 : Array.IndexOf(Model.Names, on), b = thing.Model.Names == null ? -1 : Array.IndexOf(thing.Model.Names, by);
             if (a < 0 || b < 0 || !Matrix4x4.Invert(Model.Inverse[a], out var rest) || !Matrix4x4.Invert(thing.Model.Inverse[b], out var thingRest) || !Matrix4x4.Invert(thingRest * thingSkin[b], out var back)) return null;
-            return back * (rest * skin[a]);
+            // (some motions make the bone of the back itself several times as large: what hangs there keeps its size)
+            var to = rest * skin[a]; if (!Matrix4x4.Decompose(to, out _, out var turn, out var at)) return null;
+            to = Matrix4x4.CreateFromQuaternion(turn); to.Translation = at; return back * to;
         }
-        public static bool Shows(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
+        public static bool Shows(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) => InHand(model, mesh, motion, frame) is { } held ? !held : Named(model, mesh, motion, frame);
+        // Link's and Young Link's sword and shield are in the model twice, in the hand (link_ken, link_tate) and on the back (link_kenb, link_tateb).
+        // Some motions name both as shown and some neither: what is not in the hand is on the back, as long as the sheath is there. Null: no such part
+        static bool? InHand(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame)
+        {
+            if (mesh.Shown < 0 || model.ShownNames[mesh.Shown] is not { } name) return null;
+            string whose = new[] { "_kenb", "_tateb" }.Where(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)).Select(e => name[..^e.Length]).FirstOrDefault(); if (whose == null) return null;
+            bool? Shown(string part) { var all = model.Meshes.Where(m => m.Shown >= 0 && string.Equals(model.ShownNames[m.Shown], part, StringComparison.OrdinalIgnoreCase)).ToArray(); return all.Length == 0 ? null : all.Any(m => Named(model, m, motion, frame)); }
+            bool? held = Shown(name[..^1]); return held == false && Shown(whose + "_sayatuka") == false ? null : held;
+        }
+        static bool Named(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
             mesh.Shown >= 0 && motion != null && motion.Shown.TryGetValue(model.ShownNames[mesh.Shown], out var track) && track.Length > 0 ? ReplayMotion.At(track, frame) != 0 : mesh.Default;
     }
 

@@ -269,7 +269,7 @@ public sealed partial class ClassicSurface
         if (IsInstaller) return of[0] == "opt" && id != "opt:jobs" ? SetupOption(id) : null;
         switch (of[0])
         {
-            case "set" when of.Length == 2 && n >= 0 && n < _settings.Length && IsSwitch(_settings[n]): return SwitchedOn(_settings[n]);
+            case "set" when of.Length is 2 or 4 && n >= 0 && n < _settings.Length && IsSwitch(_settings[n]): return SwitchedOn(_settings[n]);
             case "modrow" or "modtoggle" when (of[0] == "modrow" ? n - ModActionCount : n) is var row && row >= 0 && row < _modLines.Count: return ModShownOn(_modLines[row]);
             case "ps" when _presets.Find(_presetEdit) is { } p:
                 if (id == "ps:default") return _presets.Default == p.Id;

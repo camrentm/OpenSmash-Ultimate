@@ -141,7 +141,10 @@ static class PadMenuChecks
                 asked.Clear(); Go("south", PhysicalKey.Enter); Check(asked.SequenceEqual(["update:build"]), $"{by}: Update: confirm presses the chosen button");
                 s.SaveDiskSupported = true; s.SetStorageResult("dump: x"); s.Activate("tab:" + Tab("Storage")); Step(); bool was = s.SaveDiskOn;
                 Go("dpdown", PhysicalKey.ArrowDown); while (Hover() != "storage:save_disk") Go("dpup", PhysicalKey.ArrowUp);
-                Go("south", PhysicalKey.Enter); Check(s.SaveDiskOn != was, $"{by}: Storage: Save disk space is switched"); Go("south", PhysicalKey.Enter);
+                void Turn() { Go("south", PhysicalKey.Enter); Go(s.SaveDiskOn ? "dpleft" : "dpright", s.SaveDiskOn ? PhysicalKey.ArrowLeft : PhysicalKey.ArrowRight); }
+                Go("dpright", PhysicalKey.ArrowRight); while (Hover() != "storage:save_disk") Go("dpup", PhysicalKey.ArrowUp); Check(s.SaveDiskOn == was, $"{by}: Storage: an arrow alone does not switch Save disk space");
+                Turn(); Go("dpdown", PhysicalKey.ArrowDown); Check(Hover() == "storage:save_disk" && s.SaveDiskOn == was, $"{by}: Storage: it is held, and nothing is written yet"); Go("east", PhysicalKey.Escape); Check(s.SaveDiskOn == was && Open() == "Storage", $"{by}: Storage: back leaves Save disk space as it was");
+                Turn(); Go("south", PhysicalKey.Enter); Check(s.SaveDiskOn != was, $"{by}: Storage: Save disk space is switched"); Turn(); Go("south", PhysicalKey.Enter); Check(s.SaveDiskOn == was, $"{by}: Storage: and back");
                 Go("dpdown", PhysicalKey.ArrowDown); string at = Hover(); if (at != "storage:move") Go("dpright", PhysicalKey.ArrowRight);
                 if (Hover() != "storage:move") Go("dpdown", PhysicalKey.ArrowDown);
                 asked.Clear(); Go("south", PhysicalKey.Enter); Check(at.StartsWith("storage:") && asked.SequenceEqual(["storage:move"]), $"{by}: Storage: the main button is reached: {string.Join(',', asked)}");
@@ -313,11 +316,7 @@ static class PadMenuChecks
                             {
                                 string key = Row(); var row = rows.First(r => Of<string>(r, "Key") == key); var values = Of<string[]>(row, "Values"); string kept = s.GetSetting(key);
                                 bool pills = ((HashSet<string>)Get("_pillRows")!).Contains(key), onOff = (bool)typeof(ClassicSurface).GetMethod("IsSwitch", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [row])!;
-                                if (onOff)
-                                {
-                                    switches++; Go("dpright", PhysicalKey.ArrowRight); if (s.GetSetting(key) != kept || Column()) throw new Exception("FAIL Right turns the switch " + key);
-                                    Go("east", PhysicalKey.Enter); if (s.GetSetting(key) == kept) throw new Exception("FAIL confirm does not turn the switch " + key);
-                                }
+                                if (onOff) { switches++; if (Of<bool>(row, "Slider") || Of<string?>(row, "Action") != null) throw new Exception("FAIL " + key); if (pills) Array.Reverse(values = (string[])values.Clone()); }   // (Off is at the left)
                                 bool level = Of<bool>(row, "Slider");
                                 if (pills || level)
                                 {   // (held by the confirm: back puts it back, the confirm again keeps it)
@@ -335,7 +334,7 @@ static class PadMenuChecks
                             }
                             Press("dpleft");
                         }
-                    Check(switches >= 10 && choices >= 2, $"column: Left goes back from every row and changes none, by pad and keys ({switches} switches, {choices} with choices)");
+                    Check(switches >= 10 && choices >= 2, $"column: Left goes back from every row and changes none, by pad and keys ({switches} On or Off, {choices} with choices)");
                     s.Activate("tab:" + Tab(page)); Step(); if (!Column()) Press("south");
                 }
                 // the pointer: a category shows its options while it is on it, and the options keep them
