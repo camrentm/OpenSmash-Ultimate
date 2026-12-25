@@ -2180,6 +2180,7 @@ def apply(tree, log=print):
         if hdr:   # (HDR's workspace has HDR's folders only: the costumes they list without shipping get a folder of their own)
             missing_shares(tree, list(hdr), log, HDR_SHARES)
         select_screen_arcropolis(tree, on, log)
+        menu_button_arcropolis(tree, on, log)
         sync_plugins(tree, log)
         shutil.copyfile(tree.vanilla_cfg, tree.cfg)
         write_applied(tree, state, on)
@@ -2549,11 +2550,17 @@ def menu_button(tree, on, table, folder, log, wanted=None):
 def select_screen_arcropolis(tree, on, log):
     """select_screen with the real ARCropolis: the files go in mods/.characters, which it loads last
     (characters_mod), and the mods' own copies of the layout are hidden from it (dump/skyline/hidden.txt)."""
+    made_for_arcropolis(tree, on, log, select_screen, "select_screen")
+
+
+def made_for_arcropolis(tree, on, log, make, folder):
+    """The files `make` makes (select_screen, menu_button) into mods/.characters, the mods' own copies of them
+    hidden from ARCropolis; a patch among them (.xmsbt) goes with the mods' own patches."""
     image = RomfsImage(tree.vanilla_cfg)
     try:
         arc_at = next(o for p, o, s in romfs_entries(image) if p == "data.arc")
         table = Table(Arc(lambda off, n: image.read(arc_at + off, n)))
-        made = select_screen(tree, on, table, os.path.join(tree.work, "select_screen"), log)
+        made = make(tree, on, table, os.path.join(tree.work, folder), log)
     finally:
         close_image(image)
     if not made:
@@ -2572,6 +2579,8 @@ def select_screen_arcropolis(tree, on, log):
     for name in on:
         for root in find_roots(os.path.join(tree.mods, name)) or [os.path.join(tree.mods, name)]:
             for path, _src in made:
+                if os.path.splitext(path)[1].lower() in PATCHES:   # (a patch goes with the mods' own patches)
+                    continue
                 own = os.path.join(root, *path.split("/"))
                 rel = os.path.relpath(own, tree.mods).replace(os.sep, "/")
                 if os.path.isfile(own) and rel not in hidden:
@@ -2579,6 +2588,15 @@ def select_screen_arcropolis(tree, on, log):
     os.makedirs(os.path.dirname(hidden_path), exist_ok=True)
     with open(hidden_path, "w", encoding="utf-8", newline="\n") as f:
         f.writelines(h + "\n" for h in hidden)
+
+
+def menu_button_arcropolis(tree, on, log):
+    """menu_button with the real ARCropolis: its layout and text patch in mods/.characters (made again at each
+    apply: characters_mod empties the folder first, so without the switch they are gone)."""
+    if not menu_button_wanted():   # (nothing to read the game's table for)
+        shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)
+        return
+    made_for_arcropolis(tree, on, log, menu_button, "menu_button")
 
 
 SLOT = re.compile(r"/c(\d{2,3})/")

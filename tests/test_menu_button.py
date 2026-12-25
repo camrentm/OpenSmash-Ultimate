@@ -205,6 +205,34 @@ class ModsUse(unittest.TestCase):
             self.assertEqual(mods.menu_button(tree, [], FakeTable(), folder, said.append, wanted=False), [])
             self.assertFalse(os.path.exists(folder))
 
+    def test_with_arcropolis(self):
+        # (the files in mods/.characters, a mod's own layout hidden from ARCropolis, its text patches not)
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            tree = mods.Tree(d)
+            for rel in (mb.LAYOUT, mb.TEXT):
+                own = os.path.join(tree.mods, 'theme', *rel.split('/'))
+                os.makedirs(os.path.dirname(own), exist_ok=True)
+                with open(own, 'wb') as f:
+                    f.write(layout_arc() if rel == mb.LAYOUT else mb.text_patch())
+            said = []
+            image = mock.Mock()
+            with mock.patch.object(mods, 'RomfsImage', return_value=image), \
+                    mock.patch.object(mods, 'romfs_entries', return_value=[('data.arc', 0, 0)]), \
+                    mock.patch.object(mods, 'Arc'), mock.patch.object(mods, 'Table', return_value=FakeTable()), \
+                    mock.patch.object(mods, 'close_image'), mock.patch.dict(os.environ, {'SSBU_SHOP_MENU': '1'}):
+                mods.menu_button_arcropolis(tree, ['theme'], said.append)
+                top = os.path.join(tree.mods, mods.CHARACTERS)
+                self.assertTrue(all(os.path.isfile(os.path.join(top, *rel.split('/'))) for rel in (mb.LAYOUT, mb.TEXT)))
+                with open(os.path.join(d, 'dump', 'skyline', 'hidden.txt')) as f:
+                    self.assertEqual(f.read().split(), ['theme/' + mb.LAYOUT])
+            with mock.patch.object(mods, 'RomfsImage', return_value=image), \
+                    mock.patch.object(mods, 'romfs_entries', return_value=[('data.arc', 0, 0)]), \
+                    mock.patch.object(mods, 'Arc'), mock.patch.object(mods, 'Table', return_value=FakeTable()), \
+                    mock.patch.object(mods, 'close_image'), mock.patch.dict(os.environ, {'SSBU_SHOP_MENU': '0'}):
+                mods.menu_button_arcropolis(tree, ['theme'], said.append)
+                self.assertFalse(os.path.exists(os.path.join(tree.work, 'menu_button')))
+
     def test_a_mods_own_layout(self):
         with tempfile.TemporaryDirectory() as d:
             tree = mods.Tree(d)
