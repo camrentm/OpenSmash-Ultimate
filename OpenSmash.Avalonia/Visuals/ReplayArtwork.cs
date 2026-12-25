@@ -46,7 +46,7 @@ public sealed partial class ClassicSurface
 
     // The game's own fighters and stage take the place of the plain figures as soon as they are read; the first time with a
     // fighter SSBU Arena's tool makes their files, some seconds. The match plays meanwhile.
-    ReplayScene? _replayScene; System.Threading.CancellationTokenSource? _replayStop; bool _replayMaking; double _replaySceneAt; uint[] _replayInk = [];
+    ReplayScene? _replayScene; System.Threading.CancellationTokenSource? _replayStop; bool _replayMaking; double _replaySceneAt; uint[] _replayInk = []; SkiaSharp.SKImage? _replayPicture; (ReplayScene, ReplayFrame, int, int, float, float, float) _replayPainted;
     internal Task ReplayModelWork { get; private set; } = Task.CompletedTask;
     async Task ReplayModel(string path, int asked)
     {
@@ -70,7 +70,7 @@ public sealed partial class ClassicSurface
     {
         _replayBack = ""; if (_view != "replay" || to == "replay") return;
         _replayAsked++; _replay = null; _replayStats = null; _replayView = []; _replayTold = []; _replayPlays = false;
-        _replayStop?.Cancel(); (_replayStop, _replayScene, _replayMaking, _replayInk) = (null, null, false, []);
+        _replayStop?.Cancel(); _replayPicture?.Dispose(); (_replayStop, _replayScene, _replayMaking, _replayInk, _replayPicture, _replayPainted) = (null, null, false, [], null, default);
         if (to == "profile" && _replayAt < _replayList.Count) { _boardTab = "replays"; _replayBack = "comp:replay:" + _replayAt; }
     }
 
@@ -262,13 +262,16 @@ public sealed partial class ClassicSurface
     void PaintReplayScene(Graphics g, ReplayScene scene, ReplayFile r, ReplayFrame fr, int W, float top, float bottom, float k, float left, float ground)
     {
         int y0 = (int)top; float high = bottom - y0, fine = Math.Min(1, MathF.Sqrt(1_600_000 / Math.Max(1, W * high))); int w = Math.Max(1, (int)(W * fine)), h = Math.Max(1, (int)(high * fine));
-        if (_replayInk.Length != w * h) _replayInk = new uint[w * h];
-        float at = (float)w / W; scene.Paint(r, fr, _replayInk, w, h, k * at, left * at, (ground - y0) * at);
-        // (copied: the window may still be drawing the frame before)
-        using var picture = SkiaSharp.SKImage.FromPixelCopy(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul), System.Runtime.InteropServices.MemoryMarshal.AsBytes(_replayInk.AsSpan()));
+        float at = (float)w / W; var now = (scene, fr, w, h, k * at, left * at, (ground - y0) * at);
+        if (_replayPicture == null || _replayPainted != now)
+        {   // (a match that stands is painted once. Copied: the window may still be drawing the picture before)
+            if (_replayInk.Length != w * h) _replayInk = new uint[w * h];
+            scene.Paint(r, fr, _replayInk, w, h, k * at, left * at, (ground - y0) * at); _replayPicture?.Dispose(); _replayPainted = now;
+            _replayPicture = SkiaSharp.SKImage.FromPixelCopy(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul), System.Runtime.InteropServices.MemoryMarshal.AsBytes(_replayInk.AsSpan()));
+        }
         float seen = _alpha * ArtworkTheme.Ease((float)Math.Clamp((Now - _replaySceneAt) / .25, 0, 1)); if (seen < _alpha) KeepsMoving();
         using var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White.WithAlpha((byte)(255 * seen)) };
-        g.Canvas.DrawImage(picture, new SkiaSharp.SKRect(0, y0, W, y0 + h / at), new SkiaSharp.SKSamplingOptions(fine < 1 ? SkiaSharp.SKFilterMode.Linear : SkiaSharp.SKFilterMode.Nearest), paint);
+        g.Canvas.DrawImage(_replayPicture, new SkiaSharp.SKRect(0, y0, W, y0 + h / at), new SkiaSharp.SKSamplingOptions(fine < 1 ? SkiaSharp.SKFilterMode.Linear : SkiaSharp.SKFilterMode.Nearest), paint);
     }
 
     // A thick line with round ends.
