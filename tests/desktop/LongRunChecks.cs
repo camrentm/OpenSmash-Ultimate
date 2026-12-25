@@ -33,7 +33,7 @@ static class LongRunChecks
             Questions(Path.Combine(temporary, "questions"));
             Days(Path.Combine(temporary, "days"), net);
             Session(Path.Combine(temporary, "session"), net);
-            if (OperatingSystem.IsLinux()) { Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); QuietLook(Path.Combine(temporary, "quiet"), net); }
+            if (OperatingSystem.IsLinux()) { Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); QuietLook(Path.Combine(temporary, "quiet"), net); UpdateFirst(Path.Combine(temporary, "first"), net); }
             else Console.WriteLine("note: games that another launcher started are checked on Linux");
             if (args?.Contains("rest") == true) Rest(Path.Combine(temporary, "rest"), net);
         }
@@ -213,6 +213,38 @@ static class LongRunChecks
         net.Text[Repo + "/commits/v99.0.0"] = (Newer, ""); quiet = Out(); Do(window, "CheckUpdates", false, false); string shown = State(); answer.SetResult(); Wait(() => quiet.IsCompleted);
         Check(shown == "checking" && State() == "available", "quiet: Check for updates, pressed meanwhile, shows the one that is out (" + shown + ", " + State() + ")");
         net.Hold = null; window.Close(); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", "main");
+    }
+
+    // Opened with a game that must be rebuilt, and an update that is installed at the start anyway: no question with "Later" before it.
+    static void UpdateFirst(string root, StandIn net)
+    {
+        Made(root); string In(string file) => Path.Combine(root, file); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", null); net.Way = Way.Good;
+        net.Text[Repo + "/releases/latest"] = ("{\"tag_name\":\"v99.0.0\"}", ""); net.Text[Repo + "/compare/" + Mine + "..." + Newer] = ("{\"status\":\"ahead\",\"ahead_by\":3}", "");
+        const string fine = "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}", stale = "{\"mods\":[],\"needs_build\":\"runtime/a.c is newer than the game\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}";
+        File.WriteAllText(In("tools/linux/install_linux.py"), "def step_python(options): pass\n"); File.WriteAllText(In("fine.json"), fine); File.WriteAllText(In("tools/shader_aot.py"), "");
+        File.WriteAllText(In("tools/linux/install.sh"), "cd \"$(dirname \"$0\")/../..\"\necho \"$1\" >> updated\n[ -f fails ] && exit 1\ncase \"$1\" in --update-only) echo " + Newer + " > tools/source_version.txt;; *) cp fine.json status.json;; esac\nexit 0\n");
+        // (what a start of the launcher shows, in order; the question is answered with Later)
+        (string Shown, bool Before) Start(string head, bool fails = false, Action<MainWindow>? meanwhile = null)
+        {
+            File.WriteAllText(In("status.json"), stale); File.WriteAllText(In("tools/source_version.txt"), Mine); File.Delete(In("updated")); File.Delete(In("fails")); if (fails) File.WriteAllText(In("fails"), "");
+            net.Text[Repo + "/commits/v99.0.0"] = (head, ""); net.Asked.Clear(); var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); net.Hold = answer.Task;
+            var window = Opened(root); var s = window.Surface; var seen = new List<string>(); bool before = false; var boot = (Task)Call(window, "CheckExternalChanges", true, false)!;
+            void Look() { string now = Field<bool>(s, "_pluginPrompt") ? "question" : Says(s); if (now == "") return; seen.Add(now); s.Activate(now == "question" ? "plugin_prompt:cancel" : "modal:yes"); }
+            Wait(() => { bool first = seen.Count == 0 && net.Asked.IsEmpty; Look(); before |= first && seen.Count > 0; return net.Asked.Count > 0 || boot.IsCompleted; });
+            meanwhile?.Invoke(window); Still(.2); Look(); answer.SetResult(); Wait(() => { Look(); return boot.IsCompleted; }); Still(.2); Look(); net.Hold = null; Wait(() => Field<Task?>(window, "_staleRelease") is not { IsCompleted: false }); window.Close(); return (string.Join(", ", seen), before);
+        }
+        var (shown, _) = Start(Newer); string[] ran = File.Exists(In("updated")) ? File.ReadAllLines(In("updated")) : [];
+        Check(shown == "OpenSmash updated" && ran.SequenceEqual(["--update-only", "--yes"]), "first: an update that is installed anyway comes without the question, and rebuilds the game (" + shown + "; " + string.Join(" ", ran) + ")");
+        (shown, _) = Start(Newer, meanwhile: w => Do(w, "CheckExternalChanges", false, false)); Check(shown == "OpenSmash updated", "first: nor does coming back to the window ask it while GitHub takes its time (" + shown + ")");
+        (shown, _) = Start(Newer, fails: true); Check(shown == "Update did not finish", "first: an update that stops is said, and nothing is asked over it (" + shown + ")");
+        (shown, _) = Start(Mine); Check(shown == "question" && !File.Exists(In("updated")), "first: with no update the question comes as before (" + shown + ")");
+        net.Way = Way.Gone; (shown, _) = Start(Newer); Check(shown == "question", "first: and without a connection (" + shown + ")"); net.Way = Way.Good;
+        foreach (var (name, value) in new[] { ("OPENSMASH_FORCED_UPDATE", "0"), ("OPENSMASH_UPDATE", "off"), ("OPENSMASH_UPDATE_CHANNEL", "main") })
+        {
+            string? was = Environment.GetEnvironmentVariable(name); Environment.SetEnvironmentVariable(name, value); (shown, bool before) = Start(Newer); Environment.SetEnvironmentVariable(name, was);
+            Check(shown == "question" && before && !File.Exists(In("updated")), $"first: {name}={value}: asked at once, before GitHub is, and nothing is installed ({shown}, {before})");
+        }
+        Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", "main");
     }
 
     // Three days on Play, with the lobby up: what is asked, and what is kept.

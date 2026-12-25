@@ -121,6 +121,12 @@ public sealed partial class MainWindow
     }
     /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, not switched off</summary>
     public static bool ForcedUpdateAtBoot(string status,bool releaseCopy)=>status=="available"&&releaseCopy&&!Updater.Off&&(Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE")??"").Trim()!="0";
+    /// <summary>known before GitHub is asked: whether an update that it names would begin by itself at this start</summary>
+    bool UpdateMayBeRequired()
+    {
+        var p=RequireProject();
+        return ForcedUpdateAtBoot("available",!Directory.Exists(p.PathIn(".git"))&&!File.Exists(p.PathIn(".git"))&&UpdateChannel(p)!="main");
+    }
     /// <summary>(v0.5.7) what a check says, from GitHub's comparison of this copy with the update's ref (status, ahead_by).
     /// On a release (updateRef a tag, not a git checkout) a copy that is not the release's commit - newer than it or from
     /// another line - is "available", as the Windows launcher's release mode says (Updater.GameOutdated), and the update
