@@ -147,7 +147,7 @@ static partial class Demo
         if (s.CurrentView != view) throw new Exception(view + " not reached: " + Where());
     }
     static async Task Home() { for (int i = 0; i < 6 && (s.CurrentView != "mods_home" || s.HasPrompt || Get("_board") != null); i++) await Keys("B"); await Rest(.5); if (s.CurrentView != "mods_home") throw new Exception("not back on Mods: " + Where()); }
-    static async Task Asked() { for (int i = 0; i < 4 && s.HasPrompt; i++) { Console.WriteLine("  asks something, B: " + Where()); await Keys("B."); } }
+    static async Task Asked() { for (int i = 0; i < 4 && s.HasPrompt; i++) { if (mayChange && Focus() == "newmods:build") { Console.WriteLine("  new mods in the test copy: added"); await Hold("south", 3); continue; } Console.WriteLine("  asks something, B: " + Where()); await Keys("B."); } }
 
     static async Task StopFilm()
     {
@@ -185,7 +185,7 @@ static partial class Demo
         typeof(ClassicSurface).GetField("EmulatorsIn", Any)!.SetValue(null, (own, own)); s.ArenaSupported = false;
         s.ShowFirstRun(own); s.StartEntrance(); Chapter("Setup, first start"); await Rest(2.6); await Keys("DU."); Still("setup-first");
         if (!await Reach("bootstrap:download")) throw new Exception("setup: " + Where()); s.Sound(MenuSound.Choose); s.StartBootstrap();
-        for (int i = 0; i <= 100; i += 2) { s.BootstrapProgress(new BootstrapProgress("download", i, 100)); await Rest(.04); } Still("setup-download"); await Rest(.3);
+        for (int i = 0; i <= 100; i += 2) { s.BootstrapProgress(new BootstrapProgress("download", i * 13117275L / 100, 13117275)); await Rest(.04); } Still("setup-download"); await Rest(.3);
         Hollow(root); s.FinishBootstrap(); Mine("SetProject", root, true); s.SetFolder("game", ""); s.SetFolder("keys", ""); s.SetFolder("firmware", ""); Chapter("Setup, your files"); await Rest(1.4); Still("setup-files");
         foreach (var (id, at) in new[] { ("pick:game", games), ("pick:keys", keys) })
         {   // (the list opens in the stand-in's folder, so that none of this PC's own are seen)
@@ -248,7 +248,7 @@ static partial class Demo
 
         if (setupIn != "") await SetupShow(arena);
         s.StartEntrance(); Chapter("Opening and Play"); await Rest(3); await Keys("RDLU"); Still("play");
-        foreach (var (name, id) in new[] { ("Ranked", "ranked"), ("HDR", "hdr"), ("Vanilla", "vanilla"), ("Modded", "mods") })
+        foreach (var (name, id) in new[] { ("Ranked", "arena"), ("HDR", "hdr"), ("Vanilla", "vanilla"), ("Modded", "mods") })
         {
             string to = "play:open:" + id; if (!((string[])Of("PlayChoices")!).Contains(to) || !await Reach(to)) { Console.WriteLine("!! no " + id); continue; }
             Chapter(name); await Keys("A."); int n = ((string[])Of("PlayChoices")!).Length; await Keys(new string('D', Math.Min(3, n - 1)) + "U."); Still(id);
