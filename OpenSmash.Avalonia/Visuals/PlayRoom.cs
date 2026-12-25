@@ -36,7 +36,7 @@ public sealed partial class ClassicSurface
         // (the line under the two is about the one that is chosen)
         bool join = !RoomLooking && _playOpen == id && _sel == 1; string same = panel.Id == "mods" ? "Everyone in the room needs the same mods." : "";
         string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
-        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
+        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : "The game copies your room code when it starts.", RoomLooking ? [doing, stop] :
         [
             new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
             new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),

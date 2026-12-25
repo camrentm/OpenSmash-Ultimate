@@ -197,6 +197,8 @@ static class OddRoomChecks
     {
         if (!OperatingSystem.IsLinux()) { Console.WriteLine("note: hosting itself is checked on Linux"); return; }
         using var p = new Place(temporary, "hosting", ("online_server.txt", "off\n")); Whole(p.Root); string In(string file) => Path.Combine(p.Root, file);
+        var clipboard = TopLevel.GetTopLevel(p.S)!.Clipboard!; string Copied() { var read = clipboard.TryGetTextAsync(); Until(() => read.IsCompleted, "the clipboard"); return read.Result ?? ""; }
+        clipboard.SetTextAsync("something of mine").GetAwaiter().GetResult();
         File.WriteAllText(In("netplay_address.txt"), "Give your friends this room code to join: 60N00-7G9KW (or the address 193.80.7.129:39420)\n");   // (of the last time)
         File.WriteAllText(In("address"), "Give your friends this room code to join: " + Good + " (or the address 127.0.1.1:7299)\nRoom: smash\n"); File.WriteAllText(In("held"), "");
         var starts = new List<Task>(); p.S.ActionRequested += id => { if (id == "room:host") starts.Add((Task)typeof(MainWindow).GetMethod("StartRoom", Any)!.Invoke(p.Window, [true])!); };
@@ -204,13 +206,15 @@ static class OddRoomChecks
         p.S.Activate("play:room:host"); p.S.Activate("play:room:host");
         Until(() => File.Exists(In("asked")), "the game starts"); p.S.Activate("play:room:host");
         Until(() => File.Exists(In("netplay_address.txt")) && File.ReadAllText(In("netplay_address.txt")).Contains(Good), "the game's file");
+        for (var end = DateTime.UtcNow.AddSeconds(4); DateTime.UtcNow < end && Copied() != Good; Thread.Sleep(20)) Dispatcher.UIThread.RunJobs();
+        Check(Copied() == Good, "the room's code is copied, as the game does it on Windows", Copied());
         File.Delete(In("held")); Until(() => starts.All(t => t.IsCompleted), "the game ends");
         string asked = File.ReadAllText(In("asked")); Check(asked == "host\n", "Host pressed twice is one game, and the last room's code is gone before it starts", asked.Replace("\n", " "));
         Check(p.Text("online_server.txt").Trim() == "off" && p.S.PrivatePlay == null, "nothing of the room is left in the settings", p.Text("online_server.txt"));
         if (p.S.HasPrompt) { p.S.Activate("modal:yes"); p.Frame(); }
-        File.Delete(In("asked"));
+        clipboard.SetTextAsync("something of mine").GetAwaiter().GetResult(); File.Delete(In("asked"));
         var play = (Task)typeof(MainWindow).GetMethod("Play", Any)!.Invoke(p.Window, [])!; Until(() => play.IsCompleted, "a plain Play");
-        Check(File.Exists(In("asked")) && File.ReadAllText(In("asked")).StartsWith("none\n"), "the next plain Play is in no room", (File.Exists(In("asked")) ? File.ReadAllText(In("asked")).Replace("\n", " ") : "not started"));
+        Check(File.Exists(In("asked")) && File.ReadAllText(In("asked")).StartsWith("none\n") && Copied() == "something of mine", "the next plain Play is in no room, and copies nothing", (File.Exists(In("asked")) ? File.ReadAllText(In("asked")).Replace("\n", " ") : "not started") + Copied());
     }
 
     // ---- a launcher left open on a laptop that is somewhere else now
