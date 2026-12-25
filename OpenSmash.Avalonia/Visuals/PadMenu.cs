@@ -102,6 +102,12 @@ public sealed partial class ClassicSurface
         int far = 0;
         foreach (var pad in _menuList)
             if (_menuPads!.Stick(pad.Id, true) is var (rx, ry) && Math.Abs(ry) > (_menuFar == 0 ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx)) { far = Math.Sign(ry); from ??= pad; break; }
+        if (_view == "mods_browser" || _marketplaceStick != 0)
+        {   // (Browse mods scrolls by it as far as it is pushed: Marketplace.cs)
+            var by = MarketplaceOpen && PadJumps && _board == null ? _menuList.Select(p => (Pad: p, Y: _menuPads!.Stick(p.Id, true) is var (sx, sy) && Math.Abs(sy) > Math.Abs(sx) ? sy : 0)).OrderByDescending(p => Math.Abs(p.Y)).FirstOrDefault() : default;
+            if (MarketplaceStick(by.Pad, by.Y)) InvalidateVisual();
+            far = 0;
+        }
         if (far != 0 && way == "" && _board == null && (far != _menuFar || Now >= _menuFarAt)) { _menuFarAt = Now + (far != _menuFar ? .4 : .2); PadKey(from!, far < 0 ? Key.Home : Key.End); }
         _menuFar = far;
         if (way == "") { _menuWay = ""; return; }
@@ -145,6 +151,7 @@ public sealed partial class ClassicSurface
     {
         (_used, _usedPad) = (UsedLast.Pad, pad);
         if (SkipOpening()) return;   // (InstallerArtwork.cs)
+        MarketplaceSigns();   // (Marketplace.cs)
         if (!_keys) { _keys = true; _hover = ""; }
         if (_modPart is "folder" or "remove") _modPart = "";   // (the pointer was on one of the mouse's own: ModParts)
         if (_modBar is "modfind" or "act:open") _modBar = _mods.Count > 0 ? "modshow:" + _modShow : "";
@@ -153,6 +160,7 @@ public sealed partial class ClassicSurface
         if (key is Key.Home or Key.End)
         {
             if (_board == null && _folders == null && !IsInstaller) { if (!HasPrompt && !StartingGame) PadJump(key == Key.End ? 1 : -1); InvalidateVisual(); return; }
+            if (StepOffer(key == Key.End ? 1 : -1)) { InvalidateVisual(); return; }   // (PadBoard.cs)
             key = key == Key.Home ? Key.PageUp : Key.PageDown;   // (capitals, a list of files, the setup's pages)
         }
         if (key == Key.F3) { if (_board == null && _folders == null && !IsInstaller && !HasPrompt && !StartingGame) PadFind(); InvalidateVisual(); return; }
@@ -164,7 +172,7 @@ public sealed partial class ClassicSurface
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
             {
                 if (_view == "mods" && !IsInstaller && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
-                else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
+                else if (MarketplaceOpen) MarketplacePress(key == Key.Space ? "act" : "start");   // (Marketplace.cs: the mod itself, the order of the list)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
@@ -330,21 +338,21 @@ public sealed partial class ClassicSurface
             if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
             return [.. hints];
         }
-        if (!_newModsPrompt && (_view != "play" || _playOpen != "" || HasPrompt)) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first; the box about new mods has one answer and no way back)
+        if (!_newModsPrompt && (_view != "play" || _playOpen != "" || HasPrompt)) hints.Add(([Sign(Key.Escape)], _view == "mods" && !HasPrompt && (_modFind != "" || _modFindOn) ? "Clear" : MarketplaceOpen && _marketplaceBack != "" ? _marketplaceBack : _view == "play" && RoomLooking ? "Cancel" : "Back"));   // (it empties the search first; the box about new mods has one answer and no way back)
         if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && !HasPrompt && _openDropdownKey == null) hints.Add(([Sign(Key.PageUp), Sign(Key.PageDown)], "Page"));
         if (pad && PadQuits) hints.Add(([Sign(Key.F10)], "Quit"));
         if (CanReset) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Reset"));
         if (pad && OnPadPage && !_sticksOpen && !InColumn && !HasPrompt && !PadsBusy) hints.Add(([Sign(Key.F10)], "Reset all"));
         if (pad && PresetToDelete != "") hints.Add(([Sign(Key.Space)], "Delete"));
         if (ReplayToDelete != null) hints.Add(([Sign(pad ? Key.Space : Key.Delete)], "Delete"));
-        if (pad && MarketplaceRemovable) hints.Add(([Sign(Key.Space)], "Remove"));
+        if (pad && MarketplaceOpen && _marketplaceAct != "") hints.Add(([Sign(Key.Space)], _marketplaceAct));
         if (pad && _view == "mods" && !HasPrompt && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count)
         {
             hints.Add(([Sign(Key.Space)], "Remove"));
             if (_modLines[_sel - ModActionCount].Pick) hints.Add(([Sign(Key.F10)], "Versions"));
         }
-        if (pad && PadFindHere && _view != "mods") hints.Add(([Sign(Key.F3)], "Search"));   // (Mods has the button in its search box)
-        if (pad && PadJumps && !IsGameCube(_usedPad!)) hints.Add(([Sign(Key.Home), Sign(Key.End)], "Page"));
+        if (pad && PadFindHere && _view is not ("mods" or "mods_browser")) hints.Add(([Sign(Key.F3)], "Search"));   // (Mods has the button in its search box, Browse mods all of its signs beside what they do)
+        if (pad && PadJumps && _view != "mods_browser" && !IsGameCube(_usedPad!)) hints.Add(([Sign(Key.Home), Sign(Key.End)], "Page"));
         return [.. hints];
     }
     // Paints them and returns where they end.

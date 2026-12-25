@@ -22,19 +22,21 @@ public sealed partial class MainWindow
                 case "sound": Surface.MarketplaceSound(Get("name")); return;
                 case "detail": return;
                 case "type": Surface.MarketplaceType(Get("text")); return;
-                case "installed": Surface.MarketplaceInstalled(Get("open") == "1"); return;
+                case "pad": Surface.MarketplacePad(Get("act"), Get("back")); return;
                 case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;
             }
-            if (type is not ("install" or "remove" or "install_component" or "install_plugin")) return;
+            if (type is not ("install" or "update" or "remove" or "install_component" or "install_plugin")) return;
             string[] arguments;
             string script = "os_mods.py";
-            if (type is "install" or "remove")
+            if (type is "install" or "update" or "remove")
             {
                 if (!Regex.IsMatch(id, @"^(?:(?:Sound|Tool|Wip)/)?\d{1,12}$")) return;
                 string file = Get("fileId");
                 if (file.Length > 0 && !Regex.IsMatch(file, @"^\d{1,12}$")) return;
-                arguments = type == "remove" ? ["remove-id", id] : file.Length > 0 ? ["install", id, file] : ["install", id];
+                string[] old = type == "update" ? Surface.ModFoldersOf(id, Get("oldFile")) : [];
+                if (type == "update" && (file.Length == 0 || old.Length == 0)) return;
+                arguments = type == "update" ? ["update", file, .. old] : type == "remove" ? ["remove-id", id] : file.Length > 0 ? ["install", id, file] : ["install", id];
             }
             else
             {
@@ -81,7 +83,7 @@ public sealed partial class MainWindow
                 if (script == "os_mods.py")
                 {
                     var response = ModResult(result);   // (ModLists.cs)
-                    if(type=="install"&&response.TryGetProperty("names",out var added))
+                    if(type!="remove"&&response.TryGetProperty("names",out var added))
                         new ModChanges(RequireProject()).Remember(added.EnumerateArray().Select(n=>n.GetString()!));
                 }
                 await PushMarketplaceState();
@@ -90,7 +92,7 @@ public sealed partial class MainWindow
             catch (Exception error)
             {
                 string why = PlainCause(FetchError(error.Message));
-                if (type == "install" && why.StartsWith("HTTP Error")) why = "GameBanana has a problem. Try again in a few minutes.";
+                if (type != "remove" && why.StartsWith("HTTP Error")) why = "GameBanana has a problem. Try again in a few minutes.";
                 await MarketplaceStatus(id, "error", why, 0, name);
             }
             finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
@@ -114,7 +116,7 @@ public sealed partial class MainWindow
         var files = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.nro").Select(Path.GetFileNameWithoutExtension) : [];
         var plugins = files.Append("libparam_config").Distinct().ToArray();
         var inventory = new { moddingReady = plugins.Contains("libarcropolis"), plugins, mods = Surface.InstalledModFolders, loaders = new { skyline = p.IsBuilt, arcropolis = plugins.Contains("libarcropolis") } };
-        await Surface.MarketplaceScript($"window.__osm && (window.__osm.setInstalled({JsonSerializer.Serialize(Surface.InstalledModIds)}), window.__osm.setInventory({JsonSerializer.Serialize(inventory)}));");
+        await Surface.MarketplaceScript($"window.__osm && (window.__osm.setInstalled({JsonSerializer.Serialize(Surface.InstalledModIds)}, {JsonSerializer.Serialize(Surface.InstalledModFiles)}), window.__osm.setInventory({JsonSerializer.Serialize(inventory)}));");
     }
 
     Task MarketplaceStatus(string modId, string state, string message, double percent, string detail = "") =>

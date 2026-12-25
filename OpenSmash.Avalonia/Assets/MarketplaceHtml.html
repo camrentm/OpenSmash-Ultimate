@@ -181,7 +181,6 @@
   .thumb .fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: .35; }
   .thumb .fallback svg { width: 3.4rem; height: 3.4rem; stroke: var(--muted); fill: none; }
   .thumb img.loaded + .fallback { display: none; }
-  .peek { display: none; }   /* (the whole card is the button) */
 
   .badge {
     position: absolute;
@@ -197,7 +196,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .badge.installed { left: auto; right: .8rem; top: auto; bottom: .8rem; color: var(--ok); }
 
   .body { display: flex; flex-direction: column; gap: .4rem; padding: 1.1rem 1.4rem 1.2rem; flex: 1 1 auto; }
   .title {
@@ -386,7 +384,7 @@
 
   .sec-head { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; margin: 2.8rem 0 1rem; }
   .sec-head h2, .umc-head h2 { display: flex; align-items: center; gap: .8rem; font: 700 1.8rem/1.2 var(--body); color: var(--text); }
-  body.by-pad .btn-remove { visibility: hidden; }
+  body.by-pad .btn-remove, body.by-pad #backBtn { visibility: hidden; }
   .sec-head .count { font: 1.3rem var(--body); color: var(--muted); }
 
   .file { display: flex; align-items: center; gap: 1.4rem; padding: 1.2rem 0; border-top: 1px solid var(--line); }
@@ -501,10 +499,6 @@
   .progress { height: .5rem; margin-top: .9rem; border-radius: .25rem; background: var(--line-soft); overflow: hidden; }
   .progress > i { display: block; height: 100%; width: 0; border-radius: .25rem; background: var(--accent); transition: width .18s linear; }
 
-  @media (max-aspect-ratio: 2/1) {
-    .detail-inner { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
-    .gallery { position: static; }
-  }
   /* ---------------- the look of the game's menus ----------------
    * As the launcher's own pages (Visuals/SmashLook.cs): white plates with black edges and a bright color for each kind of mod (as ARCropolis), square corners, heavy names,
    * yellow for what is chosen, and one frame, yellow to orange, round what the pointer or the keys are on. */
@@ -529,7 +523,21 @@
   .sort-wrap::after { border-color: #161b20; }
 
   /* (the kinds on a black bar, as the tabs over the launcher's own list) */
-  .tabs { gap: .4rem; margin: 1rem var(--pad) .4rem; padding: .4rem .8rem; border-bottom: 0; background: var(--row-edge); }
+  .kinds { display: flex; align-items: center; flex: 0 0 auto; margin: 1rem var(--pad) .4rem; background: var(--row-edge); }
+  .tabs { flex: 1 1 auto; min-width: 0; gap: .4rem; margin: 0; padding: .4rem .8rem; border-bottom: 0; background: none; }
+
+  /* what is printed on a controller's button, beside what it does: only while one is used */
+  .sign { display: none; flex: 0 0 auto; align-items: center; justify-content: center; min-width: 2.4rem; height: 2.4rem; padding: 0 .7rem; border-radius: 1.2rem; background: #eef2f7; color: #161b20; font: 900 1.25rem/1 var(--heavy); pointer-events: none; }
+  .by-pad .sign:not([hidden]) { display: inline-flex; }
+  .sign.drawn { padding: 0; background: none; border-radius: 0; }
+  .sign svg { height: 100%; width: auto; }
+  .kinds .sign:first-child { margin-left: .9rem; } .kinds .sign:last-child { margin-right: .9rem; }
+  .search-wrap .sign, .sort-wrap .sign { background: var(--row-edge); color: #fff; }
+  .search-wrap .sign.drawn, .sort-wrap .sign.drawn { background: none; }
+  .search-wrap .sign { position: absolute; right: .9rem; top: .8rem; }
+  .stage .sign { position: absolute; z-index: 3; bottom: 1rem; box-shadow: 0 0 0 .2rem #0e1014; }
+  .stage .sign[data-sign=prev] { left: 1rem; } .stage .sign[data-sign=next] { right: 1rem; }
+  .by-pad .stage:not(.many) .sign, .by-pad .nav, .by-pad .viewer:not(.many) .sign { display: none; }
   .topbar, .detail-bar { padding-top: .8rem; }
   .strip { padding: .8rem; margin: -.8rem; }
   .strip:empty { display: none; }
@@ -537,7 +545,7 @@
   .tab:hover { color: #fff; }
   .tab.active { background: linear-gradient(100deg, transparent .5rem, var(--pill) .55rem, var(--pill) calc(100% - .55rem), transparent calc(100% - .5rem)); color: var(--pill-ink); }
 
-  .grid { gap: 1.8rem; padding-top: .9rem; padding-bottom: 1.4rem; }
+  .grid { gap: 1.8rem; padding-top: 1.1rem; padding-bottom: 1.6rem; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); }
   .card { background: #fff; border: 0; color: #14181f; overflow: visible; box-shadow: 0 0 0 .2rem var(--row-edge); transition: none; }
   .card.picked { box-shadow: none; position: relative; z-index: 1; }
   .card .body { border-top: .5rem solid var(--kind); }
@@ -554,7 +562,9 @@
   .stats { color: #5a6670; }
   .card.picked .stats, .card.picked .author { color: inherit; }
   .badge { left: 0; top: 0; border-radius: 0; background: var(--kind, #0e1014); color: #fff; padding: .35rem 1.8rem .35rem 1rem; clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 100%, 0 100%); }
-  .badge.installed { right: 0; bottom: 0; background: var(--pill); color: var(--pill-ink); padding: .35rem 1rem .35rem 1.8rem; clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); }
+  .badge.now { left: auto; top: auto; right: 0; bottom: 0; background: var(--pill); color: var(--pill-ink); padding: .35rem 1rem .35rem 1.8rem; clip-path: polygon(1rem 0, 100% 0, 100% 100%, 0 100%); font-variant-numeric: tabular-nums; }
+  .badge.now.bad { background: var(--bad); color: #fff; }
+  .load { position: absolute; left: 0; bottom: 0; height: .5rem; background: var(--pill); transition: width .18s linear; }
 
   /* (slanted buttons: the black edge is the button, the face lies inside it) */
   .btn, .req-all { position: relative; isolation: isolate; border: 0; min-height: 3.8rem; padding: 0 2.6rem; background: none; color: var(--off-ink); font: 900 1.5rem var(--heavy); transition: none; }
@@ -593,9 +603,24 @@
   .stats-big { gap: 0 2.6rem; margin: 1.4rem 0 1.8rem; padding: .7rem 1.6rem; border: 0; background: #0e1014; color: #fff; }
   .stats-big .stat { flex-direction: row; align-items: baseline; gap: .8rem; color: #c3ccd2; }
   .stats-big .stat b { color: #fff; font: 900 1.6rem/1.4 var(--heavy); }
-  @media (max-aspect-ratio: 2/1) { .detail-inner > .info { grid-column: 1; grid-row: auto; margin-top: 2rem; position: static; } }
+  /* (a narrow window: what it is, a smaller picture with the others beside it, and its files are all there without scrolling) */
+  @media (max-aspect-ratio: 3/2) {
+    .detail-inner { display: flex; flex-direction: column; align-items: stretch; }
+    .detail-inner > .info { display: contents; }
+    .crumb, h1.d-title, .byline { order: -2; }
+    h1.d-title, h1.d-title.long { font-size: 2.2rem; margin: .5rem 0 .3rem; }
+    .gallery { order: -1; flex-direction: row; gap: 1.2rem; margin: 1.2rem 0 0; }
+    .stage { flex: 0 0 auto; width: min(100%, 34rem); }
+    .strip:not(:empty) { flex: 1 1 0; flex-wrap: wrap; align-content: flex-start; height: 20.7rem; overflow: hidden auto; }
+    .stats-big { order: 1; margin: 2rem 0 0; }
+    .about { order: 2; }
+    .sec-head { margin-top: 1.6rem; }
+  }
   .file { background: #fff; color: #14181f; border: 0; box-shadow: 0 0 0 .2rem var(--row-edge); padding: 1rem 1.6rem 1rem 6.4rem; margin-top: .9rem; }
-  .file .f-meta { color: #465058; }
+  .file .f-meta { color: #465058; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file .f-why { margin-top: .4rem; font-size: 1.3rem; line-height: 1.4; } .file .f-why b { color: var(--bad); font-weight: 900; }
+  .file.bad { box-shadow: 0 0 0 .2rem var(--row-edge), inset 0 -.4rem 0 var(--bad); }
+  .installed-note { color: var(--text); font-size: 1.4rem; font-weight: 700; } .installed-note.newer svg { stroke: var(--accent); }
   .file .f-icon { position: absolute; inset: 0 auto 0 0; width: 5.4rem; padding-right: .8rem; color: var(--kind-ink, #fff); background: var(--kind, var(--teal)); clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
   /* the file that is being downloaded fills up, and its button says how far it is */
   .file { position: relative; isolation: isolate; }
@@ -605,10 +630,13 @@
   .file.busy .btn:disabled { opacity: 1; color: #fff; font-variant-numeric: tabular-nums; }
   .file.busy .btn:disabled::before { inset: 0; background: #000; box-shadow: none; }
   .file.busy .btn:disabled::after { inset: .25rem; background: #0e1014; box-shadow: none; }
+  .file.busy .btn.picked:disabled::before { inset: -.45rem; background: linear-gradient(90deg, #ffe23c, #f08022); }
+  .file.busy .btn.picked:disabled::after { inset: 0; }
   .umc { background: var(--bg-2); border: .2rem solid var(--slate-edge); }
   .sheet { background: var(--bg-2); border: .3rem solid #000; padding-top: 0; }
   .sheet .sheet-title { margin: 0 -2.8rem 2rem; padding: 1.5rem 2.8rem; background: linear-gradient(105deg, #000 74%, var(--accent) 74.2%); color: #fff; }
   .toasts { right: auto; left: var(--pad); max-width: 32rem; }   /* (clear of the files, the pages' buttons and their words) */
+  .toasts { bottom: 4rem; } .toasts.right { left: auto; right: var(--pad); }
   .toast { background: #fff; color: #14181f; border: 0; border-left: 1rem solid var(--pill); box-shadow: 0 0 0 .2rem var(--row-edge), .5rem .6rem 0 .2rem rgba(0,0,0,.18); }
   .toast small { color: #465058; }
   .toast.ok { border-color: var(--ok); } .toast.bad { border-color: var(--bad); }
@@ -688,7 +716,22 @@
   .notice span { display: block; margin-top: .5rem; font-size: 1.45rem; line-height: 1.5; }
   .notice div { flex: 1 1 auto; }
 
-  .pager { position: relative; min-height: 5.6rem; }
+  .pager { position: relative; min-height: 3rem; padding: 0 var(--pad); justify-content: flex-start; font-size: 1.3rem; }
+  .pager .info { min-width: 0; text-align: left; }
+  .notice .btn { flex: 0 0 auto; } .notice .btn + .btn { margin-left: -.6rem; }
+
+  /* one picture, as large as the page */
+  .viewer { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; background: var(--bg); padding: 1.4rem var(--pad) .8rem; cursor: pointer; animation: grow .12s ease-out; }
+  @keyframes grow { from { opacity: .3; transform: scale(.96); } }
+  .viewer .frame { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+  .viewer img { border: .35rem solid #000; animation: turn .13s ease-out; }
+  .viewer .count { flex: 0 0 auto; display: flex; align-items: center; gap: 1.2rem; height: 3.6rem; margin-top: .4rem; font: 900 1.6rem/1 var(--heavy); }
+  .viewer .sign { background: var(--row-edge); color: #fff; } .viewer .sign.drawn { background: none; }
+  .stage .frame img { cursor: pointer; }
+  .by-pad .search { padding-right: 4.4rem; text-overflow: ellipsis; }
+  .search::placeholder { text-overflow: ellipsis; }
+  @media (max-aspect-ratio: 3/2) { .sort-label { display: none; } .topbar { gap: 1.2rem; } .sort { min-width: 16rem; } }
+  @media (max-aspect-ratio: 2/1) { .tabs { mask-image: linear-gradient(90deg, transparent 0, #000 1.2rem calc(100% - 1.6rem), transparent); } }
   .credit { position: absolute; right: var(--pad); color: var(--muted); font-size: 1.25rem; }
   @media (max-aspect-ratio: 2/1) { .credit { display: none; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
@@ -703,24 +746,24 @@
         <circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line>
       </svg>
       <input id="search" class="search" type="search" placeholder="Search GameBanana mods…" autocomplete="off" spellcheck="false">
+      <i class="sign" data-sign="find"></i>
     </div>
     <div class="sort-wrap">
       <span class="sort-label">Sort</span>
+      <i class="sign" data-sign="sort"></i>
       <button id="sort" class="sort" title="Sort order"></button>
       <div class="sort-list" id="sortList" hidden></div>
     </div>
   </div>
 
-  <div class="tabs" id="tabs"></div>
+  <div class="kinds"><i class="sign" data-sign="prev"></i><div class="tabs" id="tabs"></div><i class="sign" data-sign="next"></i></div>
 
   <div class="scroll" id="scroll">
     <div class="grid" id="grid"></div>
   </div>
 
   <div class="pager">
-    <button class="btn" id="prev" disabled>‹ Prev</button>
-    <span class="info" id="pageInfo">Page 1</span>
-    <button class="btn" id="next" disabled>Next ›</button>
+    <span class="info" id="pageInfo"></span>
     <span class="credit">Powered by GameBanana</span>
   </div>
 </div>
@@ -744,6 +787,7 @@
           <div class="frame" id="stageFrame"></div>
           <button class="nav prev" id="prevImg" title="Previous image">‹</button>
           <button class="nav next" id="nextImg" title="Next image">›</button>
+          <i class="sign" data-sign="prev"></i><i class="sign" data-sign="next"></i>
         </div>
         <div class="strip" id="strip"></div>
       </div>
@@ -763,6 +807,11 @@
       </div>
     </div>
   </div>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="frame" id="viewerFrame"></div>
+  <div class="count"><i class="sign" data-sign="prev"></i><b id="viewerCount"></b><i class="sign" data-sign="next"></i></div>
 </div>
 
 <div class="toasts" id="toasts"></div>
@@ -805,12 +854,28 @@ const bridge = (() => {
 
 /* Host calls these. */
 window.__osm = {
-  setInstalled(ids) {
+  /* files: which of a mod's files are here, { id: [file id] }. It decides what an update is. */
+  setInstalled(ids, files) {
     ids = (ids || []).map(String);
-    if (ids.length === state.installed.size && ids.every(id => state.installed.has(id))) return;
+    files = files || {};
+    if (ids.length === state.installed.size && ids.every(id => state.installed.has(id)) && JSON.stringify(files) === JSON.stringify(state.files)) return;
     state.installed = new Set(ids);
-    markInstalled();
+    state.files = files;
+    ids.forEach(id => state.failed.delete(id));
+    markCards();
     if (state.detail) { renderFiles(); holdInfo(); pick.again(); }
+    tell();
+  },
+  /* What is printed on the controller's buttons that do something on this page: find, prev, next, sort. An SVG is drawn as it is,
+   * and without a text there is no sign. */
+  signs(texts) {
+    document.querySelectorAll(".sign").forEach(node => {
+      const text = String(texts && texts[node.dataset.sign] || "");
+      node.hidden = !text;
+      if (text.startsWith("<svg")) node.innerHTML = text; else node.textContent = text;
+      node.classList.toggle("drawn", text.startsWith("<svg"));
+    });
+    pick.byPad(true);
   },
   setInventory(inventory) {
     inventory = inventory || {};
@@ -825,16 +890,20 @@ window.__osm = {
   },
   status(payload) {
     payload = payload || {};
-    const id = String(payload.modId || "global");
-    state.jobs.set(id, {
+    const id = String(payload.modId || "global"), over = payload.state === "done" || payload.state === "error";
+    if (over) state.jobs.delete(id);
+    else state.jobs.set(id, {
       state: payload.state || "info",
       message: payload.message || "",
       percent: Number(payload.percent) || 0
     });
+    if (payload.state === "error") state.failed.set(id, payload.message || ""); else state.failed.delete(id);
     applyJobStatus();
+    markCards();
     showToast(payload);
+    tell();
 
-    if (payload.state === "done" || payload.state === "error") {
+    if (over) {
       // A finished requirement stops being "installing"; a failed one becomes
       // clickable again.
       for (let i = pendingRequirements.length - 1; i >= 0; i--) {
@@ -879,10 +948,12 @@ const state = {
   category: "all",
   sort: "Generic_Newest",
   search: "",
-  page: 0,
+  page: 0,               // (the last one that is in the list: the next is added when its end comes near)
   total: 0,
-  perPage: PER_PAGE,
+  more: "",              // ("busy" while the next page is on its way, "bad" when it did not come)
   installed: new Set(),
+  files: {},             // (the ids of a mod's files that are here)
+  failed: new Map(),     // (what was not installed, and why, until it is tried again)
   jobs: new Map(),
   busyFiles: new Map(),  // (which of a mod's files is on its way)
   inventory: { moddingReady: false, plugins: [], mods: [], loaders: {} },
@@ -908,8 +979,6 @@ const el = {
   search:    document.getElementById("search"),
   sort:      document.getElementById("sort"),
   sortList:  document.getElementById("sortList"),
-  prev:      document.getElementById("prev"),
-  next:      document.getElementById("next"),
   pageInfo:  document.getElementById("pageInfo"),
   info:      document.querySelector("#detail .info"),
   toasts:    document.getElementById("toasts"),
@@ -929,6 +998,9 @@ const el = {
   prevImg:   document.getElementById("prevImg"),
   nextImg:   document.getElementById("nextImg"),
   strip:     document.getElementById("strip"),
+  viewer:    document.getElementById("viewer"),
+  viewerFrame: document.getElementById("viewerFrame"),
+  viewerCount: document.getElementById("viewerCount"),
   dCrumb:    document.getElementById("dCrumb"),
   dTitle:    document.getElementById("dTitle"),
   dByline:   document.getElementById("dByline"),
@@ -1295,7 +1367,7 @@ function requirementPending(name) {
 }
 
 function requirementId(payload) {
-  if (payload.type === "install") return String(payload.modId || "");
+  if (payload.type === "install" || payload.type === "update") return String(payload.modId || "");
   if (payload.type === "install_component") return "component:" + payload.component;
   if (payload.type === "install_plugin") return "plugin:" + payload.name;
   return "";
@@ -1517,26 +1589,29 @@ function renderTabs() {
     '" data-category="' + cat.key + '">' + escapeHtml(cat.label) + "</button>"
   ).join("");
 
-  el.tabs.querySelectorAll(".tab").forEach(button => {
-    button.addEventListener("click", () => {
-      if (state.category === button.dataset.category) return;
-      state.category = button.dataset.category;
-      state.page = 0;
-      renderTabs();
-      // Warm the UMC index while the grid loads so moveset details open instantly.
-      if (state.category === "movesets") ensureUmcIndex();
-      load();
-    });
-  });
+  el.tabs.querySelectorAll(".tab").forEach(button => button.addEventListener("click", () => showKind(button.dataset.category)));
+  const on = el.tabs.querySelector(".active");   // (in a narrow window they are wider than their bar)
+  el.tabs.scrollLeft = on.offsetLeft - el.tabs.offsetLeft - (el.tabs.clientWidth - on.offsetWidth) / 2;
+}
+
+/* wait: more presses may follow, as when the triggers go past a few kinds. Only the one that is stopped at is asked for. */
+function showKind(kind, wait) {
+  if (state.category === kind) return;
+  keepPlace();
+  state.category = kind;
+  renderTabs();
+  // Warm the UMC index while the grid loads so moveset details open instantly.
+  if (state.category === "movesets") ensureUmcIndex();
+  load(false, wait ? 250 : 0);
 }
 
 /* ------------------------------------------------------------------ *
  * Loading
  * ------------------------------------------------------------------ */
-function buildQuery() {
+function buildQuery(page) {
   const cat = currentCategory();
   const params = new URLSearchParams();
-  params.set("_nPage", String(state.page + 1));
+  params.set("_nPage", String(page + 1));
   params.set("_nPerpage", String(PER_PAGE));
   params.set("_sSort", state.sort);
   params.set("_aFilters[Generic_Game]", GAME_ID);
@@ -1589,46 +1664,59 @@ const again = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden && due) now(); });
   return { later, back, done() { clearTimeout(timer); timer = tries = 0; } };
 })();
-window.__osm.again = again.back;   // (the launcher saw the connection come back)
+window.__osm.again = () => { again.back(); if (state.more === "bad") loadMore(); };   // (the launcher saw the connection come back)
 
-async function load(quiet) {
-  const seq = ++state.requestSeq, url = buildQuery(), known = answers.get(url);
-  clearTimeout(searchTimer);
+/* Each list remembers how far it was read and what was picked in it, so that going to another kind or search and back leads there. */
+let shownUrl = "";
+function keepPlace() {
+  const known = answers.get(shownUrl);
+  if (known && !state.loading && !state.error) known.place = { scroll: el.scroll.scrollTop, picked: pick.card() };
+}
+
+let slowTimer = 0;
+
+async function load(quiet, wait) {
+  const seq = ++state.requestSeq, url = buildQuery(0), known = answers.get(url);
+  clearTimeout(searchTimer); clearTimeout(slowTimer);
   if (asking) asking.abort();
   asking = null;
+  state.more = "";
   if (!quiet) { state.error = ""; state.old = false; again.done(); }
+  const show = shown => { Object.assign(state, shown, { loading: false }); shownUrl = url; };
   if (known && Date.now() - known.at < 300000) {
-    Object.assign(state, known.shown, { loading: false });
+    if (!quiet) pick.forget();
+    show(known.shown);
     render();
+    if (known.place && !quiet) { el.scroll.scrollTop = known.place.scroll; pick.at(known.place.picked); }
     return;
   }
   if (!quiet) {
+    pick.forget();
     state.loading = true;
     state.records = [];
+    el.scroll.scrollTop = 0;
     render();
+    slowTimer = setTimeout(() => { if (seq === state.requestSeq && state.loading) el.pageInfo.textContent = say("GameBanana is slow right now. Still waiting…"); }, 6000);
   }
 
   try {
+    if (wait) await new Promise(done => setTimeout(done, wait));
+    if (seq !== state.requestSeq) return;
     const data = await ask(url, asking = new AbortController());
     if (seq !== state.requestSeq) return; // a newer request superseded this one
 
-    if (!data || !data._aMetadata && !Array.isArray(data._aRecords)) throw Object.assign(new Error("GameBanana sent something else"), { status: 502 });
-    const meta = data._aMetadata || {};
+    const got = readList(data);
     const before = state.old && JSON.stringify(state.records);
     state.error = ""; state.old = false; again.done();
-    state.total = Number(meta._nRecordCount || 0);
-    state.perPage = Number(meta._nPerpage || PER_PAGE) || PER_PAGE;
-    state.records = Array.isArray(data._aRecords) ? data._aRecords : [];
-    answers.delete(url);
-    answers.set(url, { at: Date.now(), shown: { total: state.total, perPage: state.perPage, records: state.records } });
-    if (answers.size > 12) answers.delete(answers.keys().next().value);
+    show({ total: got.total, records: got.records, page: 0 });
+    keepAnswer(url);
     if (before && before === JSON.stringify(state.records)) shownFor = state.records;   // (nothing new: the cards stay as they are)
   } catch (error) {
     if (seq !== state.requestSeq) return;
     const same = quiet && state.errorStatus === (error && error.status || 0);
     state.errorStatus = error && error.status || 0;
     if (known) {   // (an older answer is better than none: shown, and asked for again)
-      Object.assign(state, known.shown);
+      show(known.shown);
       state.error = ""; state.old = true;
     } else {
       state.error = error && error.message ? error.message : String(error);
@@ -1636,10 +1724,56 @@ async function load(quiet) {
     }
     if (same) { again.later(); return; }
   }
+  clearTimeout(slowTimer);
   state.loading = false;
   render();
-  if (state.error || state.old) again.later();
+  if (state.error || state.old) again.later(); else nearEnd();
 }
+
+function readList(data) {
+  if (!data || !data._aMetadata && !Array.isArray(data._aRecords)) throw Object.assign(new Error("GameBanana sent something else"), { status: 502 });
+  return { total: Number(data._aMetadata && data._aMetadata._nRecordCount || 0), records: Array.isArray(data._aRecords) ? data._aRecords : [] };
+}
+
+function keepAnswer(url) {
+  const known = answers.get(url);
+  answers.delete(url);
+  answers.set(url, { at: known && state.page ? known.at : Date.now(), shown: { total: state.total, records: state.records, page: state.page } });
+  if (answers.size > 12) answers.delete(answers.keys().next().value);
+}
+
+/* The next twenty, under the ones that are there: one page at a time, and only when the end of the list comes near. */
+const moreThere = () => !state.loading && !state.error && !state.old && state.records.length > 0 && (state.page + 1) * PER_PAGE < state.total;
+async function loadMore() {
+  if (state.more === "busy" || !moreThere()) return;
+  const seq = state.requestSeq, url = shownUrl;
+  state.more = "busy";
+  renderMore();
+  try {
+    const got = readList(await ask(buildQuery(state.page + 1), asking = new AbortController()));
+    if (seq !== state.requestSeq) return;
+    // (a mod that was uploaded meanwhile moves the others on, so one can come twice)
+    const have = new Set(state.records.map(modId)), fresh = got.records.filter(mod => !have.has(modId(mod)));
+    state.page++;
+    state.total = got.records.length ? got.total : state.records.length;
+    state.records = shownFor = state.records.concat(fresh);
+    state.more = "";
+    keepAnswer(url);
+    renderMore(fresh);
+    if (pick.lost() && fresh.length) pick.at('[data-mod-id="' + CSS.escape(modId(fresh[0])) + '"]');   // (asked for with the button at the end)
+  } catch (error) {
+    if (seq !== state.requestSeq) return;
+    state.more = "bad";
+    renderMore();
+  }
+  renderPager();
+  pick.arrived();
+}
+function nearEnd() {
+  if (!state.detail && state.more === "" && el.scroll.scrollHeight - el.scroll.scrollTop - el.scroll.clientHeight < el.scroll.clientHeight * 1.5) loadMore();
+}
+el.scroll.addEventListener("scroll", nearEnd, { passive: true });
+window.addEventListener("resize", nearEnd);
 
 /* ------------------------------------------------------------------ *
  * Rendering
@@ -1657,20 +1791,20 @@ function render() {
 }
 
 function notice(icon, title, text, button) {
-  return '<div class="notice">' + icon + "<div><b>" + title + "</b><span>" + text + "</span></div>" + (button || "") + "</div>";
+  return '<div class="notice">' + icon + '<div><b class="say">' + title + '</b><span class="say">' + text + "</span></div>" + (button || "") + "</div>";
 }
 
 /* What went wrong with GameBanana: no answer at all, or one that says it can't. */
+const troubleWords = status => !status ? ["GameBanana did not answer", "Check your internet connection, then try again."]
+  : status === 404 || status === 410 ? ["This page is gone", "It was taken off GameBanana."]
+  : status === 429 ? ["GameBanana is busy", "Wait a minute, then try again."]
+  : ["GameBanana has a problem", "Try again in a few minutes."];
 function troubleNotice(error, status) {
-  const [title, text] = !status ? ["GameBanana did not answer", "Check your internet connection, then try again."]
-    : status === 404 || status === 410 ? ["This page is gone", "It was taken off GameBanana."]
-    : status === 429 ? ["GameBanana is busy", "Wait a minute, then try again."]
-    : ["GameBanana has a problem", "Try again in a few minutes."];
+  const [title, text] = troubleWords(status);
   return notice(ICON.alert, title, text,
     '<button class="btn btn-primary" id="retry" title="' + escapeAttr(error) + '" onclick="window.__osmRetry()">Try again</button>');
 }
 
-let shownPage = 0;     // (the next page comes in from the right, the one before from the left)
 let shownFor = null;   // (the answer the cards were last drawn for: only a new one flies in)
 
 function renderGrid() {
@@ -1686,20 +1820,38 @@ function renderGrid() {
   } else if (state.error) {
     el.grid.innerHTML = troubleNotice(state.error, state.errorStatus);
   } else if (!state.records.length) {
-    el.grid.innerHTML = notice(ICON.search, "No mods found", "Try another word or another category.");
+    const kind = currentCategory(), elsewhere = state.search && kind.key !== "all";
+    el.grid.innerHTML = notice(ICON.search, "No mods found", state.search ? escapeHtml(say("GameBanana has nothing for “{0}” here.", state.search)) : "Try another category.",
+      (elsewhere ? '<button class="btn btn-primary" id="allKinds">Look in all kinds</button>' : "") +
+      (state.search ? '<button class="btn' + (elsewhere ? "" : " btn-primary") + '" id="clearFind">Clear search</button>' : ""));
+    el.grid.querySelector("#allKinds")?.addEventListener("click", () => showKind("all"));
+    el.grid.querySelector("#clearFind")?.addEventListener("click", clearSearch);
   } else {
     el.grid.innerHTML = state.records.map(renderCard).join("");
     if (shownFor !== state.records) {
       shownFor = state.records;
-      el.grid.style.setProperty("--from", state.page > shownPage ? "2.4rem" : "-2.4rem");
-      shownPage = state.page;
       el.grid.querySelectorAll(".card").forEach((card, i) => card.style.setProperty("--i", Math.min(i, 12)));
       el.grid.classList.add("fresh");
     }
-    wireCards();
+    wireCards(el.grid);
   }
+  renderMore();
   pick.again();
 }
+
+/* The end of the list: the new cards, the places of the ones on their way, or a way to ask for them again. */
+function renderMore(fresh) {
+  el.grid.querySelectorAll(".more").forEach(node => node.remove());
+  if (fresh) {
+    const from = el.grid.children.length;
+    el.grid.insertAdjacentHTML("beforeend", fresh.map(renderCard).join(""));
+    wireCards({ querySelectorAll: what => [...el.grid.children].slice(from).flatMap(card => card.matches(what) ? [card] : [...card.querySelectorAll(what)]) });
+  }
+  if (state.more === "busy") el.grid.insertAdjacentHTML("beforeend", Array(8).fill('<div class="card empty more"><div class="thumb"></div><div class="body"><i></i><i></i></div></div>').join(""));
+  if (state.more === "bad") el.grid.insertAdjacentHTML("beforeend", '<div class="notice more">' + ICON.alert + '<div><b class="say">The next mods did not come</b><span class="say">Check your internet connection, then try again.</span></div>' +
+    '<button class="btn btn-primary" id="more" onclick="window.__osmMore()">Try again</button></div>');
+}
+window.__osmMore = loadMore;
 
 /* The color of a mod's kind, as in the launcher's own list (KindColor, ModsScenes.cs). */
 function kindStyle(category) {
@@ -1746,8 +1898,7 @@ function renderCard(mod) {
       ' aria-label="View details for ' + escapeAttr(name) + '">' +
       '<div class="thumb">' + thumbMarkup +
         '<span class="badge">' + escapeHtml(category) + "</span>" +
-        (installed ? '<span class="badge installed">Installed</span>' : "") +
-        '<span class="peek">View details</span>' +
+        '<span class="badge now" hidden></span><i class="load" hidden></i>' +
       "</div>" +
       '<div class="body">' +
         '<h3 class="title" title="' + escapeAttr(name) + '">' + escapeHtml(name) + "</h3>" +
@@ -1761,19 +1912,22 @@ function renderCard(mod) {
   );
 }
 
-/* A mod was installed or removed: its card says so where it is, and the others stay as they are. */
-function markInstalled() {
-  el.grid.querySelectorAll(".card[data-mod-id]").forEach(card => {
-    const on = state.installed.has(card.dataset.modId), badge = card.querySelector(".badge.installed");
-    card.classList.toggle("installed", on);
-    if (!on && badge) badge.remove();
-    if (on && !badge) card.querySelector(".badge").insertAdjacentHTML("afterend", '<span class="badge installed">Installed</span>');
-  });
+/* What is going on with a mod stands on its card: on its way and how far, not installed, or installed. The others stay as they are. */
+function markCard(card) {
+  const id = card.dataset.modId, job = state.jobs.get(id), on = state.installed.has(id), busy = jobBusy(job), bad = !busy && !on && state.failed.has(id);
+  const badge = card.querySelector(".badge.now"), bar = card.querySelector(".load"), text = busy ? jobLabel(job) : bad ? "Not installed" : on ? "Installed" : "";
+  card.classList.toggle("installed", on);
+  badge.hidden = !text;
+  if (badge.dataset.of !== text) badge.textContent = badge.dataset.of = text;
+  badge.classList.toggle("bad", bad);
+  bar.hidden = !busy;
+  bar.style.width = busy ? Math.max(4, job.percent) + "%" : "0";
 }
+function markCards() { el.grid.querySelectorAll(".card[data-mod-id]").forEach(markCard); }
 
-function wireCards() {
+function wireCards(within) {
   // Fade thumbnails in as they decode, so the grid doesn't flash empty boxes.
-  el.grid.querySelectorAll("img[data-thumb]").forEach(img => {
+  within.querySelectorAll("img[data-thumb]").forEach(img => {
     if (img.complete && img.naturalWidth > 0) {
       img.classList.add("loaded");
       return;
@@ -1785,24 +1939,17 @@ function wireCards() {
     }, { once: true });
   });
 
-  el.grid.querySelectorAll(".card").forEach(card => {
+  within.querySelectorAll(".card[data-mod-id]").forEach(card => {
     const mod = state.records.find(record => modId(record) === card.dataset.modId);
     if (!mod) return;
 
+    markCard(card);
     card.addEventListener("click", () => openDetail(mod));
   });
 }
 
 function renderPager() {
-  const totalPages = Math.max(1, Math.ceil(state.total / Math.max(1, state.perPage)));
-  el.pageInfo.textContent = state.loading
-    ? "Loading…"
-    : window.__opensmashFormat
-      ? window.__opensmashFormat("Page {0} / {1} · {2} mods", state.page + 1, totalPages, formatNumber(state.total))
-      : "Page " + (state.page + 1) + " / " + totalPages + "  ·  " + formatNumber(state.total) + " mods";
-  el.prev.disabled = state.loading || state.page <= 0;
-  document.querySelector(".pager").style.visibility = state.error || (!state.loading && !state.records.length) ? "hidden" : "";
-  el.next.disabled = state.loading || state.page >= totalPages - 1;
+  el.pageInfo.textContent = state.loading ? say("Loading…") : state.error || !state.records.length ? "" : say("{0} mods", formatNumber(state.total));
   pick.again();
 }
 
@@ -1834,26 +1981,36 @@ function closeDetail() {
   if (!state.detail) return;
   state.detail = null;
   bridge.post("detail", { open: false });
-  tellRemovable();
+  openViewer(false);
   el.browse.classList.add("back");
   render();
   el.scroll.scrollTop = state.browseScroll || 0;
+  markCards();
   pick.back();
   again.later();
 }
 
+/* A mod's page as GameBanana has it, kept for five minutes: installing from the list and then opening it asks once. */
+const profiles = new Map();
+async function profileOf(mod) {
+  const id = modId(mod), known = profiles.get(id);
+  if (known && Date.now() - known.at < 300000) return known.profile;
+  const profile = await ask("https://gamebanana.com/apiv12/" + modModel(mod) + "/" + mod._idRow + "/ProfilePage");
+  if (!profile || !profile._sName && !profile._aFiles) throw Object.assign(new Error("GameBanana sent something else"), { status: 502 });
+  profiles.delete(id);
+  profiles.set(id, { at: Date.now(), profile });
+  if (profiles.size > 30) profiles.delete(profiles.keys().next().value);
+  return profile;
+}
+
 async function loadProfile(mod, quiet) {
   const id = modId(mod);
-  const model = modModel(mod);
-  const url = "https://gamebanana.com/apiv12/" + model + "/" + mod._idRow + "/ProfilePage";
 
   try {
-    const profile = await ask(url);
+    const profile = await profileOf(mod);
 
     // The user may have gone back (or opened another mod) while this was in flight.
     if (!state.detail || modId(state.detail.mod) !== id) return;
-    if (!profile || !profile._sName && !profile._aFiles) throw Object.assign(new Error("GameBanana sent something else"), { status: 502 });
-
     again.done();
 
     state.detail.profile = profile;
@@ -1950,6 +2107,7 @@ function renderGallery(way) {
   const index = Math.min(detail.imageIndex || 0, Math.max(0, images.length - 1));
 
   el.stageFrame.parentNode.classList.toggle("turned", !!way);
+  el.stageFrame.parentNode.classList.toggle("many", images.length > 1);
   el.stageFrame.style.setProperty("--from", way < 0 ? "-5rem" : "5rem");
   el.prevImg.disabled = images.length < 2;
   el.nextImg.disabled = images.length < 2;
@@ -1976,7 +2134,7 @@ function renderGallery(way) {
   }
 
   if (images.length < 2) { el.strip.innerHTML = ""; return; }   // (one picture is there already)
-  const along = el.strip.scrollLeft;
+  const along = el.strip.scrollLeft, down = el.strip.scrollTop;
   el.strip.innerHTML = images.map((image, i) =>
     '<button data-index="' + i + '"' + (i === index ? ' class="active"' : "") +
     ' title="Image ' + (i + 1) + '"><img src="' + escapeAttr(imageUrl(image, "thumb")) + '" alt="" loading="lazy"></button>'
@@ -1987,9 +2145,12 @@ function renderGallery(way) {
   // (the one that is shown stays in view, with a bit of the next)
   const small = el.strip.querySelector(".active"), room = small.offsetWidth * .6;
   el.strip.scrollLeft = Math.min(Math.max(along, small.offsetLeft - el.strip.offsetLeft + small.offsetWidth + room - el.strip.clientWidth), small.offsetLeft - el.strip.offsetLeft - room);
+  const under = small.offsetTop - el.strip.offsetTop;   // (in a narrow window they stand beside it, in rows)
+  el.strip.scrollTop = Math.min(Math.max(down, under + small.offsetHeight * 1.3 - el.strip.clientHeight), under - small.offsetHeight * .3);
   el.strip.querySelectorAll("button").forEach(button => {
     button.addEventListener("click", () => {
       const to = Number(button.dataset.index) || 0, way = to - state.detail.imageIndex;
+      if (!way && pick.chosen()) { openViewer(true); return; }   // (it is the large one already: larger still)
       state.detail.imageIndex = to;
       renderGallery(way);
     });
@@ -2005,20 +2166,129 @@ function stepImage(delta) {
 
   detail.imageIndex = (detail.imageIndex + delta + images.length) % images.length;
   renderGallery(delta);
+  if (!el.viewer.hidden) renderViewer(delta);
+  pick.turned();
 }
 
-/* The mod shown can be removed: its page has the button, and the launcher says so to a controller, which has one of its own for it. */
-let removable = false;
-function tellRemovable() {
-  const now = !!(state.detail && state.detail.profile && state.installed.has(modId(state.detail.mod)));
-  if (now !== removable) bridge.post("installed", { open: (removable = now) ? "1" : "" });
+/* One picture as large as the page, in the size its maker uploaded: any arrow or trigger turns it, anything else closes it. */
+function openViewer(open) {
+  if (open === !el.viewer.hidden || open && !shownImages().length) return;
+  el.viewer.hidden = !open;
+  el.viewerFrame.innerHTML = "";
+  if (open) renderViewer();
+  tell();
 }
-function removeMod() {
-  if (state.detail && removable) bridge.post("remove", { modId: modId(state.detail.mod), name: modName(state.detail.profile || state.detail.mod) });
+function shownImages() { const own = imagesOf(state.detail.profile); return own.length ? own : imagesOf(state.detail.mod); }
+function renderViewer(way) {
+  const images = shownImages(), image = images[state.detail.imageIndex], small = imageUrl(image, "main"), img = new Image();
+  img.src = small;
+  img.style.setProperty("--from", way < 0 ? "-8rem" : way > 0 ? "8rem" : "0rem");
+  el.viewerFrame.replaceChildren(img);
+  // (what is there already is shown until the large one has come)
+  img.addEventListener("load", fitViewer);
+  const large = new Image();
+  large.onload = () => { if (img.isConnected) img.src = large.src; };
+  if (image._sFile && image._sBaseUrl) large.src = image._sBaseUrl + "/" + image._sFile;
+  el.viewerCount.textContent = state.detail.imageIndex + 1 + " / " + images.length;
+  el.viewer.classList.toggle("many", images.length > 1);
+}
+/* (as large as there is room, in its own shape) */
+function fitViewer() {
+  const img = el.viewerFrame.firstElementChild, room = el.viewerFrame.getBoundingClientRect();
+  if (!img || !img.naturalWidth) return;
+  const by = Math.min(room.width / img.naturalWidth, room.height / img.naturalHeight);
+  img.style.width = img.naturalWidth * by + "px"; img.style.height = img.naturalHeight * by + "px";
+}
+window.addEventListener("resize", fitViewer);
+el.viewer.addEventListener("click", () => openViewer(false));
+el.stageFrame.addEventListener("click", () => openViewer(true));
+
+/* What the controller's own buttons do right now, for the launcher's help bar: the upper one ("act") with the mod that is picked or
+ * shown, and whether going back clears the search first. */
+let told = "";
+function tell() {
+  const shown = !el.reqModal.hidden || !el.sortList.hidden || !el.viewer.hidden ? null : state.detail ? state.detail.mod : pick.mod(), id = shown && modId(shown);
+  const can = shown && !jobBusy(state.jobs.get(id)) && (!state.detail || state.detail.profile && filesOf(state.detail.profile).length > 0 || state.installed.has(id));
+  const now = { act: can ? state.installed.has(id) ? "Remove" : "Install" : "", back: !state.detail && el.sortList.hidden && state.search ? "Clear" : "" };
+  if (told === JSON.stringify(now)) return;
+  told = JSON.stringify(now);
+  bridge.post("pad", now);
+}
+/* The upper button: removes an installed mod (the launcher asks first), installs another one. */
+function act() {
+  if (!JSON.parse(told || "{}").act) return;
+  const mod = state.detail ? state.detail.mod : pick.mod();
+  if (state.installed.has(modId(mod))) { removeMod(mod); return; }
+  if (!state.detail) { installFromList(mod); return; }
+  const files = el.dFiles.querySelectorAll("[data-download]:not(:disabled)");
+  if (files.length === 1) files[0].click(); else if (files.length) { bridge.post("sound", { name: "move" }); pick.go(files[0]); }
+}
+function removeMod(mod) {
+  mod = mod && mod._idRow ? mod : state.detail.mod;
+  bridge.post("remove", { modId: modId(mod), name: modName(mod) });
+}
+
+/* Straight from the list: a mod with one file is installed where it is. One with a choice of files, or a moveset with what it
+ * needs, opens its page. */
+async function installFromList(mod) {
+  const id = modId(mod), name = modName(mod);
+  if (isMovesetMod(mod, null)) { bridge.post("sound", { name: "choose" }); openDetail(mod); return; }
+  bridge.post("sound", { name: "choose" });
+  state.failed.delete(id);
+  state.jobs.set(id, { state: "downloading", message: "", percent: 0 });
+  markCards(); tell();
+  let files, profile;
+  try { profile = await profileOf(mod); files = filesOf(profile); }
+  catch (error) {
+    window.__osm.status({ modId: id, state: "error", message: troubleWords(error && error.status || 0).map(words => say(words)).join(". "), detail: name });
+    return;
+  }
+  if (files.length === 1 && !isMovesetMod(profile, mod)) { install(mod, name, files[0]); return; }
+  state.jobs.delete(id);
+  markCards(); tell();
+  if (!state.detail && pick.mod() === mod) openDetail(mod);
+  else showToast({ modId: id, state: "info", message: say("{0} has more than one file. Open it to choose.", name) });
+}
+/* A mod's files that can be installed, without the ones its maker put away. */
+function filesOf(profile) {
+  const files = (Array.isArray(profile._aFiles) ? profile._aFiles : []).filter(file => file && file._sDownloadUrl);
+  const kept = files.filter(file => !file._bIsArchived);
+  return kept.length ? kept : files;
+}
+function install(mod, name, file, old) {
+  const id = modId(mod);
+  state.failed.delete(id);
+  state.busyFiles.set(id, String(file._idRow || ""));
+  startDownload({
+    type: old ? "update" : "install",
+    modId: id,
+    model: modModel(mod),
+    name: name,
+    url: file._sDownloadUrl || "",
+    fileName: file._sFile || "download",
+    fileId: String(file._idRow || ""),
+    oldFile: old || "",
+    notice: say("Preparing {0}…", name)
+  });
+}
+
+/* The newer file of an installed one, by the rule of the launcher's own Check (updates() in tools/mods.py): the same name but for
+ * its version, or any once the old file is gone from the page. Another name beside it is another choice, not an update.
+ * Returns { new file id: old file id }. */
+const fileStem = name => String(name || "").toLowerCase().replace(/\.[^.]*$/, "").replace(/_[0-9a-f]{5}$/, "").replace(/(^|[^a-z])(version|ver|v)(?=[^a-z0-9]*\d)/g, "$1").replace(/[^a-z]+/g, "");
+function updatesOf(mod, profile) {
+  const have = (state.files[modId(mod)] || []).map(String), out = {};
+  if (modModel(mod) !== "Mod") return out;   // (the launcher updates mods only)
+  const files = filesOf(profile), date = file => Number(file._tsDateAdded) || 0;
+  for (const id of have) {
+    const mine = (profile._aFiles || []).find(file => file && String(file._idRow) === id);
+    const newest = files.filter(file => !mine || fileStem(file._sFile) === fileStem(mine._sFile)).sort((a, b) => date(b) - date(a))[0];
+    if (newest && !have.includes(String(newest._idRow)) && (!mine || date(newest) > date(mine))) out[newest._idRow] = id;
+  }
+  return out;
 }
 
 function renderFiles() {
-  tellRemovable();
   const detail = state.detail;
   const id = modId(detail.mod);
   const installed = state.installed.has(id);
@@ -2054,40 +2324,42 @@ function renderFiles() {
   if (!files.length) {
     el.dFiles.innerHTML = heading +
       '<div class="file"><div class="f-main"><div class="f-name" style="color:var(--dim)">' +
-      "This submission has no downloadable files.</div></div></div>";
-    el.dFiles.querySelector("[data-remove]")?.addEventListener("click", removeMod);
+      "This mod has no files to install. Its page on GameBanana may say where they are.</div></div></div>";
+    el.dFiles.querySelector("[data-remove]")?.addEventListener("click", () => removeMod());
     return;
   }
 
+  const have = (state.files[id] || []).map(String), updates = installed ? updatesOf(detail.mod, profile) : {}, failed = state.failed.get(id);
+  const updating = Object.keys(updates).length > 0;
   const rows = files.map(file => {
-    const archived = !!file._bIsArchived;
+    const archived = !!file._bIsArchived, fileId = String(file._idRow || "");
     const url = file._sDownloadUrl || "";
     const fileName = file._sFile || "download";
+    const here = installed && (have.includes(fileId) || !have.length), newer = updates[fileId];
     const meta = [
       formatBytes(file._nFilesize),
+      formatDate(file._tsDateAdded),   // (before the downloads: in a narrow window the end is cut off)
       file._nDownloadCount != null ? say("{0} downloads", formatNumber(file._nDownloadCount)) : "",
-      formatDate(file._tsDateAdded),
-      archived ? "archived" : ""
+      archived ? say("archived") : ""
     ].filter(Boolean).join("  ·  ");
 
     const job = state.jobs.get(id);
-    const busy = jobBusy(job);
-    const label = busy
-      ? jobLabel(job)
-      : installed ? "Reinstall" : "Download";
+    const busy = jobBusy(job), mine = fileId === state.busyFiles.get(id), bad = failed != null && mine;
+    const label = busy && mine ? jobLabel(job) : bad ? "Try again" : newer ? "Update" : here ? "Reinstall" : "Install";
 
     return (
-      '<div class="file' + (archived ? " archived" : "") + (busy && String(file._idRow || "") === state.busyFiles.get(id) ? " busy" : "") + '">' +
-        '<i class="fill" style="width:' + (busy && String(file._idRow || "") === state.busyFiles.get(id) ? job.percent : 0) + '%"></i><div class="f-icon">' + ICON.file + "</div>" +
+      '<div class="file' + (archived ? " archived" : "") + (busy && mine ? " busy" : "") + (bad ? " bad" : "") + '">' +
+        '<i class="fill" style="width:' + (busy && mine ? job.percent : 0) + '%"></i><div class="f-icon">' + (here ? ICON.check : ICON.file) + "</div>" +
         '<div class="f-main">' +
           '<div class="f-name" title="' + escapeAttr(fileName) + '">' + escapeHtml(fileName) + "</div>" +
           '<div class="f-meta">' + escapeHtml(meta) + "</div>" +
+          (bad ? '<div class="f-why"><b class="say">Not installed</b> <span class="say">' + escapeHtml(failed) + "</span></div>" : "") +
         "</div>" +
-        '<button class="btn ' + (installed ? "btn-ghost" : "btn-primary") + '"' +
+        '<button class="btn ' + (here && !newer && !bad ? "btn-ghost" : "btn-primary") + '"' +
           ' data-download="' + escapeAttr(id) + '"' +
-          ' data-file-id="' + escapeAttr(String(file._idRow || "")) + '"' +
+          ' data-file-id="' + escapeAttr(fileId) + '"' +
+          ' data-label="' + (newer ? "Update" : here ? "Reinstall" : "Install") + '"' +
           (url ? ' data-url="' + escapeAttr(url) + '"' : " disabled") +
-          ' data-file="' + escapeAttr(fileName) + '"' +
           (busy ? " disabled" : "") + ">" + escapeHtml(label) + "</button>" +
       "</div>"
     );
@@ -2096,30 +2368,15 @@ function renderFiles() {
   el.dFiles.innerHTML =
     heading +
     (installed
-      ? '<div class="installed-note">' + ICON.check + '<span class="say">Installed. Downloading a file again replaces it.</span></div>'
+      ? '<div class="installed-note' + (updating ? " newer" : "") + '">' + (updating ? ICON.download : ICON.check) + '<span class="say">' +
+        (updating ? "There is a newer version. Press Update to get it." : "This mod is installed. Turn it on or off on the Mods page.") + "</span></div>"
       : "") +
-    rows +
-    (detail.loading ? '<div class="f-meta" style="margin-top:10px">Fetching the latest file list…</div>' : "");
+    rows;
 
-  el.dFiles.querySelectorAll("[data-download]").forEach(button => {
-    button.addEventListener("click", () => {
-      const modIdValue = button.dataset.download;
-      state.busyFiles.set(modIdValue, button.dataset.fileId || "");
-      const name = modName(state.detail.profile || state.detail.mod);
-      startDownload({
-        type: "install",
-        modId: modIdValue,
-        model: modModel(state.detail.mod),
-        name: name,
-        url: button.dataset.url || "",
-        fileName: button.dataset.file || "",
-        fileId: button.dataset.fileId || "",
-        notice: "Preparing " + name + "…"
-      });
-    });
-  });
-
-  el.dFiles.querySelector("[data-remove]")?.addEventListener("click", removeMod);
+  el.dFiles.querySelectorAll("[data-download]").forEach(button => button.addEventListener("click", () =>
+    install(detail.mod, modName(profile), files.find(file => String(file._idRow || "") === button.dataset.fileId), updates[button.dataset.fileId])));
+  tell();
+  el.dFiles.querySelector("[data-remove]")?.addEventListener("click", () => removeMod());
 }
 
 const jobBusy = job => !!job && (job.state === "waiting" || job.state === "downloading" || job.state === "installing");
@@ -2136,32 +2393,25 @@ function applyJobStatus() {
   el.dFiles.querySelectorAll("[data-download]").forEach(button => {
     if (button.dataset.download !== id) return;
 
-    const done = job && job.state === "done";
-    const failed = job && job.state === "error";
     const busy = jobBusy(job);
-
-    if (done || failed) {
-      state.jobs.delete(id);
-    }
-
     const row = button.closest(".file"), here = busy && (button.dataset.fileId || "") === state.busyFiles.get(id);
     row.classList.toggle("busy", !!here);
     row.querySelector(".fill").style.width = here ? (Number(job.percent) || 0) + "%" : "0";
     if (busy && !here) { button.disabled = true; return; }
     if (!busy) {
       button.disabled = !button.dataset.url;
-      button.textContent = state.installed.has(id) ? "Reinstall" : "Download";
+      button.textContent = button.dataset.label;
       return;
     }
 
     button.disabled = true;
     button.textContent = jobLabel(job);
   });
-  // (done: the frame goes back to the file it was on)
-  const job2 = state.jobs.get(id);
-  if (!job2 && state.busyFiles.has(id)) {
+  // (over: the frame goes back to the file it was on, which says why when it failed)
+  if (!job && state.busyFiles.has(id)) {
+    if (state.failed.has(id)) renderFiles();
     const again = el.dFiles.querySelector('[data-file-id="' + CSS.escape(state.busyFiles.get(id)) + '"]:not(:disabled)');
-    state.busyFiles.delete(id);
+    if (!state.failed.has(id)) state.busyFiles.delete(id);
     if (again) pick.go(again, true);
   }
 }
@@ -2236,19 +2486,21 @@ function openRequirementPrompt(missing, payload) {
 
   el.reqModal.hidden = false;
   pick.go(el.reqInstallAll);
+  tell();
 }
 
 function closeRequirementPrompt() {
   el.reqModal.hidden = true;
   promptPending = null;
   pick.again();
+  tell();
 }
 
 function announceInstall(payload) {
   if (!payload || !payload.notice) return;
-  if (payload.type === "install" && payload.modId) {   // (its button says so at once)
+  if (payload.type !== "install_component" && payload.modId) {   // (its button and its card say so at once)
     state.jobs.set(String(payload.modId), { state: installBusy ? "waiting" : "downloading", message: payload.notice, percent: 0 });
-    applyJobStatus();
+    applyJobStatus(); markCards(); tell();
   }
   showToast({
     modId: payload.modId || payload.component || "global",
@@ -2301,8 +2553,15 @@ const toasts = new Map();
 function showToast(payload) {
   const id = String(payload.modId || "global");
   const kind = payload.state || "info";
-  // (the file's own row shows how far it is while its page is open)
-  if ((kind === "downloading" || kind === "installing") && state.busyFiles.has(id) && state.detail && modId(state.detail.mod) === id) { clearToast(id); return; }
+  // (the file's own row says it while its page is open, and its card in the list. Why it failed is told in the list, too)
+  const card = !state.detail && el.grid.querySelector('.card[data-mod-id="' + CSS.escape(id) + '"]');
+  if (state.busyFiles.has(id) && state.detail && modId(state.detail.mod) === id || card && kind !== "error" && kind !== "info") {
+    if (kind === "done" || kind === "error") bridge.post("sound", { name: kind === "done" ? "choose" : "bump" });
+    clearToast(id); return;
+  }
+  // (never over the card that is picked)
+  const at = !state.detail && pick.at0();
+  el.toasts.classList.toggle("right", !!at && at.left + at.width / 2 < window.innerWidth / 2);
   if (kind === "done" || kind === "error") bridge.post("sound", { name: kind === "done" ? "choose" : "bump" });
   const message = payload.message || "";
 
@@ -2340,7 +2599,7 @@ function showToast(payload) {
     bar.parentElement.style.display = "none";
   }
 
-  if (ok || bad) {
+  if (ok || bad || kind === "info") {
     const delay = bad ? 9000 : 4500;
     node.leaving = setTimeout(() => {
       node.style.opacity = "0";
@@ -2368,11 +2627,16 @@ let searchTimer = 0;
 el.search.addEventListener("input", () => {
   const value = el.search.value.trim();
   if (value === state.search) return;
-  state.search = value;
-  state.page = 0;
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(load, 350);
+  searchTimer = setTimeout(search, 350, value);
 });
+function search(text) {
+  if (text === state.search) return;
+  keepPlace();
+  state.search = text;
+  load();
+}
+function clearSearch() { el.search.value = ""; clearTimeout(searchTimer); search(""); }
 
 function renderSort() {
   el.sort.textContent = SORTS.find(item => item[0] === state.sort)[1];
@@ -2381,33 +2645,22 @@ function renderSort() {
 function openSort(open) {
   if (open === !el.sortList.hidden) return;
   el.sortList.hidden = !open;
-  pick.go(open ? el.sortList.querySelector(".current") : el.sort);
+  pick.go(open ? el.sortList.querySelector(".current") : pick.pad() && el.grid.querySelector(sortFrom) || el.sort);
+  tell();
 }
+let sortFrom = "";   // (a controller opens the list from the card it is on, and is back there after it)
 el.sort.addEventListener("click", () => openSort(el.sortList.hidden));
 el.sortList.addEventListener("click", event => {
   const chosen = event.target.dataset.sort;
   if (!chosen) return;
   openSort(false);
   if (chosen === state.sort) return;
+  keepPlace();
   state.sort = chosen;
-  state.page = 0;
   renderSort();
   load();
 });
 document.addEventListener("pointerdown", event => { if (!el.sortList.hidden && !event.target.closest(".sort-wrap")) openSort(false); });
-
-el.prev.addEventListener("click", () => {
-  if (state.page <= 0) return;
-  state.page--;
-  el.scroll.scrollTop = 0;
-  load();
-});
-
-el.next.addEventListener("click", () => {
-  state.page++;
-  el.scroll.scrollTop = 0;
-  load();
-});
 
 window.__osmRetry = () => {
   if (!state.detail) return load();
@@ -2425,23 +2678,25 @@ window.__osmRetry = () => {
  */
 const pick = (() => {
   let now = null, name = "", left = "", moved = false, anim = 0, edge = "";
-  const THINGS = "button:not(:disabled):not(.nav), .card:not(.empty), input.search, a[data-umc-external]";
+  const THINGS = "button:not(:disabled):not(.nav), .file.busy .btn, .card:not(.empty), input.search, a[data-umc-external]";
   const HELP = [
     [".card", "See this mod and its files."], [".tab", "Show only this kind of mod."], [".search", "Find a mod by its name."],
-    ["#sort, #sortList button", "Choose the order of the mods."], ["#prev", "Go to the page before."], ["#next", "Go to the next page."],
+    ["#sort, #sortList button", "Choose the order of the mods."], ["#more", "Ask GameBanana again."], ["#allKinds", "Look for the same words in every kind of mod."], ["#clearFind", "Show every mod again."],
     ["#backBtn", "Go back to the list of mods."], ["#externalBtn", "Open this mod in your web browser."], [".strip button", "Look at this picture."],
+    ["[data-label=Update]", "Download the newer version. It takes the place of yours."], ["[data-label=Reinstall]", "Download this file again. It takes the place of yours."],
     ["[data-download]", "Download this file and install the mod."], ["[data-remove]", "Remove this mod."], ["#retry", "Ask GameBanana again."],
     ["#reqInstallAll", "Install everything the mod needs, then the mod."], ["#reqAnyway", "Install the mod without what it needs."]
   ];
 
   // Where the arrows can go now: an open question or list keeps them to itself.
   const area = () => !el.reqModal.hidden ? el.reqModal : !el.sortList.hidden ? el.sortList : state.detail ? el.detail : el.browse;
-  const byPad = on => document.body.classList.toggle("by-pad", on);   // (a controller removes with a button of its own: nothing to pick for it)
-  const things = () => [...area().querySelectorAll(THINGS)].filter(node => node.getClientRects().length && !(node.matches("[data-remove]") && document.body.classList.contains("by-pad")) && (area() === el.sortList || !el.sortList.contains(node)));
+  // (a controller removes, goes back and orders the list with buttons of its own: nothing to pick for them)
+  const pad = () => document.body.classList.contains("by-pad"), byPad = on => document.body.classList.toggle("by-pad", on);
+  const things = () => [...area().querySelectorAll(THINGS)].filter(node => node.getClientRects().length && !(node.matches("[data-remove], #backBtn") && pad()) && (area() === el.sortList || !el.sortList.contains(node)));
   const nameOf = node => node.id ? "#" + node.id : ["mod-id", "category", "sort", "index", "file-id", "req"].filter(k => node.hasAttribute("data-" + k))
     .map(k => "[data-" + k + '="' + CSS.escape(node.getAttribute("data-" + k)) + '"]').join("");
   const first = () => !el.reqModal.hidden ? el.reqInstallAll
-    : state.detail ? el.dFiles.querySelector("[data-download]:not(:disabled)") || el.dFiles.querySelector("#retry") || el.backBtn
+    : state.detail ? el.dFiles.querySelector(".busy .btn") || el.dFiles.querySelector("[data-label=Update]:not(:disabled)") || el.dFiles.querySelector("[data-download]:not(:disabled)") || el.dFiles.querySelector("#retry") || (pad() ? el.externalBtn : el.backBtn)
     : el.grid.querySelector(".card:not(.empty), button") || el.tabs.querySelector(".active");
 
   // The launcher makes the sounds: move, choose, back or bump.
@@ -2459,33 +2714,83 @@ const pick = (() => {
     name = nameOf(node);
     const help = HELP.find(item => node.matches(item[0]));
     bridge.post("help", { text: help ? help[1] : "" });
+    tell();
     if (!quiet) {
       if (document.activeElement !== node && (node === el.search ? false : true)) node.focus({ preventScroll: true });
       show(node);
     }
   }
 
-  // Scrolled so that it is all in view, in a tenth of a second.
+  // Scrolled after where it should be, faster the further it is: a held arrow makes one even movement of it, not one for each step.
+  let aim = 0, spot = 0, last = 0, rolling = null;
   function scrollBy(box, by) {
-    cancelAnimationFrame(anim);
-    const from = box.scrollTop, start = performance.now();
-    const step = time => {
-      const t = Math.min(1, Math.max(0, time - start) / 100);
-      box.scrollTop = from + by * (1 - (1 - t) * (1 - t));
-      if (t < 1) anim = requestAnimationFrame(step);
-    };
-    anim = requestAnimationFrame(step);
+    if (rolling !== box) { cancelAnimationFrame(anim); rolling = box; spot = box.scrollTop; last = performance.now(); anim = requestAnimationFrame(roll); }
+    aim = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, box.scrollTop + by));
   }
+  function roll(time) {
+    const box = rolling, dt = Math.min(50, Math.max(0, time - last));
+    if (!box) return;
+    last = time;
+    spot += (aim - spot) * (matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1 - Math.exp(-dt / 48));
+    const lag = box.clientHeight * .3; spot = Math.max(aim - lag, Math.min(aim + lag, spot));   // (a held arrow never leaves the picked one out of sight)
+    if (Math.abs(aim - spot) < .6) { box.scrollTop = aim; rolling = null; return; }
+    box.scrollTop = spot;
+    anim = requestAnimationFrame(roll);
+  }
+  const rest = () => { cancelAnimationFrame(anim); rolling = null; };
+  document.addEventListener("wheel", rest, { passive: true });
+  document.addEventListener("pointerdown", rest);
+  // All of it in view with its frame, and at either end the edge of the page too.
   function show(node) {
     const box = node.closest(".scroll");
     if (!box) { node.scrollIntoView({ block: "nearest", inline: "nearest" }); return; }
-    const r = node.getBoundingClientRect(), b = box.getBoundingClientRect(), room = r.height * .06 + 14;
-    if (r.top - room < b.top) scrollBy(box, r.top - room - b.top);
-    else if (r.bottom + room > b.bottom) scrollBy(box, r.bottom + room - b.bottom);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), room = 1.35 * rem;
+    const r = (node.closest(".notice") || node).getBoundingClientRect(), b = box.getBoundingClientRect(), top = r.top - b.top + box.scrollTop, end = top + r.height;
+    // (from where it is going, not from where it is)
+    const from = rolling === box ? aim : box.scrollTop;
+    const to = top - room < from ? (top < 3 * rem ? 0 : top - room) : end + room > from + box.clientHeight ? Math.min(top - room, end + room - box.clientHeight) : from;
+    if (Math.abs(to - from) > .5) scrollBy(box, to - box.scrollTop);
+  }
+  const inView = node => { const box = node.closest(".scroll"); if (!box) return true; const r = node.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.bottom > b.top + 4 && r.top < b.bottom - 4; };
+
+  // The right stick reads a mod's page: as fast as it is pushed. In the list it goes on by as much as is shown.
+  let push = 0, pushAt = 0, pushed = 0, stepAt = 0;
+  function stick(value) {
+    byPad(true);
+    const was = push;
+    push = area() === el.detail || area() === el.browse ? value : 0;
+    pushAt = performance.now();
+    if (push && !was) { rest(); stepAt = 0; pushed = pushAt; requestAnimationFrame(pushing); }
+  }
+  function pushing(time) {
+    if (!push || time - pushAt > 600) { push = 0; return; }   // (no word for a while: let go)
+    const dt = Math.min(50, Math.max(0, time - pushed)); pushed = time;
+    if (area() === el.detail) el.detailScroll.scrollTop += push * Math.abs(push) * el.detailScroll.clientHeight * 1.9 * dt / 1000;
+    else if (area() === el.browse && Math.abs(push) > .6 && time > stepAt) { stepAt = time + (stepAt ? 220 : 420); far(Math.sign(push)); }
+    requestAnimationFrame(pushing);
+  }
+  // About as far as the page shows, in one go.
+  function far(way) {
+    const all = things(), box = now && now.closest(".scroll");
+    if (!all.includes(now) || !box) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
+    const c = now.getBoundingClientRect(), off = r => Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
+    const rects = all.filter(node => box.contains(node)).map(node => ({ node, r: node.getBoundingClientRect() })).filter(i => way > 0 ? i.r.top >= c.bottom - 2 : i.r.bottom <= c.top + 2);
+    if (!rects.length) { if (way > 0) move("ArrowDown"); else edgeOf("ArrowUp"); return; }
+    const past = i => way > 0 ? i.r.bottom - c.bottom : c.top - i.r.top, room = Math.max(box.clientHeight - c.height * .5, c.height);
+    const near = Math.min(...rects.map(past)), reach = Math.max(near, ...rects.map(past).filter(f => f <= room));
+    moved = true; sound("move"); go(rects.filter(i => past(i) > reach - 4 && past(i) <= reach + 4).sort((a, b) => off(a.r) - off(b.r))[0].node);
+  }
+  function edgeOf(key) {
+    if (edge !== key) { sound("edge"); edge = key; }   // (once, however often it is pressed there)
+    if (!now) return;
+    // (nothing further that way: a small nudge, as on the launcher's own pages)
+    const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
+    if (!now.getAnimations().length) now.animate([{ translate: "0 0" }, { translate: `${x}px ${y}px`, offset: .3 }, { translate: "0 0" }], 170);
   }
 
+  let onward = false;
   function move(key) {
-    moved = true;
+    moved = true; onward = false;
     const all = things();
     if (!all.includes(now)) { sound("move"); go(first()); return; }
     const level = key === "ArrowLeft" || key === "ArrowRight", c = now.getBoundingClientRect();
@@ -2517,13 +2822,11 @@ const pick = (() => {
       const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
       if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { edge = ""; sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
     }
-    if (best) sound("move"); else if (edge !== key) { sound("edge"); edge = key; }   // (once, however often it is pressed there)
-    if (best) { if (now === el.search) el.search.blur(); go(best); return; }
-    // (nothing further that way: a small nudge, as on the launcher's own pages)
-    const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
-    if (!now.getAnimations().length) now.animate([{ translate: "0 0" }, { translate: `${x}px ${y}px`, offset: .3 }, { translate: "0 0" }], 170);
+    if (best) { sound("move"); if (now === el.search) el.search.blur(); go(best); return; }
+    // (the end of what is there, not of the list: on to the next ones as soon as they are)
+    if (key === "ArrowDown" && now.matches(".card") && (state.more === "busy" || moreThere())) { onward = true; loadMore(); return; }
+    edgeOf(key);
   }
-
   document.addEventListener("pointermove", event => {
     byPad(false);
     const node = event.target.closest && event.target.closest(THINGS);
@@ -2535,12 +2838,18 @@ const pick = (() => {
   }, true);
   // (typing goes to the search from anywhere on the list)
   function key(k, event) {
+    if (!el.viewer.hidden) {
+      if (k === "Enter" || k === "Escape") escape(); else if (k.startsWith("Arrow")) turn(k === "ArrowLeft" || k === "ArrowUp" ? -1 : 1); else return false;
+      return true;
+    }
     if (k.startsWith("Arrow")) {
       if (now === el.search && document.activeElement === el.search && (k === "ArrowLeft" || k === "ArrowRight") && event && el.search.value) return false;
       move(k); return true;
     }
     if (k === "Enter") {
+      if (state.detail && state.detail.loading && !moved) return true;   // (its files are not there yet: nothing else is meant)
       if (!things().includes(now)) { go(first()); return true; }
+      if (!inView(now)) { sound("move"); show(now); return true; }   // (read past it: it comes back before it is pressed)
       if (now === el.search && !event) { bridge.post("type", { text: el.search.value }); return true; }   // (from outside the page: the launcher knows whether there are keys to type with)
       if (now === el.search) { if (document.activeElement !== el.search) el.search.focus(); else if (state.records.length) { el.search.blur(); go(first()); } return true; }
       now.click(); return true;
@@ -2549,25 +2858,39 @@ const pick = (() => {
     if (event && k.length === 1 && k !== " " && !event.ctrlKey && !event.metaKey && !event.altKey && area() === el.browse && document.activeElement !== el.search) { go(el.search, true); el.search.focus(); }
     return false;
   }
+  // Another picture, wherever on the mod's page one is.
+  function turn(way) {
+    if (shownImages().length < 2) { edgeOf(way < 0 ? "ArrowLeft" : "ArrowRight"); return; }
+    sound("move"); stepImage(way);
+  }
   return {
-    go, key, byPad,
-    find() { if (area() === el.browse) bridge.post("type", { text: el.search.value }); },
+    go, key, byPad, pad, stick,
+    chosen: () => !turning,
+    card: () => now && now.isConnected && now.matches(".card") ? nameOf(now) : "",
+    mod: () => now && now.isConnected && now.matches(".card") ? state.records.find(mod => modId(mod) === now.dataset.modId) || null : null,
+    at0: () => now && now.isConnected && now.getBoundingClientRect(),
+    // (the search leaves a mod's page for the list, once there is something to look for)
+    find() { if (area() === el.browse || area() === el.detail) bridge.post("type", { text: el.search.value }); },
+    // The triggers: the kind before or after this one, and on a mod's page the picture.
     jump(way) {
-      const all = things(), box = now && now.closest(".scroll");
-      if (!all.includes(now) || !box) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
-      const c = now.getBoundingClientRect(), off = r => Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
-      const rects = all.filter(node => box.contains(node)).map(node => ({ node, r: node.getBoundingClientRect() })).filter(i => way > 0 ? i.r.top >= c.bottom - 2 : i.r.bottom <= c.top + 2);
-      if (!rects.length) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
-      const far = i => way > 0 ? i.r.bottom - c.bottom : c.top - i.r.top, room = Math.max(box.clientHeight - c.height * .5, c.height);
-      const near = Math.min(...rects.map(far)), reach = Math.max(near, ...rects.map(far).filter(f => f <= room));
-      moved = true; sound("move"); go(rects.filter(i => far(i) > reach - 4 && far(i) <= reach + 4).sort((a, b) => off(a.r) - off(b.r))[0].node);
+      if (!el.reqModal.hidden || !el.sortList.hidden) return;
+      if (state.detail) { turn(way); return; }
+      const to = CATEGORIES[CATEGORIES.findIndex(kind => kind.key === state.category) + way];
+      if (!to) { edgeOf(way < 0 ? "ArrowLeft" : "ArrowRight"); return; }
+      sound("page"); showKind(to.key, true);
     },
-    remove() { if (area() === el.detail) removeMod(); },
-    leave(selector) { left = selector; moved = false; },
+    sort() { if (area() === el.browse && !state.loading) { sortFrom = pick.card(); sound("choose"); openSort(true); } else if (area() === el.sortList) { sound("back"); openSort(false); } },
+    // Another list is on its way: its first mod is picked when it is there, or the one that was picked in it before.
+    forget() { rest(); if (now && now.matches(".card, #retry, #allKinds, #clearFind, #more, .sort-list button") || pad()) { if (now) now.classList.remove("picked"); now = null; name = ""; } tell(); },
+    at(selector) { const node = selector && el.grid.querySelector(selector); if (node) { go(node, true); show(node); } },
+    arrived() { const on = onward; onward = false; if (!now || !now.isConnected || state.more === "bad" && on) go(el.grid.querySelector("#more") || first()); else if (on) move("ArrowDown"); },
+    turned() { if (name.startsWith("[data-index")) go(el.strip.querySelector(".active"), true); },   // (the frame goes along the small pictures)
+    lost: () => !now || !now.isConnected,
+    leave(selector) { left = selector; moved = false; rest(); },
     back() { go(el.grid.querySelector(left) || first(), true); },
     // The page was drawn again: the same thing is picked, or the first one.
     again() {
-      if (now && now.isConnected && things().includes(now) && (moved || now !== el.backBtn)) return;   // (a mod's page: on its files once they are there)
+      if (now && now.isConnected && things().includes(now) && (moved || now !== el.backBtn && now !== el.externalBtn)) return;   // (a mod's page: on its files once they are there)
       if (document.activeElement === el.search && area() === el.browse) { now = el.search; return; }
       const same = name && (moved || !state.detail) && name !== "#retry" && area().querySelector(name);
       if (state.loading && !state.detail) return;
@@ -2576,30 +2899,30 @@ const pick = (() => {
   };
 })();
 window.__osm.key = (k, pad) => { pick.byPad(!!pad); pick.key(k, null); };
-/* A controller's triggers: about as far as the page shows, in one go; and its button for the search. */
+/* A controller's triggers and right stick (-1 to 1, 0 when it is let go), and its buttons for the search, the order and the mod itself. */
 window.__osm.jump = way => { pick.byPad(true); pick.jump(way); };
 window.__osm.find = () => { pick.byPad(true); pick.find(); };
-window.__osm.remove = () => { pick.byPad(true); pick.remove(); };
+window.__osm.stick = pick.stick;
+window.__osm.start = () => { pick.byPad(true); if (el.viewer.hidden) pick.sort(); };
+window.__osm.act = () => { pick.byPad(true); if (el.viewer.hidden) act(); };
 /* The search from the launcher's keyboard on the screen; without a text the box itself takes the keys. */
 window.__osm.type = text => {
   if (text === undefined) { el.search.focus(); return; }
-  if (text === el.search.value) return;
+  if (text === state.search) return;
+  if (state.detail) closeDetail();
   el.search.value = text;
-  el.search.dispatchEvent(new Event("input"));
+  clearTimeout(searchTimer);
+  search(text);
 };
 
 /* Esc closes the question, the list of orders, the mod's page, then clears the search, then asks the host to go back. */
 function escape() {
-  if (!el.reqModal.hidden || !el.sortList.hidden || state.detail || el.search.value) bridge.post("sound", { name: "back" });
-  if (!el.reqModal.hidden) closeRequirementPrompt();
+  if (!el.viewer.hidden || !el.reqModal.hidden || !el.sortList.hidden || state.detail || el.search.value) bridge.post("sound", { name: "back" });
+  if (!el.viewer.hidden) openViewer(false);
+  else if (!el.reqModal.hidden) closeRequirementPrompt();
   else if (!el.sortList.hidden) openSort(false);
   else if (state.detail) closeDetail();
-  else if (el.search.value) {
-    el.search.value = "";
-    state.search = "";
-    state.page = 0;
-    load();
-  }
+  else if (el.search.value) clearSearch();
   else bridge.post("escape", {});
 }
 window.addEventListener("keydown", event => { pick.byPad(false); if (pick.key(event.key, event)) event.preventDefault(); });
