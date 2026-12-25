@@ -13,6 +13,10 @@
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+  <ItemGroup Condition="'$(OpenSmashCommit)' != ''">
+    <!-- (0.6.4) the release's commit (tools/publish_avalonia.py): OpenSmash.Core Updater.OwnCommit -->
+    <AssemblyMetadata Include="OpenSmashCommit" Value="$(OpenSmashCommit)" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenSmash.Tests" />
     <Compile Include="../OpenSmash.Launcher/SettingDefaults.cs" Link="SettingDefaults.cs" />

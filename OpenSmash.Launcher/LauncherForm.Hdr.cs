@@ -49,7 +49,11 @@ namespace OpenSmash.Launcher
         void HdrStatusChanged()
         {
             HdrFiles.Forget();
-            if (IsHandleCreated) BeginInvoke(new Action(Invalidate));
+            if (IsHandleCreated) BeginInvoke(new Action(() =>
+            {
+                Invalidate();
+                if (!IsDisposed && !_hdrBusy && RestToStore && ShadersDone()) StoreTheRest();   // (HdrRun stopped it)
+            }));
         }
 
         bool HdrInstalled => HdrFiles.Installed;
@@ -158,6 +162,7 @@ namespace OpenSmash.Launcher
         /// plainExit: a tool without os_mods.py's RESULT line (hdr.py): its exit code and stderr say.</summary>
         void HdrRun(string[] args, bool plainExit = false)
         {
+            StopStoring();   // (as OsMods: it may build and link)
             var sb = new StringBuilder();
             var psi = new ProcessStartInfo
             {

@@ -41,11 +41,13 @@
 #include "gpu_vulkan.h"
 #include "gpu_watch.h"
 #include "gpu_window.h"
+#include "cpu_count.h"
 #include "debug_profile.h"
 #include "gpu_menu.h"
 #include "gpu_overlay.h"
 #include "net.h"
 #include "pad.h"
+#include "perf_fight.h"
 
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
@@ -73,7 +75,7 @@ extern u64 gfx_stat_clears, gfx_stat_presented, gfx_stat_blits;   /* (gpu_d3d11.
     X(CreateDescriptorPool) X(ResetDescriptorPool) X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CmdBindPipeline) \
     X(CmdBindDescriptorSets) X(CmdBindIndexBuffer) X(CmdDraw) X(CmdDrawIndexed) X(CmdSetViewport) X(CmdSetScissor) \
     X(CmdSetBlendConstants) X(CmdSetStencilReference) X(CmdSetStencilCompareMask) X(CmdSetStencilWriteMask) \
-    X(CmdCopyBufferToImage) X(CmdBeginRenderingKHR) X(CmdEndRenderingKHR) X(GetPipelineCacheData) \
+    X(CmdCopyBufferToImage) X(CmdBeginRenderingKHR) X(CmdEndRenderingKHR) X(GetPipelineCacheData) X(MergePipelineCaches) \
     X(CreateComputePipelines) X(CmdDispatch) X(CmdCopyBuffer) X(CreateDescriptorUpdateTemplate) X(UpdateDescriptorSetWithTemplate) \
     X(DestroyDevice) X(DestroyCommandPool) X(DestroyFence) X(DestroySampler) X(DestroyPipelineCache) X(DestroyPipelineLayout) X(DestroyPipeline) \
     X(DestroyDescriptorSetLayout) X(CreateQueryPool) X(DestroyQueryPool) X(CmdResetQueryPool) X(CmdWriteTimestamp) X(GetQueryPoolResults)
@@ -311,9 +313,11 @@ static void lost_note(const char *what) {
     CloseHandle(f);
 }
 
+static void lost_report(const char *doing);   /* (with the reports, below) */
 static void check(VkResult r, const char *doing) {
     if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR || r == VK_ERROR_OUT_OF_DATE_KHR) return;
     if (r == VK_ERROR_DEVICE_LOST) {
+        lost_report(doing);
         lost_note("The graphics device was lost (VK_ERROR_DEVICE_LOST)");
         if (lost_written)   /* (another thread may still be writing it: then the plain message below) */
             rt_fatal("the graphics device was lost while %s (Vulkan, VK_ERROR_DEVICE_LOST). Nothing can be drawn after that: start the game "
@@ -792,7 +796,7 @@ static void image_layout(VkCommandBuffer c, VkImage image, VkImageAspectFlags as
 
 /* Draws go into a rendering (dynamic rendering) kept open while the draws after it use the same
  * attachments; anything else recorded (clears, copies, blits, uploads) ends it first: outside(). */
-static struct { int active, depth_written; u32 ncolor; VkImageView color[8], depth; VkImage images[9]; } rp;
+static struct { int active, depth_written, depth_sampled, depth_kept; u32 ncolor; VkImageView color[8], depth; VkImage images[9]; } rp;
 static void end_rendering(void) {
     if (!rp.active) return;
     VkCommandBuffer c = frames[frame_at].cmd;
@@ -930,6 +934,7 @@ static void release_surface(Surface *s) {
 }
 
 int game_fight_on(void);   /* (hle_fight_test.c) */
+static void mod_drop_tick(void);   /* (SSBU_VK_MOD_DROP: with the warm start) */
 int net_match_now(void);   /* (host.c: an online match set up or under way) */
 /* The render scale display.ini asks for (auto: the picture's height in the window now over the game's
  * 1080), as gpu_d3d11.c's scale_wanted: taken at the start and, when it changes (the menu, the window's
@@ -1187,6 +1192,43 @@ static void present_spacing_report(void) {
             (double)pres_sum / pres_n / 100.0, (unsigned long long)pres_n, pres_min / 100.0, pres_max / 100.0, pres_worst / 100.0);
     pres_n = pres_sum = pres_min = pres_max = pres_worst = 0;
 }
+/* A PC whose present step blocks (an Arc B580 at 15 frames a second in 0.6.4-rc.3: 43-61 ms in here every frame, the card and
+ * the processor idle, and the log could not say in which call). Once per game: when PS_WINDOW of play in a row has its frames
+ * more than PS_APART apart on average and more than PS_STEP of each inside the present step, the parts of that step are said.
+ * Left out: a frame that comes more than PS_BREAK after the one before, or late while the window has not the focus or a match
+ * loads (the window starts again there); a frame less than 5 ms after the one before is not counted. Costs a few looks at
+ * the clock a frame; the focus is looked at for late frames only. SSBU_VK_PRESENT_TEST_MS=<ms>: a wait in the present, to test it. */
+#define PS_WINDOW 10000000000ull
+#define PS_APART 30000000ull
+#define PS_STEP 20000000ull
+#define PS_BREAK 250000000ull
+enum { PS_BEFORE, PS_ACQUIRE, PS_RECORD, PS_SUBMIT, PS_SHOW, PS_AFTER, PS_PARTS };
+typedef struct PresentSlow { u64 at, n, apart, waited, sum[PS_PARTS], most[PS_PARTS]; } PresentSlow;
+/* One frame shown: t[0] the step's begin, t[1 + part] each part's end; `away`: its time says nothing. 1: slow, the numbers in s. */
+static int present_slow_add(PresentSlow *s, const u64 t[1 + PS_PARTS], u64 waited, int away) {
+    u64 apart = s->at ? t[1 + PS_SHOW] - s->at : 0, step = 0;
+    s->at = t[1 + PS_SHOW];
+    if (!apart || apart > PS_BREAK || (away && apart > PS_APART)) { u64 at = s->at; memset(s, 0, sizeof *s); s->at = at; return 0; }
+    if (apart < 5000000) return 0;
+    s->n++; s->apart += apart; s->waited += waited;
+    for (int i = 0; i < PS_PARTS; i++) {
+        u64 d = t[1 + i] - t[i];
+        s->sum[i] += d;
+        if (d > s->most[i]) s->most[i] = d;
+    }
+    if (s->apart < PS_WINDOW) return 0;
+    for (int i = 0; i < PS_PARTS; i++) step += s->sum[i];
+    if (s->apart > PS_APART * s->n && step > PS_STEP * s->n) return 1;
+    u64 at = s->at; memset(s, 0, sizeof *s); s->at = at;
+    return 0;
+}
+static u64 ps_t[1 + PS_PARTS];   /* (this frame's; [0] 0: no frame shown in it) */
+static u32 present_test_ms(void) {
+    static int ms = -1;
+    if (ms < 0) { const char *e = getenv("SSBU_VK_PRESENT_TEST_MS"); ms = e && atoi(e) > 0 ? atoi(e) : 0; if (ms > 200) ms = 200; }
+    return (u32)ms;
+}
+static void present_slow(u64 waited);   /* (after vk_present_) */
 static int have_immediate, have_mailbox, recreate = 1, shown;
 static VkFormat swap_format = VK_FORMAT_B8G8R8A8_UNORM;
 
@@ -1220,6 +1262,7 @@ static void destroy_swapchain(void) {
 static int make_swapchain(void) {
     destroy_swapchain();
     recreate = 0;
+    u64 t0 = rt_clock_ns();
     VkSurfaceCapabilitiesKHR caps;
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, vk_surface, &caps) != VK_SUCCESS) return 0;
     VkExtent2D ext = caps.currentExtent;
@@ -1267,6 +1310,8 @@ static int make_swapchain(void) {
         return 0;
     }
     nswap = n;
+    double took = (rt_clock_ns() - t0) / 1e9;   /* (the driver's work alone, a few ms) */
+    if (took >= 1) fprintf(stderr, "[vulkan] the driver took %.1f s to make the swap chain\n", took);
     VkSemaphoreCreateInfo sem = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, NULL, 0};
     for (u32 i = 0; i < nswap; i++) vkCreateSemaphore(device, &sem, NULL, &swap_ready[i]);
     swap_w = ext.width;
@@ -1403,11 +1448,38 @@ static int depth_sampling;
 static volatile u64 vk_last_guest;   /* (vk_present_again) the frame shown last */
 static volatile LONG vk_presented_once;
 static void vk_present(u64 guest, u32 width, u32 height) {
-    u64 t0 = rt_clock_ns();
+    u64 t0 = rt_clock_ns(), w0 = vk_ns_wait;
     vk_last_guest = guest;
     vk_presented_once = 1;
+    memset(ps_t, 0, sizeof ps_t);
     vk_present_(guest, width, height);
-    InterlockedAdd64((volatile LONG64 *)&vk_ns_present, (LONG64)(rt_clock_ns() - t0));
+    u64 t1 = rt_clock_ns();
+    InterlockedAdd64((volatile LONG64 *)&vk_ns_present, (LONG64)(t1 - t0));
+    if (ps_t[1 + PS_SHOW]) { ps_t[0] = t0; ps_t[1 + PS_AFTER] = t1; present_slow(vk_ns_wait - w0); }
+}
+static void lost_guests(void);
+static void present_slow(u64 waited) {
+    static PresentSlow s;
+    static int said;
+    if (said) return;
+    int late = s.at && ps_t[1 + PS_SHOW] - s.at > PS_APART;
+    if (!present_slow_add(&s, ps_t, waited, late && (!gfx_window_focused() || perf_loading()))) return;
+    said = 1;
+    static const char *const modes[] = {"windowed", "borderless", "fullscreen"}, *const paces[] = {"clock", "vrr", "display"};
+    DisplaySettings d;
+    display_settings(&d);
+    double n = (double)s.n * 1e6;
+    u64 step = 0;
+    for (int i = 0; i < PS_PARTS; i++) step += s.sum[i];
+#define PS(p) s.sum[p] / n, s.most[p] / 1e6
+    fprintf(stderr, "[vulkan] slow presents: %.1f ms apart over %llu frames, %.1f ms of it in the present step (average / longest ms: before %.1f / %.1f, "
+                    "acquire %.1f / %.1f, recording %.1f / %.1f, submit %.1f / %.1f, vkQueuePresentKHR %.1f / %.1f, after %.1f / %.1f; waiting for the GPU %.1f); "
+                    "swap chain %ux%u %s, %u images, %s, %d Hz monitor, %s pacing\n",
+            s.apart / n, (unsigned long long)s.n, step / n, PS(PS_BEFORE), PS(PS_ACQUIRE), PS(PS_RECORD), PS(PS_SUBMIT), PS(PS_SHOW), PS(PS_AFTER), s.waited / n,
+            swap_w, swap_h, mode_name(present_mode), nswap, (unsigned)d.mode < 3 ? modes[d.mode] : "?", display_fifo_tearfree_hz(),
+            (unsigned)d.pacing < 3 ? paces[d.pacing] : "?");
+#undef PS
+    lost_guests();
 }
 void hitch_present(void);   /* debug_profile.c (SSBU_HITCH's frame accounting, as gpu_d3d11.c's present) */
 void watchdog_frame(void);   /* debug_watchdog.c (the freeze watchdog's "a frame was shown", without starting it: once the rollback
@@ -1432,7 +1504,9 @@ static void vk_present_(u64 guest, u32 width, u32 height) {
     Frame *f = &frames[frame_at];
     VkCommandBuffer c = outside();
     uint32_t index = 0;
+    ps_t[1 + PS_BEFORE] = rt_clock_ns();
     VkResult ar = swapchain ? vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, f->acquired, VK_NULL_HANDLE, &index) : VK_ERROR_OUT_OF_DATE_KHR;
+    ps_t[1 + PS_ACQUIRE] = rt_clock_ns();
     int showing = ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR;
     if (ar == VK_SUBOPTIMAL_KHR || ar == VK_ERROR_OUT_OF_DATE_KHR) recreate = 1;
     Surface *src = find_color(guest);
@@ -1457,6 +1531,7 @@ static void vk_present_(u64 guest, u32 width, u32 height) {
     if (profile_at == -1) profile_at = getenv("SSBU_PROFILE_AT") ? atof(getenv("SSBU_PROFILE_AT")) : -2;
     if (profile_at >= 0 && rt_now_ns() > (u64)(profile_at * 1e9)) { profile_at = -2; keys |= 32; }
     if (keys & 32) profile_start(10.0);   /* F6: the sampling profiler */
+    mod_drop_tick();   /* (SSBU_VK_MOD_DROP: below, with the warm start) */
     if (keys & 256) aspect_pick_next();   /* F9: the next kind of 2D draw left unsqueezed (gpu_aspect.c) */
     if (src && capture_path(path, sizeof path) && readback(src, &shot[nshots], path)) {
         nshots++;
@@ -1509,23 +1584,26 @@ static void vk_present_(u64 guest, u32 width, u32 height) {
             vkCmdBlitImage(c, src->image, VK_IMAGE_LAYOUT_GENERAL, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
         }
         image_layout(c, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+        ps_t[1 + PS_RECORD] = rt_clock_ns();
         submit(f->acquired, swap_ready[index]);
         if (ft_pool) ft_present[f - frames] = 1;
         VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, NULL, 1, &swap_ready[index], 1, &swapchain, &index, NULL};
-        static int gated;
-        if (!gated) {   /* (the first present: the warm start's pipelines made first, vk_warm_gate) */
-            gated = 1;
-            vk_warm_gate();
-            vk_gated = 1;
-        }
+        if (!vk_gated) { vk_warm_gate(); vk_gated = 1; }   /* (the first present: the warm start's pipelines made first) */
         display_before_present();   /* (gpu_display.c: the loading animation stops) */
+        ps_t[1 + PS_SUBMIT] = rt_clock_ns();
+        if (present_test_ms()) Sleep(present_test_ms());
         VkResult pr = vkQueuePresentKHR(queue, &pi);
+        ps_t[1 + PS_SHOW] = rt_clock_ns();
         present_spacing();
         if (pr == VK_SUBOPTIMAL_KHR || pr == VK_ERROR_OUT_OF_DATE_KHR) recreate = 1;
         else check(pr, "showing a frame");
         if ((pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) && !shown++) display_show_window();
     } else {
         vk_stat_presents_skipped++;
+        /* (a first frame with no window to show it in - started minimized, a locked PC - too: until the gate every warm thread
+         * works as if something waited for it, and that went on through the fights) */
+        if (!vk_gated) { vk_warm_gate(); vk_gated = 1; }
+        display_frame_unshown();   /* (gpu_display.c, SSBU_LOADING_ANIM_STOP: the loading animation stops here too) */
         submit(VK_NULL_HANDLE, VK_NULL_HANDLE);
         if (ft_pool) ft_present[f - frames] = 1;
         if (!shown) display_show_window();   /* (a window with no size yet: shown, so it gets one) */
@@ -1579,6 +1657,11 @@ static VkDescriptorSetLayout gfx_set_layout, cs_set_layout;
 static VkPipelineLayout gfx_layout, cs_layout;
 static VkPipelineCache pipeline_cache;
 static char pipeline_cache_path[1024];
+/* (SSBU_VK_CACHE_DROP: pipeline_cache_drop, below) Every use of pipeline_cache - the five pipeline makers, the saves - holds
+ * pc_lock shared; the cache is swapped for another, and destroyed, only under it held exclusive. */
+static SRWLOCK pc_lock = SRWLOCK_INIT;
+static VkPipelineCache pc_use(void) { AcquireSRWLockShared(&pc_lock); return pipeline_cache; }
+static void pc_done(void) { ReleaseSRWLockShared(&pc_lock); }
 static VkBuffer dummy_buffer;
 static VkBufferView dummy_texels;
 static Alloc dummy_buffer_mem;
@@ -2262,9 +2345,7 @@ static void job_add(Job *j) {
 }
 
 static void makers_start(void) {
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    u32 want = si.dwNumberOfProcessors / 2;
+    u32 want = rt_cpu_count() / 2;
     if (want < 1) want = 1;
     if (want > 6) want = 6;
     nmakers = 0;
@@ -2352,12 +2433,14 @@ static DWORD WINAPI pipe_mem_watch(void *unused) {
 static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsPipelineCreateInfo *pci, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
     u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
+    VkPipelineCache cache = pc_use();   /* (given back below, also after a compile that was given up) */
     vk_landing_guard(1);
     __try {
-        r = vkCreateGraphicsPipelines(device, pipeline_cache, 1, pci, NULL, p);
+        r = vkCreateGraphicsPipelines(device, cache, 1, pci, NULL, p);
     } __except (vk_landing_gave_up(GetExceptionInformation())) {
         r = VK_ERROR_UNKNOWN;
     }
+    pc_done();
     if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
     if (mem0) pipe_mem_line(mem0, t0);
     return r;
@@ -2365,12 +2448,14 @@ static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsP
 static __declspec(noinline) VkResult guarded_compute_pipeline(const VkComputePipelineCreateInfo *cpi, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
     u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
+    VkPipelineCache cache = pc_use();   /* (given back below, also after a compile that was given up) */
     vk_landing_guard(1);
     __try {
-        r = vkCreateComputePipelines(device, pipeline_cache, 1, cpi, NULL, p);
+        r = vkCreateComputePipelines(device, cache, 1, cpi, NULL, p);
     } __except (vk_landing_gave_up(GetExceptionInformation())) {
         r = VK_ERROR_UNKNOWN;
     }
+    pc_done();
     if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
     if (mem0) pipe_mem_line(mem0, t0);
     return r;
@@ -2532,6 +2617,7 @@ typedef struct VShader {
     int stage;
     volatile LONG state;   /* 0 being made, 1 ready, 2 failed */
     VkPipeline compute;    /* (a compute program's pipeline, made with it) */
+    u64 launched;          /* (the frame, its serial, of a compute program's last launch: lost_report) */
     u32 written_mask, learn_runs;   /* compute: storage buffers it was seen to write, over its first runs */
     VkShaderModule module;
     VkDescriptorUpdateTemplate tmpl;   /* (stage_set's writes for this program, made at its first set; 0 with tmpl_failed: none) */
@@ -2560,7 +2646,7 @@ static u64 table_hash(const ShaderInfo *info, CbufSource *src) {
     for (u32 t = 0; t < info->ntables; t++)
         for (u32 e = 0; e < info->table[t].count; e++)
             h = (h ^ read_cbuf_word(src, info->table[t].bank, info->table[t].offset + 4 * e)) * 1099511628211ull;
-    return h;
+    return h || !info->ntables ? h : 1;   /* (a table of zeros: 0 is a program without tables) */
 }
 static u64 tables_place(const ShaderInfo *info, const CbBinding *cb) {
     if (!info->ntables) return 0;
@@ -2665,6 +2751,193 @@ static WarmShader *warm_find(const WarmKey *k) {
     }
 }
 static void warm_list_compute(const WarmKey *k);
+
+/* ---- SSBU_VK_MOD_DROP: the warm start's shader modules given back to the driver in a fight -----------------------
+ * (runtime round 1, after SSBU Arena's round 20.) The AMD driver keeps a copy of every module's SPIR-V while the module
+ * lives, and the warm start makes ~13,000 of them; a pipeline already made does not need its modules. =2 (AMD only, its
+ * driver is the one measured) or =1 (any card): while a match loads (memory_cleanup_start) a thread at the lowest priority
+ * destroys the modules the warm start loaded (warm_load) that no pipeline is being made with right now. =0: off.
+ * Pipelines are found by a key holding their modules' handles, so a handle stays the name of its program for good:
+ *  - a destroyed handle is "retired" (before it is destroyed) and any program module made later whose handle comes back
+ *    the same as a retired one is kept aside unused and made again (mod_create), so no key ever names two programs;
+ *  - pipe_make takes its modules through mod_take: a live one is held (its use count: the sweep leaves it), a destroyed
+ *    one is made again from its SPIR-V file for that one pipeline and destroyed after (mod_give);
+ *  - modules the game's draws made (shader_make) and compute programs' are never destroyed.
+ * The log says each sweep's count and the private memory before / after, and how many modules were made again.
+ * Measured (RX 6800 XT, BF / FD / PS2): 12,889 modules, private memory and working set ~0.9 GB lower in the fight; AMD's driver hands
+ * a freed handle out again at once (every module made again in the test below met a retired handle and was kept aside).
+ * Test only: SSBU_VK_MOD_DROP_EARLY=<n> (a sweep at the n-th frame drawn too), SSBU_VK_MOD_DROP_TEST=<n> (every n-th pipeline of the
+ * warm start left for play: with EARLY, the match makes those from modules made again). */
+typedef struct ModRec { u64 id; WarmShader *w; LONG use, dropped; } ModRec;
+#define MOD_SLOTS (1u << 16)       /* (open addressing by handle; the warm list has 18,000 records at most for now) */
+#define MOD_RETIRED (1u << 17)
+static int vk_warm_only(void);
+#define vk_warm_only_early vk_warm_only
+static ModRec *mod_recs;           /* non-NULL: the switch is on (mod_drop_init) */
+static u64 *mod_retired;
+static u32 mod_nrecs, mod_nretired;
+static SRWLOCK mod_lock = SRWLOCK_INIT;
+static volatile LONG mod_parked, mod_remade, mod_remade_fight, mod_remake_failed;
+static volatile LONG mod_sweeping;   /* (one sweep at a time: mod_sweep_start) */
+static u32 mod_test_every;           /* (SSBU_VK_MOD_DROP_TEST=<n>, test only: warm_one) */
+static int game_fight_on_vk(void);
+static u64 private_bytes(void);
+static VkShaderModule mod_remake(const WarmShader *w);   /* (below warm_load: the program's SPIR-V file again) */
+
+static u32 mod_hash(u64 v) { v ^= v >> 33; v *= 0xff51afd7ed558ccdull; v ^= v >> 33; return (u32)v; }
+static ModRec *mod_find(u64 id) {   /* (mod_lock held) */
+    for (u32 h = mod_hash(id) & (MOD_SLOTS - 1), n = 0; n < MOD_SLOTS; n++, h = (h + 1) & (MOD_SLOTS - 1)) {
+        if (!mod_recs[h].id) return NULL;
+        if (mod_recs[h].id == id) return &mod_recs[h];
+    }
+    return NULL;
+}
+static int mod_is_retired(u64 v) {   /* (mod_lock held) */
+    for (u32 h = mod_hash(v) & (MOD_RETIRED - 1), n = 0; n < MOD_RETIRED; n++, h = (h + 1) & (MOD_RETIRED - 1)) {
+        if (!mod_retired[h]) return 0;
+        if (mod_retired[h] == v) return 1;
+    }
+    return 0;
+}
+static int mod_retire(u64 v) {   /* (mod_lock held, exclusive) 0: no room, so the module must stay */
+    u32 h = mod_hash(v) & (MOD_RETIRED - 1);
+    while (mod_retired[h] && mod_retired[h] != v) h = (h + 1) & (MOD_RETIRED - 1);
+    if (!mod_retired[h]) {
+        if (mod_nretired >= MOD_RETIRED / 4 * 3) return 0;
+        mod_retired[h] = v;
+        mod_nretired++;
+    }
+    return 1;
+}
+static void mod_drop_init(u32 vendor) {
+    const char *v = getenv("SSBU_VK_MOD_DROP");
+    int mode = v && *v ? atoi(v) : 2;   /* (test/os-opt: 2 = AMD only by default; =0 off) */
+    if (!mode || vk_warm_only_early()) return;
+    if (mode == 2 && vendor != 0x1002) {
+        fprintf(stderr, "[vulkan] SSBU_VK_MOD_DROP=2: not an AMD card, the shader modules are kept\n");
+        return;
+    }
+    mod_retired = calloc(MOD_RETIRED, sizeof *mod_retired);
+    mod_recs = mod_retired ? calloc(MOD_SLOTS, sizeof *mod_recs) : NULL;
+    if (!mod_recs) { free(mod_retired); mod_retired = NULL; return; }
+    const char *t = getenv("SSBU_VK_MOD_DROP_TEST");   /* (test: every n-th pipeline of the warm start left for play, so that with
+                                                        * SSBU_VK_MOD_DROP_EARLY the match makes it from modules made again) */
+    mod_test_every = t && atoi(t) > 0 ? (u32)atoi(t) : 0;
+    fprintf(stderr, "[vulkan] SSBU_VK_MOD_DROP=%d: the warm start's shader modules are given back to the driver while a match loads\n", mode);
+}
+/* A program module (warm start, draws): never one whose handle names an old program in a pipeline key. */
+static VkResult mod_create(const VkShaderModuleCreateInfo *ci, VkShaderModule *out) {
+    VkResult r = vkCreateShaderModule(device, ci, NULL, out);
+    if (r != VK_SUCCESS || !mod_recs) return r;
+    for (int tries = 0; tries < 16; tries++) {
+        AcquireSRWLockShared(&mod_lock);
+        int old = mod_nretired && mod_is_retired((u64)(uintptr_t)*out);
+        ReleaseSRWLockShared(&mod_lock);
+        if (!old) return r;
+        InterlockedIncrement(&mod_parked);   /* (kept, never used: its handle stays taken) */
+        if ((r = vkCreateShaderModule(device, ci, NULL, out)) != VK_SUCCESS) return r;
+    }
+    return VK_ERROR_OUT_OF_HOST_MEMORY;   /* (16 old handles in a row: not seen; this module is not made) */
+}
+static void mod_register(VkShaderModule m, WarmShader *w) {
+    if (!mod_recs || !m) return;
+    AcquireSRWLockExclusive(&mod_lock);
+    u64 id = (u64)(uintptr_t)m;
+    if (mod_nrecs < MOD_SLOTS / 4 * 3 && !mod_find(id)) {
+        u32 h = mod_hash(id) & (MOD_SLOTS - 1);
+        while (mod_recs[h].id) h = (h + 1) & (MOD_SLOTS - 1);
+        mod_recs[h] = (ModRec){id, w, 0, 0};
+        mod_nrecs++;
+    }
+    ReleaseSRWLockExclusive(&mod_lock);
+}
+/* The module to make a pipeline with, for the key's handle: the module itself, held, or one made again (*made). */
+static VkShaderModule mod_take(VkShaderModule id, VkShaderModule *made) {
+    *made = VK_NULL_HANDLE;
+    if (!mod_recs || !id) return id;
+    AcquireSRWLockExclusive(&mod_lock);
+    ModRec *m = mod_find((u64)(uintptr_t)id);
+    if (!m || !m->dropped) {
+        if (m) m->use++;
+        ReleaseSRWLockExclusive(&mod_lock);
+        return id;
+    }
+    const WarmShader *w = m->w;
+    ReleaseSRWLockExclusive(&mod_lock);
+    *made = mod_remake(w);
+    if (*made) { InterlockedIncrement(&mod_remade); if (game_fight_on_vk()) InterlockedIncrement(&mod_remade_fight); }
+    else InterlockedIncrement(&mod_remake_failed);
+    return *made;
+}
+static void mod_give(VkShaderModule id, VkShaderModule made) {
+    if (!mod_recs || !id) return;
+    AcquireSRWLockExclusive(&mod_lock);
+    if (made) {
+        int room = mod_retire((u64)(uintptr_t)made);   /* (retired before it is destroyed; no room: kept) */
+        ReleaseSRWLockExclusive(&mod_lock);
+        if (room) vkDestroyShaderModule(device, made, NULL);
+        return;
+    }
+    ModRec *m = mod_find((u64)(uintptr_t)id);
+    if (m && m->use > 0) m->use--;
+    ReleaseSRWLockExclusive(&mod_lock);
+}
+/* MOD_BATCH at a time, a millisecond between: 12,900 take about a second. Until 23/12 they went 4 at a time over the fight's
+ * first ~6 s; the driver's heap is one lock, and the drawing thread waiting for it gave frames of 22-29 ms with a debug
+ * run's GPU timers on. Now they go while the match loads, and the sweep stops where it is as the fight begins: what is left
+ * goes at the next match's loading. Runs on the caller's thread. */
+#define MOD_BATCH 64
+static volatile LONG mod_gone;   /* (modules destroyed so far: with some gone, the pipeline cache is not dropped any more) */
+static void mod_sweep(int in_loading) {
+    u64 p0 = private_bytes(), t0 = rt_clock_ns();
+    VkShaderModule list[MOD_BATCH];
+    u32 at = 0, n = 0;
+    int cut = 0, full = 0;
+    while (at < MOD_SLOTS && !full && !(cut = in_loading && game_fight_on_vk())) {
+        u32 k = 0;
+        AcquireSRWLockExclusive(&mod_lock);
+        for (; at < MOD_SLOTS && k < MOD_BATCH; at++) {
+            ModRec *m = &mod_recs[at];
+            if (!m->id || m->dropped || m->use || m->w->state != WARM_READY) continue;
+            if (!mod_retire(m->id)) { full = 1; break; }
+            m->dropped = 1;
+            list[k++] = (VkShaderModule)(uintptr_t)m->id;
+        }
+        ReleaseSRWLockExclusive(&mod_lock);
+        for (u32 i = 0; i < k; i++) vkDestroyShaderModule(device, list[i], NULL);
+        n += k;
+        InterlockedExchangeAdd(&mod_gone, (LONG)k);
+        if (k) Sleep(1);
+    }
+    if (n || cut)
+        fprintf(stderr, "[vulkan] SSBU_VK_MOD_DROP: %u shader modules given back in %.1f ms%s; private %.0f -> %.0f MB; "
+                "made again so far %ld (%ld in a fight, %ld failed), %ld handles kept aside\n", n, (rt_clock_ns() - t0) / 1e6,
+                cut ? ", stopped as the fight began (the rest at the next match)" : "", p0 / 1048576.0, private_bytes() / 1048576.0,
+                mod_remade, mod_remade_fight, mod_remake_failed, mod_parked);
+}
+static DWORD WINAPI mod_sweep_thread(LPVOID unused) {   /* (SSBU_VK_MOD_DROP_EARLY, tests) */
+    (void)unused;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    mod_sweep(0);
+    InterlockedExchange(&mod_sweeping, 0);
+    return 0;
+}
+int game_fight_on(void);   /* (hle_fight_test.c) */
+static int game_fight_on_vk(void) { return game_fight_on(); }
+static void mod_sweep_start(void) {
+    if (InterlockedCompareExchange(&mod_sweeping, 1, 0)) return;   /* (a sweep still running does this one's work) */
+    HANDLE t = CreateThread(NULL, 0, mod_sweep_thread, NULL, 0, NULL);
+    if (t) CloseHandle(t);
+    else InterlockedExchange(&mod_sweeping, 0);
+}
+static void mod_drop_tick(void) {   /* (each frame, the drawing thread: a test's only) */
+    static u32 frames;
+    static int early = -1;   /* (SSBU_VK_MOD_DROP_EARLY=<n>: a sweep at the n-th frame drawn, at the menus, so the next match's
+                              * pipelines are made from modules made again: that path's test) */
+    if (!mod_recs) return;
+    if (early < 0) { const char *e = getenv("SSBU_VK_MOD_DROP_EARLY"); early = e ? atoi(e) : 0; }
+    if (early > 0 && ++frames == (u32)early) mod_sweep_start();
+}
 
 typedef struct TranslationHeader {
     u32 magic, version, info_size, bytes, checksum;
@@ -2774,7 +3047,7 @@ static void shader_make(VShader *s, const char *hlsl) {
     }
     VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, spv.size, spv.code};
     VkShaderModule module;
-    int made = vkCreateShaderModule(device, &ci, NULL, &module) == VK_SUCCESS;
+    int made = mod_create(&ci, &module) == VK_SUCCESS;   /* (SSBU_VK_MOD_DROP: never an old program's handle) */
     spirv_free(&spv);
     if (made) s->module = module;
     if (made && s->stage == SHADER_COMPUTE) {
@@ -2832,9 +3105,17 @@ static void shader_job(Job *j) {
         ? shader_hlsl_cs(in->program, in->size, in->local, in->shared, &s->info, translation_input_read, in)
         : in->alpha ? shader_hlsl_alpha_tested(in->program, in->size, s->vs_outputs, &s->info, translation_input_read, in)
                     : shader_hlsl_ex(in->program, in->size, s->stage, s->vs_outputs, &s->info, translation_input_read, in);
+    u32 table_bytes = s->info.ntables ? in->cb_size[s->info.table[0].bank] : 0;
+    int no_table_address = !table_bytes;
     for (u32 t = 0; t < s->info.ntables; t++)
         for (u32 e = 0; e < s->info.table[t].count; e++)
             s->table_hash = (s->table_hash ^ translation_input_read(in, s->info.table[t].bank, s->info.table[t].offset + 4 * e)) * 1099511628211ull;
+    if (s->info.ntables && !s->table_hash) {
+        s->table_hash = 1;   /* (as table_hash) */
+        static volatile LONG found;
+        fprintf(stderr, "[vulkan] jump table of zeros: program %016llx, buffer %s, %u bytes; %ld so far (picture %llu)\n", (unsigned long long)s->hash,
+                no_table_address ? "without an address" : "with an address", table_bytes, (long)InterlockedIncrement(&found), (unsigned long long)gfx_stat_presented);
+    }
     translation_input_free(in);
     s->input = NULL;
     InterlockedExchange(&s->translated, 1);
@@ -3692,9 +3973,17 @@ static void pipe_make(Pipe *e) {
         return;
     }
     u64 t0 = rt_clock_ns();
-    making_begin(e->warm ? MAKING_WARM_PIPE : MAKING_PIPE, sum, e->wvs.hash, e->wps.hash);   /* (for a crash report) */
-    VkResult r = guarded_graphics_pipeline(&pci, &p);
-    making_end();
+    VkShaderModule made_vs, made_ps = VK_NULL_HANDLE;   /* (SSBU_VK_MOD_DROP: the modules held, or made again, for this pipeline) */
+    st[0].module = mod_take(k->vs, &made_vs);
+    if (k->ps) st[1].module = mod_take(k->ps, &made_ps);
+    VkResult r = VK_ERROR_INITIALIZATION_FAILED;
+    if (st[0].module && (!k->ps || st[1].module)) {
+        making_begin(e->warm ? MAKING_WARM_PIPE : MAKING_PIPE, sum, e->wvs.hash, e->wps.hash);   /* (for a crash report) */
+        r = guarded_graphics_pipeline(&pci, &p);
+        making_end();
+    }
+    mod_give(k->vs, made_vs);
+    if (k->ps) mod_give(k->ps, made_ps);
     InterlockedAdd64(&pipeline_ns, (LONG64)(rt_clock_ns() - t0));
     if (r != VK_SUCCESS) {
         static volatile LONG told;
@@ -3770,8 +4059,8 @@ static VkPipeline get_pipeline(const PipeKey *k, const VShader *vs, const VShade
 /* ---- the warm list ------------------------------------------------------------------------------------ */
 /* "<shader cache>/vulkan_<vendor>_<device>.warm": a header, then a record for each pipeline the game drew
  * with whose programs are glslang's, and each of its compute programs, in the order of their first use.
- * It is for the SPIR-V files of one translator and one ssbu_glslang.dll (the header says which: another
- * starts the list again, as it makes its SPIR-V again). Records are added as pipelines are made, each
+ * The header says which translator and ssbu_glslang.dll wrote it last; another one keeps the records
+ * (warm_head_fits) and writes its own there. Records are added as pipelines are made, each
  * with a checksum: a torn or doubled one is left out when the list is read, and the file written again
  * without it. The list holds WARM_RECORDS at most (the shipped records and the card's own: 32,768 since the shipped list
  * passed 16,384 with Fountain of Dreams' reflections, #395); SSBU_VK_WARM=0 makes nothing from it at the start (it is
@@ -3903,6 +4192,17 @@ static void warm_shader_put(const WarmKey *k) {
     }
 }
 
+/* Whether a list's records are this build's: their layout alone. They name the game's own programs and pipeline states, not
+ * SPIR-V, so another translator or ssbu_glslang.dll makes its files again but keeps the lists, the card's and the shipped one
+ * (before, a new library left every pipeline to its first draw until new lists were played together). */
+static int warm_head_fits(const void *list, const WarmHeader *head) {
+    WarmHeader h;
+    memcpy(&h, list, sizeof h);
+    h.spv_version = head->spv_version;
+    h.library = head->library;
+    return !memcmp(&h, head, sizeof h);
+}
+
 /* The list read (its good records, once each: warm_records, and the table of their programs), the file put
  * right if it was not, and opened for more. */
 static void warm_list_open(void) {
@@ -3960,12 +4260,14 @@ static void warm_list_open(void) {
     u8 *ship = NULL;
     if (slash) { strcpy(slash + 1, "vulkan_pipelines.warm"); ship = read_file(shipped, &ship_size); }
     if (!ship) ship = read_file("media/vulkan_pipelines.warm", &ship_size);
-    /* (made on NVIDIA, under the plain SPIR-V version: its records name programs and pipeline states, not SPIR-V,
-     * so it serves the exact-f32tof16 names as well, #353 - taken with this start's header) */
-    WarmHeader plain = head;
-    plain.spv_version = SHADER_CACHE_SPV_VERSION;
-    if (ship && (ship_size < sizeof head || (memcmp(ship, &head, sizeof head) && memcmp(ship, &plain, sizeof head)))) { free(ship); ship = NULL; }
+    /* (made on NVIDIA under one translator: its records serve every card and translator, #353 - taken with this start's header) */
+    if (ship && (ship_size < sizeof head || !warm_head_fits(ship, &head))) { free(ship); ship = NULL; }
     if (ship) memcpy(ship, &head, sizeof head);
+    int renamed = 0;
+    if (data && size >= sizeof head && memcmp(data, &head, sizeof head) && warm_head_fits(data, &head)) {
+        memcpy(data, &head, sizeof head);   /* (another translator's: written again below, under this one's header) */
+        renamed = 1;
+    }
     int joined = 0, fresh = 0;
     if (ship) {
         if (data && size >= sizeof head && !memcmp(data, &head, sizeof head)) {
@@ -3990,7 +4292,7 @@ static void warm_list_open(void) {
             fprintf(stderr, "[vulkan] warm start: the shipped list of pipelines, %u records (none for this card yet)\n", (u32)((size - sizeof head) / sizeof(WarmRecord)));
         }
     }
-    int rewrite = !data || joined || recovered_header;
+    int rewrite = !data || joined || recovered_header || renamed;
     u32 n = 0;
     if (data && (size < sizeof head || memcmp(data, &head, sizeof head))) { size = 0; rewrite = 1; }
     else if (data) {
@@ -4048,7 +4350,12 @@ static void warm_list_open(void) {
  *                                         pipelines no other stage needs (#395), not made behind the menus for everyone.
  *                                         (with a fighter: probable, not waited for, as a maybe group)
  * Records in no group (a card's own, what the runs that wrote the file did not draw: 5,662 of the 13,663 in the first
- * file, many of them drawn in the four-player matches of the sweep) are the rest: any match may need them. The first frame
+ * file, many of them drawn in the four-player matches of the sweep) are the rest: any match may need them.
+ * Compute programs (kind 2): the driver takes up to 5 s of a processor for one, and a launch of one that is not ready is
+ * waited for by the drawing thread, up to 250 ms, and then left out until it is (find_shader_new). So those in any group are
+ * in the common one too, whoever they were first seen with; a match does not wait long for them alone (vk_match_wait). Those
+ * in no group (the bosses', Togepi's: the sweeps drew none of them) are made last of all, and no match waits for
+ * them. The first frame
  * waits for the boot group alone; the other groups are made behind the menus, in this order: a match being set up first
  * (the player records' fighters and the stage, and their pairs: gfx_match_want, hle_fight_test.c), then common, then the
  * likely ones (the fighters and stages this PC's players picked most, warm_picks; a stage as the stage screen picks it:
@@ -4056,10 +4363,11 @@ static void warm_list_open(void) {
  * and common (gfx_match_wait; not for the rest: #428). So the first start shows its title in seconds and still makes
  * no pipeline of its fighters or stage during a fight. While a fight is on, only a match's groups are made (no CPU
  * taken from the game). Without the file every record is in the boot group: the first frame waits for them all, as before. */
-enum { WG_BOOT, WG_COMMON, WG_FIGHTER, WG_STAGE, WG_REST, WG_PAIR, WG_MAYBE };
+enum { WG_BOOT, WG_COMMON, WG_FIGHTER, WG_STAGE, WG_REST, WG_PAIR, WG_MAYBE, WG_LAST };
 typedef struct WarmGroup {
     u64 key, key2;   /* (the fighter's or stage's hash40; a pair's stage and fighter, 0 for the stage alone) */
     u32 kind, n, cap;
+    u32 ncompute;    /* (how many of its records are compute programs: the first ones) */
     u32 *idx;
     volatile LONG next, done;
     volatile LONG wanted;           /* (the want sequence number of the match that wants it; 0: none) */
@@ -4070,6 +4378,7 @@ static WarmGroup *warm_groups;   /* [0] boot, [1] common, the fighters', the sta
 static u32 warm_ngroups, warm_grouped;
 static volatile LONG warm_want_seq, warm_match_seq;   /* (the newest match's groups have wanted >= warm_match_seq) */
 static volatile LONG *warm_taken;   /* (per record: one in several groups is made by the first thread that takes it) */
+static int warm_first_only;   /* (SSBU_VK_WARM_FIRST: [0] and [1] alone) */
 static void warm_picks_read(void);
 
 static u32 warm_group_add(u32 kind, u64 key, u64 key2) {
@@ -4171,6 +4480,7 @@ static void warm_groups_open(void) {
     free(text);
     if (have && nsg) qsort(sg, nsg, sizeof *sg, sum_group_order);
     u32 rest = have ? warm_group_add(WG_REST, 0, 0) : WG_BOOT;   /* (no file: everything in the boot group) */
+    u32 last = have ? warm_group_add(WG_LAST, 0, 0) : WG_BOOT;   /* (the newest group: warm_next comes to it after every other) */
     warm_taken = calloc(warm_nrecords ? warm_nrecords : 1, sizeof *warm_taken);
     if (!warm_taken) { warm_ngroups = 0; free(sg); free(warm_groups); warm_groups = NULL; return; }
     /* each record's run of pairs, twice: the groups' sizes, then their records */
@@ -4184,15 +4494,22 @@ static void warm_groups_open(void) {
                 else hi = mid;
             }
             int any = 0;
+            if (warm_records[i].kind == 2 && have && sum && lo < nsg && sg[lo].sum == sum) {   /* (a compute program: see above) */
+                WarmGroup *g = &warm_groups[WG_COMMON];
+                if (!pass) g->n++;
+                else if (g->n < g->cap) g->idx[g->n++] = i;
+                any = 1;
+            }
             for (size_t j = lo; have && sum && j < nsg && sg[j].sum == sum; j++) {
                 if (j > lo && sg[j].group == sg[j - 1].group) continue;   /* (a line repeated) */
+                if (warm_records[i].kind == 2 && sg[j].group == WG_COMMON) continue;   /* (there already) */
                 WarmGroup *g = &warm_groups[sg[j].group];
                 if (!pass) g->n++;
                 else if (g->n < g->cap) g->idx[g->n++] = i;
                 any = 1;
             }
             if (!any) {
-                WarmGroup *g = &warm_groups[rest];
+                WarmGroup *g = &warm_groups[warm_records[i].kind == 2 ? last : rest];
                 if (!pass) g->n++;
                 else if (g->n < g->cap) g->idx[g->n++] = i;
             } else if (!pass) warm_grouped++;
@@ -4205,6 +4522,21 @@ static void warm_groups_open(void) {
             }
     }
     free(sg);
+    /* (each group's compute programs first, else its last seconds are one thread's: vk_match_wait counts them at the front) */
+    for (u32 g = 0; g < warm_ngroups; g++) {
+        WarmGroup *w = &warm_groups[g];
+        for (u32 k = 0; k < w->n; k++) {
+            u32 i = w->idx[k];
+            if (warm_records[i].kind != 2) continue;
+            memmove(w->idx + w->ncompute + 1, w->idx + w->ncompute, (k - w->ncompute) * sizeof *w->idx);
+            w->idx[w->ncompute++] = i;
+        }
+    }
+    const char *only = getenv("SSBU_VK_WARM_ONLY"), *first = getenv("SSBU_VK_WARM_FIRST");
+    if (rest != WG_BOOT && only && *only == '1' && first && *first == '1') {   /* (vk_warm_only_run: these two groups and no more) */
+        warm_first_only = 1;
+        for (u32 g = 2; g < warm_ngroups; g++) warm_groups[g].n = 0;
+    }
     if (rest != WG_BOOT) {
         u32 nf = 0, ns = 0, np = 0, pr = 0, fr = 0, sr = 0, mr = 0;
         for (u32 g = 2; g < warm_ngroups; g++) {
@@ -4215,8 +4547,8 @@ static void warm_groups_open(void) {
             if (w->kind == WG_PAIR) { np++; pr += w->n; }
         }
         fprintf(stderr, "[vulkan] warm start: %u of %u records in groups (%s): %u for the menus first, %u for any fight, %u fighters' (%u, and %u "
-                "perhaps theirs), %u stages' (%u), %u stage pairs (%u, made only when their stage is played or picked); %u in no group, made last\n",
-                warm_grouped, warm_nrecords, path, warm_groups[WG_BOOT].n, warm_groups[WG_COMMON].n, nf, fr, mr, ns, sr, np, pr, warm_groups[rest].n);
+                "perhaps theirs), %u stages' (%u), %u stage pairs (%u, made only when their stage is played or picked); %u in no group, made after them, and %u compute programs, last\n",
+                warm_grouped, warm_nrecords, path, warm_groups[WG_BOOT].n, warm_groups[WG_COMMON].n, nf, fr, mr, ns, sr, np, pr, warm_groups[rest].n, warm_groups[last].n);
     }
     warm_picks_read();
 }
@@ -4615,7 +4947,7 @@ static void warm_load(WarmShader *w) {
     if (code && size >= 20 && size % 4 == 0 && *(const u32 *)code == 0x07230203) {
         VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, size, code};
         VkShaderModule module;
-        made = vkCreateShaderModule(device, &ci, NULL, &module) == VK_SUCCESS;
+        made = mod_create(&ci, &module) == VK_SUCCESS;
         if (made && w->k.stage == SHADER_COMPUTE) {
             VkComputePipelineCreateInfo cpi = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
                                                {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_COMPUTE_BIT, module, "main", NULL},
@@ -4629,10 +4961,26 @@ static void warm_load(WarmShader *w) {
             if (!made) { vkDestroyShaderModule(device, module, NULL); w->compute = VK_NULL_HANDLE; }
         }
         if (made) w->module = module;
+        if (made && w->k.stage != SHADER_COMPUTE) mod_register(module, w);   /* (SSBU_VK_MOD_DROP) */
     }
     free(code);
     if (made) InterlockedIncrement64(&vk_stat_warm_loaded);
     InterlockedExchange(&w->state, made ? WARM_READY : WARM_NONE);   /* (the module written before: a full barrier) */
+}
+
+/* (SSBU_VK_MOD_DROP) A destroyed warm module made again from its SPIR-V file, for one pipeline. */
+static VkShaderModule mod_remake(const WarmShader *w) {
+    char path[1200];
+    shader_cache_file_spv_v(path, sizeof path, cache_dir(), spv_version(), (int)w->k.stage, w->k.hash, w->k.vs_outputs, w->k.table_hash, spirv_glslang_version());
+    size_t size;
+    void *code = read_file(path, &size);
+    VkShaderModule m = VK_NULL_HANDLE;
+    if (code && size >= 20 && size % 4 == 0 && *(const u32 *)code == 0x07230203) {
+        VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, size, code};
+        if (mod_create(&ci, &m) != VK_SUCCESS) m = VK_NULL_HANDLE;
+    }
+    free(code);
+    return m;
 }
 
 /* The record's program, loaded: by this thread, by another, or by the game (waited for, a little). */
@@ -4713,6 +5061,7 @@ static void warm_one(u32 i) {
     WarmShader *vs = warm_ready(&r->vs), *ps = r->ps.stage != ~0u ? warm_ready(&r->ps) : NULL;
     if (r->kind != 1) { if (!vs) InterlockedIncrement(&warm_left); return; }
     if (!vs || (r->ps.stage != ~0u && !ps)) { InterlockedIncrement(&warm_left); return; }
+    if (mod_test_every && i % mod_test_every == 0) { InterlockedIncrement(&warm_left); return; }   /* (SSBU_VK_MOD_DROP_TEST) */
     PipeKey key;
     memcpy(&key, &r->key, sizeof key);
     /* (Z24S8 is drawn as D32S8 on a card without D24S8, AMD's: depth_format. The shipped list was made on NVIDIA,
@@ -4810,11 +5159,65 @@ static int warm_work_left(void) {
 /* (the threads that work behind the menus too, not only while something waits for the list: an id below warm_threads_bg,
  * or a resting one that took over when none of those was left, so a pair wanted later is made without a wait) */
 static volatile LONG warm_workers;
+/* The shader loading's progress before the game's first present too (from there on vk_warm_gate shows it): the window and its
+ * animation are there a second after the start, the first present only once the game has loaded its own things - 8 s, and 90 s
+ * were seen on a busy PC - and until then nothing said what was going on. Only once the loading has taken WARM_NOTE_AFTER_MS:
+ * a start whose pipelines the driver has is through in two seconds, and shows no number as before. */
+#define WARM_NOTE_AFTER_MS 3000
+static SRWLOCK warm_note_lock = SRWLOCK_INIT;
+static int warm_note_over;   /* (under the lock: the first present has come, or every first needed record is made) */
+static void warm_note_early(void) {
+    static int last = -1;
+    const WarmGroup *b = &warm_groups[WG_BOOT];
+    if (warm_note_over || !warm_ngroups || !b->n || (rt_clock_ns() - warm_t0) / 1000000 < WARM_NOTE_AFTER_MS || !TryAcquireSRWLockExclusive(&warm_note_lock)) return;
+    if (!warm_note_over) {
+        int pct = (int)((long long)b->done * 100 / b->n);
+        char note[64];
+        if (pct >= 100) {
+            warm_note_over = 1;
+            if (last >= 0) display_loading_note(NULL);
+        } else if (pct != last) {
+            snprintf(note, sizeof note, "Shaders %d%%", pct);
+            display_loading_note(note);
+            last = pct;
+        }
+    }
+    ReleaseSRWLockExclusive(&warm_note_lock);
+}
+static void warm_note_end(void) {   /* (vk_warm_gate: the note is its own from here) */
+    AcquireSRWLockExclusive(&warm_note_lock);
+    warm_note_over = 1;
+    display_loading_note(NULL);
+    ReleaseSRWLockExclusive(&warm_note_lock);
+}
+
+/* The versions before made a program that never ends for a jump table of zeros, and kept it under a file name of its own
+ * (table hash 0): one found says that it has happened on this PC. The names are the vertex programs with a jump table. */
+static void jump_table_old_files(void) {
+    static const u64 programs[] = {0x02fe5c225f10059aull, 0x2c90ed408c991a3full, 0x3f35532e040f5b8dull, 0x9975cf71ebe9d910ull, 0xeb0793bfab6755c9ull, 0x4fefe7d7cd14ee76ull};
+    for (u32 i = 0, found = 0; i < sizeof programs / sizeof *programs; i++) {
+        char path[1200];
+        shader_cache_file_spv_v(path, sizeof path, cache_dir(), spv_version(), SHADER_VERTEX, programs[i], 0, 0, spirv_glslang_version());
+        if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+            fprintf(stderr, "[vulkan] jump table of zeros: program %016llx, a file from an earlier start; %u so far\n", (unsigned long long)programs[i], ++found);
+    }
+}
+
 static SRWLOCK warm_marker_lock = SRWLOCK_INIT;   /* (the last thread out deletes the marker, a restart writes it: one at a time) */
 
 static DWORD WINAPI warm_main(void *arg) {
     u32 id = (u32)(uintptr_t)arg;
     int worker = id < warm_threads_bg;
+    /* (Prepare Shaders' last pipelines: two threads begin with the compute programs, up to 5 s each, which would otherwise be what
+     * the step ends on, a few threads busy and the others done. Their groups find them made.) */
+    static volatile LONG compute_next;
+    if (id < 2 && vk_warm_only() && !warm_first_only)
+        for (LONG i; (i = InterlockedIncrement(&compute_next) - 1) < (LONG)warm_nrecords;)
+            if (warm_records[i].kind == 2 && !InterlockedCompareExchange(&warm_taken[i], 1, 0)) {
+                warm_one((u32)i);
+                InterlockedExchange(&warm_taken[i], 2);
+                InterlockedIncrement(&warm_ndone);
+            }
 again:
     for (;;) {
         if (!worker && id >= (warm_urgent ? warm_threads_all : warm_threads_bg)) {   /* (this thread rests: nothing waits for the list) */
@@ -4836,6 +5239,7 @@ again:
         } else
             while (warm_taken[i] == 1) Sleep(1);
         InterlockedIncrement(&warm_groups[g].done);
+        warm_note_early();
     }
     if (worker) { InterlockedDecrement(&warm_workers); worker = 0; }
     if (!InterlockedDecrement(&warm_running)) {
@@ -4854,6 +5258,7 @@ again:
         if (!restarted) DeleteFileA(warm_marker);
         ReleaseSRWLockExclusive(&warm_marker_lock);
         if (restarted) return 0;
+        jump_table_old_files();
         fprintf(stderr, "[vulkan] warm start: %lld programs loaded and %lld pipelines made of %u listed in %.1f s (%ld left out%s; at %.1f s)\n",
                 (long long)vk_stat_warm_loaded, (long long)vk_stat_warm_pipelines, warm_nrecords, (rt_clock_ns() - warm_t0) / 1e9, (long)warm_left,
                 warm_stopped ? ": the memory budget, SSBU_SHADER_PREWARM_MB" : "", rt_now_ns() / 1e9);
@@ -4914,7 +5319,10 @@ static void pipeline_cache_save(void);
  * (measured 2026-11-17, RTX 2080 SUPER: 7,900 pipelines in 150 s on 10 threads, 5,600 never made). Here every listed
  * pipeline is made once, no memory budget (each is given back at once: the driver's cache has it), all threads; a game
  * started meanwhile ends this at once (it holds GAME_RUNNING), and what was made stays made. The same exe at the same
- * path then finds them in milliseconds. */
+ * path then finds them in milliseconds.
+ * SSBU_VK_WARM_FIRST=1 with it: the menus' and any fight's groups alone (2,695 of the shipped 18,325 records) - what every first
+ * match needs, made in about a minute; its fighters' and stage's the match waits for itself, a second or two
+ * (gfx_match_wait), until the whole pass has been through behind the launcher. Without a groups file, every record. */
 #define GAME_RUNNING "Local\\ssbu-game-running"   /* (gpu_d3d11.c's WARM_GAME; tools/shader_aot.py pauses for it) */
 static int vk_warm_only(void) {
     static int v = -1;
@@ -4948,6 +5356,7 @@ static void vk_warm_gate(void) {
     const char *set = getenv("SSBU_SHADER_PREWARM_WAIT");
     double limit_s = set && *set ? atof(set) : 0;
     prepare_wait();   /* (the loading screen shows "Preparing shaders N%" while a cold cache is made) */
+    warm_note_end();
     if ((set && *set && limit_s <= 0) || !warm_running || !warm_nrecords || !warm_ngroups) { InterlockedExchange(&warm_urgent, 0); return; }
     u64 t0 = GetTickCount64();
     watchdog_pause(1);
@@ -5124,8 +5533,11 @@ void vk_warm_hint(u64 key, int pick) {
 
 /* The frame end after the match was set up (the game's thread, before the match loads): the match's groups, the boot group
  * and common made first, every warm thread on them. SSBU_SHADER_MATCH_WAIT=<s>: at most that long (default 30; 0: no wait). The game's thread is held meanwhile, so
- * the window shows no new frame: on a slow card the limit is what a player sees as a frozen game (#428). */
-void vk_match_wait(void) {
+ * the window shows no new frame: on a slow card the limit is what a player sees as a frozen game (#428).
+ * Once only compute programs are left (one can take the driver 5 s) it waits MATCH_WAIT_COMPUTE_S more: they are then made
+ * during the match, as before they were listed (find_shader_new: 250 ms at the first launch, then left out until ready). */
+#define MATCH_WAIT_COMPUTE_S 3.0
+static void match_pipelines_wait(void) {
     AcquireSRWLockShared(&warm_list_lock);
     u32 listed = warm_nseen;
     ReleaseSRWLockShared(&warm_list_lock);
@@ -5139,16 +5551,23 @@ void vk_match_wait(void) {
     if (limit_s <= 0 || !warm_running) return;
     LONG mine = warm_match_seq;
     u64 t0 = GetTickCount64();
-    long before = 0;
+    long before = 0, compute = 0;
     int waited = 0;
+    u64 alone = 0;   /* (since when only compute programs are left) */
     for (;;) {
         long left = 0;
+        compute = 0;
         for (u32 g = 0; g < warm_ngroups; g++) {
             const WarmGroup *w = &warm_groups[g];
-            if (g == WG_BOOT || g == WG_COMMON || (mine && w->wanted >= mine && !warm_group_probable(w)))   /* (not those in no group: #428) */
+            if (g == WG_BOOT || g == WG_COMMON || (mine && w->wanted >= mine && !warm_group_probable(w))) {   /* (not those in no group: #428) */
                 left += (long)w->n - w->done;
+                for (u32 k = 0; k < w->ncompute && k < w->n; k++) compute += warm_taken[w->idx[k]] != 2;
+            }
         }
         if (!waited) before = left;
+        if (left > compute) alone = 0;
+        else if (!alone) alone = GetTickCount64();
+        if (alone && (GetTickCount64() - alone) / 1000.0 >= MATCH_WAIT_COMPUTE_S) break;
         if (!left || !warm_running || (GetTickCount64() - t0) / 1000.0 >= limit_s) break;
         if (!waited++) { watchdog_pause(1); InterlockedIncrement(&warm_urgent); }
         { extern void (*gfx_wait_hook)(void); if (gfx_wait_hook) gfx_wait_hook(); }   /* (online: the other games hear this one is still loading) */
@@ -5156,7 +5575,14 @@ void vk_match_wait(void) {
     }
     if (waited) { InterlockedDecrement(&warm_urgent); watchdog_pause(0); }
     fprintf(stderr, "[vulkan] match shaders: the match waited %.1f s for %ld of its pipelines (the menus', any fight's, its fighters' "
-            "and stage's); %ld of %u listed made so far\n", (GetTickCount64() - t0) / 1000.0, before, (long)warm_ndone, warm_nrecords);
+            "and stage's), %ld compute programs of them not ready yet; %ld of %u listed made so far\n", (GetTickCount64() - t0) / 1000.0, before,
+            compute, (long)warm_ndone, warm_nrecords);
+}
+
+static void memory_cleanup_start(void);   /* (below, with the pipeline cache's drop) */
+void vk_match_wait(void) {
+    match_pipelines_wait();
+    memory_cleanup_start();   /* (never waited for) */
 }
 
 /* The start's last step (the makers run): the list opened, and the warm threads started on it. */
@@ -5296,9 +5722,7 @@ static void warm_start(void) {
     warm_bytes0 = private_bytes();
     warm_t0 = rt_clock_ns();
     /* every processor but two while the first frame (or a fight's) waits; a quarter of them behind the menus */
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    u32 cpus = si.dwNumberOfProcessors;
+    u32 cpus = rt_cpu_count();
     warm_threads_all = cpus > 3 ? cpus - 2 : 1;
     if (warm_threads_all > 32) warm_threads_all = 32;
     warm_threads_bg = cpus / 4 ? cpus / 4 : 1;
@@ -5577,6 +6001,10 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
     u64 vs_g = gpu_va_to_guest(region + regs[M_PIPELINE(1) + 1]);
     u64 ps_g = regs[M_PIPELINE(5)] & 1 ? gpu_va_to_guest(region + regs[M_PIPELINE(5) + 1]) : 0;
     VShader *vs = vs_g ? find_shader(vs_g, SHADER_VERTEX, 0, cb[STAGE_VERTEX], 0) : NULL;
+    if (vs && vs->table_hash == 1) {   /* (its jump table reads as zeros: shader_job said so; how many draws, at 10, 100, 1000 ...) */
+        static u64 draws, next = 10;
+        if (++draws == next) { next *= 10; fprintf(stderr, "[vulkan] jump table of zeros: %llu draws so far (picture %llu)\n", (unsigned long long)draws, (unsigned long long)gfx_stat_presented); }
+    }
     /* (the pixel shader asked for once the vertex shader is translated: both are made at the same time) */
     VShader *ps_e = vs && vs->state == 1 && ps_g ? find_shader(ps_g, SHADER_PIXEL, vs->info.outputs, cb[STAGE_FRAGMENT], 0) : NULL;
     /* alpha to coverage on targets of one sample: the alpha test >= 0.5 (gpu_d3d11.c) */
@@ -5777,6 +6205,14 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
     }
     params.base[0] = regs[M_GLOBAL_BASE_VERTEX];
     params.base[1] = regs[M_GLOBAL_BASE_INSTANCE] + instance_counter;
+    if (vs->glslang)   /* (its text has them worked out: the others' reads them as they are) */
+        for (u32 mask = vs->info.inputs; mask; mask &= mask - 1) {
+            static AttrMemo memo[32];   /* (the drawing thread's) */
+            static int told;
+            u32 n = (u32)__builtin_ctz(mask), *a = params.attr[n], raw[4];
+            memcpy(raw, a, sizeof raw);
+            if (!shader_attr_words(a, raw, params.base[1], &memo[n]) && !told++) fprintf(stderr, "[vulkan] a vertex format drawn with red and blue as they are: %08x\n", raw[0]);
+        }
     PHASE(3);
     if (gpu_time_ms > 0) memset(draw_tex, 0, sizeof draw_tex);
     if (motion_active()) {   /* (gpu_motion.c: the draw, known by what it draws) */
@@ -5926,6 +6362,11 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
     /* the rendering: the open one if it has these attachments, else a new one */
     VkImageView colors[8] = {0}, depth = zs ? surface_attachment(zs) : VK_NULL_HANDLE;
     for (u32 i = 0; i < ncolor; i++) colors[i] = rts[i] ? surface_attachment(rts[i]) : VK_NULL_HANDLE;
+    /* (soft particles read the depth, then a draw writes it: the reads finish first, or they see the new depth. And the draws
+     * that read it go into a rendering that never writes it - store op none, so nothing there is written while it is read, at
+     * its end either; one that may write depth or stencil ends that one first) */
+    ends |= rp.active && (rp.depth_sampled || rp.depth_kept) && (key.depth_write || key.stencil_test);
+    ends |= rp.active && samples_own_depth && !rp.depth_kept;
     if (rp.active && (ends || rp.ncolor != ncolor || rp.depth != depth || memcmp(rp.color, colors, sizeof colors))) end_rendering();
     VkCommandBuffer c = cmd();
     int began = !rp.active;
@@ -5938,7 +6379,7 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
                                                     VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE};
         da = (VkRenderingAttachmentInfoKHR){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO_KHR, NULL, depth, VK_IMAGE_LAYOUT_GENERAL,
                                              VK_RESOLVE_MODE_NONE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED,
-                                             VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE};
+                                             VK_ATTACHMENT_LOAD_OP_LOAD, samples_own_depth ? VK_ATTACHMENT_STORE_OP_NONE_KHR : VK_ATTACHMENT_STORE_OP_STORE};
         VkRenderingInfoKHR ri = {VK_STRUCTURE_TYPE_RENDERING_INFO_KHR, NULL, 0, {{0, 0}, {area_w, area_h}}, 1, 0, ncolor, ca,
                                  depth ? &da : NULL, depth && has_stencil(zfmt) ? &da : NULL};
         vkCmdBeginRenderingKHR(c, &ri);
@@ -5949,7 +6390,8 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
         memset(rp.images, 0, sizeof rp.images);
         for (u32 i = 0; i < ncolor; i++) rp.images[i] = rts[i] ? rts[i]->image : VK_NULL_HANDLE;
         rp.images[8] = zs ? zs->image : VK_NULL_HANDLE;
-        rp.depth_written = 0;
+        rp.depth_written = rp.depth_sampled = 0;
+        rp.depth_kept = samples_own_depth;
         vk_stat_passes++;
     }
     /* (state the command buffer already has is not set again: bound) */
@@ -6017,6 +6459,7 @@ static void vk_draw_(const u32 *regs, const CbBinding cb[STAGES][18], int indexe
                    : samples_surface ? "draw sampling a render target, pixel program" : ps ? "draw, pixel program" : "draw, vertex program",
                    ps ? ps->hash : vs->hash);
     if (key.depth_write || key.stencil_test) rp.depth_written = 1;
+    if (samples_own_depth) rp.depth_sampled = 1;
     /* (Direct3D's SV_VertexID leaves out the base vertex and the first vertex - vkd3d-shader's SPIR-V reads it as
      * VertexIndex - BaseVertex - while glslang's is VertexIndex: for its programs the draw gives no offset, as the
      * vertices are pulled by the program, not by the input assembler, so the offset only ever showed in the index) */
@@ -6234,6 +6677,7 @@ static void vk_dispatch_(const u32 *regs, const u32 *q) {
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, cs->compute);
     vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_COMPUTE, cs_layout, 0, 1, &set, 0, NULL);
     vkCmdDispatch(c, grid[0], grid[1], grid[2]);
+    cs->launched = frames[frame_at].serial;
     sync_all(c);
     gpu_time_point(c, "launch", cs->hash);
     vk_stat_dispatched++;
@@ -6338,7 +6782,9 @@ static VkPipeline clear_pipeline(VkFormat format, u32 mask) {
     VkGraphicsPipelineCreateInfo pci = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri, 0, 2, st, &vi, &ia, NULL, &vp, &rs, &ms,
                                         &ds, &cb, &dy, gfx_layout, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, -1};
     VkPipeline p;
-    if (vkCreateGraphicsPipelines(device, pipeline_cache, 1, &pci, NULL, &p) != VK_SUCCESS) return VK_NULL_HANDLE;
+    VkResult made = vkCreateGraphicsPipelines(device, pc_use(), 1, &pci, NULL, &p);
+    pc_done();
+    if (made != VK_SUCCESS) return VK_NULL_HANDLE;
     clear_pipes[nclear_pipes].format = format;
     clear_pipes[nclear_pipes].mask = mask;
     clear_pipes[nclear_pipes++].pipe = p;
@@ -6456,7 +6902,9 @@ static VkPipeline small_pipeline(VkShaderModule vs, VkShaderModule ps, VkFormat 
     VkGraphicsPipelineCreateInfo pci = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri, 0, 2, st, &vi, &ia, NULL, &vp, &rs, &ms,
                                         &ds, &cb, &dy, gfx_layout, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, -1};
     VkPipeline p;
-    return vkCreateGraphicsPipelines(device, pipeline_cache, 1, &pci, NULL, &p) == VK_SUCCESS ? p : VK_NULL_HANDLE;
+    VkResult made = vkCreateGraphicsPipelines(device, pc_use(), 1, &pci, NULL, &p);
+    pc_done();
+    return made == VK_SUCCESS ? p : VK_NULL_HANDLE;
 }
 
 /* The programs, pipelines and glyph atlas, once (recorded into the frame's commands: the atlas upload). */
@@ -6783,6 +7231,109 @@ static void vk_report_compiles(void (*line)(const char *text)) {
     vk_landing_report(line);   /* (the landings past their stacks, and where a read past a top was: gpu_vk_landing.c) */
 }
 
+/* ---- a lost device: what the driver says of it ----------------------------------------------------------------
+ * VK_EXT_device_fault, where the driver has it (turned on at the start, vk_fault_info set; SSBU_VK_FAULT=0: not): the
+ * addresses the GPU faulted at or stood at, by kind, and the driver's own words. An address of an invalid read or write is a
+ * memory fault; none at all, or only instruction pointers, rather a program that ran too long. Then the programs of the
+ * frames the GPU may have been at, by their hashes (the names of their files in the shader cache). Nothing is written down for this while playing
+ * but a launch's frame: the draws' programs are those of the descriptor sets the frames made (set_slots). */
+static PFN_vkGetDeviceFaultInfoEXT vk_fault_info;
+/* The driver's text for the log: printable characters only, and none of it if it holds a path or this PC's or user's name. */
+static const char *fault_text(const char *in, char *out, size_t n) {
+    size_t k = 0;
+    for (; k + 1 < n && in[k]; k++) out[k] = in[k] >= 32 && in[k] < 127 ? in[k] : '?';
+    out[k] = 0;
+    if (strchr(out, '\\') || strstr(out, ":/")) return "(left out: it holds a path)";
+    static const char *const own[] = {"USERNAME", "COMPUTERNAME"};
+    for (int i = 0; i < 2; i++) {
+        const char *v = getenv(own[i]);
+        size_t len = v ? strlen(v) : 0;
+        for (size_t at = 0; len && at + len <= k; at++)
+            if (!_strnicmp(out + at, v, len)) return "(left out: it holds a name)";
+    }
+    return out;
+}
+static void lost_driver_words(void) {
+    static const char *const kinds[] = {"no address", "invalid read", "invalid write", "invalid execute", "instruction pointer (unknown)",
+                                        "instruction pointer (invalid)", "instruction pointer (fault)"};
+    enum { MOST = 32 };
+    static VkDeviceFaultAddressInfoEXT addr[MOST];
+    static VkDeviceFaultVendorInfoEXT vend[MOST];
+    static VkDeviceFaultInfoEXT info;
+    char text[VK_MAX_DESCRIPTION_SIZE + 1];
+    if (!vk_fault_info) { fprintf(stderr, "[vulkan] device lost: this driver has no VK_EXT_device_fault (or SSBU_VK_FAULT=0): nothing more is known\n"); return; }
+    VkDeviceFaultCountsEXT n = {VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT, NULL, 0, 0, 0};
+    VkResult r = vk_fault_info(device, &n, NULL);
+    if (r != VK_SUCCESS && r != VK_INCOMPLETE) { fprintf(stderr, "[vulkan] device lost: the driver gave no fault report (%d)\n", (int)r); return; }
+    u32 naddr = n.addressInfoCount, nvend = n.vendorInfoCount;
+    if (n.addressInfoCount > MOST) n.addressInfoCount = MOST;
+    if (n.vendorInfoCount > MOST) n.vendorInfoCount = MOST;
+    n.vendorBinarySize = 0;   /* (never asked for: a dump may hold anything) */
+    info = (VkDeviceFaultInfoEXT){VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT, NULL, "", addr, vend, NULL};
+    r = vk_fault_info(device, &n, &info);
+    if (r != VK_SUCCESS && r != VK_INCOMPLETE) { fprintf(stderr, "[vulkan] device lost: the driver gave no fault report (%d)\n", (int)r); return; }
+    info.description[sizeof info.description - 1] = 0;
+    fprintf(stderr, "[vulkan] device lost, the driver says: \"%s\"; %u addresses, %u notes\n", fault_text(info.description, text, sizeof text), naddr, nvend);
+    for (u32 i = 0; i < n.addressInfoCount && i < MOST; i++) {
+        /* (the address is known to addressPrecision, a power of two: it lies in that block) */
+        u64 p = addr[i].addressPrecision ? addr[i].addressPrecision : 1, lo = addr[i].reportedAddress & ~(p - 1);
+        u32 t = (u32)addr[i].addressType;
+        fprintf(stderr, "[vulkan]   %s at %016llx to %016llx\n", t < sizeof kinds / sizeof *kinds ? kinds[t] : "address of another kind",
+                (unsigned long long)lo, (unsigned long long)(lo + p - 1));
+    }
+    for (u32 i = 0; i < n.vendorInfoCount && i < MOST; i++) {
+        vend[i].description[sizeof vend[i].description - 1] = 0;
+        fprintf(stderr, "[vulkan]   note: \"%s\" code %llx data %llx\n", fault_text(vend[i].description, text, sizeof text),
+                (unsigned long long)vend[i].vendorFaultCode, (unsigned long long)vend[i].vendorFaultData);
+    }
+}
+/* Whether one of these five, known to work inside games and touch their pictures, is loaded: a lost device may be theirs.
+ * Yes or no for each, nothing else about the PC's programs. Smooth Motion: NVIDIA's frames between ours, a driver setting. */
+static void lost_guests(void) {
+    static const char *const list[][2] = {{"Smooth Motion", "NvPresent64.dll"}, {"Steam overlay", "GameOverlayRenderer64.dll"},
+                                          {"RivaTuner", "RTSSHooks64.dll"}, {"OBS", "graphics-hook64.dll"}, {"Discord overlay", "DiscordHook64.dll"}};
+    int in[5];
+    for (int i = 0; i < 5; i++) in[i] = GetModuleHandleA(list[i][1]) != NULL;
+    fprintf(stderr, "[vulkan]   in the game: %s %s, %s %s, %s %s, %s %s, %s %s\n", list[0][0], in[0] ? "yes" : "no", list[1][0], in[1] ? "yes" : "no",
+            list[2][0], in[2] ? "yes" : "no", list[3][0], in[3] ? "yes" : "no", list[4][0], in[4] ? "yes" : "no");
+}
+static void lost_report(const char *doing) {
+    static volatile LONG told;
+    if (InterlockedExchange(&told, 1)) return;
+    u64 now = frame_serial, from = now > nframes ? now - nframes : 0;   /* (the frames in flight, and the one recorded) */
+    fprintf(stderr, "[vulkan] device lost while %s, frame %llu (%llu shown)\n", doing, (unsigned long long)now, (unsigned long long)gfx_stat_presented);
+    lost_guests();
+    lost_driver_words();
+    {   /* (counted anyway while playing; read here as they stand, from another thread) */
+        int rb_fight_counts(long long *frame, long long *rollbacks);   /* (hle_rb_core.c) */
+        long long at = 0, rolled = 0;
+        char fight[96] = "no fight frames counted (no fight, or rollback off)";
+        if (rb_fight_counts(&at, &rolled)) {
+            if (rolled < 0) snprintf(fight, sizeof fight, "fight frame %lld, a fight without rollback", at);
+            else snprintf(fight, sizeof fight, "fight frame %lld, rollbacks so far %lld", at, rolled);
+        }
+        fprintf(stderr, "[vulkan]   reads of guest memory the game gave back: %llu; %s\n", (unsigned long long)vk_stat_gone_reads, fight);
+    }
+    enum { PROGRAMS = 512 };
+    static const VShader *seen[PROGRAMS];
+    u32 n = 0;
+    for (u32 i = 0; set_slots && i < SET_SLOTS && n < PROGRAMS; i++) {
+        if (!set_slots[i].n || set_slots[i].serial < from) continue;
+        const VShader *s = (const VShader *)(uintptr_t)set_slots[i].key[0];
+        u32 k = 0;
+        while (k < n && seen[k] != s) k++;
+        if (k == n) seen[n++] = s;
+    }
+    for (u32 i = 0; i < nvshaders && n < PROGRAMS; i++)
+        if (vshaders[i] && vshaders[i]->launched && vshaders[i]->launched >= from) seen[n++] = vshaders[i];
+    fprintf(stderr, "[vulkan]   programs of the last %u frames (%u%s):", nframes + 1, n, n == PROGRAMS ? ", more left out" : "");
+    for (u32 i = 0; i < n; i++)
+        fprintf(stderr, "%s%s %016llx", i % 6 ? ", " : "\n[vulkan]     ", seen[i]->stage == SHADER_VERTEX ? "vs" : seen[i]->stage == SHADER_PIXEL ? "ps" : "cs",
+                (unsigned long long)seen[i]->hash);
+    fprintf(stderr, "\n");
+    fflush(stderr);
+}
+
 static void vk_status_lines(void) {
     /* the drawing thread's own run time (preemption left out: a steadier measure than the times above on a busy
      * computer) per draw since the last status */
@@ -6867,13 +7418,18 @@ static void *vk_display_output(void) {
  * fight's own pipeline making), and at the end. */
 int game_fight_on(void);   /* (hle_fight_test.c) */
 static volatile size_t pipeline_cache_kept;   /* (the file's size, loaded or last saved: vk_closing) */
+static volatile LONG pc_state, pc_lost;   /* (SSBU_VK_CACHE_DROP, below: 0 the file's cache in use, 1 dropping, 2 dropped, 3 restoring) */
 static void pipeline_cache_save(void) {
     u64 t0 = rt_clock_ns();
     size_t size = 0;
-    if (!pipeline_cache || vkGetPipelineCacheData(device, pipeline_cache, &size, NULL) != VK_SUCCESS || !size) return;
+    VkPipelineCache pc = pc_use();
+    /* (the cache dropped, or one that could not be loaded again: the file is the whole cache, not this one) */
+    if (pc_state || pc_lost || !pc || vkGetPipelineCacheData(device, pc, &size, NULL) != VK_SUCCESS || !size) { pc_done(); return; }
     void *data = malloc(size);
-    if (!data) return;
-    if (vkGetPipelineCacheData(device, pipeline_cache, &size, data) == VK_SUCCESS) {
+    if (!data) { pc_done(); return; }
+    VkResult got = vkGetPipelineCacheData(device, pc, &size, data);
+    pc_done();
+    if (got == VK_SUCCESS) {
         char tmp[1100];
         snprintf(tmp, sizeof tmp, "%s.%lu.tmp", pipeline_cache_path, GetCurrentProcessId());
         FILE *f = fopen(tmp, "wb");
@@ -6887,9 +7443,25 @@ static void pipeline_cache_save(void) {
     fprintf(stderr, "[vulkan] pipeline cache saved: %.1f MB in %.0f ms (at %.1f s)\n", size / 1048576.0, (rt_clock_ns() - t0) / 1e6, rt_now_ns() / 1e9);
 }
 static volatile LONG saving;
+/* Why the driver will not take a saved pipeline cache (the header every driver writes: VkPipelineCacheHeaderVersionOne), NULL
+ * when it is this card's and this driver's. */
+static const char *pipeline_cache_not_ours(const void *data, size_t size) {
+    VkPhysicalDeviceProperties p;
+    u32 h[4];
+    if (size < 16 + VK_UUID_SIZE) return "too short to be one";
+    memcpy(h, data, sizeof h);
+    vkGetPhysicalDeviceProperties(physical, &p);
+    if (h[0] < 16 + VK_UUID_SIZE || h[1] != VK_PIPELINE_CACHE_HEADER_VERSION_ONE) return "not a pipeline cache of a kind known here";
+    if (h[2] != p.vendorID || h[3] != p.deviceID) return "made on another graphics card";
+    if (memcmp((const u8 *)data + 16, p.pipelineCacheUUID, VK_UUID_SIZE)) return "made by another version of the graphics driver";
+    return NULL;
+}
 static void save_job(Job *j) { (void)j; pipeline_cache_save(); InterlockedExchange(&saving, 0); }
+static void pipeline_cache_drop_tick(void);
 static void pipeline_cache_tick(void) {
     static u64 saved, last;
+    pipeline_cache_drop_tick();
+    if (pc_state) return;   /* (SSBU_VK_CACHE_DROP: dropped, or on its way back) */
     static Job job = {NULL, save_job};
     u64 made = vk_stat_pipelines + (u64)vk_stat_warm_pipelines, now = rt_now_ns();   /* (the warm threads' too: a lost cache file made again) */
     if (made == saved || now - last < 60000000000ull || saving) return;   /* (a minute apart: the file is 100 MB and more) */
@@ -6898,6 +7470,184 @@ static void pipeline_cache_tick(void) {
     last = now;
     InterlockedExchange(&saving, 1);
     job_add(&job);
+}
+
+/* SSBU_VK_CACHE_DROP (OpenSmash runtime round 3): the driver's copy of the pipeline cache out of memory for a fight. The cache
+ * (vulkan_<vendor>_<device>.pipelines, ~300 MB here) stays in the process all game: AMD's driver keeps a copy of it in the
+ * NT heap, needed only to make pipelines the warm start did not make and to save the file. A fight makes almost none
+ * (the warm start made the match's: 0 in a normal fight on this PC). So while a match loads (memory_cleanup_start, below)
+ * an empty cache is made, swapped in under pc_lock held exclusive (every maker holds it shared) and the big one destroyed
+ * (40-70 ms on AMD: never on the drawing thread). Pipelines made meanwhile go into the small one. To bring it back, another
+ * such thread reads the file again, makes the big cache from it, merges the small one in under the lock, swaps the big one
+ * back and destroys the small one. No save while dropped or on its way back; a close meanwhile brings it back first, so
+ * the file keeps every pipeline made. If the file cannot be read back, the cache in use is never saved (pc_lost): the file
+ * stays as it was.
+ * =2 (the default): brought back after a fight only when a pipeline has been made since the drop. =1: after every fight.
+ * =0: never dropped. */
+static VkPipelineCache pc_play;   /* (the small cache while dropped) */
+static u64 pc_made_drop;          /* (pipelines made by then) */
+static void pc_drop(void) {   /* (pc_state 1, set by the caller) */
+    u64 t0 = rt_clock_ns(), p0 = private_bytes();
+    VkPipelineCacheCreateInfo pcci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, NULL, 0, 0, NULL};
+    VkPipelineCache fresh = VK_NULL_HANDLE;
+    if (vkCreatePipelineCache(device, &pcci, NULL, &fresh) != VK_SUCCESS) { InterlockedExchange(&pc_state, 0); return; }
+    u64 tl = rt_clock_ns();
+    AcquireSRWLockExclusive(&pc_lock);
+    VkPipelineCache old = pipeline_cache;
+    pipeline_cache = pc_play = fresh;
+    pc_made_drop = vk_stat_pipelines + (u64)vk_stat_warm_pipelines;
+    ReleaseSRWLockExclusive(&pc_lock);
+    tl = rt_clock_ns() - tl;
+    u64 td = rt_clock_ns();
+    if (old) vkDestroyPipelineCache(device, old, NULL);
+    td = rt_clock_ns() - td;
+    InterlockedExchange(&pc_state, 2);
+    fprintf(stderr, "[vulkan] SSBU_VK_CACHE_DROP: the pipeline cache dropped before the fight: private %.0f -> %.0f MB, destroyed in %.1f ms "
+            "(%.2f ms under the lock), %.1f ms in all, on its own thread\n", p0 / 1048576.0, private_bytes() / 1048576.0, td / 1e6, tl / 1e6, (rt_clock_ns() - t0) / 1e6);
+}
+/* (any thread; pc_state 2 or 3, this thread the one bringing it back) The file's cache made again, the small one merged in. */
+static void pc_restore(void) {
+    u64 t0 = rt_clock_ns(), p0 = private_bytes();
+    void *initial = NULL;
+    size_t size = 0;
+    FILE *f = fopen(pipeline_cache_path, "rb");
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        long n = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (n > 0 && (initial = malloc((size_t)n)) && fread(initial, 1, (size_t)n, f) == (size_t)n) size = (size_t)n;
+        fclose(f);
+    }
+    u64 tr = rt_clock_ns() - t0;
+    VkPipelineCacheCreateInfo pcci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, NULL, 0, size, initial};
+    VkPipelineCache big = VK_NULL_HANDLE;
+    int ok = size && vkCreatePipelineCache(device, &pcci, NULL, &big) == VK_SUCCESS;
+    free(initial);
+    if (!ok) {   /* (the small one stays, and is never saved: the file stays as it was) */
+        InterlockedExchange(&pc_lost, 1);
+        InterlockedExchange(&pc_state, 0);
+        fprintf(stderr, "[vulkan] SSBU_VK_CACHE_DROP: the pipeline cache file could not be read back (%s): the cache in use is not saved this run\n", pipeline_cache_path);
+        return;
+    }
+    u64 tl = rt_clock_ns();
+    AcquireSRWLockExclusive(&pc_lock);
+    VkPipelineCache play = pipeline_cache;
+    size_t play_size = 0, big_size = 0;
+    if (play) vkGetPipelineCacheData(device, play, &play_size, NULL);
+    VkResult merged = play ? vkMergePipelineCaches(device, big, 1, &play) : VK_SUCCESS;
+    vkGetPipelineCacheData(device, big, &big_size, NULL);
+    pipeline_cache = big;
+    pc_play = VK_NULL_HANDLE;
+    ReleaseSRWLockExclusive(&pc_lock);
+    tl = rt_clock_ns() - tl;
+    u64 made = vk_stat_pipelines + (u64)vk_stat_warm_pipelines - pc_made_drop;
+    if (play) vkDestroyPipelineCache(device, play, NULL);
+    pipeline_cache_kept = size;   /* (the file's, as when it was loaded: a close with nothing made since does not save it again) */
+    InterlockedExchange(&pc_state, 0);
+    fprintf(stderr, "[vulkan] SSBU_VK_CACHE_DROP: the pipeline cache back (%.1f MB read in %.0f ms, %llu pipelines made while dropped, their cache "
+            "%.1f KB merged %s: %llu -> %llu bytes, %.2f ms under the lock): private %.0f -> %.0f MB, %.0f ms in all\n", size / 1048576.0, tr / 1e6,
+            (unsigned long long)made, play_size / 1024.0, merged == VK_SUCCESS ? "in" : "NOT (they are made again next time)", (unsigned long long)size,
+            (unsigned long long)big_size, tl / 1e6, p0 / 1048576.0, private_bytes() / 1048576.0, (rt_clock_ns() - t0) / 1e6);
+}
+static DWORD WINAPI pc_restore_thread(void *arg) {
+    (void)arg;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    pc_restore();
+    return 0;
+}
+/* SSBU_VK_CACHE_DROP=2 (OpenSmash runtime round 4, the default since 23/12): as 1, but the file's cache is read back only when a
+ * pipeline has been made since the drop. A fight that made none (the usual case: the warm start made the match's)
+ * leaves the small cache in use through the menus and into the next fight - no 383 MB read, no ~0.9 s (1.7 s on 4
+ * processors) of a thread making the big cache again, and the -0.4 GB stays. The first pipeline made out of a fight
+ * (a stage's warm pairs, the after-fight groups) starts the way back at once; those made before it is back go into the
+ * small cache and are merged in as with 1. A close with nothing made since the drop has nothing to save (the file is
+ * the whole cache): the cache is not read back for it either. */
+static int pc_drop_mode;   /* (SSBU_VK_CACHE_DROP: 1 or 2) */
+static u64 pc_made_now(void) { return vk_stat_pipelines + (u64)vk_stat_warm_pipelines; }
+/* (vk_closing) The file's cache back before the close saves: a drop or a way back under way is waited for. */
+static int pipeline_cache_back(void) {   /* (1: nothing to save - SSBU_VK_CACHE_DROP=2, dropped with nothing made since) */
+    for (int i = 0; i < 600 && (pc_state == 1 || pc_state == 3); i++) Sleep(50);
+    if (pc_drop_mode == 2 && pc_state == 2 && pc_made_now() == pc_made_drop) {
+        fprintf(stderr, "[vulkan] SSBU_VK_CACHE_DROP=2: closing with the cache dropped and no pipeline made since: the file is the whole cache, not read back\n");
+        return 1;
+    }
+    if (InterlockedCompareExchange(&pc_state, 3, 2) == 2) pc_restore();
+    return 0;
+}
+static void pc_mode_read(void) {
+    static int read;
+    if (read) return;
+    const char *e = getenv("SSBU_VK_CACHE_DROP");
+    pc_drop_mode = e && *e ? (*e == '1' || *e == '2' ? *e - '0' : 0) : 2;
+    read = 1;
+}
+/* The way back after a fight (each frame, the drawing thread). After a fight only: while the match loads the drop has just
+ * been made. */
+static volatile int pc_fought;   /* (a fight since the last match was set up) */
+static void pipeline_cache_drop_tick(void) {
+    static u32 off_frames;
+    pc_mode_read();
+    if (!pc_drop_mode || pc_lost) return;
+    if (game_fight_on_vk()) { off_frames = 0; pc_fought = pc_state == 2; return; }
+    if (++off_frames < 60 || !pc_fought || pc_state != 2) return;
+    if (pc_drop_mode == 2 && pc_made_now() == pc_made_drop) {   /* (nothing made since the drop: stays dropped) */
+        if (off_frames == 60) fprintf(stderr, "[vulkan] SSBU_VK_CACHE_DROP=2: the fight made no pipeline: the cache stays dropped (not read back)\n");
+        return;
+    }
+    if (net_match_now()) return;   /* (an online match may be loading: once it is over) */
+    if (InterlockedCompareExchange(&pc_state, 3, 2) == 2) {
+        pc_fought = 0;
+        HANDLE t = CreateThread(NULL, 0, pc_restore_thread, NULL, 0, NULL);
+        if (t) CloseHandle(t); else InterlockedExchange(&pc_state, 2);
+    }
+}
+
+/* ---- the memory given back before a fight (SSBU_VK_CACHE_DROP, SSBU_VK_MOD_DROP) ------------------------------
+ * As a match starts to load, its pipelines made (vk_match_wait), on a thread of its own at the lowest priority that nothing
+ * waits for: first the pipeline cache, then the shader modules. In that order: with modules gone, the cache's destroy takes
+ * 1.5-2.2 s instead of 40-70 ms and holds the drawing thread up (measured on an RX 6800 XT) - so once some are gone the cache
+ * is never dropped again in this run: one a fight brought back stays.
+ *  - Nothing of it starts in a fight: both parts look first, and the modules' stops as the fight begins.
+ *  - Not while the warm start still makes pipelines (they need both): the next match's loading does it.
+ *  - A warm start stopped at its memory limit (warm_left_budget: it does not go on in this run) is over too. The pipelines it
+ *    left are made at their first draw, from the cache: that one stays, and the modules go (one needed again is made again).
+ *  - Not for a networked match: this PC's loading must not get longer for the other players.
+ *  - Only while memory is short (memory_short), unless one of the two switches is set by hand. */
+static int memory_short(void) {   /* (less than a quarter of the memory free, or less than 6 GB) */
+    MEMORYSTATUSEX m = {sizeof m};
+    return !GlobalMemoryStatusEx(&m) || m.ullAvailPhys < m.ullTotalPhys / 4 || m.ullAvailPhys < 6ull << 30;
+}
+static volatile LONG memory_cleaning;
+static DWORD WINAPI memory_cleanup(LPVOID unused) {
+    (void)unused;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+    if (pc_state == 1) {
+        if (game_fight_on_vk()) InterlockedExchange(&pc_state, 0);   /* (this thread came to run only in the fight: the next match's loading) */
+        else pc_drop();
+    }
+    /* (the cache not dropped this time - being saved, on its way back, or the fight had begun: the modules wait for it too.
+     * One that stays for good, warm_left_budget, does not hold them) */
+    if (mod_recs && (!pc_drop_mode || pc_lost || !pipeline_cache || pc_state == 2 || mod_gone || warm_left_budget)) mod_sweep(1);
+    InterlockedExchange(&memory_cleaning, 0);
+    return 0;
+}
+static void memory_cleanup_start(void) {   /* (the game's thread, as the match starts to load) */
+    static int forced = -1;
+    if (forced < 0) {
+        const char *c = getenv("SSBU_VK_CACHE_DROP"), *m = getenv("SSBU_VK_MOD_DROP");
+        forced = (c && *c) || (m && *m);
+    }
+    pc_mode_read();
+    if (!pc_drop_mode && !mod_recs) return;
+    const char *no = net_match_now() ? "a networked match" : warm_running ? "the warm start still makes pipelines"
+                     : !forced && !memory_short() ? "enough memory is free" : NULL;
+    if (no) { fprintf(stderr, "[vulkan] memory clean-up before the fight: left out, %s\n", no); return; }
+    pc_fought = 0;
+    if (InterlockedCompareExchange(&memory_cleaning, 1, 0)) return;   /* (the last match's still runs) */
+    if (pc_drop_mode && !pc_lost && !mod_gone && !saving && !warm_left_budget && pipeline_cache) InterlockedCompareExchange(&pc_state, 1, 0);
+    HANDLE t = CreateThread(NULL, 0, memory_cleanup, NULL, 0, NULL);
+    if (t) CloseHandle(t);
+    else { InterlockedCompareExchange(&pc_state, 0, 1); InterlockedExchange(&memory_cleaning, 0); }
 }
 
 /* (v0.5.5) At the close the cache is saved once, and not when it is the file's already: the Quit (the renderer's
@@ -6912,9 +7662,13 @@ static void vk_closing(void) {
     if (v && *v == '0') { if (!saving) pipeline_cache_save(); return; }
     static volatile LONG closing;   /* (1: a close is saving, 2: done) */
     if (InterlockedCompareExchange(&closing, 1, 0)) { for (int i = 0; i < 600 && closing != 2; i++) Sleep(50); return; }
+    if (pipeline_cache_back()) { InterlockedExchange(&closing, 2); return; }   /* (SSBU_VK_CACHE_DROP: the file's cache, with what this fight made merged in, before the save) */
     size_t size = 0;
+    VkPipelineCache pc = pc_use();
+    int same = pc && pipeline_cache_kept && vkGetPipelineCacheData(device, pc, &size, NULL) == VK_SUCCESS && size == pipeline_cache_kept;
+    pc_done();
     if (saving) {}   /* (a minute's save under way: the file stays whole either way) */
-    else if (pipeline_cache && pipeline_cache_kept && vkGetPipelineCacheData(device, pipeline_cache, &size, NULL) == VK_SUCCESS && size == pipeline_cache_kept)
+    else if (same)
         fprintf(stderr, "[vulkan] pipeline cache unchanged (%.1f MB): not saved again\n", size / 1048576.0);
     else pipeline_cache_save();
     InterlockedExchange(&closing, 2);
@@ -7029,7 +7783,16 @@ static int draw_objects(void) {
         pcci.initialDataSize = 0;
         if (vkCreatePipelineCache(device, &pcci, NULL, &pipeline_cache) != VK_SUCCESS) pipeline_cache = VK_NULL_HANDLE;
     }
-    if (initial_size) fprintf(stderr, "[vulkan] pipeline cache: %.1f MB from %s\n", initial_size / 1048576.0, pipeline_cache_path);
+    if (initial_size) {
+        /* (The driver says nothing when it does not take the file: it starts empty, and every pipeline is made again. Its header
+         * names the card and the driver it is from - vkCreatePipelineCache checks the same - so the log can say why.) */
+        const char *why = pipeline_cache_not_ours(initial, initial_size);
+        if (!why && !pcci.initialDataSize) why = "the driver returned an error for it";
+        if (why)
+            fprintf(stderr, "[vulkan] pipeline cache: %s (%.1f MB) refused: %s. Every pipeline is made again, this once\n", pipeline_cache_path,
+                    initial_size / 1048576.0, why);
+        else fprintf(stderr, "[vulkan] pipeline cache: %.1f MB from %s\n", initial_size / 1048576.0, pipeline_cache_path);
+    }
     if (pipeline_cache && pcci.initialDataSize) pipeline_cache_kept = initial_size;
     free(initial);
 
@@ -7199,7 +7962,11 @@ static int has_ext(const VkExtensionProperties *e, uint32_t n, const char *name)
  * starts in a row that did not reach their 600th frame ("strikes N"). Written before anything of Vulkan's is made
  * (a driver or a layer crashing in vkCreateInstance or vkCreateDevice counts too), put back as it was when the start
  * declines or fails (Direct3D 11 then draws, and that is no strike), taken away at the 600th frame shown. Two strikes:
- * auto takes Direct3D 11 until renderer = vulkan, which takes the file away, or a run of it reaches its 600th frame. */
+ * auto takes Direct3D 11 until renderer = vulkan, which takes the file away, or a run of it reaches its 600th frame.
+ * Prepare Shaders' windowless passes (vk_warm_only) are not counted: each left a strike until 0.6.4, so a player whose first
+ * game closed early got Direct3D 11 from then on, and two passes in one preparation gave it to everybody. Nor is the
+ * plugins' test start (tools/skyline.py, SSBU_SKYLINE_PROBE): it ends by itself after a few seconds, and two updates with no
+ * game played between them gave Direct3D 11 the same way, with its 65,000 shaders to prepare (0.6.3 did it too). */
 #define TRIAL_STRIKES 2
 static char trial_path[1100];
 static int trial_open, trial_before;   /* (a trial running; the strikes before it) */
@@ -7245,7 +8012,8 @@ const GfxBackend *vk_backend_start(char *why, size_t size, int automatic) {
                      "closed early): Direct3D 11. Settings > Display > Renderer = vulkan tries Vulkan again", trial_before, trial_path);
             return NULL;
         }
-        if (trial_write(trial_before + 1)) trial_open = 1;
+        if (vk_warm_only() || getenv("SSBU_SKYLINE_PROBE")) {}   /* (Prepare Shaders' pass, the plugins' test: no start that failed) */
+        else if (trial_write(trial_before + 1)) trial_open = 1;
         else fprintf(stderr, "[vulkan] renderer = auto: %s could not be written: a crash of the Vulkan renderer will not be noticed next time\n", trial_path);
     }
     const GfxBackend *b = start_backend(why, size, automatic);
@@ -7364,6 +8132,10 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
      * which a device must be given to use them) */
     VkPhysicalDeviceShaderDrawParametersFeatures drawp = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES};
     VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamic = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR, &drawp};
+    /* (what the driver knows of a lost device: lost_report) */
+    VkPhysicalDeviceFaultFeaturesEXT fault = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT};
+    const char *fault_env = getenv("SSBU_VK_FAULT");
+    if (has_ext(dext, ndext, VK_EXT_DEVICE_FAULT_EXTENSION_NAME) && !(fault_env && *fault_env == '0')) drawp.pNext = &fault;
     VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &dynamic};
     if (vkGetPhysicalDeviceFeatures2) vkGetPhysicalDeviceFeatures2(physical, &f2);
     if (!has_ext(dext, ndext, VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME) || !dynamic.dynamicRendering) {
@@ -7394,6 +8166,7 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
     }
 #endif
     if (calibrated) want_ext[nwant++] = calibrated;
+    if (fault.deviceFault) want_ext[nwant++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
     VkPhysicalDeviceFeatures have, enable;
     vkGetPhysicalDeviceFeatures(physical, &have);
     memset(&enable, 0, sizeof enable);
@@ -7416,11 +8189,14 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
     VkPhysicalDeviceShaderDrawParametersFeatures drawp_on = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES, NULL, VK_TRUE};
     VkPhysicalDeviceDynamicRenderingFeaturesKHR dynamic_on = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES_KHR,
                                                               drawp.shaderDrawParameters ? &drawp_on : NULL, VK_TRUE};
-    VkDeviceCreateInfo dci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &dynamic_on, 0, 1, &qci, 0, NULL, nwant, want_ext, &enable};
+    VkPhysicalDeviceFaultFeaturesEXT fault_on = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT, &dynamic_on, VK_TRUE, VK_FALSE};
+    VkDeviceCreateInfo dci = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, fault.deviceFault ? (const void *)&fault_on : &dynamic_on, 0, 1, &qci, 0, NULL,
+                              nwant, want_ext, &enable};
     if ((r = vkCreateDevice(physical, &dci, NULL, &device)) != VK_SUCCESS) { snprintf(why, size, "%s: vkCreateDevice failed (%d)", card, (int)r); return start_undo(); }
 #define LOAD_D(name) vk##name = (PFN_vk##name)vkGetDeviceProcAddr(device, "vk" #name);
     VK_DEVICE_FUNCS(LOAD_D)
 #undef LOAD_D
+    vk_fault_info = fault.deviceFault ? (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(device, "vkGetDeviceFaultInfoEXT") : NULL;
 #ifdef _WIN32
     if (calibrated) {   /* (the GPU's time per frame: the performance counter's domain, if the driver can put its clock on it) */
         int ext = calibrated[3] == 'E';
@@ -7439,6 +8215,7 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
     vkGetDeviceQueue(device, queue_family, 0, &queue);
     limits = props.limits;
     limits_vendor = props.vendorID;
+    mod_drop_init(props.vendorID);   /* (SSBU_VK_MOD_DROP: before the warm threads start) */
     limits_device = props.deviceID;
     /* AMD: Direct3D's f32tof16 written out in the SPIR-V (glslang's PackHalf2x16 gave NaNs there: stages black, #353),
      * under SPIR-V names of its own; SSBU_EXACT_F16=0 / 1 decides for any card. Said to the shader preparation this

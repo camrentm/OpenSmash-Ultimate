@@ -252,6 +252,11 @@ public sealed partial class MainWindow
     /// none before: OPENSMASH_EXIT_REPORT=0 keeps it so.</summary>
     internal async Task<bool> AccountCrashReport(string root, DateTime started, int exit, string log)
     {
+        if (_backgroundActions && BetaReport.Active)
+        {   // (a pre-release: everything of the session in the test data's own place, signed in or not)
+            await BetaReport.AfterGameAsync(root, started, exit, Updater.InstalledCommit(root), new[] { _account?.Me?.Username }, s => Updater.Log(root, s), log);
+            return false;
+        }
         if (!ExitCodeReport.On(Environment.GetEnvironmentVariable(ExitCodeReport.Variable)) || _account == null || !AccountMode) return false;
         try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), BuildCommit.Reported(root), s => Updater.Log(root, s), exit, log); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or AccountException) { Updater.Log(root, "crash report not sent: " + e.Message); return false; }

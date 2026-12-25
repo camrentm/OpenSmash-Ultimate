@@ -62,7 +62,7 @@ public sealed partial class MainWindow : Window
             StartTimes.Mark("opened");
             Surface.StartEntrance();
             _opened=true;
-            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);_=GameSoundsStart();Surface.OnceOpen(()=>{if(_closed)return;CommunityStart();if(_project!=null)ArenaInit(_project.Root);});}
+            if(enableBackgroundActions){_=CheckExternalChanges(atBoot:true);_=GameSoundsStart();Surface.OnceOpen(()=>{if(_closed)return;CommunityStart();BetaAtStart();if(_project!=null)ArenaInit(_project.Root);});}
             Surface.Focus();
             OpenAtSize();   // (MainWindow.Size.cs)
         };
@@ -183,7 +183,7 @@ public sealed partial class MainWindow : Window
         // (an online_server.txt without a line: the official lobby, the default - OpenSmash.Core.OnlineSettings)
         if(_backgroundActions)OpenSmash.Core.OnlineSettings.EnsureLine(_project.ConfigFile("online_server.txt"));
         Surface.SetProject(_project,forceInstaller);
-        if(_opened&&_backgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();ArenaInit(_project.Root);}   // (CommunityStart: MainWindow.Discord.cs)
+        if(_opened&&_backgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();BetaAtStart();ArenaInit(_project.Root);}   // (CommunityStart: MainWindow.Discord.cs)
     }
     Project RequireProject()=>_project??throw new InvalidOperationException("Choose an OpenSmash project folder first.");
     async Task ChooseProject()
@@ -313,17 +313,18 @@ public sealed partial class MainWindow : Window
         using var alone=OneSetup.Begin(p);
         if(alone==null){Surface.Alert("OpenSmash is being built already","Another launcher is building it in this folder. Go on there, or close it first.");return;}
         ChosenFolders.Keep(p,options.Game,options.Keys,options.Firmware,options.Name);
+        BetaStart(p,"install");   // (a pre-release's own data: MainWindow.BetaData.cs)
         Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;var awake=new KeepAwake();
         try
         {
-            exit=await ProcessRunner.Run(Commands.Install(p,options),line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,
+            exit=await ProcessRunner.Run(Commands.Install(p,options),line=>{_beta?.Line(line);Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line));},_installerCancel.Token,
                 logPath:p.PathIn("build","logs","installer_window.log"),inputReady:writer=>_installerInput=writer,
                 environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall),started:alone.Runs);
             // (macOS: Metal makes its own shaders as it plays, ShadersDone; tools/shader_aot.py has nothing to do there.)
             if(exit==0&&p.IsBuilt&&options.Shaders&&p.Platform!=DesktopPlatform.Windows&&p.Platform!=DesktopPlatform.MacOS)
             {
                 _installerInput=null;_shaderPriority=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-                Surface.ReceiveInstallLine("SHADER_PRIORITY?");string priority=await _shaderPriority.Task.WaitAsync(_installerCancel.Token);_shaderPriority=null;
+                _beta?.Line(ShaderQuestion.Asked);Surface.ReceiveInstallLine(ShaderQuestion.Asked);string priority=await _shaderPriority.Task.WaitAsync(_installerCancel.Token);_shaderPriority=null;_beta?.Line("shader priority: "+priority);
                 Surface.BeginShaderStep();
                 exit=await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","shader_aot.py"),"--priority",priority],p.Root),
                     line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,logPath:p.PathIn("build","logs","shader_window.log"));
@@ -331,7 +332,9 @@ public sealed partial class MainWindow : Window
         }
         catch(OperationCanceledException){exit=130;Surface.ReceiveInstallLine("Build stopped. Completed work is kept; press Resume to continue.");}
         catch(Exception error){Surface.ReceiveInstallLine("ERROR: "+error.Message);}
-        finally{awake.Dispose();_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(!_closeAfterInstall)AskForAttention();if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
+        finally{awake.Dispose();_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(!_closeAfterInstall)AskForAttention();
+            if(_beta!=null){var (wrong,step)=Surface.InstallFailureInfo();BetaOver(p,exit==0,exit,exit==130?"stopped":wrong,step,p.PathIn("build","logs","installer_window.log"));}
+            if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
     }
     Task<string> Python(string script,params string[] args)=>Python(script,args,null);
     async Task<string> Python(string script,string[] args,Action<string>? observe,CancellationToken cancellation=default)

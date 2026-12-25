@@ -2047,12 +2047,12 @@ namespace OpenSmash.Launcher
             bool can = !_storageBusy;
             {
                 // Save disk space: one switch (config\save_disk.txt, OpenSmash.Core DiskSpace.cs), read by the installer and
-                // every update's build. Off by default.
+                // every update's build. On by default in a new install since 0.6.4 (an older install with a data copy: off).
                 if (!_settingsLoaded) ReadSettings();
                 float sy = byRef - saveH, wSw = SwitchW * s, hSw = 40 * s, xSw = x + cwIn - pad - wSw;
                 SettingsLine(g, x + pad, x + cwIn - pad, sy);
                 Theme.DrawText(g, "Save disk space", FB(15 * s, true), A(Theme.Text), x + pad, sy + 15 * s, xSw - x - pad - 16 * s, 22 * s, StringAlignment.Near, StringAlignment.Near);
-                Theme.DrawWrapped(g, "About 14 GB less. Don't move your game files. Applies at the next build.",
+                Theme.DrawWrapped(g, "About 30 GB less. Don't move your game file. Applies at the next build.",
                     FB(13 * s), A(Theme.Muted), x + pad, sy + 39 * s, xSw - x - pad - 16 * s, saveH - 41 * s);
                 // (the settings rows' On / Off switch)
                 float ySw = sy + (saveH - hSw) / 2;

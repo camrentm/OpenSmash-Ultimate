@@ -17,11 +17,13 @@ Steps, each skipped when it is already done, so running it again carries on wher
                isa.py; when Windows cannot be asked, the processor's name: SSBU_ISA=avx2 is set for
                the build when it says AVX2, unless SSBU_ISA chose for the last build, which build\
                isa.txt keeps, and a family without SSE4.2 stops it), the installed RAM, the free
-               space on this drive (about 60 GB for the build). A failed check stops with a plain
+               space on this drive (about 8 GB for the build). A failed check stops with a plain
                message.
-  3. python    a Python 3.10 or newer with the packages (deps\python, then python on the PATH, then
-               the py launcher); otherwise python.org's embeddable Python 3.14 into deps\python, with
-               pip and requirements.txt. Every later Python call uses the one found.
+  3. python    a Python of OpenSmash's own with the packages (requirements.txt): deps\venv, made from a
+               Python 3.10 to 3.14 on this PC when that one is whole (Get-PythonFault); otherwise, or when
+               the venv or its packages fail, python.org's embeddable Python 3.14 in deps\python. One of
+               these two that is damaged is made again. The PC's PYTHONPATH, PYTHONHOME and the like are
+               ignored. Every later Python call uses the one found.
   4. compiler  clang-cl, found and tried by tools\build_game.py --check; otherwise first the compiler
                without Visual Studio: tools\msvc_deps.py install puts LLVM (from GitHub) and
                Microsoft's C runtime and Windows SDK (from Microsoft's servers, once you accept
@@ -44,7 +46,7 @@ Steps, each skipped when it is already done, so running it again carries on wher
   8. extras    a desktop shortcut to OpenSmash.exe and, if ticked, a Windows Firewall rule for
                build\ssbu.exe (asks for administrator rights once).
   9. build     tools\build_game.py with those folders: the game's program, fonts, data, DLC,
-               fighters, then the build itself (30 minutes to a few hours; minutes after an update).
+               fighters, then the build itself (10 minutes to an hour; minutes after an update).
  10. shaders   if ticked, compiled in this same window. The setup window asks low, medium, or high.
 Everything is written to install.log next to this folder's launchers.
 
@@ -133,6 +135,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Script:Python = $null            # the Python command: @(exe) or @('py', '-3')
 $Script:WizardSnapshot = $null    # set to a .png path to have the wizard save a picture of itself and accept (tests)
 $Script:Kernel32 = $null          # the type Test-CpuFeature declares IsProcessorFeaturePresent on (made once)
+$Script:FileSearch = $null        # the type Get-FileSearch declares FindFirstFileExW on (made once; $false: it can't be)
 
 # ---- what to fetch, and from where -----------------------------------------------------------
 $PythonMinor = '3.14'
@@ -148,17 +151,57 @@ $SdlFallback = @{   # when GitHub's API cannot be read: a known release and its 
 $VsBuildToolsId = 'Microsoft.VisualStudio.BuildTools'   # Visual Studio 2026's; 2022's is Microsoft.VisualStudio.2022.BuildTools
 $VsBuildToolsUrl = 'https://visualstudio.microsoft.com/visual-cpp-build-tools/'
 $VsInstallerDir = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
-$NeedDiskGb = 60
+$NeedDiskGb = 45   # (Save disk space off: a full install of 0.6.3, 39.5 GB, and the 3.7 GB plain copy of an .nsz update)
 # (SSBU_DATA_IN_PLACE=1, tools\build_game.py: the game's data is read from the game's own file, so the 14.5 GB
 # decrypted copy is never written)
 # (the launcher's "Save disk space", config\save_disk.txt = on: the build as with SSBU_DATA_IN_PLACE=1 and
-# SSBU_TRIM=c,nsp,map, where neither is set by hand - tools\build_game.py save_disk_apply reads the same file)
+# SSBU_TRIM=c,nsp,map,img, where neither is set by hand - tools\build_game.py save_disk_apply reads the same file.
+# On by default since 0.6.4, by tools\save_disk.py's rule: no file is on, except in an install whose data was set up
+# as a decrypted copy before (dump\modules\romfs.cfg without romfs.crypt: 0.6.3 or older with it off), which stays off
+# and gets "off" written, so nothing of it changes; OPENSMASH_SAVE_DISK_DEFAULT=off: no file is off, as 0.6.3)
 $SaveDiskFile = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'config') 'save_disk.txt'
-if ((Test-Path -LiteralPath $SaveDiskFile) -and ([string](Get-Content -LiteralPath $SaveDiskFile -TotalCount 1 -ErrorAction SilentlyContinue)).Trim() -match '^(?i)on') {
-    if ($null -eq $env:SSBU_DATA_IN_PLACE) { $env:SSBU_DATA_IN_PLACE = '1' }
-    if ($null -eq $env:SSBU_TRIM) { $env:SSBU_TRIM = 'c,nsp,map' }
+function Test-SaveDisk {
+    if (Test-Path -LiteralPath $SaveDiskFile) {
+        return ([string](Get-Content -LiteralPath $SaveDiskFile -TotalCount 1 -ErrorAction SilentlyContinue)).Trim() -match '^(?i)on'
+    }
+    if ([string]$env:OPENSMASH_SAVE_DISK_DEFAULT -match '^(?i)\s*off') { return $false }
+    $modules = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'dump') 'modules'
+    if ((Test-Path -LiteralPath (Join-Path $modules 'romfs.cfg')) -and -not (Test-Path -LiteralPath (Join-Path $modules 'romfs.crypt'))) {
+        try {
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SaveDiskFile)
+            [IO.File]::WriteAllText($SaveDiskFile, "off`n")
+        } catch { }
+        return $false
+    }
+    return $true
 }
-if ([string]$env:SSBU_DATA_IN_PLACE -eq '1') { $NeedDiskGb = 45 }
+if (Test-SaveDisk) {
+    if ($null -eq $env:SSBU_DATA_IN_PLACE) { $env:SSBU_DATA_IN_PLACE = '1' }
+    if ($null -eq $env:SSBU_TRIM) { $env:SSBU_TRIM = 'c,nsp,map,img' }
+    if ($null -eq $env:SSBU_LINK_MAP) { $env:SSBU_LINK_MAP = '0' }   # (no map at all: 0.8 GB less at the peak)
+}
+# (what a setup with the data read in place takes: Get-SetupNeedGb)
+function Test-DriveCompresses {
+    <# Whether Windows can store files of this folder's drive compressed ("Save disk space"): NTFS alone. #>
+    param([string]$Path)
+    try { return (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Path))).DriveFormat -eq 'NTFS' } catch { return $false }
+}
+function Get-SetupNeedGb {
+    <# (0.6.4) The free space a setup needs, in GB, with the game's data read in place: 8 (at its worst moment about 6 are in
+       use), when OpenSmash's own compiler makes most of the game and Windows stores the build's files compressed. More on a
+       drive without that ($Compresses), and more when that compiler cannot run here ($Slow: all of the game is then built
+       from 5.7 GB of C). Whether it can is only known once the build tries it: tools\disk_room.py asks for the rest then. #>
+    param([bool]$Compresses, [bool]$Slow)
+    if ($Compresses) { if ($Slow) { return 11 } else { return 8 } }
+    if ($Slow) { return 18 } else { return 11 }
+}
+function Test-SlowCompiler {
+    <# Whether OpenSmash's own compiler is known not to run on this PC: it did not at the last build (tools\occ_build.py), or
+       Smart App Control is on, which blocks a program made a minute ago. #>
+    param([string]$Folder, $SmartAppControl)
+    if ($SmartAppControl -eq 1) { return $true }
+    return (Test-Path -LiteralPath (Join-Path $Folder 'build\occ\blocked.txt'))
+}
 $MinRamGb = 4        # (below 8 GB the build runs one compile at a time and the game is told to use less memory)
 $LowRamGb = 8
 $FirewallRuleName = 'WindowSmash (ssbu.exe)'
@@ -191,6 +234,9 @@ function Get-UpdateRef {
     if (-not $ch) { $f = Join-Path $Root 'tools\update_channel.txt'; if (Test-Path -LiteralPath $f) { $ch = (Get-Content -LiteralPath $f -Raw).Trim() } }
     if ($ch -eq 'main') { return $UpdateBranch }
     if ($Script:UpdateRef) { return $Script:UpdateRef }   # (asked once a run: the launcher's refresh asks again)
+    # (0.6.4) a pre-release's launcher names its release here (OPENSMASH_RELEASE_TAG): that one, not the stable release,
+    # which is older. A final version's tag is not taken: RecompLauncher names one too, and its copies update as before.
+    if ([string]$env:OPENSMASH_RELEASE_TAG -match '^v\d+\.\d+\.\d+-[0-9A-Za-z.]+$') { $Script:UpdateRef = [string]$env:OPENSMASH_RELEASE_TAG; return $Script:UpdateRef }
     # Main only when there is no release (the API's 404). GitHub not answering (no network, the API's hourly limit) is
     # not main: github.com's releases/latest page is asked instead, and with no answer at all $null, "not known", so a
     # copy of the release is neither updated to main nor compared with it (Discord "Can't update", 2026-11-18).
@@ -597,16 +643,47 @@ function Get-DiskNeedGb {
     return [math]::Max(0, $NeedGb - $AlreadyGb)
 }
 
+function Get-NszGameGb {
+    <# The space the plain copy of a compressed game (.nsz) takes: the game's data is read from that copy, so it stays. An
+       .nsz of more than 6 GB holds the game itself; an update's (3.7 GB) or a DLC's copy is given back before the build. #>
+    param([string]$Folder, [double]$Over = 6GB)
+    if (-not $Folder -or -not (Test-Path -LiteralPath $Folder)) { return 0.0 }
+    $sum = 0.0
+    foreach ($f in @(Get-ChildItem -LiteralPath $Folder -Filter '*.nsz' -Recurse -Depth 2 -File -ErrorAction SilentlyContinue)) {
+        if ($f.Extension -eq '.nsz' -and $f.Length -gt $Over) { $sum += $f.Length * 1.25 / 1GB }
+    }
+    return $sum
+}
+
 function Get-UpdateDiskNeedGb {
     <# (-BuildAfterUpdate) The free space the build after an update needs. With the game set up already (dump\exefs,
        dump\modules\romfs.cfg and the DLC step: nothing of the game's data is written again) that is the build folder
        grown back to a full build's size at most ($BuildGb: the objects, and the generated C again where Save disk
        space removed it), never more than the setup's own figure. 0.5.7 asked the setup's 60 GB (45 with the data in
        place) less dump\ and build\, so a trimmed build or data read in place were asked for 20-40 GB they never use. #>
-    param([double]$SetupNeedGb, [double]$DumpGb, [double]$BuildFolderGb, [bool]$Prepared, [double]$BuildGb = 35)
+    param([double]$SetupNeedGb, [double]$DumpGb, [double]$BuildFolderGb, [bool]$Prepared, [double]$BuildGb = 35, [double]$LeastGb = 0)
     $setup = Get-DiskNeedGb $SetupNeedGb ($DumpGb + $BuildFolderGb)
-    if (-not $Prepared) { return $setup }
-    return [math]::Min($setup, (Get-DiskNeedGb $BuildGb $BuildFolderGb))
+    if (-not $Prepared) { return [math]::Max($LeastGb, $setup) }
+    return [math]::Max($LeastGb, [math]::Min($setup, (Get-DiskNeedGb $BuildGb $BuildFolderGb)))
+}
+
+function Get-LeastDiskGb {
+    <# (0.6.4) With the data read in place: the free space asked for however much of the setup is there already. dump\ and build\
+       are counted by their files' sizes, more than what stored-compressed ones take, and what is there does not say what is
+       still to be written: a setup stopped before the link has the library (0.9 GB) and the shaders before it; an update
+       writes the objects and the library again. $Slow: the C for the slower compiler too. 0 for a finished setup run again. #>
+    param([bool]$Update, [bool]$Built, [bool]$Slow)
+    if ($Update) { if ($Slow) { return 6.5 } else { return 3.5 } }
+    if ($Built) { return 0 }
+    if ($Slow) { return 6.5 } else { return 3 }
+}
+
+function Get-FullDiskAdvice {
+    <# After a step that failed: what to say when the drive of $Path is as good as full ($FreeGb: its free space), else ''. #>
+    param([string]$Path, $FreeGb = $null)
+    if ($null -eq $FreeGb) { try { $FreeGb = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Path))).AvailableFreeSpace / 1GB } catch { return '' } }
+    if ($FreeGb -ge 1) { return '' }
+    return ("The disk is full: only {0:N1} GB are free on {1}. Free at least {2:N0} GB more there, then run OpenSmash.exe again: it carries on where it stopped, nothing is lost." -f $FreeGb, [IO.Path]::GetPathRoot($Path), (3 - $FreeGb))
 }
 
 function Get-UpdateDiskVerdict {
@@ -621,14 +698,72 @@ function Get-UpdateDiskVerdict {
     return 'stop'
 }
 
+function Get-FileSearch {
+    <# Windows' FindFirstFileExW, FindNextFileW and FindClose as a type (Reflection.Emit, as in Test-CpuFeature), or $null
+       when they cannot be declared (Get-FolderBytes then goes through .NET). #>
+    if ($null -eq $Script:FileSearch) {
+        try {
+            $name = New-Object Reflection.AssemblyName 'OpenSmashSetup.Files'
+            $assembly = [AppDomain]::CurrentDomain.DefineDynamicAssembly($name, [Reflection.Emit.AssemblyBuilderAccess]::Run)
+            $type = $assembly.DefineDynamicModule('OpenSmashSetup.Files').DefineType('OpenSmashSetup.FileSearch', 'Public, Class')
+            foreach ($call in @(@('FindFirstFileExW', [IntPtr], [Type[]]@([string], [int], [byte[]], [int], [IntPtr], [int])),
+                                @('FindNextFileW', [bool], [Type[]]@([IntPtr], [byte[]])),
+                                @('FindClose', [bool], [Type[]]@([IntPtr])))) {
+                $method = $type.DefinePInvokeMethod($call[0], 'kernel32.dll',
+                    [Reflection.MethodAttributes]'Public, Static, PinvokeImpl', [Reflection.CallingConventions]::Standard,
+                    $call[1], $call[2], [Runtime.InteropServices.CallingConvention]::Winapi, [Runtime.InteropServices.CharSet]::Unicode)
+                $method.SetImplementationFlags($method.GetMethodImplementationFlags() -bor [Reflection.MethodImplAttributes]::PreserveSig)
+            }
+            $Script:FileSearch = $type.CreateType()
+        } catch { $Script:FileSearch = $false }
+    }
+    if ($Script:FileSearch) { return $Script:FileSearch }
+    return $null
+}
+
 function Get-FolderBytes {
     <# (0.6.3) Bytes of every file under a folder. A plain loop, not Measure-Object: on some Windows builds (seen on
        10.0.26300) "Measure-Object Length -Sum" gave back an object without Sum, and Set-StrictMode made that stop the setup
        at "Check this PC" ("The property 'Sum' cannot be found"). A file whose size can't be read counts as 0. #>
-    param([string]$Path, [switch]$Force)
+    param([string]$Path)
+    # (folder by folder, not Get-ChildItem -Recurse: with the 130,000 prepared shaders that took half a minute of every
+    # update, and 1.5 GB of memory. Links to other folders are not followed. Each folder is read once, without the files'
+    # short 8.3 names: one player folder took 200 s to give those, twice, at every update; tools\bigdir.py.)
     $sum = 0.0
-    foreach ($f in @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force:$Force -ErrorAction SilentlyContinue)) {
-        if ($null -ne $f -and $f.PSObject.Properties['Length']) { $sum += [double]$f.Length }
+    $files = Get-FileSearch
+    if ($files) {
+        $left = New-Object System.Collections.Generic.Stack[string]
+        $left.Push($Path)
+        $data = New-Object byte[] 592   # (WIN32_FIND_DATAW: attributes at 0, size at 28 (high) and 32 (low), name at 44)
+        while ($left.Count -gt 0) {
+            $d = $left.Pop()
+            $h = $files::FindFirstFileExW((Join-Path $d '*'), 1, $data, 0, [IntPtr]::Zero, 2)   # (FindExInfoBasic, large fetch)
+            if ($h -eq [IntPtr](-1)) { continue }   # (a folder that can't be read, or went meanwhile)
+            try {
+                do {
+                    if (-not ($data[0] -band 0x10)) {
+                        $sum += [BitConverter]::ToUInt32($data, 32)
+                        if ($data[28]) { $sum += [BitConverter]::ToUInt32($data, 28) * 4294967296.0 }
+                    } elseif (-not ($data[1] -band 0x04)) {   # (a folder, and no link)
+                        $name = [Text.Encoding]::Unicode.GetString($data, 44, 520)
+                        $name = $name.Substring(0, $name.IndexOf([char]0))
+                        if ($name -ne '.' -and $name -ne '..') { $left.Push((Join-Path $d $name)) }
+                    }
+                } while ($files::FindNextFileW($h, $data))
+            } finally { [void]$files::FindClose($h) }
+        }
+        return $sum
+    }
+    $left = New-Object System.Collections.Generic.Stack[System.IO.DirectoryInfo]
+    $left.Push((New-Object System.IO.DirectoryInfo $Path))
+    while ($left.Count -gt 0) {
+        $d = $left.Pop()
+        try {
+            foreach ($f in $d.EnumerateFileSystemInfos()) {
+                if ($f -is [System.IO.FileInfo]) { try { $sum += $f.Length } catch { } }
+                elseif (-not ($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { $left.Push($f) }
+            }
+        } catch { }   # (a folder that can't be read, or went meanwhile)
     }
     return $sum
 }
@@ -644,7 +779,7 @@ function Remove-UpdateLeftovers {
     $deps = Join-Path $Dir 'deps'
     if (Test-Path -LiteralPath $deps) { $items += @(Get-ChildItem -LiteralPath $deps -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^update-\d+$' }) }
     foreach ($i in $items) {
-        $size = if ($i.PSIsContainer) { (Get-FolderBytes $i.FullName -Force) } else { [double]$i.Length }
+        $size = if ($i.PSIsContainer) { (Get-FolderBytes $i.FullName) } else { [double]$i.Length }
         try { Remove-Item -LiteralPath $i.FullName -Recurse -Force -ErrorAction Stop; $freed += $size / 1GB } catch { }
     }
     return $freed
@@ -1296,9 +1431,16 @@ function Step-CheckPc {
     if ($ramGb -lt $LowRamGb) {
         # Low memory: one compile at a time (each can take 1-2 GB), so the build fits; slower, but it finishes.
         if (-not $Jobs) { $script:Jobs = 1 }
-        Write-Warn "$ramGb GB of RAM: less than $LowRamGb GB. The game is built one file at a time (several hours) - close other programs while it builds, and keep Windows' page file on (the default). The game itself uses about 4 GB in a match."
+        Write-Warn "$ramGb GB of RAM: less than $LowRamGb GB. The game is built one file at a time (an hour or more) - close other programs while it builds, and keep Windows' page file on (the default). The game itself uses about 4 GB in a match."
     } elseif ($ramGb -lt 16) { Write-Warn "$ramGb GB of RAM: enough, but the build will be slow (16 GB is comfortable)" } else { Write-Info "$ramGb GB of RAM" }
 
+    $least = 0.0
+    if ([string]$env:SSBU_DATA_IN_PLACE -eq '1') {
+        $slow = Test-SlowCompiler $Root (Get-SmartAppControlState)
+        $NeedDiskGb = Get-SetupNeedGb ((Test-SaveDisk) -and (Test-DriveCompresses $Root)) $slow
+        $least = Get-LeastDiskGb ([bool]$BuildAfterUpdate) (Test-Path -LiteralPath (Join-Path $Root 'build\ssbu.exe')) $slow
+        if ($slow) { Write-Info 'OpenSmash''s own fast compiler could not run on this PC at the last build, or Smart App Control will stop it: the space is counted for the slower one' }
+    }
     $drive = [IO.Path]::GetPathRoot($Root)
     $psDrive = $null
     if ($drive -match '^[A-Za-z]:') { $psDrive = Get-PSDrive -Name $drive.Substring(0, 1) -ErrorAction SilentlyContinue }
@@ -1309,9 +1451,11 @@ function Step-CheckPc {
             $p = Join-Path $Root $d
             if (Test-Path -LiteralPath $p) { $held[$d] = (Get-FolderBytes $p) / 1GB }
         }
-        $need = Get-DiskNeedGb $NeedDiskGb ($held.dump + $held.build)
+        $nsz = if ($BuildAfterUpdate) { 0.0 } else { Get-NszGameGb $Game }
+        $need = [math]::Max($least, (Get-DiskNeedGb ($NeedDiskGb + $nsz) ($held.dump + $held.build)))
+        if ($nsz -gt 0) { Write-Info ("your game is compressed (.nsz): {0:N1} GB of the space is for a plain copy of it, which the game reads" -f $nsz) }
         if ($BuildAfterUpdate -and $env:SSBU_UPDATE_DISK_FULL -ne '1') {   # (SSBU_UPDATE_DISK_FULL=1: the setup's figure, as 0.5.7)
-            $need = Get-UpdateDiskNeedGb $NeedDiskGb $held.dump $held.build (Test-GamePrepared $Root)
+            $need = Get-UpdateDiskNeedGb $NeedDiskGb $held.dump $held.build (Test-GamePrepared $Root) -LeastGb $least
         }
         if ($BuildAfterUpdate -and $free -lt $need -and -not $DryRun) {
             $back = Remove-UpdateLeftovers $Root   # (0.6.2: what earlier updates left, before the space is weighed)
@@ -1334,6 +1478,35 @@ function Step-CheckPc {
 }
 
 # ---- step 3: Python -----------------------------------------------------------------------------------
+# (0.6.4-rc.2, three tries on one PC: "cannot import name 'ZipFile' from 'zipfile'": a Python on the PC with files missing answered
+# with its version, deps\venv was made from it, and every retry kept that one.) So a Python is asked for what pip and the tools use.
+$PythonCheck = 'from zipfile import ZipFile; from concurrent.futures import ThreadPoolExecutor; import ssl, ctypes, hashlib, json, subprocess, tempfile, urllib.request, email.message, importlib.metadata; hashlib.sha256()'
+
+function Clear-PythonVariables {
+    <# The PC's variables that make a Python take its modules from elsewhere or start differently, for this run and the programs it
+       starts only (the launcher does the same: Program.cs). PYTHONIOENCODING and PYTHONUTF8 stay: the launcher sets them. #>
+    foreach ($n in 'PYTHONHOME', 'PYTHONPATH', 'PYTHONPLATLIBDIR', 'PYTHONSAFEPATH', 'PYTHONSTARTUP', 'PYTHONEXECUTABLE', 'PYTHONINSPECT',
+                   'PYTHONOPTIMIZE', 'PYTHONCASEOK', 'PYTHONWARNINGS', 'PYTHONVERBOSE') { [Environment]::SetEnvironmentVariable($n, $null) }
+}
+
+function Get-PythonFault {
+    <# What a Python that runs lacks: the last line of its own error ("ImportError: cannot import name ..."), or $null when it is whole.
+       $More: also asked for ('import venv, ensurepip': one deps\venv is made from). #>
+    param([string[]]$Command, [string]$More = '')
+    $pre = @()
+    if ($Command.Count -gt 1) { $pre = @($Command[1..($Command.Count - 1)]) }
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & $Command[0] @pre '-c' ($PythonCheck + $(if ($More) { "; $More" })) 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -eq 0) { return $null }
+        $last = @($out | Where-Object { "$_".Trim() })
+        if ($last.Count) { return $last[-1].Trim() }
+        return "exit code $LASTEXITCODE"
+    } catch { return $_.Exception.Message }
+    finally { $ErrorActionPreference = $old }
+}
+
 function Test-VenvBase {
     <# Whether deps\venv may be made from this Python (its version text and python.exe): 3.10 up to $PythonMinor,
        the newest the tools are tested on (and the one deps\python gets), and not the Microsoft Store's, whose
@@ -1346,19 +1519,25 @@ function Test-VenvBase {
 }
 
 function Find-OwnPython {
-    <# OpenSmash's own Python, if it runs: deps\venv, else deps\python (a PC that had no Python). #>
+    <# OpenSmash's own Python, if it runs and is whole: deps\venv, else deps\python (a PC that had no Python, or a damaged one). #>
     $venvPy = Join-Path $Root 'deps\venv\Scripts\python.exe'
     if (Test-Path -LiteralPath $venvPy) {
         $v = Test-PythonCommand @($venvPy)
-        if ($v) { return @{ Command = @($venvPy); Version = $v } }
+        $fault = $null
+        if ($v) { $fault = Get-PythonFault @($venvPy) }
+        if ($v -and -not $fault) { return @{ Command = @($venvPy); Version = $v } }
         if ($DryRun) { Write-Would 'remove deps\venv, which does not run any more, and make it again'; return $null }
-        Write-Warn 'deps\venv does not run any more (the Python it was made from was removed?): making it again'
+        if ($fault) { Write-Warn "deps\venv is damaged ($fault): making it again" }
+        else { Write-Warn 'deps\venv does not run any more (the Python it was made from was removed?): making it again' }
         Remove-Item -LiteralPath (Join-Path $Root 'deps\venv') -Recurse -Force
     }
     $own = Join-Path $Root 'deps\python\python.exe'
     if (Test-Path -LiteralPath $own) {
         $v = Test-PythonCommand @($own)
-        if ($v) { return @{ Command = @($own); Version = $v } }
+        $fault = $null
+        if ($v) { $fault = Get-PythonFault @($own) }
+        if ($v -and -not $fault) { return @{ Command = @($own); Version = $v } }
+        if ($fault) { Write-Warn "deps\python is damaged ($fault): setting it up again" }   # (Install-OwnPython removes it first)
     }
     return $null
 }
@@ -1377,7 +1556,10 @@ function Find-VenvBase {
         $ErrorActionPreference = 'Continue'
         $exe = ((& $c[0] @pre '-c' 'import sys; print(sys.executable)' 2>$null) | Out-String).Trim()
         $ErrorActionPreference = $old
-        if (Test-VenvBase $v $exe) { return @{ Command = $c; Version = $v; Exe = $exe } }
+        if (-not (Test-VenvBase $v $exe)) { continue }
+        $fault = Get-PythonFault $c 'import venv, ensurepip'
+        if ($fault) { Write-Info "Python $v ($exe) on this PC is damaged or incomplete ($fault): not used, and left as it is"; continue }
+        return @{ Command = $c; Version = $v; Exe = $exe }
     }
     return $null
 }
@@ -1392,60 +1574,47 @@ function Test-PythonPackages {
     return ($r.Code -eq 0)
 }
 
-function Step-Python {
-    Write-Step '[3/10] Python'
-    # The tools' packages go into a Python of OpenSmash's own (deps\venv, as on Linux and macOS), not into one
-    # installed on the PC: pip there can need administrator rights, and the launcher could later pick another.
-    $found = Find-OwnPython
-    if (-not $found) {
-        $base = Find-VenvBase
-        if ($base -and $DryRun) { Write-Would "make deps\venv from Python $($base.Version) ($($base.Exe)) and install requirements.txt there"; return }
-        if ($base) {
-            Write-Info "Python $($base.Version) ($($base.Exe)): making deps\venv from it; the packages go there, not into that Python"
-            $venv = Join-Path $Root 'deps\venv'
-            $old = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            & $base.Exe -m venv $venv | Out-Host
-            $ErrorActionPreference = $old
-            $venvPy = Join-Path $venv 'Scripts\python.exe'
-            $v = Test-PythonCommand @($venvPy)
-            if (-not $v) { throw "deps\venv could not be made from Python $($base.Version) (see above)." }
-            $found = @{ Command = @($venvPy); Version = $v }
-        }
-    }
-    if ($found) {
-        $Script:Python = $found.Command
-        Write-Info "Python $($found.Version): $($found.Command -join ' ')"
-    } else {
-        $target = Join-Path $Root 'deps\python'
-        $listing = ''
-        try { $listing = Get-Text $PythonFtp } catch { Write-Warn "python.org's listing could not be read ($($_.Exception.Message)); taking $PythonFallbackVersion" }
-        $pick = Get-PythonEmbedUrl $listing $PythonMinor $PythonFallbackVersion
-        if ($DryRun) {
-            Write-Would "download Python $($pick.Version) (embeddable, $($pick.Url)) into deps\python, add pip, and install requirements.txt there"
-            return
-        }
-        Write-Info "no Python 3.10 or newer found: setting up Python $($pick.Version) in deps\python (touches nothing else on the PC)"
-        $zip = Join-Path $Root "deps\python-$($pick.Version)-embed-amd64.zip"
+$Py7zr = 'py7zr==1.1.4'   # (pinned: update after checking a newer one)
+
+function Install-OwnPython {
+    <# python.org's embeddable Python into deps\python, checked (Get-PythonFault); one that came out damaged is downloaded and unpacked
+       once more. Touches nothing else on the PC. #>
+    $target = Join-Path $Root 'deps\python'
+    $listing = ''
+    try { $listing = Get-Text $PythonFtp } catch { Write-Warn "python.org's listing could not be read ($($_.Exception.Message)); taking $PythonFallbackVersion" }
+    $pick = Get-PythonEmbedUrl $listing $PythonMinor $PythonFallbackVersion
+    Write-Info "setting up Python $($pick.Version) in deps\python (touches nothing else on the PC)"
+    $zip = Join-Path $Root "deps\python-$($pick.Version)-embed-amd64.zip"
+    foreach ($round in 1, 2) {
         if (-not (Test-Path -LiteralPath $zip)) { Invoke-Download $pick.Url $zip "Python $($pick.Version)" }
         if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-        Expand-Zip $zip $target
+        $fault = $null
+        try { Expand-Zip $zip $target } catch { $fault = $_.Exception.Message }   # (a file an antivirus took, a cut download)
         Remove-Item -LiteralPath $zip -Force
-        # the embeddable Python ignores site-packages until its ._pth file says "import site"
-        foreach ($pth in Get-ChildItem -LiteralPath $target -Filter 'python3*._pth') {
-            $text = [IO.File]::ReadAllText($pth.FullName)
-            [IO.File]::WriteAllText($pth.FullName, $text.Replace('#import site', 'import site'))
-        }
-        $Script:Python = @((Join-Path $target 'python.exe'))
         $v = $null
-        foreach ($try in 1..5) {   # (a just-extracted program can be busy for a moment: the antivirus looks at it first)
-            $v = Test-PythonCommand $Script:Python
-            if ($v) { break }
-            Start-Sleep -Seconds 2
+        if (-not $fault) {
+            # the embeddable Python ignores site-packages until its ._pth file says "import site"
+            foreach ($pth in Get-ChildItem -LiteralPath $target -Filter 'python3*._pth') {
+                $text = [IO.File]::ReadAllText($pth.FullName)
+                [IO.File]::WriteAllText($pth.FullName, $text.Replace('#import site', 'import site'))
+            }
+            $own = @((Join-Path $target 'python.exe'))
+            foreach ($try in 1..5) {   # (a just-extracted program can be busy for a moment: the antivirus looks at it first)
+                $v = Test-PythonCommand $own
+                if ($v) { break }
+                Start-Sleep -Seconds 2
+            }
+            $fault = if ($v) { Get-PythonFault $own } else { 'python.exe does not run' }
         }
-        if (-not $v) { throw "deps\python\python.exe does not run after extracting $($pick.Url)." }
-        Write-Info "Python $v in deps\python"
+        if (-not $fault) { Write-Info "Python $v in deps\python"; return @{ Command = $own; Version = $v } }
+        if ($round -eq 1) { Write-Warn "deps\python came out damaged ($fault): once more, from a new download" }
     }
+    throw ("deps\python does not work after two downloads of $($pick.Url) ($fault). An antivirus may have taken files from it: " +
+           'add the OpenSmash folder as an exclusion, then try again.')
+}
+
+function Add-PythonPackages {
+    <# pip and requirements.txt into the chosen Python; throws when that fails. #>
     # pip, for the embeddable Python (the others have it)
     $pip = Get-PythonOutput @('-m', 'pip', '--version')
     if ($pip.Code -ne 0) {
@@ -1462,8 +1631,59 @@ function Step-Python {
         Write-Would 'run pip install -r requirements.txt'
     } else {
         Write-Info 'installing the packages (requirements.txt)'
-        if ((Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $Root 'requirements.txt'))) -ne 0) { throw 'pip could not install the packages (see above).' }
+        # (py7zr with them, in one run of pip; when that fails, the needed ones alone, and py7zr is tried by itself below)
+        $env:PIP_DISABLE_PIP_VERSION_CHECK = '1'
+        if ((Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $Root 'requirements.txt'), $Py7zr)) -ne 0 -and
+            (Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $Root 'requirements.txt'))) -ne 0) { throw 'pip could not install the packages (see above).' }
         if (-not (Test-PythonPackages)) { throw 'The packages are still missing after pip install.' }
+    }
+}
+
+function Step-Python {
+    Write-Step '[3/10] Python'
+    # The tools' packages go into a Python of OpenSmash's own (deps\venv, as on Linux and macOS), not into one
+    # installed on the PC: pip there can need administrator rights, and the launcher could later pick another.
+    # Every Python is checked first (Get-PythonFault). One on the PC that is damaged, that deps\venv cannot be made from or that the
+    # packages do not go into is left alone, and python.org's embeddable one is used instead, in deps\python.
+    $venv = Join-Path $Root 'deps\venv'
+    $found = Find-OwnPython
+    if (-not $found) {
+        $base = Find-VenvBase
+        if ($base -and $DryRun) { Write-Would "make deps\venv from Python $($base.Version) ($($base.Exe)) and install requirements.txt there"; return }
+        if ($base) {
+            Write-Info "Python $($base.Version) ($($base.Exe)): making deps\venv from it; the packages go there, not into that Python"
+            $old = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            & $base.Exe -m venv $venv | Out-Host
+            $made = $LASTEXITCODE
+            $ErrorActionPreference = $old
+            $venvPy = Join-Path $venv 'Scripts\python.exe'
+            $v = Test-PythonCommand @($venvPy)
+            $fault = if (-not $v) { 'it does not run' } elseif ($made -ne 0) { "exit code $made" } else { Get-PythonFault @($venvPy) }
+            if ($fault) {
+                Write-Warn "deps\venv could not be made from Python $($base.Version) ($fault): OpenSmash uses a Python of its own instead"
+                if (Test-Path -LiteralPath $venv) { Remove-Item -LiteralPath $venv -Recurse -Force }
+            } else { $found = @{ Command = @($venvPy); Version = $v } }
+        }
+    }
+    if ($found) {
+        Write-Info "Python $($found.Version): $($found.Command -join ' ')"
+    } else {
+        if ($DryRun) { Write-Would "download Python $PythonMinor (embeddable, from python.org) into deps\python, add pip, and install requirements.txt there"; return }
+        $found = Install-OwnPython
+    }
+    $Script:Python = @($found.Command)
+    try { Add-PythonPackages }
+    catch {
+        # (a venv of the PC's Python only: with our own, trying again changes nothing. No network fails the same way here, and
+        # Install-OwnPython then says so)
+        if ($DryRun -or $Script:Python[0] -ne (Join-Path $venv 'Scripts\python.exe')) { throw }
+        Write-Warn "$($_.Exception.Message) OpenSmash uses a Python of its own instead of deps\venv."
+        $found = Install-OwnPython
+        $Script:Python = @($found.Command)
+        Add-PythonPackages
+        # (the launcher and find_python.bat would take it first; a file of it in use: the next run of this step sees to it)
+        try { Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction Stop } catch { Write-Warn "deps\venv could not be removed: $($_.Exception.Message)" }
     }
     # deps\venv is the tools' Python only from here on, with its packages in (the launcher and find_python.bat look for this file)
     if (-not $DryRun -and $Script:Python.Count -eq 1 -and $Script:Python[0] -eq (Join-Path $Root 'deps\venv\Scripts\python.exe')) {
@@ -1480,10 +1700,10 @@ function Step-Python {
         }
     }
     # py7zr: the Mods app opens .7z mods with it when 7-Zip isn't installed (Windows' tar can't).
-    # Optional (not in requirements.txt): without it, only .7z mods need 7-Zip. Pinned: update after checking a newer one.
+    # Optional (not in requirements.txt): without it, only .7z mods need 7-Zip.
     if (-not $DryRun -and (Get-PythonOutput @('-c', 'import py7zr')).Code -ne 0) {
         Write-Info 'adding py7zr (opens .7z mods)'
-        if ((Invoke-Python @('-m', 'pip', 'install', '--quiet', 'py7zr==1.1.4')) -ne 0) { Write-Info 'py7zr could not be added: .7z mods need 7-Zip (7-zip.org)' }
+        if ((Invoke-Python @('-m', 'pip', 'install', '--quiet', $Py7zr)) -ne 0) { Write-Info 'py7zr could not be added: .7z mods need 7-Zip (7-zip.org)' }
     }
 }
 
@@ -1578,6 +1798,15 @@ function Step-PortableCompiler {
     return $false
 }
 
+$Script:CompilerLater = $false
+$Script:CompilerNow = $false
+function Test-CompilerLater {
+    <# Whether the compiler's download can be left to the build (tools\build_game.py CompilerDownload): a first install
+       with Microsoft's terms accepted. SSBU_COMPILER_LATER=0: here, before the game files, as before. #>
+    return ($AcceptLicense -and -not $BuildTools -and -not $DryRun -and -not $Script:CompilerNow -and
+            [string]$env:SSBU_COMPILER_LATER -ne '0' -and -not (Test-Path -LiteralPath (Join-Path $Root 'build\ssbu.exe')))
+}
+
 function Step-Compiler {
     Write-Step '[4/10] The compiler'
     $check = Test-Compiler
@@ -1585,7 +1814,18 @@ function Step-Compiler {
         foreach ($line in ($check.Output -split "`n")) { if ($line -match 'clang-cl|Python|toolchain') { Write-Info $line.Trim() } }
         return
     }
-    Write-Info ($check.Output -split "`n" | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1)
+    $why = $check.Output -split "`n" | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1
+    if (Test-CompilerLater) {
+        # (the license is accepted and nothing is built yet: nothing before the compile needs it - build_game.py downloads
+        # it while it prepares the game's files, and says when it could not: Step-Build then comes back here)
+        $Script:CompilerLater = $true
+        # (none found is what a new PC has, and no error: the line said "ERROR: No compiler" until 0.6.4)
+        if ($why -match 'No compiler \(clang-cl') { Write-Info 'none on this PC yet, as expected' }
+        elseif ($why) { Write-Info ('the one on this PC cannot be used: ' + ($why -replace '^\s*ERROR:\s*', '').Trim()) }
+        Write-Info 'one that needs no Visual Studio is downloaded while the game files are prepared (step 9)'
+        return
+    }
+    Write-Info $why
     if (-not $BuildTools -and (Step-PortableCompiler)) { return }
     # @(): a function's list comes back as nothing when empty and as the one item when alone
     $instances = @(Get-VsInstances)
@@ -1627,6 +1867,14 @@ function Step-Compiler {
 }
 
 # ---- step 5: SDL3 ----------------------------------------------------------------------------------------
+function Remove-SdlSymbols {
+    <# SDL3's own debugging files (lib\*\*.pdb, 20 MB): nothing here reads them. #>
+    param([string]$Dir)
+    foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $Dir 'lib') -Filter '*.pdb' -Recurse -File -ErrorAction SilentlyContinue)) {
+        try { Remove-Item -LiteralPath $f.FullName -Force } catch { }
+    }
+}
+
 function Step-Sdl3 {
     Write-Step '[5/10] SDL3 (controllers other than Xbox pads)'
     $dir = Join-Path $Root 'deps\SDL3'
@@ -1638,6 +1886,7 @@ function Step-Sdl3 {
             $ma = [regex]::Match($t, '#define SDL_MAJOR_VERSION\s+(\d+)'); $mi = [regex]::Match($t, '#define SDL_MINOR_VERSION\s+(\d+)'); $mc = [regex]::Match($t, '#define SDL_MICRO_VERSION\s+(\d+)')
             if ($ma.Success -and $mi.Success -and $mc.Success) { $v = " $($ma.Groups[1].Value).$($mi.Groups[1].Value).$($mc.Groups[1].Value)" }
         }
+        Remove-SdlSymbols $dir
         Write-Info "deps\SDL3: already there$v"
         return
     }
@@ -1660,6 +1909,7 @@ function Step-Sdl3 {
     if (-not $inner) { throw "$($asset.Name) does not hold include\SDL3 as expected." }
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
     Move-Item -LiteralPath $inner.FullName -Destination $dir
+    Remove-SdlSymbols $dir
     Remove-Item -LiteralPath $extract -Recurse -Force
     Remove-Item -LiteralPath $zip -Force
     Write-Info "deps\SDL3: SDL3 $($asset.Version)"
@@ -1773,7 +2023,7 @@ function Show-Wizard {
     $form.MinimizeBox = $false
     $form.StartPosition = [Windows.Forms.FormStartPosition]::CenterScreen
     $form.Font = New-Object Drawing.Font('Segoe UI', 9.75)
-    $ico = Join-Path $Root 'docs\assets\opensmash.ico'
+    $ico = Join-Path $Root 'media\opensmash.ico'
     if (Test-Path -LiteralPath $ico) { $form.Icon = New-Object Drawing.Icon($ico) }
 
     $intro = New-Object Windows.Forms.Label
@@ -1844,7 +2094,7 @@ function Show-Wizard {
     }
 
     $note = New-Object Windows.Forms.Label
-    $note.Text = 'Then the game is built, which takes 30 minutes to a few hours. If it stops, run OpenSmash.exe again: it carries on where it stopped.'
+    $note.Text = 'Then the game is built, which takes 10 minutes to an hour. If it stops, run OpenSmash.exe again: it carries on where it stopped.'
     $note.Location = New-Object Drawing.Point(16, ($y + 4))
     $note.Size = New-Object Drawing.Size(728, 40)
     $form.Controls.Add($note)
@@ -1952,6 +2202,20 @@ function Read-Answers {
     return $answers
 }
 
+function Test-GameFilesFirst {
+    <# (0.6.4) The folders the OpenSmash window handed over, read as soon as Python is there and before anything else is
+       downloaded: many setups stop at step 7 because the game's update is 13.0.4, another one or missing. (The compiler, 576 MB,
+       already waits for step 9 when its license was accepted in the window, but not when step 4 has to ask.) A folder that
+       will not do ends the setup now, as step 7: its words, its place in the launcher's list and in the reports. #>
+    $Script:GameFilesFirst = $null
+    if ($DryRun -or -not $NoWizard -or -not $ScriptBound.ContainsKey('Game') -or -not $ScriptBound.ContainsKey('Keys')) { return }
+    $r = Test-KeysFolder $Keys
+    if ($r.Ok) { $r = Test-GameFolder $Game $Keys }
+    if (-not $r.Ok) { $null = Step-GameFiles; return }   # (which throws it; a folder that reads now after all goes on)
+    $Script:GameFilesFirst = $r   # (step 7 need not read the folder again)
+    Write-Info 'your game files were read: they are what OpenSmash needs'
+}
+
 function Step-GameFiles {
     Write-Step '[7/10] Your game files'
     $detected = Get-DetectedFolders
@@ -1972,7 +2236,7 @@ function Step-GameFiles {
         foreach ($pair in @(
             @{ Name = 'keys'; Result = (Test-KeysFolder $Keys) },
             @{ Name = 'firmware'; Result = (Test-FirmwareFolder $fw) },
-            @{ Name = 'game'; Result = (Test-GameFolder $Game $Keys) }
+            @{ Name = 'game'; Result = $(if ($Script:GameFilesFirst) { $Script:GameFilesFirst } else { Test-GameFolder $Game $Keys }) }
         )) {
             Write-Info "$($pair.Name): $($pair.Result.Text)"
             if (-not $pair.Result.Ok -and -not $DryRun) { throw $pair.Result.Text }
@@ -2090,6 +2354,11 @@ function Step-Build {
     $releaseTag = [string]$env:OPENSMASH_RELEASE_TAG
     $gameDll = $releaseTag -match '^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$'
     if ($gameDll) { $build += '--game-dll' }
+    # (test/os-opt) a test build (tools\test_build.txt): built as a release is (the game DLL), but its runtime is the one
+    # compiled here from these sources - never a release's prebuilt one (tools/runtime_fetch.py refuses too)
+    $testBuild = Test-Path (Join-Path $Root 'tools\test_build.txt')
+    if ($testBuild -and -not $gameDll) { $gameDll = $true; $build += '--game-dll' }
+    if ($testBuild) { $env:SSBU_PREBUILT_RUNTIME = '0' }
     if ($BuildAfterUpdate) { $build += '--no-input' }   # (the launcher's: nobody to answer a folder question there)
     if ($DryRun) { Write-Would ('run: ' + ($Script:Python -join ' ') + ' ' + ($build -join ' ')); return $false }
     # (an update of the mod manager or other tools only: the game is as it was, no build - its own check. A release's
@@ -2114,13 +2383,24 @@ function Step-Build {
         if ((Invoke-Python @((Join-Path $Root 'tools\online_files.py'), (Join-Path $Root 'build'))) -ne 0) {
             Write-Warn 'the Discord files could not be fetched (see above): no Discord sign-in in the game until they are; Play in the launcher tries again'
         }
+        # (SSBU_COMPACT or "Save disk space": the objects and the compiler stored compressed, as after a build -
+        # tools\compact.py, files already compressed are skipped; never a reason to fail the update)
+        $null = Invoke-Python @((Join-Path $Root 'tools\compact.py'), '--setting')
         return $true
     }
     if ($SkipBuild) { Write-Info 'the program, fonts, data, DLC and fighters; not the build itself (-SkipBuild)' }
-    else { Write-Info 'the program, fonts, data, DLC and fighters, then the build: 30 minutes to a few hours' }
-    if ((Invoke-Python $build) -ne 0) { throw 'The build stopped (the message above says why). Fix that, then run OpenSmash.exe again: it carries on where it stopped.' }
+    else { Write-Info 'the program, fonts, data, DLC and fighters, then the build: 10 minutes to an hour' }
+    if ($Script:CompilerLater) { $build += '--accept-license' }
+    $code = Invoke-Python $build
+    if ($code -eq 3 -and $Script:CompilerLater) {   # (build_game.py COMPILER_FAILED: the other ways, as before the build)
+        Write-Warn 'the compiler could not be set up in the background (see above): trying again now'
+        $Script:CompilerNow = $true
+        Step-Compiler
+        $code = Invoke-Python $build
+    }
+    if ($code -ne 0) { throw 'The build stopped (the message above says why). Fix that, then run OpenSmash.exe again: it carries on where it stopped.' }
     if ($SkipBuild) { return $false }
-    if ($gameDll -and (Test-Path (Join-Path $Root 'build\ssbu_game.dll'))) {
+    if ($gameDll -and -not $testBuild -and (Test-Path (Join-Path $Root 'build\ssbu_game.dll'))) {
         if ((Invoke-Python @((Join-Path $Root 'tools\runtime_fetch.py'), $releaseTag)) -ne 0) {
             Write-Warn "the prebuilt runtime of $releaseTag could not be put in place (see above): the runtime built here stays"
         }
@@ -2247,6 +2527,16 @@ function Invoke-UpdateGameBuild {
 }
 
 # ---- step 10: shaders --------------------------------------------------------------------------------------------
+function Test-PreReleaseLauncherStays {
+    <# (0.6.4) Whether the OpenSmash.exe here is a pre-release's of a version newer than the release $Tag: it then stays.
+       0.6.4-rc.1's install ended by putting v0.6.3's launcher in its place, as the latest release's. #>
+    param([string]$Version, [string]$Tag)
+    $v = [regex]::Match($Version, '^(\d+\.\d+\.\d+)-')
+    $t = [regex]::Match($Tag, '^v?(\d+\.\d+\.\d+)$')   # (a pre-release's tag: the launcher named it, OPENSMASH_RELEASE_TAG)
+    if (-not $v.Success -or -not $t.Success -or $v.Groups[1].Value -eq '0.0.0') { return $false }
+    return ([version]$v.Groups[1].Value) -gt ([version]$t.Groups[1].Value)
+}
+
 function Update-LauncherExe {
     <# OpenSmash.exe never replaced itself: v0.3.0-alpha.1 and alpha.2 have no updater, alpha.3 and later fetch the
        source only, and only a PC with the .NET SDK rebuilds one. So, on a copy that follows the versioned releases,
@@ -2268,11 +2558,16 @@ function Update-LauncherExe {
     }
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
     if (Test-Path -LiteralPath (Join-Path $Root '.git')) { return $false }   # (a checkout builds its own: tools\build_launcher.ps1)
+    # (test/os-opt: a test build's zip carries its own OpenSmash.exe, newer than the latest release: it stays, else
+    # the release's launcher would take its place and, at its next update check, put the release's sources back)
+    if (Test-Path -LiteralPath (Join-Path $Root 'tools\test_build.txt')) { Write-Info 'launcher: a test build keeps its own OpenSmash.exe'; return $false }
     # A launcher that rebuilds itself after an update (this one, on a PC with the .NET SDK) says so: it is left to that.
     # Older launchers never rebuild, so without the word the release's is put here, SDK or not.
     if ($env:OPENSMASH_LAUNCHER_REBUILDS -eq '1') { return $false }
     $tag = Get-UpdateRef
     if (-not $tag) { Write-Warn "launcher: GitHub did not say which release is the latest ($($Script:UpdateRefProblem)); this one stays"; return $false }
+    $here = [string](Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+    if (Test-PreReleaseLauncherStays $here $tag) { Write-Info "launcher: OpenSmash.exe $here is newer than ${tag}'s: it stays"; return $false }
     # following main (or no release yet): main's own build, published as the prerelease $MainLauncherTag
     $label = $tag
     if ($tag -eq $UpdateBranch) { $tag = $MainLauncherTag; $label = $UpdateBranch }
@@ -2326,11 +2621,40 @@ function Step-Launcher {
     }
 }
 
+function Start-Compact {
+    <# "Save disk space" after a first build (tools\compact.py: the game library, the objects and the compiler stored compressed
+       by Windows, ~17 s) in the background beside the shaders, not before them: SSBU_COMPACT_LATER, which Main sets and
+       build_game.py reads. Returns the process, or $null. #>
+    if ($env:SSBU_COMPACT_LATER -ne '1') { return $null }
+    $pre = @($Script:Python | Select-Object -Skip 1)
+    $line = Join-CommandLine ($pre + @((Join-Path $Root 'tools\compact.py'), '--setting', '--beside'))
+    try {
+        $p = Start-Process -FilePath $Script:Python[0] -ArgumentList $line -NoNewWindow -PassThru `
+            -RedirectStandardOutput (Join-Path $Root 'build\compact.log') -RedirectStandardError (Join-Path $Root 'build\compact_errors.log')
+        $null = $p.Handle   # (kept open, or ExitCode is not there later)
+        return $p
+    } catch { return $null }   # (Wait-Compact then does it in the foreground)
+}
+
+function Wait-Compact {
+    param($Process)
+    if ($env:SSBU_COMPACT_LATER -ne '1') { return }
+    if ($Process) {
+        $Process.WaitForExit()
+        Get-Content -LiteralPath (Join-Path $Root 'build\compact.log') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    }
+    if (-not $Process -or $Process.ExitCode -ne 0) { $null = Invoke-Python @((Join-Path $Root 'tools\compact.py'), '--setting') }
+    # (a slow disk: nothing was stored beside the shaders, so it is done now that they are made - tools\compact.py LATER; it pauses
+    # while the game runs, and the launcher goes on with it when this window is closed)
+    if (Test-Path -LiteralPath (Join-Path $Root 'build\compact_later.txt')) { $null = Invoke-Python @((Join-Path $Root 'tools\compact.py'), '--setting', '--later') }
+}
+
 function Step-Shaders {
     param([hashtable]$Answers, [bool]$Built)
     Write-Step '[10/10] Shaders'
     if (-not $Answers.Shaders) { Write-Info 'not wanted (`python tools\shader_aot.py` does it any time)'; return }
     if ($DryRun -or -not $Built) { Write-Would 'ask low, medium, or high, then compile the shaders in this window'; return }
+    $compact = Start-Compact
     Write-Host ''
     Write-Host 'How hard should this PC work on the shaders? low keeps it usable, high finishes sooner.'
     Write-Host 'SHADER_PRIORITY?'
@@ -2343,7 +2667,10 @@ function Step-Shaders {
     $py = @((Join-Path $Root 'tools\shader_aot.py'), '--priority', $choice)
     if ((Invoke-Python $py) -ne 0) {
         Write-Warn 'the shader compile stopped (see above). What finished is kept; `python tools\shader_aot.py` runs the rest.'
+        $full = Get-FullDiskAdvice $Root
+        if ($full) { Write-Warn $full }
     }
+    Wait-Compact $compact
 }
 
 function Main {
@@ -2354,6 +2681,7 @@ function Main {
         Write-Host "  $Root"
         if ($DryRun) { Write-Host '  dry run: saying what each step would do, doing nothing' -ForegroundColor DarkGray }
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        Clear-PythonVariables
         if ($PythonOnly) {
             Step-Python
             return 0
@@ -2391,11 +2719,18 @@ function Main {
         Step-CheckPc
         Step-Python
         if (-not $Script:Python) { Write-Host ''; Write-Host '(dry run) the later steps need Python; stopping here' -ForegroundColor DarkGray; return 0 }
+        Test-GameFilesFirst
         Step-Compiler
         Step-Sdl3
         Step-Codecs
         $answers = Step-GameFiles
         Step-Extras $answers
+        # (what "Save disk space" compresses after the build: beside the shaders when they follow; SSBU_COMPACT_LATER=0: before them)
+        # (and the shaders' list and the known ones begun beside the link: recomp.py early_shaders; SSBU_SHADERS_EARLY=0: after the build)
+        if ($answers.Shaders -and -not $DryRun -and -not $SkipBuild) {
+            if (-not $env:SSBU_COMPACT_LATER) { $env:SSBU_COMPACT_LATER = '1' }
+            if (-not $env:SSBU_SHADERS_EARLY) { $env:SSBU_SHADERS_EARLY = '1' }
+        }
         $built = Step-Build $answers
         if ($built) { Step-StaleShaders }
         # the launcher before the shaders (an hour or more on some PCs): the game can be played while they compile,
@@ -2421,6 +2756,8 @@ function Main {
         Write-Host ''
         Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
         if ($_.ScriptStackTrace) { Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray }
+        $full = Get-FullDiskAdvice $Root
+        if ($full) { Write-Host $full -ForegroundColor Yellow }
         # (the launcher's installer window keeps its own copy, build\logs\installer_window.log; the transcript may be off)
         if ([string]$_.Exception.Message -match 'Application Control policy|WinError 4551|\b4551\b|C0E90002') { Write-Host $SmartAppControlAdvice -ForegroundColor Yellow }
         # (0.6.2: the full path, always - "see build\bootstrap.log" sent players to the wrong folder)

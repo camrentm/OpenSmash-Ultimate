@@ -125,7 +125,7 @@ public sealed partial class ClassicSurface
         int n = files ? windows ? 5 : 4 : SaveDiskSupported ? 6 : 5; float h = (n > 5 ? 56 : n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 5 ? 12 : n > 4 ? files ? 13 : 15 : 18) * s;
         string note = files ? windows ? "Building downloads Microsoft's compiler, about 570 MB." : "Missing build tools are installed first. Your system may ask for your password." : "";
         bool tight = files && ShortOfSpace;
-        if (tight) note = OpenSmash.Launcher.UiLocale.Format("Only {0} GB free on this drive. Building needs about {1} GB.", Math.Floor(FreeSpace(Project!.Root)!.Value), BuildSpace(Project));
+        if (tight) note = OpenSmash.Launcher.UiLocale.Format("Only {0} GB free on this drive. Building needs about {1} GB.", Math.Floor(FreeSpace(Project!.Root)!.Value), BuildSpace(Project, SaveDiskOn));
         float all = n * h + (n - 1) * gap, room = foot - 146 * s - down - 116 * s, y = 146 * s + down + Math.Max(8 * s, (room - all) * .45f); int i = 0;
         // (the chosen row last: its frame lies over its neighbours)
         var rows = new List<(string Id, Action<float, int> Paint)>();

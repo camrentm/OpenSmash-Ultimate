@@ -307,6 +307,7 @@ namespace OpenSmash.Launcher
                 {
                     try { _shaderProc.Kill(entireProcessTree: true); } catch { }
                 }
+                StopStoring();
                 if (!_maintenanceRestartRequested && _maintenanceProcess != null && !_maintenanceProcess.HasExited)
                 {
                     try { _maintenanceProcess.Kill(entireProcessTree: true); } catch { }
@@ -318,6 +319,11 @@ namespace OpenSmash.Launcher
             {
                 NewsReadReload();
                 if (_view == "mods" && !Busy) UpdateMods();   // (2026-12-20: mods put in the folder by hand show up; there is no REFRESH any more)
+                // (0.6.4) a game that fell back to Direct3D 11, whose shaders the preparation left out on a Vulkan PC
+                // (tools/shader_aot.py dxbc_skip): they are made now, in the background, as at the launcher's start
+                if (_gameLaunched && _built && !Busy && (_gameProcess == null || _gameProcess.HasExited) && (_shaderProc == null || _shaderProc.HasExited)
+                    && Environment.GetEnvironmentVariable("OPENSMASH_SHADERS_AUTO") != "0" && OpenSmash.Core.ShaderParts.Direct3D11Drawn(_repo) && !ShadersDone())
+                    StartShaders("low");
                 if (_settingsLoaded) { ReloadSettingsIfChanged(); return; }
                 string before = _rendererIni;
                 ReadRendererIni();
@@ -333,6 +339,9 @@ namespace OpenSmash.Launcher
                     await BootUpdateAsync();
                     if (IsDisposed || _closingForUpdate) return;
                 }
+                BetaData.AtStart(_repo, this);   // (a pre-release: what it sends, said once; then what waits is sent)
+                // (0.6.4, Save disk space by default: the game file the data is read from moved or gone - said now, and asked for)
+                if (GameFolder.IsBuilt(_repo)) GameSourceReady(atStart: true);
                 AskShadersIfNeeded();
                 _ = EnsureOwnPythonAsync();   // (not awaited: the launcher does not wait for pip, nor stop if it fails)
                 UpdateMods();
@@ -469,6 +478,7 @@ namespace OpenSmash.Launcher
                     BeginInvoke(() =>
                     {
                         if (gen == _modsGen && !IsDisposed) ApplyModStatus(code, output);
+                        if (!IsDisposed && RestToStore && ShadersDone()) StoreTheRest();   // (a plugin build stopped it: OsMods)
                         done.TrySetResult(true);
                     });
                 }
@@ -1151,7 +1161,7 @@ namespace OpenSmash.Launcher
             finally
             {
                 ClearLoad();
-                if (shadersStopped) AskShadersIfNeeded();   // (carries on where it stopped)
+                if (shadersStopped || RestToStore) AskShadersIfNeeded();   // (carries on where it stopped)
             }
         }
 
@@ -1187,11 +1197,13 @@ namespace OpenSmash.Launcher
         // that takes.
         bool _gameBuildRecompiles;
 
-        internal const string RecompileMessage =
-            "This update writes the game's code again and compiles what changed: about 10 minutes on a 6-core PC, longer on slower ones. Leave OpenSmash open until it says the game is current.";
+        internal static string RecompileMessage(int minutes) =>
+            "This update writes the game's code again and compiles what changed: about " + (minutes > 0 ? minutes : 10) + " minutes on a 6-core PC, longer on slower ones. Leave OpenSmash open until it says the game is current.";
 
-        /// <summary>The build writes the game's C again (tools\progress.py: "(writing the C code: main, 1 of 106 modules)").</summary>
-        internal static bool GameBuildWritesC(string line) => line.Contains("(writing the C code: ", StringComparison.Ordinal);
+        /// <summary>The build compiles code of the game again (tools\progress.py: "(writing the C code: main, 1 of 106 modules)",
+        /// "(compiling the game: 20 of 1,608 files)"). A plugin's module alone, the runtime or a link is not that.</summary>
+        internal static bool GameBuildRecompiles(string line) =>
+            Regex.IsMatch(line ?? "", @"\((?:writing the C code: |compiling )(?:the game|main|rtld|(?:sub)?sdk\d*|lua2cpp_\w+)[,:] ");
 
         /// <summary>The load label for a build line with a percent: what is built, the percent and the build's time left.</summary>
         internal static string GameBuildLabel(int pct, string line, bool recompiles)
@@ -1200,15 +1212,28 @@ namespace OpenSmash.Launcher
             return (recompiles ? "Recompiling the game" : "Building the game") + " — " + pct + "%" + (left.Success ? " · " + left.Value : "");
         }
 
+        OpenSmash.Core.BetaInstall? _betaInstall;   // (an update under way in a pre-release: its times and steps)
+        Task _betaInstallSaved = Task.CompletedTask;
+
+        void BetaUpdateOver(string why, string output)
+        {
+            var b = _betaInstall;
+            _betaInstall = null;
+            if (b != null)
+                _betaInstallSaved = b.FinishAsync(why.Length == 0, null, why, null, new[] { Path.Combine(_repo, "install.log"), UpdateOutputLog(_repo) }, OpenSmash.Core.Updater.InstalledCommit(_repo),
+                                                  new[] { _account?.Me?.Username }, s => OpenSmash.Core.Updater.Log(_repo, s), output);
+        }
+
         void NoteGameBuildLine(string line)
         {
+            _betaInstall?.Line(line);
             if (string.IsNullOrWhiteSpace(line)) return;
             string detail = line.Trim();
             float progress = -1;
-            if (!_gameBuildRecompiles && GameBuildWritesC(detail))
+            if (!_gameBuildRecompiles && GameBuildRecompiles(detail))
             {
                 _gameBuildRecompiles = true;
-                try { BeginInvoke(new Action(() => { if (_updateApplying) { _updateMessage = RecompileMessage; Invalidate(); } })); }
+                try { BeginInvoke(new Action(() => { if (_updateApplying) { _updateMessage = RecompileMessage(_release?.GameBuildMinutes ?? 0); Invalidate(); } })); }
                 catch (ObjectDisposedException) { }
                 catch (InvalidOperationException) { }
             }
@@ -1250,6 +1275,7 @@ namespace OpenSmash.Launcher
             }
             _lastUpdateFailed = false; _lastUpdateWhy = "";
             _updateApplying = true;
+            _gameBuildRecompiles = false;   // (a try before this one)
             _updateState = "updating";
             _updateMessage = "Updating OpenSmash\u2026";
             _updateDetail = "";
@@ -1280,10 +1306,11 @@ namespace OpenSmash.Launcher
                 beforeLauncherFingerprint = ReleaseMode ? "" : await Task.Run(() => LauncherBuildInputsFingerprint(_repo));   // (a release brings its launcher built: no sources needed)
                 string script = GameFolder.Installer(_repo);
                 if (!File.Exists(script)) throw new FileNotFoundException("tools\\install_opensmash.ps1 is missing.");
+                _betaInstall = OpenSmash.Core.BetaInstall.Start(_repo, "update", GameFolder.Version(_repo));   // (a pre-release's own data: null in a stable one)
                 string installer = File.ReadAllText(script);
                 if (!InstallerTakesUpdateOnly(installer)) await RefreshOldInstallerAsync(script);
                 else await RefreshInstallerWithoutShortUnpackAsync(script, installer);
-                var result = await Task.Run(() => RunPowerShellUpdate(script));
+                var result = await Task.Run(() => RunPowerShellUpdate(script, onLine: _betaInstall == null ? null : _betaInstall.Line));
                 output = result.Output;
                 SaveUpdateOutput(_repo, result.Code, output);   // (0.6.2, A014D85F: "OPEN THE LOG" had nothing of this)
                 launcherSwapped = output.Contains("The launcher was updated too");   // (the installer put the latest release's OpenSmash.exe here)
@@ -1355,9 +1382,11 @@ namespace OpenSmash.Launcher
                     if (File.Exists(GameBuildPendingPath)) File.Delete(GameBuildPendingPath);
                     if (File.Exists(LauncherBuildPendingPath))
                     {
+                        BetaUpdateOver("", output);
                         ScheduleLauncherBuildAndRestart();
                         MessageBox.Show(this, "The game is current. OpenSmash will close briefly to rebuild the launcher, then reopen.",
                             "OpenSmash update", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        await Task.WhenAny(_betaInstallSaved, Task.Delay(8000));
                         Close();
                         return;
                     }
@@ -1372,6 +1401,7 @@ namespace OpenSmash.Launcher
             }
 
             _updateApplying = false;
+            BetaUpdateOver(why, output);
             _lastUpdateFailed = why.Length > 0; _lastUpdateWhy = why;
             bool quiet = BootScreenOn;   // (0.6.0: the start screen says it, no message box)
             if (why.Length > 0)
@@ -1406,6 +1436,7 @@ namespace OpenSmash.Launcher
             if (launcherSwapped && quiet && why.Length == 0)
             {   // (0.6.0: the installer put the release's launcher here: it is started, as after a self-update)
                 OpenSmash.Core.Updater.Log(_repo, "the installer replaced the launcher: starting it");
+                await Task.WhenAny(_betaInstallSaved, Task.Delay(8000));
                 try { OpenSmash.Core.Updater.StartUpdated("--updated"); CloseForNewLauncher(); return; } catch { }
             }
             if (launcherSwapped && !_closingForUpdate)
@@ -1850,6 +1881,7 @@ namespace OpenSmash.Launcher
             }
             if (UiLocale.Message(this, UiLocale.Interpolate($"Move dump\\ and build\\ into {target}?\n\nClose the game first. A link is left in their place, so everything finds them where they were. This can take a while."),
                                 "OpenSmash", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            StopStoring();
             _storageBusy = true; _storageText = UiLocale.Text("Moving the folders to ") + target + UiLocale.Text("… (don't start the game)"); Invalidate();
             string output = "";
             int code = await Task.Run(() => RunPython(new[] { Path.Combine(_repo, "tools", "data_location.py"), "--move", target }, out output));
@@ -1896,6 +1928,7 @@ namespace OpenSmash.Launcher
         {
             var all = new List<string> { Path.Combine(_repo, "tools", "os_mods.py") };
             all.AddRange(args);
+            StopStoring();   // (it may build plugins and link the game; UpdateMods after it goes on with the storing)
             int code = RunPython(all.ToArray(), out string output, onLine);
             ModManagerProcess.ValidateResult(code, output);
             return code;
@@ -2223,7 +2256,8 @@ namespace OpenSmash.Launcher
         bool _persisting;
 
         // "Save disk space" (Settings > Storage): config\save_disk.txt, which the installer and tools\build_game.py read
-        // at every build (OpenSmash.Core DiskSpace.cs). Off by default; written at once, like the other switches.
+        // at every build (OpenSmash.Core DiskSpace.cs). On by default in a new install since 0.6.4; written at once, like
+        // the other switches.
         bool _saveDisk;
 
         void ToggleSaveDisk()
@@ -4454,7 +4488,8 @@ namespace OpenSmash.Launcher
 
         void AskShadersIfNeeded()
         {
-            if (!_built || ShadersDone()) return;
+            if (!_built) return;
+            if (ShadersDone()) { StoreTheRest(); return; }
             // The shaders are always prepared, in the background at low priority (tools/shader_aot.py: the Vulkan
             // renderer's first, then the graphics driver's pipelines, then Direct3D 11's; it pauses while the game
             // runs and carries on where it stopped), so no first match compiles them: asking let a player answer
@@ -4490,13 +4525,20 @@ namespace OpenSmash.Launcher
             // a newer glslang's library part is not checked: the game makes those in play.
             var spv = Regex.Match(header, @"#define SHADER_CACHE_SPV_VERSION \(SHADER_CACHE_VERSION \* 100 \+ (\d+)\)");
             string want = spv.Success ? "\nspirv g" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(spv.Groups[1].Value)) + "." : "\nspirv ";
-            // Auto may fall back from Vulkan to Direct3D 11 (no Vulkan device, or one that fails): its programs must be this
-            // DXBC revision's too (#567 raised it), so only an explicit Vulkan asks for the SPIR-V alone.
+            // (an AMD card's translation, #353: its names are the version + SHADER_CACHE_SPV_EXACT_F16; the preparation makes
+            // it on a PC whose cards are all AMD's - tools/shader_aot.py amd_only_auto - and it counts as done too)
+            var exact = Regex.Match(header, @"#define SHADER_CACHE_SPV_EXACT_F16 (\d+)");
+            string wantExact = spv.Success && exact.Success ? "\nspirv g" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(spv.Groups[1].Value) + int.Parse(exact.Groups[1].Value)) + "." : want;
+            // Auto may fall back from Vulkan to Direct3D 11 (no Vulkan device, or one that fails): its programs must then be
+            // this DXBC revision's too (#567 raised it). 0.6.4: only once it did fall back here (OpenSmash.Core ShaderParts:
+            // the last game drew with Direct3D 11, or auto gave Vulkan up); until then the SPIR-V alone is the preparation,
+            // as tools/shader_aot.py dxbc_skip leaves the Direct3D 11 pass out (about 50 minutes and 1.7 GB less).
             string renderer = RendererAsked();
             if (renderer != "direct3d11" && File.Exists(Path.Combine(_repo, "build", "ssbu_glslang.dll")))
             {
-                if (!text.Contains(want)) return false;
+                if (!text.Contains(want) && !text.Contains(wantExact)) return false;
                 if (renderer == "vulkan") return true;
+                if (!OpenSmash.Core.ShaderParts.DxbcAlways() && !OpenSmash.Core.ShaderParts.Direct3D11Drawn(_repo)) return true;
             }
             var dxbc = Regex.Match(header, @"#define SHADER_CACHE_DXBC_VERSION \(SHADER_CACHE_VERSION \* 100 \+ (\d+)\)");
             return !dxbc.Success || Regex.IsMatch(text, @"(?m)^dxbc v" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(dxbc.Groups[1].Value)) + @"\r?$");
@@ -4506,11 +4548,33 @@ namespace OpenSmash.Launcher
         // holds it and build\ssbu_game.dll: a game build that links them stops it first. true when it was running.
         bool StopShadersForBuild()
         {
+            bool storing = StopStoring();   // (it may hold the files the link reads or writes)
+            if (storing && (_shaderProc == null || _shaderProc.HasExited)) return true;
             if (!OpenSmash.Core.Updater.BuildStopsShaders() || _shaderProc == null || _shaderProc.HasExited) return false;
             try { _shaderProc.Kill(entireProcessTree: true); _shaderProc.WaitForExit(10000); } catch { }
             _shaderUi = false;
             OpenSmash.Core.Updater.Log(_repo, "Prepare Shaders stopped for the game build (it carries on after it)");
             Invalidate();
+            return true;
+        }
+
+        // (0.6.4) What a build on a slow disk left to be stored compressed (tools/compact.py LATER): after the shaders, in the
+        // background, paused while the game runs, stopped for a build and with the launcher; the next start goes on with it.
+        Process? _storeProc;
+        bool RestToStore => File.Exists(Path.Combine(_repo, "build", "compact_later.txt"));
+
+        void StoreTheRest()
+        {
+            if (!RestToStore || !_built || Busy || _hdrBusy || _maintenanceBuildUi || (_shaderProc != null && !_shaderProc.HasExited) || (_storeProc != null && !_storeProc.HasExited)) return;
+            var psi = new ProcessStartInfo { FileName = _pythonExe, WorkingDirectory = _repo, UseShellExecute = false, CreateNoWindow = true };
+            foreach (string a in new[] { Path.Combine(_repo, "tools", "compact.py"), "--setting", "--later" }) psi.ArgumentList.Add(a);
+            try { _storeProc = Process.Start(psi); } catch { }
+        }
+
+        bool StopStoring()
+        {
+            if (_storeProc == null || _storeProc.HasExited) return false;
+            try { _storeProc.Kill(entireProcessTree: true); _storeProc.WaitForExit(10000); } catch { }
             return true;
         }
 
@@ -4543,7 +4607,7 @@ namespace OpenSmash.Launcher
             proc.ErrorDataReceived += (_, e) => { if (e.Data != null) try { BeginInvoke(() => NoteShaderLine(e.Data)); } catch (InvalidOperationException) { } };
             proc.Exited += (_, _) =>
             {
-                try { BeginInvoke(() => { _shaderUi = false; Invalidate(); }); } catch (InvalidOperationException) { }
+                try { BeginInvoke(() => { _shaderUi = false; Invalidate(); if (ShadersDone()) StoreTheRest(); }); } catch (InvalidOperationException) { }
             };
             try
             {
@@ -4901,6 +4965,7 @@ namespace OpenSmash.Launcher
                     UiLocale.Message("The game isn't built here yet.", "OpenSmash");
                     return;
                 }
+                if (!GameSourceReady()) return;   // (the game file the data is read from is not there: LauncherForm.GameSource.cs)
                 SetLoad("STARTING THE GAME", -1);
                 await Task.Run(EnsureOnlineFiles);
                 // Same start as Play SSBU.bat: build\ssbu.exe dump\modules --status 30 --online

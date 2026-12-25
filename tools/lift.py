@@ -10,6 +10,7 @@ import struct
 from collections import Counter
 
 import regcache
+import vcache
 from a64 import BASE, CONDS, M64, Unsupported, const, gpr_defs, reg, sx, ty, wr  # noqa: F401 (re-exported)
 from lift_simd import SimdMixin
 
@@ -86,6 +87,17 @@ DYNAMIC_JUMPS = os.environ.get("SSBU_DYNAMIC_JUMPS") == "1"   # (recomp.py: for 
 # optimiser in knots for half an hour; they stay as they were (the two forms call each other
 # freely: the context is right at every call and return either way).
 REGCACHE_MAX = 20000
+# SSBU_VCACHE=1 (default off): the vector registers in C locals too (tools/vcache.py), where the register cache is on.
+# =2: v8-v15 kept in their locals across a plain call, as regcache keeps x19-x28 (vcache.apply's abi).
+VCACHE = {"", "0"}.isdisjoint({os.environ.get("SSBU_VCACHE", "0")}) and (2 if os.environ.get("SSBU_VCACHE") == "2" else 1)
+# SSBU_ICACHE=1 (default off): every blr and every br that is not a jump table keeps its last target in a cache of its
+# own (recomp.h RtCache / rt_target, as the import stubs already do): a hit calls the function with no rt_lookup. The
+# cache holds what rt_lookup returned for that address. That changes only where host.c empties its lookup_cache (a
+# Skyline hook installed: the hooked address then gives the hook; a module mapped); modules are never unloaded. So each
+# such cache starts as {1, 0} (host.c RT_SITE_TAG): the runtime records it at its first fill and empties it there too.
+# rt_lookup_cached does not keep `unresolved` (it reads which import it was each time).
+ICACHE = os.environ.get("SSBU_ICACHE", "0") not in ("", "0")
+PAD_INDEX = os.environ.get("SSBU_LIFT_PAD_INDEX", "1").strip() != "0"   # (Lifter.pad_at)
 ANY_SP = 1 << 62   # (a landing pad's flag: it takes any sp - recomp.adr_landing_pads)
 # Skyline plugins (recomp.build sets SSBU_FLAGS_XFER): LLVM's machine outliner makes helpers a `bl`
 # reaches that end in a compare the caller then branches on (Rust's integer formatting does), so
@@ -108,6 +120,7 @@ def mark_syncs(s, exact=False):
     statement's direct call is to an exact-callee (tools/hooks.txt)."""
     s = _RE_CALL.sub(r"\1@E@@S@ \2 @R@" if exact else r"\1@S@ \2 @R@", s)
     s = s.replace("rt_lookup(t_)(c);", "@S@ rt_lookup(t_)(c); @R@")
+    s = s.replace("rt_target(t_, &k_)(c);", "@S@ rt_target(t_, &k_)(c); @R@")   # (ICACHE)
     s = _RE_SVC.sub(r"@S@ \1 @R@", s)
     s = s.replace("if (!RT_SETJMP(*rt_setjmp(c))) X(0) = 0;", "@F@ if (!RT_SETJMP(*rt_setjmp(c))) X(0) = 0; else { @A@ }")
     s = _RE_PAD.sub(r"if (lp_) { @A@ \1 }", s)
@@ -191,6 +204,7 @@ class Lifter(SimdMixin):
         self.table_at = {}       # per function: index of `br` -> set of target offsets
         self.unresolved = []     # table-style `br` sites whose table could not be found
         self.assumed = 0         # tables accepted by validation rather than proof
+        self.vcached = 0         # functions with their vector registers in locals (VCACHE)
         self.xfer = os.environ.get("SSBU_FLAGS_XFER") == "1"   # (FLAGS_IN / FLAGS_OUT)
 
     # ------------------------------------------------------------------ function
@@ -232,6 +246,7 @@ class Lifter(SimdMixin):
         if here:   # (the last word in the instruction's place, so the jump table analysis sees it)
             self.words = tuple(here[start + i * 4][-1] if start + i * 4 in here else w for i, w in enumerate(self.words))
         self.sites = self.pads.get(start, [])
+        self._pad_at = None   # (landing's index of self.sites: pad_at)
         self.leaders.update(lp & ~ANY_SP for _s, _e, lp in self.sites)   # entered from an exception
         self.analyze_tables()
         reasons = Counter()
@@ -264,11 +279,21 @@ class Lifter(SimdMixin):
         elif falls:
             body.append((None, f'rt_trap(c, {const(self.base + self.fend)}, "fell off the end of a function");', False))
         decl = []
-        if REGCACHE and len(self.words) <= REGCACHE_MAX and not any(start <= o < self.fend for o in self.inline) and not switch:
-            # (not where a code patch switches: the register cache reads one instruction a statement)
-            decl, cached = regcache.apply([(pc, mark_syncs(s, pc in self.exact_sites), f) for pc, s, f in body], self.leaders,
+        one_each = not switch and all(len(ws) == 1 for ws in here.values())
+        if REGCACHE and len(self.words) <= REGCACHE_MAX and not any(start <= o < self.fend for o in self.inline) and one_each:
+            # (not where a code patch switches or is of several words: the register cache reads one instruction a statement)
+            marked = [(pc, mark_syncs(s, pc in self.exact_sites), f) for pc, s, f in body]
+            vdecl = []
+            if VCACHE:
+                careful = bool(self.sites) or any("rt_setjmp" in s for _pc, s, _f in body)
+                v = vcache.apply(marked, careful, start in self.exact_callers, VCACHE == 2)
+                if v is not None:
+                    vdecl, marked = v
+                    self.vcached += 1
+            decl, cached = regcache.apply(marked, self.leaders,
                                           bool(self.sites) or any("rt_setjmp" in s for _pc, s, _f in body),
                                           start in self.exact_callers)
+            decl = vdecl + decl
             body = [(pc, s, f) for (pc, s), (_pc, _s, f) in zip(cached, body)]
         head = f"void {name}(Cpu *c)" if wrapper else self.entry(start)
         pair = any("ex_w" in s for _pc, s, _f in body)   # (ldxp / stxp of X registers: the second doubleword)
@@ -332,6 +357,8 @@ class Lifter(SimdMixin):
         return self.landing(ret, f"X(30) = {const(self.base +ret)}; {called}(c);")
 
     def call_indirect(self, rn, ret):
+        if ICACHE and not self.xfer:
+            return self.landing(ret, f"{{ static RtCache k_ = {{1, 0}}; u64 t_ = {reg(rn)}; X(30) = {const(self.base +ret)}; rt_target(t_, &k_)(c); }}")
         if self.xfer:
             return self.landing(ret, f"{{ u64 t_ = {reg(rn)}; {FLAGS_OUT} X(30) = {const(self.base +ret)}; rt_lookup(t_)(c); {FLAGS_IN} }}")
         return self.landing(ret, f"{{ u64 t_ = {reg(rn)}; X(30) = {const(self.base +ret)}; rt_lookup(t_)(c); }}")
@@ -340,14 +367,42 @@ class Lifter(SimdMixin):
         """A call an exception may unwind through into a landing pad of this function: the
         native unwinder (rt_unwind_jumpto) raises a host exception naming the pad and the stack
         pointer of the frame it resumes, and the frame whose call that is takes it."""
-        pc = ret - 4
-        for s, e, lp in self.sites:
-            any_sp, lp = lp & ANY_SP, lp & ~ANY_SP   # (a pad that sets its own sp: recomp.adr_landing_pads)
-            if s <= pc + 3 < e and self.fstart <= lp < self.fend:
-                return (f"{{ u64 sp_ = {'~0ull' if any_sp else 'SP'}; int lp_ = 0; __try {{ {call} }} "
-                        f"__except (rt_eh_filter(GetExceptionInformation(), sp_, {const(self.base + lp)})) {{ lp_ = 1; }} "
-                        f"if (lp_) goto L_{lp:x}; }}")
-        return call
+        hit = self.pad_at(ret - 4)
+        if hit is None:
+            return call
+        any_sp, lp = hit
+        return (f"{{ u64 sp_ = {'~0ull' if any_sp else 'SP'}; int lp_ = 0; __try {{ {call} }} "
+                f"__except (rt_eh_filter(GetExceptionInformation(), sp_, {const(self.base + lp)})) {{ lp_ = 1; }} "
+                f"if (lp_) goto L_{lp:x}; }}")
+
+    def pad_at(self, pc):
+        """(any_sp, pad) of the first of self.sites (in their order) whose call range holds the call at pc and whose
+        landing pad is in this function, or None. An index by pc, made once a function (SSBU_LIFT_PAD_INDEX=0: the
+        sites searched one by one at every call, as before: lua2cpp_item's 210,157-instruction function has 55,075
+        calls and as many sites, ~320 s of its ~330 s of C generation). The same answer either way."""
+        if self._pad_at is None:
+            self._pad_at = self._pad_index() if PAD_INDEX else False
+        if self._pad_at is False:
+            for s, e, lp in self.sites:
+                any_sp, lp = lp & ANY_SP, lp & ~ANY_SP   # (a pad that sets its own sp: recomp.adr_landing_pads)
+                if s <= pc + 3 < e and self.fstart <= lp < self.fend:
+                    return bool(any_sp), lp
+            return None
+        return self._pad_at.get(pc)
+
+    def _pad_index(self):
+        """{pc: (any_sp, pad)} for pad_at, or False when the sites' ranges add up to much more than the function
+        (overlapping ranges: the search one by one is cheaper there)."""
+        mine = [(s, e, bool(lp & ANY_SP), lp & ~ANY_SP) for s, e, lp in self.sites if self.fstart <= lp & ~ANY_SP < self.fend]
+        if sum(max(0, e - s) for s, e, _a, _l in mine) > 4 * (self.fend - self.fstart) + 4096:
+            return False
+        at = {}
+        for s, e, any_sp, lp in reversed(mine):   # (the first site wins: written last)
+            first = s - 3
+            first += -first % 4
+            for pc in range(first, e - 3, 4):   # (s <= pc + 3 < e, pc a multiple of 4)
+                at[pc] = (any_sp, lp)
+        return at
 
     def ret(self, rn):
         return f"{{ {FLAGS_OUT} return; }}" if self.xfer else "return;"
@@ -600,6 +655,8 @@ class Lifter(SimdMixin):
             # target is the same every time, so it keeps it rather than looking it up per call
             return f"{{ static RtCache k_; GuestFn *t_ = rt_target({reg(rn)}, &k_); __attribute__((musttail)) return t_(c); }}"
         out = "" if not self.xfer else FLAGS_OUT + " "
+        if ICACHE and not self.xfer:
+            return f"{{ static RtCache k_ = {{1, 0}}; GuestFn *t_ = rt_target({reg(rn)}, &k_); __attribute__((musttail)) return t_(c); }}"
         return f"{{ {out}GuestFn *t_ = rt_lookup({reg(rn)}); __attribute__((musttail)) return t_(c); }}"
 
     def find_def(self, r, i):

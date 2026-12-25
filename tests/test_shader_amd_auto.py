@@ -1,0 +1,132 @@
+"""On a PC whose display adapters are all AMD's, the launcher's Prepare Shaders makes the Vulkan translation an AMD
+card's game reads (#353's exact-f32tof16 SPIR-V), not the plain one it never reads (tools/shader_aot.py amd_only_auto),
+and the launcher counts that translation as prepared (LauncherForm.cs ShadersDone)."""
+from pathlib import Path
+import os
+import sys
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import shader_aot as S  # noqa: E402
+
+
+class AmdAutoTests(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=False)
+        self.env.start()
+        os.environ.pop("SSBU_EXACT_F16", None)
+        os.environ.pop("SSBU_SHADER_AMD_AUTO", None)
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_all_amd(self):
+        self.assertEqual(S.amd_only_auto(["1002"]), not S.LINUX)
+        self.assertEqual(S.amd_only_auto(["1002", "1002"]), not S.LINUX)
+
+    def test_another_vendor_or_unknown_keeps_the_plain_one(self):
+        self.assertFalse(S.amd_only_auto(["1002", "10de"]))   # (an AMD APU beside an NVIDIA card)
+        self.assertFalse(S.amd_only_auto(["8086"]))
+        self.assertFalse(S.amd_only_auto([]))
+
+    def test_by_hand_wins_and_the_switch(self):
+        os.environ["SSBU_EXACT_F16"] = "0"
+        self.assertFalse(S.amd_only_auto(["1002"]))
+        del os.environ["SSBU_EXACT_F16"]
+        os.environ["SSBU_SHADER_AMD_AUTO"] = "0"
+        self.assertFalse(S.amd_only_auto(["1002"]))
+
+    def test_the_launcher_counts_either_translation(self):
+        cs = (ROOT / "OpenSmash.Launcher" / "LauncherForm.cs").read_text(encoding="utf-8-sig")
+        self.assertIn("SHADER_CACHE_SPV_EXACT_F16", cs)
+        self.assertIn("!text.Contains(want) && !text.Contains(wantExact)", cs)
+        header = (ROOT / "runtime" / "gpu_shader_cache.h").read_text(encoding="utf-8")
+        self.assertIn("#define SHADER_CACHE_SPV_EXACT_F16 ", header)
+
+
+class DropUnusedTests(unittest.TestCase):
+    def test_only_the_other_translations_spirv_goes(self):
+        import tempfile
+        expected = int(S.SPV_VERSION.search((ROOT / "runtime" / "gpu_shader_cache.h").read_text(encoding="utf-8")).group(1)) + 1000
+        plain, amd = f"g{expected}.01100600", f"g{expected + 50}.01100600"
+        exact = S.spirv_siblings(plain)
+        self.assertEqual(exact, {plain, amd})
+        with tempfile.TemporaryDirectory() as cache:
+            names = [f"{plain}_ps_a.spv", f"{amd}_ps_a.spv", f"{plain}_ps_a.dxbc", plain[:6] + "99999999_ps_a.spv",
+                     "complete.txt"]
+            for n in names:
+                Path(cache, n).write_bytes(b"x" * 10)
+            Path(cache, S.VULKAN_READY).write_text(f"spirv {plain}\nspirv {amd}\n", encoding="utf-8")
+            files, size = S.drop_unused_translation(cache, amd, log=lambda _m: None)
+            self.assertEqual((files, size), (1, 10))
+            self.assertEqual(sorted(os.listdir(cache)), sorted(set(names) - {f"{plain}_ps_a.spv"} | {S.VULKAN_READY}))
+            self.assertEqual(Path(cache, S.VULKAN_READY).read_text(encoding="utf-8"), f"spirv {amd}\n")
+
+    def test_setting(self):
+        import tempfile
+        with mock.patch.dict(os.environ, {"SSBU_SHADER_DROP_UNUSED": "0"}):
+            self.assertFalse(S.drop_unused_on("x"))
+        with mock.patch.dict(os.environ, {"SSBU_SHADER_DROP_UNUSED": "1"}):
+            self.assertTrue(S.drop_unused_on("x"))
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop("SSBU_SHADER_DROP_UNUSED", None)
+            with tempfile.TemporaryDirectory() as d:
+                self.assertTrue(S.drop_unused_on(d))   # (0.6.4: Save disk space on by default in a new install)
+                os.makedirs(os.path.join(d, "config"))
+                Path(d, "config", "save_disk.txt").write_text("off\n", encoding="utf-8")
+                self.assertFalse(S.drop_unused_on(d))
+                Path(d, "config", "save_disk.txt").write_text("on\n", encoding="utf-8")
+                self.assertTrue(S.drop_unused_on(d))
+
+
+
+class DxbcSkipTests(unittest.TestCase):
+    """0.6.4: Prepare Shaders leaves Direct3D 11's pass out on a PC that draws with Vulkan (shader_aot.dxbc_skip)."""
+
+    def run_skip(self, files=None, env=None, linux=False):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            cache = os.path.join(d, "dump", "shadercache")
+            os.makedirs(cache)
+            os.makedirs(os.path.join(d, "build"))
+            os.makedirs(os.path.join(d, "config"))
+            for name, text in (files or {}).items():
+                Path(d, name).write_text(text, encoding="utf-8")
+            with mock.patch.dict(os.environ, env or {}), mock.patch.object(S, "LINUX", linux):
+                for k in ("SSBU_SHADER_DXBC", "SSBU_RENDERER", "SSBU_DISPLAY"):
+                    if k not in (env or {}):
+                        os.environ.pop(k, None)
+                return S.dxbc_skip(cache, d)
+
+    def test_left_out_on_a_vulkan_pc(self):
+        self.assertTrue(self.run_skip())
+        self.assertTrue(self.run_skip({"config/display.ini": "renderer = vulkan\n", "build/play.log": "[gfx] Vulkan ready\n"}))
+
+    def test_made_when_the_game_draws_with_direct3d11(self):
+        self.assertEqual(self.run_skip({"config/display.ini": "renderer = direct3d11\n"}), "")
+        self.assertEqual(self.run_skip({"build/play.log": "x\n[gfx] Direct3D 11 ready\n"}), "")
+        self.assertEqual(self.run_skip({"dump/shadercache/vulkan_auto_trial.txt": "strikes 2\n"}), "")
+        self.assertTrue(self.run_skip({"dump/shadercache/vulkan_auto_trial.txt": "strikes 1\n"}))   # (one strike: still Vulkan)
+
+    def test_the_switch(self):
+        self.assertEqual(self.run_skip(env={"SSBU_SHADER_DXBC": "1"}), "")
+        self.assertTrue(self.run_skip({"config/display.ini": "renderer = direct3d11\n"}, env={"SSBU_SHADER_DXBC": "0"}))
+        self.assertEqual(self.run_skip(linux=True), "")   # (Linux: vkd3d-shader's own pass, as before)
+
+    def test_the_marker_leaves_dxbc_out(self):
+        self.assertNotIn("dxbc", S.marker_text(10, "g1052.01100600", None))
+        self.assertIn("spirv g1052.01100600", S.marker_text(10, "g1052.01100600", None))
+
+    def test_the_launcher_and_the_file_check_read_the_same_signs(self):
+        core = (ROOT / "OpenSmash.Core" / "ShaderParts.cs").read_text(encoding="utf-8")
+        self.assertIn("[gfx] Direct3D 11 ready", core)
+        self.assertIn("vulkan_auto_trial.txt", core)
+        self.assertIn(S.TRIAL_FILE, core)
+        launcher = (ROOT / "OpenSmash.Launcher" / "LauncherForm.cs").read_text(encoding="utf-8")
+        self.assertIn("ShaderParts.Direct3D11Drawn(_repo)", launcher)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -71,7 +71,6 @@ namespace OpenSmash.Launcher
         sealed class Check { public string Level = "", What = "", Msg = ""; }
         List<Check> _checks = new();
         string _checkNote = "Checking this PC\u2026";
-        double _buildGb = 8.0, _dumpGb = 17.0;     // precheck.py sends its own numbers
 
         // Background processes
         Proc? _scanFind, _scanPre, _job;
@@ -149,7 +148,7 @@ namespace OpenSmash.Launcher
             AddField("prodkeys", "PROD.KEYS", "REQUIRED", "Your console keys: needed to read package files.");
             AddField("firmware", "FIRMWARE", "OPTIONAL", "Only the fonts change. With your firmware: the console's own fonts, Chinese / Japanese / Korean text included. Without: open-source fonts (same game, Asian characters missing).");
             AddField("dlc", "DLC", "OPTIONAL", "Extra packages (costumes, fighters, spirits). Not needed to run: they only unlock their content.");
-            AddField("buildloc", "INSTALL TO", "ABOUT 25 GB", "Where the unpacked game and the build go. Choose a folder on a drive with enough free space.");
+            AddField("buildloc", "INSTALL TO", "ABOUT 8 GB", "Where the game's data and the build go: about 8 GB free while it installs, about 6 GB once it is done (Save disk space). Choose a folder on a drive with enough free space.");
             _f["buildloc"].Value = buildDir;
 
             Text = "OpenSmash-Ultimate";
@@ -274,24 +273,36 @@ namespace OpenSmash.Launcher
             catch { return null; }
         }
 
-        // The same sum as precheck.py check_disk.
+        // What the installer's own check asks for (tools\install_opensmash.ps1, the same figures: OpenSmash.Core DiskSpace), so the
+        // line here never says "not enough" where the setup would go on. Save disk space on: the game's data is read from the
+        // game's own file (a clean install took 6.4 GB at its worst moment and 6.1 GB once done, 23/12/2026); off: with its
+        // unpacked copy.
         (double Gb, string Text) GetNeedGB()
         {
             string loc = GetChosenBuild(), b = Val("base");
-            double n = _buildGb;
-            var parts = new List<string> { $"build {_buildGb:N0} GB" };
-            bool haveDump = IsDir(b) || File.Exists(Path.Combine(loc, "dump", "romfs", "data.arc"));
-            if (!haveDump)
+            bool slim = DiskSpace.Saving(loc);
+            double n;
+            var parts = new List<string>();
+            if (slim)
             {
-                n += _dumpGb; parts.Add(UiLocale.Interpolate($"unpacked game {_dumpGb:N0} GB"));
-                double t = 0;
-                foreach (var p in new[] { b, Val("update") })
-                    if (p.EndsWith(".nsz", StringComparison.OrdinalIgnoreCase) && IsFile(p)) t += new FileInfo(p).Length;
-                if (t > 0)
-                {
-                    double tg = Math.Round(t * 1.25 / 1073741824.0, 1);
-                    n += tg; parts.Add(UiLocale.Interpolate($"{tg:N0} GB for a while to decompress the .nsz"));
-                }
+                n = DiskSpace.SetupNeedGb(DiskSpace.Compresses(loc), DiskSpace.SlowCompiler(loc));
+                parts.Add(UiLocale.Interpolate($"{n:N0} GB for the build, the game read from your game file"));
+            }
+            else
+            {
+                const double copyGb = 17;
+                n = DiskSpace.CopyNeedGb - copyGb;
+                parts.Add($"build {n:N0} GB");
+                if (IsDir(b) || File.Exists(Path.Combine(loc, "dump", "romfs", "data.arc"))) return (n, parts[0]);
+                n += copyGb;
+                parts.Add(UiLocale.Interpolate($"unpacked game {copyGb:N0} GB"));
+            }
+            // (an .nsz of more than 6 GB holds the game itself: its data is read from a plain copy, which stays; an update's
+            // copy goes before the build and is in the figures above - Get-NszGameGb)
+            if (b.EndsWith(".nsz", StringComparison.OrdinalIgnoreCase) && IsFile(b) && new FileInfo(b).Length is > (6L << 30) and var size)
+            {
+                double tg = Math.Round(size * 1.25 / 1073741824.0, 1);
+                n += tg; parts.Add(UiLocale.Interpolate($"{tg:N0} GB for a plain copy of the .nsz"));
             }
             return (n, string.Join(" + ", parts));
         }
@@ -464,7 +475,7 @@ namespace OpenSmash.Launcher
         {
             using var d = new FolderBrowserDialog
             {
-                Description = "Install location: a folder on a drive with about 25 GB free (the unpacked game and the build go there)",
+                Description = "Install location: a folder on a drive with about 8 GB free (the game's data and the build go there)",
                 UseDescriptionForTitle = true,
                 ShowNewFolderButton = true
             };
@@ -576,11 +587,6 @@ namespace OpenSmash.Launcher
                     foreach (var c in doc.RootElement.EnumerateArray())
                     {
                         res.Add(new Check { Level = Str(c, "level"), What = Str(c, "what"), Msg = Str(c, "msg") });
-                        if (Str(c, "what") == "Disk space" && Num(c, "build_gb") is double bg)
-                        {
-                            _buildGb = bg;
-                            _dumpGb = Num(c, "dump_gb") ?? _dumpGb;
-                        }
                         var m = Regex.Match(Str(c, "msg"), @"--jobs (\d+)");
                         if (Str(c, "what") == "Memory" && m.Success && int.TryParse(m.Groups[1].Value, out int j) && j >= 1 && j <= 64)
                         {
@@ -736,11 +742,11 @@ namespace OpenSmash.Launcher
         double EstFor(string title)
         {
             string t = title.ToLowerInvariant();
-            // (a first build is 30 minutes to a few hours; after that, what changed: minutes, mostly the link.
+            // (a first build with the game's files took 4.5 minutes on a 6-core PC with an SSD, all the shaders 4 more; twice
+            // that here, for the usual PC. After that, what changed: minutes, mostly the link.
             // one guess each: the build's own bar replaces it as soon as it has a time left)
-            if (t.Contains("build the game")) return GameFolder.IsBuilt(_repo) ? 300 : 5400;
-            // (65,000 shaders took 1.5 hours on a fast PC at low priority; none when not wanted)
-            if (t.Contains("shader")) return _optShaders ? 3600 : 5;
+            if (t.Contains("build the game")) return GameFolder.IsBuilt(_repo) ? 300 : 600;
+            if (t.Contains("shader")) return _optShaders ? 600 : 5;   // (none when not wanted)
             if (t.Contains("compiler") || t.Contains("python package")) return 180;
             if (t.Contains("fighter")) return 120;
             if (t.Contains("font")) return 90;
@@ -862,22 +868,52 @@ namespace OpenSmash.Launcher
             }
         }
 
+        ShaderQuestion? _shaderAsk;   // (asked and not answered yet)
+        Prompt? _shaderModal;
+
+        static string ShaderBody(int left) =>
+            UiLocale.Text("Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.") +
+            "\n\n" + UiLocale.Interpolate($"Without an answer it is Low in {left} s.");
+
+        void AnswerShaders(string answer)
+        {
+            if (_shaderAsk == null) return;   // (once)
+            _shaderAsk = null;
+            if (_modal == _shaderModal) _modal = null;
+            _shaderModal = null;
+            _job?.WriteLine(answer);
+            _dirty = true;
+        }
+
+        void TickShaderQuestion()
+        {
+            if (_shaderAsk == null) return;
+            int left = _shaderAsk.Left(DateTime.UtcNow);
+            if (left == 0) { Log("No answer about the shaders: Low."); AnswerShaders(ShaderQuestion.Unanswered); return; }
+            _modal ??= _shaderModal;   // ("Stop and close?" was in its place, and the player goes on)
+            string body = ShaderBody(left);
+            if (_shaderModal!.Body != body) { _shaderModal.Body = body; _dirty = true; }
+        }
+
+        BetaInstall? _beta;
         void HandleLine(string line)
         {
-            if (line.Trim() == "SHADER_PRIORITY?")
+            _beta?.Line(line);
+            if (line.Trim() == ShaderQuestion.Asked)
             {
+                _shaderAsk = new ShaderQuestion(DateTime.UtcNow);
                 Log("Choose how hard this PC works on the shaders.");
                 SetStatus("Choose a shader priority.", Theme.Warn);
-                _modal = new Prompt
+                _modal = _shaderModal = new Prompt
                 {
                     Title = "SHADER COMPILE",
-                    Body = "Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",
+                    Body = ShaderBody(ShaderQuestion.Seconds),
                     Yes = "HIGH",
                     Mid = "MEDIUM",
                     No = "LOW",
-                    OnYes = () => _job?.WriteLine("high"),
-                    OnMid = () => _job?.WriteLine("medium"),
-                    OnNo = () => _job?.WriteLine("low"),
+                    OnYes = () => AnswerShaders("high"),
+                    OnMid = () => AnswerShaders("medium"),
+                    OnNo = () => AnswerShaders("low"),
                 };
                 _dirty = true;
                 return;
@@ -1012,6 +1048,7 @@ namespace OpenSmash.Launcher
             _running = true; _succeeded = false; _stoppedByUser = false;
             SetupReports.Where = "installer window: " + kind;
             _jobStart = DateTime.Now;
+            _beta = dry || kind is not ("install" or "update") ? null : BetaInstall.Start(_repo, kind, GameFolder.Version(_repo));   // (a pre-release's own data: null in a stable one)
             _logScroll = 0;
             ResetSteps();
             if (kind == "update") AddStep("update", "Update from GitHub", 15);
@@ -1028,11 +1065,12 @@ namespace OpenSmash.Launcher
             _view = "build";
             SetStatus(kind == "bootstrap"
                 ? "Setting up Python for the installer (one time, about 100 MB)\u2026"
-                : "Working\u2026 this can take from 30 minutes to a few hours. If you close the window, the next start goes on from where it stopped.", Theme.Muted);
+                : "Working\u2026 this can take from 10 minutes to an hour. If you close the window, the next start goes on from where it stopped.", Theme.Muted);
         }
 
         void FinishJob(int code)
         {
+            if (_shaderAsk != null) { _shaderAsk = null; if (_modal == _shaderModal) _modal = null; _shaderModal = null; }   // (nobody waits for the answer any more)
             _running = false;
             _jobEnd = DateTime.Now;
             bool ok = code == 0 && _doneOk != false && _errMsg == "";
@@ -1095,6 +1133,14 @@ namespace OpenSmash.Launcher
                 StartScans();
             }
             Log($"=== finished, exit code {code}, {(ok ? "ok" : "not ok")}", toScreen: false);
+            if (_beta is { } beta)
+            {
+                _beta = null;
+                FlushLogFile();
+                var step = _steps.FirstOrDefault(s => s.State == "fail");
+                _ = beta.FinishAsync(ok, code, _stoppedByUser ? "stopped" : _errMsg, step == null ? null : (step.Id + " " + step.Title).Trim(), new[] { Path.Combine(_repo, "install.log"), _logFile },
+                                     OpenSmash.Core.Updater.InstalledCommit(_repo), null, s => OpenSmash.Core.Updater.Log(_repo, s));
+            }
             _dirty = true;
         }
 
@@ -1253,6 +1299,7 @@ namespace OpenSmash.Launcher
                 while (n < 400 && _job.Lines.TryDequeue(out var line)) { n++; HandleLine(line); }
                 if (_running && _job.Done && _job.Lines.IsEmpty) FinishJob(_job.StartError != "" ? 1 : _job.ExitCode);
             }
+            TickShaderQuestion();
             if (_scanFind is { Done: true } && !_foundDone) { _foundDone = true; ApplyFound(); }
             if (_scanPre is { Done: true } && !_preDone)
             {
@@ -1769,7 +1816,7 @@ namespace OpenSmash.Launcher
             PaintOption(g, "opt:firewall", "Allow online play through Windows Firewall", _optFirewall, rx, oy, rightW, oh, "Needed for playing online. Asks for administrator rights once."); oy += oh;
             PaintOption(g, "opt:shaders", "Prepare shaders after the build, to stop stutter", _optShaders, rx, oy, rightW, oh, "Stops the first-time stutter of effects. Progress shows in this window."); oy += oh + 4 * s;
             using (var f = Theme.Body(12 * s))
-                Theme.DrawWrapped(g, "Building takes 30 minutes to a few hours. If it stops, run it again and it picks up where it left off.", f, Theme.Dim, rx + 16 * s, oy, rightW - 32 * s, 48 * s);
+                Theme.DrawWrapped(g, "Building takes 10 minutes to an hour. If it stops, run it again and it picks up where it left off.", f, Theme.Dim, rx + 16 * s, oy, rightW - 32 * s, 48 * s);
             oy += 54 * s;
             using (var pen = new Pen(Theme.Line, Math.Max(1, s)))
                 g.DrawLine(pen, rx + 16 * s, oy, rx + rightW - 16 * s, oy);
@@ -1928,7 +1975,7 @@ namespace OpenSmash.Launcher
             string sub = _running
                 ? (_jobKind == "bootstrap" ? "Installing a private copy of Python (one time, about 100 MB). Nothing system-wide."
                    : _jobKind == "update" ? "Getting the latest version of OpenSmash."
-                   : "This takes 30 minutes to a few hours. You can close the window and pick up later.")
+                   : "This takes 10 minutes to an hour. You can close the window and pick up later.")
                 : _succeeded ? _status
                 : "Nothing that finished is lost. Fix the problem below, then resume.";
             PaintHeader(g, W, "FIRST-TIME SETUP", title, sub);

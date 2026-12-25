@@ -4,6 +4,7 @@ launchers of a folder built on Linux. What runs only on Linux is stood in for; n
 from pathlib import Path
 import contextlib
 import io
+import json
 import os
 import runpy
 import shutil
@@ -58,15 +59,63 @@ class UpdateTests(unittest.TestCase):
         api = lambda url: answers[url.split('OpenSmash-Ultimate/OpenSmash-Ultimate/', 1)[1]]
         got = []
         a = types.SimpleNamespace(no_update=False, dry_run=False)
+        import launcher_fetch as lf
         with unittest.mock.patch.object(il, 'api', api), unittest.mock.patch.object(il, 'local_commit', lambda: local), \
                 unittest.mock.patch.object(il, 'update_from_zip', lambda *x: got.append(x) or True), \
                 unittest.mock.patch.object(il.os.path, 'isdir', lambda p: False), \
+                unittest.mock.patch.object(lf, 'download', lambda url: b'003d' + release.encode() + b' refs/tags/v0.5.5\n'), \
                 unittest.mock.patch.dict(il.os.environ, {}, clear=False), contextlib.redirect_stdout(io.StringIO()):
             il.os.environ.pop('OPENSMASH_UPDATE_COMMIT', None)
             il.os.environ.pop('OPENSMASH_UPDATE_CHANNEL', None)
             il.os.environ.pop('SSBU_LINUX_UPDATE_RELEASE', None)
             self.assertTrue(il.step_update(a))
         self.assertEqual(got, [(local, release, '2026-12-01')])
+
+    def test_a_pre_release_never_goes_back(self):
+        # (0.6.4-rc.1: the setup of a pre-release's folder put v0.6.3's files over it, "not the release's")
+        import launcher_fetch as lf
+        old, rc2, rc3, final = 'a3' * 20, 'b2' * 20, 'b3' * 20, 'c4' * 20
+        day = {'commit': {'committer': {'date': '2026-12-23T11:00:00Z'}}}
+
+        def run(local, latest, tags, out, up=True):
+            name = {c: t for t, c in tags.items()}
+            answers = {'releases/latest': ({'tag_name': name[latest]}, None)}
+            answers |= {f'commits/{x}': ({'sha': c, **day}, None) for t, c in tags.items() for x in (t, c)}
+            order = [old, rc2, rc3, final]
+            answers |= {f'compare/{x}...{y}': ({'status': 'ahead' if order.index(y) > order.index(x) else 'behind', 'ahead_by': 1, 'commits': []}, None)
+                        for x in order for y in order if x != y}
+
+            def get(url):
+                if not up:
+                    raise lf.Error('no network')
+                if url == lf.REFS:
+                    return b''.join(b'003d%s refs/tags/%s\n' % (c.encode(), t.encode()) for t, c in tags.items())
+                tag = url.split('/download/')[1].split('/')[0]
+                if tag not in out:
+                    raise lf.Error(url + ': HTTP Error 404: Not Found')
+                return json.dumps({'schema': 1, 'commit': tags[tag]}).encode()
+            got, said = [], io.StringIO()
+            a = types.SimpleNamespace(no_update=False, dry_run=False)
+            with tempfile.TemporaryDirectory() as root, unittest.mock.patch.object(il, 'ROOT', root), \
+                    unittest.mock.patch.object(il, 'api', lambda url: answers[url.split('OpenSmash-Ultimate/OpenSmash-Ultimate/', 1)[1]]), \
+                    unittest.mock.patch.object(il, 'local_commit', lambda: local), unittest.mock.patch.object(lf, 'download', get), \
+                    unittest.mock.patch.object(il, 'update_from_zip', lambda *x: got.append(x[1]) or True), \
+                    unittest.mock.patch.dict(il.os.environ, {}, clear=False), contextlib.redirect_stdout(said):
+                for v in ('OPENSMASH_UPDATE_COMMIT', 'OPENSMASH_UPDATE_CHANNEL', 'SSBU_LINUX_UPDATE_RELEASE'):
+                    il.os.environ.pop(v, None)
+                il.step_update(a)
+            return got, said.getvalue()
+        tags = {'v0.6.3': old, 'v0.6.4-rc.2': rc2, 'test-os-opt.2': 'dd' * 20, 'launcher-main': 'ee' * 20, 'glslang-16.6.0': 'ff' * 20}
+        got, said = run(rc2, old, tags, {'v0.6.3', 'v0.6.4-rc.2'})
+        self.assertEqual(got, [])
+        self.assertIn('test version v0.6.4-rc.2', said)
+        self.assertEqual(run(rc2, old, tags, {'v0.6.3'})[0], [])              # (taken back)
+        self.assertEqual(run(rc2, old, tags, set(), up=False)[0], [])         # (GitHub not answering)
+        self.assertEqual(run(old, old, tags, {'v0.6.3', 'v0.6.4-rc.2'})[0], [])   # (stable: offered nothing)
+        more = {**tags, 'v0.6.4-rc.3': rc3}
+        self.assertEqual(run(rc2, old, more, {'v0.6.3', 'v0.6.4-rc.2', 'v0.6.4-rc.3'})[0], [rc3])
+        self.assertEqual(run(rc2, old, more, {'v0.6.3', 'v0.6.4-rc.2'})[0], [])   # (rc.3 still a draft)
+        self.assertEqual(run(rc2, final, {**more, 'v0.6.4': final}, {'v0.6.4', 'v0.6.4-rc.3'})[0], [final])
 
     def test_launcher_names_the_release_commit(self):
         # (v0.5.7) the Linux/macOS launcher hands the release's commit over (OPENSMASH_UPDATE_COMMIT, as the Windows launcher
@@ -466,11 +515,11 @@ class BuildOnLinuxTests(unittest.TestCase):
         self.ns.update(
             LINUX=True, ROOT=str(top / 'port'), DUMP=str(dump), EXEFS=str(dump / 'exefs'), FONTS=str(dump / 'fonts'),
             MODULES=str(dump / 'modules'), SAVED=str(dump / 'build_folders.txt'), SOURCE=str(dump / 'game_source.txt'),
-            EXE=str(top / 'port' / 'build-linux' / 'ssbu'), log=lambda msg='': None, check_tools=lambda: None,
+            EXE=str(top / 'port' / 'build-linux' / 'ssbu'), log=lambda msg='': None, check_tools=lambda **_kw: None,
             install_packages=lambda: None, ask_folder=lambda key, given, saved: str(top),
             romfs_cfg_ok=lambda cfg: True, check_game_data=lambda cfg, game: None, missing_fonts=lambda folder: [],
             check_same_game=lambda rec: None,
-            find_program=lambda game, keys: ('p', 0x01006A800016E000, {}, {'contents': []}),
+            find_program=lambda game, keys, quick=False: ('p', 0x01006A800016E000, {}, {'contents': []}),
             installed_ram_gb=lambda: 8.0, linux_toolchain=lambda: fake_tc,
             run=lambda args, failure: self.calls.append([str(a) for a in args]))
         (dump / 'modules' / 'aoc.cfg').write_text('')
@@ -533,7 +582,8 @@ class BuildOnLinuxTests(unittest.TestCase):
 
     def test_check_ready(self):
         modules = Path(self.ns['MODULES'])
-        with unittest.mock.patch.object(sys, 'argv', ['build_game.py', '--check-ready']):
+        # (patch.dict: main() applies "Save disk space", on by default since 0.6.4, to os.environ - not left for the next tests)
+        with unittest.mock.patch.object(sys, 'argv', ['build_game.py', '--check-ready']), unittest.mock.patch.dict(os.environ):
             self.assertEqual(self.ns['main'](), 0)
             (modules / 'aoc.cfg').unlink()
             self.assertEqual(self.ns['main'](), 1)
@@ -718,20 +768,20 @@ class GenerateOnlyTests(unittest.TestCase):
                 open(os.path.join(exefs, n), 'wb').close()
             stamps = []
 
-            def compile_dirs(targets, jobs, shown=None, steps=None, fatal=None, done=None, longest=False):   # (one pool: every module)
+            def compile_dirs(targets, jobs, shown=None, steps=None, fatal=None, done=None, longest=False, made=None):   # (one pool: every module)
                 for t in targets:
                     done(t)   # (build_all's stamp writer, not the list above)
                 compiled.append([os.path.basename(t) for t in targets])
                 return []
             compiled = []
             g.update(
-                TREE=tmp, NRO_DIR=os.path.join(tmp, 'nro'),
+                ROOT=tmp, TREE=tmp, NRO_DIR=os.path.join(tmp, 'nro'),
                 module_paths=lambda e: {'main': os.path.join(e, 'main'), 'sdk': os.path.join(e, 'sdk')},
-                check=lambda e, mods=None: 0, tools_fingerprint=lambda: 'fp', image=lambda nso, img: done.append(('image', nso)),
-                Module=lambda nso: types.SimpleNamespace(build_id='b' * 64, text=types.SimpleNamespace(mem=0, end=4000)),
+                check=lambda e, mods=None: 0, tools_fingerprint=lambda: 'fp', image=lambda nso, img, mod=None: done.append(('image', nso)),
+                Module=lambda nso, unpacked=None: types.SimpleNamespace(build_id='b' * 64, text=types.SimpleNamespace(mem=0, end=4000)),
                 MODULES={'main': 1, 'sdk': 2}, stale_files=lambda target: [],
                 hook_imports=lambda mods, graphs=None: {},   # (tools/hooks.txt's exact callees: not this test's, and it lists one now)
-                build=lambda nso, target, jobs, per_file, imports=None: done.append(('build', os.path.basename(target))),
+                build=lambda nso, target, jobs, per_file, imports=None, mod=None: done.append(('build', os.path.basename(target))),
                 compile_dirs=compile_dirs,
                 link=lambda dirs, exe, steps=None: done.append(('link', exe)) or True,
                 modcache=types.SimpleNamespace(build_info=lambda t: None, find_built=lambda *x: None, by_meaning=lambda: False,

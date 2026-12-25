@@ -1310,6 +1310,7 @@ void display_dpi_aware(void) {}
 int input_seq_on(void) { return 0; }   /* (hle_hid.c's SSBU_SEQ, and hle_movie_skip.c's movies: none here) */
 void input_seq_mark(const char *what) { (void)what; }
 void movie_test_start(void) {}
+void zstd_native_install(void) {}   /* (hle_zstd.c: no game code to unpack for here) */
 void test_fight_start(void) {}   /* (hle_fight_test.c's switches: none here) */
 void replay_start(void) {}       /* (hle_replay.c: none here either) */
 void fiber_counts(u32 *slots, u32 *finalized, u64 *made) { *slots = *finalized = 0; *made = 0; }
@@ -1324,7 +1325,7 @@ u64 rt_moved_in_13_0_5(u64 at) { return at; }
 void skyline_module_loaded(const char *name, u64 base) { (void)name; (void)base; }
 void native_mods_module_loaded(void) {}
 void fighter_src_module_loaded(const char *module, u64 base) { (void)module; (void)base; }
-void skyline_note_sleep(void) {}
+void skyline_note_sleep(unsigned long long ns) { (void)ns; }
 int movie_preroll_skip(u64 ns) { (void)ns; return 0; }
 void rtld_module_loaded(u64 base, u64 size) { (void)base; (void)size; }
 void discord_init(void) {}

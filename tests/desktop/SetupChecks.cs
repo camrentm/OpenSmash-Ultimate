@@ -303,7 +303,8 @@ static class SetupChecks
         p.S.EndInstall(1); p.S.Navigate("setup"); p.Step();
         var here = p.S.Project!; typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(here.Root, DesktopPlatform.Windows)); bool could = p.S.SaveDiskSupported; p.S.SaveDiskSupported = true;
         p.S.SpaceForTest = _ => 500; Check(!p.S.AskForSpace(), "setup: with room there is no question");
-        p.S.SpaceForTest = _ => 50; p.Asked.Clear(); Check(p.S.AskForSpace() && p.S.HasPrompt, "setup: a drive without room is asked about before the build"); p.S.Activate("modal:no"); Check(!p.S.SaveDiskOn, "setup: Go back changes nothing");
+        if (p.S.SaveDiskOn) p.S.Activate("opt:save_disk");   // (on by itself in a new install since 0.6.4)
+        p.S.SpaceForTest = _ => 30; p.Asked.Clear(); Check(p.S.AskForSpace() && p.S.HasPrompt, "setup: a drive without room is asked about before the build"); p.S.Activate("modal:no"); Check(!p.S.SaveDiskOn, "setup: Go back changes nothing");
         p.S.AskForSpace(); p.S.Activate("modal:yes"); Check(p.S.SaveDiskOn && !p.S.AskForSpace(), "setup: Save space makes it fit");
         p.S.SpaceForTest = _ => 5; Check(p.S.AskForSpace(), "setup: far too little room is told"); p.S.Activate("modal:yes"); p.S.Activate("opt:save_disk"); Check(!p.S.SaveDiskOn, "setup: Save disk space is one of the options");
         p.S.SpaceForTest = _ => 500; p.S.SaveDiskSupported = could; typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); p.Step();

@@ -115,9 +115,9 @@ class BuildStepsTests(unittest.TestCase):
         self.ns.update(
             ROOT=str(top / 'port'), DUMP=str(dump), EXEFS=str(exefs), FONTS=str(dump / 'fonts'), MODULES=str(dump / 'modules'),
             SAVED=str(dump / 'build_folders.txt'), SOURCE=str(dump / 'game_source.txt'), EXE=str(top / 'port' / 'build' / 'ssbu.exe'),
-            log=lambda msg='': self.logged.append(msg), check_tools=lambda: None, install_packages=lambda: None,
+            log=lambda msg='': self.logged.append(msg), check_tools=lambda **_kw: None, install_packages=lambda: None,
             ask_folder=lambda key, given, saved: folders[key],
-            find_program=lambda game, keys: (self.program['path'], BASE, self.program, {'contents': self.contents}),
+            find_program=lambda game, keys, quick=False: (self.program['path'], BASE, self.program, {'contents': self.contents}),
             romfs_cfg_ok=lambda cfg: True, missing_fonts=lambda folder: [], check_same_game=lambda rec: None,
             check_game_data=lambda cfg, game: None,
             run=lambda args, failure: self.calls.append([str(a) for a in args]))
@@ -137,12 +137,38 @@ class BuildStepsTests(unittest.TestCase):
         self.assertEqual(call[call.index('--app') + 1], '01006A800016E000')
         self.assertTrue(any('arc.py' in ' '.join(c) for c in self.calls))   # and on to the fighters
 
+    def test_data_still_checked_that_cannot_be_read_is_checked_first(self):
+        # (a merged base whose bad block is data.arc's own header: its version reads wrong until the block is found)
+        (self.top / 'port' / 'dump' / 'modules').mkdir(parents=True, exist_ok=True)
+        told = []
+        check = types.SimpleNamespace(start=lambda: told.append('start'), finish=lambda: told.append('finish'))
+
+        def version(cfg, game):
+            told.append('read')
+            if 'finish' not in told:
+                raise self.ns['Failed']('another version')
+        self.ns.update(write_romfs_cfg=lambda *a: check, romfs_cfg_ok=lambda cfg: False, check_game_data=version)
+        self.ns['build'](self.args)
+        self.assertEqual(told, ['read', 'start', 'finish', 'read'])   # (and not a second time at the build)
+        told.clear()
+        self.ns.update(write_romfs_cfg=lambda *a: None)   # (nothing left to check: a real other version stops it)
+        with self.assertRaises(self.ns['Failed']):
+            self.ns['build'](self.args)
+
+    def test_no_shaders_beside_the_link_while_blocks_are_searched_for(self):
+        early, merged = self.ns['shaders_early'], types.SimpleNamespace(merged=lambda: True)
+        self.assertTrue(early(16, None))
+        self.assertTrue(early(16, types.SimpleNamespace(merged=lambda: False)))
+        self.assertFalse(early(16, merged))
+        self.assertFalse(early(8, None))
+        self.assertFalse(early(None, None))
+
     def test_compiler_downloaded_while_the_game_files_are_prepared(self):
         # no compiler: step 1 hands back the download, started once the packages are in (step 2),
         # running through the game-file steps, waited for at step 9 (also with --prepare-only)
         download = types.SimpleNamespace(start=lambda: self.calls.append(['compiler start']),
                                          finish=lambda: self.calls.append(['compiler finish']))
-        self.ns.update(check_tools=lambda: download, install_packages=lambda: self.calls.append(['packages']))
+        self.ns.update(check_tools=lambda **_kw: download, install_packages=lambda: self.calls.append(['packages']))
         self.ns['build'](self.args)
         order = [' '.join(c) for c in self.calls]
         start, finish = order.index('compiler start'), order.index('compiler finish')
@@ -428,7 +454,7 @@ class BuildStepsTests(unittest.TestCase):
         asked = []
         self.ns['ask_folder'] = lambda key, given, saved: asked.append(key) or given
 
-        def no_program(game, keys):
+        def no_program(game, keys, quick=False):
             raise self.ns['Failed']('Looked for the game\'s program among the 0 game files in X: there is no Program NCA among them.')
         for keys_there, find in ((False, self.ns['find_program']), (True, no_program)):
             asked.clear()
@@ -444,7 +470,7 @@ class BuildStepsTests(unittest.TestCase):
             self.assertTrue(any('arc.py' in ' '.join(c) for c in self.calls))
         # the game files readable: read for DLC as before, scanned once
         scans = []
-        self.ns['find_program'] = lambda game, keys: scans.append(game) or (self.program['path'], BASE, self.program, {'contents': self.contents})
+        self.ns['find_program'] = lambda game, keys, quick=False: scans.append(game) or (self.program['path'], BASE, self.program, {'contents': self.contents})
         self.args.game, self.args.keys = str(self.game), str(self.top / 'keys')
         self.ns['build'](self.args)
         self.assertEqual(asked, ['game', 'keys'])
@@ -607,7 +633,8 @@ class FirmwareQuestionTests(unittest.TestCase):
         given = []
         self.ns['build'] = given.append
         for argv, firmware in (([], None), (['--no-firmware'], ''), (['--firmware', 'F'], 'F')):
-            with mock.patch.object(sys, 'argv', ['build_game.py', *argv]):
+            # (patch.dict: main() applies "Save disk space", on by default since 0.6.4, to os.environ - not left for the next tests)
+            with mock.patch.object(sys, 'argv', ['build_game.py', *argv]), mock.patch.dict(os.environ):
                 self.assertEqual(self.ns['main'](), 0)
             self.assertEqual(given[-1].firmware, firmware)
 
@@ -672,7 +699,7 @@ class UnattendedFolderTests(unittest.TestCase):
     def test_flag_parsed_and_passed_by_the_launcher_build(self):
         given = []
         self.ns['build'] = given.append
-        with mock.patch.object(sys, 'argv', ['build_game.py', '--no-input']):
+        with mock.patch.object(sys, 'argv', ['build_game.py', '--no-input']), mock.patch.dict(os.environ):
             self.assertEqual(self.ns['main'](), 0)
         self.assertTrue(self.ns['NO_INPUT'])
         script = (ROOT / 'tools/rebuild-all.ps1').read_text(encoding='utf-8')
@@ -767,7 +794,7 @@ class CompilerDownloadTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop('SSBU_CLANG', None)
             self.problems = ['the test program does not run.']
-            with mock.patch.object(self.ns['CompilerDownload'], 'ask', classmethod(lambda cls, broken=False: broken)):
+            with mock.patch.object(self.ns['CompilerDownload'], 'ask', classmethod(lambda cls, broken=False, accept=False: broken)):
                 import cc
                 with mock.patch.object(cc, 'WINSYSROOT', 'C:\\x\\deps\\msvc'):
                     self.assertIs(self.ns['check_tools'](), True)   # (asked with broken=True)
@@ -1022,7 +1049,7 @@ class VersionFileTests(unittest.TestCase):
         self.arc = types.ModuleType('arc')
         self.arc.Arc = lambda cfg: types.SimpleNamespace(version=0x0D0005)   # (data.arc 13.0.5)
         nso = types.ModuleType('nso')
-        nso.Module = lambda path: types.SimpleNamespace(build_id='ABCD')
+        nso.build_id = lambda path: 'ABCD'
         patcher = mock.patch.dict(sys.modules, {'arc': self.arc, 'nso': nso})
         patcher.start()
         self.addCleanup(patcher.stop)

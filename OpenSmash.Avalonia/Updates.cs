@@ -136,7 +136,8 @@ public sealed partial class MainWindow
         if(channel.Length==0&&File.Exists(file))channel=File.ReadAllText(file).Trim();
         if(channel.Equals("main",StringComparison.OrdinalIgnoreCase))return "main";
         channel=File.Exists(own)?File.ReadAllText(own).Trim().ToLowerInvariant():"";
-        return channel is "main" or "testing"?channel:"stable";
+        // (0.6.4: "testing" there, or a pre-release's launcher, which must not go back to a stable release older than it is)
+        return channel=="main"?channel:Updater.Channel(p.Root);
     }
     async Task<string> UpdateRef()
     {
@@ -144,7 +145,8 @@ public sealed partial class MainWindow
         if(channel=="main")return "main";
         _staleRelease=LatestRelease(p);
         // (pre-releases too; no answer: the newest stable one, as Releases.LatestAsync falls back)
-        if(channel=="testing"&&await _staleRelease is {Tag.Length:>0} testing)return Uri.EscapeDataString(testing.Tag);
+        if(channel!="stable"&&await _staleRelease is {Tag.Length:>0} offered)return Uri.EscapeDataString(offered.Tag);
+        if(channel!="stable"&&Updater.IsPreRelease(Updater.Current))throw new InvalidOperationException("Could not check for updates: GitHub did not say which release is the latest.");   // (the stable one is older than this copy)
         string problem="its answer names no release";Exception? cause=new JsonException(problem);
         try{using var release=await GitHub("/releases/latest");string tag=release.RootElement.TryGetProperty("tag_name",out var name)?name.Text().Trim():"";if(tag.Length>0)return Uri.EscapeDataString(tag);}
         catch(HttpRequestException error) when(error.StatusCode==System.Net.HttpStatusCode.NotFound){return "main";}   // (no release yet)
@@ -187,6 +189,7 @@ public sealed partial class MainWindow
         Exception? failureError=null;string stage="sources";   // (v0.5.5: the report's error and the step it stopped in)
         var p=RequireProject();
         string launcherBefore=LauncherStamp();
+        BetaStart(p,"update");   // (a pre-release's own data: MainWindow.BetaData.cs)
         using(WorksAlone())   // (WindowsChrome.cs)
         try
         {
@@ -215,6 +218,7 @@ public sealed partial class MainWindow
         }
         catch(Exception error){failure=error.Message;failureError=error;}
         finally{_updateBusy=false;Surface.OperationRunning=false;Surface.InvalidateVisual();}
+        BetaOver(p,failure.Length==0,null,failure,failure.Length>0?stage:"",p.PathIn("build","logs","source_update.log"),p.PathIn("build","logs","update_game_build.log"));
         if(_closed)return;
         if(failure.Length>0)
         {

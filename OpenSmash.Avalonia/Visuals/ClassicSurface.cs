@@ -530,6 +530,8 @@ public sealed partial class ClassicSurface : Control
     }
     /// <summary>a question that is still open is answered first (TellLate in Questions.cs)</summary>
     public void Alert(string title,string message) { var told=new Prompt{Title=title,Body=message};if(_modal is{Asks:true})_toldLate.Enqueue(told);else _modal=told;UpdateNativeControls();InvalidateVisual(); }
+    /// <summary>two answers that both do something</summary>
+    public void Choose(string title,string message,string yes,string no,Action onYes,Action onNo) { _modal=new Prompt{Title=title,Body=message,Yes=yes,No=no,OnYes=onYes,OnNo=onNo};UpdateNativeControls();InvalidateVisual(); }
     /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
     /// <param name="main">a controller starts on it, as nothing is lost with it</param>
     public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel",bool main=false) { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,Main=main,OnYes=yes,Under=_modal is{Mid:not ""}?_modal:_modal?.Under};UpdateNativeControls();InvalidateVisual(); }
@@ -539,14 +541,14 @@ public sealed partial class ClassicSurface : Control
     }
     public void ReceiveInstallLine(string line)
     {
-        if(line.Trim()=="SHADER_PRIORITY?") { var ask=new Prompt{Title="Shader compile",Body="Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",Small="If you don't answer, it uses Low after a minute.",Yes="High",Mid="Medium",No="Low",OnYes=()=>InputRequested?.Invoke("high"),OnMid=()=>InputRequested?.Invoke("medium"),OnNo=()=>InputRequested?.Invoke("low")};if(_modal is{No:not ""})_modal.Under=ask;else _modal=ask;AnswerLater(ask);InvalidateVisual();return; }   // (not over "Stop the build?")
+        if(line.Trim()==ShaderQuestion.Asked) { var ask=new Prompt{Title="Shader compile",Body="Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",Small="If you don't answer, it uses Low after a minute.",Yes="High",Mid="Medium",No="Low",OnYes=()=>InputRequested?.Invoke("high"),OnMid=()=>InputRequested?.Invoke("medium"),OnNo=()=>InputRequested?.Invoke("low")};if(_modal is{No:not ""})_modal.Under=ask;else _modal=ask;AnswerLater(ask);InvalidateVisual();return; }   // (not over "Stop the build?")
         if(line.StartsWith("##ssbu ")) { try {using var doc=JsonDocument.Parse(line[7..]);HandleEvent(doc.RootElement);}catch(JsonException){Log(line);} }
         else { Log(line);if(!_jsonSeen&&!ParseSetupLine(line.Trim()))ApplyMeasure(line.Trim());if(line.Trim().StartsWith("ERROR")||line.StartsWith("FAILED"))_errMsg=line;_status=WithoutBar(line); }
         UpdateOverallProgress();
         SetupTold();   // (SetupMenu.cs)
     }
     // The question comes after hours of building, when nobody may be there: it does not hold the rest up.
-    internal static TimeSpan ShaderPatience=TimeSpan.FromMinutes(1);
+    internal static TimeSpan ShaderPatience=TimeSpan.FromSeconds(ShaderQuestion.Seconds);
     void AnswerLater(Prompt ask)=>Avalonia.Threading.DispatcherTimer.RunOnce(()=>
     {
         if(!_running)return;

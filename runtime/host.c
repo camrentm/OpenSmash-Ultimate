@@ -17,6 +17,7 @@
 #include "host.h"
 char rt_romfs_warning[320];   /* (hle_fs.c fills it: unconfirmed game data, for crash reports) */   /* (every platform) */
 #include "clock.h"
+#include "cpu_count.h"
 #include "display.h"
 #include "hookable.h"
 #include "input_seq.h"
@@ -26,6 +27,7 @@ char rt_romfs_warning[320];   /* (hle_fs.c fills it: unconfirmed game data, for 
 #include "cpu_check.h"
 #ifdef _WIN32
 #include <dbghelp.h>
+#include <signal.h>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -1387,6 +1389,57 @@ static void last_chance_line(EXCEPTION_POINTERS *e, const char *how) {
     DWORD wrote;
     if (n > 0) WriteFile(GetStdHandle(STD_ERROR_HANDLE), line, (DWORD)(n < (int)sizeof line ? n : (int)sizeof line - 1), &wrote, NULL);
 }
+/* (0.6.4) Two of the fail-fasts do pass through this program's C runtime first: abort(), and a C function given an argument it
+ * refuses. Each says who called it - module +offset, up to 10 callers, and the thread - with WriteFile from the stack, as above, and
+ * the process then ends as it did: abort() goes on to its own fail-fast (7) when the handler returns; for the other the C runtime's own
+ * default is __fastfail(FAST_FAIL_INVALID_ARG), called here (a handler that returned would let the program run on). Nothing runs
+ * until one of them happens. Not seen: /GS, and the libraries with a C runtime of their own (Discord's, SDL3, the drivers): Windows'
+ * event names those, which the launcher reads (OpenSmash.Core FaultEvent.cs). */
+static void end_line(const char *what) {
+    static volatile LONG once;
+    if (InterlockedExchange(&once, 1)) return;
+    void *pc[10];
+    char line[1600];
+    int count = RtlCaptureStackBackTrace(2, 10, pc, NULL), n = snprintf(line, sizeof line, "\n*** %s, thread %lu, during %s; called from", what, GetCurrentThreadId(), phase);
+    for (int i = 0; i < count && n > 0 && n < (int)sizeof line - 120; i++) {
+        MEMORY_BASIC_INFORMATION m = {0};
+        char name[MAX_PATH] = "?";
+        VirtualQuery(pc[i], &m, sizeof m);
+        if (m.Type == MEM_IMAGE) K32GetMappedFileNameA(GetCurrentProcess(), pc[i], name, sizeof name);   /* (not GetModuleFileName: it waits for the loader's lock) */
+        const char *base = strrchr(name, '\\') ? strrchr(name, '\\') + 1 : name;
+        n += snprintf(line + n, sizeof line - n, "%s %.60s +%#llx", i ? "," : "", base, (u64)pc[i] - (u64)m.AllocationBase);
+    }
+    if (n > 0 && n < (int)sizeof line - 1) line[n++] = '\n';
+    DWORD wrote;
+    if (n > 0) WriteFile(GetStdHandle(STD_ERROR_HANDLE), line, (DWORD)(n < (int)sizeof line ? n : (int)sizeof line - 1), &wrote, NULL);
+}
+static void on_abort(int sig) { (void)sig; end_line("abort()"); }
+static void on_invalid_parameter(const wchar_t *e, const wchar_t *f, const wchar_t *file, unsigned line, uintptr_t r) {
+    (void)e; (void)f; (void)file; (void)line; (void)r;   /* (a release C runtime gives none of them) */
+    end_line("invalid parameter to a C function");
+    __fastfail(5 /* FAST_FAIL_INVALID_ARG */);
+}
+/* (0.6.4) What Windows holds this process to, which a player's own settings can add to (Exploit protection), and the Windows it is: one
+ * line at the start. Control Flow Guard forced on ended the game at a fight's first rollback (hle_rb_state.c limits_scratch) with
+ * nothing in the log that told such a PC from another. */
+static void protections_line(void) {
+    static const struct { int policy; const char *name; } P[] = {{ProcessControlFlowGuardPolicy, "control flow guard"}, {ProcessUserShadowStackPolicy, "shadow stack"},
+        {ProcessStrictHandleCheckPolicy, "strict handles"}, {ProcessDynamicCodePolicy, "dynamic code"}};
+    LONG (WINAPI *version)(OSVERSIONINFOW *) = (LONG (WINAPI *)(OSVERSIONINFOW *))(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion");
+    OSVERSIONINFOW v = {sizeof v};
+    DWORD rev = 0, size = sizeof rev;
+    if (version) version(&v);
+    HMODULE adv = LoadLibraryA("advapi32.dll");   /* (not among the libraries linked) */
+    LSTATUS (WINAPI *value)(HKEY, LPCSTR, LPCSTR, DWORD, DWORD *, void *, DWORD *) = adv ? (LSTATUS (WINAPI *)(HKEY, LPCSTR, LPCSTR, DWORD, DWORD *, void *, DWORD *))(void *)GetProcAddress(adv, "RegGetValueA") : NULL;
+    if (value) value(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "UBR", RRF_RT_REG_DWORD, NULL, &rev, &size);
+    fprintf(stderr, "[host] Windows build %lu, revision %lu; protections:", v.dwBuildNumber, rev);
+    for (int i = 0; i < 4; i++) {
+        DWORD f = 0;
+        if (GetProcessMitigationPolicy(GetCurrentProcess(), P[i].policy, &f, sizeof f)) fprintf(stderr, "%s %s %#lx", i ? "," : "", P[i].name, f);
+        else fprintf(stderr, "%s %s ?", i ? "," : "", P[i].name);
+    }
+    fprintf(stderr, "\n");
+}
 static LONG WINAPI last_chance_first(EXCEPTION_POINTERS *e) {   /* (a vectored handler, the last one: codes that always end the process) */
     DWORD code = e->ExceptionRecord->ExceptionCode;
     if (!rt_probing && (code == 0xC0000374 || code == 0xC0000409 || code == 0xC0000420 || code == 0xC0000602 || code == 0xC000041D))
@@ -1691,9 +1744,62 @@ GuestFn *rt_lookup(u64 addr) {
 
 static void unresolved(Cpu *c);
 
+/* The call sites of a DLL built with tools/lift.py's SSBU_ICACHE start as {key 1, fn NULL} (RT_SITE_TAG): their first
+ * fill records them here, and ics_flush empties them where lookup_cache is emptied (a Skyline hook, a module mapped),
+ * so a hook installed after a site has kept its target is still reached, as through rt_lookup. The import stubs' caches
+ * start at zero and are never recorded: as before. A full table leaves the site unfilled (each call looks it up). */
+#define RT_SITE_TAG 1u
+#define ICS_TABLE (1u << 19)
+static RtCache *volatile ics_table[ICS_TABLE];   /* (open addressing: each recorded site once) */
+static RtCache *volatile ics_list[ICS_TABLE];    /* (the same sites, dense, for the flush) */
+static volatile u32 ics_count, ics_gen;
+static int ics_record(RtCache *k) {
+    u32 h = (u32)(((u64)k >> 3) * 0x9E3779B97F4A7C15ull >> 40) & (ICS_TABLE - 1);
+    for (u32 i = 0; i < 64; i++, h = (h + 1) & (ICS_TABLE - 1)) {
+        RtCache *cur = __atomic_load_n(&ics_table[h], __ATOMIC_ACQUIRE);
+        if (cur == k) return 1;
+        if (!cur) {
+            RtCache *want = NULL;
+            if (__atomic_compare_exchange_n(&ics_table[h], &want, k, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+                u32 n = __atomic_fetch_add(&ics_count, 1, __ATOMIC_SEQ_CST);
+                __atomic_store_n(&ics_list[n], k, __ATOMIC_SEQ_CST);   /* (n < ICS_TABLE: one per table entry) */
+                return 1;
+            }
+            if (want == k) return 1;
+        }
+    }
+    return 0;
+}
+static void ics_flush(void) {
+    __atomic_fetch_add(&ics_gen, 1, __ATOMIC_SEQ_CST);
+    u32 n = __atomic_load_n(&ics_count, __ATOMIC_SEQ_CST);
+    for (u32 i = 0; i < n; i++) {
+        RtCache *k = __atomic_load_n(&ics_list[i], __ATOMIC_SEQ_CST);
+        if (!k) continue;   /* (counted, its pointer not stored yet: that fill sees the generation move) */
+        __atomic_store_n(&k->key, (u64)RT_SITE_TAG, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&k->fn, (GuestFn *)NULL, __ATOMIC_SEQ_CST);
+    }
+    if (n && getenv("SSBU_ICACHE_LOG")) fprintf(stderr, "[icache] a hook or a module: %u call sites emptied\n", n);   /* (tests) */
+}
+
 GuestFn *rt_lookup_cached(u64 addr, RtCache *cache) {
+    u32 gen = __atomic_load_n(&ics_gen, __ATOMIC_SEQ_CST);
     GuestFn *fn = rt_lookup(addr);
-    if (fn != unresolved && addr) {   /* (that one finds its symbol from the lookup itself) */
+    /* (tests, round 6) SSBU_ICACHE_FILL=0: no call site's cache is filled (import stubs' and, in a game DLL built with
+     * tools/lift.py's SSBU_ICACHE, every blr's): each call looks its target up, as a DLL built without them does */
+    static int fill = -1;
+    if (fill < 0) fill = !(getenv("SSBU_ICACHE_FILL") && !strcmp(getenv("SSBU_ICACHE_FILL"), "0"));
+    if (fn != unresolved && addr && fill) {   /* (that one finds its symbol from the lookup itself) */
+        if (cache->key == RT_SITE_TAG && !cache->fn) {   /* (an SSBU_ICACHE site, not filled since the last flush) */
+            if (!ics_record(cache)) return fn;
+            __atomic_store_n(&cache->fn, fn, __ATOMIC_SEQ_CST);
+            __atomic_store_n(&cache->key, addr ^ RT_CACHE_MIX(fn), __ATOMIC_SEQ_CST);
+            if (__atomic_load_n(&ics_gen, __ATOMIC_SEQ_CST) != gen) {   /* (a flush ran meanwhile: fn may be the old one) */
+                __atomic_store_n(&cache->key, (u64)RT_SITE_TAG, __ATOMIC_SEQ_CST);
+                __atomic_store_n(&cache->fn, (GuestFn *)NULL, __ATOMIC_SEQ_CST);
+            }
+            return fn;
+        }
         cache->fn = fn;
         cache->key = addr ^ RT_CACHE_MIX(fn);
     }
@@ -1790,7 +1896,8 @@ const char *rt_symbol_at(u64 addr, const char *prefix) {   /* (every export look
 
 /* Functions the loader wraps so that progress through start-up is visible. */
 static u64 real_startup, real_main;
-static void wrap_startup(Cpu *c) { phase = "nninitStartup"; printf("[boot] nninitStartup\n"); fflush(stdout); rt_call(c, real_startup); phase = "start-up after nninitStartup"; }
+void zstd_native_install(void);   /* (hle_zstd.c: SSBU_ZSTD_NATIVE, before any game code runs) */
+static void wrap_startup(Cpu *c) { zstd_native_install(); phase = "nninitStartup"; printf("[boot] nninitStartup\n"); fflush(stdout); rt_call(c, real_startup); phase = "start-up after nninitStartup"; }
 static void wrap_main(Cpu *c) { phase = "nnMain"; printf("[boot] nnMain entered\n"); fflush(stdout); rt_call(c, real_main); printf("[boot] nnMain returned\n"); }
 
 static u64 resolve(const char *name, int weak) {
@@ -2157,6 +2264,7 @@ u64 rt_module_clone(const char *donor, const char *name, GuestFn ***code_out, Gu
     for (u64 a = base; a < base + size; a += slot_size)
         __atomic_store_n(&slot_module[(a - SLOT_BASE) >> SLOT_SHIFT], (u16)(CLONE_FLAG | clone_count), __ATOMIC_RELEASE);
     memset((void *)lookup_cache, 0, sizeof lookup_cache);
+    ics_flush();   /* (the SSBU_ICACHE call sites: rt_lookup_cached) */
     ReleaseSRWLockExclusive(&lock);
     *code_out = k->code; *odd_out = k->odd;
     return base;
@@ -2234,6 +2342,7 @@ u64 rt_hook_function(u64 target, u64 replace) {
     u64 original = rt_native(original_fn, "original of a hooked function");
     if (!rt_hook_route(target, replace, at, hook_slot, with)) rt_fatal("out of memory recording a Skyline hook");
     memset((void *)lookup_cache, 0, sizeof lookup_cache);
+    ics_flush();   /* (the SSBU_ICACHE call sites: rt_lookup_cached) */
     ReleaseSRWLockExclusive(&lock);
     return original;
 }
@@ -2590,6 +2699,15 @@ int main(int argc, char **argv) {
         }
         fprintf(stderr, "[boot] %ls, built %04u-%02u-%02u %02u:%02u\n", exe, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
     }
+    {   /* (SSBU_CPU_LIMIT=<n>[@<first>], tests: cpu_count.h) a smaller PC: the process on n logical processors */
+        const char *e = getenv("SSBU_CPU_LIMIT");
+        unsigned n = e && *e ? (unsigned)strtoul(e, NULL, 10) : 0, first = e && strchr(e, '@') ? (unsigned)strtoul(strchr(e, '@') + 1, NULL, 10) : 0;
+        if (n && n + first <= 64) {
+            DWORD_PTR m = (n >= 64 ? ~(DWORD_PTR)0 : (((DWORD_PTR)1 << n) - 1)) << first;
+            fprintf(stderr, "[boot] SSBU_CPU_LIMIT: %u logical processors from %u (mask %llx): %s; pools sized for %u\n", n, first,
+                    (unsigned long long)m, SetProcessAffinityMask(GetCurrentProcess(), m) ? "set" : "NOT set", rt_cpu_count());
+        }
+    }
     {   /* started again from the settings (hle_settings.c settings_restart): the game before is
          * still letting go of its memory (with the shader prewarm, gigabytes) - wait for it, so the
          * two never hold theirs at once (a PC with little memory ran out on a restart) */
@@ -2634,8 +2752,12 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
     crash_reporter_start();
     AddVectoredExceptionHandler(1, on_fault);
+    protections_line();
     int exit_report = exit_report_on();
-    if (exit_report) { AddVectoredExceptionHandler(0, last_chance_first); SetUnhandledExceptionFilter(last_chance_unhandled); }
+    if (exit_report) {
+        AddVectoredExceptionHandler(0, last_chance_first); SetUnhandledExceptionFilter(last_chance_unhandled);
+        signal(SIGABRT, on_abort); _set_invalid_parameter_handler(on_invalid_parameter);
+    }
     if (getenv("SSBU_DEBUG_CAMERA_HUNT")) { AddVectoredExceptionHandler(1, hunt_fault); frame_hook_add(FRAME_HOOK_END, 300, NULL, hunt_scan, NULL); }
     dump_helper_start();
 #else

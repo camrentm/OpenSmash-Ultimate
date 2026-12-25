@@ -1,0 +1,185 @@
+"""tools/compact.py: the install's read-mostly files stored compressed by Windows (SSBU_COMPACT, "Save disk space")."""
+from pathlib import Path
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import compact as C  # noqa: E402
+
+
+def digest(f):
+    h = hashlib.sha256()
+    while block := f.read(1 << 20):
+        h.update(block)
+    return h.hexdigest()
+
+
+def tree(save_disk=None):
+    d = tempfile.TemporaryDirectory()
+    if save_disk is not None:
+        os.makedirs(os.path.join(d.name, "config"))
+        Path(d.name, "config", "save_disk.txt").write_text(save_disk, encoding="utf-8")
+    return d
+
+
+class CompactSettingTests(unittest.TestCase):
+    def test_names(self):
+        self.assertEqual(C.wanted(""), set())
+        self.assertEqual(C.wanted("0"), set())
+        self.assertEqual(C.wanted("obj, shaders"), {"obj", "shaders"})
+        self.assertEqual(C.wanted("all"), set(C.ALL))
+        self.assertNotIn("dll", C.wanted("all"))          # (the game library only by name: it costs at each start)
+        self.assertEqual(C.wanted("all dll"), set(C.ALL) | {"dll"})
+        self.assertEqual(C.wanted("bogus"), set())
+
+    def test_save_disk_sets_it_and_by_hand_wins(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SSBU_COMPACT", None)
+            with tree() as d:   # (0.6.4: on by default in a new install)
+                self.assertEqual(C.setting(d), {"obj", "deps", "shaders", "dll"})
+            with tree("off\n") as d:
+                self.assertEqual(C.setting(d), set())
+            with tree("on\n") as d:
+                self.assertEqual(C.setting(d), C.wanted(C.SAVE_DISK))
+                self.assertEqual(C.setting(d), {"obj", "deps", "shaders", "dll"})
+                os.environ["SSBU_COMPACT"] = ""
+                self.assertEqual(C.setting(d), set())
+                os.environ["SSBU_COMPACT"] = "obj"
+                self.assertEqual(C.setting(d), {"obj"})
+
+    def test_batches_are_small_and_by_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for sub in ("a", "b"):
+                os.makedirs(os.path.join(d, sub))
+                for i in range(C.BATCH_FILES + 5):
+                    p = os.path.join(d, sub, f"f{i:04}.spv")
+                    with open(p, "wb") as f:
+                        f.write(b"x" * (C.MIN_SIZE if i else 10))   # (the first is too small to be worth it)
+                    files.append(p)
+            out = C.batches(files)
+            self.assertEqual(len(out), 4)
+            self.assertTrue(all(len(names) <= C.BATCH_FILES for _f, names in out))
+            self.assertEqual(sum(len(n) for _f, n in out), 2 * (C.BATCH_FILES + 4))
+            self.assertEqual({f for f, _n in out}, {os.path.join(d, "a"), os.path.join(d, "b")})
+
+    def test_jobs(self):
+        with mock.patch.dict(os.environ, {"SSBU_COMPACT_JOBS": "3"}):
+            self.assertEqual(C.jobs(), 3)
+        with mock.patch.dict(os.environ, {"SSBU_COMPACT_JOBS": "x"}):
+            self.assertTrue(1 <= C.jobs() <= 8)
+
+    def test_the_quick_way_unless_told(self):
+        """xpress16k for everything; SSBU_COMPACT_ALGO names another."""
+        used = []
+        with tree() as d, mock.patch.object(C, "files_of", lambda folder, _p, _r: [folder]), \
+                mock.patch.object(C, "sizes", lambda files: (0, 0)), \
+                mock.patch.object(C, "compress", lambda files, algo, **_k: used.append(algo)), mock.patch.object(C.sys, "platform", "win32"):
+            C.compact(d, {"obj", "deps", "dll", "shaders"}, log=lambda _m: None)
+            self.assertEqual(used, ["xpress16k"] * 4)
+            used.clear()
+            with mock.patch.dict(os.environ, {"SSBU_COMPACT": "obj,dll", "SSBU_COMPACT_ALGO": "lzx"}):
+                C.run_from_env(d, log=lambda _m: None)
+            self.assertEqual(used, ["lzx", "lzx"])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
+    def test_beside_the_shaders_the_library_first_and_never_under_a_game(self):
+        calls, before = [], C.PRIORITY
+        try:
+            with tree() as d, mock.patch.object(C, "run_from_env", lambda t, only=None, busy=None: calls.append((only, busy, C.PRIORITY))):
+                with mock.patch.object(sys, "argv", ["compact.py", "--tree", d, "--setting", "--beside"]):
+                    self.assertEqual(C.main(), 0)
+                C.PRIORITY = before
+                with mock.patch.object(sys, "argv", ["compact.py", "--tree", d, "--setting"]):
+                    self.assertEqual(C.main(), 0)
+        finally:
+            C.PRIORITY = before
+        self.assertEqual([(only, prio) for only, _busy, prio in calls],
+                         [(("dll",), 0x40), (("obj", "c", "deps"), 0x40), (("obj", "c", "deps", "dll"), 0x4000)])
+        self.assertEqual([busy is not None for _only, busy, _prio in calls], [True, True, False])
+
+    def test_targets_name_what_the_docstring_says(self):
+        for name in C.WHAT:
+            self.assertTrue(C.targets("x", name))
+
+    def test_nothing_happens_without_a_setting(self):
+        with mock.patch.dict(os.environ, {"SSBU_COMPACT": ""}):
+            with tree("on\n") as d:
+                self.assertEqual(C.run_from_env(d, log=lambda _m: None), 0)
+
+
+@unittest.skipUnless(sys.platform == "win32", "NTFS compression is Windows only")
+class CompactWindowsTests(unittest.TestCase):
+    def test_a_file_keeps_its_bytes_size_and_date_and_takes_less(self):
+        with tempfile.TemporaryDirectory() as d:
+            obj = Path(d, "build", "main", "a.obj")
+            obj.parent.mkdir(parents=True)
+            data = b"OpenSmash object file " * 20000 + os.urandom(4096)
+            obj.write_bytes(data)
+            os.utime(obj, (1_000_000_000, 1_000_000_000))
+            before = C.allocated(str(obj))
+            freed = C.compact(d, {"obj"}, log=lambda _m: None)
+            self.assertEqual(obj.read_bytes(), data)
+            self.assertEqual(obj.stat().st_size, len(data))
+            self.assertEqual(int(obj.stat().st_mtime), 1_000_000_000)
+            if freed:   # (a file system without compression, FAT or ReFS, gives nothing back and changes nothing)
+                self.assertLess(C.allocated(str(obj)), before)
+                obj.write_bytes(b"new")   # (written again: plain, and still right)
+                self.assertEqual(obj.read_bytes(), b"new")
+
+    def test_a_stored_file_is_left_out_and_nothing_starts_while_a_game_runs(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = [os.path.join(d, n) for n in ("a.spv", "b.spv")]
+            for p in files:
+                Path(p).write_bytes(b"OpenSmash shader " * 5000)
+            looks = []
+
+            def busy():   # (a game for the first two looks)
+                looks.append(C.stored(files[0]))
+                return len(looks) < 3
+            with mock.patch.object(C.time, "sleep") as sleep:
+                C.compress(files[:1], "xpress16k", busy=busy)
+            self.assertEqual((looks, sleep.call_count), ([False] * 3, 2))
+            if C.stored(files[0]):   # (a disk that can)
+                with mock.patch.object(C.subprocess, "run") as run:
+                    C.compress(files, "xpress16k")
+                self.assertEqual(run.call_args.args[0][-1], "b.spv")
+
+    def test_a_game_that_starts_stops_a_file_half_way_and_it_stays_whole(self):
+        with tempfile.TemporaryDirectory() as d:
+            pack = os.path.join(d, "programs.pack")
+            block = os.urandom(512) + bytes(1536)
+            with open(pack, "wb") as f:
+                for i in range(100_000):   # (200 MB: about a second's work)
+                    f.write(i.to_bytes(4, "little") + block[4:])
+            with open(pack, "rb") as f:
+                whole = digest(f)
+            looks, stored = [], []
+
+            def busy():   # (no game at first, one at the second look, which then never ends)
+                looks.append(1)
+                if len(looks) > 2:
+                    stored.append(C.stored(pack))
+                    raise InterruptedError("a game started")
+                return len(looks) == 2
+            with mock.patch.object(C.subprocess.Popen, "wait", autospec=True, side_effect=self.short_wait(C.subprocess.Popen.wait)), \
+                    mock.patch.object(C.time, "sleep"), self.assertRaises(InterruptedError):
+                C.compress([pack], "xpress16k", workers=1, busy=busy)
+            with open(pack, "rb") as f:
+                self.assertEqual(digest(f), whole)
+            C.compress([pack], "xpress16k", busy=lambda: False)   # (and the next run does it)
+            with open(pack, "rb") as f:
+                self.assertEqual(digest(f), whole)
+
+    @staticmethod
+    def short_wait(real):
+        return lambda self, timeout=None: real(self, 0.05 if timeout == 0.5 else timeout)
+
+
+if __name__ == "__main__":
+    unittest.main()

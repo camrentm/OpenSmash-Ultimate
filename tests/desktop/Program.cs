@@ -569,6 +569,8 @@ try
         surface.Activate("tab:"+tab);Capture("launcher-settings-"+name);
         if(tabName!="Storage")continue;
         string saveDisk=Path.Combine(project.Root,"config",OpenSmash.Core.DiskSpace.SettingFile);
+        Check(surface.SaveDiskOn,"Storage: Save disk space is on by itself in a new install");surface.Activate("storage:save_disk");   // (0.6.4)
+        Check(File.ReadAllText(saveDisk).Trim()=="off"&&!surface.SaveDiskOn,"Storage: Save disk space turns off and writes config/save_disk.txt");
         surface.Activate("storage:save_disk");
         Check(File.Exists(saveDisk)&&File.ReadAllText(saveDisk).Trim()=="on"&&surface.SaveDiskOn,"Storage: Save disk space turns on and writes config/save_disk.txt");
         surface.Activate("storage:save_disk");

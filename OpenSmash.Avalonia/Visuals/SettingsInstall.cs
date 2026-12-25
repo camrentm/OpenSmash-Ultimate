@@ -73,7 +73,7 @@ public sealed partial class ClassicSurface
         bool can = !_storageBusy && !Busy && !RoomGameRunning && !_shaderUi;   // (a move is refused while any of these goes on, after the folder was chosen: Maintenance.cs)
         _corner = ("storage:move", _storageBusy ? "Working…" : "Move to another drive", "opt:drive", can);
         if (SaveDiskSupported && Project != null)
-        {   // config/save_disk.txt (OpenSmash.Core DiskSpace.cs), read by the installer and every update's build. Off by default.
+        {   // config/save_disk.txt (OpenSmash.Core DiskSpace.cs), read by the installer and every update's build. On by default in a new install.
             const string id = "storage:save_disk";
             st = PushIn(g, 1);
             bool side = SettingsSide;   // (SettingsColumn.cs: as its other rows)

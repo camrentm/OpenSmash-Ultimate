@@ -63,8 +63,17 @@ public sealed partial class ClassicSurface
         }
         return _space.Free;
     }
-    /// <summary>about what a build takes, in GB (docs/INSTALL.md, LINUX.md, MACOS.md)</summary>
-    static int BuildSpace(OpenSmash.Core.Project? project, bool saving = false) => (project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform) switch { OpenSmash.Core.DesktopPlatform.Windows => saving ? 45 : 60, OpenSmash.Core.DesktopPlatform.MacOS => 40, _ => 30 };
+    // With Save disk space (by itself in a new install), kept for a while: the drive and Windows are asked, and the page is painted often.
+    static (string At, long When, int Gb) _slim = ("", 0, 0);
+    static int SlimSpace(OpenSmash.Core.Project? project)
+    {
+        string at = project?.Root ?? ""; long now = Environment.TickCount64;
+        if (_slim.Gb == 0 || _slim.At != at || now - _slim.When > 10000)
+            _slim = (at, now, (int)OpenSmash.Core.DiskSpace.SetupNeedGb(project == null || OpenSmash.Core.DiskSpace.Compresses(at), project != null && OpenSmash.Core.DiskSpace.SlowCompiler(at)));
+        return _slim.Gb;
+    }
+    /// <summary>about what a build takes, in GB (docs/INSTALL.md, LINUX.md, MACOS.md; on Windows what the setup asks for itself, DiskSpace.cs)</summary>
+    static int BuildSpace(OpenSmash.Core.Project? project, bool saving = true) => (project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform) switch { OpenSmash.Core.DesktopPlatform.Windows => saving ? SlimSpace(project) : (int)OpenSmash.Core.DiskSpace.CopyNeedGb, OpenSmash.Core.DesktopPlatform.MacOS => 40, _ => 30 };
     /// <summary>a new build does not fit on the drive: its script would stop at its first step. Once some of it is there, only the script knows how much is still needed.</summary>
     bool ShortOfSpace => !Installed && Project != null && !Directory.Exists(Project.PathIn("dump")) && !Directory.Exists(Project.PathIn("build", "gen")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project, SaveDiskOn);
     /// <summary>a build was started here before, perhaps by a launcher that has been closed since, and has not ended</summary>
@@ -74,7 +83,7 @@ public sealed partial class ClassicSurface
     {
         if (!ShortOfSpace) return false;
         double free = Math.Floor(FreeSpace(Project!.Root)!.Value); string words = OpenSmash.Launcher.UiLocale.Format("The build needs about {0} GB and this drive has {1} GB free.", BuildSpace(Project, SaveDiskOn), free);
-        if (!SaveDiskOn && SaveDiskSupported && free >= BuildSpace(Project, true) && BuildSpace(Project, true) < BuildSpace(Project))
+        if (!SaveDiskOn && SaveDiskSupported && free >= BuildSpace(Project, true) && BuildSpace(Project, true) < BuildSpace(Project, false))
             Confirm("Not enough room", words + " " + OpenSmash.Launcher.UiLocale.Text("Save disk space makes it fit, as long as your game files stay where they are."), () => { ToggleSaveDisk(); Activate("act:install"); }, "Save space", "Go back");
         else Alert("Not enough room", words + " " + OpenSmash.Launcher.UiLocale.Text("Free some space, or move the OpenSmash folder to a drive with more."));
         return true;

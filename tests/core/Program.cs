@@ -121,6 +121,122 @@ static class Program
         }
     }
 
+    // ---- (0.6.4) pre-releases: a made-up GitHub with everything the real one lists
+    static async Task PreReleaseChecks()
+    {
+        string repo = Releases.Repo, old = new string('3', 40), rc1 = new string('4', 40), rc2 = new string('5', 40);
+        string Man(string v, string c) => "{\"schema\":1,\"version\":\"" + v + "\",\"commit\":\"" + c + "\",\"channel\":\"" + (v.Contains('-') ? "testing" : "stable") +
+            "\",\"launcher\":{\"" + Releases.Platform + "\":{\"file\":\"OpenSmash.exe\",\"sha256\":\"" + new string('0', 64) + "\"}}}";
+        // (what is out: tag -> version, commit; the newest published first, as GitHub lists them)
+        var osopt = new[] { ("test-os-opt.2", "0.6.4-osopt.2", new string('8', 40)), ("test-os-opt.1", "0.6.4-osopt.1", new string('9', 40)) };
+        var now = new List<(string Tag, string V, string C)>(); string draft = null; bool apiDown = false, webDown = false; string webBase = "", latest = "v0.6.3";
+        void Out(params (string, string, string)[] r) { now = r.ToList(); }
+        var (web, wb) = Serve(path =>
+        {
+            if (webDown) return (503, null, "");
+            if (path == "/" + repo + "/releases/latest") return (302, "/" + repo + "/releases/tag/" + latest, "");
+            foreach (var r in now)
+                if (r.V != "" && path == "/" + repo + "/releases/download/" + r.Tag + "/" + Releases.ManifestName) return (200, null, Man(r.V, r.C));
+            return (404, null, "");
+        });
+        webBase = wb;
+        string Rel(string tag, string v, bool isDraft = false) => "{\"tag_name\":\"" + tag + "\",\"draft\":" + (isDraft ? "true" : "false") + ",\"prerelease\":" + (v.Contains('-') || v == "" ? "true" : "false") + ",\"html_url\":\"x\",\"assets\":[" +
+            (v == "" ? "{\"name\":\"ssbu_glslang.dll\",\"browser_download_url\":\"" + webBase + "/x\"}" : "{\"name\":\"" + Releases.ManifestName + "\",\"browser_download_url\":\"" + webBase + "/" + repo + "/releases/download/" + tag + "/" + Releases.ManifestName + "\"}") + "]}";
+        var (api, ab) = Serve(path =>
+        {
+            if (apiDown) return (403, null, "{\"message\":\"API rate limit exceeded\"}");
+            if (path == "/repos/" + repo + "/releases/latest") { var r = now.First(x => x.Tag == latest); return (200, null, Rel(r.Tag, r.V)); }
+            if (path.StartsWith("/repos/" + repo + "/releases?")) return (200, null, "[" + string.Join(",", (draft != null ? new[] { Rel(draft, "0.6.4-rc.9", true) } : Array.Empty<string>()).Concat(now.Select(r => Rel(r.Tag, r.V)))) + "]");
+            return (404, null, "{}");
+        });
+        string root = Path.Combine(Path.GetTempPath(), "os-core-pre-" + Guid.NewGuid().ToString("N"));
+        int oldRetry = Releases.PageRetryMs; Releases.PageRetryMs = 10;
+        void Files(string commit, string channel)
+        {
+            Directory.CreateDirectory(Path.Combine(root, "tools"));
+            File.WriteAllText(Path.Combine(root, "tools", "source_version.txt"), commit + " 2026-12-23\n");
+            if (Directory.Exists(Path.Combine(root, "config"))) Directory.Delete(Path.Combine(root, "config"), true);
+            if (channel != null) Updater.SetChannel(root, channel);
+        }
+        // (what the launcher of version v does in the folder: the release it finds, and whether launcher and game are updated)
+        async Task<string> Does(string v)
+        {
+            Updater.TestCurrent = SemVer.Parse(v);
+            var r = await Releases.LatestAsync(Updater.Channel(root));
+            return (r?.Version?.ToString() ?? "none") + (Updater.LauncherOutdated(r) ? " launcher" : "") + (Updater.GameOutdated(r, root) ? " game" : "");
+        }
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_API", ab);
+            Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_WEB", wb);
+            var beta = new[] { ("v0.6.4-rc.2", "0.6.4-rc.2", rc2), osopt[0], osopt[1], ("v0.6.3", "0.6.3", old), ("launcher-main", "", ""), ("glslang-16.6.0-e620c0da86a8", "", "") };
+            Out(beta); draft = "v0.6.4-rc.1";
+            string got;
+            foreach (string channel in new[] { null, "stable", "testing" })
+            {
+                Files(old, channel);
+                Check((got = await Does("0.6.4-rc.2")) == "0.6.4-rc.2 game", "rc.2's launcher in a v0.6.3 folder (file: " + (channel ?? "none") + "): the game goes to rc.2 (" + got + ")");
+                Files(rc2, channel);
+                Check((got = await Does("0.6.4-rc.2")) == "0.6.4-rc.2", "rc.2 complete (file: " + (channel ?? "none") + "): nothing to do (" + got + ")");
+            }
+            Files(old, null);
+            Check((got = await Does("0.6.3")) == "0.6.3", "0.6.3 on stable: offered nothing (" + got + ")");
+            Files(old, "testing");
+            Check((got = await Does("0.6.3")) == "0.6.4-rc.2 launcher game", "0.6.3 that chose testing: rc.2, not a test build, not the draft (" + got + ")");
+            // GitHub's API at its limit: github.com's pages; nothing older
+            apiDown = true;
+            foreach (string channel in new[] { null, "testing" })
+            {
+                Files(rc2, channel);
+                Check((got = await Does("0.6.4-rc.2")) == "0.6.4-rc.2", "API at its limit, rc.2 complete: nothing to do (" + got + ")");
+                Files(old, channel);
+                Check((got = await Does("0.6.4-rc.2")) == "0.6.4-rc.2 game", "API at its limit, rc.2's launcher in a v0.6.3 folder: still rc.2 (" + got + ")");
+            }
+            Files(old, null);
+            Check((got = await Does("0.6.3")) == "0.6.3", "API at its limit, 0.6.3 on stable: offered nothing (" + got + ")");
+            // rc.2 taken back: never back to v0.6.3
+            foreach (bool down in new[] { false, true })
+                foreach (string channel in new[] { null, "testing" })
+                {
+                    apiDown = down; Out(osopt[0], osopt[1], ("v0.6.3", "0.6.3", old)); Files(rc2, channel);
+                    got = await Does("0.6.4-rc.2");
+                    Check(!got.Contains("game") && !got.Contains("launcher"), "rc.2 taken back (API " + (down ? "down" : "up") + ", file " + (channel ?? "none") + "): the copy stays as it is (" + got + ")");
+                }
+            apiDown = webDown = true;
+            string why = ""; try { await Releases.LatestAsync("prerelease"); } catch (HttpRequestException e) { why = e.Message; }
+            Check(why.Contains("GitHub did not answer"), "nothing answers: it throws, no older version (" + why + ")");
+            apiDown = webDown = false;
+            // rc.3, then the final version, then the next version's pre-release
+            Out(new[] { ("v0.6.4-rc.3", "0.6.4-rc.3", rc1) }.Concat(beta).ToArray()); Files(rc2, null);
+            Check((got = await Does("0.6.4-rc.2")) == "0.6.4-rc.3 launcher game", "rc.3 out: offered to rc.2 (" + got + ")");
+            string fin = new string('6', 40), next = new string('7', 40);
+            Out(new[] { ("v0.6.4", "0.6.4", fin) }.Concat(beta).ToArray()); latest = "v0.6.4"; Files(rc2, null);
+            Check((got = await Does("0.6.4-rc.2")) == "0.6.4 launcher game", "0.6.4 out: offered to rc.2 (" + got + ")");
+            Out(new[] { ("v0.6.5-rc.1", "0.6.5-rc.1", next), ("v0.6.4", "0.6.4", fin) }.Concat(beta).ToArray());
+            Check((got = await Does("0.6.4-rc.2")) == "0.6.4 launcher game", "0.6.5-rc.1 out too: rc.2 goes to 0.6.4 (" + got + ")");
+            Files(fin, null);
+            Check((got = await Does("0.6.4")) == "0.6.4" && Updater.Channel(root) == "stable", "the tester's 0.6.4 is on stable: 0.6.5-rc.1 is not offered (" + got + ")");
+            Files(fin, "testing");
+            Check((got = await Does("0.6.4")) == "0.6.5-rc.1 launcher game", "who chose testing gets 0.6.5-rc.1 (" + got + ")");
+            // versions
+            Check(!Updater.IsPreRelease(SemVer.Parse("0.0.0-dev")) && Updater.Channel(null, SemVer.Parse("0.0.0-dev")) == "stable", "a local build is no pre-release");
+            var v063 = SemVer.Parse("0.6.3"); var vrc2 = SemVer.Parse("0.6.4-rc.2");
+            Check(StaleGame.Check(vrc2, null, null, old, null, rc2)?.Reason == "sources_other", "rc.2's launcher, v0.6.3's files, GitHub not known: said");
+            Check(StaleGame.Check(vrc2, vrc2, rc2, old, null, rc2)?.Reason == "sources_behind", "... with the release known: said as before");
+            Check(StaleGame.Check(vrc2, v063, old, old, null, rc2) != null, "... with only v0.6.3 known: said");
+            Check(StaleGame.Check(vrc2, null, null, rc2, null, rc2) == null, "rc.2's launcher and files: nothing said");
+            Check(StaleGame.Check(v063, null, null, rc2, null, old) == null, "a final version's launcher: as before");
+        }
+        finally
+        {
+            Updater.TestCurrent = null; Releases.PageRetryMs = oldRetry;
+            Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_API", null);
+            Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_WEB", null);
+            web.Stop(); api.Stop();
+            try { Directory.Delete(root, true); } catch { }
+        }
+    }
+
     static void Check(bool ok, string what)
     {
         if (ok) passed++; else { failed++; Console.WriteLine("FAIL " + what); }
@@ -500,6 +616,7 @@ static class Program
         if (args.Length == 3 && args[0] == "--replay-script") { var match = OpenSmash.Core.Arena.ReplayFile.Read(args[1]); OpenSmash.Core.Arena.ReplayScript.Write(match, args[2]); Console.WriteLine(OpenSmash.Core.Arena.ReplayScript.Match(match) ?? "no names for its fighters or its stage"); return 0; }   // (a recorded match for SSBU_REPLAY)
         if (args.Length == 2 && args[0] == "--replay") { ReplayChecks.Small(args[1]); return 0; }   // (writes the match arena/replay5.ssbv is made from)
         await SetupReportChecks.Run(Check);   // (v0.5.5: SetupReportChecks.cs)
+        await BetaChecks.Run(Check);   // (0.6.4: a pre-release's own data, BetaChecks.cs)
         await ArenaChecks.Run(Check);   // (SSBU Arena for the Ranked card: ArenaChecks.cs)
         ReplayChecks.Run(Check);   // (the matches SSBU Arena recorded: ReplayChecks.cs)
         ModelChecks.Run(Check);   // (their models: ModelChecks.cs)
@@ -554,6 +671,7 @@ static class Program
 
             // ---- (0.6.0) game_build, and github.com's releases/latest page when the API does not answer
             await GitHubFallbackChecks(exe);
+            await PreReleaseChecks();
 
             // ---- installed commit, channel, game outdated
             string root = Path.Combine(dir, "install");
@@ -575,7 +693,7 @@ static class Program
             Updater.SetChannel(root, "stable");
             Directory.CreateDirectory(Path.Combine(root, ".git"));
             Check(!Updater.GameOutdated(r, root), "a git checkout is never changed");
-            Check(Updater.Channel(root) == "stable", "stable by default");
+            Check(Updater.Channel(root, SemVer.Parse("0.6.3")) == "stable", "stable by default");
             Updater.SetChannel(root, "testing");
             Check(Updater.Channel(root) == "testing", "testing kept");
             Updater.WriteLobby(r, root);
@@ -1048,6 +1166,37 @@ static class Program
             File.WriteAllText(oneLine, new string('x', CrashReport.MaxReport * 2));
             sent = CrashReport.HeadAndTail(oneLine, CrashReport.MaxReport, CrashReport.ReportHead);
             Check(Encoding.UTF8.GetByteCount(sent) <= CrashReport.MaxReport && sent.StartsWith(new string('x', 1000)) && sent.Contains(" bytes omitted ..."), "report: no line ends at all, still within the limit");
+
+            // the rollback fights' own lines are kept out of the part left out (a pre-release's log: 23/12, two of three fights were in it)
+            foreach (string eol in new[] { "\n", "\r\n" })
+                foreach (int fights in new[] { 0, 3, 400 })
+                {
+                    string cutLog = Path.Combine(rroot, "play_fights.log");
+                    var c = new StringBuilder("[boot] first line" + eol);
+                    var wanted = new List<string>();
+                    for (int i = 0; i < 60000; i++)
+                    {
+                        c.Append("[skyline] made-up line é ").Append(i).Append(eol);
+                        if (fights == 0 || i % (60000 / fights) != 0) continue;
+                        foreach (string l in new[] { $"[rb] fight start: fight {i}, 0 frames", $"[rb] long wait 1: 751 ms at logic frame {i} for player 2: 46 messages came meanwhile", $"[rb] net pace, fight frame {i} (logic 5): 60.0 frames/s" })
+                        { c.Append(l).Append(eol); wanted.Add(l); }
+                        c.Append("[rb] net compare, fight frame ").Append(i).Append(eol);
+                    }
+                    c.Append("the last line" + eol);
+                    File.WriteAllText(cutLog, c.ToString());
+                    string whole = c.ToString(), got = CrashReport.HeadAndTail(cutLog, CrashReport.MaxReport, 1000, CrashReport.FightLines);
+                    int size = Encoding.UTF8.GetByteCount(got);
+                    var lines = got.Replace("\r", "").Split('\n');
+                    string name = $"cut log, {fights} fights, {(eol.Length == 1 ? "LF" : "CRLF")}: ";
+                    Check(size <= CrashReport.MaxReport && size > CrashReport.MaxReport - 400 && got.StartsWith("[boot] first line") && got.EndsWith("the last line" + eol), name + "within the limit and full (" + size + ")");
+                    Check(wanted.All(w => lines.Count(l => l == w) <= 1) && (fights > 3 || wanted.All(w => lines.Contains(w))), name + "each fight's lines once");
+                    var have = wanted.Skip(3).Select(w => lines.Contains(w)).ToList();   // (the first fight is in the log's start, sent anyway)
+                    Check(have.SkipWhile(h => !h).All(h => h), name + "when there are too many, the newest stay, without a gap");
+                    Check(fights > 0 || got == CrashReport.HeadAndTail(cutLog, CrashReport.MaxReport, 1000), name + "none: as before");
+                    var om = System.Text.RegularExpressions.Regex.Match(got, @"\n\.\.\. (\d+) bytes omitted \.\.\.\n\n");
+                    int marks = om.Length + (fights > 0 ? "\n... of the part left out, the lines above were kept ...\n\n".Length : 0);
+                    Check(om.Success && long.Parse(om.Groups[1].Value) + size - marks == new FileInfo(cutLog).Length, name + "what was left out, in bytes");
+                }
         }
         finally { try { Directory.Delete(rroot, true); } catch { } }
 
@@ -1116,13 +1265,22 @@ static class Program
         // ---- the session's performance summary
         string perf = "{\"schema\":1,\"clean_exit\":true,\"session_s\":300,\"frames\":18000,\"ft_p50\":16.62,\"ft_p99\":21.5,\"stutters\":3," +
                       "\"hist\":{\"<8\":0,\"<12\":1,\">=100\":2},\"rb_rollbacks\":120,\"path\":\"C:/Users/someone\",\"name\":\"someone\"}";
-        var pp = PerfReport.Payload(perf, new Dictionary<string, object> { ["cpu"] = "Test CPU", ["ram_gb"] = 16.0 }, "[vulkan] device: Test GPU (driver 1)\nrenderer: vulkan\n", "0.5.0", "abc");
-        Check(pp != null && (double)pp["frames"] == 18000 && (string)pp["cpu"] == "Test CPU" && (string)pp["gpu"] == "Test GPU" && (string)pp["renderer"] == "vulkan" &&
+        var pp = PerfReport.Payload(perf, new Dictionary<string, object> { ["cpu"] = "Test CPU", ["ram_gb"] = 16.0 }, "[vulkan] drawing with Test GPU(TM) 5 (Vulkan 1.4.357, driver 621.47, 0x9b4bc000), float controls: 3 frames in flight\nrenderer: vulkan\n", "0.5.0", "abc");
+        Check(pp != null && (double)pp["frames"] == 18000 && (string)pp["cpu"] == "Test CPU" && (string)pp["gpu"] == "Test GPU(TM) 5" && (string)pp["gpu_driver"] == "621.47" && !pp.ContainsKey("gpu_from") && (string)pp["renderer"] == "vulkan" &&
               (bool)pp["crashed"] == false && !pp.ContainsKey("path") && !pp.ContainsKey("name") && ((Dictionary<string, long>)pp["hist"])[">=100"] == 2, "performance summary payload");
         Check(!System.Text.Json.JsonSerializer.Serialize(pp).Contains("someone"), "performance summary: unknown fields dropped");
         Check(PerfReport.Payload(perf.Replace("\"session_s\":300", "\"session_s\":20"), null, null, "0.5.0", "abc") == null, "performance summary: short sessions are not sent");
         Check(PerfReport.Payload("not json", null, null, "0.5.0", "abc") == null, "performance summary: not a summary");
+        // the card is the one the game drew with, not the first of the PC's list (a processor's own graphics beside a card: a tester's rows, 23/12)
+        var two = new Dictionary<string, object> { ["gpus"] = "AMD Radeon(TM) Graphics; NVIDIA GeForce RTX 3060 Ti", ["gpu_from"] = "list" };
+        Check(!PerfReport.Payload(perf, two, "no such line", "0.5.0", "abc").ContainsKey("gpu"), "performance summary: two cards and no word of which: none named");
+        const string d3d = "[gfx] drawing with AMD Radeon RX 6800 XT (vendor 0x1002, driver 32.0.21042.62, feature level 11.1, concurrent creates yes, command lists yes)";
+        Check(PerfReport.Drawn(new StringReader("[vulkan] drawing with NVIDIA GeForce RTX 3060 Ti (Vulkan 1.4.357, driver 621.47, 0x9b4bc000)\n[boot] x\n")) == ("NVIDIA GeForce RTX 3060 Ti", "621.47") &&
+              PerfReport.Drawn(new StringReader("[vulkan] drawing with A (B) C (Vulkan 1.1.0, driver 2.0.353, 0x1)\n" + d3d + "\n")) == ("AMD Radeon RX 6800 XT", "32.0.21042.62") && PerfReport.Drawn(new StringReader("[status] vulkan (X): 5 frames")) == null,
+              "the card the game drew with: its log's last such line");
         var pc = PerfReport.Pc();
+        if (OperatingSystem.IsWindows()) Console.WriteLine("this PC's cards: " + pc.GetValueOrDefault("gpus") + ", driver " + pc.GetValueOrDefault("gpu_driver"));
+        Check(!pc.ContainsKey("gpus") || (string)pc["gpu_from"] == "list" && pc.ContainsKey("gpu") == !((string)pc["gpus"]).Contains("; "), "this PC's cards: one is named only where there is one");
         Check(pc.ContainsKey("cpu_threads") && !System.Text.Json.JsonSerializer.Serialize(pc).Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase), "this PC's kind has no user name");
         string troot = Path.Combine(Path.GetTempPath(), "os-core-perf-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(troot);
@@ -1131,18 +1289,109 @@ static class Program
         Check(!PerfReport.Enabled(troot), "performance summaries: off in the settings");
         Directory.Delete(troot, true);
 
-        // "Save disk space" (DiskSpace.cs): config\save_disk.txt, off by default; tools/build_game.py reads the same file
+        // "Save disk space" (DiskSpace.cs): config\save_disk.txt, on by default since 0.6.4 (tools/save_disk.py's rule);
+        // tools/build_game.py reads the same file
         string droot = Path.Combine(Path.GetTempPath(), "os-core-disk-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(droot);
-        Check(!DiskSpace.Saving(droot), "save disk space: off by default (no file)");
+        Check(DiskSpace.Saving(droot) && !File.Exists(Path.Combine(droot, "config", "save_disk.txt")), "save disk space: on by default in a new install (no file, nothing written)");
+        Directory.CreateDirectory(Path.Combine(droot, "dump", "modules"));
+        File.WriteAllText(Path.Combine(droot, "dump", "modules", "romfs.cfg"), "layered\n");
+        Check(!DiskSpace.Saving(droot) && File.ReadAllText(Path.Combine(droot, "config", "save_disk.txt")) == "off\n",
+              "save disk space: an older install with a data copy (romfs.cfg, no romfs.crypt) stays off, and off is written");
+        File.Delete(Path.Combine(droot, "config", "save_disk.txt"));
+        File.WriteAllText(Path.Combine(droot, "dump", "modules", "romfs.crypt"), "x\n");
+        Check(DiskSpace.Saving(droot), "save disk space: data read in place already: on");
+        Directory.Delete(Path.Combine(droot, "dump"), true);
         DiskSpace.SetSaving(droot, true);
         Check(DiskSpace.Saving(droot) && File.ReadAllText(Path.Combine(droot, "config", "save_disk.txt")) == "on\n", "save disk space: on is written to config\\save_disk.txt");
         DiskSpace.SetSaving(droot, false);
         Check(!DiskSpace.Saving(droot) && File.ReadAllText(Path.Combine(droot, "config", "save_disk.txt")) == "off\n", "save disk space: off again");
         File.WriteAllText(Path.Combine(droot, "config", "save_disk.txt"), "ON \r\n");
         Check(DiskSpace.Saving(droot), "save disk space: read whatever the case and line ending");
-        Check(DiskSpace.DataInPlace == "SSBU_DATA_IN_PLACE" && DiskSpace.Trim == "SSBU_TRIM" && DiskSpace.TrimWhat == "c,nsp,map", "save disk space: the build's own switches");
+        Check(DiskSpace.DataInPlace == "SSBU_DATA_IN_PLACE" && DiskSpace.Trim == "SSBU_TRIM" && DiskSpace.TrimWhat == "c,nsp,map,img", "save disk space: the build's own switches");
+        // (the installer's own figures, tests/test_installer.py Get-SetupNeedGb: the window and the setup ask for the same)
+        Check(DiskSpace.SetupNeedGb(true, false) == 8 && DiskSpace.SetupNeedGb(true, true) == 11 && DiskSpace.SetupNeedGb(false, false) == 11
+              && DiskSpace.SetupNeedGb(false, true) == 18 && DiskSpace.CopyNeedGb == 45, "save disk space: the free space a setup asks for");
+        Check(!DiskSpace.Compresses(@"\\nowhere\x"), "save disk space: a drive that cannot be asked counts as one that does not compress");
+        Directory.CreateDirectory(Path.Combine(droot, "build", "occ"));
+        File.WriteAllText(Path.Combine(droot, "build", "occ", "blocked.txt"), "x");
+        Check(DiskSpace.SlowCompiler(droot), "save disk space: our compiler blocked at the last build: the space for the slower one");
         Directory.Delete(droot, true);
+
+        // the game file the data is read from in place, moved (GameSource.cs): found missing, a wrong file refused, the
+        // right one relinked (the cfgs, romfs.crypt and build_folders.txt pointed at it), Verify's Relink repair
+        {
+            string groot = Path.Combine(Path.GetTempPath(), "os-core-src-" + Guid.NewGuid().ToString("N"));
+            string inst = Path.Combine(groot, "inst"), games = Path.Combine(groot, "games"), moved = Path.Combine(groot, "moved");
+            string mods = Path.Combine(inst, "dump", "modules");
+            Directory.CreateDirectory(mods); Directory.CreateDirectory(games); Directory.CreateDirectory(moved);
+            string xci = Path.Combine(games, "Game.xci");
+            var srcRnd = new Random(7);
+            var key = new byte[16]; var ctr = new byte[8]; srcRnd.NextBytes(key); srcRnd.NextBytes(ctr);
+            var data = new byte[8192]; srcRnd.NextBytes(data);
+            long nca = 1024, image = 4096;
+            // (the RomFS header's first 8 bytes, 0x50, encrypted as runtime/hle_fs.c reads them: AES-128-CTR)
+            var iv = new byte[16]; Array.Copy(ctr, iv, 8);
+            ulong block = (ulong)(image - nca) >> 4;
+            for (int i = 0; i < 8; i++) iv[8 + i] = (byte)(block >> (56 - 8 * i));
+            using (var aes = System.Security.Cryptography.Aes.Create())
+            {
+                aes.Key = key;
+                var ks = aes.EncryptEcb(iv, System.Security.Cryptography.PaddingMode.None);
+                var plain = new byte[16]; BitConverter.GetBytes(0x50UL).CopyTo(plain, 0);
+                for (int i = 0; i < 16; i++) data[image + i] = (byte)(plain[i] ^ ks[i]);
+            }
+            File.WriteAllBytes(xci, data);
+            File.WriteAllText(Path.Combine(mods, "romfs.cfg"), "layered\n" + Path.Combine(mods, "romfs.layers") + "\n" + xci + "\n" + Path.Combine(mods, "romfs_patch.bin") + "\n");
+            File.WriteAllText(Path.Combine(mods, "romfs_base.cfg"), xci + "\n" + image + "\n");
+            File.WriteAllText(Path.Combine(mods, "romfs.crypt"), xci + "\t" + nca + "\t8192\t" + nca + "\t" + Convert.ToHexString(key).ToLowerInvariant() + "\t" + Convert.ToHexString(ctr).ToLowerInvariant() + "\n");
+            File.WriteAllText(Path.Combine(mods, "romfs.layers"), "x");
+            File.WriteAllText(Path.Combine(mods, "romfs_patch.bin"), "x");
+            File.WriteAllText(Path.Combine(inst, "dump", "build_folders.txt"), "game=" + games + "\nkeys=k\n");
+            Check(GameSource.Sources(inst).Count == 1 && GameSource.Missing(inst).Count == 0, "game source: the game file read in place, there");
+            Check(!FileCheck.Check(inst).Any(p => p.Repair == FileRepair.Relink), "game source: no relink while it is there");
+            string to = Path.Combine(moved, "Renamed.xci");
+            File.Move(xci, to);
+            Check(GameSource.Missing(inst).SequenceEqual(new[] { xci }), "game source: moved, found missing");
+            var gone = FileCheck.Check(inst).Where(p => p.Repair == FileRepair.Relink).ToList();
+            Check(gone.Count == 1 && gone[0].Path == xci && FileCheck.Repairs(FileCheck.Check(inst)).First() == FileRepair.Relink, "file check: the moved game file is a Relink repair, first: " + FileCheck.Report(FileCheck.Check(inst)));
+            string otherXci = Path.Combine(moved, "Other.xci"), small = Path.Combine(moved, "Small.xci");
+            var junk = new byte[8192]; srcRnd.NextBytes(junk); File.WriteAllBytes(otherXci, junk);
+            File.WriteAllBytes(small, new byte[100]);
+            Check(GameSource.Fits(inst, xci, otherXci).Contains("same game data"), "game source: another file of the same size is refused: " + GameSource.Fits(inst, xci, otherXci));
+            Check(GameSource.Fits(inst, xci, small).Contains("smaller"), "game source: a file cut short is refused");
+            Check(GameSource.Fits(inst, xci, Path.Combine(mods, "romfs.layers")) != "", "game source: one of the install's own files is refused");
+            Check(GameSource.Fits(inst, xci, to) == "", "game source: the moved file fits: " + GameSource.Fits(inst, xci, to));
+            GameSource.Relink(inst, xci, to);
+            Check(GameSource.Missing(inst).Count == 0 && File.ReadAllText(Path.Combine(mods, "romfs.crypt")).StartsWith(to + "\t" + nca + "\t")
+                  && File.ReadAllLines(Path.Combine(mods, "romfs_base.cfg")).SequenceEqual(new[] { to, image.ToString() })
+                  && File.ReadAllLines(Path.Combine(mods, "romfs.cfg"))[2] == to
+                  && File.ReadAllText(Path.Combine(inst, "dump", "build_folders.txt")).StartsWith("game=" + moved + "\n")
+                  && File.Exists(Path.Combine(mods, "romfs.crypt.before-relink")), "game source: relinked, every line pointed at the new place");
+            Check(!FileCheck.Check(inst).Any(p => p.Area == "Game data"), "file check: the game data whole again after the relink");
+            // (the set-up run again from another file: the file of before keeps its line in romfs.crypt, nothing reads it)
+            File.AppendAllText(Path.Combine(mods, "romfs.crypt"), xci + "\t" + nca + "\t8192\t" + nca + "\t" + new string('0', 32) + "\t" + new string('0', 16) + "\n");
+            Check(GameSource.Sources(inst).SequenceEqual(new[] { to }) && GameSource.Missing(inst).Count == 0, "game source: a file only an earlier set-up read is not asked for");
+            Directory.Delete(groot, true);
+        }
+
+        // Prepare Shaders' Direct3D 11 part, only once the game drew with it here (ShaderParts.cs, tools/shader_aot.py dxbc_skip)
+        {
+            string sroot = Path.Combine(Path.GetTempPath(), "os-core-sp-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(sroot, "build")); Directory.CreateDirectory(Path.Combine(sroot, "dump", "shadercache"));
+            Check(!ShaderParts.Direct3D11Drawn(sroot), "shader parts: nothing drawn yet: Vulkan's alone");
+            File.WriteAllText(Path.Combine(sroot, "build", "play.log"), "[gfx] Vulkan ready\n");
+            File.WriteAllText(Path.Combine(sroot, "build", "play.prev.log"), "[gfx] Direct3D 11 ready\n");
+            Check(!ShaderParts.Direct3D11Drawn(sroot), "shader parts: the newest log drew with Vulkan");
+            File.WriteAllText(Path.Combine(sroot, "build", "play.log"), "x\n[gfx] Direct3D 11 ready\n");
+            Check(ShaderParts.Direct3D11Drawn(sroot), "shader parts: the last game fell back to Direct3D 11");
+            File.Delete(Path.Combine(sroot, "build", "play.log")); File.Delete(Path.Combine(sroot, "build", "play.prev.log"));
+            File.WriteAllText(Path.Combine(sroot, "dump", "shadercache", "vulkan_auto_trial.txt"), "strikes 1\n");
+            Check(!ShaderParts.Direct3D11Drawn(sroot), "shader parts: one strike: still Vulkan");
+            File.WriteAllText(Path.Combine(sroot, "dump", "shadercache", "vulkan_auto_trial.txt"), "strikes 2\n");
+            Check(ShaderParts.Direct3D11Drawn(sroot), "shader parts: auto gave Vulkan up");
+            Directory.Delete(sroot, true);
+        }
 
         // the players online of a region (OnlineCount.cs): the accounts service's lobby_status row, fresh rows only
         var at = new DateTimeOffset(2026, 11, 17, 12, 0, 0, TimeSpan.Zero);

@@ -25,6 +25,7 @@
 #include "host.h"
 #include "input_seq.h"
 #include "pad.h"
+#include "perf_fight.h"
 
 #define FD(s) "_ZN3app8lua_bind" s "EPNS_26BattleObjectModuleAccessorE"
 #define FIGHTER_MANAGER "_ZN3lib9SingletonIN3app14FighterManagerEE9instance_E"
@@ -89,6 +90,7 @@ int fight_test_entry(Cpu *c, u64 boma) {
 
 /* The game's FighterManager says a fight is on: its ready-go flag (impl + 0xd2). Any thread. */
 static int ready_go(void);
+int net_match_now(void);   /* (host.c) */
 /* (gpu_overlay.c's ping badge: hidden while a fight is on) Read on the game's thread at each frame end and kept
  * here: the overlay runs on the presenting thread, which must not take the kernel's lock (kernel_read64) - the
  * game's thread holds it while it waits for the renderer, and the first try froze the game that way. */
@@ -97,9 +99,41 @@ static volatile LONG fight_flag;
 static volatile LONG fight_ended;
 int game_fight_on(void) { return (int)fight_flag; }
 int rb_ra_predicting(void);   /* (hle_rb_core.c: a run-ahead frame, thrown away at the load) */
+/* The flag as a pre-release's test data takes it (debug_perf_session.c), and only that. The controls screen's test area
+ * (stage 309, "settingstage" in the game's stage table) sets the ready-go flag too, and leaving the screen does not clear
+ * it: the data had a fight of minutes, to the next match or the game's end. So there the scene is remembered, and once
+ * it is another one the data's fight is over, until the game has cleared its flag. The scene record: gpu_news.c scene_now. */
+#define CONTROLS_STAGE 309
+#define SCENE_ROOT 0x710523cd78ull   /* (13.0.5) */
+static int scene_name(u64 name[2]) {
+    u64 q, x, p;
+    return kernel_read64(SCENE_ROOT, &q) && q && kernel_read64(q + 0x20, &x) && x && kernel_read64(x + 0x60, &p) && p &&
+           kernel_read64(p + 0x10, &name[0]) && kernel_read64(p + 0x18, &name[1]) && name[0];
+}
+static void data_flag(int on) {
+    static int was, test_area, left;
+    static u64 scene[2];
+    if (!on) left = test_area = 0;
+    else if (!was && !left) {
+        u32 stage = ld32(GAME_ADDR(MATCH_BLOCK) + 0x420);
+        test_area = stage == CONTROLS_STAGE;
+        scene[0] = scene[1] = 0;
+        was = 1;
+        perf_fight_flag(1, net_match_now(), stage);
+    }
+    if (test_area) {
+        u64 now[2];
+        if (scene_name(now)) {
+            if (!scene[0]) { scene[0] = now[0]; scene[1] = now[1]; }
+            else if (now[0] != scene[0] || now[1] != scene[1]) { left = 1; test_area = 0; }
+        }
+    }
+    if (was && (!on || left)) { was = 0; perf_fight_flag(0, 0, ~0u); }
+}
 static void fight_flag_hook(Cpu *c, const u64 args[8], void *unused) {
     (void)c; (void)args; (void)unused;
     LONG on = ready_go(), was = InterlockedExchange(&fight_flag, on);
+    data_flag((int)on);   /* (a pre-release's fight by fight; fight_flag, which the rest of the runtime reads, is the game's own) */
     /* (only a ready-go that stays cleared ends the fight: one cleared on a predicted frame, or by a "GAME!" a rollback
      * undoes, is set again at the next frame end and takes the end back) */
     if (rb_ra_predicting()) return;
@@ -496,6 +530,7 @@ static void shaders_record(Cpu *c, const u64 args[8], void *ctx) {
         gfx_match_want(ld64(rec) & 0xFFFFFFFFFFull, 0);
         if (ld8(rec + 0xa) == 0) gfx_warm_hint(ld64(rec) & 0xFFFFFFFFFFull, 1);
     }
+    perf_fight_setup(idx, rec && (i8)ld8(rec + 8) >= 0 ? ld64(rec) & 0xFFFFFFFFFFull : 0, ld64(stage_choice()) & 0xFFFFFFFFFFull);
     InterlockedExchange(&shaders_pending, 1);
 }
 static void shaders_end(Cpu *c, const u64 args[8], void *ctx) {
@@ -540,6 +575,7 @@ void test_fight_start(void) {
     }
     if (det) frame_hook_add(FRAME_HOOK_END, FRAME_ORDER_FIGHT_TEST, NULL, frame_end_hook, NULL);
     frame_hook_add(FRAME_HOOK_END, FRAME_ORDER_FIGHT_TEST, NULL, fight_flag_hook, NULL);   /* (game_fight_on, always) */
+    { int results_fighter_key(uint64_t ui_chara, char *out, size_t cap); perf_fight_keys((int (*)(unsigned long long, char *, size_t))results_fighter_key); }   /* (net_results.c) */
     frame_hook_add(FRAME_HOOK_RECORD, FRAME_ORDER_FIGHT_TEST + 50, NULL, shaders_record, NULL);   /* (the match's pipelines, always) */
     frame_hook_add(FRAME_HOOK_END, FRAME_ORDER_FIGHT_TEST + 50, NULL, shaders_end, NULL);
     if (det && !(det_off & DET_OFF_STEPS)) input_seq_set_steps(seq_steps);

@@ -72,6 +72,7 @@ import argparse
 import bisect
 import hashlib
 import itertools
+import json
 import os
 import struct
 import sys
@@ -634,22 +635,61 @@ def unconfirmed(patch, digests):
     return [b for b in range(patch.blocks) if digests[b * 32:b * 32 + 32] != patch.hashes[b * 32:b * 32 + 32]]
 
 
+VERIFY_CHUNK = 4 << 20    # (one read: many blocks at once, not a read and a decryption for each)
+VERIFY_SHARE = 256 << 20  # (one worker's piece of the image, in image order: the disk is read mostly forward)
+
+
+def verify_jobs():
+    """SSBU_VERIFY_JOBS, else half the processors (at least 1, at most 6): processes that hash the image."""
+    try:
+        n = int(os.environ.get("SSBU_VERIFY_JOBS", "0"))
+    except ValueError:
+        n = 0
+    return n if n > 0 else min(6, max(1, (os.cpu_count() or 2) // 2))
+
+
+def hash_blocks(cfg, block, first, count):
+    """The SHA-256s, one after another, of `count` blocks from `first` of the RomFS image `cfg` describes; a block the
+    image ends in is hashed with zeros after it."""
+    img = RomfsImage(cfg)
+    out, each = bytearray(), max(1, VERIFY_CHUNK // block)
+    try:
+        for b in range(first, first + count, each):
+            size = min(each, first + count - b) * block
+            data = img.read(b * block, size)
+            if len(data) < size:
+                data += bytes(size - len(data))
+            view = memoryview(data)
+            for at in range(0, size, block):
+                out += hashlib.sha256(view[at:at + block]).digest()
+    finally:
+        img.close()
+    return bytes(out)
+
+
+def all_digests(patch, cfg):
+    """Every block's SHA-256 (hash_blocks), a large image's by several processes at once (verify_jobs)."""
+    share = max(1, VERIFY_SHARE // patch.block)
+    parts = [(b, min(share, patch.blocks - b)) for b in range(0, patch.blocks, share)]
+    jobs = min(verify_jobs(), len(parts))
+    if jobs <= 1:
+        return b"".join(hash_blocks(cfg, patch.block, b, n) for b, n in parts)
+    from concurrent.futures import ProcessPoolExecutor
+    t0, digests, said = time.time(), [], 0
+    with ProcessPoolExecutor(jobs) as pool:
+        waiting = [pool.submit(hash_blocks, cfg, patch.block, b, n) for b, n in parts]
+        for (b, n), job in zip(parts, waiting):
+            digests.append(job.result())
+            if (b + n) // 200000 > said:
+                said = (b + n) // 200000
+                log(f"  verified {b + n:,} of {patch.blocks:,} blocks ({time.time() - t0:.0f}s)")
+    return b"".join(digests)
+
+
 def verify(patch, cfg, report=None):
     """Check every block of the RomFS that `cfg` describes against the update's hash tree;
     `report`: romfs.unverified.txt, written (report_unverified) or removed."""
-    img = RomfsImage(cfg)
-    digests, t0 = bytearray(), time.time()
-    try:
-        for b in range(patch.blocks):
-            data = img.read(b * patch.block, patch.block)
-            if len(data) < patch.block:
-                data += bytes(patch.block - len(data))
-            digests += hashlib.sha256(data).digest()
-            if b % 200000 == 0 and b:
-                log(f"  verified {b:,} of {patch.blocks:,} blocks ({time.time() - t0:.0f}s)")
-    finally:
-        img.close()
-    bad = unconfirmed(patch, bytes(digests))
+    bad = unconfirmed(patch, all_digests(patch, cfg))
     log(f"{patch.blocks - len(bad):,} of {patch.blocks:,} blocks match the update's hash tree; {len(bad)} do not")
     if report:
         report_unverified(cfg, bad, patch.block, report)
@@ -863,7 +903,7 @@ def remap(cfg, moves):
     os.replace(map_path + ".partial", map_path)
 
 
-def recover(patch, cfg, bad, dry_run=False):
+def recover(patch, cfg, bad, dry_run=False, said=None):
     """Every unconfirmed block looked for by its hash in the files the image is made of (the
     base's file - the old base's other copies of the same bytes - and romfs_patch.bin, the
     update's own data), anchored by its certain bytes and pieces of its best guess (anchors). A block
@@ -892,7 +932,7 @@ def recover(patch, cfg, bad, dry_run=False):
     found = find_blocks(patch, paths, wanted) if wanted else {}
     out = {b: (paths[src], x) for b, (src, x) in found.items()}
     if not found or dry_run or not layered:
-        log(f"{len(found)} of {len(bad)} unconfirmed blocks found" + (" (dry run: nothing changed)" if dry_run else ""))
+        log(f"{len(found)} of {len(bad)} unconfirmed blocks found" + ((said or " (dry run: nothing changed)") if dry_run else ""))
         return out
     remap(cfg, [(b * patch.block, block_size_at(patch, b), src, x) for b, (src, x) in found.items()])
     img = RomfsImage(cfg)
@@ -905,7 +945,10 @@ def recover(patch, cfg, bad, dry_run=False):
 
 
 def write_patch_data(patch, path, end):
-    """The patch's own data, decrypted, as one plain file (romfs_patch.bin)."""
+    """The patch's own data, decrypted, as one plain file (romfs_patch.bin). From an .nsz it is there already
+    (tools/nsz.py Split): moved, not written again."""
+    if patch.nca.split and patch.sec.start == 0x4000 and patch.nca.split.take(path, end):
+        return
     chunk, done, t0 = 64 << 20, 0, time.time()
     with open(path + ".partial", "wb") as f:
         while done < end:
@@ -932,15 +975,25 @@ def apply_exefs(patch, dump):
         copy_out(patch.exefs, off, size, os.path.join(dump, "exefs", name))
 
 
-def apply_romfs(patch, base_cfg, keydir, dump):
+VERIFY_PENDING = "romfs.verify_pending"   # (dump/modules: the updated data is written, its blocks not checked yet)
+MERGED = "over a base that is not the original release"   # (in it: some blocks are known to need the search)
+APART = "romfs.found.json"   # (dump/modules: the blocks `check --apart` found elsewhere, not yet in the map: mend)
+
+
+def apply_romfs(patch, base_cfg, keydir, dump, later=False):
     """The updated RomFS over the base's: <dump>/modules/romfs.cfg and its files.
-    Returns the blocks left unconfirmed."""
+    Returns the blocks left unconfirmed. later (apply --verify-later): the check of every block is left to
+    `update.py check --apart`, which can run beside the build; VERIFY_PENDING says so until it is done, and the data does
+    not count as set up before (tools/build_game.py). Over the original release the pieces are where the patch says
+    (is_original checked a sample); over another base (VERIFY_PENDING says MERGED) all but a few blocks were confirmed one
+    by one while they were placed, and those few are searched for in the whole base, 6 minutes of a tester's first install."""
     t0 = time.time()
     modules = os.path.join(dump, "modules")
     os.makedirs(modules, exist_ok=True)
     b = Builder(patch, base_cfg, keydir)
     start = b.base_section()
-    if start is not None and b.is_original(start):
+    original = start is not None and b.is_original(start)
+    if original:
         log("the base is the release this update was made for: applying the patch as it is")
     else:
         log("the base is not the release this update was made for (an earlier update merged in?): "
@@ -962,22 +1015,66 @@ def apply_romfs(patch, base_cfg, keydir, dump):
     log(f"writing {bin_path} ({patch_end / 2**30:.2f} GiB) and {len(layers):,} layer pieces")
     write_patch_data(patch, bin_path, patch_end)
     write_layers(map_path, patch.l6size, layers)
-    cfg = os.path.join(modules, "romfs.cfg")
+    cfg, pending = os.path.join(modules, "romfs.cfg"), os.path.join(modules, VERIFY_PENDING)
+    with open(pending, "w", newline="\n") as f:   # (before romfs.cfg: a run cut short here checks the data again)
+        f.write("the updated game data is not checked yet: tools/update.py check\n" + ("" if original else MERGED + "\n"))
     with open(cfg, "w", newline="\n") as f:
         f.write(f"layered\n{map_path}\n{b.base_path}\n{bin_path}\n")
+    if later:
+        log(f"wrote {cfg}; its blocks are checked beside the build (done in {time.time() - t0:.0f}s)")
+        return []
     log(f"wrote {cfg}; verifying the result as the runtime will read it:")
     bad = check_result(patch, cfg, os.path.join(modules, "romfs.unverified.txt"))
+    os.remove(pending)
     log(f"done in {time.time() - t0:.0f}s")
     return bad
 
 
-def check_result(patch, cfg, report):
+def mend(cfg, apart):
+    """The blocks `check --apart` found (the file `apart`, then removed) put in the map in one step, each read back and
+    held against its hash; one that is not right, and the map is as it was. For a moment when nothing reads the game data.
+    True: the map was changed."""
+    if not os.path.exists(apart):
+        return False
+    with open(apart, encoding="utf-8") as f:
+        found = json.load(f)
+    with open(cfg, encoding="utf-8-sig") as f:
+        map_path = [line.strip() for line in f.read().splitlines() if line.strip()][1]
+    with open(map_path, "rb") as f:
+        before = f.read()
+    remap(cfg, [(at, n, src, off) for at, n, src, off, _hash in found["blocks"]])
+    img = RomfsImage(cfg)
+    try:
+        wrong = [at for at, n, _src, _off, digest in found["blocks"]
+                 if hashlib.sha256(img.read(at, n) + bytes(found["size"] - n)).hexdigest() != digest]
+    finally:
+        img.close()
+    if wrong:
+        with open(map_path + ".partial", "wb") as f:
+            f.write(before)
+        os.replace(map_path + ".partial", map_path)
+        raise SystemExit(f"{len(wrong)} of the {len(found['blocks'])} blocks found for the updated game data do not read back right: "
+                         "the map is left as it was")
+    os.remove(apart)
+    return True
+
+
+def check_result(patch, cfg, report, apart=None):
     """The updated RomFS verified; the blocks that don't match are looked for by their hash
     (recover) and those still unconfirmed listed in `report`, with a warning. The install goes
-    on: most players have only a merged base. Returns the blocks left unconfirmed."""
+    on: most players have only a merged base. Returns the blocks left unconfirmed.
+    apart: a file for the blocks found, the map left alone (mend puts them in): beside a build, which reads it."""
     bad = verify(patch, cfg)
     if bad:
-        found = recover(patch, cfg, bad)
+        found = recover(patch, cfg, bad, dry_run=bool(apart), said=" (put in the map after the build)" if apart else None)
+        if apart and found:
+            img = RomfsImage(cfg)
+            paths = list(img.paths)
+            img.close()
+            with open(apart + ".partial", "w", encoding="utf-8", newline="\n") as f:
+                json.dump({"size": patch.block, "blocks": [[b * patch.block, block_size_at(patch, b), paths.index(path), off, patch.block_hash(b).hex()]
+                                                           for b, (path, off) in sorted(found.items())]}, f)
+            os.replace(apart + ".partial", apart)
         bad = [b for b in bad if b not in found]
     loaded = report_unverified(cfg, bad, patch.block, report)
     if bad:
@@ -989,12 +1086,12 @@ def check_result(patch, cfg, report):
 def apply(a):
     patch = open_patch(a.nsp, a.keys, a.inner)
     apply_exefs(patch, a.dump)
-    apply_romfs(patch, a.base, a.keys, a.dump)
+    apply_romfs(patch, a.base, a.keys, a.dump, a.verify_later)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["apply", "verify", "recover"])
+    ap.add_argument("cmd", choices=["apply", "check", "verify", "recover"])
     ap.add_argument("nsp", help="the update: a Patch NSP, or its Program NCA (a .nca file, or an installed one's 00 file)")
     ap.add_argument("--keys", required=True, help="folder with prod.keys (and title.keys)")
     ap.add_argument("--dump", default=DUMP, help=argparse.SUPPRESS)   # (where to write: tests)
@@ -1003,6 +1100,9 @@ def main():
                                     "game and its update together; without it, the Program NCA with a patch RomFS)")
     ap.add_argument("--dry-run", action="store_true", help="recover: only say which unconfirmed blocks would be found, "
                                                            "and where; change nothing")
+    ap.add_argument("--verify-later", action="store_true", help="apply: leave the check of every block to `check`")
+    ap.add_argument("--apart", action="store_true", help="check: the blocks found elsewhere are written to "
+                                                         "dump/modules/" + APART + ", the map is left alone (mend)")
     a = ap.parse_args()
     if a.cmd == "apply":
         if not a.base:
@@ -1012,6 +1112,9 @@ def main():
     patch = Patch(a.nsp, a.keys, a.inner)
     modules = os.path.join(a.dump, "modules")
     cfg, report = os.path.join(modules, "romfs.cfg"), os.path.join(modules, "romfs.unverified.txt")
+    if a.cmd == "check":   # (apply's last step, on its own: apply --verify-later; blocks left unconfirmed do not fail it)
+        check_result(patch, cfg, report, os.path.join(modules, APART) if a.apart else None)   # (VERIFY_PENDING is removed by who asked: build_game.DataCheck.confirm)
+        return
     if a.cmd == "recover" and not a.dry_run:   # (an install made before blocks were looked for by their hash)
         bad = check_result(patch, cfg, report)
     elif a.cmd == "recover":

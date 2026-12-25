@@ -2060,7 +2060,7 @@
     "Button layout": "按键布局",
     "Base-game fighters only.": "仅限本体游戏的斗士。",
     "Complete save already unlocks them.": "“完整存档”已包含此项。",
-    "Building takes 30 minutes to a few hours. If it stops, run it again and it picks up where it left off.": "构建需要 30 分钟到数小时。如果中断，再运行一次即可从中断处继续。",
+    "Building takes 10 minutes to an hour. If it stops, run it again and it picks up where it left off.": "构建需要 10 分钟到 1 小时。如果中断，再运行一次即可从中断处继续。",
     "Conflicts": "冲突",
     "Changes apply the next time the game starts.": "更改将在下次启动游戏时生效。",
     "Connect a controller.": "请连接手柄。",
@@ -2111,7 +2111,7 @@
     "OpenSmash was updated. The game was rebuilt because its own code changed ({0}).": "OpenSmash 已更新。游戏代码有变化（{0}），已重新构建。",
     "OpenSmash was updated. The game was rebuilt: {0}": "OpenSmash 已更新，游戏已重新构建：{0}",
     "The game, its 13.0.5 update and DLC. A yuzu or Ryujinx folder works too.": "游戏本体、13.0.5 更新和 DLC。也可以用 yuzu 或 Ryujinx 的文件夹。",
-    "This takes 30 minutes to a few hours. You can close the window and pick up later.": "这需要 30 分钟到数小时。你可以关闭窗口，稍后继续。",
+    "This takes 10 minutes to an hour. You can close the window and pick up later.": "这需要 10 分钟到 1 小时。你可以关闭窗口，稍后继续。",
     "UPDATE PLUGINS also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.": "“更新插件”还会重新链接游戏。当模组挂钩或修改游戏，或添加社区插件时使用。",
     "Update plugins also relinks the game. Use it when a mod hooks or patches the game, or adds a community plugin.": "“更新插件”还会重新链接游戏。当模组挂钩或修改游戏，或添加社区插件时使用。",
     "Updates from the OpenSmash team show up here.": "OpenSmash 团队的动态会显示在这里。",
@@ -2196,6 +2196,7 @@
     "Folder with your DLC files, or an emulator's registered folder": "存放 DLC 文件的文件夹，或模拟器的 registered 文件夹",
     "Folder with your prod.keys": "存放 prod.keys 的文件夹",
     "About 14 GB less. Don't move your game files. Applies at the next build.": "约少占 14 GB。请勿移动游戏文件。下次构建时生效。",
+    "About 30 GB less. Don't move your game file. Applies at the next build.": "约少占 30 GB。请勿移动游戏文件。下次构建时生效。",
     "Controller file": "手柄配置文件",
     "Edit controllers.ini": "编辑 controllers.ini",
     "On: shows more rows under this one (Hide mouse cursor, Timer position, Frames queued ahead, Show FPS and Graphics card). Off: only the everyday ones.": "开：在下方显示更多行（隐藏鼠标指针、计时器位置、预排队帧数、显示帧率和显卡）。关：只显示常用项。",
@@ -2637,6 +2638,16 @@
     "No preset": "无预设",
     "No presets yet. Make one to switch sets of mods here.": "还没有预设。创建一个后，可在这里切换模组组合。",
     "Preset {0} of {1}. Press to switch.": "预设 {0}/{1}。按下即可切换。",
-    "Play starts what is on in Your mods. Press to switch to a preset.": "“开始游戏”会启动“你的模组”中已开启的内容。按下可切换到预设。"
+    "Play starts what is on in Your mods. Press to switch to a preset.": "“开始游戏”会启动“你的模组”中已开启的内容。按下可切换到预设。",
+    "1.  OpenSmash's files come from GitHub (the release's, about 20 MB).\n": "1. 从 GitHub 获取 OpenSmash 文件（发布版本，约 20 MB）。\n",
+    "3.  The launcher opens there and asks for your game files, keys and firmware, then builds the game (10 minutes to an hour).\n\n": "3. 启动器会询问游戏文件、密钥及固件位置，然后构建游戏（10 分钟至 1 小时）。\n\n",
+    "ABOUT 8 GB": "约 8 GB",
+    "Install location: a folder on a drive with about 8 GB free (the game's data and the build go there)": "安装位置：磁盘上约有 8 GB 可用空间的文件夹（用于游戏数据和构建）",
+    "The project, the game's data and the build: about 8 GB free (about 6 GB once installed). Not the Desktop or Documents.": "项目、游戏数据与构建共需约 8 GB 可用空间（安装完成后约占 6 GB）。请不要选择桌面或文档文件夹。",
+    "Then the game is built, which takes 10 minutes to an hour. If it stops, run it again: it carries on where it stopped.": "随后会构建游戏，可能需要 10 分钟至 1 小时。若中断，再次运行即可从中断处继续。",
+    "Where OpenSmash goes (about 8 GB free for the build, about 6 GB once installed)": "OpenSmash 安装位置（构建约需 8 GB 可用空间，安装完成后约占 6 GB）",
+    "Working… this can take from 10 minutes to an hour. If you close the window, the next start goes on from where it stopped.": "处理中，可能需要 10 分钟至 1 小时。关闭窗口后，下次启动会从中断处继续。",
+    "{0:N0} GB for the build, the game read from your game file": "构建需要 {0:N0} GB，游戏直接从你的游戏文件读取",
+    "{0:N0} GB for a plain copy of the .nsz": ".nsz 的解压副本需要 {0:N0} GB"
   }
 }
