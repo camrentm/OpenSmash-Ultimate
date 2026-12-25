@@ -23,7 +23,8 @@ public sealed partial class ClassicSurface
     // (the longest name of a category: in some languages the column is a little wider for it)
     float SideName(float px) => SideTabs().Max(t => WordWidth(UiLocaleText(_settingsTabs[t].Name), px));
     // Every option's choices take the same width, so that they line up, one under the other.
-    float SideChoices(float optW) => Math.Min(372 * _s, optW * .47f);
+    float SideChoices(float optW) => Math.Min(400 * _s, optW * .49f);
+    const float SideValue = 17.5f;   // (a value's letters: a little smaller than the names, 20)
 
     float SideTop(int W) => (W < 900 * _s ? 174 : 160) * _s;   // (the band at the top reaches further down where the window is narrow)
 

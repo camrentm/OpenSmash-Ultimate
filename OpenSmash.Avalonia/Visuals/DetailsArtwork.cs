@@ -43,7 +43,7 @@ public sealed partial class ClassicSurface
             var vis = GetVisibleSettings();
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
-            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? 16 * s : 0;
+            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? SideValue * s : 0;
             if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
             // (a page that is only a little too long for the window stands closer instead of scrolling)
             int headed = RowHeadings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
@@ -108,7 +108,7 @@ public sealed partial class ClassicSurface
                 }
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
-                const float gap = 14; float inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
+                float gap = side ? 10 : 14, inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
                 bool onOff = IsSwitch(set); int[] order = Enumerable.Range(0, set.Values.Length).ToArray();
                 float pw = 0, ctlW = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f);
                 bool pills = false;

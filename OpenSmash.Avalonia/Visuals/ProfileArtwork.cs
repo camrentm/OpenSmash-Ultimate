@@ -180,10 +180,14 @@ public sealed partial class ClassicSurface
         bool across = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1; string from = _profSel;
         // (between the tabs Left and Right open the next one, whichever way one came to them)
         if (WayBack(from, key, id => _profIds.Contains(id) && _hits.Exists(h => h.Id == id)) is { } back && !(across && from.StartsWith("comp:tab:") && back.StartsWith("comp:tab:"))) { SelectProfile(back); _lastMove = (from, back, key); return true; }
+        // (Up and Down stay on their side: the player's card at the left, the open board at the right. From a tab Down goes to what its board is chosen by)
+        bool OnCard(string id) => id is "community:signin" or "community:cancel" or "community:retry:account" or "community:manage" or "community:signout" or "community:shown" || id.StartsWith("comp:mine:");
+        string chooser = key == Key.Down && from.StartsWith("comp:tab:") ? _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profTab == "mastery" ? "comp:fighter" : "" : "";
+        if (chooser != "" && _profIds.Contains(chooser) && _hits.Exists(h => h.Id == chooser)) { SelectProfile(chooser); _lastMove = (from, chooser, key); return true; }
         (string Id, float Far) best = ("", float.MaxValue);
         foreach (var (id, q) in _hits)
         {
-            if (id == _profSel || !_profIds.Contains(id)) continue;
+            if (id == _profSel || !_profIds.Contains(id) || !across && !_profNarrow && OnCard(id) != OnCard(from)) continue;
             float ahead = way * (across ? q.X + q.Width / 2 - at.X - at.Width / 2 : q.Y + q.Height / 2 - at.Y - at.Height / 2);
             float clear = across ? way > 0 ? q.X - at.Right : at.X - q.Right : way > 0 ? q.Y - at.Bottom : at.Y - q.Bottom;
             float beside = across ? Math.Max(0, Math.Max(q.Y - at.Bottom, at.Y - q.Bottom)) : Math.Max(0, Math.Max(q.X - at.Right, at.X - q.Right));
@@ -473,10 +477,10 @@ public sealed partial class ClassicSurface
         float spx = 19 * s, sw = NameWidth(show, spx), sroom = w - end - 48 * s;
         int middle = sroom / sw < .75f ? Enumerable.Range(1, show.Length - 2).Where(i => show[i] == ' ').OrderBy(i => Math.Abs(2 * i - show.Length)).FirstOrDefault() : 0;
         string[] lines = middle > 0 ? [show[..middle], show[(middle + 1)..]] : [show];   // (two lines before it gets too small to read)
-        if (lines.Length > 1) { spx = 15 * s; sw = lines.Max(l => NameWidth(l, spx)); }
+        if (lines.Length > 1) { spx = 16.5f * s; sw = lines.Max(l => NameWidth(l, spx)); }
         if (sw > sroom) { spx *= sroom / sw; sw = sroom; }
         for (int i = 0; i < lines.Length; i++)
-            PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 17 * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
+            PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 18.5f * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
         float px = x + w - pw - 14 * s, py = ry + 8 * s, ph = rowH - 16 * s;
         OptSwitch(g, "community:shown", c.Shown, px, py, pw, ph, true, Hov("community:shown", _hover == "community:shown"), 15.5f * s);
         }));

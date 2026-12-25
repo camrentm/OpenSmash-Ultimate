@@ -524,7 +524,7 @@ public sealed partial class ClassicSurface
         // opened: the two beside each other, as large as the page
         void Sticks()
         {
-            float half = (wide - between) / 2, under = ComesUp("sticks"), slide = roomy ? 54 : 40, y = top + pickH + 14 + under, room = strip - 14 - y + under, rad = Within((room - title - 36 - 2 * slide) / 2, 40, Math.Min(100, half * .24f)), h = title + 36 + 2 * rad + 2 * slide;
+            float half = (wide - between) / 2, under = ComesUp("sticks"), slide = roomy ? 54 : 52, y = top + pickH + 14 + under, room = strip - 14 - y + under, rad = Within((room - title - 36 - 2 * slide) / 2, 40, Math.Min(100, half * .24f)), h = title + 36 + 2 * rad + 2 * slide;
             for (int k = 0; k < 2; k++) PadStick(g, k, k == 0 ? "Left stick" : cube ? "C-stick" : "Right stick", left + k * (half + between), y, half, h, title, inset, rad, slide, layout, ready, Cell);
             float bw = Math.Min(200, wide); bool on = _keys && _hover == "" && !InColumn && _remapFocus == "sticks:done"; strip = Math.Min(strip, y - under + h + 18);
             OptButton(g, "sticks:done", "Done", "check", (left + (wide - bw) / 2) * s, strip * s, bw * s, stripH * s, !measuring, on, "Done"); end = strip + stripH;
@@ -561,6 +561,7 @@ public sealed partial class ClassicSurface
                 else ListLine(g, midX * s, iy, midW * s, itemH * s, board ? keys : !keys && pads[i] == sel, false);
                 px *= Math.Min(1, (midW - 60) * s / WordWidth(called, px));
                 PaintWord(g, called, (midX + 18) * s + WordWidth(called, px) / 2, iy + itemH * s / 2, px, hot ? Color.White : OptInk);
+                if (board ? keys : !keys && pads[i] == sel) DrawMarkIn(g, "check", (midX + midW - 34) * s, iy + (itemH / 2 - 9) * s, 18 * s, hot ? Color.White : OptInk);   // (the one shown, as in every other list)
                 AddHit(id, midX * s, iy, midW * s, itemH * s);
             }
         }
@@ -632,7 +633,7 @@ public sealed partial class ClassicSurface
             }
             else if (bare) room -= undoable && !corner ? 18 * s : 0;
             else Name(l + w / 2, t + 8 * s, OptInk);
-            string value = capturing ? w < 84 * s ? "..." : "Press..." : text; if (value == "") return;
+            string value = capturing ? WordWidth("Press...", 17 * s) * .8f > room ? "..." : "Press..." : text; if (value == "") return;
             if (value is "dpup" or "dpdown" or "dpleft" or "dpright")
             {
                 float cx = from + room / 2, cy = top + bh / 2, a = 11 * s, z = a / 3; var (dx, dy) = value switch { "dpup" => (0, -1), "dpdown" => (0, 1), "dpleft" => (-1, 0), _ => (1, 0) };
