@@ -61,6 +61,13 @@ public sealed partial class ClassicSurface
         else HandleFocusKey(key);
         InvalidateVisual();
     }
+    // The triggers go along the words that are offered, from wherever on the keyboard; without any they are the capitals.
+    bool StepOffer(int way)
+    {
+        int n = _board?.Offered.Length ?? 0; if (n == 0) return false;
+        int at = _hover.StartsWith("key:offer:") && int.TryParse(_hover[10..], out int on) ? on + way : way > 0 ? 0 : n - 1;
+        _hover = "key:offer:" + (at + n) % n; Sound(MenuSound.Move); return true;
+    }
     // Past the end of a row of keys: its other end, so that p is one press from q.
     string? RowEnd(Key key)
     {

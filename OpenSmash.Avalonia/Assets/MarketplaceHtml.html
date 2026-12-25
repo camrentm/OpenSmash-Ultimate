@@ -617,7 +617,7 @@
     .sec-head { margin-top: 1.6rem; }
   }
   .file { background: #fff; color: #14181f; border: 0; box-shadow: 0 0 0 .2rem var(--row-edge); padding: 1rem 1.6rem 1rem 6.4rem; margin-top: .9rem; }
-  .file .f-meta { color: #465058; }
+  .file .f-meta { color: #465058; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .file .f-why { margin-top: .4rem; font-size: 1.3rem; line-height: 1.4; } .file .f-why b { color: var(--bad); font-weight: 900; }
   .file.bad { box-shadow: 0 0 0 .2rem var(--row-edge), inset 0 -.4rem 0 var(--bad); }
   .installed-note { color: var(--text); font-size: 1.4rem; font-weight: 700; } .installed-note.newer svg { stroke: var(--accent); }
@@ -2743,7 +2743,7 @@ const pick = (() => {
   function show(node) {
     const box = node.closest(".scroll");
     if (!box) { node.scrollIntoView({ block: "nearest", inline: "nearest" }); return; }
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), room = 1.6 * rem;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), room = 1.35 * rem;
     const r = (node.closest(".notice") || node).getBoundingClientRect(), b = box.getBoundingClientRect(), top = r.top - b.top + box.scrollTop, end = top + r.height;
     // (from where it is going, not from where it is)
     const from = rolling === box ? aim : box.scrollTop;

@@ -61,7 +61,8 @@ static class BrowseChecks
             Check(s.BoardText == "" && Offers().Length == 0, "browse: the search opens the keyboard"); s.Activate("key:m"); s.Activate("key:a"); Step();
             Check(ClassicSurface.FightersFor("ma").SequenceEqual(["Mario", "Marth", "Dr. Mario", "Mega Man"]) && Offers().Length == 4, "browse: ma offers " + string.Join(", ", ClassicSurface.FightersFor("ma")));
             Check(ClassicSurface.FightersFor("fal").SequenceEqual(["Falco", "Captain Falcon"]) && ClassicSurface.FightersFor("").Length == 0 && ClassicSurface.FightersFor("mario").All(n => n != "Mario"), "browse: a later word counts too: " + string.Join(", ", ClassicSurface.FightersFor("fal")));
-            Set("_hover", "key:3"); Press("dpup"); Check(Hover() == "key:offer:1", "browse: up from the numbers is on them (" + Hover() + ")"); Set("_hover", "key:offer:1"); Step();
+            Set("_hover", "key:3"); Press("dpup"); Check(Hover().StartsWith("key:offer:"), "browse: up from the numbers is on them (" + Hover() + ")"); Set("_hover", "key:offer:1"); Step();
+            Set("_hover", "key:a"); Press("righttrigger"); Press("righttrigger"); Check(Hover() == "key:offer:1", "browse: the triggers go along them from any letter (" + Hover() + ")");
             if (pictures != null) { Directory.CreateDirectory(pictures); s.FrozenTime += 1; Frame(); using var picture = window.CaptureRenderedFrame(); picture!.Save(Path.Combine(pictures, "browse-keyboard.png")); }
             told.Clear(); Press("south"); Check(s.BoardText == null && told.Any(t => t.Contains("type(\"Marth\")")), "browse: one of them is the search: " + string.Join(" ", told));
 

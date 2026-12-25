@@ -154,6 +154,7 @@ public sealed partial class ClassicSurface
         if (key is Key.Home or Key.End)
         {
             if (_board == null && _folders == null && !IsInstaller) { if (!HasPrompt && !StartingGame) PadJump(key == Key.End ? 1 : -1); InvalidateVisual(); return; }
+            if (StepOffer(key == Key.End ? 1 : -1)) { InvalidateVisual(); return; }   // (PadBoard.cs)
             key = key == Key.Home ? Key.PageUp : Key.PageDown;   // (capitals, a list of files, the setup's pages)
         }
         if (key == Key.F3) { if (_board == null && _folders == null && !IsInstaller && !HasPrompt && !StartingGame) PadFind(); InvalidateVisual(); return; }
