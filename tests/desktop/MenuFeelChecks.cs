@@ -89,8 +89,8 @@ static class MenuFeelChecks
         {
             s.Navigate("presets"); Settle();
             Heard("New preset asks for a name", () => s.Activate("ps:new"), MenuSound.Question);
-            Heard("a preset made", () => s.Activate("ps:ask:empty"), MenuSound.Choose);
-            Heard("a preset made the default", () => s.Activate("ps:default"), MenuSound.On); Heard("and no longer", () => s.Activate("ps:default"), MenuSound.Off);
+            Heard("a preset made", () => s.Activate("ps:ask:save"), MenuSound.Choose);
+            Heard("a preset used", () => s.Activate("ps:use:opt:1"), MenuSound.On); Heard("and no longer", () => s.Activate("ps:use:opt:0"), MenuSound.Off);
             Heard("Delete asks first", () => s.Activate("ps:delete"), MenuSound.Question);
             Heard("deleted", () => s.Activate("modal:yes"), MenuSound.Delete);
             Heard("a box that comes by itself", () => s.Alert("Something", "To be told."), MenuSound.Question);

@@ -194,8 +194,11 @@ public sealed partial class ClassicSurface
                 if (of[0] == "modpick") return (Joined(m.Title, m.Variants.Length > 0 ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : ""), AutomationControlType.ComboBox, null);
                 if (of[0] == "modopen") return (Joined(m.Title, m.Meta), AutomationControlType.TreeItem, null);
                 return (Joined(m.Title, of[0] == "modrow" ? !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta : ""), tick, m.Enabled);
-            case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("Default") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
-            case "ps" when of[1] == "code" && _presets.Presets.FirstOrDefault(p => p.Id == _presetEdit) is { } code: return (Joined(T("Code patches"), T(of[2] switch { "auto" => "Auto", "on" => "On", _ => "Off" })), choice, code.CodePatches switch { true => "on", false => "off", _ => "auto" } == of[2]);
+            case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("In use") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
+            case "ps" when of[1] is "use" or "code" && _presets.Find(_presetEdit) is { } row:
+                bool use = of[1] == "use"; var names = use ? UseNames : CodeNames;
+                if (of.Length > 3 && n >= 0 && n < names.Length) return (Joined(T(use ? "Use this preset" : "Code patches"), T(names[n])), choice, PresetChoice("ps:" + of[1], row) == n);
+                return (use ? T("Use this preset") : Joined(T("Code patches"), T(names[PresetChoice("ps:code", row)])), use ? tick : AutomationControlType.ComboBox, use ? _presets.Default == row.Id : null);
             case "comp" when of[1] == "replay" && n >= 0 && n < _replayList.Count: return (ReplayTold(n), list, null);
             case "comp" when of[1] == "rdel" && n >= 0 && n < _replayList.Count: return (Joined(T("Delete"), ReplayTold(n)), button, null);
             case "comp" when of[1] == "rshow": return (T(ReplayShowNames[Math.Max(0, Array.IndexOf(ReplayShows, of[2]))]), choice, _replayShow == of[2]);
@@ -220,7 +223,8 @@ public sealed partial class ClassicSurface
             }
         if (HomeShown && !HasPrompt && ModsHomeMenu().Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } way) return (T(way.Label), button, null);
         bool? on = id.StartsWith("comp:tab:") ? (_boardTab == "" ? _profTab : _boardTab) == of[2] : id.StartsWith("setup:tab:") ? n == _setupTab : null;
-        if (id.StartsWith("ps:mod:")) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));
+        if (id.StartsWith("ps:mod:")) return (_saysOf.GetValueOrDefault(id, ""), list, null);
+        if (id.StartsWith(PickRow)) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));   // (PresetPicker.cs)
         return (_saysOf.GetValueOrDefault(id, ""), on != null ? tab : button, on);
     }
     readonly HashSet<string> _saysOn = [];

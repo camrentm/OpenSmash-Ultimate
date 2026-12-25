@@ -116,7 +116,7 @@ static class PadFaultChecks
             s.ChangeSetting("name", name);
 
             // Presets: the triggers on a mod of a preset, after the last mod was deleted outside the launcher
-            With(one); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); s.Activate("ps:ask:empty"); Step(); Step();
+            With(one); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); s.Activate("ps:ask:save"); Step(); Step();
             Check(s.CurrentView == "presets" && !s.HasPrompt, "(a preset is there)");
             Set("_presetFocus", "ps:mod:0"); Step();
             string threw = ""; try { Press(one, "righttrigger"); Press(one, "lefttrigger"); } catch (Exception e) { threw = e.GetBaseException().GetType().Name; }

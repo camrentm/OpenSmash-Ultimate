@@ -132,6 +132,13 @@ if(args.Contains("--setup-pad"))
     try{SetupPadChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--presets"))
+{   // (only Mods > Presets and Modded with one, PresetChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-presets-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PresetChecks.Run(only,args[^1]=="--presets"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--browse"))
 {   // (only what the launcher and Browse mods tell each other with a controller, BrowseChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-browse-").FullName;
