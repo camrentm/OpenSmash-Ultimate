@@ -313,7 +313,7 @@ namespace OpenSmash.Core.Arena
         /// <summary>the fighters of a frame and their Kind, without one of them: who may throw that one</summary>
         public IEnumerable<(ReplayBody Body, string Kind)> Throwers(ReplayFrame fr, int but) => Enumerable.Range(0, Math.Min(Fighters.Length, fr.Main.Length)).Where(k => k != but && Fighters[k] != null && fr.Main[k] != null).Select(k => (fr.Main[k], Fighters[k].Kind));
         // (the version of the files: what an older tool made is not read. Ours first, then what SSBU Arena's own viewer uses)
-        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays6"), ("replay_assets", "replays5") };
+        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays7"), ("replay_assets", "replays5") };
         internal static float Number(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
 
         /// <summary>the list of what this match needs, as the tool wrote it, and all of it there; null: still to be made</summary>

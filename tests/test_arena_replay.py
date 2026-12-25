@@ -100,6 +100,7 @@ class ArenaReplayTests(unittest.TestCase):
 
     def test_a_fighter_without_a_model(self):
         self.assertEqual([self.arena.fighter_of(ui) for ui in (1, 2, 3)], ['mario', None, None])
+        self.assertEqual([self.arena.fighter_of(name_hash('ui_chara_' + n)) for n in ('flame_first', 'light_first')], ['eflame', 'elight'])
 
     def test_tracks_without_compression(self):
         data = struct.pack('<22f', *range(22))
@@ -258,8 +259,8 @@ class ArenaReplayTests(unittest.TestCase):
         self.assertFalse(any(m['default'] for m in self.arena.mesh_data({})))
 
     def test_models_of_older_versions_are_cleared_out(self):
-        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om3', 'obj_mario_fireball_om2', 'replays5'
-        kept = 'mario_c00_o4', 'mario_om4', 'replays6', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
+        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om3', 'obj_mario_fireball_om2', 'replays6'
+        kept = 'mario_c00_o4', 'mario_om4', 'replays7', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
         with tempfile.TemporaryDirectory() as d:
             for home, left in (('replay_assets_opensmash', kept), ('replay_assets', old + kept)):
                 for name in old + kept:
