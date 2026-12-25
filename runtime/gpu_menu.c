@@ -1722,6 +1722,12 @@ static void build(void)
 }
 
 static int selectable(const Row *r) { return r->kind != K_INFO; }
+/* The last press came from a controller. There a page's "Reset ... to defaults" row is no stop for the cursor
+ * (the launcher's rule: nothing to walk to that resets): + asks the row's question from anywhere on the page, and
+ * the row shows "+". The keyboard's arrows and the mouse keep the row. */
+static int by_pad;
+#define IS_RESET(id) ((id) == R_PAD_RESET || (id) == R_KEYS_RESET || (id) == R_REMAP_RESET || (id) == R_STICKS_RESET || (id) == R_RUMBLE_RESET)
+static int stop(const Row *r) { return selectable(r) && !(by_pad && IS_RESET(r->id)); }
 /* An on/off row (a mod's too): drawn as a switch, which A turns at once (the other choices are chosen with A first:
  * event). 0: not one, 1: off, 2: on. */
 static int row_switch(const Row *r)
@@ -2678,7 +2684,7 @@ static void move_sel(int dir)
     for (int k = 0; k < nrows; k++)
     {
         int i = cycle(*s, nrows, dir * (k + 1));
-        if (selectable(&rows[i]))
+        if (stop(&rows[i]))
         {
             *s = i;
             return;
@@ -2693,7 +2699,7 @@ static void move_cursor(int dir)
 {
     int first = -1, last = -1;
     for (int i = 0; i < nrows; i++)
-        if (selectable(&rows[i]))
+        if (stop(&rows[i]))
         {
             if (first < 0)
                 first = i;
@@ -2931,6 +2937,11 @@ static void event(int ev, unsigned ch)
             else
                 action(row);
         }
+        break;
+    case EV_DONE: /* (+: the page's reset, which asks first) */
+        for (int i = 0; i < nrows; i++)
+            if (IS_RESET(rows[i].id))
+                confirm = rows[i].id;
         break;
     case EV_DEL:
         if (page == P_REMAP && row && IS_REMAP(row->id) && pad_slot >= 0 && pads[pad_slot].connected)
@@ -3510,6 +3521,7 @@ int menu_frame(int *overlay, int f3)
         }
         if (v >= MENU_MOUSE_LEFT)
         {
+            by_pad = 0;
             if (open_)
                 mouse_press((int)v);
             if (open_)
@@ -3523,7 +3535,10 @@ int menu_frame(int *overlay, int f3)
             continue;
         }
         if (open_ && v > 0 && v < (LONG)(sizeof EV_OF / sizeof *EV_OF))
+        {
+            by_pad = 0;
             event(EV_OF[v], 0);
+        }
         if (open_)
             build();
     }
@@ -3611,6 +3626,7 @@ int menu_frame(int *overlay, int f3)
         for (u32 i = 0; i < sizeof MAP / sizeof *MAP && open_; i++)
             if (pressed & MAP[i].bit)
             {
+                by_pad = 1;
                 event(MAP[i].ev, 0);
                 build();
             }
@@ -3812,7 +3828,7 @@ static float key_hint(float x, float y, float s, const char *keys, const char *d
     ovl_rect(x, y, kw, 34 * s, OVL_RGBA(232, 234, 240, 255));
     ovl_text_flat(x + 10 * s, y + 6 * s, ks, M_TEXT, keys);
     ovl_text(x + kw + 10 * s, y + 5 * s, 24 * s, OVL_RGBA(200, 204, 216, 255), ui_text(does));
-    return x + kw + 10 * s + text_w(does, 24 * s) + 34 * s;
+    return x + kw + 10 * s + text_w(ui_text(does), 24 * s) + 34 * s;
 }
 
 /* Restart game, Quit game: under every page's rows, on the black band (on: the cursor is on it). */
@@ -4659,7 +4675,9 @@ void menu_draw(float w, float h)
     int free_view = wheel_free_page == page && wheel_free_sel == sel[page]; /* the wheel scrolled; the cursor has not moved since */
     if (!free_view && sel[page] < *t0)
         *t0 = sel[page];
-    while (!free_view && sel[page] >= *t0 + fit && *t0 < nrows - 1)
+    /* (a controller's cursor stops above the page's reset row: on the last stop that row is in view too, for its "+") */
+    int keep = sel[page] + (by_pad && sel[page] + 1 < nrows && IS_RESET(rows[sel[page] + 1].id));
+    while (!free_view && keep >= *t0 + fit && *t0 < nrows - 1)
     {
         (*t0)++;
         FIT_FROM(*t0, fit);
@@ -4719,6 +4737,8 @@ void menu_draw(float w, float h)
                 snprintf(v, sizeof v, "< %s >", shown);
             else
                 snprintf(v, sizeof v, "%s", toggle == 2 ? on_text : toggle ? off_text : shown);
+            if (by_pad && IS_RESET(r->id) && !on)
+                snprintf(v, sizeof v, "+"); /* (its button on a controller: the cursor does not stop here) */
             /* the right edge: a note in words; otherwise nothing for "now" (most rows) and a small amber square for "next start"
              * (the help line says so in words) */
             const char *tag = r->note[0] ? r->note : "";

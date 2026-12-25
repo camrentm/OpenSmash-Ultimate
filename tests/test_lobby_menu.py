@@ -534,6 +534,35 @@ class Rules(MenuTest):
         self.assertTrue(any(line[0] in 'TF' and line.endswith(' Window mode') for line in lines))
         self.assertTrue(all(line[0] in 'RQSTF' for line in lines))
 
+    def test_a_controller_does_not_walk_to_reset(self):
+        """The cursor of a controller passes the page's reset row; + asks its question. The keyboard still reaches it."""
+        m = self.menu()
+        m.key('ESC')
+        m.pad('R')   # (Controllers)
+        m.go_to('Keyboard keys...')
+        m.pad('A')
+        rows, on = set(), set()
+        for _ in range(40):
+            m.pad('DOWN')
+            rows.add(m.page()[2])
+            on.add(m.at()['label'])
+        self.assertNotIn('Reset keys to defaults', on)
+        self.assertEqual(len(rows), len(m.labels()) - 1)   # (every other row)
+        for _ in range(40):   # (on the last stop the reset row is in view under it, with its button)
+            if m.page()[2] == len(m.labels()) - 2:
+                break
+            m.pad('DOWN')
+        drawn = m.draw()
+        self.assertIn('Reset keys to defaults', drawn)
+        self.assertIn('+', drawn)
+        self.assertNotIn('Reset keyboard keys to defaults?', m.draw())
+        m.pad('PLUS')
+        self.assertIn('Reset keyboard keys to defaults?', m.draw())
+        m.pad('B')
+        self.assertNotIn('Reset keyboard keys to defaults?', m.draw())
+        m.key('UP')
+        m.go_to('Reset keys to defaults')   # (the keyboard's arrows: a stop as before)
+
 
 class Mouse(MenuTest):
     """The pointer on the menu. Places are menu_draw's at 1920 x 1080, where its scale is 1."""
@@ -758,8 +787,8 @@ class Pad(MenuTest):
         labels = m.labels()
         self.assertGreater(len(labels), 12)   # (more than fit)
         self.assertNotIn(labels[-1], m.draw())
-        m.pad('DOWN', len(labels) - 1)
-        self.assertEqual(m.at()['label'], labels[-1])
+        m.pad('DOWN', len(labels) - 2)   # (a controller's last stop: the reset row under it is +'s)
+        self.assertEqual(m.at()['label'], labels[-2])
         drawn = m.draw()
         self.assertIn(labels[-1], drawn)
         self.assertNotIn(labels[0], drawn)   # (scrolled past)
