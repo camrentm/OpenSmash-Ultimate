@@ -740,7 +740,10 @@ try
     PlayTriesChecks.Starts(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
-    OddFilesChecks.Run(root);
+    {   // (a folder of its own outside the run's: that one is an OpenSmash itself, and these look for one around a chosen folder)
+        string own=Directory.CreateTempSubdirectory("opensmash-odd-files-").FullName;
+        try{OddFilesChecks.Run(own);}finally{Directory.Delete(own,true);}
+    }
     SetupPadChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
