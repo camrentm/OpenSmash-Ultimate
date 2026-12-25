@@ -40,10 +40,12 @@ public sealed partial class ClassicSurface
     public void ShowGameFailure(GameEnd end, Action openLogs, Action? turnOff = null, bool again = false)
     {
         string start = HdrLaunch ? "hdr:play" : "play";
-        _modal = new Prompt { Title = end.Title, Body = end.Body, Small = end.Small, No = "Close" };
-        if (turnOff != null) (_modal.Yes, _modal.OnYes, _modal.Mid, _modal.OnMid) = ("Turn off the mod", turnOff, "Open logs", openLogs);
-        else if (again) (_modal.Yes, _modal.OnYes, _modal.Mid, _modal.OnMid) = ("Play again", () => ActionRequested?.Invoke(start), "Open logs", openLogs);
-        else (_modal.Yes, _modal.OnYes) = ("Open logs", openLogs);
+        var told = new Prompt { Title = end.Title, Body = end.Body, Small = end.Small, No = "Close" };
+        if (turnOff != null) (told.Yes, told.OnYes, told.Mid, told.OnMid) = ("Turn off the mod", turnOff, "Open logs", openLogs);
+        else if (again) (told.Yes, told.OnYes, told.Mid, told.OnMid) = ("Play again", () => ActionRequested?.Invoke(start), "Open logs", openLogs);
+        else (told.Yes, told.OnYes) = ("Open logs", openLogs);
+        // (the launcher can be in front of its game, NewsPageRequest, with a question open there: what waits for the answer would wait for good)
+        if (_modal is { Asks: true }) _toldLate.Enqueue(told); else _modal = told;
         UpdateNativeControls(); InvalidateVisual();
     }
 
