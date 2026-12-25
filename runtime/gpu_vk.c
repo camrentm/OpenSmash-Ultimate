@@ -4524,17 +4524,24 @@ static WarmShader *warm_ready(const WarmKey *k) {
 /* "<list>.warming": there while the warm threads work. One found at a start means the last warm start did not
  * finish - the driver crashed on a record, or the game was closed in those seconds - so the list is started
  * again rather than given to the driver once more: one start without warmed pipelines, not a crash at each. */
-/* (the crash handler's report thread, from warm_crash_note: Win32 file calls and snprintf only) The one pipeline being
- * made when the driver's compiler crashed, added to vulkan_skip_auto.txt. With several being made the guilty one is not
- * known: nothing is written. */
+/* (the crash handler's report thread, from warm_crash_note: Win32 file calls and snprintf only) The pipeline being
+ * made when the driver's compiler crashed, added to vulkan_skip_auto.txt: the one the faulting thread itself was
+ * making (the compiler runs on the thread that asked: the crash of 2026-12-24 had four warm threads busy, and the
+ * faulting one's was named in the report but not written here), else the only one being made. A crash on a thread of
+ * the driver's own with several being made: the guilty one is not known, nothing is written. */
+extern unsigned long rt_crash_thread;   /* host.c: the faulting thread, set before rt_crash_module_hook is called */
 static void auto_skip_note(void) {
     if (auto_skip_off != 0 || !auto_skip_path[0]) return;
-    int busy = 0;
+    int busy = 0, own = 0;
     u64 v = 0;
     LONG n = making_n < MAKING_SLOTS ? making_n : MAKING_SLOTS;
-    for (LONG i = 0; i < n; i++)
-        if (making[i].busy) { busy++; v = making[i].sum ? making[i].sum : making[i].vs; }
-    if (busy != 1 || !v) return;
+    for (LONG i = 0; i < n && !own; i++)
+        if (making[i].busy) {
+            busy++;
+            v = making[i].sum ? making[i].sum : making[i].vs;
+            own = rt_crash_thread && making[i].tid == rt_crash_thread;
+        }
+    if ((busy != 1 && !own) || !v) return;
     char text[40];
     int len = snprintf(text, sizeof text, "%llx\n", (unsigned long long)v);
     HANDLE f = CreateFileA(auto_skip_path, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
