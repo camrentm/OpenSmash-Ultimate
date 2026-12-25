@@ -1901,6 +1901,16 @@
     "Mod X": "Mod X",
     "Mod Y": "Mod Y",
     "Sticks": "스틱",
-    "Dead zone, range and calibration.": "데드존, 범위, 보정."
+    "Dead zone, range and calibration.": "데드존, 범위, 보정.",
+    "Plus button": "플러스 버튼",
+    "Minus button": "마이너스 버튼",
+    "Cross": "엑스 버튼",
+    "Circle": "동그라미 버튼",
+    "Square": "네모 버튼",
+    "Triangle": "세모 버튼",
+    "Left arrow": "왼쪽 화살표",
+    "Right arrow": "오른쪽 화살표",
+    "Up arrow": "위쪽 화살표",
+    "Down arrow": "아래쪽 화살표"
   }
 }

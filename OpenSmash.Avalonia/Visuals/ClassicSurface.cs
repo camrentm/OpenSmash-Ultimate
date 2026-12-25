@@ -352,6 +352,8 @@ public sealed partial class ClassicSurface : Control
         // (Windows tells of moves that nobody made: they neither wake the page nor take the highlight from the keys)
         var p=e.GetPosition(this);var onScreen=TopLevel.GetTopLevel(this)==null?default:this.PointToScreen(p);
         if(_pressed==""&&_pointerWas is { } was&&(was.Here==p||_keys&&was.OnScreen==onScreen))return;
+        // (nor does a mouse nudged on its table by a player who holds a controller: the signs in the help bar would flicker away and come back)
+        if(_pressed==""&&_used==UsedLast.Pad&&_pointerWas is { } rest&&Math.Abs(p.X-rest.Here.X)<4&&Math.Abs(p.Y-rest.Here.Y)<4)return;
         _pointerWas=(p,onScreen);_inputAt=Now;base.OnPointerMoved(e);_keys=false;_used=UsedLast.Mouse;
         _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
@@ -420,7 +422,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
         _inputAt=Now;if(e.Key==Key.Escape&&_board==null&&_folders==null)BackSound();   // (MenuSounds.cs)
-        base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown or Key.Delete)_used=UsedLast.Keys;
+        base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown or Key.Delete or Key.Home or Key.End or Key.Space or Key.Back or (>= Key.A and <= Key.Z) or (>= Key.D0 and <= Key.D9))_used=UsedLast.Keys;
         if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
         if(_folders!=null){FolderKeyDown(e.Key);e.Handled=true;return;}   // (FolderBoard.cs)
         if(_username.IsFocused||_settingEdit.IsFocused)return;   // (a Settings text box keeps its arrows: they bubbled up and moved the rows or the tab under it)

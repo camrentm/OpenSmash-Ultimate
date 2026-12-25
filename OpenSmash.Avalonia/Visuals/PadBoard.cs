@@ -140,12 +140,20 @@ public sealed partial class ClassicSurface
                 if (label.Length == 1 && !char.IsLetterOrDigit(label[0])) { var cf = FB(25 * k, true); ArtworkTheme.Label(d, label, cf, on ? Color.White : OptInk, l, t, ch, 0, StringAlignment.Center, wide); }
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
             });
-            _alpha = full; if (!off) AddHit(id, cx, cy, wide, ch);
+            _alpha = full; if (off) return;
+            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad => Key.Escape, "key:cancel" when _used == UsedLast.Keys => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
+            if (key is { } does) PaintBadge(g, does, cx + 2 * k, cy + 2 * k, MathF.Round(26 * k));   // (PadSigns.cs)
+            AddHit(id, cx, cy, wide, ch);
         }
         if (b.Offered is { Length: > 0 } words)
         {   // (over the keys: one press up from their top row, and the search is done)
             float full = ch, each = (fw - 3 * gap) / 4; ch = 42 * k;
             for (int i = 0; i < words.Length; i++) Cap("key:offer:" + i, words[i], fx + i * (each + gap), top - 54 * k, each, true);
+            if (_used == UsedLast.Pad && _usedPad is { } with && !IsGameCube(with))   // (a GameCube controller's triggers are the capitals)
+            {
+                PaintBadge(g, Key.Home, fx + 2 * k, top - 52 * k, MathF.Round(26 * k));
+                PaintBadge(g, Key.End, fx + words.Length * (each + gap) - gap - 6 * k, top - 52 * k, MathF.Round(26 * k));
+            }
             ch = full;
         }
         if (b.Code)

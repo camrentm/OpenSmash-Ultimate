@@ -1902,6 +1902,16 @@
     "Mod X": "Mod X",
     "Mod Y": "Mod Y",
     "Sticks": "Sticks",
-    "Dead zone, range and calibration.": "Zona muerta, alcance y calibración."
+    "Dead zone, range and calibration.": "Zona muerta, alcance y calibración.",
+    "Plus button": "Botón más",
+    "Minus button": "Botón menos",
+    "Cross": "Equis",
+    "Circle": "Círculo",
+    "Square": "Cuadrado",
+    "Triangle": "Triángulo",
+    "Left arrow": "Flecha izquierda",
+    "Right arrow": "Flecha derecha",
+    "Up arrow": "Flecha arriba",
+    "Down arrow": "Flecha abajo"
   }
 }

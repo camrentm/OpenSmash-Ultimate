@@ -31,7 +31,7 @@ static class BrowseChecks
             void Frame() { s.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
             void Step(double t = 1 / 60.0) { s.FrozenTime += t; Frame(); s.PollMenuPads(); Frame(); }
             void Press(string control) { pads.Held.Add(control); Step(); pads.Held.Remove(control); Step(); }
-            string Hints() => string.Join(",", ((System.Runtime.CompilerServices.ITuple[])((Array)typeof(ClassicSurface).GetMethod("Hints", any)!.Invoke(s, [])!).Cast<System.Runtime.CompilerServices.ITuple>().ToArray()).Select(h => (string)h[1]!));
+            string Hints() => string.Join(",", s.Hints().Select(h => h.What));
             void With(PadDevice pad)
             {
                 pads = new(); pads.List.Add(pad); s.PadSourceFactory = () => pads;
@@ -46,7 +46,7 @@ static class BrowseChecks
             }
 
             With(new(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));
-            Press("dpdown"); Check(told.Any(t => t.Contains("__osm.signs(") && t.Contains("\"next\":\"RT\"")) && told.Last().Contains("key('ArrowDown',true)"), "browse: the page is told the controller's signs with its first press");
+            Press("dpdown"); Check(told.Any(t => t.Contains("__osm.signs(") && t.Contains("aria-label=\\u0022RT\\u0022")) && told.Last().Contains("key('ArrowDown',true)"), "browse: the page is told the controller's signs with its first press");
             told.Clear(); Press("dpdown"); Check(told.Count == 1, "browse: and only then");
             foreach (var (control, call) in new[] { ("righttrigger", "jump(1)"), ("lefttrigger", "jump(-1)"), ("north", "act()"), ("start", "start()"), ("west", "find()"), ("south", "key('Enter',true)"), ("east", "key('Escape',true)") })
             { told.Clear(); Press(control); Check(told.Count == 1 && told[0].Contains("__osm." + call), $"browse: {control} is {call} ({string.Join(" ", told)})"); }
@@ -74,7 +74,7 @@ static class BrowseChecks
 
             // a GameCube controller: its two triggers change the page, the C-stick is the right stick
             With(new(4, "GameCube Controller Adapter", "gamecube", "030000007e0500003703000000016800"));
-            Press("dpdown"); Check(told.Any(t => t.Contains("\"next\":\"\"") && t.Contains("\"find\":\"X\"")), "browse, GameCube: no signs for triggers that do something else");
+            Press("dpdown"); Check(told.Any(t => t.Contains("\"next\":\"\"") && t.Contains("aria-label=\\u0022X\\u0022")), "browse, GameCube: no signs for triggers that do something else");
             told.Clear(); pads.R = (0, 32000); Step(); Check(told[^1].Contains("stick(1)"), "browse, GameCube: the C-stick reaches the page"); pads.R = (0, 0); Step();
 
             // which files are here: a number in mods.json, and folders by their file

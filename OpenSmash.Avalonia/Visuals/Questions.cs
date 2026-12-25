@@ -52,7 +52,7 @@ public sealed partial class ClassicSurface
     void PaintBox(Graphics g, int W, int H, Question q, float seen, float size)
     {
         float s = _s, pad = AskPad * s, gap = 16 * s, bh = AskButton * s, longest = q.Answers.Length == 0 ? 0 : q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s));
-        using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H);
+        using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H - StatusH * s);   // (not the help bar: it says what the buttons do in the box)
 
         // the answers, all as wide as the longest: beside each other, or above each other in a window too narrow for that
         float wide = q.Answers.Length == 0 ? 0 : Math.Max(170 * s, longest + 60 * s);
@@ -131,6 +131,7 @@ public sealed partial class ClassicSurface
             if (dense && on && a.Main && !a.Loses) ink = Color.FromArgb(255, 60, 40, 8);
             PaintWord(g, a.Text, x + w / 2, y + h / 2, Math.Min(px, px * (w - 28 * s) / Math.Max(1, WordWidth(a.Text, px))), ink, on && !dense ? 1 : 0);
         }, on);
+        if (a.On && (a.Id == "play:stop" || BackAnswer?.Id == a.Id)) PaintBadge(g, Avalonia.Input.Key.Escape, x + 2 * s, y + 2 * s, MathF.Round(27 * s));   // (PadSigns.cs)
         Says(a.Id, a.Text); if (a.On) AddHit(a.Id, x, y, w, h);
     }
 

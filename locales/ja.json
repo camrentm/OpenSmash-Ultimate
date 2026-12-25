@@ -1901,6 +1901,16 @@
     "Mod X": "Mod X",
     "Mod Y": "Mod Y",
     "Sticks": "スティック",
-    "Dead zone, range and calibration.": "デッドゾーン、範囲、調整。"
+    "Dead zone, range and calibration.": "デッドゾーン、範囲、調整。",
+    "Plus button": "プラスボタン",
+    "Minus button": "マイナスボタン",
+    "Cross": "バツボタン",
+    "Circle": "マルボタン",
+    "Square": "四角ボタン",
+    "Triangle": "三角ボタン",
+    "Left arrow": "左矢印",
+    "Right arrow": "右矢印",
+    "Up arrow": "上矢印",
+    "Down arrow": "下矢印"
   }
 }

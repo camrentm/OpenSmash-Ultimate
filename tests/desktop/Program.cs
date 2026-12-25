@@ -37,6 +37,20 @@ if(args.Contains("--pad-faults"))
     try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--signs"))
+{   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadSignChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--replays"))
+{   // (only SSBU Arena's replays, ReplayPageChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-replays-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{ReplayPageChecks.Run(only,Path.GetDirectoryName(Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT")));}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--old-launcher"))
 {   // (only a player's files from the Windows launcher and back, OldLauncherChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-old-").FullName;
@@ -549,6 +563,7 @@ try
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
     PadFaultChecks.Run(root);
+    PadSignChecks.Run(root);
     BrowseChecks.Run(root,null);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);

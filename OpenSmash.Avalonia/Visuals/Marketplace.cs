@@ -33,9 +33,8 @@ public sealed partial class ClassicSurface
     void MarketplaceSigns()
     {
         if (!MarketplaceOpen || _used != UsedLast.Pad || _usedPad is not { } pad) return;
-        string Sign(string control) => PadLayout.PrintedOn(pad, control) ?? "";
         bool cube = IsGameCube(pad);   // (its two triggers change the page at the top)
-        string signs = JsonSerializer.Serialize(new { find = Sign(PadSearch(pad)), prev = cube ? "" : Sign("lefttrigger"), next = cube ? "" : Sign("righttrigger"), sort = Sign("start") });
+        string signs = JsonSerializer.Serialize(new { find = SignSvg(Key.F3), prev = cube ? "" : SignSvg(Key.Home), next = cube ? "" : SignSvg(Key.End), sort = SignSvg(Key.F10) });   // (PadSigns.cs)
         if (signs == _marketplaceSigns) return;
         _marketplaceSigns = signs; _ = MarketplaceScript($"window.__osm&&window.__osm.signs({signs})");
     }
