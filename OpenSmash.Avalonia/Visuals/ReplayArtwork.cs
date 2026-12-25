@@ -1,6 +1,7 @@
 // One recorded match, played back: not a video but the fighters' own hurt boxes as figures, what attacks and what grabs, the
 // stage's lines and the blast zones, as SSBU Arena's game wrote them down in every frame (OpenSmash.Core/Arena/ReplayFile.cs).
-// Under it the whole match as a line: both players' damage and where stocks were lost. The list is ReplaysArtwork.cs.
+// Over it what the game itself shows in a match, under it the controls as Settings has its rows: ReplayControls.cs. The list
+// is ReplaysArtwork.cs.
 using System.Drawing;
 using Avalonia.Input;
 using OpenSmash.Core.Arena;
@@ -113,13 +114,8 @@ public sealed partial class ClassicSurface
     // ---- the page
     void PaintReplay(Graphics g, int W, int H)
     {
-        float s = _s, top = HeaderH * s, bottom = H - StatusH * s, panel = 104 * s; Color c = PageColor();
-        g.DrawImage(PageImage("replay", W, top, bottom, q =>
-        {
-            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .87f))) q.FillRectangle(b, 0, top, W, bottom - top);
-            float disc = Math.Min(W, bottom - top) * .46f;
-            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.White, .78f))) q.FillEllipse(b, W / 2f - disc, top + (bottom - panel - top) / 2 - disc, 2 * disc, 2 * disc);
-        }), new RectangleF(0, top, W, bottom - top));
+        float s = _s, top = HeaderH * s, bottom = H - StatusH * s, panel = ReplayPanel(W); Color c = PageColor();
+        using (var b = new SolidBrush(A(Color.FromArgb(255, 226, 227, 230)))) g.FillRectangle(b, 0, top, W, bottom - top);   // (Training's grey; its lines are the field's, PaintReplayGrid)
         ReplayRuns();
         if (_replay == null || _replayStats == null)
         {
@@ -133,17 +129,15 @@ public sealed partial class ClassicSurface
             ReplayCorner(g, top); return;
         }
         var r = _replay; int at = ReplayFrameNow; float ground = bottom - panel;
+        // (the numbers stand beside the match where there is room for both)
+        float board = ReplayBoard(W), seen = W - (W - board >= 560 * s ? board * Glide("replay:board", _replayNumbers ? 1 : 0, 16) : 0);
         var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, ground - top));
-        PaintReplayField(g, r, at, W, top, ground);
+        PaintReplayField(g, r, at, W, seen, top, ground);
         g.Restore(clip);
-        PaintReplayCards(g, r, at, W, ground);
+        PaintReplayMeters(g, r, at, seen, ground);
         if (_replayNumbers) PaintReplayStats(g, r, W, top, ground);
         PaintReplayPanel(g, r, at, W, ground, bottom);
-        ReplayCorner(g, top);
-        // (the whole help bar is for the keys here: where and when stands at the top)
-        var f = FB(16 * s, true); string where = NewsFit(g, Joined(ReplayNames.Stage(r.Stage), ReplayDay(r.When.Date), ReplayTime(r.When)), f, W - CornerWidth("Replay", true) - 60 * s);
-        ArtworkTheme.Label(g, where, f, A(TileDark(PageColor())), 0, top, 46 * s, 0, StringAlignment.Far, W - 24 * s);
-        if (_replayMaking && !_replayNumbers) ArtworkTheme.Label(g, NewsFit(g, UiLocale.Text("Getting the fighters ready"), FB(15 * s), W - 48 * s), FB(15 * s), A(ArtworkTheme.Fade(TileDark(PageColor()), .8f)), 0, top + 40 * s, 28 * s, 0, StringAlignment.Far, W - 24 * s);
+        ReplayCorner(g, top); PaintReplayTimer(g, r, at, seen, top);
     }
     void ReplayCorner(Graphics g, float top)
     {
@@ -159,13 +153,15 @@ public sealed partial class ClassicSurface
         if (_replayPos >= _replay.Frames.Count - 1) (_replayPos, _replayPlays) = (_replay.Frames.Count - 1, false);
     }
 
-    void PaintReplayField(Graphics g, ReplayFile r, int at, int W, float top, float bottom)
+    void PaintReplayField(Graphics g, ReplayFile r, int at, int W, float seen, float top, float bottom)
     {
-        float s = _s; Color c = PageColor(), dark = TileDark(c); var fr = r.Frames[at]; var view = _replayView[at];
+        float s = _s; Color c = PageColor(), dark = OptSlate; var fr = r.Frames[at]; var view = _replayView[at];
         // the players' cards lie over the lowest part, the page's name over the highest
-        float roomH = bottom - top - 130 * s, roomW = W - 40 * s, wide = Math.Max(view.R - view.L, 120), tall = Math.Max(view.T - view.B, 68), k = Math.Min(roomW / wide, roomH / tall);
-        float cx = (view.L + view.R) / 2, cy = (view.B + view.T) / 2, mx = W / 2f, my = top + 40 * s + roomH / 2;
+        float roomH = bottom - top - 130 * s, roomW = seen - 40 * s, wide = Math.Max(view.R - view.L, 120), tall = Math.Max(view.T - view.B, 68), k = Math.Min(roomW / wide, roomH / tall);
+        float cx = (view.L + view.R) / 2, cy = (view.B + view.T) / 2, mx = seen / 2, my = top + 40 * s + roomH / 2;
         PointF On(float x, float y) => new(mx + (x - cx) * k, my - (y - cy) * k);
+
+        PaintReplayGrid(g, W, top, bottom, k, mx - cx * k, my + cy * k);
 
         // the blast zones: past them a stock is lost
         var zone = r.Blast; var tl = On(zone.Left, zone.Top); var br = On(zone.Right, zone.Bottom);
@@ -183,7 +179,7 @@ public sealed partial class ClassicSurface
         {
             var on = points.Select(p => On(p.X, p.Y)).ToArray();
             if (closed) { using var path = new GraphicsPath(); path.AddPolygon(on); using var b = new SolidBrush(A(dark)); g.FillPath(b, path); }
-            else for (int i = 1; i < on.Length; i++) Capsule(g, on[i - 1], on[i], (thin ? 1.1f : 1.5f) * k, thin ? ArtworkTheme.Mix(c, Color.Black, .5f) : dark);
+            else for (int i = 1; i < on.Length; i++) Capsule(g, on[i - 1], on[i], (thin ? 1.1f : 1.5f) * k, thin ? OptInk : dark);
         }
 
         // where a stock was just lost: a burst from the edge
@@ -235,13 +231,7 @@ public sealed partial class ClassicSurface
             }
             if (_replayBoxes) foreach (var h in b.Hits) Box(h);
             if (!named || r.Players.Count == 0) return;
-            // the fighter's icon over their head, or at the window's edge when they are out of it
-            float icon = 34 * s; var head = On(b.X, high);
-            float ix = Math.Clamp(head.X, icon * .7f, W - icon * .7f), iy = Math.Clamp(head.Y - 12 * s - icon / 2, top + 50 * s, bottom - icon);
-            Poly(g, side, (ix - 7 * s, iy + icon / 2 + 2 * s), (ix + 7 * s, iy + icon / 2 + 2 * s), (ix, iy + icon / 2 + 10 * s));
-            using (var brush = new SolidBrush(A(side))) g.FillEllipse(brush, ix - icon * .6f, iy - icon * .6f, icon * 1.2f, icon * 1.2f);
-            using (var brush = new SolidBrush(A(Color.White))) g.FillEllipse(brush, ix - icon * .52f, iy - icon * .52f, icon * 1.04f, icon * 1.04f);
-            DrawFighter(g, FighterOf(r.Players[who]), ix - icon * .42f, iy - icon * .42f, icon * .84f);
+            PaintReplayTag(g, r, who, side, On(b.X, high), seen, top, bottom);
         }
         void Box(ReplayHit h)
         {
@@ -352,116 +342,6 @@ public sealed partial class ClassicSurface
         _ground = (fr.Lines, fr.LinesOn, there, made); return made;
     }
 
-    static Color PercentInk(float damage) => damage < 40 ? Mixed(Color.White, Color.FromArgb(255, 255, 214, 80), damage / 40) : damage < 100 ? Mixed(Color.FromArgb(255, 255, 214, 80), Color.FromArgb(255, 255, 92, 48), (damage - 40) / 60) : Mixed(Color.FromArgb(255, 255, 92, 48), Color.FromArgb(255, 214, 26, 40), Math.Min(1, (damage - 100) / 80));
-    static Color Mixed(Color a, Color b, float t) => Color.FromArgb(255, (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
-
-    // Each player's plate along the bottom, as in a match: fighter, name, percent, stocks.
-    void PaintReplayCards(Graphics g, ReplayFile r, int at, int W, float bottom)
-    {
-        float s = _s, h = 74 * s, gap = 26 * s; int n = r.Players.Count; float w = Math.Min(290 * s, (W - 40 * s - gap * (n - 1)) / n), x = (W - n * w - (n - 1) * gap) / 2, y = bottom - h - 12 * s;
-        for (int p = 0; p < n; p++, x += w + gap)
-        {
-            var (damage, stocks) = _replayTold[p][at]; Color side = Sides[p % 4]; float lean = 14 * s;
-            Poly(g, TilePale(PageColor()), (x + lean - 3 * s, y - 2.5f * s), (x + w + 3.5f * s, y - 2.5f * s), (x + w - lean + 3 * s, y + h + 2.5f * s), (x - 3.5f * s, y + h + 2.5f * s));   // (a pale edge: the ground behind it is as dark)
-            Poly(g, Color.FromArgb(255, 20, 14, 20), (x + lean, y), (x + w, y), (x + w - lean, y + h), (x, y + h));
-            Poly(g, side, (x + lean, y), (x + lean + 9 * s, y), (x + 9 * s, y + h), (x, y + h));
-            float icon = 50 * s, ix = x + 26 * s; DrawFighter(g, FighterOf(r.Players[p]), ix, y + 5 * s, icon);
-            var nf = FB(14 * s, true); float room = w - 48 * s; DrawName(g, NewsFit(g, ReplayName(r, p), nf, room - 60 * s), nf, Color.White, x + 22 * s, y + h - 21 * s, 18 * s);
-            if (r.Timed) { if (n == 2) ArtworkTheme.Label(g, _replayStats!.Knockouts.Count(o => o.Player != p && o.At <= at) + " KO", nf, A(Color.White), 0, y + h - 21 * s, 18 * s, 0, StringAlignment.Far, x + w - lean - 8 * s); }
-            else if (stocks <= 5) for (int i = 0; i < stocks; i++) using (var b = new SolidBrush(A(side))) g.FillEllipse(b, x + w - lean - (20 + i * 15) * s, y + h - 18 * s, 11 * s, 11 * s);
-            else ArtworkTheme.Label(g, "x" + stocks, nf, A(Color.White), 0, y + h - 21 * s, 18 * s, 0, StringAlignment.Far, x + w - lean - 8 * s);
-            string whole = ((int)damage).ToString(); float px = 44 * s, cx = x + w - 34 * s - NameWidth(whole + "%", px) / 2;
-            if (stocks != 0) PaintName(g, whole + "%", cx, y + 28 * s, px, PercentInk(damage), 1, Color.Transparent);
-            else PaintName(g, "KO", x + w - 60 * s, y + 28 * s, px * .8f, LostGrey, 0, Color.Transparent);
-        }
-    }
-
-    // The bar under the match: its line, and what the mouse presses.
-    void PaintReplayPanel(Graphics g, ReplayFile r, int at, int W, float top, float bottom)
-    {
-        float s = _s; Color c = PageColor(), dark = TileDark(c); int n = r.Frames.Count;
-        using (var b = new SolidBrush(A(dark))) g.FillRectangle(b, 0, top, W, bottom - top);
-        float x = 24 * s, w = W - 48 * s, y = top + 10 * s, h = 40 * s; _replayLine = new(x, y, w, h);
-        // (the curves are the same all through the match: one picture)
-        var line = Drawn($"replay:line:{_replayFile}:{_replayAsked}", w, h, (q, lw, lh) =>
-        {
-            using (var b = new SolidBrush(ArtworkTheme.Mix(c, Color.Black, .62f))) q.FillRectangle(b, 0, 0, lw, lh);
-            float most = Math.Max(100, _replayTold.Max(t => t.Max(v => v.Damage))); int wide = Math.Max(2, (int)(lw / 2));
-            for (int p = 0; p < r.Players.Count; p++)
-            {
-                var curve = Enumerable.Range(0, wide + 1).Select(i => new PointF(lw * i / wide, lh - 1 - (lh - 5 * s) * _replayTold[p][Math.Min(n - 1, (int)((long)n * i / wide))].Damage / most)).ToArray();
-                using (var path = new GraphicsPath()) { path.AddPolygon([new(0, lh), .. curve, new(lw, lh)]); using var b = new SolidBrush(ArtworkTheme.Fade(Sides[p % 4], .28f)); q.FillPath(b, path); }
-                using var pen = new Pen(Sides[p % 4], 2 * s) { LineJoin = LineJoin.Round }; q.DrawLines(pen, curve);
-            }
-            foreach (var ko in _replayStats!.Knockouts)
-            {   // (a flag of the one who lost the stock)
-                float kx = Math.Min(lw - 2 * s, lw * ko.At / Math.Max(1, n - 1)); using (var b = new SolidBrush(Color.White)) q.FillRectangle(b, kx - s, 0, 2 * s, lh);
-                float d = 8 * s, mx = Math.Clamp(kx, d, lw - d); using (var b = new SolidBrush(Color.White)) q.FillEllipse(b, mx - d, 0, 2 * d, 2 * d); using (var b = new SolidBrush(Sides[ko.Player % 4])) q.FillEllipse(b, mx - d * .74f, d * .26f, d * 1.48f, d * 1.48f);
-            }
-        });
-        g.DrawImage(line, new RectangleF(x, y, line.Width, line.Height), _alpha); AddHit("replay:line", x, y - 6 * s, w, h + 12 * s);
-        float now = x + w * at / Math.Max(1, n - 1);
-        using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .34f)))) g.FillRectangle(b, now, y, x + w - now, h);
-        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, now - 3.5f * s, y - 5 * s, 7 * s, h + 10 * s);
-        using (var b = new SolidBrush(A(PillYellow))) g.FillRectangle(b, now - 2 * s, y - 3.5f * s, 4 * s, h + 7 * s);
-
-        // the buttons
-        float by = y + h + 11 * s, bh = 32 * s, bx = x, narrow = W < 860 * s ? 8 * s : 14 * s;
-        bool over = !_replayPlays && at >= n - 1;
-        void Button(string id, string mark, float bw, string says)
-        {
-            Says(id, says); AddHit(id, bx, by, bw, bh); float on = ArtworkTheme.Ease(Hov(id, _hover == id)); float z = 18 * s, q = Down(id) ? .92f : 1;
-            PillPlate(g, ArtworkTheme.Mix(id == "replay:play" ? PillYellow : Color.FromArgb(255, 226, 230, 234), Color.White, .5f * on), bx, by, bw, bh);
-            DrawMark(g, mark, new Turn(z * q / 48, 0, bx + (bw - z * q) / 2, by + (bh - z * q) / 2).At, PillInk); bx += bw + 8 * s;
-        }
-        Button("replay:before", "ko:before", 40 * s, "Previous knockout");
-        Button("replay:play", over ? "retry" : _replayPlays ? "pause" : "play", 58 * s, over ? "Watch again" : _replayPlays ? "Pause" : "Play");
-        Button("replay:after", "ko:after", 40 * s, "Next knockout");
-        string time = ReplayLength(at) + " / " + ReplayLength(n); var tf = FB(16 * s, true);
-        ArtworkTheme.Label(g, time, tf, A(Color.White), bx + narrow - 8 * s, by, bh); float after = bx + narrow - 8 * s + ArtworkTheme.TextWidth(g, time, tf, 0) + 12 * s;
-        // (from the right: numbers, hitboxes, speed)
-        float right = x + w;
-        void Pill(string id, string text, float pw, bool on, string value = "")
-        {
-            right -= pw; Says(id, text, value, on); AddHit(id, right, by, pw, bh); float o = ArtworkTheme.Ease(Hov(id, _hover == id));
-            if (o > 0) PillPlate(g, ArtworkTheme.Fade(Color.White, o), right, by, pw, bh, 2.5f * s);
-            PaintPill(g, text, right, by, pw, bh, on, true); right -= 10 * s;
-        }
-        float each = Math.Min(130 * s, (right - after - 20 * s) / 3);
-        Pill("replay:stats", "Stats", each, _replayNumbers); Pill("replay:boxes", "Hitboxes", each, _replayBoxes);
-        Pill("replay:speed", ReplaySpeeds[_replaySpeed].ToString(System.Globalization.CultureInfo.InvariantCulture) + "x", Math.Min(each, 84 * s), _replaySpeed != 2, UiLocale.Text("Speed"));
-    }
-
-    // The match in numbers, over its right part (all of it in a narrow window).
-    void PaintReplayStats(Graphics g, ReplayFile r, int W, float top, float bottom)
-    {
-        float s = _s, w = Math.Min(W - 32 * s, 460 * s), x = W - w - 16 * s, y = top + 58 * s; int n = Math.Min(2, r.Players.Count); if (n == 0) return;
-        float room = bottom - 98 * s - y, head = 64 * s, row = Math.Min(32 * s, (room - head - 18 * s) / 8), h = head + 8 * row + 14 * s, mid = x + w / 2; Color c = PageColor();
-        using (var b = new SolidBrush(A(Color.Black))) g.FillRectangle(b, x - 3 * s, y - 3 * s, w + 6 * s, h + 6 * s);
-        using (var b = new SolidBrush(A(Color.FromArgb(255, 246, 248, 250)))) g.FillRectangle(b, x, y, w, h);
-        AddHit("replay:stats:block", x, y, w, h);
-        float half = w / 2, icon = 36 * s;
-        for (int p = 0; p < n; p++)
-        {
-            float px = x + p * half; using (var b = new SolidBrush(A(Sides[p]))) g.FillRectangle(b, px, y, half, 48 * s);
-            float ix = p == 0 ? px + 8 * s : px + half - icon - 8 * s; DrawFighter(g, FighterOf(r.Players[p]), ix, y + 6 * s, icon);
-            var f = FB(16 * s, true); string name = NewsFit(g, ReplayName(r, p), f, half - icon - 28 * s); float nw = ArtworkTheme.TextWidth(g, name, f, 0, false);
-            DrawName(g, name, f, Color.White, p == 0 ? ix + icon + 8 * s : ix - 8 * s - nw, y, 48 * s);
-        }
-        var st = _replayStats!; float ry = y + head - 6 * s; Color ink = Color.FromArgb(255, 32, 38, 46), soft = ArtworkTheme.Mix(ink, Color.White, .3f);
-        string Per(int p) => n > 1 && st.Players[1 - p].Lost is > 0 and var lost ? (int)MathF.Round(st.Players[p].Dealt / lost) + "%" : "-";
-        void Row(string what, Func<int, string> of, float px = 17, float part = .32f)
-        {
-            var f = FB(px * s, true); float side = w * part;
-            DrawCentered(g, NewsFit(g, UiLocale.Text(what), FB(14 * s), w * (1 - 2 * part)), FB(14 * s), soft, x + side, ry, w - 2 * side, row);
-            for (int p = 0; p < n; p++) { string t = NewsFit(g, of(p), f, side - 16 * s); DrawName(g, t, f, ink, p == 0 ? x + 14 * s : x + w - 14 * s - ArtworkTheme.TextWidth(g, t, f, 0, false), ry, row); }
-            ry += row; using var pen = new Pen(A(ArtworkTheme.Mix(ink, Color.White, .82f)), Math.Max(1, s)); g.DrawLine(pen, x + 12 * s, ry, x + w - 12 * s, ry);
-        }
-        Row("Damage dealt", p => (int)MathF.Round(st.Players[p].Dealt) + "%"); Row("Hits", p => st.Players[p].Hits.ToString());
-        Row("Knockouts", p => n > 1 ? st.Players[1 - p].Lost.ToString() : "-"); Row("Damage per knockout", Per);
-        for (int i = 0; i < 4; i++) { int m = i; Row(i == 0 ? "Most used moves" : "", p => st.Players[p].Moves.Count > m ? st.Players[p].Moves[m] is var (move, times) ? UiLocale.Text(move) + " " + times : "" : "", 14, .37f); }
-    }
-
     // ---- what is pressed
     void ReplaySeek(double frame) { if (_replay == null) return; _replayPos = Math.Clamp(frame, 0, _replay.Frames.Count - 1); _replayTickAt = Now; InvalidateVisual(); }
     void ReplayDrag() { if (_pressed == "replay:line" && ReplayReady && _pointerAt is { } p) { _replayLineX = p.X; ReplaySeek((p.X - _replayLine.X) / Math.Max(1, _replayLine.Width) * (_replay!.Frames.Count - 1)); } }
@@ -489,7 +369,7 @@ public sealed partial class ClassicSurface
             case "replay:after": ReplayKnockout(1); break;
             case "replay:boxes": _replayBoxes = !_replayBoxes; break;
             case "replay:stats": _replayNumbers = !_replayNumbers; break;
-            case "replay:speed": _replaySpeed = (_replaySpeed + 1) % ReplaySpeeds.Length; break;
+            case var speed when speed.StartsWith("replay:speed:opt:"): _replaySpeed = Math.Clamp(speed[^1] - '0', 0, ReplaySpeeds.Length - 1); break;
         }
         return true;
     }
