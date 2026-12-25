@@ -167,7 +167,7 @@ static class PadFaultChecks
             Check(narrow == "", "Controls at 400 pixels wide: the opened sticks are painted " + narrow);
 
             // Mods: one of the buttons over the list is chosen, the last mod goes (removed outside the launcher), and for a controller that bar is then empty
-            With(one); s.Activate("nav:mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
+            With(one); s.Navigate("mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
             string empty = ""; try { Press(one, "dpleft"); Press(one, "dpright"); Press(one, "dpdown"); Press(one, "dpup"); } catch (Exception e) { empty = e.GetBaseException().Message; }
             Check(empty == "", "Mods without a mod while a button over the list is chosen, a controller's arrows: nothing is thrown " + empty);
 

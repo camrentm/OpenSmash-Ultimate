@@ -108,12 +108,12 @@ public sealed partial class ClassicSurface
     }
 
     // The pointer moves the same selection as the arrows, and it stays there when the pointer goes elsewhere.
-    void PlayPointed(string id) { int at = Array.IndexOf(PlayChoices, id); if (at >= 0) _sel = at; }
+    void PlayPointed(string id) { int at = Array.IndexOf(MenuChoices, id); if (at >= 0) _sel = at; }
 
     bool HandlePlayKey(Key key)
     {
         KeepChoice(PlayMenus());   // (the menu may have changed since it was painted)
-        var choices = PlayChoices;
+        var choices = MenuChoices;
         int n = choices.Length, at = Math.Clamp(_sel, 0, n - 1);
         switch (key)
         {
@@ -175,7 +175,7 @@ public sealed partial class ClassicSurface
     void PlaySpot(string id, (float X, float Y)[] at) => _playSpots.Add((id, at));
 
     // A panel's colour belongs to its place, whatever lies there: red for the large one, orange for the last.
-    Color PanelColor(string id) => PanelOf(id) switch { "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when RankedShown => PlayOrange, _ => PlayRed };
+    Color PanelColor(string id) => PanelOf(id) switch { ModsHome => ModsTeal, "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when RankedShown => PlayOrange, _ => PlayRed };
     float MenuShade(string id) => PanelColor(id) == PlayOrange ? .2f : LookOf(PanelOf(id)).Shade;
     string _playPanel = "";   // (the panel that is selected, or whose menu is open: Play has its colour)
     static float LitShade(Color c) => c == PlayOrange ? .15f : .34f;   // (how much darker the selected panel is towards the picture: orange turns brown sooner than the others)
@@ -751,7 +751,7 @@ public sealed partial class ClassicSurface
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
         int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
         float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null, string? Behind = null, bool Sloped = false);
-    MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, _ => RankedLook };
+    MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, ModsHome => ModsHomeLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
     {
@@ -850,11 +850,11 @@ public sealed partial class ClassicSurface
         (float X, float Y)[] Page(params (float X, float Y)[] at) => at.Select(p => (p.X * s, top + p.Y * v)).ToArray();
 
         var choices = m.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray();
-        string chosen = pick ?? (choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(_playOpen == m.Id ? _sel : 0, 0, choices.Length - 1)]);
+        string chosen = pick ?? (choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(MenuShown == m.Id ? _sel : 0, 0, choices.Length - 1)]);
         float since = Selected(chosen, live);
         var (look, tiles, strip, laid) = LayMenu(m, W, top, bottom);
         int sel = Array.FindIndex(m.Items, i => i.Id != "" && i.Id == chosen);
-        if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].On ? m.Items[sel].Help : WhyNot(m.Items[sel]));
+        if (sel >= 0 && MenuShown == m.Id) _help = UiLocaleText(m.Items[sel].On ? m.Items[sel].Help : WhyNot(m.Items[sel]));
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
         string state = "page:" + m.Id + c.ToArgb() + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
@@ -916,7 +916,7 @@ public sealed partial class ClassicSurface
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
-        float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - _playOpenAt) - FlyIn - .4f) : 0;
+        float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - MenuShownAt) - FlyIn - .4f) : 0;
         void Opened()
         {   // (a card puts it together from what is there since the flight, and needs no picture of the whole page: 14 MB in a large window)
             if (WindowFrame.OnCard) OnGround(); else g.DrawImage(Open(), page, _alpha);
@@ -960,8 +960,8 @@ public sealed partial class ClassicSurface
         }
         else { OnGround(); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (m.Items.FirstOrDefault().Id == "play:room:code") { var shape = Page(tiles[0]); if (sel == 0) Pressable(g, chosen, shape, () => PaintRoomCode(g, shape, c, true)); else PaintRoomCode(g, shape, c, false); }
-        if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
-        if (live)
+        if (live && m.Id != ModsHome) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
+        if (live || m.Id == ModsHome)   // (there also while it comes in: ModsMenu.cs)
         {
             for (int i = 0; i < n; i++)
             {
@@ -1045,7 +1045,8 @@ public sealed partial class ClassicSurface
     void PaintMenuName(Graphics g, PlayMenu m, float top, float shown, float over)
     {
         float a = _alpha; _alpha = a * shown;
-        PaintCorner(g, m.Title, MenuKind(m.Id), top, PanelColor(m.Id), over);
+        if (m.Id == ModsHome) PaintCorner(g, m.Title, "mods", top);   // (a page of its own)
+        else PaintCorner(g, m.Title, MenuKind(m.Id), top, PanelColor(m.Id), over);
         _alpha = a;
     }
 

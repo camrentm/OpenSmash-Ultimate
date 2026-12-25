@@ -489,13 +489,13 @@ try
         void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
         string At(){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();return (string)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_modBar",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;}
         surface.Navigate("play");At();surface.Navigate("mods");
-        Check(At()==""&&Picked()==6,"mods keys: the page opens on its first mod");
+        Check(At()==""&&Picked()==2,"mods keys: the page opens on its first mod");
         Go(Avalonia.Input.Key.Up);Check(At()=="modshow:all","mods keys: Up from the first mod goes to the line over the list");
         Go(Avalonia.Input.Key.Left);Check(At()=="modfind","mods keys: Left there goes to the search");
         Go(Avalonia.Input.Key.Up);Check(At()==""&&Picked()==0,"mods keys: Up again goes to the actions");
         Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
-        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==7,"mods keys: Down goes through the line over the list to the mods");
-        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, its tile is picked");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==3,"mods keys: Down goes through the line over the list to the mods");
+        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, the mod chosen last is picked");
         typeof(OpenSmash.Visuals.ClassicSurface).GetField("_openDropdownKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.SetValue(surface,"modpick:pack");
         Go(Avalonia.Input.Key.Escape);Check(surface.CurrentView=="mods","mods keys: Esc closes an open list of colors and stays on the page");
     }
@@ -527,7 +527,7 @@ try
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
-    Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
+    Check(surface.CurrentView=="mods_home","marketplace Back returns to the Mods menu");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
     {   // (what a download says stands on the page in words; the log only opens when it is asked for)
         void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}

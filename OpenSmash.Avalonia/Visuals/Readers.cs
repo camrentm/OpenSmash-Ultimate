@@ -119,7 +119,7 @@ public sealed partial class ClassicSurface
             return open.StartsWith("modpick:") ? "modpick:opt:" + _dropdownHoverIndex : $"set:{Array.FindIndex(_settings, s => s.Key == open)}:opt:{_dropdownHoverIndex}";
         switch (_view)
         {
-            case "play": return _playSel;
+            case "play" or ModsHome: return _playSel;
             case "news": return _newsOpen ? _hover is "news:before" or "news:after" ? _hover : _newsOk || !NewsHasButton ? "news:ok" : "news:open" : "news:" + _newsSel;
             case "presets": return _presetFocus;
             case "profile": return _fighterPickOpen ? _spots.Keys.FirstOrDefault(k => k == _hover && k.StartsWith("comp:pick:")) ?? "comp:pick:" + FighterEntries().ElementAtOrDefault(_fighterSel) : _profSel;
@@ -174,7 +174,7 @@ public sealed partial class ClassicSurface
         if (_folders != null && of[0] == "folder" && of[1] == "row" && n >= 0 && n < _folders.Rows.Count) return (_folders.Rows[n].Name, list, _folders.Files != null && _folders.Marked.Contains(_folders.Rows[n].Path) ? true : null);
         switch (of[0])
         {
-            case "nav": string page = of[1]; return (T(page switch { "play" => "Play", "mods" => "Mods", "news" => "News", _ => "Settings" }), tab, page == _view);
+            case "nav": string page = of[1]; return (T(page switch { "play" => "Play", "mods" => "Mods", "news" => "News", _ => "Settings" }), tab, page == _view || page == "mods" && PartOf(_view) == page);
             case "tab" when n >= 0 && n < _settingsTabs.Length: return (T(TabLabel(n)), tab, n == _settingsTab);
             case "tabg" when n >= 0 && n < _settingsTabs.Length: return (T(TabGroup(n)), button, null);
             case "news" when n >= 0 && n < _news.Count: return (Joined(_news[n].Title, _news[n].Subtitle), list, null);
@@ -218,6 +218,7 @@ public sealed partial class ClassicSurface
                 if (id == "play:open:" + menu.Id) return (Joined(T(menu.Title), T(menu.Help)), button, null);
                 if (menu.Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } item) return (T(item.Label), button, null);
             }
+        if (HomeShown && !HasPrompt && ModsHomeMenu().Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } way) return (T(way.Label), button, null);
         bool? on = id.StartsWith("comp:tab:") ? (_boardTab == "" ? _profTab : _boardTab) == of[2] : id.StartsWith("setup:tab:") ? n == _setupTab : null;
         if (id.StartsWith("ps:mod:")) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));
         return (_saysOf.GetValueOrDefault(id, ""), on != null ? tab : button, on);
@@ -246,7 +247,8 @@ public sealed partial class ClassicSurface
             "replay" when _replay is { Frames.Count: > 0 } r => Sentences([T("Replay"), Joined([.. r.Players.Select((p, i) => Joined(ReplayName(r, i), FighterOf(p)))]), OpenSmash.Core.Arena.ReplayNames.Stage(r.Stage), _replayPlays ? "" : ReplayLength(ReplayFrameNow) + " / " + ReplayLength(r.Frames.Count)]),
             "replay" => Sentences([T("Replay"), T(_replayTrouble)]),
             "presets" => T("Presets"), "mods_browser" => T("Browse mods"), "setup_modding" => T("Plugins"),
-            "mods" => Joined(T("Mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
+            ModsHome => T("Mods"),
+            "mods" => Joined(T("Your mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
             "profile" => Sentences(new[] { T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : "", T(Community.Error) }.Concat(Leaders())),
             _ => "",
         };

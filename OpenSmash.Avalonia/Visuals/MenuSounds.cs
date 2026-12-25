@@ -217,7 +217,7 @@ public sealed partial class ClassicSurface
     string _soundAt = "";
     string SoundAt => HasPrompt ? Inert(_hover) ? "" : _hover : IsInstaller ? _setupSel : _view switch
     {
-        "play" => _playSel,
+        "play" or ModsHome => _playSel,
         "news" => _soundAt,   // (the help bar's line comes and goes with the wall, which a post slides over)
         // (the buttons of the pages without rows count as well)
         "settings" => $"{_settingsTab}|{InColumn}|{_sel}|{_soundAt}|{_help}|{_openDropdownKey}{(_openDropdownKey != null ? _dropdownHoverIndex : 0)}|{ButtonAt("update:", "dlc:", "storage:")}",

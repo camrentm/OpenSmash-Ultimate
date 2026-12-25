@@ -57,7 +57,7 @@ static class SameEverywhereChecks
         (string Name, Action Open)[] pages =
         [
             ("Play", () => s.Navigate("play")), .. new[] { "vanilla", "mods", "hdr", "arena", "vanilla/room" }.Select(m => ("Play's menu " + m, (Action)(() => { s.Navigate("play"); s.OpenPlayMenu(m); }))),
-            ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 8); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Presets", Presets),
+            ("the Mods menu", () => s.Navigate("mods_home")), ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Presets", Presets),
             ("News", () => s.Navigate("news")), ("a post", () => { s.Navigate("news"); Step(); s.Activate("news:3"); }),
             ("Profile", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); }), ("the list of fighters", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); Step(); if (!(bool)Get("_fighterPickOpen")!) s.Activate("comp:fighter"); }),
             ("Yuzu room", () => s.Navigate("rooms")), .. new[] { "Game", "Controls", "Update" }.Select(t => ("Settings, " + t, (Action)(() => Settings(t, false)))), .. new[] { "Game", "Display & Graphics", "DLC", "Storage" }.Select(t => ("the rows of " + t, (Action)(() => Settings(t, true)))),
@@ -109,7 +109,7 @@ static class SameEverywhereChecks
             object? Row() => Get("_sel"); object? Line() => Get("_dropdownHoverIndex"); object? Focus() => Get("_presetFocus");
             foreach (string tab in new[] { "Game", "Display & Graphics", "Online" }) Round("the rows of " + tab, () => Settings(tab, true), Row, true, 20);
             Round("an open list in Settings", () => { Settings("Display & Graphics", true); s.Activate("set:" + Array.FindIndex((Array.ConvertAll(((Array)Get("_settings")!).Cast<object>().ToArray(), x => (string)x.GetType().GetField("Key")!.GetValue(x)!)), k => k == "pacing")); Set("_dropdownHoverIndex", 0); }, Line, true, 10);
-            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 3); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
+            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 1); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
             Round("the list of fighters", pages.First(p => p.Name == "the list of fighters").Open, () => Get("_fighterSel"), true, 90);
             Round("the presets", () => { Presets(); Step(); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); Set("_presetFocus", "ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); }, Focus, false, 4);
             Round("the mods of a preset", () => { Presets(); Step(); Set("_presetFocus", "ps:mod:0"); }, Focus, false, 24);

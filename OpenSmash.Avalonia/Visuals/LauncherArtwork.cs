@@ -240,7 +240,7 @@ public sealed partial class ClassicSurface
 
         // A page's name. A page under another one (Plugins under Mods, Button layout under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
-        static string Capital(string view) => view switch { "mods" => "Mods", "settings" => "Settings", _ => "Play" };
+        static string Capital(string view) => view switch { ModsHome => "Mods", "settings" => "Settings", _ => "Play" };
         string _bandPage = "";
         void PaintSectionHead(Graphics g, string title, bool sub = false)
         {
