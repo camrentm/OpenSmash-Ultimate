@@ -10,6 +10,7 @@
     "Shoulders": "肩键",
     "Space bar": "空格",
     "Menu sounds": "菜单音效",
+    "Silent while Volume is 0.": "音量为 0 时没有声音。",
     "Press a key for {0}. Esc to cancel.": "按下用于{0}的按键。按 Esc 取消。",
     "Choose a key for {0}.": "选择用于{0}的按键。",
     "The game keeps that key for itself. Press another one.": "游戏保留了该按键。请按其他键。",

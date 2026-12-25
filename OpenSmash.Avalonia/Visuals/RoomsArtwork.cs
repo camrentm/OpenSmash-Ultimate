@@ -59,6 +59,8 @@ public sealed partial class ClassicSurface
         _roomServer = Box("server", "room.example:24872", 255, false);
         _roomNick = Box("nickname", "", 20, false);
         _roomPassword = Box("password", "", 255, true);
+        // (Tab goes straight into them: the frame goes along, instead of staying on the button it was on)
+        foreach (var (box, i) in new[] { _roomServer, _roomNick, _roomPassword }.Select((b, i) => (b, i))) box.GotFocus += (_, _) => { if (_keys) { _hover = "rooms:field:" + i; InvalidateVisual(); } };
         if (Project == null) return;
         try
         {
@@ -109,12 +111,12 @@ public sealed partial class ClassicSurface
                 {
                     if (_keys && _hover == choice) using (var p = ArtworkTheme.RoundRect(cx - 7 * s, cy - 7 * s, each + 14 * s, ctlH + 14 * s, 9 * s)) using (var b = new SolidBrush(A(Vivid(PageColor())))) g.FillPath(b, p);
                     OptPill(g, name, cx, cy, each, ctlH, on, edit, over: Hov(choice, _hover == choice));
-                    if (edit) AddHit(choice, cx, cy, each, ctlH);
+                    if (edit) AddHit(choice, cx, cy, each, ctlH); else AddCant(choice, WhyCant(choice), cx, cy, each, ctlH);
                 }
                 continue;
             }
             using (new Scheme(ArtworkTheme, Color.White, OptInk, Slate)) SettingsBox(g, ctlX, cy, ctlW, ctlH, Hov(id, _hover == id), boxes[i].IsFocused, edit);
-            if (edit) AddHit(id, x, y, w, rh);
+            if (edit) AddHit(id, x, y, w, rh); else AddCant(id, WhyCant(id), x, y, w, rh);   // (CantUse.cs)
             var r = new Rect((ctlX + 14 * s) / _pixelScale, (cy + 5 * s) / _pixelScale, Math.Max(1, (ctlW - 28 * s) / _pixelScale), 28 * s / _pixelScale);
             if (r != _roomRects[i] || Math.Abs(_roomFont - 17 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 17 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }

@@ -1,6 +1,5 @@
 // A row of Settings that cannot be changed as things are is grey, and the arrows pass over it. With the mouse on it the help bar
-// says why, in the words of the row it depends on.
-using System.Drawing;
+// says why, in the words of the row it depends on (CantUse.cs).
 namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
@@ -18,12 +17,5 @@ public sealed partial class ClassicSurface
             case "setup_reports": return "Only with crash reports on.";
             default: return "";
         }
-    }
-
-    // (nothing can be pressed there, so the pointer is on no hit of the page: it is looked for among the grey rows that were drawn)
-    void OffRowPointedAt(IEnumerable<(Setting Row, RectangleF At)> off)
-    {
-        if (_keys || _pressed != "" || _hover != "" || _editRow != null || _openDropdownKey != null || _editingKey != null || HasPrompt || _pointerAt is not { } p) return;
-        foreach (var (row, at) in off) if (at.Contains(p)) _help = OpenSmash.Launcher.UiLocale.Text(WhyOff(row));
     }
 }

@@ -304,6 +304,8 @@ public sealed partial class ClassicSurface
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
         string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
+        // (not on one that cannot be pressed now, as long as there is another. One that was pressed and is at work stays chosen: it is on the page)
+        if (!HasPrompt && _cant.ContainsKey(first)) first = items.FirstOrDefault(i => !_cant.ContainsKey(i.Id)).Id ?? first;
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }
     // Enter where nothing is marked yet (the mouse was used last): what it would press is shown first, as an arrow does.

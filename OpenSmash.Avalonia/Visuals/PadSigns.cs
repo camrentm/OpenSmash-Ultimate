@@ -329,10 +329,10 @@ public sealed partial class ClassicSurface
                 case "presets": return (_presetFocus == "" ? _presetFramed : _presetFocus) != "";
                 case "profile": return _fighterPickOpen ? _fighterSel < FighterEntries().Count : _profSel != "";
                 case "settings" when _settingsOpen && !InColumn:
-                    if (OnPadPage) return _remapFocus != "" && (OnKeyboard || _remap?.Ready == true || !_remapFocus.StartsWith("remap:set:"));
-                    if (_settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage") return _hover != "" && !_greyed.Contains(_hover) && (_corner is { On: true } main && main.Id == _hover || _hits.Any(h => h.Id == _hover));   // (the corner is painted after this)
+                    if (OnPadPage) return _remapFocus != "" && !_cant.ContainsKey(_remapFocus) && (OnKeyboard || _remap?.Ready == true || !_remapFocus.StartsWith("remap:set:"));
+                    if (_settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage") return _hover != "" && !_cant.ContainsKey(_hover) && (_corner is { On: true } main && main.Id == _hover || _hits.Any(h => h.Id == _hover));   // (the corner is painted after this)
                     var rows = GetVisibleSettings(); return _sel >= 0 && _sel < rows.Length && SettingOn(rows[_sel]);
-                default: return true;
+                default: return !_cant.ContainsKey(_hover);
             }
         }
     }

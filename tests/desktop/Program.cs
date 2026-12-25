@@ -78,6 +78,13 @@ if(args.Contains("--row-states"))
     try{RowStateChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--cant-use"))
+{   // (only what is there but cannot be used now, CantUseChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-cant-use-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{CantUseChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--same"))
 {   // (only whether the same button does the same on every page, SameEverywhereChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-same-").FullName;
@@ -671,6 +678,7 @@ try
     SettingsChecks.Run(root);
     OptionEdgeChecks.Run(root);
     RowStateChecks.Run(Directory.CreateDirectory(Path.Combine(root,"row-states")).FullName);   // (its own folder: it leaves Window mode and Complete save changed, and the next checks count rows)
+    CantUseChecks.Run(root);   // (its own folder there)
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);

@@ -48,6 +48,8 @@ static class AccessChecks
             [
                 ("Mods opens", () => s.Navigate("mods")), ("Settings opens", () => s.Navigate("settings")), ("Presets opens", () => s.Navigate("presets")), ("Play opens", () => s.Navigate("play")),
                 ("a menu of Play opens", () => s.OpenPlayMenu("vanilla")), ("and closes", () => s.OpenPlayMenu("")), ("a question comes", () => s.Confirm("Delete it?", "It can't be undone.", () => { }, "Delete")),
+                ("it goes, and a setting gets another value", () => { s.Activate("modal:no"); s.Navigate("settings"); s.Activate("tab:0"); Picture(9); s.ChangeSetting("menu_sounds", s.GetSetting("menu_sounds") == "on" ? "off" : "on"); }),
+                ("something is refused", () => s.Refuse(Key.Right)),
             ];
             s.Calm = false; int before = changes.Count(c => Moves(c.Do) > 0); s.Activate("modal:no");
             s.Calm = true;
