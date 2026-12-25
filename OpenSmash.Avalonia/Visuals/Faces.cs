@@ -16,6 +16,7 @@ static class Faces
 
     static bool Has(SKPaint p, string text)
     {
+        if (Leftward(text)) return false;
         foreach (char c in text) if (c >= 0x250) return p.ContainsGlyphs(text);
         return true;
     }
@@ -45,6 +46,7 @@ static class Faces
     {
         text = Whole(text);
         if (Has(p, text)) return p.MeasureText(text);
+        if (Leftward(text)) return Lay(p, text, null, 0, 0);
         var own = p.Typeface; float w = 0;
         try { foreach (var (run, face) in Runs(own, text)) { p.Typeface = face; w += p.MeasureText(run); } } finally { p.Typeface = own; }
         return w;
@@ -53,6 +55,7 @@ static class Faces
     {
         text = Whole(text);
         if (Has(p, text)) { canvas.DrawText(text, x, y, p); return; }
+        if (Leftward(text)) { Lay(p, text, canvas, x, y); return; }
         var own = p.Typeface;
         try { foreach (var (run, face) in Runs(own, text)) { p.Typeface = face; canvas.DrawText(run, x, y, p); x += p.MeasureText(run); } } finally { p.Typeface = own; }
     }
@@ -63,5 +66,57 @@ static class Faces
         var own = p.Typeface; var all = new SKPath();
         try { foreach (var (run, face) in Runs(own, text)) { p.Typeface = face; using var one = p.GetTextPath(run, x, y); all.AddPath(one); x += p.MeasureText(run); } } finally { p.Typeface = own; }
         return all;
+    }
+
+    // Hebrew and Arabic run from right to left, and Arabic letters join: Skia sets a text's letters down one by one from the left, so a
+    // player's name in them stood backwards. HarfBuzz, which comes with Avalonia, shapes them.
+    static bool Leftward(char c) => c is >= '\u0590' and <= '\u08ff' or >= '\ufb1d' and <= '\ufdff' or >= '\ufe70' and <= '\ufefc';
+    static bool Leftward(string text) { foreach (char c in text) if (Leftward(c)) return true; return false; }
+    static readonly ConcurrentDictionary<IntPtr, HarfBuzzSharp.Font?> Shapers = new();
+    static HarfBuzzSharp.Font? Shaper(SKTypeface face) => Shapers.GetOrAdd(face.Handle, _ =>
+    {
+        using var stream = face.OpenStream(out int index); if (stream == null) return null;
+        var bytes = new byte[stream.Length]; stream.Read(bytes, bytes.Length);
+        using var blob = HarfBuzzSharp.Blob.FromStream(new MemoryStream(bytes)); using var its = new HarfBuzzSharp.Face(blob, index) { UnitsPerEm = face.UnitsPerEm };
+        var font = new HarfBuzzSharp.Font(its); font.SetScale(face.UnitsPerEm, face.UnitsPerEm); font.SetFunctionsOpenType(); return font;
+    });
+    /// <summary>the text's parts from left to right: one that runs to the left reaches from its first such letter to its last, with what
+    /// stands between them, unless that has other letters</summary>
+    internal static List<(string Text, bool Left)> Parts(string text)
+    {
+        var parts = new List<(string, bool)>(); int from = 0;
+        while (from < text.Length)
+        {
+            int start = from; while (start < text.Length && !Leftward(text[start])) start++;
+            if (start > from) parts.Add((text[from..start], false));
+            if (start == text.Length) break;
+            int end = start + 1; for (int i = end; i < text.Length && (Leftward(text[i]) || !char.IsLetterOrDigit(text[i])); i++) if (Leftward(text[i])) end = i + 1;
+            parts.Add((text[start..end], true)); from = end;
+        }
+        return parts;
+    }
+    // drawn (or, without a canvas, only measured): how wide it is
+    static float Lay(SKPaint p, string text, SKCanvas? canvas, float x, float y)
+    {
+        var own = p.Typeface; float from = x;
+        try
+        {
+            foreach (var (part, left) in Parts(text))
+                foreach (var (run, face) in left ? Runs(own, part).Reverse() : Runs(own, part))
+                {
+                    p.Typeface = face;
+                    if (!left || Shaper(face) is not { } shaper) { canvas?.DrawText(run, x, y, p); x += p.MeasureText(run); continue; }
+                    using var buffer = new HarfBuzzSharp.Buffer(); buffer.AddUtf16(run); buffer.GuessSegmentProperties(); buffer.Direction = HarfBuzzSharp.Direction.RightToLeft;
+                    lock (shaper) shaper.Shape(buffer);
+                    float k = p.TextSize / face.UnitsPerEm; var glyphs = buffer.GlyphInfos; var at = buffer.GlyphPositions;
+                    var ids = new ushort[glyphs.Length]; var where = new SKPoint[glyphs.Length];
+                    for (int i = 0; i < ids.Length; i++) { ids[i] = (ushort)glyphs[i].Codepoint; where[i] = new(x + at[i].XOffset * k, y - at[i].YOffset * k); x += at[i].XAdvance * k; }
+                    if (canvas == null || ids.Length == 0) continue;
+                    using var font = p.ToFont(); using var builder = new SKTextBlobBuilder(); builder.AddPositionedRun(ids, font, where);
+                    using var blob = builder.Build(); if (blob != null) canvas.DrawText(blob, 0, 0, p);
+                }
+        }
+        finally { p.Typeface = own; }
+        return x - from;
     }
 }
