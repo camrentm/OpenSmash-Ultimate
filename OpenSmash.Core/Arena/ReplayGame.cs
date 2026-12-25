@@ -66,7 +66,7 @@ namespace OpenSmash.Core.Arena
 
         // From the title to the match (runtime/input_seq.h): each menu is known by how much is drawn in it. With the fighters picked it waits
         // for the mark "replay", which the game raises when it is told of a match: that one's fighters and stage are put in, whatever was picked.
-        const string Walk = "@movie @draws:430-520/30 30:A @until:400-3000/40:A/150 300:A 300:A 300:A @until:2700-3400/30:A/300 60:SUP/30 20:SLEFT/18 30:A 60 @replay 1:PLUS 100:A @fight 1000000";
+        const string Walk = "@movie @draws:430-520/15 10:A @until:2700-3400/30:A/90 30:SUP/30 10:SLEFT/18 15:A 45 @replay 1:PLUS 60:A @untilmark:fight:A/200 1000000";
 
         static void Copy(string from, string to)
         {
