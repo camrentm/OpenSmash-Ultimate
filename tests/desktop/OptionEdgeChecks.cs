@@ -194,7 +194,7 @@ static class OptionEdgeChecks
     static void ChangedOutside(string temporary)
     {
         using var p = new Place(temporary, "outside", ("display.ini", "window = windowed\nvolume = 50\n"));
-        p.Tab("Display & Graphics"); p.OpenRow("window_size"); Check((string?)p.Get("_openDropdownKey") == "window_size", "a list is open");
+        p.Tab("Display & Graphics"); p.OpenRow("pacing"); Check((string?)p.Get("_openDropdownKey") == "pacing", "a list is open");
         p.Outside("display.ini", "window = fullscreen\nvolume = 30\n"); p.S.ReloadSettingsIfChanged(); p.Press(PhysicalKey.Escape);
         Check(p["window"] == "fullscreen" && p["volume"] == "30", "changed outside while a list was open: shown once it is closed", p["window"] + ", " + p["volume"]);
         p.Outside("display.ini", "window = borderless\nvolume = 20\n"); p.S.ChangeSetting("overlay", "0");

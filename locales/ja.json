@@ -1129,6 +1129,7 @@
     "Enter name": "名前を入力",
     "F1 toggles it while playing.": "プレイ中に F1 で切り替えられます。",
     "F11 switches while playing.": "プレイ中に F11 で切り替えられます。",
+    "Only in windowed mode.": "「ウィンドウ」のときだけ使えます。",
     "Folders found on this PC are filled in. Use Browse to change one.": "このPCで見つかったフォルダーは入力済みです。変更するには参照を使ってください。",
     "For example 192.168.1.20:39420.": "例：192.168.1.20:39420",
     "For new DLC, add it to the game folder or your emulator, then Rebuild.": "新しいDLCはゲームフォルダーかエミュレーターに追加してから、再ビルドしてください。",

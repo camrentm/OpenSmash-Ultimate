@@ -9,6 +9,7 @@ public sealed partial class ClassicSurface
         if (s.Key.StartsWith("arena")) return "Close SSBU Arena's game first.";
         switch (s.Key)
         {
+            case "window_size": return "Only in windowed mode.";
             case "game_files" or "preload_shaders":
                 return Project?.IsBuilt != true ? "Set up the game first" : GameRunning ? "Close the game first." : "OpenSmash is busy: wait for it to finish.";
             case "name" or "net_ping" or "online_delay":

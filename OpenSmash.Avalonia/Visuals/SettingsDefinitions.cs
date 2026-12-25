@@ -148,6 +148,7 @@ void InitializeSettings() {
         {
             if (s.Key.StartsWith("arena")) return ArenaSettingOn(s.Key);
             if (s.Key == "preload_shaders") return Project?.IsBuilt == true;
+            if (s.Key == "window_size") return _iniValues.GetValueOrDefault("window", SettingDefaults.Of("window")) == "windowed";   // (as the game's own menu: gpu_menu.c R_SIZE)
             if (s.Key == "game_files") return Project?.IsBuilt == true && !Busy;
             string lobby = _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official);
             // (the Online rows: OpenSmash.Core.OnlineSettings, the same in every launcher. The official servers are relay

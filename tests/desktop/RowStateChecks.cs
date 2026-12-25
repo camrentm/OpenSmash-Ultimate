@@ -21,6 +21,7 @@ static class RowStateChecks
         var at = ((List<(string Key, RectangleF Name, RectangleF Control)>)p.Get("_settingRowRects")).FirstOrDefault(r => r.Key == key).Name;
         if (at.IsEmpty) return "not on the page";
         double scale = (double)p.Get("_pixelScale");
+        p.Window.MouseMove(new(640, 700), RawInputModifiers.None);   // (one that is there already would not move)
         p.Window.MouseMove(new((at.X + at.Width / 2) / scale, (at.Y + at.Height / 2) / scale), RawInputModifiers.None); p.Frame(); p.Frame();
         return (string)p.Get("_help");
     }
@@ -41,7 +42,7 @@ static class RowStateChecks
     // The row is grey: no stop for the arrows, a click changes nothing, the reason is told, and in every language.
     static void Grey(OptionEdgeChecks.Place p, string tab, string key, string why)
     {
-        var stops = Stops(p, tab); string was = p[key]; string said = Point(p, key); Click(p, key);
+        var stops = Stops(p, tab); p.Tab(tab == "Game" ? "Online" : "Game"); p.Tab(tab); string was = p[key]; string said = Point(p, key); Click(p, key);
         Check(!On(p, key) && Listed(p).Contains(key) && !stops.Contains(key), $"{key}: grey, and the arrows pass over it", string.Join(" ", stops));
         Check(p[key] == was && p.Get("_openDropdownKey") == null, $"{key}: a click on it does nothing");
         Check(said == why && why != "", $"{key}: the help bar says why", said);
@@ -53,7 +54,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -68,5 +69,16 @@ static class RowStateChecks
         p.S.GameRunning = true; p.Tab("Game"); Check(Point(p, "game_files") == "Close the game first.", "game_files: grey while the game runs, and says so", Point(p, "game_files")); p.S.GameRunning = false;
         p.Tab("Online"); Point(p, "net_ping"); p.Press(PhysicalKey.ArrowUp); Check((string)p.Get("_help") != "Not used offline.", "the words go with the mouse: not while the keys are used", (string)p.Get("_help"));
         p.S.ChangeSetting("lobby", "auto"); p.Tab("Online"); Check(On(p, "net_ping") && Point(p, "net_ping") != "Not used offline.", "online again: none of it");
+    }
+
+    static void WindowSize(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "size", ("display.ini", "window = borderless\nwidth = 1600\nheight = 900\n"));
+        p.Tab("Display & Graphics"); Point(p, "window_size"); p.Shot("window-size");
+        Grey(p, "Display & Graphics", "window_size", "Only in windowed mode.");
+        p.S.ChangeSetting("window", "fullscreen"); Check(!On(p, "window_size"), "window_size: grey in fullscreen too");
+        p.S.ChangeSetting("window", "windowed"); Check(On(p, "window_size") && p["window_size"] == "1600x900" && Stops(p, "Display & Graphics").Contains("window_size"), "window_size: windowed, it is there again with its value");
+        p.Outside("display.ini", "window = Banana\n"); p.S.ReloadSettingsIfChanged(); Check(On(p, "window_size"), "window_size: a mode the game does not know is windowed to it");
+        p.Outside("display.ini", ""); p.S.ReloadSettingsIfChanged(); Check(On(p, "window_size") == (SettingDefaults.Of("window") == "windowed"), "window_size: with no mode in the file, by the game's default");
     }
 }

@@ -1130,6 +1130,7 @@
     "Enter name": "Saisissez un nom",
     "F1 toggles it while playing.": "F1 l'active ou le désactive en jeu.",
     "F11 switches while playing.": "F11 bascule en jeu.",
+    "Only in windowed mode.": "Seulement en mode fenêtré.",
     "Folders found on this PC are filled in. Use Browse to change one.": "Les dossiers trouvés sur ce PC sont déjà remplis. Utilisez Parcourir pour en changer un.",
     "For example 192.168.1.20:39420.": "Par exemple 192.168.1.20:39420.",
     "For new DLC, add it to the game folder or your emulator, then Rebuild.": "Pour un nouveau DLC, ajoutez-le au dossier du jeu ou à votre émulateur, puis reconstruisez.",

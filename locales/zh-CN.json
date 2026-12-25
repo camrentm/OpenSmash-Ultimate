@@ -2053,6 +2053,7 @@
     "Enter name": "输入名称",
     "F1 toggles it while playing.": "游戏中按 F1 切换。",
     "F11 switches while playing.": "游戏中按 F11 切换。",
+    "Only in windowed mode.": "仅在窗口模式下可用。",
     "Folders found on this PC are filled in. Use Browse to change one.": "已自动填写此电脑上找到的文件夹。可用“浏览”更改。",
     "For example 192.168.1.20:39420.": "例如 192.168.1.20:39420。",
     "For new DLC, add it to the game folder or your emulator, then Rebuild.": "新的 DLC 请放入游戏文件夹或你的模拟器，然后重新构建。",

@@ -1129,6 +1129,7 @@
     "Enter name": "이름 입력",
     "F1 toggles it while playing.": "플레이 중 F1로 전환합니다.",
     "F11 switches while playing.": "플레이 중 F11로 전환합니다.",
+    "Only in windowed mode.": "창 모드에서만 사용합니다.",
     "Folders found on this PC are filled in. Use Browse to change one.": "이 PC에서 찾은 폴더가 채워져 있습니다. 바꾸려면 찾아보기를 사용하세요.",
     "For example 192.168.1.20:39420.": "예: 192.168.1.20:39420",
     "For new DLC, add it to the game folder or your emulator, then Rebuild.": "새 DLC는 게임 폴더나 에뮬레이터에 추가한 다음 다시 빌드하세요.",
