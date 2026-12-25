@@ -105,7 +105,9 @@ public sealed partial class MainWindow
             await ApplyUpdate();
     }
     /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, the switch on</summary>
-    public static bool ForcedUpdateAtBoot(string status,bool releaseCopy,string? variable)=>status=="available"&&releaseCopy&&(variable??"").Trim()!="0";
+    // OPENSMASH_UPDATE=off (Updater.Off, "skips everything", as the Windows launcher's start): no update by itself either. It was
+    // only read by the Windows launcher: a test copy started with it was updated all the same.
+    public static bool ForcedUpdateAtBoot(string status,bool releaseCopy,string? variable)=>status=="available"&&releaseCopy&&(variable??"").Trim()!="0"&&!Updater.Off;
     /// <summary>(v0.5.7) what a check says, from GitHub's comparison of this copy with the update's ref (status, ahead_by).
     /// On a release (updateRef a tag, not a git checkout) a copy that is not the release's commit - newer than it or from
     /// another line - is "available", as the Windows launcher's release mode says (Updater.GameOutdated), and the update

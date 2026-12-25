@@ -176,7 +176,7 @@ static class SetupChecks
         string places = Path.Combine(temporary, "setup-places"), taken = Path.Combine(places, "taken"), here = Path.Combine(places, "here"); Directory.CreateDirectory(Path.Combine(taken, "OpenSmash")); File.WriteAllText(Path.Combine(taken, "OpenSmash", "other.txt"), "synthetic");
         foreach (string d in new[] { "runtime", "tools" }) Directory.CreateDirectory(Path.Combine(here, "OpenSmash", d)); File.WriteAllText(Path.Combine(here, "OpenSmash", "tools", "os_mods.py"), "");
         p.S.SetBootstrapParent(taken); p.Step(); p.Asked.Clear(); p.Set("_setupSel", "bootstrap:download"); p.Press("south"); Check(p.Chosen == "bootstrap:browse" && p.Asked.Count == 0, "setup: a folder with other files in it is not downloaded into"); p.Clear("folder with other files");
-        p.S.SetBootstrapParent(here); p.Step(); Check(p.S.BootstrapHere, "setup: an OpenSmash that is there already is opened"); p.S.SetBootstrapParent(temporary); p.Step(); Check(!p.S.BootstrapHere, "setup: and an empty place is free");
+        p.S.SetBootstrapParent(here); p.Step(); Check(p.S.BootstrapHere, "setup: an OpenSmash that is there already is opened"); p.S.SetBootstrapParent(Directory.CreateDirectory(Path.Combine(places, "empty")).FullName); p.Step(); Check(!p.S.BootstrapHere, "setup: and an empty place is free");   // (not the run's own folder: in the whole run that is an OpenSmash itself, which is opened now)
         p.S.FinishBootstrap("Synthetic connection failure."); p.Step(); p.Clear("stopped download"); p.Reach("stopped download", w => p.Key(Arrow(w)));
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("close"), "setup: Esc closes the first start");
     }

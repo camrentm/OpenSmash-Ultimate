@@ -32,5 +32,16 @@ static class LayoutDateChecks
         string now = Directory.CreateDirectory(Path.Combine(root, "now")).FullName;
         ProjectLayout.Normalize(now);
         Check(!Directory.Exists(Path.Combine(now, "tools")), "layout: a current install is left alone");
+
+        // OPENSMASH_UPDATE=off: the update at start does not run by itself (it did: only OPENSMASH_FORCED_UPDATE=0 stopped it)
+        string? was = Environment.GetEnvironmentVariable("OPENSMASH_UPDATE");
+        try
+        {
+            Environment.SetEnvironmentVariable("OPENSMASH_UPDATE", null);
+            Check(OpenSmash.MainWindow.ForcedUpdateAtBoot("available", true, null) && !OpenSmash.MainWindow.ForcedUpdateAtBoot("available", true, "0"), "update at start: a release copy updates by itself, unless OPENSMASH_FORCED_UPDATE=0");
+            Environment.SetEnvironmentVariable("OPENSMASH_UPDATE", " OFF ");
+            Check(!OpenSmash.MainWindow.ForcedUpdateAtBoot("available", true, null), "update at start: nor with OPENSMASH_UPDATE=off");
+        }
+        finally { Environment.SetEnvironmentVariable("OPENSMASH_UPDATE", was); }
     }
 }
