@@ -25,17 +25,19 @@
  *      compute preparation's thread gets a 64 MB stack like the others. What is not free past the top (another
  *      stack's bottom) is as mode 1.
  *
- * The crash of 2026-12-24 (0.6.x, RTX 5070 Laptop, driver 596.49; the first time the driver's code was looked at: the
- * 256 bytes around the faulting instruction and the thread's stack, read from the report's minidump on the player's
- * PC). The read is a loop over an array of 12-byte entries in a 0x4c-byte record the compiler has copied to its
- * stack, from the record's start to its start + 12 * the count at its offset 0x48, stopping only when the two
- * addresses are equal. The record on the stack was not such an array: its words looked like another kind of record's,
- * and the "count" was 0xca1e25 (13 million, near the other words' values), so the loop's end was 152 MB past the
- * stack's top, and it read the whole 16 MB landing on its way (255 growths, then the fault at the top + 0x1000008).
- * An entry that reads as -1 takes the loop's "none" branch in the part seen (which is why "ones" is the fill); what
- * the rest of the loop does was not in the dump. Inferred, not seen: that those values count what the compiler has
- * made so far in the process (2,052 pipelines then, of 18,088 listed), so that later in a start the read goes
- * farther - hence 4 GB by default, some 28 times that read. A negative count would never end: no landing takes that.
+ * The crash of 2026-12-24 (0.6.x, RTX 5070 Laptop, driver 596.49, nvgpucomp64.dll 32.0.15.9649; the first time the
+ * driver's code was looked at: the faulting function in the DLL on the player's PC, and the thread's stack in the
+ * report's minidump there). The read is a loop over 12-byte entries of a 0x4c-byte record the compiler has copied to
+ * its stack: from the record's start to its start + 12 * the count at its offset 0x48, stopping only when the two
+ * addresses are equal. It writes nothing: for each entry whose first word is a valid index it takes a number from a
+ * table and keeps the largest; an entry that reads as -1 is passed over (which is why "ones" is the fill). The record
+ * comes from a lookup by the instruction's kind, and here it was not a record at all: its 0x4c bytes are found once
+ * in the DLL's constant data, among other things, and the "count" was the word 0xca1e25 there. So the loop's end was
+ * 152 MB past the stack's top (the old 16 MB landing: 255 growths, then the fault at the top + 0x1000008), the same
+ * every time this driver compiles that instruction - the same pipeline crashes at each start, as #430's and Kirby's
+ * hammer did. Inferred, not seen: that other instructions get other words of that data for a count. Those around
+ * this one are mostly the DLL's own offsets (up to 0x4f00000: 950 MB of reading), a few larger, some negative. Hence
+ * 4 GB by default; a negative count never ends, and no landing takes that.
  * With 1 and 2 a crash or freeze report says where the driver's read was (the stack top + offset, which thread) and
  * how far the landings were read (vk_landing_report); a status line says it when a landing grew. This is not
  * reproduced here (no RTX 50 card): tests/test_vk_landing.py checks the mechanism with a made-up reader. */
