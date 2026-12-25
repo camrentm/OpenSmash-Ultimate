@@ -54,7 +54,8 @@ static class ModsChecks
             object Mod(string name, string picture, string group = "") => new { name, title = name, enabled = true, category = "Stages", author = "Ann", group, group_title = group, part = name, picture };
             var mods = Enumerable.Range(0, 40).Select(i => Mod($"Mod {i:00}", i == 1 ? broken : i % 2 == 0 ? wide : tall)).ToList();
             mods.InsertRange(0, [Mod("One", wide, "A pack"), Mod("Two", tall, "A pack")]); mods.Add(Mod(":code_patches", ""));
-            s.Navigate("mods"); s.SetMods(JsonSerializer.Serialize(new { mods }));
+            s.Navigate("mods"); s.SetMods("{\"mods\":[]}"); Frame(1).Dispose(); using (var none = Frame(1, "mods-none")) Check(!Enumerable.Range(60, 500).Any(x => none.GetPixel(x, 270) is { Red: < 40, Green: < 40, Blue: < 40 }), "mods: without any there is no empty bar over the list");
+            s.SetMods(JsonSerializer.Serialize(new { mods }));
             Check(Read() == 0, "mods: no picture is read with the list");
             Frame(1).Dispose();
             bool Shown() { var one = typeof(ClassicSurface).GetMethod("PictureOf", Any)!; var line = ((IList)Get("_modLines")!)[0]; return ((IDictionary)Get("_picturesRead")!).Values.Cast<object>().Any(v => (bool)v.GetType().GetField("Item2")!.GetValue(v)!); }

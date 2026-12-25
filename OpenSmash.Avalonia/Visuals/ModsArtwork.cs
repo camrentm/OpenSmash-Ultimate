@@ -689,7 +689,7 @@ public sealed partial class ClassicSurface
                         hx += w1 + w2 + gap;
                     }
                 }
-                else if (!ByPad) { bar = true; Poly(g, ModEdge, (x - 2 * s, hy - s), (x + cw + 2 * s, hy - s), (x + cw + 2 * s, hy + hh + s), (x - 2 * s, hy + hh + s)); }
+                else if (!ByPad && !_modsChecked) { bar = true; Poly(g, ModEdge, (x - 2 * s, hy - s), (x + cw + 2 * s, hy - s), (x + cw + 2 * s, hy + hh + s), (x - 2 * s, hy + hh + s)); }   // (the list is on its way: its bar stands already. Without any mod there is nothing to stand on it)
                 // (the mods folder: a link here, where the ON column's name was - the switches say ON / OFF themselves)
                 if (!ByPad)
                 {
