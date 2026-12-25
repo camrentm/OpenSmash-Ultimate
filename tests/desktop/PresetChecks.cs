@@ -183,6 +183,10 @@ else:
           for (int i = 0; i <= order.Count; i++) { surface.Activate("play:mods:presets"); Frame(i == 0 ? "modded-preset-next" : null); seen.Add(Saved().Default); }
           int from = was == null ? -1 : order.IndexOf(was); var want = Enumerable.Range(1, order.Count + 1).Select(i => (from + i) % (order.Count + 1) is var k && k < order.Count ? order[k] : null).ToList();
           Check(surface.CurrentView == "play" && seen.SequenceEqual(want) && Saved().Default == was, "presets: the preset tile on Modded goes through every preset and none, and round (" + string.Join(", ", seen.Select(x => x ?? "none")) + ")"); }
+        { var was = Saved().Default; var order = Saved().Presets.Select(p => p.Id).Append(null).ToList(); int from = order.IndexOf(was);
+          surface.GetType().GetField("_sel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(surface, 1); Frame();
+          Key(PhysicalKey.ArrowRight); Frame(); var right = Saved().Default; Key(PhysicalKey.ArrowLeft); Frame(); var back = Saved().Default; Key(PhysicalKey.ArrowLeft); Frame(); var left = Saved().Default; Key(PhysicalKey.ArrowRight); Frame();
+          Check(right == order[(from + 1) % order.Count] && back == was && left == order[(from + order.Count - 1) % order.Count] && Saved().Default == was && Get<int>("_sel") == 1, "presets: Right and Left on the strip step through the presets, both ways, and stay on it"); }
         surface.Activate("play:mods:list"); Frame(); Check(surface.CurrentView == "mods_home", "presets: Manage mods opens the Mods menu");
         Key(PhysicalKey.Escape); Frame(); Check(surface.CurrentView == "play" && Get<string>("_playOpen") == "mods", "presets: and Esc goes back to Modded's menu");
         surface.Navigate("mods"); Frame("mods-preset-on");
