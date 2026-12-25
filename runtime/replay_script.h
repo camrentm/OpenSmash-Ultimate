@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { REPLAY_PLAYERS = 4 };
+enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* the status they wait in for the game's go */ };
 
 /* One fighter as they are at the start of a frame, before the game moves them on. */
 typedef struct ReplayStep {
@@ -57,6 +57,9 @@ static inline int replay_own(int status) {
            status == 116 || (status >= 126 && status <= 128) || status == 181 ||       /* PASS, OTTOTTO..MISS_FOOT, DEAD */
            status == 471 || status == 472 || status >= 476;                            /* APPEAL, SMASH_APPEAL, the specials and each fighter's own */
 }
+
+/* Whether a fighter is too far from where they have to be to have walked, been hit or been moved there in a frame. */
+static inline int replay_far(float x, float y, const ReplayStep *to) { x -= to->x; y -= to->y; return x * x + y * y > 12 * 12; }
 
 typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
 enum { REPLAY_OWN = 3 };

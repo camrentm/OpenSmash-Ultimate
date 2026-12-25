@@ -47,6 +47,7 @@ class ArenaReplayTests(unittest.TestCase):
         arena.write_files_motions = lambda files, model, missing, folder: len(missing)
         arena.replay_needs = lambda path: ('match', [], {0: {name_hash('fall')}, 1: {name_hash('run')}})
         arena.scale_of = lambda *a: '1.04'
+        arena.write_files_model = lambda files, d, shown=None: Path(d, 'names.txt').write_text('Trans\nArmR\nHandR\nH_ElbowR') and 1
         arena.object_place = lambda cat, kind: ({570: 'pickel_sword', 30: 'link_bow'}[kind], None)
         arena.make_object = lambda arc, tree, cat, kind, *a: arena.mesh_data({})
         brawl, ssbh = types.ModuleType('brawl'), types.ModuleType('ssbh')
@@ -147,6 +148,44 @@ class ArenaReplayTests(unittest.TestCase):
             self.arena.write_files_motions({}, None, [1], d)
             self.assertEqual(os.listdir(d), [])
 
+    def test_the_bones_that_go_after_others_are_kept(self):
+        # (the file as the game has it: offsets count from where they stand)
+        def text(at, name, end):
+            struct.pack_into('<Q', data, at, end - at)
+            data.extend(name.encode() + bytes(4 - len(name) % 4))
+        data = bytearray(0x18 + 32)
+        data[:4], data[0x10:0x18] = b'HBSS', b'BPLH' + struct.pack('<HH', 1, 1)
+        for field, names, tail in ((0x18, ['a', 'HandR', 'x', 'DEFAULT', 'DEFAULT', 'H_ElbowR', 'x'], struct.pack('<2I20f', 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, *[0] * 6)),
+                                   (0x28, ['b', 'x', 'x', 'ArmR', 'H_ElbowR'], struct.pack('<I17f', 2, .5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, *[180] * 6))):
+            at = len(data)
+            struct.pack_into('<QQ', data, field, at - field, 1)
+            data.extend(bytes(8 * len(names)) + tail)
+            for i, name in enumerate(names):
+                text(at + 8 * i, name, len(data))
+        ssbh = sys.modules['brawl'].ssbh
+        ssbh.S, ssbh.A, ssbh.STR = lambda *f: ('struct', f), lambda t: ('array', t), lambda n: ('str', n)
+        def size(t):
+            return {'u32': 4, 'f32': 4}[t] if isinstance(t, str) else 8 if t[0] == 'str' else 16 if t[0] == 'array' else sum(size(f) for _, f in t[1])
+        def read(b, at, t):
+            if isinstance(t, str):
+                return struct.unpack_from('<' + dict(u32='I', f32='f')[t], b, at)[0]
+            if t[0] == 'struct':
+                made = {}
+                for name, f in t[1]:
+                    made[name] = read(b, at, f)
+                    at += size(f)
+                return made
+            to = at + struct.unpack_from('<Q', b, at)[0]
+            return bytes(b[to:b.index(0, to)]).decode() if t[0] == 'str' else [read(b, to + i * size(t[1]), t[1]) for i in range(struct.unpack_from('<Q', b, at + 8)[0])]
+        ssbh.read = read
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.arena.write_files_model({'model.nuhlpb': bytes(data)}, d), 1)
+            self.assertEqual(Path(d, 'helpers.txt').read_text(), 'aim 2 3 0 1 0 0 0 1 0 0 0 0 1 0 0 0 1\norient 1 3 2 0.5 0 0 0 0 0 1 0 0 0 1\n')
+        for damaged in ({}, {'model.nuhlpb': b'HBSS'}):
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(self.arena.write_files_model(damaged, d), 1)
+                self.assertFalse(os.path.exists(os.path.join(d, 'helpers.txt')))
+
     def test_motions_the_game_mixes_in_are_made_too(self):
         motions = self.arena.replay_needs('a.ssbv')[2]
         self.assertEqual(motions, {0: {name_hash(n) for n in ('fall', 'fall_f', 'fall_b', 'wait')}, 1: {name_hash('run'), name_hash('wait')}})
@@ -169,7 +208,7 @@ class ArenaReplayTests(unittest.TestCase):
 
     def test_models_of_older_versions_are_cleared_out(self):
         old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om2', 'obj_mario_fireball_om2', 'replays2'
-        kept = 'mario_c00_o3', 'mario_om3', 'replays3', 'mario_c00_o4', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
+        kept = 'mario_c00_o4', 'mario_om3', 'replays4', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
         with tempfile.TemporaryDirectory() as d:
             for home, left in (('replay_assets_opensmash', kept), ('replay_assets', old + kept)):
                 for name in old + kept:

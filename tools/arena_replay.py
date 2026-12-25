@@ -12,6 +12,7 @@ own viewer does not use:
   - moves.txt beside the motions: "<motion> <flags> <blend frames>" per line, from the game's own list, and the motions a fighter
     falls and stands with even if the file never names them: the game mixes them in
   - every fighter's size from the game's own parameters (measured on the hurt boxes, the Ice Climbers came out too large)
+  - helpers.txt beside each model: the bones no motion turns, which the game turns after others (elbows, knees, shoulders)
   - Steve's tools, blocks and crafting table: all their materials are hidden until the game picks one. Which one is not recorded, so
     it is always the same
   - the parts calm motions start with (Mario's hair, Steve's eyes, Pac-Man's nose) and none of the others (Yoshi's other eyes), and
@@ -33,7 +34,7 @@ sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
 import numpy as np
 import replay_assets as arena
 
-arena.VM, arena.MM, arena.LIST = '_o3', '_om3', 'replays3'
+arena.VM, arena.MM, arena.LIST = '_o4', '_om3', 'replays4'
 HOME = 'replay_assets_opensmash'                 # the folder of what is made here (ReplayModels.cs)
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
@@ -69,6 +70,7 @@ def mirrored(material, picture):
 mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
 bool_track, vec4_track, wait_visibility, fighter_of = arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of
 write_files_motions, replay_needs, scale_of, make_object = arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object
+write_files_model = arena.write_files_model
 
 SHOWN = dict(pickel_sword='swordiron', pickel_axe='axeiron', pickel_pick='pickiron', pickel_shovel='shoveliron', pickel_fishingrod='fishrod', pickel_table='table', pickelobject='stone_00')
 making = ''                                    # the weapon or item whose model is being made
@@ -129,6 +131,39 @@ def write_model_and_looks(path, bones, meshes, tex_names):
     with open(os.path.join(os.path.dirname(path), 'looks.txt'), 'w') as f:
         f.write(''.join(m.get('look', 'solid both') + '\n' for m in meshes))
     write_model(path, bones, meshes, tex_names)
+
+
+def helper_rows(data, bone_of):
+    """model.nuhlpb, the bones that go after others: "aim <the bone it points to> <bone> 0 <numbers>", "orient <the bone it follows> <bone> <type> <numbers>".
+    The numbers as the file has them: aim: the axis that points, the one that stays up, two turns; orient: how much of each axis, two turns"""
+    from brawl import ssbh
+    names = [('n%d' % i, ssbh.STR(4)) for i in range(7)]
+    numbers = [('f%02d' % i, 'f32') for i in range(20)]
+    aims = ssbh.A(ssbh.S(*names, ('a', 'u32'), ('b', 'u32'), *numbers))
+    orients = ssbh.A(ssbh.S(*names[:5], ('type', 'u32'), *numbers[:17]))
+    if data[:4] != b'HBSS' or struct.unpack_from('<HH', data, 0x14) != (1, 1):
+        raise ValueError('not a list of helper bones this tool knows')
+    of, rows = ssbh.read(data, 0x18, ssbh.S(('aims', aims), ('orients', orients))), []
+    for kind, source, target, count in (('aims', 'n1', 'n5', 14), ('orients', 'n3', 'n4', 11)):
+        for e in of[kind]:
+            if e[source] in bone_of and e[target] in bone_of:
+                rows.append(' '.join([kind[:-1], str(bone_of[e[source]]), str(bone_of[e[target]]), str(e.get('type', 0))] + ['%.7g' % e[n] for n, _ in numbers[:count]]))
+    return rows
+
+
+def write_files_model_and_helpers(files, d, *a, **k):
+    made = write_files_model(files, d, *a, **k)
+    try:
+        data = files.get('model.nuhlpb')
+        if data:
+            with open(os.path.join(d, 'names.txt')) as f:
+                bone_of = {name: i for i, name in enumerate(f.read().split('\n'))}
+            rows = helper_rows(data, bone_of)
+            with open(os.path.join(d, 'helpers.txt'), 'w') as f:
+                f.write(''.join(r + '\n' for r in rows))
+    except Exception as e:                    # (without them the bones stay as they rest: as good as before)
+        print('helper bones', d, e)
+    return made
 
 
 def make_object_and_material(arc, tree, cat, kind, *a, **k):
@@ -235,6 +270,7 @@ def shown_standing(arc, tree, fighter):
 arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
 arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of = bool_any_track, vec4_any_track, shown_standing, fighter_with_model
 arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object = write_motions_and_rows, needs_and_mixed_in, size_of, make_object_and_material
+arena.write_files_model = write_files_model_and_helpers
 
 
 def forget_older(out):

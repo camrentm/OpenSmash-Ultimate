@@ -9,7 +9,11 @@
  * happens by itself: its effects, sounds, projectiles, and also its hits, as both fighters stand where they stood.
  *
  * What can't be asked of one fighter alone (being hit, grabbed or thrown, a ledge) is left to the game; where it does something
- * else than the recording, the fighter gets the recorded motion without its status.
+ * else than the recording, the fighter gets the recorded motion without its status, and with that motion's scripts asleep: a hit
+ * on a fighter who was grabbed asks that fighter's grabber, and there may be none (the game crashed there).
+ *
+ * The recording begins with the fight, when the game says go. Until then the fighters are brought to where it begins, so that
+ * they don't have to jump there.
  *
  * The file (OpenSmash.Core/Arena/ReplayScript.cs writes it; little endian): "OSRP", version 1, players, frames; then for every
  * frame, from the first call of a fighter's frame line on, one ReplayStep per player, in the order of their entries. */
@@ -30,7 +34,7 @@ int game_fight_on(void);     /* (hle_fight_test.c) */
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, plain; long long asked_at; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -59,7 +63,8 @@ static u64 call(Cpu *c, const char *name, u64 boma, const u64 *x, int n, const f
 static u64 ask(Cpu *c, const char *name, u64 boma) { return call(c, name, boma, NULL, 0, NULL, 0, NULL); }
 static float number(Cpu *c, const char *name, u64 boma) { float f = 0; u64 none = 0; call(c, name, boma, &none, 1, NULL, 0, &f); return f; }
 
-static void place(Cpu *c, u64 boma, float x, float y) {
+/* far: they are set down there anew, else the game keeps them on the platform they stand on */
+static void place(Cpu *c, u64 boma, float x, float y, int far) {
     Cpu saved = *c;
     u64 at = (c->sp - 0x40) & ~15ull;   /* (a phx::Vector2f of our own, below the caller's frame) */
     float v[4] = {x, y, 0, 0};
@@ -67,14 +72,41 @@ static void place(Cpu *c, u64 boma, float x, float y) {
     memcpy(w, v, sizeof w);
     for (int i = 0; i < 4; i++) st32(at + 4 * i, w[i]);
     c->sp = at - 0x40;
-    call(c, FN("30PostureModule__set_pos_2d_impl") "RKN3phx8Vector2fE", boma, &at, 1, NULL, 0, NULL);
+    if (far) {
+        const u64 to[3] = {at, 1, 1};
+        call(c, FN("28PostureModule__init_pos_impl") "RKN3phx8Vector3fEbb", boma, to, 3, NULL, 0, NULL);
+    } else call(c, FN("30PostureModule__set_pos_2d_impl") "RKN3phx8Vector2fE", boma, &at, 1, NULL, 0, NULL);
     *c = saved;
 }
 
+static void stand(Cpu *c, u64 boma, const ReplayStep *now) {
+    float x = number(c, FN("25PostureModule__pos_x_impl"), boma), y = number(c, FN("25PostureModule__pos_y_impl"), boma);
+    place(c, boma, now->x, now->y, replay_far(x, y, now));
+    float lr = number(c, FN("22PostureModule__lr_impl"), boma), side = now->facing < 0 ? -1.0f : 1.0f;
+    if (lr != side) {
+        call(c, FN("26PostureModule__set_lr_impl") "f", boma, NULL, 0, &side, 1, NULL);
+        ask(c, FN("35PostureModule__update_rot_y_lr_impl"), boma);
+    }
+}
+static void scripts(Cpu *c, u64 boma, int entry, int asleep) {
+    if (who[entry].asleep == asleep) return;
+    const u64 x = (u64)(who[entry].asleep = asleep);
+    call(c, FN("35MotionAnimcmdModule__set_sleep_impl") "b", boma, &x, 1, NULL, 0, NULL);
+}
+
 static void frame(Cpu *c, u64 boma, int entry) {
+    who[entry].lines++;
+    if (!who[entry].frame) {
+        if (!game_fight_on()) {
+            const ReplayStep *first = replay_step(&script, entry, 1);
+            if (first && (int)ask(c, FN("30StatusModule__status_kind_impl"), boma) == REPLAY_READY) stand(c, boma, first);
+            return;
+        }
+        fprintf(stderr, "[replay] player %d begins in line %lld\n", entry + 1, who[entry].lines);
+    }
     long long f = ++who[entry].frame;
     const ReplayStep *now = replay_step(&script, entry, f), *next = replay_step(&script, entry, f + 1);
-    if (!now || !game_fight_on()) return;   /* (the entrances are the game's own, and so is what comes after the recording) */
+    if (!now || !game_fight_on()) { scripts(c, boma, entry, 0); return; }   /* (what comes after the recording is the game's own) */
     if (!next) next = now;
     int status = (int)ask(c, FN("30StatusModule__status_kind_impl"), boma);
 
@@ -82,19 +114,16 @@ static void frame(Cpu *c, u64 boma, int entry) {
     ReplayWant want = replay_want(now, next, status, f - who[entry].asked_at, quiet);
     if (want == REPLAY_ASK) {
         const u64 to[2] = {(u64)(i64)next->status, 1};
+        scripts(c, boma, entry, 0);
         call(c, FN("52StatusModule__change_status_request_from_script_impl") "ib", boma, to, 2, NULL, 0, NULL);
         who[entry].asked = next->status;
         who[entry].asked_at = f;
     }
     if (status != now->status) who[entry].off++;
+    else scripts(c, boma, entry, 0);
 
     if (!now->there || replay_away(now->status)) return;   /* (past the blast zone: the game brings them back itself) */
-    place(c, boma, now->x, now->y);
-    float lr = number(c, FN("22PostureModule__lr_impl"), boma), side = now->facing < 0 ? -1.0f : 1.0f;
-    if (lr != side) {
-        call(c, FN("26PostureModule__set_lr_impl") "f", boma, NULL, 0, &side, 1, NULL);
-        ask(c, FN("35PostureModule__update_rot_y_lr_impl"), boma);
-    }
+    stand(c, boma, now);
     float damage = number(c, FN("25DamageModule__damage_impl") "i", boma), more = now->damage - damage;
     if (fabsf(more) > 0.04f) {
         const u64 zero = 0;
@@ -111,6 +140,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
         if (now->motion && replay_other_motion(now, status, f - who[entry].asked_at)) {
             const u64 x[4] = {now->motion & mask, 0, 0, 0};
             const float s[3] = {now->motion_frame, 1.0f, 0.0f};
+            scripts(c, boma, entry, status != now->status);
             call(c, FN("32MotionModule__change_motion_impl") "N3phx6Hash40Effbfbb", boma, x, 4, s, 3, NULL);
             who[entry].plain++;
         }

@@ -19,6 +19,7 @@ int main(int n, char **a) {
     ReplayScript s;
     const char *why = replay_read(&s, a[1]);
     if (why) { printf("%s\n", why); return 0; }
+    if (n == 4) { printf("%d\n", replay_far((float)atof(a[2]), (float)atof(a[3]), &s.step[0])); return 0; }
     printf("%u %u\n", s.players, s.frames);
     for (int i = 2; i + 4 < n; i += 5) {        /* player, frame, status, since, plain */
         int p = atoi(a[i]);
@@ -80,6 +81,12 @@ class ReplayScriptTests(unittest.TestCase):
     def test_a_status_lost_is_asked_for_again_but_not_all_the_time(self):
         self.assertEqual(self.wants([step(4)] * 2, (1, 0, 99, 0), (1, 0, 3, 0), (1, 0, 0, 0)), [ASK, KEEP, LEAVE])
         self.assertEqual(self.wants([step(181)] * 2, (1, 470, 99, 0)), [KEEP], 'nobody is knocked out twice')
+
+    def test_who_is_too_far_away_to_have_walked(self):
+        file = os.path.join(self.dir, 'far.osrp')
+        Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))      # (at 1, 2)
+        far = [subprocess.run([self.exe, file, x, y], capture_output=True, text=True, timeout=30).stdout.strip() for x, y in (('1', '2'), ('9', '-4'), ('1', '26'), ('-40', '2'))]
+        self.assertEqual(far, ['0', '0', '1', '1'])
 
     def test_plain_or_away(self):
         self.assertEqual(self.wants([step(0), step(39)], (1, 0, 99, 1)), [KEEP])
