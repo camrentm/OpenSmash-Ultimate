@@ -236,20 +236,21 @@ void InitializeSettings() {
         // The files the Settings page shows, newest change first: the game's settings menu (Esc) writes the same ones.
         // (as the Windows launcher's SettingsFilesStamp; config/'s own files: the region, Auto's pick, the reports' switches)
         static readonly string[] SettingsFiles = { "display.ini", "controllers.ini", "online_server.txt", "online_direct.txt", "online_name.txt", "online_delay.txt", "launcher.ini" };
-        DateTime _settingsStamp;
+        int _settingsStamp;
 
-        DateTime SettingsFilesStamp()
+        // (every file's date, not the newest one: an older copy put back or a file deleted is a change too)
+        int SettingsFilesStamp()
         {
-            var newest = DateTime.MinValue;
+            var dates = new HashCode();
             var paths = SettingsFiles.Select(Project.ConfigFile)
                 .Concat(new[] { "server_region.txt", "server_region_auto.txt", "crash_reports.txt", OpenSmash.Core.SetupReport.SettingFile, "yuzu_client.json",
                     OpenSmash.Core.CompleteSave.SettingFile, OpenSmash.Core.CompleteSave.UnlockSettingFile }.Select(n => Path.Combine(Project.Root, "config", n)));
             foreach (string path in paths)
             {
-                try { if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > newest) newest = File.GetLastWriteTimeUtc(path); }
+                try { dates.Add(File.GetLastWriteTimeUtc(path)); }   // (no file: 1601)
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             }
-            return newest;
+            return dates.ToHashCode();
         }
 
         /// <summary>Back in front (after the game, whose settings menu writes the same files, or a text editor): the files
@@ -257,12 +258,21 @@ void InitializeSettings() {
         /// It read them only when Settings opened, so a page left open showed values the game had since changed. A change made here and not yet written (a private lobby still without its code) stays.</summary>
         internal void ReloadSettingsIfChanged()
         {
-            if (Project == null || !_settingsLoaded || _editingKey != null || _openDropdownKey != null) return;
-            if (SettingsFilesStamp() == _settingsStamp) return;
+            if (Project == null || !_settingsLoaded || SettingsFilesStamp() == _settingsStamp) return;
+            ReadSettingsAgain();
+        }
+
+        // What is not written yet stays. A list or a text box that is open keeps what was typed or pointed at (closed without a
+        // choice its row shows what the file says now); one whose row is gone goes with it.
+        void ReadSettingsAgain()
+        {
             var pending = _changedSettings.ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
             if (ReadSettingsOrKeep() != null) return;
             foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); }
             if (pending.ContainsKey("window_size")) ListWindowSize();   // (a size typed here and not yet written)
+            bool Gone(string row) => _settings.Any(s => s.Key == row) && (!SettingVisible(row) || !SettingOn(_settings.First(s => s.Key == row)));
+            if (_editingKey != null && Gone(_editingKey)) { _editingKey = null; _settingEdit.IsVisible = false; }
+            if (_openDropdownKey != null && Gone(_openDropdownKey)) _openDropdownKey = null;
             InvalidateVisual();
         }
 

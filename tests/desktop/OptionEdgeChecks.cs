@@ -63,7 +63,7 @@ static class OptionEdgeChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { AsTheGame, OwnValues, Twice, Shapes, RoundTrip })
+        foreach (var part in new Action<string>[] { AsTheGame, Healthy, OwnValues, Twice, Shapes, NotWritten, NoFolder, RoundTrip })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the options' edge cases:\n" + string.Join("\n", Failed));

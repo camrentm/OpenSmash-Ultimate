@@ -124,6 +124,17 @@ public sealed partial class ClassicSurface
         try{WriteSettingsFiles();return true;}
         catch(Exception error){OpenSmash.Core.Updater.Log(Project.Root,"settings: not saved ("+error.Message+")");Alert("Could not save",error.Message);return false;}
     }
+    // One change made and written. What cannot be saved is said and its row goes back to what the file has: kept as changed it was
+    // tried again with every other row and at Play, and with a file that is read-only neither worked any more.
+    // (the files changed by the game or an editor since they were read: read again, so that the page does not take its old values for theirs)
+    void SaveChange(Action change)
+    {
+        bool outside=SettingsFilesStamp()!=_settingsStamp;string[] were=[.._changedSettings];var before=_iniValues.ToArray();
+        change();
+        if(SaveSettings()){if(outside)ReadSettingsAgain();else _settingsStamp=SettingsFilesStamp();return;}
+        _iniValues.Clear();foreach(var (key,value) in before)_iniValues[key]=value;
+        _changedSettings.Clear();_changedSettings.UnionWith(were);ReadSettingsAgain();
+    }
     public void ChangeSetting(string key,string value)
     {
         if(IsArenaRow(key)){ArenaRowSet(key,value);_openDropdownKey=null;return;}   // (SSBU Arena's own: ArenaSettingsArtwork.cs)
@@ -148,8 +159,7 @@ public sealed partial class ClassicSurface
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
-            _iniValues[key]=value;_changedSettings.Add(key);
-            SaveSettings();
+            SaveChange(()=>{_iniValues[key]=value;_changedSettings.Add(key);});
             InvalidateVisual();return;
         }
         if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
@@ -169,18 +179,22 @@ public sealed partial class ClassicSurface
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",error.Message);return;}
                 _iniValues["lobby"]=before;_lobbyUnderRoom=null;
             }
-            _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
-            // (hosting keeps launcher.ini's remembered code: back to the private lobby with it)
-            if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
-            {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,value)){_editingKey=null;_settingEdit.IsVisible=false;}
-            SaveSettings();
+            SaveChange(()=>
+            {
+                _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
+                // (hosting keeps launcher.ini's remembered code: back to the private lobby with it)
+                if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
+                {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
+            });
             InvalidateVisual();return;
         }
-        _changedSettings.Add(key);
-        _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
-        if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
-        SaveSettings();
+        SaveChange(()=>
+        {
+            _changedSettings.Add(key);
+            _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
+            if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
+        });
         if(OpenSmash.Core.Arena.ArenaShared.ArenaIdOf(key)!=null)ArenaSharedChanged?.Invoke(key);
         InvalidateVisual();
     }
