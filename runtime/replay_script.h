@@ -69,7 +69,7 @@ static inline int replay_bare(int status) {
 }
 
 typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
-enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5 };
+enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5, REPLAY_HITS = 3 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
 static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *next, int status, long long since, int plain) {
     if (plain || !now->there || !next->there) return REPLAY_KEEP;

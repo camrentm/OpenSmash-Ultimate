@@ -34,7 +34,7 @@ int game_fight_on(void);     /* (hle_fight_test.c) */
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, wrong, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, wrong, missing, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -63,8 +63,8 @@ static u64 call(Cpu *c, const char *name, u64 boma, const u64 *x, int n, const f
 static u64 ask(Cpu *c, const char *name, u64 boma) { return call(c, name, boma, NULL, 0, NULL, 0, NULL); }
 static float number(Cpu *c, const char *name, u64 boma) { float f = 0; u64 none = 0; call(c, name, boma, &none, 1, NULL, 0, &f); return f; }
 
-/* far: they are set down there anew, else the game keeps them on the platform they stand on */
-static void place(Cpu *c, u64 boma, float x, float y, int far) {
+/* anew: they are set down there anew, else the game keeps them on the platform they stand on */
+static void place(Cpu *c, u64 boma, float x, float y, int anew) {
     Cpu saved = *c;
     u64 at = (c->sp - 0x40) & ~15ull;   /* (a phx::Vector2f of our own, below the caller's frame) */
     float v[4] = {x, y, 0, 0};
@@ -72,7 +72,7 @@ static void place(Cpu *c, u64 boma, float x, float y, int far) {
     memcpy(w, v, sizeof w);
     for (int i = 0; i < 4; i++) st32(at + 4 * i, w[i]);
     c->sp = at - 0x40;
-    if (far) {
+    if (anew) {
         const u64 to[3] = {at, 1, 1};
         call(c, FN("28PostureModule__init_pos_impl") "RKN3phx8Vector3fEbb", boma, to, 3, NULL, 0, NULL);
     } else call(c, FN("30PostureModule__set_pos_2d_impl") "RKN3phx8Vector2fE", boma, &at, 1, NULL, 0, NULL);
@@ -123,12 +123,20 @@ static void frame(Cpu *c, u64 boma, int entry) {
     else { who[entry].wrong = 0; scripts(c, boma, entry, 0); }
 
     if (!now->there || replay_away(now->status)) return;   /* (past the blast zone: the game brings them back itself) */
-    stand(c, boma, now);
+    /* (in another status than the recorded one, the game's own speed is not theirs: they go only where they are put, and that is
+     * where the recorded one is after this frame) */
+    if (who[entry].wrong > 1 && next->there && !replay_away(next->status)) {
+        ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
+        stand(c, boma, next);
+    } else stand(c, boma, now);
+
+    /* the damage: a hit of the game's own may come a moment after the recorded one, and is not to count twice */
     float damage = number(c, FN("25DamageModule__damage_impl") "i", boma), more = now->damage - damage;
-    if (fabsf(more) > 0.04f) {
+    who[entry].missing = more > 0.04f ? who[entry].missing + 1 : 0;
+    if (more < -0.04f || who[entry].missing > REPLAY_HITS) {
         const u64 zero = 0;
-        if (more > 0) call(c, FN("29DamageModule__add_damage_impl") "fi", boma, &zero, 1, &more, 1, NULL);
-        else { more = -more; call(c, FN("23DamageModule__heal_impl") "fi", boma, &zero, 1, &more, 1, NULL); }
+        /* (heal_impl adds what it is given) */
+        call(c, more > 0 ? FN("29DamageModule__add_damage_impl") "fi" : FN("23DamageModule__heal_impl") "fi", boma, &zero, 1, &more, 1, NULL);
     }
 
     /* the motion: another one is started where the recording is in it; the same one runs as fast as it did there, so that it
@@ -178,7 +186,7 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
         fprintf(stderr, "[replay] player %d is there\n", e + 1);
     }
     frame(c, boma, entry);
-    if (who[entry].frame % 600 == 0)
+    if (who[entry].frame && who[entry].frame % 600 == 0)
         fprintf(stderr, "[replay] player %d, frame %lld of %u: %d frames in another status, %d motions set\n", entry + 1, who[entry].frame,
                 script.frames, who[entry].off, who[entry].plain);
 }
