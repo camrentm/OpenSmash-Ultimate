@@ -50,7 +50,12 @@ static class PageChangeChecks
             var fast = Sent(4); var slow = Sent(16); using var whole = Page();
             Check(fast.Turns > 4 && fast.Most < 1_800_000, $"a page of a 4K window goes to the card in bands on a fast screen ({fast.Turns} frames, {fast.Most} points at most)");
             Check(slow.Turns == 2 && slow.Most <= 4_600_000, $"and in two at 60 frames a second ({slow.Turns}, {slow.Most} points)");
-            var points = whole.Native.Pixels; Check(fast.Points.AsSpan().SequenceEqual(points) && slow.Points.AsSpan().SequenceEqual(points), "the bands meet: point for point the picture as it was painted");
+            Check(fast.Points.AsSpan().SequenceEqual(slow.Points), "the bands meet: point for point the same picture, however high they were");
+            // (against the same painted in one go. With 8 processors or more it is painted in parts, one below the other, and Skia then sets single points of an
+            // outline otherwise near where two parts meet: 1,681 of 7,004,160 with 16 processors, never more than 33 in a row. A band a row off would be a whole row)
+            var points = whole.Native.Pixels; int differ = 0, row = 0;
+            for (int y = 0, at = 0; y < 1824; y++) { int n = 0; for (int x = 0; x < 3840; x++, at++) if (points[at] != fast.Points[at]) n++; differ += n; row = Math.Max(row, n); }
+            Check(differ < 7_000 && row < 192, $"and the picture as it was painted ({differ} points differ, {row} at most in one row)");
             // every change of page in a 4K window
             CardPictures.Apart = 4;
             var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 3840, Height = 2160 }; window.Show(); window.Activate(); var s = window.Surface;
