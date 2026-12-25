@@ -28,6 +28,7 @@ static class StartSignChecks
     {
         string root = Path.Combine(temporary, "start-sign"), folders = Path.Combine(root, "shared");
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "shared" }) Directory.CreateDirectory(Path.Combine(root, d));
+        File.WriteAllText(Path.Combine(root, "tools", "data_location.py"), "import time\ntime.sleep(1)\nprint('dump: made-up')\n");   // (slow, as Python can be to start on Windows)
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(folders, "one.json"), "{}");
         string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
@@ -49,6 +50,8 @@ static class StartSignChecks
             void Close() { Set("_board", null); Set("_modal", null); Set("_presetAsk", ""); Set("_folders", null); Set("_newModsPrompt", false); Set("_checkModsPrompt", false); s.Navigate("play"); Step(); asked.Clear(); }
             void Settings(string page) { s.Navigate("settings"); Step(); var tabs = (System.Collections.IList)Get("_settingsTabs")!; for (int i = 0; i < tabs.Count; i++) if ((string)tabs[i]!.GetType().GetField("Name", Any)!.GetValue(tabs[i])! == page) s.Activate("tab:" + i); }
             void Named(string name) { s.Navigate("presets"); Step(); s.Activate("ps:new"); Set("_board", null); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = name; }
+            // (Storage asks a program where the folders are, and its button is grey until that has answered)
+            void Found() { Step(.01); for (var most = System.Diagnostics.Stopwatch.StartNew(); ((string)Get("_storageText")! == "" || (bool)Get("_storageBusy")!) && most.Elapsed.TotalSeconds < 60;) { Thread.Sleep(20); Step(.01); } }
             Task<string[]>? chosen = null;
 
             (string Name, string Button, bool Told, Action Open, Func<bool> Done)[] places =
@@ -61,7 +64,7 @@ static class StartSignChecks
                 ("the updates of mods", "check_prompt:install", true, () => { s.ShowModCheck("One", [("1", "2", "One")]); }, () => asked.Contains("mods:update")),
                 ("a Yuzu room", "rooms:connect", false, () => s.Navigate("rooms"), () => asked.Count > 0 || (bool)Get("_roomError")!),
                 ("DLC", "dlc:files", false, () => Settings("DLC"), () => asked.Contains("dlc:files")),
-                ("Storage", "storage:move", false, () => Settings("Storage"), () => asked.Contains("storage:move")),
+                ("Storage", "storage:move", false, () => { Settings("Storage"); Found(); }, () => asked.Contains("storage:move")),
                 ("Update", "update:check", false, () => Settings("Update"), () => asked.Contains("update:check")),
                 ("the pages of setup", "act:install", false, () => s.Navigate("setup"), () => (string)Get("_setupNeed")! != ""),
             ];
@@ -93,6 +96,8 @@ static class StartSignChecks
             Close(); s.Confirm("Remove these mods?", "The files are deleted.", () => asked.Add("yes"), "Remove"); Step(1); Press("start"); Check(s.StartPainted == "" && s.HasPrompt && asked.Count == 0, "a plain question has no sign, and Start does not answer it");
             Close(); Press("start"); Check(s.HasPrompt, "on Play, Start asks whether to close"); Press("start"); Check(s.HasPrompt && !asked.Contains("close"), "and pressed twice it closes nothing");
             Close(); Settings("DLC"); Step(1); s.Navigate("news"); pads.Held.Add("start"); s.PollMenuPads(); pads.Held.Clear(); s.FrozenTime += .02; s.PollMenuPads(); Check(!asked.Contains("dlc:files"), "Start on a page that is not painted yet does not press the one of the page before");
+            Close(); Settings("Storage"); Found(); Set("_storageBusy", true); Step(1); Press("start"); Check(s.StartPainted == "" && !asked.Contains("storage:move"), "Storage while it looks for the folders: its button is grey, without the sign, and Start moves nothing");
+            Set("_storageBusy", false); Step(1); Check(s.StartPainted == "storage:move", "and has the sign as soon as they are found");
             // a name typed on the keyboard of the screen, and saved: Start twice
             Close(); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = ""; Step(); Set("_hover", "ps:ask:name"); Press("south"); Check(s.BoardText != null, "the name is typed on the keyboard of the screen");
             foreach (char c in "abc") s.Activate("key:" + c); Press("start"); Step(1); Check(s.BoardText == null && s.StartPainted == "ps:ask:save", "Start there is Done, and then Save has the sign"); Press("start"); Step(1); Check(!s.HasPrompt && Sets().Presets.Any(p => p.Name == "abc"), "and the second Start saves it");
