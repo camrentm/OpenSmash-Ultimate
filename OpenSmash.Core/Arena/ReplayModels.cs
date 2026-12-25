@@ -146,9 +146,15 @@ namespace OpenSmash.Core.Arena
         {
             int a = Model.Names == null ? -1 : Array.IndexOf(Model.Names, on), b = thing.Model.Names == null ? -1 : Array.IndexOf(thing.Model.Names, by);
             if (a < 0 || b < 0 || !Matrix4x4.Invert(Model.Inverse[a], out var rest) || !Matrix4x4.Invert(thing.Model.Inverse[b], out var thingRest) || !Matrix4x4.Invert(thingRest * thingSkin[b], out var back)) return null;
-            return back * (rest * skin[a]);
+            // (some motions make the bone of the back itself several times as large: what hangs there keeps its size)
+            var to = rest * skin[a]; if (!Matrix4x4.Decompose(to, out _, out var turn, out var at)) return null;
+            to = Matrix4x4.CreateFromQuaternion(turn); to.Translation = at; return back * to;
         }
-        public static bool Shows(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
+        public static bool Shows(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) => Named(model, mesh, motion, frame) && !Doubled(model, mesh, motion, frame);
+        // Link's shield is in his model twice, in the hand (link_tate) and on the back (link_tateb). Many motions name both as shown, the game shows the one in the hand.
+        static bool Doubled(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
+            mesh.Shown >= 0 && model.ShownNames[mesh.Shown] is var name && name.EndsWith("_tateb", StringComparison.OrdinalIgnoreCase) && model.Meshes.Any(m => m.Shown >= 0 && string.Equals(model.ShownNames[m.Shown], name[..^1], StringComparison.OrdinalIgnoreCase) && Named(model, m, motion, frame));
+        static bool Named(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
             mesh.Shown >= 0 && motion != null && motion.Shown.TryGetValue(model.ShownNames[mesh.Shown], out var track) && track.Length > 0 ? ReplayMotion.At(track, frame) != 0 : mesh.Default;
     }
 
