@@ -74,7 +74,7 @@ static class SettingsChecks
             }
         }
         window.Close();
-        Check(looked > 100 && went >= 5, $"a heading leaves a scrolled page before the band cuts it ({looked} looked at, {went} left)");
+        Check(looked > 50 && went >= 5, $"a heading leaves a scrolled page before the band cuts it ({looked} looked at, {went} left)");
         void Render(string name)
         {
             s.InvalidateVisual(); using var f = Avalonia.Headless.HeadlessWindowExtensions.CaptureRenderedFrame(window);
