@@ -92,7 +92,7 @@ static class SameEverywhereChecks
                 Try("south", (sound, _, told) => told.Contains("A ") == (sound is "" or "Edge") ? "does not do what the help bar says" : null);
                 Try("north", (sound, moved, told) => told.Contains("Y ") != (moved || sound != "" || asked != "") ? "does not do what the help bar says" : null);
                 Try("west", (sound, moved, _) => (Get("_board") != null) != moved || sound != (moved ? "Choose" : "") ? "is not the search, or not heard as a choice" : null);
-                Try("start", (sound, moved, told) => told.Contains("Menu ") != (moved || sound != "") ? "does not do what the help bar says" : null);
+                Try("start", (sound, moved, told) => told.Contains("Menu ") != (moved || sound != "" || asked == "play") ? "does not do what the help bar says" : null);
             }
             Check(wrong.Count == 0, $"every button does on every page what it does on the others ({tried} presses){string.Concat(wrong.Select(w => "\n  " + w))}");
 

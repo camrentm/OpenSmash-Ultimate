@@ -92,7 +92,7 @@ public sealed partial class ClassicSurface
             case Key.Space when _pickFind != "": return;   // (it is typed)
             case Key.Enter or Key.Space:
                 _keys = true;
-                if (!shown || _hover == "") KeepFocus(); else if (at >= 0) Activate(_hover); else if (_hover.StartsWith("ps:ask:")) PickPress(_hover);
+                if (!shown || _hover == "") KeepFocus(); else if (at >= 0) Activate(_hover); else if (_hover == "ps:ask:find" && !_padKey) Bump(Key.Right); else if (_hover.StartsWith("ps:ask:")) PickPress(_hover);
                 return;
         }
         if (key is not (Key.Up or Key.Down or Key.Left or Key.Right)) return;
@@ -175,7 +175,7 @@ public sealed partial class ClassicSurface
 
     void PaintPickSearch(Graphics g, float x, float y, float w, float h)
     {
-        float s = _s; bool hot = _hover == "ps:ask:find" && !_keys;
+        float s = _s; bool hot = _hover == "ps:ask:find";
         SettingsBox(g, x, y, w, h, hot ? 1 : 0, _pickFind != "");
         float gx = x + 20 * s, gy = y + h / 2 - s, r = 5 * s;
         using (var pen = new Pen(A(ArtworkTheme.Muted), Math.Max(1.4f, 1.8f * s))) { g.DrawEllipse(pen, gx - r, gy - r, r * 2, r * 2); g.DrawLine(pen, gx + r * .75f, gy + r * .75f, gx + r * 1.8f, gy + r * 1.8f); }

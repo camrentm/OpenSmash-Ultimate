@@ -368,7 +368,7 @@ public sealed partial class ClassicSurface
         if (key == Key.Enter)
         {
             string on = _presetFocus == "" ? _presetFramed : _presetFocus;
-            if (on.StartsWith("ps:mod:")) { Refuse(Key.Right); return true; }   // (nothing to confirm on a mod)
+            if (on.StartsWith("ps:mod:")) return true;   // (nothing to confirm on a mod)
             if (on is "ps:use" or "ps:code" && _presets.Find(_presetEdit) is { } held) { _presetFocus = on; StartEdit(on, PresetChoice(on, held).ToString()); return true; }
             if (on == "ps:add") _keys = true;   // (its box starts on the first mod)
             if (on != "") Activate(on);
@@ -555,7 +555,8 @@ public sealed partial class ClassicSurface
                 Bar(id, $"preset:{p.Name}|{namePx:0.0}|{about}|{missing}|{used}", x, ry, lw, itemH, block, sel ? PageColor() : Color.White, sel ? ModEdge : PageColor(), "presets", Color.White, (g, since) =>
                 {
                     RowText(g, p.Name, namePx, ink, tx, ry + 6 * s, tw, 26 * s, localize: false, since: since, smaller: false);
-                    ArtworkTheme.DrawText(g, about, FB(14 * s, true), A(sel ? ink : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
+                    float tag = used ? ArtworkTheme.TextWidth(g, "In use", FB(11.5f * s, true)) + 20 * s : 0, need = ArtworkTheme.TextWidth(g, about, FB(14 * s, true), 0, false), small = Math.Clamp((tw - tag) / Math.Max(1, need), .7f, 1);
+                    ArtworkTheme.DrawText(g, ArtworkTheme.FitText(g, about, FB(14 * small * s, true), 0, tw - tag + 2 * s), FB(14 * small * s, true), A(sel ? ink : missing ? ArtworkTheme.Warn : ArtworkTheme.Mix(ink, Color.White, .2f)), tx - 2 * s, ry + 34.5f * s, tw + 4 * s, 18 * s, localize: false);
                     if (used) Badge(g, "In use", x + lw - ArtworkTheme.TextWidth(g, "In use", FB(11.5f * s, true)) - 22 * s, ry + 33 * s, PillYellow, PillInk);
                 });
                 PopDown(g, held, down, bar); PopFade(g, st);
@@ -643,7 +644,7 @@ public sealed partial class ClassicSurface
         _presetModFirst = Math.Clamp(_presetModFirst, 0, Math.Max(0, mods.Count - _presetModRows));
         float modsShown = _presetModGlide.To(_presetModFirst, Now), left_ = 1 - ArtworkTheme.Ease(Clamp01((float)(Now - _presetOutAt) / .13f));   // (one was taken out: the rest moves up)
         int rows = Math.Min(Math.Max(1, mods.Count), _presetModRows);
-        float codeY = y + (rows + (mods.Count > 0 && mods.Count < _presetModRows ? left_ : 0)) * modH + (mods.Count >= _presetModRows ? bottom - choiceH - y - rows * modH : 8 * s);
+        float codeY = y + (rows + (mods.Count > 0 && mods.Count < _presetModRows ? left_ : 0)) * modH + 8 * s;
         var modList = g.Save(); if (mods.Count > 0) g.SetClip(new RectangleF(rx - 20 * s, y - 8 * s, rw + 60 * s, _presetModRows * modH - (modH - barH) + 16 * s), CombineMode.Intersect);
         foreach (int i in Shown(modsShown, _presetModRows, mods.Count).OrderBy(i => "ps:mod:" + i == framed))
         {
