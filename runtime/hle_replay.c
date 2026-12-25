@@ -97,7 +97,7 @@ static void scripts(Cpu *c, u64 boma, int entry, int asleep) {
 }
 
 static void frame(Cpu *c, u64 boma, int entry) {
-    who[entry].lines++;
+    if (++who[entry].lines == REPLAY_SHOWN) display_unhide();
     if (!who[entry].frame) {
         if (!game_fight_on()) {
             const ReplayStep *first = replay_step(&script, entry, 1);
@@ -127,8 +127,8 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (!now->there || replay_away(now->status)) return;   /* (past the blast zone: the game brings them back itself) */
     /* the place: as long as the game moves them as it did there, they get where they were at the start of this frame. Else (another
      * status or motion, or its own speed is another one) they are led to the end of the move: to where they are after this
-     * frame, without a speed of their own. So they are in the one frame in which a jump or a launch begins, which the game may have
-     * a frame earlier or later, or as another jump */
+     * frame, without a speed of their own. So they are in the one frame in which a jump begins, which the game may have a frame
+     * earlier or later, or as another jump */
     const u64 mask = 0xffffffffffull;
     u64 motion = ask(c, FN("30MotionModule__motion_kind_impl"), boma) & mask;
     float at = number(c, FN("24MotionModule__frame_impl"), boma);
@@ -196,7 +196,6 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
         entry = e;
         seen++;
         fprintf(stderr, "[replay] player %d is there\n", e + 1);
-        display_unhide();   /* (both stand on the stage: the count, then go) */
     }
     frame(c, boma, entry);
     if (who[entry].frame && who[entry].frame % 600 == 0)

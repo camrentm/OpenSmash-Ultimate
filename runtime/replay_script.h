@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */, REPLAY_THROW = 64, REPLAY_THROWN = 70 };
+enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */, REPLAY_THROW = 64, REPLAY_THROWN = 70,
+       REPLAY_SHOWN = 80 /* a fighter's frame lines until the game is shown (display_hide): the picture of who plays whom is over, the count is not */ };
 
 /* One fighter as they are at the start of a frame, before the game moves them on. */
 typedef struct ReplayStep {
@@ -72,9 +73,10 @@ static inline int replay_held(int now, int status) {
 /* Whether a fighter is too far from where they have to be to have walked, been hit or been moved there in a frame. */
 static inline int replay_far(float x, float y, const ReplayStep *to) { x -= to->x; y -= to->y; return x * x + y * y > 12 * 12; }
 
-/* Whether their speed changes at once in this frame: a jump, a launch, a landing. */
+/* Whether a jump begins or ends in this frame, so that their speed changes at once. Not a launch: the game gives that its speed within
+ * the frame, on top of where they are put. */
 static inline int replay_sudden(const ReplayStep *before, const ReplayStep *now, const ReplayStep *next) {
-    if (!before || !before->there || !now->there || !next->there || replay_away(before->status)) return 0;
+    if (!before || !before->there || !now->there || !next->there || (now->status != 10 && now->status != 11 && next->status != 11)) return 0;   /* JUMP_SQUAT, JUMP */
     float x = (next->x - now->x) - (now->x - before->x), y = (next->y - now->y) - (now->y - before->y);
     return x * x + y * y > 1.5f * 1.5f;
 }
