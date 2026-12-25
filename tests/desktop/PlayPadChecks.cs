@@ -101,6 +101,33 @@ static class PlayPadChecks
         Go("AA", "play:room:go", "Done, then Join", home: false); Say(asked.Contains("room:join"), "the room is joined");
         var warned = s.RoomWarn("The host does not answer", "Words", "Try again", "Join anyway", main: true); Step(); Step(); Say(At() == "modal:yes", "a host that does not answer: the box starts on Try again"); Press("east"); Say(warned.Result == "no", "back answers it");
 
+        // ---- confirm twice: starts the game, and neither ends nor begins a download ----
+        void Quick(string control) { pads.Held.Add(control); s.PollMenuPads(); pads.Held.Remove(control); s.PollMenuPads(); Dispatcher.UIThread.RunJobs(); Step(.12); }
+        void Twice(string menu) { Home(); s.OpenPlayMenu(menu); Step(); Set("_sel", 0); if (menu != "") { s.OpenPlayMenu(""); Step(); asked.Clear(); } Quick("south"); Quick("south"); }
+        s.HdrJobStart("Installing HDR", true); s.HdrJobPercent(20);
+        Go("RDLAA", "modal:no", "confirm twice under HDR's install asks"); Go("A", "hdr:cancel", "a third time keeps installing", home: false); Say(asked.Count == 0 && !s.HasPrompt, "it still installs");
+        Go("A", "modal:no", "Cancel asks first", home: false); Go("RA", "hdr:cancel", "and Stop stops it", home: false); Say(asked.SequenceEqual(["hdr:cancel"]), "HDR's install is stopped");
+        asked.Clear(); Press("south"); Say(s.HasPrompt, "asked again"); s.HdrJobEnd(); Step(.05); Say(!s.HasPrompt, "the install ended under the question: it goes"); Quick("south"); Say(asked.Count == 0, "and a press meant for it does nothing");
+        s.HdrJobStart("Installing HDR", true); Step(); Home(); s.OpenPlayMenu("hdr"); Step(); Press("south"); s.HdrStopping = true; Press("dpright"); Quick("south"); Say(!asked.Contains("hdr:cancel"), "one that stops already is not stopped again"); s.HdrJobEnd(); Step();
+        s.Arena.State = ArenaChecks.States()["installing"]; Twice("arena"); Quick("south"); Say(!asked.Contains("arena:cancel"), "SSBU Arena's install is not stopped by confirm pressed three times");
+        if (s.HasPrompt) Press("east"); Go("A", "modal:no", "its Cancel asks too", home: false); Go("RA", "play:arena", "and Stop stops it", home: false); Say(asked.Contains("arena:cancel"), "SSBU Arena's install is stopped");
+        s.Arena.State = ArenaChecks.States()["not-installed"]; Twice("arena"); Say(!asked.Contains("arena:install") && At() == "play:arena", "confirm twice on Ranked opens its menu and installs nothing"); Press("south"); Say(asked.Contains("arena:install"), "a press later Install does");
+        Twice("hdr"); Say(!asked.Contains("hdr:install") && At() == "hdr:install", "nor on HDR"); Press("south"); Say(asked.Contains("hdr:install"), "there too a press later");
+        s.Arena.State = ArenaChecks.States()["ready"]; Twice("vanilla"); Say(asked.Contains("play"), "on Vanilla it plays");
+
+        // ---- what was played last is gone ----
+        void Last(string mode) { File.WriteAllText(last, mode + "\n"); File.SetLastWriteTimeUtc(last, DateTime.UtcNow); s.OpenPlayMenu(""); Again(); }
+        Last("hdr"); Say(At() == "play:open:mods", "HDR was played last and is not there any more: Modded");
+        Directory.CreateDirectory(Path.Combine(root, "mods", "hdr", "ui")); foreach (string m in new[] { "hdr-assets", "hdr-stages" }) Directory.CreateDirectory(Path.Combine(root, "mods", m));
+        File.WriteAllText(Path.Combine(root, "mods", "hdr", "ui", "hdr_version.txt"), "v0.50.12-beta\n"); File.WriteAllText(Path.Combine(root, "dump", "hdr", "installed.json"), "{\"version\": \"v0.50.12\", \"pin\": \"aa\"}");
+        s.HdrFiles?.Forget(); Last("hdr"); Say(At() == "play:open:hdr", "HDR is there: HDR"); s.HdrSupported = false; Again(); Say(At() == "play:open:mods", "HDR is not offered on this PC: Modded"); s.HdrSupported = true;
+        Last("something else\0"); Say(At() == "play:open:mods", "a name nobody knows: Modded");
+        File.SetLastWriteTimeUtc(ranked, DateTime.UtcNow.AddHours(1)); Again(); Say(At() == "play:open:arena", "Ranked was played last");
+        s.Arena.State = ArenaChecks.States()["not-installed"]; Again(); Say(At() == "play:open:mods", "SSBU Arena was removed since: Modded"); s.Arena.State = ArenaChecks.States()["ready"]; File.Delete(ranked);
+        Say(All().Default != null && All().Playing != LaunchPresets.AllId, "a preset is what Modded plays"); Go("RADRA", "ps:sel:" + All().Default, "Presets starts on it"); Go("YRA", "ps:new", "it is deleted", home: false); Say(All() is { Default: null, Presets.Count: 0, Playing: LaunchPresets.AllId }, "Modded plays all mods again");
+        asked.Clear(); Go("S", "ps:new", "Start has nothing to play", home: false); Say(asked.Count == 0, "and starts nothing"); Go("RAA", "play:mods", "Modded without it"); Say(asked.Contains("play"), "the game is asked for");
+        Last("vanilla");
+
         // ---- something under way ----
         s.Arena.State = new(); Go("AAA", "play:back", "while SSBU Arena is looked for, confirm does not leave the menu"); Say((string)Get("_playOpen")! == "arena" && Hint("A") == "" && Hint("B") == "Back", "and only Back is shown");
         window.Close();

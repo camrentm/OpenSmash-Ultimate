@@ -110,6 +110,12 @@ if(args.Contains("--pad-tour"))
     try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--play-tries"))
+{   // (only Play pressed at random with a controller, for longer, PlayTriesChecks.cs)
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    PlayTriesChecks.Longer(args);
+    return;
+}
 if(args.Contains("--play-pad"))
 {   // (only Play and what it opens with a controller, PlayPadChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-play-pad-").FullName;
@@ -555,6 +561,8 @@ try
     PadMenuChecks.Run(root);
     PadSignChecks.Run(root);
     PlayPadChecks.Run(root);
+    PlayTriesChecks.Run(root);
+    PlayTriesChecks.Starts(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     CommunityChecks.Run(root);

@@ -179,6 +179,7 @@ static class ArenaChecks
         {
             Show(state); Frame("wide-" + state); asked.Clear();
             foreach (var id in Shown()) surface.Activate(id);
+            if (state == "installing") { Check(asked.Count == 0 && surface.HasPrompt, "Ranked: an install asks before it is stopped"); surface.Activate("modal:yes"); }
             Check(asked.SequenceEqual(expected), $"Ranked, {state}: {string.Join(" ", asked)}");
         }
         surface.Community.AccountMode = false;
@@ -262,6 +263,7 @@ static class ArenaChecks
                 Frame($"settings-{language}-{w}x{h}-{state}"); Frame($"settings-{language}-{w}x{h}-{state}");   // (the second: without the flash of a new selection)
                 asked.Clear(); surface.ActionRequested += asked.Add;
                 foreach (var id in hits.Select(x => x.Id).Where(id => id.StartsWith("set:") && id.Split(':').Length == 2).ToArray()) surface.Activate(id);
+                if (state == "installing") { Check(asked.Count == 0 && surface.HasPrompt, "Settings > SSBU Arena: Stop the setup asks first"); surface.Activate("modal:yes"); }
                 surface.ActionRequested -= asked.Add;
                 Check(asked.SequenceEqual(state == "installing" ? ["arena:cancel"] : ["arena:update", "arena:remove"]), $"Settings > SSBU Arena, {language} {w}x{h} {state}: {string.Join(" ", asked)}");
                 if (surface.HasPrompt) surface.Activate("modal:no");

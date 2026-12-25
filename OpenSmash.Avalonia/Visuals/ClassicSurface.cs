@@ -300,7 +300,7 @@ public sealed partial class ClassicSurface : Control
 
     public override void Render(Avalonia.Media.DrawingContext context)
     {
-        base.Render(context);Painted++;
+        base.Render(context);Painted++;StopAskEnds();   // (StopQuestion.cs)
         _pixelScale=TopLevel.GetTopLevel(this)?.RenderScaling??1;
         int W=Math.Max(1,(int)Math.Round(Bounds.Width*_pixelScale)),H=Math.Max(1,(int)Math.Round(Bounds.Height*_pixelScale));
         _s=(float)PageScale(W,H);_built=Project?.IsBuilt==true;

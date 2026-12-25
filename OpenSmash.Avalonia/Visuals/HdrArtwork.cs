@@ -58,7 +58,11 @@ public sealed partial class ClassicSurface
     bool ActivateHdr(string id)
     {
         if (!id.StartsWith("hdr:")) return false;
-        if (id == "hdr:cancel" ? !HdrStopping : id is "hdr:about" or "hdr:details" || !Busy) ActionRequested?.Invoke(id);
+        if (id == "hdr:cancel")
+        {   // (StopQuestion.cs)
+            if (HdrCanStop) AskStop(HdrJob != "Installing HDR", "HDR isn't ready yet. What it already downloaded is kept for next time.", () => HdrCanStop, () => ActionRequested?.Invoke(id));
+        }
+        else if (id is "hdr:about" or "hdr:details" || !Busy) ActionRequested?.Invoke(id);
         return true;
     }
 

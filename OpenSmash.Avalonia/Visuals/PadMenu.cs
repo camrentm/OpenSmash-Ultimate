@@ -37,7 +37,12 @@ public sealed partial class ClassicSurface
     internal int MenuPadsWait() => _menuPads == null || _menuList.Count == 0 || TopLevel.GetTopLevel(this) is Window { IsActive: false } ? 250
         : _remap == null && Now - _wokenAt > Living ? 32 : 16;
     // (Ranked: SSBU Arena starts its game in its step "launch", and an adapter for GameCube controllers can only be open once)
-    bool PadsTaken => GameIsUp || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
+    // (OpenSmash's own: once it is really started. What comes before, the mods above all, can take long, and back stops it)
+    bool PadsTaken => GameIsUp && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
+    bool _padsGiven;
+    /// <summary>the game's program starts now: the controllers are its own until it is over</summary>
+    internal void GivePads() { _padsGiven = true; DropMenuPads(); InvalidateVisual(); }
+    internal void TakePadsBack() => _padsGiven = false;
     internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
     void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
     SharedPads MenuPads(string root)

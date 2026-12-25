@@ -71,7 +71,8 @@ public sealed partial class ClassicSurface
         }
         var buttons = RankedButtons();
         var pressed = id == RankedMain ? buttons.FirstOrDefault() : buttons.FirstOrDefault(b => b.Id == id);
-        if (pressed.Id != null && pressed.On) ActionRequested?.Invoke(pressed.Id);
+        if (pressed is { Id: "arena:cancel", On: true }) ArenaStop();   // (StopQuestion.cs)
+        else if (pressed.Id != null && pressed.On) ActionRequested?.Invoke(pressed.Id);
         return true;
     }
 
