@@ -7,6 +7,14 @@ namespace OpenSmash;
 
 public sealed partial class MainWindow
 {
+    // The controller's upper button installs a mod right from the list: asked first. The page keeps what a yes goes on with.
+    void AskMarketplaceInstall(string id, string name, string size)
+    {
+        if (!Regex.IsMatch(id, @"^(?:(?:Sound|Tool|Wip)/)?\d{1,12}$") || !Surface.MarketplaceOpen || Surface.GameRunning) return;
+        Surface.Confirm("Install this mod?", size.Length is 0 or > 12 ? name : name + " (" + size + ")",
+            () => _ = Surface.MarketplaceScript($"window.__osm&&window.__osm.sure({JsonSerializer.Serialize(id)})"), "Install", main: true);
+    }
+
     async Task MarketplaceMessage(string message, bool sure = false)
     {
         try
@@ -23,6 +31,7 @@ public sealed partial class MainWindow
                 case "detail": return;
                 case "type": Surface.MarketplaceType(Get("text")); return;
                 case "pad": Surface.MarketplacePad(Get("act"), Get("back")); return;
+                case "ask_install": AskMarketplaceInstall(id, name, Get("size")); return;
                 case "help": Surface.MarketplaceHelp(Get("text")); return;
                 case "open_external": OpenExternal(Get("url")); return;
             }

@@ -55,6 +55,14 @@ static class BrowseChecks
             s.MarketplacePad("Remove", "Clear"); Check(Hints() == "Select,Clear,Remove", "browse: an installed mod, with a search: " + Hints()); Picture("browse-remove.png");
             s.MarketplacePad("<b>x", "x"); Check(Hints() == "Select,Back", "browse: and nothing else: " + Hints());
 
+            // installing with the upper button is asked first, and starts on Install; only a yes reaches the page
+            void Ask(string id) { s.MarketplacePad("Install", ""); typeof(MainWindow).GetMethod("AskMarketplaceInstall", any)!.Invoke(window, [id, "Shadow Knight Marth", "22 MB"]); Step(.5); Step(); }
+            Ask("742455"); Check(s.HasPrompt && Hover() == "modal:yes", "browse: Y asks before it installs, on Install (" + Hover() + ")"); Picture("browse-ask.png");
+            told.Clear(); Press("east"); Check(!s.HasPrompt && !told.Any(t => t.Contains("sure")), "browse: back installs nothing");
+            Ask("742455"); told.Clear(); Press("south"); Check(!s.HasPrompt && told.Any(t => t.Contains("__osm.sure(\"742455\")")), "browse: Install does: " + string.Join(" ", told));
+            Ask("x\");alert(1"); Check(!s.HasPrompt, "browse: no question for an odd number");
+            s.Navigate("mods"); Step(); Ask("742455"); Check(!s.HasPrompt, "browse: nor on another page"); s.Navigate("mods_browser"); Step(.5); Step(); Step();
+
             // the right stick, as far as it is pushed
             told.Clear(); pads.R = (0, 32000); Step(); Check(told.Count == 1 && told[0].Contains("stick(1)"), "browse: the right stick goes to the page: " + string.Join(" ", told));
             Step(); Step(); Check(told.Count == 1, "browse: once while it is held still"); Step(.3); Check(told.Count == 2, "browse: and again now and then, so that the page knows");

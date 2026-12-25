@@ -26,7 +26,7 @@ public sealed partial class ClassicSurface
         if (_marketplaceAct == act && _marketplaceBack == back) return;
         _marketplaceAct = act; _marketplaceBack = back; InvalidateVisual();
     }
-    bool MarketplaceOpen => _view == "mods_browser" && _marketplaceReady && _marketplaceError.Length == 0 && !HasPrompt;
+    internal bool MarketplaceOpen => _view == "mods_browser" && _marketplaceReady && _marketplaceError.Length == 0 && !HasPrompt;
     void MarketplacePress(string what) => _ = MarketplaceScript($"window.__osm&&window.__osm.{what}()");
     // The page shows the signs of the controller in use beside its search, its kinds and its order.
     string _marketplaceSigns = "";
