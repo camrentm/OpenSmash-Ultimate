@@ -35,7 +35,7 @@ static class RealWindowChecks
 
     static readonly List<string> failed = [];
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failed.Add(what); }
-    static string? pictures; static int pictured, unhandled;
+    static string? pictures; static int pictured, unhandled; static bool closing;
     static void Picture(string name)
     {
         if (pictures == null) return; Directory.CreateDirectory(pictures);
@@ -256,12 +256,13 @@ static class RealWindowChecks
                     for (int i = 0; i < tabs.Length; i++) { typeof(ClassicSurface).GetMethod("OpenSettingsPage", Any)!.Invoke(s, [i]); await Look("settings-" + new string([.. $"{i}-{tabs.GetValue(i)!.GetType().GetProperty("Name")?.GetValue(tabs.GetValue(i)) ?? tabs.GetValue(i)!.GetType().GetField("Name")?.GetValue(tabs.GetValue(i))}".Where(c => char.IsLetterOrDigit(c) || c == '-')])); }
                     s.Navigate("sticks"); await Look("sticks"); s.Navigate("play"); await Task.Delay(500);
                 });
-                await Part("closing", async () => { window.Close(); await Task.Delay(400); Check(!IsWindowVisible(hwnd), "close: gone"); });
+                // (with Browse mods just opened: its web view loses its window, and says so to the window's thread)
+                await Part("closing", async () => { s.Navigate("mods_browser"); s.EnsureMarketplace(); await Task.Delay(60); closing = true; window.Close(); await Task.Delay(2500); Check(!IsWindowVisible(hwnd), "close: gone"); });
             }
             catch (Exception error) { Check(false, error.ToString()); }
             finally { stop.Cancel(); }
         }
-        Dispatcher.UIThread.UnhandledException += (_, e) => { unhandled++; Check(false, "unhandled: " + e.Exception); e.Handled = true; };
+        Dispatcher.UIThread.UnhandledException += (_, e) => { if (closing && ClassicSurface.IsWebViewStart(e.Exception)) { Console.WriteLine("   the web view's own error while closing: " + e.Exception.Message); return; /* (the launcher's to handle: this ends the test otherwise) */ } unhandled++; Check(false, "unhandled: " + e.Exception); e.Handled = true; };
         try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
         finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (i == 19 && !e.Message.Contains("SDL3-")) Check(false, "the test's folder is still held: " + e.Message); Thread.Sleep(200); } }
     }

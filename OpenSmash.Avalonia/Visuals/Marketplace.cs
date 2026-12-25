@@ -127,6 +127,13 @@ public sealed partial class ClassicSurface
     public void EnsureMarketplace()
     {
         if (_marketplace != null || _marketplaceError.Length > 0) return;
+        if (_marketplaceLeft is { } left)
+        {   // (left a moment ago and still starting: the same one goes on)
+            _marketplaceLeft = null; _marketplace = left; UpdateMarketplace(); InvalidateMeasure();
+            _ = CheckMarketplaceStartup(left);
+            return;
+        }
+        WatchMarketplaceStart();
         try
         {
             Avalonia.Platform.WebViewAdapterType[] candidates = OperatingSystem.IsWindows()
@@ -152,7 +159,9 @@ public sealed partial class ClassicSurface
                 e.Handled = true;
                 MarketplaceMessage?.Invoke(System.Text.Json.JsonSerializer.Serialize(new { type = "open_external", url = e.Request?.AbsoluteUri }));
             };
-            view.WebMessageReceived += (_, e) => { if(e.Body is {} body) MarketplaceMessage?.Invoke(body); };
+            view.WebMessageReceived += (_, e) => { if(_marketplace == view && e.Body is {} body) MarketplaceMessage?.Invoke(body); };
+            // (after the web view's own steps for it)
+            view.AdapterCreated += (_, _) => Dispatcher.UIThread.Post(() => { if (_marketplaceLeft == view) DropMarketplace(view); });
             view.NavigationCompleted += (_, e) =>
             {
                 if (!e.IsSuccess && _marketplace == view) MarketplaceFailed("The system web view could not load the mod browser.");
@@ -167,10 +176,48 @@ public sealed partial class ClassicSurface
         catch (Exception error) { MarketplaceFailed(error.Message); }
     }
 
+    // The web view of Windows builds itself for a second or so inside a window that the page gives it, and throws when that window is
+    // gone before it is done. So one that is closed while it starts stays, hidden, until it stands, and only then goes.
+    NativeWebView? _marketplaceLeft;
+    // The web view's own processes end with it. The page is loaded again the next time Browse mods is opened.
+    void CloseMarketplace()
+    {
+        if (_marketplace is not { } view) return;
+        _marketplace = null; _marketplaceReady = false; _marketplaceHelp = "";
+        if (view.TryGetPlatformHandle() != null) { DropMarketplace(view); return; }
+        view.IsVisible = false; _marketplaceLeft = view;
+        _ = DropLater();
+        async Task DropLater() { await Task.Delay(MarketplacePatience); if (_marketplaceLeft == view) DropMarketplace(view); }   // (it never started)
+    }
+    void DropMarketplace(NativeWebView view)
+    {
+        if (_marketplaceLeft == view) _marketplaceLeft = null;
+        VisualChildren.Remove(view); LogicalChildren.Remove(view); (view as IDisposable)?.Dispose();
+    }
+
+    /// <summary>an error of the system's web view while it starts, which it throws at the window's thread and not at who opened it.
+    /// The launcher closing in that moment brings it as well: its window goes, and nothing can wait for the web view.</summary>
+    internal static bool IsWebViewStart(Exception error) => error is System.Runtime.InteropServices.COMException && error.StackTrace?.Contains("Avalonia.Controls.NativeWebView") == true;
+    bool _marketplaceWatched;
+    void WatchMarketplaceStart()
+    {
+        if (_marketplaceWatched) return;
+        _marketplaceWatched = true;
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (!IsWebViewStart(e.Exception)) return;
+            e.Handled = true; System.Diagnostics.Trace.WriteLine(e.Exception);
+            if (_marketplace is { } view && view.TryGetPlatformHandle() == null) MarketplaceFailed("The system web view did not start.");
+        };
+    }
+
+    static readonly TimeSpan MarketplacePatience = TimeSpan.FromSeconds(15);
+    int _marketplaceTries;
     async Task CheckMarketplaceStartup(NativeWebView view)
     {
-        await Task.Delay(TimeSpan.FromSeconds(15));
-        if(!_marketplaceReady&&_marketplace==view) MarketplaceFailed("The system web view did not start.");
+        int tried = ++_marketplaceTries;   // (left and opened again: counted from the last time)
+        await Task.Delay(MarketplacePatience);
+        if(!_marketplaceReady&&_marketplace==view&&tried==_marketplaceTries) MarketplaceFailed("The system web view did not start.");
     }
 
     void MarketplaceFailed(string message)
