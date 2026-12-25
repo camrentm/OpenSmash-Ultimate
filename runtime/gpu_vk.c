@@ -2301,8 +2301,29 @@ static void compile_gave_up(void) {
                         "given up, and it is left out from now on (draws that need it are skipped; %s)\n",
                 sum, (unsigned long long)vs, (unsigned long long)ps, auto_skip_path[0] ? auto_skip_path : "SSBU_VK_AUTO_SKIP=0: this run only");
 }
+/* SSBU_VK_PIPE_MEM_MB=<n>: a line for each pipeline during whose making the process grew by n MB or more (its sum and
+ * programs, the growth, the time, the process's size after), to name the pipelines behind a climb like the one of
+ * 2026-12-25 (an RTX 5070 Laptop, driver 596.49: 7 GB for 141 pipelines right after the menus'). The threads make
+ * pipelines side by side, so a line may count another thread's growth: the same sums in several runs are the ones. */
+static u64 private_bytes(void);
+static int pipe_mem_mb(void) {
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("SSBU_VK_PIPE_MEM_MB"); v = e && *e ? atoi(e) : 0; if (v < 0) v = 0; }
+    return v;
+}
+static void pipe_mem_line(u64 before, u64 t0) {
+    u64 after = private_bytes();
+    if (after < before + ((u64)pipe_mem_mb() << 20)) return;
+    u32 sum = 0;
+    u64 vs = 0, ps = 0;
+    if (making_at >= 0 && making_at < MAKING_SLOTS) { sum = making[making_at].sum; vs = making[making_at].vs; ps = making[making_at].ps; }
+    fprintf(stderr, "[vulkan] pipeline %08x (vs %016llx ps %016llx): the process grew by %llu MB while it was made (%.0f ms; %llu MB now)\n", sum,
+            (unsigned long long)vs, (unsigned long long)ps, (unsigned long long)((after - before) >> 20), (rt_clock_ns() - t0) / 1e6,
+            (unsigned long long)(after >> 20));
+}
 static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsPipelineCreateInfo *pci, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
+    u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
     vk_landing_guard(1);
     __try {
         r = vkCreateGraphicsPipelines(device, pipeline_cache, 1, pci, NULL, p);
@@ -2310,6 +2331,7 @@ static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsP
         r = VK_ERROR_UNKNOWN;
     }
     if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
+    if (mem0) pipe_mem_line(mem0, t0);
     return r;
 }
 static __declspec(noinline) VkResult guarded_compute_pipeline(const VkComputePipelineCreateInfo *cpi, VkPipeline *p) {
