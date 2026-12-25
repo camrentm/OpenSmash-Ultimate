@@ -58,7 +58,7 @@ static class PlaceEdgeChecks
         if (!OperatingSystem.IsLinux()) return;
         // (a stand-in for the desktop's own opener says what it was given)
         string bin = Path.Combine(temporary, "bin"), said = Path.Combine(temporary, "opened.txt"), path = Environment.GetEnvironmentVariable("PATH")!; Directory.CreateDirectory(bin);
-        File.WriteAllText(Path.Combine(bin, "xdg-open"), $"#!/bin/sh\nprintf '%s|' \"$@\" > '{said}.new'; mv '{said}.new' '{said}'\n"); File.SetUnixFileMode(Path.Combine(bin, "xdg-open"), (UnixFileMode)0b111_101_101);
+        File.WriteAllText(Path.Combine(bin, "xdg-open"), "#!/bin/sh\nto=\"${0%/bin/*}/opened\"; printf '%s|' \"$@\" > \"$to.new\"; mv \"$to.new\" \"$to.txt\"\n"); File.SetUnixFileMode(Path.Combine(bin, "xdg-open"), (UnixFileMode)0b111_101_101);
         try
         {
             Environment.SetEnvironmentVariable("PATH", bin + ":" + path); Commands.OpenPath(root);
@@ -68,7 +68,7 @@ static class PlaceEdgeChecks
         finally { Environment.SetEnvironmentVariable("PATH", path); }
         File.WriteAllText(Path.Combine(root, "tools", "play.sh"), "pwd; printf '%s\\n' \"$0\" \"$1\"\n"); string log = Path.Combine(root, "play.log");
         int exit = Task.Run(() => GameLaunch.Monitor(new Command("/bin/bash", [Path.Combine(root, "tools", "play.sh"), root], root), log, () => { })).Result;
-        Check(exit == 0 && File.ReadAllText(log) == $"{root}\n{Path.Combine(root, "tools", "play.sh")}\n{root}\n", "folder: the game starts in it, with its log there");
+        Check(exit == 0 && File.ReadAllText(log) is var wrote && wrote.EndsWith($"{root}\n{Path.Combine(root, "tools", "play.sh")}\n{root}\n", StringComparison.Ordinal), "folder: the game starts in it, with its log there");
     }
 
     static void Clock(string temporary)

@@ -635,6 +635,7 @@ try
     OfflineChecks.Run(root);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
+    PlaceEdgeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"places")).FullName);
     SetupReportChecks.Run(root);   // (v0.5.5)
     Console.WriteLine("All desktop launcher checks passed.");
 }
