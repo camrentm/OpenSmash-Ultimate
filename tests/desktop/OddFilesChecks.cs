@@ -161,7 +161,8 @@ static class OddFilesChecks
         foreach (string step in new[] { "[1/2] Check this PC", "[2/2] Build the game" })
         {
             File.WriteAllText(script, $"echo $$ > setup.pid\necho '{step}'\nsleep 100\n"); File.Delete(Path.Combine(root, "setup.pid"));
-            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true }; foreach (string word in new[] { "--odd-files", "one", root, game, keys }) start.ArgumentList.Add(word);
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true }; if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet") start.ArgumentList.Add(typeof(OddFilesChecks).Assembly.Location);   // (started as "dotnet OpenSmash.Tests.dll")
+            foreach (string word in new[] { "--odd-files", "one", root, game, keys }) start.ArgumentList.Add(word);
             using var other = Process.Start(start)!; string pid = Path.Combine(root, "setup.pid"); Until(() => File.Exists(pid) && File.ReadAllText(pid).EndsWith('\n'), "the launcher that will be killed"); Thread.Sleep(500);
             other.Kill(); other.WaitForExit(); int left = int.Parse(File.ReadAllText(pid)); Check(Alive(left), $"killed at {step}: its setup works on, unseen");
             var again = new SetupChecks.Page(["--project", root], root); again.S.SpaceForTest = _ => 500;
