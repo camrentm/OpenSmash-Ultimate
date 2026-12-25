@@ -128,7 +128,8 @@ class ModLibrary(unittest.TestCase):
                 {"name": "here", "enabled": False}, {"name": "there", "title": "There", "gamebanana": 7, "file_id": 8},
                 {"name": "elsewhere"}]}, f)
         before = self.tree.load()
-        self.assertEqual(mods.plan_list(self.tree, path), {"install": ["There"], "already": ["here"], "missing": ["elsewhere"]})
+        self.assertEqual(mods.plan_list(self.tree, path), {"install": ["There"], "already": ["here"], "missing": ["elsewhere"],
+                                                           "others": []})
         self.assertEqual(self.tree.load(), before)
 
     def test_a_mod_that_does_not_download_does_not_stop_the_rest(self):
@@ -161,6 +162,97 @@ class ModLibrary(unittest.TestCase):
             f.write("{}")
         with self.assertRaises(mods.Error):
             mods.import_list(self.tree, path, log=lambda s: None)
+
+
+SUIT = "Red Suit"
+
+
+class SharedListVersions(unittest.TestCase):
+    """A friend's list over mods that are here already in another version or with other parts: what is on afterwards is
+    what the friend has, not both beside each other. Downloads are made up: {file id: (file name, {part: files})}."""
+    FILES = {1: ("red_suit_v1.zip", {"Body": ["fighter/mario/a.bin"]}),
+             2: ("red_suit_v2.zip", {"Body": ["fighter/mario/a.bin"]}),
+             3: ("red_suit_pack.zip", {"Body": ["fighter/mario/a.bin"], "Voice": ["sound/a.bin"]}),
+             4: ("blue_suit.zip", {"Body": ["fighter/mario/a.bin"]})}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tree = mods.Tree(os.path.join(self.tmp.name, "tree"))
+        self.downloads = []
+        self.real, mods.gamebanana_install = mods.gamebanana_install, self.download
+
+    def tearDown(self):
+        mods.gamebanana_install = self.real
+        self.tmp.cleanup()
+
+    def download(self, tree, mod_id, file_id=None, progress=None):
+        self.downloads.append(int(file_id))
+        if int(file_id) not in self.FILES:
+            raise mods.Error(f"the mod has no file {file_id}")
+        name, parts = self.FILES[int(file_id)]
+        top = os.path.join(self.tmp.name, f"unpacked{len(self.downloads)}")
+        for part, files in parts.items():
+            for rel in files:
+                path = os.path.join(top, part, *rel.split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(name.encode())
+        return mods.install(tree, top, SUIT, {"gamebanana": int(mod_id), "file_id": int(file_id), "file": name, "title": SUIT})
+
+    def list_of(self, *rows):
+        path = os.path.join(self.tmp.name, "list.txt")
+        with open(path, "w", encoding="utf-8") as f:   # (a code: it says no file names)
+            f.write(mods.list_code([{"name": n, "enabled": on, "gamebanana": 5, "file_id": i, "title": SUIT} for n, on, i in rows]))
+        return path
+
+    def imported(self, *rows):
+        path = self.list_of(*rows)
+        self.plan = mods.plan_list(self.tree, path)
+        self.downloads.clear()
+        self.got = mods.import_list(self.tree, path, log=lambda s: None)
+        return {n: (m["enabled"], m["file_id"]) for n, m in self.tree.load()["mods"].items()}
+
+    def test_the_lists_version_takes_the_place_of_the_one_here(self):
+        self.download(self.tree, 5, 1)
+        self.assertEqual(self.imported((SUIT, True, 2)), {SUIT: (True, 2)})   # (it was "already here", and stayed the old one)
+        self.assertEqual((self.plan["install"], self.plan["already"], self.plan["others"]), ([SUIT], [], [SUIT]))
+        with open(os.path.join(self.tree.mods, SUIT, "fighter", "mario", "a.bin")) as f:
+            self.assertEqual(f.read(), "red_suit_v2.zip")
+        self.assertEqual(self.imported((SUIT, True, 2)), {SUIT: (True, 2)})   # (the list once more: nothing to do)
+        self.assertEqual((self.downloads, self.plan["others"]), ([], []))
+
+    def test_another_file_of_the_page_is_turned_off_not_deleted(self):
+        self.download(self.tree, 5, 4)
+        self.assertEqual(self.imported((SUIT, True, 2)), {SUIT: (False, 4), SUIT + " (2)": (True, 2)})
+
+    def test_both_versions_here_leaves_the_lists_on(self):
+        self.download(self.tree, 5, 1)
+        self.download(self.tree, 5, 2)
+        self.assertEqual(self.imported((SUIT, True, 2)), {SUIT: (False, 1), SUIT + " (2)": (True, 2)})
+        self.assertEqual(self.downloads, [])
+
+    def test_a_list_with_two_files_of_a_page_keeps_both(self):
+        self.download(self.tree, 5, 1)
+        self.assertEqual(self.imported((SUIT + " (2)", True, 2), (SUIT, True, 1)), {SUIT: (True, 1), SUIT + " (2)": (True, 2)})
+        self.assertEqual(self.plan["others"], [])
+
+    def test_a_part_the_sharer_took_out_is_off(self):
+        on = {SUIT + " - Body": (True, 3), SUIT + " - Voice": (False, 3)}
+        self.assertEqual(self.imported((SUIT + " - Body", True, 3)), on)   # (it comes with the download)
+        state = self.tree.load()
+        state["mods"][SUIT + " - Voice"]["enabled"] = True
+        self.tree.save(state)
+        self.assertEqual(self.imported((SUIT + " - Body", True, 3)), on)   # (it was here before)
+        self.assertEqual((self.downloads, self.plan["others"]), ([], [SUIT]))
+
+    def test_a_version_that_does_not_download_leaves_the_one_here(self):
+        self.download(self.tree, 5, 1)
+        self.assertEqual(self.imported((SUIT, True, 9)), {SUIT: (True, 1)})
+        self.assertEqual(self.got["failed"], [SUIT])
+
+    def test_a_mod_that_is_not_in_the_list_stays_on(self):
+        make_mod(self.tree, "mine", ["ui/a.bntx"], gamebanana=6, file_id=1)
+        self.assertTrue(self.imported((SUIT, True, 2))["mine"][0])
 
 
 if __name__ == "__main__":

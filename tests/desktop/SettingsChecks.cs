@@ -459,6 +459,25 @@ static class SettingsChecks
         s2.ChangeSetting("lobby", "auto"); s2.ChangeSetting("lobby", "custom"); s2.ChangeSetting("lobby", "auto");
         Check(File.ReadAllText(server).Trim() == "auto" && s2.GetSetting("code") == "" && s2.GetSetting("server") == "" && File.ReadAllText(direct).Trim() == "off", "back and forth: the official lobby, consistent");
         again.Close();
+        // HDR's Quickplay code (tools/hdr_queue.py) stays in the file until a start that isn't HDR's: the page shows the player's own line
+        string hdr = OpenSmash.Core.OfficialLobby.Default + " hdr2", mark = Path.Combine(root, "dump", "hdr", "queue.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(mark)!);
+        foreach (var (before, lobby, code) in new[] { ("auto", "auto", ""), (SettingDefaults.PublicLobby + " friends1", "private", "friends1"), ("lan", "lan", "") })   // (LAN has no code row: the last private one is remembered)
+        {
+            File.WriteAllText(server, hdr + "\n");
+            File.WriteAllText(mark, System.Text.Json.JsonSerializer.Serialize(new { before, set = hdr }));
+            var after = new MainWindow([], root, enableBackgroundActions: false);
+            after.Surface.Navigate("settings");
+            Check(after.Surface.GetSetting("lobby") == lobby && (lobby == "lan" || after.Surface.GetSetting("code") == code) && File.ReadAllText(server).Trim() == hdr, $"after an HDR game: Online mode is the player's own ({before}), the file is left to HDR");
+            after.Surface.ChangeSetting("lobby", "offline");
+            Check(File.ReadAllText(server).Trim() == "off", $"after an HDR game: another Online mode is written ({before})");
+            after.Close();
+        }
+        File.Delete(mark); File.WriteAllText(server, hdr + "\n");
+        var own = new MainWindow([], root, enableBackgroundActions: false);
+        own.Surface.Navigate("settings");
+        Check(own.Surface.GetSetting("lobby") == "private" && own.Surface.GetSetting("code") == "hdr2", "HDR's code typed by the player is the player's");
+        own.Close();
     }
     // The Settings page by the keys (Up / Down rows, Left / Right tabs, Enter, Esc): what each lands on, through the tabs
     // without rows, the dimmed rows, the open lists and the text box.
