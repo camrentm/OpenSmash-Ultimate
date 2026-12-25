@@ -63,6 +63,7 @@ public sealed partial class MainWindow
             int exit;
             DateTime started = DateTime.UtcNow;
             if (!StartedGameStops(p)) Surface.StartCanStop = false;
+            Surface.GivePads();   // (Visuals/PadMenu.cs)
             try
             {
                 exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithHdr(WithPrivatePlay(ticket)) }, log,
@@ -115,7 +116,7 @@ public sealed partial class MainWindow
 
     void StartEnded()
     {
-        _startStop = null; Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
+        _startStop = null; Surface.TakePadsBack(); Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
         if (_closeAfterStart && !_closed) { _closeAfterStart = false; Close(); }
     }
 

@@ -62,12 +62,12 @@ public sealed partial class ClassicSurface
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
         if (_playWas == "") PickLastPlayed();
     }
-    // The way that was played last, at first the large one: confirm twice starts it again.
-    void PickLastPlayed() => _sel = PlayedRanked() ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:arena")) : !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));
+    // The way that was played last, at first the large one: confirm twice starts it again. One that was uninstalled since is not it.
+    void PickLastPlayed() => _sel = PlayedRanked() ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:arena")) : !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported && HdrStatus().InstalledVersion != null ? "hdr" : _launchMode)));
     // (launch_mode.txt knows nothing of SSBU Arena, whose starts leave their own file: GameStart.cs. The newer one is the last)
     bool PlayedRanked()
     {
-        if (!RankedShown || Project == null) return false;
+        if (!RankedShown || Project == null || Arena.State.Kind == OpenSmash.Core.Arena.ArenaStateKind.NotInstalled) return false;
         try { string ranked = Project.PathIn("build", "work", "start_seconds_ranked.txt"), others = Project.PathIn("build", "launch_mode.txt"); return File.Exists(ranked) && (!File.Exists(others) || File.GetLastWriteTimeUtc(ranked) > File.GetLastWriteTimeUtc(others)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
@@ -112,6 +112,7 @@ public sealed partial class ClassicSurface
 
     bool HandlePlayKey(Key key)
     {
+        KeepChoice(PlayMenus());   // (the menu may have changed since it was painted)
         var choices = PlayChoices;
         int n = choices.Length, at = Math.Clamp(_sel, 0, n - 1);
         switch (key)
@@ -155,7 +156,9 @@ public sealed partial class ClassicSurface
         }
         (_hadMenu, _hadIds, _hadMarks) = (open?.Id ?? "", ids, marks);
     }
-    bool JustChanged(string id) => _view == "play" && !HasPrompt && Now - _hadChanged < .4 && _hadIds.Contains(id);
+    bool JustChanged(string id) => _view == "play" && !HasPrompt && (Now - _hadChanged < .4 && _hadIds.Contains(id) || Now - _playOpenAt < .6 && Downloads(id));
+    // A panel pressed twice at once plays. It is no way to begin a download of gigabytes: that menu has to be seen first.
+    bool Downloads(string id) => id == "hdr:install" || id == RankedMain && RankedButtons().FirstOrDefault().Id is "arena:install" or "arena:update" or "arena:retry";
 
     // Why a choice can't be taken now, in the help bar in place of what it does.
     string WhyNot(PlayItem item) => (item.Icon ?? item.Id) switch
