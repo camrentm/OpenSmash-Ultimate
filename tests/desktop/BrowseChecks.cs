@@ -10,7 +10,7 @@ static class BrowseChecks
 {
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS " + message); }
 
-    /// <param name="pictures">a folder for a picture of the keyboard with its offers, or null</param>
+    /// <param name="pictures">a folder for pictures of the launcher around the page and of the keyboard with its offers, or null</param>
     public static void Run(string temporary, string? pictures)
     {
         string root = Path.Combine(temporary, "browse");
@@ -39,14 +39,20 @@ static class BrowseChecks
                 s.Navigate("mods_browser"); Set("_marketplaceReady", true); Set("_marketplaceSigns", ""); Step(.5); Step(); Step(); told.Clear();
             }
 
+            void Picture(string name)
+            {
+                if (pictures == null) return;
+                Directory.CreateDirectory(pictures); s.FrozenTime += 1; Frame(); using var picture = window.CaptureRenderedFrame(); picture!.Save(Path.Combine(pictures, name));
+            }
+
             With(new(5, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"));
             Press("dpdown"); Check(told.Any(t => t.Contains("__osm.signs(") && t.Contains("\"next\":\"RT\"")) && told.Last().Contains("key('ArrowDown',true)"), "browse: the page is told the controller's signs with its first press");
             told.Clear(); Press("dpdown"); Check(told.Count == 1, "browse: and only then");
             foreach (var (control, call) in new[] { ("righttrigger", "jump(1)"), ("lefttrigger", "jump(-1)"), ("north", "act()"), ("start", "start()"), ("west", "find()"), ("south", "key('Enter',true)"), ("east", "key('Escape',true)") })
             { told.Clear(); Press(control); Check(told.Count == 1 && told[0].Contains("__osm." + call), $"browse: {control} is {call} ({string.Join(" ", told)})"); }
 
-            s.MarketplacePad("Install", ""); Check(Hints() == "Select,Back,Install", "browse: the help bar says what the page asks for: " + Hints());
-            s.MarketplacePad("Remove", "Clear"); Check(Hints() == "Select,Clear,Remove", "browse: an installed mod, with a search: " + Hints());
+            s.MarketplacePad("Install", ""); Check(Hints() == "Select,Back,Install", "browse: the help bar says what the page asks for: " + Hints()); Picture("browse-install.png");
+            s.MarketplacePad("Remove", "Clear"); Check(Hints() == "Select,Clear,Remove", "browse: an installed mod, with a search: " + Hints()); Picture("browse-remove.png");
             s.MarketplacePad("<b>x", "x"); Check(Hints() == "Select,Back", "browse: and nothing else: " + Hints());
 
             // the right stick, as far as it is pushed
@@ -63,7 +69,7 @@ static class BrowseChecks
             Check(ClassicSurface.FightersFor("fal").SequenceEqual(["Falco", "Captain Falcon"]) && ClassicSurface.FightersFor("").Length == 0 && ClassicSurface.FightersFor("mario").All(n => n != "Mario"), "browse: a later word counts too: " + string.Join(", ", ClassicSurface.FightersFor("fal")));
             Set("_hover", "key:3"); Press("dpup"); Check(Hover().StartsWith("key:offer:"), "browse: up from the numbers is on them (" + Hover() + ")"); Set("_hover", "key:offer:1"); Step();
             Set("_hover", "key:a"); Press("righttrigger"); Press("righttrigger"); Check(Hover() == "key:offer:1", "browse: the triggers go along them from any letter (" + Hover() + ")");
-            if (pictures != null) { Directory.CreateDirectory(pictures); s.FrozenTime += 1; Frame(); using var picture = window.CaptureRenderedFrame(); picture!.Save(Path.Combine(pictures, "browse-keyboard.png")); }
+            Picture("browse-keyboard.png");
             told.Clear(); Press("south"); Check(s.BoardText == null && told.Any(t => t.Contains("type(\"Marth\")")), "browse: one of them is the search: " + string.Join(" ", told));
 
             // a GameCube controller: its two triggers change the page, the C-stick is the right stick

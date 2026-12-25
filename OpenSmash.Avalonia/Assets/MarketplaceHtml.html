@@ -2338,8 +2338,8 @@ function renderFiles() {
     const here = installed && (have.includes(fileId) || !have.length), newer = updates[fileId];
     const meta = [
       formatBytes(file._nFilesize),
+      formatDate(file._tsDateAdded),   // (before the downloads: in a narrow window the end is cut off)
       file._nDownloadCount != null ? say("{0} downloads", formatNumber(file._nDownloadCount)) : "",
-      formatDate(file._tsDateAdded),
       archived ? say("archived") : ""
     ].filter(Boolean).join("  ·  ");
 
@@ -2732,6 +2732,7 @@ const pick = (() => {
     if (!box) return;
     last = time;
     spot += (aim - spot) * (matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1 - Math.exp(-dt / 48));
+    const lag = box.clientHeight * .3; spot = Math.max(aim - lag, Math.min(aim + lag, spot));   // (a held arrow never leaves the picked one out of sight)
     if (Math.abs(aim - spot) < .6) { box.scrollTop = aim; rolling = null; return; }
     box.scrollTop = spot;
     anim = requestAnimationFrame(roll);
