@@ -63,7 +63,7 @@ public sealed partial class ClassicSurface
         if (_playWas == "") PickLastPlayed();
     }
     // The way that was played last, at first the large one: confirm twice starts it again. One that was uninstalled since is not it.
-    void PickLastPlayed() => _sel = PlayedRanked() ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:arena")) : !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported && HdrStatus().InstalledVersion != null ? "hdr" : _launchMode)));
+    void PickLastPlayed() => _sel = LastRoom().Panel is { Length: > 0 } room && (room != "hdr" || HdrSupported && HdrStatus().InstalledVersion != null) ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + room)) : PlayedRanked() ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:arena")) : !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported && HdrStatus().InstalledVersion != null ? "hdr" : _launchMode)));
     // (launch_mode.txt knows nothing of SSBU Arena, whose starts leave their own file: GameStart.cs. The newer one is the last)
     bool PlayedRanked()
     {
@@ -96,7 +96,7 @@ public sealed partial class ClassicSurface
     {
         if (PrivatePlay != null) return;   // (a private room's start leaves the choice as it was)
         _lastHdr = mode == "hdr";   // (only remembered: Play's own mode stays as it was, as on Windows)
-        _launched = true; _playWas = "";
+        _launched = true; _playWas = ""; RoomPlayed("", null);   // (PlayRoom.cs)
         if (!_lastHdr) _launchMode = mode;
         if (Project == null) return;
         try

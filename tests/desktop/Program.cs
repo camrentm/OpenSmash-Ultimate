@@ -69,6 +69,13 @@ if(args.Contains("--place-edges"))
     try{PlaceEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--comfort"))
+{   // (only the small comforts of someone who comes back every evening, ComfortChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-comfort-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{ComfortChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--signs"))
 {   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
@@ -624,6 +631,7 @@ try
     SameEverywhereChecks.Run(root);
     BrowseChecks.Run(root,null);
     PlayPadChecks.Run(root);
+    ComfortChecks.Run(root);
     PlayTriesChecks.Run(root);
     PlayTriesChecks.Starts(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)

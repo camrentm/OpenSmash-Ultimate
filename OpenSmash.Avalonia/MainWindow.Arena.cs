@@ -216,7 +216,7 @@ public sealed partial class MainWindow
             UploadCrash = CrashReportsOn(_arenaRoot),
         };
         if (_arenaStarting) return;
-        _arenaStarting = true; _arenaStop = false;
+        _arenaStarting = true; _arenaStop = false; Surface.RoomPlayed("", null);
         try
         {
             if (!await HdrLeave()) return;   // (Ranked is always without mods: nothing of HDR's workspace left on)
