@@ -81,6 +81,9 @@ static int entry_work_id(Cpu *c, u64 *id) {
     return state > 0;
 }
 
+/* (hle_replay.c) The same for others: 1 found. */
+int fight_test_const(Cpu *c, const char *name, u64 *value) { return lua_const(c, name, value); }
+
 /* (hle_replay.c) The player a fighter's module accessor belongs to, from 0; -1 not known. */
 int fight_test_entry(Cpu *c, u64 boma) {
     u64 id;

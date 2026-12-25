@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */ };
+enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */, REPLAY_THROW = 64 };
 
 /* One fighter as they are at the start of a frame, before the game moves them on. */
 typedef struct ReplayStep {
@@ -58,6 +58,17 @@ static inline int replay_own(int status) {
            status == 471 || status == 472 || status >= 476;                            /* APPEAL, SMASH_APPEAL, the specials and each fighter's own */
 }
 
+/* Whether they hold somebody or hang on a ledge (`status` is the game's): what comes after that can then be asked for too. */
+static inline int replay_after_hold(int to, int status) {
+    if (to == 60 || to == 61 || to == 64) return status == 56 || status == 58 || status == 60 || status == 61;       /* CATCH_WAIT, CATCH_ATTACK, THROW */
+    return to >= 120 && to <= 123 && (status == 118 || status == 119);                                               /* CLIFF_ATTACK, _CLIMB, _ESCAPE, _JUMP1 */
+}
+/* Whether the game itself holds them in their place, by the hand of another fighter or on a ledge, as in the recording: whoever moved
+ * them then would shake them, or shake them off. */
+static inline int replay_held(int now, int status) {
+    return (now >= 65 && now <= 70 && status >= 65 && status <= 70) || (now >= 117 && now <= 119 && status >= 117 && status <= 119);
+}
+
 /* Whether a fighter is too far from where they have to be to have walked, been hit or been moved there in a frame. */
 static inline int replay_far(float x, float y, const ReplayStep *to) { x -= to->x; y -= to->y; return x * x + y * y > 12 * 12; }
 
@@ -73,17 +84,24 @@ enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5, REPLAY_HITS = 3 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
 static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *next, int status, long long since, int plain) {
     if (plain || !now->there || !next->there) return REPLAY_KEEP;
-    if (next->status != now->status) return replay_own(next->status) && next->status != status ? REPLAY_ASK : REPLAY_KEEP;
+    if (next->status != now->status) return (replay_own(next->status) || replay_after_hold(next->status, status)) && next->status != status ? REPLAY_ASK : REPLAY_KEEP;
     /* the game went elsewhere by itself: asked for again, not in every frame */
-    if (status != now->status && now->status != 181 && replay_own(now->status) && since > REPLAY_OWN * 2) return REPLAY_ASK;
+    if (status != now->status && now->status != 181 && (replay_own(now->status) || replay_after_hold(now->status, status)) && since > REPLAY_OWN * 2) return REPLAY_ASK;
     return since < 1 ? REPLAY_LEAVE : REPLAY_KEEP;
 }
 /* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. wrong: for how
  * many frames the game has had another status. A grab may get hold a frame or two later here, which it can't once its motion is gone. */
 static inline int replay_other_motion(const ReplayStep *now, int status, long long since, int wrong) {
-    if (wrong <= REPLAY_HOLDS && now->status >= 56 && now->status <= 70) return 0;
+    if (wrong <= REPLAY_HOLDS && ((now->status >= 56 && now->status <= 70) || (now->status >= 117 && now->status <= 119))) return 0;
+    if (replay_held(now->status, status)) return 0;
     if (status != now->status && !replay_bare(now->status)) return 0;
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
+}
+/* Whether the damage is set to the recorded one. off: for how many frames it has been another one; game, recorded: how many frames ago it
+ * changed in the game and in the recording. A hit may land a few frames before or after the recorded one: it is not to count twice, nor
+ * to be taken back before its time. Once it has landed in both, only the amount can be wrong. */
+static inline int replay_damage(int off, long long game, long long recorded) {
+    return off > REPLAY_HITS || (off > 0 && game <= REPLAY_HITS && recorded <= REPLAY_HITS);
 }
 /* How fast a motion has to run in this frame to be where the recording is in the next one: at most a frame is made up for. */
 static inline float replay_rate(float at, float now, float next) {

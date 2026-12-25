@@ -30,11 +30,13 @@
 #define BOMA "EPNS_26BattleObjectModuleAccessorE"
 #define FN(s) "_ZN3app8lua_bind" s BOMA
 
-int game_fight_on(void);     /* (hle_fight_test.c) */
+int game_fight_on(void);     /* (hle_fight_test.c, as the next two) */
+int fight_test_entry(Cpu *c, u64 boma);
+int fight_test_const(Cpu *c, const char *name, u64 *value);
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep; float damage, recorded; long long asked_at, lines, hit_at, hit_then; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -115,6 +117,12 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (want == REPLAY_ASK) {
         const u64 to[2] = {(u64)(i64)next->status, 1};
         scripts(c, boma, entry, 0);
+        if (next->status == REPLAY_THROW) {   /* (which throw it is: the hold's own script leaves it there when a direction is pressed) */
+            static u64 kind;
+            if (!kind && fight_test_const(c, "FIGHTER_STATUS_CATCH_WAIT_WORK_INT_MOTION_KIND", &kind) <= 0) kind = 0;
+            const u64 x[2] = {next->motion & 0xffffffffffull, kind};
+            if (kind) call(c, FN("26WorkModule__set_int64_impl") "li", boma, x, 2, NULL, 0, NULL);
+        }
         call(c, FN("52StatusModule__change_status_request_from_script_impl") "ib", boma, to, 2, NULL, 0, NULL);
         who[entry].asked = next->status;
         who[entry].asked_at = f;
@@ -134,18 +142,24 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (now->status != who[entry].was) who[entry].led = 0;
     who[entry].was = now->status;
     if (!in_step || fabsf(x - now->x) + fabsf(y - now->y) > 0.6f) who[entry].led = 1;
-    if (who[entry].led && next->there && !replay_away(next->status)) {
+    if (replay_held(now->status, status)) who[entry].led = 0;
+    else if (who[entry].led && next->there && !replay_away(next->status)) {
         ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
         stand(c, boma, next);
     } else stand(c, boma, now);
 
-    /* the damage: a hit of the game's own may come a moment before or after the recorded one, and is not to count twice or be taken back */
-    float more = now->damage - number(c, FN("25DamageModule__damage_impl") "i", boma);
+    /* the damage */
+    float damage = number(c, FN("25DamageModule__damage_impl") "i", boma), more = now->damage - damage;
+    if (fabsf(damage - who[entry].damage) > 0.04f) who[entry].hit_at = f;
+    if (fabsf(now->damage - who[entry].recorded) > 0.04f) who[entry].hit_then = f;
+    who[entry].damage = damage;
+    who[entry].recorded = now->damage;
     who[entry].odd = fabsf(more) > 0.04f ? who[entry].odd + 1 : 0;
-    if (who[entry].odd > REPLAY_HITS) {
+    if (replay_damage(who[entry].odd, f - who[entry].hit_at, f - who[entry].hit_then)) {
         const u64 zero = 0;
         /* (heal_impl adds what it is given) */
         call(c, more > 0 ? FN("29DamageModule__add_damage_impl") "fi" : FN("23DamageModule__heal_impl") "fi", boma, &zero, 1, &more, 1, NULL);
+        who[entry].damage = now->damage;   /* (a change of our own is no hit) */
     }
 
     /* the motion: another one is started where the recording is in it; the same one runs as fast as it did there, so that it
@@ -171,9 +185,6 @@ static void frame(Cpu *c, u64 boma, int entry) {
     }
 }
 
-/* FIGHTER_INSTANCE_WORK_ID_INT_ENTRY_ID, asked of the game by its name (hle_fight_test.c's lua_const). */
-int fight_test_entry(Cpu *c, u64 boma);
-
 static void frame_line(Cpu *c, const u64 args[8], void *unused) {
     (void)unused;
     u64 agent = args[0], boma = agent ? ld64(agent + 0x40) : 0;
@@ -185,7 +196,7 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
         /* (a player's second body, or a fighter past the recorded ones: left to the game) */
         if (e < 0 || e >= (int)script.players || who[e].boma) return;
         memset(&who[e], 0, sizeof who[e]);
-        who[e].asked_at = -1000;
+        who[e].asked_at = who[e].hit_at = who[e].hit_then = -1000;
         who[e].boma = boma;
         entry = e;
         seen++;
