@@ -117,7 +117,8 @@ void InitializeSettings() {
             return row;
         }
 
-        string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key == "hide_cursor" ? "When idle" : SettingCatalog.Help(key);
+        string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key == "hide_cursor" ? "When idle" : key == "aspect" && !_wideOnline ? "Online matches are always 16:9." : SettingCatalog.Help(key);
+        bool _wideOnline;   // (the game menu's experimental "Ultrawide online", which is what keeps another shape there: runtime/gpu_display.c display_aspect_take)
         // An On / Off row: Off and On beside each other, like the other choices (DetailsArtwork.cs); a click beside them flips it
         static bool IsSwitch(Setting s) => !s.Text && !s.Slider && s.Action == null && s.Values.Length == 2 && s.Labels is { Length: 2 } l && l[0] == "On" && l[1] == "Off";
         bool SwitchedOn(Setting s) => _iniValues.GetValueOrDefault(s.Key, s.Values[0]) == s.Values[0];
@@ -323,6 +324,7 @@ void InitializeSettings() {
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
             _iniValues["language"] = SettingDefaults.Language(D("language"));
             _iniValues["aspect"] = D("aspect");
+            _wideOnline = SettingsAsGame.Used("net_ping", OpenSmash.Core.IniFile.Value(display, null, "experimental_ultrawide_online", last: true) ?? "0") != "0";   // (a number that is not 0, as net_ping)
             string delayFile = Project.ConfigFile("online_delay.txt");
             _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             _iniValues["keyboard_player"] = SettingsAsGame.Used("keyboard_player", IniValue(pads, "general", "keyboard_player") ?? SettingDefaults.Of("keyboard_player"));

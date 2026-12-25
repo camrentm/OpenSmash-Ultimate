@@ -55,7 +55,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -100,5 +100,16 @@ static class RowStateChecks
         Grey(p, "Privacy", "setup_reports", "Only with crash reports on.");
         Check(p.Text("setup_reports.txt") == "", "setup_reports: its file is not made");
         p.S.ChangeSetting("reports", "on"); Check(On(p, "setup_reports") && p["setup_reports"] == "on" && SetupReport.Enabled(p.Root) && Stops(p, "Privacy").Contains("setup_reports"), "setup_reports: with crash reports on it is there again with its value");
+    }
+
+    // The game holds online matches at 16:9 unless its experimental switch is on (runtime/gpu_display.c display_aspect_take).
+    static void Aspect(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "aspect", ("display.ini", "aspect = 21:9\n"));
+        if (!Listed(p).Contains("aspect")) return;   // (macOS)
+        p.Tab("Display & Graphics"); string said = Point(p, "aspect"); p.Shot("aspect"); Check(said == "Online matches are always 16:9.", "aspect: the help bar says that online matches are 16:9", said);
+        foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); if (UiLocale.Text(said) == said) Check(false, "aspect: its help line in " + language); }
+        UiLocale.Select("en"); p.Outside("display.ini", "aspect = 21:9\nexperimental_ultrawide_online = 1\n"); p.S.ReloadSettingsIfChanged();
+        said = Point(p, "aspect"); Check(said == "", "aspect: not where the game's Ultrawide online is on", said);
     }
 }
