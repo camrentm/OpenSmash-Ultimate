@@ -50,9 +50,13 @@ public sealed partial class ClassicSurface
         foreach (char c in text) if (!char.IsControl(c)) { if (full) { Refuse(Key.Right); break; } Sound(MenuSound.Type); _board.Text += c; full = _board.Text.Length >= _board.Max; }
     }
     void BoardDelete() { if (_board!.Text == "") { Bump(Key.Left); return; } Sound(MenuSound.Erase); if (_board.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    double _boardDeleted = -9;   // (when a controller last deleted there)
     void BoardKeyDown(Key key)
     {
-        if (key == Key.Escape && _padKey) BoardDelete();
+        // (a controller's back deletes; on an empty box it closes without saving, so that back leads back here too. Not in a row
+        // of quick presses: the one after the last letter would close it, and the next would leave the page.)
+        if (key == Key.Escape && _padKey && _board!.Text.Length == 0 && Now - _boardDeleted > .5) { _boardDeleted = -9; Activate("key:cancel"); }
+        else if (key == Key.Escape && _padKey) { if (_board!.Text.Length > 0) _boardDeleted = Now; BoardDelete(); }
         else if (key == Key.Escape) Activate("key:cancel");
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) Activate("key:done");
@@ -141,7 +145,7 @@ public sealed partial class ClassicSurface
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
             });
             _alpha = full; if (off) return;
-            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad => Key.Escape, "key:cancel" when _used == UsedLast.Keys => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
+            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad && _board!.Text != "" => Key.Escape, "key:cancel" when _used == UsedLast.Keys || _used == UsedLast.Pad && _board!.Text == "" => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
             if (key is { } does) PaintBadge(g, does, cx + 2 * k, cy + 2 * k, MathF.Round(26 * k));   // (PadSigns.cs)
             AddHit(id, cx, cy, wide, ch);
         }

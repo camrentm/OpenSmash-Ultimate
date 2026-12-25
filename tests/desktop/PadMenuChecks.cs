@@ -121,7 +121,7 @@ static class PadMenuChecks
             s.ChangeSetting("lobby", "auto"); s.Activate("tab:" + Tab("Online")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "name"; i++) Press("dpdown");
             Check(Row() == "name", "pad menu: Your name is reached"); string name = s.GetSetting("name");
             Press("south"); Check(s.BoardText == name && Hover() == "key:q", "pad board: confirm on Your name opens it with the name");
-            for (int i = 0; i < 70; i++) Press("east"); Check(s.BoardText == "", "pad board: back takes letters away and never closes it");
+            for (int i = 0; i < 70 && s.BoardText != ""; i++) Press("east"); Check(s.BoardText == "", "pad board: back takes letters away and the keyboard stays");   // (one more on the empty box closes it: PadFaultChecks.cs)
             Press("south"); Press("dpright"); Press("south"); Press("dpdown"); Press("south"); Press("leftshoulder"); Press("south"); Press("north"); Press("south");
             Check(s.BoardText == "qwsS S", "pad board: letters, capitals and a space: " + s.BoardText);
             Press("start"); Check(s.BoardText == null && s.GetSetting("name") == "qwsS S", "pad board: the start button is done and saves");

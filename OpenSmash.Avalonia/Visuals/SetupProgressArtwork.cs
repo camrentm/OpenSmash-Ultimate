@@ -189,7 +189,7 @@ public sealed partial class ClassicSurface
         if (_running) bx = SetupStopButton(g, "act:stop", _stopping ? "Stopping\u2026" : "Stop", _stopping, bx, by, _stopping ? "One moment: the build's programs are being closed." : "You can pick up later. Nothing that finished is lost.");
         else if (over || !game) bx = SetupButton(g, "act:back", "Back to files", "folder", bx, by, "Choose other files or options.");
         if (failed && _errAction == "msvc") bx = SetupButton(g, "act:msvc", "Install build tools", "opt:wrench", bx, by, "Installs Microsoft's compiler.");
-        SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
+        if (!ByPad) SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
         PopFade(g, last);
         if (BuildTip() is var tip and not "") _help = OpenSmash.Launcher.UiLocale.Text(tip);
         if (_succeeded && !_running && game) { _corner = ("act:continue", Installed ? "Continue" : "Close", "play", true); if (Sel("act:continue")) _help = OpenSmash.Launcher.UiLocale.Text("The game is built."); }
@@ -257,8 +257,8 @@ public sealed partial class ClassicSurface
         AddHit("log", x, y, w, h);
         var f = FM(13.5f * s); float wide = w - 2 * pad - 16 * s;
         var lines = LogRows((int)((wide - 4 * s) / (ArtworkTheme.TextWidth(g, new string('0', 100), f, 0, false) / 100)));
-        int rows = Math.Max(1, (int)((h - 2 * pad) / line)), over = Math.Max(0, lines.Count - rows);
-        _logScroll = Math.Clamp(_logScroll, 0, over); int start = over - _logScroll;
+        int rows = Math.Max(1, (int)((h - 2 * pad) / line)), over = _logOver = Math.Max(0, lines.Count - rows);
+        _logPage = rows; _logScroll = Math.Clamp(_logScroll, 0, over); int start = over - _logScroll;
         for (int i = 0; i < rows && start + i < lines.Count; i++)
         {
             var (text, whole) = lines[start + i];

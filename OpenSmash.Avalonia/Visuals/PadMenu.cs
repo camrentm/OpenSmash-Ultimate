@@ -4,6 +4,7 @@
 // searches. Text is typed on a keyboard on the screen. The help bar shows the buttons of whatever was used last (PadSigns.cs). The pads are open only while no
 // game runs or starts and nothing is being set up, so the game finds them free.
 using System.Drawing;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -34,8 +35,14 @@ public sealed partial class ClassicSurface
     }
     // Milliseconds to the next reading: four a second look for a pad, or for the window to come back to the front; with one in
     // use every frame, and every other while the page rests (Pace.cs), which no press is too short for.
-    internal int MenuPadsWait() => _menuPads == null || _menuList.Count == 0 || TopLevel.GetTopLevel(this) is Window { IsActive: false } ? 250
+    internal int MenuPadsWait() => _menuPads == null || _menuList.Count == 0 || !PadsInFront ? 250
         : _remap == null && Now - _wokenAt > Living ? 32 : 16;
+    // The keys go to the window in front, a controller is read by everyone: only what is in front may act on it. A window that asked
+    // to come to the front and was refused by Windows (another program's was used meanwhile) still counts itself active.
+    bool PadsInFront => TopLevel.GetTopLevel(this) is not Window window || window.IsActive && (!OperatingSystem.IsWindows() || window.TryGetPlatformHandle() is not { HandleDescriptor: "HWND" } || OursInFront());
+    static bool OursInFront() => GetWindowThreadProcessId(GetForegroundWindow(), out uint process) != 0 && process == Environment.ProcessId;
+    [DllImport("user32.dll", ExactSpelling = true)] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", ExactSpelling = true)] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     // (Ranked: SSBU Arena starts its game in its step "launch", and an adapter for GameCube controllers can only be open once)
     bool PadsTaken => GameIsUp || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
     internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
@@ -65,7 +72,7 @@ public sealed partial class ClassicSurface
         if (_menuPads != null && _menuSetup != IsInstaller) DropMenuPads();
         if (Project == null && !IsFirstRun || PadsTaken) {   // (a start still asks, and can be stopped, until the game takes them)
             if (_menuPads != null) DropMenuPads(); return; }
-        bool active = FrozenTime != null || TopLevel.GetTopLevel(this) is Window { IsActive: true };
+        bool active = FrozenTime != null || PadsInFront;
         if (_menuPads == null)
         {   // (opening them takes a moment: once the page has arrived)
             if (!active || FrozenTime == null && Now - Math.Max(_viewAt, _settingsPageAt) < .4) return;
@@ -171,6 +178,7 @@ public sealed partial class ClassicSurface
         if (_editRow != null && key is Key.Home or Key.End or Key.PageUp or Key.PageDown) return;   // (a setting is being changed: SettingsEdit.cs)
         if (key is Key.Home or Key.End)
         {
+            if (_board == null && _folders == null && !HasPrompt && IsInstaller && SetupPage == "log") { JumpLog(key == Key.End ? 1 : -1); InvalidateVisual(); return; }   // (SetupMenu.cs)
             if (_board == null && _folders == null && !IsInstaller) { if (!HasPrompt && !StartingGame) PadJump(key == Key.End ? 1 : -1); InvalidateVisual(); return; }
             if (StepOffer(key == Key.End ? 1 : -1)) { InvalidateVisual(); return; }   // (PadBoard.cs)
             key = key == Key.Home ? Key.PageUp : Key.PageDown;   // (capitals, a list of files, the setup's pages)
@@ -184,9 +192,11 @@ public sealed partial class ClassicSurface
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
             {
                 if (_view == "mods" && !IsInstaller && !HasPrompt) { PadModKey(key); InvalidateVisual(); }
+                else if (key == Key.Space && FirmwareToClear) { AskClearFirmware(); InvalidateVisual(); }   // (SetupMenu.cs)
                 else if (MarketplaceOpen) MarketplacePress(key == Key.Space ? "act" : "start");   // (Marketplace.cs: the mod itself, the order of the list)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
+                else if (key == Key.F10 && PresetToPlay is { } play) PresetPlay(play);   // (PresetsArtwork.cs)
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
                 else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");

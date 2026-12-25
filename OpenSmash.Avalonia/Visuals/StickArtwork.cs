@@ -91,7 +91,7 @@ internal sealed class StickState
         nextScan = clock().AddSeconds(1);
         if (source == null) { Pads = Array.Empty<PadDevice>(); Selected = null; return; }
         Pads = source.Pads();
-        if (Selected != null && !Pads.Contains(Selected)) { Selected = null; Cal.Cancel(); }
+        if (Selected != null && !Pads.Contains(Selected)) { Selected = null; Cancel(); }
         if (Selected == null && Pads.Count > 0) { Selected = Pads[0]; SyncSliders(); }
         if (source.Problem == "" && Pads.Count == 0) SetStatus(NoPads, false);
         else if (source.Problem == "" && Status == NoPads) SetStatus("", false);
@@ -106,7 +106,7 @@ internal sealed class StickState
     // One reading of the sticks (the surface's timer; the tests call it with their own pad and clock).
     public void Poll()
     {
-        if (clock() >= nextScan && !Measuring) Scan();
+        if (clock() >= nextScan) Scan();   // (while it measures too: a pad unplugged then ends it, RemapArtwork.cs)
         if (Selected == null || source == null) { Left = Right = (0, 0); return; }
         source.Pressed(Selected.Id);   // (SDL's update)
         Left = source.Stick(Selected.Id, false);

@@ -69,7 +69,7 @@ public sealed partial class ClassicSurface
     internal static string[] FightersFor(string typed) => typed.Trim() is not { Length: > 0 } t ? [] : OpenSmash.Core.Mastery.FighterKeys.Select(OpenSmash.Core.Mastery.FighterName)
         .Select(n => (Name: n, At: n.StartsWith(t, StringComparison.OrdinalIgnoreCase) ? 0 : n.Contains(" " + t, StringComparison.OrdinalIgnoreCase) ? 1 : 2))
         .Where(f => f.At < 2 && !f.Name.Equals(t, StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.At).Select(f => f.Name).Distinct().Take(4).ToArray();
-    public void MarketplaceLeave() { BackSound(); Navigate("mods"); }
+    public void MarketplaceLeave() { BackSound(); GoBack(); }
     // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.
     bool MarketplaceKey(Key key)
     {

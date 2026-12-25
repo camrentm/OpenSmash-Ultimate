@@ -132,9 +132,9 @@ static class RemapChecks
         text = File.ReadAllText(file);
         Check(!text.Contains("ZR = rightshoulder") && !text.Contains("dpad_moves = on") && text.Contains("[device xboxone]\nY = east\nX = east\n") &&
               PadProfile.Effective(text, "0300fa67c82d00000631000014017801", "XInput Controller #1", "xboxone", "ZR").From == "", "remap: reset clears only the pad's own keys");
-        pads.List.RemoveAt(0);
+        page.BeginCapture("X"); pads.List.RemoveAt(0);
         now = now.AddSeconds(2); page.Poll();
-        Check(page.Selected?.Id == 9, "remap: unplugged: the next pad is chosen");
+        Check(page.Selected?.Id == 9 && page.Capturing == null, "remap: unplugged while it waits for a button: it stops waiting, and the next pad is chosen");
         page.Stop();
         Check(pads.Disposed, "remap: SDL closed when the page goes");
         var none = new RemapState(file, () => new FakePads { Problem = "no SDL3.dll" });

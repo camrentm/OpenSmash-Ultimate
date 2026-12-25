@@ -116,10 +116,11 @@ public sealed partial class ClassicSurface
     (float Down, float Foot) SetupSpan(int H) { float over = Math.Max(0, H - (720 + 90) * _s); return (over * .4f, H - StatusH * _s - over * .6f); }
     (float X, float W) SetupColumn(int W) { float w = Math.Min(W - 2 * 60 * _s, 1040 * _s); return ((W - w) / 2, w); }
 
+    const string GameHint = "With update 13.0.5 and DLC. yuzu and Ryujinx folders work.", KeysHint = "The folder with prod.keys and title.keys.", FirmwareHint = "Optional. Adds the console's own fonts.", BuildHint = "Takes 30 minutes to a few hours. You can stop and pick up later.";
     void PaintSetup(Graphics g, int W, int H)
     {
         float s = _s; var (down, foot) = SetupSpan(H); var (x, w) = SetupColumn(W);
-        PaintSetupHead(g, W, Installed ? "Rebuild the game" : "Set up the game", Installed ? "Play" : null, ["Your files", "Options"], _setupTab);
+        PaintSetupHead(g, W, Installed ? "Rebuild the game" : "Set up the game", Installed ? SetupParent : null, ["Your files", "Options"], _setupTab);
         bool windows = Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows, files = _setupTab == 0;
         int n = files ? windows ? 5 : 4 : SaveDiskSupported ? 6 : 5; float h = (n > 5 ? 56 : n > 4 && files ? 59 : n > 4 ? 64 : 68) * s, gap = (n > 5 ? 12 : n > 4 ? files ? 13 : 15 : 18) * s;
         string note = files ? windows ? "Building downloads Microsoft's compiler, about 570 MB." : "Missing build tools are installed first. Your system may ask for your password." : "";
@@ -130,9 +131,9 @@ public sealed partial class ClassicSurface
         var rows = new List<(string Id, Action<float, int> Paint)>();
         if (files)
         {
-            rows.Add(("game", (ry, k) => PaintPathRow(g, "game", "opt:card", "Game files", _gamePath, _gameStatus, _gameOk, "With update 13.0.5 and DLC. yuzu and Ryujinx folders work.", x, ry, w, h)));
-            rows.Add(("keys", (ry, k) => PaintPathRow(g, "keys", "opt:key", "Keys", _keysPath, _keysStatus, _keysOk, "The folder with prod.keys and title.keys.", x, ry, w, h)));
-            rows.Add(("firmware", (ry, k) => PaintPathRow(g, "firmware", "opt:chip", "Firmware", _fwPath, _fwStatus, _fwOk, "Optional. Adds the console's own fonts.", x, ry, w, h)));
+            rows.Add(("game", (ry, k) => PaintPathRow(g, "game", "opt:card", "Game files", _gamePath, _gameStatus, _gameOk, GameHint, x, ry, w, h)));
+            rows.Add(("keys", (ry, k) => PaintPathRow(g, "keys", "opt:key", "Keys", _keysPath, _keysStatus, _keysOk, KeysHint, x, ry, w, h)));
+            rows.Add(("firmware", (ry, k) => PaintPathRow(g, "firmware", "opt:chip", "Firmware", _fwPath, _fwStatus, _fwOk, FirmwareHint, x, ry, w, h)));
             rows.Add(("name", (ry, k) => PaintNameRow(g, x, ry, w, h, k)));
             if (windows) rows.Add(("license", (ry, k) => PaintOption(g, "opt:license", "opt:page", "Microsoft license terms", "Decline", "Accept", "Accepts the license terms for the C runtime and Windows SDK.", x, ry, w, h)));
         }
@@ -154,14 +155,15 @@ public sealed partial class ClassicSurface
         PopFade(g, last); last = PushRound(g, n);
         bx = SetupButton(g, "act:check", CheckingFiles ? "Checking\u2026" : "Check files", "check", bx, by, "Checks your game files, without building.");
         // (before the first build there are no logs, but questions)
-        if (Installed || BuildBegun || _failedBefore) bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
-        else bx = SetupButton(g, "setup:guide", "Guide", "about", bx, by, "What you need and which game files work. Opens in your browser.");
+        bool logs = Installed || BuildBegun || _failedBefore;
+        if (logs && !ByPad) bx = SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
+        else if (!logs) bx = SetupButton(g, "setup:guide", "Guide", "about", bx, by, "What you need and which game files work. Opens in your browser.");
         if (windows && files) SetupButton(g, "setup:terms", "Read the terms", "opt:page", bx, by, "Opens Microsoft's license terms in your browser.");
         PopFade(g, last);
         if (_setupSel == _setupNeed && SetupMissing(_setupNeed)) _help = OpenSmash.Launcher.UiLocale.Text(_setupNeedText);
         string label = _failedBefore || BuildBegun ? "Resume" : _succeeded && _jobKind == "install" && !_jobDry ? "Build again" : Installed ? "Rebuild" : "Build the game";
         _corner = ("act:install", label, "build", true);
-        if (Sel("act:install")) _help = OpenSmash.Launcher.UiLocale.Text(_gameOk == true && _keysOk == true ? "Takes 30 minutes to a few hours. You can stop and pick up later." : "Choose your game files and keys first.");
+        if (Sel("act:install")) _help = OpenSmash.Launcher.UiLocale.Text(_gameOk == true && _keysOk == true ? BuildHint : "Choose your game files and keys first.");
     }
 
     // One of the smaller buttons under the rows; returns where the next one goes.
@@ -193,7 +195,7 @@ public sealed partial class ClassicSurface
     {
         pick ??= "pick:" + id;
         float s = _s, ph = 38 * s, pw = Math.Max(118 * s, Math.Max(WordWidth("Browse", 19 * s), WordWidth("Clear", 19 * s)) + 30 * s), end = x + w - 22 * s;
-        bool clear = id == "firmware" && path != "", on = Sel(pick) || Sel("clear:" + id), chosen = path != "";
+        bool clear = id == "firmware" && path != "" && !ByPad, on = Sel(pick) || Sel("clear:" + id), chosen = path != "";
         float from = SetupRow(g, on, mark, title, x, y, w, h, x + Math.Min(330 * s, w * .34f), hint), py = y + (h - ph) / 2;
         if (clear)
         {

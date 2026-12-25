@@ -60,7 +60,16 @@ public sealed partial class ClassicSurface
         }
         Navigate("play");
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
-        if (_playWas == "") _sel = !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started, at first the large one)
+        if (_playWas == "") PickLastPlayed();
+    }
+    // The way that was played last, at first the large one: confirm twice starts it again.
+    void PickLastPlayed() => _sel = PlayedRanked() ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:arena")) : !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));
+    // (launch_mode.txt knows nothing of SSBU Arena, whose starts leave their own file: GameStart.cs. The newer one is the last)
+    bool PlayedRanked()
+    {
+        if (!RankedShown || Project == null) return false;
+        try { string ranked = Project.PathIn("build", "work", "start_seconds_ranked.txt"), others = Project.PathIn("build", "launch_mode.txt"); return File.Exists(ranked) && (!File.Exists(others) || File.GetLastWriteTimeUtc(ranked) > File.GetLastWriteTimeUtc(others)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     bool ActivatePlayHit(string id)
@@ -70,8 +79,8 @@ public sealed partial class ClassicSurface
         switch (id)
         {
             case "play:back": OpenPlayMenu(MenuAbove(_playOpen)); return true;
-            case "play:vanilla:pad": Navigate("remap"); return true;
-            case "play:arena:board": Navigate("profile"); Activate("comp:tab:ranked"); return true;
+            case "play:vanilla:pad": OpenFromPlay("vanilla", id, "settings", () => Navigate("remap")); return true;   // (PlayReturn.cs)
+            case "play:arena:board": OpenFromPlay("arena", id, "profile", () => { Navigate("profile"); Activate("comp:tab:ranked"); }); return true;
             case "play:vanilla":
             case "play:mods":
                 if (!Busy) { SetLaunchMode(id == "play:vanilla" ? "vanilla" : "mods"); ActionRequested?.Invoke("play"); }
@@ -120,6 +129,7 @@ public sealed partial class ClassicSurface
             case Key.Enter:
                 string taken = choices.Contains(_hover) ? _hover : choices[at];
                 if (JustChanged(taken)) break;
+                if (taken == "play:back") { Bump(Key.Right); break; }   // (only something under way is shown: confirm is no way out)
                 if (_playOpen != "" && MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == taken && !i.On) == true) Refuse(Key.Right);   // (not now: the help bar says why)
                 else Activate(taken);
                 break;
@@ -187,7 +197,7 @@ public sealed partial class ClassicSurface
             if (menu != null && _playOpen != "" && MenuOf(_playOpen, menus) is { } above) PaintPlayMenu(g, above, W, top, bottom, true, 1); else PaintPlayPanels(g, menus, W, top, bottom, true);
             return;
         }
-        if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); return; }
+        if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); CodeBoardComes(); return; }
         if (!into) e = 1 - e;
         if (H <= (Plain ? 700 : 1500) || g.OnCard) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
         // (without a graphics card a very large window, or any but a small one on a slow PC, has more points to fill than it can: what is under way is painted at half the size, which the eye does
@@ -276,7 +286,7 @@ public sealed partial class ClassicSurface
     // ---- the panels ----
     // Round a picture of what is selected, two over two, or one under the other in a narrow window. The selected panel has a
     // white frame that runs into the picture's; the others keep to their own colour, names included.
-    const float DiscR = 128, DiscWhite = 145, DiscBlack = 166;
+    const float DiscR = 128, DiscWhite = 145, DiscBlack = 166, DiscJoin = 14;   // (DiscJoin: how much wider the white is where the selected panel is, as in the game)
     static (float X, float Y)[] PanelShape(int i, int n, float W, float top, float bottom, float s, bool rows)
     {
         float full = bottom - top, gap = 22 * s, v = full / 616;
@@ -466,7 +476,7 @@ public sealed partial class ClassicSurface
             if (white > 0) using (var beside = new GraphicsPath()) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, white))))
             {
                 var inside = g.Save(); g.SetClip(new RectangleF(own[0].X + k, own[0].Y + k, own[1].X - own[0].X - 2 * k, own[2].Y - own[0].Y - 2 * k));
-                beside.Holes(); beside.AddRectangle(new RectangleF(0, top, W, bottom - top)); if (!_playRows) beside.AddEllipse(new RectangleF(cx - (DiscWhite + 5) * s, cy - (DiscWhite + 5) * s, 2 * (DiscWhite + 5) * s, 2 * (DiscWhite + 5) * s));
+                beside.Holes(); beside.AddRectangle(new RectangleF(0, top, W, bottom - top)); if (!_playRows) beside.AddEllipse(new RectangleF(cx - (DiscWhite + DiscJoin) * s, cy - (DiscWhite + DiscJoin) * s, 2 * (DiscWhite + DiscJoin) * s, 2 * (DiscWhite + DiscJoin) * s));
                 g.FillPath(b, beside); g.Restore(inside);
             }
             PaintPanelWords(g, menus, sel, W, top, bottom, true, since);
@@ -534,7 +544,11 @@ public sealed partial class ClassicSurface
         Disc(DiscWhite * s + 4 * s, rim); Disc(DiscWhite * s, Color.White);
         if (In(sel) >= 1)
         {   // (the white of both frames run together: the rim shows only outside the panel)
-            var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc(DiscWhite * s + 5 * s, Color.White); g.Restore(st);
+            var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc((DiscWhite + DiscJoin) * s, Color.White); g.Restore(st);
+            // (and the game's small arrow in it, that points at the panel)
+            float ax = (own[0].X + own[1].X) / 2 - cx, ay = (own[0].Y + own[2].Y) / 2 - cy, al = Math.Max(1, MathF.Sqrt(ax * ax + ay * ay)); (ax, ay) = (ax / al, ay / al);
+            float foot = (DiscR + 8) * s, tip = (DiscWhite + 6) * s, half = 10 * s;
+            Poly(g, Color.Black, (cx + ax * tip, cy + ay * tip), (cx + ax * foot - ay * half, cy + ay * foot + ax * half), (cx + ax * foot + ay * half, cy + ay * foot - ax * half));
         }
         if (!bare) Pour(g, since, rr, own);
         if (live && _lead > 0 && Lead < .4f) _alpha = 1;

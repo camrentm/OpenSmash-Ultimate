@@ -21,6 +21,26 @@ public sealed partial class MainWindow
     // Settings > Update > BUILD GAME + LAUNCHER (main's update:build). The game is built in place
     // (Windows: tools/rebuild-all.ps1 -GameOnly; elsewhere tools/build_game.py), then the launcher is rebuilt and
     // restarted by the same helper an update uses, when the .NET SDK is installed.
+    // Settings > Storage > Move to another drive. It takes minutes, in which nothing may read or build those files: the page and the bar
+    // at the bottom say so, Play waits, and the launcher stays open.
+    async Task MoveStorage(string target)
+    {
+        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game, then try again.");return;}
+        if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling||_shaderCancel!=null){Surface.Alert("Not done yet","Wait until this is done, then try again.");return;}
+        Surface.SetOperationLabel("Moving game files");Surface.OperationRunning=true;Surface.MovingStorage(target);string where="",failure="";
+        try{where=await Python("data_location.py","--move",target);}
+        catch(Exception error){failure=error.Message;try{where=await Python("data_location.py");}catch(Exception){where="";}}   // (the page says where they are now; read again when it says nothing)
+        finally{Surface.OperationRunning=false;Surface.SetStorageResult(where);}
+        if(failure.Length>0&&!_closed)Surface.Alert("Move stopped",failure);
+    }
+
+    // (asked first: it keeps the PC busy for long, and nothing here stops it)
+    void AskRebuildAll()
+    {
+        if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before building again.");return;}
+        if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling)return;
+        Surface.Confirm("Rebuild OpenSmash?","This can take from 30 minutes to a few hours, and you can't play until it's done.",()=>_=RebuildAll(),"Rebuild");
+    }
     async Task RebuildAll()
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before building again.");return;}

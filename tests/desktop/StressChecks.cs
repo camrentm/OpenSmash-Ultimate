@@ -131,7 +131,7 @@ static class StressChecks
             if (s.IsInstaller) { s.Navigate("play"); Frame(.5); }
             if (byPad) { pads.List = [Pads.Kinds[0]]; Frame(1.1); Frame(.1); }
             for (int i = 0; i < 14 && (s.HasPrompt || s.CurrentView != "play" || i < 3); i++) { Did("out"); if (byPad && !s.OnPadPage) { pads.Held = ["east"]; Frame(.05); pads.Held = []; Frame(.5); } else { Press(Key.Escape); Frame(.5); } }
-            if (s.HasPrompt || s.CurrentView != "play") throw new Exception($"no way out by {(byPad ? "controller" : "keyboard")}: still on {s.CurrentView}, question {s.HasPrompt}");
+            if (s.HasPrompt || s.CurrentView != "play") throw new Exception($"no way out by {(byPad ? "controller" : "keyboard")}: still on {s.CurrentView}, question {s.HasPrompt}{(s.BoardText != null ? ", the keyboard on the screen is open with \"" + s.BoardText + "\"" : "")}");
             s.Activate("nav:settings"); Frame(.5); if (s.CurrentView != "settings") throw new Exception("the top bar does not answer: still on " + s.CurrentView);
         }
         try

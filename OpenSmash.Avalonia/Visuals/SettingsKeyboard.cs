@@ -44,7 +44,7 @@ public sealed partial class ClassicSurface
             if(setting!=null&&key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[_dropdownHoverIndex]);_openDropdownKey=null;Sound(MenuSound.Choose);return true;}
         }
-        if(key==Key.Escape){CloseSettingsPage();return true;}
+        if(key==Key.Escape){if(!BackToPlay())CloseSettingsPage();return true;}   // (PlayReturn.cs)
         if(key is Key.Up or Key.Down)
         {
             _keys=true;int last=Math.Max(start,start+count-1),dir=key==Key.Up?-1:1;
