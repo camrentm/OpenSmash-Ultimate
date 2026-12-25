@@ -173,6 +173,8 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && MarketplaceRemovable) MarketplaceRemove();   // (Marketplace.cs)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
+                else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
+                else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
             }
@@ -212,7 +214,7 @@ public sealed partial class ClassicSurface
     {
         "settings" => _settingsOpen && (InColumn || !OnPadPage || !SettingsSide),
         "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
-        "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, _ => false,
+        "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, "replay" => ReplayReady, _ => false,
     };
     void PadJump(int way)
     {
@@ -232,6 +234,7 @@ public sealed partial class ClassicSurface
                 int to = Math.Clamp(_newsSel + way * NewsColumns * Math.Max(1, (int)(NewsRoom / (NewsCardSize.H + NewsGap))), 0, _news.Count - 1);
                 if (to != _newsSel) SelectNews(to); else Bump(along);
                 break;
+            case "replay": ReplayStepKnockout(way); break;   // (ReplayArtwork.cs)
             case "profile" when _fighterPickOpen: FighterPickKey(way > 0 ? Key.Right : Key.Left); break;
             case "profile":
                 var boards = _profIds.Where(i => i.StartsWith("comp:tab:")).ToArray(); int next = Array.IndexOf(boards, "comp:tab:" + _profTab) + way;
@@ -267,7 +270,7 @@ public sealed partial class ClassicSurface
         if (_hover != "" && !HasPrompt) return;
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }

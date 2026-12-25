@@ -15,7 +15,7 @@ public sealed partial class ClassicSurface
     {
         "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 20, 142, 176),
         "news" => NewsYellow,
-        "profile" => Color.FromArgb(255, 214, 52, 110),
+        "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => PanelColor(_playOpen != "" ? _playOpen : _playPanel != "" ? _playPanel : PlayMenus()[0].Id),
         _ => Color.FromArgb(255, 36, 106, 212),
@@ -193,7 +193,7 @@ public sealed partial class ClassicSurface
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
         // (all the room there is while no line stands beside them; else enough of it is left for that line, in two rows, in a narrow window)
-        float free = W - CornerWidth(W) - 40 * s, most = _help == "" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
+        float free = W - CornerWidth(W) - 40 * s, most = _help == "" || _view == "replay" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
         if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
         float hints = PaintHints(g, 28 * s, y + h / 2, most);   // (PadSigns.cs)
         if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);

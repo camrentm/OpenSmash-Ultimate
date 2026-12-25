@@ -83,12 +83,13 @@ public sealed partial class ClassicSurface
 
     // ---- the page
     string _boardTab = "";   // (one of BoardTabs, or "me": the account, a tab of its own in a narrow window)
-    static List<string> BoardTabs()
+    List<string> BoardTabs()
     {
         var tabs = new List<string>();
         if (CompetitiveOn) tabs.Add("ranked");
         if (!Mastery.UiOn) tabs.Add("gsp");
         else if (Mastery.TopOn) tabs.Add("mastery");
+        if (RankedShown) tabs.Add("replays");   // (ReplaysArtwork.cs)
         return tabs;
     }
 
@@ -156,10 +157,12 @@ public sealed partial class ClassicSurface
         if (tab == "ranked" && c.RankedAsked && c.RankedFailed && c.RankedRows is not { Count: > 0 }) ids.Add("community:retry:ranked");
         if (tab == "mastery" && !(c.AccountMode && c.BoardFighter != null) && c.TopMasteryAsked && c.TopMastery == null) ids.Add("community:retry:mastery");
         if (tab == "mastery" && c.AccountMode && c.BoardFighter != null && c.FighterAsked && c.FighterRows == null) ids.Add("community:retry:fighter");
-        if (tab is not ("" or "me")) ids.Add(tab == "ranked" ? "community:arena-board" : "community:board");
+        if (tab == "replays") ids.AddRange(ReplayIds());
+        else if (tab is not ("" or "me")) ids.Add(tab == "ranked" ? "community:arena-board" : "community:board");
         _profIds = ids;
         if (_profViewAt != _viewAt) { _profViewAt = _viewAt; _profSel = ""; _profHover = _hover; }
         if (_hover != _profHover) { _profHover = _hover; if (!_fighterPickOpen && ids.Contains(_hover)) SelectProfile(_hover); }
+        if (_profSel == "" && ids.Contains(_replayBack)) SelectProfile(_replayBack);   // (back from a replay: on its row)
         if (ids.Contains(_profSel)) return;
         if (_profSel.StartsWith("community:retry:") && _profSel != "community:retry:account" && tab != "") { SelectProfile("comp:tab:" + tab); return; }   // (asking again: its board's tab)
         // (signing in comes first; its place is kept while the browser has it)
@@ -193,6 +196,7 @@ public sealed partial class ClassicSurface
         string kind(string id) => id[..(id.LastIndexOf(':') + 1)];
         if (!across && kind(best.Id) == "comp:tab:") best.Id = _profIds.FirstOrDefault(i => i == "comp:tab:" + _profTab) ?? best.Id;
         if (!across && kind(best.Id) == "community:region:") best.Id = "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture);
+        if (!across && kind(best.Id) == "comp:rshow:") best.Id = "comp:rshow:" + _replayShow;
         // (from a fighter on the card: to what its board is chosen by, not to the far end of the page)
         if (key == Key.Right && _profSel.StartsWith("comp:mine:")) best.Id = _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profIds.Contains("comp:fighter") ? "comp:fighter" : best.Id;
         bool next = across && kind(best.Id) == "comp:tab:" && kind(_profSel) == "comp:tab:";
@@ -206,6 +210,10 @@ public sealed partial class ClassicSurface
         "comp:tab:me" => "Your rank and mastery.",
         "comp:tab:ranked" => "The best players in SSBU Arena's ranked matches.",
         "comp:tab:mastery" => "The players with the most mastery points.",
+        "comp:tab:replays" => "Your last 100 SSBU Arena matches, to watch again.",
+        "comp:rshow:all" => "Every recorded match.",
+        "comp:rshow:won" => "The matches you won.",
+        "comp:rshow:lost" => "The matches you lost.",
         "comp:tab:gsp" => "The players with the highest GSP.",
         "community:signin" => Community.AccountMode ? "Sign in with your OpenSmash account." : "Sign in with Discord.",
         "community:cancel" => "Stop signing in.",
@@ -217,6 +225,7 @@ public sealed partial class ClassicSurface
         "community:board" or "community:arena-board" => "Open the whole list in your browser.",
         "community:region:0" => "The best players of every region.",
         "community:retry:ranked" or "community:retry:mastery" or "community:retry:fighter" => "Ask for the leaderboard again.",
+        _ when id.StartsWith("comp:replay:") => "Watch this match.",
         _ when id.StartsWith("comp:mine:") => UiLocale.Format("The best players of {0}.", Mastery.FighterName(id[10..])),
         _ => id.StartsWith("community:region:") ? "The best players of this region." : "",
     });
@@ -703,7 +712,7 @@ public sealed partial class ClassicSurface
         string tab = tabs.Contains(_boardTab) ? _boardTab : tabs[0];
         var st = ProfileIn(g, 1);
         float tw = (cw - gap * (tabs.Count - 1)) / tabs.Count;
-        static (string Name, string Mark) Tab(string tab) => tab switch { "me" => ("You", "person"), "ranked" => ("Ranked", "arena"), "mastery" => ("Mastery", "medal"), _ => ("GSP", "board") };
+        static (string Name, string Mark) Tab(string tab) => tab switch { "me" => ("You", "person"), "ranked" => ("Ranked", "arena"), "mastery" => ("Mastery", "medal"), "replays" => ("Replays", "replays"), _ => ("GSP", "board") };
         string[] names = tabs.Select(t => Tab(t).Name).ToArray();
         float tpx = stack ? 24 * s * Math.Min(1, (tw - 28 * s) / names.Max(n => NameWidth(UiLocale.Text(n), 24 * s))) : TileSize(40 * s, tw, names);
         foreach (int i in Enumerable.Range(0, tabs.Count).OrderBy(i => "comp:tab:" + tabs[i] == _profSel))   // (the selected one last: its frame lies over the others)
@@ -714,11 +723,12 @@ public sealed partial class ClassicSurface
         }
         PopFade(g, st);
         float y = top + tabH + (stack ? 29 : 34) * s;
-        bool asked = tab == "ranked" ? c.RankedAsked : tab == "gsp" ? c.Asked : tab != "mastery" || (c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked);
-        int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : tab == "gsp" ? c.Top.Count : 1;
-        BoardShows(tab + (tab == "ranked" ? c.RankedRegion : tab == "mastery" ? c.BoardFighter : "") + (had > 0 ? "." : asked ? "0" : "?"), tab == "me" ? 0 : had);
+        bool asked = tab == "ranked" ? c.RankedAsked : tab == "replays" ? _replays != null : tab == "gsp" ? c.Asked : tab != "mastery" || (c.BoardFighter != null ? c.FighterAsked : c.TopMasteryAsked);
+        int had = tab == "ranked" ? c.RankedRows?.Count ?? 0 : tab == "mastery" ? (c.BoardFighter != null ? c.FighterRows : c.TopMastery)?.Count ?? 0 : tab == "gsp" ? c.Top.Count : tab == "replays" ? _replayList.Count : 1;
+        BoardShows(tab + (tab == "replays" ? _replayShow : tab == "ranked" ? c.RankedRegion.ToString(CultureInfo.InvariantCulture) : tab == "mastery" ? c.BoardFighter : "") + (had > 0 ? "." : asked ? "0" : "?"), tab == "me" ? 0 : had);
         OwnBelow(MeBelow(tab));
         if (tab == "me") { CardShows(); st = ProfileIn(g, 0, _boardSide, Math.Max(_vaultAt, _cardAt)); PaintAccount(g, x, y, cw, bottom); PopFade(g, st); return; }
+        if (tab == "replays") { PaintReplays(g, x, cw, y, bottom); return; }   // (ReplaysArtwork.cs)
 
         st = ProfileIn(g, 2);
         float pillH = 30 * s, boxW = Math.Min(250 * s, cw * .6f), boxX = x + cw - boxW;
@@ -1159,7 +1169,8 @@ public sealed partial class ClassicSurface
     {
         if (!_fighterPickOpen)
         {
-            if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!ProfileMove(key)) Bump(key); return true; }
+            if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!(ReplaysMove(key) ?? ProfileMove(key))) Bump(key); return true; }
+            if (key == Key.Delete && ReplayToDelete is { } replay) { ReplayDelete(replay); return true; }   // (ReplaysArtwork.cs)
             if (key == Key.Enter && _profSel != "") { Activate(_profSel); return true; }
             return false;
         }
@@ -1194,7 +1205,8 @@ public sealed partial class ClassicSurface
             if (open) return true;
             _fighterQuery = ""; _fighterSel = _fighterFirst = 0; _fighterScroll = 0; _fighterOpenAt = _fighterDrawnAt = Now; _fighterHover = _hover;
         }
-        else if (id.StartsWith("comp:tab:")) { _boardSide = _profIds.IndexOf(id) < _profIds.IndexOf("comp:tab:" + _profTab) ? -1 : 1; _boardTab = id[9..]; SelectProfile(id); }
+        else if (id.StartsWith("comp:tab:")) { _boardSide = _profIds.IndexOf(id) < _profIds.IndexOf("comp:tab:" + _profTab) ? -1 : 1; _boardTab = id[9..]; SelectProfile(id); if (_boardTab == "replays") ReplaysLook(); }
+        else if (ActivateReplays(id)) { }   // (ReplaysArtwork.cs)
         else if (id.StartsWith("comp:pick:") || id.StartsWith("comp:mine:"))
         {
             string? key = id.Length > 10 ? id[10..] : null;

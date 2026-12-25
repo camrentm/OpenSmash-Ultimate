@@ -54,7 +54,7 @@ public sealed partial class ClassicSurface
             float w1 = ArtworkTheme.TextWidth(g, "OPENSMASH", brandFont, 0, false), spread = (w1 - ArtworkTheme.TextWidth(g, "ULTIMATE", smallFont, 0, false) - 2 * s) / 7;
 
             // the player: their picture (or first letter) and name; signed out, the way to sign in
-            bool profile = _view == "profile", signedIn = Community.SignedIn;
+            bool profile = _view is "profile" or "replay", signedIn = Community.SignedIn;
             string who = signedIn ? Community.ShownName ?? "You" : (Community.AccountMode || Community.HasApp) && !Community.Resuming && !Community.Unreachable ? "Sign in" : "Profile";
             float av = 30 * s, room = right - 20 * s - (wx + w1) - navW - 2 * 30 * s;
             var pf = FH(16 * s);
@@ -109,7 +109,7 @@ public sealed partial class ClassicSurface
                     PaintSign(g, before, x - off - l, cy, tall); PaintSign(g, after, x + navW + off, cy, tall); break;
                 }
             }
-            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "rooms" => "nav:settings", "profile" => "", _ => "nav:mods" };
+            string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "rooms" => "nav:settings", "profile" or "replay" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)
             {
                 float w = ArtworkTheme.TextWidth(g, names[i], nf) + lead;

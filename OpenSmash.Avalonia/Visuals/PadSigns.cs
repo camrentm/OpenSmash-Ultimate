@@ -30,14 +30,15 @@ public sealed partial class ClassicSurface
         {
             Key.Enter => PadConfirm(pad).Yes, Key.Escape => PadConfirm(pad).Back, Key.Space => "north", Key.F3 => PadSearch(pad), Key.F10 => "start",
             Key.PageUp => cube ? "lefttrigger" : "leftshoulder", Key.PageDown => cube ? "righttrigger" : "rightshoulder",
-            Key.Home => cube ? "cstick" : one ? "" : "lefttrigger", Key.End => cube || one ? "" : "righttrigger", _ => "",   // (the C-stick is one sign for both ways)
+            Key.Home => cube ? "cstick" : one ? "" : "lefttrigger", Key.End => cube || one ? "" : "righttrigger",   // (the C-stick is one sign for both ways)
+            Key.Left => "level", Key.Up => "upright", _ => "",   // (so is the D-pad, or a single Joy-Con's stick)
         };
     }
     /// <summary>the sign of what the player would press for this key; null: the mouse is used, or the controller has no such button</summary>
     Sign? SignFor(Key key)
     {
         if (_used == UsedLast.Keys)
-            return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.PageDown => "PgDn", Key.Delete => "Del", _ => "" } is { Length: > 0 } cap ? new(SignSet.Keys, cap, cap == "Enter" ? "" : cap) : null;
+            return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.PageDown => "PgDn", Key.Delete => "Del", Key.H or Key.S => key.ToString(), Key.Left or Key.Right or Key.Up or Key.Down => key.ToString(), _ => "" } is { Length: > 0 } cap ? new(SignSet.Keys, cap, cap is "Enter" or "Left" or "Right" or "Up" or "Down" ? "" : cap) : null;
         return _used == UsedLast.Pad && _usedPad is { } pad && ControlFor(pad, key) is { Length: > 0 } control ? SignOn(pad, control) : null;
     }
     internal static Sign SignOn(PadDevice pad, string control)
@@ -61,19 +62,20 @@ public sealed partial class ClassicSurface
     internal static string SignName(Sign sign) => sign switch
     {
         { Control: "cstick" } => "C-stick",
+        { Control: "level" or "upright" } => UiLocale.Text(sign.Set == SignSet.Sideways ? "Left stick" : "D-pad"),
         { Text: "+" } => UiLocale.Text("Plus button"), { Text: "-" } => UiLocale.Text("Minus button"),
         { Text: not "" } => sign.Text,
-        { Set: SignSet.Keys } => sign.Control,
+        { Set: SignSet.Keys } => sign.Control == "Enter" ? "Enter" : UiLocale.Text(sign.Control + " arrow"),
         { Control: "start" } => sign.Set == SignSet.Sony ? "Options" : "Menu",
         { Set: SignSet.Sony } => UiLocale.Text(sign.Control switch { "south" => "Cross", "east" => "Circle", "west" => "Square", _ => "Triangle" }),
         _ => UiLocale.Text(PadProfile.SourceLabel(sign.Control)),
     };
 
-    static bool RoundSign(Sign sign) => sign.Control is "south" or "east" or "west" or "north" or "cstick" || sign.Text is "+" or "-" || sign is { Control: "start", Set: SignSet.Xbox, Text: "" };
+    static bool RoundSign(Sign sign) => sign.Control is "south" or "east" or "west" or "north" or "cstick" or "level" or "upright" || sign.Text is "+" or "-" || sign is { Control: "start", Set: SignSet.Xbox, Text: "" };
     // How wide a sign is that is z high.
     float SignWidth(Sign sign, float z) => MathF.Ceiling(RoundSign(sign) ? z : sign switch
     {
-        { Set: SignSet.Keys, Text: "" } => z * 1.3f,
+        { Set: SignSet.Keys, Control: "Enter" } => z * 1.3f, { Set: SignSet.Keys, Text: "" } => z,
         { Text: "" } => z * 1.12f,
         { Set: SignSet.Keys } => Math.Max(z, PrintedWidth(sign.Text, z * .46f) + z * .5f),
         { Control: "start" } => PrintedWidth(sign.Text, z * .44f) + z * .62f,
@@ -110,11 +112,18 @@ public sealed partial class ClassicSurface
         void Disc(Color c) => Shape(o => ArcLine(cx, cy, r + o, 0, 360), c);
         void Say(string text, float px, float tx, float ty, Color c) => PaintPrinted(g, text, tx, ty, px, c);
 
+        void Way(float ax, float ay, float size, string to)
+        {   // (a triangle that points that way)
+            var (dx, dy) = to switch { "Left" => (-1, 0), "Right" => (1, 0), "Up" => (0, -1), _ => (0, 1) };
+            Poly(g, OptInk, (ax + dx * size, ay + dy * size), (ax - dx * size * .6f - dy * size, ay - dy * size * .6f + dx * size), (ax - dx * size * .6f + dy * size, ay - dy * size * .6f - dx * size));
+        }
+
         if (sign.Set == SignSet.Keys)
         {   // a key seen from a little below: its top, and its front as a darker line under it
             Shape(o => Plate(x - o, y - o, w + 2 * o, z + 2 * o, z * .2f + o), Color.FromArgb(255, 158, 170, 181));
             Poly(g, SignPale, Plate(x, y, w, z * .86f, z * .2f)); float my = y + z * .43f;
             if (sign.Text != "") { Say(sign.Text, z * .46f, cx, my, OptInk); return; }
+            if (sign.Control != "Enter") { Way(cx, my, z * .2f, sign.Control); return; }
             // (Enter's arrow: down, then to the left)
             float a = z * .3f, k = z * .1f, top = my - z * .2f, low = my + z * .1f;
             Poly(g, OptInk, (cx + a - k, top), (cx + a, top), (cx + a, low + k / 2), (cx - a + k, low + k / 2), (cx - a + k, low - k / 2), (cx + a - k, low - k / 2));
@@ -125,6 +134,13 @@ public sealed partial class ClassicSurface
         {   // yellow, with the two ways it is pushed
             Disc(Color.FromArgb(255, 252, 205, 62)); Say("C", z * .42f, cx, cy, OptInk);
             foreach (int way in new[] { -1, 1 }) Poly(g, OptInk, (cx - z * .13f, cy + way * z * .285f), (cx + z * .13f, cy + way * z * .285f), (cx, cy + way * z * .41f));
+            return;
+        }
+        if (sign.Control is "level" or "upright")
+        {   // the D-pad, or a single Joy-Con's stick, with the two ways that are meant
+            if (sign.Set == SignSet.Sideways) Disc(SignPale);
+            else { float a = z * .185f; Shape(o => [(cx - a - o, y - o), (cx + a + o, y - o), (cx + a + o, cy - a - o), (x + z + o, cy - a - o), (x + z + o, cy + a + o), (cx + a + o, cy + a + o), (cx + a + o, y + z + o), (cx - a - o, y + z + o), (cx - a - o, cy + a + o), (x - o, cy + a + o), (x - o, cy - a - o), (cx - a - o, cy - a - o)], SignPale); }
+            if (sign.Control == "level") { Way(cx - z * .31f, cy, z * .11f, "Left"); Way(cx + z * .31f, cy, z * .11f, "Right"); } else { Way(cx, cy - z * .31f, z * .11f, "Up"); Way(cx, cy + z * .31f, z * .11f, "Down"); }
             return;
         }
         if (sign.Text is "+" or "-") { Disc(SignPale); PlusMinus(g, sign.Text, cx, cy, z * .25f, OptInk); return; }
@@ -210,7 +226,7 @@ public sealed partial class ClassicSurface
     // The order they have on every page: confirm, back, what is done to the chosen thing, search, start, then the page. Where there
     // is no room, what one can do without goes first: turning pages (the arrows lead there too), the search, start, then back, which is
     // the same everywhere. What is done to the chosen thing stays: with a controller nothing else on the page tells of it.
-    static readonly (Key Key, int Keep)[] HintOrder = [(Key.Enter, 6), (Key.Escape, 5), (Key.Space, 7), (Key.Delete, 7), (Key.F3, 3), (Key.F10, 4), (Key.PageUp, 2), (Key.Home, 1)];
+    static readonly (Key Key, int Keep)[] HintOrder = [(Key.Enter, 6), (Key.Escape, 5), (Key.Space, 7), (Key.Delete, 7), (Key.H, 4), (Key.F3, 3), (Key.F10, 4), (Key.S, 4), (Key.Left, 3), (Key.Up, 2), (Key.PageUp, 2), (Key.Home, 1)];
     internal Hint[] Hints()
     {
         if (_used == UsedLast.Mouse) return [];
@@ -219,7 +235,7 @@ public sealed partial class ClassicSurface
         foreach (var (key, keep) in HintOrder)
         {
             if (!does.TryGetValue(key, out var what)) continue;
-            Key? other = key switch { Key.PageUp => Key.PageDown, Key.Home => Key.End, _ => null };
+            Key? other = key switch { Key.PageUp => Key.PageDown, Key.Home => Key.End, Key.Left => Key.Right, Key.Up => Key.Down, _ => null };
             Sign[] signs = [.. new[] { SignFor(key), other is { } o ? SignFor(o) : null }.OfType<Sign>()];
             if (signs.Length > 0) hints.Add(new(signs, what, keep));
         }
@@ -243,6 +259,12 @@ public sealed partial class ClassicSurface
             if (pad && folders.Ready) does[Key.F10] = folders.Files != null ? "Add" : "Use this folder";
             return;
         }
+        if (ReplayReady && !HasPrompt)
+        {   // (ReplayArtwork.cs)
+            does[Key.Enter] = _replayPlays ? "Pause" : "Play"; does[Key.Escape] = "Back"; does[pad ? Key.Space : Key.H] = "Hitboxes"; does[pad ? Key.F10 : Key.S] = "Stats";
+            does[Key.Left] = _replayPlays ? "2 seconds" : "Frame by frame"; does[Key.Up] = "Speed"; does[pad ? Key.Home : Key.PageUp] = "Knockout";
+            return;
+        }
         if (_sticks?.Measuring == true) { does[Key.Escape] = "Cancel"; return; }
         if (_editRow != null && !HasPrompt) { does[Key.Enter] = "Done"; does[Key.Escape] = "Cancel"; return; }   // (SettingsEdit.cs)
         if (HasPrompt)
@@ -262,6 +284,7 @@ public sealed partial class ClassicSurface
         if (_view != "play" || _playOpen != "") does[Key.Escape] = _view == "mods" && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back";   // (it empties the search first)
         if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && _openDropdownKey == null) does[Key.PageUp] = "Page";
         bool mod = _view == "mods" && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count;
+        if (ReplayToDelete != null) does[pad ? Key.Space : Key.Delete] = "Delete";   // (ReplaysArtwork.cs)
         if (!pad) { if (CanReset) does[Key.Delete] = "Reset"; if (mod) does[Key.Delete] = "Remove"; return; }
         if (CanReset) does[Key.Space] = "Reset";
         if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy) does[Key.F10] = "Reset all";
