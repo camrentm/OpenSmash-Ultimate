@@ -286,7 +286,8 @@ static inline void dm_rule(const DebugMatch *m, uint8_t *block) {
     if (m->rule >= 0) {
         block[2] = block[0x14] = block[0x1e] = (uint8_t)m->rule;
         block[0x1a] = (uint8_t)!m->rule;
-        if (m->rule == 1 && m->stock > 0) block[0x4c] = (uint8_t)m->stock;
+        if (!m->rule) block[0x4c] = 0;
+        else if (m->stock > 0) block[0x4c] = (uint8_t)m->stock;
     }
     if (m->time > 0) fight_put32(block + 0x48, (uint32_t)m->time * 3600);      /* (25200 is 7 minutes) */
     if (m->seconds > 0) fight_put32(block + 0x48, (uint32_t)m->seconds * 60);
