@@ -235,6 +235,7 @@ class StackLandingTests(unittest.TestCase):
         self.assertEqual(source.count('guarded_compute_pipeline('), 3)
         self.assertEqual(source.count('compile_thread('), 4)   # (its definition, the makers, the preparation, the warm threads)
         self.assertIn('vk_landing_report(line);', source)
+        self.assertEqual(source.count('compile_mem_watch_go();'), 1)   # (a compile that takes memory without end ends the game: SSBU_VK_COMPILE_MEM_MB)
 
     def skip_program(self):
         skip = block('/* SSBU_VK_SKIP_PIPE: record sums', 'static DWORD WINAPI maker_main')

@@ -5160,6 +5160,59 @@ void vk_match_wait(void) {
 }
 
 /* The start's last step (the makers run): the list opened, and the warm threads started on it. */
+/* SSBU_VK_COMPILE_MEM_MB=<n> (default 4096, 0: off): a pipeline whose compile takes the process's memory without end.
+ * On an RTX 5070 Laptop (driver 596.49, 2026-12-25) two pipelines of the warm start's list (0b5c30ad and 03704bcb, one
+ * pixel program, two vertex programs) never came back from vkCreateGraphicsPipelines: with one of them alone at the
+ * driver the process grew by 3 GB a second, from 2.4 to 12.7 GB in 3.7 s, until a limit set for the run ended it (a run
+ * without one reached 51 GB in use, 168 GB committed, and the driver's "LLVM ERROR: out of memory"). A compile cannot
+ * be taken back from the driver, so the process cannot be kept: when the process has grown by n MB since a pipeline
+ * that has been at the driver for 1.5 s or more was first seen there, every such pipeline goes to vulkan_skip_auto.txt
+ * (left out from the next start on, as a pipeline the driver crashed on) and the game ends with a message, before the
+ * computer runs out of memory. Looked at five times a second, only while a compile is that old. */
+static DWORD WINAPI compile_mem_watch(void *limit_mb) {
+    u64 limit = (u64)(uintptr_t)limit_mb << 20;
+    static struct { u64 since, bytes; } seen[MAKING_SLOTS];
+    for (;;) {
+        Sleep(200);
+        u64 tick = GetTickCount64(), now = 0;
+        LONG n = making_n < MAKING_SLOTS ? making_n : MAKING_SLOTS, over = -1;
+        for (LONG i = 0; i < n; i++) {
+            u64 since = making[i].since;
+            if (!making[i].busy || tick - since < 1500) { seen[i].since = 0; continue; }
+            if (!now) now = private_bytes();
+            if (seen[i].since != since) { seen[i].since = since; seen[i].bytes = now; continue; }
+            if (now >= seen[i].bytes + limit && making[i].busy && making[i].since == since) over = i;
+        }
+        if (over < 0) continue;
+        char names[600];
+        int at = 0;
+        names[0] = 0;
+        for (LONG i = 0; i < n; i++) {   /* (every compile that old: two of them were at the driver together) */
+            if (!seen[i].since || !making[i].busy || making[i].since != seen[i].since) continue;
+            u64 v = making[i].sum ? making[i].sum : making[i].vs;
+            skip_add(v);
+            if (at < (int)sizeof names - 80)
+                at += snprintf(names + at, sizeof names - (size_t)at, "%s%08x (vs %016llx ps %016llx, %.1f s)", at ? ", " : "", making[i].sum,
+                               (unsigned long long)making[i].vs, (unsigned long long)making[i].ps, (tick - making[i].since) / 1000.0);
+        }
+        if (warm_marker[0]) DeleteFileA(warm_marker);   /* (not a driver crash: the next warm start is not capped for it) */
+        rt_fatal("the graphics driver's compiler took %llu MB of memory on one pipeline and did not stop (Vulkan; the process is at %llu MB): %s. "
+                 "The game ends here before the computer runs out of memory. Start it again: %s from now on (draws that need it are skipped; %s). "
+                 "SSBU_VK_COMPILE_MEM_MB=0 turns this off.", (unsigned long long)((now - seen[over].bytes) >> 20), (unsigned long long)(now >> 20), names,
+                 auto_skip_off == 0 && auto_skip_path[0] ? "it is left out" : "SSBU_VK_AUTO_SKIP=0, so it is not left out",
+                 auto_skip_path[0] ? auto_skip_path : "no skip file");
+    }
+}
+static void compile_mem_watch_go(void) {
+    static LONG once;
+    if (InterlockedExchange(&once, 1)) return;
+    const char *e = getenv("SSBU_VK_COMPILE_MEM_MB");
+    long mb = e && *e ? atol(e) : 4096;
+    if (mb <= 0) return;
+    HANDLE w = CreateThread(NULL, 0, compile_mem_watch, (void *)(uintptr_t)mb, 0, NULL);
+    if (w) CloseHandle(w);
+}
+
 static void warm_start(void) {
     char list[1100];
     int again = 0;
@@ -7456,6 +7509,7 @@ static const GfxBackend *start_backend(char *why, size_t size, int automatic) {
             driver, props.driverVersion, float_controls ? ", float controls" : "", nframes, render_scale, have_immediate ? " immediate" : "",
             have_mailbox ? " mailbox" : "");
     rt_crash_module_hook = warm_crash_note;   /* (a driver crash: the warm start's marker, or lost_note outside it) */
+    compile_mem_watch_go();   /* (a compile that takes memory without end: SSBU_VK_COMPILE_MEM_MB) */
     makers_start();
     warm_start();
     if (limits_vendor == 0x10de) nv_cache_check(1);
