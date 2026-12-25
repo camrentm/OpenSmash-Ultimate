@@ -97,6 +97,7 @@ else:
         calls=File.ReadAllLines(p.PathIn("calls.txt"));Check(calls.Contains("refresh")&&!calls.Contains("build"),"DLL-only change refreshes plugins without rebuilding game");
         Status(refresh:"plugin DLL stale");check=Invoke(window,"CheckExternalChanges",false,true);PumpUntil(()=>surface.HasPrompt||check.IsCompleted);surface.Activate("plugin_prompt:cancel");Finish(check);
         check=Invoke(window,"CheckExternalChanges",false,false);Finish(check);Check(!surface.HasPrompt,"cancelled prompt is not repeated on every focus event");
+        Finish(Invoke(window,"Action","mods:refresh"));Check(!surface.HasPrompt,"nor with every visit to Mods");
         var playCheck=(Task<bool>)typeof(MainWindow).GetMethod("PrepareExternalChanges",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,[true,false])!;
         PumpUntil(()=>surface.HasPrompt||playCheck.IsCompleted);Check(surface.HasPrompt,"Play rechecks a dismissed stale-plugin warning");surface.Activate("plugin_prompt:play");Finish(playCheck);Check(playCheck.Result,"Play anyway preserves original bypass choice");
         surface.SetLaunchMode("vanilla");Status("mod plugin needs linking");

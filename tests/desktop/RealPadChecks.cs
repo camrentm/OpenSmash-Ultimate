@@ -126,7 +126,7 @@ for line in sys.stdin:
                 string on = On(); if (on == to) return;
                 var hits = Hits(); var me = hits.LastOrDefault(h => Row(h.Id) == on).R; var there = hits.LastOrDefault(h => Row(h.Id) == to).R;
                 float dx = there.X + there.Width / 2 - me.X - me.Width / 2, dy = there.Y + there.Height / 2 - me.Y - me.Height / 2;
-                string[] order = on.StartsWith("set:") ? ["down", "up"] : there.Width == 0 ? ways : [.. ways.OrderByDescending(d => d switch { "right" => dx, "left" => -dx, "down" => dy, _ => -dy })];
+                string[] order = on.StartsWith("modtoggle:") && to.StartsWith("modtoggle:") ? [int.Parse(on[10..]) > int.Parse(to[10..]) ? "up" : "down"] : on.StartsWith("set:") ? ["down", "up"] : there.Width == 0 ? ways : [.. ways.OrderByDescending(d => d switch { "right" => dx, "left" => -dx, "down" => dy, _ => -dy })];
                 if (on.StartsWith("sticks:") || s.RemapFocus.EndsWith("STICK")) order = [.. order.OrderBy(d => d == "left")];   // (out of the sticks and to the categories)
                 string? way = null; var from = new Queue<(string At, string First)>(order.Select(d => (on, d))); var been = new HashSet<string> { on };
                 while (way == null && from.TryDequeue(out var q))
@@ -142,7 +142,8 @@ for line in sys.stdin:
         bool Ready() => doing.IsCompleted && !s.OperationRunning;
         // (the first time on Mods: the plugins that mods need are not there)
         async Task Questions() { await Until(Ready, 20); for (int i = 0; i < 3 && s.HasPrompt; i++) { Console.WriteLine($"   asks: {Asked()} ({On()})"); await Press("b"); await Until(Ready, 20); } }
-        async Task Page(string view) { string[] order = ["play", "mods", "news", "settings", "profile"]; for (int i = 0; i < 8 && s.CurrentView != view; i++) { await Press(Array.IndexOf(order, s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); if (s.CurrentView == "mods") await Questions(); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
+        // (inside Controls the shoulders only light up on the drawing: out of it first)
+        async Task Page(string view) { string[] order = ["play", "mods", "news", "settings", "profile"]; for (int i = 0; i < 4 && s.OnPadPage && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 8 && s.CurrentView != view; i++) { await Press(Array.IndexOf(order, s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); if (s.CurrentView == "mods") await Questions(); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
         async Task Category(string tab) { await Page("settings"); for (int i = 0; i < 4 && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 12 && Tab() != tab; i++) await Press("down"); if (Tab() != tab) throw new Exception(tab + " is not reached"); await Press("right"); await Task.Delay(300); }
         async Task Type(string text) { foreach (char c in text) if (c == ' ') await Press("y"); else await Do("key:" + c); }
 
@@ -193,7 +194,7 @@ for line in sys.stdin:
             // the long list, the search, and what was chosen
             await Go("modtoggle:0"); await Press("rt"); string far = On(); await Send("right 0 1", 200); await Send("right 0 0", 300); string farther = On(); int Line(string id) => int.TryParse(id.Split(':')[^1], out int n) ? n : -1;
             Check(Line(far) > 1 && Line(farther) > Line(far), $"mods: RT, then the right stick jump down the list ({far}, {farther})"); await Task.Delay(300); Check(Hits().Any(h => h.Id == farther), "mods: what is chosen is in sight");
-            await Press("rb"); await Task.Delay(700); Check(s.CurrentView == "news", "pages: RB goes to News"); await Press("lb"); await Task.Delay(900); Check(s.CurrentView == "mods" && On() == farther, $"pages: LB comes back to the same mod ({On()})");
+            await Press("rb"); await Task.Delay(700); Check(s.CurrentView == "news", "pages: RB goes to News"); await Press("lb"); await Task.Delay(400); await Until(Ready, 20); await Task.Delay(500); Check(!s.HasPrompt, "mods: a question answered with Later is not asked again on the next visit"); if (s.HasPrompt) await Press("b"); Check(s.CurrentView == "mods" && On() == farther, $"pages: LB comes back to the same mod ({On()})");
             await Send("right 0 -1", 1500); await Send("right 0 0", 300); Check(On().StartsWith("act:") || Line(On()) == 0, $"mods: the right stick held up runs back to the top ({On()})");
             await Press("x"); Check(s.BoardText != null, "search: the left button opens the keyboard"); await Type("mod 17"); Picture("search"); await Press("start"); await Task.Delay(300);
             Check((string)Get("_modFind")! == "mod 17" && ((System.Collections.ICollection)Get("_modLines")!).Count == 1, $"search: finds one mod (\"{Get("_modFind")}\")"); await Press("b"); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "search: B clears it first");
@@ -212,11 +213,14 @@ for line in sys.stdin:
             await Press("left"); Check((string?)Get("_editRow") == "volume" && (string)Get("_editValue")! != shown, $"plugged in again: goes on where it was ({shown}, {Get("_editValue")})"); await Press("b"); Check(s.GetSetting("volume") == was && Get("_editRow") == null, "plugged in again: B still puts the old value back");
             await Category("Controls"); await Until(() => s.RemapFocus != "", 3); await Do("remap:set:Y"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(500); Picture("unplugged-waiting"); Check(s.Remap?.Capturing == null, $"unplugged while Controls waits for a button: it stops waiting ({s.Remap?.Capturing})");
             await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); Picture("plugged-controls"); await Press("down"); string on = On(); await Press("up"); Check(s.OnPadPage && on != "" && On() != "" && s.Remap?.Selected != null, $"plugged in again: Controls can be used ({on}, {On()}, {s.Remap?.Selected})"); await Press("b"); if (!s.InColumn) await Press("b"); Check(s.InColumn, "plugged in again: B goes back");
+            await Press("right"); await Do("sticks:open"); await Do("sticks:calibrate:0"); Check(s.Sticks?.Measuring == true, "a calibration starts"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(1200); Check(s.Sticks?.Measuring != true, "unplugged while a stick is measured: it stops");
+            await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); for (int i = 0; i < 3 && !s.InColumn; i++) await Press("b"); Check(s.InColumn, "plugged in again: B leads out of the sticks");
             // the D-pad held while the cable is pulled: nothing runs on
             await Page("mods"); await Go("modtoggle:0"); await Send("down down", 600); Unplug(); await Until(() => Pads().Count == 0, 6); string at = On(); await Task.Delay(700); Check(On() == at, $"unplugged with the D-pad held: it stops ({at}, {On()})"); await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(400);
         }
         async Task Game()
-        {
+        {   // (a tool that finds nothing to do before the start: the real one wants the game's own files)
+            File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
             await Page("play"); string panel = "play:open:vanilla"; await Do(panel); await Task.Delay(500); string first = On(); Picture("play-menu"); File.Delete(In("window")); await Press("a");
             Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
             await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game");
