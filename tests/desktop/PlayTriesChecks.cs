@@ -186,7 +186,7 @@ static class PlayTriesChecks
                 if (random.Next(5) == 0) Press(control, .05);
                 if (random.Next(12) == 0) { World(); if (random.Next(2) == 0) Paint(.05); }
                 for (int n = later.Count - 1; n >= 0; n--) { later[n] = (later[n].In - 1, later[n].Do); if (later[n].In <= 0) { var then = later[n].Do; later.RemoveAt(n); then(); if (random.Next(2) == 0) Paint(.03); } }
-                if (s.CurrentView is not ("play" or "presets" or "mods") && random.Next(4) == 0 || i % 50 == 49)
+                if (s.CurrentView is not ("play" or "presets" or "mods" or "mods_home") && random.Next(4) == 0 || i % 50 == 49)
                 {   // (back, and nothing else, leads to the panels)
                     foreach (var (_, then) in later.ToArray()) then(); foreach (var (_, then) in later.Skip(0).ToArray()) then(); later.Clear();
                     s.StartingGame = s.GameRunning = false; Paint(1); Did("out:"); string start = s.CurrentView;

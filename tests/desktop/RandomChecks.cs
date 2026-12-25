@@ -33,7 +33,7 @@ static class RandomChecks
             Frame(.1);
             for (int i = 0; i < steps; i++)
             {
-                if (s.IsInstaller || i % 40 == 0) s.Navigate(new[] { "play", "mods", "news", "settings", "profile", "presets", "remap" }[i / 40 % 7]);
+                if (s.IsInstaller || i % 40 == 0) s.Navigate(new[] { "play", "mods", "news", "settings", "profile", "presets", "remap", "mods_home" }[i / 40 % 8]);
                 seen.Add(s.CurrentView); int what = random.Next(100);
                 if (what < 55) { var key = Keys[random.Next(Keys.Length)]; Did(key.ToString()); s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s }); }
                 else if (what < 90)

@@ -503,6 +503,7 @@ static class Program
         await ArenaChecks.Run(Check);   // (SSBU Arena for the Ranked card: ArenaChecks.cs)
         ReplayChecks.Run(Check);   // (the matches SSBU Arena recorded: ReplayChecks.cs)
         ModelChecks.Run(Check);   // (their models: ModelChecks.cs)
+        LaunchPresetChecks.Run(Check);   // (the player's own mods around a preset: LaunchPresetChecks.cs)
         // ---- versions
         Check(SemVer.Parse("0.5.0") > SemVer.Parse("0.5.0-rc.2"), "release newer than its rc");
         Check(SemVer.Parse("0.5.0-rc.10") > SemVer.Parse("0.5.0-rc.2"), "numeric pre-release parts");

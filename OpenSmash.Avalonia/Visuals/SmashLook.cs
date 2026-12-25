@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     Color PageColor() => PageColor(_view);
     Color PageColor(string view) => view switch
     {
-        "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 20, 142, 176),
+        ModsHome or "mods" or "mods_browser" or "setup_modding" or "presets" => ModsTeal,
         "news" => NewsYellow,
         "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
@@ -61,7 +61,7 @@ public sealed partial class ClassicSurface
     // The light page behind everything but Play: two wide soft curves at the sides.
     void PaintBackdrop(Graphics g, int W, int H)
     {
-        if (!IsInstaller && _view == "play") return;   // (Play covers all of it: PaintPlayPage)
+        if (!IsInstaller && _view is "play" or ModsHome) return;   // (they cover all of it: PaintPlayPage, PaintModsHome)
         PaintBackdropOnce(g, W, H);   // (Skia is quicker at the large curves than at copying a kept picture of them)
     }
     void PaintBackdropOnce(Graphics g, int W, int H)
@@ -139,7 +139,7 @@ public sealed partial class ClassicSurface
         if (parent != null)   // (a long name in a narrow window: smaller, so that it keeps clear of the edge)
         { float all = ArtworkTheme.TextWidth(g, parent, FH(px)) + ArtworkTheme.TextWidth(g, title, FH(px)), room = W - Math.Max(Gutter * s, BackWidth + 12 * s) - 66 * s; if (all > room) px *= Math.Max(.6f, room / all); }
         // (a page of its own has its mark before its name; one under another has the way back in the corner)
-        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
+        string mark = parent != null ? "" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
         float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
         var f = FH(px);

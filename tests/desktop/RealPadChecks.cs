@@ -105,7 +105,7 @@ for line in sys.stdin:
             string hover = (string)Get("_hover")!; int sel = (int)Get("_sel")!; if (s.HasPrompt || s.BoardText != null) return hover;
             switch (s.CurrentView)
             {
-                case "play": var choices = (string[])Of("PlayChoices")!; return choices[Math.Clamp(sel, 0, choices.Length - 1)];
+                case "play" or "mods_home": var choices = (string[])Of("MenuChoices")!; return choices[Math.Clamp(sel, 0, choices.Length - 1)];
                 case "news": return "news:" + Get("_newsSel");
                 case "profile": return (string)Get("_profSel")!;
                 case "presets": return (string)Get("_presetFocus")! is { Length: > 0 } f ? f : "ps:sel:" + Get("_presetEdit");
@@ -176,7 +176,7 @@ for line in sys.stdin:
         // (the first time on Mods: the plugins that mods need are not there)
         async Task Questions() { await Until(Ready, 20); for (int i = 0; i < 3 && s.HasPrompt; i++) { Console.WriteLine($"   asks: {Asked()} ({On()})"); await Press("b"); await Until(Ready, 20); } }
         // (inside Controls the shoulders only light up on the drawing: out of it first)
-        async Task Page(string view) { string[] order = ["play", "mods", "news", "settings", "profile"]; for (int i = 0; i < 4 && s.OnPadPage && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 8 && s.CurrentView != view; i++) { await Press(Array.IndexOf(order, s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); if (s.CurrentView == "mods") await Questions(); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
+        async Task Page(string view) { string[] order = ["play", "mods", "news", "settings", "profile"]; for (int i = 0; i < 4 && s.OnPadPage && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 8 && s.CurrentView != view; i++) { if (view == "mods" && s.CurrentView == "mods_home") { await Do("hub:mods"); await Task.Delay(500); continue; } await Press(Array.IndexOf(order, s.CurrentView is "mods_home" or "presets" ? "mods" : s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); if (s.CurrentView == "mods_home") await Questions(); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
         async Task Category(string tab) { await Page("settings"); for (int i = 0; i < 4 && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 12 && Tab() != tab; i++) await Press("down"); if (Tab() != tab) throw new Exception(tab + " is not reached"); await Press("right"); await Task.Delay(300); }
         async Task Type(string text) { foreach (char c in text) if (c == ' ') await Press("y"); else await Do("key:" + c); }
 
@@ -227,17 +227,17 @@ for line in sys.stdin:
             // the long list, the search, and what was chosen
             await Go("modtoggle:0"); await Press("rt"); string far = On(); await Send("right 0 1", 200); await Send("right 0 0", 300); string farther = On(); int Line(string id) => int.TryParse(id.Split(':')[^1], out int n) ? n : -1;
             Check(Line(far) > 1 && Line(farther) > Line(far), $"mods: RT, then the right stick jump down the list ({far}, {farther})"); await Task.Delay(300); Check(Hits().Any(h => h.Id == farther), "mods: what is chosen is in sight");
-            await Press("rb"); await Task.Delay(700); Check(s.CurrentView == "news", "pages: RB goes to News"); await Press("lb"); await Task.Delay(400); await Until(Ready, 20); await Task.Delay(500); Check(!s.HasPrompt, "mods: a question answered with Later is not asked again on the next visit"); if (s.HasPrompt) await Press("b"); Check(s.CurrentView == "mods" && On() == farther, $"pages: LB comes back to the same mod ({On()})");
+            await Press("rb"); await Task.Delay(700); Check(s.CurrentView == "news", "pages: RB goes to News"); await Press("lb"); await Task.Delay(400); await Until(Ready, 20); await Task.Delay(500); Check(!s.HasPrompt, "mods: a question answered with Later is not asked again on the next visit"); if (s.HasPrompt) await Press("b"); Check(s.CurrentView == "mods_home" && On() == "hub:mods", $"pages: LB comes back to the Mods menu ({On()})"); await Press("a"); await Task.Delay(600); Check(s.CurrentView == "mods" && On() == farther, $"pages: Your mods opens on the same mod ({On()})");
             await Send("right 0 -1", 1500); await Send("right 0 0", 300); Check(On().StartsWith("act:") || Line(On()) == 0, $"mods: the right stick held up runs back to the top ({On()})");
             await Press("x"); Check(s.BoardText != null, "search: the left button opens the keyboard"); await Type("mod 17"); Picture("search"); await Press("start"); await Task.Delay(300);
             Check((string)Get("_modFind")! == "mod 17" && ((System.Collections.ICollection)Get("_modLines")!).Count == 1, $"search: finds one mod (\"{Get("_modFind")}\")"); await Press("b"); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "search: B clears it first");
         }
         async Task PresetPages()
         {
-            await Do("act:presets"); await Task.Delay(600); int had = Presets().Presets.Count; foreach (int i in new[] { 1, 2 }) { await Do("ps:new"); await Do("ps:ask:current"); await Task.Delay(300); }
+            if (s.CurrentView == "mods") { await Press("b"); await Task.Delay(600); } await Do("act:presets"); await Task.Delay(600); int had = Presets().Presets.Count; foreach (int i in new[] { 1, 2 }) { await Do("ps:new"); await Do("ps:ask:save"); await Task.Delay(300); }
             Check(Presets().Presets.Count == had + 2, "presets: two are made"); for (int i = 0; i < 6 && !On().StartsWith("ps:sel:"); i++) await Press("left"); string chosen = On(); Picture("presets"); await Press("y"); Check(s.HasPrompt && On() == "modal:no", "presets: the upper button asks first"); Picture("presets-delete");
             await Press("b"); Check(!s.HasPrompt && Presets().Presets.Count == had + 2 && s.CurrentView == "presets", "presets: B keeps it"); await Press("y", "right", "a"); await Task.Delay(300);
-            Check(Presets().Presets.Count == had + 1 && !Presets().Presets.Any(p => "ps:sel:" + p.Id == chosen), "presets: Delete deletes that one"); await Press("b"); await Task.Delay(600); Check(s.CurrentView == "mods" && On() == "act:presets", $"presets: B goes back to its tile ({On()})");
+            Check(Presets().Presets.Count == had + 1 && !Presets().Presets.Any(p => "ps:sel:" + p.Id == chosen), "presets: Delete deletes that one"); await Press("b"); await Task.Delay(600); Check(s.CurrentView == "mods_home" && On() == "act:presets", $"presets: B goes back to its button ({On()})");
         }
         async Task Plugging()
         {

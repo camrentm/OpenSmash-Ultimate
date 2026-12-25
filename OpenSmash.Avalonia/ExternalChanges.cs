@@ -22,6 +22,8 @@ public sealed partial class MainWindow
                 await EnsureToolsPython();
             }
             if(_closed||Surface.IsInstaller||Surface.HasPrompt)return;
+            await OwnModsHome();   // (after a preset was played by a launcher that is gone, or a game that outlived it: MainWindow.Presets.cs)
+            if(_closed||Surface.HasPrompt)return;
             await PrepareExternalChanges(forPlay:false,force);
         }
         catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}

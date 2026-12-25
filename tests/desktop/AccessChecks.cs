@@ -46,7 +46,7 @@ static class AccessChecks
             int Moves(Action change) { Picture(9); change(); var way = new[] { Picture(.02), Picture(.08), Picture(.1), Picture(.13) }; var rest = Picture(30); return way.Skip(1).Count(p => !p.SequenceEqual(rest)); }
             (string What, Action Do)[] changes =
             [
-                ("Mods opens", () => s.Navigate("mods")), ("Settings opens", () => s.Navigate("settings")), ("Presets opens", () => s.Navigate("presets")), ("Play opens", () => s.Navigate("play")),
+                ("Mods opens", () => s.Navigate("mods_home")), ("Your mods opens", () => s.Navigate("mods")), ("Settings opens", () => s.Navigate("settings")), ("Presets opens", () => s.Navigate("presets")), ("Play opens", () => s.Navigate("play")),
                 ("a menu of Play opens", () => s.OpenPlayMenu("vanilla")), ("and closes", () => s.OpenPlayMenu("")), ("a question comes", () => s.Confirm("Delete it?", "It can't be undone.", () => { }, "Delete")),
             ];
             s.Calm = false; int before = changes.Count(c => Moves(c.Do) > 0); s.Activate("modal:no");
@@ -71,7 +71,7 @@ static class AccessChecks
             s.SetNews([.. Enumerable.Range(0, 4).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = "Words." })]);
             (string Page, Action Open)[] pages =
             [
-                .. new[] { "play", "mods", "setup_modding", "news", "rooms", "settings" }.Select(v => (v, (Action)(() => s.Navigate(v)))),
+                .. new[] { "play", "mods_home", "mods", "setup_modding", "news", "rooms", "settings" }.Select(v => (v, (Action)(() => s.Navigate(v)))),
                 ("a menu of Play", () => { s.Navigate("play"); s.OpenPlayMenu("vanilla"); }), ("the controls", () => { s.Navigate("settings"); s.Activate("tab:2"); }), ("setup", () => s.Navigate("setup")),
                 ("a question", () => s.Confirm("Delete it?", "It can't be undone.", () => { }, "Delete")),
             ];
@@ -104,7 +104,7 @@ static class AccessChecks
             s.SetMods("{\"mods\":[{\"name\":\"one\",\"title\":\"First mod\",\"enabled\":true},{\"name\":\"two\",\"title\":\"Second mod\",\"enabled\":false}]}");
             s.SetNews([new Notice { Id = "a", Title = "A post", Text = "Its words." }]);
             var pages = new List<(string Page, Action Open)>();
-            foreach (string view in new[] { "play", "mods", "setup_modding", "presets", "news", "profile", "rooms", "settings" }) pages.Add((view, () => s.Navigate(view)));
+            foreach (string view in new[] { "play", "mods_home", "mods", "setup_modding", "presets", "news", "profile", "rooms", "settings" }) pages.Add((view, () => s.Navigate(view)));
             foreach (string menu in new[] { "vanilla", "mods", "vanilla/room", "vanilla/room/code" }) pages.Add(("play " + menu, () => { s.Navigate("play"); s.OpenPlayMenu(menu); }));
             int tabs = ((Array)typeof(ClassicSurface).GetField("_settingsTabs", Any)!.GetValue(s)!).Length;
             for (int i = 0; i < tabs; i++) { int at = i; pages.Add(("settings " + at, () => { s.Navigate("settings"); s.Activate("tab:" + at); })); }
@@ -120,7 +120,7 @@ static class AccessChecks
             typeof(ClassicSurface).GetField("_playWas", Any)!.SetValue(s, "");   // (Play as it opens at first, not on the panel it was left on)
             s.Navigate("play"); Look(); Check(Focused()?.GetName().StartsWith(first) == true, "the chosen panel has the keyboard: " + Focused()?.GetName());
             Press(PhysicalKey.ArrowRight); string second = Focused()?.GetName() ?? ""; Check(second != "" && !second.StartsWith(first), "it goes along with the arrows: " + second);
-            Press(PhysicalKey.PageDown);
+            Press(PhysicalKey.PageDown); Check(Focused()?.GetName() == "Your mods", "on the Mods menu its button: " + Focused()?.GetName()); Press(PhysicalKey.Enter);
             var mod = Focused(); Check(mod?.GetName().StartsWith("First mod") == true && mod.GetAutomationControlType() == AutomationControlType.CheckBox && mod.GetProvider<IToggleProvider>()?.ToggleState == ToggleState.On, "a mod is a switch, and is said to be on");
             string asked = ""; s.ActionRequested += id => asked = id; mod!.GetProvider<IInvokeProvider>()!.Invoke(); Look();
             Check(asked != "", "the reader can press it: " + asked);

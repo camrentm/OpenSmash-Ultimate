@@ -22,7 +22,7 @@ static class MoveChecks
         var s = window.Surface; s.FrozenTime = 50; bool say = Environment.GetEnvironmentVariable("OPENSMASH_TEST_MOVES") == "1";   // (prints where every arrow leads)
         object? Get(string field) => typeof(ClassicSurface).GetField(field, Any)!.GetValue(s);
         void Set(string field, object value) => typeof(ClassicSurface).GetField(field, Any)!.SetValue(s, value);
-        string[] Choices() => (string[])typeof(ClassicSurface).GetProperty("PlayChoices", Any)!.GetValue(s)!;
+        string[] Choices() => (string[])typeof(ClassicSurface).GetProperty("MenuChoices", Any)!.GetValue(s)!;
         List<(string Id, (float X, float Y)[] At)> Spots() => (List<(string, (float, float)[])>)Get("_playSpots")!;
         void Frame() { for (int i = 0; i < 2; i++) { s.FrozenTime += 5; s.InvalidateVisual(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } } }
         void Press(Key key) => s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s });
@@ -34,10 +34,10 @@ static class MoveChecks
         foreach (var (w, h) in new[] { (1280, 720), (1920, 1080), (960, 540), (700, 900) })
         {
             (window.Width, window.Height) = (w, h); s.HdrSupported = s.ArenaSupported = all;
-            foreach (string menu in new[] { "", "vanilla", "mods", "hdr", "arena", "vanilla/room" })
+            foreach (string menu in new[] { "", "vanilla", "mods", "hdr", "arena", "vanilla/room", "mods_home" })
             {
                 if (!all && menu is "hdr" or "arena") continue;
-                s.Navigate("play"); typeof(ClassicSurface).GetMethod("OpenPlayMenu", Any)!.Invoke(s, [menu]); Frame();
+                if (menu == "mods_home") s.Navigate(menu); else { s.Navigate("play"); typeof(ClassicSurface).GetMethod("OpenPlayMenu", Any)!.Invoke(s, [menu]); } Frame();
                 string where = $"{(menu == "" ? "Play" : menu)} at {w} x {h}{(all ? "" : ", two panels")}";
                 var spots = Spots().ToList(); var ids = Choices(); if (spots.Count == 0) continue;   // (nothing to choose but Back)
                 var wrong = new List<string>();
@@ -62,11 +62,11 @@ static class MoveChecks
         // every number of tiles a menu can have (what Ranked and HDR offer changes with their state)
         (window.Width, window.Height) = (1280, 720); s.Navigate("play"); Frame();
         var neighbour = typeof(ClassicSurface).GetMethod("Neighbour", Any)!; Set("_lastMove", default((string, string, Key)));
-        foreach (string menu in new[] { "vanilla", "mods", "hdr", "arena" }) foreach (bool says in menu == "arena" ? new[] { false, true } : [false]) foreach (bool job in menu == "arena" ? new[] { false, true } : [false])
+        foreach (string menu in new[] { "vanilla", "mods", "mods_home", "hdr", "arena" }) foreach (bool says in menu == "arena" ? new[] { false, true } : [false]) foreach (bool job in menu == "arena" ? new[] { false, true } : [false])
         {
             Set("_rankedSays", says); Set("_rankedJob", job);
             var look = typeof(ClassicSurface).GetMethod("LookOf", Any)!.Invoke(s, [menu])!; var tiles = (Func<int, List<(float X, float Y)[]>>)look.GetType().GetProperty("Tiles")!.GetValue(look)!;
-            foreach (int n in menu switch { "vanilla" => new[] { 3 }, "mods" => [5], "arena" when job => [2, 3], _ => [1, 2, 3, 4, 5] })
+            foreach (int n in menu switch { "vanilla" => new[] { 3 }, "mods" or "mods_home" => [5], "arena" when job => [2, 3], _ => [1, 2, 3, 4, 5] })
             {
                 var at = tiles(n).Take(n).Select((t, i) => (Id: "" + i, At: t)).ToList(); var wrong = new List<string>(); var reached = new HashSet<string> { "0" }; var next = new Queue<string>(reached);
                 while (next.TryDequeue(out string? id)) foreach (var key in ways) if (neighbour.Invoke(s, [at, id, key]) is string to && reached.Add(to)) next.Enqueue(to);
