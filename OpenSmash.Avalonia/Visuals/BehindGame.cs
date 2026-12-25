@@ -40,6 +40,12 @@ public sealed partial class ClassicSurface
 
     bool _mouseRests;   // (a window that hides forgets where the mouse was, and is told of it as of a move when it shows again)
 
+    // Where the mouse lay when the launcher was started. Its window opens under it and is told of it as of a move, and Play then began on
+    // the panel that lay there instead of the one played last. (Windows only: elsewhere where it is isn't known before it moves.)
+    Avalonia.PixelPoint? _mouseStarts = OperatingSystem.IsWindows() && GetCursorPos(out var at) ? new(at.X, at.Y) : null;
+    [StructLayout(LayoutKind.Sequential)] struct MousePlace { public int X, Y; }
+    [DllImport("user32.dll", ExactSpelling = true)] static extern bool GetCursorPos(out MousePlace at);
+
     /// <summary>just before the window shows again</summary>
     internal void BackInSight()
     {

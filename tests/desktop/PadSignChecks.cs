@@ -68,6 +68,8 @@ static class PadSignChecks
             Check(true, "a mouse that trembles on the table takes nothing away"); window.MouseMove(new(700, 660)); Check(s.Hints().Length == 0, "one that is moved does");
             // (as after a game: the hidden window forgot the mouse, and hears of it where it rests as it shows again)
             Press(One, "leftstick"); Set("_pointerWas", null); s.BackInSight(); window.MouseMove(new(500, 400)); window.MouseMove(new(500, 400)); Check(Shown() == "Xbox", "back after a game over a mouse that rests: still the controller's"); window.MouseMove(new(520, 400)); Check(s.Hints().Length == 0, "until it is moved");
+            // (as the launcher opens over a mouse that lies still)
+            Press(One, "leftstick"); Set("_pointerWas", null); Set("_mouseStarts", Avalonia.VisualExtensions.PointToScreen(s, new Avalonia.Point(500, 400))); window.MouseMove(new(500, 400)); Check(Shown() == "Xbox", "opened over a mouse that lies still: it chooses nothing"); window.MouseMove(new(520, 400)); Check(s.Hints().Length == 0 && Get("_mouseStarts") == null, "until it is moved, here too");
             Press(One, "leftstick"); pads.List.Remove(One); s.FrozenTime += 1.1; s.PollMenuPads(); Check(Shown() == "Nintendo", "that controller is unplugged: those of the one still there");
             pads.List.Clear(); s.FrozenTime += 1.1; s.PollMenuPads(); Check(Shown() == "Keys", "that one as well: the keyboard's");
             pads.List.Add(One); s.FrozenTime += 1.1; s.PollMenuPads(); Check(Shown() == "Keys", "one that is only plugged in changes nothing before it is used");
