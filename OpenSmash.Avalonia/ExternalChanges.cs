@@ -51,6 +51,7 @@ public sealed partial class MainWindow
         await RefreshMods();
         if(_closed)return false;
         if(!forPlay&&(_addingLocalMod||Surface.OperationRunning||mutationVersion!=_modMutationVersion))return false;
+        if(!forPlay&&!force&&Surface.HasPrompt)return false;   // (one was opened while the mods were read: this one comes with the next visit, not over it)
         if(added.Length>0)
         {
             string choice=await Surface.ShowNewMods(added);

@@ -163,7 +163,7 @@ static class PadTourChecks
 
         // ---- whole tasks, each from Play to its end, with nothing but the pad ----
         var asked = new List<string>(); Task doing = Task.CompletedTask;
-        s.ActionRequested += id => { asked.Add(id); if (id is not ("close" or "newslink" or "act:open") && real) doing = (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!; };
+        s.ActionRequested += id => { asked.Add(id); if (id is not ("close" or "newslink" or "act:open") && real) doing = Task.WhenAll(doing, (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!); };   // (Mods asks twice on the way to the list)
         string Shown() => Get("_modal") is { } box ? box.GetType().GetField("Title")!.GetValue(box) + ": " + box.GetType().GetField("Body")!.GetValue(box) : s.CurrentView;
         void Settle(Func<bool> done, string what)
         {
