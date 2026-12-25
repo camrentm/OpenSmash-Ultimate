@@ -52,11 +52,16 @@ public sealed class ProjectBootstrap(HttpClient client)
         {
             held.Dispose();
             // work is a fresh GUID child of the user-selected parent; never clean the destination.
-            string expectedParent = Path.GetFullPath(Path.GetDirectoryName(destination)!) + Path.DirectorySeparatorChar;
-            if (Path.GetFullPath(work).StartsWith(expectedParent, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) && Path.GetFileName(work).StartsWith(WorkName, StringComparison.Ordinal))
+            if (IsWork(work, destination))
                 await Task.Run(() => { try { Directory.Delete(work, recursive:true); } catch (IOException error) { Trace.WriteLine(error); } catch (UnauthorizedAccessException error) { Trace.WriteLine(error); } });
         }
     }
+
+    /// <summary>a download's own folder beside the destination. Compared as folders: a drive itself, D:\, has its separator already,
+    /// and with another one put behind it the archive stayed there after each install.</summary>
+    internal static bool IsWork(string work, string destination) =>
+        string.Equals(Path.GetDirectoryName(Path.GetFullPath(work)), Path.GetDirectoryName(destination), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+        && Path.GetFileName(work).StartsWith(WorkName, StringComparison.Ordinal);
 
     const string WorkName = ".OpenSmash-download-", HeldName = "in-use";
 

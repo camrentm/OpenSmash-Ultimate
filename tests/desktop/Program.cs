@@ -46,6 +46,13 @@ if(args.Contains("--same"))
     try{SameEverywhereChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--place-edges"))
+{   // (only unusual folders, other regions and a clock that is set back, PlaceEdgeChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-places-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PlaceEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--signs"))
 {   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
