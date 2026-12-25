@@ -120,6 +120,7 @@ public sealed partial class ClassicSurface
             case "news": return _newsOpen ? _hover is "news:before" or "news:after" ? _hover : _newsOk || !NewsHasButton ? "news:ok" : "news:open" : "news:" + _newsSel;
             case "presets": return _presetFocus;
             case "profile": return _fighterPickOpen ? _spots.Keys.FirstOrDefault(k => k == _hover && k.StartsWith("comp:pick:")) ?? "comp:pick:" + FighterEntries().ElementAtOrDefault(_fighterSel) : _profSel;
+            case "replay": return _keys ? "replay:play" : _hover;
             case "setup_modding": return PluginActionIds[Math.Clamp(_sel, 0, PluginActionIds.Length - 1)];
             case "mods":
                 if (_modBar != "") return _modBar;
@@ -150,7 +151,7 @@ public sealed partial class ClassicSurface
             case "max": return (T(TopLevel.GetTopLevel(this) is Window { WindowState: WindowState.Maximized } ? "Restore" : "Maximize"), button, null);
             case "close": return (T("Close"), button, null);
             case "nav:back" or "play:back": return (T("Back"), button, null);
-            case "nav:profile": return (Joined(T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : T("Sign in")), tab, _view == "profile");
+            case "nav:profile": return (Joined(T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : T("Sign in")), tab, _view is "profile" or "replay");
             case "brand": return ("OpenSmash", button, null);
             case "log" or "setup_log": return (T("Log"), button, null);
             case "modfind": return (Joined(T("Search"), _modFind), AutomationControlType.Edit, null);
@@ -192,6 +193,10 @@ public sealed partial class ClassicSurface
                 return (Joined(m.Title, of[0] == "modrow" ? !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta : ""), tick, m.Enabled);
             case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("Default") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
             case "ps" when of[1] == "code" && _presets.Presets.FirstOrDefault(p => p.Id == _presetEdit) is { } code: return (Joined(T("Code patches"), T(of[2] switch { "auto" => "Auto", "on" => "On", _ => "Off" })), choice, code.CodePatches switch { true => "on", false => "off", _ => "auto" } == of[2]);
+            case "comp" when of[1] == "replay" && n >= 0 && n < _replayList.Count: return (ReplayTold(n), list, null);
+            case "comp" when of[1] == "rdel" && n >= 0 && n < _replayList.Count: return (Joined(T("Delete"), ReplayTold(n)), button, null);
+            case "comp" when of[1] == "rshow": return (T(ReplayShowNames[Math.Max(0, Array.IndexOf(ReplayShows, of[2]))]), choice, _replayShow == of[2]);
+            case "replay" when id is "replay:boxes" or "replay:stats": return (T(id == "replay:boxes" ? "Hitboxes" : "Stats"), tick, id == "replay:boxes" ? _replayBoxes : _replayNumbers);
             case "comp" when of[1] is "pick" or "mine": return (of[2] == "" ? T("All fighters") : Mastery.FighterName(of[2]), of[1] == "pick" ? list : button, of[1] == "pick" ? (Community.BoardFighter ?? "") == of[2] : null);
             case "community" when of[1] == "region" && n >= 0: return (n == 0 ? T("All") : RegionName(n), choice, Community.RankedRegion == n);
             case "rooms" when of[1] == "field" && n >= 0: EnsureRooms(); return (Joined(T(new[] { "Server", "Nickname", "Password", "Room format" }[Math.Min(n, 3)]), n is 0 or 1 ? (n == 0 ? _roomServer : _roomNick)!.Text ?? "" : ""), n < 3 ? AutomationControlType.Edit : button, null);
@@ -235,6 +240,8 @@ public sealed partial class ClassicSurface
             "settings" when _settingsOpen => Joined(T("Settings"), T(TabLabel(_settingsTab)), T(_settingsTabs[_settingsTab].Name switch { "Update" => _updateMessage, "Storage" => _storageText, _ => "" })),
             "settings" => T("Settings"),
             "rooms" => Sentences([T("Yuzu room"), T(_roomStatus)]),
+            "replay" when _replay is { Frames.Count: > 0 } r => Sentences([T("Replay"), Joined([.. r.Players.Select((p, i) => Joined(ReplayName(r, i), FighterOf(p)))]), OpenSmash.Core.Arena.ReplayNames.Stage(r.Stage), _replayPlays ? "" : ReplayLength(ReplayFrameNow) + " / " + ReplayLength(r.Frames.Count)]),
+            "replay" => Sentences([T("Replay"), T(_replayTrouble)]),
             "presets" => T("Presets"), "mods_browser" => T("Browse mods"), "setup_modding" => T("Plugins"),
             "mods" => Joined(T("Mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
             "profile" => Sentences(new[] { T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : "", T(Community.Error) }.Concat(Leaders())),

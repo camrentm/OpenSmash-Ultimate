@@ -239,8 +239,7 @@ class OldInstallTests(unittest.TestCase):
             if now != text:
                 print(f'{when}: {name} is now {now!r}', flush=True)
             for line in text.splitlines():
-                if line == 'background = 0' and not when.startswith('1-'):
-                    line = 'background = 1'   # (the shared launcher has no such setting: it turns a saved "off" on)
+                if line == 'background = 0' and 'background = 1' in now.splitlines(): continue   # (the new launcher turns it on: controllers always work in the background)
                 self.assertIn(line, now.splitlines(), f'{when}: {name}')
         self.assertFalse((self.root / 'build' / 'launcher_crash.log').exists(), self.logs())
 

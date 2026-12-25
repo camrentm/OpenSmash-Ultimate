@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using Avalonia.Controls;
@@ -51,6 +52,10 @@ for line in sys.stdin:
 """;
 
     public static void Run() => RealWindowChecks.Run(Measure);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, char[] name, int length);
+    static string InFront() { var name = new char[200]; IntPtr w = GetForegroundWindow(); int n = GetClassNameW(w, name, name.Length); GetWindowThreadProcessId(w, out uint process); try { return $"{new string(name, 0, n)} of {Process.GetProcessById((int)process).ProcessName}"; } catch (ArgumentException) { return $"{w}"; } }
     static void Check(bool ok, string what) => RealWindowChecks.Check(ok, what);   // (Program.cs has one too)
 
     static void Measure()
@@ -107,8 +112,12 @@ for line in sys.stdin:
             Console.WriteLine($"   ({c.Elapsed.TotalSeconds:0.0} s)");
         }
 
+        IntPtr hwnd = IntPtr.Zero;
+        // (Windows lets a program to the front that got the last key: Alt, as nothing else was pressed on this machine)
+        async Task ToFront() { for (int i = 0; i < 20 && GetForegroundWindow() != hwnd; i++) { if (i > 0) { Console.WriteLine("   in front: " + InFront()); keybd_event(0x12, 0, 0, UIntPtr.Zero); } window.Activate(); if (i > 0) keybd_event(0x12, 0, 2, UIntPtr.Zero); await Task.Delay(400); } }
+
         // ---- the controller ----
-        Process? pad = null; string kind = ""; IntPtr hwnd = IntPtr.Zero;
+        Process? pad = null; string kind = "";
         async Task<bool> Plug()
         {
             pad = Process.Start(new ProcessStartInfo("python", [In("tools/pad.py")]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
@@ -223,7 +232,7 @@ for line in sys.stdin:
                 await Press(way, "a"); if (behind) Check(On() == here && s.CurrentView == "play" && (string)Get("_playOpen")! == "", $"behind another window: the controller moves nothing here ({here}, {On()}; the window counts itself active: {window.IsActive})"); else Console.WriteLine("SKIP behind another window: Windows gave the front back at once");
                 await other.WaitForExitAsync();
             }
-            for (int i = 0; i < 20 && GetForegroundWindow() != hwnd; i++) { window.Activate(); await Task.Delay(200); } await Task.Delay(600); await Press(way); Check(On() == next, $"in front again: it does ({On()}, {GetForegroundWindow() == hwnd})");
+            await ToFront(); await Task.Delay(600); await Press(way); Check(On() == next, $"in front again: it does ({On()}, {GetForegroundWindow() == hwnd})");
             // the D-pad held while the cable is pulled: nothing runs on
             await Page("mods"); await Go("modtoggle:0"); await Send("down down", 600); Unplug(); await Until(() => Pads().Count == 0, 6); string at = On(); await Task.Delay(700); Check(On() == at, $"unplugged with the D-pad held: it stops ({at}, {On()})"); await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(400);
         }
@@ -242,7 +251,7 @@ for line in sys.stdin:
         {
             try
             {
-                await Task.Delay(2500); hwnd = window.TryGetPlatformHandle()!.Handle; window.Activate(); await Task.Delay(300); Check(GetForegroundWindow() == hwnd, "the window is in front");
+                await Task.Delay(2500); hwnd = window.TryGetPlatformHandle()!.Handle; await ToFront(); Check(GetForegroundWindow() == hwnd, $"the window is in front ({InFront()})"); if (GetForegroundWindow() != hwnd) Picture("not-in-front");
                 if (!await Plug()) { Console.WriteLine("SKIP real pad: no virtual controller here (the ViGEm driver, and vgamepad for Python)"); return; }
                 s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => Pads().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (Pads().Count == 0) return; await Task.Delay(500);
                 string name = PadNames.Of(Pads()[0], Pads()); Console.WriteLine($"   {Pads()[0]}, called \"{name}\""); Check(!name.Contains('#'), $"controller: called by its own name (\"{name}\")");
