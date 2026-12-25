@@ -8,7 +8,7 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 
 // --frame-rate [sounds] [large]: how many frames the menus reach in a real window on this PC (about 30 s; it has to stay in front).
-// OPENSMASH_RENDERER=skia measures Skia in place of GDI+ on Windows. A measurement for a person to read, not a check: it has no
+// A measurement for a person to read, not a check: it has no
 // limit to pass. "sounds": they are played as well, silently. "large": the window fills the screen. "rest": what the launcher
 // takes while nobody touches it instead (processor, memory), with and without reading the controllers (about 70 s).
 // "only=Vanilla": just the scenes with that in their name. "draw=cpu" or "draw=gpu": as OPENSMASH_RENDERER;
@@ -96,7 +96,7 @@ static class FrameRateChecks
                 if (large) window.WindowState = WindowState.Maximized;
                 window.Activate(); await Task.Delay(2500);
                 double k = window.RenderScaling;
-                Console.WriteLine($"drawn with {(WindowsRasterizer.Enabled ? "GDI+" : "Skia")} {(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
+                Console.WriteLine($"drawn with Skia {(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
                 if (rest)
                 {
                     await Task.Delay(15000); await AtRest("Play");
