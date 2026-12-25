@@ -11,6 +11,7 @@ ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the lau
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else UnixWindowChecks.Run(); return; }
+if (args.Contains("--real-pad")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealPadChecks.Run(); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--handover")) { HandoverChecks.Run(args); return; }
 if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }

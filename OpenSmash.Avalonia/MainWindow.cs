@@ -230,7 +230,8 @@ public sealed partial class MainWindow : Window
                 case "act:stop":Surface.Confirm("Stop the build?","Nothing that finished is lost. You can resume from this screen.",StopInstall,"Stop","Keep going");break;
                 case "act:logs":
                     string log=RequireProject().PathIn("build","logs");Directory.CreateDirectory(log);Commands.OpenPath(log);break;
-                case "mods:refresh":case "act:refresh":await CheckExternalChanges(force:true);break;
+                case "mods:refresh":await CheckExternalChanges();break;   // (Mods was opened: a question answered with Later comes again when there is something new, and with Play, not with every visit)
+                case "act:refresh":await CheckExternalChanges(force:true);break;
                 case "act:open":Commands.OpenPath(RequireProject().PathIn("mods"));break;
                 case "act:setup":Surface.Navigate("setup_modding");await RefreshMods();break;
                 case "act:browse":Surface.Navigate("mods_browser");Surface.EnsureMarketplace();break;
