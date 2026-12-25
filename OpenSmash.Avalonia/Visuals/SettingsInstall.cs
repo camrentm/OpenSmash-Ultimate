@@ -87,11 +87,11 @@ public sealed partial class ClassicSurface
             const string id = "storage:save_disk";
             st = PushIn(g, 1);
             bool side = SettingsSide;   // (SettingsColumn.cs: as its other rows)
-            float h = (side ? SideRow : 64) * s, ph = (side ? 31 : 38) * s, inset = (side ? 14 : 24) * s, px = (side ? 20 : 25) * s, ctl = side ? SideChoices(w) : Math.Min(200 * s, w * .3f), split = x + w - ctl - (side ? 38 : 64) * s;
+            float h = (side ? SideRow : 64) * s, ph = (side ? 31 : 38) * s, inset = (side ? 14 : 24) * s, px = (side ? 20 : 25) * s, ctl = side ? SideChoices(w) : Math.Min(330 * s, w * .4f), split = x + w - ctl - (side ? 38 : 64) * s;
             var (names, npx, _) = OptName("Save disk space", px, split - x - OptNameLeft(h, true) - 30 * s);
             bool over = _hover == id || _hover == "" && !InColumn;
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
-            OptSwitch(g, id, SaveDiskOn, x + w - inset - ctl, y + (h - ph) / 2, ctl, ph, true, Hov(id, _hover == id), side ? SideValue * s : 0);
+            OptTwo(g, id, "Off", "On", x + w - inset - ctl, y + (h - ph) / 2, ctl, ph, (side ? 10 : 14) * s, side ? SideValue * s : 0);
             Says(id, "Save disk space"); AddHit(id, x, y, w, h);
             string note = OpenSmash.Launcher.UiLocale.Text("Saves about 14 GB, starting with the next build. Leave your game files where they are.");
             bool below = ArtworkTheme.TextWidth(g, note, FB(16 * s)) > W - CornerWidth(W) - 460 * s;   // (too long for what the corner's button and the pad's hints leave of the help bar)

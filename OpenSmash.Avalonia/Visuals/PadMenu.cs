@@ -318,7 +318,8 @@ public sealed partial class ClassicSurface
         {
             if (!_keys || at < 0) return false;
             string id = _hover; if (HasPrompt && _board == null && id != "update_prompt:dont") _hover = "";
-            Activate(id); return true;
+            if (id == "storage:save_disk") StartTwoWay(id); else Activate(id);   // (SettingsEdit.cs)
+            return true;
         }
         bool shown = _keys; _keys = true;
         if (at < 0 || !shown) { if (key is Key.Left or Key.Right && !HasPrompt) return false; _hover = ""; KeepFocus(); return true; }
