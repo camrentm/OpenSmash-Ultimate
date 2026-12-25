@@ -36,5 +36,14 @@ static inline u32 swz_swap_rb(u32 sw) {
 }
 u64 texture_layer_size(const TextureDesc *d);
 void texture_read(const TextureDesc *d, u64 guest, u32 layer, u32 level, u8 *out);
+/* SSBU_SHOP_MENU's preview picture (tools/menu_button.py writes door_sign as its first block): texture_read knows it
+ * as a renderer reads it and keeps where it lies in guest memory, and each renderer says when a draw uses the picture
+ * there (texture_door_used, at its texture lookup), so hle_hid.c knows that the main menu's OpenSmash button is the
+ * picked one whichever renderer draws. */
+extern const unsigned char door_sign[16];   /* hle_hid.c */
+extern u64 gfx_door_guest;                  /* where the preview lies; 0 not read yet */
+extern u64 gfx_door_seen;                   /* frames shown + 1 at its last use for a draw; 0 never */
+extern u64 gfx_stat_presented;              /* (the renderer's: frames shown) */
+static inline void texture_door_used(u64 guest) { if (guest == gfx_door_guest && guest) gfx_door_seen = gfx_stat_presented + 1; }
 u64 texture_3d_size(const TextureDesc *d);                /* level 0 of a 3D texture, every slice */
 void texture_read_3d(const TextureDesc *d, u64 guest, u8 *out);   /* level 0, slice after slice */

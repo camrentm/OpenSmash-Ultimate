@@ -258,11 +258,11 @@ int rb_pad_sampling(u64 *sampling);
  * The game darkens the picture for about 0.3 s before it asks for the shop (hle_applet.c), a black moment before the
  * menu. So the press is taken here instead: while the button is the picked one, a new A opens the menu and is not
  * given to the game, which then neither darkens nor asks. The button is known to be picked by its round preview being
- * drawn: tools/menu_button.py draws that picture with door_sign as its first block, and the renderer notes each
- * frame it is used in (gfx_door_seen: Direct3D 11 only; with another renderer, or a preview the game draws without
- * showing it, nothing is taken here and the game's own call opens the menu as before). */
+ * drawn: tools/menu_button.py draws that picture with door_sign as its first block, the renderers' shared reader
+ * knows it by that and each renderer notes the frames it is used in (gpu_texture.h). Without the made files nothing
+ * is taken here and the game's own call opens the menu as before. */
 const unsigned char door_sign[16] = {0xC0, 0xE7, 0xB4, 0x1D, 0x9E, 0xA3, 0x01};   /* (tools/menu_button.py SIGN) */
-u64 gfx_door_seen;                 /* the frame (frames shown + 1) the preview was last used for a draw; 0 never */
+extern u64 gfx_door_seen;          /* gpu_texture.c: frames shown + 1 when the preview was last used for a draw; 0 never */
 extern u64 gfx_stat_presented;
 void menu_request_open(void);      /* gpu_menu.c */
 

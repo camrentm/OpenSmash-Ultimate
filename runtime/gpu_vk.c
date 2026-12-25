@@ -3192,7 +3192,7 @@ static VkImageView get_texture(const u32 *tic, u32 shader_type, float *scale, Su
             hit->asked = gfx_stat_presented;
             if (watch_written(hit->guest, hit->size, &hit->seen)) hit->stale = 1;
         }
-        if (watch ? !hit->stale : hit->sample_hash == sh) { hit->used = ++tick; got_texture = hit; return texture_view(hit, shader_type); }
+        if (watch ? !hit->stale : hit->sample_hash == sh) { hit->used = ++tick; got_texture = hit; texture_door_used(g); return texture_view(hit, shader_type); }
         free_slot = hit;
     } else
         for (u32 i = 0; i < ntextures; i++) {
@@ -3304,6 +3304,7 @@ static VkImageView get_texture(const u32 *tic, u32 shader_type, float *scale, Su
     t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
     memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
     t->is1d = want1d; t->aspect = aspect;
+    texture_door_used(g);   /* (gpu_texture.h: the OpenSmash button's preview) */
     if (depth24) vk_stat_depth_textures++;
     if (want1d) vk_stat_textures_1d++;
     t->is3d = is3d; t->cube = cube; t->levels = levels; t->layers = layers; t->format = format; t->map = map;
@@ -3335,6 +3336,7 @@ static VkImageView texture_of(const u32 *tic, u32 type, float *scale, Surface **
         *rt_out = NULL;
         m->t->used = ++tick;
         got_texture = m->t;
+        texture_door_used(m->t->guest);
         vk_stat_tex_memo++;
         if (memo_on() == 2) {
             vk_stat_memo_checked++;

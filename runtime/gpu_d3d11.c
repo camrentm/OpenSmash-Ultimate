@@ -4581,11 +4581,6 @@ typedef struct Texture {
 } Texture;
 static Texture textures[4096];
 static u32 ntextures;
-/* SSBU_SHOP_MENU's preview picture (tools/menu_button.py): known by its first block when it is read, and each use of
- * it for a draw noted with the frame, so hle_hid.c knows the main menu's OpenSmash button is the picked one. */
-extern const unsigned char door_sign[16];   /* hle_hid.c */
-extern u64 gfx_door_seen;
-static Texture *door_texture;
 u64 gfx_stat_textures, gfx_stat_watch_us;
 u64 gfx_stat_unpacked;   /* block-compressed textures copied to their exact size (unpack_texture) */
 
@@ -4941,7 +4936,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
         if (watch ? !hit->stale : hit->sample_hash == sh) {
             if (hit->dec) apply_ready_decode(hit);   /* (its decode finished since: the decoded copy draws now) */
             hit->used = ++tick;
-            if (hit == door_texture) gfx_door_seen = gfx_stat_presented + 1;
+            texture_door_used(g);   /* (gpu_texture.h) */
             return hit->srv;
         }
         decode_cancel(&hit->dec);   /* contents changed: a pending decode's blocks are stale */
@@ -4981,7 +4976,6 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
         t->tex = (ID3D11Texture2D *)tex3;   /* only ever released, and skipped by captures */
         t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
         memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
-        if (door_texture == t) door_texture = NULL;
         gfx_stat_textures++;
         return t->srv;
     }
@@ -5011,7 +5005,6 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     }
     D3D11_SUBRESOURCE_DATA *init = calloc(levels * layers, sizeof *init);
     u8 **mem = calloc(levels * layers, sizeof *mem);
-    int door = 0;   /* (the OpenSmash button's preview: door_texture) */
     for (u32 layer = 0; layer < layers; layer++)
         for (u32 l = 0; l < levels; l++) {
             u32 w = (d.width >> l) ? d.width >> l : 1, h = (d.height >> l) ? d.height >> l : 1;
@@ -5023,7 +5016,6 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
             if (pbh < bh) pbh = bh;
             u8 *buf = pbw > bw || pbh > bh ? calloc(1, (size_t)pbw * pbh * d.bytes + 64) : malloc((size_t)bw * bh * d.bytes + 64);
             texture_read(&d, g, layer, l, buf);
-            if (!layer && !l && d.bytes == 16 && bw * bh > 1 && !memcmp(buf, door_sign, 16)) door = 1;
             for (u32 y = bh; pbw > bw && y-- > 0;)   /* rows spread out to the wider pitch, from the last */
                 memmove(buf + (size_t)y * pbw * d.bytes, buf + (size_t)y * bw * d.bytes, (size_t)bw * d.bytes);
             for (u32 y = 0; pbw > bw && y < bh; y++) memset(buf + ((size_t)y * pbw + bw) * d.bytes, 0, (size_t)(pbw - bw) * d.bytes);
@@ -5138,8 +5130,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     }
     t->guest = g; t->size = size; t->watched = watch; t->stale = 0; t->asked = gfx_stat_presented;
     memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
-    if (door) { door_texture = t; gfx_door_seen = gfx_stat_presented + 1; }
-    else if (door_texture == t) door_texture = NULL;   /* (its place taken by another picture) */
+    texture_door_used(g);
     gfx_stat_textures++;
     return t->srv;
 }
