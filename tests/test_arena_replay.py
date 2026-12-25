@@ -45,6 +45,8 @@ class ArenaReplayTests(unittest.TestCase):
         arena.wait_visibility = lambda arc, tree, fighter: dict(face=True, blink=False)
         arena.M40 = (1 << 40) - 1
         arena.write_files_motions = lambda files, model, missing, folder: len(missing)
+        self.motions = []
+        arena.write_motion = lambda path, anim, bone_of: self.motions.append(anim)
         arena.replay_needs = lambda path: ('match', [], {0: {name_hash('fall')}, 1: {name_hash('run')}})
         arena.scale_of = lambda *a: '1.04'
         arena.write_files_model = lambda files, d, shown=None: Path(d, 'names.txt').write_text('Trans\nArmR\nHandR\nH_ElbowR') and 1
@@ -148,6 +150,29 @@ class ArenaReplayTests(unittest.TestCase):
             self.arena.write_files_motions({}, None, [1], d)
             self.assertEqual(os.listdir(d), [])
 
+    def test_bones_a_motion_leaves_as_they_rest(self):
+        import numpy as np
+        turned = struct.pack('<16f', 0, 2, 0, 0, -2, 0, 0, 0, 0, 0, 2, 0, 1.75, 3, -4, 1)      # (twice as large, a quarter turn round Z)
+        sys.modules['brawl'].ssbh.parse = lambda data: (1, 0, dict(bone_entries=[dict(name='ArmL')], local=[turned]))
+        with tempfile.TemporaryDirectory() as d:
+            self.arena.write_files_motions({}, {'model.nusktb': b'x'}, [], d)
+        own = [1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0]
+        def track(name, flags, transform, frames):
+            return dict(name=name, tracks=[dict(flags=flags, frame_count=frames, transform_flags=transform, data_offset=0, data_size=44)])
+        nodes = [track('ArmL', 0x501, 1, 9), track('ArmL', 0x501, 6, 9), track('ArmL', 0x501, 0, 9), track('Other', 0x501, 1, 9)]
+        self.arena.write_motion('', dict(groups=[dict(type=1, nodes=nodes)], buffer=struct.pack('<11f', *own)), {})
+        anim, half = self.motions[0], 0.5 ** 0.5
+        def rows(node):
+            t = node['tracks'][0]
+            return self.tool.decode_any_track(anim['buffer'][t['data_offset']:t['data_offset'] + t['data_size']], t['flags'], t['frame_count'])
+        for node, want in zip(nodes, ([1, 1, 1, 0, 0, 0, 1, 1.75, 3, -4], [2, 2, 2, 0, 0, half, half, 0, 0, 0], own[:10], own[:10])):
+            self.assertTrue(np.allclose(rows(node), [want]), (rows(node), want))
+        for q in ([0.5, 0.5, 0.5, 0.5], [1, 0, 0, 0], [0.6, 0, 0.8, 0], [0, 0.6, 0.8, 0]):       # (each of the ways it is worked out)
+            x, y, z, w = q
+            m = [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0, 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 0,
+                 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0, 0, 0, 0, 1]
+            self.assertAlmostEqual(abs(np.dot(self.tool.at_rest(struct.pack('<16f', *m))[3:7], q)), 1, 5)
+
     def test_the_bones_that_go_after_others_are_kept(self):
         # (the file as the game has it: offsets count from where they stand)
         def text(at, name, end):
@@ -207,8 +232,8 @@ class ArenaReplayTests(unittest.TestCase):
         self.assertFalse(any(m['default'] for m in self.arena.mesh_data({})))
 
     def test_models_of_older_versions_are_cleared_out(self):
-        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om2', 'obj_mario_fireball_om2', 'replays2'
-        kept = 'mario_c00_o4', 'mario_om3', 'replays4', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
+        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om3', 'obj_mario_fireball_om2', 'replays4'
+        kept = 'mario_c00_o4', 'mario_om4', 'replays5', 'mario_c00_o5', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
         with tempfile.TemporaryDirectory() as d:
             for home, left in (('replay_assets_opensmash', kept), ('replay_assets', old + kept)):
                 for name in old + kept:

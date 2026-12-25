@@ -983,7 +983,7 @@
     "Pause": "일시 정지",
     "Watch in the game": "게임에서 보기",
     "In the game": "게임에서",
-    "The replay starts by itself. This takes about a minute.": "리플레이가 자동으로 시작됩니다. 1분 정도 걸립니다.",
+    "The replay starts by itself, in about half a minute.": "리플레이가 30초쯤 뒤에 자동으로 시작됩니다.",
     "Close it first, then try again.": "먼저 닫은 다음 다시 시도하세요.",
     "The game needs an update": "게임을 업데이트해야 합니다",
     "Update the game to watch replays in it.": "게임에서 리플레이를 보려면 게임을 업데이트하세요.",
