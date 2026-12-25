@@ -134,7 +134,7 @@ public sealed partial class ClassicSurface : Control
         _settingEdit.FontFamily=new Avalonia.Media.FontFamily("avares://OpenSmash.Avalonia/Assets/MPLUS1p-ExtraBold.ttf#M PLUS 1p ExtraBold");   // (as the row shows it when it is not being typed)
         ClipToBounds=true;
         LogicalChildren.Add(_username); VisualChildren.Add(_username);
-        ApplyLook();LettersEarly();InitializeDetails();InitializeSetup();   // (ApplyLook: Look.cs)
+        TakeTapsOnText();ApplyLook();LettersEarly();InitializeDetails();InitializeSetup();   // (ApplyLook: Look.cs)
         // One step per compositor frame: a 15 ms timer beats against a 60 Hz display and moves the field unevenly.
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;_resting=false;NextFrame();}};
         foreach(var input in new Avalonia.Interactivity.RoutedEvent[]{KeyDownEvent,KeyUpEvent,PointerWheelChangedEvent,PointerReleasedEvent})
@@ -154,7 +154,7 @@ public sealed partial class ClassicSurface : Control
         foreach(string key in _hov.Keys.ToArray())
         {bool on=_hovOn.Contains(key);float value=_hov[key];value=on?Math.Min(1,value+dt/.1f):Math.Max(0,value-dt/.18f);if(value==0&&!on)_hov.Remove(key);else _hov[key]=value;}
         // Frozen artwork never animates; a self-scheduled frame slower than the tick (GDI+) would starve headless capture.
-        SideFollowPointer();   // (SettingsColumn.cs)
+        RunOn();SideFollowPointer();   // (Touch.cs, SettingsColumn.cs)
         FollowPadPage();if(FrozenTime==null){PollPads();base.InvalidateVisual();LetGoOfUnseen();}   // (Memory.cs)
     }
     // What a file or a folder says, and something else while it can't be read (another program holds it, or it is somebody else's):
@@ -352,6 +352,7 @@ public sealed partial class ClassicSurface : Control
     (Avalonia.Point Here,PixelPoint OnScreen)? _pointerWas;
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if(e.Pointer.Type==PointerType.Touch||e.Pointer==_finger){base.OnPointerMoved(e);FingerMove(e);return;}   // (Touch.cs)
         // (Windows tells of moves that nobody made: they neither wake the page nor take the highlight from the keys)
         var p=e.GetPosition(this);var onScreen=TopLevel.GetTopLevel(this)==null?default:this.PointToScreen(p);
         if(_pressed==""&&_pointerWas is { } was&&(was.Here==p||_keys&&was.OnScreen==onScreen))return;
@@ -373,12 +374,13 @@ public sealed partial class ClassicSurface : Control
         if(_hover.Contains(":opt:")&&int.TryParse(_hover.Split(':').Last(),out int option))_dropdownHoverIndex=option;
         SideFollowPointer();InvalidateVisual();
     }
-    protected override void OnPointerExited(PointerEventArgs e) { _hover="";_pointerAt=null;_pointerWas=null;base.OnPointerExited(e);InvalidateVisual(); }
+    protected override void OnPointerExited(PointerEventArgs e) { if(_finger!=null){base.OnPointerExited(e);return;}_hover="";_pointerAt=null;_pointerWas=null;base.OnPointerExited(e);InvalidateVisual(); }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);var pointer=e.GetCurrentPoint(this).Properties;
         if(pointer.PointerUpdateKind==PointerUpdateKind.XButton1Pressed){MouseBack();e.Handled=true;return;}
         if(!pointer.IsLeftButtonPressed)return;
+        if(ByFinger(e)){FingerDown(e);e.Handled=true;return;}   // (Touch.cs)
         var p=e.GetPosition(this);
         if(_modal==null&&EdgeAt(p) is { } edge){ResizeRequested?.Invoke(edge,e);return;}
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
@@ -399,11 +401,12 @@ public sealed partial class ClassicSurface : Control
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        if(ByFinger(e)){base.OnPointerReleased(e);FingerUp(e.Pointer,e.GetPosition(this));return;}   // (Touch.cs)
         base.OnPointerReleased(e);var p=e.GetPosition(this);string hit=HitAt(p);
         string pressed=_pressed;_pressed="";e.Pointer.Capture(null);DropSliders();if(hit!=""&&hit==pressed&&!JustChanged(hit)&&!AnsweredSo(hit))Activate(hit);   // (JustChanged: PlayArtwork.cs)
         InvalidateVisual();
     }
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);DropSliders();}
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e){base.OnPointerCaptureLost(e);DropSliders();if(e.Pointer==_finger)FingerLost();}
     StandardCursorType? _cursorShape;
     // A trackpad (macOS, Linux) sends a stroke as many small parts of a wheel's step. What moves by whole rows or points collects them:
     // each alone would round to nothing, or be taken for a whole step.

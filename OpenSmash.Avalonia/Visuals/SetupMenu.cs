@@ -192,7 +192,7 @@ public sealed partial class ClassicSurface
         if (id == "setup:guide") { OpenGuide(); return true; }
         void OpenGuide() => OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" }));
         if (id != "setup:name") return false;
-        if (_used == UsedLast.Pad) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
+        if (_used == UsedLast.Pad || _padKey) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
         else { _username.Focus(); _username.SelectAll(); }
         return true;
     }

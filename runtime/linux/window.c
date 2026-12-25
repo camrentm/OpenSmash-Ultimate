@@ -23,6 +23,7 @@
 
 #include "../display.h"
 #include "../gpu_menu.h"
+#include "window_fit.h"
 
 static SDL_Window *window;
 static volatile int focused;
@@ -193,6 +194,12 @@ int rt_window_init(void) {
     display_window_size(&width, &height);
     width = (int)((float)height * display_aspect() + 0.5f);   /* (the picture's shape: no bars when windowed) */
     mode = display_window_mode();
+    SDL_Rect usable;   /* (of the first display: where SDL_WINDOWPOS_CENTERED puts the window) */
+    if (mode == DISPLAY_WINDOWED && !SDL_GetDisplayUsableBounds(0, &usable)) {
+        int asked_w = width, asked_h = height;
+        if (window_fit(&width, &height, usable.w, usable.h, getenv("GAMESCOPE_WAYLAND_DISPLAY") ? 0 : WINDOW_FIT_TITLE))
+            fprintf(stderr, "[display] a %dx%d window is too big for the screen: %dx%d\n", asked_w, asked_h, width, height);
+    }
     window = SDL_CreateWindow("Super Smash Bros. Ultimate (native)", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
                               SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                               (mode == DISPLAY_WINDOWED ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
