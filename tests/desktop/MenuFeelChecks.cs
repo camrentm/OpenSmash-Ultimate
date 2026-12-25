@@ -43,6 +43,64 @@ static class MenuFeelChecks
             for (int i = 0; i < frames; i++) { Frame(); var now = Look(); steps[i] = Apart(before, now); before = now; }
             return steps;
         }
+        // a setting's row: chosen, held, changed, kept or put back
+        void Settings()
+        {
+            var all = (Setting[])Get("_settings")!; var tabs = (Array)Get("_settingsTabs")!; var open = typeof(ClassicSurface).GetMethods(Any).First(m => m.Name == "OpenSettingsPage" && m.GetParameters().Length == 1);
+            Setting[] Shown() => (Setting[])typeof(ClassicSurface).GetMethod("GetVisibleSettings", Any)!.Invoke(s, null)!;
+            void To(string key)
+            {
+                int row = Array.FindIndex(Shown(), r => r.Key == key), tab = Enumerable.Range(0, tabs.Length).First(t => ((string[])(tabs.GetValue(t)!.GetType().GetProperty("SettingKeys")?.GetValue(tabs.GetValue(t)) ?? tabs.GetValue(t)!.GetType().GetField("SettingKeys")!.GetValue(tabs.GetValue(t)))!).Contains(key));
+                open.Invoke(s, [tab]); Settle(); Press(Key.Right); Settle(); typeof(ClassicSurface).GetField("_sel", Any)!.SetValue(s, Array.FindIndex(Shown(), r => r.Key == key)); Settle();
+            }
+            string Value(string key) => s.GetSetting(key);
+            To("volume"); s.ChangeSetting("volume", "50");
+            Heard("a level taken hold of", () => Press(Key.Enter), MenuSound.Edit);
+            Heard("a level one step on", () => Press(Key.Left), MenuSound.Step);
+            Check(Math.Abs(MenuSounds.HeardAt - .5) < .001, "as loud as the volume is set");
+            Heard("a level put back", () => Press(Key.Escape), MenuSound.Back); Check(Value("volume") == "50", "the old volume is back");
+            Press(Key.Enter); Settle(); Heard("a level kept as it was", () => Press(Key.Escape), MenuSound.Back);
+            Press(Key.Enter); Press(Key.Right); Settle(); Heard("a level kept", () => Press(Key.Enter), MenuSound.Choose); Check(Value("volume") == "55", "the new volume is kept");
+            s.ChangeSetting("volume", "100");
+            string two = all.First(r => r.Values.Length == 2 && r.Labels is ["On", "Off"] && r.Key != "menu_sounds" && !r.Text && r.Action == null && Shown().Contains(r)).Key;
+            To(two); bool on = Value(two) == all.First(r => r.Key == two).Values[0];
+            Heard($"{two} turned", () => Press(Key.Enter), on ? MenuSound.Off : MenuSound.On);
+            Heard($"{two} turned back", () => Press(Key.Enter), on ? MenuSound.On : MenuSound.Off);
+            Heard($"{two} turned with the mouse", () => s.Activate("set:" + Array.FindIndex(all, r => r.Key == two)), on ? MenuSound.Off : MenuSound.On); s.Activate("set:" + Array.FindIndex(all, r => r.Key == two)); Settle();
+        }
+        // held down, a direction or a value is no rattle
+        void Held()
+        {
+            var at = new List<(double At, double Loud)>(); MenuSounds.Heard = _ => at.Add((s.FrozenTime!.Value, MenuSounds.HeardAt));
+            void Hold(double every, int times, MenuSound sound) { s.FrozenTime += 2; at.Clear(); for (int i = 0; i < times; i++) { s.Sound(sound); s.FrozenTime += every; } }
+            foreach (var (what, every) in new[] { ("a controller", .08), ("a keyboard", .033) })
+            {
+                Hold(every, (int)(2 / every), MenuSound.Move); var gaps = at.Zip(at.Skip(1), (a, b) => b.At - a.At).ToArray();
+                Check(at.Count is >= 10 and <= 16 && gaps.Min() >= .13 && at[0].Loud == 1 && at[^1].Loud is >= .49 and <= .51 && at.Zip(at.Skip(1), (a, b) => b.Loud <= a.Loud).All(b => b), $"two seconds of a direction held on {what} are {at.Count} sounds, softer down to a half");
+            }
+            Hold(.15, 10, MenuSound.Move); Check(at.Count == 10 && at.All(a => a.Loud == 1), "pressed by hand, each step is heard in full");
+            Hold(.08, 20, MenuSound.Step); Check(at.Count <= 11, "a value held goes the same way");
+            Hold(.08, 5, MenuSound.Choose); Check(at.Count == 5 && at.All(a => a.Loud == 1), "choices are all heard");
+            MenuSounds.Heard = heard.Add;
+        }
+        // boxes that ask, what is lost by an answer, and letters
+        void Boxes()
+        {
+            s.Navigate("presets"); Settle();
+            Heard("New preset asks for a name", () => s.Activate("ps:new"), MenuSound.Question);
+            Heard("a preset made", () => s.Activate("ps:ask:empty"), MenuSound.Choose);
+            Heard("a preset made the default", () => s.Activate("ps:default"), MenuSound.On); Heard("and no longer", () => s.Activate("ps:default"), MenuSound.Off);
+            Heard("Delete asks first", () => s.Activate("ps:delete"), MenuSound.Question);
+            Heard("deleted", () => s.Activate("modal:yes"), MenuSound.Delete);
+            Heard("a box that comes by itself", () => s.Alert("Something", "To be told."), MenuSound.Question);
+            Heard("closed", () => s.Activate("modal:yes"), MenuSound.Choose);
+            var type = typeof(ClassicSurface).GetMethod("OpenBoard", Any)!; var board = type.GetParameters().Select(p => p.HasDefaultValue ? p.DefaultValue : null).ToArray(); (board[0], board[1], board[2], board[3], board[4]) = ("Search", "", 2, false, (Action<string>)(_ => { }));
+            type.Invoke(s, board); Settle();
+            Heard("a letter", () => s.Activate("key:a"), MenuSound.Type); Heard("a second one", () => s.Activate("key:b"), MenuSound.Type); Heard("one too many", () => s.Activate("key:c"), MenuSound.Bump);
+            Heard("a letter taken away", () => s.Activate("key:delete"), MenuSound.Erase); s.Activate("key:delete"); Heard("none left", () => s.Activate("key:delete"), MenuSound.Edge);
+            Heard("capital letters", () => s.Activate("key:shift"), MenuSound.Choose); Heard("the keyboard closed", () => s.Activate("key:cancel"), MenuSound.Back);
+            type.Invoke(s, board); Heard("the keyboard's Done with Enter", () => Press(Key.Enter), MenuSound.Choose); type.Invoke(s, board); Heard("the keyboard left with Escape", () => Press(Key.Escape), MenuSound.Back);
+        }
         try
         {
             s.Navigate("play");
@@ -70,7 +128,9 @@ static class MenuFeelChecks
                 Heard("Settings page " + page + ", its first button", () => Press(Key.Right), MenuSound.Move);
             }
 
-            open.Invoke(s, [6]); Settle(); Press(Key.Right); Settle(); var lit = Look(); Frame(3); var later = Look();
+            Settings(); Held(); Boxes();
+
+            s.Navigate("settings"); open.Invoke(s, [6]); Settle(); Press(Key.Right); Settle(); var lit = Look(); Frame(3); var later = Look();
             Check(Apart(lit, later) < 1, "a chosen button does not light up again when the page is painted after a rest");
 
             s.SetNews(Enumerable.Range(0, 3).Select(i => new Notice { Id = "feel-" + i, Title = "Post " + i, Text = "Some text." }).ToList());

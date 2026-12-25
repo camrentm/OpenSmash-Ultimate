@@ -10,8 +10,8 @@ public sealed partial class ClassicSurface
 {
     string? _editRow;          // (a setting's key, or the id of a slider or a step on Controls or in Setup)
     string _editValue = "";    // (a setting: the value shown, written when it is kept. The others show theirs at once: the value to put back)
-    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _keys = true; Sound(MenuSound.Choose); }
-    void EndEdit(bool keep) { _editRow = null; if (keep) Sound(MenuSound.Choose); }
+    void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _keys = true; Sound(MenuSound.Edit); }
+    void EndEdit(bool keep) { _editRow = null; Sound(keep ? MenuSound.Choose : MenuSound.Back); }
 
     // What a row shows: while it is held, the value that is not written yet.
     string HeldValue(Setting row) => _editRow == row.Key ? _editValue : _iniValues.GetValueOrDefault(row.Key, row.Slider ? row.Max.ToString() : row.Values.Length > 0 ? row.Values[0] : "");
@@ -46,8 +46,8 @@ public sealed partial class ClassicSurface
         }
         if (key is not (Key.Left or Key.Right)) { if (key is Key.Up or Key.Down) Bump(key); return true; }
         int way = key == Key.Left ? -1 : 1;
-        if (slider is { } at) { int was = StickAt(at); SetStick(at, was + way); if (StickAt(at) == was) Bump(key); else Sound(MenuSound.Move); }
-        else { StepKeyboardPlayer(way); Sound(MenuSound.Move); }
+        if (slider is { } at) { int was = StickAt(at); SetStick(at, was + way); if (StickAt(at) == was) Bump(key); else Sound(MenuSound.Step); }
+        else { StepKeyboardPlayer(way); Sound(MenuSound.Step); }
         return true;
     }
     bool StartPadEdit()

@@ -52,11 +52,12 @@ if(args.Contains("--arena"))
     try{ArenaChecks.Run(only,args[^1]=="--arena"?null:args[^1]);SettingsChecks.HeadingsLeave(only,args[^1]=="--arena"?null:args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--voices")){VoiceChecks.Run();return;}
 if(args.Contains("--sounds"))
-{   // (only what a press sounds and looks like, MenuFeelChecks.cs)
+{   // (only what a press sounds and looks like, MenuFeelChecks.cs, and how loud, GameSoundChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-moves-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
+    try{Task.Run(()=>GameSoundChecks.Run(only)).GetAwaiter().GetResult();MenuFeelChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--new-player"))
@@ -545,6 +546,7 @@ try
     AccessChecks.Run(root);
     NewPlayerChecks.Run(root);NewPlayerChecks.NoController(root);
     Task.Run(() => GameSoundChecks.Run(root)).GetAwaiter().GetResult();   // (away from the window's thread, which waits here)
+    VoiceChecks.Run();
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
