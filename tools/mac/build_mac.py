@@ -177,8 +177,7 @@ def hook_slots_stale(obj, src, hookable_time):
 
 def has_landing_sites(path):
     with open(path, "rb") as f:
-        text = f.read()
-    return b"rt_call_pad(" in text or b"__try" in text   # (as tools/linux/build_linux.py's LANDING_SITES)
+        return b"__try" in f.read()
 
 
 def manifest_rows(src_dir):
