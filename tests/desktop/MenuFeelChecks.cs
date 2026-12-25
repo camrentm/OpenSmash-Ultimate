@@ -64,7 +64,8 @@ static class MenuFeelChecks
             s.ChangeSetting("volume", "100");
             string two = all.First(r => r.Values.Length == 2 && r.Labels is ["On", "Off"] && r.Key != "menu_sounds" && !r.Text && r.Action == null && Shown().Contains(r)).Key;
             To(two); bool on = Value(two) == all.First(r => r.Key == two).Values[0];
-            Heard($"{two} turned", () => Press(Key.Enter), on ? MenuSound.Off : MenuSound.On);
+            void Turn(bool to) { Press(Key.Enter); Press(to ? Key.Right : Key.Left); Settle(); }
+            Turn(!on); Check(Value(two) == all.First(r => r.Key == two).Values[on ? 0 : 1], "held, nothing is changed yet"); Heard($"{two} turned", () => Press(Key.Enter), on ? MenuSound.Off : MenuSound.On); Turn(on);
             Heard($"{two} turned back", () => Press(Key.Enter), on ? MenuSound.On : MenuSound.Off);
             Heard($"{two} turned with the mouse", () => s.Activate("set:" + Array.FindIndex(all, r => r.Key == two)), on ? MenuSound.Off : MenuSound.On); s.Activate("set:" + Array.FindIndex(all, r => r.Key == two)); Settle();
         }

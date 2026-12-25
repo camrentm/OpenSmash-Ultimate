@@ -141,6 +141,13 @@ static class SameEverywhereChecks
             Set("_profSel", "comp:tab:replays"); s.Activate("comp:tab:replays"); Step(); Press("dpdown"); string under = (string)Get("_profSel")!;
             Check(!under.StartsWith("comp:mine:") && !under.StartsWith("community:"), "and never over to the player's card at the left (" + under + ")");
 
+            // Off and On outside of Settings' rows: held by confirm like theirs, and a click means the answer it is on
+            Set("_profSel", "community:shown"); Step(); bool shown = c.Shown; Press("south"); Press(shown ? "dpleft" : "dpright"); Check((string?)Get("_editRow") == "community:shown" && c.Shown == shown && (string)Get("_editValue")! == (shown ? "off" : "on"), "Profile's name on the leaderboards is held, not changed yet");
+            Press("dpdown"); Check((string)Get("_profSel")! == "community:shown", "and nothing leads away from it"); Press("east"); Check(Get("_editRow") == null && c.Shown == shown && s.CurrentView == "profile", "back leaves it as it was");
+            Open(() => Settings("Storage", false)); Step(1);
+            void Click(bool yes) { var (no, on) = ((Dictionary<string, (System.Drawing.RectangleF No, System.Drawing.RectangleF Yes)>)Get("_twoWays")!)["storage:save_disk"]; var r = yes ? on : no; var at = new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2); window.MouseMove(at); Step(); window.MouseDown(at, Avalonia.Input.MouseButton.Left); window.MouseUp(at, Avalonia.Input.MouseButton.Left); Step(1); }
+            Click(true); Check(s.SaveDiskOn, "a click on On turns it on"); Click(true); Check(s.SaveDiskOn, "a second one leaves it on"); Click(false); Check(!s.SaveDiskOn, "a click on Off turns it off"); Click(false); Check(!s.SaveDiskOn, "and leaves it off");
+
             // a list in Settings is open: LB and RB leave the page under it as it is
             Open(() => Settings("Game", true)); Press("dpdown"); Press("south");
             object? list = Get("_openDropdownKey"); int category = (int)Get("_settingsTab")!; Press("rightshoulder"); Press("leftshoulder");

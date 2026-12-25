@@ -84,7 +84,7 @@ public sealed partial class ClassicSurface
     {
         if (_view == "setup") { int to = _setupTab + way; if (to is < 0 or > 1) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _setupTab = to); }
         else if (_view == "build") { if (_logTab == way > 0) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _logTab = way > 0); }
-        void SwitchTo(Action to) { if (_editRow == "opt:jobs") { _jobs = int.Parse(_editValue); EndEdit(false); } to(); if (_keys && _backFrom == "") Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
+        void SwitchTo(Action to) { if (_editRow == "opt:jobs") { _jobs = int.Parse(_editValue); EndEdit(false); } _editRow = null; to(); if (_keys && _backFrom == "") Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
         UpdateNativeControls();
     }
 
@@ -118,7 +118,8 @@ public sealed partial class ClassicSurface
         _keys = true; _hover = "";
         if (_padKey) _setupSel = _setupSel switch { "clear:firmware" => "pick:firmware", "act:logs" => SetupFirst(SetupPage), _ => _setupSel };   // (chosen with the mouse before)
         if (_editRow != null && _setupSel == _editRow)
-        {   // (the compiler jobs, held: SettingsEdit.cs)
+        {   // (held: SettingsEdit.cs)
+            if (IsTwoWay(_editRow)) return HandleTwoWay(key) ?? true;
             if (key is Key.Left or Key.Right) StepJobs(key == Key.Left ? -1 : 1);
             else if (key is Key.Enter or Key.Space or Key.Escape) { if (key == Key.Escape) _jobs = int.Parse(_editValue); EndEdit(key != Key.Escape); }
             else if (key is Key.Up or Key.Down) Bump(key);
@@ -136,7 +137,7 @@ public sealed partial class ClassicSurface
         if (key is Key.PageUp or Key.PageDown) { SetupTab(key == Key.PageUp ? -1 : 1); return true; }
         if (key is Key.Enter or Key.Space)
         {
-            if (_setupSel == "opt:jobs") StartEdit(_setupSel, _jobs.ToString()); else if (_setupSel is not ("" or "log")) Activate(_setupSel);
+            if (_setupSel == "opt:jobs") StartEdit(_setupSel, _jobs.ToString()); else if (IsTwoWay(_setupSel)) StartTwoWay(_setupSel); else if (_setupSel is not ("" or "log")) Activate(_setupSel);
             return true;
         }
         if (_setupSel == "log" && (key == Key.Up || key == Key.Down && _logScroll > 0)) { _logScroll = Math.Max(0, _logScroll + (key == Key.Up ? 3 : -3)); return true; }

@@ -112,13 +112,13 @@ void InitializeSettings() {
             {
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
-                case "hide_cursor": row.Labels = new[] { "On", "Off" }; break;   // ("When idle" or "Never" is on or off: a switch, and its help line says when)
+                case "hide_cursor": row.Labels = new[] { "On", "Off" }; break;   // ("When idle" or "Never" is on or off, and its help line says when)
             }
             return row;
         }
 
         string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key == "hide_cursor" ? "When idle" : SettingCatalog.Help(key);
-        // An On / Off row: drawn as a switch and flipped by a click or Enter, never by the arrows (DetailsArtwork.cs, ClassicDetails.cs)
+        // An On / Off row: Off and On beside each other, like the other choices (DetailsArtwork.cs); a click beside them flips it
         static bool IsSwitch(Setting s) => !s.Text && !s.Slider && s.Action == null && s.Values.Length == 2 && s.Labels is { Length: 2 } l && l[0] == "On" && l[1] == "Off";
         bool SwitchedOn(Setting s) => _iniValues.GetValueOrDefault(s.Key, s.Values[0]) == s.Values[0];
         public Func<bool> ShadersPending {get;set;}=()=>false;

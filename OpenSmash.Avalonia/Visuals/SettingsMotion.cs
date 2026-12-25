@@ -104,24 +104,15 @@ public sealed partial class ClassicSurface
         return p;
     }
 
-    // On or Off as one switch: yellow with its knob at the right while it is on, grey with the knob at the left while it is
-    // off. It fills the room a row's other values have, so that they all line up; where there is little (Profile, a replay),
-    // it is as wide as its longer word needs, against the right end.
-    float SwitchWide(float px) => Math.Max(96 * _s, 62 * _s + Math.Max(WordWidth("On", 100), WordWidth("Off", 100)) / 100 * px);
-    void OptSwitch(Graphics g, string key, bool on, float x, float y, float room, float h, bool enabled, float over = 0, float px = 0)
+    // Two answers that are not a row of Settings' own (Storage, Setup, Profile), Off at the left and On at the right as there. While
+    // it is held (SettingsEdit.cs) the one the arrows chose is shown, with their marks. A click on the one it has changes nothing.
+    readonly Dictionary<string, (RectangleF No, RectangleF Yes)> _twoWays = [];
+    void OptTwo(Graphics g, string id, string no, string yes, float x, float y, float w, float h, float gap, float px = 0)
     {
-        float s = _s; bool full = room >= 190 * s; float knob = full ? Math.Min(room * .2f, 64 * s) : 28 * s, wide = Math.Max(WordWidth("On", 100), WordWidth("Off", 100)) / 100;
-        px = px > 0 ? px : 19 * s; float w = full ? room : Math.Min(room, SwitchWide(px)); px = Math.Min(px, (w - knob - 20 * s) / wide);
-        x += room - w; over = MathF.Round(over * 5) / 5;
-        float at = Glide("switch:" + key, on ? 1 : 0, 38); bool lit = at > .5f;
-        OptPill(g, "", x, y, w, h, lit, enabled, over: over);
-        ValueLands(g, key, on ? "on" : "off", x, y, w, h);
-        float edge = 4 * s, left = x + edge + at * (w - knob - 2 * edge);
-        PaintWord(g, lit ? "On" : "Off", x + (lit ? w - knob - edge : w + knob + edge) / 2, y + h / 2, px, enabled ? lit ? OptInk : Color.FromArgb(255, 58, 65, 71) : ArtworkTheme.Fade(OptInk, .6f));
-        using (var p = ArtworkTheme.RoundRect(left, y + edge, knob, h - 2 * edge, 3 * s)) using (var b = new SolidBrush(A(!enabled ? Color.FromArgb(255, 130, 140, 146) : lit ? OptInk : Color.White))) g.FillPath(b, p);
-        // (a wide one has the ribs of a handle: something that slides, not a dark end)
-        if (full) using (var b = new SolidBrush(A(ArtworkTheme.Fade(lit ? Color.FromArgb(255, 248, 202, 66) : OptInk, enabled ? lit ? .85f : .45f : .3f))))
-            for (int i = -1; i <= 1; i++) g.FillRectangle(b, left + knob / 2 + i * 8 * s - 1.25f * s, y + h / 2 - 5.5f * s, 2.5f * s, 11 * s);
+        float s = _s, pw = (w - gap) / 2; bool on = _editRow == id ? _editValue == "on" : TwoWayOn(id);
+        _twoWays[id] = (new(x, y, pw, h), new(x + pw + gap, y, pw, h));
+        OptChoices(g, id, id, [no, yes], [0, 1], on ? 1 : 0, x, y, pw, h, gap, true, px);
+        if (_editRow == id && x + _glides["pill:" + id].Value * (pw + gap) is var held) EditArrows(g, held - 4.5f * s, held + pw + 4.5f * s, y + h / 2, on, !on, .62f);
     }
 
     // What a row says at its end: the current choice of a list, yellow; or what pressing it does, a button with the row's dark
@@ -161,7 +152,8 @@ public sealed partial class ClassicSurface
         for (int n = 0; n < order.Length; n++)
         {
             string opt = $"{id}:opt:{order[n]}";
-            OptPill(g, labels[order[n]], x + n * (pw + gap), y, pw, h, false, enabled, false, Hov(opt, enabled && _hover == opt), px);
+            bool over = _hover == opt || _hover == id && !_keys && _pointerAt is { } p && new RectangleF(x + n * (pw + gap), y, pw, h).Contains(p);
+            OptPill(g, labels[order[n]], x + n * (pw + gap), y, pw, h, false, enabled, false, Hov(opt, enabled && over), px);
         }
         if (at < 0) { _glides.Remove("pill:" + key); return; }
         float to = Glide("pill:" + key, at, 38), left = x + to * (pw + gap);
