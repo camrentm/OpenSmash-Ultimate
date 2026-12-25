@@ -2214,21 +2214,31 @@ function tell() {
   told = JSON.stringify(now);
   bridge.post("pad", now);
 }
-/* The upper button: removes an installed mod (the launcher asks first), installs another one. */
+/* The upper button: removes an installed mod or installs another one. The launcher asks first, either way. */
 function act() {
   if (!JSON.parse(told || "{}").act) return;
   const mod = state.detail ? state.detail.mod : pick.mod();
   if (state.installed.has(modId(mod))) { removeMod(mod); return; }
   if (!state.detail) { installFromList(mod); return; }
   const files = el.dFiles.querySelectorAll("[data-download]:not(:disabled)");
-  if (files.length === 1) files[0].click(); else if (files.length) { bridge.post("sound", { name: "move" }); pick.go(files[0]); }
+  if (files.length === 1) askInstall(mod, filesOf(state.detail.profile).find(file => String(file._idRow) === files[0].dataset.fileId), () => { if (files[0].isConnected) files[0].click(); }); else if (files.length) { bridge.post("sound", { name: "move" }); pick.go(files[0]); }
+}
+let asked = null;   // (what a yes to the launcher's question does, until the next question)
+function askInstall(mod, file, yes) {
+  asked = { id: modId(mod), yes: yes };
+  bridge.post("ask_install", { modId: asked.id, name: modName(mod), size: formatBytes(file && file._nFilesize) });
+}
+function sure(id) {
+  const what = asked;
+  asked = null;
+  if (what && what.id === id && !state.installed.has(id) && !jobBusy(state.jobs.get(id))) what.yes();
 }
 function removeMod(mod) {
   mod = mod && mod._idRow ? mod : state.detail.mod;
   bridge.post("remove", { modId: modId(mod), name: modName(mod) });
 }
 
-/* Straight from the list: a mod with one file is installed where it is. One with a choice of files, or a moveset with what it
+/* Straight from the list: a mod with one file is installed where it is, after the question. One with a choice of files, or a moveset with what it
  * needs, opens its page. */
 async function installFromList(mod) {
   const id = modId(mod), name = modName(mod);
@@ -2243,9 +2253,13 @@ async function installFromList(mod) {
     window.__osm.status({ modId: id, state: "error", message: troubleWords(error && error.status || 0).map(words => say(words)).join(". "), detail: name });
     return;
   }
-  if (files.length === 1 && !isMovesetMod(profile, mod)) { install(mod, name, files[0]); return; }
   state.jobs.delete(id);
   markCards(); tell();
+  if (files.length === 1 && !isMovesetMod(profile, mod)) {
+    // (one who went on meanwhile is not asked about it any more)
+    if (!state.detail && pick.mod() === mod) askInstall(mod, files[0], () => install(mod, name, files[0]));
+    return;
+  }
   if (!state.detail && pick.mod() === mod) openDetail(mod);
   else showToast({ modId: id, state: "info", message: say("{0} has more than one file. Open it to choose.", name) });
 }
@@ -2904,6 +2918,7 @@ window.__osm.jump = way => { pick.byPad(true); pick.jump(way); };
 window.__osm.find = () => { pick.byPad(true); pick.find(); };
 window.__osm.stick = pick.stick;
 window.__osm.start = () => { pick.byPad(true); if (el.viewer.hidden) pick.sort(); };
+window.__osm.sure = sure;
 window.__osm.act = () => { pick.byPad(true); if (el.viewer.hidden) act(); };
 /* The search from the launcher's keyboard on the screen; without a text the box itself takes the keys. */
 window.__osm.type = text => {

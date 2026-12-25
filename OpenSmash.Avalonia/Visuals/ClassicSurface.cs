@@ -507,7 +507,8 @@ public sealed partial class ClassicSurface : Control
     }
     public void Alert(string title,string message) { _modal=new Prompt{Title=title,Body=message};UpdateNativeControls();InvalidateVisual(); }
     /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
-    public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel") { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,OnYes=yes,Under=_modal is{Mid:not ""}?_modal:_modal?.Under};UpdateNativeControls();InvalidateVisual(); }
+    /// <param name="main">a controller starts on it, as nothing is lost with it</param>
+    public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel",bool main=false) { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,Main=main,OnYes=yes,Under=_modal is{Mid:not ""}?_modal:_modal?.Under};UpdateNativeControls();InvalidateVisual(); }
     public void BeginInstall()
     {
         ResetSteps();_running=true;_succeeded=_stopping=_halted=_logTab=false;_jobStart=DateTime.Now;_view="build";IsInstaller=true;_log.Clear();_logAt++;_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();
