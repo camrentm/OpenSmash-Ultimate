@@ -11,7 +11,7 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     ReplayFile? _replay; ReplayStats? _replayStats; string _replayTrouble = "";
-    double _replayPos, _replayTickAt; bool _replayPlays, _replayBoxes = true, _replayNumbers;
+    double _replayPos, _replayTickAt; bool _replayPlays, _replayBoxes, _replayNumbers, _replayWaits; bool? _replayAskedBoxes;   // (null: hitboxes only where there are no models, which show nothing without them)
     int _replaySpeed = 2, _replayAsked;
     static readonly double[] ReplaySpeeds = [.25, .5, 1, 2, 4];
     (float L, float R, float B, float T)[] _replayView = [];       // (what the camera has to show in every frame)
@@ -22,11 +22,11 @@ public sealed partial class ClassicSurface
     static readonly Color HitRed = Color.FromArgb(255, 255, 92, 40), GrabViolet = Color.FromArgb(255, 150, 70, 230);
 
     int ReplayFrameNow => _replay == null ? 0 : Math.Clamp((int)_replayPos, 0, _replay.Frames.Count - 1);
-    bool ReplayReady => _view == "replay" && _replay is { Frames.Count: > 0 };
+    bool ReplayReady => _view == "replay" && _replay is { Frames.Count: > 0 } && !_replayWaits;
 
     void ReplayOpen(ReplayFile of)
     {
-        _replay = null; _replayStats = null; _replayTrouble = ""; _replayNumbers = false; int asked = ++_replayAsked; _replayStop?.Cancel(); ReplayNoScene();
+        _replay = null; _replayStats = null; _replayTrouble = ""; _replayNumbers = false; _replayWaits = true; _replayAheadStop?.Cancel(); int asked = ++_replayAsked; _replayStop?.Cancel(); ReplayNoScene();
         Navigate("replay");
         ReplayWork = Read();
         async Task Read()
@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
                 if (asked != _replayAsked) return;
                 if (r.Frames.Count == 0) throw new InvalidDataException("no frames");
                 (_replay, _replayStats, _replayView, _replayTold, _replayHits) = (r, stats, view, told, hits);
-                (_replayPos, _replayTickAt, _replayPlays) = (0, Now, true); _replayFile = of.Path; ReplayModelWork = ReplayModel(of.Path, r, asked);
+                (_replayPos, _replayPlays) = (0, true); _replayFile = of.Path; ReplayModelWork = ReplayModel(of.Path, r, asked);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
             { if (asked != _replayAsked) return; _replayTrouble = e is NotSupportedException ? "This replay needs a newer version of OpenSmash." : "The file can't be read."; }
@@ -46,13 +46,13 @@ public sealed partial class ClassicSurface
     }
     string _replayFile = "";
 
-    // The game's own fighters and stage take the place of the plain figures as soon as they are read; the first time with a
-    // fighter SSBU Arena's tool makes their files, some seconds. The match plays meanwhile.
+    // The match begins with the game's own fighters and stage in it, not before: they are read within a second. The first time with a
+    // fighter SSBU Arena's tool makes their files, some seconds, which ReplayPrepares mostly has done by then. Without them, plain figures.
     ReplayScene? _replayScene; System.Threading.CancellationTokenSource? _replayStop; bool _replayMaking; double _replaySceneAt; uint[] _replayInk = []; SkiaSharp.SKImage? _replayPicture; (ReplayFrame, int, int, float, float, float) _replayPainted; (int X, int Y, int W, int H) _replayPart;
     internal Task ReplayModelWork { get; private set; } = Task.CompletedTask;
     async Task ReplayModel(string path, ReplayFile r, int asked)
     {
-        if (Arena.State?.InstallDir is not { Length: > 0 } install) return;
+        if (Arena.State?.InstallDir is not { Length: > 0 } install) { ReplayBegins(); return; }
         var stop = _replayStop = new();
         try
         {
@@ -64,7 +64,27 @@ public sealed partial class ClassicSurface
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException or NotSupportedException or AggregateException) { ReplayLog?.Invoke("Replay models: " + e.Message); }
-        finally { if (asked == _replayAsked) { _replayMaking = false; InvalidateVisual(); } }
+        finally { if (asked == _replayAsked) { _replayMaking = false; ReplayBegins(); InvalidateVisual(); } }
+    }
+    double _replayFrom;
+    void ReplayBegins() { (_replayWaits, _replayTickAt, _replayFrom) = (false, Now, Now); _replayBoxes = _replayAskedBoxes ?? _replayScene == null; }
+
+    // What the match the list stands on needs is made while the list is looked at, so that it opens at once: after a moment on it, one
+    // at a time, with a low priority, and not beside a game.
+    System.Threading.CancellationTokenSource? _replayAheadStop; string _replayFor = "";
+    internal Task ReplayAheadWork { get; private set; } = Task.CompletedTask;
+    void ReplayPrepares()
+    {
+        string path = _view == "profile" && _boardTab == "replays" && _replayAt < _replayList.Count ? _replayList[_replayAt].Path : "";
+        if (path == _replayFor) return; _replayFor = path; _replayAheadStop?.Cancel(); _replayAheadStop = null;
+        if (path == "" || Busy || Arena.State?.GameRunning == true || Arena.State?.InstallDir is not { Length: > 0 } install) return;
+        var stop = _replayAheadStop = new(); ReplayAheadWork = Make();
+        async Task Make()
+        {
+            try { await Task.Delay(700, stop.Token); await Task.Run(() => ReplayModels.Prepare(install, path, stop.Token), stop.Token); }
+            catch (OperationCanceledException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException or NotSupportedException or AggregateException) { ReplayLog?.Invoke("Replay models, ahead: " + e.Message); }
+        }
     }
     internal Action<string>? ReplayLog;
     void ReplayNoScene() { _replayScene?.Dispose(); _replayPicture?.Dispose(); (_replayScene, _replayMaking, _replayInk, _replayPicture, _replayPainted) = (null, false, [], null, default); }
@@ -117,7 +137,7 @@ public sealed partial class ClassicSurface
     {
         ReplayRuns(); float s = _s, bare = ReplayBare(), top = HeaderH * s, bottom = H - StatusH * s * (1 - bare); Color c = PageColor();
         using (var b = new SolidBrush(A(Color.FromArgb(255, 232, 233, 236)))) g.FillRectangle(b, 0, 0, W, H);   // (Training's grey; its lines are the field's, PaintReplayGrid)
-        if (_replay == null || _replayStats == null)
+        if (_replay == null || _replayStats == null || _replayWaits)
         {
             if (_replayTrouble != "")
             {
@@ -125,7 +145,11 @@ public sealed partial class ClassicSurface
                 string title = UiLocale.Text("Can't open this replay"); PaintName(g, title, W / 2f, cy + 82 * s, 30 * s * Math.Min(1, (W - 60 * s) / NameWidth(title, 30 * s)), TileDark(c), 0, Color.Transparent);
                 DrawCentered(g, UiLocale.Text(_replayTrouble), FB(16.5f * s), TileDark(c), 0, cy + 106 * s, W, 26 * s);
             }
-            else if (Now - _viewAt > .3) { LivingMark(g, "replays", W / 2f, top + (bottom - top) * .45f, 90 * s, ArtworkTheme.Mix(c, Color.White, .35f), (float)(Now - _viewAt) - .3f); KeepsMoving(); }
+            else if (Now - _viewAt > .3)
+            {
+                float cy = top + (bottom - top) * .42f; LivingMark(g, "replays", W / 2f, cy, 90 * s, ArtworkTheme.Mix(c, Color.White, .35f), (float)(Now - _viewAt) - .3f); KeepsMoving();
+                if (_replayMaking) { string title = UiLocale.Text("Getting the fighters ready"); PaintName(g, title, W / 2f, cy + 82 * s, 26 * s * Math.Min(1, (W - 60 * s) / NameWidth(title, 26 * s)), TileDark(c), 0, Color.Transparent); }
+            }
             ReplayCorner(g, top); return;
         }
         // (the match goes on under everything; all but the header slides away while it plays)
@@ -146,7 +170,7 @@ public sealed partial class ClassicSurface
     void ReplayRuns()
     {
         double since = Math.Clamp(Now - _replayTickAt, 0, .25); _replayTickAt = Now; ReplayHeld();
-        if (_replay == null || !_replayPlays || HasPrompt || _pressed == "replay:line") return;
+        if (_replay == null || _replayWaits || !_replayPlays || HasPrompt || _pressed == "replay:line") return;
         _replayPos += since * 60 * ReplaySpeeds[_replaySpeed]; KeepsMoving();
         if (_replayPos >= _replay.Frames.Count - 1) (_replayPos, _replayPlays) = (_replay.Frames.Count - 1, false);
     }
@@ -154,16 +178,20 @@ public sealed partial class ClassicSurface
     void PaintReplayField(Graphics g, ReplayFile r, int at, int W, float seen, int H)
     {
         float s = _s, top = 0, bottom = H; Color c = PageColor(), dark = OptSlate; var fr = r.Frames[at]; var view = _replayView[at];
+        // (a screen shows more frames than the 60 a second that are recorded: what lies between two of them, unless the match stands)
+        float part = _replayPlays && at + 1 < r.Frames.Count ? (float)(_replayPos - at) : 0;
+        if (part > 0) { fr = ReplayFrame.Between(fr, r.Frames[at + 1], part); var n = _replayView[at + 1]; view = (view.L + (n.L - view.L) * part, view.R + (n.R - view.R) * part, view.B + (n.B - view.B) * part, view.T + (n.T - view.T) * part); }
         // (clear of the header and of the players' damage, whether the bars are there or not: the camera does not jump when they go)
         float over = (HeaderH + 14) * s, roomH = H - over - 150 * s, roomW = seen - 40 * s, wide = Math.Max(view.R - view.L, 120), tall = Math.Max(view.T - view.B, 68), k = Math.Min(roomW / wide, roomH / tall);
         float cx = (view.L + view.R) / 2, cy = (view.B + view.T) / 2, mx = seen / 2, my = over + roomH / 2;
         PointF On(float x, float y) => new(mx + (x - cx) * k, my - (y - cy) * k);
 
-        PaintReplayGrid(g, W, top, bottom, k, mx - cx * k, my + cy * k);
+        // (with the hitboxes it is Training, to measure in; without them a sky)
+        if (_replayBoxes || _replayScene?.StageShown != true) PaintReplayGrid(g, W, top, bottom, k, mx - cx * k, my + cy * k); else PaintReplaySky(g, W, H, mx - cx * k, my + cy * k, k);
 
         // the blast zones: past them a stock is lost
         var zone = r.Blast; var tl = On(zone.Left, zone.Top); var br = On(zone.Right, zone.Bottom);
-        using (var b = new SolidBrush(A(ArtworkTheme.Fade(c, .3f))))
+        if (_replayBoxes) using (var b = new SolidBrush(A(ArtworkTheme.Fade(c, .3f))))
         {
             if (tl.X > 0) g.FillRectangle(b, 0, top, tl.X, bottom - top);
             if (br.X < W) g.FillRectangle(b, br.X, top, W - br.X, bottom - top);
@@ -256,6 +284,8 @@ public sealed partial class ClassicSurface
             }
             if (_replayBoxes) foreach (var h in it.Hits) Box(h);
         }
+
+        PaintReplayStruck(g, r, at + part, On, k);
 
         // who they are, over all of it; of two close to each other the higher one's makes room
         tags.Sort((a, b) => b.Head.Y.CompareTo(a.Head.Y)); PointF? under = null;
@@ -403,7 +433,7 @@ public sealed partial class ClassicSurface
             case "replay:play" or "replay:field": ReplayPlay(); break;
             case "replay:before": ReplayKnockout(-1); break;
             case "replay:after": ReplayKnockout(1); break;
-            case "replay:boxes": _replayBoxes = !_replayBoxes; break;
+            case "replay:boxes": _replayAskedBoxes = _replayBoxes = !_replayBoxes; break;
             case "replay:stats": _replayNumbers = !_replayNumbers; break;
             case "replay:back" or "replay:on": if (!_replayHeldOn) ReplayStep(id == "replay:back" ? -1 : 1); _replayHeldOn = false; break;
             case "replay:slower": ReplaySpeedTo(_replaySpeed - 1); break;

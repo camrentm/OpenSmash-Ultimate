@@ -71,6 +71,8 @@ namespace OpenSmash.Core.Arena
         /// <summary>a stock lost, or in a match on time a knockout: whose, the place in Frames, the damage it had</summary>
         public List<(int At, int Player, float Damage)> Knockouts = new List<(int, int, float)>();
         public Player[] Players;
+        /// <summary>every hit: the first frame with its damage, who took it and how much it was</summary>
+        public List<(int At, int Player, float Damage)> Struck = new List<(int, int, float)>();
 
         public static ReplayStats Of(ReplayFile r)
         {
@@ -82,6 +84,7 @@ namespace OpenSmash.Core.Arena
                     var now = r.Frames[at].Of(k); if (now == null) continue;
                     var was = last[k]; last[k] = now;
                     if (was != null && now.Stocks == was.Stocks && !now.Out && now.Damage - was.Damage > .05f && n == 2) { s.Players[1 - k].Dealt += now.Damage - was.Damage; s.Players[1 - k].Hits++; }
+                    if (was != null && now.Stocks == was.Stocks && !now.Out && now.Damage - was.Damage > .05f) s.Struck.Add((at, k, now.Damage - was.Damage));
                     if (was != null && now.Stocks < was.Stocks) { s.Players[k].Lost += was.Stocks - now.Stocks; s.Knockouts.Add((at, k, was.Damage)); }
                     if (r.Timed && now.Out && was is { Out: false }) { s.Players[k].Lost++; s.Knockouts.Add((at, k, was.Damage)); }
                     if ((was == null || was.Motion != now.Motion) && ReplayNames.Move(now.Motion) is { } move) moves[k][move] = moves[k].GetValueOrDefault(move) + 1;
