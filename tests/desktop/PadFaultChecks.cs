@@ -182,7 +182,7 @@ static class PadFaultChecks
             Check(s.OnPadPage && s.Sticks?.Selected?.Id == one.Id, "(Controls shows the first controller: " + s.Sticks?.Selected?.Name + ")");
             s.Sticks!.SetDeadzone(0, 20); s.Activate("sticks:open"); Step(); Set("_keys", true); Set("_remapFocus", "sticks:dz:0"); Step();
             Press(one, "south"); Check(Get("_editRow") as string == "sticks:dz:0", "(the first controller's dead zone is held)");
-            pads.List.Remove(one); for (int i = 0; i < 90; i++) Step();
+            pads.List.Remove(one); var gone = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 90 || gone.ElapsedMilliseconds < 1300; i++) Step();   // (that page looks for controllers once in a real second)
             Check(s.Sticks.Selected?.Id != one.Id, "(the first controller is gone)");
             int before = s.Sticks.Selected == null ? -1 : s.Sticks.Deadzone[0];
             Press(two, "east"); Press(two, "dpright"); Press(two, "dpright");
