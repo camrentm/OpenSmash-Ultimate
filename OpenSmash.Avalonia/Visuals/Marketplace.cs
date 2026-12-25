@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
+using OpenSmash.Launcher;
 
 namespace OpenSmash.Visuals;
 
@@ -12,21 +13,49 @@ public sealed partial class ClassicSurface
     NativeWebView? _marketplace;
     bool _marketplaceReady;
     public bool MarketplaceIsReady => _marketplaceReady;
-    public void MarketplaceLoaded(){_marketplaceReady=true;_marketplaceInstalled=false;_ = MarketplaceScript(ColorScript());}
+    public void MarketplaceLoaded(){_marketplaceReady=true;_marketplaceAct=_marketplaceBack=_marketplaceSigns="";_ = MarketplaceScript(ColorScript());MarketplaceSigns();}
     string _marketplaceError = "", _marketplaceHelp = "";
     /// <summary>the page's own line for the help bar: what is picked in it</summary>
     public void MarketplaceHelp(string text) { _marketplaceHelp = text; InvalidateVisual(); }
-    // A mod's page is open there and the mod is installed: a controller's upper button removes it, after the page's own question.
-    bool _marketplaceInstalled;
-    public void MarketplaceInstalled(bool installed) { if (_marketplaceInstalled == installed) return; _marketplaceInstalled = installed; InvalidateVisual(); }
-    bool MarketplaceRemovable => _view == "mods_browser" && _marketplaceInstalled && _marketplaceReady && _marketplaceError.Length == 0 && !HasPrompt;
-    void MarketplaceRemove() => _ = MarketplaceScript("window.__osm&&window.__osm.remove()");
+    // What a controller's buttons do in it at the moment, as the page says: the upper one ("Install" or "Remove", with the mod that
+    // is picked or open) and back, while that clears the search first.
+    string _marketplaceAct = "", _marketplaceBack = "";
+    public void MarketplacePad(string act, string back)
+    {
+        (act, back) = (act is "Install" or "Remove" ? act : "", back == "Clear" ? back : "");
+        if (_marketplaceAct == act && _marketplaceBack == back) return;
+        _marketplaceAct = act; _marketplaceBack = back; InvalidateVisual();
+    }
+    bool MarketplaceOpen => _view == "mods_browser" && _marketplaceReady && _marketplaceError.Length == 0 && !HasPrompt;
+    void MarketplacePress(string what) => _ = MarketplaceScript($"window.__osm&&window.__osm.{what}()");
+    // The page shows the signs of the controller in use beside its search, its kinds and its order.
+    string _marketplaceSigns = "";
+    void MarketplaceSigns()
+    {
+        if (!MarketplaceOpen || _used != UsedLast.Pad || _usedPad is not { } pad) return;
+        string Sign(string control) => PadLayout.PrintedOn(pad, control) ?? "";
+        bool cube = IsGameCube(pad);   // (its two triggers change the page at the top)
+        string signs = JsonSerializer.Serialize(new { find = Sign(PadSearch(pad)), prev = cube ? "" : Sign("lefttrigger"), next = cube ? "" : Sign("righttrigger"), sort = Sign("start") });
+        if (signs == _marketplaceSigns) return;
+        _marketplaceSigns = signs; _ = MarketplaceScript($"window.__osm&&window.__osm.signs({signs})");
+    }
+    // The right stick goes to the page as it is held, a few times a second while it does not move: a page that hears nothing stops.
+    double _marketplaceStick, _marketplaceStickAt;
+    bool MarketplaceStick(PadDevice? pad, int push)
+    {
+        double to = pad == null || Math.Abs(push) < 7000 ? 0 : Math.Round(Math.Clamp((Math.Abs(push) - 5000) / 26000.0, 0, 1) * Math.Sign(push), 2);
+        if (to == 0 ? _marketplaceStick == 0 : Math.Abs(to - _marketplaceStick) < .05 && Now - _marketplaceStickAt < .25) return to != 0;
+        if (to != 0) { (_used, _usedPad) = (UsedLast.Pad, pad); MarketplaceSigns(); }
+        (_marketplaceStick, _marketplaceStickAt) = (to, Now);
+        _ = MarketplaceScript($"window.__osm&&window.__osm.stick({to.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+        return to != 0;
+    }
     // The page says what was done on it, and the sounds are the ones of every other page.
     public void MarketplaceSound(string name)
     {
         if (_view != "mods_browser") return;
         Fired("web");   // (so that its new help line does not count as another move: MenuSounds.cs)
-        Sound(name switch { "choose" => MenuSound.Choose, "back" => MenuSound.Back, "bump" => MenuSound.Bump, "edge" => MenuSound.Edge, _ => MenuSound.Move });
+        Sound(name switch { "choose" => MenuSound.Choose, "back" => MenuSound.Back, "bump" => MenuSound.Bump, "edge" => MenuSound.Edge, "page" => MenuSound.Page, _ => MenuSound.Move });
     }
     /// <summary>the page's search was confirmed from outside it: a pad gets the keyboard on the screen, the keys go into the page's own box</summary>
     public void MarketplaceType(string text)
@@ -34,7 +63,13 @@ public sealed partial class ClassicSurface
         if (_view != "mods_browser" || HasPrompt) return;
         if (_used != UsedLast.Pad) { _marketplace?.Focus(); _ = MarketplaceScript("window.__osm&&window.__osm.type()"); return; }
         OpenBoard("Search", text, 60, false, typed => _ = MarketplaceScript($"window.__osm&&window.__osm.type({JsonSerializer.Serialize(typed.Trim())})"), fresh: true);
+        _board!.Offer = FightersFor;
     }
+    // The fighters that what is typed could be the beginning of, for the keyboard on the screen: two letters are mostly enough.
+    // (GameBanana's names are English, as these are. A later word counts too: "fal" is Captain Falcon.)
+    internal static string[] FightersFor(string typed) => typed.Trim() is not { Length: > 0 } t ? [] : OpenSmash.Core.Mastery.FighterKeys.Select(OpenSmash.Core.Mastery.FighterName)
+        .Select(n => (Name: n, At: n.StartsWith(t, StringComparison.OrdinalIgnoreCase) ? 0 : n.Contains(" " + t, StringComparison.OrdinalIgnoreCase) ? 1 : 2))
+        .Where(f => f.At < 2 && !f.Name.Equals(t, StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.At).Select(f => f.Name).Distinct().Take(4).ToArray();
     public void MarketplaceLeave() { BackSound(); Navigate("mods"); }
     // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.
     bool MarketplaceKey(Key key)
@@ -46,6 +81,10 @@ public sealed partial class ClassicSurface
     }
     public event Action<string>? MarketplaceMessage;
     public string[] InstalledModIds => _mods.Where(m => !string.IsNullOrEmpty(m.GamebananaId)).Select(m => m.GamebananaId).Distinct().ToArray();
+    /// <summary>which of GameBanana's files of each mod are here: the page finds out from them what has a newer one</summary>
+    public Dictionary<string, string[]> InstalledModFiles => _mods.Where(m => !string.IsNullOrEmpty(m.GamebananaId) && m.FileId != "").GroupBy(m => m.GamebananaId).ToDictionary(g => g.Key, g => g.Select(m => m.FileId).Distinct().ToArray());
+    /// <summary>the folders that came with one file of a mod</summary>
+    public string[] ModFoldersOf(string id, string file) => _mods.Where(m => m.GamebananaId == id && m.FileId == file && file != "").Select(m => m.Name).ToArray();
     public string[] InstalledModFolders => _mods.Select(m => m.Name).ToArray();
 
     // The shipped HTML/CSS is the original page. Only its transport changes on WebKit.
@@ -144,8 +183,10 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
     }
 
+    internal Action<string>? MarketplaceTold;   // (tests: what the page would have been told)
     public async Task MarketplaceScript(string script)
     {
+        MarketplaceTold?.Invoke(script);
         if (!Dispatcher.UIThread.CheckAccess()) { await Dispatcher.UIThread.InvokeAsync(() => MarketplaceScript(script)); return; }
         if (_marketplace != null) try { await _marketplace.InvokeScript(script); } catch (Exception error) { System.Diagnostics.Trace.WriteLine(error); }
     }
@@ -190,8 +231,8 @@ public sealed partial class ClassicSurface
         Place(pad, top + 8 * u, wide - sort - 56 * u, 40 * u, edge); Place(pad + 2 * u, top + 10 * u, wide - sort - 60 * u, 36 * u, fill);
         Place(W - pad - sort, top + 8 * u, sort, 40 * u, edge); Place(W - pad - sort + 2 * u, top + 10 * u, sort - 4 * u, 36 * u, fill);
         Place(pad, top + 58 * u, wide, 38 * u, dark);
-        int across = Math.Max(1, (int)((wide + gap) / (230 * u + gap)));
-        float cw = (wide - gap * (across - 1)) / across, thumb = cw * 9 / 16, ch = thumb + 84 * u, from = top + 109 * u, end = H - (StatusH + 1) * s - 56 * u;
+        int across = Math.Max(1, (int)((wide + gap) / (210 * u + gap)));
+        float cw = (wide - gap * (across - 1)) / across, thumb = cw * 9 / 16, ch = thumb + 84 * u, from = top + 109 * u, end = H - (StatusH + 1) * s - 30 * u;
         var clip = g.Save(); g.SetClip(new RectangleF(0, top + 100 * u, W, end - top - 100 * u), CombineMode.Intersect);
         for (float cy = from; cy < end; cy += ch + gap)
             for (int i = 0; i < across; i++)
