@@ -96,11 +96,11 @@ static class PadMenuChecks
             }
 
             // the stick: one step at once, then again and again while it is held
-            With(xbox); s.Activate("tab:" + Tab("Display & Graphics")); Step();
+            With(xbox); s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 12; i++) Press("dpup");   // (from the top: the page comes back on the row used last, and a grey row is passed over)
             int first = (int)Get("_sel")!;
-            pads.L = (0, 30000); Step(); Check((int)Get("_sel")! == first + 1, "pad menu: the stick moves one row");
-            for (int i = 0; i < 12; i++) Step(); Check((int)Get("_sel")! == first + 1, "pad menu: a stick held shortly stays there");
-            for (int i = 0; i < 30; i++) Step(); Check((int)Get("_sel")! > first + 2, "pad menu: held on, it goes on");
+            pads.L = (0, 30000); Step(); int one = (int)Get("_sel")!; Check(one > first && one <= first + 2, $"pad menu: the stick moves one row (from {first} to {one})");
+            for (int i = 0; i < 12; i++) Step(); Check((int)Get("_sel")! == one, "pad menu: a stick held shortly stays there");
+            for (int i = 0; i < 30; i++) Step(); Check((int)Get("_sel")! > one + 1, "pad menu: held on, it goes on");
             pads.L = (0, 0); Step(); Press("dpup");
             Press("righttrigger"); string next = Open(); Press("lefttrigger");
             Check(next != "Display & Graphics" && Open() == "Display & Graphics", "pad menu: the triggers go to the next page and back");

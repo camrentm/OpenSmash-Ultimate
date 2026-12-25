@@ -89,8 +89,9 @@ static class ComfortChecks
         if (OperatingSystem.IsLinux())
         {
             string bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, note = Path.Combine(root, "awake"), stand = Path.Combine(bin, "systemd-inhibit"), path = Environment.GetEnvironmentVariable("PATH")!;
-            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{note}'\nexec sleep 60\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,sys,time\nfor i in range(200):\n    if os.path.exists('{note}') and open('{note}').read().strip(): break\n    time.sleep(.05)\ntime.sleep(.4)\n");
+            string shNote = note.Replace("'", "'\\''"), pyNote = note.Replace("\\", "\\\\").Replace("'", "\\'");   // (the whole run's folder has an apostrophe in its name)
+            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{shNote}'\nexec sleep 60\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,sys,time\nfor i in range(200):\n    if os.path.exists('{pyNote}') and open('{pyNote}').read().strip(): break\n    time.sleep(.05)\ntime.sleep(.4)\n");
             bool Awake() => File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } id && Directory.Exists("/proc/" + id);
             void Job(string what, bool holds, Func<Task> start)
             {
