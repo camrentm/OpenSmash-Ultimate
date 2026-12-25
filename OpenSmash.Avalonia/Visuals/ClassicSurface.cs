@@ -325,7 +325,7 @@ public sealed partial class ClassicSurface : Control
         {
             PaintDetails(g,W,H);
             g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-            PaintHelpBar(g,W,H);PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs)
+            ReplayAway(g,StatusH,()=>PaintHelpBar(g,W,H));PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);ReplayAway(g,-HeaderH,()=>{using(OnBlack())PaintHeader(g,W,H);});   // (PaintStarting: GameStart.cs; ReplayAway: ReplayControls.cs)
         }
         PaintQuestions(g,W,H);   // (Questions.cs)
         PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
@@ -363,7 +363,7 @@ public sealed partial class ClassicSurface : Control
         _pointerWas=(p,onScreen);_inputAt=Now;base.OnPointerMoved(e);_keys=false;_used=UsedLast.Mouse;
         _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
-        var shape=edge is { } e2?EdgeCursor(e2):_hover==""||_hover=="log"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
+        var shape=edge is { } e2?EdgeCursor(e2):_hover is "" or "log" or "replay:field"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
         if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
         if(_pressed.StartsWith("vol:"))DragLevel((float)(p.X*_pixelScale));

@@ -15,6 +15,7 @@ public sealed partial class ClassicSurface
     int _replaySpeed = 2, _replayAsked;
     static readonly double[] ReplaySpeeds = [.25, .5, 1, 2, 4];
     (float L, float R, float B, float T)[] _replayView = [];       // (what the camera has to show in every frame)
+    HashSet<(int, int)> _replayHits = [];                           // (the kinds of items that ever hit)
     (float Damage, int Stocks)[][] _replayTold = [];               // (each player's percent and stocks in every frame, also while they are away)
     RectangleF _replayLine; float _replayLineX;
     static readonly Color[] Sides = [Color.FromArgb(255, 232, 58, 48), Color.FromArgb(255, 48, 116, 240), Color.FromArgb(255, 240, 178, 24), Color.FromArgb(255, 44, 168, 84)];
@@ -32,10 +33,10 @@ public sealed partial class ClassicSurface
         {
             try
             {
-                var (r, stats, view, told) = await Task.Run(() => { var file = ReplayFile.Read(of.Path); return (file, ReplayStats.Of(file), ReplayCamera(file), ReplayTelling(file)); });
+                var (r, stats, view, told, hits) = await Task.Run(() => { var file = ReplayFile.Read(of.Path); return (file, ReplayStats.Of(file), ReplayCamera(file), ReplayTelling(file), file.Frames.SelectMany(f => f.Objects).Where(o => o.Hits.Length > 0).Select(o => (o.Category, o.Kind)).ToHashSet()); });
                 if (asked != _replayAsked) return;
                 if (r.Frames.Count == 0) throw new InvalidDataException("no frames");
-                (_replay, _replayStats, _replayView, _replayTold) = (r, stats, view, told);
+                (_replay, _replayStats, _replayView, _replayTold, _replayHits) = (r, stats, view, told, hits);
                 (_replayPos, _replayTickAt, _replayPlays) = (0, Now, true); _replayFile = of.Path; ReplayModelWork = ReplayModel(of.Path, r, asked);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
@@ -114,9 +115,8 @@ public sealed partial class ClassicSurface
     // ---- the page
     void PaintReplay(Graphics g, int W, int H)
     {
-        float s = _s, top = HeaderH * s, bottom = H - StatusH * s, panel = ReplayPanel(W); Color c = PageColor();
-        using (var b = new SolidBrush(A(Color.FromArgb(255, 226, 227, 230)))) g.FillRectangle(b, 0, top, W, bottom - top);   // (Training's grey; its lines are the field's, PaintReplayGrid)
-        ReplayRuns();
+        ReplayRuns(); float s = _s, bare = ReplayBare(), top = HeaderH * s * (1 - bare), bottom = H - StatusH * s * (1 - bare); Color c = PageColor();
+        using (var b = new SolidBrush(A(Color.FromArgb(255, 232, 233, 236)))) g.FillRectangle(b, 0, 0, W, H);   // (Training's grey; its lines are the field's, PaintReplayGrid)
         if (_replay == null || _replayStats == null)
         {
             if (_replayTrouble != "")
@@ -128,16 +128,14 @@ public sealed partial class ClassicSurface
             else if (Now - _viewAt > .3) { LivingMark(g, "replays", W / 2f, top + (bottom - top) * .45f, 90 * s, ArtworkTheme.Mix(c, Color.White, .35f), (float)(Now - _viewAt) - .3f); KeepsMoving(); }
             ReplayCorner(g, top); return;
         }
-        var r = _replay; int at = ReplayFrameNow; float ground = bottom - panel;
-        // (the numbers stand beside the match where there is room for both)
-        float board = ReplayBoard(W), seen = W - (W - board >= 560 * s ? board * Glide("replay:board", _replayNumbers ? 1 : 0, 16) : 0);
-        var clip = g.Save(); g.SetClip(new RectangleF(0, top, W, ground - top));
-        PaintReplayField(g, r, at, W, seen, top, ground);
-        g.Restore(clip);
-        PaintReplayMeters(g, r, at, seen, ground);
-        if (_replayNumbers) PaintReplayStats(g, r, W, top, ground);
-        PaintReplayPanel(g, r, at, W, ground, bottom);
-        ReplayCorner(g, top); PaintReplayTimer(g, r, at, seen, top);
+        // (the match has all of the window; what is over it slides away while it plays)
+        var r = _replay; int at = ReplayFrameNow;
+        float board = ReplayBoard(W), seen = W - (W - board >= 560 * s ? board * Glide("replay:board", _replayNumbers ? 1 : 0, 16) : 0), low = bottom - 64 * s * (1 - bare);
+        AddHit("replay:field", 0, top, W, bottom - top); PaintReplayField(g, r, at, W, seen, H); PaintReplayMeters(g, r, at, seen, low);
+        if (_replayNumbers) PaintReplayStats(g, r, W, top, low);
+        PaintReplayTimer(g, r, at, seen, top);
+        if (bare >= 1) return;
+        ReplayAway(g, 64, () => PaintReplayPanel(g, r, at, W, bottom - 56 * s)); ReplayAway(g, -56, () => PaintReplayWhere(g, r, seen, top));
     }
     void ReplayCorner(Graphics g, float top)
     {
@@ -153,12 +151,12 @@ public sealed partial class ClassicSurface
         if (_replayPos >= _replay.Frames.Count - 1) (_replayPos, _replayPlays) = (_replay.Frames.Count - 1, false);
     }
 
-    void PaintReplayField(Graphics g, ReplayFile r, int at, int W, float seen, float top, float bottom)
+    void PaintReplayField(Graphics g, ReplayFile r, int at, int W, float seen, int H)
     {
-        float s = _s; Color c = PageColor(), dark = OptSlate; var fr = r.Frames[at]; var view = _replayView[at];
-        // the players' cards lie over the lowest part, the page's name over the highest
-        float roomH = bottom - top - 130 * s, roomW = seen - 40 * s, wide = Math.Max(view.R - view.L, 120), tall = Math.Max(view.T - view.B, 68), k = Math.Min(roomW / wide, roomH / tall);
-        float cx = (view.L + view.R) / 2, cy = (view.B + view.T) / 2, mx = seen / 2, my = top + 40 * s + roomH / 2;
+        float s = _s, top = 0, bottom = H; Color c = PageColor(), dark = OptSlate; var fr = r.Frames[at]; var view = _replayView[at];
+        // (clear of the header and of the players' damage, whether the bars are there or not: the camera does not jump when they go)
+        float over = (HeaderH + 14) * s, roomH = H - over - 150 * s, roomW = seen - 40 * s, wide = Math.Max(view.R - view.L, 120), tall = Math.Max(view.T - view.B, 68), k = Math.Min(roomW / wide, roomH / tall);
+        float cx = (view.L + view.R) / 2, cy = (view.B + view.T) / 2, mx = seen / 2, my = over + roomH / 2;
         PointF On(float x, float y) => new(mx + (x - cx) * k, my - (y - cy) * k);
 
         PaintReplayGrid(g, W, top, bottom, k, mx - cx * k, my + cy * k);
@@ -208,6 +206,7 @@ public sealed partial class ClassicSurface
         }
         if (scene != null) PaintReplayScene(g, scene, r, fr, W, top, bottom, k, mx - cx * k, my + cy * k);
 
+        var tags = new List<(int Player, PointF Head)>();
         // the fighters: their model, or a figure of their player's colour with a dark edge
         for (int p = 0; p < r.Players.Count; p++)
         {
@@ -231,7 +230,7 @@ public sealed partial class ClassicSurface
             }
             if (_replayBoxes) foreach (var h in b.Hits) Box(h);
             if (!named || r.Players.Count == 0) return;
-            PaintReplayTag(g, r, who, side, On(b.X, high), seen, top, bottom);
+            tags.Add((who, On(b.X, high)));
         }
         void Box(ReplayHit h)
         {
@@ -250,12 +249,20 @@ public sealed partial class ClassicSurface
                 foreach (var (size, tone) in new[] { (1.25f, ArtworkTheme.Fade(light, .3f)), (.95f, ArtworkTheme.Fade(light, .85f)), (.55f, ArtworkTheme.Mix(light, Color.White, .75f)) })
                 { using var brush = new SolidBrush(A(tone)); g.FillEllipse(brush, m.X - far * size, m.Y - far * size, 2 * far * size, 2 * far * size); }
             }
-            else
+            else if (scene == null || _replayHits.Contains((it.Category, it.Kind)))   // (beside the models, what never hits and has none is the game's own help and not to be seen)
             {
                 Poly(g, Color.FromArgb(255, 20, 16, 22), (m.X, m.Y - z * 1.35f), (m.X + z * 1.35f, m.Y), (m.X, m.Y + z * 1.35f), (m.X - z * 1.35f, m.Y));
                 Poly(g, ink, (m.X, m.Y - z), (m.X + z, m.Y), (m.X, m.Y + z), (m.X - z, m.Y));
             }
             if (_replayBoxes) foreach (var h in it.Hits) Box(h);
+        }
+
+        // who they are, over all of it; of two close to each other the higher one's makes room
+        tags.Sort((a, b) => b.Head.Y.CompareTo(a.Head.Y)); PointF? under = null;
+        foreach (var (player, head) in tags)
+        {
+            var place = head; if (under is { } u && Math.Abs(u.X - head.X) < 46 * s && u.Y - head.Y < 38 * s) place = new(head.X, u.Y - 38 * s);
+            PaintReplayTag(g, r, player, Sides[player % 4], place, seen, top, bottom); under = place;
         }
     }
 
@@ -364,12 +371,12 @@ public sealed partial class ClassicSurface
         if (!ReplayReady) return true;
         switch (id)
         {
-            case "replay:play": ReplayPlay(); break;
+            case "replay:play" or "replay:field": ReplayPlay(); break;
             case "replay:before": ReplayKnockout(-1); break;
             case "replay:after": ReplayKnockout(1); break;
             case "replay:boxes": _replayBoxes = !_replayBoxes; break;
             case "replay:stats": _replayNumbers = !_replayNumbers; break;
-            case var speed when speed.StartsWith("replay:speed:opt:"): _replaySpeed = Math.Clamp(speed[^1] - '0', 0, ReplaySpeeds.Length - 1); break;
+            case "replay:speed": _replaySpeed = (_replaySpeed + 1) % ReplaySpeeds.Length; break;
         }
         return true;
     }

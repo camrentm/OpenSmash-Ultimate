@@ -75,6 +75,8 @@ public sealed partial class ClassicSurface
     static string ReplayTime(DateTime when) => when.ToString("t", Dates());
     static string ReplayLength(double frames) => TimeSpan.FromSeconds(Math.Max(0, frames) / 60) is var t ? $"{(int)t.TotalMinutes}:{t.Seconds:00}" : "";
     static string FighterOf(ReplayPlayer p) => p.Fighter is { } f ? Mastery.FighterName(f) : "";
+    /// <summary>the fighter's name as the game has it with this costume (FighterOf finds the icon)</summary>
+    static string FighterCalled(ReplayPlayer p) => p.CostumeName ?? FighterOf(p);
     /// <summary>a player as the page calls them: the name they had, else what they are</summary>
     static string ReplayName(ReplayFile r, int player)
     {
@@ -253,7 +255,7 @@ public sealed partial class ClassicSurface
     string ReplayTold(int n)
     {
         var r = _replayList[n]; var (mine, theirs) = ReplaySides(r);
-        string Who(int p) => Joined(ReplayName(r, p), FighterOf(r.Players[p]));
+        string Who(int p) => Joined(ReplayName(r, p), FighterCalled(r.Players[p]));
         return Joined(UiLocale.Text(ReplayResult(r)), mine == theirs ? Who(mine) : Who(mine) + " vs " + Who(theirs), ReplayNames.Stage(r.Stage), ReplayScore(r), ReplayLength(r.Length), ReplayDay(r.When.Date), ReplayTime(r.When));
     }
 }
