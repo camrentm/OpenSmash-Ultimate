@@ -24,19 +24,19 @@ static class RealWindowChecks
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
     [StructLayout(LayoutKind.Sequential)] record struct Rect(int L, int T, int R, int B);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Rect r);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr w);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr w);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr w);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] internal static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint process);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
     [DllImport("kernel32.dll")] static extern bool FreeConsole();
 
     static readonly List<string> failed = [];
-    static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failed.Add(what); }
+    internal static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failed.Add(what); }
     static string? pictures; static int pictured;
-    static void Picture(string name)
+    internal static void Picture(string name)
     {
         if (pictures == null) return; Directory.CreateDirectory(pictures);
         using var all = new System.Drawing.Bitmap(GetSystemMetrics(0), GetSystemMetrics(1)); using (var g = System.Drawing.Graphics.FromImage(all)) g.CopyFromScreen(0, 0, 0, 0, all.Size);
@@ -45,10 +45,11 @@ static class RealWindowChecks
         using var small = new MemoryStream(); all.Save(small, System.Drawing.Imaging.ImageFormat.Jpeg); Console.WriteLine($"PICTURE real-{pictured:00}-{name} {Convert.ToBase64String(small.ToArray())}");
     }
 
-    public static void Run()
+    // (measure: --real-pad's, RealPadChecks.cs)
+    public static void Run(Action? measure = null)
     {
         if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is { } to) pictures = Path.GetDirectoryName(to);
-        var thread = new Thread(Measure); thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        var thread = new Thread(() => (measure ?? Measure)()); thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
         if (failed.Count > 0) { Console.WriteLine($"{failed.Count} failed:\n  " + string.Join("\n  ", failed)); Environment.ExitCode = 1; }
     }
 
@@ -88,31 +89,6 @@ static class RealWindowChecks
             Check(!s.HasPrompt, $"{name}: without a word ({Said()})"); if (s.HasPrompt) s.Activate("modal:no");
             Check(Place() == before && IsZoomed(hwnd) == zoomed && !IsIconic(hwnd), $"{name}: as large and where it was ({before}, zoomed {zoomed}; now {Place()}, zoomed {IsZoomed(hwnd)})");
             if (toFront) Check(GetForegroundWindow() == hwnd, name + ": in front");
-        }
-        // a virtual Xbox controller, where the ViGEm driver and Python's vgamepad are installed (and the game's SDL3.dll: OPENSMASH_TEST_SDL)
-        async Task Controller()
-        {
-            File.WriteAllText(In("tools/pad.py"), "import sys,time,vgamepad as v\nB=v.XUSB_BUTTON\nk=dict(a=B.XUSB_GAMEPAD_A,b=B.XUSB_GAMEPAD_B,right=B.XUSB_GAMEPAD_DPAD_RIGHT,left=B.XUSB_GAMEPAD_DPAD_LEFT,down=B.XUSB_GAMEPAD_DPAD_DOWN)\nx=True\ntry: g=v.VX360Gamepad()\nexcept Exception as e:\n sys.stderr.write(repr(e));x=False;g=v.VDS4Gamepad()\nD=v.DS4_DPAD_DIRECTIONS\nd=dict(right=D.DS4_BUTTON_DPAD_EAST,left=D.DS4_BUTTON_DPAD_WEST,down=D.DS4_BUTTON_DPAD_SOUTH)\nif not x: k=dict(a=v.DS4_BUTTONS.DS4_BUTTON_CROSS,b=v.DS4_BUTTONS.DS4_BUTTON_CIRCLE)\nprint('there',flush=True)\nfor l in sys.stdin:\n c=l.strip()\n if c=='stick': g.left_joystick_float(1,0);g.update();time.sleep(.12);g.left_joystick_float(0,0)\n elif c in d and not x: g.directional_pad(d[c]);g.update();time.sleep(.12);g.directional_pad(D.DS4_BUTTON_DPAD_NONE)\n else: g.press_button(k[c]);g.update();time.sleep(.12);g.release_button(k[c])\n g.update();print(c,flush=True)\n");
-            Process Plug() { var i = new ProcessStartInfo("python", [In("tools/pad.py")]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true }; return Process.Start(i)!; }
-            async Task Press(Process p, string what) { await p.StandardInput.WriteLineAsync(what); await p.StandardInput.FlushAsync(); await p.StandardOutput.ReadLineAsync(); await Task.Delay(700); }
-            List<PadDevice> List() => [.. Get<IReadOnlyList<PadDevice>>("_menuList")];
-            Console.WriteLine($"   before: {string.Join(", ", List())}");
-            using var pad = Plug(); if (await pad.StandardOutput.ReadLineAsync() != "there") { Console.WriteLine("SKIP controller: no virtual one here"); return; }
-            try
-            {
-                s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => List().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (List().Count == 0) return;
-                Console.WriteLine($"   {List()[0]}, called \"{PadNames.Of(List()[0], List())}\""); Check(!PadNames.Of(List()[0], List()).Contains('#'), "controller: called by its own name");
-                int At() => Get<int>("_sel"); await Press(pad, "right"); int first = At();
-                await Press(pad, "left"); int left = At(); Check(left != first, $"controller: the D-pad moves ({first} to {left})");
-                await Press(pad, "right"); Check(At() == first, $"controller: and back ({At()})"); await Press(pad, "left");
-                await Press(pad, "stick"); Check(At() == first, $"controller: the stick moves as well ({At()})");
-                await Press(pad, "a"); Check(Get<string>("_playOpen") != "", "controller: A opens"); await Press(pad, "b"); Check(Get<string>("_playOpen") == "", "controller: B goes back");
-                s.Navigate("remap"); await Task.Delay(1200); Picture("controller-page");
-                s.Navigate("play"); await Game("window", "with a controller"); await Task.Delay(1500); Check(await Until(() => List().Count == 1, 6), "controller: read again after the game"); await Press(pad, "a"); Check(Get<string>("_playOpen") != "", "controller: and works after the game"); await Press(pad, "b");
-            }
-            finally { pad.Kill(); pad.WaitForExit(); }
-            Check(await Until(() => List().Count == 0, 6), "controller: unplugged is noticed");
-            using var again = Plug(); await again.StandardOutput.ReadLineAsync(); try { Check(await Until(() => List().Count == 1, 6), "controller: plugged in again it is back"); if (List().Count == 1) { await Press(again, "a"); Check(Get<string>("_playOpen") != "", "controller: and works"); await Press(again, "b"); } } finally { again.Kill(); }
         }
         async void Go()
         {
@@ -162,7 +138,6 @@ static class RealWindowChecks
                     for (int i = 0; i < 9 && !chosen.IsCompleted; i++) { string was = s.FolderAt ?? ""; Key(0x1B); await Task.Delay(450); Console.WriteLine($"   up from \"{was}\" to \"{s.FolderAt}\""); }
                     Check(chosen.IsCompleted && await chosen == null, "folders: Esc goes up over the drive to the places, and out");
                 });
-                await Part("controller", async () => await Controller());
                 await Part("the game's SDL", async () =>
                 {
                     s.Navigate("play"); await Task.Delay(1200); string dll = In("build/SDL3.dll"); if (!File.Exists(dll)) { Console.WriteLine("SKIP the game's SDL: not here"); return; }

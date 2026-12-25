@@ -1,0 +1,243 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+using static RealWindowChecks;
+
+// --real-pad: the launcher in a real window on Windows with a controller that Windows itself sees, read through the game's SDL3.
+// The controller is a virtual one of the ViGEm driver, pressed by Python's vgamepad: an Xbox 360 controller where Windows has the
+// driver for it (Windows 10 and 11, not Server), else a PlayStation 4 one. Needs those two and OPENSMASH_TEST_SDL (an SDL3.dll);
+// .github/workflows/avalonia-launcher.yml sets them up. A few minutes; the PC should not be used meanwhile.
+[SupportedOSPlatform("windows6.1")]
+static class RealPadChecks
+{
+    const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+    // One line in, the same line out once it is done. Sticks: -1 to 1, down and right are positive, as SDL has them.
+    const string Presser = """
+import sys,time,vgamepad as v
+X=v.XUSB_BUTTON;S=v.DS4_BUTTONS;D=v.DS4_DPAD_DIRECTIONS
+try:
+ g=v.VX360Gamepad();xbox=True
+except Exception as e:
+ sys.stderr.write(repr(e));g=v.VDS4Gamepad();xbox=False
+names='a b x y lb rb ls rs start back'.split()
+if xbox: keys=dict(zip(names,[X.XUSB_GAMEPAD_A,X.XUSB_GAMEPAD_B,X.XUSB_GAMEPAD_X,X.XUSB_GAMEPAD_Y,X.XUSB_GAMEPAD_LEFT_SHOULDER,X.XUSB_GAMEPAD_RIGHT_SHOULDER,X.XUSB_GAMEPAD_LEFT_THUMB,X.XUSB_GAMEPAD_RIGHT_THUMB,X.XUSB_GAMEPAD_START,X.XUSB_GAMEPAD_BACK]),up=X.XUSB_GAMEPAD_DPAD_UP,down=X.XUSB_GAMEPAD_DPAD_DOWN,left=X.XUSB_GAMEPAD_DPAD_LEFT,right=X.XUSB_GAMEPAD_DPAD_RIGHT)
+else: keys=dict(zip(names,[S.DS4_BUTTON_CROSS,S.DS4_BUTTON_CIRCLE,S.DS4_BUTTON_SQUARE,S.DS4_BUTTON_TRIANGLE,S.DS4_BUTTON_SHOULDER_LEFT,S.DS4_BUTTON_SHOULDER_RIGHT,S.DS4_BUTTON_THUMB_LEFT,S.DS4_BUTTON_THUMB_RIGHT,S.DS4_BUTTON_OPTIONS,S.DS4_BUTTON_SHARE]))
+ways=dict(up=D.DS4_BUTTON_DPAD_NORTH,down=D.DS4_BUTTON_DPAD_SOUTH,left=D.DS4_BUTTON_DPAD_WEST,right=D.DS4_BUTTON_DPAD_EAST)
+def hold(k,on):
+ if k=='lt': g.left_trigger_float(1.0 if on else 0.0)
+ elif k=='rt': g.right_trigger_float(1.0 if on else 0.0)
+ elif not xbox and k in ways: g.directional_pad(ways[k] if on else D.DS4_BUTTON_DPAD_NONE)
+ elif on: g.press_button(keys[k])
+ else: g.release_button(keys[k])
+ g.update()
+print('xbox' if xbox else 'ps4',flush=True)
+for line in sys.stdin:
+ c=line.split()
+ if c[0]=='tap': hold(c[1],True);time.sleep(.11);hold(c[1],False)
+ elif c[0]=='down': hold(c[1],True)
+ elif c[0]=='up': hold(c[1],False)
+ else:
+  x,y=float(c[1]),float(c[2]);y=-y if xbox else y
+  (g.left_joystick_float if c[0]=='left' else g.right_joystick_float)(x,y);g.update()
+ print(line.strip(),flush=True)
+""";
+
+    public static void Run() => RealWindowChecks.Run(Measure);
+    static void Check(bool ok, string what) => RealWindowChecks.Check(ok, what);   // (Program.cs has one too)
+
+    static void Measure()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "OpenSmash pad ' & é " + Guid.NewGuid().ToString("N")[..8]); string In(string file) => Path.Combine(root, file.Replace('/', '\\'));
+        foreach (string d in new[] { "tools/modmanager", "runtime", "build", "config", "dump/modules", "skyline/plugins", "mods" }) Directory.CreateDirectory(In(d));
+        string? repo = AppContext.BaseDirectory; while (repo != null && !File.Exists(Path.Combine(repo, "tools", "os_mods.py"))) repo = Path.GetDirectoryName(repo);
+        if (repo == null || Environment.GetEnvironmentVariable("OPENSMASH_TEST_SDL") is not { Length: > 0 } sdl) { Console.WriteLine("SKIP real pad: not in the repository, or no OPENSMASH_TEST_SDL"); return; }
+        foreach (string part in new[] { "tools", "tools/modmanager" }) foreach (string f in Directory.GetFiles(Path.Combine(repo, part), "*.py")) File.Copy(f, Path.Combine(In(part), Path.GetFileName(f)), true);
+        File.WriteAllText(In("config/version.ini"), "1"); File.WriteAllText(In("tools/pad.py"), Presser); File.WriteAllText(In("game"), "window");
+        // (made-up mods: a folder each, with a file of a kind the tools take)
+        foreach (int i in Enumerable.Range(1, 24)) { string mod = In($"mods/Mod {i:00}/ui/message"); Directory.CreateDirectory(mod); File.WriteAllText(Path.Combine(mod, $"made_up_{i}.msbt"), "made up"); }
+        WindowsStandIn.Make(In("build/ssbu.exe")); File.Copy(sdl, In("build/SDL3.dll"));
+
+        OpenSmash.Program.Builder().SetupWithoutStarting();
+        var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; using var stop = new CancellationTokenSource(); Task doing = Task.CompletedTask;
+        s.ActionRequested += id => doing = (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!;
+        object? Get(string field) => typeof(ClassicSurface).GetField(field, Any)!.GetValue(s);
+        object? Of(string property) => typeof(ClassicSurface).GetProperty(property, Any)!.GetValue(s);
+        object? Call(string method, params object?[] with) => typeof(ClassicSurface).GetMethod(method, Any)!.Invoke(s, with);
+        static object? Its(object of, string name) => of.GetType().GetField(name, Any) is { } f ? f.GetValue(of) : of.GetType().GetProperty(name, Any)!.GetValue(of);
+        object[] All(string field) => [.. ((Array)Get(field)!).Cast<object>()];
+        string Tab() => (string)Its(All("_settingsTabs")[(int)Get("_settingsTab")!], "Name")!;
+        string Ini(string file) => File.Exists(In("config/" + file)) ? File.ReadAllText(In("config/" + file)) : "";
+        List<(string Id, System.Drawing.RectangleF R)> Hits() => [.. (List<(string, System.Drawing.RectangleF)>)Get("_hits")!];
+        List<PadDevice> Pads() => [.. (IReadOnlyList<PadDevice>)Get("_menuList")!];
+        LaunchPresets Presets() => (LaunchPresets)Get("_presets")!;
+        // (what stands over the page: "" nothing)
+        string Asked() => Get("_modal") is { } box ? (string)Its(box, "Title")! : s.HasPrompt ? "another box" : "";
+        string Row(string id) => id.StartsWith("set:") ? "set:" + Its(All("_settings")[int.Parse(id.Split(':')[1])], "Key") : id;
+        // what the confirm button would press
+        string On()
+        {
+            string hover = (string)Get("_hover")!; int sel = (int)Get("_sel")!; if (s.HasPrompt || s.BoardText != null) return hover;
+            switch (s.CurrentView)
+            {
+                case "play": var choices = (string[])Of("PlayChoices")!; return choices[Math.Clamp(sel, 0, choices.Length - 1)];
+                case "news": return "news:" + Get("_newsSel");
+                case "profile": return (string)Get("_profSel")!;
+                case "presets": return (string)Get("_presetFocus")! is { Length: > 0 } f ? f : "ps:sel:" + Get("_presetEdit");
+                case "mods":
+                    if ((string)Get("_modBar")! is { Length: > 0 } bar) return bar;
+                    var tiles = (string[])typeof(ClassicSurface).GetField("ModActionIds", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!; return sel < tiles.Length ? tiles[sel] : "modtoggle:" + (sel - tiles.Length);
+                case "settings":
+                    if (s.InColumn) return "tab:" + Tab(); if (s.OnPadPage) return s.RemapFocus;
+                    var rows = (Array)Call("GetVisibleSettings")!; return sel < rows.Length ? "set:" + Its(rows.GetValue(sel)!, "Key") : "";
+                default: return hover;
+            }
+        }
+        async Task<bool> Until(Func<bool> done, double seconds) { var c = Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(20); } return true; }
+        async Task Part(string name, Func<Task> part)
+        {
+            var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name); try { await part(); } catch (Exception e) { Check(false, $"{name}: {e}"); Picture("stopped"); }
+            Console.WriteLine($"   ({c.Elapsed.TotalSeconds:0.0} s)");
+        }
+
+        // ---- the controller ----
+        Process? pad = null; string kind = ""; IntPtr hwnd = IntPtr.Zero;
+        async Task<bool> Plug()
+        {
+            pad = Process.Start(new ProcessStartInfo("python", [In("tools/pad.py")]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            kind = await pad.StandardOutput.ReadLineAsync() ?? ""; if (kind == "") Console.WriteLine("   " + await pad.StandardError.ReadToEndAsync()); return kind != "";
+        }
+        void Unplug() { pad!.Kill(); pad.WaitForExit(); pad.Dispose(); pad = null; }
+        async Task Send(string line, int wait = 0) { await pad!.StandardInput.WriteLineAsync(line); await pad.StandardInput.FlushAsync(); if (await pad.StandardOutput.ReadLineAsync() == null) throw new IOException("the controller is gone"); await Task.Delay(wait); }
+        async Task Press(params string[] buttons) { foreach (string b in buttons) await Send("tap " + b, 270); }
+        // to that place with the D-pad: the way it lies in first, else the shortest known way to a press not tried yet
+        async Task Go(string to)
+        {
+            var leads = new Dictionary<(string, string), string>(); string[] ways = ["down", "right", "up", "left"]; string first = On();
+            for (int i = 0; i < 90; i++)
+            {
+                string on = On(); if (on == to) return;
+                var hits = Hits(); var me = hits.LastOrDefault(h => Row(h.Id) == on).R; var there = hits.LastOrDefault(h => Row(h.Id) == to).R;
+                float dx = there.X + there.Width / 2 - me.X - me.Width / 2, dy = there.Y + there.Height / 2 - me.Y - me.Height / 2;
+                string[] order = on.StartsWith("set:") ? ["down", "up"] : there.Width == 0 ? ways : [.. ways.OrderByDescending(d => d switch { "right" => dx, "left" => -dx, "down" => dy, _ => -dy })];
+                string? way = null; var from = new Queue<(string At, string First)>(order.Select(d => (on, d))); var been = new HashSet<string> { on };
+                while (way == null && from.TryDequeue(out var q))
+                    foreach (string d in q.At == on ? [q.First] : order)
+                        if (!leads.TryGetValue((q.At, d), out var next)) { way = q.At == on ? d : q.First; break; }
+                        else if (been.Add(next)) from.Enqueue((next, q.At == on ? d : q.First));
+                if (way == null) break;
+                await Press(way); leads[(on, way)] = On(); if (s.InColumn && !on.StartsWith("tab:")) await Press("right");   // (Left at the edge leads to the categories)
+            }
+            throw new Exception($"{to} is not reached from {first}: it ends on {On()} ({s.CurrentView}, {Asked()})");
+        }
+        async Task Do(string id) { await Go(id); await Press("a"); }
+        async Task Page(string view) { string[] order = ["play", "mods", "news", "profile", "settings"]; for (int i = 0; i < 8 && s.CurrentView != view; i++) { await Press(Array.IndexOf(order, s.CurrentView) < Array.IndexOf(order, view) ? "rb" : "lb"); await Task.Delay(500); } if (s.CurrentView != view) throw new Exception($"{view} is not reached: {s.CurrentView}"); }
+        async Task Category(string tab) { await Page("settings"); for (int i = 0; i < 4 && !s.InColumn; i++) await Press("b"); for (int i = 0; i < 12 && Tab() != tab; i++) await Press("down"); if (Tab() != tab) throw new Exception(tab + " is not reached"); await Press("right"); await Task.Delay(300); }
+        async Task Type(string text) { foreach (char c in text) if (c == ' ') await Press("y"); else await Do("key:" + c); }
+
+        async Task Settings()
+        {
+            await Category("Game"); await Go("set:volume"); string file = Ini("display.ini"), was = s.GetSetting("volume");
+            await Press("right"); Check(On() == "set:volume" && s.GetSetting("volume") == was, "settings: Right alone changes nothing");
+            await Press("a"); Check((string?)Get("_editRow") == "volume", "settings: A holds the volume"); await Press("left", "left"); Picture("volume-held");
+            Check((string)Get("_editValue")! != was && s.GetSetting("volume") == was && Ini("display.ini") == file, $"settings: held, it shows {Get("_editValue")} and nothing is written yet");
+            await Press("lb", "rt", "y", "down"); Check(s.CurrentView == "settings" && (string?)Get("_editRow") == "volume", "settings: held, no other button leads away");
+            await Press("b"); Check(Get("_editRow") == null && s.GetSetting("volume") == was && !s.InColumn && Ini("display.ini") == file, "settings: B puts it back and stays on the row");
+            await Press("a", "left", "a"); Check(int.Parse(s.GetSetting("volume")) == int.Parse(was) - 5 && Ini("display.ini").Contains("volume = " + s.GetSetting("volume")), $"settings: A keeps it: {was} is {s.GetSetting("volume")}, also in display.ini");
+            await Press("a"); await Send("left 1 0", 900); await Send("left 0 0", 300); Check((string)Get("_editValue")! == "100", $"settings: the stick held to the right runs to the end ({Get("_editValue")})"); await Press("a");
+            await Press("left"); Check(s.InColumn && Tab() == "Game", "settings: Left goes back to the categories"); await Press("right");
+            foreach (string key in new[] { "menu_sounds", "unlock_fighters" }) { await Go("set:" + key); string on = s.GetSetting(key); await Press("a"); string off = s.GetSetting(key); if (s.HasPrompt) { Console.WriteLine($"   {key} asks: {Asked()}"); await Press("b"); continue; } await Press("a"); Check(off != on && s.GetSetting(key) == on && On() == "set:" + key, $"settings: A turns {key} ({on}, {off}) and back"); }
+            await Category("Display & Graphics"); await Go("set:pacing"); string pace = s.GetSetting("pacing"); await Press("a"); Picture("list-open"); Check((string?)Get("_openDropdownKey") == "pacing", "settings: A opens a list");
+            await Press("down", "b"); Check(Get("_openDropdownKey") == null && s.GetSetting("pacing") == pace && !s.InColumn, "settings: B closes it, nothing changed");
+            await Press("a", pace == "clock" ? "down" : "up", "a"); Check(s.GetSetting("pacing") != pace && Ini("display.ini").Contains("pacing = " + s.GetSetting("pacing")), $"settings: A picks from it ({pace}, {s.GetSetting("pacing")})");
+            var seen = new List<string>(); for (int i = 0; i < 9; i++) { await Press("rt"); seen.Add(Tab()); } for (int i = 0; i < 9; i++) await Press("lt"); Check(seen.Contains("Controls") && seen[^1] == "Storage" && Tab() == "Game", "settings: RT and LT go through the categories: " + string.Join(", ", seen.Distinct()));
+        }
+        async Task Controls()
+        {
+            string Bound() => Ini("controllers.ini"); await Category("Controls"); await Until(() => s.RemapFocus != "", 3); Picture("controls"); Check(s.Remap?.Selected?.Type == (kind == "xbox" ? "xbox360" : "ps4"), $"controls: shows the {kind} controller ({s.Remap?.Selected})");
+            await Do("remap:set:X"); Check(s.Remap!.Capturing == "X", "controls: A on a button waits for one"); Picture("controls-waiting"); await Press("b"); Check(s.Remap!.Capturing == null && s.OnPadPage && !s.InColumn && Bound().Contains("X = east"), "controls: B is the answer, not the way back");
+            await Press("y"); Check(!Bound().Contains("X = east") && s.RemapFocus == "remap:set:X" && !s.HasPrompt, "controls: the upper button resets it");
+            await Press("a", "rt"); Check(Bound().Contains("X = righttrigger") && s.OnPadPage, "controls: a trigger is an answer too");
+            await Go("sticks:open"); await Press("a"); Check(s.RemapFocus == "remap:set:LSTICK", "controls: A opens the sticks"); Picture("sticks-open");
+            await Go("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; await Press("a", "right", "right"); Check(s.Sticks.Deadzone[0] == dz + 2, "controls: a dead zone is moved"); await Press("b"); Check(s.Sticks.Deadzone[0] == dz && s.RemapFocus == "sticks:dz:0", "controls: B puts it back");
+            await Press("a", "right", "a"); Check(s.Sticks.Deadzone[0] == dz + 1, "controls: A keeps it");
+            // a calibration: let go, then rolled round, 90 % of the way
+            await Do("sticks:calibrate:0"); Check(s.Sticks.Measuring, "controls: A starts a calibration"); await Task.Delay(1900);
+            for (int turn = 0; turn < 2; turn++) for (int i = 0; i <= 48 && s.Sticks.Measuring; i++) { double at = i * Math.PI / 24; await Send(FormattableString.Invariant($"left {.9 * Math.Sin(at):0.000} {-.9 * Math.Cos(at):0.000}"), 12); if (turn == 0 && i == 24) Picture("calibrating"); }
+            await Send("left 0 0", 900); Picture("calibrated"); Console.WriteLine($"   after it: {s.RemapFocus}, measuring {s.Sticks?.Measuring}, says \"{s.Sticks?.Status}\", range {s.Sticks?.Range[0]}");
+            Check(s.OnPadPage && !s.InColumn && s.Sticks?.Measuring == false && s.Sticks.Range[0] is > 80 and < 92, $"controls: rolled round, the stick is measured ({s.Sticks?.Range[0]} %) and the page stays");
+            if (On() != "sticks:open") await Press("b"); Check(s.RemapFocus == "sticks:open", $"controls: B closes the sticks ({On()})");
+            await Press("start"); Check(s.HasPrompt && On() == "modal:no", "controls: Start asks before all is reset"); Picture("reset-all"); await Press("b"); Check(!s.HasPrompt && Bound().Contains("X = righttrigger"), "controls: B keeps everything");
+            await Press("start"); await Press("right", "a"); Check(!s.HasPrompt && s.OnPadPage && !Bound().Contains("X = righttrigger") && s.Sticks!.Range[0] == 100 && s.Sticks.Deadzone[0] == 0, "controls: Reset puts buttons and sticks back");
+            await Press("b"); Check(s.InColumn && Tab() == "Controls", "controls: B goes back to the categories");
+        }
+        async Task Mods()
+        {
+            int Folders() => Directory.GetDirectories(In("mods")).Count(d => Path.GetFileName(d).StartsWith("Mod ")); bool Ready() => doing.IsCompleted && !s.OperationRunning;
+            await Page("mods"); await Until(() => ((System.Collections.ICollection)Get("_modLines")!).Count > 0 && Ready(), 20); for (int i = 0; i < 3 && s.HasPrompt; i++) { Console.WriteLine($"   asks: {Asked()} ({On()})"); await Press("b"); await Until(Ready, 20); }
+            Check(((System.Collections.ICollection)Get("_modLines")!).Count == 24, $"mods: the made-up ones are listed ({((System.Collections.ICollection)Get("_modLines")!).Count})");
+            await Go("modtoggle:0"); await Press("down"); string kept = On(); Picture("mods"); await Press("y"); Check(Asked() == "Remove mod?" && On() == "modal:no", $"mods: the upper button asks first ({Asked()}, {On()})"); Picture("mods-remove");
+            await Press("a"); Check(!s.HasPrompt && Folders() == 24 && On() == kept, "mods: A on Cancel keeps the mod, and the same row"); await Press("y", "b"); Check(!s.HasPrompt && Folders() == 24 && s.CurrentView == "mods", "mods: so does B");
+            await Press("y", "right"); Check(On() == "modal:yes", "mods: Right goes to Remove"); await Press("a"); Check(await Until(() => Folders() == 23 && Ready(), 20), $"mods: Remove removes its folder ({Folders()} left)"); await Task.Delay(600); Picture("mods-removed");
+            Check(!Directory.Exists(In("mods/Mod 02")) && s.CurrentView == "mods" && !s.HasPrompt && On().StartsWith("modtoggle:"), $"mods: the chosen one and no other, and the list stays ({On()}, {Asked()})");
+            // the long list, the search, and what was chosen
+            await Go("modtoggle:0"); await Press("rt"); string far = On(); await Send("right 0 1", 200); await Send("right 0 0", 300); string farther = On(); int Line(string id) => int.TryParse(id.Split(':')[^1], out int n) ? n : -1;
+            Check(Line(far) > 1 && Line(farther) > Line(far), $"mods: RT, then the right stick jump down the list ({far}, {farther})"); await Task.Delay(300); Check(Hits().Any(h => h.Id == farther), "mods: what is chosen is in sight");
+            await Press("rb"); await Task.Delay(700); Check(s.CurrentView == "news", "pages: RB goes to News"); await Press("lb"); await Task.Delay(900); Check(s.CurrentView == "mods" && On() == farther, $"pages: LB comes back to the same mod ({On()})");
+            await Send("right 0 -1", 1500); await Send("right 0 0", 300); Check(On().StartsWith("act:") || Line(On()) == 0, $"mods: the right stick held up runs back to the top ({On()})");
+            await Press("x"); Check(s.BoardText != null, "search: the left button opens the keyboard"); await Type("mod 17"); Picture("search"); await Press("start"); await Task.Delay(300);
+            Check((string)Get("_modFind")! == "mod 17" && ((System.Collections.ICollection)Get("_modLines")!).Count == 1, $"search: finds one mod (\"{Get("_modFind")}\")"); await Press("b"); Check((string)Get("_modFind")! == "" && s.CurrentView == "mods", "search: B clears it first");
+        }
+        async Task PresetPages()
+        {
+            await Do("act:presets"); await Task.Delay(600); int had = Presets().Presets.Count; foreach (int i in new[] { 1, 2 }) { await Do("ps:new"); await Do("ps:ask:current"); await Task.Delay(300); }
+            Check(Presets().Presets.Count == had + 2, "presets: two are made"); for (int i = 0; i < 6 && !On().StartsWith("ps:sel:"); i++) await Press("left"); string chosen = On(); Picture("presets"); await Press("y"); Check(s.HasPrompt && On() == "modal:no", "presets: the upper button asks first"); Picture("presets-delete");
+            await Press("b"); Check(!s.HasPrompt && Presets().Presets.Count == had + 2 && s.CurrentView == "presets", "presets: B keeps it"); await Press("y", "right", "a"); await Task.Delay(300);
+            Check(Presets().Presets.Count == had + 1 && !Presets().Presets.Any(p => "ps:sel:" + p.Id == chosen), "presets: Delete deletes that one"); await Press("b"); await Task.Delay(600); Check(s.CurrentView == "mods" && On() == "act:presets", $"presets: B goes back to its tile ({On()})");
+        }
+        async Task Plugging()
+        {
+            await Category("Game"); await Go("set:volume"); string was = s.GetSetting("volume"); await Press("a", "left"); string shown = (string)Get("_editValue")!; Unplug(); Check(await Until(() => Pads().Count == 0, 6), "unplugged in the middle of a setting: noticed"); Picture("unplugged");
+            Check((string?)Get("_editRow") == "volume" && s.GetSetting("volume") == was, "unplugged: nothing is written"); await Plug(); Check(await Until(() => Pads().Count == 1, 8), "plugged in again: noticed"); await Task.Delay(400);
+            await Press("left"); Check((string?)Get("_editRow") == "volume" && (string)Get("_editValue")! != shown, $"plugged in again: goes on where it was ({shown}, {Get("_editValue")})"); await Press("b"); Check(s.GetSetting("volume") == was && Get("_editRow") == null, "plugged in again: B still puts the old value back");
+            await Category("Controls"); await Until(() => s.RemapFocus != "", 3); await Do("remap:set:Y"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(500); Picture("unplugged-waiting"); Check(s.Remap?.Capturing == null, $"unplugged while Controls waits for a button: it stops waiting ({s.Remap?.Capturing})");
+            await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); Picture("plugged-controls"); await Press("down"); string on = On(); await Press("up"); Check(s.OnPadPage && on != "" && On() != "" && s.Remap?.Selected != null, $"plugged in again: Controls can be used ({on}, {On()}, {s.Remap?.Selected})"); await Press("b"); if (!s.InColumn) await Press("b"); Check(s.InColumn, "plugged in again: B goes back");
+            // the D-pad held while the cable is pulled: nothing runs on
+            await Page("mods"); await Go("modtoggle:0"); await Send("down down", 600); Unplug(); await Until(() => Pads().Count == 0, 6); string at = On(); await Task.Delay(700); Check(On() == at, $"unplugged with the D-pad held: it stops ({at}, {On()})"); await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(400);
+        }
+        async Task Game()
+        {
+            await Page("play"); string panel = "play:open:vanilla"; await Do(panel); await Task.Delay(500); string first = On(); Picture("play-menu"); File.Delete(In("window")); await Press("a");
+            Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
+            await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game");
+            Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && GetForegroundWindow() == hwnd && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held ({s.CurrentView}, {On()}, {Asked()})");
+            await Send("up a", 300); Check(await Until(() => Pads().Count == 1, 6), "game: the controller is read again"); await Press("b"); Check(On() == panel, $"game: and works: B goes back to the panel ({On()})");
+            await Press("start"); Check(s.HasPrompt && On() == "modal:no", "play: Start asks before it closes the launcher"); await Press("b"); Check(!s.HasPrompt && IsWindowVisible(hwnd), "play: B stays");
+        }
+
+        async void Walk()
+        {
+            try
+            {
+                await Task.Delay(2500); hwnd = window.TryGetPlatformHandle()!.Handle; window.Activate(); await Task.Delay(300); Check(GetForegroundWindow() == hwnd, "the window is in front");
+                if (!await Plug()) { Console.WriteLine("SKIP real pad: no virtual controller here (the ViGEm driver, and vgamepad for Python)"); return; }
+                s.Navigate("play"); var c = Stopwatch.StartNew(); Check(await Until(() => Pads().Count == 1, 12), $"controller: noticed after {c.Elapsed.TotalSeconds:0.0} s"); if (Pads().Count == 0) return; await Task.Delay(500);
+                string name = PadNames.Of(Pads()[0], Pads()); Console.WriteLine($"   {Pads()[0]}, called \"{name}\""); Check(!name.Contains('#'), $"controller: called by its own name (\"{name}\")");
+                await Press("right"); string right = On(); await Press("left"); string left = On(); await Send("left 1 0", 120); await Send("left 0 0", 300); Check(left != right && On() == right, $"controller: the D-pad and the stick move ({left}, {right})"); Picture("play");
+                await Part("settings", Settings); await Part("controls", Controls); await Part("mods", Mods); await Part("presets", PresetPages); await Part("unplugged and plugged in", Plugging); await Part("the game", Game);
+            }
+            catch (Exception error) { Check(false, error.ToString()); }
+            finally { if (pad != null) Unplug(); window.Close(); await Task.Delay(400); stop.Cancel(); }
+        }
+        Dispatcher.UIThread.UnhandledException += (_, e) => { Check(false, "unhandled: " + e.Exception); e.Handled = true; };
+        try { window.Show(); Walk(); Dispatcher.UIThread.MainLoop(stop.Token); }
+        finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(200); } }   // (its copy of SDL stays loaded)
+    }
+}

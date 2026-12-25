@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       windows_only:
-        description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts), or old-install; empty runs everything
+        description: Only on Windows, and of tests/desktop only the part these arguments name (such as --starts), or --real-pad, or old-install; empty runs everything
         type: string
         default: ''
       mac_only:
@@ -22,24 +22,43 @@ on:
 permissions:
   contents: read
 jobs:
-  # (temporary: where a virtual Xbox controller works)
-  pad-probe:
-    if: inputs.windows_only == 'pad-probe'
+  # the launcher in a real window with a controller that Windows itself sees, a virtual one: an Xbox controller on Windows 11,
+  # a PlayStation 4 one on Windows Server, which has no driver for Xbox controllers. Only when asked for: it installs a driver
+  real-pad:
+    if: inputs.windows_only == '--real-pad'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025, windows-11-arm]
-        driver: [none, xusb21]
+        os: [windows-11-arm, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           architecture: x64
-      - shell: pwsh
-        run: .github/pad-probe.ps1 ${{ matrix.driver }}
+      - run: python -m pip install -q zstandard pycryptodomex
+      - name: Virtual controller and the game's SDL
+        run: |
+          $d = "$env:RUNNER_TEMP\pad"; New-Item -ItemType Directory $d | Out-Null; Set-Location $d
+          function Get-Checked($url, $hash) { $f = Split-Path $url -Leaf; curl.exe -sSfLO --retry 3 $url; if ((Get-FileHash $f).Hash -ne $hash) { throw "$f is not the file it should be" } }
+          Get-Checked https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe 89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a
+          Get-Checked https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18-win32-x64.zip 75c2c0fc74e7d1206aaedc22893a35887332f4f85f5c8b74fddc10d177985f2c
+          Get-Checked https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz 6ac247e6441e194a0277b46f6f9abc02d7995de5ed8dc495b67eddd214364a88
+          Expand-Archive SDL3-3.4.18-win32-x64.zip sdl; tar -xf vgamepad-0.2.0.tar.gz
+          Start-Process .\ViGEmBus_1.22.0_x64_x86_arm64.exe -ArgumentList '/exenoui','/qn' -Wait
+          "OPENSMASH_TEST_SDL=$((Get-ChildItem sdl -Recurse -Filter SDL3.dll)[0].FullName)" >> $env:GITHUB_ENV
+          "PYTHONPATH=$d\vgamepad-0.2.0" >> $env:GITHUB_ENV
+      # (the program for x64, as it is published, whatever the machine is)
+      - run: dotnet build tests/desktop -c Release -r win-x64 --self-contained true -o real-pad
+      - run: .\real-pad\OpenSmash.Tests.exe --real-pad
+        env:
+          OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/window.png
+          OPENSMASH_TEST_LOG_PICTURES: '1'
   # the launcher in a real window on a Mac, with pictures of the screen in the log
   mac-window:
     if: inputs.mac_only
@@ -58,7 +77,7 @@ jobs:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/window.png
           OPENSMASH_TEST_LOG_PICTURES: '1'
   build:
-    if: inputs.windows_only != 'pad-probe'
+    if: inputs.windows_only != '--real-pad'
     strategy:
       fail-fast: false
       matrix:
