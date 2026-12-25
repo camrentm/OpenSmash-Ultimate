@@ -1,5 +1,11 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using OpenSmash;
+using OpenSmash.Core;
 using OpenSmash.Core.Arena;
 using OpenSmash.Visuals;
 using SkiaSharp;
@@ -7,9 +13,29 @@ using SkiaSharp;
 // By hand, with the models SSBU Arena's tool made from one's own game (they are never part of the tests):
 //   --replay-match <file.ssbv> <fighter> <fighter> <stage>     a made-up match between any two fighters, for that tool
 //   --replay-models <install> <file.ssbv> <folder for pictures>  what the viewer paints of it, and how long that takes
+//   --replay-page <install> <file.ssbv> <folder for pictures>    the launcher's own page with it, as a player sees it
 static class ReplayModelChecks
 {
     public static void Match(string[] a) => Console.WriteLine(ReplaySample.Write(a[0], new() { Name = "One", Fighter = a[1] }, new() { Name = "Two", Fighter = a[2] }, new DateTime(2026, 3, 14, 20, 0, 0), most: 1500, stage: a[3]) + " frames");
+
+    public static void Page(string[] a)
+    {
+        AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+        const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public; string root = Directory.CreateTempSubdirectory("opensmash-page-").FullName; Directory.CreateDirectory(a[2]);
+        foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d)); File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1440, Height = 810 }; window.Show(); var s = window.Surface; s.FrozenTime = 50; s.ArenaSupported = true; s.Arena.State = ReplayPageChecks.State(a[0]); s.ReplayLog = Console.WriteLine;
+        void Wait(Task work, string of) { var t = Stopwatch.StartNew(); while (!work.IsCompleted && t.Elapsed.TotalMinutes < 5) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); } Dispatcher.UIThread.RunJobs(); Console.WriteLine($"{of}: {t.ElapsedMilliseconds} ms{(work.IsCompleted ? "" : ", NOT DONE")}"); }
+        typeof(ClassicSurface).GetMethod("ReplayOpen", any)!.Invoke(s, [ReplayFile.Read(a[1])]); Wait(s.ReplayWork, "match"); Wait(s.ReplayModelWork, "models");
+        var frames = ((ReplayFile)typeof(ClassicSurface).GetField("_replay", any)!.GetValue(s)!).Frames.Count; typeof(ClassicSurface).GetField("_replayPlays", any)!.SetValue(s, false);
+        for (int i = 0; i < 12; i++)
+        {
+            typeof(ClassicSurface).GetField("_replayPos", any)!.SetValue(s, (double)(frames * i / 12)); if (i == 8) s.Activate("replay:boxes");
+            for (int j = 0; j < 20; j++) { s.FrozenTime += 1; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } Thread.Sleep(5); Dispatcher.UIThread.RunJobs(); }
+            s.InvalidateVisual(); using var f = window.CaptureRenderedFrame(); f!.Save(Path.Combine(a[2], $"page{i}.png"));
+        }
+        window.Close(); Directory.Delete(root, true);
+    }
 
     public static void Paint(string[] a)
     {

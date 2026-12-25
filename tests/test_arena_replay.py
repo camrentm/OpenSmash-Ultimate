@@ -87,6 +87,14 @@ class ArenaReplayTests(unittest.TestCase):
         self.meshes = [('shadowcast_meshShape', 'wood', {}), ('shadowcast_meshShape', None, {}), ('shadow_onlyShape', 'a', {})]
         self.assertEqual([m['name'] for m in self.arena.mesh_data({})], ['seen_shadowcast_meshShape', 'shadowcast_meshShape', 'shadow_onlyShape'])
 
+    def test_a_picture_that_goes_on_as_in_a_mirror(self):
+        import numpy as np
+        entry = dict(label='floor', shader_label='floor', attributes=[dict(param_id=0x5c, param=(0xb, 'rings')), dict(param_id=0x6c, param=(0xe, struct.pack('<14I', 0, 2, *[0] * 12)))])
+        self.modules['brawl'].ssbh.parse = lambda data: (1, 6, dict(entries=[entry]))
+        points = np.array([[1.25, .25], [1.25, 1.25], [-.5, -.75], [0, 2]], '<f4')
+        self.arena.mesh_data.__globals__['mesh_data'] = lambda files: [dict(name='main', tex='rings', material='floor', uv=points)]
+        self.assertEqual(self.arena.mesh_data({'model.numatb': b''})[0]['uv'].tolist(), [[1.25, .25], [1.25, .75], [-.5, .75], [0, 0]])
+
     def test_what_no_motion_starts_without_is_shown(self):
         motions = {1: dict(hair=b'\1\1', blink=b'\1\1', other=b'\1\1'), 2: dict(hair=b'\1\0', other=b'\0\1')}
 

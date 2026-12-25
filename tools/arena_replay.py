@@ -27,6 +27,7 @@ import replay_assets as arena
 arena.VM, arena.MM, arena.LIST = '_o1', '_om1', 'replays1'
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
+SAMPLER, MIRRORED = 0xe, 2                     # how a picture goes on past its edges; its number is its picture's and 16 more
 CUT_BIT = 0x40000                              # in the shader's number: it leaves out what the picture's alpha says
 
 
@@ -48,18 +49,30 @@ def look_of(material):
     return look + ' ' + sides
 
 
+def mirrored(material, picture):
+    """in which of its two directions a material's picture goes on as in a mirror, not as it begins"""
+    ways = {p['param_id']: p['param'][1] for p in material['attributes'] if p['param'][0] == SAMPLER}
+    at = next((p['param_id'] for p in material['attributes'] if p['param'][1] == picture and p['param_id'] + 16 in ways), None)
+    return [w == MIRRORED for w in struct.unpack_from('<2I', ways[at + 16])] if at is not None else [False, False]
+
+
 mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
 bool_track, vec4_track, wait_visibility = arena.bool_track, arena.vec4_track, arena.wait_visibility
 
 
 def mesh_data_and_looks(files, *a, **k):
     from brawl import ssbh
-    looks = {e['label']: look_of(e) for e in ssbh.parse(files.get('model.numatb'))[2]['entries']}
+    materials = {e['label']: e for e in ssbh.parse(files.get('model.numatb'))[2]['entries']}
+    looks = {label: look_of(e) for label, e in materials.items()}
     meshes = mesh_data(files, *a, **k)
     for m in meshes:
         m['look'] = 'blend front' if m.get('layer') else looks.get(m['material'], 'solid both')
         if m['tex'] and m['name'].lower().startswith('shadowcast'):      # (left out by its name, but it has a picture: it is seen too)
             m['name'] = 'seen_' + m['name']
+        for way, turned in enumerate(mirrored(materials[m['material']], m['tex']) if m['tex'] and m['material'] in materials else ()):
+            if turned:                    # (the viewer lets every picture begin again: these are folded back into it here)
+                m['uv'] = m['uv'].copy()
+                m['uv'][:, way] = 1 - np.abs(m['uv'][:, way] % 2 - 1)
     return meshes
 
 
