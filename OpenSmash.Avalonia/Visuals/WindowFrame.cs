@@ -41,6 +41,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     // (what waits for the answer: the page's pictures, painted by the processor for a frame that the card then draws, held the launcher up
     // for a fifth of a second as it opened. No answer in half a second: it is painted without one)
     static long _askedAt, _tidiedAt;
+    internal static volatile bool Wait;   // (tests/desktop --handover wait: the card's own work on a frame is waited for, to time it)
     internal static volatile int Unused = 10_000;   // (ms after which what Skia made for itself on the card goes: Memory.cs)
 
     /// <summary>false when the page was not painted yet: only black, to be painted again at the next frame of the screen</summary>
@@ -100,12 +101,14 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             using var lease = context.TryGetFeature<ISkiaSharpApiLeaseFeature>()?.Lease();
             if (shot == null) { if (_card == 0) { _card = lease?.GrContext != null ? 1 : -1; StartTimes.Mark(_card > 0 ? "card" : "no-card"); } return; }
             if (lease == null) return;
+            FrameLog.Note?.Invoke("draw");
             CardPictures.Give(lease.GrContext);
             var canvas = lease.SkCanvas; int save = canvas.Save(); canvas.Scale((float)(1 / scale));
             // (point for point: a window scaled by 125 % comes out as good as 1, which would soften every edge)
             var m = canvas.TotalMatrix;
             if (Math.Abs(m.ScaleX - 1) < .002f && Math.Abs(m.ScaleY - 1) < .002f && m.SkewX == 0 && m.SkewY == 0) canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(m.TransX), MathF.Round(m.TransY)));
             canvas.ClipRect(new SKRect(0, 0, size.Width, size.Height)); canvas.DrawPicture(shot.Picture); canvas.RestoreToCount(save); StartTimes.Drawn();
+            if (FrameLog.Note is { } note) { note("drawn"); if (Wait) { lease.GrContext?.Flush(); note("flushed"); lease.GrContext?.Submit(true); note("card done"); } }
             // (what Skia made for itself on the card and has not used for a while goes, not only when its room is full)
             if (lease.GrContext is { } card && Environment.TickCount64 - _tidiedAt > Math.Min(2000, Unused)) { _tidiedAt = Environment.TickCount64; card.PurgeUnusedResources(Unused); }
             // (the last frame before the window hides for a game: BehindGame.cs)

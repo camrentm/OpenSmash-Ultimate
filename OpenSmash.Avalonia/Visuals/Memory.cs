@@ -28,6 +28,7 @@ public sealed partial class ClassicSurface
         long made = GC.GetTotalAllocatedBytes();
         if (made - _clearedAt > 8 << 20) { _clearedAt = made; GC.Collect(0, GCCollectionMode.Forced, true); }
         // (Direct3D's own Trim here as well brought nothing more: 452 against 453 MB on a Radeon 780M)
+        // (nor once the window hides for a game, on the thread that draws: the card then counted 252 MB for the launcher against 244 without)
         // (all of it once the page has come to rest, and what is free goes back to the system)
         if (made - _restedAt > 4 << 20 && Now - _wokenAt > Living + 1) { _restedAt = _clearedAt = made; GC.Collect(2, GCCollectionMode.Aggressive, true, true); }
     }
