@@ -117,6 +117,7 @@ public sealed partial class ClassicSurface : Control
     {
         public string Title="",Body="",Small="",Yes="OK",Mid="",Also="",No="";
         public bool Loses=>Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall";   // (something is gone after it)
+        public bool Asks=>OnYes!=null||OnMid!=null||OnAlso!=null||OnNo!=null;   // (an answer does something; else it only tells)
         public bool BackIsYes;   // (back closes it as OK does; its other answer does something)
         public bool Main;   // (starts on its yellow answer: nothing can be lost with it)
         public List<FoundFile>? Files;   // (FileCheck.cs)
@@ -244,7 +245,7 @@ public sealed partial class ClassicSurface : Control
         if(view=="profile"){ActionRequested?.Invoke("community:profile");ReplaysLook();}   // (MainWindow.Discord.cs asks for the player's mastery and the ranked board)
         if(view=="news")NewsEnter();   // (NewsArtwork.cs)
         _fighterPickOpen=false;
-        _modal=null; InvalidateVisual();
+        _modal=null; TellLate(); InvalidateVisual();
         UpdateNativeControls();
     }
     public string FolderOf(string kind)=>kind switch{"game"=>_gamePath,"keys"=>_keysPath,_=>_fwPath};
@@ -457,7 +458,7 @@ public sealed partial class ClassicSurface : Control
         if(ReplayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (ReplayArtwork.cs)
         if(e.Key==Key.Escape&&PresetsStepOut()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();TellLate();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter){if(_modal is{No:"",Mid:""})Activate("modal:yes");else ShowFocus();}e.Handled=true;return;}   // (one that only tells something: Enter closes it)
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
@@ -483,7 +484,7 @@ public sealed partial class ClassicSurface : Control
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
-        if(id.StartsWith("modal:")) { var prompt=_modal;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:also":prompt?.OnAlso?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;} }
+        if(id.StartsWith("modal:")) { var prompt=_modal;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:also":prompt?.OnAlso?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;}TellLate(); }
         else if(id.StartsWith("opt:")) { switch(id){case "opt:shortcuts":_optShortcuts=!_optShortcuts;break;case "opt:firewall":_optFirewall=!_optFirewall;break;case "opt:shaders":_optShaders=!_optShaders;break;case "opt:updates":_optUpdates=!_optUpdates;break;case "opt:license":_optLicense=!_optLicense;break;} }
         else if(id=="jobs:-")_jobs=Math.Max(1,_jobs-1);
         else if(id=="jobs:+")_jobs=Math.Min(64,_jobs+1);
@@ -507,7 +508,8 @@ public sealed partial class ClassicSurface : Control
         try{Commands.OpenPath(what);}
         catch(Exception error) when(error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException){Alert("Could not open this",what);}
     }
-    public void Alert(string title,string message) { _modal=new Prompt{Title=title,Body=message};UpdateNativeControls();InvalidateVisual(); }
+    /// <summary>a question that is still open is answered first (TellLate in Questions.cs)</summary>
+    public void Alert(string title,string message) { var told=new Prompt{Title=title,Body=message};if(_modal is{Asks:true})_toldLate.Enqueue(told);else _modal=told;UpdateNativeControls();InvalidateVisual(); }
     /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
     /// <param name="main">a controller starts on it, as nothing is lost with it</param>
     public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel",bool main=false) { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,Main=main,OnYes=yes,Under=_modal is{Mid:not ""}?_modal:_modal?.Under};UpdateNativeControls();InvalidateVisual(); }
@@ -529,14 +531,14 @@ public sealed partial class ClassicSurface : Control
     {
         if(!_running)return;
         if(_modal==ask)_modal=ask.Under;else if(_modal?.Under==ask)_modal.Under=ask.Under;else return;   // (answered)
-        ask.OnNo?.Invoke();UpdateNativeControls();InvalidateVisual();
+        ask.OnNo?.Invoke();TellLate();UpdateNativeControls();InvalidateVisual();
     },ShaderPatience);
     bool _stopping,_halted;   // (the player's own stop: under way, and done. It is not an error)
     /// <summary>the player stops the build: said at once, as ending its programs can take a moment</summary>
     public void StoppingInstall() { if(!_running||_stopping)return;_stopping=true;UpdateNativeControls();InvalidateVisual(); }
     public void EndInstall(int exit)
     {
-        _modal=null;_running=false;_jobEnd=DateTime.Now;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;_halted=!_succeeded&&exit==130;_stopping=false;Sound(_succeeded?MenuSound.Land:_halted?MenuSound.Back:MenuSound.Bump);   // (MenuSounds.cs)
+        _modal=null;_toldLate.Clear();_running=false;_jobEnd=DateTime.Now;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;_halted=!_succeeded&&exit==130;_stopping=false;Sound(_succeeded?MenuSound.Land:_halted?MenuSound.Back:MenuSound.Bump);   // (MenuSounds.cs)
         foreach(var step in _steps.Where(s=>s.State=="run"))SetStepState(step,_succeeded?"done":_halted?"stop":"fail",null,"");
         _errShown=_succeeded||_halted?"":SetupTrouble();   // (SetupProgressArtwork.cs)
         if(_halted)_errMsg=_errHint="";else if(!_succeeded&&_errMsg=="")_errMsg=$"Setup stopped (exit {exit}). See the log, fix the problem, then resume.";

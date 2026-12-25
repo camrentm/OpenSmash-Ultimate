@@ -285,6 +285,11 @@ static class ArenaChecks
         kept = null; surface.ArenaAskRemove(folders, keep => kept = keep); surface.Activate("modal:mid"); Frame("settings-remove-everything");
         Check(kept == null && surface.HasPrompt, "Remove everything asks once more");
         string on = Asked(); surface.Activate("modal:yes"); Check(kept == false, $"Remove everything, confirmed (answered: {on}; {kept})");
+        // (a message that comes under an open question, as SSBU Arena's answer to something else)
+        surface.Navigate("settings"); kept = null; surface.ArenaAskRemove(folders, keep => kept = keep);
+        surface.Alert("SSBU Arena", "First"); surface.Alert("SSBU Arena", "Second"); surface.Activate("modal:yes");
+        Check(kept == true && Asked().EndsWith("First"), "a message does not take the place of a question: it comes after the answer");
+        surface.Activate("modal:yes"); Check(Asked().EndsWith("Second"), "and the next one after it"); surface.Activate("modal:yes"); Check(!surface.HasPrompt, "then nothing is left");
         var shared = surface.ArenaSharedValues();
         Check(shared.ContainsKey("region") && shared.ContainsKey("volume") && shared.ContainsKey("complete_save") && !shared.ContainsKey("unlock_fighters"), "the settings both games have are sent, and no other");
         string? changed = null; surface.ArenaSharedChanged += key => changed = key;

@@ -16,6 +16,10 @@ public sealed partial class ClassicSurface
     readonly HashSet<object> _askedNow = [];
     (Question Q, double At)? _askedLast;
 
+    // What is told while a question is open waits for its answer: in the question's place it would take the answer meant for it.
+    readonly Queue<Prompt> _toldLate = [];
+    void TellLate() { if (_modal == null && _toldLate.TryDequeue(out var told)) _modal = told; }
+
     void PaintQuestions(Graphics g, int W, int H)
     {
         _askedNow.Clear();

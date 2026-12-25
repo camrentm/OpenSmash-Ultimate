@@ -29,6 +29,6 @@ public sealed partial class ClassicSurface
         if (_modal != _stopAsk && _modal?.Under != _stopAsk) { _stopAsk = null; return; }   // (answered)
         if (_stopRuns()) return;
         if (_modal == _stopAsk) _modal = _stopAsk.Under; else _modal!.Under = _stopAsk.Under;
-        _stopAsk = null; UpdateNativeControls();
+        _stopAsk = null; TellLate(); UpdateNativeControls();
     }
 }
