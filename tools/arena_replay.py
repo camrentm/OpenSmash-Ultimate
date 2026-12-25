@@ -88,19 +88,21 @@ def mesh_data_and_looks(files, *a, **k):
 
 
 def texture_with_alpha(data, path, shader=''):
-    """made smaller here, colours and alpha each on their own: together, what has no alpha would turn black (Little Mac's skin)"""
+    """made smaller here, colours and alpha each on their own: together, what has no alpha would turn black (Little Mac's skin).
+    Written once, small: written in full first, the pictures alone were half of the time a match takes"""
     from PIL import Image
-    most, arena.TEX_MAX = arena.TEX_MAX, 1 << 20
+    (most, arena.TEX_MAX), full, save = (arena.TEX_MAX, 1 << 20), [], Image.Image.save
+    Image.Image.save = lambda im, to, *a, **k: full.append(im)
     try:
         made = texture_png(data, path, 'kept_alpha')
     finally:
-        arena.TEX_MAX = most
-    if made:
-        with Image.open(path) as im:
-            im.load()
+        arena.TEX_MAX, Image.Image.save = most, save
+    if made and full:
+        im = full[-1]
         if max(im.size) > most:
             size = [max(1, x * most // max(im.size)) for x in im.size]
-            Image.merge(im.mode, [c.resize(size, Image.BILINEAR) for c in im.split()]).save(path)
+            im = Image.merge(im.mode, [c.resize(size, Image.BILINEAR) for c in im.split()])
+        im.save(path, compress_level=1)
     return made
 
 
