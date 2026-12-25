@@ -19,6 +19,13 @@ static class Faces
         foreach (char c in text) if (c >= 0x250) return p.ContainsGlyphs(text);
         return true;
     }
+    // Half of an emoji is left where a name was cut to its room, or came that way: Skia draws and measures nothing at all of such a text.
+    static string Whole(string text)
+    {
+        static bool Half(string t, int i) => char.IsHighSurrogate(t[i]) ? i + 1 >= t.Length || !char.IsLowSurrogate(t[i + 1]) : char.IsLowSurrogate(t[i]) && (i == 0 || !char.IsHighSurrogate(t[i - 1]));
+        for (int i = 0; i < text.Length; i++) if (char.IsSurrogate(text[i]) && Half(text, i)) return string.Concat(text.Where((_, at) => !char.IsSurrogate(text[at]) || !Half(text, at)));
+        return text;
+    }
     static SKTypeface FaceFor(SKTypeface own, int letter) => For.GetOrAdd((own.Handle, letter), _ =>
         own.ContainsGlyph(letter) ? own : SKFontManager.Default.MatchCharacter(null, own.FontStyle, [OpenSmash.Launcher.UiLocale.Language], letter) ?? own);
     static IEnumerable<(string Text, SKTypeface Face)> Runs(SKTypeface own, string text)
@@ -36,6 +43,7 @@ static class Faces
 
     public static float Wide(this SKPaint p, string text)
     {
+        text = Whole(text);
         if (Has(p, text)) return p.MeasureText(text);
         var own = p.Typeface; float w = 0;
         try { foreach (var (run, face) in Runs(own, text)) { p.Typeface = face; w += p.MeasureText(run); } } finally { p.Typeface = own; }
@@ -43,12 +51,14 @@ static class Faces
     }
     public static void Write(this SKCanvas canvas, string text, float x, float y, SKPaint p)
     {
+        text = Whole(text);
         if (Has(p, text)) { canvas.DrawText(text, x, y, p); return; }
         var own = p.Typeface;
         try { foreach (var (run, face) in Runs(own, text)) { p.Typeface = face; canvas.DrawText(run, x, y, p); x += p.MeasureText(run); } } finally { p.Typeface = own; }
     }
     public static SKPath Outline(this SKPaint p, string text, float x, float y)
     {
+        text = Whole(text);
         if (Has(p, text)) return p.GetTextPath(text, x, y);
         var own = p.Typeface; var all = new SKPath();
         try { foreach (var (run, face) in Runs(own, text)) { p.Typeface = face; using var one = p.GetTextPath(run, x, y); all.AddPath(one); x += p.MeasureText(run); } } finally { p.Typeface = own; }

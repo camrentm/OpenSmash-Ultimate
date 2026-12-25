@@ -95,13 +95,16 @@ public sealed partial class ClassicSurface
         }
         string name = c.SignedIn ? c.ShownName ?? "" : "";
         using (var b = new SolidBrush(A(name != "" ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, 0.16f)))) g.FillPath(b, clip);
-        if (name != "") { ArtworkTheme.Label(g, name[..1].ToUpperInvariant(), FB(a * .5f, true), A(OnAccent), x, y, a, 0, StringAlignment.Center, a); return; }
+        if (name != "") { ArtworkTheme.Label(g, FirstLetter(name), FB(a * .5f, true), A(OnAccent), x, y, a, 0, StringAlignment.Center, a); return; }
         using var ink = new SolidBrush(A(ArtworkTheme.Text));
         g.FillEllipse(ink, x + a * .36f, y + a * .2f, a * .28f, a * .28f);
         using var body = new GraphicsPath();
         body.AddArc(x + a * .24f, y + a * .56f, a * .52f, a * .5f, 180, 180); body.CloseFigure();
         g.FillPath(ink, body);
     }
+
+    // a name's first letter for its disc; of an emoji made of several only the first
+    static string FirstLetter(string name) => name.EnumerateRunes().First().ToString().ToUpperInvariant();
 
     /// <summary>text in at most two lines of width max (broken at a space; the second line is fitted only when even two
     /// lines are not enough), so a short sentence or name wraps instead of losing its end</summary>

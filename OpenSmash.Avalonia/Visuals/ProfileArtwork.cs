@@ -509,7 +509,7 @@ public sealed partial class ClassicSurface
         }
         else if (AvatarImage() == null && called != "")
         {
-            string first = StringInfo.GetNextTextElement(called); var f = FB(44 * s, true);
+            string first = FirstLetter(called); var f = FB(44 * s, true);
             using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad + 2 * s, cy + 2 * s, a - 4 * s, a - 4 * s);
             DrawCentered(g, first, f, Color.White, x + pad, cy, a, a);
         }
@@ -639,7 +639,9 @@ public sealed partial class ClassicSurface
         float Named(string name) => ArtworkTheme.TextWidth(g, name, hf, 0) + 10 * s;
         float all = Named("Points") + Named("Games") + Named("Wins"), space = Math.Min(142 * s, w - NameWidth("Fighters", 18 * s) - 8 * s);
         if (all > space) hf = FB(Math.Max(10.5f, 12.5f * space / all) * s);
-        float cWins = x + w, cGames = cWins - Math.Max(38 * s, Named("Wins")), cPoints = cGames - Math.Max(49 * s, Named("Games"));
+        // (and as wide as its longest number, from 10,000 games on)
+        float Counted(Func<MasteryFighter, int> of) => ArtworkTheme.TextWidth(g, N(m.Fighters.Max(of)), FB(14 * s), 0, false) + 12 * s;
+        float cWins = x + w, cGames = cWins - Math.Max(Math.Max(38 * s, Named("Wins")), Counted(f => f.Wins)), cPoints = cGames - Math.Max(Math.Max(49 * s, Named("Games")), Counted(f => f.Games));
         PaintHeading(g, "Fighters", x, y - 2 * s, 18 * s, 18 * s, PaperInk);
         foreach (var (name, right) in new[] { ("Points", cPoints), ("Games", cGames), ("Wins", cWins) }) ArtworkTheme.Label(g, name, hf, A(PaperMuted), 0, y, 16 * s, 0, StringAlignment.Far, right);
         y += 24 * s;
