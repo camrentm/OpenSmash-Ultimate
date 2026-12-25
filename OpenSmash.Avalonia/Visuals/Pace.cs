@@ -60,21 +60,58 @@ public sealed partial class ClassicSurface
         return busy ? .25 : front ? 2 : 10;
     }
 
+    /// <summary>OPENSMASH_PACE=timer: what floats is paced by a timer, as before, and not by the screen's own frames (tests/desktop --handover compares them)</summary>
+    internal static string Pacing = Environment.GetEnvironmentVariable("OPENSMASH_PACE")?.ToLowerInvariant() ?? "";
+    static bool ByTimer => Pacing is "timer" or "render";   // (render: tried, the timer before all that waits)
+    double _paintedAt = -9, _screenAt = -9; readonly double[] _screens = new double[9]; int _screenN;
+    // Seconds from one frame of the screen to the next: the middle one of the last nine.
+    double Screen()
+    {
+        if (_screenN < _screens.Length) return 1 / 60.0;
+        var last = (double[])_screens.Clone(); Array.Sort(last); return last[last.Length / 2];
+    }
+    // What floats and breathes is painted 60 times a second (30 by the processor), on a screen that shows 165. A timer for that came
+    // late: Windows' own goes in steps of 1/64 s, and Avalonia puts off what it wakes while anything else waits in the window's
+    // queue, by another step each time. Every so often two or three of them followed each other, and what floated stood still
+    // for 50 ms. So the screen's own frames go on, and only every second, third or fourth of them is painted: which one, by
+    // the time since the last. One that is left out hands the window nothing new, so nothing is drawn or shown for it.
+    void Paced()
+    {
+        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ =>
+        {
+            if (!_animating) return;
+            double now = Now, pace = Pace(), took = now - _screenAt; _screenAt = now;
+            if (took < .05) _screens[_screenN++ % _screens.Length] = took;
+            if (pace > 0 && pace < .1 && !ByTimer && now - _paintedAt < pace - Math.Clamp(Screen() / 2, .002, pace / 4))
+            {
+                FrameLog.Note?.Invoke("left out");
+                // (an empty hand-over: without one the next frame would be called by a timer of Avalonia's, 16 ms later)
+                Avalonia.Rendering.Composition.ElementComposition.GetElementVisual(this)?.Compositor.RequestCommitAsync();
+                Paced(); return;
+            }
+            _paintedAt = now;
+            if (pace == 0) { FrameLog.Note?.Invoke("frame"); Judge(); } else { FrameLog.Note?.Invoke("paced"); _frameAt = -9; }
+            Tick(); NextFrame();
+        });
+    }
+
     void NextFrame()
     {
         if (!_animating) return;
         double pace = Pace();
+        if (pace > 0 && pace < .1 && !ByTimer) { Paced(); return; }
         if (pace > 0)
         {
             _frameAt = -9;   // (a timer, not a frame of the screen: those would go on 60 to 165 times a second for nothing. And one that nothing is painted
             // in is followed by the next only 1/60 s later: skipping those until it was time gave 33 a second in place of 60)
             _resting = true;
-            if (_rest == null) { _rest = new DispatcherTimer(); _rest.Tick += (_, _) => Waken(); }
+            if (_rest == null) { _rest = new DispatcherTimer(Pacing == "render" ? DispatcherPriority.Render : DispatcherPriority.Background); _rest.Tick += (_, _) => Waken(); }
+            FrameLog.Note?.Invoke("timer set");
             if (pace >= 2 && (!Plain || Now - _wokenAt > Living)) GiveBack(_wokenAt);   // (a slow PC rests sooner, and needs what it freed at the next key)
             _rest.Interval = TimeSpan.FromSeconds(pace < .1 && OperatingSystem.IsWindows() ? pace - .005 : pace);   // (Windows' own timer goes in steps of 1/64 s, up from what is asked)
             _rest.Start(); return;
         }
-        TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ => { if (!_animating) return; Judge(); Tick(); NextFrame(); });
+        Paced();
     }
     // Linux keeps what a program has freed, in case it asks again: after 200 s of random use 427 MB stayed at rest and 325 when
     // minimized, 279 and 148 when it is asked for them. Once each time the launcher comes to rest or out of sight, and beside
@@ -87,6 +124,6 @@ public sealed partial class ClassicSurface
     }
     [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "malloc_trim")] static extern int malloc_trim(nuint keep);
 
-    void Waken() { Rested(); if (!_animating) return; Tick(); NextFrame(); }
+    void Waken() { FrameLog.Note?.Invoke("timer"); Rested(); if (!_animating) return; Tick(); NextFrame(); }
     void Rested() { _rest?.Stop(); _resting = false; }
 }
