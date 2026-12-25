@@ -10,6 +10,7 @@ public sealed partial class ClassicSurface
 {
     string? _editRow;          // (a setting's key, or the id of a slider or a step on Controls or in Setup)
     string _editValue = "";    // (a setting: the value shown, written when it is kept. The others show theirs at once: the value to put back)
+    uint _editPad;             // (a stick's slider: the controller it is of)
     void StartEdit(string row, string value) { (_editRow, _editValue) = (row, value); _keys = true; Sound(MenuSound.Choose); }
     void EndEdit(bool keep) { _editRow = null; if (keep) Sound(MenuSound.Choose); }
 
@@ -37,7 +38,7 @@ public sealed partial class ClassicSurface
     {
         if (_editRow == null) return null;
         var slider = _sticks?.Selected != null ? StickSliderOf(_editRow) : null; bool player = _editRow == "keys:player" && OnKeyboard && _keyMap != null;
-        if (InColumn || _remapFocus != _editRow || slider == null && !player) { _editRow = null; return null; }
+        if (InColumn || _remapFocus != _editRow || slider == null && !player || slider != null && _sticks!.Selected!.Id != _editPad) { _editRow = null; return null; }   // (unplugged, and the page shows another controller: its old value is not that one's)
         if (key is Key.Enter or Key.Escape)
         {
             if (key == Key.Escape && slider != null) SetStick(slider.Value, int.Parse(_editValue));
@@ -52,7 +53,7 @@ public sealed partial class ClassicSurface
     }
     bool StartPadEdit()
     {
-        if (_sticks?.Selected != null && StickSliderOf(_remapFocus) is { } at) StartEdit(_remapFocus, StickAt(at).ToString());
+        if (_sticks?.Selected != null && StickSliderOf(_remapFocus) is { } at) { StartEdit(_remapFocus, StickAt(at).ToString()); _editPad = _sticks.Selected.Id; }
         else if (_remapFocus == "keys:player" && _keyMap != null) StartEdit(_remapFocus, _keyMap.Player);
         else return false;
         return true;

@@ -340,6 +340,7 @@ public sealed partial class ClassicSurface
         float s = _s, top = SettingsSide ? SideTop(W) : 148 * s, bottom = H - (StatusH + 16) * s; int from = _hits.Count;
         _soundAt = _remapFocus;   // (MenuSounds.cs)
         if (_sticksOpen && _remap?.Selected == null) (_sticksOpen, _editRow) = (false, null);   // (unplugged)
+        if (_editRow != null && StickSliderOf(_editRow) != null && _sticks?.Selected?.Id != _editPad) _editRow = null;   // (and another one is shown: SettingsEdit.cs)
         bool scrolls = room < PadWide * s; float scrolled = scrolls ? MathF.Round(Glide("scroll:pads", _settingsScroll, 24, _pressed == "setscroll")) : 0;
         var whole = g.Save(); g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));
         var st = PushIn(g, 0);
