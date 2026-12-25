@@ -24,8 +24,11 @@ public sealed partial class MainWindow
     async Task<bool> ReplayGameCan(Project p)
     {
         string no = await Task.Run(() => CompleteSave.GameRunning(p.Root) ? "open" : !ReplayGame.Knows(p.GameExecutable) ? "old" : !ReplayGame.HasSave(p.Root) ? "save" : "");
+        // (without them the game leaves out what it can't draw yet, a match that comes at once is black and white, and a game that is open
+        // pauses their preparation)
+        if (no == "" && !ShadersCompiled()) { if (_shaderCancel == null) _ = CompileShaders("low"); no = "shaders"; }
         if (no == "") return true;
-        var (title, text) = no switch { "open" => ("The game is already open", "Close it first, then try again."), "old" => ("The game needs an update", "Update the game to watch replays in it."), _ => ("Play the game once first", "Replays in the game need a save.") };
+        var (title, text) = no switch { "open" => ("The game is already open", "Close it first, then try again."), "old" => ("The game needs an update", "Update the game to watch replays in it."), "shaders" => ("Replay mode didn't start", "The shaders are still being prepared. Try again when they are done."), _ => ("Play the game once first", "Replays in the game need a save.") };
         Surface.Alert(title, text); return false;
     }
 
