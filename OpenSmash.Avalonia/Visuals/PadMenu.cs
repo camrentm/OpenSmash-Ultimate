@@ -18,9 +18,8 @@ public sealed partial class ClassicSurface
     IReadOnlyList<PadDevice> _menuList = [];
     DispatcherTimer? _menuTimer;
     int[] _menuMoved = []; HashSet<string> _menuHeld = [];
-    string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
-    double _menuWayAt, _menuScanAt;
-    int _menuFar; double _menuFarAt;  // (the way the right stick is held)
+    readonly PadPushes _menuWay = new(), _menuFar = new();   // (the way the D-pad or the stick is held, and the right stick: PadPushes.cs)
+    double _menuWayAt, _menuFarAt, _menuScanAt;              // (when each counts again)
     bool _menuSkip, _padKey, _padStill, _menuSetup;   // (_padStill: the way is still held from an earlier step. _menuSetup: opened for the setup pages, which read them another way on Windows)
 
     internal void StartMenuPads()
@@ -51,7 +50,7 @@ public sealed partial class ClassicSurface
     internal void GivePads() { _padsGiven = true; DropMenuPads(); InvalidateVisual(); }
     internal void TakePadsBack() => _padsGiven = false;
     internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
-    void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
+    void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay.Clear(); _menuFar.Clear(); _padRests.Clear(); _scrollRests.Clear(); }
     SharedPads MenuPads(string root)
     {
         if (_menuPads == null) { _menuSetup = IsInstaller; _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? (IsInstaller && OperatingSystem.IsWindows() ? new XInputPadSource() : OperatingSystem.IsMacOS() ? PadSources.ForProject(root) : new PadThread(() => PadSources.ForProject(root)))); _menuScanAt = -1; _menuSkip = true; }
@@ -87,57 +86,57 @@ public sealed partial class ClassicSurface
         if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1)
         {   // (one that turns up with a button down, as when it was pressed to wake it: that is no press)
             var was = _menuList; _menuList = _menuPads!.Pads(); _menuScanAt = Now; KeepUsedPad();
-            if (_menuList.Any(pad => !was.Any(p => p.Id == pad.Id))) _menuSkip = true;
+            foreach (var pad in _menuList) if (!was.Any(p => p.Id == pad.Id)) PadComes(pad);   // (PadPushes.cs)
         }
 
-        var held = new HashSet<string>(); string way = ""; PadDevice? from = null; var pressed = new List<(PadDevice Pad, string Control)>();
+        var held = new HashSet<string>(); var ways = new List<(PadDevice, string)>(); var fars = new List<(PadDevice, string)>(); var pressed = new List<(PadDevice Pad, string Control)>();
         foreach (var pad in _menuList)
         {
-            var now = _menuPads!.Pressed(pad.Id); var (x, y) = _menuPads.Stick(pad.Id, false);
+            var now = _menuPads!.Pressed(pad.Id); var (x, y) = MenuStick(pad, false); var (rx, ry) = MenuStick(pad, true);
             foreach (string c in now) { held.Add(pad.Id + ":" + c); if (!_menuHeld.Contains(pad.Id + ":" + c)) pressed.Add((pad, c)); }
-            if (way != "") continue;
-            way = PadWay(now, x, y, _menuWay);
-            if (way != "") from = pad;
+            ways.Add((pad, PadWay(MenuCross(pad, now), x, y, _menuWay.Of(pad.Id))));
+            fars.Add((pad, Math.Abs(ry) > (_menuFar.Of(pad.Id) == "" ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx) ? ry < 0 ? "Up" : "Down" : ""));
         }
+        pressed.RemoveAll(p => PressedTwice(p.Pad, p.Control, held));
+        string wayWas = _menuWay.Way, farWas = _menuFar.Way; var from = _menuWay.Read(ways, Now); string way = _menuWay.Way;
+        var farFrom = _menuFar.Read(fars, Now, MarketplaceOpen ? double.MaxValue : PadPushes.Longest); string far = _menuFar.Way;
+        if (way != "" && way != wayWas) { _menuFar.OnlyFrom(from!.Id); if (farFrom != from) far = ""; }   // (the one that is being used, not another one's axis that lies at its end)
         if (_remap != null)
         {   // (the layout and the sticks page show what the pads do: they stay awake while something is pressed or moved)
             // (measured from where they were when that was last shown: a worn stick that trembles between two values does not count)
             int[] sticks = [.. _menuList.SelectMany(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return new[] { lx, ly, rx, ry }; })];
-            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 700).Any();
+            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 1600).Any();
             if (moved) _menuMoved = sticks;
             if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
         // (Controls opened with the mouse: every button can be tried there, until a direction shows that the controller is to be used)
-        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; _menuWay = ""; pressed.Clear(); }
+        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; wayWas = ""; pressed.Clear(); }
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
         bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
         if (skip)
         {
-            _menuWay = way; _menuWayAt = double.MaxValue;
+            _menuWay.LetGoFirst(); _menuFar.LetGoFirst();
             if (measuring && active) foreach (var (pad, c) in pressed) if (PadMeaning(pad, c) == Key.Escape) { PadKey(pad, Key.Escape); break; }
             return;
         }
         // (any button of a controller, one the menus have no use for too, brings its signs into the help bar)
         if (pressed.Count > 0 && (_used != UsedLast.Pad || _usedPad != pressed[^1].Pad)) { (_used, _usedPad) = (UsedLast.Pad, pressed[^1].Pad); if (!_keys) { _keys = true; _hover = ""; } InvalidateVisual(); }
         bool button = pressed.RemoveAll(p => PadGoesTo(p.Pad, p.Control)) > 0;   // (Controls: ControllerArtwork.cs)
-        foreach (var (pad, c) in pressed)
+        // (one button at a time: the second would press what the first one opened, unseen. Back before all others, which loses nothing)
+        foreach (var (pad, c) in pressed.Where(p => PadMeaning(p.Pad, p.Control) != null).OrderBy(p => PadMeaning(p.Pad, p.Control) != Key.Escape).Take(1).ToArray())
             if (PadMeaning(pad, c) is { } key) { button = true; PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
-        int far = 0;
-        foreach (var pad in _menuList)
-            if (_menuPads!.Stick(pad.Id, true) is var (rx, ry) && Math.Abs(ry) > (_menuFar == 0 ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx)) { far = Math.Sign(ry); from ??= pad; break; }
         if (_view == "mods_browser" || _marketplaceStick != 0)
         {   // (Browse mods scrolls by it as far as it is pushed: Marketplace.cs)
-            var by = MarketplaceOpen && PadJumps && _board == null ? _menuList.Select(p => (Pad: p, Y: _menuPads!.Stick(p.Id, true) is var (sx, sy) && Math.Abs(sy) > Math.Abs(sx) ? sy : 0)).OrderByDescending(p => Math.Abs(p.Y)).FirstOrDefault() : default;
+            var by = MarketplaceOpen && PadJumps && _board == null ? _menuList.Select(p => (Pad: p, Y: ScrollPush(p))).OrderByDescending(p => Math.Abs(p.Y)).FirstOrDefault() : default;
             if (MarketplaceStick(by.Pad, by.Y)) InvalidateVisual();
-            far = 0;
+            far = "";
         }
-        if (far != 0 && way == "" && _board == null && (far != _menuFar || Now >= _menuFarAt)) { _menuFarAt = Now + (far != _menuFar ? .4 : .2); PadKey(from!, far < 0 ? Key.Home : Key.End); }
-        _menuFar = far;
-        if (way == "") { _menuWay = ""; return; }
-        _padStill = way == _menuWay;
-        if (!_padStill) (_menuWay, _menuWayAt) = (way, Now + .36);
-        else if (button) { _menuWayAt = double.MaxValue; _padStill = false; return; }   // (held through a confirm or a back: not carried on into what that opened or closed, until it is let go)
+        if (far != "" && way == "" && _board == null && (far != farWas || Now >= _menuFarAt)) { _menuFarAt = Now + (far != farWas ? .4 : .2); PadKey(farFrom!, far == "Up" ? Key.Home : Key.End); }
+        if (way == "") return;
+        _padStill = way == wayWas;
+        if (!_padStill) _menuWayAt = Now + .36;
+        else if (button) { _menuWay.LetGoFirst(); _padStill = false; return; }   // (held through a confirm or a back: not carried on into what that opened or closed, until it is let go)
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
         try { PadKey(from!, Enum.Parse<Key>(way)); } finally { _padStill = false; }

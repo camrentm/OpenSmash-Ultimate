@@ -48,6 +48,14 @@ if(args.Contains("--pad-faults"))
     try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--odd-pads"))
+{   // (only controllers that are not one healthy one, OddPadChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-odd-pads-").FullName;
+    Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OddPadChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--option-edges"))
 {   // (only Settings against files edited by hand, held or changed meanwhile, OptionEdgeChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-option-edges-").FullName;
@@ -627,6 +635,7 @@ try
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
     PadFaultChecks.Run(root);
+    OddPadChecks.Run(root);
     PadSignChecks.Run(root);
     SameEverywhereChecks.Run(root);
     BrowseChecks.Run(root,null);
