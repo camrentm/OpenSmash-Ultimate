@@ -38,6 +38,15 @@
  * hammer did. Inferred, not seen: that other instructions get other words of that data for a count. Those around
  * this one are mostly the DLL's own offsets (up to 0x4f00000: 950 MB of reading), a few larger, some negative. Hence
  * 4 GB by default; a negative count never ends, and no landing takes that.
+ *
+ * The first run on that card with the 4 GB landing (2026-12-25, a windowless warm start in a test copy, 16 warm
+ * threads busy): the landing took one such read whole (grown 2,425 times, farthest the top + 0x9790004) and the
+ * compile went on - into a second loop of the same function (the call at nvgpucomp64.dll +0x3204fcc, the fault at
+ * +0x288b130) that walks the same record where it lies, in the DLL's constant data, by the same count: it read to
+ * the end of the DLL's image and faulted there, on another pipeline than the first day's (4059acc6). No landing
+ * reaches that. So the landing alone does not save such a pipeline: what does is leaving it out (gpu_vk.c's
+ * auto_skip_note wrote 4059acc6 to vulkan_skip_auto.txt in that run, as meant). Not known: whether every pipeline
+ * that reads far past its stack top goes on to that second loop.
  * With 1 and 2 a crash or freeze report says where the driver's read was (the stack top + offset, which thread) and
  * how far the landings were read (vk_landing_report); a status line says it when a landing grew. This is not
  * reproduced here (no RTX 50 card): tests/test_vk_landing.py checks the mechanism with a made-up reader. */
