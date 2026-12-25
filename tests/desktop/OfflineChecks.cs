@@ -202,6 +202,12 @@ static class OfflineChecks
         }
         Do(window, "AskAgain"); Check(State() == "error", "update: asked again by itself without an answer, the page stays as it is");
         net.Way = Way.Good; Do(window, "AskAgain"); Check(State() == "available" && !Field<bool>(window, "_updateUnknown") && !window.Surface.OperationRunning, "update: found by itself once there is an answer, and not begun");
+        // pressed while a quiet check still waits for its answer
+        net.Way = Way.Silent; Task quiet = null!, pressed = null!; Task Ask(bool byItself) => (Task)typeof(MainWindow).GetMethod("CheckUpdates", Any)!.Invoke(window, [false, byItself])!;
+        Dispatcher.UIThread.InvokeAsync(() => quiet = Ask(true)); Wait(() => quiet != null, "a quiet check begins"); Check(State() == "available", "update: a quiet check changes nothing while it waits");
+        Dispatcher.UIThread.InvokeAsync(() => pressed = Ask(false)); Wait(() => pressed != null, "the press is taken"); Check(State() == "checking", "update: a press on Check for updates shows while a quiet check is still waiting (" + State() + ")");
+        Wait(() => quiet.IsCompleted, "the check is over"); Check(State() == "error" && Said() != "", "update: and its answer is told: \"" + Said() + "\"");
+        net.Way = Way.Good; Do(window, "CheckUpdates", false, false); Check(State() == "available", "update: and the next one is as always");
         window.Close();
     }
 

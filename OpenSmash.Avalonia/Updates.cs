@@ -7,6 +7,7 @@ namespace OpenSmash;
 public sealed partial class MainWindow
 {
     bool _updateBusy;
+    bool _checkQuiet;   // (the check that runs is one nobody asked for)
     string _updateStatus="";
     string? _releaseCommit;   // (v0.5.7: the release's commit the last check found, for the update step: OPENSMASH_UPDATE_COMMIT)
     // (tests: a stand-in, by the variables of OpenSmash.Core Releases.cs)
@@ -50,8 +51,10 @@ public sealed partial class MainWindow
     /// <param name="quiet">asked again by itself (MainWindow.Connection.cs): only an answer is shown, and no update begins with it</param>
     async Task CheckUpdates(bool atBoot=false,bool quiet=false)
     {
-        if(_closed||_updateBusy)return;
-        _updateBusy=true;if(!quiet){_updateStatus="checking";Surface.SetUpdateResult("checking","");}
+        if(_closed)return;
+        // (Check for updates, pressed while a quiet one runs, did nothing that could be seen: the one that runs is shown from here on)
+        if(_updateBusy){if(!quiet&&_checkQuiet){_checkQuiet=false;_updateStatus="checking";Surface.SetUpdateResult("checking","");}return;}
+        _updateBusy=true;_checkQuiet=quiet;if(!quiet){_updateStatus="checking";Surface.SetUpdateResult("checking","");}
         bool failed=false;
         string local="",head="",message="";int behind=0;
         string? found=_releaseCommit;_releaseCommit=null;
@@ -86,11 +89,11 @@ public sealed partial class MainWindow
         }
         catch(Exception error)
         {
-            failed=true;message=UpdateSays(error);if(!quiet)_updateStatus="error";else _releaseCommit=found;   // (the page still offers the update that was found before)
+            failed=true;message=UpdateSays(error);if(!_checkQuiet)_updateStatus="error";else _releaseCommit=found;   // (the page still offers the update that was found before)
             _updateUnknown=Internet.Passing(error is InvalidOperationException{InnerException:{} inner}?inner:error);
-            if(!quiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
+            if(!_checkQuiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
         }
-        finally{_updateBusy=false;if(!failed)_updateUnknown=false;if(!_closed&&!(quiet&&failed))Surface.SetUpdateResult(_updateStatus,message,Commit(local),Commit(head),behind);}
+        finally{bool unseen=_checkQuiet;_updateBusy=_checkQuiet=false;if(!failed)_updateUnknown=false;if(!_closed&&!(unseen&&failed))Surface.SetUpdateResult(_updateStatus,message,Commit(local),Commit(head),behind);}
         // (0.6.0) the forced update, as the Windows launcher's start screen and SSBU Arena's: a release copy updates at once at
         // its start, with no "Remind later" / "Don't show this again" popup (the game's update runs on the operation bar, PLAY
         // waits for it). Failed: the alert says why and the copy plays as it was (Settings > Update, or the next start, tries
