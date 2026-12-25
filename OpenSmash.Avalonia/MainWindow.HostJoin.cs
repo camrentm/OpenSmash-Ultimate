@@ -74,6 +74,7 @@ public sealed partial class MainWindow
         finally { Surface.RoomAskEnd(asked); }
         try
         {
+            Surface.RoomPlayed(way, host);   // (Visuals/PlayRoom.cs)
             Surface.HdrLaunch = way == "hdr";   // (MainWindow.Hdr.cs)
             Surface.PrivatePlayMods = way != "vanilla";
             Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)

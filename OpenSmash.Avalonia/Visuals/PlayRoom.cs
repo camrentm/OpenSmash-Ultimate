@@ -85,8 +85,29 @@ public sealed partial class ClassicSurface
         return answer.Task;
     }
 
-    /// <summary>opens the private room's menu under a panel's</summary>
-    public void OpenRoomMenu(string panel) { if (!Busy) OpenPlayMenu(panel + "/room"); }
+    /// <summary>opens the private room's menu under a panel's, on Host or on Join, whichever was played last</summary>
+    public void OpenRoomMenu(string panel)
+    {
+        if (Busy) return;
+        OpenPlayMenu(panel + "/room");
+        if (LastRoom().Way == "join") _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:room:join"));
+    }
+
+    // The last room, in launcher.ini as "join mods": hosted or joined, and the panel it was played from. The panel only as long as nothing
+    // else was played since: the launcher opens on it (PickLastPlayed). Anything else that stands there counts as nothing.
+    (string Way, string Panel) LastRoom()
+    {
+        string[] said = Project == null ? [] : Reading(() => OpenSmash.Core.IniFile.Value(Project.ConfigFile("launcher.ini"), "opensmash", "room_last") ?? "", "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return said.ElementAtOrDefault(0) is "host" or "join" ? (said[0], said.ElementAtOrDefault(1) is "vanilla" or "mods" or "hdr" ? said[1] : "") : ("", "");
+    }
+    /// <summary>a room is played from this panel ("": something else is played, and Host or Join stays as it was)</summary>
+    internal void RoomPlayed(string panel, bool? host)
+    {
+        var was = LastRoom(); string way = host is { } h ? h ? "host" : "join" : was.Way;
+        if (Project == null || way == "" || (way, panel) == was) return;
+        try { Directory.CreateDirectory(Path.GetDirectoryName(Project.ConfigFile("launcher.ini"))!); OpenSmash.Core.IniFile.Set(Project.ConfigFile("launcher.ini"), "opensmash", "room_last", (way + " " + panel).Trim()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (not remembered; still plays)
+    }
 
     void OpenRoomCode()
     {   // (with the code that was last joined)
