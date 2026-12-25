@@ -218,7 +218,7 @@ static class ArenaPlayChecks
               && ArenaShared.ToArena("net_ping", "0") is false && ArenaShared.ToArena("net_ping", "1") is true && ArenaShared.ToArena("reports", "off") is false
               && ArenaShared.ToArena("reports", "on") is true && ArenaShared.ToArena("volume", "80") is 80 && ArenaShared.ToArena("window", "borderless") as string == "borderless"
               && ArenaShared.ToArena("window_size", "3840x2160") == null && ArenaShared.ToArena("aspect", "16:9") as string == "keep" && ArenaShared.ToArena("aspect", "21:9") as string == "stretch"
-              && ArenaShared.ToArena("overlay", "0") is false && ArenaShared.ToArena("keyboard_player", "2") as string == "2" && ArenaShared.ToArena("keyboard_player", "0") as string == "none"
+              && ArenaShared.ToArena("overlay", "0") is false && ArenaShared.ToArena("overlay", "2") is true && ArenaShared.ToArena("keyboard_player", "2") as string == "2" && ArenaShared.ToArena("keyboard_player", "0") as string == "none"
               && ArenaShared.ToArena("keyboard_player", "5") as string == "auto" && ArenaShared.ToArena("complete_save", "off") is false && ArenaShared.ToArena("gpu", "x") == null,
               "arena shared: OpenSmash's values as SSBU Arena's");
         check(ArenaShared.ToOpenSmash("ping", false) == "0" && ArenaShared.ToOpenSmash("crash_reports", true) == "on" && ArenaShared.ToOpenSmash("region", "sa") == "sa"

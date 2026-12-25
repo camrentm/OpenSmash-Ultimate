@@ -18,6 +18,7 @@ static class SettingsAsGame
         switch (key)
         {
             case "window" or "pacing": return listed ?? SettingDefaults.Of(key);
+            case "overlay" when Whole(value) == 2: return "2";
             case "overlay" or "hide_cursor" or "net_ping": return Whole(value) != 0 ? "1" : "0";
             case "volume": return value != "" && value.All(char.IsAsciiDigit) ? Math.Min(100, Whole(value)).ToString() : "100";
             case "width": return Math.Max(320, Whole(value)).ToString();

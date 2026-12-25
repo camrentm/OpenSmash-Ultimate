@@ -56,7 +56,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Region, Systems, Last })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Fps, Region, Systems, Last })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -114,6 +114,21 @@ static class RowStateChecks
         foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); if (UiLocale.Text(said) == said) Check(false, "aspect: its help line in " + language); }
         UiLocale.Select("en"); p.Outside("display.ini", "aspect = 21:9\nexperimental_ultrawide_online = 1\n"); p.S.ReloadSettingsIfChanged();
         said = Point(p, "aspect"); Check(said == "", "aspect: not where the game's Ultrawide online is on", said);
+    }
+
+    // How much of the frame rate is shown: off for a new player, an older file's own value kept.
+    static void Fps(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "fps"); p.Tab("Display & Graphics"); p.Shot("fps-off");
+        Check(p["overlay"] == "0" && p.Shown("overlay") == "Off" && p.Text("display.ini") == "", "overlay: off for a new player, and nothing is written", p.Shown("overlay"));
+        Check(p.Values("overlay").SequenceEqual(["0", "1", "2"]) && p.Labels("overlay").SequenceEqual(["Off", "FPS", "Details"]), "overlay: Off, FPS and Details", string.Join(" ", p.Labels("overlay")));
+        p.Outside("display.ini", "overlay = 1\n"); p.S.ReloadSettingsIfChanged(); p.Tab("Display & Graphics"); p.S.Navigate("play"); p.S.ValidateSettingsForPlay();
+        Check(p.Shown("overlay") == "FPS" && p.Text("display.ini") == "overlay = 1\n", "overlay: on in an older file is FPS, and stays there", p.Shown("overlay"));
+        p.S.Navigate("settings"); p.Tab("Display & Graphics"); p.S.Focus(); p.Press(PhysicalKey.ArrowRight); for (int i = 0; i < 14 && Selected(p) != "overlay"; i++) p.Press(PhysicalKey.ArrowDown);
+        p.Press(PhysicalKey.Enter); p.Press(PhysicalKey.ArrowRight); Check(p.Text("display.ini") == "overlay = 1\n", "overlay: nothing is written while it is held"); p.Shot("fps-held"); p.Press(PhysicalKey.Enter);
+        Check(p.Text("display.ini") == "overlay = 2\n" && p.Shown("overlay") == "Details", "overlay: confirm, right, confirm is Details", p.Text("display.ini")); p.Shot("fps-details");
+        foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); p.Frame(); p.Shot("fps-details-" + language); if (UiLocale.Text("Details") == "Details" && language != "de") Check(false, "overlay: Details in " + language); }
+        UiLocale.Select("en");
     }
 
     // Closest is the state with no region chosen: the one measured, named beside it once it is known.

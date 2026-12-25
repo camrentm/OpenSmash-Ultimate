@@ -118,6 +118,7 @@ void InitializeSettings() {
                 case "game_files": row.Action = "settings:game"; break;
                 case "renderer" when RowsOf != DesktopPlatform.Windows: (row.Values, row.Labels) = (["auto", "vulkan"], ["Auto", "Vulkan"]); break;   // (Direct3D 11 is Auto there: runtime/renderer.h renderer_parse)
                 case "region": (row.Values, row.Labels) = ([OpenSmash.Core.ServerRegion.Auto, .. spec.Values], ["Closest", .. spec.Labels]); break;   // (the measured one, as with no region chosen)
+                case "overlay": (row.Values, row.Labels) = (["0", "1", "2"], ["Off", "FPS", "Details"]); break;   // (the frame rate and its graph; with F2's details: runtime/gpu_overlay.c hud)
                 case "hide_cursor": row.Labels = new[] { "On", "Off" }; break;   // ("When idle" or "Never" is on or off, and its help line says when)
             }
             return row;
