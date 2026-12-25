@@ -89,6 +89,8 @@ public sealed partial class ClassicSurface : Control
     string _operationLabel="Working";
     public void SetOperationLabel(string label){_operationLabel=label;_loadLabel=label;_loadProgress=-1;InvalidateVisual();}
     float _loadProgress=-1;
+    /// <summary>how far the running job is, and at what: the strip along the window's bottom shows both</summary>
+    public void SetOperationProgress(string label,float done){_operationLabel=label;_loadLabel=label;_loadProgress=done;InvalidateVisual();}
 
     string _gamePath="",_keysPath="",_fwPath="";
     string _gameStatus="Not chosen",_keysStatus="Not chosen",_fwStatus="Optional: open-source fonts will be used";
@@ -237,7 +239,7 @@ public sealed partial class ClassicSurface : Control
         if(view=="settings"){_sideColumn=_view is not ("rooms" or "setup");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
         if(view=="setup") { bool opened=!IsInstaller&&Project?.IsBuilt==true;IsInstaller=true; _view="setup"; if(opened){(_gamePath,_keysPath,_fwPath)=("","","");LoadFolders();}else CheckFolders(); }   // (opened from the finished install: the files in use, not some that were chosen and left)
-        else { IsInstaller=false; _view=view; }
+        else { IsInstaller=false; _view=view; if(view==ModsHome)MarketplaceAhead(); }   // (Marketplace.cs: Browse mods starts unseen)
         _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
         if(enteringSettings)_sel=SectionStart(_settingsTab);   // (the tab's first row, as the Windows launcher's: not the home menu's index - Settings is its third)

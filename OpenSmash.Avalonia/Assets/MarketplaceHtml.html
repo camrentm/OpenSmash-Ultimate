@@ -2659,11 +2659,12 @@ function renderSort() {
 function openSort(open) {
   if (open === !el.sortList.hidden) return;
   el.sortList.hidden = !open;
-  pick.go(open ? el.sortList.querySelector(".current") : pick.pad() && el.grid.querySelector(sortFrom) || el.sort);
+  pick.go(open ? el.sortList.querySelector(".current") : pick.pad() && sortFrom && el.grid.querySelector(sortFrom) || el.sort);
   tell();
 }
 let sortFrom = "";   // (a controller opens the list from the card it is on, and is back there after it)
-el.sort.addEventListener("click", () => openSort(el.sortList.hidden));
+// (opened on the button itself, by a controller too: back on the button. No card was left, and looking for none threw, so that no order could be chosen.)
+el.sort.addEventListener("click", () => { if (el.sortList.hidden) sortFrom = ""; openSort(el.sortList.hidden); });
 el.sortList.addEventListener("click", event => {
   const chosen = event.target.dataset.sort;
   if (!chosen) return;

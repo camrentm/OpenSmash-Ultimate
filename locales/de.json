@@ -1984,6 +1984,13 @@
     "No preset": "Kein Preset",
     "No presets yet. Make one to switch sets of mods here.": "Noch keine Presets. Lege eins an, um hier zwischen Mod-Sets zu wechseln.",
     "Preset {0} of {1}. Press to switch.": "Preset {0} von {1}. Drücken zum Wechseln.",
-    "Play starts what is on in Your mods. Press to switch to a preset.": "„Spielen“ startet, was in „Deine Mods“ an ist. Drücken, um zu einem Preset zu wechseln."
+    "Play starts what is on in Your mods. Press to switch to a preset.": "„Spielen“ startet, was in „Deine Mods“ an ist. Drücken, um zu einem Preset zu wechseln.",
+    "Downloading {0}": "{0} wird heruntergeladen",
+    "Unpacking {0}": "{0} wird entpackt",
+    "Adding {0} to the game": "{0} wird ins Spiel eingefügt",
+    "the mod": "die Mod",
+    "Close anyway": "Trotzdem schließen",
+    "Wait": "Warten",
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "Schließen bricht das ab. Halbfertiges wird entfernt, deine anderen Mods bleiben, wie sie sind."
   }
 }

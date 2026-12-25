@@ -142,6 +142,15 @@ static class SetupPadChecks
         var move = typeof(MainWindow).GetMethod("MoveStorage", Any)!; string target = Path.Combine(root, "elsewhere");
         p.S.GameRunning = true; ((Task)move.Invoke(p.Window, [target])!).Wait(1000); Check(Title(p) == "Close the game" && !p.S.OperationRunning, "nothing is moved while the game runs"); p.S.GameRunning = false; p.Press("east");
         p.S.OperationRunning = true; ((Task)move.Invoke(p.Window, [target])!).Wait(1000); Check(Title(p) == "Not done yet", "nor while other work is under way"); p.S.OperationRunning = false; p.Press("east"); Check(!p.S.HasPrompt, "and back closes that");
+        // (closing the launcher meanwhile: only a mod's install can be stopped, and that is asked first. MainWindow.cs: CloseAnyway)
+        string Yes() => p.Get<object?>("_modal") is { } box ? (string)box.GetType().GetField("Yes")!.GetValue(box)! : "";
+        bool closed = false; void Closed(object? sender, EventArgs e) => closed = true; p.Window.Closed += Closed;
+        p.S.OperationRunning = true; p.Window.Close(); Check(!closed && Title(p) == "Not done yet" && Yes() != "Close anyway", "the launcher does not close while other work is under way, and there is nothing to stop"); p.Press("east");
+        typeof(MainWindow).GetMethod("ModStoppable", Any)!.Invoke(p.Window, []); Check(OpenSmash.Core.StoppedModJob.Left(root), "a mod's install leaves a note of the mods that were there");
+        p.Window.Close(); Check(!closed && Title(p) == "Not done yet" && Yes() == "Close anyway", "while a mod installs, closing offers Close anyway"); p.Press("east"); Check(!p.S.HasPrompt && !closed, "and back waits instead");
+        typeof(MainWindow).GetMethod("ModStoppableDone", Any)!.Invoke(p.Window, []); p.S.OperationRunning = false; Check(!OpenSmash.Core.StoppedModJob.Left(root), "the note goes when the install ends by itself");
+        p.Window.Closed -= Closed;
+        p.S.OperationRunning = true; p.S.SetOperationProgress("Downloading Dry Bowser", .42f); Check(p.Get<float>("_loadProgress") == .42f && p.Get<string>("_loadLabel") == "Downloading Dry Bowser", "an install says how far it is and at what"); p.S.OperationRunning = false;
     }
 
     static void Reach2(this SetupChecks.Page p, string name, string[] ids)
