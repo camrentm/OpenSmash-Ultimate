@@ -19,6 +19,7 @@ int main(int n, char **a) {
     ReplayScript s;
     const char *why = replay_read(&s, a[1]);
     if (why) { printf("%s\n", why); return 0; }
+    if (n > 2 && !strcmp(a[2], "over")) { printf("%d\n", replay_over(atoi(a[3]), atoi(a[4]), atoi(a[5]))); return 0; }
     if (n == 6) { printf("%d%d%d\n", replay_held(atoi(a[2]), atoi(a[3])), replay_after_hold(atoi(a[2]), atoi(a[3])), replay_damage(atoi(a[4]), atoi(a[5]), 1)); return 0; }
     if (n == 3) { ReplayStep now = {0}; now.status = (int16_t)atoi(a[2]); printf("%d%d%d\n", replay_other_motion(&now, now.status, 99, 0) || now.status > 55, replay_other_motion(&now, 0, 99, 1), replay_other_motion(&now, 0, 99, 9)); return 0; }
     if (n == 5 || n == 8) {
@@ -89,6 +90,7 @@ class ReplayScriptTests(unittest.TestCase):
     def test_a_status_lost_is_asked_for_again_but_not_all_the_time(self):
         self.assertEqual(self.wants([step(4)] * 2, (1, 0, 99, 0), (1, 0, 3, 0), (1, 0, 0, 0)), [ASK, KEEP, LEAVE])
         self.assertEqual(self.wants([step(181)] * 2, (1, 470, 99, 0)), [KEEP], 'nobody is knocked out twice')
+        self.assertEqual(self.wants([step(73), step(181)], (1, 470, 99, 0), (1, 181, 99, 0)), [KEEP, KEEP], 'nor when the game was a little early')
 
     def test_who_is_too_far_away_to_have_walked(self):
         file = os.path.join(self.dir, 'far.osrp')
@@ -119,6 +121,12 @@ class ReplayScriptTests(unittest.TestCase):
         self.assertEqual([says(0, 0, 3), says(3, 6, 8.9), says(0, 4, 4)], ['1', '0', '1'], 'a jump and its end, not one that goes on')
         self.assertEqual(says(0, 0, 3, 'hit', 'hit', 'hit'), '0', 'not a launch')
         self.assertEqual([says(s)[0] for s in (64, 70)], ['1', '1'], 'which throw it is, is set at once')
+
+    def test_when_there_is_nothing_more_to_watch(self):
+        file = os.path.join(self.dir, 'over.osrp')
+        Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))
+        says = [subprocess.run([self.exe, file, 'over'] + [str(v) for v in of], capture_output=True, text=True, timeout=30).stdout.strip() for of in ((900, 900, 0), (946, 900, 0), (500, 900, 180), (500, 900, 181))]
+        self.assertEqual(says, ['0', '1', '0', '1'], 'a moment after the recording, or after a match that was over before it')
 
     def test_plain_or_away(self):
         self.assertEqual(self.wants([step(0), step(39)], (1, 0, 99, 1)), [KEEP])

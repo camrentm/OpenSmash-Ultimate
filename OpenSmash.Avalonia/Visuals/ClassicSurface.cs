@@ -330,7 +330,7 @@ public sealed partial class ClassicSurface : Control
     void PaintWindow(Graphics g,int W,int H)
     {
         g.GridFit=IsInstaller;_screen=g;HoldStill();   // (Calm.cs)
-        ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
+        ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;StartPainted="";var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
         _hits.Clear();_cant.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
         if(IsInstaller)
         {

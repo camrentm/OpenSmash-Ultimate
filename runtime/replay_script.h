@@ -93,6 +93,7 @@ enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5, REPLAY_HITS = 3 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
 static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *next, int status, long long since, int plain) {
     if (plain || !now->there || !next->there) return REPLAY_KEEP;
+    if (next->status == 181 && replay_away(status)) return REPLAY_KEEP;   /* (knocked out a frame or two early here: once is enough) */
     if (next->status != now->status) return (replay_own(next->status) || replay_after_hold(next->status, status)) && next->status != status ? REPLAY_ASK : REPLAY_KEEP;
     /* the game went elsewhere by itself: asked for again, not in every frame */
     if (status != now->status && now->status != 181 && (replay_own(now->status) || replay_after_hold(now->status, status)) && since > REPLAY_OWN * 2) return REPLAY_ASK;
@@ -114,6 +115,11 @@ static inline int replay_other_motion(const ReplayStep *now, int status, long lo
 static inline int replay_damage(int off, long long game, long long recorded) {
     return off > REPLAY_HITS || (off > 0 && game <= REPLAY_HITS && recorded <= REPLAY_HITS);
 }
+/* Whether there is nothing more to watch. line: the frame of the recording the fighters are in; off: for how many frames the game's match
+ * has been over, which it may be before the recording is ("GAME!" is still seen). */
+#define REPLAY_AFTER 45
+#define REPLAY_GAME 180
+static inline int replay_over(long long line, long long frames, long long off) { return line > frames + REPLAY_AFTER || off > REPLAY_GAME; }
 /* How fast a motion has to run in this frame to be where the recording is in the next one: at most a frame is made up for. */
 static inline float replay_rate(float at, float now, float next) {
     float goes = next - now, behind = now - at;

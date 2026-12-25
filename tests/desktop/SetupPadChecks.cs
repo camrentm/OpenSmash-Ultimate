@@ -30,7 +30,8 @@ static class SetupPadChecks
     /// <summary>every question that takes something away or stops something: it starts on the way out, and back keeps things as they are</summary>
     static void Asks(SetupChecks.Page p, string title, string what)
     {
-        Check(Title(p) == title && Hover(p) == "modal:no", $"{what} asks first, and starts on the way out ({Title(p)}, {Hover(p)})");
+        string first = title == "Close OpenSmash?" ? "modal:yes" : "modal:no";   // (Camren, 2026-12-25: that one starts on Close, nothing is lost with it)
+        Check(Title(p) == title && Hover(p) == first, $"{what} asks first, and starts on {(first == "modal:yes" ? "Close" : "the way out")} ({Title(p)}, {Hover(p)})");
         p.Press("east"); Check(!p.S.HasPrompt, $"{what}: back answers no");
     }
 
@@ -49,9 +50,8 @@ static class SetupPadChecks
     static void Download(SetupChecks.Page p, string at)
     {
         p.S.SetBootstrapParent(at + "-new"); p.Press("dpleft"); p.Press("dpright"); Check(p.Chosen == "bootstrap:download", "the first page goes on with Download"); Snap(p, "first");
-        p.Press("start"); Check(Title(p) == "Close OpenSmash?" && Hover(p) == "modal:yes", $"Start on the first page asks before it closes, and starts on Close ({Title(p)}, {Hover(p)})"); p.Press("east"); Check(!p.S.HasPrompt, "and back stays");
-        p.Press("start"); p.Press("dpleft"); Check(Hover(p) == "modal:no", "Cancel is one step to the left"); p.Asked.Clear(); p.Press("south"); Check(!p.S.HasPrompt && !p.Asked.Contains("close"), "and stays");
-        p.Press("start"); p.Press("south"); Check(!p.S.HasPrompt && p.Asked.Contains("close"), "Start and confirm close the launcher");
+        p.Press("east"); Asks(p, "Close OpenSmash?", "back on the first page");
+        Check(p.S.StartPainted == "bootstrap:download", "Start's sign is on Download");
         var cancel = new CancellationTokenSource(); typeof(MainWindow).GetField("_bootstrapCancel", Any)!.SetValue(p.Window, cancel);
         p.S.ActionRequested += id => { if (id == "bootstrap:cancel") Act(p, id); };
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step(); Snap(p, "download");
@@ -83,7 +83,8 @@ static class SetupPadChecks
         p.S.SetFolder("firmware", games); p.Window.MouseMove(new Avalonia.Point(300, 400)); p.Step(); p.Step(); Check(p.Hits.Any(h => h.Id == "clear:firmware"), "the mouse has its button back"); p.S.SetFolder("firmware", "");
 
         // the options
-        p.Press("rightshoulder"); Check(p.Chosen == "opt:shortcuts" && Hints(p).Contains("Back"), "R opens the options"); Snap(p, "options"); p.Press("east"); Check(p.Chosen == "pick:game", "back leads to the files again"); p.Press("east"); Check(p.S.CurrentView == "installer:setup" && !p.S.HasPrompt, "and stays there before the first build");
+        p.Press("rightshoulder"); Check(p.Chosen == "opt:shortcuts" && Hints(p).Contains("Back"), "R opens the options"); Snap(p, "options"); p.Press("east"); Check(p.Chosen == "pick:game", "back leads to the files again"); Check(Hints(p).Contains("Quit"), "before the first build there is no page to go back to");
+        p.Press("east"); Asks(p, "Close OpenSmash?", "back there"); Check(p.S.CurrentView == "installer:setup", "and it stays there");
         p.Press("rightshoulder"); p.Set("_setupSel", "opt:jobs"); p.Set("_jobs", 3); p.Press("south"); p.Press("dpright"); p.Press("leftshoulder"); Check(p.Chosen == "opt:jobs" && p.Get<int>("_jobs") == 4, "the shoulders do nothing while a value is held"); p.S.Activate("setup:tab:0"); p.Step(); Check(p.Get<int>("_jobs") == 3 && p.Get<string?>("_editRow") == null, "a click on the other tab puts back a value that was not kept");
         p.S.CheckingFiles = true; p.Asked.Clear(); p.Set("_setupSel", "act:check"); p.Press("south"); Check(p.Asked.Count == 0, "a check that runs is not started twice"); p.S.CheckingFiles = false;
     }

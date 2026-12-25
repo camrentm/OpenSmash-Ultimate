@@ -38,7 +38,7 @@ namespace OpenSmash.Core.Arena
         public static string Match(ReplayFile r)
         {
             var players = Order(r).Take(Most).Select(i => r.Players[i]).ToArray(); if (players.Length < 2 || ReplayNames.StageKey(r.Stage) is not { } stage || players.Any(p => p.Fighter == null)) return null;
-            return string.Join(',', players.Select((p, i) => $"p{i + 1}={ReplayNames.FighterInGame(p.Chara)},c{i + 1}={p.Colour}").Append("p2=human").Append("stage=" + stage).Append("form=" + (r.StageForm switch { 1 => "battlefield", 2 => "omega", _ => "normal" })).Append("hazards=" + (Moves(r) ? "on" : "off")).Append("items=off").Append(r.Timed ? "stock=99" : "stock=" + Math.Max(1, (int)players.Max(p => Stocks(r, p)))));
+            return string.Join(',', players.Select((p, i) => $"p{i + 1}={ReplayNames.FighterInGame(p.Chara)},c{i + 1}={p.Colour}").Append("p2=human").Append("stage=" + stage).Append("form=" + (r.StageForm switch { 1 => "battlefield", 2 => "omega", _ => "normal" })).Append("hazards=" + (Moves(r) ? "on" : "off")).Append("items=off").Append(Rule(r, players)));
         }
         // Without hazards a stage comes to rest after the first second or two (Smashville's platform in the middle); with them it goes on.
         static bool Moves(ReplayFile r)
@@ -51,6 +51,13 @@ namespace OpenSmash.Core.Arena
                 for (int i = 0; i < Math.Min(was.Length, f.Lines.Length); i++) if (r.Lines[i].FirstFrame <= from && was[i].Zip(f.Lines[i], (a, b) => Math.Abs(a - b)).Max() > 1) return true;
             }
             return false;
+        }
+        // The rule is said in full: the menus have the one the player's save was left with. A match on time goes to the half minute it was
+        // recorded up to (its last moments may be a little past it); how long one on stocks could have gone on is not recorded.
+        static string Rule(ReplayFile r, ReplayPlayer[] players)
+        {
+            int last = r.Frames.Count == 0 ? 0 : r.Frames.Max(f => f.Number);
+            return r.Timed ? "rule=time,seconds=" + Math.Max(1, (last - 120 + 1799) / 1800) * 30 : $"rule=stock,stock={Math.Max(1, players.Max(p => Stocks(r, p)))},seconds={Math.Max(420, last / 60 + 60)}";
         }
         static int Stocks(ReplayFile r, ReplayPlayer p) => r.Frames.Select(f => f.Main[r.Players.IndexOf(p)]).FirstOrDefault(b => b != null)?.Stocks ?? 3;
     }

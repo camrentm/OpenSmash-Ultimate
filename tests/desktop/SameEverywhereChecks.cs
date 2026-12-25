@@ -80,7 +80,7 @@ static class SameEverywhereChecks
             {
                 void Try(string control, Func<string, bool, string, string?> rule)
                 {
-                    Open(open); string was = At(), told = Told(), sound = Press(control); tried++;
+                    Open(open); string was = At(), told = Told() + (s.StartPainted != "" ? " Menu on the yellow button" : ""), sound = Press(control); tried++;
                     if (rule(sound, At() != was, told) is { } fault) wrong.Add($"{name}: {control} {fault} (heard: {sound}; the help bar: {told})");
                 }
                 Try("east", (sound, moved, told) => moved != told.Contains("B ") ? "does not do what the help bar says" : moved && sound != "Back" ? "is not heard as going back" : null);
