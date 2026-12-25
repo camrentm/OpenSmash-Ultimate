@@ -172,6 +172,7 @@ public sealed partial class MainWindow
         if (!IsVisible) return;
         (_stateBefore, _placeBefore) = (WindowState, Position);
         Hide(); Surface.RestBehindGame();   // (Visuals/BehindGame.cs)
+        WatchFront();   // (MainWindow.Front.cs)
     }
 
     /// <summary>back as it was before the game: as large, and where it stood</summary>
@@ -179,13 +180,13 @@ public sealed partial class MainWindow
     {
         if (_closed) return;
         var (state, hidden) = (_stateBefore ?? WindowState, _stateBefore != null); _stateBefore = null;
-        bool minimized = state == WindowState.Minimized;
+        bool minimized = state == WindowState.Minimized, free = FrontIsFree();
         if (minimized) state = _stateToKeep;   // (as large as it was before that: MainWindow.Size.cs)
         Surface.BackInSight(); Show();
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
         if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
-        Activate(); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
+        ComeToFront(free); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 
     void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started)

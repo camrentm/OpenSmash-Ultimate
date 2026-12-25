@@ -55,9 +55,7 @@ jobs:
           "PYTHONPATH=$d\vgamepad-0.2.0" >> $env:GITHUB_ENV
       # (the program for x64, as it is published, whatever the machine is)
       - run: dotnet build tests/desktop -c Release -r win-x64 --self-contained true -o real-pad
-      # (the machine with Windows 11 stands on the first sign-in's page of privacy settings, with a question about WSL behind it: both lie over the launcher)
       - run: |
-          Get-Process WWAHost, UserOOBEBroker, wsl -ErrorAction Ignore | Stop-Process -Force -ErrorAction Continue
           Get-Process | Where-Object MainWindowTitle | Select-Object ProcessName, MainWindowTitle | Format-Table -AutoSize
           if (Get-Command Set-DisplayResolution -ErrorAction Ignore) { Set-DisplayResolution -Width 1920 -Height 1080 -Force }
           .\real-pad\OpenSmash.Tests.exe --real-pad

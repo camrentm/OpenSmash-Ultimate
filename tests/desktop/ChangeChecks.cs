@@ -7,8 +7,18 @@ using OpenSmash.Core;
 static class ChangeChecks
 {
     static void Check(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS "+message);}
+    // (windows by number: 1 the game's, 2 and 3 other programs')
+    static void Front()
+    {
+        var there=new HashSet<IntPtr>{1,2,3};FrontWatch Watch(){there.UnionWith([1,2,3]);return new(there.Contains);}
+        var w=Watch();w.Look(1);there.Remove(1);Check(!w.Look(2)&&!w.Look(2),"front: a window that only lay under the game may be covered by the launcher");
+        w=Watch();w.Look(1);Check(w.Look(2)&&w.Look(2),"front: a window the player went to during the game is left in front");there.Remove(1);Check(w.Look(2),"front: also once the game is over");
+        w=Watch();w.Look(1);w.Look(2);there.Remove(2);Check(!w.Look(1),"front: back in the game after the other window closed");there.Remove(1);Check(!w.Look(3),"front: and the launcher may come to the front after it");
+        w=Watch();w.Look(1);there.Remove(1);w.Look(0);Check(!w.Look(2),"front: a moment with no window in front is none the player chose");
+    }
     public static void Tracker(string root)
     {
+        Front();
         string fixture=Path.Combine(root,"change-tracker");Directory.CreateDirectory(Path.Combine(fixture,"runtime"));Directory.CreateDirectory(Path.Combine(fixture,"tools"));File.WriteAllText(Path.Combine(fixture,"tools","os_mods.py"),"");
         var project=new Project(fixture,Project.CurrentPlatform);var changes=new ModChanges(project);
         string mods=project.PathIn("mods");Directory.CreateDirectory(Path.Combine(mods,"existing"));

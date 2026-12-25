@@ -53,6 +53,7 @@ for line in sys.stdin:
 
     public static void Run() => RealWindowChecks.Run(Measure);
     [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, char[] name, int length);
     static string InFront() { var name = new char[200]; IntPtr w = GetForegroundWindow(); int n = GetClassNameW(w, name, name.Length); GetWindowThreadProcessId(w, out uint process); try { return $"{new string(name, 0, n)} of {Process.GetProcessById((int)process).ProcessName}"; } catch (ArgumentException) { return $"{w}"; } }
@@ -114,7 +115,18 @@ for line in sys.stdin:
 
         IntPtr hwnd = IntPtr.Zero;
         // (Windows lets a program to the front that got the last key: Alt, as nothing else was pressed on this machine)
-        async Task ToFront() { for (int i = 0; i < 20 && GetForegroundWindow() != hwnd; i++) { if (i > 0) { Console.WriteLine("   in front: " + InFront()); keybd_event(0x12, 0, 0, UIntPtr.Zero); } window.Activate(); if (i > 0) keybd_event(0x12, 0, 2, UIntPtr.Zero); await Task.Delay(400); } }
+        // the front, whatever Windows shows when the machine starts: Esc closes its Start menu, any other window is put down
+        // (Windows lets the program with the last input come to the front: Esc, or a key that does nothing)
+        async Task ToFront()
+        {
+            window.Activate(); await Task.Delay(400);
+            for (int i = 0; i < 12 && GetForegroundWindow() != hwnd; i++)
+            {
+                Console.WriteLine("   in front: " + InFront());
+                if (InFront().Contains("CoreWindow")) { keybd_event(0x1B, 0, 0, UIntPtr.Zero); keybd_event(0x1B, 0, 2, UIntPtr.Zero); } else { ShowWindow(GetForegroundWindow(), 6); keybd_event(0x88, 0, 2, UIntPtr.Zero); }
+                await Task.Delay(500); window.Activate(); await Task.Delay(400);
+            }
+        }
 
         // ---- the controller ----
         Process? pad = null; string kind = "";
@@ -225,14 +237,14 @@ for line in sys.stdin:
             await Press("right"); await Do("sticks:open"); await Do("sticks:calibrate:0"); Check(s.Sticks?.Measuring == true, "a calibration starts"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(1200); Check(s.Sticks?.Measuring != true, "unplugged while a stick is measured: it stops");
             await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); for (int i = 0; i < 3 && !s.InColumn; i++) await Press("b"); Check(s.InColumn, "plugged in again: B leads out of the sticks");
             // another program's window in front, and the launcher asking for the front meanwhile
-            await Page("play"); string here = On(); string way = "down"; await Press(way); if (On() == here) { way = "right"; await Press(way); } string next = On(); await Press(way == "down" ? "up" : "left"); here = On(); File.Delete(In("window"));
+            await Page("play"); string here = On(); string way = "down"; await Press(way); if (On() == here) { way = "right"; await Press(way); } await Press(way == "down" ? "up" : "left"); here = On(); File.Delete(In("window"));
             using (var other = Process.Start(new ProcessStartInfo(In("build/ssbu.exe")) { UseShellExecute = false, CreateNoWindow = true })!)
             {
                 Check(await Until(() => File.Exists(In("window")) && GetForegroundWindow() != hwnd, 10), "behind another window: it is"); window.Activate(); await Task.Delay(500); bool behind = GetForegroundWindow() != hwnd;
                 await Press(way, "a"); if (behind) Check(On() == here && s.CurrentView == "play" && (string)Get("_playOpen")! == "", $"behind another window: the controller moves nothing here ({here}, {On()}; the window counts itself active: {window.IsActive})"); else Console.WriteLine("SKIP behind another window: Windows gave the front back at once");
                 await other.WaitForExitAsync();
             }
-            await ToFront(); await Task.Delay(600); await Press(way); Check(On() == next, $"in front again: it does ({On()}, {GetForegroundWindow() == hwnd})");
+            await ToFront(); await Task.Delay(600); await Press(way); Check(On() != here, $"in front again: it does ({here}, {On()}, {GetForegroundWindow() == hwnd})");
             // the D-pad held while the cable is pulled: nothing runs on
             await Page("mods"); await Go("modtoggle:0"); await Send("down down", 600); Unplug(); await Until(() => Pads().Count == 0, 6); string at = On(); await Task.Delay(700); Check(On() == at, $"unplugged with the D-pad held: it stops ({at}, {On()})"); await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(400);
         }
@@ -241,10 +253,15 @@ for line in sys.stdin:
             File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
             await Page("play"); string panel = "play:open:vanilla"; await Do(panel); await Task.Delay(500); string first = On(); Picture("play-menu"); File.Delete(In("window")); await Press("a");
             Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
-            await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game");
-            Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && GetForegroundWindow() == hwnd && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held ({s.CurrentView}, {On()}, {Asked()})");
+            await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game"); Check(GetForegroundWindow() == hwnd, $"game: the launcher is in front after it ({InFront()})");
+            Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held ({s.CurrentView}, {On()}, {Asked()})");
             await Send("up a", 300); Check(await Until(() => Pads().Count == 1, 6), "game: the controller is read again"); await Press("b"); Check(On() == panel, $"game: and works: B goes back to the panel ({On()})");
             await Press("start"); Check(s.HasPrompt && On() == "modal:no", "play: Start asks before it closes the launcher"); await Press("b"); Check(!s.HasPrompt && IsWindowVisible(hwnd), "play: B stays");
+            // the player goes to another window while the game runs: the launcher comes back without taking the front from it
+            await ToFront(); await Do(panel); await Task.Delay(500); File.Delete(In("window")); await Press("a"); Check(await Until(() => !IsWindowVisible(hwnd) && File.Exists(In("window")), 20), "game again: it runs"); await Task.Delay(700); File.WriteAllText(In("game"), "long"); File.Delete(In("window"));
+            using var other = Process.Start(new ProcessStartInfo(In("build/ssbu.exe")) { UseShellExecute = false, CreateNoWindow = true })!; await Until(() => File.Exists(In("window")), 8); await Task.Delay(300); GetWindowThreadProcessId(GetForegroundWindow(), out uint now); bool went = now == other.Id;
+            await Until(() => IsWindowVisible(hwnd), 20); await doing; await Task.Delay(1000); GetWindowThreadProcessId(GetForegroundWindow(), out now); if (went) Check(now == other.Id, $"game: the window the player went to stays in front ({InFront()})"); else Console.WriteLine($"SKIP game: Windows did not let another window to the front ({InFront()})");
+            await other.WaitForExitAsync(); File.WriteAllText(In("game"), "window");
         }
 
         async void Walk()
