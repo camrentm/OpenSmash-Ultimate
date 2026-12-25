@@ -152,7 +152,7 @@ static class LongRunChecks
         // plugins are built for minutes, with nobody at the PC
         string bin = In("bin"), path = Environment.GetEnvironmentVariable("PATH")!; Directory.CreateDirectory(bin); File.WriteAllText(Path.Combine(bin, "systemd-inhibit"), "#!/bin/sh\necho x >> \"${0%/bin/*}/awake\"\n"); File.SetUnixFileMode(Path.Combine(bin, "systemd-inhibit"), (UnixFileMode)0b111_101_101);
         var builds = Opened(root); Environment.SetEnvironmentVariable("PATH", bin + ":" + path);
-        try { Do(builds, "ModCommand", "build", null, true); Check(Wait(() => File.Exists(In("awake")), 3), "builds: the PC stays awake while plugins are built"); File.Delete(In("awake")); Do(builds, "ModCommand", "apply", null, false); Still(.3); Check(!File.Exists(In("awake")), "builds: the moment before each start asks for nothing"); }
+        try { Do(builds, "ModCommand", "build", null, true, null); Check(Wait(() => File.Exists(In("awake")), 3), "builds: the PC stays awake while plugins are built"); File.Delete(In("awake")); Do(builds, "ModCommand", "apply", null, false, null); Still(.3); Check(!File.Exists(In("awake")), "builds: the moment before each start asks for nothing"); }
         finally { Environment.SetEnvironmentVariable("PATH", path); builds.Close(); }
 
         // a month of evenings leaves what one did

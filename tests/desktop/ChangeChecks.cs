@@ -68,7 +68,7 @@ else:
         void Status(string build="",string refresh="",string vanilla="")=>File.WriteAllText(p.PathIn("status.json"),JsonSerializer.Serialize(new {mods=Array.Empty<object>(),needs_build=build,needs_refresh=refresh,needs_build_vanilla=vanilla}));
         File.WriteAllText(p.PathIn("retain-status"),"");
         Status(refresh:"newly imported plugin");
-        Finish(Invoke(window,"ModCommand","enable",new[]{"imported"},true));
+        Finish(Invoke(window,"ModCommand","enable",new[]{"imported"},true,null!));
         Status(refresh:"newly imported plugin");
         Finish(Invoke(window,"CheckExternalChanges",false,false));
         Check(!surface.HasPrompt,"launcher import does not immediately show an update warning");
@@ -84,7 +84,7 @@ else:
         var racing=Invoke(window,"CheckExternalChanges",false,false);
         PumpUntil(()=>File.Exists(p.PathIn("status-started")));
         File.WriteAllText(p.PathIn("retain-status"),"");
-        var importing=Invoke(window,"ModCommand","enable",new[]{"linked-import"},true);
+        var importing=Invoke(window,"ModCommand","enable",new[]{"linked-import"},true,null!);
         File.Delete(p.PathIn("hold-status"));
         PumpUntil(()=>racing.IsCompleted||surface.HasPrompt);
         Check(!surface.HasPrompt,"an in-flight pre-import status check cannot show an update prompt");
