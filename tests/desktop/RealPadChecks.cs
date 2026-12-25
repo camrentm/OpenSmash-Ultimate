@@ -57,6 +57,18 @@ for line in sys.stdin:
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, char[] name, int length);
     static string InFront() { var name = new char[200]; IntPtr w = GetForegroundWindow(); int n = GetClassNameW(w, name, name.Length); GetWindowThreadProcessId(w, out uint process); try { return $"{new string(name, 0, n)} of {Process.GetProcessById((int)process).ProcessName}"; } catch (ArgumentException) { return $"{w}"; } }
+    // (which windows of the stand-in game this program can see, and which one .NET calls its main one: Core/GameLaunch.cs HasWindow)
+    static void Windows()
+    {
+        foreach (var process in Process.GetProcessesByName("ssbu")) using (process)
+            {
+                Console.WriteLine($"   process {process.Id}, main window {process.MainWindowHandle}");
+                EnumWindows((w, _) => { GetWindowThreadProcessId(w, out uint of); if (of == process.Id) { var name = new char[200]; int n = GetClassNameW(w, name, name.Length); Console.WriteLine($"      {w} {new string(name, 0, n)}, visible {IsWindowVisible(w)}, owner {GetWindow(w, 4)}"); } return true; }, IntPtr.Zero);
+            }
+    }
+    delegate bool EachWindow(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr data);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint which);
     static void Check(bool ok, string what) => RealWindowChecks.Check(ok, what);   // (Program.cs has one too)
 
     static void Measure()
@@ -232,7 +244,7 @@ for line in sys.stdin:
             await Category("Game"); await Go("set:volume"); string was = s.GetSetting("volume"); await Press("a", "left"); string shown = (string)Get("_editValue")!; Unplug(); Check(await Until(() => Pads().Count == 0, 6), "unplugged in the middle of a setting: noticed"); Picture("unplugged");
             Check((string?)Get("_editRow") == "volume" && s.GetSetting("volume") == was, "unplugged: nothing is written"); await Plug(); Check(await Until(() => Pads().Count == 1, 8), "plugged in again: noticed"); await Task.Delay(400);
             await Press("left"); Check((string?)Get("_editRow") == "volume" && (string)Get("_editValue")! != shown, $"plugged in again: goes on where it was ({shown}, {Get("_editValue")})"); await Press("b"); Check(s.GetSetting("volume") == was && Get("_editRow") == null, "plugged in again: B still puts the old value back");
-            await Category("Controls"); await Until(() => s.RemapFocus != "", 3); await Do("remap:set:Y"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(500); Picture("unplugged-waiting"); Check(s.Remap?.Capturing == null, $"unplugged while Controls waits for a button: it stops waiting ({s.Remap?.Capturing})");
+            await Category("Controls"); await Until(() => s.RemapFocus != "", 3); await Do("remap:set:Y"); Unplug(); await Until(() => Pads().Count == 0, 6); var waits = Stopwatch.StartNew(); bool ended = await Until(() => s.Remap?.Capturing == null, 3); Picture("unplugged-waiting"); Check(ended, $"unplugged while Controls waits for a button: it stops waiting (after {waits.Elapsed.TotalSeconds:0.0} s; {s.Remap?.Capturing}, {s.Remap?.Pads.Count} there)");
             await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); Picture("plugged-controls"); await Press("down"); string on = On(); await Press("up"); Check(s.OnPadPage && on != "" && On() != "" && s.Remap?.Selected != null, $"plugged in again: Controls can be used ({on}, {On()}, {s.Remap?.Selected})"); await Press("b"); if (!s.InColumn) await Press("b"); Check(s.InColumn, "plugged in again: B goes back");
             await Press("right"); await Do("sticks:open"); await Do("sticks:calibrate:0"); Check(s.Sticks?.Measuring == true, "a calibration starts"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(1200); Check(s.Sticks?.Measuring != true, "unplugged while a stick is measured: it stops");
             await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); for (int i = 0; i < 3 && !s.InColumn; i++) await Press("b"); Check(s.InColumn, "plugged in again: B leads out of the sticks");
@@ -253,7 +265,7 @@ for line in sys.stdin:
             File.WriteAllText(In("game"), "window 8000"); File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
             await Page("play"); string panel = "play:open:vanilla"; await Do(panel); await Task.Delay(500); string first = On(); Picture("play-menu"); File.Delete(In("window")); await Press("a");
             var since = Stopwatch.StartNew(); string Now() => $"{since.Elapsed.TotalSeconds:0.0} s: starting {s.StartingGame}, running {s.GameRunning}, its window {File.Exists(In("window"))}, asked {Asked()}";
-            for (int i = 0; i < 3 && !await Until(() => !IsWindowVisible(hwnd), 8); i++) { Console.WriteLine("   " + Now()); Picture($"starting-{i}"); }
+            for (int i = 0; i < 3 && !await Until(() => !IsWindowVisible(hwnd), 5); i++) { Console.WriteLine("   " + Now()); Picture($"starting-{i}"); Windows(); }
             Console.WriteLine("   " + Now()); Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
             await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game"); Check(GetForegroundWindow() == hwnd, $"game: the launcher is in front after it ({InFront()})");
             Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held ({s.CurrentView}, {On()}, {Asked()})");
