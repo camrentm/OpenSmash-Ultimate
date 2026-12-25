@@ -105,6 +105,11 @@ static class OddPadChecks
                 Check(At() == at && (double)Get("_wokenAt")! == woken, $"and alone it is taken for no push after a while: the launcher comes to rest ({at} -> {At()}, {(double)Get("_wokenAt")! - woken:0.0})");
             }
 
+            {   // (500 mods take 40 seconds at the 12 rows a second a held direction goes)
+                var held = new PadPushes(); bool goes = true; for (double t = 0; t <= 45; t += 1 / 60.0) goes &= held.Read([(one, "Down")], t) == one;
+                Check(goes, "a direction that a player holds for 45 seconds, down a long list, goes on to its end");
+            }
+
             // ---- Browse mods' scrolling by the right stick ----
             With(null, one);
             {

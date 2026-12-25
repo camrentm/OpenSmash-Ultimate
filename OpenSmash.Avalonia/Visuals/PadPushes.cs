@@ -7,8 +7,9 @@ namespace OpenSmash.Visuals;
 /// one counts, and one that no longer counts does so again only after it was let go</summary>
 internal sealed class PadPushes
 {
-    // (a direction held this long is a controller that lies on its stick, or an axis that is none. 250 rows of a list have gone by then)
-    internal const double Longest = 20;
+    // (a direction held this long is a controller that lies on its stick, or an axis that is none. 1,500 rows of a list have gone by
+    // then: at 20 seconds, 250 rows, a player who held Down through a long list of mods was stopped half way)
+    internal const double Longest = 120;
     readonly Dictionary<uint, (string Way, double Since, bool Over)> _of = []; uint _by;
     public string Way { get; private set; } = "";
     public string Of(uint pad) => _of.TryGetValue(pad, out var p) ? p.Way : "";
