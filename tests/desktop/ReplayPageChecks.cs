@@ -140,6 +140,11 @@ static class ReplayPageChecks
             Set("_replayPos", 1e6); Draw(.1); Set("_replayPlays", true); Draw(.1); Draw(.1); Check(!Plays() && Pos() == ((ReplayFile)Get("_replay")!).Frames.Count - 1, "replays: it stops at the end"); Frame("replay-over"); Press(Key.Enter); Check(Plays() && Pos() < 10, "replays: and starts again from there");
 
             // (the longest words: every control still in its place)
+            // (another window in front: a match that plays goes on, a paused one costs next to nothing)
+            double Pace() => (double)typeof(ClassicSurface).GetMethod("Pace", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!;
+            object impl = typeof(Avalonia.Controls.TopLevel).GetProperty("PlatformImpl", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(window)!; void Front(bool on) => ((Action?)impl.GetType().GetInterfaces().Select(i => i.GetProperty(on ? "Activated" : "Deactivated")).First(q => q != null)!.GetValue(impl))?.Invoke();
+            Front(false); Set("_wokenAt", -99.0); Set("_replayPlays", true); double plays = Pace(); Set("_replayPlays", false); double rests = Pace(); bool behind = !window.IsActive; Front(true);
+            Check(behind && plays is > 0 and < .04 && rests >= .25, $"replays: a match goes on behind another window, and rests there while paused ({behind}, {plays:0.000}, {rests:0.00})");
             Set("_replayPlays", false); foreach (string language in new[] { "de", "ja" })
             {
                 UiLocale.Select(language); foreach (var (w, h) in new[] { (1280, 720), (800, 1000) }) { (window.Width, window.Height) = (w, h); Frame($"replay-{language}-{w}x{h}"); Fits("a match in " + language, w, h); }

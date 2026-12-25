@@ -13,7 +13,7 @@ static class ModelChecks
     public static void Run(Action<bool, string> check)
     {
         string dir = Path.Combine(Path.GetTempPath(), "opensmash-models-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
-        try { Reading(check, dir); Between(check, Path.Combine(dir, "read", "build")); Places(check, dir); Tool(check, dir); }
+        try { Reading(check, dir); Between(check, Path.Combine(dir, "read", "build")); Hanging(check, Path.Combine(dir, "read", "build")); Places(check, dir); Tool(check, dir); }
         finally { Directory.Delete(dir, true); }
     }
     static bool Near(Vector3 a, Vector3 b) => (a - b).Length() < .001f;
@@ -55,6 +55,21 @@ static class ModelChecks
         File.WriteAllLines(Path.Combine(at, "forms.txt"), new[] { "normal 1", "ice 2", "ground 3" });
         bool[] Form(params (float, float, float, float, int)[] lines) => Now(Match(lines)).Select(p => p != null).ToArray(); const int later = 400 << 8;
         check(Form((-90, 0, 90, 0, 1), (-60, 25, -20, 25, 3)).SequenceEqual(new[] { true, true, false, false }) && Form((-90, 0, 90, 0, 1), (-95, 0, 95, 2, 1 | later)).SequenceEqual(new[] { true, false, true, false }) && Form((-90, 0, 90, 0, 1), (-15, 40, 15, 40, 3 | later)).SequenceEqual(new[] { true, false, false, true }) && Form((-90, 0, 90, 0, 1)).SequenceEqual(new[] { true, false, false, false }), "models: a stage's transformations by the lines that are there");
+    }
+
+    // A thing that hangs from a fighter's bone (a bow on the back): its bone lies on theirs, turned as theirs is.
+    static void Hanging(Action<bool, string> check, string dir)
+    {
+        ReplayActor Of(string on, float turn, out Matrix4x4[] skin)
+        {
+            var a = new ReplayActor { Model = ReplayModel.Read(Path.Combine(dir, "replay_assets", "red_c00_v5")) }; a.Model.Names = a.Model.Parent.Select((_, i) => i == 1 ? on : "b" + i).ToArray();
+            var m = new ReplayMotion(); m.Bones[1] = new[] { new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, turn), At = new Vector3(1, 6, 2) } }; skin = new Matrix4x4[a.Model.Parent.Length]; a.Pose(m, 0, skin); return a;
+        }
+        static Matrix4x4 Bone(ReplayActor a, Matrix4x4[] skin) { Matrix4x4.Invert(a.Model.Inverse[1], out var rest); return rest * skin[1]; }
+        var body = Of("Back", .7f, out var stands); var thing = Of("Have", -.4f, out var held); var to = body.Hung("Back", stands, thing, "Have", held);
+        bool Same(Vector3 at) => Vector3.Distance(Vector3.Transform(at, Bone(thing, held) * to.Value), Vector3.Transform(at, Bone(body, stands))) < .001f;
+        check(to != null && Same(Vector3.Zero) && Same(Vector3.UnitY) && Same(Vector3.UnitZ), "models: what hangs from a fighter lies on their bone and turns with it");
+        check(body.Hung("Belt", stands, thing, "Have", held) == null && body.Hung("Back", stands, thing, "Hold", held) == null, "models: and is nowhere without that bone");
     }
 
     // What the game does between two motions, which the file does not say: one bone below the root that a motion turns, frame by frame.

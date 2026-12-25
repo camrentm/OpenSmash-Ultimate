@@ -24,6 +24,7 @@ import contextlib
 import io
 import os
 import re
+import shutil
 import struct
 import sys
 import zlib
@@ -33,6 +34,7 @@ import numpy as np
 import replay_assets as arena
 
 arena.VM, arena.MM, arena.LIST = '_o3', '_om3', 'replays3'
+HOME = 'replay_assets_opensmash'                 # the folder of what is made here (ReplayModels.cs)
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
 SAMPLER, MIRRORED = 0xe, 2                     # how a picture goes on past its edges; its number is its picture's and 16 more
@@ -234,5 +236,18 @@ arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh
 arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of = bool_any_track, vec4_any_track, shown_standing, fighter_with_model
 arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object = write_motions_and_rows, needs_and_mixed_in, size_of, make_object_and_material
 
+
+def forget_older(out):
+    """what this script made in earlier versions, which nothing reads any more: only in its own folder, only names it gives"""
+    if os.path.basename(os.path.normpath(out)) != HOME or os.path.islink(out):
+        return
+    now = {re.sub('[0-9]+$', '', v): int(re.search('[0-9]+$', v)[0]) for v in (arena.VM, arena.MM, arena.LIST)}
+    for entry in list(os.scandir(out)):
+        name = re.fullmatch('([a-z0-9_]+(_om|_o)|(replays))([0-9]+)', entry.name)
+        if name and int(name[4]) < now[name[2] or name[3]] and entry.is_dir(follow_symlinks=False):
+            shutil.rmtree(entry.path, ignore_errors=True)
+
+
 if __name__ == '__main__':
     arena.main()
+    forget_older(sys.argv[sys.argv.index('--out') + 1])

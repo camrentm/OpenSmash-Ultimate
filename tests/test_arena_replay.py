@@ -167,6 +167,18 @@ class ArenaReplayTests(unittest.TestCase):
         self.assertFalse(any(m['default'] for m in self.arena.make_object(None, None, 1, 30)))
         self.assertFalse(any(m['default'] for m in self.arena.mesh_data({})))
 
+    def test_models_of_older_versions_are_cleared_out(self):
+        old = 'mario_c00_o2', 'obj_mario_fireball_c00_o1', 'mario_om2', 'obj_mario_fireball_om2', 'replays2'
+        kept = 'mario_c00_o3', 'mario_om3', 'replays3', 'mario_c00_o4', 'stage3_battlefield', 'mario_c00_v4', 'mario_m4', 'mine_o', 'replays', 'Copy of mario_om2'
+        with tempfile.TemporaryDirectory() as d:
+            for home, left in (('replay_assets_opensmash', kept), ('replay_assets', old + kept)):
+                for name in old + kept:
+                    Path(d, home, name).mkdir(parents=True)
+                    Path(d, home, name, 'model.rvm').write_bytes(b'x')
+                Path(d, home, 'notes_o1').write_text('a file, not a folder of models')
+                self.tool.forget_older(str(Path(d, home)))
+                self.assertEqual(sorted(os.listdir(Path(d, home))), sorted(left + ('notes_o1',)))
+
 
 if __name__ == '__main__':
     unittest.main()
