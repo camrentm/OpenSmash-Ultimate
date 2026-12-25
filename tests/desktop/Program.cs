@@ -55,6 +55,14 @@ if(args.Contains("--option-edges"))
     try{OptionEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--pad-menu"))
+{   // (only the launcher's menus with a controller, PadMenuChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-pad-menu-").FullName;
+    Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PadMenuChecks.Run(only);SettingsChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--row-states"))
 {   // (only the rows of Settings that depend on another one, RowStateChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-row-states-").FullName;

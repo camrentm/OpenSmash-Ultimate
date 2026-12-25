@@ -138,7 +138,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _padShown = ("", -9); _sticksOpen = _padPinned = false; _editRow = null; _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _padShown = ("", -9); _sticksOpen = _padPinned = false; _editRow = null; _remapFocus = _padSays = _heardButtons = _heardSticks = ""; _padLeft = _padLast; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -155,6 +155,7 @@ public sealed partial class ClassicSurface
 
     void LeaveRemap()
     {
+        if (!_warming && _remap != null && (_remapFocus != "" ? _remapFocus : _padLeft) is { Length: > 0 } focus && !focus.StartsWith("keys:key:") && !focus.StartsWith("remap:pad:")) _padLast = focus;
         _remapTimer?.Stop(); _remapTimer = null;
         _sticks?.Drop();
         _remap?.Stop(); _remap = null; _sticks?.Stop(); _sticks = null;
@@ -328,7 +329,7 @@ public sealed partial class ClassicSurface
 
     void StopWaiting() { _padsOpen = _sticksOpen = false; _editRow = null; _remap?.CancelCapture(); _keyMap?.Cancel(); _sticks?.Cancel(); }
     void LeavePads() { string was = _remapFocus; _remapFocus = ""; CloseSettingsPage(); _padLeft = was; }   // (to the categories: SettingsMenu.cs; Right comes back to where it was)
-    string _padLeft = "";
+    string _padLeft = "", _padLast = "";   // (_padLast: the same after Controls was left, until the launcher closes)
     string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.FirstOrDefault(i => i.Id.StartsWith("remap:set:")).Id ?? (items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""); }   // (the first box at the left: the list of controllers is one step up)
     // What the arrows can stand on, also where it is scrolled out of sight.
     // With a controller the buttons under the page are no stops: Start resets all, back closes the sticks, and the file is the mouse's.

@@ -36,7 +36,7 @@ static class RowStateChecks
     static string[] Stops(OptionEdgeChecks.Place p, string tab)
     {
         p.Tab(tab); p.S.Focus(); if (!p.S.InColumn) p.Press(PhysicalKey.ArrowLeft);
-        p.Press(PhysicalKey.ArrowRight); var seen = new List<string>();
+        p.Press(PhysicalKey.ArrowRight); for (int i = 0; i < 14; i++) p.Press(PhysicalKey.ArrowUp); var seen = new List<string>();
         for (int i = 0; i < 14; i++) { if (!seen.Contains(Selected(p))) seen.Add(Selected(p)); p.Press(PhysicalKey.ArrowDown); }
         return [.. seen];
     }
@@ -55,7 +55,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Systems })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Systems, Last })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -132,5 +132,25 @@ static class RowStateChecks
             }
         }
         finally { ClassicSurface.RowsOf = here; }
+    }
+
+    // A category comes back on the row used last in it.
+    static void Last(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "last"); p.Tab("Display & Graphics"); p.S.Focus();
+        void Into(string tab) { p.S.Navigate("settings"); p.Tab(tab); p.S.Focus(); p.Press(PhysicalKey.ArrowRight); }
+        void DownTo(string key) { for (int i = 0; i < 14 && Selected(p) != key; i++) p.Press(PhysicalKey.ArrowDown); }
+        bool Seen(string key) => ((List<(string Key, RectangleF Name, RectangleF Control)>)p.Get("_settingRowRects")).FirstOrDefault(r => r.Key == key).Name is var at && at.Bottom > 0 && at.Bottom < 672 * (double)p.Get("_pixelScale");
+        p.Press(PhysicalKey.ArrowRight); Check(Selected(p) == "window", "last row: a category opened for the first time starts at the top", Selected(p));
+        DownTo("hide_cursor"); p.Press(PhysicalKey.ArrowLeft); p.Tab("Game"); p.Press(PhysicalKey.ArrowRight); DownTo("volume"); p.Press(PhysicalKey.ArrowLeft);
+        Into("Display & Graphics"); p.Frame(); p.Shot("last-row"); Check(Selected(p) == "hide_cursor" && Seen("hide_cursor"), "last row: another category and back, it is there again and in view", Selected(p));
+        p.S.Navigate("play"); Into("Game"); Check(Selected(p) == "volume", "last row: also after another page", Selected(p));
+        Into("Display & Graphics"); for (int i = 0; i < 14 && Selected(p) != "window_size"; i++) p.Press(PhysicalKey.ArrowUp); p.Press(PhysicalKey.ArrowLeft); p.S.ChangeSetting("window", "borderless"); p.Press(PhysicalKey.ArrowRight);
+        Check(Selected(p) == "window", "last row: grey by now, the nearest one", Selected(p));
+        p.S.ChangeSetting("window", "windowed"); DownTo("window_size"); p.S.ChangeSetting("window", "borderless"); p.Frame(); Check(Selected(p) == "window", "last row: grey while it is chosen, the nearest one too", Selected(p));
+        p.S.ChangeSetting("lobby", "private"); Into("Online"); DownTo("code"); p.Press(PhysicalKey.ArrowLeft); p.S.ChangeSetting("lobby", "offline"); p.Press(PhysicalKey.ArrowRight); Check(Selected(p) == "lobby", "last row: gone by now, the nearest one", Selected(p));
+        Into("Controls"); string first = p.S.RemapFocus; p.Press(PhysicalKey.ArrowRight); p.Press(PhysicalKey.ArrowRight); string on = p.S.RemapFocus; p.Press(PhysicalKey.Escape); p.S.Navigate("play"); Into("Controls");
+        Check(on != first && p.S.RemapFocus == on, "last row: Controls comes back on its button", first + ", " + on + ", " + p.S.RemapFocus);
+        string ini = p.Text("launcher.ini"); p.Open(); p.Tab("Game"); p.S.Focus(); p.Press(PhysicalKey.ArrowRight); Check(Selected(p) == "game_files" && !ini.Contains("volume"), "last row: a new start begins at the top, nothing is written down", Selected(p));
     }
 }

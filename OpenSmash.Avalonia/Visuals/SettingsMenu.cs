@@ -17,7 +17,7 @@ public sealed partial class ClassicSurface
         CommitEdit(); _hover = "";
         bool same = _settingsOpen && TabGroup(tab) == TabGroup(_settingsTab); int was = _settingsTab;
         if (same && tab == was) return;
-        _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SectionStart(tab);
+        _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SettingsSide ? RowLast(tab) : SectionStart(tab); _rowReveal = SettingsSide && !_sideColumn;   // (SettingsRowLast.cs)
         MoveSettings(same ? Math.Sign(tab - was) : 1); FollowPadPage();   // (ControllerArtwork.cs)
     }
     void CloseSettingsPage()

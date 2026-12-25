@@ -312,7 +312,7 @@ static class PadMenuChecks
                         foreach (bool byPad in new[] { true, false })
                         {
                             void Go(string pad, PhysicalKey key) { if (byPad) Press(pad); else Key(key); }
-                            s.Activate("tab:" + Tab(tab)); Step(); if (!Column()) Press("south"); Press("dpright"); int first = (int)Get("_sel")!, n = 0;
+                            ((System.Collections.IDictionary)Get("_rowLast")!).Clear(); s.Activate("tab:" + Tab(tab)); Step(); if (!Column()) Press("south"); Press("dpright"); int first = (int)Get("_sel")!, n = 0;
                             while (true)
                             {
                                 string key = Row(); var row = rows.First(r => Of<string>(r, "Key") == key); var values = Of<string[]>(row, "Values"); string kept = s.GetSetting(key);
@@ -331,7 +331,7 @@ static class PadMenuChecks
                                 string now = s.GetSetting(key); Go("dpleft", PhysicalKey.ArrowLeft);
                                 if (!Column() || Open() != tab || s.GetSetting(key) != now) throw new Exception($"FAIL Left on {key} ({(byPad ? "pad" : "keys")}): {now} is {s.GetSetting(key)}, on the categories: {Column()}");
                                 if (values.Length > 0) s.ChangeSetting(key, level ? volume : kept);
-                                Press("dpright"); n++; for (int i = 0; i < n; i++) Press("dpdown"); if ((int)Get("_sel")! < first + n) break;
+                                Press("dpright"); n++; if (Row() != key) throw new Exception($"FAIL {Row()} is chosen on the way back in, not {key}"); Press("dpdown"); if ((int)Get("_sel")! < first + n) break;
                             }
                             Press("dpleft");
                         }
