@@ -54,6 +54,7 @@ public sealed partial class ClassicSurface
         if (StartingGame) return 0;
         if (GameRunning) return since < Full && front ? 0 : 10;   // (and nothing is painted behind the game: Tick)
         if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
+        if (!front && ReplayReady && _replayPlays && TopLevel.GetTopLevel(this) is Window { WindowState: not WindowState.Minimized }) return WindowFrame.OnCard ? 1 / 60.0 : 1 / 30.0;   // (a match is watched, also beside another window)
         if (since < Full) return front ? 0 : 1 / 30.0;
         if (front && Plain && since < Living && Now - _madeAt < .1) return 1 / 30.0;
         if (Pacing == "every" && front && since < Living) return 0;

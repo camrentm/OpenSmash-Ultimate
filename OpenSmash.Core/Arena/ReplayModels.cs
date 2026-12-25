@@ -141,6 +141,13 @@ namespace OpenSmash.Core.Arena
             }
         }
         public void Skin(Matrix4x4[] world, Matrix4x4[] skin) { for (int i = 0; i < skin.Length; i++) skin[i] = Model.Inverse[i] * world[i]; }
+        /// <summary>what brings a thing's bone to a fighter's: for a thing that hangs from them (skin: as the fighter stands). Null: one of them has no such bone</summary>
+        public Matrix4x4? Hung(string on, Matrix4x4[] skin, ReplayActor thing, string by, Matrix4x4[] thingSkin)
+        {
+            int a = Model.Names == null ? -1 : Array.IndexOf(Model.Names, on), b = thing.Model.Names == null ? -1 : Array.IndexOf(thing.Model.Names, by);
+            if (a < 0 || b < 0 || !Matrix4x4.Invert(Model.Inverse[a], out var rest) || !Matrix4x4.Invert(thing.Model.Inverse[b], out var thingRest) || !Matrix4x4.Invert(thingRest * thingSkin[b], out var back)) return null;
+            return back * (rest * skin[a]);
+        }
         public static bool Shows(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
             mesh.Shown >= 0 && motion != null && motion.Shown.TryGetValue(model.ShownNames[mesh.Shown], out var track) && track.Length > 0 ? ReplayMotion.At(track, frame) != 0 : mesh.Default;
     }
