@@ -250,7 +250,7 @@ for line in sys.stdin:
         }
         async Task Game()
         {   // (a tool that finds nothing to do before the start: the real one wants the game's own files)
-            File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
+            File.WriteAllText(In("game"), "window 8000"); File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
             await Page("play"); string panel = "play:open:vanilla"; await Do(panel); await Task.Delay(500); string first = On(); Picture("play-menu"); File.Delete(In("window")); await Press("a");
             Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
             await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game"); Check(GetForegroundWindow() == hwnd, $"game: the launcher is in front after it ({InFront()})");
@@ -258,7 +258,7 @@ for line in sys.stdin:
             await Send("up a", 300); Check(await Until(() => Pads().Count == 1, 6), "game: the controller is read again"); await Press("b"); Check(On() == panel, $"game: and works: B goes back to the panel ({On()})");
             await Press("start"); Check(s.HasPrompt && On() == "modal:no", "play: Start asks before it closes the launcher"); await Press("b"); Check(!s.HasPrompt && IsWindowVisible(hwnd), "play: B stays");
             // the player goes to another window while the game runs: the launcher comes back without taking the front from it
-            await ToFront(); await Do(panel); await Task.Delay(500); File.Delete(In("window")); await Press("a"); Check(await Until(() => !IsWindowVisible(hwnd) && File.Exists(In("window")), 20), "game again: it runs"); await Task.Delay(700); File.WriteAllText(In("game"), "long"); File.Delete(In("window"));
+            await ToFront(); await Do(panel); await Task.Delay(500); File.Delete(In("window")); await Press("a"); Check(await Until(() => !IsWindowVisible(hwnd) && File.Exists(In("window")), 20), "game again: it runs"); await Task.Delay(700); File.WriteAllText(In("game"), "window 16000"); File.Delete(In("window"));
             using var other = Process.Start(new ProcessStartInfo(In("build/ssbu.exe")) { UseShellExecute = false, CreateNoWindow = true })!; await Until(() => File.Exists(In("window")), 8); await Task.Delay(300); GetWindowThreadProcessId(GetForegroundWindow(), out uint now); bool went = now == other.Id;
             await Until(() => IsWindowVisible(hwnd), 20); await doing; await Task.Delay(1000); GetWindowThreadProcessId(GetForegroundWindow(), out now); if (went) Check(now == other.Id, $"game: the window the player went to stays in front ({InFront()})"); else Console.WriteLine($"SKIP game: Windows did not let another window to the front ({InFront()})");
             await other.WaitForExitAsync(); File.WriteAllText(In("game"), "window");

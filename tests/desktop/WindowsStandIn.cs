@@ -44,6 +44,7 @@ static class StandIn
     static int Game()
     {
         string root = Path.GetDirectoryName(here), how = File.ReadAllText(Path.Combine(root, "game")).Trim();
+        if (how.StartsWith("window ")) { Window(root, int.Parse(how.Substring(7))); return 0; }   // (for so many milliseconds)
         switch (how)
         {
             case "plays": Thread.Sleep(300); Say("[gfx] window ready (stand-in)"); Thread.Sleep(2000); return 0;
