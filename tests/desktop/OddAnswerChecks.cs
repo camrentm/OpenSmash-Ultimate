@@ -390,6 +390,19 @@ static class OddAnswerChecks
         // refused by the network and not by the server: signed in still
         window = In(); c = window.Surface.Community; Old(window); net.Odd = (p, _) => p.StartsWith("/auth/v1/token") ? Text("<html>Sign in</html>", 401, "text/html") : null; Do(window, "AccountLoadGsp", root); window.AccountLook();
         Check(c.SignedIn && File.Exists(session), "a network's own 401 ends nothing"); window.Close();
+        // the same in JSON: a proxy's own words, or the gateway in front of the accounts server. Only the server's own words end a session, while it runs and at the next start
+        foreach (var (whose, code, said) in new[] { ("a proxy", 401, """{"error":"Unauthorized","message":"Sign in to the proxy"}"""), ("a proxy with a number", 401, """{"code":401,"msg":"Unauthorized"}"""), ("a proxy with a code of its own", 401, """{"error_code":"AUTH_REQUIRED","error":{"id":7}}"""),
+            ("a proxy", 400, "{}"), ("the gateway", 401, """{"message":"Invalid API key","hint":"Double check your key."}"""), ("the server, about the request", 400, """{"code":400,"error_code":"validation_failed","msg":"Bad request"}""") })
+        {
+            window = In(); c = window.Surface.Community; Old(window); net.Odd = (p, _) => p.StartsWith("/auth/v1/token") ? Text(said, code) : null; Do(window, "AccountLoadGsp", root); window.AccountLook(); Dispatcher.UIThread.RunJobs();
+            bool stayed = c.SignedIn && File.Exists(session); window.Close(); window = Opened(root); window.AccountInit(root); Do(window, "AccountTakeUp", root, false); c = window.Surface.Community;
+            Check(stayed && c.Unreachable && File.Exists(session), $"{code} in JSON from {whose} ends nothing, open ({stayed}) or at the next start ({File.Exists(session)})"); window.Close();
+        }
+        foreach (string said in new[] { """{"error":"invalid_grant","error_description":"Invalid Refresh Token: Refresh Token Not Found"}""", """{"code":400,"error_code":"session_expired","msg":"Invalid Refresh Token: Session Expired"}""", """{"code":400,"error_code":"validation_failed","msg":"Invalid Refresh Token: Not Issued By This Server"}""" })
+        {
+            window = In(); c = window.Surface.Community; Old(window); net.Odd = (p, _) => p.StartsWith("/auth/v1/token") ? Text(said, 400) : null; Do(window, "AccountLoadGsp", root); window.AccountLook(); Dispatcher.UIThread.RunJobs();
+            Check(!c.SignedIn && !File.Exists(session), "the accounts server's own words end it: " + said); window.Close();
+        }
 
         // a fresh session whose profile the database refuses for a moment (its clock behind the accounts server's)
         net.Odd = (p, _) => p.StartsWith("/rest/v1/profiles") ? Text("{\"code\":\"PGRST303\",\"message\":\"JWT issued at future\"}", 401) : null; File.WriteAllText(session, "kept"); window = Opened(root); window.AccountInit(root); c = window.Surface.Community; Do(window, "AccountTakeUp", root, false);
