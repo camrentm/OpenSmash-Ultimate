@@ -113,6 +113,17 @@ public sealed partial class ClassicSurface
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
     // (OpenSmash.Core.OnlineSettings: a code, a host:port; and OnlineInput: one the game can use)
     static string MissingOnline(string lobby,string code,string host)=>OpenSmash.Core.OnlineSettings.Missing(lobby,code,lobby=="custom"?OpenSmash.Core.OnlineInput.Server(host)??"":host);
+    // What Play has to know first: OK leads to its row, and back from there to the menu of Play it was asked in.
+    void OnlineRow(string key)
+    {
+        void Open()
+        {
+            Navigate("settings");OpenSettingsPage(Array.FindIndex(_settingsTabs,t=>t.Name=="Online"));
+            if(Array.FindIndex(GetVisibleSettings(),r=>r.Key==key) is >=0 and var row){_sel=row;_sideColumn=false;_rowReveal=true;}
+        }
+        if(_view=="play"&&_playOpen!=""&&PlayChoices.ElementAtOrDefault(_sel) is {} choice)OpenFromPlay(_playOpen,choice,"settings",Open);else if(_view!="settings")Open();
+        InvalidateVisual();
+    }
     public bool ValidateSettingsForPlay()
     {
         CommitEdit();if(!_settingsLoaded)LoadSettings();
@@ -121,8 +132,8 @@ public sealed partial class ClassicSurface
         if(lobby=="custom"&&OpenSmash.Core.OnlineInput.Server(host) is {} usable&&usable!=host){_iniValues["server"]=host=usable;_changedSettings.Add("server");}
         string missing=MissingOnline(lobby,code,host);
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
-        if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
-        if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
+        if(missing=="code"){Confirm("Type a lobby code","Type a lobby code: a word your friends type too.",()=>OnlineRow("code"),"OK","",main:true);return false;}
+        if(missing=="server"){Confirm("Check your server","Type your friend's room code, or a server as host:port.",()=>OnlineRow("server"),"OK","",main:true);return false;}
         return SaveSettings();
     }
     /// <summary>the changed settings written; false, said and in the launcher's log when a file could not be</summary>

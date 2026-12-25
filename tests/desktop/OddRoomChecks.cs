@@ -105,6 +105,12 @@ static class OddRoomChecks
         p.S.Navigate("news"); p.S.Navigate("settings"); Check(p["lobby"] == "private" && Line().StartsWith("eu."), "a choice made is there after another page", p["lobby"]);
         // (one still without its address or code, too: it went back to the last mode with the page, and Play went there)
         p.S.ChangeSetting("lobby", "offline"); p.S.ChangeSetting("lobby", "custom"); p.S.Navigate("news"); p.S.Navigate("settings"); Check(p["lobby"] == "custom" && Line() == "off", "Your own server without its address is still chosen after another page", p["lobby"] + ", " + Line());
+        // (from Play: OK leads to the row, back to the menu; Escape stays)
+        p.S.ChangeSetting("lobby", "custom"); p.S.Navigate("play"); p.S.Activate("play:open:vanilla"); p.Frame();
+        p.S.ValidateSettingsForPlay(); p.Frame(); p.Press(PhysicalKey.Escape); Check(!p.S.HasPrompt && p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "vanilla", "Escape on the question stays in Play", p.S.CurrentView);
+        p.S.ValidateSettingsForPlay(); p.Frame(); p.Press(PhysicalKey.Enter); p.Frame(); string row = ((Array)p.Call("GetVisibleSettings")!).GetValue((int)p.Get("_sel")) is { } at0 ? (string)at0.GetType().GetField("Key")!.GetValue(at0)! : "";
+        Check(p.S.CurrentView == "settings" && row == "server" && !p.S.HasPrompt, "OK leads to Server address", p.S.CurrentView + ", " + row); p.Shot("server-row");
+        p.Press(PhysicalKey.Enter); Check(p.Box.IsVisible, "where Enter opens the text box"); p.Press(PhysicalKey.Escape); p.Call("GoBack"); p.Frame(); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "vanilla", "and back leads to Vanilla's menu", p.S.CurrentView + " " + p.Get("_playOpen"));
         // (lines written by hand: what the game can use is played, http:// is taken off)
         foreach (var (hand, line) in new[] { ("my.host", "my.host:39420"), ("http://my.host:39420", "my.host:39420"), ("my.host:39420 abc", "my.host:39420 abc"), ("3z000-03f43", "3Z000-03F43") })
         {
