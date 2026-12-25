@@ -71,7 +71,7 @@ public sealed partial class ClassicSurface
     {
         _replayBack = ""; if (_view != "replay" || to == "replay") return;
         _replayAsked++; _replay = null; _replayStats = null; _replayView = []; _replayTold = []; _replayPlays = false;
-        _replayStop?.Cancel(); _replayStop = null; ReplayNoScene();
+        _replayStop?.Cancel(); _replayStop = null; ReplayNoScene(); _ground = default;
         if (to == "profile" && _replayAt < _replayList.Count) { _boardTab = "replays"; _replayBack = "comp:replay:" + _replayAt; }
     }
 
@@ -307,11 +307,11 @@ public sealed partial class ClassicSurface
     }
 
     // The stage's lines joined end to end, kept for as long as none of them moves.
-    (float[][]? Of, ulong On, int First, List<(PointF[] Points, bool Closed, bool Thin)> Is) _ground;
+    (float[][]? Of, ulong On, int First, List<(PointF[] Points, bool Closed, bool Thin)>? Is) _ground;
     List<(PointF[] Points, bool Closed, bool Thin)> ReplayGround(ReplayFile r, ReplayFrame fr)
     {
         int there = Enumerable.Range(0, r.Lines.Count).Count(i => fr.Shows(r.Lines[i], i));
-        if (_ground.Of == fr.Lines && _ground.On == fr.LinesOn && _ground.First == there) return _ground.Is;
+        if (_ground.Of == fr.Lines && _ground.On == fr.LinesOn && _ground.First == there && _ground.Is != null) return _ground.Is;
         var made = new List<(PointF[], bool, bool)>(); var left = new List<(PointF A, PointF B)>();
         for (int i = 0; i < r.Lines.Count; i++)
         {

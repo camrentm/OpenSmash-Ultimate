@@ -138,7 +138,6 @@ namespace OpenSmash.Core.Arena
         }
         /// <summary>the move a motion is; null: none that counts as one (standing, running, being hit)</summary>
         public static string Move(ulong motion) => _moves.GetValueOrDefault(motion & Bits40);
-        public static readonly IReadOnlyCollection<string> MoveNames = _moves.Values.Distinct().ToArray();
 
         static readonly HashSet<ulong> _guard = new[] { "guard", "guard_on", "guard_damage" }.Select(Hash40).ToHashSet();
         public static bool Shielding(ReplayBody b) => b.Shield >= 0 && b.Shield <= 50 && _guard.Contains(b.Motion & Bits40);

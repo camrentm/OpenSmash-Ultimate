@@ -30,14 +30,12 @@ namespace OpenSmash.Core.Arena
         public ulong Motion;
         public int Status, Facing, Situation, Stocks, Slot;
         public ReplayHit[] Hits; public ReplayHurt[] Hurts;
-        public bool Grounded => Situation == 0;
     }
 
     /// <summary>a projectile or an item</summary>
     public sealed class ReplayObject
     {
         public uint Id; public int Kind, Category, Owner, Facing; public float X, Y, MotionFrame, Scale; public ulong Motion; public ReplayHit[] Hits;
-        public bool IsItem => Category == 4;
     }
 
     public sealed class ReplayLine
