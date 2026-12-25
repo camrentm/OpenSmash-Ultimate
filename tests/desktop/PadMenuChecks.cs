@@ -96,7 +96,7 @@ static class PadMenuChecks
             }
 
             // the stick: one step at once, then again and again while it is held
-            With(xbox); s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 12; i++) Press("dpup");   // (from the top: the page comes back on the row used last, and a grey row is passed over)
+            With(xbox); ((System.Collections.IDictionary)Get("_rowLast")!).Clear(); s.Activate("tab:" + Tab("Display & Graphics")); Step();   // (from the top: the page comes back on the row used last, and a grey row is passed over. Not by going up: at the top that goes round to the last row)
             int first = (int)Get("_sel")!;
             pads.L = (0, 30000); Step(); int one = (int)Get("_sel")!; Check(one > first && one <= first + 2, $"pad menu: the stick moves one row (from {first} to {one})");
             for (int i = 0; i < 12; i++) Step(); Check((int)Get("_sel")! == one, "pad menu: a stick held shortly stays there");
