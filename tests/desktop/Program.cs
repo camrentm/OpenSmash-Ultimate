@@ -55,6 +55,13 @@ if(args.Contains("--option-edges"))
     try{OptionEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--row-states"))
+{   // (only the rows of Settings that depend on another one, RowStateChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-row-states-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{RowStateChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--same"))
 {   // (only whether the same button does the same on every page, SameEverywhereChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-same-").FullName;
@@ -620,6 +627,7 @@ try
     StressChecks.Run(root);
     SettingsChecks.Run(root);
     OptionEdgeChecks.Run(root);
+    RowStateChecks.Run(root);
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);

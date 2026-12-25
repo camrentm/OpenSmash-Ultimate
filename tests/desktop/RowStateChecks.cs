@@ -1,0 +1,72 @@
+using System.Drawing;
+using Avalonia.Headless;
+using Avalonia.Input;
+using OpenSmash;
+using OpenSmash.Launcher;
+using OpenSmash.Visuals;
+
+// Rows of Settings that depend on another one: grey while they do nothing, passed over by the arrows, their value kept, and the
+// help bar says why while the mouse is on them. Everything is looked at before the first fault is reported (--row-states runs only this).
+static class RowStateChecks
+{
+    static readonly List<string> Failed = [];
+    static void Check(bool ok, string message, string found = "") { Console.WriteLine((ok ? "PASS " : "FAIL ") + message + (ok || found == "" ? "" : "   (" + found + ")")); if (!ok) Failed.Add(message); }
+
+    static bool On(OptionEdgeChecks.Place p, string key) => (bool)p.Call("SettingOn", p.Row(key))!;
+    static string[] Listed(OptionEdgeChecks.Place p) => ((Array)p.Call("GetVisibleSettings")!).Cast<object>().Select(r => (string)r.GetType().GetField("Key")!.GetValue(r)!).ToArray();
+    static string Selected(OptionEdgeChecks.Place p) => Listed(p).ElementAtOrDefault((int)p.Get("_sel")) ?? "";
+    // The mouse on a row's name, and what the help bar says then.
+    static string Point(OptionEdgeChecks.Place p, string key)
+    {
+        var at = ((List<(string Key, RectangleF Name, RectangleF Control)>)p.Get("_settingRowRects")).FirstOrDefault(r => r.Key == key).Name;
+        if (at.IsEmpty) return "not on the page";
+        double scale = (double)p.Get("_pixelScale");
+        p.Window.MouseMove(new((at.X + at.Width / 2) / scale, (at.Y + at.Height / 2) / scale), RawInputModifiers.None); p.Frame(); p.Frame();
+        return (string)p.Get("_help");
+    }
+    static void Click(OptionEdgeChecks.Place p, string key, bool control = true)
+    {
+        var row = ((List<(string Key, RectangleF Name, RectangleF Control)>)p.Get("_settingRowRects")).First(r => r.Key == key); var at = control ? row.Control : row.Name; double scale = (double)p.Get("_pixelScale");
+        var to = new Avalonia.Point((at.X + at.Width * .75) / scale, (at.Y + at.Height / 2) / scale);
+        p.Window.MouseMove(to, RawInputModifiers.None); p.Window.MouseDown(to, MouseButton.Left, RawInputModifiers.None); p.Window.MouseUp(to, MouseButton.Left, RawInputModifiers.None); p.Frame();
+    }
+    // Every row the arrows stop at on the open page, from the categories in and once round.
+    static string[] Stops(OptionEdgeChecks.Place p, string tab)
+    {
+        p.Tab(tab); p.S.Focus(); if (!p.S.InColumn) p.Press(PhysicalKey.ArrowLeft);
+        p.Press(PhysicalKey.ArrowRight); var seen = new List<string>();
+        for (int i = 0; i < 14; i++) { if (!seen.Contains(Selected(p))) seen.Add(Selected(p)); p.Press(PhysicalKey.ArrowDown); }
+        return [.. seen];
+    }
+    // The row is grey: no stop for the arrows, a click changes nothing, the reason is told, and in every language.
+    static void Grey(OptionEdgeChecks.Place p, string tab, string key, string why)
+    {
+        var stops = Stops(p, tab); string was = p[key]; string said = Point(p, key); Click(p, key);
+        Check(!On(p, key) && Listed(p).Contains(key) && !stops.Contains(key), $"{key}: grey, and the arrows pass over it", string.Join(" ", stops));
+        Check(p[key] == was && p.Get("_openDropdownKey") == null, $"{key}: a click on it does nothing");
+        Check(said == why && why != "", $"{key}: the help bar says why", said);
+        foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto")))
+        { UiLocale.Select(language); if (UiLocale.Text(why) == why) Check(false, $"{key}: its reason in {language}"); }
+        UiLocale.Select("en");
+    }
+
+    public static void Run(string temporary)
+    {
+        Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
+        foreach (var part in new Action<string>[] { Reasons })
+            try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
+        UiLocale.Select("en");
+        if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
+    }
+
+    // The rows that were grey before: now they say why.
+    static void Reasons(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "why"); p.S.ChangeSetting("lobby", "offline");
+        p.Tab("Online"); Point(p, "net_ping"); p.Shot("offline");
+        foreach (string key in new[] { "name", "net_ping", "online_delay" }) Grey(p, "Online", key, "Not used offline.");
+        p.S.GameRunning = true; p.Tab("Game"); Check(Point(p, "game_files") == "Close the game first.", "game_files: grey while the game runs, and says so", Point(p, "game_files")); p.S.GameRunning = false;
+        p.Tab("Online"); Point(p, "net_ping"); p.Press(PhysicalKey.ArrowUp); Check((string)p.Get("_help") != "Not used offline.", "the words go with the mouse: not while the keys are used", (string)p.Get("_help"));
+        p.S.ChangeSetting("lobby", "auto"); p.Tab("Online"); Check(On(p, "net_ping") && Point(p, "net_ping") != "Not used offline.", "online again: none of it");
+    }
+}

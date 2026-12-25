@@ -17,7 +17,7 @@ static class OptionEdgeChecks
     static void Check(bool ok, string message, string found = "") { Console.WriteLine((ok ? "PASS " : "FAIL ") + message + (ok || found == "" ? "" : "   (" + found + ")")); if (!ok) Failed.Add(message); }
 
     // An install of its own whose settings files are under config/, with the launcher open on it.
-    sealed class Place : IDisposable
+    internal sealed class Place : IDisposable   // (RowStateChecks.cs too)
     {
         public readonly string Root, Config; public MainWindow Window = null!; public ClassicSurface S => Window.Surface;
         public Place(string temporary, string name, params (string File, string Text)[] files)

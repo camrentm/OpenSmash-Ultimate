@@ -74,6 +74,7 @@ public sealed partial class ClassicSurface
             var clip = g.Save();
             g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));   // (the list runs under the band at the top and the help bar)
             int openIdx = -1; RectangleF openAt = default;
+            var off = new List<(Setting, RectangleF)>();   // (the grey rows: SettingsWhyOff.cs)
             // (beside the categories every name on the page has one size: the longest's)
             float nameRoom = cw - SideChoices(cw) - (14 + 24 + 26) * s - OptNameLeft(bh, true), pagePx = side && pageCount > 0 ? Enumerable.Range(pageStart, pageCount).Min(i => OptName(vis[i].Label, namePx, nameRoom).Px) : 0;
             pagePx = Math.Max(pagePx, namePx * .74f);   // (one very long word does not make all of them small)
@@ -138,6 +139,7 @@ public sealed partial class ClassicSurface
                 float Top(float y) => Math.Max(y, listTop);
                 void Hit(string hit, float hx, float hy, float hw, float hh) { float t = Top(hy), b = Math.Min(hy + hh, listTop + viewH); if (live && b > t) AddHit(hit, hx, t, hw, b - t); }
                 Hit(id, x, ry, cw, bh);
+                if (!enabled && inView) off.Add((set, RectangleF.FromLTRB(x, Top(ry), x + cw, Math.Min(ry + bh, listTop + viewH))));
                 if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
                 else if (set.Slider) { if (inView) PaintLevel(g, set, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
                 else if (pills)
@@ -166,6 +168,7 @@ public sealed partial class ClassicSurface
                 PopFade(g, st);
             }
             g.Restore(clip);
+            OffRowPointedAt(off);
             Head();
 
             PaintSettingsBar(g, W, x, cw, listTop, viewH, content, scrolled);

@@ -1182,6 +1182,8 @@
     "Your earlier colors": "以前の配色",
     "Your save is backed up first.": "先にセーブデータをバックアップします。",
     "Yuzu room": "yuzu ルーム",
+    "Not used offline.": "オフラインでは使いません。",
+    "Not used in Yuzu rooms.": "yuzu ルームでは使いません。",
     "Never": "しない",
     "Auto (DXVK)": "自動（DXVK）",
     "Auto: Vulkan on an AMD, NVIDIA or Intel card (no first-use stutter there), Direct3D 11 on any other. Direct3D 11 or Vulkan: that one on any card.": "自動：AMD、NVIDIA、Intel のカードでは Vulkan（初回のカクつきなし）、それ以外では Direct3D 11。Direct3D 11 または Vulkan：どのカードでもそれを使います。",
