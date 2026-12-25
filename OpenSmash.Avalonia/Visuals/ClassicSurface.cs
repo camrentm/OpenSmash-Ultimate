@@ -167,7 +167,9 @@ public sealed partial class ClassicSurface : Control
     public string SavedModsFile(Project project)=>project.PathIn("build","work","launcher_mods.json");
     void ShowSavedMods(Project project)
     {
-        var folders=Reading<List<string>>(()=>Directory.Exists(project.PathIn("mods"))?Directory.GetDirectories(project.PathIn("mods")).Select(path=>Path.GetFileName(path)).ToList():[],[]);
+        var hdr=new OpenSmash.Core.HdrInstall(project.Root);
+        var folders=Reading<List<string>>(()=>Directory.Exists(project.PathIn("mods"))?Directory.GetDirectories(project.PathIn("mods")).Select(path=>Path.GetFileName(path)).Where(IsMod).ToList():[],[]);
+        bool IsMod(string name)=>!name.StartsWith('.')&&!hdr.OwnsFolder(name);   // (as tools/mods.py lists them)
         try
         {
             string saved=SavedModsFile(project);
@@ -176,7 +178,7 @@ public sealed partial class ClassicSurface : Control
                 string json=File.ReadAllText(saved);
                 using(var doc=JsonDocument.Parse(json))
                 {
-                    var names=doc.RootElement.GetProperty("mods").EnumerateArray().Select(m=>m.GetProperty("name").GetString()??"").Where(n=>!n.StartsWith(':'));
+                    var names=doc.RootElement.GetProperty("mods").EnumerateArray().Select(m=>m.GetProperty("name").GetString()??"").Where(n=>!n.StartsWith(':')&&!hdr.OwnsFolder(n));
                     if(names.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(folders)){SetMods(json);return;}
                 }
             }
