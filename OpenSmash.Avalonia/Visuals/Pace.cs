@@ -65,29 +65,30 @@ public sealed partial class ClassicSurface
     /// every frame of the screen (tests/desktop --handover compares them)</summary>
     internal static string Pacing = Environment.GetEnvironmentVariable("OPENSMASH_PACE")?.ToLowerInvariant() ?? "";
     static bool ByTimer => Pacing is "timer" or "render";   // (render: tried, the timer before all that waits)
-    double _paintedAt = -9;
+    double _screenAt = -9; bool _leftOut;
     // What floats and breathes is painted about 60 times a second (30 by the processor), on a screen that may show 165. A timer of 1/60 s
     // did that unevenly: Avalonia's render thread waits for the screen's next refresh before it draws, and on a laptop whose screen
-    // slows down while nothing new is shown (Camren's: 6 ms from one refresh to the next while every one gets a frame, 12 to 17 ms, at
-    // times 30 to 60, once two in a row got none) the frames came 8 to 30 ms apart, and every so often 40 to 50. The timer itself
-    // was late as well: Avalonia puts off what it wakes while anything else waits in the window's queue, by 10 ms or more each time.
-    // So the screen's own frames go on, and one is left out only if the one before it was painted less than 0.57 of the pace ago:
-    // every second one at 120 to 165 Hz, none at 60. One that is left out hands the window nothing new, so nothing is drawn or
-    // shown for it, and never two in a row at up to 165 Hz, which is what the slow refresh follows.
+    // slows down while nothing new is shown (Camren's: 5 ms until the next refresh after a frame was drawn, 10 after one without,
+    // 12 to 17 after two) the frames came 8 to 30 ms apart, and in every second menu one came after 30 to 45. The timer itself was
+    // late as well: Avalonia puts off what it wakes while anything else waits in the window's queue, by 10 ms or more each time.
+    // So the screen's own frames go on, and where they follow each other faster than 0.57 of the pace (above 105 Hz; 53 for the
+    // processor) every second one is left out, never two in a row. One that is left out hands the window nothing new, so nothing
+    // is drawn or shown for it. Tried and worse there: leaving out by the time since the last painted frame (two in a row at
+    // 165 Hz: 155 to 184 late frames in 90 menus; or one, then two painted: 6 and 21 ms apart in turn).
     void Paced()
     {
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ =>
         {
             if (!_animating) return;
-            double now = Now, pace = Pace();
-            if (pace > 0 && pace < .1 && !ByTimer && now - _paintedAt < pace * .57)
+            double now = Now, pace = Pace(), took = now - _screenAt; _screenAt = now;
+            if (pace > 0 && pace < .1 && !ByTimer && !_leftOut && took < pace * .57)
             {
-                FrameLog.Note?.Invoke("left out");
+                _leftOut = true; FrameLog.Note?.Invoke("left out");
                 // (an empty hand-over: without one the next frame would be called by a timer of Avalonia's, 16 ms later)
                 Avalonia.Rendering.Composition.ElementComposition.GetElementVisual(this)?.Compositor.RequestCommitAsync();
                 Paced(); return;
             }
-            _paintedAt = now;
+            _leftOut = false;
             if (pace == 0) { FrameLog.Note?.Invoke("frame"); Judge(); } else { FrameLog.Note?.Invoke("paced"); _frameAt = -9; }
             Tick(); NextFrame();
         });
