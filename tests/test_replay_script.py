@@ -33,10 +33,8 @@ int main(int n, char **a) {
         printf("%d\n", replay_stops(&now, &next, atoi(a[5]), atoi(a[6])));
         return 0;
     }
-    if (n > 2 && !strcmp(a[2], "on")) {         /* recorded status and motion's frame, the game's status and frame */
-        ReplayStep now = {0};
-        now.status = (int16_t)atoi(a[3]); now.motion_frame = (float)atof(a[4]);
-        printf("%d\n", replay_goes_on(&now, atoi(a[5]), (float)atof(a[6])));
+    if (n > 2 && !strcmp(a[2], "on")) {         /* frame, the game's status, motion and its frame */
+        printf("%d\n", replay_goes_on(&s, 0, atoi(a[3]), atoi(a[4]), strtoull(a[5], NULL, 10), (float)atof(a[6])));
         return 0;
     }
     if (n > 2 && !strcmp(a[2], "told")) {
@@ -69,8 +67,8 @@ int main(int n, char **a) {
 KEEP, ASK, LEAVE = '0', '1', '2'
 
 
-def step(status, motion_frame=0.0, there=1):
-    return struct.pack('<QfffffhbBBB6x', 0x123456789a, 1, 2, motion_frame, 30, 50, status, 1, 0, 3, there)
+def step(status, motion_frame=0.0, there=1, motion=0x123456789a, situation=0):
+    return struct.pack('<QfffffhbBBB6x', motion, 1, 2, motion_frame, 30, 50, status, 1, situation, 3, there)
 
 
 @unittest.skipUnless(CLANG, 'needs clang')
@@ -188,8 +186,15 @@ class ReplayScriptTests(unittest.TestCase):
         self.assertEqual(self.says('stops', 73, 73, 0, 4), '0', 'nor where they can not be brought back')
 
     def test_a_move_that_lands_goes_on(self):
-        self.assertEqual(self.says('on', 476, 18, 476, 17), '1', 'a grenade is not pulled a second time')
-        self.assertEqual([self.says('on', 36, 0, 36, 1), self.says('on', 476, 18, 476, 2), self.says('on', 476, 18, 0, 18)], ['0'] * 3, 'the next hit, another place in it, another move')
+        file = os.path.join(self.dir, 'on.osrp')
+        air, ground, other = 1, 2, 3
+        def says(status, frame, *of, lands=True):
+            steps = [step(status, i, motion=air, situation=2) for i in range(5)] + [step(status, 5 + i, motion=ground, situation=0 if lands else 2) for i in range(5)]
+            Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, len(steps)) + b''.join(steps))
+            return subprocess.run([self.exe, file, 'on'] + [str(v) for v in (frame,) + of], capture_output=True, text=True, timeout=30).stdout.strip()
+        self.assertEqual([says(476, 7, 476, air, 5), says(476, 4, 476, ground, 4)], ['1', '1'], 'a grenade is not pulled a second time, whichever of the two lands first')
+        self.assertEqual([says(143, 7, 143, air, 5), says(476, 7, 476, air, 5, lands=False)], ['0', '0'], 'an item is let go of; the next part of a move')
+        self.assertEqual([says(476, 7, 476, other, 5), says(476, 7, 476, air, 1), says(476, 7, 0, air, 5)], ['0'] * 3, 'another motion, another place in it, another move')
 
     def test_what_a_waiting_game_is_told(self):
         self.assertEqual(self.says('told', 'a b.osrp\np1=mario\r\n945\n'), 'a b.osrp|p1=mario|945')
