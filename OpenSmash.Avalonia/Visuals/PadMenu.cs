@@ -92,6 +92,7 @@ public sealed partial class ClassicSurface
             if (measuring && active) foreach (var (pad, c) in pressed) if (PadMeaning(pad, c) == Key.Escape) { PadKey(pad, Key.Escape); break; }
             return;
         }
+        pressed.RemoveAll(p => PadGoesTo(p.Pad, p.Control));   // (Controls: ControllerArtwork.cs)
         foreach (var (pad, c) in pressed)
             if (PadMeaning(pad, c) is { } key) { PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
         int far = 0;
