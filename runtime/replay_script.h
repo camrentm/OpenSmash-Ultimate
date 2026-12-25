@@ -184,12 +184,21 @@ static inline int replay_other_motion(const ReplayStep *now, int status, long lo
     if (status != now->status && !replay_bare(now->status)) return 0;
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
 }
-/* Whether a motion that is not the recorded one (it is at frame `at`) goes on in that one: a move that began in the air and lands has
- * another motion on the ground. Started anew in its middle, all that the move did until there would be done again at once, and a
- * second grenade be in the hand. */
-static inline int replay_goes_on(const ReplayStep *now, int status, float at) {
-    float off = now->motion_frame - at;
-    return status == now->status && now->motion_frame > 1.5f && off < 4 && off > -4;
+/* Whether the game's motion (it is at frame `at`) goes on in the recorded one: a special move that began in the air and lands has another
+ * motion on the ground, and the recording lands a few frames before or after. Started anew in its middle, all that the move did until
+ * there would be done again at once, and a second grenade be in the hand. Any other motion is started anew: an item is only let go of then. */
+#define REPLAY_LANDS 8
+static inline int replay_goes_on(const ReplayScript *s, int player, long long frame, int status, uint64_t motion, float at) {
+    const uint64_t mask = 0xffffffffffull;
+    const ReplayStep *now = replay_step(s, player, frame);
+    if (!now || status != now->status || status < 476 || now->motion_frame < 1.5f || fabsf(now->motion_frame - at) >= 4) return 0;
+    for (int way = -1; way <= 1; way += 2)
+        for (int i = 1; i <= REPLAY_LANDS; i++) {
+            const ReplayStep *other = replay_step(s, player, frame + way * i);
+            if (!other || !other->there || other->status != status) break;
+            if (other->situation != now->situation && (other->motion & mask) == (motion & mask)) return 1;
+        }
+    return 0;
 }
 /* Whether the damage is set to the recorded one. off: for how many frames it has been another one; game, recorded: how many frames ago it
  * changed in the game and in the recording. A hit may land a few frames before or after the recorded one: it is not to count twice, nor
