@@ -14,6 +14,22 @@ public sealed partial class ClassicSurface
         return true;
     }
 
+    // Space presses what is selected, as Enter does, on every page and in every box. Not where it is typed, nor where it has a meaning of its own.
+    bool SpaceKey(KeyEventArgs e)
+    {
+        if (_padKey || e.Key != Key.Space || e.KeyModifiers != 0 || !ReferenceEquals(e.Source, this) || SpaceIsTyped || SpaceIsTaken) return false;
+        // (Controls lights up the keys that are held, and a key held from before is not taken for the one a button is to get: that is Space, not Enter)
+        int enter = KeyCode(Key.Enter); bool held = _keysHeld.Contains(enter); if (OnKeyboard) _keysHeld.Add(KeyCode(Key.Space));
+        RaiseEvent(new KeyEventArgs { RoutedEvent = KeyDownEvent, Source = this, Key = Key.Enter });
+        if (!held) { _keysHeld.Remove(enter); _keyMap?.LetGo(enter); }
+        return true;
+    }
+    // Letters go into a text drawn by the page itself (a real text box has its keys to itself): the keyboard on the screen, a room's code, the searches.
+    bool SpaceIsTyped => _board != null || _folders == null && (CodeOpen && !HasPrompt
+        || _view == "mods" && !IsInstaller && !HasPrompt && _openDropdownKey == null && (_modFindOn || _modFind != "") || _view == "profile" && _fighterPickOpen && !HasPrompt);
+    // A key being chosen for the keyboard's layout; the replay viewer's play and pause; the list of mods for a preset, which does the same with it once nothing is typed there.
+    bool SpaceIsTaken => _folders == null && (OnPadPage && _keyMap?.Capturing != null || _view == "replay" && !HasPrompt || PresetPicking && _modal == null);
+
     // Ctrl+F (Cmd+F) in Mods: into the search, as a click on it. (Letters typed there search too, but nobody knows that beforehand.)
     bool FindKey(KeyEventArgs e)
     {

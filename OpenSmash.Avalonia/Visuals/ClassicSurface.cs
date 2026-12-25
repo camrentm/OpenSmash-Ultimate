@@ -443,6 +443,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(LargeKey(e)){e.Handled=true;return;}   // (PcKeys.cs)
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
+        if(SpaceKey(e)){e.Handled=true;return;}   // (PcKeys.cs)
         _inputAt=Now;if(e.Key==Key.Escape&&_board==null&&_folders==null)BackSound();   // (MenuSounds.cs)
         base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown or Key.Delete or Key.Home or Key.End or Key.Space or Key.Back or (>= Key.A and <= Key.Z) or (>= Key.D0 and <= Key.D9))_used=UsedLast.Keys;
         if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)

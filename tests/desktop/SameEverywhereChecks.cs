@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using OpenSmash;
 using OpenSmash.Core;
@@ -159,6 +160,59 @@ static class SameEverywhereChecks
 
             Open(() => Settings("Controls", true)); Step(1); string box = s.RemapFocus; string jumped = Press(box == "remap:set:ZR" ? "lefttrigger" : "righttrigger");
             Check(s.RemapFocus != box && jumped == "Move", $"Controls: a trigger that brings the frame to its box is heard as a move ({box} to {s.RemapFocus}: {jumped})");
+
+            // ---- the keyboard: Space presses what Enter presses, except while something is typed ----
+            bool? taken = null; window.AddHandler(InputElement.KeyDownEvent, (_, e) => { if (e.Key == Key.Space) taken = e.Handled; }, Avalonia.Interactivity.RoutingStrategies.Bubble, true);
+            string ByKey(PhysicalKey key)
+            {   // (where it leads, what it asks for and how it sounds)
+                heard.Clear(); asked = ""; s.FrozenTime += .5; window.KeyPressQwerty(key, 0); window.KeyReleaseQwerty(key, 0); Dispatcher.UIThread.RunJobs(); Step(.02); Step(.02); string sounds = string.Join("+", heard); Step(1);
+                string box = Get("_modal") is { } m ? (string)m.GetType().GetField("Title")!.GetValue(m)! : "";
+                return $"{Of("SoundPage")} {Of("SoundAt")} bar {Get("_modBar")} list {Get("_openDropdownKey")} {Get("_fighterPickOpen")} held {Get("_editRow")} box {box}{Get("_presetAsk")} {Get("_board") != null} {Get("_folders")?.GetType().GetField("At")!.GetValue(Get("_folders"))} asked {asked} heard {sounds}";
+            }
+            void Typing(string what, bool typed) { taken = null; window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); if (taken != !typed) throw new Exception($"FAIL same everywhere: {what}: Space is {(typed ? "not left to the text" : "typed")}"); if (typed) window.KeyTextInput(" "); Step(); }
+            void ToKeys() { s.Focus(); Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", Any)!, 1)); Set("_keys", true); }
+            var other = new List<string>(); int does = 0;
+            void SpaceLike(string name, Action open)
+            {
+                string Go(PhysicalKey key) { Open(open); ToKeys(); return ByKey(key); }
+                string enter = Go(PhysicalKey.Enter), space = Go(PhysicalKey.Space), again = Go(PhysicalKey.Enter); if (space != enter && space != again) other.Add($"{name}:\n     Enter {enter}\n     Space {space}");
+                Open(open); if (enter != "" && !enter.EndsWith("asked  heard ")) does++;
+            }
+            foreach (var (name, open) in pages) if (name != "the list of fighters") SpaceLike(name, name == "News" ? () => { open(); Step(); Set("_newsSel", 0); } : open);
+            foreach (string tab in new[] { "Controls", "Update" }) SpaceLike("the rows of " + tab, () => Settings(tab, true));
+            SpaceLike("a question", () => { s.Navigate("mods"); s.Confirm("Question", "Words", () => asked = "yes"); });
+            SpaceLike("a question on its main answer", () => { s.Navigate("mods"); s.Confirm("Question", "Words", () => asked = "yes", main: true); });
+            SpaceLike("a box that tells something", () => s.Alert("Files ready", "All there."));
+            SpaceLike("the list of folders", () => { s.Navigate("mods"); _ = s.ChooseFiles("Files", [".zip"], false, folder.FullName); }); Set("_folders", null);
+            Check(other.Count == 0 && does > pages.Length / 2, $"Space presses what Enter presses, on every page and in every box ({does} presses that did something){string.Concat(other.Select(w => "\n  " + w))}");
+
+            Open(() => { s.Navigate("mods"); s.Confirm("Question", "Words", () => asked = "yes", main: true); }); ToKeys(); asked = ""; ByKey(PhysicalKey.Space); Check(asked == "yes" && !s.HasPrompt, "Space answers a question");
+            Open(() => Settings("Game", true)); ToKeys(); for (int i = 0; i < 20 && (string?)Get("_editRow") == null; i++) { ByKey(PhysicalKey.Space); if (Get("_openDropdownKey") != null) window.KeyPressQwerty(PhysicalKey.Escape, 0); if (Get("_editRow") == null) window.KeyPressQwerty(PhysicalKey.ArrowDown, 0); Step(); }
+            string? heldRow = (string?)Get("_editRow"); ByKey(PhysicalKey.Space); Check(heldRow != null && Get("_editRow") == null, $"Space takes a setting to change it, and keeps it ({heldRow})");
+            window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.Alt); window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.Control); Step(); Check(Get("_editRow") == null, "with Alt or Ctrl it is the system's");
+
+            // where it is typed
+            Open(() => s.Navigate("mods")); ToKeys(); Typing("Mods, nothing searched", false); Step();
+            Open(() => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }); ToKeys(); window.KeyTextInput("mod"); Step(); Typing("the search of Mods", true); window.KeyTextInput("7"); Step(); Check((string)Get("_modFind")! == "mod 7", $"Space is a space in the search of Mods (\"{Get("_modFind")}\")"); typeof(ClassicSurface).GetMethod("ModsFilterOff", Any)!.Invoke(s, []);
+            Open(() => { Settings("Online", true); }); ToKeys();
+            {
+                var rows = (Array)Get("_settings")!; int name = Array.FindIndex(rows.Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "name"); Settings("Online", true); Step(); s.Activate("set:" + name + ":dd"); Step(); var box2 = (Avalonia.Controls.TextBox)Get("_settingEdit")!;
+                if (!box2.IsFocused) throw new Exception("FAIL same everywhere: the name's box is not open"); box2.Text = "a"; box2.CaretIndex = 1; Typing("a name in Settings", true); window.KeyTextInput("b"); Check(box2.Text == "a b", $"and in a name (\"{box2.Text}\")"); window.KeyPressQwerty(PhysicalKey.Escape, 0); Step();
+            }
+            Open(pages.First(p => p.Name == "Yuzu room").Open); { s.Focus(); var server = s.RoomField("server"); server.Focus(); server.Text = "a"; server.CaretIndex = 1; Typing("a server's address", true); Check(server.Text == "a ", "and in a server's address"); s.Focus(); }
+            Open(() => { s.Navigate("play"); s.OpenPlayMenu("vanilla/room/code"); }); ToKeys(); window.KeyTextInput("3z0"); Step(); asked = ""; Typing("a room's code", true); Check(asked == "" && (string)Get("_roomTyped")! == "3Z0", $"a room's code goes on being typed ({Get("_roomTyped")})");
+            Open(pages.First(p => p.Name == "the list of fighters").Open); ToKeys(); window.KeyPressQwerty(PhysicalKey.D, 0); window.KeyPressQwerty(PhysicalKey.Space, 0); Step(); Check((bool)Get("_fighterPickOpen")! && (string)Get("_fighterQuery")! == "d ", $"and in the list of fighters (\"{Get("_fighterQuery")}\")");
+            Open(() => { Presets(); Step(); s.Activate("ps:new"); }); ToKeys(); Step(); { var box3 = (Avalonia.Controls.TextBox)Get("_presetName")!; box3.Focus(); box3.Text = "a"; box3.CaretIndex = 1; window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); Step(); Check(box3.Text == "a" && (string)Get("_presetAsk")! != "", "in a preset's name it presses nothing"); s.Activate("ps:ask:cancel"); s.Focus(); }
+            Open(() => { s.Navigate("mods"); typeof(ClassicSurface).GetMethod("OpenBoard", Any)!.Invoke(s, ["Name", "ab", 32, false, (Action<string>)(_ => { }), false]); }); ToKeys(); Set("_hover", "key:a"); { Get("_board")!.GetType().GetField("Fresh")?.SetValue(Get("_board"), false); Typing("the keyboard on the screen", true); Check(s.BoardText == "ab ", $"and with the keyboard on the screen open (\"{s.BoardText}\")"); s.Activate("key:cancel"); Step(); }
+
+            // where it has a meaning of its own: the key a button is to get (held down, it is not taken for one it did not mean)
+            var none = new PadMenuChecks.FakePads(); s.PadSourceFactory = () => none; typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []); Open(() => Settings("Controls", true)); Step(2); Step(1); ToKeys(); window.KeyPressQwerty(PhysicalKey.ArrowRight, 0); window.KeyReleaseQwerty(PhysicalKey.ArrowRight, 0); Step();
+            {
+                var map = s.Keyboard ?? throw new Exception("FAIL same everywhere: no keyboard on Controls"); Set("_remapFocus", "keys:set:B"); Step(); string before = map.Shown("B");
+                window.KeyPressQwerty(PhysicalKey.Space, 0); Step(); Check(map.Capturing == "B", "on Controls Space asks for the chosen button's key"); window.KeyPressQwerty(PhysicalKey.Space, 0); Step(); Check(map.Capturing == "B" && map.Shown("B") == before, "held down it is not that key yet"); window.KeyReleaseQwerty(PhysicalKey.Space, 0);
+                Check(((HashSet<int>)Get("_keysHeld")!).Count == 0, "and nothing stays lit on the drawn keyboard"); window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); Step(); Check(map.Capturing == null && map.Shown("B") == "Space", $"pressed again it is ({map.Shown("B")})");
+                Set("_remapFocus", "keys:set:B"); window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); window.KeyPressQwerty(PhysicalKey.Enter, 0); window.KeyReleaseQwerty(PhysicalKey.Enter, 0); Step(); Check(map.Capturing == null && map.Shown("B") == "Enter", $"and Enter can be chosen after it ({map.Shown("B")})");
+            }
         }
         finally { UiLocale.Select(language); MenuSounds.Heard = null; s.PadSourceFactory = null; window.Close(); }
     }
