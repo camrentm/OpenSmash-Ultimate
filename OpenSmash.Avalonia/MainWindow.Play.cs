@@ -187,6 +187,7 @@ public sealed partial class MainWindow
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
         if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
+        ScreensChanged(); StayInReach();   // (the screen it stood on may have gone during the game)
         ComeToFront(free); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 

@@ -280,6 +280,8 @@ void InitializeSettings() {
         void ListWindowSize()
         {
             var size = _settings.First(s => s.Key == "window_size");
+            // (only the one of now: at 21:9 the in-game menu writes a width of its own with every size, and they gathered here)
+            size.Values = SettingDefaults.Choices["window_size"]; size.Labels = SettingCatalog.Get("window_size").Labels;
             if (size.Values.Contains(_iniValues["window_size"])) return;
             size.Values = new[] { _iniValues["window_size"] }.Concat(size.Values).ToArray();
             if (size.Labels != null) size.Labels = new[] { _iniValues["window_size"].Replace("x", " × ") }.Concat(size.Labels).ToArray();
@@ -307,6 +309,12 @@ void InitializeSettings() {
             UiLocale.Select(_iniValues["ui_language"]);
             foreach (string key in new[] { "window", "width", "height", "pacing", "render_scale", "gpu", "hide_cursor", "overlay", "net_ping", "volume" })
                 _iniValues[key] = D(key);
+            // (typed by hand: shown as the game takes them. In any case, a word it does not know is its default, a size at least 320 x 180:
+            // gpu_display.c parse_window, parse_pacing, load_once)
+            foreach (string key in new[] { "window", "pacing" })
+                if (Array.IndexOf(SettingDefaults.Choices[key], _iniValues[key] = _iniValues[key].ToLowerInvariant()) < 0) _iniValues[key] = SettingDefaults.Of(key);
+            foreach (var (key, least) in new[] { ("width", 320), ("height", 180) })
+                _iniValues[key] = Math.Max(least, int.TryParse(_iniValues[key], out int n) ? n : 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), OpenSmash.Core.IniFile.Value(display, null, "renderer_menu", last: true));   // (#429)
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
