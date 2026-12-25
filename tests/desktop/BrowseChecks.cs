@@ -92,6 +92,20 @@ static class BrowseChecks
             // which files are here: a number in mods.json, and folders by their file
             s.SetMods("{\"mods\":[{\"name\":\"a\",\"gamebanana\":\"7\",\"file_id\":11},{\"name\":\"b\",\"gamebanana\":\"7\",\"file_id\":11},{\"name\":\"c\",\"gamebanana\":\"7\",\"file_id\":12},{\"name\":\"mine\"}]}");
             Check(s.InstalledModFiles.Count == 1 && s.InstalledModFiles["7"].SequenceEqual(["11", "12"]) && s.ModFoldersOf("7", "11").SequenceEqual(["a", "b"]) && s.ModFoldersOf("7", "").Length == 0, "browse: an update is for the folders of its old file");
+
+            // the system's web view is not kept for good after the page is left (Marketplace.cs; here one that never started stands in for it)
+            var rest = ClassicSurface.MarketplaceRest; ClassicSurface.MarketplaceRest = TimeSpan.FromMilliseconds(60);
+            try
+            {
+                void Wait(int ms) { using var over = new CancellationTokenSource(ms); Avalonia.Threading.Dispatcher.UIThread.MainLoop(over.Token); }   // (timers go off only in the loop)
+                void Web() { Set("_marketplace", new Avalonia.Controls.NativeWebView()); s.Navigate("mods_browser"); }
+                Web(); Wait(250); Check(Get("_marketplace") != null, "browse: the web view stays while the page is open");
+                s.Navigate("mods"); Wait(20); s.Navigate("mods_browser"); Wait(250); Check(Get("_marketplace") != null, "browse: and when the page is back before a minute is over");
+                s.OperationRunning = true; s.Navigate("mods"); Wait(250); Check(Get("_marketplace") != null, "browse: and while something is being installed");
+                s.OperationRunning = false; Wait(250); Check(Get("_marketplace") == null, "browse: a minute after the page was left it goes");
+                Web(); s.Navigate("play"); Wait(250); Check(Get("_marketplace") == null, "browse: and again the next time");
+            }
+            finally { ClassicSurface.MarketplaceRest = rest; }
         }
         finally { window.Close(); }
     }

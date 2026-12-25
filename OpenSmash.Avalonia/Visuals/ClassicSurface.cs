@@ -138,7 +138,7 @@ public sealed partial class ClassicSurface : Control
         AttachedToVisualTree+=(_,_)=>{if(!_animating){_animating=true;_resting=false;NextFrame();}};
         foreach(var input in new Avalonia.Interactivity.RoutedEvent[]{KeyDownEvent,KeyUpEvent,PointerWheelChangedEvent,PointerReleasedEvent})
             AddHandler(input,(EventHandler<Avalonia.Interactivity.RoutedEventArgs>)((_,_)=>InvalidateVisual()),Avalonia.Interactivity.RoutingStrategies.Bubble,true);   // (whatever a key or the wheel changed is seen at once)
-        DetachedFromVisualTree+=(_,_)=>{_animating=false;_rest?.Stop();};   // (Pace.cs)
+        DetachedFromVisualTree+=(_,_)=>{_animating=false;_rest?.Stop();_marketplaceRest?.Stop();};   // (Pace.cs, Marketplace.cs)
     }
 
     void Tick()
