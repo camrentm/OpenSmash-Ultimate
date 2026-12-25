@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "display.h"
 #include "frame_hooks.h"
 #include "game_addr.h"
 #include "host.h"
@@ -201,6 +202,7 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
         entry = e;
         seen++;
         fprintf(stderr, "[replay] player %d is there\n", e + 1);
+        display_unhide();   /* (both stand on the stage: the count, then go) */
     }
     frame(c, boma, entry);
     if (who[entry].frame && who[entry].frame % 600 == 0)
@@ -210,11 +212,17 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
 
 /* (main, before the game runs) */
 void replay_start(void) {
-    const char *file = getenv("SSBU_REPLAY"), *plain = getenv("SSBU_REPLAY_PLAIN");
+    const char *file = getenv("SSBU_REPLAY"), *plain = getenv("SSBU_REPLAY_PLAIN"), *hide = getenv("SSBU_REPLAY_HIDE");
     if (!file || !*file) return;
     quiet = plain && *plain && *plain != '0';
     const char *why = replay_read(&script, file);
-    if (why) { fprintf(stderr, "[replay] %s: %s\n", file, why); return; }
+    int hidden = hide && *hide == '1';
+    if (why) {
+        fprintf(stderr, "[replay] %s: %s\n", file, why);
+        if (hidden) exit(2);   /* (nobody would see the game) */
+        return;
+    }
+    if (hidden) display_hide();
     fprintf(stderr, "[replay] %u players, %u frames\n", script.players, script.frames);
     frame_hook_add(FRAME_HOOK_LINE, FRAME_ORDER_FIGHT_TEST + 10, frame_line, NULL, NULL);
 }

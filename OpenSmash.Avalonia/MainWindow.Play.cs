@@ -190,7 +190,7 @@ public sealed partial class MainWindow
         ComeToFront(free); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 
-    void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started)
+    void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started, bool again = true)
     {
         Surface.GameRunning = false; Surface.StartingGame = false;
         // (v0.5.5) a game that could not use its game library, or wrote nothing: reported, its code in the message
@@ -202,7 +202,7 @@ public sealed partial class MainWindow
             var hint = _project == null ? (null, null) : CrashBlame.Hint(_project.Root, started);
             string? mod = hint.Mod != null && Surface.ModIsOn(hint.Mod) ? hint.Mod : null;
             if (hint.Text != null) { end = end with { Body = hint.Text }; Updater.Log(_project!.Root, "crash: " + hint.Text); }
-            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: Surface.PrivatePlay == null);
+            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: again && Surface.PrivatePlay == null);
         }
         ShowAfterGame();
     }

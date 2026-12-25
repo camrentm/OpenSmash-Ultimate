@@ -528,7 +528,7 @@ static void append(u64 desc, u64 tag) {
             u32 at = (u32)((audio.wpos + done) % RING), k = (u32)(size - done);
             if (k > RING - at) k = RING - at;
             memcpy(audio.ring + at, src + done, k);
-            f32 gain = audio.volume * (f32)audio_master_volume() / 100.0f;
+            f32 gain = display_hidden() ? 0 : audio.volume * (f32)audio_master_volume() / 100.0f;
             if (gain != 1.0f) {
                 i16 *s = (i16 *)(audio.ring + at);
                 for (u32 i = 0; i < k / 2; i++) {

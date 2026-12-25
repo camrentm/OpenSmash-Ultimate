@@ -176,6 +176,17 @@ static class ReplayPageChecks
             Check(Signs() == "A Play | B Back | Y Hitboxes | Menu Stats | D-pad Frame by frame | D-pad Speed | LT/RT Knockout", $"replays, controller: every button is named ({Signs()})");
             foreach (var (w, h) in new[] { (1280, 720), (700, 900), (640, 360) }) { (window.Width, window.Height) = (w, h); Frame(w == 1280 ? null : "replay-pad-" + w); var (shown, end, room) = s.HintsPainted; Check(end <= room + .5f && shown.Select(q => q.What).Intersect(["Play", "Hitboxes"]).Count() == 2 && (w != 1280 || shown.Length == 7), $"replays: the buttons fit at {w}x{h} ({shown.Length} of 7)"); }
             (window.Width, window.Height) = (1280, 720); Press(Key.H); Press(Key.H); Check(Signs() == "Space Play | Esc Back | H Hitboxes | S Stats | Left arrow/Right arrow Frame by frame | Up arrow/Down arrow Speed | PgUp/PgDn Knockout", $"replays: every key is named ({Signs()})"); Frame("replay-keys");
+            // in the game itself: from the match, and from its row
+            bool here0 = ClassicSurface.ReplayGameHere; var asked = new List<string>(); s.ActionRequested += asked.Add; string of = (string)Get("_replayFile")!;
+            try
+            {
+                Check(!Hits().Any(x => x.Id == "replay:game") || here0, "replays: no way into the game where it can't hide its start"); ClassicSurface.ReplayGameHere = true;
+                foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (700, 900) }) { (window.Width, window.Height) = (w, h); Frame("replay-game-" + w); Check(Hits().Any(x => x.Id == "replay:game"), $"replays: a button for the game at {w}x{h}"); }
+                (window.Width, window.Height) = (1280, 720); if (!Plays()) Press(Key.Enter); Click("replay:game"); Check(asked.SequenceEqual(["replay:game:" + of]) && !Plays(), $"replays: the button asks for the match in the game, and this one pauses ({string.Join(" ", asked)})");
+                asked.Clear(); Press(Key.G); Check(asked.SequenceEqual(["replay:game:" + of]), "replays: G does as well"); Press(Key.H); Press(Key.H); Check(Signs().Contains("G In the game"), $"replays: G is named ({Signs()})");
+                Button("east"); Read(); Draw(1); asked.Clear(); Button("start"); Check(asked.SequenceEqual(["replay:game:" + ((List<ReplayFile>)Get("_replayList")!)[0].Path]) && Signs().Contains("Menu In the game"), $"replays, controller: Start on a row plays it in the game ({Signs()})"); Frame("replays-game-pad"); Button("south"); Read(); Draw(1);
+            }
+            finally { ClassicSurface.ReplayGameHere = here0; s.ActionRequested -= asked.Add; }
             Button("east"); Read(); Draw(1); Check(s.CurrentView == "profile" && At() == "comp:replay:0", "replays, controller: B goes back to the row"); Frame("replays-pad");
             Button("dpdown"); string gone = ((List<ReplayFile>)Get("_replayList")!)[1].Path; Button("north"); Check(s.HasPrompt && File.Exists(gone), "replays, controller: the upper button asks before it deletes"); Frame("replays-delete"); Button("east"); Check(!s.HasPrompt && File.Exists(gone) && At() == "comp:replay:1", "replays: B keeps it");
             Press(Key.Delete); Check(s.HasPrompt, "replays: Delete asks as well"); s.Activate("modal:yes"); Draw(1); Check(!File.Exists(gone) && ((List<ReplayFile>)Get("_replayList")!).Count == 17 && At() == "comp:replay:1", "replays: deleted, and the next one is selected");
