@@ -281,7 +281,7 @@ public sealed partial class ClassicSurface
             if (pad && PadQuits) does[Key.F10] = "Quit";
             return;
         }
-        if (_view != "play" || _playOpen != "") does[Key.Escape] = _view == "mods" && (_modFind != "" || _modFindOn) ? "Clear" : _view == "play" && RoomLooking ? "Cancel" : "Back";   // (it empties the search first)
+        if (_view != "play" || _playOpen != "") does[Key.Escape] = _view == "mods" && (_modFind != "" || _modFindOn) ? "Clear" : MarketplaceOpen && _marketplaceBack != "" ? _marketplaceBack : _view == "play" && RoomLooking ? "Cancel" : "Back";   // (it empties the search first)
         if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && _openDropdownKey == null) does[Key.PageUp] = "Page";
         bool mod = _view == "mods" && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count;
         if (ReplayToDelete != null) does[pad ? Key.Space : Key.Delete] = "Delete";   // (ReplaysArtwork.cs)
@@ -289,11 +289,12 @@ public sealed partial class ClassicSurface
         if (CanReset) does[Key.Space] = "Reset";
         if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy) does[Key.F10] = "Reset all";
         if (PresetToDelete != "") does[Key.Space] = "Delete";
-        if (MarketplaceRemovable || mod) does[Key.Space] = "Remove";
+        if (mod) does[Key.Space] = "Remove";
+        if (MarketplaceOpen && _marketplaceAct != "") does[Key.Space] = _marketplaceAct;
         if (mod && _modLines[_sel - ModActionCount].Pick) does[Key.F10] = "Versions";
         if (PadQuits) does[Key.F10] = "Quit";
-        if (PadFindHere && _view != "mods") does[Key.F3] = "Search";   // (Mods has the button in its search box)
-        if (PadJumps) does[Key.Home] = "Page";
+        if (PadFindHere && _view is not ("mods" or "mods_browser")) does[Key.F3] = "Search";   // (Mods has the button in its search box, Browse mods all of its signs beside what they do)
+        if (PadJumps && _view != "mods_browser") does[Key.Home] = "Page";
     }
 
     // What back answers in the box that is asked now, and the word on that answer. null: it has to be answered another way.
