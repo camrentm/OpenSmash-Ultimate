@@ -66,10 +66,17 @@ namespace OpenSmash.Core.Arena
 
     public sealed class ReplayPlayer
     {
-        public ulong Chara; public int Kind, Type, Entry, Slot, EndStocks; public string Name = "";
+        public ulong Chara; public int Kind, Colour, Type, Entry, Slot, EndStocks; public string Name = "";
         /// <summary>the fighter's game key ("mario"), null when this version does not know it</summary>
         public string Fighter => ReplayNames.Fighter(Chara);
         public bool Computer => Type == 1;
+        /// <summary>what the game calls the fighter in some of their costumes; null: as always</summary>
+        public string CostumeName => Fighter switch
+        {
+            "pickel" => Colour == 6 ? "Zombie" : Colour == 7 ? "Enderman" : Colour % 2 == 1 ? "Alex" : null,
+            "koopajr" => Colour is > 0 and < 8 ? new[] { "Larry", "Roy", "Wendy", "Iggy", "Morton", "Lemmy", "Ludwig" }[Colour - 1] : null,
+            _ => null,
+        };
     }
 
     public sealed class ReplayFile
@@ -173,7 +180,7 @@ namespace OpenSmash.Core.Arena
             {
                 int o = 0x60 + 0x40 * i;
                 if (I32(f, o + 8) < 0 && f[o + 15] == 0xff) continue;   // (the first test builds wrote empty players)
-                r.Players.Add(new ReplayPlayer { Chara = U64(f, o), Kind = I32(f, o + 8), Type = f[o + 13], Entry = f[o + 14], Slot = f[o + 15], Name = Text(f, o + 16, 32), EndStocks = I32(f, o + 48) });
+                r.Players.Add(new ReplayPlayer { Chara = U64(f, o), Kind = I32(f, o + 8), Colour = f[o + 12], Type = f[o + 13], Entry = f[o + 14], Slot = f[o + 15], Name = Text(f, o + 16, 32), EndStocks = I32(f, o + 48) });
             }
             r.Timed = f[0x23] == 0; r.LocalPlayer = I32(f, 0x180); r.Winner = I32(f, 0x198);
             Array.Copy(f, 0x1a0, r.SlotEntry, 0, 4);

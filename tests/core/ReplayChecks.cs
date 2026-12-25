@@ -25,6 +25,8 @@ static class ReplayChecks
         var a = ReplayFile.Read(small);
         check(a.Version == 4 && a.Frames.Count == 400 && a.Length == 400 && a.When.ToUniversalTime() == When, "a replay's frames and date are read");
         check(a.Players.Select(p => p.Name).SequenceEqual(new[] { "One", "Zwölf" }) && a.Players[0].Fighter == "mario" && a.Players[1].Fighter == "ptrainer", "a replay's players and fighters are named");
+        static string Called(string fighter, int colour) => new ReplayPlayer { Chara = ReplayNames.Hash40("ui_chara_" + fighter), Colour = colour }.CostumeName;
+        check(Called("pickel", 0) == null && Called("pickel", 3) == "Alex" && Called("pickel", 7) == "Enderman" && Called("koopajr", 2) == "Roy" && Called("mario", 1) == null, "costumes with a name of their own have it");
         check(ReplayNames.Stage(a.Stage) == "Battlefield" && a.Lines.Count == 7 && a.Lines[4].Passable && !a.Lines[0].Passable && a.Blast == (-240, 240, 192, -140), "a replay's stage and blast zones are read");
         check(a.Me == 0 && a.Won == null, "a match without an end has no winner");
         check(a.Frames.Any(f => f.Main[0]?.Hits.Length > 0) && a.Frames.All(f => f.Main[0] == null || f.Main[0].Hurts.Length == 10), "a replay's hit and hurt boxes are read");

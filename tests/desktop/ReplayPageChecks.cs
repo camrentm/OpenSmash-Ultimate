@@ -63,7 +63,7 @@ static class ReplayPageChecks
         void Tab() { s.Navigate("profile"); Draw(1); s.Activate("comp:tab:replays"); Read(); Draw(1); }
         void Fits(string what, int w, int h)
         {
-            var there = Hits().Where(x => x.Id.StartsWith("comp:") || x.Id.StartsWith("replay:") && !x.Id.EndsWith(":block")).ToList();
+            var there = Hits().Where(x => x.Id.StartsWith("comp:") || x.Id.StartsWith("replay:") && x.Id is not ("replay:field" or "replay:bar" or "replay:stats:block")).ToList();
             var bad = there.Where(a => a.R.Left < 0 || a.R.Right > w + 1 || a.R.Bottom > h || there.Any(b => a.Id != b.Id && a.R.IntersectsWith(b.R))).Select(a => a.Id).ToList();
             Check(there.Count > 3 && bad.Count == 0, $"replays, {what}: everything to press is in the window and clear of the rest at {w}x{h} {string.Join(", ", bad)}");
         }
@@ -140,14 +140,20 @@ static class ReplayPageChecks
             Set("_replayPos", 1e6); Draw(.1); Set("_replayPlays", true); Draw(.1); Draw(.1); Check(!Plays() && Pos() == ((ReplayFile)Get("_replay")!).Frames.Count - 1, "replays: it stops at the end"); Frame("replay-over"); Press(Key.Enter); Check(Plays() && Pos() < 10, "replays: and starts again from there");
 
             // (the longest words: every control still in its place)
-            foreach (string language in new[] { "de", "ja" })
+            Set("_replayPlays", false); foreach (string language in new[] { "de", "ja" })
             {
                 UiLocale.Select(language); foreach (var (w, h) in new[] { (1280, 720), (800, 1000) }) { (window.Width, window.Height) = (w, h); Frame($"replay-{language}-{w}x{h}"); Fits("a match in " + language, w, h); }
             }
             UiLocale.Select("en"); (window.Width, window.Height) = (1280, 720); Draw(1);
 
+            // nobody touches anything while it plays: only the match is left, until somebody does
+            bool Bars() => Hits().Any(x => x.Id == "replay:line") && Hits().Any(x => x.Id == "nav:play");
+            Press(Key.Enter); Set("_replaySpeed", 0); Draw(1); Check(Plays() && Bars(), "replays: the controls stay a moment after a key"); Draw(2); Frame("replay-alone"); Check(Plays() && !Bars() && Hits().Any(x => x.Id == "replay:field"), "replays: then the match has the whole window");
+            window.MouseMove(new(500, 300)); Draw(.02); Check(Bars(), "replays: moving the mouse brings the controls back"); Draw(3); Check(!Bars(), "replays: and they go again"); Press(Key.H); Check(Bars(), "replays: a key does as well"); Press(Key.H); Draw(3);
+            window.MouseDown(new(500, 300), MouseButton.Left); window.MouseUp(new(500, 300), MouseButton.Left); Draw(3); Check(!Plays() && Bars(), "replays: a click on the match pauses it, and then they stay"); Press(Key.Enter); Set("_replaySpeed", 2); Draw(.1);
+
             // the mouse
-            Click("replay:play"); Check(!Plays(), "replays: the button pauses"); Click("replay:boxes"); Check(!(bool)Get("_replayBoxes")!, "replays: hitboxes off"); Click("replay:boxes"); Click("replay:speed:opt:3"); Check((int)Get("_replaySpeed")! == 3, "replays: the speed's button"); Set("_replaySpeed", 2);
+            Click("replay:play"); Check(!Plays(), "replays: the button pauses"); Click("replay:boxes"); Check(!(bool)Get("_replayBoxes")!, "replays: hitboxes off"); Click("replay:boxes"); Click("replay:speed"); Check((int)Get("_replaySpeed")! == 3, "replays: the speed's button"); Set("_replaySpeed", 2);
             Click("replay:line"); int frames = ((ReplayFile)Get("_replay")!).Frames.Count; Check(Math.Abs(Pos() - (frames - 1) / 2.0) < frames * .01, "replays: a click on the line goes there");
             var line = Hits().Last(x => x.Id == "replay:line").R; double zoom = window.RenderScaling; window.MouseDown(new((line.X + 5) / zoom, (line.Y + 8) / zoom), MouseButton.Left); window.MouseMove(new((line.Right + 40) / zoom, (line.Y - 90) / zoom)); Draw(.02); Check(Pos() == frames - 1, "replays: the line can be dragged, past its end too"); window.MouseUp(new((line.Right + 40) / zoom, (line.Y - 90) / zoom), MouseButton.Left);
             Click("nav:back"); Read(); Draw(1); Check(s.CurrentView == "profile", "replays: Back goes to the list");
