@@ -19,7 +19,7 @@ int main(int n, char **a) {
     ReplayScript s;
     const char *why = replay_read(&s, a[1]);
     if (why) { printf("%s\n", why); return 0; }
-    if (n == 7) { printf("%d\n", replay_over(atoi(a[2]), atoi(a[3]), atoi(a[4]))); return 0; }
+    if (n > 2 && !strcmp(a[2], "over")) { printf("%d\n", replay_over(atoi(a[3]), atoi(a[4]), atoi(a[5]))); return 0; }
     if (n == 6) { printf("%d%d%d\n", replay_held(atoi(a[2]), atoi(a[3])), replay_after_hold(atoi(a[2]), atoi(a[3])), replay_damage(atoi(a[4]), atoi(a[5]), 1)); return 0; }
     if (n == 3) { ReplayStep now = {0}; now.status = (int16_t)atoi(a[2]); printf("%d%d%d\n", replay_other_motion(&now, now.status, 99, 0) || now.status > 55, replay_other_motion(&now, 0, 99, 1), replay_other_motion(&now, 0, 99, 9)); return 0; }
     if (n == 5 || n == 8) {
@@ -124,7 +124,7 @@ class ReplayScriptTests(unittest.TestCase):
     def test_when_there_is_nothing_more_to_watch(self):
         file = os.path.join(self.dir, 'over.osrp')
         Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))
-        says = [subprocess.run([self.exe, file] + [str(v) for v in (*of, 0, 0)], capture_output=True, text=True, timeout=30).stdout.strip() for of in ((900, 900, 0), (946, 900, 0), (500, 900, 180), (500, 900, 181))]
+        says = [subprocess.run([self.exe, file, 'over'] + [str(v) for v in of], capture_output=True, text=True, timeout=30).stdout.strip() for of in ((900, 900, 0), (946, 900, 0), (500, 900, 180), (500, 900, 181))]
         self.assertEqual(says, ['0', '1', '0', '1'], 'a moment after the recording, or after a match that was over before it')
 
     def test_plain_or_away(self):
