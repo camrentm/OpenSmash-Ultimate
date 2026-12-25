@@ -44,7 +44,7 @@ static class ReplayModelChecks
         var r = ReplayFile.Read(a[1]); using var to = new StreamWriter(a[2]); to.WriteLine("frame,slot,bone,x,y");
         foreach (var (actor, body) in models.Fighters.Select((m, i) => (m, (Func<ReplayFrame, ReplayBody?>)(f => f.Main[i]))).Concat(models.Others.Select(o => ((ReplayActor?)o.Value, (Func<ReplayFrame, ReplayBody?>)(f => f.Others?.FirstOrDefault(b => b.Body.Slot == o.Key).Body)))))
         {
-            if (actor == null) continue; var poses = new ReplayPoses(actor, r, body); var skin = new System.Numerics.Matrix4x4[actor.Model.Parent.Length];
+            if (actor == null) continue; var poses = new ReplayPoses(actor, r, body, f => models.Throwers(f, Array.IndexOf(models.Fighters, actor))); var skin = new System.Numerics.Matrix4x4[actor.Model.Parent.Length];
             foreach (var f in r.Frames)
                 if (body(f) is { } b && poses.Pose(f.At, skin, out float facing, out float swing))
                     for (int i = 0; i < skin.Length; i++)
