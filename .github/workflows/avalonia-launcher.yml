@@ -22,6 +22,24 @@ on:
 permissions:
   contents: read
 jobs:
+  # (temporary: where a virtual Xbox controller works)
+  pad-probe:
+    if: inputs.windows_only == 'pad-probe'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        driver: [none, xusb21]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - shell: pwsh
+        run: .github/pad-probe.ps1 ${{ matrix.driver }}
   # the launcher in a real window on a Mac, with pictures of the screen in the log
   mac-window:
     if: inputs.mac_only
@@ -40,6 +58,7 @@ jobs:
           OPENSMASH_TEST_SCREENSHOT: ${{ runner.temp }}/pages/window.png
           OPENSMASH_TEST_LOG_PICTURES: '1'
   build:
+    if: inputs.windows_only != 'pad-probe'
     strategy:
       fail-fast: false
       matrix:
