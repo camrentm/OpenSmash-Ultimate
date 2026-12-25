@@ -56,33 +56,31 @@ public sealed partial class ClassicSurface
         if (IsInstaller && (_running || _bootstrapBusy)) return SetupPace(since, front);   // (SetupMenu.cs)
         if (since < Full) return front ? 0 : 1 / 30.0;
         if (front && Plain && since < Living && Now - _madeAt < .1) return 1 / 30.0;
+        if (Pacing == "every" && front && since < Living) return 0;
         if (front && (busy || since < Living && !Plain)) return Plain || !WindowFrame.OnCard ? 1 / 30.0 : 1 / 60.0;   // (painted by the processor, 60 took more than one of it)
         return busy ? .25 : front ? 2 : 10;
     }
 
-    /// <summary>OPENSMASH_PACE=timer: what floats is paced by a timer, as before, and not by the screen's own frames (tests/desktop --handover compares them)</summary>
+    /// <summary>OPENSMASH_PACE=timer: what floats is paced by a timer, as before, and not by the screen's own frames; every: it is painted in
+    /// every frame of the screen (tests/desktop --handover compares them)</summary>
     internal static string Pacing = Environment.GetEnvironmentVariable("OPENSMASH_PACE")?.ToLowerInvariant() ?? "";
     static bool ByTimer => Pacing is "timer" or "render";   // (render: tried, the timer before all that waits)
-    double _paintedAt = -9, _screenAt = -9; readonly double[] _screens = new double[9]; int _screenN;
-    // Seconds from one frame of the screen to the next: the middle one of the last nine.
-    double Screen()
-    {
-        if (_screenN < _screens.Length) return 1 / 60.0;
-        var last = (double[])_screens.Clone(); Array.Sort(last); return last[last.Length / 2];
-    }
-    // What floats and breathes is painted 60 times a second (30 by the processor), on a screen that shows 165. A timer for that came
-    // late: Windows' own goes in steps of 1/64 s, and Avalonia puts off what it wakes while anything else waits in the window's
-    // queue, by another step each time. Every so often two or three of them followed each other, and what floated stood still
-    // for 50 ms. So the screen's own frames go on, and only every second, third or fourth of them is painted: which one, by
-    // the time since the last. One that is left out hands the window nothing new, so nothing is drawn or shown for it.
+    double _paintedAt = -9;
+    // What floats and breathes is painted about 60 times a second (30 by the processor), on a screen that may show 165. A timer of 1/60 s
+    // did that unevenly: Avalonia's render thread waits for the screen's next refresh before it draws, and on a laptop whose screen
+    // slows down while nothing new is shown (Camren's: 6 ms from one refresh to the next while every one gets a frame, 12 to 17 ms, at
+    // times 30 to 60, once two in a row got none) the frames came 8 to 30 ms apart, and every so often 40 to 50. The timer itself
+    // was late as well: Avalonia puts off what it wakes while anything else waits in the window's queue, by 10 ms or more each time.
+    // So the screen's own frames go on, and one is left out only if the one before it was painted less than 0.57 of the pace ago:
+    // every second one at 120 to 165 Hz, none at 60. One that is left out hands the window nothing new, so nothing is drawn or
+    // shown for it, and never two in a row at up to 165 Hz, which is what the slow refresh follows.
     void Paced()
     {
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(_ =>
         {
             if (!_animating) return;
-            double now = Now, pace = Pace(), took = now - _screenAt; _screenAt = now;
-            if (took < .05) _screens[_screenN++ % _screens.Length] = took;
-            if (pace > 0 && pace < .1 && !ByTimer && now - _paintedAt < pace - Math.Clamp(Screen() / 2, .002, pace / 4))
+            double now = Now, pace = Pace();
+            if (pace > 0 && pace < .1 && !ByTimer && now - _paintedAt < pace * .57)
             {
                 FrameLog.Note?.Invoke("left out");
                 // (an empty hand-over: without one the next frame would be called by a timer of Avalonia's, 16 ms later)
