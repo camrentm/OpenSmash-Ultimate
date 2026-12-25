@@ -44,7 +44,7 @@ void fight_test_match(const char *text, const char *ends);
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep, stopped; float damage, recorded; long long asked_at, lines, hit_at, hit_then; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep, stopped, went_on; float damage, recorded; long long asked_at, lines, hit_at, hit_then; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -122,9 +122,11 @@ static void frame(Cpu *c, u64 boma, int entry) {
 
     /* what they do: asked for in the frame before the one the recording has it in, as the game then does it in this frame */
     ReplayWant want = replay_want(now, next, status, f - who[entry].asked_at, quiet);
-    if (want == REPLAY_KEEP && next->status == REPLAY_ITEM_THROW && now->status != next->status && status != next->status && !quiet) {
+    if (!quiet && replay_item_throw(now, next, status, f - who[entry].asked_at)) {
         const u64 hand = 0;
-        if (call(c, FN("29ItemModule__is_have_item_impl") "i", boma, &hand, 1, NULL, 0, NULL) & 1) want = REPLAY_ASK;
+        int has = (int)(call(c, FN("29ItemModule__is_have_item_impl") "i", boma, &hand, 1, NULL, 0, NULL) & 1);
+        if (has) want = REPLAY_ASK;
+        fprintf(stderr, "[replay] player %d, frame %lld: throws an item, %s, from status %d\n", entry + 1, f, has ? "asked for" : "but has none", status);
     }
     if (want == REPLAY_ASK) {
         const u64 to[2] = {(u64)(i64)next->status, 1};
@@ -175,9 +177,12 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (motion != (now->motion & mask)) {
         if (now->motion && replay_other_motion(now, status, f - who[entry].asked_at, who[entry].wrong)) {
             const u64 x[4] = {now->motion & mask, 0, 0, 0};
-            const float s[3] = {now->motion_frame, 1.0f, 0.0f};
+            const float s[3] = {now->motion_frame, 1.0f, 0.0f}, same[3] = {-1.0f, 1.0f, 0.0f};
             scripts(c, boma, entry, status != now->status);
-            call(c, FN("32MotionModule__change_motion_impl") "N3phx6Hash40Effbfbb", boma, x, 4, s, 3, NULL);
+            if (replay_goes_on(now, status, at)) {
+                call(c, FN("46MotionModule__change_motion_inherit_frame_impl") "N3phx6Hash40Efffbb", boma, x, 3, same, 3, NULL);
+                who[entry].went_on++;
+            } else call(c, FN("32MotionModule__change_motion_impl") "N3phx6Hash40Effbfbb", boma, x, 4, s, 3, NULL);
             who[entry].plain++;
         }
         return;
@@ -265,11 +270,12 @@ static void thing(Cpu *c, u64 object, u32 id, int category, long long f) {
     if (!now) return;
     float off = fabsf(x - now->x) + fabsf(y - now->y);
     if (off > things[at].most) things[at].most = off;
+    int stays = things[at].led && off > REPLAY_ASTRAY;   /* (it lies on the ground, which holds it: it was put here in the last frame) */
     if (off > REPLAY_ASTRAY) things[at].led = 1;
     if (!things[at].led) return;
     if (!next) next = now;
     ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
-    place(c, boma, next->x, next->y, off > REPLAY_ASTRAY * 4);
+    place(c, boma, next->x, next->y, stays || off > REPLAY_ASTRAY * 4);
     float lr = number(c, FN("22PostureModule__lr_impl"), boma), side = next->facing < 0 ? -1.0f : 1.0f;
     if (lr != side) call(c, FN("26PostureModule__set_lr_impl") "f", boma, NULL, 0, &side, 1, NULL);
 }
@@ -311,8 +317,8 @@ static void frame_line(Cpu *c, const u64 args[8], void *unused) {
     frame(c, boma, entry);
     if (entry == 0 && who[0].frame && who[0].frame <= script.frames && game_fight_on() && !quiet) all_things(c, who[0].frame);
     if (who[entry].frame && who[entry].frame % 600 == 0)
-        fprintf(stderr, "[replay] player %d, frame %lld of %u: %d frames in another status, %d motions set, %d changes stopped\n", entry + 1, who[entry].frame,
-                script.frames, who[entry].off, who[entry].plain, who[entry].stopped);
+        fprintf(stderr, "[replay] player %d, frame %lld of %u: %d frames in another status, %d motions set (%d went on), %d changes stopped\n", entry + 1, who[entry].frame,
+                script.frames, who[entry].off, who[entry].plain, who[entry].went_on, who[entry].stopped);
 }
 
 /* (the game's main thread, once a frame) */

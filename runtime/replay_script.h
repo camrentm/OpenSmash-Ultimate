@@ -184,6 +184,19 @@ static inline int replay_other_motion(const ReplayStep *now, int status, long lo
     if (status != now->status && !replay_bare(now->status)) return 0;
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
 }
+/* Whether a motion that is not the recorded one (it is at frame `at`) goes on in that one: a move that began in the air and lands has
+ * another motion on the ground. Started anew in its middle, all that the move did until there would be done again at once, and a
+ * second grenade be in the hand. */
+static inline int replay_goes_on(const ReplayStep *now, int status, float at) {
+    float off = now->motion_frame - at;
+    return status == now->status && now->motion_frame > 1.5f && off < 4 && off > -4;
+}
+/* Whether throwing an item is asked for: in the frame before, as every status, and in the first ones of it as long as the game has not
+ * done it (it may not have let them out of a turn or a landing yet). */
+static inline int replay_item_throw(const ReplayStep *now, const ReplayStep *next, int status, long long since) {
+    if (!now->there || !next->there || next->status != REPLAY_ITEM_THROW || status == REPLAY_ITEM_THROW) return 0;
+    return now->status != REPLAY_ITEM_THROW || (now->motion_frame < 8 && since >= 2);
+}
 /* Whether the damage is set to the recorded one. off: for how many frames it has been another one; game, recorded: how many frames ago it
  * changed in the game and in the recording. A hit may land a few frames before or after the recorded one: it is not to count twice, nor
  * to be taken back before its time. Once it has landed in both, only the amount can be wrong. */
