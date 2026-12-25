@@ -46,9 +46,9 @@ static DWORD WINAPI worker(void *arg) {
     __try {
         const char *walk = getenv("WALK");
         if (walk && *walk) {
-            size_t far = (size_t)strtoull(walk, NULL, 0);
+            size_t reach = (size_t)strtoull(walk, NULL, 0);
             LONG64 n = 0;
-            for (size_t at = 0; at < far; at += 12) n += past(top + at) != 0xffffffffu;
+            for (size_t at = 0; at < reach; at += 12) n += past(top + at) != 0xffffffffu;
             n += past(top + 0x20000) != 0xffffffffu;   /* (given back behind the walk: read again, filled the same) */
             InterlockedAdd64(&other, n);
             last = 0xffffffffu;
