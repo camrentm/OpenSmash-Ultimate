@@ -2,6 +2,7 @@
 // The models of a recorded match: OpenSmash.Core/Arena/ReplayModels.cs, with the made-up ones of ModelSample.cs and, where
 // a script can be a program, a stand-in for SSBU Arena's tool.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -148,6 +149,21 @@ static class ModelChecks
             ReplayFile Mixed() { var m = new ReplayFile(); m.Players.Add(new ReplayPlayer()); foreach (var (name, frame) in new[] { ("wait", 39f), ("walk_slow", 9f) }) m.Frames.Add(new ReplayFrame { At = m.Frames.Count, Main = new[] { new ReplayBody { Motion = Id(name), MotionFrame = frame, Facing = 1, Hurts = Array.Empty<ReplayHurt>(), Hits = Array.Empty<ReplayHit>() } } }); return m; }
             float next = Bend(.999f), middle = Bend(.5f); check(Math.Abs(Bend(0)) < .1f && next > 1 && Math.Abs(middle - next / 2) < .5f, $"poses: and so does the body ({middle}, {next})");
         }
+        {   // thrown: as the thrower's files say, facing as the thrower; a thrown motion of their own is not even needed
+            ReplayMotion Bent(float degrees) { var m = new ReplayMotion(); m.Bones[1] = Enumerable.Range(0, 3).Select(f => new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (degrees + 10 * f) * MathF.PI / 180), At = new Vector3(0, 6, 0) }).ToArray(); return m; }
+            actor.Thrown["near_m5"] = new Dictionary<ulong, ReplayMotion> { [Id("thrown_hi")] = Bent(30) }; actor.Thrown["far_m5"] = new Dictionary<ulong, ReplayMotion> { [Id("thrown_hi")] = Bent(70) };
+            ReplayBody One(string motion, float frame, int status, int facing, float x) => new ReplayBody { Motion = Id(motion), MotionFrame = frame, Status = status, Facing = facing, X = x, Hurts = Array.Empty<ReplayHurt>(), Hits = Array.Empty<ReplayHit>() };
+            var r = new ReplayFile(); r.Players.Add(new ReplayPlayer());
+            foreach (var (motion, frame, status, by) in new[] { ("wait", 0f, 0, 0), ("thrown_hi", 0, 70, 64), ("thrown_hi", 1.8f, 70, 64), ("thrown_hi", 9, 70, 0), ("wait", 0, 71, 0) })
+                r.Frames.Add(new ReplayFrame { At = r.Frames.Count, Main = new[] { One(motion, frame, status, -1, 0), One("wait", 0, by, 1, 5), One("wait", 0, 64, -1, 50) } });
+            (float Bend, float Way)[] Thrown(Func<ReplayFrame, IEnumerable<(ReplayBody, string)>> others)
+            {
+                var poses = new ReplayPoses(actor, r, f => f.Main[0], others); var skin = new Matrix4x4[actor.Model.Parent.Length];
+                return r.Frames.Select(f => { poses.Pose(f.At, skin, out float way, out _); var up = Vector3.TransformNormal(Vector3.UnitY, skin[1]); return (MathF.Round(MathF.Atan2(up.Z, up.Y) * 180 / MathF.PI), way); }).ToArray();
+            }
+            var thrown = Thrown(f => new[] { (f.Main[2], "far_m5"), (f.Main[1], "near_m5") }); check(thrown.SequenceEqual(new[] { (0f, -1f), (30, 1), (40, 1), (50, 1), (0, -1) }), "poses: who is thrown moves as the nearest thrower's files say " + string.Join(' ', thrown));
+            check(Thrown(null).All(p => p == (0, -1)) && Thrown(f => new[] { (f.Main[1], "unknown") }).All(p => p == (0, -1)), "poses: without the thrower's files as their own say"); actor.Thrown.Clear();
+        }
         actor.Rows.Clear(); check(Bends(new float[] { 0, 40 }, ("wait", 5, 1, 0, 0), ("attack_11", 0, 1, 0, 0)) && Go(("attack_11", 5, 1, 0, 0))[0].Forward == 0, "poses: without the game's list each motion stands for itself");
 
         // (Steve's arm: swung by code, read from its hurt box. Here: hanging down at rest, recorded pointing forwards)
@@ -175,7 +191,10 @@ static class ModelChecks
         Says("cp -r '" + Path.Combine(dir, "made", "replay_assets") + "' \"$6\""); var made = Load(making: () => told = true); check(told && made.Why.Contains("with OpenSmash's additions") && made.Models.Fighters.Length == 2 && made.Models.Fighters[0].Model.Meshes[0].Look == ModelLook.Unknown, "models: made by the tool, then read; without what ours adds when only its own way works " + made.Why);
         // (ours: a folder and a list of its own, and how each mesh is seen through)
         string ours = Path.Combine(dir, "ours"); Directory.Move(Path.Combine(dir, "made", "replay_assets"), ours); File.WriteAllLines(Path.Combine(ours, "red_c00_v5", "looks.txt"), new[] { "cut front", "blend both", "solid both", "blend front" });
+        Directory.CreateDirectory(Path.Combine(ours, "red_m5", "blue_m5")); File.Copy(Directory.GetFiles(Path.Combine(ours, "red_m5"), "*.rva")[0], Path.Combine(ours, "red_m5", "blue_m5", "0000001234.rva"));
+        Directory.Move(Path.Combine(ours, "replays5"), Path.Combine(ours, "replays6"));
         Says("test -s \"$2\" && test \"$OPENSMASH_ARENA_TOOLS\" = '" + Path.GetDirectoryName(script) + "' && cp -r '" + ours + "/.' \"$6\""); var better = Load(); var meshes = better.Models?.Fighters[0].Model.Meshes;
+        check(better.Models?.Fighters[0] is { Kind: "red_m5" } red && red.ThrownBy("blue_m5", 0x1234) != null && red.Motion(0x1234) == null, "models: the motions a fighter is thrown with are read");
         check(better.Why == null && meshes != null && meshes.Select(m => (m.Look, m.BothSides)).SequenceEqual(new[] { (ModelLook.Cut, false), (ModelLook.Blend, true), (ModelLook.Solid, true), (ModelLook.Blend, false) }), "models: made by the tool with OpenSmash's additions " + better.Why);
         told = false; Load(making: () => told = true); check(!told, "models: the second time they are there");
     }

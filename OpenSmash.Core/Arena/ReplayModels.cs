@@ -151,6 +151,9 @@ namespace OpenSmash.Core.Arena
     public sealed class ReplayActor
     {
         public ReplayModel Model; public float Scale = 1; public Dictionary<ulong, ReplayMotion> Motions = new Dictionary<ulong, ReplayMotion>();
+        /// <summary>the name of its motions' folder, and the motions it is thrown with, by that name of the thrower: the game has them among the thrower's</summary>
+        public string Kind = ""; public Dictionary<string, Dictionary<ulong, ReplayMotion>> Thrown = new Dictionary<string, Dictionary<ulong, ReplayMotion>>();
+        public ReplayMotion ThrownBy(string kind, ulong id) => Thrown.GetValueOrDefault(kind)?.GetValueOrDefault(id & 0xffffffffff);
         public ReplayMotion Motion(ulong id) => Motions.GetValueOrDefault(id & 0xffffffffff);
 
         /// <summary>what the game's list says about each motion: its flags, and over how many frames the one before goes on in it. Empty: made by a tool that does not say</summary>
@@ -307,8 +310,10 @@ namespace OpenSmash.Core.Arena
         /// <summary>what each kind of projectile and item is called, also those without a model ("mario_fireball")</summary>
         public Dictionary<(int Category, int Kind), string> Called = new Dictionary<(int, int), string>();
         public bool Any => Stage != null || Fighters.Any(f => f != null);
+        /// <summary>the fighters of a frame and their Kind, without one of them: who may throw that one</summary>
+        public IEnumerable<(ReplayBody Body, string Kind)> Throwers(ReplayFrame fr, int but) => Enumerable.Range(0, Math.Min(Fighters.Length, fr.Main.Length)).Where(k => k != but && Fighters[k] != null && fr.Main[k] != null).Select(k => (fr.Main[k], Fighters[k].Kind));
         // (the version of the files: what an older tool made is not read. Ours first, then what SSBU Arena's own viewer uses)
-        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays5"), ("replay_assets", "replays5") };
+        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays6"), ("replay_assets", "replays5") };
         internal static float Number(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
 
         /// <summary>the list of what this match needs, as the tool wrote it, and all of it there; null: still to be made</summary>
@@ -422,17 +427,21 @@ namespace OpenSmash.Core.Arena
                 string folder = Path.Combine(assets, model), moves = Path.Combine(assets, motions); if (!File.Exists(Path.Combine(folder, "model.rvm"))) return null;
                 try
                 {
-                    var a = new ReplayActor { Model = ReplayModel.Read(folder), Scale = Number(scale) };
+                    var a = new ReplayActor { Model = ReplayModel.Read(folder), Scale = Number(scale), Kind = motions };
                     if (Directory.Exists(moves))
-                        // (side by side: a virus scanner looks into each new file when it is first read, a hundred of them took more than a second)
-                        foreach (var (id, m) in Directory.GetFiles(moves, "*.rva").AsParallel().WithDegreeOfParallelism(8).Select(f => (ulong.TryParse(Path.GetFileNameWithoutExtension(f), NumberStyles.HexNumber, null, out ulong id) ? id : 0, ReplayMotion.Read(f))))
-                            if (id != 0 && m != null) a.Motions[id] = m;
+                    {
+                        a.Motions = Motions(moves); foreach (string by in Directory.GetDirectories(moves)) a.Thrown[Path.GetFileName(by)] = Motions(by);
+                    }
                     string rows = Path.Combine(moves, "moves.txt");      // (tools/arena_replay.py)
                     if (File.Exists(rows)) foreach (var q in File.ReadLines(rows).Select(l => l.Split(' '))) if (q.Length >= 3) a.Rows[ulong.Parse(q[0], NumberStyles.HexNumber)] = (int.Parse(q[1]), int.Parse(q[2]));
                     return a;
                 }
                 catch (Exception e) when (Damaged((e as AggregateException)?.InnerException ?? e)) { why = model + ": " + ((e as AggregateException)?.InnerException ?? e).Message; return null; }
             }
+            // (side by side: a virus scanner looks into each new file when it is first read, a hundred of them took more than a second)
+            static Dictionary<ulong, ReplayMotion> Motions(string folder) => Directory.GetFiles(folder, "*.rva").AsParallel().WithDegreeOfParallelism(8)
+                .Select(f => (Id: ulong.TryParse(Path.GetFileNameWithoutExtension(f), NumberStyles.HexNumber, null, out ulong id) ? id : 0, Motion: ReplayMotion.Read(f)))
+                .Where(m => m.Id != 0 && m.Motion != null).ToDictionary(m => m.Id, m => m.Motion);
             foreach (var p in File.ReadAllLines(list).Select(l => l.Split(' ')))
             {
                 if (p[0] == "object" && p.Length >= 4) made.Called[(int.Parse(p[1]), int.Parse(p[2]))] = p[3];
