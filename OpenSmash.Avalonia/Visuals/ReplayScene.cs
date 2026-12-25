@@ -18,7 +18,9 @@ sealed class ModelTexture
     public static ModelTexture? Read(string file)
     {
         if (!File.Exists(file)) return null;
-        using var read = SKBitmap.Decode(file); return read == null ? null : new(read);
+        // (as it is stored: decoded the usual way, what has no alpha is black, and a solid skin may have none)
+        using var stored = SKCodec.Create(file); if (stored == null) return null;
+        using var read = SKBitmap.Decode(stored, new SKImageInfo(stored.Info.Width, stored.Info.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul)); return read == null ? null : new(read);
     }
     // (a little lighter than they are stored: the game's own lights are stronger than the one here)
     static readonly byte[] Lift = [.. Enumerable.Range(0, 256).Select(i => (byte)MathF.Round(255 * (1 - MathF.Pow(1 - i / 255f, 1.22f))))];

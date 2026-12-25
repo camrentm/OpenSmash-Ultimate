@@ -200,7 +200,7 @@ namespace OpenSmash.Core.Arena
         public Dictionary<(int Category, int Kind), ReplayActor> Objects = new Dictionary<(int, int), ReplayActor>(); public ReplayStage Stage;
         public bool Any => Stage != null || Fighters.Any(f => f != null);
         // (the version of the files: what an older tool made is not read. Ours first, then what SSBU Arena's own viewer uses)
-        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays1"), ("replay_assets", "replays5") };
+        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays2"), ("replay_assets", "replays5") };
         internal static float Number(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
 
         /// <summary>the list of what this match needs, as the tool wrote it, and all of it there; null: still to be made</summary>

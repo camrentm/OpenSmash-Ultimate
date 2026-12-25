@@ -8,7 +8,9 @@ own viewer does not use:
   - every picture's alpha, and looks.txt beside each model: one line per mesh, "<look> <sides>", look: solid, cut (seen through
     along its edges), blend (mixed with what is behind), sides: front or both
   - motions whose tracks are written frame by frame, without compression, and what is shown or hidden for a whole motion (0x2..)
-  - the parts no motion starts without (Mario's hair, Steve's eyes), and the parts of a stage that also cast its shadow (Smashville's floor)
+  - none of the simpler parts the game shows from far away (..._low, ..._middle), where there is the full one too: both would be drawn
+  - the parts calm motions start with (Mario's hair, Steve's eyes, Pac-Man's nose) and none of the others (Yoshi's other eyes), and
+    the parts of a stage that also cast its shadow (Smashville's floor)
 The files get names and a folder of their own, SSBU Arena's are left as they are. Nothing made here is ever uploaded.
 
     OPENSMASH_ARENA_TOOLS=<SSBU Arena>/tools/replay python arena_replay.py --arc <data.arc> --out <folder> --replay <file.ssbv>
@@ -19,12 +21,13 @@ import os
 import re
 import struct
 import sys
+import zlib
 
 sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
 import numpy as np
 import replay_assets as arena
 
-arena.VM, arena.MM, arena.LIST = '_o1', '_om1', 'replays1'
+arena.VM, arena.MM, arena.LIST = '_o2', '_om2', 'replays2'
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
 SAMPLER, MIRRORED = 0xe, 2                     # how a picture goes on past its edges; its number is its picture's and 16 more
@@ -57,7 +60,13 @@ def mirrored(material, picture):
 
 
 mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
-bool_track, vec4_track, wait_visibility = arena.bool_track, arena.vec4_track, arena.wait_visibility
+bool_track, vec4_track, wait_visibility, fighter_of = arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of
+
+
+def seen_from_afar(name, names):
+    """a simpler part for when the fighter is far away, of a part that is there in full"""
+    full = re.sub('_(v?low|middle)$', '', name)
+    return full != name and (full in names or full + '_high' in names)
 
 
 def mesh_data_and_looks(files, *a, **k):
@@ -65,6 +74,8 @@ def mesh_data_and_looks(files, *a, **k):
     materials = {e['label']: e for e in ssbh.parse(files.get('model.numatb'))[2]['entries']}
     looks = {label: look_of(e) for label, e in materials.items()}
     meshes = mesh_data(files, *a, **k)
+    names = {m['name'] for m in meshes}
+    meshes = [m for m in meshes if not seen_from_afar(m['name'], names)]
     for m in meshes:
         m['look'] = 'blend front' if m.get('layer') else looks.get(m['material'], 'solid both')
         if m['tex'] and m['name'].lower().startswith('shadowcast'):      # (left out by its name, but it has a picture: it is seen too)
@@ -77,7 +88,26 @@ def mesh_data_and_looks(files, *a, **k):
 
 
 def texture_with_alpha(data, path, shader=''):
-    return texture_png(data, path, 'kept_alpha')
+    """made smaller here, colours and alpha each on their own: together, what has no alpha would turn black (Little Mac's skin)"""
+    from PIL import Image
+    most, arena.TEX_MAX = arena.TEX_MAX, 1 << 20
+    try:
+        made = texture_png(data, path, 'kept_alpha')
+    finally:
+        arena.TEX_MAX = most
+    if made:
+        with Image.open(path) as im:
+            im.load()
+        if max(im.size) > most:
+            size = [max(1, x * most // max(im.size)) for x in im.size]
+            Image.merge(im.mode, [c.resize(size, Image.BILINEAR) for c in im.split()]).save(path)
+    return made
+
+
+def fighter_with_model(ui40):
+    """Mii fighters have no model among the fighters' files: without a name they are a plain figure, and the rest of the match is made"""
+    name = fighter_of(ui40)
+    return None if name and name.startswith('mii') else name
 
 
 def write_model_and_looks(path, bones, meshes, tex_names):
@@ -106,29 +136,34 @@ def vec4_any_track(data, flags, frame_count):
     return vec4_track(data, once_for_all(flags), frame_count)
 
 
+CALM = 'wait_2 wait_3 wait_4 wait_5 walk_slow walk_middle walk_fast turn squat squat_wait squat_rv landing_light jump_squat run_brake'.split()
+
+
 def shown_standing(arc, tree, fighter):
-    """what a fighter shows standing, and with it the parts its standing motion does not name and no motion starts without"""
+    """what a fighter shows standing, and of the parts its standing motion does not name: those most calm motions start with
+    (the standing one is silent about most faces; attacks have faces of their own)"""
     from brawl import ssbh
     shown = wait_visibility(arc, tree, fighter)
     try:
         files = arena.Files(arc, tree, 'fighter/%s/c00' % fighter, 'fighter/%s/motion/body/c00' % fighter)
-        listed, always_there = files.get('motion_list.bin'), {}
-        for name in {r[0] & arena.M40 for r in arena.motion_rows(listed).values() if r} if listed else ():
+        listed, starts = files.get('motion_list.bin'), {}
+        rows = arena.motion_rows(listed) if listed else {}
+        for name in {r[0] & arena.M40 for r in (rows.get(len(n) << 32 | zlib.crc32(n.encode())) for n in CALM) if r}:
             with contextlib.redirect_stdout(io.StringIO()):      # (it speaks of every file it cannot unpack)
                 data = files.get(name)
             anim = ssbh.parse(data)[2] if data else {'groups': []}
             for node in (n for g in anim['groups'] if g['type'] == 2 for n in g['nodes']):
                 t = node['tracks'][0]
                 b = arena.bool_track(anim['buffer'][t['data_offset']:t['data_offset'] + t['data_size']], t['flags'], t['frame_count'])
-                always_there[node['name']] = always_there.get(node['name'], True) and bool(b) and b[0]
-        return {**{n: True for n, there in always_there.items() if there}, **shown}
+                starts.setdefault(node['name'], []).append(bool(b and b[0]))
+        return {**{n: 2 * sum(on) > len(on) for n, on in starts.items()}, **shown}
     except Exception as e:
         print('shown standing', fighter, e)
         return shown
 
 
 arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
-arena.bool_track, arena.vec4_track, arena.wait_visibility = bool_any_track, vec4_any_track, shown_standing
+arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of = bool_any_track, vec4_any_track, shown_standing, fighter_with_model
 
 if __name__ == '__main__':
     arena.main()
