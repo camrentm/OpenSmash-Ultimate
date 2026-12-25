@@ -21,6 +21,12 @@ int main(int n, char **a) {
     if (why) { printf("%s\n", why); return 0; }
     if (n == 6) { printf("%d%d%d\n", replay_held(atoi(a[2]), atoi(a[3])), replay_after_hold(atoi(a[2]), atoi(a[3])), replay_damage(atoi(a[4]), atoi(a[5]), 1)); return 0; }
     if (n == 3) { ReplayStep now = {0}; now.status = (int16_t)atoi(a[2]); printf("%d%d%d\n", replay_other_motion(&now, now.status, 99, 0) || now.status > 55, replay_other_motion(&now, 0, 99, 1), replay_other_motion(&now, 0, 99, 9)); return 0; }
+    if (n == 5) {
+        ReplayStep at[3] = {{0}};
+        for (int i = 0; i < 3; i++) { at[i].there = 1; at[i].y = (float)atof(a[2 + i]); }
+        printf("%d\n", replay_sudden(&at[0], &at[1], &at[2]) + 2 * replay_sudden(NULL, &at[1], &at[2]));
+        return 0;
+    }
     if (n == 4) { printf("%d\n", replay_far((float)atof(a[2]), (float)atof(a[3]), &s.step[0])); return 0; }
     printf("%u %u\n", s.players, s.frames);
     for (int i = 2; i + 4 < n; i += 5) {        /* player, frame, status, since, plain */
@@ -104,6 +110,14 @@ class ReplayScriptTests(unittest.TestCase):
         self.assertEqual([says(now, game, 0, 9)[:2] for now, game in ((67, 65), (67, 71), (118, 117), (118, 14), (61, 56), (64, 55), (121, 119), (121, 0))],
                          ['10', '00', '10', '00', '01', '00', '01', '00'], 'held in the game too; what comes after a hold')
         self.assertEqual([says(0, 0, off, game)[2] for off, game in ((0, 1), (1, 99), (3, 99), (4, 99), (1, 1))], ['0', '0', '0', '1', '1'], 'not at once, but once both have the hit')
+
+    def test_a_launch_and_a_throw(self):
+        file = os.path.join(self.dir, 'launch.osrp')
+        Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))
+        def says(*of):
+            return subprocess.run([self.exe, file] + [str(v) for v in of], capture_output=True, text=True, timeout=30).stdout.strip()
+        self.assertEqual([says(0, 0, 3), says(3, 6, 8.9), says(0, 4, 4)], ['1', '0', '1'], 'a jump and a landing, not a fall that goes on')
+        self.assertEqual([says(s)[0] for s in (64, 70)], ['1', '1'], 'which throw it is, is set at once')
 
     def test_plain_or_away(self):
         self.assertEqual(self.wants([step(0), step(39)], (1, 0, 99, 1)), [KEEP])

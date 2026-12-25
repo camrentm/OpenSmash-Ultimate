@@ -31,9 +31,8 @@
 #define BOMA "EPNS_26BattleObjectModuleAccessorE"
 #define FN(s) "_ZN3app8lua_bind" s BOMA
 
-int game_fight_on(void);     /* (hle_fight_test.c, as the next two) */
+int game_fight_on(void);     /* (hle_fight_test.c, as the next) */
 int fight_test_entry(Cpu *c, u64 boma);
-int fight_test_const(Cpu *c, const char *name, u64 *value);
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
@@ -108,7 +107,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
         fprintf(stderr, "[replay] player %d begins in line %lld\n", entry + 1, who[entry].lines);
     }
     long long f = ++who[entry].frame;
-    const ReplayStep *now = replay_step(&script, entry, f), *next = replay_step(&script, entry, f + 1);
+    const ReplayStep *now = replay_step(&script, entry, f), *next = replay_step(&script, entry, f + 1), *before = replay_step(&script, entry, f - 1);
     if (!now || !game_fight_on()) { scripts(c, boma, entry, 0); return; }   /* (what comes after the recording is the game's own) */
     if (!next) next = now;
     int status = (int)ask(c, FN("30StatusModule__status_kind_impl"), boma);
@@ -118,12 +117,6 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (want == REPLAY_ASK) {
         const u64 to[2] = {(u64)(i64)next->status, 1};
         scripts(c, boma, entry, 0);
-        if (next->status == REPLAY_THROW) {   /* (which throw it is: the hold's own script leaves it there when a direction is pressed) */
-            static u64 kind;
-            if (!kind && fight_test_const(c, "FIGHTER_STATUS_CATCH_WAIT_WORK_INT_MOTION_KIND", &kind) <= 0) kind = 0;
-            const u64 x[2] = {next->motion & 0xffffffffffull, kind};
-            if (kind) call(c, FN("26WorkModule__set_int64_impl") "li", boma, x, 2, NULL, 0, NULL);
-        }
         call(c, FN("52StatusModule__change_status_request_from_script_impl") "ib", boma, to, 2, NULL, 0, NULL);
         who[entry].asked = next->status;
         who[entry].asked_at = f;
@@ -134,7 +127,8 @@ static void frame(Cpu *c, u64 boma, int entry) {
     if (!now->there || replay_away(now->status)) return;   /* (past the blast zone: the game brings them back itself) */
     /* the place: as long as the game moves them as it did there, they get where they were at the start of this frame. Else (another
      * status or motion, or its own speed is another one) they are led to the end of the move: to where they are after this
-     * frame, without a speed of their own */
+     * frame, without a speed of their own. So they are in the one frame in which a jump or a launch begins, which the game may have
+     * a frame earlier or later, or as another jump */
     const u64 mask = 0xffffffffffull;
     u64 motion = ask(c, FN("30MotionModule__motion_kind_impl"), boma) & mask;
     float at = number(c, FN("24MotionModule__frame_impl"), boma);
@@ -144,7 +138,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
     who[entry].was = now->status;
     if (!in_step || fabsf(x - now->x) + fabsf(y - now->y) > 0.6f) who[entry].led = 1;
     if (replay_held(now->status, status)) who[entry].led = 0;
-    else if (who[entry].led && next->there && !replay_away(next->status)) {
+    else if ((who[entry].led || replay_sudden(before, now, next)) && next->there && !replay_away(next->status)) {
         ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
         stand(c, boma, next);
     } else stand(c, boma, now);
