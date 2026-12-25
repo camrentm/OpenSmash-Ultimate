@@ -91,7 +91,7 @@ public sealed partial class ClassicSurface
             var (names, npx, _) = OptName("Save disk space", px, split - x - OptNameLeft(h, true) - 30 * s);
             bool over = _hover == id || _hover == "" && !InColumn;
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
-            OptSwitch(g, id, SaveDiskOn, x + w - inset - ctl, y + (h - ph) / 2, ctl, ph, true, Hov(id, _hover == id), side ? 16 * s : 0);
+            OptSwitch(g, id, SaveDiskOn, x + w - inset - ctl, y + (h - ph) / 2, ctl, ph, true, Hov(id, _hover == id), side ? SideValue * s : 0);
             Says(id, "Save disk space"); AddHit(id, x, y, w, h);
             string note = OpenSmash.Launcher.UiLocale.Text("Saves about 14 GB, starting with the next build. Leave your game files where they are.");
             bool below = ArtworkTheme.TextWidth(g, note, FB(16 * s)) > W - CornerWidth(W) - 460 * s;   // (too long for what the corner's button and the pad's hints leave of the help bar)
@@ -103,7 +103,7 @@ public sealed partial class ClassicSurface
         if (ShaderRebuildSupported)
         {   // (MainWindow's Shaders.cs: this install's compiled shaders deleted, then prepared again)
             st = PushIn(g, 2);
-            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + 4 * s, y + 4 * s, Math.Min(290 * s, w - 8 * s), 46 * s, can && !_shaderUi && !Busy && Project?.IsBuilt == true);
+            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + EdgeIn * s, y + 4 * s, Math.Min(290 * s, w - 2 * EdgeIn * s), 46 * s, can && !_shaderUi && !Busy && Project?.IsBuilt == true);
             PopFade(g, st);
         }
     }
@@ -131,14 +131,14 @@ public sealed partial class ClassicSurface
         PopFade(g, st);
         bool canCheck = !_updateChecking && !_updateApplying, canBuild = !Busy && canCheck, showApply = _updateState == "available" || _updateApplying;
         string check = _updateState == "checking" ? "Checking\u2026" : "Check for updates";
-        int across = showApply && w > 700 * s ? 3 : 2; float bw = Math.Min(290 * s, (w - (across - 1) * 22 * s - 8 * s) / across);
+        int across = showApply && w > 700 * s ? 3 : 2; float bw = Math.Min(290 * s, (w - (across - 1) * 22 * s - 2 * EdgeIn * s) / across);
         st = PushIn(g, 1);
         // Rebuild action (main's update:build, tools/rebuild-all.ps1): MainWindow.RebuildAll.
-        OptButton(g, "update:build", "Rebuild OpenSmash", "opt:wrench", x + 4 * s, y, bw, bh, canBuild, beside: showApply ? check : "");
-        if (showApply) OptButton(g, "update:check", check, "retry", x + 4 * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Rebuild OpenSmash");
+        OptButton(g, "update:build", "Rebuild OpenSmash", "opt:wrench", x + EdgeIn * s, y, bw, bh, canBuild, beside: showApply ? check : "");
+        if (showApply) OptButton(g, "update:check", check, "retry", x + EdgeIn * s + bw + 22 * s, y, bw, bh, canCheck, beside: "Rebuild OpenSmash");
         // (the log's folder and the project's bug form: Maintenance.cs)
         int at = showApply ? 2 : 1;
-        OptButton(g, "update:report", "Report a problem", "opt:warn", x + 4 * s + at % across * (bw + 22 * s), y + at / across * (bh + 22 * s), bw, bh, Project != null, beside: "Rebuild OpenSmash");
+        OptButton(g, "update:report", "Report a problem", "opt:warn", x + EdgeIn * s + at % across * (bw + 22 * s), y + at / across * (bh + 22 * s), bw, bh, Project != null, beside: "Rebuild OpenSmash");
         PopFade(g, st);
         _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canCheck) : ("update:check", check, "retry", canCheck);
     }

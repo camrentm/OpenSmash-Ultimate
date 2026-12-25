@@ -122,8 +122,8 @@ public sealed partial class ClassicSurface
         string note = lit == 3 ? "Eden fits most rooms. Yuzu is for older ones." : "Your password is never saved.";
         if (tight) at += 6 * s;
         else { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, at, w, 44 * s); at += 54 * s; }
-        OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + 4 * s, at, bw, bh, edit, beside: "Save");
-        OptButton(g, "rooms:save", "Save", "check", x + 22 * s + bw, at, bw, bh, edit, beside: "Check setup");
+        OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + EdgeIn * s, at, bw, bh, edit, beside: "Save");
+        OptButton(g, "rooms:save", "Save", "check", x + (18 + EdgeIn) * s + bw, at, bw, bh, edit, beside: "Check setup");
 
         float cardX = stacked ? x : x + w + 34 * s, cardW = stacked ? pw : pw - w - 34 * s, cardY = stacked ? at + bh + 22 * s : top;
         float logs = (cardW - 62 * s) / 2 - 55 * s;   // (what each log's name gets, beside the other)

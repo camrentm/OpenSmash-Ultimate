@@ -500,7 +500,7 @@ public sealed partial class ClassicSurface
             var st = Enter(0, 90);
             var buttons = new[] { ("ps:delete", "Delete"), ("ps:rename", "Rename"), ("ps:default", isDefault ? "Remove as default" : "Set as default") };
             if (ByPad) buttons = buttons[1..];   // (it has a button of its own for that: PadMenu.cs)
-            float px = 14.5f * s, bh = 40 * s, bgap = 12 * s;
+            float px = 17 * s, bh = 42 * s, bgap = 14 * s;
             var widths = buttons.Select(b => ArtworkTheme.TextWidth(g, b.Item2, FB(px, true)) + 34 * s).ToArray();
             float all = widths.Sum() + bgap * (widths.Length - 1);
             bool beside = all + 220 * s <= rw;

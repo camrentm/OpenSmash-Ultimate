@@ -406,6 +406,8 @@ public sealed partial class ClassicSurface
         Says(c.Id, c.Label); if (c.On || waits) AddHit(c.Id, x, y, w, h);
     }
 
+    // How far in a button stands under a row or a card: their edges are 2 and 2.4 wide, so that both start on one line.
+    const float EdgeIn = .4f;
     // A smaller button: pale with a dark end that holds its mark.
     void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false, string beside = "")   // (beside: what the button next to it says; both in one size)
     {

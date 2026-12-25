@@ -137,6 +137,14 @@ static class SameEverywhereChecks
 
             Open(pages.First(p => p.Name == "Profile").Open); Set("_profSel", "comp:tab:mastery"); Step(); string sounded = Press("south");
             Check(sounded == "Move" && (string)Get("_profSel")! != "comp:tab:mastery", "confirm on Profile's open tab goes on into it, as on a category of Settings");
+            Set("_profSel", "comp:tab:mastery"); Step(); Press("dpdown"); Check((string)Get("_profSel")! == "comp:fighter", "Down from a tab of Profile goes to what its board is chosen by, not past it");
+            Set("_profSel", "comp:tab:replays"); s.Activate("comp:tab:replays"); Step(); Press("dpdown"); string under = (string)Get("_profSel")!;
+            Check(!under.StartsWith("comp:mine:") && !under.StartsWith("community:"), "and never over to the player's card at the left (" + under + ")");
+
+            // a list in Settings is open: LB and RB leave the page under it as it is
+            Open(() => Settings("Game", true)); Press("dpdown"); Press("south");
+            object? list = Get("_openDropdownKey"); int category = (int)Get("_settingsTab")!; Press("rightshoulder"); Press("leftshoulder");
+            Check(list != null && Equals(Get("_openDropdownKey"), list) && (int)Get("_settingsTab")! == category, "LB and RB do not turn the page under an open list of Settings");
 
             Open(() => Settings("Controls", true)); Step(1); string box = s.RemapFocus; string jumped = Press(box == "remap:set:ZR" ? "lefttrigger" : "righttrigger");
             Check(s.RemapFocus != box && jumped == "Move", $"Controls: a trigger that brings the frame to its box is heard as a move ({box} to {s.RemapFocus}: {jumped})");

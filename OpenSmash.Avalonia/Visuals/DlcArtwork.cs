@@ -44,7 +44,7 @@ public sealed partial class ClassicSurface
         float y = PaintInstallCard(g, x, top, w, "opt:more", title, facts.ToArray(), text, failed ? Color.FromArgb(255, 196, 40, 34) : null, DlcBusy ? "retry" : failed ? "opt:warn" : "opt:more") + 34 * s;
         PopFade(g, st);
         st = PushIn(g, 1);
-        OptButton(g, "dlc:folder", "Add a folder", "folder", x + 4 * s, y, Math.Min(250 * s, w - 8 * s), bh, !DlcBusy);
+        OptButton(g, "dlc:folder", "Add a folder", "folder", x + EdgeIn * s, y, Math.Min(250 * s, w - 2 * EdgeIn * s), bh, !DlcBusy);
         PopFade(g, st);
         _corner = ("dlc:files", DlcBusy ? "Reading…" : "Add DLC files", "add", !DlcBusy);
     }

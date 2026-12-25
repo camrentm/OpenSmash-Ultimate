@@ -319,7 +319,7 @@ public sealed partial class ClassicSurface
             // (a narrower page: less room round the names, then only the marks' ends get smaller too, then the names)
             float Names() => Enumerable.Range(0, n).Sum(i => NameWidth(tiles[i].Name, px));
             float left = room - gap * (n - 1) - side * n;
-            if (Names() + pad * n > left) { gap = 8 * s; side = 36 * s; pad = 15 * s; left = room - gap * (n - 1) - side * n; }
+            if (Names() + pad * n > left) { gap = 10 * s; side = 36 * s; pad = 22 * s; left = room - gap * (n - 1) - side * n; }
             // (long names in a narrow window: the mark over the name)
             bool over = Names() * .62f + pad * n > left;
             if (over) { side = 0; pad = 20 * s; left = room - gap * (n - 1); px = 14.5f * s; }
@@ -533,7 +533,7 @@ public sealed partial class ClassicSurface
             float y = 222 * s, bottom = H - (StatusH + 14) * s;
             if (!ModsWide)
             {
-                if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y = Said(x, y + 48 * s, cw - (log ? 110 * s : 0)); if (log) { (logX, logY) = (x + cw - ArtworkTheme.TextWidth(g, "Log", FB(14.5f * s, true)) - 47 * s, y - 24 * s); y += 14 * s; } y += 8 * s; }
+                if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y = Said(x, y + 48 * s, cw - (log ? 110 * s : 0)); if (log) { (logX, logY) = (x + cw - ArtworkTheme.TextWidth(g, "Log", FB(18 * s, true)) - 59 * s, y - 24 * s); y += 14 * s; } y += 8 * s; }
                 else { ArtworkTheme.Label(g, about, FB(16 * s), A(ArtworkTheme.Muted), x, y, 24 * s); y += 32 * s; }
             }
             float rowH = 48 * s, rows = Math.Min(rowH, (bottom - y) / Math.Max(1, items.Length));
@@ -557,10 +557,10 @@ public sealed partial class ClassicSurface
             if (items.Length == 0) PaintEmptyRows(g, x, y + 4 * s, cw, rowH - 7 * s, rowH, 6, busy || !_modsChecked ? "Loading\u2026" : "Nothing here yet. Download gets them all.", busy || !_modsChecked);
             if (log)
             {   // (all that was said while it ran, in a box: only for who asks)
-                float bw = ArtworkTheme.TextWidth(g, "Log", FB(14.5f * s, true)) + 44 * s, bh = 36 * s; bool on = lit == "setup_log";
+                float bw = ArtworkTheme.TextWidth(g, "Log", FB(18 * s, true)) + 56 * s, bh = 44 * s; bool on = lit == "setup_log";
                 if (on) CloseIn(g, logX, logY, bw, bh, since);
                 Color second = ArtworkTheme.Second; ArtworkTheme.Second = PageColor();
-                ArtworkTheme.ButtonAnimated(g, "Log", logX, logY, bw, bh, s, false, on ? 1 : 0, true, 14.5f * s, _alpha, press: Press("setup_log"));
+                ArtworkTheme.ButtonAnimated(g, "Log", logX, logY, bw, bh, s, false, on ? 1 : 0, true, 18 * s, _alpha, press: Press("setup_log"));
                 ArtworkTheme.Second = second;
                 AddHit("setup_log", logX, logY, bw, bh);
                 if (on) _help = "See what the download wrote.";
@@ -858,7 +858,8 @@ public sealed partial class ClassicSurface
                     PaintChevron(g, ddX + pickW - 18 * s, ddY + ddH / 2, isOpen);
                 }
                 var hop = PushHop(g, txx + tw / 2, ry + rowH / 2, Down("modtoggle:" + i) ? -.08f : .16f * Hop(flipped, isOn));
-                ModSwitch(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, isOn || mixed);
+                float pillH = Math.Min(SwitchH * s, rowH - 9 * s);   // (clear of the row's own edge)
+                ModSwitch(g, mixed ? "Some" : isOn ? "On" : "Off", txx, ry + (rowH - pillH) / 2, tw, pillH, isOn || mixed);
                 g.Restore(hop);
                 ModsFlash(g, txx, ry + (rowH - SwitchH * s) / 2, tw, SwitchH * s, flipped);
                 }
