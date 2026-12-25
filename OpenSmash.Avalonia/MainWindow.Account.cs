@@ -257,6 +257,15 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or AccountException) { Updater.Log(root, "crash report not sent: " + e.Message); return false; }
     }
 
+    /// <summary>old reports go, once a start and off the window's thread (OpenSmash.Core CrashReport.Tidy)</summary>
+    internal Task TidyReports()
+    {
+        if (_reportsTidied || _project?.Root is not { } root) return Task.CompletedTask;
+        _reportsTidied = true;
+        return Task.Run(() => CrashReport.Tidy(root, DateTime.UtcNow, s => Updater.Log(root, s)));
+    }
+    bool _reportsTidied;
+
     /// <summary>Settings > Privacy > crash reports: on unless config/crash_reports.txt says off</summary>
     static bool CrashReportsOn(string root)
     {

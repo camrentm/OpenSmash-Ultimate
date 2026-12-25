@@ -31,6 +31,7 @@ static class LongRunChecks
             SteadyClock.Pc = () => { if (!Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref _looks); return Began + Real.Elapsed * _fast + _gone; };
             Awake();
             Questions(Path.Combine(temporary, "questions"));
+            Reports(Path.Combine(temporary, "reports of months"));
             Days(Path.Combine(temporary, "days"), net);
             Session(Path.Combine(temporary, "session"), net);
             if (OperatingSystem.IsLinux()) { Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); QuietLook(Path.Combine(temporary, "quiet"), net); UpdateFirst(Path.Combine(temporary, "first"), net); }
@@ -93,6 +94,50 @@ static class LongRunChecks
         }
         s.GameRunning = true; Check(!Close("WindowClosing") && Says(s) == "Close the game", "closing: a click on X while the game runs is answered"); s.Activate("modal:yes");
         Check(Close("OSShutdown"), "closing: a launcher behind a game does not hold up the PC's shutdown"); if (window.IsVisible) { s.GameRunning = false; window.Close(); }
+    }
+
+    // The reports folder after months: only what is both older than 30 days and not among the newest 20 goes, and nothing that is no report.
+    static void Reports(string root)
+    {
+        Made(root); string dir = Path.Combine(root, "reports"), log = Path.Combine(root, "build", "launcher_update.log"); var now = DateTime.UtcNow;
+        string[] kinds = ["crash", "freeze", "rollback", "stopped"];
+        string Put(string name, double days) { string file = Path.Combine(dir, name); File.WriteAllText(file, "x"); File.SetLastWriteTimeUtc(file, now.AddDays(-days)); return name; }
+        string Name(int i, string kind, string ext = "txt") => kind + "_" + now.AddDays(-i).ToString("yyyyMMdd") + "_" + (100000 + i) + "." + ext;
+        string[] Left() => Directory.EnumerateFileSystemEntries(dir).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal).ToArray();
+        void Tidied(MainWindow window) { if (typeof(MainWindow).GetMethod("TidyReports", Any)?.Invoke(window, null) is not Task task) return; if (!Wait(() => task.IsCompleted)) throw new TimeoutException("FAIL tidy"); task.GetAwaiter().GetResult(); }
+        void Same(string[] wanted, string what) { var left = Left(); Check(left.SequenceEqual(wanted.Order(StringComparer.Ordinal)), what + $" ({left.Length} files, {wanted.Length} expected" + string.Concat(left.Except(wanted).Take(4).Select(f => ", there " + f)) + string.Concat(wanted.Except(left).Take(4).Select(f => ", gone " + f)) + ")"); }
+        void Begin() { if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir); }
+
+        // one every two days, the crashes with their minidumps: the 20 newest reach back 40 days
+        Begin(); var keep = new List<string>();
+        for (int i = 1; i <= 40; i++) { string kind = kinds[i % 4]; var files = new List<string> { Put(Name(2 * i, kind), 2 * i) }; if (kind == "crash") files.Add(Put(Name(2 * i, kind, "dmp"), 2 * i)); if (i <= 20) keep.AddRange(files); }
+        // what is not the game's, however old
+        foreach (string other in new[] { "perf_session.json", "notes.txt", "crash_notes.txt", "crash_20200101_000000.txt.bak", "my crash_20200101_000000.txt", "crash_20200101_000000 (1).txt", "crash_20200101_000000.zip", "crash_2020_1.txt", "replay_20200101_000000.txt" }) keep.Add(Put(other, 900));
+        Directory.CreateDirectory(Path.Combine(dir, "crash_20200101_000001.txt")); keep.Add("crash_20200101_000001.txt");
+        string outside = Path.Combine(root, "outside.txt"), folder = Path.Combine(root, "somewhere else"); File.WriteAllText(outside, "mine"); File.SetLastWriteTimeUtc(outside, now.AddDays(-900));
+        if (!OperatingSystem.IsWindows()) { File.CreateSymbolicLink(Path.Combine(dir, "crash_20200101_000002.txt"), outside); keep.Add("crash_20200101_000002.txt"); }   // (Windows wants a right of its own for one)
+        var window = Opened(root); Tidied(window);
+        Same([.. keep], "reports: of 40 the newest 20 stay with their minidumps, and all that is no report"); Check(File.ReadAllText(outside) == "mine" && File.Exists(log) && File.ReadAllText(log).Contains("old reports: 20 deleted"), "reports: nothing behind a link is touched, and the log says what went");
+        string again = Put("crash_20190101_000000.txt", 2000); Tidied(window); Check(Left().Contains(again), "reports: once a start"); window.Close();
+
+        // more than 20 within 30 days: all of them stay, and the old ones go
+        Begin(); keep.Clear(); for (int i = 0; i < 45; i++) { string file = Put(Name(i, "freeze"), i < 35 ? i * .8 : 31 + i); if (i < 35) keep.Add(file); }
+        window = Opened(root); Tidied(window); window.Close(); Same([.. keep], "reports: 35 of the last 30 days all stay");
+        Begin(); keep.Clear(); for (int i = 0; i < 20; i++) keep.Add(Put(Name(400 + i, "rollback"), 400 + i)); window = Opened(root); Tidied(window); window.Close(); Same([.. keep], "reports: the last 20 stay however old they are");
+
+        // the folder itself is a link to another one, is a file, or is not there
+        if (!OperatingSystem.IsWindows())
+        {
+            for (int i = 20; i < 30; i++) Put(Name(400 + i, "crash"), 400 + i); Directory.Move(dir, folder); Directory.CreateSymbolicLink(dir, folder); int had = Left().Length;
+            window = Opened(root); Tidied(window); window.Close(); Check(Left().Length == had && had == 30, "reports: a folder that is a link is left alone (" + Left().Length + ")"); Directory.Delete(dir); Directory.Move(folder, dir);
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            using var game = Process.Start(new ProcessStartInfo(Path.Combine(root, "build-linux/ssbu"), "300") { WorkingDirectory = root })!; Wait(() => CompleteSave.GameRunning(root)); int had = Left().Length;
+            window = Opened(root); Tidied(window); window.Close(); Check(Left().Length == had, "reports: none goes while a game runs"); game.Kill(); game.WaitForExit();
+            window = Opened(root); Tidied(window); window.Close(); Check(Left().Length == 20, "reports: and at the next start without one they do (" + Left().Length + ")");
+        }
+        Directory.Delete(dir, true); File.WriteAllText(dir, "x"); window = Opened(root); Tidied(window); window.Close(); File.Delete(dir); window = Opened(root); Tidied(window); Check(!Directory.Exists(dir) && !window.Surface.HasPrompt, "reports: no folder, or a file in its place, is nothing to say"); window.Close();
     }
 
     static string Posts(params string[] posts) => "{\"schema\":1,\"notices\":[" + string.Join(",", posts) + "]}";
