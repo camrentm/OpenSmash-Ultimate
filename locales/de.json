@@ -1978,6 +1978,12 @@
     "Could not put your mods back": "Deine Mods sind nicht zurück",
     "The mods you had on before the preset are not back yet. OpenSmash tries again at the next start.": "Die Mods, die vor dem Preset an waren, sind noch nicht zurück. OpenSmash versucht es beim nächsten Start noch einmal.",
     "\"{0}\" has mods that are no longer installed: {1}. Install them again, or take them out of the preset.": "„{0}“ enthält Mods, die nicht mehr installiert sind: {1}. Installiere sie erneut oder nimm sie aus dem Preset.",
-    "A preset is a set of mods to play with. Make one, then add mods to it.": "Ein Preset ist eine Zusammenstellung von Mods zum Spielen. Lege eins an und füge dann Mods hinzu."
+    "A preset is a set of mods to play with. Make one, then add mods to it.": "Ein Preset ist eine Zusammenstellung von Mods zum Spielen. Lege eins an und füge dann Mods hinzu.",
+    "Manage mods": "Mods verwalten",
+    "Your mods, presets, plugins and new mods.": "Deine Mods, Presets, Plugins und neue Mods.",
+    "No preset": "Kein Preset",
+    "No presets yet. Make one to switch sets of mods here.": "Noch keine Presets. Lege eins an, um hier zwischen Mod-Sets zu wechseln.",
+    "Preset {0} of {1}. Press to switch.": "Preset {0} von {1}. Drücken zum Wechseln.",
+    "Play starts what is on in Your mods. Press to switch to a preset.": "„Spielen“ startet, was in „Deine Mods“ an ist. Drücken, um zu einem Preset zu wechseln."
   }
 }

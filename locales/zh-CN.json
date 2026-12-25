@@ -2631,6 +2631,12 @@
     "Could not put your mods back": "无法恢复你的模组",
     "The mods you had on before the preset are not back yet. OpenSmash tries again at the next start.": "使用预设前开启的模组尚未恢复。OpenSmash 下次启动时会再试一次。",
     "\"{0}\" has mods that are no longer installed: {1}. Install them again, or take them out of the preset.": "“{0}”包含已不再安装的模组：{1}。请重新安装，或将其移出预设。",
-    "A preset is a set of mods to play with. Make one, then add mods to it.": "预设是一组游戏时使用的模组。先新建一个，再向其中添加模组。"
+    "A preset is a set of mods to play with. Make one, then add mods to it.": "预设是一组游戏时使用的模组。先新建一个，再向其中添加模组。",
+    "Manage mods": "管理模组",
+    "Your mods, presets, plugins and new mods.": "你的模组、预设、插件和新模组。",
+    "No preset": "无预设",
+    "No presets yet. Make one to switch sets of mods here.": "还没有预设。创建一个后，可在这里切换模组组合。",
+    "Preset {0} of {1}. Press to switch.": "预设 {0}/{1}。按下即可切换。",
+    "Play starts what is on in Your mods. Press to switch to a preset.": "“开始游戏”会启动“你的模组”中已开启的内容。按下可切换到预设。"
   }
 }
