@@ -2154,7 +2154,8 @@ static void making_begin(int kind, u32 sum, u64 vs, u64 ps) {
 static void making_end(void) { if (making_at >= 0 && making_at < MAKING_SLOTS) InterlockedExchange(&making[making_at].busy, 0); }
 
 /* SSBU_VK_SKIP_PIPE: record sums (up to 8 hex digits) and program hashes (more), as the crash reports name them. */
-static u64 skip_pipes[64];
+#define SKIP_PIPES 256
+static u64 skip_pipes[SKIP_PIPES];
 static int nskip_pipes = -1;
 /* (0.6.3) vulkan_skip_auto.txt in the shader cache's folder: the pipelines (record sums; a compute program's hash) the
  * graphics driver's own shader compiler crashed the game on, one a line, written by warm_crash_note when exactly one
@@ -2170,7 +2171,7 @@ static int pipe_skip_listed(u32 sum, u64 vs, u64 ps) {
     if (nskip_pipes < 0) {
         int n = 0;
         const char *e = getenv("SSBU_VK_SKIP_PIPE");
-        for (const char *p = e; p && *p && n < 64;) {
+        for (const char *p = e; p && *p && n < SKIP_PIPES;) {
             char *end;
             if (*p == ',' || *p == ' ' || *p == ';') { p++; continue; }
             unsigned long long v = strtoull(p, &end, 16);
@@ -2187,7 +2188,7 @@ static int pipe_skip_listed(u32 sum, u64 vs, u64 ps) {
             int took = 0;
             if (f) {
                 char ln[64];
-                while (n < 64 && fgets(ln, sizeof ln, f)) {
+                while (n < SKIP_PIPES && fgets(ln, sizeof ln, f)) {
                     unsigned long long v = strtoull(ln, NULL, 16);
                     if (v) { skip_pipes[n++] = v; took++; }
                 }
@@ -2206,6 +2207,31 @@ static int pipe_skip_listed(u32 sum, u64 vs, u64 ps) {
             return 1;
         }
     return 0;
+}
+
+/* One more line of vulkan_skip_auto.txt. Win32 file calls and snprintf only: also the crash handler's report thread's
+ * (auto_skip_note), where the faulting thread may hold the C runtime's locks. */
+static void auto_skip_write(u64 v) {
+    if (auto_skip_off != 0 || !auto_skip_path[0] || !v) return;
+    char text[40];
+    int len = snprintf(text, sizeof text, "%llx\n", (unsigned long long)v);
+    HANDLE f = CreateFileA(auto_skip_path, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD put;
+    WriteFile(f, text, (DWORD)(len > 0 ? len : 0), &put, NULL);
+    CloseHandle(f);
+}
+/* A pipeline (its record sum) or compute program (its hash) left out from now on, in this run and, through the file,
+ * in later ones: one whose compile was given up (compile_gave_up). The list only grows; readers take its length once. */
+static void skip_add(u64 v) {
+    static SRWLOCK adding = SRWLOCK_INIT;
+    pipe_skip_listed(0, 0, 0);   /* (the list and the file's path, if nothing asked yet) */
+    AcquireSRWLockExclusive(&adding);
+    int n = nskip_pipes, have = 0;
+    for (int i = 0; i < n && !have; i++) have = skip_pipes[i] == v;
+    if (!have && n < SKIP_PIPES) { skip_pipes[n] = v; MemoryBarrier(); nskip_pipes = n + 1; }
+    ReleaseSRWLockExclusive(&adding);
+    if (!have) auto_skip_write(v);
 }
 
 static DWORD WINAPI maker_main(void *unused) {
@@ -2250,6 +2276,52 @@ static void makers_start(void) {
         CloseHandle(t);
     }
     if (!nmakers) fprintf(stderr, "[vulkan] no compiler workers could start; compiling synchronously\n");
+}
+
+/* ---- a compile given up (SSBU_VK_COMPILE_GUARD, gpu_vk_landing.c) ----------------------------------------------
+ * NVIDIA's compiler on RTX 50 cards, on some pipelines, walks a list by a count that is not one: first past the top
+ * of the asking thread's stack, then through the driver's own file to its end, where it crashed the game however
+ * much readable memory the landing gave it (gpu_vk_landing.c: both loops, read in the driver's code). So the first
+ * read past the landing's first 64 KB is the sign that this compile cannot end well, and it is given up there: the
+ * fault is left to the handlers of the frames below (the driver's own, if it has one, else the __except here), the
+ * system unwinds the driver's frames, and the pipeline counts as one the driver could not make - its draws are
+ * skipped - and joins the skip list and vulkan_skip_auto.txt, so no later start gives it to the driver.
+ * What the unwinding leaves behind in the driver (memory of the compile; a lock, if it held one there) is not known:
+ * the alternative was the end of the game. SSBU_VK_COMPILE_GUARD=0: as before (the landing takes the read). */
+int vk_landing_guard(int on);        /* gpu_vk_landing.c: this thread gives the driver a compile (1) / has it back (0: 1 if given up) */
+int vk_landing_gave_up(void *info);  /* (the __except filter: takes the fault of a compile given up, nothing else) */
+static volatile LONG64 vk_stat_gave_up;
+static void compile_gave_up(void) {
+    u32 sum = 0;
+    u64 vs = 0, ps = 0;
+    if (making_at >= 0 && making_at < MAKING_SLOTS) { sum = making[making_at].sum; vs = making[making_at].vs; ps = making[making_at].ps; }
+    skip_add(sum ? sum : vs);
+    if (InterlockedIncrement64(&vk_stat_gave_up) <= 20)
+        fprintf(stderr, "[vulkan] the graphics driver's compiler read far past the stack on pipeline %08x (vs %016llx ps %016llx): its compile was "
+                        "given up, and it is left out from now on (draws that need it are skipped; %s)\n",
+                sum, (unsigned long long)vs, (unsigned long long)ps, auto_skip_path[0] ? auto_skip_path : "SSBU_VK_AUTO_SKIP=0: this run only");
+}
+static __declspec(noinline) VkResult guarded_graphics_pipeline(const VkGraphicsPipelineCreateInfo *pci, VkPipeline *p) {
+    volatile VkResult r = VK_ERROR_UNKNOWN;
+    vk_landing_guard(1);
+    __try {
+        r = vkCreateGraphicsPipelines(device, pipeline_cache, 1, pci, NULL, p);
+    } __except (vk_landing_gave_up(GetExceptionInformation())) {
+        r = VK_ERROR_UNKNOWN;
+    }
+    if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
+    return r;
+}
+static __declspec(noinline) VkResult guarded_compute_pipeline(const VkComputePipelineCreateInfo *cpi, VkPipeline *p) {
+    volatile VkResult r = VK_ERROR_UNKNOWN;
+    vk_landing_guard(1);
+    __try {
+        r = vkCreateComputePipelines(device, pipeline_cache, 1, cpi, NULL, p);
+    } __except (vk_landing_gave_up(GetExceptionInformation())) {
+        r = VK_ERROR_UNKNOWN;
+    }
+    if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
+    return r;
 }
 
 /* SSBU_VK_WAIT=1: draws wait for their shaders and pipelines instead (every draw drawn: pictures to
@@ -2660,7 +2732,7 @@ static void shader_make(VShader *s, const char *hlsl) {
         if (nskip_pipes && pipe_skip_listed(0, s->hash, 0)) made = 0;   /* (SSBU_VK_SKIP_PIPE) */
         else {
             making_begin(MAKING_COMPUTE, 0, s->hash, 0);   /* (for a crash report) */
-            made = vkCreateComputePipelines(device, pipeline_cache, 1, &cpi, NULL, &s->compute) == VK_SUCCESS;
+            made = guarded_compute_pipeline(&cpi, &s->compute) == VK_SUCCESS;
             making_end();
             if (!made) fprintf(stderr, "[vulkan] %s: cannot make its pipeline\n", s->name);
         }
@@ -3569,7 +3641,7 @@ static void pipe_make(Pipe *e) {
     }
     u64 t0 = rt_clock_ns();
     making_begin(e->warm ? MAKING_WARM_PIPE : MAKING_PIPE, sum, e->wvs.hash, e->wps.hash);   /* (for a crash report) */
-    VkResult r = vkCreateGraphicsPipelines(device, pipeline_cache, 1, &pci, NULL, &p);
+    VkResult r = guarded_graphics_pipeline(&pci, &p);
     making_end();
     InterlockedAdd64(&pipeline_ns, (LONG64)(rt_clock_ns() - t0));
     if (r != VK_SUCCESS) {
@@ -4499,7 +4571,7 @@ static void warm_load(WarmShader *w) {
             if (nskip_pipes && pipe_skip_listed(0, w->k.hash, 0)) made = 0;   /* (SSBU_VK_SKIP_PIPE) */
             else {
                 making_begin(MAKING_WARM_COMPUTE, 0, w->k.hash, 0);   /* (for a crash report) */
-                made = vkCreateComputePipelines(device, pipeline_cache, 1, &cpi, NULL, &w->compute) == VK_SUCCESS;
+                made = guarded_compute_pipeline(&cpi, &w->compute) == VK_SUCCESS;
                 making_end();
             }
             if (!made) { vkDestroyShaderModule(device, module, NULL); w->compute = VK_NULL_HANDLE; }
@@ -4542,13 +4614,7 @@ static void auto_skip_note(void) {
             own = rt_crash_thread && making[i].tid == rt_crash_thread;
         }
     if ((busy != 1 && !own) || !v) return;
-    char text[40];
-    int len = snprintf(text, sizeof text, "%llx\n", (unsigned long long)v);
-    HANDLE f = CreateFileA(auto_skip_path, FILE_APPEND_DATA, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (f == INVALID_HANDLE_VALUE) return;
-    DWORD put;
-    WriteFile(f, text, (DWORD)(len > 0 ? len : 0), &put, NULL);
-    CloseHandle(f);
+    auto_skip_write(v);
 }
 
 static char warm_marker[1200];

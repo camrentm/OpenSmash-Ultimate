@@ -47,6 +47,18 @@
  * reaches that. So the landing alone does not save such a pipeline: what does is leaving it out (gpu_vk.c's
  * auto_skip_note wrote 4059acc6 to vulkan_skip_auto.txt in that run, as meant). Not known: whether every pipeline
  * that reads far past its stack top goes on to that second loop.
+ *
+ * SSBU_VK_COMPILE_GUARD (with landings 1 and 2), for that:
+ *   0  nothing: the landing takes what is read, as above;
+ *   1  (default) while a compiling thread has a pipeline at the driver (vk_landing_guard, around gpu_vk.c's
+ *      vkCreate*Pipelines), a read past its stack top that the first 64 KB do not take is not taken at all: the
+ *      compile is given up. The fault is left to the frames' own handlers (rt_probing set: host.c's crash handler
+ *      lets it by), gpu_vk.c's __except takes it (vk_landing_gave_up), the system unwinds the driver's frames, and
+ *      the pipeline is left out from then on. A read within the first 64 KB (0.5.3's top + 0 to 8) is taken as before.
+ *   2  also any other access violation inside a driver's compiler (nvgpucomp64.dll, nvoglv64.dll, amdvlk64.dll,
+ *      amdxc64.dll, igvk64.dll, igc64.dll) on such a thread, while it has a pipeline there: for trying whether a
+ *      crash like Kirby's hammer's (gpu_vk.c) can be given up the same way. Not the default: what such a compile
+ *      has already written is not known.
  * With 1 and 2 a crash or freeze report says where the driver's read was (the stack top + offset, which thread) and
  * how far the landings were read (vk_landing_report); a status line says it when a landing grew. This is not
  * reproduced here (no RTX 50 card): tests/test_vk_landing.py checks the mechanism with a made-up reader. */
@@ -62,7 +74,7 @@
 #define CHUNK 0x10000ull   /* (64 KB: the allocation granularity; the first part committed, and each growth) */
 #define WINDOW (16 * CHUNK)   /* (1 MB: what stays committed behind a read that walks up the landing) */
 
-static int mode_v = -1, mb_v, fill_v;
+static int mode_v = -1, mb_v, fill_v, guard_v;
 static void settings(void) {
     if (mode_v >= 0) return;
     const char *e = getenv("SSBU_VK_STACK_LANDING");
@@ -82,6 +94,8 @@ static void settings(void) {
         }
     }
     fill_v = fill;
+    const char *g = getenv("SSBU_VK_COMPILE_GUARD");
+    guard_v = g && *g ? (*g == '0' ? 0 : *g == '2' ? 2 : 1) : 1;
     mode_v = m;
 }
 int vk_landing_mode(void) { settings(); return mode_v; }
@@ -100,6 +114,10 @@ static volatile LONG64 fault_offset;   /* (the read past a top the landing did n
 static volatile DWORD fault_tid;
 static volatile LONG fault_seen;
 static PVOID handler;
+/* a compile at the driver, on this thread (vk_landing_guard), and whether it was given up; how many were */
+extern __declspec(thread) int rt_probing;   /* host.c: its crash handler leaves this thread's fault to the frames' handlers */
+static _Thread_local int guard_armed, guard_gave_up, guard_probing_was;
+static volatile LONG64 n_gave_up, gave_up_offset;
 
 static int fill_part(uint8_t *at, SIZE_T n) {
     if (!VirtualAlloc(at, n, MEM_COMMIT, PAGE_READWRITE)) return 0;
@@ -142,12 +160,39 @@ static int window_take(Landing *l, uint8_t *c) {
  * 64 KB around it (window_take) and the read is done again. Any other fault within reach of a top is noted for
  * the report and left to the other handlers (runtime/host.c's report). Only this thread's own landing is looked at:
  * a thread that is not a compiling one returns at once (the rollback's write tracking faults often). */
+/* (SSBU_VK_COMPILE_GUARD=2) Whether pc is in a graphics driver's shader compiler. */
+static int in_a_compiler(void *pc) {
+    static const char *const compilers[] = {"nvgpucomp64.dll", "nvoglv64.dll", "amdvlk64.dll", "amdxc64.dll", "igvk64.dll", "igc64.dll"};
+    HMODULE mod = NULL;
+    char path[MAX_PATH];
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)pc, &mod)) return 0;
+    DWORD n = GetModuleFileNameA(mod, path, sizeof path);
+    if (!n || n >= sizeof path) return 0;
+    const char *name = strrchr(path, '\\') ? strrchr(path, '\\') + 1 : path;
+    for (unsigned i = 0; i < sizeof compilers / sizeof *compilers; i++)
+        if (!_stricmp(name, compilers[i])) return 1;
+    return 0;
+}
+/* This thread's compile is given up: the fault goes on to the frames' handlers (gpu_vk.c's __except). */
+static LONG give_up(LONG64 offset) {
+    if (!guard_gave_up) { guard_probing_was = rt_probing; InterlockedIncrement64(&n_gave_up); gave_up_offset = offset; }
+    guard_gave_up = 1;
+    rt_probing = 1;
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 static LONG CALLBACK landing_fault(EXCEPTION_POINTERS *e) {
     const EXCEPTION_RECORD *r = e->ExceptionRecord;
     Landing *l = this_landing;
     if (!l || r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
     uint8_t *at = (uint8_t *)r->ExceptionInformation[1];
-    if (at < l->top || at >= l->end + (512ull << 20)) return EXCEPTION_CONTINUE_SEARCH;
+    if (guard_armed && guard_gave_up) return EXCEPTION_CONTINUE_SEARCH;   /* (a fault of the unwinding: not taken twice) */
+    if (at < l->top || at >= l->end + (512ull << 20))
+        return guard_armed && guard_v == 2 && in_a_compiler(r->ExceptionAddress) ? give_up(-1) : EXCEPTION_CONTINUE_SEARCH;
+    if (guard_armed && guard_v && r->ExceptionInformation[0] == 0) {
+        note_farthest((LONG64)(at - l->top));
+        return give_up((LONG64)(at - l->top));
+    }
     if (r->ExceptionInformation[0] == 0 && at >= l->filled && at < l->end && !(at >= l->lo && at < l->hi)) {
         if (window_take(l, (uint8_t *)((uintptr_t)at & ~(uintptr_t)(CHUNK - 1)))) {
             InterlockedIncrement64(&n_grown);
@@ -258,6 +303,23 @@ HANDLE vk_landing_thread(SIZE_T stack, DWORD flags, LPTHREAD_START_ROUTINE fn, v
     return t;
 }
 
+/* Around a compile given to the driver by this thread (gpu_vk.c). on = 0 returns 1 when it was given up, whichever
+ * frame's handler took the fault: gpu_vk.c's (vk_landing_gave_up) or one of the driver's own. */
+int vk_landing_guard(int on) {
+    settings();
+    if (on) { guard_gave_up = 0; guard_armed = mode_v && guard_v; return 0; }
+    guard_armed = 0;
+    if (!guard_gave_up) return 0;
+    guard_gave_up = 0;
+    rt_probing = guard_probing_was;
+    return 1;
+}
+/* gpu_vk.c's __except filter around the driver's call: the fault of a compile given up, and no other. */
+int vk_landing_gave_up(void *info) {
+    (void)info;
+    return guard_armed && guard_gave_up ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH;
+}
+
 /* A crash or freeze report's lines (only snprintf and the line: the faulting thread may hold locks) */
 void vk_landing_report(void (*line)(const char *text)) {
     char text[400];
@@ -266,6 +328,15 @@ void vk_landing_report(void (*line)(const char *text)) {
     if (fault_seen) {
         snprintf(text, sizeof text, "a read past a compiling thread's stack top the landing did not take: thread %lu, at the stack top + 0x%llx\n",
                  (unsigned long)fault_tid, (unsigned long long)fault_offset);
+        line(text);
+    }
+    if (n_gave_up) {
+        if (gave_up_offset >= 0)
+            snprintf(text, sizeof text, "compiles given up at a read past a compiling thread's stack top (SSBU_VK_COMPILE_GUARD=%d): %lld, the last at the stack top + 0x%llx\n",
+                     guard_v, (long long)n_gave_up, (unsigned long long)gave_up_offset);
+        else
+            snprintf(text, sizeof text, "compiles given up (SSBU_VK_COMPILE_GUARD=%d): %lld, the last at a fault inside the driver's compiler\n",
+                     guard_v, (long long)n_gave_up);
         line(text);
     }
     if (mode == 2)
