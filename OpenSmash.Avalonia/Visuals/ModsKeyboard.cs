@@ -56,6 +56,7 @@ public sealed partial class ClassicSurface
             _keys=true;_hover=_modHover="";
             bool level=key is Key.Left or Key.Right;int way=key is Key.Right or Key.Down?1:-1;
             var bar=ModBarIds();
+            if(bar.Length==0)_modBar="";   // (the last mod went while a button over the list was chosen: a controller has none there)
             if(_modBar!="")
             {
                 if(level)_modBar=bar[Math.Clamp(Array.IndexOf(bar,_modBar)+way,0,bar.Length-1)];

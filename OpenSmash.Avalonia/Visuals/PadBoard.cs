@@ -49,9 +49,13 @@ public sealed partial class ClassicSurface
         foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
     }
     void BoardDelete() { if (_board!.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    double _boardDeleted = -9;   // (when a controller last deleted there)
     void BoardKeyDown(Key key)
     {
-        if (key == Key.Escape && _padKey) BoardDelete();
+        // (a controller's back deletes; on an empty box it closes without saving, so that back leads back here too. Not in a row
+        // of quick presses: the one after the last letter would close it, and the next would leave the page.)
+        if (key == Key.Escape && _padKey && _board!.Text.Length == 0 && Now - _boardDeleted > .5) { _boardDeleted = -9; CloseBoard(false); }
+        else if (key == Key.Escape && _padKey) { BoardDelete(); _boardDeleted = Now; }
         else if (key == Key.Escape) CloseBoard(false);
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
