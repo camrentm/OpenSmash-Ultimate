@@ -13,8 +13,9 @@ namespace OpenSmash.Core.Arena
 {
     public static class ReplayGame
     {
-        /// <summary>the game and the replay fit: two fighters and a stage this game has by name</summary>
-        public static bool Fits(ReplayFile r) => r.Players.Count == 2 && ReplayScript.Match(r) != null;
+        /// <summary>the game and the replay fit: two fighters and a stage this game has by name, and nobody who changes into another
+        /// fighter on the way (Pyra and Mythra, the Trainer's Pokémon: hle_replay.c leads the one each player begins with)</summary>
+        public static bool Fits(ReplayFile r) => r.Players.Count == 2 && ReplayScript.Match(r) != null && !r.Frames.Any(f => Enumerable.Range(0, r.Players.Count).Any(i => f.Main[i] == null && f.Of(i) != null));
 
         /// <summary>this build of the game can do it (one made before hle_replay.c would start as for playing, menus and all)</summary>
         public static bool Knows(string executable)

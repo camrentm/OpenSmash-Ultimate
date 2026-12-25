@@ -37,7 +37,7 @@ sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
 import numpy as np
 import replay_assets as arena
 
-arena.VM, arena.MM, arena.LIST = '_o4', '_om4', 'replays6'
+arena.VM, arena.MM, arena.LIST = '_o4', '_om4', 'replays7'
 HOME = 'replay_assets_opensmash'                 # the folder of what is made here (ReplayModels.cs)
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
@@ -124,9 +124,12 @@ def texture_with_alpha(data, path, shader=''):
     return made
 
 
+AS_RECORDED = dict(flame_first='eflame', flame_only='eflame', light_first='elight', light_only='elight')      # (Pyra and Mythra: a match names them without the e)
+
+
 def fighter_with_model(ui40):
     """Mii fighters have no model among the fighters' files: without a name they are a plain figure, and the rest of the match is made"""
-    name = fighter_of(ui40)
+    name = fighter_of(ui40) or next((folder for key, folder in AS_RECORDED.items() if name_hash('ui_chara_' + key) & arena.M40 == ui40), None)
     return None if name and name.startswith('mii') else name
 
 

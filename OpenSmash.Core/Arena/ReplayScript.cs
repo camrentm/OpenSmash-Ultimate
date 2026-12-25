@@ -38,7 +38,7 @@ namespace OpenSmash.Core.Arena
         public static string Match(ReplayFile r)
         {
             var players = Order(r).Take(Most).Select(i => r.Players[i]).ToArray(); if (players.Length < 2 || ReplayNames.StageKey(r.Stage) is not { } stage || players.Any(p => p.Fighter == null)) return null;
-            return string.Join(',', players.Select((p, i) => $"p{i + 1}={p.Fighter},c{i + 1}={p.Colour}").Append("p2=human").Append("stage=" + stage).Append("form=" + (r.StageForm switch { 1 => "battlefield", 2 => "omega", _ => "normal" })).Append("hazards=" + (Moves(r) ? "on" : "off")).Append("items=off").Append(r.Timed ? "stock=99" : "stock=" + Math.Max(1, (int)players.Max(p => Stocks(r, p)))));
+            return string.Join(',', players.Select((p, i) => $"p{i + 1}={ReplayNames.FighterInGame(p.Chara)},c{i + 1}={p.Colour}").Append("p2=human").Append("stage=" + stage).Append("form=" + (r.StageForm switch { 1 => "battlefield", 2 => "omega", _ => "normal" })).Append("hazards=" + (Moves(r) ? "on" : "off")).Append("items=off").Append(r.Timed ? "stock=99" : "stock=" + Math.Max(1, (int)players.Max(p => Stocks(r, p)))));
         }
         // Without hazards a stage comes to rest after the first second or two (Smashville's platform in the middle); with them it goes on.
         static bool Moves(ReplayFile r)
