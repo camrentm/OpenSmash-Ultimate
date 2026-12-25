@@ -281,10 +281,13 @@ static partial class Demo
         for (int i = 0; i < 3 && !s.InColumn; i++) await Keys("B");
         await Page("profile"); Chapter("Profile"); await Rest(2); Still("profile"); if (await Reach("comp:tab:mastery")) await Rest(1.8); Still("mastery"); await Reach("comp:tab:replays"); Chapter("Replays"); await Rest(1.5); await Keys("DDUU."); Still("replays");
         int pick = Math.Max(0, list.Cast<ReplayFile>().ToList().FindIndex(f => watch != "" && f.Path.Contains(watch))); string row = "comp:replay:" + pick;
+        // (replay mode gets the game ready behind the launcher, while the viewer is shown)
+        bool mode = mayChange && await Reach("comp:rmode"); if (mode) { Chapter("Replay mode"); await Sure("comp:rmode"); await Rest(1.5); Still("replay-mode"); if (s.HasPrompt) { Console.WriteLine("!! replay mode says: " + Where()); await Keys("B"); mode = false; } }
         if (await Reach(row))
         {
-            Chapter("Replay viewer"); await Keys("A"); await Rest(11); Still("viewer"); await Keys("Y"); await Rest(4); Still("hitboxes"); await Keys("Y"); await Keys("A"); for (int k = 0; k < 6; k++) await Hold("dpright", .12); await Rest(.5); await Keys("S"); await Rest(2); Still("stats"); await Keys("S."); await Keys("B."); if (s.CurrentView == "replay") await Keys("B.");
+            Chapter("Replay viewer"); await Keys("A"); await Rest(6); Still("viewer"); await Keys("Y"); await Rest(4); Still("hitboxes"); await Keys("Y"); await Keys("A"); for (int k = 0; k < 6; k++) await Hold("dpright", .12); await Rest(.5); await Keys("S"); await Rest(2); Still("stats"); await Keys("S."); await Keys("B."); if (s.CurrentView == "replay") await Keys("B.");
             // the same match in the game itself: Start on its row. The game has the front until it closes by itself after the last frame.
+            if (mode) { Chapter("CUT waiting for the game"); bool ready = await Till(() => s.ReplayMode == ReplayModes.Ready, 200); await Rest(.5); Chapter("The game is ready"); Console.WriteLine("  ready " + ready); await Rest(1); Still("replay-ready"); }
             if (await Reach(row))
             {
                 Chapter("Watch in the game"); guard = false; await Keys("S"); await Rest(1); Still("starting"); if (s.HasPrompt) { Console.WriteLine("!! the launcher says something instead: " + Where()); await Keys("B"); }
@@ -296,6 +299,11 @@ static partial class Demo
                 await Front(); for (int i = 0; i < 3 && s.CurrentView == "replay"; i++) await Keys("B.");
             }
         }
-        await Page("play"); Chapter("Back to Play"); await Rest(2.5); chapters.Add($"{clock.Elapsed.TotalSeconds - began:0.000}\tEND");
+        if (mode && s.ReplayMode != ReplayModes.Off && await Reach("comp:rmode")) { await Sure("comp:rmode"); Still("replay-left"); }
+        await Page("play"); if (mayChange && await Reach("play:open:mods"))
+        {   // (the presets made before, on Play > Modded)
+            Chapter("Modded with a preset"); await Keys("A."); if (await Reach("play:mods:presets")) { await Sure("play:mods:presets"); await Rest(.5); Still("modded-preset"); await Sure("play:mods:presets"); await Rest(.5); } for (int i = 0; i < 4 && Get("_playOpen") as string is { Length: > 0 }; i++) await Keys("B");
+        }
+        Chapter("Back to Play"); await Rest(2.5); chapters.Add($"{clock.Elapsed.TotalSeconds - began:0.000}\tEND");
     }
 }
