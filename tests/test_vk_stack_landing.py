@@ -20,6 +20,7 @@ PRELUDE = r'''
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <psapi.h>
 typedef unsigned char u8;
 typedef unsigned int u32;
 typedef unsigned long long u64;
@@ -27,20 +28,31 @@ typedef unsigned long long u64;
 
 # Threads made as gpu_vk.c's are (vk_landing_thread), all alive at once, their stacks side by side as the makers'.
 # Each reads the 4 bytes at its stack top + OFFSET; SCAN=1: it reads 4-byte words upward from its top
-# until one is all ones (the driver's read as a search), and says where it stopped. The report's lines after.
+# until one is all ones (the driver's read as a search), and says where it stopped. WALK=<bytes>: it reads a word
+# every 12 bytes from its top up to that far past it, as the driver's loop of 2026-12-24 did (152 MB past the top),
+# then one near the top again; what was not all ones is counted. The process's committed memory in MB is the fifth
+# number (the threads still alive: their landings as the walks left them). The report's lines after.
 LANDING_MAIN = r'''
 HANDLE vk_landing_thread(SIZE_T stack, DWORD flags, LPTHREAD_START_ROUTINE fn, void *arg);
 void vk_landing_report(void (*line)(const char *text));
 int vk_landing_status(char *text, size_t n);
 static volatile LONG faults, fine;
 static volatile unsigned last;
-static volatile LONG64 stopped = -1;
+static volatile LONG64 stopped = -1, other;
 static __declspec(noinline) unsigned past(const u8 *p) { return *(volatile const unsigned *)p; }
 static DWORD WINAPI worker(void *arg) {
     const u8 *top = (const u8 *)((NT_TIB *)NtCurrentTeb())->StackBase;
     const char *scan = getenv("SCAN");
     __try {
-        if (scan && *scan == '1') {
+        const char *walk = getenv("WALK");
+        if (walk && *walk) {
+            size_t far = (size_t)strtoull(walk, NULL, 0);
+            LONG64 n = 0;
+            for (size_t at = 0; at < far; at += 12) n += past(top + at) != 0xffffffffu;
+            n += past(top + 0x20000) != 0xffffffffu;   /* (given back behind the walk: read again, filled the same) */
+            InterlockedAdd64(&other, n);
+            last = 0xffffffffu;
+        } else if (scan && *scan == '1') {
             const u8 *p = top;   /* (from the top: the stack below it has words of all ones of its own) */
             while (past(p) != 0xffffffffu) p += 4;
             stopped = (LONG64)(p - top);
@@ -50,7 +62,7 @@ static DWORD WINAPI worker(void *arg) {
         InterlockedIncrement(&fine);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&faults); }
-    Sleep(300);
+    Sleep(getenv("WALK") ? 3000 : 300);
     return 0;
 }
 static void say(const char *text) { printf("REPORT %s", text); }
@@ -59,8 +71,15 @@ int main(void) {
     size_t offset = o ? (size_t)strtoull(o, NULL, 0) : 4;
     HANDLE t[24];
     for (int i = 0; i < 24; i++) t[i] = vk_landing_thread(i == 23 ? 0 : 64ull << 20, i == 23 ? 0 : STACK_SIZE_PARAM_IS_A_RESERVATION, worker, (void *)offset);
+    PROCESS_MEMORY_COUNTERS_EX before = {sizeof before}, after = {sizeof after};
+    K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&before, sizeof before);
+    if (getenv("WALK")) {   /* (measured while the threads are alive, after their walks: all at their last Sleep) */
+        while (fine + faults < 24) Sleep(20);
+        K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&after, sizeof after);
+    }
     WaitForMultipleObjects(24, t, TRUE, INFINITE);
-    printf("%ld %ld %08x %lld\n", fine, faults, last, (long long)stopped);
+    printf("%ld %ld %08x %lld %lld %lld\n", fine, faults, last, (long long)stopped,
+           (long long)((after.PrivateUsage > before.PrivateUsage ? after.PrivateUsage - before.PrivateUsage : 0) >> 20), (long long)other);
     vk_landing_report(say);
     char status[300];
     if (vk_landing_status(status, sizeof status)) printf("STATUS %s", status);
@@ -98,7 +117,7 @@ class StackLandingTests(unittest.TestCase):
         run = subprocess.run([str(self.exe)], capture_output=True, text=True, timeout=120, env={**clean, **env})
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         lines = run.stdout.splitlines()
-        fine, faults, value, stopped = lines[0].split()
+        fine, faults, value, stopped, type(self).grew_mb, type(self).not_ones = lines[0].split()
         return int(fine), int(faults), value, int(stopped), '\n'.join(lines[1:])
 
     @classmethod
@@ -109,7 +128,7 @@ class StackLandingTests(unittest.TestCase):
     def test_default_reads_past_the_top_are_ones(self):
         fine, faults, value, _s, report = self.landing()
         self.assertEqual((fine, faults, value), (24, 0, 'ffffffff'))
-        self.assertIn('SSBU_VK_STACK_LANDING=2, 16 MB, filled with 0xff', report)
+        self.assertIn('SSBU_VK_STACK_LANDING=2, 4096 MB, filled with 0xff', report)
         self.assertIn('24 of their own, 0 shared, 0 none', report)
 
     def test_past_the_first_64_kb_it_grows_as_read(self):
@@ -122,13 +141,26 @@ class StackLandingTests(unittest.TestCase):
         self.assertEqual((fine, faults), (24, 0))
 
     def test_past_the_landing_the_fault_is_named(self):
-        fine, faults, _v, _s, report = self.landing(OFFSET='0x1000004')   # (16 MB + 4: past it)
+        fine, faults, _v, _s, report = self.landing(OFFSET='0x1000004', SSBU_VK_STACK_LANDING_MB='16')   # (16 MB + 4: past it)
         self.assertEqual((fine, faults), (0, 24))
         self.assertIn("a read past a compiling thread's stack top the landing did not take: thread ", report)
         self.assertIn('at the stack top + 0x1000004', report)
         fine, faults, _v, _s, report = self.landing(OFFSET='0x100004', SSBU_VK_STACK_LANDING_MB='1')
         self.assertEqual((fine, faults), (0, 24))
         self.assertIn('1 MB, filled with 0xff', report)
+
+    def test_a_long_read_is_taken_and_holds_1_mb(self):
+        """The crash of 2026-12-24: a word every 12 bytes up to 0x979254c past the top (the old 16 MB landing ended
+        it at the top + 0x1000008). All of it reads as ones, and only the window behind each read stays committed."""
+        fine, faults, value, _s, report = self.landing(WALK='0x979254c')
+        self.assertEqual((fine, faults, value), (24, 0, 'ffffffff'))
+        self.assertEqual(int(self.not_ones), 0)
+        self.assertIn('farthest read the top + 0x9790008', report)   # (the first word in the 64 KB taken last)
+        # (24 threads: 152 MB each would be 3.6 GB; the window is 1 MB each, with the first 64 KB and the stacks' own)
+        self.assertLess(int(self.grew_mb), 64)
+        fine, faults, _v, _s, report = self.landing(WALK='0x979254c', SSBU_VK_STACK_LANDING_MB='16')
+        self.assertEqual((fine, faults), (0, 24))   # (as it was: the fault where the report of that day had it)
+        self.assertIn('at the stack top + 0x1000008', report)
 
     def test_a_search_for_an_end_stops_at_the_top(self):
         """A reader looking for an all-ones word past the top: the landing's first word"""

@@ -15,13 +15,27 @@
  *   0  nothing (before #629);
  *   1  #629: 64 KB of zeros of its own past the top where that address space is free, else, where the bottom of another
  *      of these threads' stacks is there, that one page committed read-only;
- *   2  (default) a landing much larger (SSBU_VK_STACK_LANDING_MB, default 16, 1..256) reserved past the top, its first
- *      64 KB committed and filled when the thread starts, the rest committed as it is read (a vectored handler, the
- *      first one: a read there commits the 64 KB around it, filled the same, and the driver goes on). Filled with
+ *   2  (default) a landing much larger (SSBU_VK_STACK_LANDING_MB, default 4096, 1..32768) reserved past the top, its
+ *      first 64 KB committed and filled when the thread starts, the rest committed as it is read (a vectored handler,
+ *      the first one: a read there commits the 64 KB around it, filled the same, and the driver goes on) and given
+ *      back behind the read: of what is read only the last 1 MB stays committed (the window), so a read of the whole
+ *      landing costs 1 MB of memory, not the landing. Filled with
  *      SSBU_VK_STACK_LANDING_FILL: "ones" (default: 0xff bytes, all-ones words - an end marker in much code, -1 as the
  *      registers showed, and no valid pointer: not canonical), "zero" (as #629), or a byte in hex ("5a"). The
  *      compute preparation's thread gets a 64 MB stack like the others. What is not free past the top (another
  *      stack's bottom) is as mode 1.
+ *
+ * The crash of 2026-12-24 (0.6.x, RTX 5070 Laptop, driver 596.49; the first time the driver's code was looked at: the
+ * 256 bytes around the faulting instruction and the thread's stack, read from the report's minidump on the player's
+ * PC). The read is a loop over an array of 12-byte entries in a 0x4c-byte record the compiler has copied to its
+ * stack, from the record's start to its start + 12 * the count at its offset 0x48, stopping only when the two
+ * addresses are equal. The record on the stack was not such an array: its words looked like another kind of record's,
+ * and the "count" was 0xca1e25 (13 million, near the other words' values), so the loop's end was 152 MB past the
+ * stack's top, and it read the whole 16 MB landing on its way (255 growths, then the fault at the top + 0x1000008).
+ * An entry that reads as -1 takes the loop's "none" branch in the part seen (which is why "ones" is the fill); what
+ * the rest of the loop does was not in the dump. Inferred, not seen: that those values count what the compiler has
+ * made so far in the process (2,052 pipelines then, of 18,088 listed), so that later in a start the read goes
+ * farther - hence 4 GB by default, some 28 times that read. A negative count would never end: no landing takes that.
  * With 1 and 2 a crash or freeze report says where the driver's read was (the stack top + offset, which thread) and
  * how far the landings were read (vk_landing_report); a status line says it when a landing grew. This is not
  * reproduced here (no RTX 50 card): tests/test_vk_landing.py checks the mechanism with a made-up reader. */
@@ -35,6 +49,7 @@
 #include <string.h>
 
 #define CHUNK 0x10000ull   /* (64 KB: the allocation granularity; the first part committed, and each growth) */
+#define WINDOW (16 * CHUNK)   /* (1 MB: what stays committed behind a read that walks up the landing) */
 
 static int mode_v = -1, mb_v, fill_v;
 static void settings(void) {
@@ -43,8 +58,8 @@ static void settings(void) {
     int m = 2;
     if (e && *e) m = *e == '0' ? 0 : *e == '1' && !e[1] ? 1 : 2;
     const char *s = getenv("SSBU_VK_STACK_LANDING_MB");
-    int mb = s && *s ? atoi(s) : 16;
-    mb_v = mb < 1 ? 1 : mb > 256 ? 256 : mb;
+    int mb = s && *s ? atoi(s) : 4096;
+    mb_v = mb < 1 ? 1 : mb > 32768 ? 32768 : mb;
     const char *f = getenv("SSBU_VK_STACK_LANDING_FILL");
     int fill = 0xff;
     if (f && *f) {
@@ -60,9 +75,10 @@ static void settings(void) {
 }
 int vk_landing_mode(void) { settings(); return mode_v; }
 
-/* the landings: a stack top, how far past it is committed, how far it may grow. A thread whose stack is put where an
- * ended one's was (the same top) takes that one's landing on. */
-typedef struct Landing { uint8_t *top, *filled, *end; } Landing;
+/* the landings: a stack top, how far past it is committed from the start, how far it may be read, and the window
+ * [lo, hi) committed behind the read. A thread whose stack is put where an ended one's was (the same top) takes that
+ * one's landing on. */
+typedef struct Landing { uint8_t *top, *filled, *end, *lo, *hi; } Landing;
 static Landing landings[256];
 static volatile LONG nlandings;
 static _Thread_local Landing *this_landing;   /* (this thread's, a compiling thread's) */
@@ -91,8 +107,28 @@ static void note_farthest(LONG64 off) {
     }
 }
 
+/* The 64 KB at c (in the landing's reserved part, not committed) committed and filled. The one after the window's
+ * end makes the window longer, and what is then more than WINDOW behind is given back (the driver's read walks
+ * upward and does not come back); any other starts the window again there, the old one given back - a read of
+ * something given back is taken the same way, filled the same. */
+static int window_take(Landing *l, uint8_t *c) {
+    uint8_t *to = c + CHUNK > l->end ? l->end : c + CHUNK;
+    if (c != l->hi) {
+        if (l->hi > l->lo) VirtualFree(l->lo, (SIZE_T)(l->hi - l->lo), MEM_DECOMMIT);
+        l->lo = l->hi = c;
+    }
+    if (!fill_part(c, (SIZE_T)(to - c))) return 0;
+    l->hi = to;
+    if ((SIZE_T)(l->hi - l->lo) > WINDOW) {
+        uint8_t *keep = l->hi - WINDOW;
+        VirtualFree(l->lo, (SIZE_T)(keep - l->lo), MEM_DECOMMIT);
+        l->lo = keep;
+    }
+    return 1;
+}
+
 /* First of the vectored handlers: a read past this thread's stack top, in its landing's reserved part, commits the
- * landing up to the 64 KB around it and the read is done again. Any other fault within reach of a top is noted for
+ * 64 KB around it (window_take) and the read is done again. Any other fault within reach of a top is noted for
  * the report and left to the other handlers (runtime/host.c's report). Only this thread's own landing is looked at:
  * a thread that is not a compiling one returns at once (the rollback's write tracking faults often). */
 static LONG CALLBACK landing_fault(EXCEPTION_POINTERS *e) {
@@ -100,12 +136,9 @@ static LONG CALLBACK landing_fault(EXCEPTION_POINTERS *e) {
     Landing *l = this_landing;
     if (!l || r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
     uint8_t *at = (uint8_t *)r->ExceptionInformation[1];
-    if (at < l->top || at >= l->top + (512ull << 20)) return EXCEPTION_CONTINUE_SEARCH;
-    if (r->ExceptionInformation[0] == 0 && at >= l->filled && at < l->end) {
-        uint8_t *to = (uint8_t *)(((uintptr_t)at & ~(uintptr_t)(CHUNK - 1)) + CHUNK);
-        if (to > l->end) to = l->end;
-        if (fill_part(l->filled, (SIZE_T)(to - l->filled))) {
-            l->filled = to;
+    if (at < l->top || at >= l->end + (512ull << 20)) return EXCEPTION_CONTINUE_SEARCH;
+    if (r->ExceptionInformation[0] == 0 && at >= l->filled && at < l->end && !(at >= l->lo && at < l->hi)) {
+        if (window_take(l, (uint8_t *)((uintptr_t)at & ~(uintptr_t)(CHUNK - 1)))) {
             InterlockedIncrement64(&n_grown);
             note_farthest((LONG64)(at - l->top));
             return EXCEPTION_CONTINUE_EXECUTION;
@@ -138,14 +171,14 @@ static void landing_make(void) {
     LONG slot = InterlockedIncrement(&nlandings) - 1;
     static Landing spare;   /* (past 256 of them: noted in none, never grown) */
     Landing *l = slot < (LONG)(sizeof landings / sizeof *landings) ? &landings[slot] : &spare;
-    l->top = l->filled = l->end = top;
+    l->top = l->filled = l->end = l->lo = l->hi = top;
     this_landing = l;   /* (from here a fault within reach of the top is noted) */
     if (!VirtualQuery(top, &above, sizeof above)) { InterlockedIncrement64(&n_none); return; }
     if (mode == 2 && above.State == MEM_FREE && above.RegionSize >= CHUNK) {
         SIZE_T want = (SIZE_T)mb_v << 20, size = above.RegionSize < want ? above.RegionSize & ~(SIZE_T)(CHUNK - 1) : want;
         if (VirtualAlloc(top, size, MEM_RESERVE, PAGE_NOACCESS)) {
             if (fill_part(top, CHUNK)) {
-                l->filled = top + CHUNK;
+                l->filled = l->lo = l->hi = top + CHUNK;
                 l->end = top + size;
                 InterlockedIncrement64(&n_own);
                 return;
