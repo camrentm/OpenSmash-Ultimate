@@ -33,6 +33,18 @@ int main(int n, char **a) {
         printf("%d\n", replay_stops(&now, &next, atoi(a[5]), atoi(a[6])));
         return 0;
     }
+    if (n > 2 && !strcmp(a[2], "on")) {         /* recorded status and motion's frame, the game's status and frame */
+        ReplayStep now = {0};
+        now.status = (int16_t)atoi(a[3]); now.motion_frame = (float)atof(a[4]);
+        printf("%d\n", replay_goes_on(&now, atoi(a[5]), (float)atof(a[6])));
+        return 0;
+    }
+    if (n > 2 && !strcmp(a[2], "throws")) {     /* recorded now and next, the motion's frame, the game's status, since */
+        ReplayStep now = {0}, next = {0};
+        now.there = next.there = 1; now.status = (int16_t)atoi(a[3]); next.status = (int16_t)atoi(a[4]); now.motion_frame = (float)atof(a[5]);
+        printf("%d\n", replay_item_throw(&now, &next, atoi(a[6]), atoi(a[7])));
+        return 0;
+    }
     if (n > 2 && !strcmp(a[2], "told")) {
         char text[64], *line[3];
         snprintf(text, sizeof text, "%s", a[3]);
@@ -180,6 +192,14 @@ class ReplayScriptTests(unittest.TestCase):
         self.assertEqual(self.says('stops', 476, 476, 0, 476), '0', 'somebody who is elsewhere may come back')
         self.assertEqual([self.says('stops', 28, 28, 27, 29), self.says('stops', 476, 476, 494, 495), self.says('stops', 28, 28, 27, 28)], ['1', '1', '0'], 'also when the game is behind')
         self.assertEqual(self.says('stops', 73, 73, 0, 4), '0', 'nor where they can not be brought back')
+
+    def test_a_move_that_lands_goes_on(self):
+        self.assertEqual(self.says('on', 476, 18, 476, 17), '1', 'a grenade is not pulled a second time')
+        self.assertEqual([self.says('on', 36, 0, 36, 1), self.says('on', 476, 18, 476, 2), self.says('on', 476, 18, 0, 18)], ['0'] * 3, 'the next hit, another place in it, another move')
+
+    def test_an_item_is_thrown(self):
+        self.assertEqual([self.says('throws', 7, 143, 0, 7, 99), self.says('throws', 143, 143, 2, 7, 2)], ['1', '1'], 'and asked for again when it was not')
+        self.assertEqual([self.says('throws', 143, 143, 1, 7, 1), self.says('throws', 143, 143, 9, 7, 9), self.says('throws', 143, 143, 2, 143, 2), self.says('throws', 143, 0, 2, 7, 2)], ['0'] * 4)
 
     def test_what_a_waiting_game_is_told(self):
         self.assertEqual(self.says('told', 'a b.osrp\np1=mario\r\n945\n'), 'a b.osrp|p1=mario|945')
