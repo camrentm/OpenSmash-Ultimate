@@ -191,12 +191,6 @@ static inline int replay_goes_on(const ReplayStep *now, int status, float at) {
     float off = now->motion_frame - at;
     return status == now->status && now->motion_frame > 1.5f && off < 4 && off > -4;
 }
-/* Whether throwing an item is asked for: in the frame before, as every status, and in the first ones of it as long as the game has not
- * done it (it may not have let them out of a turn or a landing yet). */
-static inline int replay_item_throw(const ReplayStep *now, const ReplayStep *next, int status, long long since) {
-    if (!now->there || !next->there || next->status != REPLAY_ITEM_THROW || status == REPLAY_ITEM_THROW) return 0;
-    return now->status != REPLAY_ITEM_THROW || (now->motion_frame < 8 && since >= 2);
-}
 /* Whether the damage is set to the recorded one. off: for how many frames it has been another one; game, recorded: how many frames ago it
  * changed in the game and in the recording. A hit may land a few frames before or after the recorded one: it is not to count twice, nor
  * to be taken back before its time. Once it has landed in both, only the amount can be wrong. */
