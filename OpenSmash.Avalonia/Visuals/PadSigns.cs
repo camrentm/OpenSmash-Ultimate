@@ -295,6 +295,7 @@ public sealed partial class ClassicSurface
         bool mod = _view == "mods" && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count;
         if (ReplayToDelete != null) { does[pad ? Key.Space : Key.Delete] = "Delete"; if (ReplayGameHere) does[pad ? Key.F10 : Key.G] = "In the game"; }   // (ReplaysArtwork.cs)
         if (PresetToDelete != "") does[pad ? Key.Space : Key.Delete] = "Delete"; else if (PresetModPicked >= 0) does[pad ? Key.Space : Key.Delete] = "Take out";   // (PresetsArtwork.cs)
+        if (DownloadAct is { Length: > 0 } act) does[pad ? Key.Space : Key.Delete] = act;   // (DownloadsArtwork.cs)
         if (!pad) { if (CanReset) does[Key.Delete] = "Reset"; if (mod) does[Key.Delete] = "Remove"; return; }
         if (CanReset) does[Key.Space] = "Reset";
         if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy) does[Key.F10] = "Reset all";
@@ -332,6 +333,7 @@ public sealed partial class ClassicSurface
                 case "setup_modding": return PluginActionIds[Math.Clamp(_sel, 0, PluginActionIds.Length - 1)] is var id && (id == "setup_log" || !_setupModding && !(id == "act:rebuild" && Busy));
                 case "mods": return _modBar != "" || (_sel < ModActionCount ? ModActionIds[_sel] != "act:add" || !Busy : _modLines.Count > 0 && (!ModsHeld || _modPart is "remove" or "folder" or "open"));
                 case "presets": return (_presetFocus == "" ? _presetFramed : _presetFocus) is var at && at != "" && !at.StartsWith("ps:mod:");
+                case DownloadsPage: return false;
                 case "profile": return _fighterPickOpen ? _fighterSel < FighterEntries().Count : _profSel != "";
                 case "settings" when _settingsOpen && !InColumn:
                     if (OnPadPage) return _remapFocus != "" && !_cant.ContainsKey(_remapFocus) && (OnKeyboard || _remap?.Ready == true || !_remapFocus.StartsWith("remap:set:"));

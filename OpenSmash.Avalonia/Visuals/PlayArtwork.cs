@@ -122,6 +122,7 @@ public sealed partial class ClassicSurface
             case Key.Back or Key.Delete when CodeOpen: string had = _roomTyped; RoomErase(key == Key.Delete); if (_roomTyped != had) Sound(MenuSound.Erase); break;
             case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
             case Key.Left or Key.Right when choices[at] == ModdedPresetId && _presets.Presets.Count > 0: NextModdedPreset(key == Key.Left ? -1 : 1); Sound(MenuSound.Move); break;   // (PlayModded.cs: its arrows)
+            case Key.Left or Key.Right when choices[at] == DownloadsId: Bump(key); break;   // (as wide as the menu, which leans: its end lies beside the tile over it)
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 _sel = !_playSpots.Any(p => p.Id == choices[at]) ? Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1)   // (not drawn yet: in their order)
                     : Neighbour(_playSpots, choices[at], key) is { } next && Array.IndexOf(choices, next) is >= 0 and var to ? to : at;   // (Moves.cs)
@@ -848,6 +849,8 @@ public sealed partial class ClassicSurface
     {
         float s = _s, full = bottom - top, v = full / 616, w = W / s;
         Color c = PanelColor(m.Id);
+        // (what is downloading is painted over the menu's pictures: with it in them all of them would be made anew at every percent)
+        if (m.Id == ModsHome) m = m with { Items = [.. m.Items.Select(i => i.Id == DownloadsId ? i with { Label = "Downloads" } : i)] };
         int n = m.Items.Length;
         (float X, float Y)[] Page(params (float X, float Y)[] at) => at.Select(p => (p.X * s, top + p.Y * v)).ToArray();
 
@@ -962,6 +965,11 @@ public sealed partial class ClassicSurface
         }
         else { OnGround(); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (m.Items.FirstOrDefault().Id == "play:room:code") { var shape = Page(tiles[0]); if (sel == 0) Pressable(g, chosen, shape, () => PaintRoomCode(g, shape, c, true)); else PaintRoomCode(g, shape, c, false); }
+        if (m.Id == ModsHome && Array.FindIndex(m.Items, i => i.Id == DownloadsId) is >= 0 and var strips)
+        {
+            var shape = Page(tiles[strips]); Color tint = m.Items[strips].Tint ?? c;
+            if (sel == strips) Pressable(g, chosen, shape, () => PaintDownloadsStrip(g, shape, tint, true)); else PaintDownloadsStrip(g, shape, tint, false);
+        }
         if (live && m.Id != ModsHome) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
         if (live || m.Id == ModsHome)   // (there also while it comes in: ModsMenu.cs)
         {
@@ -1161,7 +1169,7 @@ public sealed partial class ClassicSurface
     TileText[] LayTiles(PlayItem[] items, List<(float X, float Y)[]> tiles, MenuLook look)
     {
         var laid = items.Select((item, i) => LayTile(item, tiles[i], look)).ToArray();
-        bool Dark(int i) => !items[i].Main && items[i].Id != "";
+        bool Dark(int i) => !items[i].Main && items[i].Id is not ("" or DownloadsId);
         return laid.Select((text, i) => Dark(i) && Enumerable.Range(0, items.Length).Where(j => Dark(j) && laid[j].Tall == text.Tall).Min(j => laid[j].Px) is var least && least < text.Px ? LayTile(items[i], tiles[i], look, Math.Max(least, text.Px * .8f)) : text).ToArray();
     }
 
@@ -1171,7 +1179,7 @@ public sealed partial class ClassicSurface
         float s = _s;
         Color bright = look.Lit ?? Vivid(c), above = ArtworkTheme.Mix(bright, Color.Black, .1f);   // (the selected tile runs from this down to bright)
         if (item.Tint is { } tint) { c = tint; if (item.Main) above = Vivid(tint); else { bright = Vivid(tint); above = ArtworkTheme.Mix(bright, Color.Black, .1f); } }
-        bool lit = on && item.On, job = item.Id == "", value = item.Id == ModdedPresetId;   // (a value to switch, not a place to go: PlayModded.cs)
+        bool lit = on && item.On, job = item.Id == "", value = item.Id is ModdedPresetId or DownloadsId;   // (it says how something stands, and is no large way to go: PlayModded.cs, DownloadsArtwork.cs)
         Color dark = ArtworkTheme.Mix(c, Color.Black, item.Tint == null ? look.Dark : .66f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
         if (value) (dark, pale) = (ArtworkTheme.Mix(c, Color.White, .88f), ArtworkTheme.Mix(c, Color.Black, .62f));   // (pale, its words dark)
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
@@ -1211,7 +1219,7 @@ public sealed partial class ClassicSurface
             }
             g.Restore(st);
         }
-        if (!words || item.Id == "play:room:code") return;   // (the code's places: PlayRoom.cs)
+        if (!words || item.Id is "play:room:code" or DownloadsId) return;   // (the code's places: PlayRoom.cs, and words that change all the time: DownloadsArtwork.cs)
         float dim = _alpha; if (!item.On) _alpha *= .4f;
         Color ink = lit || job && item.Main ? Color.White : pale;
         if (!job)
@@ -1228,7 +1236,7 @@ public sealed partial class ClassicSurface
             p.Warp(text.On);
             InkName(g, p, px, ink, lit || job && item.Main ? 1 : 0, Color.Transparent);
         }
-        if (value && text.Lines.Length == 1 && _presets.Presets.Count > 0)
+        if (item.Id == ModdedPresetId && text.Lines.Length == 1 && _presets.Presets.Count > 0)
         {   // (an arrow before and after: it changes. None while there is no preset to change to)
             float px = text.Px, half = NameWidth(UiLocaleText(text.Lines[0]), px) / 2, z = px * .34f, y = text.At[0].Y, gap = px * .9f;
             float left = Math.Min(text.MarkX, text.At[0].X - half) - gap, right = text.At[0].X + half + gap;

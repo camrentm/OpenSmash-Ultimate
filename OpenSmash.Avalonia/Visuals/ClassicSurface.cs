@@ -439,6 +439,7 @@ public sealed partial class ClassicSurface : Control
         else if(_view=="mods")_modScroll=Math.Clamp(_modScroll-(int)Math.Round(WheelWhole(e.Delta.Y,1/40d)*40),0,_modMaxScroll);
         else if(_view=="profile")ReplaysWheel(WheelWhole(e.Delta.Y));   // (ReplaysArtwork.cs)
         else if(_view=="presets")PresetsWheel(WheelWhole(e.Delta.Y),e.GetPosition(this).X);   // (PresetsArtwork.cs)
+        else if(_view==DownloadsPage)DownloadsWheel(WheelWhole(e.Delta.Y));   // (DownloadsArtwork.cs)
         InvalidateVisual();base.OnPointerWheelChanged(e);
     }
     protected override void OnKeyDown(KeyEventArgs e)
@@ -482,6 +483,7 @@ public sealed partial class ClassicSurface : Control
         if(FindKey(e)){e.Handled=true;InvalidateVisual();return;}   // (PcKeys.cs)
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
+        if(!IsInstaller&&_view==DownloadsPage&&!HasPrompt&&HandleDownloadsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (DownloadsArtwork.cs)
         if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)
         if(!IsInstaller&&_view is "play" or ModsHome&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
         if(!IsInstaller&&_view=="news"&&!HasPrompt&&HandleNewsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (NewsArtwork.cs)
@@ -503,6 +505,7 @@ public sealed partial class ClassicSurface : Control
         if(OnPadPage&&_modal==null&&ActivateRemap(id)) { InvalidateVisual();return; } // (ControllerArtwork.cs)
         if(_modal==null&&ActivateRooms(id)) { UpdateNativeControls();InvalidateVisual();return; }   // rooms: RoomsArtwork.cs
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
+        if(_modal==null&&ActivateDownloads(id)) { InvalidateVisual();return; }   // (DownloadsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
         if(id.StartsWith("modal:")) { var prompt=_modal;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:also":prompt?.OnAlso?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;}TellLate(); }
         else if(id.StartsWith("opt:")) { switch(id){case "opt:shortcuts":_optShortcuts=!_optShortcuts;break;case "opt:firewall":_optFirewall=!_optFirewall;break;case "opt:shaders":_optShaders=!_optShaders;break;case "opt:updates":_optUpdates=!_optUpdates;break;case "opt:license":_optLicense=!_optLicense;break;} }
@@ -599,5 +602,5 @@ public sealed partial class ClassicSurface : Control
     void AddHit(string id,float x,float y,float w,float h)=>_hits.Add((id,new(x,y,w,h)));
     void Hit(string id,float x,float y,float w,float h)=>AddHit(id,x,y,w,h);
     /// <summary>where Back and Esc go from a page</summary>
-    string ParentView=>_view switch{"mods" or "mods_browser" or "setup_modding" or "presets"=>ModsHome,"rooms"=>"settings","replay"=>"profile",_=>"play"};
+    string ParentView=>_view switch{"mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage=>ModsHome,"rooms"=>"settings","replay"=>"profile",_=>"play"};
 }
