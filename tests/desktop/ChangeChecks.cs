@@ -36,7 +36,11 @@ static class ChangeChecks
         string first=project.PathIn("first-indexed");Directory.CreateDirectory(Path.Combine(first,"runtime"));Directory.CreateDirectory(Path.Combine(first,"tools"));File.WriteAllText(Path.Combine(first,"tools","os_mods.py"),"");Directory.CreateDirectory(Path.Combine(first,"mods","old"));Directory.CreateDirectory(Path.Combine(first,"mods","dropped"));File.WriteAllText(Path.Combine(first,"mods","mods.json"),"{\"mods\":{\"old\":{}}}");
         Check(new ModChanges(new Project(first,Project.CurrentPlatform)).Scan().SequenceEqual(["dropped"]),"first shared-launcher scan detects additions absent from existing index");
     }
-    static Task Invoke(MainWindow window,string method,params object[] arguments)=>(Task)typeof(MainWindow).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,arguments)!;
+    static Task Invoke(MainWindow window,string method,params object[] arguments)
+    {   // (what is not given stays as the method has it)
+        var m=typeof(MainWindow).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic)!;
+        return (Task)m.Invoke(window,[..arguments,..m.GetParameters().Skip(arguments.Length).Select(p=>p.DefaultValue)])!;
+    }
     static void PumpUntil(Func<bool> done)
     {
         var deadline=DateTime.UtcNow.AddSeconds(20);

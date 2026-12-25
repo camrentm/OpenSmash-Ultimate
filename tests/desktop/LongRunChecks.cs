@@ -53,7 +53,7 @@ static class LongRunChecks
     }
     static MainWindow Opened(string root) { var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 640, Height = 360 }; window.Show(); window.Surface.FrozenTime = 10; return window; }
     static bool Wait(Func<bool> done, double seconds = 20) { var clock = Stopwatch.StartNew(); while (!done()) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(4); if (clock.Elapsed.TotalSeconds > seconds) return false; } return true; }
-    static object? Call(MainWindow window, string method, params object?[] with) => typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, with);
+    static object? Call(MainWindow window, string method, params object?[] with) { var m = typeof(MainWindow).GetMethod(method, Any)!; return m.Invoke(window, [.. with, .. m.GetParameters().Skip(with.Length).Select(p => p.DefaultValue)]); }   // (what is not given stays as the method has it)
     static void Do(MainWindow window, string method, params object?[] with) { var task = (Task)Call(window, method, with)!; if (!Wait(() => task.IsCompleted, 40)) throw new TimeoutException("FAIL " + method); task.GetAwaiter().GetResult(); }
     static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, Any)!.GetValue(of)!;
     static string Says(ClassicSurface s, string part = "Title") => Field<object?>(s, "_modal") is { } m ? (string)m.GetType().GetField(part)!.GetValue(m)! : "";
