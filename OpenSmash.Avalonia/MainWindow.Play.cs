@@ -193,7 +193,7 @@ public sealed partial class MainWindow
         ComeToFront(free); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 
-    void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started)
+    void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started, bool again = true)
     {
         Surface.GameRunning = false; Surface.StartingGame = false;
         // (v0.5.5) a game that could not use its game library, or wrote nothing: reported, its code in the message
@@ -208,7 +208,7 @@ public sealed partial class MainWindow
             // (a preset was played: its list is what the mod was on by, not the player's own switches)
             string? preset = mod == null ? null : Surface.PresetPlayedWith(mod);
             Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : preset != null ? () => TakeOutAfterCrash(preset, mod) : () => _ = TurnOffAfterCrash(mod),
-                again: Surface.PrivatePlay == null, preset != null ? "Take out of preset" : "Turn off the mod");
+                again: again && Surface.PrivatePlay == null, preset != null ? "Take out of preset" : "Turn off the mod");
         }
         ShowAfterGame();
     }

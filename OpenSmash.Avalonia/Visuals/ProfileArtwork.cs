@@ -1186,6 +1186,7 @@ public sealed partial class ClassicSurface
             if (key == Key.Enter && _profSel == "community:shown") { StartTwoWay(_profSel); return true; }
             if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!(ReplaysMove(key) ?? ProfileMove(key))) Bump(key); return true; }
             if (key == Key.Delete && ReplayToDelete is { } replay) { ReplayDelete(replay); return true; }   // (ReplaysArtwork.cs)
+            if (key == Key.G && ReplayGameHere && ReplayToDelete is { } watched) { ReplayInGame(watched.Path); return true; }
             // (on the open tab confirm goes on to what it shows, as from a category in Settings)
             if (key == Key.Enter && _profSel == "comp:tab:" + _profTab) { _keys = true; if (!(ReplaysMove(Key.Down) ?? ProfileMove(Key.Down))) Bump(Key.Down); return true; }
             if (key == Key.Enter && _profSel != "") { Activate(_profSel); return true; }

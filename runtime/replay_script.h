@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { REPLAY_PLAYERS = 4 };
+enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */, REPLAY_THROW = 64, REPLAY_THROWN = 70,
+       REPLAY_SHOWN = 80 /* a fighter's frame lines until the game is shown (display_hide): the picture of who plays whom is over, the count is not */ };
 
 /* One fighter as they are at the start of a frame, before the game moves them on. */
 typedef struct ReplayStep {
@@ -58,19 +59,60 @@ static inline int replay_own(int status) {
            status == 471 || status == 472 || status >= 476;                            /* APPEAL, SMASH_APPEAL, the specials and each fighter's own */
 }
 
+/* Whether they hold somebody or hang on a ledge (`status` is the game's): what comes after that can then be asked for too. */
+static inline int replay_after_hold(int to, int status) {
+    if (to == 60 || to == 61 || to == 64) return status == 56 || status == 58 || status == 60 || status == 61;       /* CATCH_WAIT, CATCH_ATTACK, THROW */
+    return to >= 120 && to <= 123 && (status == 118 || status == 119);                                               /* CLIFF_ATTACK, _CLIMB, _ESCAPE, _JUMP1 */
+}
+/* Whether the game itself holds them in their place, by the hand of another fighter or on a ledge, as in the recording: whoever moved
+ * them then would shake them, or shake them off. */
+static inline int replay_held(int now, int status) {
+    return (now >= 65 && now <= 70 && status >= 65 && status <= 70) || (now >= 117 && now <= 119 && status >= 117 && status <= 119);
+}
+
+/* Whether a fighter is too far from where they have to be to have walked, been hit or been moved there in a frame. */
+static inline int replay_far(float x, float y, const ReplayStep *to) { x -= to->x; y -= to->y; return x * x + y * y > 12 * 12; }
+
+/* Whether a jump begins or ends in this frame, so that their speed changes at once. Not a launch: the game gives that its speed within
+ * the frame, on top of where they are put. */
+static inline int replay_sudden(const ReplayStep *before, const ReplayStep *now, const ReplayStep *next) {
+    if (!before || !before->there || !now->there || !next->there || (now->status != 10 && now->status != 11 && next->status != 11)) return 0;   /* JUMP_SQUAT, JUMP */
+    float x = (next->x - now->x) - (now->x - before->x), y = (next->y - now->y) - (now->y - before->y);
+    return x * x + y * y > 1.5f * 1.5f;
+}
+
+/* Whether the recorded motion of a status the game is not in can be set. A fighter who is thrown plays a motion through the one who
+ * throws them, and without that one the game reads nothing at its address: they keep the pose they were held in. The same for what
+ * other fighters' moves do to them, whose statuses come after CLIFF_ESCAPE. */
+static inline int replay_bare(int status) {
+    return replay_own(status) || (status >= 56 && status <= 64) || (status >= 65 && status <= 69) || (status >= 71 && status <= 79) || (status >= 91 && status <= 125);
+}
+
 typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
-enum { REPLAY_OWN = 3 };
+enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5, REPLAY_HITS = 3 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
 static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *next, int status, long long since, int plain) {
     if (plain || !now->there || !next->there) return REPLAY_KEEP;
-    if (next->status != now->status) return replay_own(next->status) && next->status != status ? REPLAY_ASK : REPLAY_KEEP;
+    if (next->status != now->status) return (replay_own(next->status) || replay_after_hold(next->status, status)) && next->status != status ? REPLAY_ASK : REPLAY_KEEP;
     /* the game went elsewhere by itself: asked for again, not in every frame */
-    if (status != now->status && now->status != 181 && replay_own(now->status) && since > REPLAY_OWN * 2) return REPLAY_ASK;
+    if (status != now->status && now->status != 181 && (replay_own(now->status) || replay_after_hold(now->status, status)) && since > REPLAY_OWN * 2) return REPLAY_ASK;
     return since < 1 ? REPLAY_LEAVE : REPLAY_KEEP;
 }
-/* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. */
-static inline int replay_other_motion(const ReplayStep *now, int status, long long since) {
+/* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. wrong: for how
+ * many frames the game has had another status. A grab may get hold a frame or two later here, which it can't once its motion is gone. */
+static inline int replay_other_motion(const ReplayStep *now, int status, long long since, int wrong) {
+    /* (the game throws forward, as nobody presses a direction; which throw it was is said by the motions of both) */
+    if (status == now->status && (status == REPLAY_THROW || status == REPLAY_THROWN)) return since >= 1;
+    if (wrong <= REPLAY_HOLDS && ((now->status >= 56 && now->status <= 70) || (now->status >= 117 && now->status <= 119))) return 0;
+    if (replay_held(now->status, status)) return 0;
+    if (status != now->status && !replay_bare(now->status)) return 0;
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
+}
+/* Whether the damage is set to the recorded one. off: for how many frames it has been another one; game, recorded: how many frames ago it
+ * changed in the game and in the recording. A hit may land a few frames before or after the recorded one: it is not to count twice, nor
+ * to be taken back before its time. Once it has landed in both, only the amount can be wrong. */
+static inline int replay_damage(int off, long long game, long long recorded) {
+    return off > REPLAY_HITS || (off > 0 && game <= REPLAY_HITS && recorded <= REPLAY_HITS);
 }
 /* How fast a motion has to run in this frame to be where the recording is in the next one: at most a frame is made up for. */
 static inline float replay_rate(float at, float now, float next) {

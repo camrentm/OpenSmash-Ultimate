@@ -8,10 +8,12 @@ own viewer does not use:
   - every picture's alpha, and looks.txt beside each model: one line per mesh, "<look> <sides>", look: solid, cut (seen through
     along its edges), blend (mixed with what is behind), sides: front or both
   - motions whose tracks are written frame by frame, without compression, and what is shown or hidden for a whole motion (0x2..)
+  - bones a motion says to leave as they rest, in place, turn or size (thrown fighters: their parts all fell into one point)
   - none of the simpler parts the game shows from far away (..._low, ..._middle), where there is the full one too: both would be drawn
   - moves.txt beside the motions: "<motion> <flags> <blend frames>" per line, from the game's own list, and the motions a fighter
     falls and stands with even if the file never names them: the game mixes them in
   - every fighter's size from the game's own parameters (measured on the hurt boxes, the Ice Climbers came out too large)
+  - helpers.txt beside each model: the bones no motion turns, which the game turns after others (elbows, knees, shoulders)
   - Steve's tools, blocks and crafting table: all their materials are hidden until the game picks one. Which one is not recorded, so
     it is always the same
   - the parts calm motions start with (Mario's hair, Steve's eyes, Pac-Man's nose) and none of the others (Yoshi's other eyes), and
@@ -33,7 +35,7 @@ sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
 import numpy as np
 import replay_assets as arena
 
-arena.VM, arena.MM, arena.LIST = '_o3', '_om3', 'replays3'
+arena.VM, arena.MM, arena.LIST = '_o4', '_om4', 'replays5'
 HOME = 'replay_assets_opensmash'                 # the folder of what is made here (ReplayModels.cs)
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
@@ -69,6 +71,7 @@ def mirrored(material, picture):
 mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
 bool_track, vec4_track, wait_visibility, fighter_of = arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of
 write_files_motions, replay_needs, scale_of, make_object = arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object
+write_files_model, write_motion = arena.write_files_model, arena.write_motion
 
 SHOWN = dict(pickel_sword='swordiron', pickel_axe='axeiron', pickel_pick='pickiron', pickel_shovel='shoveliron', pickel_fishingrod='fishrod', pickel_table='table', pickelobject='stone_00')
 making = ''                                    # the weapon or item whose model is being made
@@ -131,6 +134,39 @@ def write_model_and_looks(path, bones, meshes, tex_names):
     write_model(path, bones, meshes, tex_names)
 
 
+def helper_rows(data, bone_of):
+    """model.nuhlpb, the bones that go after others: "aim <the bone it points to> <bone> -1 <numbers>", "orient <the bone it follows> <bone> <the bone both are seen from> <numbers>".
+    The numbers as the file has them: aim: the axis that points, the one that stays up, two turns; orient: how much of each axis, two turns"""
+    from brawl import ssbh
+    names = [('n%d' % i, ssbh.STR(4)) for i in range(7)]
+    numbers = [('f%02d' % i, 'f32') for i in range(20)]
+    aims = ssbh.A(ssbh.S(*names, ('a', 'u32'), ('b', 'u32'), *numbers))
+    orients = ssbh.A(ssbh.S(*names[:5], ('type', 'u32'), *numbers[:17]))
+    if data[:4] != b'HBSS' or struct.unpack_from('<HH', data, 0x14) != (1, 1):
+        raise ValueError('not a list of helper bones this tool knows')
+    of, rows = ssbh.read(data, 0x18, ssbh.S(('aims', aims), ('orients', orients))), []
+    for kind, source, target, seen, count in (('aims', 'n1', 'n5', '', 14), ('orients', 'n3', 'n4', 'n1', 11)):
+        for e in of[kind]:
+            if e[source] in bone_of and e[target] in bone_of and (not seen or e[seen] in bone_of):
+                rows.append(' '.join([kind[:-1], str(bone_of[e[source]]), str(bone_of[e[target]]), str(bone_of.get(e.get(seen), -1))] + ['%.7g' % e[n] for n, _ in numbers[:count]]))
+    return list(dict.fromkeys(rows))          # (some have the same row twice)
+
+
+def write_files_model_and_helpers(files, d, *a, **k):
+    made = write_files_model(files, d, *a, **k)
+    try:
+        data = files.get('model.nuhlpb')
+        if data:
+            with open(os.path.join(d, 'names.txt')) as f:
+                bone_of = {name: i for i, name in enumerate(f.read().split('\n'))}
+            rows = helper_rows(data, bone_of)
+            with open(os.path.join(d, 'helpers.txt'), 'w') as f:
+                f.write(''.join(r + '\n' for r in rows))
+    except Exception as e:                    # (without them the bones stay as they rest: as good as before)
+        print('helper bones', d, e)
+    return made
+
+
 def make_object_and_material(arc, tree, cat, kind, *a, **k):
     global making
     making = arena.object_place(cat, kind)[0]
@@ -140,7 +176,59 @@ def make_object_and_material(arc, tree, cat, kind, *a, **k):
         making = ''
 
 
+def at_rest(local):
+    """scale, quaternion and translation of a bone's own matrix (rows, the place in the last one)"""
+    m = np.array(struct.unpack('<16f', local)).reshape(4, 4)
+    size = np.linalg.norm(m[:3, :3], axis=1)
+    if np.linalg.det(m[:3, :3]) < 0:
+        size = -size
+    r = (m[:3, :3] / size[:, None]).T
+    w, x, y, z = (np.sqrt(max(0, 1 + a * r[0, 0] + b * r[1, 1] + c * r[2, 2])) / 2 for a, b, c in ((1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)))
+    most = int(np.argmax((w, x, y, z)))       # (the others by it, as their signs count)
+    if most == 0:
+        x, y, z = (r[2, 1] - r[1, 2]) / (4 * w), (r[0, 2] - r[2, 0]) / (4 * w), (r[1, 0] - r[0, 1]) / (4 * w)
+    elif most == 1:
+        w, y, z = (r[2, 1] - r[1, 2]) / (4 * x), (r[0, 1] + r[1, 0]) / (4 * x), (r[0, 2] + r[2, 0]) / (4 * x)
+    elif most == 2:
+        w, x, z = (r[0, 2] - r[2, 0]) / (4 * y), (r[0, 1] + r[1, 0]) / (4 * y), (r[1, 2] + r[2, 1]) / (4 * y)
+    else:
+        w, x, y = (r[1, 0] - r[0, 1]) / (4 * z), (r[0, 2] + r[2, 0]) / (4 * z), (r[1, 2] + r[2, 1]) / (4 * z)
+    return [*size, x, y, z, w, *m[3, :3]]
+
+
+rests = {}                                    # the bones of the model whose motions are being written, as they rest
+RESTS = (1, slice(7, 10)), (2, slice(3, 7)), (4, slice(0, 3))      # a track's transform flags: place, turn, size are the skeleton's
+
+
+def write_motion_and_rests(path, anim, bone_of):
+    buffer = bytearray(anim['buffer'])
+    for t, rest in ((n['tracks'][0], rests.get(n['name'])) for g in anim['groups'] if g['type'] == 1 for n in g['nodes'] if n['tracks']):
+        if rest is None or not t.get('transform_flags', 0) & 7:
+            continue
+        a = decode_any_track(bytes(buffer[t['data_offset']:t['data_offset'] + t['data_size']]), t['flags'], t['frame_count'])
+        if a is None:
+            continue
+        rows = np.zeros((len(a), 11), '<f4')
+        rows[:, :10] = a
+        for bit, part in RESTS:
+            if t['transform_flags'] & bit:
+                rows[:, part] = rest[part]
+        data = rows.tobytes()                 # (written behind the others, plain: one row a frame, or one for all)
+        t.update(data_offset=len(buffer), data_size=len(data), flags=t['flags'] & 0xff | (0x100 if len(a) == t['frame_count'] else 0x500))
+        buffer += data
+    write_motion(path, dict(anim, buffer=bytes(buffer)), bone_of)
+
+
 def write_motions_and_rows(files, model, missing, folder):
+    rests.clear()
+    try:
+        from brawl import ssbh
+        data = model.get('model.nusktb')
+        if data:
+            bones = ssbh.parse(data)[2]
+            rests.update((b['name'], at_rest(bones['local'][i])) for i, b in enumerate(bones['bone_entries']))
+    except Exception as e:                    # (without them the motions are as SSBU Arena's tool has them)
+        print('bones at rest', folder, e)
     made, listed, rows = write_files_motions(files, model, missing, folder), files.get('motion_list.bin'), []
     if listed is not None:
         p = 24
@@ -235,6 +323,7 @@ def shown_standing(arc, tree, fighter):
 arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
 arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of = bool_any_track, vec4_any_track, shown_standing, fighter_with_model
 arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object = write_motions_and_rows, needs_and_mixed_in, size_of, make_object_and_material
+arena.write_files_model, arena.write_motion = write_files_model_and_helpers, write_motion_and_rests
 
 
 def forget_older(out):

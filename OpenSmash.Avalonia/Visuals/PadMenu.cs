@@ -212,6 +212,7 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && PresetModPicked is >= 0 and var out_) { Activate("ps:out:" + out_); InvalidateVisual(); }
                 else if (key == Key.F10 && PresetToPlay is { } play) PresetPlay(play);   // (PresetsArtwork.cs)
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
+                else if (key == Key.F10 && ReplayGameHere && ReplayToDelete is { } watched) ReplayInGame(watched.Path);   // (ReplayArtwork.cs)
                 else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
                 else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
                 return;
