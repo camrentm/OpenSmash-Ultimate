@@ -1284,6 +1284,7 @@
     "Controllers in background": "백그라운드에서 컨트롤러",
     "Open controllers.ini": "controllers.ini 열기",
     "Send setup error reports": "설치 오류 보고서 보내기",
+    "Only with crash reports on.": "오류 보고서가 켜져 있을 때만 보냅니다.",
     "Change game files": "게임 파일 변경",
     "Remap": "재지정",
     "Edit": "편집",

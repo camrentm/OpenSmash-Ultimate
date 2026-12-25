@@ -2,6 +2,7 @@ using System.Drawing;
 using Avalonia.Headless;
 using Avalonia.Input;
 using OpenSmash;
+using OpenSmash.Core;
 using OpenSmash.Launcher;
 using OpenSmash.Visuals;
 
@@ -54,7 +55,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -89,5 +90,15 @@ static class RowStateChecks
         Grey(p, "Game", "unlock_fighters", "Complete save already unlocks them.");
         p.S.ChangeSetting("complete_save", "off"); Check(On(p, "unlock_fighters") && p["unlock_fighters"] == "off" && Stops(p, "Game").Contains("unlock_fighters"), "unlock_fighters: without Complete save it is there again with its value");
         p.S.ChangeSetting("complete_save", "on"); Check(!On(p, "unlock_fighters") && p.Text("unlock_fighters.txt") == "off\n", "unlock_fighters: its file is not touched");
+    }
+
+    static void Reports(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "reports", ("crash_reports.txt", "off\n"));
+        Check(!SetupReport.Enabled(p.Root) && SetupReport.SettingOn(p.Root), "setup_reports: with crash reports off none are sent, whatever it says itself");
+        p.Tab("Privacy"); Point(p, "setup_reports"); p.Shot("reports");
+        Grey(p, "Privacy", "setup_reports", "Only with crash reports on.");
+        Check(p.Text("setup_reports.txt") == "", "setup_reports: its file is not made");
+        p.S.ChangeSetting("reports", "on"); Check(On(p, "setup_reports") && p["setup_reports"] == "on" && SetupReport.Enabled(p.Root) && Stops(p, "Privacy").Contains("setup_reports"), "setup_reports: with crash reports on it is there again with its value");
     }
 }

@@ -1285,6 +1285,7 @@
     "Controllers in background": "Controller im Hintergrund",
     "Open controllers.ini": "controllers.ini öffnen",
     "Send setup error reports": "Einrichtungsfehler melden",
+    "Only with crash reports on.": "Nur mit eingeschalteten Absturzberichten.",
     "Change game files": "Spieldateien ändern",
     "Remap": "Neu belegen",
     "Edit": "Bearbeiten",

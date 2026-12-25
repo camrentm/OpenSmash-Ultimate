@@ -15,6 +15,7 @@ public sealed partial class ClassicSurface
             case "unlock_fighters": return "Complete save already unlocks them.";
             case "name" or "net_ping" or "online_delay":
                 return RoomMode ? "Not used in Yuzu rooms." : "Not used offline.";
+            case "setup_reports": return "Only with crash reports on.";
             default: return "";
         }
     }

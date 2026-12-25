@@ -1285,6 +1285,7 @@
     "Controllers in background": "Manettes en arrière-plan",
     "Open controllers.ini": "Ouvrir controllers.ini",
     "Send setup error reports": "Envoyer les rapports d'erreur d'installation",
+    "Only with crash reports on.": "Seulement avec les rapports de plantage activés.",
     "Change game files": "Changer les fichiers du jeu",
     "Remap": "Réassigner",
     "Edit": "Modifier",

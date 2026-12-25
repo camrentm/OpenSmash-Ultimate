@@ -1284,6 +1284,7 @@
     "Controllers in background": "バックグラウンドでコントローラー",
     "Open controllers.ini": "controllers.ini を開く",
     "Send setup error reports": "セットアップのエラーレポートを送信",
+    "Only with crash reports on.": "クラッシュレポートがオンのときだけ送信します。",
     "Change game files": "ゲームファイルを変更",
     "Remap": "割り当て",
     "Edit": "編集",

@@ -151,6 +151,7 @@ void InitializeSettings() {
             if (s.Key == "preload_shaders") return Project?.IsBuilt == true;
             if (s.Key == "window_size") return _iniValues.GetValueOrDefault("window", SettingDefaults.Of("window")) == "windowed";   // (as the game's own menu: gpu_menu.c R_SIZE)
             if (s.Key == "game_files") return Project?.IsBuilt == true && !Busy;
+            if (s.Key == "setup_reports") return _iniValues.GetValueOrDefault("reports", "on") != "off";   // (that one stops both: SetupReport.cs Enabled)
             string lobby = _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official);
             // (the Online rows: OpenSmash.Core.OnlineSettings, the same in every launcher. The official servers are relay
             // only: no Direct connections; the official lobby has no code and no server of one's own; the region is the
