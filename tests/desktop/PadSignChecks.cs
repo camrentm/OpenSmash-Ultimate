@@ -110,7 +110,7 @@ static class PadSignChecks
 
             // back in a box is named as the answer that it gives
             pages[^1].Open(); Use(One); var asks = s.Hints(); string no = (string)Get("_modal")!.GetType().GetField("No", Any)!.GetValue(Get("_modal"))!;
-            Check(asks.Length == 2 && asks[1].What == no && asks[1].Signs[0].Text == "B", $"B in a question is its answer {no}"); Press(One, "east"); Check(!s.HasPrompt, "and gives it");
+            Check(asks.Length == 2 && asks[1].What == no && asks[1].Signs[0].Text == "B", $"B in a question is its answer {no}"); s.PollMenuPads(); Press(One, "east"); Check(!s.HasPrompt, "and gives it");
 
             // confirm is shown only where it does something
             UiLocale.Select("en"); (window.Width, window.Height) = (1280, 720); Use(One); s.SetNews([]); s.Navigate("news"); Frame();
