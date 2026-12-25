@@ -410,6 +410,10 @@ static class OddAnswerChecks
         net.Odd = (p, _) => p.StartsWith("/rest/v1/profiles") ? Text("{\"code\":\"PGRST303\",\"message\":\"JWT issued at future\"}", 401) : null; File.WriteAllText(session, "kept"); window = Opened(root); window.AccountInit(root); c = window.Surface.Community; Do(window, "AccountTakeUp", root, false);
         Check(!c.SignedIn && c.Unreachable && File.Exists(session), "a good session whose profile is refused for a moment is kept"); window.Close();
 
+        // Sign out is for this PC: the accounts server (Supabase) ends every session of the account unless it is told which
+        net.Odd = (_, _) => null; window = In(); net.Asked.Clear(); Do(window, "AccountAction", "community:signout", root); Wait(() => net.Count("/auth/v1/logout") > 0, 5); var outs = net.Asked.Where(a => a.StartsWith("/auth/v1/logout")).ToArray();
+        Check(outs is ["/auth/v1/logout?scope=local"] && !window.Surface.Community.SignedIn && !File.Exists(session), "signing out ends this PC's session only (" + string.Join(" ", outs) + ")"); window.Close();
+
         // signed out while a renewal, and while a ticket, is on its way
         foreach (string slow in new[] { "/auth/v1/token", "/rest/v1/rpc/lobby_ticket" })
         {

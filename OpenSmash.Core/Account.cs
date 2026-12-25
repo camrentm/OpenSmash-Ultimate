@@ -305,12 +305,14 @@ namespace OpenSmash.Core
             s.Write(body, 0, body.Length);
         }
 
+        /// <summary>this PC's session ended, here and at the accounts server; other PCs, the website and SSBU Arena stay signed in</summary>
         public async Task SignOutAsync()
         {
             // (this PC first: without a connection the request takes up to 20 s to fail, and the player stayed signed in for it)
             string was = access;
             SignOutLocal();
-            if (was != null) try { await RequestAsync("POST", "/auth/v1/logout", "{}", was); } catch { }
+            // (Supabase's default scope is "global": every session of the account)
+            if (was != null) try { await RequestAsync("POST", "/auth/v1/logout?scope=local", "{}", was); } catch { }
         }
 
         void SignOutLocal()
