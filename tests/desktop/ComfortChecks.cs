@@ -58,6 +58,15 @@ static class ComfortChecks
             File.Delete(ini); s.SetLaunchMode("vanilla"); Check(!File.Exists(ini), "who never plays in a room has nothing written for it");
         }
         finally { MainWindow.AsksForController = asks; }
+
+        // ---- F11 and Alt+Enter: the window as large as the screen, and back ----
+        s.Navigate("play"); s.OpenPlayMenu("vanilla"); Step(); asked.Clear();
+        Key(PhysicalKey.Enter, RawInputModifiers.Alt); Check(asked.SequenceEqual(["max"]), "Alt+Enter on Play makes the window large and does not start the game");
+        Key(PhysicalKey.F11); Check(asked.SequenceEqual(["max", "max"]), "F11 too");
+        asked.Clear(); for (int i = 0; i < 5; i++) window.KeyPressQwerty(PhysicalKey.F11, 0); Check(asked.SequenceEqual(["max"]), "held down it does so once"); window.KeyReleaseQwerty(PhysicalKey.F11, 0);
+        Key(PhysicalKey.F11); Check(asked.Count == 2, "and again after it was let go"); asked.Clear(); Key(PhysicalKey.Enter); Check(asked.SequenceEqual(["play"]), "Enter alone still plays");
+        s.Navigate("mods"); s.Alert("Title", "Words"); Step(); asked.Clear(); Key(PhysicalKey.F11); Check(asked.SequenceEqual(["max"]) && s.HasPrompt, "over a box it leaves the box open"); Key(PhysicalKey.Escape);
+        window.KeyPressQwerty(PhysicalKey.F11, 0); s.FrozenTime += 3; asked.Clear(); window.KeyPressQwerty(PhysicalKey.F11, 0); window.KeyReleaseQwerty(PhysicalKey.F11, 0); Check(asked.SequenceEqual(["max"]), "one that was let go over another window is not taken for held");
         window.Close();
     }
 }

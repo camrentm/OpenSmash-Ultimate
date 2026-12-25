@@ -148,7 +148,7 @@ public sealed partial class ClassicSurface
     };
     protected override void OnKeyUp(KeyEventArgs e)
     {
-        base.OnKeyUp(e); int code = KeyCode(e.Key);
+        base.OnKeyUp(e); int code = KeyCode(e.Key); if (e.Key is Key.F11 or Key.Enter) _largeHeld = false;   // (PcKeys.cs)
         if (_keysHeld.Remove(code)) InvalidateVisual();
         _keyMap?.LetGo(code);
     }
