@@ -162,7 +162,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             if (windows)
             {   // a game that shows its window before its log says so, and one that starts itself again from its own settings
                 play = Play("window"); Until(() => !window.IsVisible, "hidden behind the game's window"); Over(play, "its window closed"); Check(window.IsVisible && !s.HasPrompt, "start: the game's own window is seen, without a word in its log");
-                File.Delete(In("window")); play = Play("restarts"); Until(() => File.Exists(In("window")), "started again"); int again = int.Parse(File.ReadAllText(In("window")));
+                File.Delete(In("window")); play = Play("restarts"); int again = 0; Until(() => { try { return int.TryParse(File.ReadAllText(In("window")), out again); } catch (IOException) { return false; } }, "started again");   // (it may still be writing it)
                 Check(!window.IsVisible && s.GameRunning, "start: a game that starts itself again keeps the launcher away"); Over(play, "the second one ended"); Check(!Alive(again) && window.IsVisible && !s.HasPrompt, "end: the launcher is back when the second one ends");
             }
 
