@@ -38,10 +38,13 @@ public sealed partial class ClassicSurface
     }
     [DllImport("kernel32.dll", ExactSpelling = true)] static extern bool SetProcessWorkingSetSize(nint process, nint least, nint most);   // (-1: this process)
 
+    bool _mouseRests;   // (a window that hides forgets where the mouse was, and is told of it as of a move when it shows again)
+
     /// <summary>just before the window shows again</summary>
     internal void BackInSight()
     {
         CardPictures.Resting = null;
+        _mouseRests = _keys || _used == UsedLast.Pad;
         if (_menuTimer is { IsEnabled: false } timer) { timer.Interval = TimeSpan.FromMilliseconds(16); timer.Start(); }
         if (_view == "mods_browser") EnsureMarketplace();
     }

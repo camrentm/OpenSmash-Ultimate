@@ -268,7 +268,7 @@ for line in sys.stdin:
             for (int i = 0; i < 3 && !await Until(() => !IsWindowVisible(hwnd), 5); i++) { Console.WriteLine("   " + Now()); Picture($"starting-{i}"); Windows(); }
             Console.WriteLine("   " + Now()); Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
             await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game"); Check(GetForegroundWindow() == hwnd, $"game: the launcher is in front after it ({InFront()})");
-            Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held ({s.CurrentView}, {On()}, {Asked()})");
+            Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held, nor the mouse that rests there ({s.CurrentView}, {On()}, {Asked()})");
             await Send("up a", 300); Check(await Until(() => Pads().Count == 1, 6), "game: the controller is read again"); await Press("b"); Check(On() == panel, $"game: and works: B goes back to the panel ({On()})");
             await Press("start"); Check(s.HasPrompt && On() == "modal:no", "play: Start asks before it closes the launcher"); await Press("b"); Check(!s.HasPrompt && IsWindowVisible(hwnd), "play: B stays");
             // the player goes to another window while the game runs: the launcher comes back without taking the front from it

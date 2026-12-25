@@ -354,6 +354,8 @@ public sealed partial class ClassicSurface : Control
         // (Windows tells of moves that nobody made: they neither wake the page nor take the highlight from the keys)
         var p=e.GetPosition(this);var onScreen=TopLevel.GetTopLevel(this)==null?default:this.PointToScreen(p);
         if(_pressed==""&&_pointerWas is { } was&&(was.Here==p||_keys&&was.OnScreen==onScreen))return;
+        // (nor one that rests where the launcher shows itself again after a game: BehindGame.cs)
+        if(_mouseRests){_mouseRests=false;if(_pressed==""){_pointerWas=(p,onScreen);return;}}
         // (nor does a mouse nudged on its table by a player who holds a controller: the signs in the help bar would flicker away and come back)
         if(_pressed==""&&_used==UsedLast.Pad&&_pointerWas is { } rest&&Math.Abs(p.X-rest.Here.X)<4&&Math.Abs(p.Y-rest.Here.Y)<4)return;
         _pointerWas=(p,onScreen);_inputAt=Now;base.OnPointerMoved(e);_keys=false;_used=UsedLast.Mouse;
