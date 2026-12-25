@@ -5,7 +5,7 @@ Usage:
   menu_button.py make --out <folder> [--romfs-cfg <romfs.cfg>] [--layout <layout.arc>]
       writes <folder>/ui/layout/menu/main_menu/main_menu/layout.arc and <folder>/ui/message/msg_menu.xmsbt
       (a mod's folder: tools/mods.py does it by itself under SSBU_SHOP_MENU=1)
-  menu_button.py picture <file.pgm> [--size N]      the picture this draws, to look at
+  menu_button.py picture <file.pgm> [--size N] [--preview <file.ppm>]      the pictures this draws, to look at
 
 The game has no shop to open here, so its button for one did nothing. With SSBU_SHOP_MENU=1 the runtime opens
 OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and this makes the button say so:
@@ -14,6 +14,10 @@ OpenSmash's own menu when the game asks for the shop (runtime/hle_applet.c), and
     icon_main_menu_eshop_glow (a glow around it), each one channel of 4x4 blocks (BC4) in the console's block-linear
     order. Both are drawn here (OpenSmash's mark, a slanted O crossed by two lines: mark()) at the size the player's
     own layout has them and put in the place of the game's two, in a copy of that layout.
+
+  - the round preview in the middle of the menu while the button is picked: one picture of that layout,
+    main_menu_lct_center_image_tutorial (colour, 4x4 blocks of BC7), the shop's own art. It is drawn again too
+    (preview(): the mark, white with red lines, on a dark striped ground), every block in BC7's mode 6.
 
 Nothing of the game is in this file: the layout is made from the player's own copy of it, and the picture is drawn
 by the code below."""
@@ -29,11 +33,13 @@ LAYOUT = "ui/layout/menu/main_menu/main_menu/layout.arc"
 TEXT = "ui/message/msg_menu.xmsbt"
 TEXTURES = "timg/__Combined.bntx"
 PICTURE, SHADOW = "icon_main_menu_eshop_normal^s", "icon_main_menu_eshop_glow^s"
+PREVIEW = "main_menu_lct_center_image_tutorial^u"
 NAME_LABEL, HELP_LABEL = "mnu_top_tip_eshop", "mnu_top_help_eshop"
 NAME, HELP = "OpenSmash", "Change OpenSmash settings"
 BC4_UNORM = 0x1D01
+BC7_SRGB = 0x2006
 GLOW = 155                                      # the shadow's strongest value (the game's own reaches it)
-VERSION = 1                                     # (tools/mods.py makes the files again when this changes)
+VERSION = 2                                     # (tools/mods.py makes the files again when this changes)
 
 
 # ---- the picture -----------------------------------------------------------------------------------
@@ -53,15 +59,19 @@ def _lines(x, y):
     return min(down, across)
 
 
-def _inside(x, y):
-    """Whether (x, y) of the unit square (y down) is on OpenSmash's mark."""
+def _part(x, y):
+    """What (x, y) of the unit square (y down) is on OpenSmash's mark: 0 nothing, 1 the letter, 2 a line."""
     cut = _lines(x, y)
     if cut <= 0.0:
-        return True
+        return 2
     if cut < 0.028:   # (a gap between the lines and the letter)
-        return False
+        return 0
     u = x - 0.5 + 0.24 * (y - 0.5)   # (the letter leans to the right)
-    return _box(u, y - 0.5, 0.31, 0.39, 0.13) <= 0.0 < _box(u, y - 0.5, 0.125, 0.205, 0.05)
+    return int(_box(u, y - 0.5, 0.31, 0.39, 0.13) <= 0.0 < _box(u, y - 0.5, 0.125, 0.205, 0.05))
+
+
+def _inside(x, y):
+    return _part(x, y) != 0
 
 
 PART = 0.66                                     # the mark's share of the picture (the game's own fills half of its)
@@ -189,6 +199,153 @@ def from_block_linear(data, row, rows, block_height):
     return bytes(out)
 
 
+# ---- the preview: colour ---------------------------------------------------------------------------------
+GROUND, STRIPE, WHITE, RED = (22, 22, 26), (34, 34, 40), (255, 255, 255), (230, 0, 18)
+PREVIEW_PART = 0.56
+
+
+def preview(w, h, sub=3):
+    """The round preview, `w` x `h` RGBA bytes: the mark, its letter white and its lines red, on a dark ground with
+    slanted stripes; clear outside the circle the picture fills (the menu's ring covers its edge)."""
+    side = min(w, h) * PREVIEW_PART
+    x0, y0 = (w - side) / 2.0, (h - side) / 2.0
+    r2 = (min(w, h) / 2.0 - 1.0) ** 2
+    period = max(8, min(w, h) // 12)
+    out = bytearray(w * h * 4)
+    n = sub * sub
+    for py in range(h):
+        ys = [(py - y0 + (j + 0.5) / sub) / side for j in range(sub)]
+        for px in range(w):
+            if (px + 0.5 - w / 2.0) ** 2 + (py + 0.5 - h / 2.0) ** 2 > r2:
+                continue
+            white = red = 0
+            xs = (px - x0) / side
+            if -0.05 < xs < 1.05 and -0.05 < ys[0] < 1.05:
+                for i in range(sub):
+                    x = (px - x0 + (i + 0.5) / sub) / side
+                    for y in ys:
+                        part = _part(x, y)
+                        white += part == 1
+                        red += part == 2
+            ground = STRIPE if (px + py) % period < period // 3 else GROUND
+            rest = n - white - red
+            at = (py * w + px) * 4
+            for c in range(3):
+                out[at + c] = (WHITE[c] * white + RED[c] * red + ground[c] * rest) // n
+            out[at + 3] = 255
+    return bytes(out)
+
+
+# ---- colour in 4x4 blocks (BC7, mode 6 only: two RGBA ends of 7 bits and a shared low bit, 16 four-bit picks) ---
+BC7_WEIGHTS = (0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64)
+
+
+def _bc7_end(colour):
+    """An RGBA end as mode 6 keeps it: (the four 7-bit values, the low bit they share, the colour that gives)."""
+    best = None
+    for p in (0, 1):
+        q = [min(127, max(0, (v - p + 1) // 2)) for v in colour]
+        got = [v << 1 | p for v in q]
+        err = sum((a - b) ** 2 for a, b in zip(got, colour))
+        if best is None or err < best[0]:
+            best = (err, q, p, got)
+    return best[1], best[2], best[3]
+
+
+def bc7_block(px):
+    """16 RGBA pixels (rows of 4) as a BC7 block of mode 6."""
+    lo = [min(p[c] for p in px) for c in range(4)]
+    hi = [max(p[c] for p in px) for c in range(4)]
+    axis = [h - l for h, l in zip(hi, lo)]
+    if not any(axis):
+        e0 = e1 = px[0]
+    else:   # (the two pixels furthest apart along the box of the block's colours, a channel that falls
+        #    while the widest one rises counted downwards)
+        main = axis.index(max(axis))
+        mean = [sum(p[c] for p in px) / 16.0 for c in range(4)]
+        for c in range(4):
+            if sum((p[c] - mean[c]) * (p[main] - mean[main]) for p in px) < 0:
+                axis[c] = -axis[c]
+        along = [sum(a * v for a, v in zip(axis, p)) for p in px]
+        e0, e1 = px[along.index(min(along))], px[along.index(max(along))]
+    (q0, p0, c0), (q1, p1, c1) = _bc7_end(e0), _bc7_end(e1)
+    steps = [[((64 - w) * a + w * b + 32) >> 6 for a, b in zip(c0, c1)] for w in BC7_WEIGHTS]
+    picks = [min(range(16), key=lambda k: sum((s - v) ** 2 for s, v in zip(steps[k], p))) for p in px]
+    if picks[0] >= 8:   # (the first pick is kept in 3 bits: the ends change places)
+        q0, p0, q1, p1 = q1, p1, q0, p0
+        picks = [15 - k for k in picks]
+    bits, at = 1 << 6, 7
+    for c in range(4):
+        bits |= q0[c] << at | q1[c] << (at + 7)
+        at += 14
+    bits |= p0 << at | p1 << (at + 1)
+    at += 2
+    bits |= picks[0] << at
+    at += 3
+    for k in picks[1:]:
+        bits |= k << at
+        at += 4
+    return bits.to_bytes(16, "little")
+
+
+def bc7_values(block):
+    """The 16 RGBA pixels of a BC7 block of mode 6 (None for another mode)."""
+    bits = int.from_bytes(block, "little")
+    if bits & 0x7F != 0x40:
+        return None
+    at = 7
+    ends = [[], []]
+    for _c in range(4):
+        ends[0].append(bits >> at & 0x7F)
+        ends[1].append(bits >> (at + 7) & 0x7F)
+        at += 14
+    c0 = [v << 1 | (bits >> at & 1) for v in ends[0]]
+    c1 = [v << 1 | (bits >> (at + 1) & 1) for v in ends[1]]
+    at += 2
+    picks = [bits >> at & 7]
+    at += 3
+    for _ in range(15):
+        picks.append(bits >> at & 15)
+        at += 4
+    return [tuple(((64 - BC7_WEIGHTS[k]) * a + BC7_WEIGHTS[k] * b + 32) >> 6 for a, b in zip(c0, c1)) for k in picks]
+
+
+def bc7_encode(rgba, w, h):
+    """Rows of blocks ((w + 3) // 4 of 16 bytes each) for `w` x `h` RGBA pixels; past an edge the edge repeats."""
+    out = bytearray()
+    flat = {}
+    for by in range(0, h, 4):
+        for bx in range(0, w, 4):
+            px = []
+            for j in range(4):
+                row = min(by + j, h - 1) * w
+                for i in range(4):
+                    at = (row + min(bx + i, w - 1)) * 4
+                    px.append(tuple(rgba[at:at + 4]))
+            if px.count(px[0]) == 16:   # (most of the picture: one colour a block)
+                if px[0] not in flat:
+                    flat[px[0]] = bc7_block(px)
+                out += flat[px[0]]
+            else:
+                out += bc7_block(px)
+    return bytes(out)
+
+
+def bc7_decode(data, w, h):
+    """`w` x `h` RGBA bytes of mode 6 blocks (a block of another mode stays clear)."""
+    bw = (w + 3) // 4
+    out = bytearray(w * h * 4)
+    for by in range((h + 3) // 4):
+        for bx in range(bw):
+            vals = bc7_values(data[(by * bw + bx) * 16:(by * bw + bx) * 16 + 16])
+            for j in range(4):
+                for i in range(4):
+                    if vals and by * 4 + j < h and bx * 4 + i < w:
+                        at = ((by * 4 + j) * w + bx * 4 + i) * 4
+                        out[at:at + 4] = bytes(vals[j * 4 + i])
+    return bytes(out)
+
+
 # ---- the layout's pictures (BNTX) ------------------------------------------------------------------------
 def textures(bntx):
     """{name: (format, width, height, levels, block height log2, offset of the data, its length)}."""
@@ -211,30 +368,32 @@ def textures(bntx):
     return out
 
 
-def _one_channel(bntx, name):
-    """(width, height, block height log2, offset, length) of a picture this can draw: one BC4 level."""
+def _one_level(bntx, name, fmt=BC4_UNORM):
+    """(width, height, block height log2, offset, length, bytes a block) of a picture this can draw: one level of
+    4x4 blocks in format `fmt` (BC4, one channel, or BC7, colour)."""
     found = textures(bntx).get(name)
     if not found:
         raise Error(f"the main menu's layout has no picture {name}")
-    fmt, w, h, levels, bh, at, size = found
-    row, rows = (w + 3) // 4 * 8, (h + 3) // 4
-    if fmt != BC4_UNORM or levels != 1 or w < 16 or h < 16 or size != _level(row, rows, bh)[1] or at + size > len(bntx):
-        raise Error(f"the picture {name} is not as the game's is (format {fmt:#x}, {w} x {h}, {levels} levels, {size} bytes)")
-    return w, h, bh, at, size
+    got, w, h, levels, bh, at, size = found
+    block = 16 if fmt == BC7_SRGB else 8
+    row, rows = (w + 3) // 4 * block, (h + 3) // 4
+    if got != fmt or levels != 1 or w < 16 or h < 16 or size != _level(row, rows, bh)[1] or at + size > len(bntx):
+        raise Error(f"the picture {name} is not as the game's is (format {got:#x}, {w} x {h}, {levels} levels, {size} bytes)")
+    return w, h, bh, at, size, block
 
 
-def read_picture(bntx, name):
-    """(width, height, bytes) of a one-channel picture of the layout."""
-    w, h, bh, at, size = _one_channel(bntx, name)
-    row, rows = (w + 3) // 4 * 8, (h + 3) // 4
-    return w, h, bc4_decode(from_block_linear(bntx[at:at + size], row, rows, bh), w, h)
+def read_picture(bntx, name, fmt=BC4_UNORM):
+    """(width, height, bytes) of a picture of the layout: one byte a pixel (BC4) or RGBA (BC7, its mode 6 blocks)."""
+    w, h, bh, at, size, block = _one_level(bntx, name, fmt)
+    linear = from_block_linear(bntx[at:at + size], (w + 3) // 4 * block, (h + 3) // 4, bh)
+    return w, h, (bc7_decode if fmt == BC7_SRGB else bc4_decode)(linear, w, h)
 
 
-def put_picture(bntx, name, draw):
-    """`bntx` (a bytearray) with picture `name` drawn again: draw(w, h) gives its bytes."""
-    w, h, bh, at, size = _one_channel(bntx, name)
-    row, rows = (w + 3) // 4 * 8, (h + 3) // 4
-    bntx[at:at + size] = to_block_linear(bc4_encode(draw(w, h), w, h), row, rows, bh)
+def put_picture(bntx, name, draw, fmt=BC4_UNORM):
+    """`bntx` (a bytearray) with picture `name` drawn again: draw(w, h) gives its bytes (as read_picture's)."""
+    w, h, bh, at, size, block = _one_level(bntx, name, fmt)
+    blocks = (bc7_encode if fmt == BC7_SRGB else bc4_encode)(draw(w, h), w, h)
+    bntx[at:at + size] = to_block_linear(blocks, (w + 3) // 4 * block, (h + 3) // 4, bh)
 
 
 def shadow(w, h):
@@ -254,6 +413,7 @@ def make_layout(arc):
     body = bytearray(body)
     put_picture(body, PICTURE, mark)
     put_picture(body, SHADOW, shadow)
+    put_picture(body, PREVIEW, preview, BC7_SRGB)
     files[by[TEXTURES]] = (name, bytes(body), align)
     return sarc_write(files)
 
@@ -297,12 +457,20 @@ def main():
     p = sub.add_parser("picture")
     p.add_argument("file")
     p.add_argument("--size", type=int, default=140)
+    p.add_argument("--preview", help="a .ppm file for the round preview too")
+    p.add_argument("--preview-size", type=int, default=452)
     args = ap.parse_args()
     if args.cmd == "picture":
         n = args.size
         with open(args.file, "wb") as f:   # (the picture, and its shadow beside it)
             a, b = mark(n, n), shadow(n, n)
             f.write(b"P5\n%d %d\n255\n" % (2 * n, n) + b"".join(a[y * n:(y + 1) * n] + b[y * n:(y + 1) * n] for y in range(n)))
+        if args.preview:   # (the round preview as its blocks give it, on grey where it is clear)
+            m = args.preview_size
+            rgba = bc7_decode(bc7_encode(preview(m, m), m, m), m, m)
+            with open(args.preview, "wb") as f:
+                f.write(b"P6\n%d %d\n255\n" % (m, m) + b"".join(
+                    rgba[i:i + 3] if rgba[i + 3] else b"\x80\x80\x80" for i in range(0, len(rgba), 4)))
         return
     if args.layout:
         with open(args.layout, "rb") as f:

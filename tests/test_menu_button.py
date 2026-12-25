@@ -4,6 +4,8 @@
   - one channel in 4x4 blocks (BC4): a flat block is exact, any block within the step between its ends;
   - block linear: there and back gives the same bytes, the size is the console's (64-byte x 8-row GOBs in blocks),
     and the place of a byte is the one runtime/gpu_texture.c reads it from (gob_offset there);
+  - colour in 4x4 blocks (BC7's mode 6): flat and two-colour blocks within 1 whichever colour comes first, the
+    mode's bit where the format has it; the preview clear outside its circle, with the mark's white and red;
   - the mark: clear at the picture's edge, solid inside, the same at any size; its shadow clear where the mark is;
   - make_layout: the two pictures drawn again where they were, every other byte of the archive's files as it was;
     a picture of another format, or a missing one, is refused;
@@ -24,6 +26,7 @@ import mods  # noqa: E402
 import msbt  # noqa: E402
 
 W = H = 140   # (the size the game's two have)
+PREVIEW = (mb.PREVIEW, mb.BC7_SRGB, 100, 100, 1, 3)   # (the game's is 452 x 452: smaller here, for the time it takes)
 
 
 def bntx(pictures):
@@ -43,7 +46,7 @@ def bntx(pictures):
         info[:4] = b'BRTI'
         struct.pack_into('<H', info, 0x16, levels)
         struct.pack_into('<IIiiiiI', info, 0x1C, fmt, 0x20, w, h, 1, 1, bh)
-        size = mb._level((w + 3) // 4 * 8, (h + 3) // 4, bh)[1]
+        size = mb._level((w + 3) // 4 * (16 if fmt == mb.BC7_SRGB else 8), (h + 3) // 4, bh)[1]
         struct.pack_into('<I', info, 0x50, size)
         struct.pack_into('<q', info, 0x60, at + 0x80)   # (the name after the entry)
         struct.pack_into('<q', info, 0x70, at + 0x78)   # (the level pointers: one)
@@ -59,7 +62,7 @@ def bntx(pictures):
 def layout_arc(pictures=None):
     if pictures is None:
         pictures = [('other^s', mb.BC4_UNORM, 64, 64, 1, 1), (mb.SHADOW, mb.BC4_UNORM, W, H, 1, 2),
-                    (mb.PICTURE, mb.BC4_UNORM, W, H, 1, 2), ('last^u', 0x2006, 32, 32, 1, 0)]
+                    (mb.PICTURE, mb.BC4_UNORM, W, H, 1, 2), ('last^u', 0x2006, 32, 32, 1, 0), PREVIEW]
     return css_layout.sarc_write([('blyt/main_menu.bflyt', b'FLYT' + bytes(60), 16), (mb.TEXTURES, bntx(pictures), 0x1000)])
 
 
@@ -81,6 +84,43 @@ class Blocks(unittest.TestCase):
         back = mb.bc4_decode(mb.bc4_encode(px, 30, 22), 30, 22)
         self.assertEqual(len(mb.bc4_encode(px, 30, 22)), 8 * 6 * 8)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(px, back)), 19)
+
+
+class ColourBlocks(unittest.TestCase):
+    def test_flat(self):
+        for colour in ((0, 0, 0, 0), (255, 255, 255, 255), (22, 22, 26, 255), (230, 0, 18, 255)):
+            block = mb.bc7_block([colour] * 16)
+            self.assertEqual(len(block), 16)
+            self.assertEqual(block[0] & 0x7F, 0x40)   # (mode 6: six clear bits, then a set one)
+            got = mb.bc7_values(block)
+            self.assertLessEqual(max(abs(a - b) for g in got for a, b in zip(g, colour)), 1)
+
+    def test_two_colours_and_the_first_pick(self):
+        a, b = (255, 255, 255, 255), (22, 22, 26, 255)
+        for px in ([a] * 8 + [b] * 8, [b] * 8 + [a] * 8, [a, b] * 8):
+            block = mb.bc7_block(px)
+            got = mb.bc7_values(block)
+            self.assertLessEqual(max(abs(x - y) for g, p in zip(got, px) for x, y in zip(g, p)), 1)
+
+    def test_a_ramp(self):
+        px = [(i * 16, 255 - i * 16, 128, 255) for i in range(16)]
+        got = mb.bc7_values(mb.bc7_block(px))
+        self.assertLessEqual(max(abs(x - y) for g, p in zip(got, px) for x, y in zip(g, p)), 10)
+
+    def test_another_mode_is_not_read(self):
+        self.assertIsNone(mb.bc7_values(bytes([0x20]) + bytes(15)))
+
+    def test_preview(self):
+        n = 96
+        p = mb.preview(n, n)
+        self.assertEqual(len(p), n * n * 4)
+        self.assertEqual(p[3], 0)                                   # (clear in the corner)
+        mid = (n // 2 * n + n // 8) * 4
+        self.assertEqual(p[mid + 3], 255)                           # (solid inside the circle)
+        colours = {bytes(p[i:i + 4]) for i in range(0, len(p), 4)}
+        self.assertIn(bytes(mb.WHITE) + b'\xff', colours)
+        self.assertIn(bytes(mb.RED) + b'\xff', colours)
+        self.assertEqual(len(mb.bc7_encode(p, n, n)), (n // 4) ** 2 * 16)
 
 
 class BlockLinear(unittest.TestCase):
@@ -143,7 +183,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(len(old), len(new))
         tex = mb.textures(old)
         self.assertEqual(mb.textures(new), tex)
-        changed = sorted((tex[n][5], tex[n][5] + tex[n][6]) for n in (mb.PICTURE, mb.SHADOW))
+        changed = sorted((tex[n][5], tex[n][5] + tex[n][6]) for n in (mb.PICTURE, mb.SHADOW, mb.PREVIEW))
         at = 0
         for a, b in changed:
             self.assertEqual(old[at:a], new[at:a])
@@ -155,9 +195,16 @@ class Layout(unittest.TestCase):
         self.assertLessEqual(max(abs(a - b) for a, b in zip(px, mb.mark(W, H))), 19)
         _w, _h, sh = mb.read_picture(new, mb.SHADOW)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(sh, mb.shadow(W, H))), 12)
+        w, h, pv = mb.read_picture(new, mb.PREVIEW, mb.BC7_SRGB)
+        self.assertEqual((w, h), (100, 100))
+        want = mb.preview(100, 100)
+        self.assertLess(sum(abs(a - b) for a, b in zip(pv, want)) / len(want), 1.5)
 
     def test_refused(self):
+        two = [(mb.PICTURE, mb.BC4_UNORM, W, H, 1, 2), (mb.SHADOW, mb.BC4_UNORM, W, H, 1, 2)]
         for pictures, word in (([(mb.PICTURE, mb.BC4_UNORM, W, H, 1, 2)], 'has no picture'),
+                               (two, 'has no picture'),
+                               (two + [(mb.PREVIEW, 0x1C06, 100, 100, 1, 3)], 'not as the game'),
                                ([(mb.PICTURE, 0x2006, W, H, 1, 2), (mb.SHADOW, mb.BC4_UNORM, W, H, 1, 2)], 'not as the game'),
                                ([(mb.PICTURE, mb.BC4_UNORM, W, H, 2, 2), (mb.SHADOW, mb.BC4_UNORM, W, H, 1, 2)], 'not as the game')):
             with self.assertRaises(mb.Error) as e:
@@ -240,7 +287,7 @@ class ModsUse(unittest.TestCase):
             os.makedirs(os.path.dirname(own))
             with open(own, 'wb') as f:
                 f.write(layout_arc([('x^s', mb.BC4_UNORM, 64, 64, 1, 1), (mb.SHADOW, mb.BC4_UNORM, 80, 80, 1, 2),
-                                    (mb.PICTURE, mb.BC4_UNORM, 80, 80, 1, 2)]))
+                                    (mb.PICTURE, mb.BC4_UNORM, 80, 80, 1, 2), PREVIEW]))
             said = []
             made = mods.menu_button(tree, ['theme'], FakeTable(), os.path.join(tree.work, 'mb'), said.append, wanted=True)
             self.assertIn('theme', said[-1])
