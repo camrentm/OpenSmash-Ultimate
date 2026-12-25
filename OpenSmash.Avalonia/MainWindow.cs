@@ -20,7 +20,7 @@ public sealed partial class MainWindow : Window
     bool _closeAfterInstall;
     readonly bool _backgroundActions;
     readonly SemaphoreSlim _modStatusGate=new(1,1);
-    static readonly HttpClient Http=new() {Timeout=TimeSpan.FromSeconds(20)};
+    static readonly HttpClient Http=new(new HttpClientHandler{MaxAutomaticRedirections=8}) {Timeout=TimeSpan.FromSeconds(20)};
 
     public MainWindow(string[] args,string? launcherDirectory=null,bool enableBackgroundActions=true)
     {
