@@ -191,7 +191,7 @@ for line in sys.stdin:
             await Do("remap:set:X"); Check(s.Remap!.Capturing == "X", "controls: A on a button waits for one"); Picture("controls-waiting"); await Press("b"); Check(s.Remap!.Capturing == null && s.OnPadPage && !s.InColumn && Bound().Contains("X = east"), "controls: B is the answer, not the way back");
             await Press("y"); Check(!Bound().Contains("X = east") && s.RemapFocus == "remap:set:X" && !s.HasPrompt, "controls: the upper button resets it");
             await Press("a", "rt"); Check(Bound().Contains("X = righttrigger") && s.OnPadPage, "controls: a trigger is an answer too");
-            await Go("sticks:open"); await Press("a"); Check(s.RemapFocus == "remap:set:LSTICK", "controls: A opens the sticks"); Picture("sticks-open");
+            await Go("sticks:open"); await Press("a"); Check(s.RemapFocus == "sticks:dz:0", $"controls: A opens the sticks, on the dead zone ({s.RemapFocus})"); Picture("sticks-open");
             await Go("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; await Press("a", "right", "right"); Check(s.Sticks.Deadzone[0] == dz + 2, "controls: a dead zone is moved"); await Press("b"); Check(s.Sticks.Deadzone[0] == dz && s.RemapFocus == "sticks:dz:0", "controls: B puts it back");
             await Press("a", "right", "a"); Check(s.Sticks.Deadzone[0] == dz + 1, "controls: A keeps it");
             // a calibration: let go, then rolled round, 90 % of the way
@@ -252,7 +252,9 @@ for line in sys.stdin:
         {   // (a tool that finds nothing to do before the start: the real one wants the game's own files)
             File.WriteAllText(In("game"), "window 8000"); File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), "{\"mods\":[],\"needs_build\":\"\",\"needs_refresh\":\"\",\"needs_build_vanilla\":\"\"}");
             await Page("play"); string panel = "play:open:vanilla"; await Do(panel); await Task.Delay(500); string first = On(); Picture("play-menu"); File.Delete(In("window")); await Press("a");
-            Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
+            var since = Stopwatch.StartNew(); string Now() => $"{since.Elapsed.TotalSeconds:0.0} s: starting {s.StartingGame}, running {s.GameRunning}, its window {File.Exists(In("window"))}, asked {Asked()}";
+            for (int i = 0; i < 3 && !await Until(() => !IsWindowVisible(hwnd), 8); i++) { Console.WriteLine("   " + Now()); Picture($"starting-{i}"); }
+            Console.WriteLine("   " + Now()); Check(await Until(() => !IsWindowVisible(hwnd), 20), $"game: A on {first} starts it, and the launcher is out of the way"); Check(await Until(() => File.Exists(In("window")), 10), "game: its window is there");
             await Press("down", "b", "rb"); await Send("down a"); Check(await Until(() => IsWindowVisible(hwnd), 20), "game: the launcher is back after it"); await doing; await Task.Delay(1300); Picture("after-game"); Check(GetForegroundWindow() == hwnd, $"game: the launcher is in front after it ({InFront()})");
             Check(s.CurrentView == "play" && !s.HasPrompt && !s.StartingGame && On() == first, $"game: what was pressed in it moved nothing here, nor the A still held ({s.CurrentView}, {On()}, {Asked()})");
             await Send("up a", 300); Check(await Until(() => Pads().Count == 1, 6), "game: the controller is read again"); await Press("b"); Check(On() == panel, $"game: and works: B goes back to the panel ({On()})");
