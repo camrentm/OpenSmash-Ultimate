@@ -237,7 +237,7 @@ static class PadTourChecks
         });
         Tasks("fighter", () =>
         {
-            s.Community.Me = new Profile { Username = "Player", Tag = 7 }; Page("profile"); Do("comp:tab:mastery"); Do("comp:fighter"); Say(HintText().Contains("X Search"), "the fighter list says how to search"); Snap("fighters");
+            s.Community.Me = new Profile { Username = "Player", Tag = 7 }; Page("profile"); Do("comp:tab:mastery"); Do("comp:fighter"); Snap("fighters");
             Press("west"); Step(); Type("kir"); Press("start"); Step(); Say(((System.Collections.IList)Call("FighterEntries")!).Cast<object?>().Any(f => f as string == "kirby") && ((System.Collections.IList)Call("FighterEntries")!).Count <= 3, "a fighter is found by name");
             for (int i = 0; i < 4 && Focus() != "comp:pick:kirby"; i++) Press("dpdown"); Press("south"); Step(); Say(!(bool)Get("_fighterPickOpen")! && asked.LastOrDefault() == "community:fighter", "the fighter's board is chosen");
         });

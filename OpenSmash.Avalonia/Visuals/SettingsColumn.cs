@@ -60,7 +60,7 @@ public sealed partial class ClassicSurface
             g.Restore(st);
             AddHit("tab:" + tabs[i], x - 6 * s, top + i * pitch - (pitch - h) / 2, w + 12 * s, pitch - .1f);
         }
-        if (_sideColumn && at >= 0 && (W >= 1500 * s || _settingsTabs[tabs[at]].Name is not ("Update" or "DLC" or "Storage"))) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(_settingsTabs[tabs[at]].Name));
+        if (_sideColumn && at >= 0 && (W >= 1200 * s || _settingsTabs[tabs[at]].Name is not ("Update" or "DLC" or "Storage"))) _help = OpenSmash.Launcher.UiLocale.Text(PageHelp(_settingsTabs[tabs[at]].Name));
     }
     // (its own clock: the options' frame has the other one)
     string _sideId = ""; double _sideAt = -10;

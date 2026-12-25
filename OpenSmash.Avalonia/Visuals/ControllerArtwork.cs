@@ -317,7 +317,7 @@ public sealed partial class ClassicSurface
         if (control.StartsWith("dp") || PadMeaning(pad, control) is var does && (does is Key.Enter or Key.Escape or Key.Space or Key.F10 || does is Key.Home or Key.End && PadJumps) || Layout() is not { } layout) return false;   // (as tiles, the triggers go from category to category)
         string? to = control is "leftstick" or "rightstick" && !_sticksOpen ? "sticks:open" : PadProfile.Buttons.Where(b => layout.Has(b, control)).Select(b => "remap:set:" + b).FirstOrDefault(id => PadItems().Exists(i => i.Id == id));
         if (to == null || !PadItems().Exists(i => i.Id == to)) return false;
-        (_used, _usedPad, _keys, _hover) = (UsedLast.Pad, pad, true, "");
+        (_used, _usedPad, _keys, _hover) = (UsedLast.Pad, pad, true, ""); _inputAt = Now;   // (heard as a move, like the arrows)
         if (_remapFocus != to) { _remapFocus = to; _padSays = ""; _padReveal = true; }
         InvalidateVisual(); return true;
     }
