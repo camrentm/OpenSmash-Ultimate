@@ -135,10 +135,15 @@ namespace OpenSmash.Core
             string rt = LoadRefresh();
             if (rt == null || !Service.Configured) return false;
             try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = rt }); await LoadProfileAsync(); return true; }
-            // (only the accounts server itself ends a session: a sign-in page or a filter of the network that says 401 does not)
-            catch (AccountException e) when ((e.Status == 400 || e.Status == 401) && IsObject(e.Body)) { SignOutLocal(); return false; }
+            catch (AccountException e) when (EndedBy(e)) { SignOutLocal(); return false; }
             catch (Exception e) { error?.Invoke(e.Message); return false; }
         }
+
+        /// <summary>the session was ended (signed out everywhere, or too old) while this program ran: signed out here too. On any thread</summary>
+        public Action SessionEnded;
+
+        // (only the accounts server itself ends a session: a sign-in page or a filter of the network that says 401 does not)
+        static bool EndedBy(AccountException e) => (e.Status == 400 || e.Status == 401) && IsObject(e.Body);
 
         static bool IsObject(string text)
         {
@@ -323,7 +328,14 @@ namespace OpenSmash.Core
                 string onDisk = LoadRefresh(false);
                 if (onDisk != null && onDisk != sessionSeen) { refresh = onDisk; sessionSeen = onDisk; }
                 if (refresh == null) throw new AccountException("Not signed in.");
-                await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+                try { await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh }); }
+                catch (AccountException e) when (EndedBy(e))
+                {   // (another program of this user was just quicker: its token is in the file now)
+                    onDisk = LoadRefresh(false);
+                    if (onDisk == null || onDisk == sessionSeen) { SignOutLocal(); SessionEnded?.Invoke(); throw new AccountException("Not signed in."); }
+                    refresh = sessionSeen = onDisk;
+                    await TokenAsync("refresh_token", new Dictionary<string, string> { ["refresh_token"] = refresh });
+                }
             }
             finally { renewing.Release(); }
         }

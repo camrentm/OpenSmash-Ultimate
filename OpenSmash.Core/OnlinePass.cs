@@ -103,6 +103,17 @@ namespace OpenSmash.Core
             return exp > nowUnix ? Math.Max((exp - nowUnix) / 2, 30) : 0;
         }
 
+        /// <summary>how often WaitAsync looks at the clock (tests: more often)</summary>
+        public static TimeSpan Look = TimeSpan.FromMinutes(1);
+
+        /// <summary>a wait by the clock, in short steps: one of an hour stands still while the PC sleeps, and the ticket was over when it
+        /// woke, for up to another hour</summary>
+        public static async Task WaitAsync(TimeSpan time, CancellationToken cancel)
+        {
+            var until = SteadyClock.UtcNow + time;
+            for (TimeSpan left; (left = until - SteadyClock.UtcNow) > TimeSpan.Zero;) await Task.Delay(left < Look ? left : Look, cancel);
+        }
+
         /// <summary>renews the ticket at half its life until Dispose (the game exited); one that could not be had is asked for
         /// again after a minute, then after twice as long each time, up to 10 minutes</summary>
         public void KeepFresh()
@@ -117,7 +128,7 @@ namespace OpenSmash.Core
                     try { t = System.IO.File.ReadAllText(File).Trim(); } catch { }
                     long wait = HalfLeft(t, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), failed == 0 && t != null && t == written);
                     if (wait == 0) wait = Math.Min(60 << Math.Min(failed, 4), 600);
-                    try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(wait, 3600)), token); } catch (OperationCanceledException) { return; }
+                    try { await WaitAsync(TimeSpan.FromSeconds(Math.Min(wait, 3600)), token); } catch (OperationCanceledException) { return; }
                     failed = await WriteAsync() ? 0 : failed + 1;   /* (half of what was left has gone by) */
                 }
             }, token);

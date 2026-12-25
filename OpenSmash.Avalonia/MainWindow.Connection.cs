@@ -43,10 +43,37 @@ public sealed partial class MainWindow
     // (every 5 seconds: only looks)
     void ConnectionTick()
     {
+        StaleTick();
         if (!SomethingMissing) { _againTries = 0; _againAt = DateTime.MaxValue; return; }
         if (_againAt == DateTime.MaxValue) _againAt = SteadyClock.UtcNow + AskAgainAfter(0);
         if (_askingAgain || SteadyClock.UtcNow < _againAt || !CommunityShown && !Surface.GameRunning) return;
         _ = AskAgain();
+    }
+
+    // A launcher that is left open for days, or on a PC that slept: once the window is seen again it shows what one that was just opened
+    // would, the news and whether there is an update (which does not begin by itself: only a start does that). Not hidden, minimized or
+    // behind a game.
+    internal static readonly TimeSpan StaleAfter = TimeSpan.FromHours(1);
+    DateTime _seenAt = DateTime.MinValue;
+    void StaleTick()
+    {
+        if (_seenAt == DateTime.MinValue) _seenAt = SteadyClock.UtcNow;   // (its start has asked)
+        if (_askingAgain || !CommunityShown || Surface.GameRunning || Surface.StartingGame || Surface.OperationRunning || Surface.IsInstaller || SteadyClock.UtcNow - _seenAt < StaleAfter) return;
+        if (Surface.CurrentView == "settings") return;   // (Update is there: not under the player's hand, but once they leave)
+        _seenAt = SteadyClock.UtcNow; _ = SeenAgain();
+    }
+
+    async Task SeenAgain()
+    {
+        _askingAgain = true;
+        try
+        {
+            // (what did not come is asked for again above, and so is what does not come now)
+            if (_newsReady && !_newsLacks) { _newsAsked = false; await NewsRefresh(quiet: true); }
+            if (!_closed && _updateStatus is "uptodate" or "available" or "error" && !Surface.OperationRunning) await CheckUpdates(quiet: true);
+            if (!_closed && ProfileShown && _accountRoot is { } root) await AccountLoadGsp(root);
+        }
+        finally { _askingAgain = false; }
     }
 
     internal async Task AskAgain()

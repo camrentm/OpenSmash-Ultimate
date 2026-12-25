@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         _standingPass?.Dispose(); _standingPass = null;
         try { _account = new Account(root) { OpenBrowser = Commands.OpenPath }; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { _account = null; }
+        if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && !Surface.Community.Busy) AccountForgotten(root); });
         var c = Surface.Community;
         c.AccountMode = AccountMode;
         c.AccountPage = _account?.Service.AccountPage != null;
@@ -181,15 +182,22 @@ public sealed partial class MainWindow
                 break;
             case "community:signout" when _account != null:
                 var signedOut = _account.SignOutAsync();   // (this PC forgets the session at once, whatever the connection is like)
-                _standingPass?.Dispose(); _standingPass = null;
-                new OnlinePass(_account, root).Remove();
-                c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
-                c.Mastery = null; c.MasteryAsked = false;
-                Surface.InvalidateVisual();
+                AccountForgotten(root);
                 await signedOut;
                 _ = CommunityRefresh();
                 break;
         }
+        Surface.InvalidateVisual();
+    }
+
+    /// <summary>signed out, here or on the accounts site: nothing of the account is shown or handed to the game any more</summary>
+    void AccountForgotten(string root)
+    {
+        var c = Surface.Community;
+        _standingPass?.Dispose(); _standingPass = null;
+        if (_account != null) new OnlinePass(_account, root).Remove();
+        c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
+        c.Mastery = null; c.MasteryAsked = false;
         Surface.InvalidateVisual();
     }
 

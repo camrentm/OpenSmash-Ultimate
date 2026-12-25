@@ -34,7 +34,7 @@ public sealed partial class MainWindow
         _updateBusy=true;if(!quiet){_updateStatus="checking";Surface.SetUpdateResult("checking","");}
         bool failed=false;
         string local="",head="",message="";int behind=0;
-        _releaseCommit=null;
+        string? found=_releaseCommit;_releaseCommit=null;
         try
         {
             local=await LocalSourceCommit();
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
         }
         catch(Exception error)
         {
-            failed=true;message=UpdateSays(error);if(!quiet)_updateStatus="error";
+            failed=true;message=UpdateSays(error);if(!quiet)_updateStatus="error";else _releaseCommit=found;   // (the page still offers the update that was found before)
             _updateUnknown=Internet.Passing(error is InvalidOperationException{InnerException:{} inner}?inner:error);
             if(!quiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
         }
@@ -77,7 +77,8 @@ public sealed partial class MainWindow
         // again); GitHub not answering: it plays as it is. The main channel, a git checkout or OPENSMASH_FORCED_UPDATE=0: the
         // update is in Settings > Update.
         if(atBoot&&!_closed&&ForcedUpdateAtBoot(_updateStatus,_releaseCommit!=null,Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"))&&!Surface.GameRunning&&!Surface.OperationRunning
-            &&!_playPreflight&&!Surface.StartingGame&&_startStop==null)   // (Play was pressed while GitHub took its time: the start goes on, the update waits in Settings > Update)
+            &&!_playPreflight&&!Surface.StartingGame&&_startStop==null   // (Play was pressed while GitHub took its time: the start goes on, the update waits in Settings > Update)
+            &&_project is {} mine&&!await Task.Run(()=>CompleteSave.GameRunning(mine.Root))&&!_closed&&!_playPreflight)   // (a game that another launcher or the script started: Windows' installer asks it to close)
             await ApplyUpdate();
     }
     /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, the switch on</summary>
@@ -157,6 +158,7 @@ public sealed partial class MainWindow
     async Task ApplyUpdate()
     {
         if(_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning||ArenaHoldsUpdate())return;
+        if(await GameElsewhere()||_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning)return;   // (Maintenance.cs)
         _updateBusy=true;Surface.SetOperationLabel("Updating OpenSmash");Surface.OperationRunning=true;Surface.SetUpdateResult("updating","Updating OpenSmash...");
         string failure="";bool restart=false,launcherReplaced=false;
         Exception? failureError=null;string stage="sources";   // (v0.5.5: the report's error and the step it stopped in)
