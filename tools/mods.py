@@ -335,7 +335,7 @@ def find_roots(top):
     for dp, dirs, _files in os.walk(top):
         if any(d.lower() in ROOTS for d in dirs):
             roots.append(dp)
-        dirs[:] = [d for d in dirs if d.lower() not in ROOTS]   # (a mod's own data folders are not other mods)
+        dirs[:] = sorted(d for d in dirs if d.lower() not in ROOTS)   # (a mod's own data folders are not other mods; by name, whatever order the disk has)
     return roots
 
 
