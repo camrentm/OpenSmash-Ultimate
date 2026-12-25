@@ -46,7 +46,6 @@
 #include "display.h"
 #include "gpu_menu.h"
 #include "host.h"
-#include "input_seq.h"
 #include "testrun.h"
 #include <wchar.h>
 #ifndef __APPLE__
@@ -1268,7 +1267,6 @@ void display_speed_tick(void) {
     static LARGE_INTEGER freq;
     static long long due;
     load();
-    if (display_hidden() && input_seq_waits(REPLAY_CALL)) Sleep(100);   /* (hle_replay.c: ready and waiting to be told what to play, at next to no cost) */
     if (cfg.speed <= 0 || display_hidden()) return;   /* uncapped */
     if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
     long long step = (long long)((double)freq.QuadPart / (60.0 * cfg.speed));

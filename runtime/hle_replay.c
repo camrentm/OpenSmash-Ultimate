@@ -38,6 +38,7 @@
 int game_fight_on(void);     /* (hle_fight_test.c, as the next) */
 int fight_test_entry(Cpu *c, u64 boma);
 void fight_test_over(long long frames);
+void watchdog_pause(int on);   /* (debug_watchdog.c) */
 void fight_test_match_later(void);
 void fight_test_match(const char *text, const char *ends);
 
@@ -317,6 +318,11 @@ static void frame_end(Cpu *c, const u64 args[8], void *unused) {
     (void)c; (void)args; (void)unused;
     static long long off;
     hold_on();
+    if (display_hidden() && input_seq_waits(REPLAY_CALL)) {   /* (it stands still until it is told: nothing drawn, next to nothing used) */
+        watchdog_pause(1);
+        while (input_seq_waits(REPLAY_CALL)) Sleep(20);
+        watchdog_pause(0);
+    }
     long long line = 0;
     for (int i = 0; i < REPLAY_PLAYERS; i++) if (who[i].frame > line) line = who[i].frame;
     if (!line) return;
