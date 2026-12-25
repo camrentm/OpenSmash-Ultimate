@@ -57,6 +57,7 @@ public sealed partial class MainWindow
             await Task.WhenAny(ticketThere ? _onlineFiles : Task.WhenAll(_onlineFiles, pass), Task.Delay(NetworkPatience, stop.Token));
             stop.Token.ThrowIfCancellationRequested();
             string log = await Task.Run(() => GameLog(p));   // (a long game writes a long log, and this copies it)
+            stop.Token.ThrowIfCancellationRequested();   // (Stop pressed while it was copied)
             var ticket = pass.IsCompletedSuccessfully ? pass.Result : AccountPassLater(p.Root);
             async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
             PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
