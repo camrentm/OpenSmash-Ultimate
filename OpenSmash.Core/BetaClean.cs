@@ -22,7 +22,7 @@ namespace OpenSmash.Core
         static readonly TimeSpan T = TimeSpan.FromSeconds(2);
 
         /// <summary>the parts of the log whose lines are kept only in a form listed in Forms</summary>
-        public static readonly string[] Closed = { "net", "online", "nex", "discord", "yuzu", "results", "swkbd", "keyboard", "mii", "guest" };
+        public static readonly string[] Closed = { "net", "online", "nex", "discord", "yuzu", "results", "swkbd", "keyboard", "mii", "guest", "replay" };
         /// <summary>the game's other parts: kept, with Values' rules</summary>
         public static readonly string[] Open =
         {
@@ -78,6 +78,8 @@ namespace OpenSmash.Core
             ("yuzu", new[] { @"game UDP wire profile=(yuzu|eden) .*", @"this client build currently requires Windows" }),
             ("results", new[] { @"match played \((?<t>.*)\)( with the account's ticket)?: the lobby answered HTTP \d+(?<t2>.*)", @"a match not sent: the (game plays on no official lobby|official lobby's name) \((?<a>.*)\).*" }),
             ("swkbd", new[] { @"""(?<t>.*)"" \(\d+ to \d+ characters\): (typed on the on-screen keyboard|cancelled|[a-z' -]{1,60})", @"answered with SSBU_SWKBD's text \(\d+ bytes\)" }),
+            // (a match played back, hle_replay.c: its other lines name the recording's file)
+            ("replay", new[] { @"player \d+(,| begins in line| is there).*", @"\d+ players, \d+ frames", @"the game has no .*" }),
             ("keyboard", Array.Empty<string>()), ("guest", Array.Empty<string>()),
             ("mii", new[] { @"\d+ of your Miis, from .*" }),
             // [rb] link: the rollback's own connection (the rest of [rb] is open)
