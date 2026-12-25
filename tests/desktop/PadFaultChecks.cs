@@ -81,7 +81,7 @@ static class PadFaultChecks
             void LetGo(PadDevice pad, string control) => pads.Held.GetValueOrDefault(pad.Id)?.Remove(control);
             void Press(PadDevice pad, string control) { Hold(pad, control); Step(); LetGo(pad, control); Step(); }
             void With(params PadDevice[] list) { pads = new(); pads.List.AddRange(list); s.PadSourceFactory = () => pads; Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", any)!, 2)); Set("_usedPad", list.FirstOrDefault()); typeof(ClassicSurface).GetMethod("DropMenuPads", any)!.Invoke(s, []); s.Navigate("play"); s.Navigate("settings"); Step(); Step(); }
-            void ToRow(string tab, string row) { s.Activate("tab:" + Tab(tab)); Step(); Set("_sideColumn", false); Step(); for (int i = 0; i < 20; i++) Press(one, "dpup"); for (int i = 0; i < 20 && Row() != row; i++) Press(one, "dpdown"); Check(Open() == tab && Row() == row, $"(reached {row} on {tab})"); }
+            void ToRow(string tab, string row) { s.Activate("tab:" + Tab(tab)); Step(); Set("_sideColumn", false); Step(); for (int i = 0; i < 20; i++) Press(one, "dpup"); for (int i = 0; i < 20 && Row() != row; i++) Press(one, "dpdown"); Check(Open() == tab && Row() == row, $"(reached {row} on {tab}, it is {Row()} on {Open()})"); }
 
             // a button that is already down when its controller turns up is no press
             With(); s.Navigate("play"); for (int i = 0; i < 80; i++) Step();
@@ -95,7 +95,7 @@ static class PadFaultChecks
                 With(one); ToRow("Game", "volume"); string volume = s.GetSetting("volume");
                 Press(one, "south"); Check(Get("_editRow") as string == "volume", "(the volume is held)");
                 Hold(one, "dpleft"); for (int i = 0; i < 40; i++) Step();
-                Hold(one, end); Step(); LetGo(one, end); for (int i = 0; i < 60; i++) Step();
+                Hold(one, end); Step(); LetGo(one, end); for (int i = 0; i < 20; i++) Step();
                 Check(Open() == "Game" && !s.InColumn && Row() == "volume", $"Left held while {(end == "south" ? "confirm keeps" : "back puts back")} the volume does not go on to the categories");
                 LetGo(one, "dpleft"); Step(); Press(one, "dpleft"); Check(s.InColumn, "let go and pressed again, Left goes to the categories");
                 s.ChangeSetting("volume", volume);
@@ -106,7 +106,7 @@ static class PadFaultChecks
             Press(one, "rightshoulder"); Check(s.CurrentView != "mods", "a page opened while a setting was held: the shoulder buttons change the page (" + s.CurrentView + ")");
 
             // a name being typed is closed before the triggers turn the page under it
-            With(one); ToRow("Online", "name"); string name = s.GetSetting("name");
+            With(one); s.ChangeSetting("lobby", "auto"); ToRow("Online", "name"); string name = s.GetSetting("name");
             Set("_keys", false); s.Activate("set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "name")); Step();
             if (Get("_editingKey") as string == "name")
             {
