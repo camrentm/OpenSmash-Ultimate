@@ -77,7 +77,7 @@ static class UnixWindowChecks
         foreach (string d in new[] { "tools/linux", "tools/mac", "runtime", "build", "config", "dump/modules", "build-mac/OpenSmash.app/Contents/MacOS", "build-linux" }) Directory.CreateDirectory(In(d));
         File.WriteAllText(In("tools/os_mods.py"), StartChecks.Mods); File.WriteAllText(In("status.json"), Mods()); File.WriteAllText(In("data.arc"), ""); File.WriteAllText(In("dump/modules/romfs.cfg"), In("data.arc") + "\n0\n");
         File.WriteAllText(In("config/version.ini"), "1"); File.WriteAllText(In("config/no_controller_ok.txt"), "");
-        File.WriteAllText(In("build-mac/OpenSmash.app/Contents/MacOS/ssbu"), ""); File.WriteAllText(In("build-linux/ssbu"), "");
+        File.WriteAllText(In("build-mac/OpenSmash.app/Contents/MacOS/ssbu"), "stand-in"); File.WriteAllText(In("build-linux/ssbu"), "stand-in");
         const string game = "cd \"$(dirname \"$0\")/../..\"\nsay() { echo \"$1\"; [ \"$(uname)\" = Darwin ] && echo \"$1\" >> build/play.log; }\n: > build/play.log\nsleep .3; say '[gfx] window ready (stand-in)'; sleep 2.5\n";
         File.WriteAllText(In("tools/mac/launch.sh"), game); File.WriteAllText(In("tools/linux/play.sh"), game);
         using var life = new ClassicDesktopStyleApplicationLifetime { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -118,6 +118,14 @@ static class UnixWindowChecks
                 Check(window.IsActive, "open: in front"); Check(window.Position.X >= area.X && window.Position.Y >= area.Y && window.Position.X + size.Width <= area.Right && window.Position.Y + size.Height <= area.Bottom, "open: whole on the screen");
                 if (MainWindow.Small(screen.Bounds.Size, screen.Scaling)) Check(window.WindowState == WindowState.Maximized, "open: a small screen is filled"); else Check(Math.Abs(window.Position.X - area.X - (area.Width - size.Width) / 2) < 3, "open: in the middle");
                 s.Navigate("play"); s.Focus(); await Task.Delay(500); await Key("Return", 36); await Task.Delay(700); Check(Get<string>("_playOpen") != "", "keys: Enter opens a menu"); await Key("Escape", 53); await Task.Delay(500); Check(Get<string>("_playOpen") == "", "keys: Esc leaves it");
+                await Key("space", 49); await Task.Delay(700); Check(Get<string>("_playOpen") != "", "keys: Space opens it too"); await Key("Escape", 53); await Task.Delay(500);
+                {   // (the Space that opens a text box is not typed into it; the next one is)
+                    s.Navigate("settings"); var rows = ((Array)typeof(ClassicSurface).GetField("_settings", Any)!.GetValue(s)!).Cast<object>().Select(r => (string)r.GetType().GetField("Key")!.GetValue(r)!).ToArray(); int row = Array.IndexOf(rows, "name");
+                    var tabs = ((Array)typeof(ClassicSurface).GetField("_settingsTabs", Any)!.GetValue(s)!).Cast<object>().ToList(); s.Activate("tab:" + tabs.FindIndex(t => ((string[])t.GetType().GetField("SettingKeys")!.GetValue(t)!).Contains("name"))); await Task.Delay(700); s.Focus(); await Key("Right", 124);
+                    var visible = ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", Any)!.Invoke(s, [])!).Cast<object>().ToList(); typeof(ClassicSurface).GetField("_sel", Any)!.SetValue(s, visible.FindIndex(r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "name")); await Task.Delay(200);
+                    var box = Get<TextBox>("_settingEdit"); await Key("space", 49); await Task.Delay(300); Check(box.IsFocused && box.Text == s.GetSetting("name"), $"keys: Space opens a text box, and is not typed into it (\"{box.Text}\")");
+                    await Key("a", 0); await Key("space", 49); await Key("b", 11); Check(box.Text == "a b", $"keys: Space is typed there (\"{box.Text}\")"); await Key("Escape", 53); await Task.Delay(300);
+                }
                 s.SetMods(Mods()); if (!Mouse) return; s.Navigate("mods"); await Task.Delay(900); var at = At(window.ClientSize.Width * .3, window.ClientSize.Height * .6); if (Mac) MacMouse(5, at); else await Tool("xdotool", "mousemove", $"{at.X:0}", $"{at.Y:0}"); await Task.Delay(300);
                 if (Mac)
                 {   // (as two fingers on a trackpad: a few points at a time)

@@ -173,7 +173,7 @@ static class ArenaChecks
 
         surface.ArenaSupported = true; surface.HdrSupported = true;   // (as on Windows, whatever this test runs on)
         surface.Activate("nav:mods"); asked.Clear(); surface.Activate("nav:play");
-        Check(asked.SequenceEqual(["arena:look"]), "opening the Play page looks at SSBU Arena's install again");
+        Check(asked.SequenceEqual(["arena:look"]), "opening the Play page looks at SSBU Arena's install again: "+string.Join(",",asked));
 
         // the main button does what the state asks for, the others keep their own id
         void Buttons(string state, params string[] expected)

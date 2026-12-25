@@ -203,7 +203,9 @@ public sealed partial class ClassicSurface
     internal Dictionary<string, string> ArenaSharedValues()
     {
         if (!_settingsLoaded) LoadSettings();
-        return ArenaShared.Rows.Where(r => _iniValues.ContainsKey(r.OpenSmashKey)).ToDictionary(r => r.OpenSmashKey, r => _iniValues[r.OpenSmashKey]);
+        var values = ArenaShared.Rows.Where(r => _iniValues.ContainsKey(r.OpenSmashKey)).ToDictionary(r => r.OpenSmashKey, r => _iniValues[r.OpenSmashKey]);
+        if (Project != null && values.GetValueOrDefault("region") == OpenSmash.Core.ServerRegion.Auto) values["region"] = OpenSmash.Core.OnlineSettings.RegionShown(Project.Root);   // (Closest: the region OpenSmash plays on)
+        return values;
     }
 
     /// <summary>which folders go, then what to do with the saves (removing those is asked once more)</summary>

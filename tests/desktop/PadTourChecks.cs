@@ -19,7 +19,7 @@ static class PadTourChecks
         string root = Path.Combine(temporary, "pad-tour");
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config", "skyline/plugins" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true; s.SaveDiskSupported = true;
         var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;
@@ -215,7 +215,7 @@ static class PadTourChecks
         Tasks("quit", () =>
         {
             Say(HintText().Contains("Menu Quit"), "Play says what Start does"); Press("start"); Step();
-            Say(s.HasPrompt && Focus() == "modal:no" && asked.Count == 0, "Start asks first, and begins on Cancel");
+            Say(s.HasPrompt && Focus() == "modal:yes" && asked.Count == 0, "Start asks first, and begins on Close");
             Press("east"); Step(); Say(!s.HasPrompt && s.CurrentView == "play", "back closes the question");
             Snap("play"); Press("start"); Step(); Snap("quit"); Do("modal:yes"); Say(asked.Contains("close"), "Close closes the launcher");
         });

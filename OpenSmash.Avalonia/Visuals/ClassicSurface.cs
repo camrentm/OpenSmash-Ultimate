@@ -448,6 +448,7 @@ public sealed partial class ClassicSurface : Control
     {
         if(LargeKey(e)){e.Handled=true;return;}   // (PcKeys.cs)
         if(SkipOpening()){e.Handled=true;return;}   // (InstallerArtwork.cs)
+        if(SpaceKey(e)){e.Handled=true;return;}   // (PcKeys.cs)
         _inputAt=Now;if(e.Key==Key.Escape&&_board==null&&_folders==null)BackSound();   // (MenuSounds.cs)
         base.OnKeyDown(e);if(!_padKey&&e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.PageUp or Key.PageDown or Key.Delete or Key.Home or Key.End or Key.Space or Key.Back or (>= Key.A and <= Key.Z) or (>= Key.D0 and <= Key.D9))_used=UsedLast.Keys;
         if(_board!=null){if(e.Key!=Key.Space||_padKey){BoardKeyDown(e.Key);e.Handled=e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Escape or Key.Back;}return;}   // (PadBoard.cs)
@@ -465,7 +466,7 @@ public sealed partial class ClassicSurface : Control
             e.Handled=true;return;
         }
         if(PresetPicking){PickKey(e.Key);InvalidateVisual();e.Handled=true;return;}   // (PresetPicker.cs)
-        if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=true;return;}
+        if(_presetAsk!=""){if((_padKey||!_presetName!.IsFocused)&&!HandleFocusKey(e.Key))PresetAskKey(e.Key);InvalidateVisual();e.Handled=_padKey||!_presetName!.IsFocused;return;}   // (a key typed into the name box stays unhandled: marked handled here, a real keyboard's letters never became text)
         if(StartingGame&&!HasPrompt){if(e.Key==Key.Escape)Activate("play:stop");e.Handled=true;return;}   // (GameStart.cs)
         if(IsInstaller&&_modal==null&&HandleSetupKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (SetupMenu.cs)
         if(_sharePrompt||_checkModsPrompt){if(e.Key==Key.Escape)_sharePrompt=_checkModsPrompt=false;else if(!HandleFocusKey(e.Key)&&e.Key==Key.Enter)ShowFocus();InvalidateVisual();e.Handled=true;return;}

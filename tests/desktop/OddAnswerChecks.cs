@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
@@ -120,6 +121,7 @@ static class OddAnswerChecks
             Players(Path.Combine(temporary, "players"), pictures);
             Updates(Path.Combine(temporary, "updates"), net, pictures);
             Slow(Path.Combine(temporary, "slow"), net);
+            PcDates(Path.Combine(temporary, "dates"));
             GC.Collect(); GC.WaitForPendingFinalizers(); Dispatcher.UIThread.RunJobs();
             Check(Stray.Count == 0, "no answer became an error that nobody looks after" + string.Concat(Stray.Select(e => e.GetBaseException()).DistinctBy(e => e.ToString()).Take(6).Select(e => "\n     " + e.GetType().Name + ": " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("OpenSmash")))));
         }
@@ -294,8 +296,10 @@ static class OddAnswerChecks
         var stopped = Do(window, "ApplyUpdate"); Shot("update-stopped-box"); Console.WriteLine("MEASURED " + Said().Replace("\n", " | "));
         Check(stopped == null && State() == "error" && !s.OperationRunning && Said() == "Update did not finish: Check your internet connection, then try again.", "update: stopped at 99 %: said, and the launcher goes on"); typeof(ClassicSurface).GetField("_modal", Any)!.SetValue(s, null); Shot("update-stopped-page");
         // pressed twice, or found by a check while one is being installed
-        File.WriteAllText(install, "echo run >> \"$(dirname \"$0\")/ran\"\nsleep 1.5\nexit 1\n"); Task one = null!, two = null!; Dispatcher.UIThread.InvokeAsync(() => { one = (Task)typeof(MainWindow).GetMethod("ApplyUpdate", Any)!.Invoke(window, null)!; two = (Task)typeof(MainWindow).GetMethod("ApplyUpdate", Any)!.Invoke(window, null)!; });
-        Wait(() => two is { IsCompleted: true }, 5); Do(window, "CheckUpdates", false, false); Check(State() == "updating", "update: a check while one is being installed changes nothing (" + State() + ")"); Wait(() => one.IsCompleted, 20);
+        File.WriteAllText(install, "echo run >> \"$(dirname \"$0\")/ran\"\nfor i in $(seq 1 1200); do [ -e \"$(dirname \"$0\")/go\" ] && break; sleep .05; done\nexit 1\n"); Task one = null!, two = null!; Dispatcher.UIThread.InvokeAsync(() => { one = (Task)typeof(MainWindow).GetMethod("ApplyUpdate", Any)!.Invoke(window, null)!; two = (Task)typeof(MainWindow).GetMethod("ApplyUpdate", Any)!.Invoke(window, null)!; });
+        // (the install goes on until the check has been made, however long that takes)
+        Wait(() => one is { IsCompleted: true } || two is { IsCompleted: true }, 60); Do(window, "CheckUpdates", false, false); Check(State() == "updating", "update: a check while one is being installed changes nothing (" + State() + ")");
+        File.WriteAllText(Path.Combine(root, "tools", "linux", "go"), ""); Wait(() => one.IsCompleted && two.IsCompleted, 60);
         Check(File.ReadAllLines(Path.Combine(root, "tools", "linux", "ran")).Length == 1, "update: pressed twice, installed once"); typeof(ClassicSurface).GetField("_modal", Any)!.SetValue(s, null);
         // Storage with half of the install gone
         Do2("StorageStatusAsync"); Page("Storage"); Shot("storage-half"); Check(Field<string>(s, "_storageText") == "Can't tell where the game's folders are.", "Storage with half of the install gone: no program's own words (" + Field<string>(s, "_storageText") + ")");
@@ -318,6 +322,59 @@ static class OddAnswerChecks
         string bad = "https://127.0.0.1:" + ((IPEndPoint)door.LocalEndpoint).Port; window.AccountForTests!.Service.Url = bad; Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_API", bad); Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_WEB", bad); c.Unreachable = false;
         var threw = Do(window, "AccountTakeUp", root, true) ?? Do(window, "CheckUpdates", false, false); door.Stop(); Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_API", net.At); Environment.SetEnvironmentVariable("OPENSMASH_GITHUB_WEB", net.At);
         Check(threw == null && c.Unreachable && Field<string>(window.Surface, "_updateMessage") == "Check your internet connection, then try again.", $"a certificate nobody vouches for: \"{Field<string>(window.Surface, "_updateMessage")}\" {threw?.Message}"); window.Close();
+    }
+
+    // A PC with a wrong date: every certificate is over, or not begun. The PC's date is not touched here: the certificates' dates are
+    // wrong instead, which is the same to a program. They are vouched for by a root that only a child of this program trusts.
+    static void PcDates(string root)
+    {
+        const string start = "The remote certificate is invalid ";
+        foreach (var (said, wrong) in new[] { ("because of errors in the certificate chain: NotTimeValid", true), ("because of errors in the certificate chain: NotTimeValid, CtlNotTimeValid", true), ("because of errors in the certificate chain: NotTimeValid, UntrustedRoot", false), ("because of errors in the certificate chain: UntrustedRoot", false),
+            ("because of errors in the certificate chain: PartialChain", false), ("because of errors in the certificate chain: NotTimeValid, Revoked", false), ("according to the validation procedure: RemoteCertificateNameMismatch, RemoteCertificateChainErrors", false) })
+            Check(PcDate.Wrong(new HttpRequestException("The SSL connection could not be established, see inner exception.", new System.Security.Authentication.AuthenticationException(start + said))) == wrong, $"date: \"{said}\" is {(wrong ? "" : "not ")}the PC's date");
+        if (!OperatingSystem.IsLinux()) { Console.WriteLine("note: real certificates with other dates are checked on Linux, where a program can be told which root to trust"); return; }
+        Directory.CreateDirectory(root); string trusted = Path.Combine(root, "root.pem"); File.WriteAllText(trusted, "");
+        var info = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true, RedirectStandardError = true };
+        if (Path.GetFileNameWithoutExtension(info.FileName) == "dotnet") info.ArgumentList.Add(typeof(OddAnswerChecks).Assembly.Location);
+        foreach (string arg in new[] { "--odd-answers", "dates", root }) info.ArgumentList.Add(arg);
+        info.Environment["SSL_CERT_FILE"] = trusted;
+        using var child = Process.Start(info)!; var wrote = child.StandardError.ReadToEndAsync(); int checks = 0;
+        while (child.StandardOutput.ReadLine() is { } line) if (line.StartsWith("PASS ") || line.StartsWith("FAIL ")) { checks++; Check(line.StartsWith("PASS "), line[5..]); } else Console.WriteLine(line);
+        child.WaitForExit(); Check(child.ExitCode == 0 && checks > 20, $"date: all of it ran ({checks} checks, exit {child.ExitCode}) {(child.ExitCode == 0 ? "" : wrote.Result)}");
+    }
+
+    public static void Dates(string root)
+    {
+        var now = DateTimeOffset.UtcNow; var sha = System.Security.Cryptography.HashAlgorithmName.SHA256; var pad = System.Security.Cryptography.RSASignaturePadding.Pkcs1;
+        using var rootKey = System.Security.Cryptography.RSA.Create(2048); var asked = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=OpenSmash made-up root", rootKey, sha, pad);
+        asked.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension(true, false, 0, true));
+        asked.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509KeyUsageExtension(System.Security.Cryptography.X509Certificates.X509KeyUsageFlags.KeyCertSign, true)); asked.CertificateExtensions.Add(new System.Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension(asked.PublicKey, false)); using var ca = asked.CreateSelfSigned(now.AddYears(-10), now.AddYears(10));
+        File.WriteAllText(Path.Combine(root, "root.pem"), ca.ExportCertificatePem()); Made(root); File.WriteAllText(Path.Combine(root, "config", "session.dat"), "kept"); File.WriteAllText(Path.Combine(root, "tools", "source_version.txt"), new string('1', 40)); Environment.SetEnvironmentVariable("OPENSMASH_SUPABASE_KEY", "test");
+        const string date = "Check your PC's date and time.", net = "Check your internet connection, then try again.";
+        foreach (var (what, from, to, vouched, host, says) in new[] { ("over", -400, -30, true, "127.0.0.1", date), ("not begun", 30, 400, true, "127.0.0.1", date), ("over, and nobody vouches for it", -400, -30, false, "127.0.0.1", net), ("over, and another server's", -400, -30, true, "10.0.0.1", net), ("another server's", -30, 30, true, "10.0.0.1", net), ("good", -30, 30, true, "127.0.0.1", "") })
+        {
+            using var key = System.Security.Cryptography.RSA.Create(2048); var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=" + host, key, sha, pad);
+            var names = new System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder(); names.AddIpAddress(IPAddress.Parse(host)); request.CertificateExtensions.Add(names.Build()); if (vouched) request.CertificateExtensions.Add(System.Security.Cryptography.X509Certificates.X509AuthorityKeyIdentifierExtension.CreateFromCertificate(ca, true, false));
+            using var signed = vouched ? request.Create(ca, now.AddDays(from), now.AddDays(to), [1, 2, 3, 4]) : null; using var made = signed == null ? request.CreateSelfSigned(now.AddDays(from), now.AddDays(to)) : System.Security.Cryptography.X509Certificates.RSACertificateExtensions.CopyWithPrivateKey(signed, key);
+            using var door = new TcpListener(IPAddress.Loopback, 0); door.Start(); string at = "https://127.0.0.1:" + ((IPEndPoint)door.LocalEndpoint).Port;
+            _ = Task.Run(async () => { try { while (true) { var one = await door.AcceptTcpClientAsync(); _ = Task.Run(async () => { try { using var tls = new System.Net.Security.SslStream(one.GetStream()); await tls.AuthenticateAsServerAsync(made); await tls.ReadAsync(new byte[4096]); await tls.WriteAsync("HTTP/1.1 503 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray()); } catch (Exception e) when (e is IOException or System.Security.Authentication.AuthenticationException) { } }); } } catch (Exception e) when (e is SocketException or ObjectDisposedException or InvalidOperationException) { } });
+            foreach (string v in new[] { "OPENSMASH_SUPABASE_URL", "OPENSMASH_GITHUB_API", "OPENSMASH_GITHUB_WEB" }) Environment.SetEnvironmentVariable(v, at);
+            var window = Opened(root); window.AccountInit(root); var c = window.Surface.Community; window.Surface.Navigate("profile"); var threw = Do(window, "AccountTakeUp", root, false) ?? Drawn(window);
+            if (Path.GetDirectoryName(Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT")) is { } pictures) using (var frame = Frame(window)) frame.Save(Path.Combine(pictures, "date-" + what.Replace(' ', '-').Replace("'", "") + ".png"));
+            Check(threw == null && c.Unreachable && c.NoAnswer(net) == (says == date ? date : net) && File.Exists(Path.Combine(root, "config", "session.dat")), $"date: a certificate that is {what}: the account says \"{c.NoAnswer(net)}\" {threw?.Message}");
+            Exception? why = null; try { Task.Run(() => window.AccountForTests!.AnonAsync("/x")).GetAwaiter().GetResult(); } catch (Exception e) { why = e; }
+            string signIn = MainWindow.SignInSays(why!); Check(signIn == (says == date ? date : "Can't reach the accounts server. Check your internet connection."), $"date: and signing in \"{signIn}\"");
+            threw = Do(window, "CheckUpdates", false, false); string update = Field<string>(window.Surface, "_updateMessage"); Check(threw == null && update == (says == "" ? "GitHub did not answer. Try again in a few minutes." : says), $"date: the look for updates \"{update}\"");
+            if (says != "")
+            {
+                why = null; using (var http = new HttpClient()) try { http.GetStringAsync(at).GetAwaiter().GetResult(); } catch (Exception e) { why = e; }
+                string first = MainWindow.DownloadTrouble(why!); Check(first == (says == date ? date : "The connection to GitHub was lost. Check your internet connection and try again."), $"date: the first download \"{first}\"");
+                // the mods, plugins and HDR come by Python: its own words
+                using var python = Process.Start(new ProcessStartInfo("python3", ["-c", "import sys,urllib.request\ntry: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(sys.argv[1])\nexcept Exception as e: print(e)", at]) { RedirectStandardOutput = true })!; string said = python.StandardOutput.ReadToEnd().Trim(); python.WaitForExit();
+                string mods = (string)typeof(MainWindow).GetMethod("PlainCause", Any | BindingFlags.Static)!.Invoke(null, [said])!; Check(mods == says && ClassicSurface.HdrAdvice(said) == says, $"date: the mods' download \"{mods}\", from \"{said}\"");
+            }
+            door.Stop(); window.Close();
+        }
     }
 
     // The browser comes back, and what else may come to the launcher's door meanwhile.
@@ -390,10 +447,27 @@ static class OddAnswerChecks
         // refused by the network and not by the server: signed in still
         window = In(); c = window.Surface.Community; Old(window); net.Odd = (p, _) => p.StartsWith("/auth/v1/token") ? Text("<html>Sign in</html>", 401, "text/html") : null; Do(window, "AccountLoadGsp", root); window.AccountLook();
         Check(c.SignedIn && File.Exists(session), "a network's own 401 ends nothing"); window.Close();
+        // the same in JSON: a proxy's own words, or the gateway in front of the accounts server. Only the server's own words end a session, while it runs and at the next start
+        foreach (var (whose, code, said) in new[] { ("a proxy", 401, """{"error":"Unauthorized","message":"Sign in to the proxy"}"""), ("a proxy with a number", 401, """{"code":401,"msg":"Unauthorized"}"""), ("a proxy with a code of its own", 401, """{"error_code":"AUTH_REQUIRED","error":{"id":7}}"""),
+            ("a proxy", 400, "{}"), ("the gateway", 401, """{"message":"Invalid API key","hint":"Double check your key."}"""), ("the server, about the request", 400, """{"code":400,"error_code":"validation_failed","msg":"Bad request"}""") })
+        {
+            window = In(); c = window.Surface.Community; Old(window); net.Odd = (p, _) => p.StartsWith("/auth/v1/token") ? Text(said, code) : null; Do(window, "AccountLoadGsp", root); window.AccountLook(); Dispatcher.UIThread.RunJobs();
+            bool stayed = c.SignedIn && File.Exists(session); window.Close(); window = Opened(root); window.AccountInit(root); Do(window, "AccountTakeUp", root, false); c = window.Surface.Community;
+            Check(stayed && c.Unreachable && File.Exists(session), $"{code} in JSON from {whose} ends nothing, open ({stayed}) or at the next start ({File.Exists(session)})"); window.Close();
+        }
+        foreach (string said in new[] { """{"error":"invalid_grant","error_description":"Invalid Refresh Token: Refresh Token Not Found"}""", """{"code":400,"error_code":"session_expired","msg":"Invalid Refresh Token: Session Expired"}""", """{"code":400,"error_code":"validation_failed","msg":"Invalid Refresh Token: Not Issued By This Server"}""" })
+        {
+            window = In(); c = window.Surface.Community; Old(window); net.Odd = (p, _) => p.StartsWith("/auth/v1/token") ? Text(said, 400) : null; Do(window, "AccountLoadGsp", root); window.AccountLook(); Dispatcher.UIThread.RunJobs();
+            Check(!c.SignedIn && !File.Exists(session), "the accounts server's own words end it: " + said); window.Close();
+        }
 
         // a fresh session whose profile the database refuses for a moment (its clock behind the accounts server's)
         net.Odd = (p, _) => p.StartsWith("/rest/v1/profiles") ? Text("{\"code\":\"PGRST303\",\"message\":\"JWT issued at future\"}", 401) : null; File.WriteAllText(session, "kept"); window = Opened(root); window.AccountInit(root); c = window.Surface.Community; Do(window, "AccountTakeUp", root, false);
         Check(!c.SignedIn && c.Unreachable && File.Exists(session), "a good session whose profile is refused for a moment is kept"); window.Close();
+
+        // Sign out is for this PC: the accounts server (Supabase) ends every session of the account unless it is told which
+        net.Odd = (_, _) => null; window = In(); net.Asked.Clear(); Do(window, "AccountAction", "community:signout", root); Wait(() => net.Count("/auth/v1/logout") > 0, 5); var outs = net.Asked.Where(a => a.StartsWith("/auth/v1/logout")).ToArray();
+        Check(outs is ["/auth/v1/logout?scope=local"] && !window.Surface.Community.SignedIn && !File.Exists(session), "signing out ends this PC's session only (" + string.Join(" ", outs) + ")"); window.Close();
 
         // signed out while a renewal, and while a ticket, is on its way
         foreach (string slow in new[] { "/auth/v1/token", "/rest/v1/rpc/lobby_ticket" })

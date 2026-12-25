@@ -96,19 +96,32 @@ namespace OpenSmash.Core
             catch { try { File.Delete(tmp); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { } throw; }   // (as the game's writer: nothing left beside the file)
         }
 
-        // A file that a virus scanner, a backup or a cloud folder holds for a moment: tried again for a tenth of a second.
-        static void Patiently(Action edit)
+        // A file that a virus scanner, a backup or a cloud folder holds for a moment: tried again for a tenth of a second. One
+        // that is read-only is as much so then: its save fails at once, as the window waits for this.
+        static void Patiently(string path, Action edit)
         {
             for (int left = 4; ; left--)
                 try { edit(); return; }
-                catch (Exception e) when (left > 0 && (e is IOException || e is UnauthorizedAccessException)) { Thread.Sleep(30); }
+                catch (Exception e) when (left > 0 && (e is IOException || e is UnauthorizedAccessException) && !ReadOnly(path)) { Thread.Sleep(30); }
+        }
+
+        // (looked at only after a save failed: on Linux and macOS a read-only file in a folder that is not is replaced all the
+        // same. A folder's mark means nothing on Windows)
+        static bool ReadOnly(string path)
+        {
+            try
+            {
+                return new FileInfo(path) is { Exists: true, IsReadOnly: true }
+                    || !OperatingSystem.IsWindows() && new FileInfo(path).Directory is { Exists: true } folder && folder.Attributes.HasFlag(FileAttributes.ReadOnly);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
         }
 
         /// <summary>key = value in the section ("": the keys before any section), as the game's settings menu writes it
         /// (runtime/hle_settings.c settings_ini_set): the line changed in place with its comment kept, every other line
         /// (comments, keys the launcher does not know) left as it is, nothing written when the value is already there. Section null: anywhere in the file, as the game reads
         /// display.ini. every: a key that is there twice is changed on each of its lines, so it counts whichever is read.</summary>
-        public static void Set(string path, string section, string key, string value, bool every = false) => Patiently(() => SetOnce(path, section, key, value, every));
+        public static void Set(string path, string section, string key, string value, bool every = false) => Patiently(path, () => SetOnce(path, section, key, value, every));
 
         static void SetOnce(string path, string section, string key, string value, bool every)
         {
@@ -169,7 +182,7 @@ namespace OpenSmash.Core
 
         /// <summary>Replaces the first line that is not blank or a # comment (the one FirstLine reads), keeping the
         /// comments around it; an empty value removes that line.</summary>
-        public static void SetFirstLine(string path, string value) => Patiently(() => SetFirstLineOnce(path, value));
+        public static void SetFirstLine(string path, string value) => Patiently(path, () => SetFirstLineOnce(path, value));
 
         static void SetFirstLineOnce(string path, string value)
         {

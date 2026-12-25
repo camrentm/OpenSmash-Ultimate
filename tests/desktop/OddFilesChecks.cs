@@ -30,7 +30,7 @@ static class OddFilesChecks
     public static void Run(string temporary)
     {
         string at = Dir(temporary, "odd files");
-        Folders(at); Installs(at); Reopened(at); Changed(at);
+        Folders(at); Installs(at); Reopened(at); Changed(at); Emptied(at);
         if (!OperatingSystem.IsWindows()) Building(at);
     }
 
@@ -136,6 +136,22 @@ static class OddFilesChecks
             Directory.Delete(old, true); Setup(); Check(p.Get<string>("_gameStatus") == "Folder not found", "files that were moved away since the launcher opened are missed");
         }
         finally { p.Window.Close(); }
+    }
+
+    // A game program of 0 bytes, as a full disk or a power cut leaves it: setup again, not a Play that fails.
+    static void Emptied(string at)
+    {
+        string root = NewProject(at, "emptied", "OpenSmash");
+        foreach (var platform in Enum.GetValues<DesktopPlatform>())
+        {
+            var of = new Project(root, platform); File.WriteAllText(Put(of.GameExecutable), ""); Check(!of.IsBuilt && GameFiles.Look(of) == new GameFiles.Missing(false, of.GameExecutable), $"{platform}: a game program of 0 bytes is not a built game");
+            File.WriteAllText(of.GameExecutable, "x"); Check(of.IsBuilt, $"{platform}: one with something in it is");
+        }
+        var project = new Project(root, Project.CurrentPlatform); File.WriteAllText(project.GameExecutable, "");
+        var p = new SetupChecks.Page(["--project", root], root); try { Check(p.S.CurrentView == "installer:setup" && !p.S.HasPrompt, "a launcher opened on it offers setup: " + p.S.CurrentView); } finally { p.Window.Close(); }
+        if (OperatingSystem.IsWindows()) return;
+        string elsewhere = Put(at, "emptied", "ssbu"); File.Delete(project.GameExecutable); File.CreateSymbolicLink(project.GameExecutable, elsewhere); Check(project.IsBuilt, "a game that is a link to one elsewhere is built");
+        File.WriteAllText(elsewhere, ""); Check(!project.IsBuilt, "and not when that one is empty");
     }
 
     // The real way through Install with a stand-in for the setup script: two launchers at once, and one that is ended hard.

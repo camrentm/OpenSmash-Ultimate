@@ -6,8 +6,9 @@ using OpenSmash.Visuals;
 namespace OpenSmash;
 public sealed partial class MainWindow
 {
-    bool _updateBusy;
-    bool _checkQuiet;   // (the check that runs is one nobody asked for)
+    bool _updateBusy;   // (an update, a build, or a check that the player sees)
+    bool _checkQuiet;   // (a check that nobody asked for is out: nothing the player does waits for it)
+    int _checkRun;      // (the check whose answer counts)
     string _updateStatus="";
     string? _releaseCommit;   // (v0.5.7: the release's commit the last check found, for the update step: OPENSMASH_UPDATE_COMMIT)
     // (tests: a stand-in, by the variables of OpenSmash.Core Releases.cs)
@@ -43,6 +44,7 @@ public sealed partial class MainWindow
     /// <summary>what the player reads of a check that failed; the log has the rest</summary>
     internal static string UpdateSays(Exception error)=>(error is InvalidOperationException?error.InnerException:error) switch
     {
+        var date when PcDate.Wrong(date)=>PcDate.Advice,
         null=>error.Message,   // (said by this launcher: a copy that names no commit)
         HttpRequestException{StatusCode:null} or OperationCanceledException=>"Check your internet connection, then try again.",
         HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException=>"GitHub did not answer. Try again in a few minutes.",
@@ -53,11 +55,13 @@ public sealed partial class MainWindow
     {
         if(_closed)return;
         // (Check for updates, pressed while a quiet one runs, did nothing that could be seen: the one that runs is shown from here on)
-        if(_updateBusy){if(!quiet&&_checkQuiet){_checkQuiet=false;_updateStatus="checking";Surface.SetUpdateResult("checking","");}return;}
-        _updateBusy=true;_checkQuiet=quiet;if(!quiet){_updateStatus="checking";Surface.SetUpdateResult("checking","");}
+        if(_updateBusy)return;
+        if(!quiet){_updateBusy=true;_updateStatus="checking";Surface.SetUpdateResult("checking","");}
+        if(_checkQuiet){_checkQuiet=quiet;return;}
+        _checkQuiet=quiet;int run=++_checkRun;
         bool failed=false;
         string local="",head="",message="";int behind=0;
-        string? found=_releaseCommit;_releaseCommit=null;
+        string status="";string? release=null;   // (what was found before stands until the answer is here: Update may be pressed meanwhile)
         try
         {
             local=await LocalSourceCommit();
@@ -67,33 +71,45 @@ public sealed partial class MainWindow
             if(!Regex.IsMatch(head,@"^[0-9a-fA-F]{40}$"))throw new JsonException("no commit: "+head[..Math.Min(80,head.Length)]);
             var p=RequireProject();
             bool gitCheckout=Directory.Exists(p.PathIn(".git"))||File.Exists(p.PathIn(".git"));
-            if(!gitCheckout&&!updateRef.Equals("main",StringComparison.OrdinalIgnoreCase))_releaseCommit=head.ToLowerInvariant();
+            if(!gitCheckout&&!updateRef.Equals("main",StringComparison.OrdinalIgnoreCase))release=head.ToLowerInvariant();
             if(local.Equals(head,StringComparison.OrdinalIgnoreCase))
             {
                 // (the sources are the release's, the game built from older ones: an update whose build was skipped or failed.
                 // Update, and Play's retry, build it: as the Windows launcher's check, OpenSmash.Core BuildCommit.cs)
                 if(!gitCheckout&&await Task.Run(()=>BuildCommit.Behind(p.Root,local.ToLowerInvariant())))
                 {
+                    if(run!=_checkRun)return;   // (it is being built)
                     UpdateState.Mark(UpdateState.GameMarker(p),local);
-                    _updateStatus="available";behind=1;message="The game was not rebuilt after the last update. Press Update to build it.";
+                    status="available";behind=1;message="The game was not rebuilt after the last update. Press Update to build it.";
                 }
-                else{_updateStatus="uptodate";message="OpenSmash is up to date.";}
+                else{status="uptodate";message="OpenSmash is up to date.";}
             }
             else
             {
                 using var comparison=await GitHub("/compare/"+local+"..."+head+"?per_page=1&page=2");   // (which is newer, and by how much. The changed files, megabytes, come with the first page only)
-                string status=comparison.RootElement.GetProperty("status").Text();
+                string line=comparison.RootElement.GetProperty("status").Text();
                 behind=comparison.RootElement.TryGetProperty("ahead_by",out var count)&&count.ValueKind==JsonValueKind.Number&&count.TryGetInt32(out int many)?many:0;
-                (_updateStatus,message,behind)=UpdateDecision(updateRef,status,behind,gitCheckout,UpdateChannel(p)!="testing"&&NewerThanTag(updateRef));   // (testing goes by the commit: Updater.NewerThanRelease)
+                (status,message,behind)=UpdateDecision(updateRef,line,behind,gitCheckout,UpdateChannel(p)!="testing"&&NewerThanTag(updateRef));   // (testing goes by the commit: Updater.NewerThanRelease)
             }
         }
         catch(Exception error)
         {
-            failed=true;message=UpdateSays(error);if(!_checkQuiet)_updateStatus="error";else _releaseCommit=found;   // (the page still offers the update that was found before)
+            if(run!=_checkRun)return;
+            failed=true;message=UpdateSays(error);status="error";
             _updateUnknown=Internet.Passing(error is InvalidOperationException{InnerException:{} inner}?inner:error);
             if(!_checkQuiet&&_project!=null)Updater.Log(_project.Root,"update check: "+error.Message);
         }
-        finally{bool unseen=_checkQuiet;_updateBusy=_checkQuiet=false;if(!failed)_updateUnknown=false;if(!_closed&&!(unseen&&failed))Surface.SetUpdateResult(_updateStatus,message,Commit(local),Commit(head),behind);}
+        finally
+        {
+            if(run==_checkRun)
+            {
+                bool unseen=_checkQuiet&&failed;   // (the page still offers the update that was found before)
+                if(!_checkQuiet)_updateBusy=false;
+                _checkQuiet=false;if(!failed)_updateUnknown=false;
+                if(!unseen){_updateStatus=status;_releaseCommit=release;if(!_closed)Surface.SetUpdateResult(status,message,Commit(local),Commit(head),behind);}
+            }
+        }
+        if(run!=_checkRun)return;
         // (0.6.0) the forced update, as the Windows launcher's start screen and SSBU Arena's: a release copy updates at once at
         // its start, with no "Remind later" / "Don't show this again" popup (the game's update runs on the operation bar, PLAY
         // waits for it). Failed: the alert says why and the copy plays as it was (Settings > Update, or the next start, tries
@@ -106,6 +122,12 @@ public sealed partial class MainWindow
     }
     /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, not switched off</summary>
     public static bool ForcedUpdateAtBoot(string status,bool releaseCopy)=>status=="available"&&releaseCopy&&!Updater.Off&&(Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE")??"").Trim()!="0";
+    /// <summary>known before GitHub is asked: whether an update that it names would begin by itself at this start</summary>
+    bool UpdateMayBeRequired()
+    {
+        var p=RequireProject();
+        return ForcedUpdateAtBoot("available",!Directory.Exists(p.PathIn(".git"))&&!File.Exists(p.PathIn(".git"))&&UpdateChannel(p)!="main");
+    }
     /// <summary>(v0.5.7) what a check says, from GitHub's comparison of this copy with the update's ref (status, ahead_by).
     /// On a release (updateRef a tag, not a git checkout) a copy that is not the release's commit - newer than it or from
     /// another line - is "available", as the Windows launcher's release mode says (Updater.GameOutdated), and the update
@@ -180,11 +202,13 @@ public sealed partial class MainWindow
         try{string? path=Environment.ProcessPath;if(path==null)return "";var f=new FileInfo(path);return f.Exists?f.Length+" "+f.LastWriteTimeUtc.Ticks:"";}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException){return "";}
     }
+    /// <summary>an update or a build begins: what a quiet check still brings is about files that are being replaced</summary>
+    void BeginUpdateWork(){_updateBusy=true;_checkQuiet=false;_checkRun++;}
     async Task ApplyUpdate()
     {
         if(_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning||ArenaHoldsUpdate())return;
         if(await GameElsewhere()||_closed||_updateBusy||Surface.OperationRunning||Surface.GameRunning)return;   // (Maintenance.cs)
-        _updateBusy=true;Surface.SetOperationLabel("Updating OpenSmash");Surface.OperationRunning=true;Surface.SetUpdateResult("updating","Updating OpenSmash...");
+        BeginUpdateWork();Surface.SetOperationLabel("Updating OpenSmash");Surface.OperationRunning=true;Surface.SetUpdateResult("updating","Updating OpenSmash...");
         string failure="";bool restart=false,launcherReplaced=false;
         Exception? failureError=null;string stage="sources";   // (v0.5.5: the report's error and the step it stopped in)
         var p=RequireProject();

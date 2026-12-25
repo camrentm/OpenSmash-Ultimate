@@ -83,7 +83,7 @@ public sealed partial class ClassicSurface
         return true;
     }
     // A click on the answer it has already.
-    bool AnsweredSo(string id) => IsTwoWay(id) && _pointerAt is { } p && _twoWays.TryGetValue(id, out var two) && (TwoWayOn(id) ? two.Yes : two.No).Contains(p);
+    bool AnsweredSo(string id, bool finger = false) => IsTwoWay(id) && _pointerAt is { } p && _twoWays.TryGetValue(id, out var two) && (finger ? FingerAnswer(two, TwoWayOn(id), p.Y) : TwoWayOn(id) ? two.Yes : two.No).Contains(p);
 
     // The same on Controls: a stick's slider or Keyboard player. What they do is seen at once, on the drawn sticks too.
     bool? HandlePadEdit(Key key)

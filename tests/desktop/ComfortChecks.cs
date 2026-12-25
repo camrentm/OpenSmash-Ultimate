@@ -21,7 +21,7 @@ static class ComfortChecks
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         File.WriteAllText(Path.Combine(root, "data.arc"), ""); File.WriteAllText(Path.Combine(root, "dump", "modules", "romfs.cfg"), Path.Combine(root, "data.arc") + "\n0\n");
         var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("launcher.ini");
-        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         string mode = Path.Combine(root, "build", "launch_mode.txt"); File.WriteAllText(mode, "vanilla\n");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show(); (window.Width, window.Height) = (1280, 720);
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
@@ -32,7 +32,7 @@ static class ComfortChecks
         string On() { var choices = (string[])typeof(ClassicSurface).GetProperty("PlayChoices", Any)!.GetValue(s)!; return choices[Math.Clamp((int)Get("_sel")!, 0, choices.Length - 1)]; }
         var asked = new List<string>(); s.ActionRequested += asked.Add;
 
-        // ---- a private room: hosted or joined last, and from which panel ----
+        // ---- a private room: its menu starts on Host, whichever was played last ----
         void Again() { s.Navigate("play"); s.SetProject(null); s.SetProject(project); Step(); }
         string Room(string panel) { s.Navigate("play"); s.OpenPlayMenu(panel); s.OpenRoomMenu(panel); Step(); return On(); }
         void Start(bool host)
@@ -45,17 +45,11 @@ static class ComfortChecks
         try
         {
             Again(); Check(On() == "play:open:vanilla" && Room("mods") == "play:room:host", "no room was played yet: the launcher opens on the way played last, a room's menu on Host");
-            File.WriteAllText(ini, "[opensmash]\nupnp_warn = off\n"); Room("mods"); Start(host: true);
-            Check(IniFile.Value(ini, "opensmash", "room_last") == "host mods" && IniFile.Value(ini, "opensmash", "upnp_warn") == "off", "a room hosted from Modded is remembered");
-            Again(); Check(On() == "play:open:mods", "the launcher opens on Modded, though Vanilla was started last without a room");
-            Room("mods"); s.Activate("play:room:join"); Set("_roomTyped", "3Z00003F43"); Step(); Start(host: false);
-            Check(IniFile.Value(ini, "opensmash", "room_last") == "join mods" && Room("mods") == "play:room:join" && Room("vanilla") == "play:room:join", "after one was joined a room's menu starts on Join");
-            s.OpenPlayMenu("mods/room/code"); s.OpenPlayMenu("mods/room"); Check(On() == "play:room:join", "back from the code is on Join, as before");
-            s.SetLaunchMode("vanilla"); Again();
-            Check(On() == "play:open:vanilla" && Room("mods") == "play:room:join" && IniFile.Value(ini, "opensmash", "room_last") == "join", "a plain start since: the launcher opens on that one, and Join stays");
-            foreach (string stale in new[] { "", "join hdr", "join nowhere", "leave mods", "mods", "\0 \0 \0", new string('x', 9000) })
-            { File.WriteAllText(ini, "[opensmash]\nroom_last = " + stale + "\n"); Again(); Check(On() == "play:open:vanilla", $"remembered \"{(stale.Length > 20 ? "a very long line" : stale.Replace('\0', '0'))}\": the launcher opens as without it"); Room("mods"); }
-            File.Delete(ini); s.SetLaunchMode("vanilla"); Check(!File.Exists(ini), "who never plays in a room has nothing written for it");
+            File.WriteAllText(ini, "[opensmash]\nupnp_warn = off\n"); Room("mods"); s.Activate("play:room:join"); Set("_roomTyped", "3Z00003F43"); Step(); Start(host: false);
+            Check(Room("mods") == "play:room:host" && Room("vanilla") == "play:room:host", "after one was joined a room's menu still starts on Host");
+            s.OpenPlayMenu("mods/room/code"); s.OpenPlayMenu("mods/room"); Check(On() == "play:room:join", "back from the code is on Join");
+            Again(); Check(On() == "play:open:vanilla", "and the launcher opens on the way that was started last without a room");
+            Check(!File.ReadAllText(ini).Contains("room_last"), "nothing is written down about it");
         }
         finally { MainWindow.AsksForController = asks; }
 
@@ -88,23 +82,23 @@ static class ComfortChecks
         // ---- work that is left alone for a while keeps the PC awake, as the first build does (Linux: a stand-in for systemd-inhibit says when it is asked) ----
         if (OperatingSystem.IsLinux())
         {
-            string bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, note = Path.Combine(root, "awake"), stand = Path.Combine(bin, "systemd-inhibit"), path = Environment.GetEnvironmentVariable("PATH")!;
-            string shNote = note.Replace("'", "'\\''"), pyNote = note.Replace("\\", "\\\\").Replace("'", "\\'");   // (the whole run's folder has an apostrophe in its name)
-            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{shNote}'\nexec sleep 60\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,sys,time\nfor i in range(200):\n    if os.path.exists('{pyNote}') and open('{pyNote}').read().strip(): break\n    time.sleep(.05)\ntime.sleep(.4)\n");
+            string bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, note = Path.Combine(root, "awake"), seen = Path.Combine(root, "seen"), stand = Path.Combine(bin, "systemd-inhibit"), path = Environment.GetEnvironmentVariable("PATH")!;
+            string shNote = note.Replace("'", "'\\''"), pySeen = seen.Replace("\\", "\\\\").Replace("'", "\\'");   // (the whole run's folder has an apostrophe in its name)
+            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{shNote}'\nexec sleep 300\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,time\nfor i in range(1200):\n    if os.path.exists('{pySeen}'): break\n    time.sleep(.05)\n");   // (each job goes on until it was seen that the PC is kept awake, not for a time)
             bool Awake() => File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } id && Directory.Exists("/proc/" + id);
             void Job(string what, bool holds, Func<Task> start)
             {
-                File.Delete(note); var job = start(); bool held = false; var end = DateTime.UtcNow.AddSeconds(30);
-                while (!job.IsCompleted) { Dispatcher.UIThread.RunJobs(); held |= Awake(); if (DateTime.UtcNow > end) throw new TimeoutException(what); Thread.Sleep(5); }
-                for (int i = 0; i < 200 && Awake(); i++) Thread.Sleep(10);
+                File.Delete(note); File.Delete(seen); var job = start(); bool held = false; var end = DateTime.UtcNow.AddSeconds(120);
+                while (!job.IsCompleted) { Dispatcher.UIThread.RunJobs(); if (!held && Awake()) { held = true; File.WriteAllText(seen, ""); } if (DateTime.UtcNow > end) throw new TimeoutException(what); Thread.Sleep(5); }
+                for (int i = 0; i < 3000 && Awake(); i++) Thread.Sleep(10);
                 Check(held == holds && !Awake(), $"{what}: the PC {(holds ? "stays awake until it is over" : "may sleep")}"); Set("_modal", null); Step();
             }
             Task Call(string method, params object?[] with) => (Task)typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, with)!;
             Environment.SetEnvironmentVariable("PATH", bin + ":" + path);
             try
             {
-                Job("HDR's install", true, () => Call("HdrJob", "Installing HDR", (Func<CancellationToken, Task>)(_ => Task.Delay(700)), true));
+                Job("HDR's install", true, () => Call("HdrJob", "Installing HDR", (Func<CancellationToken, Task>)(async _ => { for (int i = 0; i < 6000 && !File.Exists(seen); i++) await Task.Delay(10); }), true));
                 Job("switching HDR off, a moment's work", false, () => Call("HdrJob", "Uninstalling HDR", (Func<CancellationToken, Task>)(_ => Task.Delay(300)), false));
                 Job("moving the game's files", true, () => Call("MoveStorage", Path.Combine(root, "elsewhere")));
                 Job("rebuilding the game", true, () => Call("RebuildAll"));

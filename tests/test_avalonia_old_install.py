@@ -42,7 +42,7 @@ SETTINGS = {
     'config/telemetry.txt': 'off\n',
     'config/setup_reports.txt': 'off\n',
 }
-KEPT = {'save/system_data.bin': 'a save', 'mods/A skin/fighter/mario/a.nutexb': 'a mod', 'build/ssbu.exe': ''}
+KEPT = {'save/system_data.bin': 'a save', 'mods/A skin/fighter/mario/a.nutexb': 'a mod', 'build/ssbu.exe': 'a game'}
 
 if WINDOWS:
     from ctypes import wintypes
