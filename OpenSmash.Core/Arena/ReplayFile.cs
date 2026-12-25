@@ -29,6 +29,8 @@ namespace OpenSmash.Core.Arena
         public float X, Y, Damage, Shield, MotionFrame;
         public ulong Motion;
         public int Status, Facing, Situation, Stocks, Slot;
+        /// <summary>past the blast zone, until the platform brings them back: the game keeps them there for a second (its states 181 and 470)</summary>
+        public bool Out => Status == 181 || Status == 470;
         public ReplayHit[] Hits; public ReplayHurt[] Hurts;
     }
 
@@ -83,6 +85,8 @@ namespace OpenSmash.Core.Arena
         /// <summary>a test of the netcode on one PC: nobody's match</summary>
         public bool LoopTest => (Flags & 2) != 0;
         public bool Ended => (Flags & 4) != 0;
+        /// <summary>a match on time: nobody has stocks, and the file counts nothing (its kind of rules says stocks there too)</summary>
+        public bool Timed;
         /// <summary>which of the players is the one of this PC, -1: not known (two people here, or only computers)</summary>
         public int Me
         {
@@ -168,7 +172,7 @@ namespace OpenSmash.Core.Arena
                 if (I32(f, o + 8) < 0 && f[o + 15] == 0xff) continue;   // (the first test builds wrote empty players)
                 r.Players.Add(new ReplayPlayer { Chara = U64(f, o), Kind = I32(f, o + 8), Type = f[o + 13], Entry = f[o + 14], Slot = f[o + 15], Name = Text(f, o + 16, 32), EndStocks = I32(f, o + 48) });
             }
-            r.LocalPlayer = I32(f, 0x180); r.Winner = I32(f, 0x198);
+            r.Timed = f[0x23] == 0; r.LocalPlayer = I32(f, 0x180); r.Winner = I32(f, 0x198);
             Array.Copy(f, 0x1a0, r.SlotEntry, 0, 4);
             r.Kind = f[0x1a8];
             return r;

@@ -118,6 +118,11 @@ static class ReplayPageChecks
             s.Activate("comp:rshow:won"); Draw(1); int won = ((List<ReplayFile>)Get("_replayList")!).Count; s.Activate("comp:rshow:lost"); Draw(1); int lost = ((List<ReplayFile>)Get("_replayList")!).Count; Frame("replays-lost");
             Check(won > 0 && lost > 0 && won + lost == all - 1, $"replays: wins and losses ({won}, {lost}), and one match of two others is neither"); s.Activate("comp:rshow:all"); Draw(1);
 
+            // a match on time: nobody is out from the beginning, and the knockouts are counted
+            string onTime = Path.Combine(root, "time.ssbv"); ReplaySample.Write(onTime, new() { Name = "Player" }, new() { Type = 1, Fighter = "link" }, Day, seed: 3, kind: 0, timed: true); typeof(ClassicSurface).GetMethod("ReplayOpen", Any)!.Invoke(s, [ReplayFile.Read(onTime)]); Read(); Set("_replayPlays", false); Draw(1);
+            var told = (((float, int Stocks)[][])Get("_replayTold")!); var first = ((ReplayStats)Get("_replayStats")!).Knockouts[0]; Check(told[0][0].Stocks == -1 && told[first.Player][first.At].Stocks == 0 && told[first.Player][first.At - 1].Stocks == -1, "replays: on time a player is out only until they are back");
+            Set("_replayPos", (double)first.At + 6); Frame("replay-on-time"); s.Navigate("profile"); Read(); Tab();
+
             // the time goes on as the clock does, at every speed
             Press(Key.Down); if (At() != "comp:replay:0") Press(Key.Down); Press(Key.Enter); Read(); Draw(.1); double from = Pos();
             for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 60) < 1.5, $"replays: a second of the match in a second ({Pos() - from:0.0} frames)");

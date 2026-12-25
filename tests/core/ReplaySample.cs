@@ -26,10 +26,11 @@ static class ReplaySample
     static readonly uint[] StageFlags = { 1, 0, 0, 0, 3, 3, 3 };
 
     /// <summary>writes the file and says how many frames it has</summary>
-    public static int Write(string path, Side a, Side b, DateTime when, int seed = 1, int stocks = 3, int most = 60 * 150, string stage = "battle_field", int kind = 1, int me = 0, int? winner = null, bool ended = true, int codec = 1)
+    public static int Write(string path, Side a, Side b, DateTime when, int seed = 1, int stocks = 3, int most = 60 * 150, string stage = "battle_field", int kind = 1, int me = 0, int? winner = null, bool ended = true, int codec = 1, bool timed = false)
     {
         var random = new Random(seed); var body = new MemoryStream(); var w = new BinaryWriter(body);
         for (int i = 0; i < Stage.Length; i++) { foreach (float f in Stage[i]) w.Write(f); w.Write(StageFlags[i]); }
+        if (timed) stocks = 99;   // (as SSBU Arena writes a match on time: nobody has stocks, who is out stays past the edge in state 470)
         var men = new[] { new Man { X = -40, Facing = 1, Stocks = stocks }, new Man { X = 40, Facing = -1, Stocks = stocks } };
         (float X, float Y, int Way, int Owner, int Left) ball = default; int frames = 0, over = 0;
         for (; frames < most && over < 45; frames++)
@@ -41,8 +42,8 @@ static class ReplaySample
                 ball.X += ball.Way * 1.6f; ball.Left--; var other = men[1 - ball.Owner];
                 if (other.Dead == 0 && Math.Abs(other.X - ball.X) < 5 && Math.Abs(other.Y + 7 - ball.Y) < 9) { Hurt(other, 5, ball.Way, .6f); ball.Left = 0; }
             }
-            w.Write((uint)(frames + 1)); w.Write((byte)((men[0].Dead == 0 ? 1 : 0) | (men[1].Dead == 0 ? 2 : 0))); w.Write((byte)0); w.Write((ushort)(ball.Left > 0 ? 1 : 0)); w.Write((1UL << Stage.Length) - 1);
-            foreach (var m in men) if (m.Dead == 0) Put(w, m, frames);
+            w.Write((uint)(frames + 1)); w.Write((byte)(timed ? 3 : (men[0].Dead == 0 ? 1 : 0) | (men[1].Dead == 0 ? 2 : 0))); w.Write((byte)0); w.Write((ushort)(ball.Left > 0 ? 1 : 0)); w.Write((1UL << Stage.Length) - 1);
+            foreach (var m in men) if (timed || m.Dead == 0) Put(w, m, frames, timed);
             if (ball.Left > 0)
             {
                 w.Write(77u + (uint)ball.Owner); w.Write((ushort)3); w.Write((byte)5); w.Write((sbyte)ball.Way); w.Write(Six(ball.X)); w.Write(Six(ball.Y)); w.Write((ushort)0); w.Write((short)0); w.Write(0u);
@@ -56,16 +57,16 @@ static class ReplaySample
         var head = new byte[0x200]; var h = new BinaryWriter(new MemoryStream(head));
         void At(int o) => h.BaseStream.Position = o;
         h.Write(Encoding.ASCII.GetBytes("SSBV")); h.Write((ushort)4); h.Write((ushort)0x200); h.Write(ended ? 4 : 0); h.Write(frames); h.Write(new DateTimeOffset(when).ToUnixTimeSeconds());
-        h.Write(stored.Length); h.Write(raw.Length); h.Write((byte)codec); h.Write((byte)2); h.Write((byte)1); h.Write((byte)stocks); At(0x28); h.Write(ReplayNames.Hash40("ui_stage_" + stage));
+        h.Write(stored.Length); h.Write(raw.Length); h.Write((byte)codec); h.Write((byte)2); h.Write((byte)1); h.Write((byte)(timed ? 0 : stocks)); At(0x28); h.Write(ReplayNames.Hash40("ui_stage_" + stage));
         At(0x38); foreach (float f in new[] { -240f, 240f, 192f, -140f, -170f, 170f, 130f, -70f }) h.Write(f);
         h.Write(Stage.Length);
         for (int k = 0; k < 2; k++)
         {
             var s = k == 0 ? a : b;
             At(0x60 + 0x40 * k); h.Write(ReplayNames.Hash40("ui_chara_" + s.Fighter)); h.Write(k); h.Write((byte)0); h.Write((byte)s.Type); h.Write((byte)k); h.Write((byte)k); h.Write(Encoding.UTF8.GetBytes(s.Name));
-            At(0x60 + 0x40 * k + 48); h.Write(men[k].Stocks); h.Write(men[k].Damage);
+            At(0x60 + 0x40 * k + 48); h.Write(timed ? 0 : men[k].Stocks); h.Write(men[k].Damage);
         }
-        At(0x180); h.Write(me); At(0x198); h.Write(winner ?? (ended && men[0].Stocks != men[1].Stocks ? men[0].Stocks > men[1].Stocks ? 0 : 1 : -1));
+        At(0x180); h.Write(me); At(0x198); h.Write(winner ?? (ended && !timed && men[0].Stocks != men[1].Stocks ? men[0].Stocks > men[1].Stocks ? 0 : 1 : -1));
         At(0x1a0); h.Write(new byte[] { 0, 1, 0xff, 0xff }); At(0x1a8); h.Write((byte)kind);
         using var file = File.Create(path); file.Write(head); file.Write(stored);
         return frames;
@@ -114,10 +115,10 @@ static class ReplaySample
 
     static short Six(float v) => (short)Math.Clamp(Math.Round(v * 16), -32768, 32767);
     static void Put(BinaryWriter w, ReplayHit h) { w.Write(Six(h.X)); w.Write(Six(h.Y)); w.Write(Six(h.X2)); w.Write(Six(h.Y2)); w.Write((ushort)Six(h.R)); w.Write((byte)0); w.Write((byte)h.Flags); w.Write((ushort)Math.Round(h.Damage * 10)); w.Write((short)45); w.Write((ushort)80); w.Write((ushort)30); }
-    static void Put(BinaryWriter w, Man m, int frame)
+    static void Put(BinaryWriter w, Man m, int frame, bool timed)
     {
         var parts = Pose(m);
-        w.Write(m.X); w.Write(m.Y); w.Write(m.Damage); w.Write((float)m.At); w.Write(ReplayNames.Hash40(m.Motion)); w.Write(0); w.Write((sbyte)m.Facing); w.Write((byte)(m.Air ? 2 : 0)); w.Write((byte)m.Stocks);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.Damage); w.Write((float)m.At); w.Write(ReplayNames.Hash40(m.Motion)); w.Write(timed && m.Dead > 0 ? 470 : 0); w.Write((sbyte)m.Facing); w.Write((byte)(m.Air ? 2 : 0)); w.Write((byte)(timed ? 0 : m.Stocks));
         w.Write((byte)m.Hits.Length); w.Write((byte)parts.Count); w.Write((byte)0); w.Write((ushort)0); w.Write(m.Shield); w.Write((uint)frame);
         foreach (var h in m.Hits) Put(w, h);
         for (int i = 0; i < parts.Count; i++) { var (x, y, x2, y2, r) = parts[i]; w.Write(Six(m.X + m.Facing * x)); w.Write(Six(m.Y + y)); w.Write(Six(m.X + m.Facing * x2)); w.Write(Six(m.Y + y2)); w.Write((ushort)Six(r)); w.Write((byte)i); w.Write((byte)(m.Motion == "special_air_hi" && m.At < 6 ? 2 : 0)); }
