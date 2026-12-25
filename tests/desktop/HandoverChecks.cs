@@ -9,14 +9,14 @@ using OpenSmash;
 using OpenSmash.Core;
 using OpenSmash.Visuals;
 
-// --handover [large] [cycles=40] [hold=2200] [pace=timer|render] [draw=gpu] [wait] [fine] [menu=vanilla]: looks for the rare frame that comes late
+// --handover [large] [cycles=40] [hold=2200] [pace=timer|render] [draw=gpu] [wait] [watch] [fine] [menu=vanilla]: looks for the rare frame that comes late
 // in a real window. A menu of Play is opened and left again and again, each time held for so many milliseconds, and everything that
 // happens to each frame is written down with its time (FrameLog): the screen's frame or the timer that asked for it, the painting, the
 // render thread's turn (which begins when the screen's refresh has been waited for, and ends when the frame has been handed to Windows),
 // the drawing on the card. Then: how far apart the drawn frames were, and for each that came late, what went on around it.
 // "pace=timer": paced by a timer, as before (Pace.cs); "render": that timer before all else that waits. "wait": the card's own
 // work on each frame is waited for and timed (it holds the render thread, so it is a measurement of its own). "fine": Windows'
-// clock in steps of 1 ms. A measurement for a person to read, not a check: it has no limit to pass.
+// clock in steps of 1 ms. "watch": every frame of the screen is asked for as well, as --frame-rate does to count them. A measurement for a person to read, not a check: it has no limit to pass.
 static class HandoverChecks
 {
     readonly record struct Event(long At, int Thread, string What);
@@ -88,7 +88,7 @@ static class HandoverChecks
                 if (large) window.WindowState = WindowState.Maximized;
                 window.Activate(); await Task.Delay(2500);
                 double k = window.RenderScaling; string menu = Option(args, "menu", s.HdrSupported ? "hdr" : "vanilla");
-                Console.WriteLine($"{(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, screen {window.Screens.Primary?.Bounds}, refresh {Refresh():0.00} ms{Clock()}, pace '{ClassicSurface.Pacing}', menu {menu}, {cycles} times, held {hold} ms{(args.Contains("wait") ? ", the card waited for" : "")}");
+                Console.WriteLine($"{(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, screen {window.Screens.Primary?.Bounds}, refresh {Refresh():0.00} ms{Clock()}, pace '{ClassicSurface.Pacing}', menu {menu}, {cycles} times, held {hold} ms{(args.Contains("wait") ? ", the card waited for" : "")}{(args.Contains("watch") ? ", watched as --frame-rate does" : "")}{(args.Contains("fine") ? ", fine clock asked for" : "")}");
                 bool turns = WrapTurns();
                 typeof(ClassicSurface).GetField("_hover", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(s, "play:open:" + menu); s.InvalidateVisual(); await Task.Delay(300);
                 // (once before anything is noted: the first time the pictures are made)
@@ -106,7 +106,9 @@ static class HandoverChecks
             catch (Exception error) { Console.WriteLine(error); }
             finally { stop.Cancel(); }
         }
-        try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
+        // ("watch": as --frame-rate counts its frames, which asks for every frame of the screen itself and posts something after each)
+        void Watch(TimeSpan _) { Dispatcher.UIThread.Post(() => { }, DispatcherPriority.Loaded); window.RequestAnimationFrame(Watch); }
+        try { window.Show(); if (args.Contains("watch")) window.RequestAnimationFrame(Watch); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
         finally { FrameLog.Note = null; MenuSounds.Heard = null; window.Close(); try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 
