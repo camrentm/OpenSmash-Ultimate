@@ -7492,6 +7492,7 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
     }
     if (keys & 1) overlay = !overlay;
     if (keys & 2) { details = !details; overlay = 1; }
+    menu_overlay_details(&details);
     int menu_shot = menu_frame(&overlay, (keys & 4) != 0) & MENU_SHOT;   /* the settings menu (gpu_menu.c) */
     if (menu_shot) keys &= ~4;
     int latency = display_take_latency();   /* (changed in the menu) */
