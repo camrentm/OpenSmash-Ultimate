@@ -65,6 +65,7 @@ static class PlayPadChecks
         Go("AA", "play:vanilla", "the way played last is started again", home: false); Say(asked.Contains("play"), "the game is asked for");
         Go("RDAA", "play:vanilla", "Vanilla from the large panel"); Say(asked.Contains("play"), "the game is asked for");
 
+        foreach (var (way, end) in new[] { ("", "play:open:arena"), ("R", "play:open:mods"), ("D", "play:open:hdr"), ("DR", "play:open:vanilla"), ("DRADAD", "play:room:join") }) Go(way, end, "the way to " + end);
         // ---- pages opened from a menu lead back to it ----
         var mods = Enumerable.Range(0, 14).Select(i => new { name = "Mod " + i, title = "Mod " + i, enabled = i % 3 != 0, category = "Stages", author = "Ann" }).ToArray();
         s.SetMods(JsonSerializer.Serialize(new { mods }));

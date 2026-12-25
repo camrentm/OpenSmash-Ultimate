@@ -286,7 +286,7 @@ public sealed partial class ClassicSurface
     // ---- the panels ----
     // Round a picture of what is selected, two over two, or one under the other in a narrow window. The selected panel has a
     // white frame that runs into the picture's; the others keep to their own colour, names included.
-    const float DiscR = 128, DiscWhite = 145, DiscBlack = 166;
+    const float DiscR = 128, DiscWhite = 145, DiscBlack = 166, DiscJoin = 14;   // (DiscJoin: how much wider the white is where the selected panel is, as in the game)
     static (float X, float Y)[] PanelShape(int i, int n, float W, float top, float bottom, float s, bool rows)
     {
         float full = bottom - top, gap = 22 * s, v = full / 616;
@@ -476,7 +476,7 @@ public sealed partial class ClassicSurface
             if (white > 0) using (var beside = new GraphicsPath()) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, white))))
             {
                 var inside = g.Save(); g.SetClip(new RectangleF(own[0].X + k, own[0].Y + k, own[1].X - own[0].X - 2 * k, own[2].Y - own[0].Y - 2 * k));
-                beside.Holes(); beside.AddRectangle(new RectangleF(0, top, W, bottom - top)); if (!_playRows) beside.AddEllipse(new RectangleF(cx - (DiscWhite + 5) * s, cy - (DiscWhite + 5) * s, 2 * (DiscWhite + 5) * s, 2 * (DiscWhite + 5) * s));
+                beside.Holes(); beside.AddRectangle(new RectangleF(0, top, W, bottom - top)); if (!_playRows) beside.AddEllipse(new RectangleF(cx - (DiscWhite + DiscJoin) * s, cy - (DiscWhite + DiscJoin) * s, 2 * (DiscWhite + DiscJoin) * s, 2 * (DiscWhite + DiscJoin) * s));
                 g.FillPath(b, beside); g.Restore(inside);
             }
             PaintPanelWords(g, menus, sel, W, top, bottom, true, since);
@@ -544,7 +544,11 @@ public sealed partial class ClassicSurface
         Disc(DiscWhite * s + 4 * s, rim); Disc(DiscWhite * s, Color.White);
         if (In(sel) >= 1)
         {   // (the white of both frames run together: the rim shows only outside the panel)
-            var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc(DiscWhite * s + 5 * s, Color.White); g.Restore(st);
+            var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc((DiscWhite + DiscJoin) * s, Color.White); g.Restore(st);
+            // (and the game's small arrow in it, that points at the panel)
+            float ax = (own[0].X + own[1].X) / 2 - cx, ay = (own[0].Y + own[2].Y) / 2 - cy, al = Math.Max(1, MathF.Sqrt(ax * ax + ay * ay)); (ax, ay) = (ax / al, ay / al);
+            float foot = (DiscR + 8) * s, tip = (DiscWhite + 6) * s, half = 10 * s;
+            Poly(g, Color.Black, (cx + ax * tip, cy + ay * tip), (cx + ax * foot - ay * half, cy + ay * foot + ax * half), (cx + ax * foot + ay * half, cy + ay * foot - ax * half));
         }
         if (!bare) Pour(g, since, rr, own);
         if (live && _lead > 0 && Lead < .4f) _alpha = 1;
