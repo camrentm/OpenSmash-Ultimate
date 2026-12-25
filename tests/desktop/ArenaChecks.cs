@@ -155,6 +155,7 @@ static class ArenaChecks
         window.Show(); window.Width = 1440; window.Height = 810;
         var surface = window.Surface; surface.FrozenTime = 10;
         var hits = (List<(string Id, System.Drawing.RectangleF R)>)typeof(ClassicSurface).GetField("_hits", Any)!.GetValue(surface)!;
+        string Asked() => typeof(ClassicSurface).GetField("_modal", Any)!.GetValue(surface) is { } m ? m.GetType().GetField("Title")!.GetValue(m) + " / " + m.GetType().GetField("Body")!.GetValue(m) : "nothing";
         void Frame(string name)
         {
             surface.FrozenTime += 5; surface.InvalidateVisual();
@@ -283,7 +284,7 @@ static class ArenaChecks
         Check(kept == true, "Remove, Keep saves: the saves stay");
         kept = null; surface.ArenaAskRemove(folders, keep => kept = keep); surface.Activate("modal:mid"); Frame("settings-remove-everything");
         Check(kept == null && surface.HasPrompt, "Remove everything asks once more");
-        surface.Activate("modal:yes"); Check(kept == false, "Remove everything, confirmed");
+        string on = Asked(); surface.Activate("modal:yes"); Check(kept == false, $"Remove everything, confirmed (answered: {on}; {kept})");
         var shared = surface.ArenaSharedValues();
         Check(shared.ContainsKey("region") && shared.ContainsKey("volume") && shared.ContainsKey("complete_save") && !shared.ContainsKey("unlock_fighters"), "the settings both games have are sent, and no other");
         string? changed = null; surface.ArenaSharedChanged += key => changed = key;

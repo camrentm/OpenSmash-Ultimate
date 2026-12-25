@@ -550,7 +550,7 @@ public sealed partial class ClassicSurface
             var st = g.Save(); g.SetClip(new RectangleF(own[0].X, own[0].Y, own[1].X - own[0].X, own[2].Y - own[0].Y)); Disc((DiscWhite + DiscJoin) * s, Color.White); g.Restore(st);
             // (and the game's small arrow in it, that points at the panel)
             float ax = (own[0].X + own[1].X) / 2 - cx, ay = (own[0].Y + own[2].Y) / 2 - cy, al = Math.Max(1, MathF.Sqrt(ax * ax + ay * ay)); (ax, ay) = (ax / al, ay / al);
-            float foot = (DiscR + 8) * s, tip = (DiscWhite + 6) * s, half = 10 * s;
+            float foot = (DiscR + 4) * s, tip = (DiscWhite + 11) * s, half = 7 * s;   // (longer than wide: its tip has to be told from its foot)
             Poly(g, Color.Black, (cx + ax * tip, cy + ay * tip), (cx + ax * foot - ay * half, cy + ay * foot + ax * half), (cx + ax * foot + ay * half, cy + ay * foot - ax * half));
         }
         if (!bare) Pour(g, since, rr, own);
