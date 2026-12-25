@@ -200,6 +200,7 @@ public sealed partial class ClassicSurface
         // (out of a category of Settings too: only its own list and a text box keep them)
         if (key is Key.PageUp or Key.PageDown && _board == null && _folders == null && !IsInstaller && !HasPrompt && _view == "settings" && (InColumn || !OnPadPage) && _openDropdownKey == null)
         { _inputAt = Now; if (_settingEdit.IsFocused) { CommitEdit(); Focus(); } StepTopBar(key); InvalidateVisual(); return; }
+        if (key == Key.F10 && _board == null && _folders == null && PadStart()) { InvalidateVisual(); return; }   // (PadSigns.cs: the yellow button)
         if (_board == null && _folders == null)
         {
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
@@ -214,7 +215,7 @@ public sealed partial class ClassicSurface
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
                 else if (key == Key.F10 && ReplayGameHere && ReplayToDelete is { } watched) ReplayInGame(watched.Path);   // (ReplayArtwork.cs)
                 else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
-                else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
+                else if (key == Key.F10 && PadQuits) AskQuit();
                 return;
             }
         }
@@ -226,8 +227,10 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
     }
 
-    // The window's own x is out of a pad's reach: start asks to close it, on the pages that back does not lead on from.
-    bool PadQuits => !HasPrompt && !StartingGame && (IsInstaller ? SetupBack == "" : _view == "play" && _playOpen == "");
+    // The window's own x is out of a pad's reach: Start on Play asks to close it. In setup, where Start is the yellow button, back does
+    // on the pages that it does not lead on from (SetupMenu.cs).
+    bool PadQuits => !HasPrompt && !StartingGame && !IsInstaller && _view == "play" && _playOpen == "";
+    void AskQuit() => Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
 
     // The mod chosen: the pad's upper button removes it (it asks first), start opens the list of its variants.
     void PadModKey(Key key)
@@ -309,7 +312,7 @@ public sealed partial class ClassicSurface
         if (_hover != "" && !HasPrompt || _board == null && PickAt >= 0) return;   // (PresetPicker.cs: a row that is still scrolling into sight)
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", PickRow + _pickFirst, _pickFind != "" && _pickShown.Count == 0 ? "ps:ask:find" : "", "ps:ask:cancel", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:name", PickRow + _pickFirst, _pickFind != "" && _pickShown.Count == 0 ? "ps:ask:find" : "", "ps:ask:cancel", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
         // (not on one that cannot be pressed now, as long as there is another. One that was pressed and is at work stays chosen: it is on the page)
         if (!HasPrompt && _cant.ContainsKey(first)) first = items.FirstOrDefault(i => !_cant.ContainsKey(i.Id)).Id ?? first;

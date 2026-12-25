@@ -271,9 +271,10 @@ public sealed partial class ClassicSurface
         if (_editRow != null && !HasPrompt) { does[Key.Enter] = "Done"; does[Key.Escape] = "Cancel"; return; }   // (SettingsEdit.cs)
         if (HasPrompt)
         {
+            if (pad && StartPress is { } start && start.Id != BackAnswer?.Id) does[Key.F10] = start.Word;   // (one answer: back has told it. The corner of a page is not told here: it stands beside the help bar with its own sign)
             if (PresetPicking && _modal == null)
             {   // (PresetPicker.cs)
-                does[Key.Enter] = "Select"; does[Key.Escape] = BackAnswer!.Value.Word; if (pad && _pickOn.Count > 0) does[Key.F10] = "Add"; if (_pickShown.Count > _pickRows) does[pad ? Key.Home : Key.PageUp] = "Page";
+                does[Key.Enter] = "Select"; does[Key.Escape] = BackAnswer!.Value.Word; if (_pickShown.Count > _pickRows) does[pad ? Key.Home : Key.PageUp] = "Page";
                 return;
             }
             does[Key.Enter] = "Select"; if (BackAnswer is { } answer) does[Key.Escape] = answer.Word;
@@ -283,11 +284,10 @@ public sealed partial class ClassicSurface
         if (ConfirmHere) does[Key.Enter] = "Select";
         if (IsInstaller)
         {
-            if (SetupBack != "") does[Key.Escape] = SetupBack == "setup:tab:0" ? "Back" : _running ? "Stop" : _bootstrapBusy ? "Cancel" : "Back";
+            if (SetupBack != "") does[Key.Escape] = SetupBack == "setup:tab:0" ? "Back" : _running ? "Stop" : _bootstrapBusy ? "Cancel" : "Back"; else if (pad) does[Key.Escape] = "Quit";
             if (!IsFirstRun) does[Key.PageUp] = "Page";
             if (FirmwareToClear) does[Key.Space] = "Clear";
             if (pad && SetupPage == "log") does[Key.Home] = "Scroll";
-            if (pad && PadQuits) does[Key.F10] = "Quit";
             return;
         }
         if (_view != "play" || _playOpen != "") does[Key.Escape] = _view == "mods" && (_modFind != "" || _modFindOn) ? "Clear" : MarketplaceOpen && _marketplaceBack != "" ? _marketplaceBack : _view == "play" && RoomLooking ? "Cancel" : "Back";   // (it empties the search first)
@@ -307,6 +307,45 @@ public sealed partial class ClassicSurface
         if (PresetToPlay != null) does[Key.F10] = "Play";   // (PresetsArtwork.cs)
         // (the search is not told here: every page that has one shows its button in the search box)
         if (PadJumps && _view != "mods_browser") does[Key.Home] = "Page";
+    }
+
+    // The yellow button that Start presses, and its word: of a box where something is typed, ticked or listed, and of the page's corner.
+    // A plain question has none: what is asked there is read first, and Start itself opens one (PadQuits).
+    (string Id, string Word)? StartPress
+    {
+        get
+        {
+            if (_board != null) return null;   // (the keyboard's Done has a sign of its own: PadBoard.cs)
+            if (_folders is { } f) return !f.Ready || f.Files != null && !f.Many ? null : ("folder:use", f.Files != null ? "Add" : "Use this folder");
+            if (_modal is { } m) return m.Files is { Count: > 0 } && !m.Loses ? ("modal:yes", m.Yes) : null;
+            if (PresetPicking) return _pickOn.Count > 0 ? ("ps:ask:add", "Add") : null;
+            if (_presetAsk != "") return PresetNamed ? ("ps:ask:save", "Save") : null;
+            if (_checkModsPrompt) return _checkModsUpdates.Count > 0 ? ("check_prompt:install", "Install updates") : null;
+            if (_newModsPrompt) return ("newmods:build", _newMods.Count == 1 ? "Add mod" : "Add mods");
+            if (HasPrompt || StartingGame || _openDropdownKey != null || _editRow != null) return null;
+            return _corner is { On: true } c ? (c.Id, c.Label) : null;
+        }
+    }
+    // The corner is known once its page is painted: before that, Start does not press the one of the page that was left.
+    (string, bool, int, bool, int, bool) _cornerPage;
+    (string, bool, int, bool, int, bool) PageNow => (_view, IsInstaller, _settingsTab, _settingsOpen, _setupTab, _logTab);
+    bool PadStart()
+    {
+        if (StartPress is not { } start) { if (_modal == null && _presetAsk is "new" or "rename") { Refuse(Key.Right); return true; } return false; }
+        if (!HasPrompt && _cornerPage != PageNow) return false;
+        if (_settingEdit.IsFocused || RoomFieldFocused || _username.IsFocused || _presetName is { IsFocused: true }) { CommitEdit(); Focus(); }   // (what is typed counts)
+        _inputAt = Now; Activate(start.Id); return true;
+    }
+    /// <summary>the button that has it on it in this frame (for the checks)</summary>
+    internal string StartPainted { get; private set; } = "";
+    const float StartRoom = 34;   // (what the sign adds to the width of its button)
+    bool Signed(string id) => StartPress is { } start && start.Id == id;
+    // Start's sign on that button, while a controller is used; returns how wide it is (0: none). mid: x is its middle, not its left edge.
+    float PaintStart(Graphics g, string id, float x, float cy, float z, bool mid = false)
+    {
+        if (_used != UsedLast.Pad || !Signed(id) || SignFor(Key.F10) is not { } sign) return 0;
+        float w = SignWidth(sign, z); if (mid) { if (w > 46 * _s) w = SignWidth(sign, z = MathF.Floor(z * 46 * _s / w)); x -= w / 2; }
+        PaintSign(g, sign, x, cy, z); StartPainted = id; return w;
     }
 
     // What back answers in the box that is asked now, and the word on that answer. null: it has to be answered another way.
