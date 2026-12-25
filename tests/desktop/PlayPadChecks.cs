@@ -22,7 +22,7 @@ static class PlayPadChecks
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         File.WriteAllText(Path.Combine(root, "tools", "hdr_pin.json"), "{\"version\": \"v0.50.12\", \"package\": {\"size\": 1000, \"sha256\": \"AA\"}, \"deltas\": []}");
         File.WriteAllText(Path.Combine(root, "build", "launch_mode.txt"), "vanilla\n");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show(); (window.Width, window.Height) = (1280, 720);
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
         var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;

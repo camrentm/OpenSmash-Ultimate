@@ -21,7 +21,7 @@ static class ComfortChecks
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         File.WriteAllText(Path.Combine(root, "data.arc"), ""); File.WriteAllText(Path.Combine(root, "dump", "modules", "romfs.cfg"), Path.Combine(root, "data.arc") + "\n0\n");
         var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("launcher.ini");
-        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         string mode = Path.Combine(root, "build", "launch_mode.txt"); File.WriteAllText(mode, "vanilla\n");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show(); (window.Width, window.Height) = (1280, 720);
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;

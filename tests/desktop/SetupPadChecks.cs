@@ -103,7 +103,7 @@ static class SetupPadChecks
     {
         string root = Path.Combine(temporary, "setup-by-pad-built");
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
-        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         foreach (string script in new[] { "build_game.py", "rebuild-all.ps1" }) File.WriteAllText(Path.Combine(root, "tools", script), "");
         var p = new SetupChecks.Page([], root); var s = p.S; s.SaveDiskSupported = true;
         try
