@@ -317,7 +317,7 @@ public sealed partial class ClassicSurface : Control
     {
         g.GridFit=IsInstaller;_screen=g;HoldStill();   // (Calm.cs)
         ArtworkTheme.Accent=PageColor();WarmSettings(g,W,H);_help="";_corner=null;var whole=g.Save();ClipToComing(g,W,H);PaintBackdrop(g,W,H);   // (ClipToComing: PageWipe.cs)
-        _hits.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
+        _hits.Clear();_cant.Clear();_tips.Clear();_hovOn.Clear();_drawing=0;
         if(IsInstaller)
         {
             PaintInstaller(g,W,H);   // (InstallerArtwork.cs)
@@ -365,7 +365,7 @@ public sealed partial class ClassicSurface : Control
         _pointerWas=(p,onScreen);_inputAt=Now;base.OnPointerMoved(e);_keys=false;_used=UsedLast.Mouse;
         _hover=HitAt(p);_pointerAt=new((float)(p.X*_pixelScale),(float)(p.Y*_pixelScale));if(_view=="play"&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         var edge=_pressed==""?EdgeAt(p):null;if(edge!=null)_hover="";
-        var shape=edge is { } e2?EdgeCursor(e2):_hover is "" or "log" or "replay:field"||_hover.StartsWith("step:")?StandardCursorType.Arrow:StandardCursorType.Hand;
+        var shape=edge is { } e2?EdgeCursor(e2):_hover is "" or "log" or "replay:field"||_hover.StartsWith("step:")||!HasPrompt&&_cant.ContainsKey(_hover)?StandardCursorType.Arrow:StandardCursorType.Hand;
         if(shape!=_cursorShape){Cursor=new Cursor(shape);_cursorShape=shape;}   // (a new one only when it changes, not for every move)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo((float)(p.Y*_pixelScale));
         if(_pressed.StartsWith("vol:"))DragLevel((float)(p.X*_pixelScale));
@@ -478,7 +478,7 @@ public sealed partial class ClassicSurface : Control
         if(_board!=null&&id is not ("close" or "min" or "max")){Choose(id,ActivateBoard);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
-        if(!HasPrompt&&_greyed.Contains(id)){Refuse(Key.Right);return;}   // (its work is still under way: SettingsInstall.cs)
+        if(!HasPrompt&&_cant.ContainsKey(id)){Refuse(Key.Right);return;}   // (CantUse.cs)
         Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)
     }
     void CarryOut(string id)

@@ -85,7 +85,7 @@ public sealed partial class ClassicSurface
             bool was = _padKey; _padKey = was || touch && WantsText(hit);   // (as from a controller: the keyboard on the screen opens. A real one types into it too)
             try { Activate(hit); } finally { _padKey = was; }
         }
-        if (touch) { if (_hover == pressed || _hover == hit) _hover = ""; _boardBack = ""; _pointerAt = null; }   // (nothing is under a finger that is gone)
+        if (touch) { if ((_hover == pressed || _hover == hit) && !_cant.ContainsKey(_hover)) _hover = ""; _boardBack = ""; _pointerAt = null; }   // (nothing is under a finger that is gone; but why a thing could not be pressed is still to be read)
         InvalidateVisual();
     }
     /// <summary>the system took it: a palm, or a gesture of its own</summary>

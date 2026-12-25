@@ -522,7 +522,7 @@ public sealed partial class ClassicSurface
                 PaintWord(g, press, tx * s + pw / 2, py + ph / 2, 15 * s, Color.White);
             }
             g.Restore(lean);
-            if (ready) AddHit("sticks:open", x * s, y * s, w * s, h * s);
+            if (ready) AddHit("sticks:open", x * s, y * s, w * s, h * s); else AddCant("sticks:open", WhyCant("sticks:open"), x * s, y * s, w * s, h * s);
             if (on && _help == "") _help = UiLocaleText("Dead zone, range and calibration.");
         }
         // opened: the two beside each other, as large as the page
@@ -775,6 +775,6 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < names.Length; i++) PaintWord(d, names[i], l + w / 2, t + h / 2 + (i - (names.Length - 1) / 2f) * px * 1.06f, px, Color.White);
         });
         g.Restore(st);
-        if (enabled) AddHit(id, x, y, w, h);
+        if (enabled) AddHit(id, x, y, w, h); else AddCant(id, WhyCant(id), x, y, w, h);
     }
 }

@@ -967,7 +967,7 @@ public sealed partial class ClassicSurface
             {
                 if (m.Items[i].Id == "") continue;
                 PlaySpot(m.Items[i].Id, Page(tiles[i]));
-                if (m.Items[i].On) AddPolyHit(m.Items[i].Id, Page(tiles[i]));
+                AddPolyHit(m.Items[i].Id, Page(tiles[i])); if (!m.Items[i].On) _cant[m.Items[i].Id] = WhyNot(m.Items[i]);   // (CantUse.cs)
             }
         }
     }

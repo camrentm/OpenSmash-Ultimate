@@ -199,9 +199,7 @@ public sealed partial class ClassicSurface
     // It stays the chosen thing once it was pressed, until what it stops has ended.
     float SetupStopButton(Graphics g, string id, string label, bool pressed, float x, float y, string help)
     {
-        float next = SetupButton(g, id, label, "cancel", x, y, help, !pressed);
-        if (pressed) AddHit(id, x, y, next - x - 22 * _s, 46 * _s);
-        return next;
+        return SetupButton(g, id, label, "cancel", x, y, help, !pressed);
     }
 
     // A build takes its time: once nothing was touched for a while, the help line tells what else the launcher does, one thing after
