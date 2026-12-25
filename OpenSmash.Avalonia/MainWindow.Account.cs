@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         _standingPass?.Dispose(); _standingPass = null;
         try { _account = new Account(root) { OpenBrowser = Commands.OpenPath }; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { _account = null; }
-        if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && !Surface.Community.Busy) AccountLook(); });
+        if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && mine.Ended && Surface.Community.SignedIn) { Updater.Log(root, "account: the accounts server ended the session"); _ = AccountGone(root); } });
         var c = Surface.Community;
         c.AccountMode = AccountMode;
         c.AccountPage = _account?.Service.AccountPage != null;
