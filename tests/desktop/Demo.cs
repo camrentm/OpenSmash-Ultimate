@@ -149,7 +149,7 @@ static partial class Demo
         if (s.IsInstaller) return (string)Get("_setupSel")!;
         switch (s.CurrentView)
         {
-            case "play": return At();
+            case "play": case "mods_home": return ((string[])Of("MenuChoices")!) is { Length: > 0 } mc ? mc[Math.Clamp(sel, 0, mc.Length - 1)] : "";
             case "news": return (bool)Get("_newsOpen")! ? (bool)Get("_newsOk")! ? "news:ok" : "news:open" : "news:" + Get("_newsSel");
             case "profile": return (bool)Get("_fighterPickOpen")! ? "comp:pick:" + (((System.Collections.IList)Call("FighterEntries")!)[(int)Get("_fighterSel")!] ?? "") : (string)Get("_profSel")!;
             case "presets": return At();

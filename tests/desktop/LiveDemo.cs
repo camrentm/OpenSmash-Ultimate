@@ -25,14 +25,15 @@ static partial class Demo
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
     static uint InputAt() { var i = new LastInput { Size = 8 }; GetLastInputInfo(ref i); return i.At; }
 
-    static readonly Stopwatch clock = new(); static uint lastInput; static IntPtr hwnd; static bool trying, rolling, guard; static double began; static int shots;
+    static readonly Stopwatch clock = new(); static uint lastInput; static IntPtr hwnd; static bool trying, rolling, guard; static double began; static int shots; static bool mayChange;
     static readonly List<(double At, MenuSound S, double Loud)> noted = []; static readonly List<string> chapters = [];
+    static string watch = "";   // (own: the project is a test copy, a preset may be made in it; watch <name>: the recording that is played in the game)
     sealed class Used(string why) : Exception(why);
 
     [SupportedOSPlatform("windows6.1")]
     public static void Live(string[] a)
     {
-        int at = Array.IndexOf(a, "--live"); string outTo = Path.GetFullPath(a[at + 1]), root = a[at + 2], arena = a[at + 3]; trying = a.Contains("try"); outDir = outTo; Directory.CreateDirectory(outTo);
+        int at = Array.IndexOf(a, "--live"); string outTo = Path.GetFullPath(a[at + 1]), root = a[at + 2], arena = a[at + 3]; trying = a.Contains("try"); mayChange = a.Contains("own"); watch = a.SkipWhile(x => x != "watch").Skip(1).FirstOrDefault() ?? ""; outDir = outTo; Directory.CreateDirectory(outTo);
         if (Directory.GetFiles(arena, "SSBU-Arena*", SearchOption.AllDirectories).Length > 0) { Console.WriteLine("STOP: the stand-in install holds SSBU Arena's program"); Environment.ExitCode = 2; return; }
         if ((uint)Environment.TickCount - InputAt() < 5 * 60000 && !a.Contains("now")) { Console.WriteLine("STOP: the PC was used in the last 5 minutes"); Environment.ExitCode = 3; return; }
         var thread = new Thread(() => LiveRun(root, arena)); thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
@@ -90,7 +91,7 @@ static partial class Demo
         {
             if (c is '.' or '-') { await Rest(c == '.' ? .4 : 1); continue; }
             // (nothing that changes something is ever confirmed)
-            if (c == 'A' && Focus() is var on && (s.CurrentView == "play" && Get("_playOpen") as string is { Length: > 0 } || on.StartsWith("modtoggle") || on.StartsWith("modremove") || on is "modal:yes" or "play:start" or "community:shown" || on.Contains("signout"))) throw new Exception("A on " + on + " is not allowed");
+            if (c == 'A' && Focus() is var on && (s.CurrentView == "play" && !(on.StartsWith("play:open:") || on.EndsWith(":room") || on.EndsWith(":list") || on.EndsWith(":pad")) || on is "ps:ask:save" or "ps:use" && !mayChange || on.StartsWith("modtoggle") || on.StartsWith("modremove") || on is "modal:yes" or "play:start" or "community:shown" || on.Contains("signout"))) throw new Exception("A on " + on + " is not allowed");
             string b = c switch { 'U' => "dpup", 'D' => "dpdown", 'L' => "dpleft", 'R' => "dpright", 'A' => "south", 'B' => "east", 'X' => "west", 'Y' => "north", 'S' => "start", 'l' => "leftshoulder", 'r' => "rightshoulder", '<' => "lefttrigger", '>' => "righttrigger", _ => throw new Exception("key " + c) };
             await Hold(b, "UDLR".Contains(c) ? .3 : c is '<' or '>' ? .7 : .9); if (trying) Console.WriteLine($"  {c} -> {Where()}");
         }
@@ -114,10 +115,11 @@ static partial class Demo
     }
     static async Task Page(string view)
     {
-        string[] all = ["play", "mods", "news", "settings", "profile"];
+        string[] all = ["play", "mods_home", "news", "settings", "profile"];
         for (int i = 0; i < 8 && s.CurrentView != view; i++) { if (Array.IndexOf(all, s.CurrentView) < 0 || s.OnPadPage && !s.InColumn) { await Keys("B"); continue; } await Keys(Array.IndexOf(all, s.CurrentView) < Array.IndexOf(all, view) ? "r" : "l"); }
         if (s.CurrentView != view) throw new Exception(view + " not reached: " + Where());
     }
+    static async Task Home() { for (int i = 0; i < 6 && (s.CurrentView != "mods_home" || s.HasPrompt || Get("_board") != null); i++) await Keys("B"); await Rest(.5); if (s.CurrentView != "mods_home") throw new Exception("not back on Mods: " + Where()); }
     static async Task Asked() { for (int i = 0; i < 4 && s.HasPrompt; i++) { Console.WriteLine("  asks something, B: " + Where()); await Keys("B."); } }
 
     static async Task StopFilm()
@@ -129,44 +131,77 @@ static partial class Demo
     static async Task LiveShow(string arena)
     {
         await Task.Delay(2500); hwnd = window.TryGetPlatformHandle()!.Handle;
-        double scale = window.RenderScaling; window.WindowState = WindowState.Normal; window.Width = 1920 / scale; window.Height = 1080 / scale; window.Position = new(320, 200); await Task.Delay(800);
+        // (over the whole first screen: one recording of that screen has the launcher and the game)
+        var screen = window.Screens.Primary!; double scale = screen.Scaling; window.WindowState = WindowState.Normal; window.Position = screen.Bounds.Position; window.Width = screen.Bounds.Width / scale; window.Height = screen.Bounds.Height / scale; await Task.Delay(800);
         s.ArenaSupported = true; s.Arena.State = ReplayPageChecks.State(arena); s.ReplayLog = t => Console.WriteLine("  " + t);
         GetWindowRect(hwnd, out var r); Console.WriteLine($"window {r.L},{r.T} {r.R - r.L}x{r.B - r.T}, scale {scale}"); await Front();
         // every page once before: what has to be loaded is there, and what is asked at the first visit is answered with B
-        await Till(() => !s.HasPrompt, 1); await Asked(); foreach (string v in new[] { "mods", "news", "settings", "profile" }) { await Page(v); await Rest(3); await Asked(); }
+        await Till(() => !s.HasPrompt, 1); await Asked(); foreach (string v in new[] { "mods_home", "news", "settings", "profile" }) { await Page(v); await Rest(3); await Asked(); }
         await Reach("comp:tab:replays"); await Rest(2); var list = (System.Collections.IList)Get("_replayList")!; Console.WriteLine(list.Count + " replays"); await Till(() => MenuSounds.FromGame(MenuSound.Move) != null, 20); Console.WriteLine("the game's sounds: " + (MenuSounds.FromGame(MenuSound.Move) != null));
-        for (int i = 0; i < Math.Min(2, list.Count); i++) { if (!await Reach("comp:replay:" + i)) break; await Keys("A"); await Till(() => s.ReplayWork.IsCompleted, 30); bool ok = await Till(() => s.ReplayModelWork.IsCompleted, 200); var f = (ReplayFile)list[i]!; Console.WriteLine($"replay {i}: {f.Path}, {f.Frames.Count} frames, models {ok}, scene {Get("_replayScene") != null}"); Still("replay-" + i); await Keys("B."); }
+        for (int i = 0; i < Math.Min(4, list.Count); i++) { if (!await Reach("comp:replay:" + i)) break; await Keys("A"); await Till(() => s.ReplayWork.IsCompleted, 30); bool ok = await Till(() => s.ReplayModelWork.IsCompleted, 200); var f = (ReplayFile)list[i]!; Console.WriteLine($"replay {i}: {f.Path}, {f.Frames.Count} frames, models {ok}, scene {Get("_replayScene") != null}"); Still("replay-" + i); await Keys("B."); }
         await Page("play"); while (Get("_playOpen") as string is { Length: > 0 }) await Keys("B"); await Rest(1);
 
         if (!trying)
         {
-            film = Process.Start(new ProcessStartInfo("ffmpeg", $"-y -loglevel warning -init_hw_device d3d11va -filter_complex \"ddagrab=framerate=60:draw_mouse=0:offset_x={r.L}:offset_y={r.T}:video_size=1920x1080,hwdownload,format=bgra,format=yuv420p\" -c:v libx264 -preset ultrafast -crf 12 \"{Path.Combine(outDir, "live-raw.mkv")}\"") { RedirectStandardInput = true, UseShellExecute = false })!;
+            // (OPENSMASH_FILM: a program that records the first screen into the file it is given, 60 pictures a second, until "q" comes in)
+            film = Process.Start(new ProcessStartInfo(Environment.GetEnvironmentVariable("OPENSMASH_FILM")!, "\"" + Path.Combine(outDir, "live-raw.mkv") + "\"") { RedirectStandardInput = true, UseShellExecute = false })!;
             await Rest(3); if (film.HasExited) throw new Exception("ffmpeg ended");
         }
         // a page of plain magenta for a moment: that picture is where the sounds' clock starts
         var content = window.Content; window.Content = new Border { Background = Avalonia.Media.Brushes.Magenta }; var shown = new TaskCompletionSource(); window.RequestAnimationFrame(_ => window.RequestAnimationFrame(_ => shown.TrySetResult())); await shown.Task; began = clock.Elapsed.TotalSeconds; await Task.Delay(300); window.Content = content; s.Focus(); await Task.Delay(700); rolling = true;
 
         s.StartEntrance(); Chapter("Opening and Play"); await Rest(3); await Keys("RDLU"); Still("play");
-        foreach (var (name, id) in new[] { ("Ranked", "ranked"), ("HDR", "hdr"), ("Vanilla", "vanilla"), ("Modded", "modded") }) { Console.WriteLine("  choices: " + string.Join(" ", (string[])Of("PlayChoices")!)); string? to = ((string[])Of("PlayChoices")!).FirstOrDefault(c => c.Contains(id)); if (to == null || !await Reach(to)) continue; Chapter(name); await Keys("A."); if (Get("_playOpen") as string is { Length: > 0 }) { await Keys("DU."); Still(id); await Keys("B"); } }
-        await Page("mods"); await Asked(); Chapter("Mods"); await Rest(1.5); await Keys("DDDDDD.UU."); Still("mods"); await Keys("X"); if (Get("_board") != null) { await Rest(.4); foreach (char c in "ma") { s.Activate("key:" + c); await Rest(.2); } await Rest(.6); await Keys("S-"); Still("search"); await Keys("B."); }
-        if (await Reach("act:presets")) { Chapter("Presets"); await Keys("A-"); Still("presets"); await Keys("D.B"); }
-        if (await Reach("act:browse")) { Chapter("Browse mods"); await Keys("A"); await Till(() => s.MarketplaceIsReady, 20); await Rest(3); await Keys("RRD.L"); Still("browse"); await Rest(1); await Keys("A"); await Rest(2.5); Still("browse-mod"); await Keys("DD-B-"); await Keys(">--"); Still("browse-kind"); for (int i = 0; i < 4 && s.CurrentView == "mods_browser"; i++) await Keys("B"); }
+        foreach (var (name, id) in new[] { ("Ranked", "ranked"), ("HDR", "hdr"), ("Vanilla", "vanilla"), ("Modded", "mods") })
+        {
+            string to = "play:open:" + id; if (!((string[])Of("PlayChoices")!).Contains(to) || !await Reach(to)) { Console.WriteLine("!! no " + id); continue; }
+            Chapter(name); await Keys("A."); int n = ((string[])Of("PlayChoices")!).Length; await Keys(new string('D', Math.Min(3, n - 1)) + "U."); Still(id);
+            if (id == "vanilla" && await Reach("play:vanilla:room")) { Chapter("Private room"); await Keys("A.D.U"); Still("room"); await Keys("B."); }
+            for (int i = 0; i < 4 && Get("_playOpen") as string is { Length: > 0 }; i++) await Keys("B");
+        }
+        await Page("mods_home"); Chapter("Mods"); await Rest(1); await Keys("RRDL."); Still("mods-menu");
+        if (await Reach("hub:mods")) { Chapter("Your mods"); await Keys("A"); await Rest(1); await Keys("DDDD.UU."); Still("your-mods"); await Home(); }
+        if (await Reach("act:browse")) { Chapter("Browse mods"); await Keys("A"); await Till(() => s.MarketplaceIsReady, 20); await Rest(3); await Keys("RRD.L"); Still("browse"); await Rest(1); await Keys("A"); await Rest(2.5); Still("browse-mod"); await Keys("DD-B-"); await Keys(">--"); Still("browse-kind"); await Home(); }
+        if (await Reach("act:presets"))
+        {
+            Chapter("Presets"); await Keys("A-");
+            if (mayChange && await Reach("ps:new"))
+            {   // (a new one with two mods in it; it stays in the test copy)
+                await Keys("A."); if (await Reach("ps:ask:name")) { await Keys("A."); foreach (char c in "tournament") { s.Activate("key:" + c); await Rest(.12); } await Rest(.4); await Keys("S."); } if (await Reach("ps:ask:save")) await Keys("A-"); Still("preset-new");
+                if (await Reach("ps:add")) { await Keys("A.A.D.A."); Still("preset-pick"); await Keys("S-"); }
+            }
+            Still("presets"); await Rest(1); await Home();
+        }
+        if (await Reach("act:setup")) { Chapter("Plugins"); await Keys("A-DD."); Still("plugins"); await Home(); }
+        if (await Reach("act:share")) { Chapter("Share"); await Keys("A.D."); Still("share"); await Keys("B."); await Home(); }
         await Page("news"); Chapter("News"); await Rest(1.2); await Keys("RDLU.A--"); Still("news"); await Keys("B.");
         await Page("settings"); await Rest(.6); s.Activate("tab:0"); for (int i = 0; i < 3 && !s.InColumn; i++) await Keys("B");
-        foreach (string tab in new[] { "Game", "Display & Graphics", "Controls", "Online", "Storage" })
+        foreach (string tab in Names())
         {
-            var tabs = Names(); int want = Array.IndexOf(tabs, tab); if (want < 0) continue; for (int i = 0; i < 3 && !s.InColumn; i++) await Keys("B"); for (int i = 0; i < 14 && (int)Get("_settingsTab")! != want; i++) await Hold((int)Get("_settingsTab")! < want ? "dpdown" : "dpup", .22);
-            Chapter("Settings, " + tab); await Rest(.8); await Keys("R"); if (tab == "Storage") { await Rest(1); Still(tab); continue; }
-            if (tab == "Game" && await Reach("set:ui_language")) { await Keys("A.DD.B"); } else if (tab == "Controls") { await Keys("DDRRUL."); if (await Reach("sticks:open")) await Keys("A.-B"); } else await Keys(tab == "Online" ? "DDD." : "DDDDDDD.");
+            if (tab == "SSBU Arena") continue;   // (its rows are asked of its own program, which is not started)
+            var tabs = Names(); int want = Array.IndexOf(tabs, tab); for (int i = 0; i < 3 && !s.InColumn; i++) await Keys("B"); for (int i = 0; i < 14 && (int)Get("_settingsTab")! != want; i++) await Hold((int)Get("_settingsTab")! < want ? "dpdown" : "dpup", .22);
+            Chapter("Settings, " + tab); await Rest(.8);
+            if (tab == "Game") { await Keys("R"); if (await Reach("set:ui_language")) await Keys("A.DD.B"); if (await Reach("set:volume")) await Keys("ALLRR.B"); }
+            else if (tab == "Controls") { await Keys("RDDRRUL."); Still("controls"); if (await Reach("sticks:open")) await Keys("A.-B"); }
+            else if (tab.StartsWith("Display")) await Keys("RDDDDDDDDD."); else if (tab == "Online") await Keys("RDDD."); else await Keys("R-");
             Still(tab.Replace(" ", ""));
         }
         for (int i = 0; i < 3 && !s.InColumn; i++) await Keys("B");
-        await Page("profile"); Chapter("Profile"); await Rest(2); Still("profile"); if (await Reach("comp:tab:mastery")) await Rest(1.8); Still("mastery"); await Reach("comp:tab:replays"); Chapter("Replays"); await Rest(1.5); await Keys("DD."); Still("replays");
-        for (int i = 0; i < Math.Min(2, list.Count); i++)
+        await Page("profile"); Chapter("Profile"); await Rest(2); Still("profile"); if (await Reach("comp:tab:mastery")) await Rest(1.8); Still("mastery"); await Reach("comp:tab:replays"); Chapter("Replays"); await Rest(1.5); await Keys("DDUU."); Still("replays");
+        int pick = Math.Max(0, list.Cast<ReplayFile>().ToList().FindIndex(f => watch != "" && f.Path.Contains(watch))); string row = "comp:replay:" + pick;
+        if (await Reach(row))
         {
-            if (!await Reach("comp:replay:" + i)) break; Chapter("Replay " + (i + 1)); await Keys("A"); await Rest(i == 0 ? 16 : 12); Still("match" + i); await Keys("RR"); await Rest(4); await Keys(">"); await Rest(3.5); Still("knockout" + i);
-            if (i == 0) { await Keys("Y"); await Rest(5); Still("hitboxes"); await Keys("Y"); await Keys("D"); await Rest(4); await Keys("U."); await Keys("A"); for (int k = 0; k < 8; k++) await Hold("dpright", .12); await Rest(.8); await Keys("S"); await Rest(2.5); Still("stats"); await Keys("S.A"); await Rest(4); } else await Rest(8);
-            await Keys("B."); if (s.CurrentView == "replay") await Keys("B.");
+            Chapter("Replay viewer"); await Keys("A"); await Rest(11); Still("viewer"); await Keys("Y"); await Rest(4); Still("hitboxes"); await Keys("Y"); await Keys("A"); for (int k = 0; k < 6; k++) await Hold("dpright", .12); await Rest(.5); await Keys("S"); await Rest(2); Still("stats"); await Keys("S."); await Keys("B."); if (s.CurrentView == "replay") await Keys("B.");
+            // the same match in the game itself: Start on its row. The game has the front until it closes by itself after the last frame.
+            if (await Reach(row))
+            {
+                Chapter("Watch in the game"); guard = false; await Keys("S"); await Rest(1); Still("starting"); if (s.HasPrompt) { Console.WriteLine("!! the launcher says something instead: " + Where()); await Keys("B"); }
+                else
+                {
+                    bool there = await Till(() => !s.StartingGame, 330); Chapter(there ? "The match" : "NO MATCH"); if (trying) for (int k = 0; k < 6 && s.GameRunning; k++) { await Rest(4); Still("game"); }
+                    await Till(() => !s.GameRunning, 600); Chapter("Back in the launcher"); await Rest(2.5); Still("back");
+                }
+                await Front(); for (int i = 0; i < 3 && s.CurrentView == "replay"; i++) await Keys("B.");
+            }
         }
         await Page("play"); Chapter("Back to Play"); await Rest(2.5); chapters.Add($"{clock.Elapsed.TotalSeconds - began:0.000}\tEND");
     }
