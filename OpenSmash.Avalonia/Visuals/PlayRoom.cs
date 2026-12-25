@@ -143,7 +143,7 @@ public sealed partial class ClassicSurface
     {
         if (_roomAsking != null) return;
         string more = CodeOnly(text), now = _roomKept ? "" : _roomTyped;
-        if (more == "") return;
+        if (more == "") { if (text.Any(c => c != '-' && !char.IsWhiteSpace(c) && !char.IsControl(c))) Refuse(Key.Right); return; }   // (a letter no code has, of another alphabet)
         _hover = ""; _keys = true;
         if (now.Length == CodeLetters) { _sel = _roomWrong ? 0 : 2; Refuse(Key.Right); return; }
         _roomTyped = CodeOnly(now + more); _roomWrong = _roomKept = false; _roomSays = ""; _sel = 0;
