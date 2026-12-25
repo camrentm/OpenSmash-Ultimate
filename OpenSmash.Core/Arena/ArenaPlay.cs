@@ -389,7 +389,7 @@ namespace OpenSmash.Core.Arena
             string have = ticket;
             while (!gone.IsCancellationRequested)
             {
-                try { await Task.Delay(opt.RenewEvery ?? ArenaTickets.RenewIn(have, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), gone); }
+                try { await OnlinePass.WaitAsync(opt.RenewEvery ?? ArenaTickets.RenewIn(have, DateTimeOffset.UtcNow.ToUnixTimeSeconds()), gone); }
                 catch (OperationCanceledException) { return; }
                 string t;
                 try { t = await account.NewTicketAsync(gone); }
