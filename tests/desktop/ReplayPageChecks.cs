@@ -42,6 +42,7 @@ static class ReplayPageChecks
 
     public static void Run(string temporary, string? pictures)
     {
+        bool gameHere = ClassicSurface.ReplayGameHere; ClassicSurface.ReplayGameHere = false;   // (as off Windows, until its own checks below)
         string root = Path.Combine(temporary, "replay-checks"), install = Install(Path.Combine(root, "arena"));
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
@@ -180,7 +181,7 @@ static class ReplayPageChecks
             bool here0 = ClassicSurface.ReplayGameHere; var asked = new List<string>(); s.ActionRequested += asked.Add; string of = (string)Get("_replayFile")!;
             try
             {
-                Check(!Hits().Any(x => x.Id == "replay:game") || here0, "replays: no way into the game where it can't hide its start"); ClassicSurface.ReplayGameHere = true;
+                Check(!Hits().Any(x => x.Id == "replay:game"), "replays: no way into the game where it can't hide its start"); ClassicSurface.ReplayGameHere = true;
                 foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (700, 900) }) { (window.Width, window.Height) = (w, h); Frame("replay-game-" + w); Check(Hits().Any(x => x.Id == "replay:game"), $"replays: a button for the game at {w}x{h}"); }
                 (window.Width, window.Height) = (1280, 720); if (!Plays()) Press(Key.Enter); Click("replay:game"); Check(asked.SequenceEqual(["replay:game:" + of]) && !Plays(), $"replays: the button asks for the match in the game, and this one pauses ({string.Join(" ", asked)})");
                 asked.Clear(); Press(Key.G); Check(asked.SequenceEqual(["replay:game:" + of]), "replays: G does as well"); Press(Key.H); Press(Key.H); Check(Signs().Contains("G In the game"), $"replays: G is named ({Signs()})");
@@ -200,5 +201,6 @@ static class ReplayPageChecks
             s.Navigate("profile"); Read(); Draw(1); s.Activate("comp:replay:1"); Read(); Draw(1); Button("leftshoulder"); Read(); Draw(1); Check(s.CurrentView != "replay", "replays, controller: the shoulder buttons go to another page as everywhere");
         }
         finally { ClassicSurface.Today = before; window.Close(); }
+        ClassicSurface.ReplayGameHere = gameHere;
     }
 }
