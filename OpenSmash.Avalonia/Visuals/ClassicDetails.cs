@@ -70,7 +70,7 @@ public sealed partial class ClassicSurface
         AttachedToVisualTree+=(_,_)=>ApplyWindowIcon();
         AttachedToVisualTree+=(_,_)=>UiLocale.Changed+=OnUiLanguageChanged;DetachedFromVisualTree+=(_,_)=>UiLocale.Changed-=OnUiLanguageChanged;
         _settingEdit.LostFocus+=(_,_)=>CommitEdit();
-        _settingEdit.KeyDown+=(_,e)=> { if(e.Key is Key.Enter or Key.Escape){CommitEdit();Focus();e.Handled=true;} };
+        _settingEdit.KeyDown+=(_,e)=> { if(e.Key is Key.Enter or Key.Escape){if(e.Key==Key.Escape)LeaveEdit();else CommitEdit();Focus();e.Handled=true;} };
     }
     void PaintDetails(Graphics g,int W,int H)
     {
@@ -204,9 +204,11 @@ public sealed partial class ClassicSurface
         if(_pressed=="setscroll"&&_settingsTrackH>_settingsThumbH)_settingsScroll=Math.Clamp((y-_settingsTrackTop-_settingsThumbH/2)/(_settingsTrackH-_settingsThumbH),0,1)*_settingsMaxScroll;
         InvalidateVisual();
     }
+    string _editFrom="";   // (the text the box was opened with: left at that, nothing is written over what the file has meanwhile)
+    void LeaveEdit() { _editRow=null;_editingKey=null;_settingEdit.IsVisible=false; }
     void CommitEdit()
     {
-        _editRow=null;if(_editingKey==null)return;string key=_editingKey;_editingKey=null;_settingEdit.IsVisible=false;
+        string? key=_editingKey;LeaveEdit();if(key==null||(_settingEdit.Text??"")==_editFrom)return;
         ChangeSetting(key,key=="room_password"?_settingEdit.Text??"":(_settingEdit.Text??"").Trim());   // (a password's spaces are its own)
     }
     bool ActivateDetails(string id)
@@ -240,12 +242,12 @@ public sealed partial class ClassicSurface
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
             int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
-            if(setting.Text&&_padKey){string key=setting.Key;OpenBoard(setting.Label,_iniValues.GetValueOrDefault(key,""),longest,key=="room_password",v=>ChangeSetting(key,key=="room_password"?v:v.Trim()));return true;}   // (PadBoard.cs)
+            if(setting.Text&&_padKey){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
              // (Room password: masked; a room's address can be a long host name, its nickname 20 characters - YuzuRoomSettings)
              _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=longest;
-             _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
+             _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");_editFrom=_settingEdit.Text??"";FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
             if(IsSwitch(setting)){if(SettingOn(setting))ChangeSetting(setting.Key,_iniValues.GetValueOrDefault(setting.Key,setting.Values[0])==setting.Values[0]?setting.Values[1]:setting.Values[0]);return true;}   // (On / Off: flipped, no list)
             if(_pillRows.Contains(setting.Key)){StepSetting(setting,1,true);return true;}   // (every choice is on the row: the next one)
             // (the keyboard's highlight starts on the current choice, as the Windows launcher's: Up / Down step from it)
