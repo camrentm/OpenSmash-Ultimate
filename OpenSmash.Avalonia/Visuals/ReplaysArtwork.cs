@@ -207,8 +207,8 @@ public sealed partial class ClassicSurface
             if (key == Key.Right) return false;
             if (key == Key.Left) return null;   // (to the player's card)
             if (key == Key.Up && at == 0) { SelectProfile("comp:rshow:" + _replayShow); return true; }
-            if (key == Key.Down && at == _replayList.Count - 1) return false;
-            To(at + (key == Key.Down ? 1 : -1)); return true;
+            int to = ListStep(at + (key == Key.Down ? 1 : -1), _replayList.Count); if (to == at) return false;   // (PadMenu.cs)
+            To(to); return true;
         }
         if (key == Key.Down && _profSel.StartsWith("comp:rshow:")) { To(Math.Clamp(_replayAt, 0, _replayList.Count - 1)); return true; }
         return null;

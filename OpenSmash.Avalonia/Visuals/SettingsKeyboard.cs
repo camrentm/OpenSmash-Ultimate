@@ -40,7 +40,7 @@ public sealed partial class ClassicSurface
             var setting=_settings.FirstOrDefault(s=>s.Key==_openDropdownKey);
             if(key==Key.Escape){_openDropdownKey=null;return true;}
             if(setting!=null&&key is Key.Up or Key.Down)
-            {int was=_dropdownHoverIndex;_dropdownHoverIndex=Math.Clamp(was+(key==Key.Up?-1:1),0,setting.Values.Length-1);if(_dropdownHoverIndex==was)Bump(key);return true;}
+            {int was=_dropdownHoverIndex;_dropdownHoverIndex=ListStep(was+(key==Key.Up?-1:1),setting.Values.Length);if(_dropdownHoverIndex==was)Bump(key);return true;}
             if(setting!=null&&key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[_dropdownHoverIndex]);_openDropdownKey=null;Sound(MenuSound.Choose);return true;}
         }
@@ -50,6 +50,7 @@ public sealed partial class ClassicSurface
             _keys=true;int last=Math.Max(start,start+count-1),dir=key==Key.Up?-1:1;
             // (the next row that is on: a dimmed row - Offline's Your name - shows no highlight and does nothing)
             int next=Math.Clamp(_sel,start,last);for(int n=next+dir;n>=start&&n<=last;n+=dir)if(SettingOn(visible[n])){next=n;break;}
+            if(next==_sel&&GoesRound)for(int n=dir>0?start:last;n>=start&&n<=last&&n<visible.Length;n+=dir)if(SettingOn(visible[n])){next=n;break;}   // (PadMenu.cs)
             if(next==_sel)Bump(key);   // (Feel.cs)
             _sel=next;
             // (a section's first row brings its heading into view with it)
