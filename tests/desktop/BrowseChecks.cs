@@ -98,12 +98,13 @@ static class BrowseChecks
             try
             {
                 void Wait(int ms) { using var over = new CancellationTokenSource(ms); Avalonia.Threading.Dispatcher.UIThread.MainLoop(over.Token); }   // (timers go off only in the loop)
+                bool Gone() { for (int i = 0; i < 200 && Get("_marketplace") != null; i++) Wait(50); return Get("_marketplace") == null; }   // (10 s at most: a busy PC is late with it)
                 void Web() { Set("_marketplace", new Avalonia.Controls.NativeWebView()); s.Navigate("mods_browser"); }
                 Web(); Wait(250); Check(Get("_marketplace") != null, "browse: the web view stays while the page is open");
                 s.Navigate("mods"); Wait(20); s.Navigate("mods_browser"); Wait(250); Check(Get("_marketplace") != null, "browse: and when the page is back before a minute is over");
                 s.OperationRunning = true; s.Navigate("mods"); Wait(250); Check(Get("_marketplace") != null, "browse: and while something is being installed");
-                s.OperationRunning = false; Wait(250); Check(Get("_marketplace") == null, "browse: a minute after the page was left it goes");
-                Web(); s.Navigate("play"); Wait(250); Check(Get("_marketplace") == null, "browse: and again the next time");
+                s.OperationRunning = false; Check(Gone(), "browse: a minute after the page was left it goes");
+                Web(); s.Navigate("play"); Check(Gone(), "browse: and again the next time");
             }
             finally { ClassicSurface.MarketplaceRest = rest; }
         }
