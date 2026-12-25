@@ -158,6 +158,8 @@ static class LauncherCrash
         };
         Dispatcher.UIThread.UnhandledException+=(_,e)=>
         {
+            // (Browse mods says it on its page, or the launcher is closing: Visuals/Marketplace.cs)
+            if(Visuals.ClassicSurface.IsWebViewStart(e.Exception)){e.Handled=true;Write(e.Exception,"the web view of Browse mods, while it started: not reported");return;}
             if(TooMany(Environment.TickCount64)){Write(e.Exception,"window thread, more than 20 errors in a minute: the launcher closes");return;}
             e.Handled=true;
             Handle(e.Exception,"window thread");

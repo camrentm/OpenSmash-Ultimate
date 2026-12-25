@@ -23,7 +23,7 @@ public sealed partial class ClassicSurface
     /// <summary>the window is hidden: nothing is painted, no controller is read, and memory goes back to the system</summary>
     internal void RestBehindGame()
     {
-        _menuTimer?.Stop(); DropMenuPads(); CloseMarketplace(); DropPictures();
+        _menuTimer?.Stop(); DropMenuPads(); CloseMarketplace(); DropPictures();   // (Marketplace.cs)
         if (FrozenTime != null) return;
         Task.Run(() =>
         {
@@ -44,13 +44,5 @@ public sealed partial class ClassicSurface
         CardPictures.Resting = null;
         if (_menuTimer is { IsEnabled: false } timer) { timer.Interval = TimeSpan.FromMilliseconds(16); timer.Start(); }
         if (_view == "mods_browser") EnsureMarketplace();
-    }
-
-    // The web view's own processes end with it. The page is loaded again the next time Browse mods is opened.
-    void CloseMarketplace()
-    {
-        if (_marketplace is not { } view) return;
-        _marketplace = null; _marketplaceReady = false; _marketplaceHelp = "";
-        VisualChildren.Remove(view); LogicalChildren.Remove(view); (view as IDisposable)?.Dispose();
     }
 }

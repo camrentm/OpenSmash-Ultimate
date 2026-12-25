@@ -62,6 +62,10 @@ static class BrowseChecks
             pads.R = (0, 0); Step(); Step(); Check(told[^1].Contains("stick(0)") && told.Count == 4, "browse: let go, once");
             pads.R = (30000, 9000); Step(); Check(told.Count == 4, "browse: sideways is nothing"); pads.R = (0, 32000); Step(); s.Navigate("mods"); Step(); Check(told[^1].Contains("stick(0)"), "browse: another page lets it go"); pads.R = (0, 0); Step();
 
+            // only the web view's own start is passed over, not another error of Windows
+            static Exception? Thrown(Action what) { try { what(); return null; } catch (Exception e) { return e; } }
+            Check(!ClassicSurface.IsWebViewStart(Thrown(() => throw new System.Runtime.InteropServices.COMException("x", unchecked((int)0x80004004)))!), "browse: an error from somewhere else is still an error");
+
             // the keyboard on the screen offers fighters
             s.Navigate("mods_browser"); Step(); s.MarketplaceType(""); Step(); string[] Offers() => ((List<(string Id, System.Drawing.RectangleF R)>)Get("_hits")!).Where(h => h.Id.StartsWith("key:offer:")).Select(h => h.Id).ToArray();
             Check(s.BoardText == "" && Offers().Length == 0, "browse: the search opens the keyboard"); s.Activate("key:m"); s.Activate("key:a"); Step();
