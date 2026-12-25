@@ -291,6 +291,20 @@ static void one_line(const char *s, char *out, size_t n) {   /* (newlines as " /
 static int overlay_switch;
 static void frame(void) { menu_frame(&overlay_switch, 0); }
 
+/* Now, in nanoseconds ("cost"). */
+static double cost_now(void) {
+#ifdef _WIN32
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart * 1e9 / (double)f.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1e9 + t.tv_nsec;
+#endif
+}
+
 static void frames(double secs) {
     u64 end = GetTickCount64() + (u64)(secs * 1000);
     do { frame(); Sleep(16); } while (GetTickCount64() < end);
@@ -437,11 +451,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(what, "cost")) {   /* cost N: N frames of the menu (input and draw, the overlay's calls counted and dropped) timed: "cost NS_A_FRAME" */
             int n = 100000;
             sscanf(line, "cost %d", &n);
-            struct timespec t0, t1;
-            clock_gettime(CLOCK_MONOTONIC, &t0);
+            double t0 = cost_now();
             for (int i = 0; i < n; i++) { frame(); menu_draw(1920, 1080); }
-            clock_gettime(CLOCK_MONOTONIC, &t1);
-            say("cost %.1f", ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / n);
+            say("cost %.1f", (cost_now() - t0) / n);
         }
         else if (!strcmp(what, "where")) { frame(); say("where %d %d", on_pages, adjusting != 0); }
         else if (!strcmp(what, "toast")) cmd_toast();
