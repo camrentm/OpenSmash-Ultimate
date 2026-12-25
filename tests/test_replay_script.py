@@ -22,7 +22,7 @@ int main(int n, char **a) {
     if (n > 2 && !strcmp(a[2], "which")) {      /* category, kind, owner, born, frame, one that is taken */
         uint8_t taken[8] = {0};
         if (atoi(a[8]) >= 0) taken[atoi(a[8])] = 1;
-        int i = replay_which(&s, taken, atoi(a[3]), atoi(a[4]), atoi(a[5]), atoi(a[6]), atoi(a[7]));
+        int i = replay_which(&s, taken, atoi(a[3]), atoi(a[4]), atoi(a[5]), atoi(a[6]), atoi(a[7]), n > 9 ? (float)atof(a[9]) : 0, 0);
         const ReplaySpot *at = replay_spot(&s, i, atoi(a[7]));
         printf("%d %g\n", i, at ? at->x : -1);
         return 0;
@@ -75,7 +75,7 @@ class ReplayScriptTests(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
         source, cls.exe = os.path.join(cls.dir, 'try.c'), os.path.join(cls.dir, 'try.exe')
         Path(source).write_text(PROGRAM)
-        r = subprocess.run([CLANG, '-O1', '-Wall', '-Werror', '-D_CRT_SECURE_NO_WARNINGS', '-I', str(ROOT / 'runtime'), source, '-o', cls.exe], capture_output=True, text=True)
+        r = subprocess.run([CLANG, '-O1', '-Wall', '-Werror', '-D_CRT_SECURE_NO_WARNINGS', '-I', str(ROOT / 'runtime'), source, '-lm', '-o', cls.exe], capture_output=True, text=True)
         if r.returncode:
             raise AssertionError(r.stdout + r.stderr)
 
@@ -124,8 +124,8 @@ class ReplayScriptTests(unittest.TestCase):
     def test_nobody_is_thrown_alone(self):
         file = os.path.join(self.dir, 'thrown.osrp')
         Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))
-        says = {s: subprocess.run([self.exe, file, str(s)], capture_output=True, text=True, timeout=30).stdout.strip() for s in (39, 61, 64, 67, 70, 73, 230)}
-        self.assertEqual(says, {39: '111', 61: '101', 64: '101', 67: '101', 70: '100', 73: '111', 230: '100'}, 'in the same status, just in another one, for long in another one')
+        says = {s: subprocess.run([self.exe, file, str(s)], capture_output=True, text=True, timeout=30).stdout.strip() for s in (39, 61, 64, 67, 70, 73, 143, 230)}
+        self.assertEqual(says, {39: '111', 61: '101', 64: '101', 67: '101', 70: '100', 73: '111', 143: '111', 230: '100'}, 'in the same status, just in another one, for long in another one')
 
     def test_holds_and_damage(self):
         file = os.path.join(self.dir, 'holds.osrp')
@@ -162,13 +162,15 @@ class ReplayScriptTests(unittest.TestCase):
 
     def test_which_item_it_is(self):
         things = [(7, 4, 0, 100, [1, 2, 3]), (7, 4, 0, 110, [10, 11, 12]), (7, 4, 1, 108, [20] * 30), (8, 1, 0, 108, [30] * 30)]
-        def which(*of, taken=-1):
-            return self.says('which', *of, taken, things=things)
+        def which(*of, taken=-1, x=0):
+            return self.says('which', *of, taken, x, things=things)
         self.assertEqual(which(4, 7, 0, 101, 101), '0 2')
         self.assertEqual(which(4, 7, 0, 108, 108), '1 -1', 'the next one, which comes two frames later there; the first is gone')
         self.assertEqual(which(4, 7, 0, 101, 101, taken=0), '1 -1', 'not one that another is already')
         self.assertEqual([which(4, 7, 1, 108, 110), which(1, 8, 0, 108, 110)], ['2 20', '3 30'], 'its player, its kind')
         self.assertEqual([which(4, 9, 0, 108, 108), which(4, 7, 1, 20, 20)], ['-1 -1', '-1 -1'], 'none of that kind; none about that time')
+        things = [(7, 4, 255, 100, [0] * 90), (7, 4, 255, 104, [40] * 90)]
+        self.assertEqual([which(4, 7, 0, 102, 102, x=38), which(4, 7, 1, 102, 102, x=2), which(4, 7, 255, 102, 102, x=2)], ['1 -1', '0 0', '0 0'], 'nobody is named for an item: the nearest')
 
     def test_what_is_held_is_not_let_go_of_early(self):
         self.assertEqual(self.says('stops', 476, 476, 476, 495), '1', 'a grenade that is held is not thrown')
@@ -176,6 +178,8 @@ class ReplayScriptTests(unittest.TestCase):
         self.assertEqual([self.says('stops', 476, 495, 476, 495), self.says('stops', 28, 28, 28, 29)], ['0', '1'], 'when it was thrown it is; a shield stays')
         self.assertEqual([self.says('stops', 28, 28, 28, 71), self.says('stops', 28, 71, 28, 29)], ['0', '0'], 'being hit is not stopped, nor what leads to it')
         self.assertEqual(self.says('stops', 476, 476, 0, 476), '0', 'somebody who is elsewhere may come back')
+        self.assertEqual([self.says('stops', 28, 28, 27, 29), self.says('stops', 476, 476, 494, 495), self.says('stops', 28, 28, 27, 28)], ['1', '1', '0'], 'also when the game is behind')
+        self.assertEqual(self.says('stops', 73, 73, 0, 4), '0', 'nor where they can not be brought back')
 
     def test_what_a_waiting_game_is_told(self):
         self.assertEqual(self.says('told', 'a b.osrp\np1=mario\r\n945\n'), 'a b.osrp|p1=mario|945')
