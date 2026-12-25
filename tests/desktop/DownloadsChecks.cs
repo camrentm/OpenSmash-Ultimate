@@ -127,7 +127,7 @@ print('RESULT '+json.dumps({'ok':True}))
                 Check(seen.Count == 3 + s.ModsDone.Count, $"downloads: every row is reached and in sight at {w}x{h} ({seen.Count})");
             }
             string language = OpenSmash.Launcher.UiLocale.Preference;
-            try { foreach (string to in new[] { "de", "ja" }) { OpenSmash.Launcher.UiLocale.Select(to); (window.Width, window.Height) = (960, 540); Step(1); s.Navigate("mods_home"); Step(1); Picture("mods-menu-" + to); s.Activate("act:downloads"); Step(1); Picture("downloads-" + to); } }
+            try { foreach (string to in new[] { "de", "es", "fr", "ja", "ko", "zh-CN" }) { OpenSmash.Launcher.UiLocale.Select(to); (window.Width, window.Height) = (960, 540); Step(1); s.Navigate("mods_home"); Step(1); Picture("mods-menu-" + to); s.Activate("act:downloads"); Step(1); Picture("downloads-" + to); Press("dpdown"); Step(1); Picture("downloads-waiting-" + to); } }
             finally { OpenSmash.Launcher.UiLocale.Select(language); }
 
             // the menu's pictures are not made anew at every percent

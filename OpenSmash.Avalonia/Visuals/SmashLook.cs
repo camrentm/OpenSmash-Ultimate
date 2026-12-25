@@ -192,7 +192,8 @@ public sealed partial class ClassicSurface
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
         // (all the room there is while no line stands beside them; else enough of it is left for that line, in two rows, in a narrow window)
-        float free = W - CornerWidth(W) - 40 * s, most = _help == "" || _view == "replay" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
+        // (a job's ring at the bar's end takes its part first: in a narrow window the least needed button gives way, not the line)
+        float free = W - CornerWidth(W) - 40 * s - _ringWide, most = _help == "" || _view == "replay" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
         if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
         float hints = PaintHints(g, 28 * s, y + h / 2, most);   // (PadSigns.cs)
         if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);
