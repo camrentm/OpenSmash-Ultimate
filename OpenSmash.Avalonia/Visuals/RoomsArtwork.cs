@@ -59,6 +59,8 @@ public sealed partial class ClassicSurface
         _roomServer = Box("server", "room.example:24872", 255, false);
         _roomNick = Box("nickname", "", 20, false);
         _roomPassword = Box("password", "", 255, true);
+        // (Tab goes straight into them: the frame goes along, instead of staying on the button it was on)
+        foreach (var (box, i) in new[] { _roomServer, _roomNick, _roomPassword }.Select((b, i) => (b, i))) box.GotFocus += (_, _) => { if (_keys) { _hover = "rooms:field:" + i; InvalidateVisual(); } };
         if (Project == null) return;
         try
         {

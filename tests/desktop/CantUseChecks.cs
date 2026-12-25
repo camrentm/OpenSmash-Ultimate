@@ -27,7 +27,7 @@ static class CantUseChecks
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); UiLocale.Select("en"); MenuSounds.Heard = Heard.Add;
         try
         {
-            foreach (var part in new Action<string>[] { Buttons, Tiles, Pad, Rows, Finger, Words, Reader, Volume })
+            foreach (var part in new Action<string>[] { Buttons, Tiles, Pad, Rows, Finger, Words, Reader, Volume, Keys })
                 try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         }
         finally { MenuSounds.Heard = null; UiLocale.Select("en"); }
@@ -168,5 +168,50 @@ static class CantUseChecks
         string With(string volume, string sounds) { p.S.ChangeSetting("volume", volume); p.S.ChangeSetting("menu_sounds", sounds); p.Frame(); return Point(p, id); }
         Check(With("50", "on") == "", "Menu sounds: nothing to say while they are heard", Help(p)); Check(With("0", "off") == "", "Menu sounds: nor while they are off", Help(p));
         Check(With("0", "on") == "Silent while Volume is 0.", "Menu sounds: on, with Volume at 0, the help bar says that they are silent", Help(p)); p.Shot("menu-sounds");
+    }
+
+    // Without a mouse and without a controller: every thing of a page is reached by the arrows, Tab leaves the choice where it is, and
+    // after a question the keyboard is back on the page.
+    static void Keys(string temporary)
+    {
+        using var p = Open(temporary, "keys"); var s = p.S; s.HdrSupported = true;
+        s.SetNews([.. Enumerable.Range(0, 5).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = "Words." })]);
+        object? Focused() => p.Window.FocusManager!.GetFocusedElement();
+        void Home() { while (s.HasPrompt) { p.Press(PhysicalKey.Escape); } s.Navigate("play"); p.Frame(); }
+        var pages = new List<(string Name, Action Open)>
+        {
+            ("Play", () => { }), ("Vanilla", () => s.OpenPlayMenu("vanilla")), ("Modded", () => s.OpenPlayMenu("mods")), ("HDR", () => s.OpenPlayMenu("hdr")), ("a private room", () => s.OpenPlayMenu("vanilla/room")), ("the room's code", () => s.OpenPlayMenu("vanilla/room/code")),
+            ("Vanilla while a job runs", () => { s.OpenPlayMenu("vanilla"); s.OperationRunning = true; }),
+            ("News", () => s.Navigate("news")), ("a post", () => { s.Navigate("news"); p.Frame(); s.Activate("news:2"); }), ("Profile", () => s.Navigate("profile")), ("Yuzu room", () => s.Navigate("rooms")), ("setup", () => s.Navigate("setup")), ("setup's options", () => { s.Navigate("setup"); p.Frame(); s.Activate("setup:tab:1"); }),
+        };
+        foreach (string tab in ((Array)p.Get("_settingsTabs")).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!)) pages.Add(("Settings, " + tab, () => { s.Navigate("settings"); p.Tab(tab); }));
+        pages.Add(("Update while a job runs", () => { s.Navigate("settings"); p.Tab("Update"); s.SetUpdateResult("available", "", "", "", 3); s.OperationRunning = true; }));
+        PhysicalKey[] ways = [PhysicalKey.ArrowDown, PhysicalKey.ArrowRight, PhysicalKey.ArrowUp, PhysicalKey.ArrowLeft];
+        foreach (var (name, open) in pages)
+        {
+            Home(); open(); s.Focus(); p.Frame(); p.Frame(); string place = s.CurrentView; bool Column() => place == "settings" && s.InColumn; string At() => Column() ? "tab" : s.ReaderAt(); var seen = new HashSet<string>(); var lost = new List<string>(); var random = new Random(3);
+            bool grey(string id) => id.StartsWith("set:") && !(bool)p.Call("SettingOn", ((Array)p.Get("_settings")).GetValue(int.Parse(id.Split(':')[1])))!;
+            string[] Never() => [.. ((List<(string Id, RectangleF R)>)p.Get("_hits")).Select(h => h.Id).Distinct().Where(id => s.Spoken(id) && !id.EndsWith(":block") && !id.StartsWith("nav:") && !id.StartsWith("tab") && !id.StartsWith("setup:tab") && !id.StartsWith("vol:") && !id.StartsWith("news:open") && !id.Contains(":opt:") && !id.StartsWith("keys:key:") && id is not ("keys:less" or "news:before" or "news:after" or "jobs:-" or "jobs:+" or "min" or "max" or "close" or "brand" or "play:back")).Where(id => !seen.Contains(id) && !grey(id))];
+            for (int i = 0; i < 1200 && (i < 40 || Never().Length > 0); i++)
+            {
+                p.Press(Column() ? PhysicalKey.ArrowRight : ways[i < 48 ? i / 12 : random.Next(4)]); if (s.CurrentView != place) { lost.Add("the arrows left it"); break; }
+                seen.Add(At());
+                if (i % 20 == 5 && Focused() is not Avalonia.Controls.TextBox) { string at = At(); p.Press(PhysicalKey.Tab); if (Focused() is Avalonia.Controls.TextBox ? !(At().StartsWith("rooms:field:") || At() == "setup:name") : At() != at || Focused() != s) { lost.Add($"Tab went from {at} to {At()} ({Focused()?.GetType().Name})"); s.Focus(); } }
+                if (Focused() is Avalonia.Controls.TextBox) { p.Press(place == "rooms" ? PhysicalKey.ArrowDown : PhysicalKey.Escape); if (Focused() != s) { lost.Add("the keys stay in a text box"); s.Focus(); } }
+            }
+            string[] never = Never(); Check(never.Length == 0, $"keys: everything on {name} is reached by the arrows ({seen.Count})", "not " + string.Join(" ", never)); Check(lost.Count == 0, $"keys: Tab and Esc lose nothing on {name}", string.Join("; ", lost.Distinct()));
+            s.OperationRunning = false; while (s.CurrentView == "setup" && s.HasPrompt) p.Press(PhysicalKey.Escape);
+        }
+        (string, Action)[] boxes = [("a question", () => s.Confirm("Delete it?", "It can't be undone.", () => { }, "Delete")), ("a message", () => s.Alert("Files ready", "All there.")), ("Rebuild", () => _ = s.ShowRebuildPrompt()), ("Shaders", () => _ = s.ShowShaderPrompt()), ("Update", () => _ = s.ShowUpdatePrompt()), ("Plugins", () => _ = s.ShowPluginPrompt(false, "Words."))];
+        foreach (var (name, ask) in boxes)
+            foreach (var way in new[] { PhysicalKey.Escape, PhysicalKey.Enter })
+            {
+                Home(); s.Navigate("settings"); p.Tab("Game"); s.Focus(); p.Press(PhysicalKey.ArrowRight); p.Press(PhysicalKey.ArrowDown); string at = s.ReaderAt(); ask(); p.Frame(); p.Frame();
+                var answers = ((List<(string Id, RectangleF R)>)p.Get("_hits")).SkipWhile(h => !h.Id.EndsWith(":block")).Select(h => h.Id).Where(i => !i.EndsWith(":block")).Distinct().ToArray(); var seen = new HashSet<string>();
+                for (int i = 0; i < 16; i++) { p.Press(ways[i % 4 == 3 ? 0 : i / 4]); seen.Add((string)p.Get("_hover")); }
+                p.Press(PhysicalKey.Tab); bool kept = Focused() == s && seen.Contains((string)p.Get("_hover"));
+                p.Press(way); if (way == PhysicalKey.Enter && s.HasPrompt) p.Press(way); bool closed = !s.HasPrompt; string back = s.ReaderAt(); p.Press(PhysicalKey.ArrowDown); if (s.ReaderAt() == back) p.Press(PhysicalKey.ArrowUp);
+                Check(answers.All(seen.Contains) && kept, $"keys: every answer of {name} is reached", string.Join(" ", answers.Except(seen)) + (kept ? "" : " Tab loses it")); Check(closed && Focused() == s && (back == at || way == PhysicalKey.Enter) && (s.CurrentView != "settings" || s.ReaderAt() != back), $"keys: {name}, {way}: the page has the keyboard again, where it was", $"{at}, {back}, {s.ReaderAt()}, {Focused()?.GetType().Name}, {(closed ? "" : "still open")}");
+            }
     }
 }
