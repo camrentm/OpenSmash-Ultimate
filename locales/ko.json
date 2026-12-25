@@ -414,6 +414,7 @@
     "This list has no mods to install.": "이 목록에는 설치할 모드가 없습니다.",
     "To download: {0}. Already here: {1}.": "내려받을 모드: {0}개. 이미 있는 모드: {1}개.",
     "Your mods are turned on or off, and put in order, as in the list.": "모드의 켜짐, 꺼짐과 순서가 목록대로 바뀝니다.",
+    "Not as in the list, will be replaced or turned off: {0}": "목록과 달라 교체하거나 끕니다: {0}",
     "Installing the list": "목록 설치 중",
     "Installed: {0}. Already here: {1}.": "설치됨: {0}개. 이미 있음: {1}개.",
     "Did not download, try again later: {0}": "내려받지 못했습니다. 나중에 다시 시도하세요: {0}",

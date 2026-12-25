@@ -414,6 +414,7 @@
     "This list has no mods to install.": "このリストに入れられるMODはありません。",
     "To download: {0}. Already here: {1}.": "ダウンロード: {0}個。すでにあるもの: {1}個。",
     "Your mods are turned on or off, and put in order, as in the list.": "MODのオン・オフと順番はリストのとおりになります。",
+    "Not as in the list, will be replaced or turned off: {0}": "リストと異なるため、置き換えるかオフにします: {0}",
     "Installing the list": "リストのMODを入れています",
     "Installed: {0}. Already here: {1}.": "追加: {0}個。すでにあるもの: {1}個。",
     "Did not download, try again later: {0}": "ダウンロードできませんでした。後でもう一度お試しください: {0}",

@@ -414,6 +414,7 @@
     "This list has no mods to install.": "Cette liste ne contient aucun mod à installer.",
     "To download: {0}. Already here: {1}.": "À télécharger : {0}. Déjà là : {1}.",
     "Your mods are turned on or off, and put in order, as in the list.": "Vos mods sont activés, désactivés et ordonnés comme dans la liste.",
+    "Not as in the list, will be replaced or turned off: {0}": "Différents de la liste, seront remplacés ou désactivés : {0}",
     "Installing the list": "Installation de la liste",
     "Installed: {0}. Already here: {1}.": "Installés : {0}. Déjà là : {1}.",
     "Did not download, try again later: {0}": "Non téléchargés, réessayez plus tard : {0}",
