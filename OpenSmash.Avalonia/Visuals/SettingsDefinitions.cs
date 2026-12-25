@@ -141,7 +141,7 @@ void InitializeSettings() {
         // has its own rows and none of the netplay ones)
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
             ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
-            : key=="aspect" ? !OperatingSystem.IsMacOS()   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
+            : key=="aspect" ? RowsOf!=DesktopPlatform.MacOS   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
             : key is "gpu" or "renderer" ? RowsOf==DesktopPlatform.Windows   // (picked there only: Linux always draws through DXVK, macOS through Metal; the game's own menu leaves the card out too)
             : key!="preload_shaders"||_shaderUi||ShadersWanted();
         // What the rows ask of the files (the shaders' marker, the server an install names as its own official one, the closest region's name): looked up
