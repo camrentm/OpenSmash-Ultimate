@@ -1991,6 +1991,19 @@
     "the mod": "le mod",
     "Close anyway": "Fermer quand même",
     "Wait": "Attendre",
-    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "Fermer maintenant arrête ceci. Ce qui est à moitié fait est effacé, et vos autres mods restent tels quels."
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "Fermer maintenant arrête ceci. Ce qui est à moitié fait est effacé, et vos autres mods restent tels quels.",
+    "See what is downloading and what is waiting.": "Voyez ce qui se télécharge et ce qui attend.",
+    "{0} waiting": "{0} en attente",
+    "Waiting": "En attente",
+    "Nothing is downloading. Mods you install from Browse mods show up here.": "Rien ne se télécharge. Les mods que vous installez depuis Parcourir les mods apparaissent ici.",
+    "Stop this install?": "Arrêter cette installation ?",
+    "What is half done is cleared away. Your other mods stay as they are.": "Ce qui est à moitié fait est effacé. Vos autres mods restent tels quels.",
+    "The mods that wait come after this one.": "Les mods en attente passent après celui-ci.",
+    "This mod is being installed. You can leave this page.": "Ce mod est en cours d’installation. Vous pouvez quitter cette page.",
+    "This one starts when the ones before it are done.": "Celui-ci commence quand les précédents sont terminés.",
+    "It is in Your mods now.": "Il est maintenant dans Vos mods.",
+    "This mod is no longer installed.": "Ce mod n’est plus installé.",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "Un mod n'a pas été installé : le launcher s'est fermé avant la fin. Réinstallez-le depuis Parcourir les mods.",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} n'a pas été installé : le launcher s'est fermé avant la fin. Réinstallez-le depuis Parcourir les mods."
   }
 }

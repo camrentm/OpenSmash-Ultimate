@@ -272,6 +272,13 @@ if(args.Contains("--presets"))
     try{PresetChecks.Run(only,args[^1]=="--presets"?null:args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--downloads"))
+{   // (only Mods > Downloads and the queue of installs, DownloadsChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-downloads-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{DownloadsChecks.Run(only,args[^1]=="--downloads"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--browse"))
 {   // (only what the launcher and Browse mods tell each other with a controller, BrowseChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-browse-").FullName;
@@ -751,6 +758,7 @@ try
     StartSignChecks.Run(root);
     SameEverywhereChecks.Run(root);
     BrowseChecks.Run(root,null);
+    DownloadsChecks.Run(root,null);
     PlayPadChecks.Run(root);
     ComfortChecks.Run(root);
     PlayTriesChecks.Run(root);

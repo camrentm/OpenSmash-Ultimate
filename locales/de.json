@@ -1991,6 +1991,19 @@
     "the mod": "die Mod",
     "Close anyway": "Trotzdem schließen",
     "Wait": "Warten",
-    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "Schließen bricht das ab. Halbfertiges wird entfernt, deine anderen Mods bleiben, wie sie sind."
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "Schließen bricht das ab. Halbfertiges wird entfernt, deine anderen Mods bleiben, wie sie sind.",
+    "See what is downloading and what is waiting.": "Sieh nach, was gerade lädt und was wartet.",
+    "{0} waiting": "{0} in der Warteschlange",
+    "Waiting": "Wartet",
+    "Nothing is downloading. Mods you install from Browse mods show up here.": "Gerade lädt nichts. Mods, die du unter „Mods durchsuchen“ installierst, erscheinen hier.",
+    "Stop this install?": "Diese Installation stoppen?",
+    "What is half done is cleared away. Your other mods stay as they are.": "Halbfertiges wird entfernt. Deine anderen Mods bleiben, wie sie sind.",
+    "The mods that wait come after this one.": "Die wartenden Mods kommen nach dieser.",
+    "This mod is being installed. You can leave this page.": "Diese Mod wird installiert. Du kannst die Seite verlassen.",
+    "This one starts when the ones before it are done.": "Diese startet, wenn die davor fertig sind.",
+    "It is in Your mods now.": "Sie ist jetzt unter „Deine Mods“.",
+    "This mod is no longer installed.": "Diese Mod ist nicht mehr installiert.",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "Eine Mod wurde nicht installiert: Der Launcher wurde vorher geschlossen. Installiere sie unter „Mods durchsuchen“ noch einmal.",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} wurde nicht installiert: Der Launcher wurde vorher geschlossen. Installiere die Mod unter „Mods durchsuchen“ noch einmal."
   }
 }

@@ -49,14 +49,16 @@ public sealed partial class MainWindow
     {
         var failed = new List<string>(); string why = "";
         foreach (var mod in Surface.ModUpdates.GroupBy(item => item.file).ToList())
-            try { await ModCommand("update", [mod.Key, .. mod.Select(item => item.name)]); }
+            try { await ModCommand("update", [mod.Key, .. mod.Select(item => item.name)], title: mod.First().title); }
+            catch (ModStoppedException) { break; }   // (and the ones after it)
             catch (InvalidOperationException error) { failed.Add(mod.First().title); why = PlainCause(error.Message); }
         if (failed.Count > 0) Surface.Alert("Check mods", UiLocale.Format("Not updated: {0}", string.Join(", ", failed)) + "\n\n" + UiLocale.Text(why));
     }
 
     async Task AddMods(string[] paths)
     {
-        try{await ModCommand("add",paths);}
+        try{await ModCommand("add",paths,title:string.Join(", ",paths.Select(path=>Path.GetFileName(Path.TrimEndingDirectorySeparator(path)))));}
+        catch(ModStoppedException){}
         // (os_mods.py names each file it left out; anything else went wrong after they were added)
         catch(InvalidOperationException error) when(paths.Any(path=>error.Message.StartsWith(Path.GetFileName(Path.TrimEndingDirectorySeparator(path))+": "))){Surface.Alert("Not added",Visuals.ClassicSurface.NotAddedText(PlainCause(error.Message)));}
     }
@@ -169,17 +171,20 @@ public sealed partial class MainWindow
             try
             {
                 CheckModIdle(); Surface.SetOperationLabel("Installing the list"); Surface.OperationRunning = true;
+                string outcome = ""; bool ok = false; Surface.ModBegins(new("", "", UiLocale.Text("Mod list")));   // (the Downloads page shows it too)
                 try
                 {
                     var result = ModResult(await Python("os_mods.py", "import-list", path));
                     if (result.TryGetProperty("installed", out var installed)) new OpenSmash.Core.ModChanges(RequireProject()).Remember(installed.EnumerateArray().Select(n => n.GetString()!));
+                    (outcome, ok) = ("Installed", true);
                     await RefreshMods();
                     string[] failed = ModListNames(result, "failed"), left = ModListNames(result, "missing");
                     Surface.Alert("Share mods", UiLocale.Format("Installed: {0}. Already here: {1}.", ModListNames(result, "installed").Length, ModListNames(result, "already").Length)
                         + (failed.Length == 0 ? "" : "\n\n" + UiLocale.Format("Did not download, try again later: {0}", string.Join(", ", failed)))
                         + (left.Length == 0 ? "" : "\n\n" + UiLocale.Format("Not on GameBanana, ask your friend for them: {0}", string.Join(", ", left))));
                 }
-                finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
+                catch (Exception error) when (!ok) { outcome = PlainCause(error.Message); throw; }
+                finally { Surface.ModEnds(outcome, ok); Surface.OperationRunning = false; Surface.InvalidateVisual(); LookAtModQueue(NextMod); }
             }
             catch (Exception error) { Surface.Alert("Could not install", PlainCause(error.Message)); }
         }, "Install");

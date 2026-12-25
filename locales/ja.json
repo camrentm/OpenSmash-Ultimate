@@ -162,7 +162,7 @@
     "Files": "ファイル",
     "Likes": "いいね",
     "Views": "閲覧数",
-    "Downloads": "ダウンロード数",
+    "Downloads": "ダウンロード",
     "added {0}": "{0} 追加",
     "Reinstall": "再インストール",
     "Remove mod": "MODを削除",
@@ -1990,6 +1990,19 @@
     "the mod": "MOD",
     "Close anyway": "それでも閉じる",
     "Wait": "待つ",
-    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "今閉じるとこの作業は止まります。途中のものは片付けられ、ほかのMODはそのままです。"
+    "Closing now stops this. What is half done is cleared away, and your other mods stay as they are.": "今閉じるとこの作業は止まります。途中のものは片付けられ、ほかのMODはそのままです。",
+    "See what is downloading and what is waiting.": "ダウンロード中のものと待機中のものを見ます。",
+    "{0} waiting": "{0}件待機中",
+    "Waiting": "待機中",
+    "Nothing is downloading. Mods you install from Browse mods show up here.": "ダウンロード中のものはありません。「MODを探す」からインストールしたMODがここに表示されます。",
+    "Stop this install?": "このインストールを止めますか？",
+    "What is half done is cleared away. Your other mods stay as they are.": "途中のものは片付けられます。ほかのMODはそのままです。",
+    "The mods that wait come after this one.": "待機中のMODはこの後に続きます。",
+    "This mod is being installed. You can leave this page.": "このMODをインストール中です。このページを離れてもかまいません。",
+    "This one starts when the ones before it are done.": "前のものが終わると始まります。",
+    "It is in Your mods now.": "「自分のMOD」に入りました。",
+    "This mod is no longer installed.": "このMODはもうインストールされていません。",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "MODはインストールされませんでした。完了前にランチャーが閉じました。「MODを探す」からもう一度インストールしてください。",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0}はインストールされませんでした。完了前にランチャーが閉じました。「MODを探す」からもう一度インストールしてください。"
   }
 }

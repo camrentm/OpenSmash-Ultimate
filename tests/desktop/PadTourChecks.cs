@@ -51,6 +51,7 @@ static class PadTourChecks
                 case "news": return (bool)Get("_newsOpen")! ? (bool)Get("_newsOk")! ? "news:ok" : "news:open" : "news:" + Get("_newsSel");
                 case "profile": return (bool)Get("_fighterPickOpen")! ? "comp:pick:" + (((System.Collections.IList)Call("FighterEntries")!)[(int)Get("_fighterSel")!] ?? "") : (string)Get("_profSel")!;
                 case "presets": return (string)Get("_presetFocus")! is { Length: > 0 } f ? f : (string)Get("_presetFramed")!;
+                case "mods_downloads": return (string)Get("_dlFocus")!;
                 case "setup_modding": var ids = (string[])Of("PluginActionIds")!; return ids[Math.Clamp(sel, 0, ids.Length - 1)];
                 case "mods":
                     if ((string)Get("_modBar")! is { Length: > 0 } bar) return bar;
@@ -122,6 +123,7 @@ static class PadTourChecks
         var mods = Enumerable.Range(0, 24).Select(i => new { name = "Mod " + i, title = "Mod " + i, enabled = i % 3 != 0, category = "Stages", author = "Ann", group = i is 3 or 4 or 5 ? "pack" : "", group_title = "A pack", part = "Part " + i, gamebanana = i.ToString() }).ToArray();
         string list = JsonSerializer.Serialize(new { mods }), few = JsonSerializer.Serialize(new { mods = mods.Take(2) });
         Tour("mods menu", () => { s.SetMods(list); s.Navigate("mods_home"); });
+        Tour("downloads", () => { s.ModQueue.Clear(); s.ModsDone.Clear(); for (int i = 0; i < 9; i++) { s.ModBegins(new("", "", "Mod " + i)); s.ModEnds(i % 3 == 0 ? "Stopped" : "Installed", i % 3 != 0); } s.ModBegins(new("", "", "Mod 9")); for (int i = 10; i < 14; i++) s.ModQueue.Add(new("", "", "Mod " + i)); s.Navigate("mods_downloads"); }); s.ModEnds("Stopped", false); s.ModQueue.Clear(); s.ModsDone.Clear();
         Tour("mods none", () => { s.SetMods("{\"mods\":[]}"); s.Navigate("mods"); });
         Tour("mods few", () => { s.SetMods(few); s.Navigate("mods"); });
         Tour("mods many", () => { s.SetMods(list); s.Navigate("mods"); });
@@ -272,7 +274,7 @@ static class PadTourChecks
                 Press("east"); Step(); Step(); Say((string)Get("_playOpen")! == "" && Focus() == "play:open:" + menu, $"back from {menu} is on its panel again");
             }
             s.SetMods(few); Page("mods_home");
-            foreach (string id in new[] { "hub:mods", "act:browse", "act:setup", "act:presets", "act:share" }) { Do(id); Step(); if (id == "act:share") s.ShowSharePrompt(); if (id == "act:setup") s.Navigate("setup_modding"); if (id == "act:browse") s.Navigate("mods_browser"); Step(); Press("east"); Step(); Step(); Say(s.CurrentView == "mods_home" && !s.HasPrompt && Focus() == id, $"back from {id} is on its button again"); }
+            foreach (string id in new[] { "hub:mods", "act:browse", "act:setup", "act:presets", "act:share", "act:downloads" }) { Do(id); Step(); if (id == "act:share") s.ShowSharePrompt(); if (id == "act:setup") s.Navigate("setup_modding"); if (id == "act:browse") s.Navigate("mods_browser"); Step(); Press("east"); Step(); Step(); Say(s.CurrentView == "mods_home" && !s.HasPrompt && Focus() == id, $"back from {id} is on its button again"); }
         });
         Tasks("held", () =>
         {   // (the D-pad held down a long list: what is chosen never leaves the page)

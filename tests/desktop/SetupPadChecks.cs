@@ -148,7 +148,7 @@ static class SetupPadChecks
         string Yes() => p.Get<object?>("_modal") is { } box ? (string)box.GetType().GetField("Yes")!.GetValue(box)! : "";
         bool closed = false; void Closed(object? sender, EventArgs e) => closed = true; p.Window.Closed += Closed;
         p.S.OperationRunning = true; p.Window.Close(); Check(!closed && Title(p) == "Not done yet" && Yes() != "Close anyway", "the launcher does not close while other work is under way, and there is nothing to stop"); p.Press("east");
-        typeof(MainWindow).GetMethod("ModStoppable", Any)!.Invoke(p.Window, []); Check(OpenSmash.Core.StoppedModJob.Left(root), "a mod's install leaves a note of the mods that were there");
+        typeof(MainWindow).GetMethod("ModStoppable", Any)!.Invoke(p.Window, ["Dry Bowser"]); Check(OpenSmash.Core.StoppedModJob.Left(root), "a mod's install leaves a note of the mods that were there");
         p.Window.Close(); Check(!closed && Title(p) == "Not done yet" && Yes() == "Close anyway", "while a mod installs, closing offers Close anyway"); p.Press("east"); Check(!p.S.HasPrompt && !closed, "and back waits instead");
         typeof(MainWindow).GetMethod("ModStoppableDone", Any)!.Invoke(p.Window, []); p.S.OperationRunning = false; Check(!OpenSmash.Core.StoppedModJob.Left(root), "the note goes when the install ends by itself");
         p.Window.Closed -= Closed;

@@ -1,4 +1,5 @@
-// What the Mods tab opens on: a menu like the ones behind Play's panels, with a button for each page about mods. It is a
+// What the Mods tab opens on: a menu like the ones behind Play's panels, with a button for each page about mods and, under them,
+// a strip that says what is downloading and opens that page (DownloadsArtwork.cs). It is a
 // PlayMenu, laid out and painted as those are (PlayArtwork.cs), but a page of its own: no panel opens it, and nothing is above it.
 using System.Drawing;
 using OpenSmash.Launcher;
@@ -21,6 +22,7 @@ public sealed partial class ClassicSurface
         new("act:presets", "Presets", "Keep sets of mods and choose which one to play.", Icon: "presets", Tint: ModsNavy),
         new("act:setup", "Plugins", "See and update the community plugins.", Icon: "plug", Tint: ModsNavy),
         new("act:share", "Share", "Send your mod list to a friend, or use theirs.", Icon: "share", Tint: ModsTeal),
+        new(DownloadsId, DownloadsLabel, "See what is downloading and what is waiting.", Icon: "get", Tint: ModsTeal),
     ]);
     // (as the list counts them: a pack is one)
     string ModsHomeCount() => !_modsChecked && !HasMods ? "Turn mods on and off." : _modCounts[0] switch
@@ -34,7 +36,8 @@ public sealed partial class ClassicSurface
     string _homeWas = "";
     void HomeLeft(string view)
     {
-        if (view == ModsHome) _homeWas = _view switch { "mods" => "hub:mods", "mods_browser" => "act:browse", "presets" => "act:presets", "setup_modding" => "act:setup", _ => _homeWas };
+        if (view == DownloadsPage && _view != view) DownloadsEnter();
+        if (view == ModsHome) _homeWas = _view switch { "mods" => "hub:mods", "mods_browser" => "act:browse", "presets" => "act:presets", "setup_modding" => "act:setup", DownloadsPage => DownloadsId, _ => _homeWas };
         else if (HomeShown) _homeWas = MenuChoices.ElementAtOrDefault(_sel) ?? "";
     }
 
@@ -54,18 +57,19 @@ public sealed partial class ClassicSurface
     }
 
     // The large tile and the four beside it lie on one block, turned a little, and so does the piece that the picture is in: the
-    // block's left side runs along the piece's right one.
+    // block's left side runs along the piece's right one. The strip lies close under the block, as wide as it.
     static MenuLook ModsHomeLook => new(_ =>
     {
         (float X, float Y)[] Tile(float l, float t, float r, float b) => [HomeAt(l, t), HomeAt(r, t), HomeAt(r, b), HomeAt(l, b)];
-        const float x0 = 446, x1 = 752, x2 = 772, x3 = 996, x4 = 1016, x5 = 1240, y0 = 72, y1 = 300, y2 = 320, y3 = 548;
-        return [Tile(x0, y0, x1, y3), Tile(x2, y0, x3, y1), Tile(x4, y0, x5, y1), Tile(x2, y2, x3, y3), Tile(x4, y2, x5, y3)];
+        const float x0 = 446, x1 = 752, x2 = 772, x3 = 996, x4 = 1016, x5 = 1240, y0 = 56, y1 = 260, y2 = 280, y3 = 484, y4 = 498, y5 = 556;
+        return [Tile(x0, y0, x1, y3), Tile(x2, y0, x3, y1), Tile(x4, y0, x5, y1), Tile(x2, y2, x3, y3), Tile(x4, y2, x5, y3), Tile(x0, y4, x5, y5)];
     }, (36, 15), HomeAt(410, 168), (36, 47), HomeAt(410, 798), 0, new(0, 0, 470, 616), .42f, default, Shade: .3f, Pattern: "mods", Dark: .7f, Big: .62f, Behind: "mods:page",
         Narrow: (w, from, to) =>
         {
-            const float x = 40, gap = 14, lean = 16; float h = (to - from - 2 * gap - 10) / 3.5f, y2 = from + 1.5f * h + gap + 10, y3 = y2 + h + gap;
+            const float x = 40, gap = 14, lean = 16; float h = (to - from - 3 * gap - 10) / 4.05f, y2 = from + 1.5f * h + gap + 10, y3 = y2 + h + gap, y4 = y3 + h + gap;
             return [new[] { (x + lean, from), (w - x + lean, from), (w - x, from + 1.5f * h), (x, from + 1.5f * h) },
-                .. TileRow(2, x + lean, w - x + lean, (y2, y2), (y2 + h, y2 + h), lean, gap), .. TileRow(2, x + lean, w - x + lean, (y3, y3), (y3 + h, y3 + h), lean, gap)];
+                .. TileRow(2, x + lean, w - x + lean, (y2, y2), (y2 + h, y2 + h), lean, gap), .. TileRow(2, x + lean, w - x + lean, (y3, y3), (y3 + h, y3 + h), lean, gap),
+                .. TileRow(1, x + lean * .55f, w - x + lean * .55f, (y4, y4), (y4 + .55f * h, y4 + .55f * h), lean * .55f, gap)];
         });
     static (float X, float Y) HomeAt(float x, float y)
     {
