@@ -34,7 +34,7 @@ int game_fight_on(void);     /* (hle_fight_test.c) */
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, wrong, missing, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, wrong, odd, led, was, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -123,17 +123,26 @@ static void frame(Cpu *c, u64 boma, int entry) {
     else { who[entry].wrong = 0; scripts(c, boma, entry, 0); }
 
     if (!now->there || replay_away(now->status)) return;   /* (past the blast zone: the game brings them back itself) */
-    /* (in another status than the recorded one, the game's own speed is not theirs: they go only where they are put, and that is
-     * where the recorded one is after this frame) */
-    if (who[entry].wrong > 1 && next->there && !replay_away(next->status)) {
+    /* the place: as long as the game moves them as it did there, they get where they were at the start of this frame. Else (another
+     * status or motion, or its own speed is another one) they are led to the end of the move: to where they are after this
+     * frame, without a speed of their own */
+    const u64 mask = 0xffffffffffull;
+    u64 motion = ask(c, FN("30MotionModule__motion_kind_impl"), boma) & mask;
+    float at = number(c, FN("24MotionModule__frame_impl"), boma);
+    float x = number(c, FN("25PostureModule__pos_x_impl"), boma), y = number(c, FN("25PostureModule__pos_y_impl"), boma);
+    int in_step = status == now->status && motion == (now->motion & mask) && fabsf(at - now->motion_frame) < 0.5f;
+    if (now->status != who[entry].was) who[entry].led = 0;
+    who[entry].was = now->status;
+    if (!in_step || fabsf(x - now->x) + fabsf(y - now->y) > 0.6f) who[entry].led = 1;
+    if (who[entry].led && next->there && !replay_away(next->status)) {
         ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
         stand(c, boma, next);
     } else stand(c, boma, now);
 
-    /* the damage: a hit of the game's own may come a moment after the recorded one, and is not to count twice */
-    float damage = number(c, FN("25DamageModule__damage_impl") "i", boma), more = now->damage - damage;
-    who[entry].missing = more > 0.04f ? who[entry].missing + 1 : 0;
-    if (more < -0.04f || who[entry].missing > REPLAY_HITS) {
+    /* the damage: a hit of the game's own may come a moment before or after the recorded one, and is not to count twice or be taken back */
+    float more = now->damage - number(c, FN("25DamageModule__damage_impl") "i", boma);
+    who[entry].odd = fabsf(more) > 0.04f ? who[entry].odd + 1 : 0;
+    if (who[entry].odd > REPLAY_HITS) {
         const u64 zero = 0;
         /* (heal_impl adds what it is given) */
         call(c, more > 0 ? FN("29DamageModule__add_damage_impl") "fi" : FN("23DamageModule__heal_impl") "fi", boma, &zero, 1, &more, 1, NULL);
@@ -141,8 +150,6 @@ static void frame(Cpu *c, u64 boma, int entry) {
 
     /* the motion: another one is started where the recording is in it; the same one runs as fast as it did there, so that it
      * stands still in a hit and its sounds and effects come once */
-    const u64 mask = 0xffffffffffull;
-    u64 motion = ask(c, FN("30MotionModule__motion_kind_impl"), boma) & mask;
     if (want == REPLAY_LEAVE) return;
     if (motion != (now->motion & mask)) {
         if (now->motion && replay_other_motion(now, status, f - who[entry].asked_at, who[entry].wrong)) {
@@ -154,7 +161,6 @@ static void frame(Cpu *c, u64 boma, int entry) {
         }
         return;
     }
-    float at = number(c, FN("24MotionModule__frame_impl"), boma);
     if ((next->motion & mask) == motion) {
         float rate = replay_rate(at, now->motion_frame, next->motion_frame);
         call(c, FN("27MotionModule__set_rate_impl") "f", boma, NULL, 0, &rate, 1, NULL);

@@ -38,7 +38,19 @@ namespace OpenSmash.Core.Arena
         public static string Match(ReplayFile r)
         {
             var players = Order(r).Take(Most).Select(i => r.Players[i]).ToArray(); if (players.Length < 2 || ReplayNames.StageKey(r.Stage) is not { } stage || players.Any(p => p.Fighter == null)) return null;
-            return string.Join(',', players.Select((p, i) => $"p{i + 1}={p.Fighter},c{i + 1}={p.Colour}").Append("p2=human").Append("stage=" + stage).Append("form=" + (r.StageForm switch { 1 => "battlefield", 2 => "omega", _ => "normal" })).Append("items=off").Append(r.Timed ? "stock=99" : "stock=" + Math.Max(1, (int)players.Max(p => Stocks(r, p)))));
+            return string.Join(',', players.Select((p, i) => $"p{i + 1}={p.Fighter},c{i + 1}={p.Colour}").Append("p2=human").Append("stage=" + stage).Append("form=" + (r.StageForm switch { 1 => "battlefield", 2 => "omega", _ => "normal" })).Append("hazards=" + (Moves(r) ? "on" : "off")).Append("items=off").Append(r.Timed ? "stock=99" : "stock=" + Math.Max(1, (int)players.Max(p => Stocks(r, p)))));
+        }
+        // Without hazards a stage comes to rest after the first second or two (Smashville's platform in the middle); with them it goes on.
+        static bool Moves(ReplayFile r)
+        {
+            float[][] was = null; int from = 0;
+            foreach (var f in r.Frames)
+            {
+                if (f.Number < 300) continue; if (was == null) { (was, from) = (f.Lines, f.Number); continue; }
+                if (f.Number > from + 1800) break; if (f.Lines == was) continue;
+                for (int i = 0; i < Math.Min(was.Length, f.Lines.Length); i++) if (r.Lines[i].FirstFrame <= from && was[i].Zip(f.Lines[i], (a, b) => Math.Abs(a - b)).Max() > 1) return true;
+            }
+            return false;
         }
         static int Stocks(ReplayFile r, ReplayPlayer p) => r.Frames.Select(f => f.Main[r.Players.IndexOf(p)]).FirstOrDefault(b => b != null)?.Stocks ?? 3;
     }
