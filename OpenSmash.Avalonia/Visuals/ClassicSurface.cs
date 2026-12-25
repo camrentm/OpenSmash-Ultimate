@@ -200,6 +200,7 @@ public sealed partial class ClassicSurface : Control
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
+        if(changed)_changedSettings.Clear();   // (what was not written yet was the other project's)
         _fileAnswers=null;_saveDisk=null;   // (Storage's Save disk space: read again from this project)
         Project=project; _built=project?.IsBuilt==true;
         if(changed || forceInstaller) { IsInstaller=forceInstaller || !_built; _view=IsInstaller?"setup":"play"; _viewAt=Now; LoadFolders(); }

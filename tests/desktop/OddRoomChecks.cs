@@ -102,6 +102,14 @@ static class OddRoomChecks
         p.S.ChangeSetting("lobby", "custom"); Check(Line() == "off" && !p.S.ValidateSettingsForPlay() && p.S.HasPrompt, "Your own server without an address: Play asks for one", Line()); p.Shot("server-empty"); p.S.Activate("modal:yes"); p.Frame();
         p.S.ChangeSetting("lobby", "private"); Check(Line() == "off" && !p.S.ValidateSettingsForPlay() && p.S.HasPrompt, "Private lobby without a code: Play asks for one", Line()); p.S.Activate("modal:yes"); p.Frame();
         p.S.ChangeSetting("code", " our\u3000lobby\t7 "); Check(Line().EndsWith(":39421 ourlobby7") && p["code"] == "ourlobby7", "a lobby code loses every kind of space: the game's line is cut at one", Line());
+        p.S.Navigate("news"); p.S.Navigate("settings"); Check(p["lobby"] == "private" && Line().StartsWith("eu."), "a choice made is there after another page", p["lobby"]);
+        // (one still without its address or code, too: it went back to the last mode with the page, and Play went there)
+        p.S.ChangeSetting("lobby", "offline"); p.S.ChangeSetting("lobby", "custom"); p.S.Navigate("news"); p.S.Navigate("settings"); Check(p["lobby"] == "custom" && Line() == "off", "Your own server without its address is still chosen after another page", p["lobby"] + ", " + Line());
+        // (lines written by hand: what the game can use is played, http:// is taken off)
+        foreach (var (hand, line) in new[] { ("my.host", "my.host:39420"), ("http://my.host:39420", "my.host:39420"), ("my.host:39420 abc", "my.host:39420 abc"), ("3z000-03f43", "3Z000-03F43") })
+        {
+            p.Outside("online_server.txt", hand + "\n"); p.Open(); Check(p.S.ValidateSettingsForPlay() && Line() == line && !p.S.HasPrompt, "a server written by hand plays: " + hand, Line()); if (p.S.HasPrompt) { p.S.Activate("modal:yes"); p.Frame(); }
+        }
         foreach (var (at, mode) in new[] { ("off", "offline"), ("lan", "lan") })
         {   // (Host and Join win over the Online mode, and leave it as it is: runtime/net_relay.c private_target)
             p.S.ChangeSetting("lobby", mode); p.S.PrivatePlay = PrivatePlay.Environment(true, ""); Check(p.S.ValidateSettingsForPlay() && Line() == at && !p.S.HasPrompt, "a room with Online mode " + mode + ": nothing in the way, the mode kept", Line()); p.S.PrivatePlay = null;

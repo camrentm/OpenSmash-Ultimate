@@ -274,13 +274,15 @@ void InitializeSettings() {
             ReadSettingsAgain();
         }
 
+        void KeepPending(Dictionary<string, string> pending) { foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); } }
+
         // What is not written yet stays. A list or a text box that is open keeps what was typed or pointed at (closed without a
         // choice its row shows what the file says now); one whose row is gone goes with it.
         void ReadSettingsAgain()
         {
             var pending = _changedSettings.ToDictionary(k => k, k => _iniValues.GetValueOrDefault(k, ""));
             if (ReadSettingsOrKeep() != null) return;
-            foreach (var (key, value) in pending) { _iniValues[key] = value; _changedSettings.Add(key); }
+            KeepPending(pending);
             if (pending.ContainsKey("window_size")) ListWindowSize();   // (a size typed here and not yet written)
             bool Gone(string row) => _settings.Any(s => s.Key == row) && (!SettingVisible(row) || !SettingOn(_settings.First(s => s.Key == row)));
             if (_editingKey != null && Gone(_editingKey)) { _editingKey = null; _settingEdit.IsVisible = false; }
@@ -352,7 +354,7 @@ void InitializeSettings() {
             var (lobby, code, server) = SettingDefaults.LobbyFromLine(line);
             string launcherIni = Project.ConfigFile("launcher.ini");
             _iniValues["lobby"] = lobby;
-            _iniValues["code"] = code != "" || lobby == "host" ? code : IniValue(launcherIni, "opensmash", "code") ?? "";
+            _iniValues["code"] = code != "" || lobby is "host" or "custom" ? code : IniValue(launcherIni, "opensmash", "code") ?? "";
             string savedServer = IniValue(launcherIni, "opensmash", "server") ?? "";
             if (SettingDefaults.MeansPublicLobby(savedServer)) savedServer = "";   // (issue #389: an old public lobby, not "your own server")
             _iniValues["server"] = server != "" ? server : savedServer;

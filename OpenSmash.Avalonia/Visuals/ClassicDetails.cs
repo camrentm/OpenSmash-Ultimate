@@ -93,7 +93,10 @@ public sealed partial class ClassicSurface
     // (a file that another program holds: the page opens with what was read last, and says so)
     void LoadSettings()
     {
-        if(Project!=null&&ReadSettingsOrKeep() is {} fault)
+        // (Online mode's Private lobby or Your own server, still without its code or address, is no longer forgotten with the page)
+        var pending=_settingsLoaded?_changedSettings.Where(k=>k is "lobby" or "code" or "server").ToDictionary(k=>k,k=>_iniValues.GetValueOrDefault(k,"")):[];
+        var read=Project==null?null:ReadSettingsOrKeep();if(read==null)KeepPending(pending);
+        if(read is {} fault)
             Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!HasPrompt)Alert("Could not read the settings",fault.Message);});   // (after the page has opened: Navigate closes what is open)
     }
     // (reading begins by forgetting what was read before: what a file refuses to give is put back)
