@@ -98,6 +98,18 @@ public sealed partial class ClassicSurface
             }
             float x = (W - navW) / 2;
             if (x < lo || x + navW > hi) x = lo + (hi - lo - navW) / 2;
+            // (with a controller: the two buttons that lead from page to page, at both ends, where there is room)
+            if (_used == UsedLast.Pad && _usedPad is { } by && !IsInstaller)
+            {
+                string l = PadLayout.PrintedOn(by, IsGameCube(by) ? "lefttrigger" : "leftshoulder") ?? "", r = PadLayout.PrintedOn(by, IsGameCube(by) ? "righttrigger" : "rightshoulder") ?? "";
+                float sign = Math.Max(NameWidth(l, 13 * s), NameWidth(r, 13 * s)) + 16 * s, off = 24 * s, tall = 24 * s;
+                if (l != "" && r != "" && x - off - sign >= lo - 14 * s && x + navW + off + sign <= hi + 14 * s)
+                    foreach (var (text, at) in new[] { (l, x - off - sign), (r, x + navW + off) })
+                    {
+                        using (var p = ArtworkTheme.RoundRect(at, cy - tall / 2, sign, tall, tall / 2)) using (var b = new SolidBrush(A(Color.FromArgb(255, 238, 242, 247)))) g.FillPath(b, p);
+                        PaintName(g, text, at + sign / 2, cy, 13 * s, OptInk, 0, Color.Transparent);
+                    }
+            }
             string active = _view switch { "play" => "nav:play", "news" => "nav:news", "settings" or "rooms" => "nav:settings", "profile" or "replay" => "", _ => "nav:mods" };
             for (int i = 0; i < ids.Length; i++)
             {

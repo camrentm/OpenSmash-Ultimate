@@ -15,12 +15,15 @@ public sealed partial class ClassicSurface
     double _bumpAt = -9, _bumpAsked = -9; float _bumpX, _bumpY;
     const float BumpTime = .17f;
     /// <summary>an arrow was pressed and nothing lies that way: the selected frame nudges the edge once, however long the key is held</summary>
-    internal void Bump(Key key)
+    internal void Bump(Key key) { EdgeSound(key); NudgeOnce(key); }   // (MenuSounds.cs)
+    /// <summary>what was pressed is there but cannot be done now: the same nudge, with the sound of a refusal</summary>
+    internal void Refuse(Key key) { if (NudgeOnce(key)) Sound(MenuSound.Bump); }
+    bool NudgeOnce(Key key)
     {
         bool held = Now - _bumpAsked < .12; _bumpAsked = Now;
-        if (held) return;
-        Sound(MenuSound.Bump);   // (MenuSounds.cs)
+        if (held) return false;
         (_bumpX, _bumpY) = key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0f, 1f), _ => (0, 0) }; _bumpAt = Now;
+        return true;
     }
     /// <summary>how far the selected frame is off its place now</summary>
     (float X, float Y) Nudge
@@ -113,7 +116,7 @@ public sealed partial class ClassicSurface
         if (key is not (Key.PageUp or Key.PageDown)) return false;
         int at = Array.IndexOf(TopPages, _view switch { "rooms" => "settings", "replay" => "profile", "mods_browser" or "setup_modding" or "presets" => "mods", _ => _view }), to = at + (key == Key.PageUp ? -1 : 1);
         if (at < 0) return false;
-        if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); Sound(MenuSound.Bump); return true; }
+        if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); EdgeSound(key); return true; }
         Activate("nav:" + TopPages[to]); _keys = true;
         return true;
     }

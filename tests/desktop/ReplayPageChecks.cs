@@ -119,7 +119,7 @@ static class ReplayPageChecks
 
             // a controller: its upper button deletes in the list (it asks first) and shows the hitboxes in a match
             Button("dpdown"); while (At() != "comp:replay:0") Button("dpup"); Button("south"); Read(); Draw(.2); Check(s.CurrentView == "replay", "replays, controller: A opens a match"); Button("south"); Check(!Plays(), "replays, controller: A pauses"); Frame("replay-pad");
-            Button("north"); Check(!(bool)Get("_replayBoxes")!, "replays, controller: the upper button hides the hitboxes"); Button("north"); Button("start"); Check((bool)Get("_replayNumbers")!, "replays, controller: Start shows the numbers"); Button("start"); double here = Pos(); Button("righttrigger"); Check(Pos() > here, "replays, controller: a trigger goes to the next knockout");
+            Button("north"); Check(!(bool)Get("_replayBoxes")!, "replays, controller: the upper button hides the hitboxes"); Button("north"); Button("start"); Check((bool)Get("_replayNumbers")!, "replays, controller: Start shows the numbers"); Button("start"); double here = Pos(); Button("righttrigger"); Check(Pos() > here, "replays, controller: a trigger goes to the next knockout"); here = Pos(); Button("lefttrigger"); Check(Pos() < here, "replays, controller: and back");
             Button("east"); Read(); Draw(1); Check(s.CurrentView == "profile" && At() == "comp:replay:0", "replays, controller: B goes back to the row"); Frame("replays-pad");
             Button("dpdown"); string gone = ((List<ReplayFile>)Get("_replayList")!)[1].Path; Button("north"); Check(s.HasPrompt && File.Exists(gone), "replays, controller: the upper button asks before it deletes"); Frame("replays-delete"); Button("east"); Check(!s.HasPrompt && File.Exists(gone) && At() == "comp:replay:1", "replays: B keeps it");
             Press(Key.Delete); Check(s.HasPrompt, "replays: Delete asks as well"); s.Activate("modal:yes"); Draw(1); Check(!File.Exists(gone) && ((List<ReplayFile>)Get("_replayList")!).Count == 17 && At() == "comp:replay:1", "replays: deleted, and the next one is selected");
@@ -130,6 +130,7 @@ static class ReplayPageChecks
             s.ReplaysLook(); Read(); Draw(1); Check(((List<ReplayFile>)Get("_replayList")!).Count == 18, "replays: a new match is in the list");
             string cut = ((List<ReplayFile>)Get("_replayList")!)[0].Path; File.WriteAllBytes(cut, File.ReadAllBytes(cut)[..900]); s.Activate("comp:replay:0"); Read(); Frame("replay-damaged"); Check(s.CurrentView == "replay" && (string)Get("_replayTrouble")! != "", "replays: a damaged file is said, not a crash"); Press(Key.Enter); Press(Key.Left); Press(Key.Escape); Read(); Check(s.CurrentView == "profile", "replays: and Esc leads on");
             s.Activate("comp:replay:1"); s.Navigate("news"); Read(); Draw(1); Check(s.CurrentView == "news" && Get("_replay") == null, "replays: left while it is read, nothing of it stays");
+            s.Navigate("profile"); Read(); Draw(1); s.Activate("comp:replay:1"); Read(); Draw(1); Button("leftshoulder"); Read(); Draw(1); Check(s.CurrentView != "replay", "replays, controller: the shoulder buttons go to another page as everywhere");
         }
         finally { ClassicSurface.Today = before; window.Close(); }
     }

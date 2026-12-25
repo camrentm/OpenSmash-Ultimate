@@ -56,7 +56,7 @@ static class FeelChecks
             for (int i = 0; i < 4; i++) { Press(Key.PageDown); pages.Add(s.CurrentView); Frame(); }
             Check(pages.SequenceEqual(["mods", "news", "settings", "profile"]) && heard.Count(h => h == MenuSound.Page) == 4, "Page Down goes along the top bar, each page with its sound");
             heard.Clear(); Press(Key.PageDown);
-            Check(s.CurrentView == "profile" && heard.SequenceEqual([MenuSound.Bump]), "after the last page there is only the nudge");
+            Check(s.CurrentView == "profile" && heard.SequenceEqual([MenuSound.Edge]), "after the last page there is only the nudge");
             for (int i = 0; i < 4; i++) { Press(Key.PageUp); Frame(); }
             Check(s.CurrentView == "play", "Page Up goes back to Play");
 
@@ -76,9 +76,9 @@ static class FeelChecks
             }
             Check(left == 0 && frame.Both.Count() == 2, "a page change paints the whole window in every frame");
 
-            Press(Key.Right); string at = (string)Get("_playSel")!; Frame();
-            heard.Clear(); Press(Key.Right);
-            Check((string)Get("_playSel")! == at && heard.Contains(MenuSound.Bump) && !heard.Contains(MenuSound.Move), "an arrow with nothing that way keeps the selection and nudges it");
+            heard.Clear(); Press(Key.Right); string at = (string)Get("_playSel")!; Frame();
+            heard.Remove(MenuSound.Move); Press(Key.Right); Frame(.3); Press(Key.Right);
+            Check((string)Get("_playSel")! == at && heard.SequenceEqual([MenuSound.Edge]), "an arrow with nothing that way keeps the selection, and its end is heard once");
             Frame(); heard.Clear(); Press(Key.Left);
             Check((string)Get("_playSel")! != at && heard.SequenceEqual([MenuSound.Move]), "an arrow that moves makes the move sound once");
 

@@ -133,7 +133,7 @@ public sealed partial class ClassicSurface
         (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", "This folder is gone. Choose another or clear it.")
             : build && Username == "" ? ("setup:name", "Type your name first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
         if (_setupNeed == "") return false;
-        _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Bump(Key.Right); return true;
+        _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Refuse(Key.Right); return true;
     }
     bool SetupMissing(string id) => _setupNeed == id && id switch { "pick:game" => _gameOk != true, "pick:keys" => _keysOk != true, "pick:firmware" => _fwOk == false, "setup:name" => Username == "", _ => !_optLicense };
 
@@ -145,7 +145,7 @@ public sealed partial class ClassicSurface
         if (id == "nav:back") { if (SetupBack != "") Activate(SetupBack); return true; }
         if (id == "act:stop" && _stopping || id == "bootstrap:cancel" && _bootstrapCancelling) return true;   // (asked for already)
         if (id == "opt:save_disk") { ToggleSaveDisk(); return true; }
-        if (id == "bootstrap:download" && _bootstrapPlace == FolderState.Taken) { _setupSel = "bootstrap:browse"; Bump(Key.Down); return true; }
+        if (id == "bootstrap:download" && _bootstrapPlace == FolderState.Taken) { _setupSel = "bootstrap:browse"; Refuse(Key.Down); return true; }
         if (id is "act:install" or "act:check" && _view == "setup" && SetupNeeds(id == "act:install")) return true;
         if (id == "setup:terms") { OpenOrSay("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
         if (id == "setup:guide") { OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" })); return true; }

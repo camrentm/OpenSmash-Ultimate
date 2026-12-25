@@ -117,6 +117,7 @@ static class AccessChecks
                 Check(bare.Length == 0 && all.Count >= 3 && all.All(p => p.GetName() != "" && p.GetBoundingRectangle().Width >= 1), $"everything on {page} has a name and a place ({all.Count} things{(bare.Length > 0 ? ", not " + string.Join(" ", bare) : "")})");
                 if (page == "a question") Check(all[0].GetName() == "Delete it? It can't be undone." && all.Skip(1).Select(p => p.GetName()).SequenceEqual(["Cancel", "Delete"]), "a question is read with its answers, and nothing under it");
             }
+            typeof(ClassicSurface).GetField("_playWas", Any)!.SetValue(s, "");   // (Play as it opens at first, not on the panel it was left on)
             s.Navigate("play"); Look(); Check(Focused()?.GetName().StartsWith(first) == true, "the chosen panel has the keyboard: " + Focused()?.GetName());
             Press(PhysicalKey.ArrowRight); string second = Focused()?.GetName() ?? ""; Check(second != "" && !second.StartsWith(first), "it goes along with the arrows: " + second);
             Press(PhysicalKey.PageDown);

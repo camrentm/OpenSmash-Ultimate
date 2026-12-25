@@ -16,11 +16,11 @@ static class PadMenuChecks
         public string Problem => "";
         public List<PadDevice> List = new();
         public HashSet<string> Held = new();
-        public (int X, int Y) L;
+        public (int X, int Y) L, R;
         public bool Disposed;
         public IReadOnlyList<PadDevice> Pads() => List.ToList();
         public ISet<string> Pressed(uint id) => id == List[0].Id ? new HashSet<string>(Held) : new HashSet<string>();
-        public (int X, int Y) Stick(uint id, bool right) => right || id != List[0].Id ? (0, 0) : L;
+        public (int X, int Y) Stick(uint id, bool right) => id != List[0].Id ? (0, 0) : right ? R : L;
         public void Dispose() => Disposed = true;
     }
 
@@ -101,9 +101,9 @@ static class PadMenuChecks
             for (int i = 0; i < 12; i++) Step(); Check((int)Get("_sel")! == first + 1, "pad menu: a stick held shortly stays there");
             for (int i = 0; i < 30; i++) Step(); Check((int)Get("_sel")! > first + 2, "pad menu: held on, it goes on");
             pads.L = (0, 0); Step(); Press("dpup");
-            Press("rightshoulder"); string next = Open(); Press("leftshoulder");
-            Check(next != "Display & Graphics" && Open() == "Display & Graphics", "pad menu: the shoulder buttons go to the next page and back");
-            var pages = new HashSet<string>(); for (int i = 0; i < 12; i++) Press("leftshoulder"); for (int i = 0; i < 12; i++) { pages.Add(Open()); Press("rightshoulder"); }
+            Press("righttrigger"); string next = Open(); Press("lefttrigger");
+            Check(next != "Display & Graphics" && Open() == "Display & Graphics", "pad menu: the triggers go to the next page and back");
+            var pages = new HashSet<string>(); for (int i = 0; i < 12; i++) Press("lefttrigger"); for (int i = 0; i < 12; i++) { pages.Add(Open()); Press("righttrigger"); }
             Check(pages.SetEquals(tabs), "pad menu: they reach every page: " + string.Join(", ", pages));
 
             // rows: a switch or choice, the slider, a list
@@ -272,8 +272,9 @@ static class PadMenuChecks
                 Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", any)!, 0)); s.Navigate("play"); s.Navigate("remap"); Step();
                 foreach (string c in new[] { "south", "east", "leftshoulder" }) { Press(c); Check(s.OnPadPage && !Column() && (int)Get("_used")! == 0, "column: opened with the mouse, " + c + " only lights up"); }
                 Press("dpdown"); string to = s.RemapFocus; Check((int)Get("_used")! == 2 && to != "", "column: a direction goes on with the controller (" + to + ")"); Press("east"); Check(s.Remap!.Capturing != null || ((bool)Get("_sticksOpen")!) || (bool)Get("_padsOpen")!, "column: and confirm presses what is chosen");
-                With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a shoulder in the options shows the next category");
-                With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the column goes along the top bar"); With(pro);
+                With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("righttrigger"); Check(s.CurrentView == "settings" && Open() != "Display & Graphics", "column: a trigger in the options shows the next category");
+                With(pro); s.Activate("tab:" + Tab("Display & Graphics")); Step(); Press("dpright"); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: a shoulder in the options goes along the top bar"); s.Navigate("settings"); Step();
+                With(pro); Step(); Press("rightshoulder"); Check(s.CurrentView == "profile", "column: and in the column"); With(pro);
                 // Left from any row, whatever is chosen on it, is the way back and changes nothing (2026-12-24: it chose the left one of two first)
                 void BackToTheCategories()
                 {

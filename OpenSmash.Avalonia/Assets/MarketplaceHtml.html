@@ -2424,7 +2424,7 @@ window.__osmRetry = () => {
  * the host's __osm.key) go on from there to what is nearest that way. Enter presses it.
  */
 const pick = (() => {
-  let now = null, name = "", left = "", moved = false, anim = 0;
+  let now = null, name = "", left = "", moved = false, anim = 0, edge = "";
   const THINGS = "button:not(:disabled):not(.nav), .card:not(.empty), input.search, a[data-umc-external]";
   const HELP = [
     [".card", "See this mod and its files."], [".tab", "Show only this kind of mod."], [".search", "Find a mod by its name."],
@@ -2452,7 +2452,7 @@ const pick = (() => {
     if (!node) return;
     if (now !== node) {
       if (now) now.classList.remove("picked");
-      now = node;
+      now = node; edge = "";
       node.classList.add("picked");
       if (node.closest(".strip") && !node.classList.contains("active")) { name = nameOf(node); turning = true; node.click(); turning = false; go(el.strip.querySelector(".active"), quiet); return; }
     }
@@ -2515,9 +2515,9 @@ const pick = (() => {
     if (box) {
       const b = box.getBoundingClientRect(), r = best && best.getBoundingClientRect(), way = key === "ArrowDown" ? 1 : -1;
       const more = way > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 2 : box.scrollTop > 2;
-      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
+      if (more && (!r || !box.contains(best) || (way > 0 ? r.top > b.bottom + 40 : r.bottom < b.top - 40))) { edge = ""; sound("move"); scrollBy(box, way * box.clientHeight * .4); return; }
     }
-    sound(best ? "move" : "bump");
+    if (best) sound("move"); else if (edge !== key) { sound("edge"); edge = key; }   // (once, however often it is pressed there)
     if (best) { if (now === el.search) el.search.blur(); go(best); return; }
     // (nothing further that way: a small nudge, as on the launcher's own pages)
     const x = key === "ArrowLeft" ? -5 : key === "ArrowRight" ? 5 : 0, y = key === "ArrowUp" ? -5 : key === "ArrowDown" ? 5 : 0;
@@ -2551,6 +2551,17 @@ const pick = (() => {
   }
   return {
     go, key, byPad,
+    find() { if (area() === el.browse) bridge.post("type", { text: el.search.value }); },
+    jump(way) {
+      const all = things(), box = now && now.closest(".scroll");
+      if (!all.includes(now) || !box) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
+      const c = now.getBoundingClientRect(), off = r => Math.abs(r.left + r.width / 2 - c.left - c.width / 2);
+      const rects = all.filter(node => box.contains(node)).map(node => ({ node, r: node.getBoundingClientRect() })).filter(i => way > 0 ? i.r.top >= c.bottom - 2 : i.r.bottom <= c.top + 2);
+      if (!rects.length) { move(way > 0 ? "ArrowDown" : "ArrowUp"); return; }
+      const far = i => way > 0 ? i.r.bottom - c.bottom : c.top - i.r.top, room = Math.max(box.clientHeight - c.height * .5, c.height);
+      const near = Math.min(...rects.map(far)), reach = Math.max(near, ...rects.map(far).filter(f => f <= room));
+      moved = true; sound("move"); go(rects.filter(i => far(i) > reach - 4 && far(i) <= reach + 4).sort((a, b) => off(a.r) - off(b.r))[0].node);
+    },
     remove() { if (area() === el.detail) removeMod(); },
     leave(selector) { left = selector; moved = false; },
     back() { go(el.grid.querySelector(left) || first(), true); },
@@ -2565,6 +2576,9 @@ const pick = (() => {
   };
 })();
 window.__osm.key = (k, pad) => { pick.byPad(!!pad); pick.key(k, null); };
+/* A controller's triggers: about as far as the page shows, in one go; and its button for the search. */
+window.__osm.jump = way => { pick.byPad(true); pick.jump(way); };
+window.__osm.find = () => { pick.byPad(true); pick.find(); };
 window.__osm.remove = () => { pick.byPad(true); pick.remove(); };
 /* The search from the launcher's keyboard on the screen; without a text the box itself takes the keys. */
 window.__osm.type = text => {

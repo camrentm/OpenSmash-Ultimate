@@ -177,7 +177,9 @@ public sealed partial class ClassicSurface
     {
         var at = _hits.LastOrDefault(h => h.Id == _profSel).R;
         if (at.Width <= 0) { SelectProfile("comp:tab:" + _profTab); return true; }   // (it is not on the page any more)
-        bool across = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1;
+        bool across = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1; string from = _profSel;
+        // (between the tabs Left and Right open the next one, whichever way one came to them)
+        if (WayBack(from, key, id => _profIds.Contains(id) && _hits.Exists(h => h.Id == id)) is { } back && !(across && from.StartsWith("comp:tab:") && back.StartsWith("comp:tab:"))) { SelectProfile(back); _lastMove = (from, back, key); return true; }
         (string Id, float Far) best = ("", float.MaxValue);
         foreach (var (id, q) in _hits)
         {
@@ -198,7 +200,7 @@ public sealed partial class ClassicSurface
         // (from a fighter on the card: to what its board is chosen by, not to the far end of the page)
         if (key == Key.Right && _profSel.StartsWith("comp:mine:")) best.Id = _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profIds.Contains("comp:fighter") ? "comp:fighter" : best.Id;
         bool next = across && kind(best.Id) == "comp:tab:" && kind(_profSel) == "comp:tab:";
-        SelectProfile(best.Id);
+        SelectProfile(best.Id); _lastMove = (from, best.Id, key);
         if (next) { Activate(best.Id); _fired = ""; }   // (from one tab to the next: it opens at once, and flashes as selected, not as confirmed)
         return true;
     }
@@ -1158,7 +1160,7 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    // A pad has no letters to type into the open list: its upper button brings the keyboard on the screen.
+    // A pad has no letters to type into the open list: its search button brings the keyboard on the screen.
     bool FighterSearchHere => _view == "profile" && !IsInstaller && _fighterPickOpen && !HasPrompt;
     void SearchFighters() => OpenBoard("Search", _fighterQuery, 24, false, text => { _fighterQuery = text.Trim(); _fighterSel = _fighterFirst = 0; }, fresh: true);
 

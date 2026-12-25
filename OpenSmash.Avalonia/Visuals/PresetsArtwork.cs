@@ -270,6 +270,27 @@ public sealed partial class ClassicSurface
         if (key != Key.Enter && _presetFocus == before) Bump(key);   // (nothing further that way: Feel.cs)
         return true;
     }
+    // As many rows further as the page shows, in the presets or in the mods of one.
+    bool JumpPresets(int way)
+    {
+        string on = _presetFocus == "" ? _presetFramed : _presetFocus; (_keys, _hover, _presetHover) = (true, "", "");
+        if (_presets.Find(_presetEdit) is not { } p) return false;
+        if (on.StartsWith("ps:sel:") || on == "ps:new")
+        {
+            int at = on == "ps:new" ? -1 : _presets.Presets.IndexOf(p), next = Math.Clamp(at + way * Math.Max(1, _presetRows - 1), 0, _presets.Presets.Count - 1);
+            if (next == at || at < 0 && way < 0) return false;
+            _presetFirst = RowInView(_presetFirst, _presetRows, next); PresetSelect(_presets.Presets[next].Id); _presetFocus = "ps:sel:" + _presetEdit; return true;
+        }
+        int mods = PresetMods(p).Count, was = on.StartsWith("ps:mod:") ? int.Parse(on[7..]) : -1, to = was < 0 ? 0 : Math.Clamp(was + way * Math.Max(1, _presetModRows - 1), 0, mods - 1);
+        if (mods == 0 || to == was || was < 0 && way < 0) return false;
+        _presetModFirst = RowInView(_presetModFirst, _presetModRows, to); _presetFocus = "ps:mod:" + to; return true;
+    }
+    // (with the row after it in view too, as in the list of mods; the painting clamps the end)
+    static int RowInView(int first, int rows, int row)
+    {
+        int more = rows > 2 ? 1 : 0;
+        return row - more < first ? Math.Max(0, row - more) : row + more >= first + rows ? row + more - rows + 1 : first;
+    }
     bool PresetsKey(Key key)
     {
         if (key == Key.Enter)
@@ -294,30 +315,24 @@ public sealed partial class ClassicSurface
             {
                 int next = int.Parse(_presetFocus[7..]) + step, n = _presets.Find(_presetEdit) is { } p ? PresetMods(p).Count : 0;
                 if (next >= n) return true;
-                if (next >= 0) { _presetModFirst = ScrollTo(_presetModFirst, _presetModRows, next); _presetFocus = "ps:mod:" + next; return true; }
+                if (next >= 0) { _presetModFirst = RowInView(_presetModFirst, _presetModRows, next); _presetFocus = "ps:mod:" + next; return true; }
             }
             else if (_presetFocus.StartsWith("ps:sel:"))
             {
                 int next = _presets.Presets.FindIndex(x => x.Id == _presetFocus[7..]) + step;
-                if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = ScrollTo(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
+                if (next >= 0 && next < _presets.Presets.Count) { _presetFirst = RowInView(_presetFirst, _presetRows, next); _presetFocus = "ps:sel:" + _presets.Presets[next].Id; PresetSelect(_presets.Presets[next].Id); return true; }
             }
         }
         string from = _presetFocus;
-        _presetFocus = Neighbour(_presetFocusables.Select(f => (f.Id, new[] { (f.R.Left, f.R.Top), (f.R.Right, f.R.Top), (f.R.Right, f.R.Bottom), (f.R.Left, f.R.Bottom) })).ToList(), from, key) ?? FocusStep(_presetFocusables, from, key);   // (Moves.cs; else whatever is further that way)
+        _presetFocus = WayBack(from, key, id => _presetFocusables.Any(f => f.Id == id)) ?? Neighbour(_presetFocusables.Select(f => (f.Id, new[] { (f.R.Left, f.R.Top), (f.R.Right, f.R.Top), (f.R.Right, f.R.Bottom), (f.R.Left, f.R.Bottom) })).ToList(), from, key) ?? FocusStep(_presetFocusables, from, key);   // (Moves.cs; else whatever is further that way)
         if (_presetFocus != from) _lastMove = (from, _presetFocus, key);
         // (the keys show what is in each preset they come to; from the right they go back to the one that is shown)
         if (_presetFocus.StartsWith("ps:sel:"))
         {
             if (key != Key.Left) PresetSelect(_presetFocus[7..]);
-            else (_presetFocus, _presetFirst) = ("ps:sel:" + _presetEdit, ScrollTo(_presetFirst, _presetRows, _presets.Presets.FindIndex(x => x.Id == _presetEdit)));
+            else (_presetFocus, _presetFirst) = ("ps:sel:" + _presetEdit, RowInView(_presetFirst, _presetRows, _presets.Presets.FindIndex(x => x.Id == _presetEdit)));
         }
         return true;
-        // (with the row after it in view too, as in the list of mods; the painting clamps the end)
-        static int ScrollTo(int first, int rows, int row)
-        {
-            int more = rows > 2 ? 1 : 0;
-            return row - more < first ? Math.Max(0, row - more) : row + more >= first + rows ? row + more - rows + 1 : first;
-        }
     }
 
     // The control drawn next in a direction: the closest that way, the gap to the side counting double.

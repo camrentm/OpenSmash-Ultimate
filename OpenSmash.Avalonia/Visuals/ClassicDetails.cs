@@ -42,7 +42,7 @@ public sealed partial class ClassicSurface
     bool _modFindOn;   // (the search box was clicked: it shows its caret before a letter is typed)
     int[] _modCounts=new int[4];
     static readonly string[] ModShowKeys=["all","on","off","warn"],ModShowNames=["All","On","Off","Warnings"];
-    void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount){(_modBar,_modPart)=(_modLines.Count>0||_modFind==""?"":"modfind","");_sel=_modLines.Count>0?ModActionCount:0;}InvalidateVisual();}
+    void ModsRefilter(bool firstRow){BuildModLines();_modScroll=0;if(firstRow||_sel>=ModActionCount){(_modBar,_modPart)=(_modLines.Count>0||_modFind==""?"":ModSearchBar,"");_sel=_modLines.Count>0?ModActionCount:0;}InvalidateVisual();}
     bool ModsSearchOff(){if(_openDropdownKey?.StartsWith("modpick:")==true){_openDropdownKey=null;InvalidateVisual();return true;}if(_modFind.Length==0&&!_modFindOn)return false;_modFind="";_modFindOn=false;ModsRefilter(false);return true;}
     void ModsFilterOff(){if(_modFind.Length==0&&!_modFindOn&&_modShow=="all")return;_modFind="";_modFindOn=false;_modShow="all";BuildModLines();}   // (they do not outlive the page)
     // (typing on the Mods page searches its list: no box to click first. Not under a prompt or an open list)

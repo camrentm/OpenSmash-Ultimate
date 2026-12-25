@@ -1,4 +1,4 @@
-// The menus' sounds: short ones for moving, choosing, going back, changing page and bumping the edge, one when the launcher opens and
+// The menus' sounds: short ones for moving, choosing, going back, changing page, a refusal and the end of a list, one when the launcher opens and
 // one when the game starts. Once the player's own game is installed they are the game's own menu sounds, read from its files on
 // this PC (Core/GameSounds.cs); until then, and for any the game's files lack, they are made here from plain tones and noise.
 // None of the game's comes with the launcher.
@@ -6,15 +6,16 @@ using System.Runtime.InteropServices;
 using Avalonia.Input;
 namespace OpenSmash.Visuals;
 
-/// <summary>Move: the selection goes on; Choose: a choice is confirmed; Back; Page: along the top bar; Bump: nothing that way;
-/// Land: the launcher opens; Start: the game starts; Done: a piece of work got to its end</summary>
-enum MenuSound { Move, Choose, Back, Page, Bump, Land, Start, Done }
+/// <summary>Move: the selection goes on; Choose: a choice is confirmed; Back; Page: along the top bar; Bump: not possible now;
+/// Edge: nothing further that way; Land: the launcher opens; Start: the game starts; Done: a piece of work got to its end</summary>
+enum MenuSound { Move, Choose, Back, Page, Bump, Edge, Land, Start, Done }
 
 static class MenuSounds
 {
     public const int Rate = 44100;
     /// <summary>the track of the game's that is heard for each, by the game's name for it. Chosen by those names: the cursor,
-    /// "fixed" (a choice confirmed), a page change, the beep of a refusal, a panel sliding in, Ready to Fight, a save.</summary>
+    /// "fixed" (a choice confirmed), a page change, the beep of a refusal, a panel sliding in, Ready to Fight, a save.
+    /// Edge has none: it comes often, and has to stay softer than any of the game's.</summary>
     internal static readonly IReadOnlyDictionary<MenuSound, string> GameTracks = new Dictionary<MenuSound, string>
     {
         [MenuSound.Move] = "se_system_cursor", [MenuSound.Choose] = "se_system_fixed", [MenuSound.Back] = "se_system_cancel", [MenuSound.Page] = "se_system_page_change",
@@ -23,13 +24,13 @@ static class MenuSounds
     static volatile IReadOnlyDictionary<string, OpenSmash.Core.GameSound> _game = new Dictionary<string, OpenSmash.Core.GameSound>();
     /// <summary>from now on these tracks of the game's (by name) are heard in place of the sounds made here</summary>
     internal static void UseGame(IReadOnlyDictionary<string, OpenSmash.Core.GameSound> tracks) => _game = tracks;
-    internal static OpenSmash.Core.GameSound? FromGame(MenuSound sound) => _game.GetValueOrDefault(GameTracks[sound]);
+    internal static OpenSmash.Core.GameSound? FromGame(MenuSound sound) => GameTracks.TryGetValue(sound, out var track) ? _game.GetValueOrDefault(track) : null;
     static readonly Dictionary<MenuSound, short[]> Made = [];
     /// <summary>the samples of the sound made here, one channel</summary>
     public static short[] Samples(MenuSound sound)
     {
         lock (Made) { if (Made.TryGetValue(sound, out var known)) return known; }
-        double length = sound switch { MenuSound.Move => .07, MenuSound.Choose => .34, MenuSound.Back => .2, MenuSound.Page => .26, MenuSound.Bump => .1, MenuSound.Land => 1.3, MenuSound.Done => .9, _ => 1.5 };
+        double length = sound switch { MenuSound.Move => .07, MenuSound.Choose => .34, MenuSound.Back => .2, MenuSound.Page => .26, MenuSound.Bump => .1, MenuSound.Edge => .07, MenuSound.Land => 1.3, MenuSound.Done => .9, _ => 1.5 };
         var mix = new double[(int)(length * Rate)];
         // a tone that starts at once and rings out: `ring` is the time in which it falls to a third, `to` where its pitch ends up
         void Tone(double at, double hz, double loud, double ring, double to = 0, double bright = .25)
@@ -61,6 +62,7 @@ static class MenuSounds
             case MenuSound.Back: Tone(0, 880, .28, .04, bright: .3); Tone(.045, 587.3, .3, .06, bright: .3); break;
             case MenuSound.Page: Air(0, .2, 700, 4200, .5, .5); Tone(.1, 1174.7, .2, .05); break;
             case MenuSound.Bump: Tone(0, 230, .42, .025, 130, .1); break;
+            case MenuSound.Edge: Tone(0, 340, .1, .016, 240, 0); break;
             case MenuSound.Land:
                 Tone(0, 190, .55, .12, 62, .15); Air(0, .05, 2500, 700, .4, .05);
                 foreach (var (hz, at) in new[] { (659.3, .16), (987.8, .2), (1318.5, .24), (1975.5, .28) }) Tone(at, hz, .13, .3, bright: .2);
@@ -165,9 +167,16 @@ public sealed partial class ClassicSurface
     /// <summary>as loud as the game is set, and quiet beside it</summary>
     internal void Sound(MenuSound sound)
     {
-        _sounded = true;
+        _sounded = true; if (sound != MenuSound.Edge) _edge = "";
         if (!Awake || !SoundsOn || GameRunning && !StartingGame) return;
         MenuSounds.Play(sound, .5 * (int.TryParse(GetSetting("volume"), out int v) ? Math.Clamp(v, 0, 100) / 100.0 : 1));
+    }
+    string _edge = "";   // (the end that was heard last: where, and which way)
+    /// <summary>nothing further that way: a soft tick, once until something else was done</summary>
+    void EdgeSound(Key way)
+    {
+        string edge = $"{way}|{SoundPage}|{SoundAt}"; if (edge == _edge) return;
+        Sound(MenuSound.Edge); _edge = edge;
     }
     bool _sounded;   // (something was heard since the page was last painted)
 

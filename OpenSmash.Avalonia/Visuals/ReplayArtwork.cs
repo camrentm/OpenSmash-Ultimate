@@ -413,6 +413,8 @@ public sealed partial class ClassicSurface
         return true;
     }
 
+    void ReplayStepKnockout(int way) { if (ReplayKnockout(way)) Sound(MenuSound.Move); else Bump(way < 0 ? Key.Left : Key.Right); }
+
     /// <summary>Left and Right go through the match: a frame at a time while it stands, two seconds while it plays</summary>
     bool ReplayKey(Key key)
     {
@@ -428,7 +430,7 @@ public sealed partial class ClassicSurface
             case Key.Up or Key.Down:
                 int to = _replaySpeed + (key == Key.Up ? 1 : -1); if (to < 0 || to >= ReplaySpeeds.Length) Bump(key); else { _replaySpeed = to; Sound(MenuSound.Move); }
                 return true;
-            case Key.PageUp or Key.PageDown: if (ReplayKnockout(key == Key.PageUp ? -1 : 1)) Sound(MenuSound.Move); else Bump(key == Key.PageUp ? Key.Left : Key.Right); return true;
+            case Key.PageUp or Key.PageDown when !_padKey: ReplayStepKnockout(key == Key.PageUp ? -1 : 1); return true;   // (on a controller these two lead to the next page: its triggers do this, PadMenu.cs)
             case Key.H: Activate("replay:boxes"); return true;
             case Key.S or Key.F10: Activate("replay:stats"); return true;
         }

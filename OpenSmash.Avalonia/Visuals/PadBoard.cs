@@ -39,7 +39,7 @@ public sealed partial class ClassicSurface
         {
             foreach (char c in CodeOnly(text).ToLowerInvariant())
             {
-                if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Bump(Key.Right); continue; }
+                if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Refuse(Key.Right); continue; }
                 b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
                 if (b.Text.Length == CodeLetters) _hover = "key:done";
             }
@@ -57,8 +57,16 @@ public sealed partial class ClassicSurface
         else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
         else if (key == Key.Space && _padKey) BoardType(" ");
         else if (key is Key.PageUp or Key.PageDown && _padKey && !_board!.Code) _board!.Shift = !_board.Shift;
+        else if (key is Key.Left or Key.Right && _keys && !_padStill && RowEnd(key) is { } end) _hover = end;
         else HandleFocusKey(key);
         InvalidateVisual();
+    }
+    // Past the end of a row of keys: its other end, so that p is one press from q.
+    string? RowEnd(Key key)
+    {
+        var items = FocusItems(); var on = items.FirstOrDefault(i => i.Id == _hover); if (on.Id == null) return null;
+        var row = items.Where(i => Math.Abs(i.R.Top - on.R.Top) < 2).OrderBy(i => i.R.X).ToList();
+        return row.Count < 2 ? null : key == Key.Right && row[^1].Id == on.Id ? row[0].Id : key == Key.Left && row[0].Id == on.Id ? row[^1].Id : null;
     }
     void ActivateBoard(string id)
     {

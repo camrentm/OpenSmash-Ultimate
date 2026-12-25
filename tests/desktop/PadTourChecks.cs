@@ -66,7 +66,7 @@ static class PadTourChecks
             }
         }
         // (the header is walked with the shoulders, the bars and the window's own buttons are the mouse's; a switch is its row)
-        bool Mine(string id) => !(id is "min" or "max" or "close" or "brand" or "log" or "modscroll" or "setscroll" or "play:back" or "modfind:clear" or "setup:tab:0" or "setup:tab:1" or "news:before" or "news:after" || id.StartsWith("nav:") || id.StartsWith("win:") || id.EndsWith(":block") || id.StartsWith("comp:bar:") || id == "comp:fighter:panel");
+        bool Mine(string id) => !(id is "min" or "max" or "close" or "brand" or "log" or "modscroll" or "setscroll" or "play:back" or "modfind" or "modfind:clear" or "setup:tab:0" or "setup:tab:1" or "news:before" or "news:after" || id.StartsWith("nav:") || id.StartsWith("win:") || id.EndsWith(":block") || id.StartsWith("comp:bar:") || id == "comp:fighter:panel");
         string Row(string id)
         {
             var words = id.Split(':');
@@ -197,7 +197,7 @@ static class PadTourChecks
             if (Get("_board") == null) throw new Exception("by controller: no keyboard for " + text);
             foreach (char c in text) if (c == ' ') Press("north"); else Do("key:" + char.ToLowerInvariant(c));
         }
-        void Page(string view) { for (int i = 0; i < 12 && s.CurrentView != view; i++) { Press("rightshoulder"); Step(); } Say(s.CurrentView == view, "the shoulders lead to " + view); }
+        void Page(string view) { for (int i = 0; i < 12 && s.CurrentView != view; i++) { Press(i < 6 ? "rightshoulder" : "leftshoulder"); Step(); } Say(s.CurrentView == view, "the shoulders lead to " + view); }
         void Say(bool ok, string what) { if (!ok) throw new Exception("FAIL by controller: " + what); Console.WriteLine("PASS by controller: " + what); }
         string HintText() => string.Join(" | ", ((Array)Call("Hints")!).Cast<(string[] Signs, string What)>().Select(q => string.Join("/", q.Signs) + " " + q.What));
         void Tasks(string name, Action run)
@@ -223,7 +223,7 @@ static class PadTourChecks
         });
         Tasks("find a mod", () =>
         {
-            s.SetMods(list); Page("mods"); Do("modfind"); Type("mod 12"); Press("start"); Step();
+            s.SetMods(list); Page("mods"); Press("west"); Step(); Type("mod 12"); Press("start"); Step();
             Say((string)Get("_modFind")! == "mod 12" && ((System.Collections.ICollection)Get("_modLines")!).Count == 1, "a mod is found by its name");
             Do("modtoggle:0"); Say(asked.LastOrDefault() == "mods:set", "the found mod is switched");
             Say(HintText().Contains("Clear"), "back says that it clears the search"); Press("east"); Step(); Say((string)Get("_modFind")! == "" && s.CurrentView == "mods", "back clears the search first");
@@ -231,16 +231,34 @@ static class PadTourChecks
         Tasks("presets", () =>
         {
             s.SetMods(list); Page("mods"); Do("act:presets"); Say(s.CurrentView == "presets", "Mods leads to the presets"); LaunchPresets All() => (LaunchPresets)Get("_presets")!; int had = All().Presets.Count;
-            Do("ps:new"); Do("ps:ask:name"); Snap("preset-name"); Type("ab"); Press("start"); Step(); Do("ps:ask:current");
-            Say(All().Presets.Count == had + 1 && All().Presets.Any(p => p.Name.Equals("ab", StringComparison.OrdinalIgnoreCase)), "a preset is made and named: " + string.Join(", ", All().Presets.Select(p => p.Name)));
+            Do("ps:new"); Do("ps:ask:name"); Snap("preset-name"); Type("ab"); Press("start"); Step(); Do("ps:ask:current"); Press("north"); Step(); Say(s.HasPrompt && Focus() == "modal:no", "the upper button asks before it deletes a preset"); Press("east"); Step();
+            Snap("presets"); Say(All().Presets.Count == had + 1 && All().Presets.Any(p => p.Name.Equals("ab", StringComparison.OrdinalIgnoreCase)), "a preset is made and named: " + string.Join(", ", All().Presets.Select(p => p.Name)));
         });
         Tasks("fighter", () =>
         {
-            s.Community.Me = new Profile { Username = "Player", Tag = 7 }; Page("profile"); Do("comp:tab:mastery"); Do("comp:fighter"); Say(HintText().Contains("Y Search"), "the fighter list says how to search"); Snap("fighters");
-            Press("north"); Step(); Type("kir"); Press("start"); Step(); Say(((System.Collections.IList)Call("FighterEntries")!).Cast<object?>().Any(f => f as string == "kirby") && ((System.Collections.IList)Call("FighterEntries")!).Count <= 3, "a fighter is found by name");
+            s.Community.Me = new Profile { Username = "Player", Tag = 7 }; Page("profile"); Do("comp:tab:mastery"); Do("comp:fighter"); Say(HintText().Contains("X Search"), "the fighter list says how to search"); Snap("fighters");
+            Press("west"); Step(); Type("kir"); Press("start"); Step(); Say(((System.Collections.IList)Call("FighterEntries")!).Cast<object?>().Any(f => f as string == "kirby") && ((System.Collections.IList)Call("FighterEntries")!).Count <= 3, "a fighter is found by name");
             for (int i = 0; i < 4 && Focus() != "comp:pick:kirby"; i++) Press("dpdown"); Press("south"); Step(); Say(!(bool)Get("_fighterPickOpen")! && asked.LastOrDefault() == "community:fighter", "the fighter's board is chosen");
         });
 
+        Tasks("jumps", () =>
+        {   // (the same buttons on every page: the shoulders from page to page, the triggers inside one)
+            Say(!HintText().Contains("LT"), "Play has nothing to jump through"); s.SetMods(list); Page("mods"); Go("modtoggle:0");
+            var stops = new List<string>(); for (int i = 0; i < 8 && Focus() != "modtoggle:24"; i++) { Press("righttrigger"); Step(); stops.Add(Focus()); if (!Hits().Any(h => Row(h.Id) == Focus())) throw new Exception("jumped out of sight: " + Focus()); }
+            Say(Focus().StartsWith("modtoggle:2") && stops.Count <= 4, "the end of 24 mods in " + stops.Count + " presses: " + string.Join(", ", stops));
+            Snap("mods"); string last = Focus(); Press("rightshoulder"); Step(); Press("leftshoulder"); Step(); Step(); Say(s.CurrentView == "mods" && Focus() == last && Hits().Any(h => Row(h.Id) == last), "back on Mods the same mod is chosen, and in sight");
+            for (int i = 0; i < 8 && Focus() != "act:browse"; i++) { Press("lefttrigger"); Step(); } Say(Focus().StartsWith("act:"), "and up again to the tiles: " + Focus());
+            pads.R = (0, 30000); Step(); Say(Focus().StartsWith("modtoggle:"), "the right stick jumps as the triggers do"); pads.R = (0, 0); Step();
+            Page("news"); Go("news:0"); Press("righttrigger"); Step(); Say(int.Parse(Focus()[5..]) >= 6, "News: as many posts as the page shows: " + Focus());
+            Go("news:1"); Press("south"); Step(); Press("righttrigger"); Step(); Press("east"); Step(); Step(); Say(Focus() == "news:2", "an open post: on to the next one");
+            Page("profile"); string board = (string)Get("_profTab")!; Press("righttrigger"); Step(); if ((string)Get("_profTab")! == board) { Press("lefttrigger"); Step(); } Say((string)Get("_profTab")! != board, "Profile: from board to board");
+            Page("settings"); int from = (int)Get("_settingsTab")!; Press("righttrigger"); Step(); Say((int)Get("_settingsTab")! != from && s.InColumn, "Settings: from category to category in the column");
+            Press("dpright"); Step(); Snap("settings"); from = (int)Get("_settingsTab")!; var been = new HashSet<int>(); for (int i = 0; i < 2 * tabs.Length; i++) { Press("righttrigger"); Step(); been.Add((int)Get("_settingsTab")!); }
+            Say(been.Count == ((int[])Call("SideTabs")!).SkipWhile(t => t != from).Count() - 1, "and among the options, to the last one, past Controls: " + string.Join(" ", been));
+            s.Activate("tab:0"); Step(); if (s.InColumn) Press("dpright"); Press("rightshoulder"); Step(); Say(s.CurrentView == "profile", "the shoulders leave Settings from its options too");
+            Press("rightshoulder"); Step(); Say(s.CurrentView == "profile", "and stop at the last page");
+            Page("play"); foreach (string panel in new[] { "play:open:vanilla", "play:open:mods" }) { Go(panel); Press("rightshoulder"); Step(); Press("leftshoulder"); Step(); Step(); Say(Focus() == panel, "Play comes back on " + panel); }
+        });
         Tasks("back", () =>
         {   // (where back leads, and that what was chosen before is chosen again)
             foreach (string menu in new[] { "arena", "mods", "hdr", "vanilla" })

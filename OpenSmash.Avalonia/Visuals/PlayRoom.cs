@@ -104,7 +104,7 @@ public sealed partial class ClassicSurface
         if (IsCode(_roomTyped)) { _roomWrong = false; _roomSays = ""; return true; }
         int left = CodeLetters - _roomTyped.Length; _roomWrong = left == 0; _hover = ""; _sel = 0;
         _roomSays = left > 0 ? OpenSmash.Launcher.UiLocale.Format("A room code has {0} letters and digits.", CodeLetters) : "That is not a room code. Check it with your friend.";
-        Bump(Key.Right); InvalidateVisual(); return false;
+        Refuse(Key.Right); InvalidateVisual(); return false;
     }
 
     void RoomType(string text)
@@ -113,7 +113,7 @@ public sealed partial class ClassicSurface
         string more = CodeOnly(text), now = _roomKept ? "" : _roomTyped;
         if (more == "") return;
         _hover = ""; _keys = true;
-        if (now.Length == CodeLetters) { _sel = _roomWrong ? 0 : 2; Bump(Key.Right); return; }
+        if (now.Length == CodeLetters) { _sel = _roomWrong ? 0 : 2; Refuse(Key.Right); return; }
         _roomTyped = CodeOnly(now + more); _roomWrong = _roomKept = false; _roomSays = ""; _sel = 0;
         if (_roomTyped.Length == CodeLetters && RoomRight()) _sel = 2;   // (a whole code: on to Join)
         InvalidateVisual();
@@ -132,7 +132,7 @@ public sealed partial class ClassicSurface
         catch (Exception) { }
         if (!CodeOpen || HasPrompt || _roomAsking != null) return;   // (left, or already on the way, while the clipboard was read)
         if (OpenSmash.Core.PrivatePlay.FindCode(copied) is { } code) { _roomTyped = ""; RoomType(code); return; }
-        _roomSays = "There is no room code to paste. Copy it first."; _hover = ""; _sel = 1; Bump(Key.Right); InvalidateVisual();
+        _roomSays = "There is no room code to paste. Copy it first."; _hover = ""; _sel = 1; Refuse(Key.Right); InvalidateVisual();
     }
     void RoomGo() { if (RoomRight()) ActionRequested?.Invoke("room:join"); }
 
