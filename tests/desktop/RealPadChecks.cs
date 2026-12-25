@@ -215,6 +215,15 @@ for line in sys.stdin:
             await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); Picture("plugged-controls"); await Press("down"); string on = On(); await Press("up"); Check(s.OnPadPage && on != "" && On() != "" && s.Remap?.Selected != null, $"plugged in again: Controls can be used ({on}, {On()}, {s.Remap?.Selected})"); await Press("b"); if (!s.InColumn) await Press("b"); Check(s.InColumn, "plugged in again: B goes back");
             await Press("right"); await Do("sticks:open"); await Do("sticks:calibrate:0"); Check(s.Sticks?.Measuring == true, "a calibration starts"); Unplug(); await Until(() => Pads().Count == 0, 6); await Task.Delay(1200); Check(s.Sticks?.Measuring != true, "unplugged while a stick is measured: it stops");
             await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(900); for (int i = 0; i < 3 && !s.InColumn; i++) await Press("b"); Check(s.InColumn, "plugged in again: B leads out of the sticks");
+            // another program's window in front, and the launcher asking for the front meanwhile
+            await Page("play"); string here = On(); string way = "down"; await Press(way); if (On() == here) { way = "right"; await Press(way); } string next = On(); await Press(way == "down" ? "up" : "left"); here = On(); File.Delete(In("window"));
+            using (var other = Process.Start(new ProcessStartInfo(In("build/ssbu.exe")) { UseShellExecute = false, CreateNoWindow = true })!)
+            {
+                Check(await Until(() => File.Exists(In("window")) && GetForegroundWindow() != hwnd, 10), "behind another window: it is"); window.Activate(); await Task.Delay(500); bool behind = GetForegroundWindow() != hwnd;
+                await Press(way, "a"); if (behind) Check(On() == here && s.CurrentView == "play" && (string)Get("_playOpen")! == "", $"behind another window: the controller moves nothing here ({here}, {On()}; the window counts itself active: {window.IsActive})"); else Console.WriteLine("SKIP behind another window: Windows gave the front back at once");
+                await other.WaitForExitAsync();
+            }
+            for (int i = 0; i < 20 && GetForegroundWindow() != hwnd; i++) { window.Activate(); await Task.Delay(200); } await Task.Delay(600); await Press(way); Check(On() == next, $"in front again: it does ({On()}, {GetForegroundWindow() == hwnd})");
             // the D-pad held while the cable is pulled: nothing runs on
             await Page("mods"); await Go("modtoggle:0"); await Send("down down", 600); Unplug(); await Until(() => Pads().Count == 0, 6); string at = On(); await Task.Delay(700); Check(On() == at, $"unplugged with the D-pad held: it stops ({at}, {On()})"); await Plug(); await Until(() => Pads().Count == 1, 8); await Task.Delay(400);
         }
