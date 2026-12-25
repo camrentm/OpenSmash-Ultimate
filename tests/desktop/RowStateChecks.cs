@@ -43,7 +43,8 @@ static class RowStateChecks
     // The row is grey: no stop for the arrows, a click changes nothing, the reason is told, and in every language.
     static void Grey(OptionEdgeChecks.Place p, string tab, string key, string why)
     {
-        var stops = Stops(p, tab); p.Tab(tab == "Game" ? "Online" : "Game"); p.Tab(tab); string was = p[key]; string said = Point(p, key); Click(p, key);
+        var stops = Stops(p, tab); p.Tab(tab == "Game" ? "Online" : "Game"); ((System.Collections.IDictionary)p.Get("_rowLast")).Clear(); p.Tab(tab);   // (from its top: the row the arrows ended on may have it out of view)
+        string was = p[key]; string said = Point(p, key); Click(p, key);
         Check(!On(p, key) && Listed(p).Contains(key) && !stops.Contains(key), $"{key}: grey, and the arrows pass over it", string.Join(" ", stops));
         Check(p[key] == was && p.Get("_openDropdownKey") == null, $"{key}: a click on it does nothing");
         Check(said == why && why != "", $"{key}: the help bar says why", said);
