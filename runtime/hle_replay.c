@@ -179,7 +179,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
             const u64 x[4] = {now->motion & mask, 0, 0, 0};
             const float s[3] = {now->motion_frame, 1.0f, 0.0f}, same[3] = {-1.0f, 1.0f, 0.0f};
             scripts(c, boma, entry, status != now->status);
-            if (replay_goes_on(now, status, at)) {
+            if (replay_goes_on(&script, entry, f, status, motion, at)) {
                 call(c, FN("46MotionModule__change_motion_inherit_frame_impl") "N3phx6Hash40Efffbb", boma, x, 3, same, 3, NULL);
                 who[entry].went_on++;
             } else call(c, FN("32MotionModule__change_motion_impl") "N3phx6Hash40Effbfbb", boma, x, 4, s, 3, NULL);
