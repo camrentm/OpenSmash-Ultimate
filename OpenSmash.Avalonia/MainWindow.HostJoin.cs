@@ -78,6 +78,8 @@ public sealed partial class MainWindow
             Surface.HdrLaunch = way == "hdr";   // (MainWindow.Hdr.cs)
             Surface.PrivatePlayMods = way != "vanilla";
             Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)
+            // (the last room's address: read before the game has written this one's, it sent friends to a room that is gone)
+            if (host) try { File.Delete(p.PathIn("netplay_address.txt")); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             await Play();
         }
         finally { Surface.PrivatePlay = null; Surface.HdrLaunch = false; Surface.InvalidateVisual(); }
