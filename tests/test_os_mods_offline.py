@@ -17,7 +17,9 @@ class Offline(unittest.TestCase):
         self.addCleanup(setattr, os_mods, '_no_answer', False)
 
     def ask(self, error, **how):
-        with tempfile.TemporaryDirectory() as cache, mock.patch.object(urllib.request, 'urlopen', side_effect=error) as asked:
+        # (nothing is fetched where Pillow is missing, as on GitHub's machines: a stand-in, no picture is opened here)
+        with tempfile.TemporaryDirectory() as cache, mock.patch.dict(sys.modules, PIL=mock.MagicMock()), \
+                mock.patch.object(urllib.request, 'urlopen', side_effect=error) as asked:
             got = [os_mods.url_thumb(f'https://images.example/{i}.jpg', cache, f'mod {i}', **how) for i in range(5)]
         self.assertEqual(got, [''] * 5)
         return asked.call_count
