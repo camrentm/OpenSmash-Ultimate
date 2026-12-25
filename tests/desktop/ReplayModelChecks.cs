@@ -14,21 +14,32 @@ static class ReplayModelChecks
     public static void Paint(string[] a)
     {
         var (models, why) = Task.Run(() => ReplayModels.Load(a[0], a[1], () => Console.WriteLine("made by the tool"), default)).Result; Console.WriteLine(why ?? "read"); if (models == null) return;
-        var t = Stopwatch.StartNew(); var scene = new ReplayScene(models); var r = ReplayFile.Read(a[1]); Console.WriteLine($"pictures {t.ElapsedMilliseconds} ms");
+        var t = Stopwatch.StartNew(); var r = ReplayFile.Read(a[1]); using var scene = new ReplayScene(models, r); Console.WriteLine($"pictures {t.ElapsedMilliseconds} ms");
         foreach (var (name, m) in models.Fighters.Select((f, i) => ("fighter " + i, f?.Model)).Append(("stage", models.Stage?.Model))) if (m != null) Console.WriteLine($"{name}: {m.Meshes.Count} meshes, {m.Meshes.Sum(q => q.Points.Length)} points, {m.Meshes.Sum(q => q.Index.Length) / 3} triangles, {m.Textures} pictures, {m.Parent.Length} bones");
         Directory.CreateDirectory(a[2]); int w = 1440, h = 640; var ink = new uint[w * h]; int n = r.Frames.Count;
         for (int i = 0; i < 8; i++) Save(Path.Combine(a[2], $"whole{i}.png"), r.Frames[n * i / 8], 6, 0, 24);
         // (close to each fighter in turn)
-        for (int i = 0; i < 12; i++) { var fr = r.Frames[n * i / 12]; if (fr.Of(i % 2) is { } b) Save(Path.Combine(a[2], $"near{i}-{(scene.Shown(i % 2) ? "" : "figure")}.png"), fr, 24, b.X, b.Y + 8); }
+        for (int i = 0; i < 12; i++) { var fr = r.Frames[n * i / 12]; if (fr.Of(i % 2) is { } b) Save(Path.Combine(a[2], $"near{i}.png"), fr, 24, b.X, b.Y + 8); if (!scene.Shown(i % 2)) Console.WriteLine($"near{i}: no motion, a plain figure"); }
         foreach (var (ww, hh) in new[] { (1440, 640), (1920, 853) })
         {
-            ink = new uint[ww * hh]; t.Restart(); var each = new List<double>(); double was = 0; for (int i = 0; i < Math.Min(600, n); i++) { scene.Paint(r, r.Frames[i], ink, ww, hh, ww / 240f, ww / 2f, hh * .7f); each.Add(t.Elapsed.TotalMilliseconds - was); was = t.Elapsed.TotalMilliseconds; }
+            t.Restart(); var each = new List<double>(); double was = 0; using var on = SKSurface.Create(new SKImageInfo(ww, hh)); for (int i = 0; i < Math.Min(600, n); i++) { Draw(on.Canvas, r.Frames[i], ww, hh, ww / 240f, ww / 2f, hh * .7f); each.Add(t.Elapsed.TotalMilliseconds - was); was = t.Elapsed.TotalMilliseconds; }
             each.Sort(); Console.WriteLine($"{ww}x{hh}: {each.Average():0.0} ms a frame, one in twenty over {each[each.Count * 19 / 20]:0.0} ms, {Environment.ProcessorCount} cores");
+        }
+        // (as PaintReplayScene does)
+        void Draw(SKCanvas canvas, ReplayFrame fr, int ww, int hh, float k, float left, float top)
+        {
+            canvas.Clear(new SKColor(0xfff6dde4));
+            foreach (var (sheet, moved) in scene.Stage(r, fr))
+            {
+                float x = left + (sheet.Left + moved.X) * k, y = top - (sheet.Top + moved.Y) * k, to = k / sheet.Fine;
+                canvas.DrawImage(sheet.Picture, new SKRect(x, y, x + sheet.Picture.Width * to, y + sheet.Picture.Height * to), new SKSamplingOptions(SKFilterMode.Linear, to < .75f ? SKMipmapMode.Linear : SKMipmapMode.None));
+            }
+            var part = scene.Paint(r, fr, ref ink, ww, hh, k, left, top); if (part.W == 0) return;
+            using var on = SKImage.FromPixelCopy(new SKImageInfo(part.W, part.H, SKColorType.Bgra8888, SKAlphaType.Premul), MemoryMarshal.AsBytes(ink.AsSpan(0, part.W * part.H))); canvas.DrawImage(on, part.X, part.Y);
         }
         void Save(string file, ReplayFrame fr, float k, float x, float y)
         {
-            scene.Paint(r, fr, ink, w, h, k, w / 2f - x * k, h / 2f + y * k); using var picture = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul));
-            using (var canvas = new SKCanvas(picture)) { canvas.Clear(new SKColor(0xfff6dde4)); using var on = SKImage.FromPixelCopy(picture.Info, MemoryMarshal.AsBytes(ink.AsSpan())); canvas.DrawImage(on, 0, 0); }
+            using var picture = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul)); using (var canvas = new SKCanvas(picture)) Draw(canvas, fr, w, h, k, w / 2f - x * k, h / 2f + y * k);
             using var to = File.Create(file); picture.Encode(to, SKEncodedImageFormat.Png, 90);
         }
     }

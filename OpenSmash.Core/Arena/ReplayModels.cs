@@ -18,8 +18,12 @@ using System.Threading.Tasks;
 
 namespace OpenSmash.Core.Arena
 {
+    /// <summary>how a mesh's picture is seen through: not at all, cut out along its edge, or mixed with what is behind it. Unknown: as the picture itself is</summary>
+    public enum ModelLook { Unknown, Solid, Cut, Blend }
+
     public sealed class ModelMesh
     {
+        public ModelLook Look; public bool BothSides = true;
         public string Material = ""; public int Texture, Shown = -1; public bool Default, Layer;
         public Vector3[] Points, Normals; public Vector2[] Uv; public byte[] Bones; public float[] Weights; public int[] Index;
         /// <summary>the iris of an eye, which a motion moves</summary>
@@ -43,6 +47,7 @@ namespace OpenSmash.Core.Arena
             for (int i = 0; i < bones; i++) if (m.Parent[i] >= bones) throw new InvalidDataException("damaged");
             m.Textures = Count(b.ReadInt32()); for (int i = 0; i < m.Textures; i++) Name(b);
             m.ShownNames = new string[Count(b.ReadInt32())]; for (int i = 0; i < m.ShownNames.Length; i++) m.ShownNames[i] = Name(b);
+            string looks = Path.Combine(folder, "looks.txt"); var seen = File.Exists(looks) ? File.ReadAllLines(looks) : Array.Empty<string>();   // (tools/arena_replay.py)
             int meshes = Count(b.ReadInt32()); string materials = Path.Combine(folder, "materials.txt"); var named = File.Exists(materials) ? File.ReadAllLines(materials) : Array.Empty<string>();
             for (int i = 0; i < meshes; i++)
             {
@@ -53,6 +58,7 @@ namespace OpenSmash.Core.Arena
                     Points = Of<Vector3>(b, points), Normals = Of<Vector3>(b, points), Uv = Of<Vector2>(b, points), Bones = Of<byte>(b, points * 4), Weights = Of<float>(b, points * 4), Index = Of<int>(b, index),
                 };
                 if (mesh.Index.Any(v => v < 0 || v >= points) || mesh.Bones.Any(v => v >= bones)) throw new InvalidDataException("damaged");
+                if (i < seen.Length && seen[i].Split(' ') is { Length: 2 } look) (mesh.Look, mesh.BothSides) = (look[0] switch { "solid" => ModelLook.Solid, "cut" => ModelLook.Cut, "blend" => ModelLook.Blend, _ => ModelLook.Unknown }, look[1] != "front");
                 m.Meshes.Add(mesh);
             }
             return m;
@@ -135,6 +141,14 @@ namespace OpenSmash.Core.Arena
             return s;
         }
 
+        /// <summary>the meshes that go together: first what stands (also the forms a stage changes between), then each part that moves</summary>
+        public int[][] Parts()
+        {
+            string Of(int i) => _moving is { } m && i >= m.First && i < m.First + m.Count ? "moving" : _platform.TryGetValue(i, out var p) ? p : "";
+            var parts = Enumerable.Range(0, Model.Meshes.Count).GroupBy(Of).ToDictionary(g => g.Key, g => g.ToArray());
+            return parts.Where(p => p.Key != "").Select(p => p.Value).Prepend(parts.GetValueOrDefault("", Array.Empty<int>())).ToArray();
+        }
+
         /// <summary>where each mesh stands in this frame; null: it is not there</summary>
         public Vector2?[] Places(ReplayFile r, ReplayFrame fr)
         {
@@ -185,13 +199,15 @@ namespace OpenSmash.Core.Arena
         public ReplayActor[] Fighters = Array.Empty<ReplayActor>(); public Dictionary<int, ReplayActor> Others = new Dictionary<int, ReplayActor>();
         public Dictionary<(int Category, int Kind), ReplayActor> Objects = new Dictionary<(int, int), ReplayActor>(); public ReplayStage Stage;
         public bool Any => Stage != null || Fighters.Any(f => f != null);
-        const string Lists = "replays5";   // (the version of the files: what an older tool made is not read)
+        // (the version of the files: what an older tool made is not read. Ours first, then what SSBU Arena's own viewer uses)
+        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays1"), ("replay_assets", "replays5") };
         internal static float Number(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
 
-        /// <summary>the list of what this match needs, as SSBU Arena's tool wrote it, and all of it there; null: still to be made</summary>
-        public static string Made(string build, string replay)
+        /// <summary>the list of what this match needs, as the tool wrote it, and all of it there; null: still to be made</summary>
+        public static string Made(string build, string replay, bool ours = false) => Made(build, replay, Kept[ours ? 0 : 1]);
+        static string Made(string build, string replay, (string Folder, string List) kept)
         {
-            string assets = Path.Combine(build, "replay_assets"), list = Path.Combine(assets, Lists, Path.GetFileName(replay) + ".txt");
+            string assets = Path.Combine(build, kept.Folder), list = Path.Combine(assets, kept.List, Path.GetFileName(replay) + ".txt");
             if (!File.Exists(list)) return null;
             foreach (var p in File.ReadLines(list).Select(l => l.Split(' ')))
                 foreach (string folder in p[0] switch { "fighter" => p.Skip(2).Take(2), "extra" => p.Skip(3).Take(2), "object" => p.Skip(4).Take(2), "stage" => p.Skip(1).Take(1), _ => Enumerable.Empty<string>() })
@@ -199,8 +215,9 @@ namespace OpenSmash.Core.Arena
             return list;
         }
 
-        /// <summary>the program and what it is given to make this match's files; null: this install can't (its tools or the game's files are not there)</summary>
-        public static ProcessStartInfo Tool(string installDir, string build, string replay)
+        /// <summary>wrapper: tools/arena_replay.py, which runs SSBU Arena's tool and keeps what a picture's see-through parts need.
+        /// The program and what it is given to make this match's files; null: this install can't (its tools or the game's files are not there)</summary>
+        public static ProcessStartInfo Tool(string installDir, string build, string replay, string wrapper = null)
         {
             string python = null, script = null;
             foreach (string at in new[] { installDir, Path.GetDirectoryName(Path.GetFullPath(build)) }.Where(d => !string.IsNullOrEmpty(d)).SelectMany(d => new[] { d, Path.Combine(d, "repo"), Path.Combine(d, "ssbu-arena") }))
@@ -213,7 +230,8 @@ namespace OpenSmash.Core.Arena
             if (script == null || romfs == null) return null;
             string arc = Path.GetFullPath(Path.Combine(romfs, "data.arc")); if (!File.Exists(arc) && !File.Exists(arc + "l")) return null;
             var start = new ProcessStartInfo(python) { WorkingDirectory = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(script))), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string a in new[] { "-B", script, "--arc", arc, "--out", Path.Combine(build, "replay_assets"), "--replay", replay }) start.ArgumentList.Add(a);
+            foreach (string a in new[] { "-B", wrapper ?? script, "--arc", arc, "--out", Path.Combine(build, Kept[wrapper != null ? 0 : 1].Folder), "--replay", replay }) start.ArgumentList.Add(a);
+            if (wrapper != null) start.Environment["OPENSMASH_ARENA_TOOLS"] = Path.GetDirectoryName(script);
             return start;
             static string Romfs(JsonElement e)
             {
@@ -226,15 +244,29 @@ namespace OpenSmash.Core.Arena
         /// <summary>makes what is missing (the first time with a fighter some seconds to a minute) and reads it; null: there are no models for this match, and why</summary>
         public static async Task<(ReplayModels Models, string Why)> Load(string installDir, string replay, Action making, CancellationToken stop)
         {
-            string build = ArenaReplays.Build(installDir), list = Made(build, replay);
-            if (list == null)
+            string build = ArenaReplays.Build(installDir), said = null; bool tried = false;
+            // (an SSBU Arena whose tool ours does not fit any more: its own, as it is)
+            foreach (bool with in new[] { true, false })
             {
-                if (Tool(installDir, build, replay) is not { } start) return (null, "SSBU Arena's replay tool or the game's files are not there");
-                making?.Invoke(); string said = await Run(start, stop); list = Made(build, replay);
-                if (list == null) return (null, "SSBU Arena's replay tool made no models: " + said);
+                string list = Made(build, replay, with);
+                if (list == null)
+                {
+                    string wrapper = with ? Path.Combine(build, Kept[0].Folder, "arena_replay.py") : null;
+                    if (Tool(installDir, build, replay, wrapper) is not { } start) { said = "SSBU Arena's replay tool or the game's files are not there"; continue; }
+                    tried = true;
+                    if (with)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(wrapper));
+                        using var from = typeof(ReplayModels).Assembly.GetManifestResourceStream("OpenSmash.Core.arena_replay.py"); using var to = File.Create(wrapper); from.CopyTo(to);
+                    }
+                    making?.Invoke(); string now = await Run(start, stop); list = Made(build, replay, with);
+                    if (list == null) { said = (said == null ? "" : said + "\n") + (with ? "with OpenSmash's additions: " : "") + now; continue; }
+                }
+                stop.ThrowIfCancellationRequested();
+                var (models, why) = await Task.Run(() => Read(list, stop), stop);
+                return (models, said == null || !tried ? why : said + (why == null ? "" : "\n" + why));
             }
-            stop.ThrowIfCancellationRequested();
-            return await Task.Run(() => Read(build, list, stop), stop);
+            return (null, tried ? "SSBU Arena's replay tool made no models: " + said : said);
         }
 
         static async Task<string> Run(ProcessStartInfo start, CancellationToken stop)
@@ -255,9 +287,9 @@ namespace OpenSmash.Core.Arena
             lock (said) return ("exit code " + p.ExitCode + "\n" + said).Trim();
         }
 
-        static (ReplayModels, string) Read(string build, string list, CancellationToken stop)
+        static (ReplayModels, string) Read(string list, CancellationToken stop)
         {
-            string assets = Path.Combine(build, "replay_assets"); var made = new ReplayModels(); var fighters = new List<ReplayActor>(); string why = null;
+            string assets = Path.GetDirectoryName(Path.GetDirectoryName(list)); var made = new ReplayModels(); var fighters = new List<ReplayActor>(); string why = null;
             ReplayActor Actor(string model, string motions, string scale)
             {
                 stop.ThrowIfCancellationRequested();
