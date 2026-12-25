@@ -29,6 +29,7 @@ static class LongRunChecks
             foreach (var (name, value) in new[] { (Notices.Variable, net.At + "/notices/launcher.json"), ("SSBU_OFFICIAL_LOBBY", "127.0.0.1:" + net.Port), ("OPENSMASH_SUPABASE_URL", net.At), ("OPENSMASH_SUPABASE_KEY", "test"),
                 ("OPENSMASH_GITHUB_API", net.At), ("OPENSMASH_GITHUB_WEB", net.At), ("OPENSMASH_UPDATE_CHANNEL", "main"), (Account.TicketReuseVariable, "0") }) Environment.SetEnvironmentVariable(name, value);
             SteadyClock.Pc = () => Began + Real.Elapsed * _fast + _gone;
+            Awake();
             Questions(Path.Combine(temporary, "questions"));
             Days(Path.Combine(temporary, "days"), net);
             Session(Path.Combine(temporary, "session"), net);
@@ -58,6 +59,16 @@ static class LongRunChecks
     static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, Any)!.GetValue(of)!;
     static string Says(ClassicSurface s, string part = "Title") => Field<object?>(s, "_modal") is { } m ? (string)m.GetType().GetField(part)!.GetValue(m)! : "";
     static void Still(double seconds) { var clock = Stopwatch.StartNew(); Wait(() => clock.Elapsed.TotalSeconds > seconds, seconds + 5); }
+
+    // Windows keeps one state for the whole launcher: a plugin build that ends must not take it from the download beside it. (The
+    // counting alone, without Windows' own call.)
+    static void Awake()
+    {
+        var told = new List<bool>(); var pc = new KeepAwake.Shared(told.Add); var first = new KeepAwake(pc); var second = new KeepAwake(pc);
+        first.Dispose(); first.Dispose(); Check(told is [true], "awake: of two jobs the first one ends, twice even: the PC stays awake for the other (" + string.Join(", ", told) + ")");
+        second.Dispose(); Check(told is [true, false], "awake: and may sleep after the last (" + string.Join(", ", told) + ")");
+        new KeepAwake(pc).Dispose(); Check(told is [true, false, true, false], "awake: a job after that keeps it awake again");
+    }
 
     static void Questions(string root)
     {
