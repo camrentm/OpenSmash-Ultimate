@@ -232,8 +232,8 @@ static class StickChecks
             var heard = new List<MenuSound>(); (MenuSounds.Heard, surface.WipeWhenFrozen) = (heard.Add, true);
             try
             {
-                for (int i = 0; i <= before; i++) Key(Avalonia.Input.PhysicalKey.ArrowLeft);
-                Check(surface.Sticks!.Deadzone[0] == 0 && heard.Count == before + 1 && heard.All(h => h == MenuSound.Move), "sticks: each step of a slider is heard");
+                for (int i = 0; i <= before; i++) { surface.FrozenTime += .2; Key(Avalonia.Input.PhysicalKey.ArrowLeft); }
+                Check(surface.Sticks!.Deadzone[0] == 0 && heard.Count == before + 1 && heard.All(h => h == MenuSound.Step), "sticks: each step of a slider is heard");
                 heard.Clear(); Key(Avalonia.Input.PhysicalKey.ArrowLeft);
                 Check(surface.Sticks!.Deadzone[0] == 0 && heard.SequenceEqual([MenuSound.Edge]), "sticks: at its end there is the nudge");
                 for (int i = 0; i <= before; i++) Key(Avalonia.Input.PhysicalKey.ArrowRight);

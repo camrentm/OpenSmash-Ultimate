@@ -226,7 +226,7 @@ public sealed partial class ClassicSurface
     {
         if (!CanReset) return;
         string b = _remapFocus[(_remapFocus.LastIndexOf(':') + 1)..];
-        if (StickSliderOf(_remapFocus) is { } sl) { if (_sticks!.IsDefault(sl.Dz, sl.Stick)) Refuse(Key.Right); else Said(() => _sticks.Default(sl.Dz, sl.Stick)); }
+        if (StickSliderOf(_remapFocus) is { } sl) { if (_sticks!.IsDefault(sl.Dz, sl.Stick)) Refuse(Key.Right); else { Said(() => _sticks.Default(sl.Dz, sl.Stick)); Sound(MenuSound.Reset); } }
         else if (OnKeyboard ? !_keyMap!.Changed(b) : Layout()?.Changed(b) != true) Refuse(Key.Right);   // (it is there already: the nudge)
         else Activate(_remapFocus.Replace(":set:", ":clear:"));
     }

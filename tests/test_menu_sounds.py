@@ -96,9 +96,11 @@ class MenuSounds(unittest.TestCase):
         self.assertEqual(self.read('se_two'), (2, 44100, [v for at in zip(*both) for v in at]))
 
     def test_louder_than_can_be_is_held(self):
-        audio, _ = sound_convert.build_nus3audio([('se_one', track()[0])])
+        data, pcm = track()
+        audio, _ = sound_convert.build_nus3audio([('se_one', data)])
         menu_sounds.extract(Game(audio, bank([('se_one', 90.0)])), ['se_one'], self.out, lambda _: None)
-        self.assertEqual(max(self.read('se_one')[2]), 32767)
+        top = max(abs(v) for v in pcm[0])
+        self.assertEqual(self.read('se_one')[2], [round(v * (32767 / top)) for v in pcm[0]])   # (softer, not cut off)
 
     def test_without_the_game(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:

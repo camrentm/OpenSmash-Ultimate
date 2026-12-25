@@ -116,6 +116,7 @@ public sealed partial class ClassicSurface : Control
     sealed class Prompt
     {
         public string Title="",Body="",Small="",Yes="OK",Mid="",Also="",No="";
+        public bool Loses=>Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall";   // (something is gone after it)
         public bool Main;   // (starts on its yellow answer: nothing can be lost with it)
         public List<FoundFile>? Files;   // (FileCheck.cs)
         public Action? OnYes,OnMid,OnAlso,OnNo;
@@ -459,7 +460,7 @@ public sealed partial class ClassicSurface : Control
     }
     public void Activate(string id)
     {
-        if(_board!=null&&id is not ("close" or "min" or "max")){ActivateBoard(id);return;}   // (PadBoard.cs)
+        if(_board!=null&&id is not ("close" or "min" or "max")){Choose(id,ActivateBoard);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
         Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)

@@ -142,7 +142,7 @@ public sealed partial class ClassicSurface
         if (m.No != "") answers.Add(new("modal:no", m.No));
         if (m.Mid != "") answers.Add(new("modal:mid", m.Mid));
         if (m.Also != "") answers.Add(new("modal:also", m.Also));
-        answers.Add(new("modal:yes", m.Yes, true, Loses: m.Yes is "Delete" or "Remove" or "Remove everything" or "Uninstall"));
+        answers.Add(new("modal:yes", m.Yes, true, Loses: m.Loses));
         int files = m.Files?.Count ?? 0;
         Ask(g, W, H, new(m, m.Title, [(OpenSmash.Launcher.UiLocale.Message(m.Body), 18), (OpenSmash.Launcher.UiLocale.Message(m.Small), 15.5f)], [.. answers], m.Also != "" ? 900 : m.Mid != "" ? 780 : files > 0 ? 700 : 640,
             files > 0 ? files * FoundRow + 14 : 0, files > 0 ? (d, x, y, w) => PaintFoundFiles(d, m.Files!, x, y, w) : null));

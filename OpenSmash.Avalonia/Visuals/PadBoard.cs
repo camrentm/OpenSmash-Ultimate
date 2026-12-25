@@ -40,21 +40,22 @@ public sealed partial class ClassicSurface
             foreach (char c in CodeOnly(text).ToLowerInvariant())
             {
                 if (!BoardCode.Any(r => r.Contains(c)) || !CodeKey(b, c) || b.Text.Length == CodeLetters && c > '7') { Refuse(Key.Right); continue; }
-                b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
+                Sound(MenuSound.Type); b.Text = (b.Text.Length == CodeLetters ? "" : b.Text) + char.ToUpperInvariant(c);   // (over a whole code a new one begins)
                 if (b.Text.Length == CodeLetters) _hover = "key:done";
             }
             return;
         }
         if (_board!.Fresh && text.Any(c => !char.IsControl(c))) { _board.Text = ""; _board.Fresh = false; }
-        foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
+        bool full = _board!.Text.Length >= _board.Max;
+        foreach (char c in text) if (!char.IsControl(c)) { if (full) { Refuse(Key.Right); break; } Sound(MenuSound.Type); _board.Text += c; full = _board.Text.Length >= _board.Max; }
     }
-    void BoardDelete() { if (_board!.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    void BoardDelete() { if (_board!.Text == "") { Bump(Key.Left); return; } Sound(MenuSound.Erase); if (_board.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
     void BoardKeyDown(Key key)
     {
         if (key == Key.Escape && _padKey) BoardDelete();
-        else if (key == Key.Escape) CloseBoard(false);
+        else if (key == Key.Escape) Activate("key:cancel");
         else if (key == Key.Back) BoardDelete();
-        else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
+        else if (key == Key.F10 || key == Key.Enter && !_padKey) Activate("key:done");
         else if (key == Key.Space && _padKey) BoardType(" ");
         else if (key is Key.PageUp or Key.PageDown && _padKey && !_board!.Code) _board!.Shift = !_board.Shift;
         else if (key is Key.Left or Key.Right && _keys && !_padStill && RowEnd(key) is { } end) _hover = end;
