@@ -38,6 +38,8 @@ namespace OpenSmash.Core.Arena
     public sealed class ReplayObject
     {
         public uint Id; public int Kind, Category, Owner, Facing; public float X, Y, MotionFrame, Scale; public ulong Motion; public ReplayHit[] Hits;
+        /// <summary>how far it is turned as seen from the side, in degrees</summary>
+        public float Turn;
     }
 
     public sealed class ReplayLine
@@ -217,7 +219,7 @@ namespace OpenSmash.Core.Arena
                 if (objects > 0) fr.Objects = new ReplayObject[objects];
                 for (int i = 0; i < objects; i++)
                 {
-                    var it = new ReplayObject { Id = (uint)I32(b, o), Kind = U16(b, o + 4), Category = b[o + 6], Facing = (sbyte)b[o + 7], X = I16(b, o + 8) / 16f, Y = I16(b, o + 10) / 16f, MotionFrame = U16(b, o + 12) / 8f,
+                    var it = new ReplayObject { Id = (uint)I32(b, o), Kind = U16(b, o + 4), Category = b[o + 6], Facing = (sbyte)b[o + 7], X = I16(b, o + 8) / 16f, Y = I16(b, o + 10) / 16f, MotionFrame = U16(b, o + 12) / 8f, Turn = I16(b, o + 14) / 10f,
                         Motion = (uint)I32(b, o + 16) | (ulong)b[o + 20] << 32, Owner = b[o + 21], Hits = new ReplayHit[b[o + 22]], Scale = b[o + 23] / 32f };
                     o += 24;
                     for (int h = 0; h < it.Hits.Length; h++, o += 20) it.Hits[h] = Hit(b, o);

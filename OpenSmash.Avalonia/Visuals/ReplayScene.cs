@@ -157,11 +157,11 @@ sealed class ReplayScene : IDisposable
     public bool OtherShown(int slot) => _others.Contains(slot);
     public bool ObjectShown(uint id) => _objects.Contains(id);
 
-    bool Stand(ReplayActor actor, ReplayMotion? motion, float frame, float x, float y, int facing, float scale)
+    bool Stand(ReplayActor actor, ReplayMotion? motion, float frame, float x, float y, int facing, float scale, float turn = 0)
     {
         var skin = new Matrix4x4[actor.Model.Parent.Length]; actor.Pose(motion, frame, skin); float k = actor.Scale * scale, lr = facing < 0 ? -1 : 1; bool any = false;
         // (seen from the side: a model's front, +z, is where it faces)
-        var place = new Matrix4x4(0, 0, -k * lr, 0, 0, k, 0, 0, k * lr, 0, 0, 0, x, y, 0, 1);
+        var place = new Matrix4x4(0, 0, -k * lr, 0, 0, k, 0, 0, k * lr, 0, 0, 0, 0, 0, 0, 1) * Matrix4x4.CreateRotationZ(turn * MathF.PI / 180) * Matrix4x4.CreateTranslation(x, y, 0);
         foreach (var mesh in actor.Model.Meshes)
         {
             if (!ReplayActor.Shows(actor.Model, mesh, motion, frame)) continue; any = true;
@@ -181,7 +181,7 @@ sealed class ReplayScene : IDisposable
         if (fr.Others != null)
             foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && a.Motion(b.Motion) is { } m && Stand(a, m, b.MotionFrame, b.X, b.Y, b.Facing, 1)) _others.Add(b.Slot);
         foreach (var o in fr.Objects)
-            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && Stand(a, a.Motion(o.Motion), o.MotionFrame, o.X, o.Y, o.Facing, o.Scale > 0 ? o.Scale : 1)) _objects.Add(o.Id);
+            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && Stand(a, a.Motion(o.Motion), o.MotionFrame, o.X, o.Y, o.Facing, o.Scale > 0 ? o.Scale : 1, o.Turn)) _objects.Add(o.Id);
         _painter.Turn(k, left, top); var (l, t, rr, under) = _painter.Reach(); if (!(rr > 0 && under > 0 && l < w && t < h)) return default;
         int x = Math.Max(0, (int)l), y = Math.Max(0, (int)t), wide = Math.Min(w, (int)rr + 1) - x, high = Math.Min(h, (int)under + 1) - y; if (wide <= 0 || high <= 0) return default;
         if (to.Length < wide * high) to = new uint[Math.Max(wide * high, Math.Min(w * h, wide * high * 3 / 2))];
