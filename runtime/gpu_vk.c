@@ -1442,7 +1442,10 @@ static void vk_present_(u64 guest, u32 width, u32 height) {
     LONG keys = (LONG)gfx_take_hotkeys();
     /* the overlay (F1, F2 its details) and the settings menu (Esc), as gpu_d3d11.c has them */
     static int overlay = -1, details;
-    if (overlay < 0) overlay = getenv("SSBU_OVERLAY") ? atoi(getenv("SSBU_OVERLAY")) != 0 : display_overlay();
+    if (overlay < 0) {
+        overlay = getenv("SSBU_OVERLAY") ? atoi(getenv("SSBU_OVERLAY")) != 0 : display_overlay();
+        details = overlay == 2;
+    }
     if (keys & 1) overlay = !overlay;
     if (keys & 2) { details = !details; overlay = 1; }
     int menu_shot = menu_frame(&overlay, (keys & 4) != 0) & MENU_SHOT;

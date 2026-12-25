@@ -928,6 +928,8 @@
     "Europe": "Europa",
     "NA East": "Norteamérica Este",
     "North America East": "Norteamérica Este",
+    "Closest": "La más cercana",
+    "Closest ({0})": "La más cercana ({0})",
     "South America": "Sudamérica",
     "Show ping on screen": "Mostrar el ping en pantalla",
     "Next to each player in every online match: green up to 60 ms, yellow up to 120, red above.": "Junto a cada jugador en todas las partidas en línea: verde hasta 60 ms, amarillo hasta 120, rojo por encima.",

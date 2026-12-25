@@ -32,7 +32,7 @@ static class ComfortChecks
         string On() { var choices = (string[])typeof(ClassicSurface).GetProperty("PlayChoices", Any)!.GetValue(s)!; return choices[Math.Clamp((int)Get("_sel")!, 0, choices.Length - 1)]; }
         var asked = new List<string>(); s.ActionRequested += asked.Add;
 
-        // ---- a private room: hosted or joined last, and from which panel ----
+        // ---- a private room: its menu starts on Host, whichever was played last ----
         void Again() { s.Navigate("play"); s.SetProject(null); s.SetProject(project); Step(); }
         string Room(string panel) { s.Navigate("play"); s.OpenPlayMenu(panel); s.OpenRoomMenu(panel); Step(); return On(); }
         void Start(bool host)
@@ -45,17 +45,11 @@ static class ComfortChecks
         try
         {
             Again(); Check(On() == "play:open:vanilla" && Room("mods") == "play:room:host", "no room was played yet: the launcher opens on the way played last, a room's menu on Host");
-            File.WriteAllText(ini, "[opensmash]\nupnp_warn = off\n"); Room("mods"); Start(host: true);
-            Check(IniFile.Value(ini, "opensmash", "room_last") == "host mods" && IniFile.Value(ini, "opensmash", "upnp_warn") == "off", "a room hosted from Modded is remembered");
-            Again(); Check(On() == "play:open:mods", "the launcher opens on Modded, though Vanilla was started last without a room");
-            Room("mods"); s.Activate("play:room:join"); Set("_roomTyped", "3Z00003F43"); Step(); Start(host: false);
-            Check(IniFile.Value(ini, "opensmash", "room_last") == "join mods" && Room("mods") == "play:room:join" && Room("vanilla") == "play:room:join", "after one was joined a room's menu starts on Join");
-            s.OpenPlayMenu("mods/room/code"); s.OpenPlayMenu("mods/room"); Check(On() == "play:room:join", "back from the code is on Join, as before");
-            s.SetLaunchMode("vanilla"); Again();
-            Check(On() == "play:open:vanilla" && Room("mods") == "play:room:join" && IniFile.Value(ini, "opensmash", "room_last") == "join", "a plain start since: the launcher opens on that one, and Join stays");
-            foreach (string stale in new[] { "", "join hdr", "join nowhere", "leave mods", "mods", "\0 \0 \0", new string('x', 9000) })
-            { File.WriteAllText(ini, "[opensmash]\nroom_last = " + stale + "\n"); Again(); Check(On() == "play:open:vanilla", $"remembered \"{(stale.Length > 20 ? "a very long line" : stale.Replace('\0', '0'))}\": the launcher opens as without it"); Room("mods"); }
-            File.Delete(ini); s.SetLaunchMode("vanilla"); Check(!File.Exists(ini), "who never plays in a room has nothing written for it");
+            File.WriteAllText(ini, "[opensmash]\nupnp_warn = off\n"); Room("mods"); s.Activate("play:room:join"); Set("_roomTyped", "3Z00003F43"); Step(); Start(host: false);
+            Check(Room("mods") == "play:room:host" && Room("vanilla") == "play:room:host", "after one was joined a room's menu still starts on Host");
+            s.OpenPlayMenu("mods/room/code"); s.OpenPlayMenu("mods/room"); Check(On() == "play:room:join", "back from the code is on Join");
+            Again(); Check(On() == "play:open:vanilla", "and the launcher opens on the way that was started last without a room");
+            Check(!File.ReadAllText(ini).Contains("room_last"), "nothing is written down about it");
         }
         finally { MainWindow.AsksForController = asks; }
 
