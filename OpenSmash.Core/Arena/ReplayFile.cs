@@ -26,7 +26,7 @@ namespace OpenSmash.Core.Arena
 
     public sealed class ReplayBody
     {
-        public float X, Y, Damage, Shield;
+        public float X, Y, Damage, Shield, MotionFrame;
         public ulong Motion;
         public int Status, Facing, Situation, Stocks, Slot;
         public ReplayHit[] Hits; public ReplayHurt[] Hurts;
@@ -36,7 +36,7 @@ namespace OpenSmash.Core.Arena
     /// <summary>a projectile or an item</summary>
     public sealed class ReplayObject
     {
-        public uint Id; public int Kind, Category, Owner; public float X, Y; public ReplayHit[] Hits;
+        public uint Id; public int Kind, Category, Owner, Facing; public float X, Y, MotionFrame, Scale; public ulong Motion; public ReplayHit[] Hits;
         public bool IsItem => Category == 4;
     }
 
@@ -198,7 +198,7 @@ namespace OpenSmash.Core.Arena
                     if ((mask & (1 << slot)) == 0) continue;
                     var s = new ReplayBody
                     {
-                        X = F32(b, o), Y = F32(b, o + 4), Damage = F32(b, o + 8), Motion = U64(b, o + 16), Status = I32(b, o + 24), Facing = (sbyte)b[o + 28],
+                        X = F32(b, o), Y = F32(b, o + 4), Damage = F32(b, o + 8), MotionFrame = F32(b, o + 12), Motion = U64(b, o + 16), Status = I32(b, o + 24), Facing = (sbyte)b[o + 28],
                         Situation = b[o + 29], Stocks = b[o + 30], Shield = F32(b, o + 36), Slot = slot, Hits = new ReplayHit[b[o + 31]], Hurts = new ReplayHurt[b[o + 32]],
                     };
                     o += 44;
@@ -215,7 +215,8 @@ namespace OpenSmash.Core.Arena
                 if (objects > 0) fr.Objects = new ReplayObject[objects];
                 for (int i = 0; i < objects; i++)
                 {
-                    var it = new ReplayObject { Id = (uint)I32(b, o), Kind = U16(b, o + 4), Category = b[o + 6], X = I16(b, o + 8) / 16f, Y = I16(b, o + 10) / 16f, Owner = b[o + 21], Hits = new ReplayHit[b[o + 22]] };
+                    var it = new ReplayObject { Id = (uint)I32(b, o), Kind = U16(b, o + 4), Category = b[o + 6], Facing = (sbyte)b[o + 7], X = I16(b, o + 8) / 16f, Y = I16(b, o + 10) / 16f, MotionFrame = U16(b, o + 12) / 8f,
+                        Motion = (uint)I32(b, o + 16) | (ulong)b[o + 20] << 32, Owner = b[o + 21], Hits = new ReplayHit[b[o + 22]], Scale = b[o + 23] / 32f };
                     o += 24;
                     for (int h = 0; h < it.Hits.Length; h++, o += 20) it.Hits[h] = Hit(b, o);
                     fr.Objects[i] = it;

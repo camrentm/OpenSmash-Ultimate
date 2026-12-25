@@ -24,7 +24,7 @@ public sealed partial class ClassicSurface
 
     void ReplayOpen(ReplayFile of)
     {
-        _replay = null; _replayStats = null; _replayTrouble = ""; _replayNumbers = false; int asked = ++_replayAsked;
+        _replay = null; _replayStats = null; _replayTrouble = ""; _replayNumbers = false; int asked = ++_replayAsked; _replayStop?.Cancel(); (_replayScene, _replayMaking) = (null, false);
         Navigate("replay");
         ReplayWork = Read();
         async Task Read()
@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface
                 if (asked != _replayAsked) return;
                 if (r.Frames.Count == 0) throw new InvalidDataException("no frames");
                 (_replay, _replayStats, _replayView, _replayTold) = (r, stats, view, told);
-                (_replayPos, _replayTickAt, _replayPlays) = (0, Now, true); _replayFile = of.Path;
+                (_replayPos, _replayTickAt, _replayPlays) = (0, Now, true); _replayFile = of.Path; ReplayModelWork = ReplayModel(of.Path, asked);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
             { if (asked != _replayAsked) return; _replayTrouble = e is NotSupportedException ? "This replay needs a newer version of OpenSmash." : "The file can't be read."; }
@@ -43,11 +43,34 @@ public sealed partial class ClassicSurface
         }
     }
     string _replayFile = "";
+
+    // The game's own fighters and stage take the place of the plain figures as soon as they are read; the first time with a
+    // fighter SSBU Arena's tool makes their files, some seconds. The match plays meanwhile.
+    ReplayScene? _replayScene; System.Threading.CancellationTokenSource? _replayStop; bool _replayMaking; double _replaySceneAt; uint[] _replayInk = [];
+    internal Task ReplayModelWork { get; private set; } = Task.CompletedTask;
+    async Task ReplayModel(string path, int asked)
+    {
+        if (Arena.State?.InstallDir is not { Length: > 0 } install) return;
+        var stop = _replayStop = new();
+        try
+        {
+            void Making() => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (asked == _replayAsked) { _replayMaking = _replayScene == null; InvalidateVisual(); } });
+            var (scene, why) = await Task.Run(async () => { var (models, said) = await ReplayModels.Load(install, path, Making, stop.Token); return (models == null ? null : new ReplayScene(models), said); });
+            if (asked != _replayAsked) return;
+            if (why != null) ReplayLog?.Invoke("Replay models: " + why);
+            (_replayScene, _replaySceneAt) = (scene, Now);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException or NotSupportedException or AggregateException) { ReplayLog?.Invoke("Replay models: " + e.Message); }
+        finally { if (asked == _replayAsked) { _replayMaking = false; InvalidateVisual(); } }
+    }
+    internal Action<string>? ReplayLog;
     // Left: nothing of it is kept, a long match is some 100 MB.
     void ReplayLeave(string to)
     {
         _replayBack = ""; if (_view != "replay" || to == "replay") return;
         _replayAsked++; _replay = null; _replayStats = null; _replayView = []; _replayTold = []; _replayPlays = false;
+        _replayStop?.Cancel(); (_replayStop, _replayScene, _replayMaking, _replayInk) = (null, null, false, []);
         if (to == "profile" && _replayAt < _replayList.Count) { _boardTab = "replays"; _replayBack = "comp:replay:" + _replayAt; }
     }
 
@@ -119,6 +142,7 @@ public sealed partial class ClassicSurface
         // (the whole help bar is for the keys here: where and when stands at the top)
         var f = FB(16 * s, true); string where = NewsFit(g, Joined(ReplayNames.Stage(r.Stage), ReplayDay(r.When.Date), ReplayTime(r.When)), f, W - CornerWidth("Replay", true) - 60 * s);
         ArtworkTheme.Label(g, where, f, A(TileDark(PageColor())), 0, top, 46 * s, 0, StringAlignment.Far, W - 24 * s);
+        if (_replayMaking && !_replayNumbers) ArtworkTheme.Label(g, NewsFit(g, UiLocale.Text("Getting the fighters ready"), FB(15 * s), W - 48 * s), FB(15 * s), A(ArtworkTheme.Fade(TileDark(PageColor()), .8f)), 0, top + 40 * s, 28 * s, 0, StringAlignment.Far, W - 24 * s);
     }
     void ReplayCorner(Graphics g, float top)
     {
@@ -154,7 +178,7 @@ public sealed partial class ClassicSurface
         }
 
         // the stage: closed outlines are solid ground, a platform is a bar
-        foreach (var (points, closed, thin) in ReplayGround(r, fr))
+        var scene = _replayScene; if (scene?.StageShown != true) foreach (var (points, closed, thin) in ReplayGround(r, fr))
         {
             var on = points.Select(p => On(p.X, p.Y)).ToArray();
             if (closed) { using var path = new GraphicsPath(); path.AddPolygon(on); using var b = new SolidBrush(A(dark)); g.FillPath(b, path); }
@@ -177,23 +201,31 @@ public sealed partial class ClassicSurface
             }
         }
 
-        // the fighters, each one figure of their player's colour with a dark edge
+        // the way of one who was hit hard
         for (int p = 0; p < r.Players.Count; p++)
         {
             Color side = Sides[p % 4];
-            // (the way of one who was hit hard)
             for (int back = 14; back >= 2; back -= 2)
                 if (at - back >= 0 && r.Frames[at - back].Of(p) is { } a && r.Frames[at - back + 1].Of(p) is { } b && Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y) is > 2.4f and < 40)
                 { var d = On(a.X, a.Y + 7); float z = (4.6f - back * .2f) * k; using var brush = new SolidBrush(A(ArtworkTheme.Fade(side, .34f - back * .02f))); g.FillEllipse(brush, d.X - z, d.Y - z, 2 * z, 2 * z); }
+        }
+        if (scene != null) PaintReplayScene(g, scene, r, fr, W, top, bottom, k, mx - cx * k, my + cy * k);
+
+        // the fighters: their model, or a figure of their player's colour with a dark edge
+        for (int p = 0; p < r.Players.Count; p++)
+        {
+            Color side = Sides[p % 4];
             if (fr.Others != null) foreach (var (of, body) in fr.Others) if (of == p) Figure(body, side, false);
             if (fr.Main[p] is { } main) Figure(main, side, true);
         }
         void Figure(ReplayBody b, Color side, bool named)
         {
-            float edge = Math.Max(1.6f * s, .5f * k), high = b.Y + 12; bool safe = b.Hurts.Length > 0 && b.Hurts.All(h => h.Safe);
-            if (b.Hurts.Length == 0) { var m = On(b.X, b.Y + 6); Capsule(g, m, m, 5 * k + edge, Color.Black); Capsule(g, m, m, 5 * k, side); }
-            foreach (var h in b.Hurts) { high = Math.Max(high, Math.Max(h.Y, h.Y2) + h.R); Capsule(g, On(h.X, h.Y), On(h.X2, h.Y2), h.R * k + edge, Color.FromArgb(255, 20, 16, 22)); }
-            foreach (var h in b.Hurts) Capsule(g, On(h.X, h.Y), On(h.X2, h.Y2), h.R * k, safe || h.Safe ? ArtworkTheme.Mix(side, Color.White, .62f) : side);
+            float edge = Math.Max(1.6f * s, .5f * k), high = b.Y + 12; bool safe = b.Hurts.Length > 0 && b.Hurts.All(h => h.Safe); int who = named ? Array.IndexOf(fr.Main, b) : -1;
+            bool model = scene != null && (named ? scene.Shown(who) : scene.OtherShown(b.Slot));
+            if (model) { foreach (var h in b.Hurts) { high = Math.Max(high, Math.Max(h.Y, h.Y2) + h.R); if (_replayBoxes) Capsule(g, On(h.X, h.Y), On(h.X2, h.Y2), h.R * k, ArtworkTheme.Fade(safe || h.Safe ? Color.White : side, .2f)); } }
+            else if (b.Hurts.Length == 0) { var m = On(b.X, b.Y + 6); Capsule(g, m, m, 5 * k + edge, Color.Black); Capsule(g, m, m, 5 * k, side); }
+            if (!model) foreach (var h in b.Hurts) { high = Math.Max(high, Math.Max(h.Y, h.Y2) + h.R); Capsule(g, On(h.X, h.Y), On(h.X2, h.Y2), h.R * k + edge, Color.FromArgb(255, 20, 16, 22)); }
+            if (!model) foreach (var h in b.Hurts) Capsule(g, On(h.X, h.Y), On(h.X2, h.Y2), h.R * k, safe || h.Safe ? ArtworkTheme.Mix(side, Color.White, .62f) : side);
             if (ReplayNames.Shielding(b))
             {
                 float z = (3 + 7 * Math.Clamp(b.Shield / 50, 0, 1)) * k; var m = On(b.X, b.Y + 7);
@@ -203,7 +235,7 @@ public sealed partial class ClassicSurface
             if (_replayBoxes) foreach (var h in b.Hits) Box(h);
             if (!named || r.Players.Count == 0) return;
             // the fighter's icon over their head, or at the window's edge when they are out of it
-            int who = Array.IndexOf(fr.Main, b); float icon = 34 * s; var head = On(b.X, high);
+            float icon = 34 * s; var head = On(b.X, high);
             float ix = Math.Clamp(head.X, icon * .7f, W - icon * .7f), iy = Math.Clamp(head.Y - 12 * s - icon / 2, top + 50 * s, bottom - icon);
             Poly(g, side, (ix - 7 * s, iy + icon / 2 + 2 * s), (ix + 7 * s, iy + icon / 2 + 2 * s), (ix, iy + icon / 2 + 10 * s));
             using (var brush = new SolidBrush(A(side))) g.FillEllipse(brush, ix - icon * .6f, iy - icon * .6f, icon * 1.2f, icon * 1.2f);
@@ -220,10 +252,23 @@ public sealed partial class ClassicSurface
         foreach (var it in fr.Objects)
         {
             int of = r.Players.FindIndex(p => p.Slot == it.Owner); Color ink = of >= 0 ? Sides[of % 4] : ArtworkTheme.Mix(c, Color.Black, .5f); var m = On(it.X, it.Y); float z = 2.2f * k;
-            Poly(g, Color.FromArgb(255, 20, 16, 22), (m.X, m.Y - z * 1.35f), (m.X + z * 1.35f, m.Y), (m.X, m.Y + z * 1.35f), (m.X - z * 1.35f, m.Y));
-            Poly(g, ink, (m.X, m.Y - z), (m.X + z, m.Y), (m.X, m.Y + z), (m.X - z, m.Y));
+            if (scene?.ObjectShown(it.Id) != true) Poly(g, Color.FromArgb(255, 20, 16, 22), (m.X, m.Y - z * 1.35f), (m.X + z * 1.35f, m.Y), (m.X, m.Y + z * 1.35f), (m.X - z * 1.35f, m.Y));
+            if (scene?.ObjectShown(it.Id) != true) Poly(g, ink, (m.X, m.Y - z), (m.X + z, m.Y), (m.X, m.Y + z), (m.X - z, m.Y));
             if (_replayBoxes) foreach (var h in it.Hits) Box(h);
         }
+    }
+
+    // The models, as one picture under everything that is drawn over them; a very large window gets it a little coarser.
+    void PaintReplayScene(Graphics g, ReplayScene scene, ReplayFile r, ReplayFrame fr, int W, float top, float bottom, float k, float left, float ground)
+    {
+        int y0 = (int)top; float high = bottom - y0, fine = Math.Min(1, MathF.Sqrt(1_600_000 / Math.Max(1, W * high))); int w = Math.Max(1, (int)(W * fine)), h = Math.Max(1, (int)(high * fine));
+        if (_replayInk.Length != w * h) _replayInk = new uint[w * h];
+        float at = (float)w / W; scene.Paint(r, fr, _replayInk, w, h, k * at, left * at, (ground - y0) * at);
+        // (copied: the window may still be drawing the frame before)
+        using var picture = SkiaSharp.SKImage.FromPixelCopy(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Premul), System.Runtime.InteropServices.MemoryMarshal.AsBytes(_replayInk.AsSpan()));
+        float seen = _alpha * ArtworkTheme.Ease((float)Math.Clamp((Now - _replaySceneAt) / .25, 0, 1)); if (seen < _alpha) KeepsMoving();
+        using var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White.WithAlpha((byte)(255 * seen)) };
+        g.Canvas.DrawImage(picture, new SkiaSharp.SKRect(0, y0, W, y0 + h / at), new SkiaSharp.SKSamplingOptions(fine < 1 ? SkiaSharp.SKFilterMode.Linear : SkiaSharp.SKFilterMode.Nearest), paint);
     }
 
     // A thick line with round ends.
