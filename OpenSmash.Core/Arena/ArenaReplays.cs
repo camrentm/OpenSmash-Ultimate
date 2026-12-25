@@ -109,10 +109,13 @@ namespace OpenSmash.Core.Arena
         }
 
         // (keys of the select screen that are a fighter under another name)
-        static readonly Dictionary<ulong, string> _fighters = Mastery.Names.Keys.Select(k => (Id: k, Key: k))
-            .Concat(new[] { ("eflame_first", "eflame"), ("eflame_only", "eflame"), ("elight_first", "elight"), ("elight_only", "elight"), ("ptrainer_low", "ptrainer"), ("popo", "ice_climber") })
-            .GroupBy(f => Hash40("ui_chara_" + f.Item1)).ToDictionary(g => g.Key, g => g.First().Item2);
-        public static string Fighter(ulong chara) => _fighters.GetValueOrDefault(chara & Bits40);
+        // Pyra and Mythra: a match names them without the e.
+        static readonly Dictionary<ulong, (string Name, string Key)> _fighters = Mastery.Names.Keys.Select(k => (Id: k, Key: k))
+            .Concat(new[] { ("flame_first", "eflame"), ("flame_only", "eflame"), ("light_first", "elight"), ("light_only", "elight"), ("eflame_first", "eflame"), ("eflame_only", "eflame"), ("elight_first", "elight"), ("elight_only", "elight"), ("ptrainer_low", "ptrainer"), ("popo", "ice_climber") })
+            .GroupBy(f => Hash40("ui_chara_" + f.Item1)).ToDictionary(g => g.Key, g => g.First());
+        public static string Fighter(ulong chara) => _fighters.GetValueOrDefault(chara & Bits40).Key;
+        /// <summary>the name in the id itself, by which the game has them ("flame_first"), null for one that is not known here</summary>
+        public static string FighterInGame(ulong chara) => _fighters.GetValueOrDefault(chara & Bits40).Name;
 
         static readonly Dictionary<ulong, (string Key, string Name)> _stages = new[]
         {
