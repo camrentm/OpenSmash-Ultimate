@@ -70,9 +70,10 @@ public sealed partial class MainWindow
             {
                 exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithHdr(WithPrivatePlay(ticket)) }, log,
                     () => { opened = true; Surface.GameOpened(); _ = KeepTicket(); _ = HideForGame(); },
-                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default);
+                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p));
             }
             finally { AccountGameEnded(p.Root); }
+            if (_unseenEnded) exit = 0;   // (MainWindow.Unseen.cs: the player ended it, that is no crash)
             string said = p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : log;
             // (v0.5.5: the report the game wrote, or one made from its exit code when it crashed without one; MainWindow.Account.cs)
             _ = AccountCrashReport(p.Root, started, exit, said);
@@ -118,7 +119,7 @@ public sealed partial class MainWindow
 
     void StartEnded()
     {
-        _startStop = null; Surface.TakePadsBack(); Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
+        _startStop = null; Surface.UnseenOver(); Surface.GameUnseen = false; Surface.TakePadsBack(); Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
         if (_closeAfterStart && !_closed) { _closeAfterStart = false; Close(); }
     }
 
@@ -195,6 +196,7 @@ public sealed partial class MainWindow
 
     void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started, bool again = true)
     {
+        Surface.UnseenOver();   // (over by itself while it was asked about: MainWindow.Unseen.cs)
         Surface.GameRunning = false; Surface.StartingGame = false;
         // (v0.5.5) a game that could not use its game library, or wrote nothing: reported, its code in the message
         string line = exit != 0 ? ReportGameStart(_project?.Root, exit, log) : "";

@@ -149,6 +149,15 @@ if(args.Contains("--comfort"))
     try{ComfortChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--keyboard"))
+{   // (only the keyboard on Controls, KeyboardChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-keyboard-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    foreach(string folder in new[]{"tools","runtime","build","mods","config"})Directory.CreateDirectory(Path.Combine(only,folder));
+    File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
+    try{KeyboardChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--touch"))
 {   // (only a finger or a pen in place of the mouse, TouchChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-touch-").FullName;
@@ -218,6 +227,11 @@ if(args.Contains("--new-player"))
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
     return;
+}
+if(args.Length==3&&args[0]=="--odd-answers"&&args[1]=="dates")
+{   // (a program of its own: which roots .NET trusts is read once, from the environment it was started with)
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    OddAnswerChecks.Dates(args[2]);return;
 }
 if(args.Contains("--odd-answers"))
 {   // (only answers that are wrong instead of missing, OddAnswerChecks.cs)

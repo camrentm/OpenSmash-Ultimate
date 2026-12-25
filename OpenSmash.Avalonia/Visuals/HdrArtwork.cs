@@ -75,6 +75,7 @@ public sealed partial class ClassicSurface
     {
         bool Says(params string[] words) => words.Any(w => error.Contains(w, StringComparison.OrdinalIgnoreCase));
         if (Says("disk space", "No space left", "WinError 112")) return "There is not enough free space on the disk.";
+        if (OpenSmash.Core.PcDate.Wrong(error)) return OpenSmash.Core.PcDate.Advice;
         if (Says("GitHub said")) return "GitHub did not answer. Try again in a few minutes.";
         if (Says("didn't download", "urlopen", "getaddrinfo", "timed out", "ConnectionReset")) return "Check your internet connection, then try again.";
         if (Says("update OpenSmash", "not the layout OpenSmash knows")) return "Update OpenSmash, then try again.";

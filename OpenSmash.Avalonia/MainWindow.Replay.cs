@@ -32,7 +32,8 @@ public sealed partial class MainWindow
             using var waits = CancellationTokenSource.CreateLinkedTokenSource(stop.Token); waits.CancelAfter(ReplayPatience);
             try
             {
-                int exit = await GameLaunch.Monitor(Commands.Play(p, false) with { Environment = with }, log, () => { opened = true; Surface.GameOpened(); _ = HideForGame(); }, cancellation: waits.Token);
+                int exit = await GameLaunch.Monitor(Commands.Play(p, false) with { Environment = with }, log, () => { opened = true; Surface.GameOpened(); _ = HideForGame(); }, cancellation: waits.Token, unseen: LooksForUnseen(p));
+                if (_unseenEnded) exit = 0;
                 RestoreAfterGame(exit, log, p.PathIn("build"), opened, started, again: false);
             }
             catch (OperationCanceledException) when (!stop.IsCancellationRequested) { late = true; }

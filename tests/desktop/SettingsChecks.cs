@@ -395,7 +395,7 @@ static class SettingsChecks
         var s = window.Surface;
         s.Navigate("settings");
         string[] Visible() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!).Cast<object>().Select(x => Field<string>(x, "Key")).ToArray();
-        Check(SettingDefaults.AdvancedKeys.Where(k => k != "gpu" || OperatingSystem.IsWindows()).Where(k => k is not ("renderer" or "aspect") || !OperatingSystem.IsMacOS()).All(Visible().Contains) && !Visible().Contains("show_advanced"), "every row shown, with no Show advanced settings switch");
+        Check(SettingDefaults.AdvancedKeys.Where(k => k is not ("gpu" or "renderer") || OperatingSystem.IsWindows()).Where(k => k != "aspect" || !OperatingSystem.IsMacOS()).All(Visible().Contains) && !Visible().Contains("show_advanced"), "every row shown, with no Show advanced settings switch");
         Check(s.GetSetting("language") == "it" && s.GetSetting("aspect") == "16:9" && s.GetSetting("online_delay") == "25", "game menu settings read as the game reads them (language case, aspect default, delay capped at 25)");
         Check(File.ReadAllText(display) == "language = IT\nwindow = borderless\n" && File.ReadAllText(Path.Combine(config, "online_delay.txt")) == "40\n", "reading the game menu settings writes nothing");
         s.ChangeSetting("language", "fr-CA"); s.ChangeSetting("aspect", "21:9"); s.ChangeSetting("online_delay", "3");
@@ -428,8 +428,8 @@ static class SettingsChecks
         Check(s.GetSetting("lobby") == "auto" && s.GetSetting("code") == "" && s.GetSetting("server") == "" && s.GetSetting("direct") == "off",
               "official lobby: an old launcher.ini's code and server and an online_direct.txt 'on' are not shown");
         Check(!On("code") && !On("server") && !On("direct") && On("region") && On("name"), "official lobby: only the name and the server region are shown");
-        Check(Field<string[]>(Setting(s, "region"), "Values").SequenceEqual(new[] { "eu", "na-east", "sa" }) && Field<string[]>(Setting(s, "region"), "Labels").SequenceEqual(new[] { "Europe", "North America East", "South America" }),
-              "Server region: Europe, North America East and South America");
+        Check(Field<string[]>(Setting(s, "region"), "Values").SequenceEqual(new[] { "auto", "eu", "na-east", "sa" }) && Field<string[]>(Setting(s, "region"), "Labels").SequenceEqual(new[] { "Closest", "Europe", "North America East", "South America" }),
+              "Server region: Closest, Europe, North America East and South America");
         Check(File.ReadAllText(server) == "auto\n" && File.ReadAllText(direct) == "on\n", "reading writes nothing");
         s.ChangeSetting("lobby", "custom");
         Check(s.GetSetting("code") == "" && s.GetSetting("server") == "" && s.GetSetting("direct") == "on" && On("code") && On("server") && On("direct") && !On("region"),

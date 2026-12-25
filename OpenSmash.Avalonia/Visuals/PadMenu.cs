@@ -44,7 +44,7 @@ public sealed partial class ClassicSurface
     [DllImport("user32.dll", ExactSpelling = true)] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     // (Ranked: SSBU Arena starts its game in its step "launch", and an adapter for GameCube controllers can only be open once)
     // (OpenSmash's own: once it is really started. What comes before, the mods above all, can take long, and back stops it)
-    bool PadsTaken => GameIsUp && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
+    bool PadsTaken => GameIsUp && !GameUnseen && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
     bool _padsGiven;
     /// <summary>the game's program starts now: the controllers are its own until it is over</summary>
     internal void GivePads() { _padsGiven = true; DropMenuPads(); InvalidateVisual(); }
@@ -231,7 +231,7 @@ public sealed partial class ClassicSurface
     // The window's own x is out of a pad's reach: Start on Play asks to close it. In setup, where Start is the yellow button, back does
     // on the pages that it does not lead on from (SetupMenu.cs).
     bool PadQuits => !HasPrompt && !StartingGame && !IsInstaller && _view == "play" && _playOpen == "";
-    void AskQuit() => Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
+    void AskQuit() => Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close", main: true);   // (starts on Close: nothing is lost with it. A job that runs has a question of its own: MainWindow.cs)
 
     // The mod chosen: the pad's upper button removes it (it asks first), start opens the list of its variants.
     void PadModKey(Key key)

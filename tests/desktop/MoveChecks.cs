@@ -17,7 +17,7 @@ static class MoveChecks
         string root = Path.Combine(temporary, "move-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 50; bool say = Environment.GetEnvironmentVariable("OPENSMASH_TEST_MOVES") == "1";   // (prints where every arrow leads)
         object? Get(string field) => typeof(ClassicSurface).GetField(field, Any)!.GetValue(s);

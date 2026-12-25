@@ -38,7 +38,7 @@ def stand_in(root):
         (root / folder).mkdir()
     game = {"win32": "build/ssbu.exe", "darwin": "build-mac/OpenSmash.app/Contents/MacOS/ssbu"}.get(sys.platform, "build-linux/ssbu")
     (root / game).parent.mkdir(parents=True, exist_ok=True)
-    (root / game).write_bytes(b"")
+    (root / game).write_bytes(b"stand-in")
 
 
 class PublishedLauncherTests(unittest.TestCase):

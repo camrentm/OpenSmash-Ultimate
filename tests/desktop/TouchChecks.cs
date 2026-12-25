@@ -22,7 +22,7 @@ static class TouchChecks
         failures = 0; string root = Path.Combine(temporary, "touch-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 800 }; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = false; s.ArenaSupported = false;
         object? Get(string field) => typeof(ClassicSurface).GetField(field, Any)!.GetValue(s);
@@ -83,6 +83,7 @@ static class TouchChecks
         s.Confirm("Question", "Words", () => { }); Frame(); Tap("modal:no"); Check(!s.HasPrompt, "and Cancel");
 
         // ---- Settings ----
+        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = DesktopPlatform.Windows;   // (the longest Graphics page: on Linux, without Renderer and Graphics card, no page moves far enough to drag)
         s.Navigate("settings"); Frame(); int page = 0; for (; page < 20; page++) { s.Activate("tab:" + page); Frame(); if ((float)Get("_settingsMaxScroll")! > 100) break; }
         var before = ((Dictionary<string, string>)Get("_iniValues")!).ToDictionary();
         bool Same() => ((Dictionary<string, string>)Get("_iniValues")!).OrderBy(v => v.Key).SequenceEqual(before.OrderBy(v => v.Key));
@@ -99,6 +100,43 @@ static class TouchChecks
             Drag(In(bar, .3), 2, scrolls > 0 ? 40 : -60); Check(Value("volume") == was, $"a finger that scrolls over the volume leaves it: {was} to {Value("volume")}");
             bar = Hits().Last(h => h.Id == "vol:volume").R; Drag(In(bar, .2), bar.Width * .4, 5); int now = int.Parse(Value("volume")); Check(now is > 40 and < 80, "dragged along, it follows the finger: " + now);
             bar = Hits().Last(h => h.Id == "vol:volume").R; TapAt(In(bar, .25)); int tapped = int.Parse(Value("volume")); Check(tapped is > 10 and < 40, "tapped, it goes there: " + tapped);
+        }
+
+        // ---- the choices of a row: over, under and between them a tap is theirs, a click is the row's ----
+        {
+            Spot[] Parts(string key) => Hits().Where(h => h.Id.StartsWith($"set:{Row(key)}:")).Select(h => h.R).OrderBy(r => r.X).ToArray();
+            string On(Avalonia.Point p) => (string)Call("TouchAt", p)!; string Under(Avalonia.Point p) => (string)Call("HitAt", p)!;
+            var wrong = new List<string>(); int rows = 0, choices = 0; double thin = 99, was = 99;
+            foreach (int tab in Enumerable.Range(0, ((Array)Get("_settingsTabs")!).Length))
+            {
+                s.Navigate("settings"); Frame(); s.Activate("tab:" + tab); Frame(); Frame();
+                foreach (var row in Hits().Where(h => h.Id.StartsWith("set:") && h.Id.Count(c => c == ':') == 1).ToArray())
+                {
+                    var parts = Hits().Where(h => h.Id.StartsWith(row.Id + ":")).OrderBy(h => h.R.X).ToArray(); if (parts.Length == 0) continue; rows++;
+                    if (Hits().Any(h => h.Id == "setscroll") && row.R.Bottom > 730) continue;   // (cut off by the end of the page)
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        var r = parts[i].R; choices++; was = Math.Min(was, r.Height); int high = 0; for (double y = row.R.Top + .5; y < row.R.Bottom; y++) if (On(new(r.X + r.Width / 2, y)) == parts[i].Id) high++;
+                        thin = Math.Min(thin, high); if (high < row.R.Height - 1.5) wrong.Add($"{parts[i].Id}: {high} of {row.R.Height}");
+                        if (Under(new(r.X + r.Width / 2, row.R.Top + 2)) != row.Id || Under(new(r.X + r.Width / 2, row.R.Bottom - 2)) != row.Id) wrong.Add($"{parts[i].Id}: the mouse's area is another one too");
+                        if (i > 0) { double middle = (parts[i - 1].R.Right + r.Left) / 2; foreach (double y in new[] { row.R.Top + 2.0, row.R.Y + row.R.Height / 2.0, row.R.Bottom - 2.0 }) if (On(new(middle - 1, y)) != parts[i - 1].Id || On(new(middle + 1, y)) != parts[i].Id) wrong.Add($"{parts[i].Id}: the gap before it is not shared"); }
+                    }
+                    if (On(new(parts[0].R.Left - 3, row.R.Y + row.R.Height / 2)) != row.Id) wrong.Add(row.Id + ": beside its choices it is not the row");
+                }
+            }
+            const double mm = 25.4 * 7 / 1509.4; Check(wrong.Count == 0 && choices > 10, $"a finger has the row's whole height for each of {choices} choices in {rows} rows: {thin * mm:0.0} mm, drawn {was * mm:0.0}{string.Concat(wrong.Take(8).Select(w => "\n  " + w))}");
+
+            var switches = ((Array)Get("_settings")!).Cast<object>().Where(r => (bool)typeof(ClassicSurface).GetMethod("IsSwitch", Any | BindingFlags.Static)!.Invoke(null, [r])! && r.GetType().GetField("Action")!.GetValue(r) == null).Select(r => (string)r.GetType().GetField("Key")!.GetValue(r)!).ToArray();
+            string? key = switches.FirstOrDefault(k => ToRow(k) && Parts(k).Length == 2 && Hits().Last(h => h.Id == $"set:{Row(k)}").R is { Y: > 200, Bottom: < 700 }); if (key == null) throw new Exception("touch: no row with Off and On");
+            var line = Hits().Last(h => h.Id == $"set:{Row(key)}").R; var two = Parts(key); double Mid(Spot r) => r.X + r.Width / 2;
+            string Shown() => (string)Call("GetSetting", key)!; TapAt(new(Mid(two[1]), line.Top + 2)); string on = Shown(); TapAt(new(Mid(two[1]), line.Bottom - 2)); Check(Shown() == on, $"{key}: a tap over On and one under it both say On ({on}, {Shown()})");
+            TapAt(new(Mid(two[0]), line.Top + 2)); string off = Shown(); TapAt(new(Mid(two[0]), line.Bottom - 2)); Check(off != on && Shown() == off, $"{key}: and Off the same ({off}, {Shown()})");
+            void Click(double x, double y) { window.MouseMove(new(x, y)); window.MouseDown(new(x, y), MouseButton.Left); window.MouseUp(new(x, y), MouseButton.Left); Frame(); Frame(); }
+            Click(Mid(two[0]), line.Top + 2); Check(Shown() == on, $"{key}: a click of the mouse there is on the row, as before ({Shown()})"); TapAt(new(Mid(two[0]), line.Y + line.Height / 2)); Check(Shown() == off, "and a tap on the drawn Off is Off");
+            bool saves = s.SaveDiskSupported; s.SaveDiskSupported = true; var names = ((Array)Get("_settingsTabs")!).Cast<object>().Select(t => (string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray(); s.Navigate("settings"); Frame(); s.Activate("tab:" + Array.IndexOf(names, "Storage")); Frame(); Frame();
+            var disk = Hits().Last(h => h.Id == "storage:save_disk").R; var answers = ((Dictionary<string, (Spot No, Spot Yes)>)Get("_twoWays")!)["storage:save_disk"];
+            foreach (var (answer, want) in new[] { (answers.Yes, true), (answers.No, false) }) { bool all = true; foreach (double y in new[] { disk.Top + 2.0, disk.Bottom - 2.0, disk.Top + 2.0 }) { TapAt(new(Mid(answer), y)); all &= s.SaveDiskOn == want; } Check(all, $"Save disk space: over and under {(want ? "On" : "Off")} a tap says {(want ? "On" : "Off")}, however often"); }
+            s.SaveDiskSupported = saves;
         }
 
         // ---- the keyboard on the screen ----
@@ -158,6 +196,7 @@ static class TouchChecks
 
         if (sizes) Sizes(s, window, Frame, Hits, Get, Set, Call);
         // ---- setup, last: the install is taken away ----
+        ClassicSurface.RowsOf = rowsWere;
         window.Close(); File.Delete(game); var fresh = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 800 }; fresh.Show(); window = fresh; s = fresh.Surface; s.FrozenTime = 900; s.Navigate("setup"); Frame(); Frame(); Frame(); if (sizes) Sizes(s, window, Frame, Hits, Get, Set, Call);
         if (s.IsInstaller && There("setup:name")) Types("Setup", "setup:name", () => s.Username); else Check(false, $"setup is open: {s.CurrentView} " + string.Join(" ", Hits().Select(h => h.Id)));
         s.BeginInstall(); for (int i = 0; i < 200; i++) s.ReceiveInstallLine("Line " + i); Frame(); Call("SetupTab", 1); Frame(); Frame(); Check(There("log"), "the log is open"); { double was = (int)Get("_logScroll")!; Drag(At("log"), 0, 120); Check((int)Get("_logScroll")! > was, "the log goes with the finger: " + Get("_logScroll")); }
@@ -170,8 +209,14 @@ static class TouchChecks
     {
         const double mm = 25.4 * 7 / 1509.4;
         var small = new Dictionary<string, string>();
+        // (a choice of Settings: as high as the row it is in, Visuals/Touch.cs)
+        Spot Taken(string id, Spot r)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(id, @"^set:\d+:")) return r; float x = r.X + r.Width / 2, y = r.Y + r.Height / 2, top = y, foot = y;
+            bool At(float at) => (string)call("TouchAt", [new Avalonia.Point(x, at)])! == id; while (At(top - 1)) top--; while (At(foot + 1)) foot++; return new(r.X, top, r.Width, foot - top + 1);
+        }
         void Look(string where) { frame(.7); frame(.7);   // (a tilted tile is many strips)
-            foreach (var (id, r) in hits().GroupBy(h => h.Id).Select(h => (h.Key, h.Select(p => p.R).Aggregate(Spot.Union)))) if (Math.Min(r.Width, r.Height) * mm < 7) small.TryAdd(System.Text.RegularExpressions.Regex.Replace(id, @"\d+", "#"), $"{r.Width * mm:0.0} x {r.Height * mm:0.0} mm  {where}"); }
+            foreach (var (id, drawn) in hits().GroupBy(h => h.Id).Select(h => (h.Key, h.Select(p => p.R).Aggregate(Spot.Union)))) if (Taken(id, drawn) is var r && Math.Min(r.Width, r.Height) * mm < 7) small.TryAdd(System.Text.RegularExpressions.Regex.Replace(id, @"\d+", "#"), $"{r.Width * mm:0.0} x {r.Height * mm:0.0} mm  {where}"); }
         if (!s.IsInstaller)
         {
             foreach (string page in new[] { "play", "news", "mods", "presets", "setup_modding", "profile", "rooms" }) { s.Navigate(page); Look(page); }

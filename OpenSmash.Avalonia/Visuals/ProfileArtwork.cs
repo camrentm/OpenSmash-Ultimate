@@ -432,7 +432,7 @@ public sealed partial class ClassicSurface
             bool lost = c.Unreachable && !c.Busy;   // (there is a session, and no answer about it)
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
-            string line = c.Busy ? "Finish in the browser." : lost ? "Can't reach your account. Check your internet connection." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
+            string line = c.Busy ? "Finish in the browser." : lost ? c.NoAnswer("Can't reach your account. Check your internet connection.") : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
             line = UiLocale.Message(line);
             var lines = ProfileLines(g, line, FB(16 * s), w - 48 * s);
             // (each sentence on its own lines, where there is room: the second one began at the end of the first line)
@@ -1010,7 +1010,7 @@ public sealed partial class ClassicSurface
     }
 
     void BoardFailed(Graphics g, float x, float top, float bottom, float cw, string board) =>
-        BoardNote(g, x, top - 18 * _s, bottom, cw, "plug", "Can't load the leaderboard", "Check your internet connection, then try again.", board == "" ? "" : "community:retry:" + board);
+        BoardNote(g, x, top - 18 * _s, bottom, cw, "plug", "Can't load the leaderboard", Community.NoAnswer("Check your internet connection, then try again."), board == "" ? "" : "community:retry:" + board);
 
     // The top mastery (each row with its main fighter) or, with OPENSMASH_MASTERY_UI=0, the GSP top 10.
     void PaintPointsRows(Graphics g, float x, float cw, float top, float bottom, bool mastery)

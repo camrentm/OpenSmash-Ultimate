@@ -77,7 +77,7 @@ static class OptionEdgeChecks
             ("window = banana", "window", "windowed"), ("window = Borderless", "window", "borderless"), ("window =", "window", "windowed"), ("window = fullscreen   ", "window", "fullscreen"),
             ("pacing = VRR", "pacing", "vrr"), ("pacing = 60", "pacing", "clock"),
             ("volume = 900", "volume", "100"), ("volume = -5", "volume", "100"), ("volume =", "volume", "100"), ("volume = loud", "volume", "100"), ("volume = 007", "volume", "7"), ("volume = 33", "volume", "33"), ("volume = 99999999999", "volume", "100"),
-            ("overlay = 2", "overlay", "1"), ("overlay = on", "overlay", "0"), ("overlay =", "overlay", "0"), ("hide_cursor = 01", "hide_cursor", "1"), ("net_ping = -1", "net_ping", "1"),
+            ("overlay = 2", "overlay", "2"), ("overlay = 3", "overlay", "1"), ("overlay = 1", "overlay", "1"), ("window = windowed", "overlay", "0"), ("overlay = on", "overlay", "0"), ("overlay =", "overlay", "0"), ("hide_cursor = 01", "hide_cursor", "1"), ("net_ping = -1", "net_ping", "1"),
             ("render_scale = AUTO", "render_scale", "auto"), ("render_scale = 2.0", "render_scale", "2"), ("render_scale = banana", "render_scale", "1"), ("render_scale = 9", "render_scale", "1"), ("render_scale = 1.25", "render_scale", "1.25"), ("render_scale =", "render_scale", "1"),
             ("aspect = AUTO", "aspect", "auto"), ("aspect = banana", "aspect", "16:9"), ("aspect =", "aspect", "16:9"), ("aspect = 4:3", "aspect", "16:9"), ("aspect = 24:10", "aspect", "24:10"),
             ("gpu =", "gpu", "auto"), ("gpu = WARP", "gpu", "warp"), ("gpu = Synthetic Card 9000", "gpu", "Synthetic Card 9000"),
@@ -182,11 +182,28 @@ static class OptionEdgeChecks
         p.S.ChangeSetting("lobby", "private"); p.S.ChangeSetting("volume", "10"); p.S.Activate("modal:yes"); Check(p["lobby"] == "private", "a private lobby still without its code stays through it", p["lobby"]);
         Directory.Delete(blocker); p.S.ChangeSetting("window", "windowed"); Check(p.Text("display.ini").Contains("window = windowed") && p.Prompt == "", "once it can be saved, it is"); 
         // held for a moment, as a virus scanner or a backup does
-        Directory.CreateDirectory(blocker); var free = Task.Run(() => { Thread.Sleep(50); Directory.Delete(blocker); });
-        p.S.ChangeSetting("window", "fullscreen"); free.Wait(); Check(p.Text("display.ini").Contains("window = fullscreen") && p.Prompt == "", "a file held for a moment is saved all the same, and nothing is said"); if (p.Prompt != "") p.S.Activate("modal:yes");
+        // (let go when the second try has failed, not after a time: a slow machine had used up its tries before that)
+        Directory.CreateDirectory(blocker); int here = Environment.CurrentManagedThreadId; var refused = new HashSet<Exception>(ReferenceEqualityComparer.Instance);
+        void Refused(object? _, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {   // (a try is refused twice: its file is not written, and not deleted. The third refusal is the second try's first)
+            if (Environment.CurrentManagedThreadId == here && e.Exception is IOException or UnauthorizedAccessException && e.Exception.Message.Contains("display.ini.tmp") && refused.Add(e.Exception) && refused.Count == 3) Directory.Delete(blocker);
+        }
+        AppDomain.CurrentDomain.FirstChanceException += Refused; try { p.S.ChangeSetting("window", "fullscreen"); } finally { AppDomain.CurrentDomain.FirstChanceException -= Refused; }
+        Check(refused.Count == 3 && !Directory.Exists(blocker), "a file was held for the first two tries", refused.Count + " refusals"); if (Directory.Exists(blocker)) Directory.Delete(blocker);
+        Check(p.Text("display.ini").Contains("window = fullscreen") && p.Prompt == "", "a file held for a moment is saved all the same, and nothing is said"); if (p.Prompt != "") p.S.Activate("modal:yes");
         string wall = p.At("wall.ini"); Directory.CreateDirectory(wall); try { IniFile.Set(wall, "", "a", "1"); Check(false, "a save over a folder fails"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Check(!File.Exists(wall + ".tmp"), "a save that fails leaves no .tmp file");
-        if (!OperatingSystem.IsWindows()) return;
+        // read-only: known at once, not waited for (three waits are 90 ms; the quickest of five, so that a busy PC does not count)
+        double Quickest(string setting) { double least = double.MaxValue; for (int i = 0; i < 5; i++) { var clock = System.Diagnostics.Stopwatch.StartNew(); p.S.ChangeSetting("window", setting); least = Math.Min(least, clock.Elapsed.TotalMilliseconds); if (p.Prompt == "asked") p.S.Activate("modal:yes"); else least = double.MaxValue; } return least; }
+        Directory.CreateDirectory(blocker); File.SetAttributes(p.At("display.ini"), FileAttributes.ReadOnly);   // (the folder in its way: on Linux and macOS the file alone would be replaced)
+        double took = Quickest("windowed"); Check(took < 90 && p["window"] == "fullscreen", "a read-only file: said at once each time, and the row goes back", took + " ms, " + p["window"]);
+        File.SetAttributes(p.At("display.ini"), FileAttributes.Normal); Directory.Delete(blocker);
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(p.Config); File.SetUnixFileMode(p.Config, UnixFileMode.UserRead | UnixFileMode.UserExecute); bool shut; try { File.WriteAllText(p.At("try"), ""); File.Delete(p.At("try")); shut = false; } catch (UnauthorizedAccessException) { shut = true; }
+            if (shut) { took = Quickest("windowed"); Check(took < 90 && p["window"] == "fullscreen", "a read-only folder: the same", took + " ms, " + p["window"]); } else Console.WriteLine("(a read-only folder: not tried, this user may write there all the same)");
+            File.SetUnixFileMode(p.Config, mode); return;
+        }
         File.SetAttributes(p.At("display.ini"), FileAttributes.ReadOnly); p.S.ChangeSetting("window", "windowed"); Check(p.Prompt == "asked" && p["window"] == "fullscreen", "a read-only file: said, and the row goes back"); p.S.Activate("modal:yes"); File.SetAttributes(p.At("display.ini"), FileAttributes.Normal);
     }
 

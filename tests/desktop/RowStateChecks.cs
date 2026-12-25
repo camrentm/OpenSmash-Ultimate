@@ -56,7 +56,7 @@ static class RowStateChecks
     public static void Run(string temporary)
     {
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); Failed.Clear();
-        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Systems, Last })
+        foreach (var part in new Action<string>[] { Reasons, WindowSize, Fighters, Reports, Aspect, Fps, Region, Systems, Last })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         UiLocale.Select("en");
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the rows that depend on another one:\n" + string.Join("\n", Failed));
@@ -116,6 +116,36 @@ static class RowStateChecks
         said = Point(p, "aspect"); Check(said == "", "aspect: not where the game's Ultrawide online is on", said);
     }
 
+    // How much of the frame rate is shown: off for a new player, an older file's own value kept.
+    static void Fps(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "fps"); p.Tab("Display & Graphics"); p.Shot("fps-off");
+        Check(p["overlay"] == "0" && p.Shown("overlay") == "Off" && p.Text("display.ini") == "", "overlay: off for a new player, and nothing is written", p.Shown("overlay"));
+        Check(p.Values("overlay").SequenceEqual(["0", "1", "2"]) && p.Labels("overlay").SequenceEqual(["Off", "FPS", "Details"]), "overlay: Off, FPS and Details", string.Join(" ", p.Labels("overlay")));
+        p.Outside("display.ini", "overlay = 1\n"); p.S.ReloadSettingsIfChanged(); p.Tab("Display & Graphics"); p.S.Navigate("play"); p.S.ValidateSettingsForPlay();
+        Check(p.Shown("overlay") == "FPS" && p.Text("display.ini") == "overlay = 1\n", "overlay: on in an older file is FPS, and stays there", p.Shown("overlay"));
+        p.S.Navigate("settings"); p.Tab("Display & Graphics"); p.S.Focus(); p.Press(PhysicalKey.ArrowRight); for (int i = 0; i < 14 && Selected(p) != "overlay"; i++) p.Press(PhysicalKey.ArrowDown);
+        p.Press(PhysicalKey.Enter); p.Press(PhysicalKey.ArrowRight); Check(p.Text("display.ini") == "overlay = 1\n", "overlay: nothing is written while it is held"); p.Shot("fps-held"); p.Press(PhysicalKey.Enter);
+        Check(p.Text("display.ini") == "overlay = 2\n" && p.Shown("overlay") == "Details", "overlay: confirm, right, confirm is Details", p.Text("display.ini")); p.Shot("fps-details");
+        foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); p.Frame(); p.Shot("fps-details-" + language); if (UiLocale.Text("Details") == "Details" && language != "de") Check(false, "overlay: Details in " + language); }
+        UiLocale.Select("en");
+    }
+
+    // Closest is the state with no region chosen: the one measured, named beside it once it is known.
+    static void Region(string temporary)
+    {
+        using var p = new OptionEdgeChecks.Place(temporary, "region"); p.Tab("Online"); int measured = 0; p.S.RegionChangedRequested += () => measured++;
+        Check(p.Values("region")[0] == "auto" && p.Labels("region")[0] == "Closest" && p["region"] == "auto" && p.Shown("region") == "Closest" && p.Text("server_region.txt") == "", "region: with none chosen the row is on Closest, its first choice", p.Shown("region"));
+        p.Outside("server_region_auto.txt", "na-east 24 1700000000\n"); p.S.RegionMeasured(); p.Frame(); Check(p.Shown("region") == "Closest (North America East)", "region: measured, its name is beside it", p.Shown("region")); p.Shot("region-closest");
+        foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto"))) { UiLocale.Select(language); p.Frame(); p.Shot("region-closest-" + language); Check(UiLocale.Text("Closest") != "Closest" && p.Shown("region") == UiLocale.Format("Closest ({0})", UiLocale.Text("North America East")) && p.Shown("region") != "Closest (North America East)", "region: Closest in " + language, p.Shown("region")); }
+        UiLocale.Select("en");
+        p.S.ChangeSetting("region", "sa"); Check(p.Shown("region") == "South America" && ServerRegion.Current(p.Root).Id == "sa" && p.S.ArenaSharedValues()["region"] == "sa", "region: one that is picked is played on", p.Shown("region"));
+        p.OpenRow("region"); p.Shot("region-list"); p.Press(PhysicalKey.Escape); measured = 0;
+        p.S.ChangeSetting("region", "auto"); Check(p.Text("server_region.txt").Trim() == "auto" && ServerRegion.Current(p.Root).Id == "na-east" && measured == 1 && p.Shown("region") == "Closest (North America East)", "region: Closest goes back to the measured one, and it is measured again", p.Text("server_region.txt") + p.Shown("region"));
+        Check(p.S.ArenaSharedValues()["region"] == "na-east", "region: SSBU Arena is told the measured one, as before", p.S.ArenaSharedValues()["region"]);
+        p.Open(); Check(p["region"] == "auto", "region: Closest is there after a restart", p["region"]);
+    }
+
     // The graphics rows the game of each system uses (runtime/gpu_menu.c lists the same).
     static void Systems(string temporary)
     {
@@ -124,14 +154,14 @@ static class RowStateChecks
         {
             foreach (var system in Enum.GetValues<DesktopPlatform>())
             {
-                ClassicSurface.RowsOf = system; bool windows = system == DesktopPlatform.Windows, mac = system == DesktopPlatform.MacOS;
+                ClassicSurface.RowsOf = system; bool windows = system == DesktopPlatform.Windows;
                 using var p = new OptionEdgeChecks.Place(temporary, "on-" + system, ("display.ini", file)); var rows = Listed(p);
-                Check(rows.Contains("gpu") == windows && rows.Contains("renderer") == !mac, $"{system}: Graphics card {(windows ? "listed" : "not listed")}, Renderer {(mac ? "not listed" : "listed")}", string.Join(" ", rows));
-                Check(p.Values("renderer").SequenceEqual(windows ? ["auto", "direct3d11", "vulkan"] : ["auto", "vulkan"]) && p.Labels("renderer").Length == p.Values("renderer").Length && p.Shown("renderer") == (windows ? "Direct3D 11" : "Auto"), $"{system}: Renderer's choices", string.Join(" ", p.Values("renderer")) + ", " + p.Shown("renderer"));
+                Check(rows.Contains("gpu") == windows && rows.Contains("renderer") == windows, $"{system}: Graphics card and Renderer {(windows ? "listed" : "not listed")}", string.Join(" ", rows));
+                if (windows) Check(p.Values("renderer").SequenceEqual(["auto", "direct3d11", "vulkan"]) && p.Labels("renderer").Length == p.Values("renderer").Length && p.Shown("renderer") == "Direct3D 11", $"{system}: Renderer's choices", string.Join(" ", p.Values("renderer")) + ", " + p.Shown("renderer"));
                 p.Tab("Display & Graphics"); p.Shot("graphics-" + system.ToString().ToLowerInvariant()); var stops = Stops(p, "Display & Graphics"); p.S.Navigate("play"); p.S.ValidateSettingsForPlay();
                 Check(p.Text("display.ini") == file && stops.Contains("pacing") && stops.Contains("overlay"), $"{system}: what is not listed stays in the file");
                 p.S.ChangeSetting("volume", "50"); Check(p.Text("display.ini") == file.Replace("40", "50"), $"{system}: also when another row is changed", p.Text("display.ini"));
-                if (!mac) { p.S.ChangeSetting("renderer", "vulkan"); Check(p.Shown("renderer") == "Vulkan" && p.Text("display.ini").Contains("renderer = vulkan"), $"{system}: Vulkan is written"); }
+                if (windows) { p.S.ChangeSetting("renderer", "vulkan"); Check(p.Shown("renderer") == "Vulkan" && p.Text("display.ini").Contains("renderer = vulkan"), $"{system}: Vulkan is written"); }
             }
         }
         finally { ClassicSurface.RowsOf = here; }

@@ -17,7 +17,7 @@ static class BrowseChecks
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config", "skyline/plugins" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         var project = new OpenSmash.Core.Project(root, OpenSmash.Core.Project.CurrentPlatform);
-        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false);
         try
         {
