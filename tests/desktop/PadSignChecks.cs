@@ -66,6 +66,8 @@ static class PadSignChecks
             Type(Key.LeftAlt); Check(Shown() == "Xbox", "Alt alone is no reason to change"); Type(Key.H); Check(Shown() == "Keys", "a letter is"); Press(One, "dpup");
             for (int i = 1; i < 8; i++) { window.MouseMove(new(640 + i % 2, 640 + i % 3)); s.PollMenuPads(); if (Shown() != "Xbox") throw new Exception("FAIL signs: a trembling mouse takes the controller's signs away"); }
             Check(true, "a mouse that trembles on the table takes nothing away"); window.MouseMove(new(700, 660)); Check(s.Hints().Length == 0, "one that is moved does");
+            // (as after a game: the hidden window forgot the mouse, and hears of it where it rests as it shows again)
+            Press(One, "leftstick"); Set("_pointerWas", null); s.BackInSight(); window.MouseMove(new(500, 400)); window.MouseMove(new(500, 400)); Check(Shown() == "Xbox", "back after a game over a mouse that rests: still the controller's"); window.MouseMove(new(520, 400)); Check(s.Hints().Length == 0, "until it is moved");
             Press(One, "leftstick"); pads.List.Remove(One); s.FrozenTime += 1.1; s.PollMenuPads(); Check(Shown() == "Nintendo", "that controller is unplugged: those of the one still there");
             pads.List.Clear(); s.FrozenTime += 1.1; s.PollMenuPads(); Check(Shown() == "Keys", "that one as well: the keyboard's");
             pads.List.Add(One); s.FrozenTime += 1.1; s.PollMenuPads(); Check(Shown() == "Keys", "one that is only plugged in changes nothing before it is used");

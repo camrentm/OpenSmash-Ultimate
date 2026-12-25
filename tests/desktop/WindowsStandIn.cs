@@ -106,6 +106,8 @@ static class StandIn
     {
         var c = new Class(); c.proc = keep; c.name = "ssbu"; c.back = CreateSolidBrush(0x804020); RegisterClassW(ref c);
         IntPtr w = CreateWindowExW(0, "ssbu", "Stand-in game", 0x90000000, 0, 0, GetSystemMetrics(0), GetSystemMetrics(1), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        // (another window in sight above it, as Windows puts one into a program for input languages: the launcher must not take it for the game's)
+        c.name = "stand-in indicator"; RegisterClassW(ref c); CreateWindowExW(0x08000088, c.name, "", 0x90000000, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         // (the player's last input went to this window, not to the launcher: a key that does nothing)
         keybd_event(0x88, 0, 2, UIntPtr.Zero); SetForegroundWindow(w); File.WriteAllText(Path.Combine(root, "window"), Process.GetCurrentProcess().Id.ToString());
         var clock = Stopwatch.StartNew(); Msg m;
