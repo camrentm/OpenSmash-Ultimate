@@ -120,6 +120,20 @@ if(args.Contains("--place-edges"))
     try{PlaceEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--setup"))
+{   // (only setup's pages with keys, pad and pointer, SetupChecks.cs, and the first download, BootstrapChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-setup-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{Task.Run(()=>BootstrapChecks.Run(only,(ok,what)=>{if(!ok)throw new Exception("FAIL "+what);Console.WriteLine("PASS "+what);})).GetAwaiter().GetResult();SetupChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--odd-files"))
+{   // (only unusual folders handed to setup, OddFilesChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-odd-files-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{if(args.Length==5&&args[1]=="one"){Directory.Delete(only);OddFilesChecks.One(args[2],args[3],args[4]);}else OddFilesChecks.Run(only);}finally{if(Directory.Exists(only))Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--long-run"))
 {   // (only a launcher that stays open for days, and games started and ended in unusual order, LongRunChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-long-run-").FullName;
@@ -711,6 +725,7 @@ try
     PlayTriesChecks.Starts(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
+    OddFilesChecks.Run(root);
     SetupPadChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));

@@ -73,7 +73,7 @@ static class SetupChecks
         // a project of its own, not built yet
         string root = Path.Combine(temporary, "setup-pages", "OpenSmash"), games = Path.Combine(temporary, "setup-pages", "game"), keys = Path.Combine(temporary, "setup-pages", "keys");
         foreach (string folder in new[] { Path.Combine(root, "runtime"), Path.Combine(root, "tools"), Path.Combine(root, "config"), games, keys }) Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic");
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic"); File.WriteAllText(Path.Combine(games, "made up.nca"), "synthetic");
 
         var first = new Page(["--first-run"], root);
         try { FirstStart(first, temporary); } finally { first.Window.Close(); }
@@ -196,8 +196,8 @@ static class SetupChecks
         p.Window.Width = 1280; p.Window.Height = 720; p.Step();
         for (int n = 0; n < 14; n++) p.Press("dpdown"); Check(At() == "folder:use" && p.Hits.Any(h => h.Id == "folder:row:11"), "folders: Down goes through the whole list, then to the answers");
         p.Press("dpleft"); Check(At() == "folder:cancel", "folders: Left is Cancel"); p.Press("dpup"); Check(At() == "folder:row:11", "folders: Up goes back to the list");
-        p.Press("south"); Check(p.S.FolderAt == Path.Combine(over, "OpenSmash"), "folders: confirm opens one"); p.Press("east"); p.Press("start"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == over, "folders: Start takes the open one");
-        p.Press("south"); Check(p.S.FolderAt == over && At() == "folder:row:1", "folders: the one with the keys is chosen first"); p.Press("south"); p.Press("south"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: confirm twice takes it");
+        p.Press("south"); Check(p.S.FolderAt == Path.Combine(over, "OpenSmash"), "folders: confirm opens one"); p.Press("east"); p.Press("start"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: Start takes the open one, and the keys in it are found");
+        p.Press("south"); p.Press("east"); Check(p.S.FolderAt == over && At() == "folder:row:1", "folders: the one with the keys is chosen first"); p.Press("south"); p.Press("south"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: confirm twice takes it");
         p.Press("south"); for (int n = 0; n < 40 && p.S.FolderAt != ""; n++) p.Press("east"); Check(p.S.FolderAt == "" && p.Hits.All(h => h.Id != "folder:use"), "folders: at the top are this computer's places, and none is taken there");
         p.Press("east"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: back from there changes nothing"); p.Step();
     }

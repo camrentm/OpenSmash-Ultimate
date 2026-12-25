@@ -188,7 +188,8 @@ public sealed partial class MainWindow : Window
     Project RequireProject()=>_project??throw new InvalidOperationException("Choose an OpenSmash project folder first.");
     async Task ChooseProject()
     {
-        if(await PickFolder("Choose OpenSmash project","Use existing copy",file:Path.Combine("config","version.ini"),found:"OpenSmash found") is { } folder)SetProject(folder);
+        if(await PickFolder("Choose OpenSmash project","Use existing copy",file:Path.Combine("config","version.ini"),found:"OpenSmash found") is not { } folder)return;
+        if(ChosenFolders.OpenSmash(folder) is { } own)SetProject(own);else Surface.Alert("No OpenSmash here","Choose the folder that OpenSmash is in.");
     }
     async Task Action(string id)
     {
@@ -308,12 +309,15 @@ public sealed partial class MainWindow : Window
             Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
         Directory.CreateDirectory(p.PathIn("build","logs"));
         await EndFileCheck();if(Surface.IsInstalling)return;
+        using var alone=OneSetup.Begin(p);
+        if(alone==null){Surface.Alert("OpenSmash is being built already","Another launcher is building it in this folder. Go on there, or close it first.");return;}
+        ChosenFolders.Keep(p,options.Game,options.Keys,options.Firmware,options.Name);
         Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;var awake=new KeepAwake();
         try
         {
             exit=await ProcessRunner.Run(Commands.Install(p,options),line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,
                 logPath:p.PathIn("build","logs","installer_window.log"),inputReady:writer=>_installerInput=writer,
-                environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall));
+                environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall),started:alone.Runs);
             // (macOS: Metal makes its own shaders as it plays, ShadersDone; tools/shader_aot.py has nothing to do there.)
             if(exit==0&&p.IsBuilt&&options.Shaders&&p.Platform!=DesktopPlatform.Windows&&p.Platform!=DesktopPlatform.MacOS)
             {

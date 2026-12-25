@@ -11,7 +11,14 @@ public sealed record BootstrapResult(string ProjectFolder, string? Launcher, boo
 public sealed class ProjectBootstrap(HttpClient client)
 {
     const long MaxDownload = 4L << 30, MaxExpanded = 32L << 30;
-    public static string Destination(string parent) => Path.GetFullPath(Path.Combine(parent, "OpenSmash"));
+    /// <summary>a folder of its own in the chosen one; the chosen one itself when it is an OpenSmash, or an empty folder of that name</summary>
+    public static string Destination(string parent)
+    {
+        string at = Path.TrimEndingDirectorySeparator(Path.GetFullPath(parent));
+        try { if (Project.IsProject(at) || Path.GetFileName(at).Equals("OpenSmash", StringComparison.OrdinalIgnoreCase) && Directory.Exists(at) && !Directory.EnumerateFileSystemEntries(at).Any()) return at; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return Path.Combine(at, "OpenSmash");
+    }
 
     public async Task<BootstrapResult> Install(string parent, BootstrapSource source, LauncherDeployment launcher,
         Action<BootstrapProgress> progress, CancellationToken cancellation)
