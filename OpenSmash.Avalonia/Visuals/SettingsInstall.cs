@@ -14,7 +14,7 @@ public sealed partial class ClassicSurface
         Still(g, key, x, y, w, _installCard.H, 24 * _s, (d, l, t) => PaintInstallCard(d, l, t, w, mark, title, facts, text, tone, bad, measure: false));
         if (InstallPicture(w) is var pw && pw > 0)
         {
-            art ??= mark; if (_installArt.Name != art) _installArt = (art, Now);
+            art ??= mark; if (_installArt.Name != art && !_warming) _installArt = (art, Now);   // (a neighbour painted ahead does not make this one come in again)
             float cx = x + 28 * _s + pw / 2, cy = y + (50 * _s + _installCard.H) / 2, size = 92 * _s;
             if (art == "retry" && Lively)
             {   // (work going on: the arrow goes round)

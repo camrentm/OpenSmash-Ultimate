@@ -39,6 +39,7 @@ public sealed partial class ClassicSurface
     {
         if (_used == UsedLast.Keys)
             return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.PageDown => "PgDn", Key.Delete => "Del", Key.H or Key.S => key.ToString(), Key.Left or Key.Right or Key.Up or Key.Down => key.ToString(), _ => "" } is { Length: > 0 } cap ? new(SignSet.Keys, cap, cap is "Enter" or "Left" or "Right" or "Up" or "Down" ? "" : cap) : null;
+        if (StartingGame && PadsTaken) return null;   // (the game has the controllers: none is read here)
         return _used == UsedLast.Pad && _usedPad is { } pad && ControlFor(pad, key) is { Length: > 0 } control ? SignOn(pad, control) : null;
     }
     internal static Sign SignOn(PadDevice pad, string control)
@@ -250,13 +251,14 @@ public sealed partial class ClassicSurface
         if (_board != null)
         {
             if (!pad) { does[Key.Enter] = "Done"; does[Key.Escape] = "Cancel"; return; }
-            does[Key.Enter] = "Select"; does[Key.Escape] = _board.Text.Length == 0 ? "Back" : "Delete"; does[Key.F10] = "Done"; if (!_board.Code) does[Key.Space] = "Space bar";
+            does[Key.Enter] = "Select"; does[Key.Escape] = BoardBacksOut ? "Cancel" : "Delete"; does[Key.F10] = "Done"; if (!_board.Code) does[Key.Space] = "Space bar";
             return;
         }
         if (_folders is { } folders)
         {
             does[Key.Enter] = FolderRowAt(folders) is >= 0 and var row && row < folders.Rows.Count && !folders.Rows[row].File ? "Open" : "Select"; does[Key.Escape] = folders.At == "" ? "Cancel" : "Back";
             if (pad && folders.Ready) does[Key.F10] = folders.Files != null ? "Add" : "Use this folder";
+            if (pad && folders.Rows.Count > FolderRows) does[Key.Home] = "Page";
             return;
         }
         if (ReplayReady && !HasPrompt)
@@ -298,12 +300,12 @@ public sealed partial class ClassicSurface
         if (mod && _modLines[_sel - ModActionCount].Pick) does[Key.F10] = "Versions";
         if (PadQuits) does[Key.F10] = "Quit";
         if (PresetToPlay != null) does[Key.F10] = "Play";   // (PresetsArtwork.cs)
-        if (PadFindHere && _view is not ("mods" or "mods_browser")) does[Key.F3] = "Search";   // (Mods has the button in its search box, Browse mods all of its signs beside what they do)
+        // (the search is not told here: every page that has one shows its button in the search box)
         if (PadJumps && _view != "mods_browser") does[Key.Home] = "Page";
     }
 
     // What back answers in the box that is asked now, and the word on that answer. null: it has to be answered another way.
-    (string Id, string Word)? BackAnswer => _presetAsk != "" ? ("ps:ask:cancel", "Cancel") : _modal is { } m ? m.BackIsYes ? ("modal:yes", m.Yes) : m.No != "" ? ("modal:no", m.No) : ("", "Close")
+    (string Id, string Word)? BackAnswer => _presetAsk != "" ? ("ps:ask:cancel", "Cancel") : _modal is { } m ? m.BackIsYes || m is { No: "", Mid: "", Also: "", OnYes: null } ? ("modal:yes", m.Yes) : m.No != "" ? ("modal:no", m.No) : ("", "Close")
         : _newModsPrompt ? null : _pluginPrompt ? ("plugin_prompt:cancel", _pluginPromptPlays ? "Cancel" : "Later") : _rebuildPrompt ? ("rebuild_prompt:cancel", "Cancel") : _shaderPrompt ? ("shader_prompt:later", "Later")
         : _updatePrompt ? ("update_prompt:later", "Remind later") : _sharePrompt ? ("share_prompt:cancel", "Close") : _checkModsPrompt ? ("check_prompt:close", "Close") : null;
 

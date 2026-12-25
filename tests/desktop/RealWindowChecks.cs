@@ -17,7 +17,7 @@ using OpenSmash.Visuals;
 // --real-window: the launcher in a real window on a Windows desktop, with what only Windows does: the game's window over it and
 // gone again, real keys, files another program holds, the tools' and the installer's processes. About a minute; the PC should not
 // be used meanwhile. Every check runs, and what failed is listed at the end. OPENSMASH_TEST_SCREENSHOT=<folder>/x.png keeps
-// pictures of the screen.
+// pictures of the screen. --real-window "<part>" runs only that part.
 [SupportedOSPlatform("windows6.1")]
 static class RealWindowChecks
 {
@@ -35,7 +35,7 @@ static class RealWindowChecks
 
     static readonly List<string> failed = [];
     internal static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) failed.Add(what); }
-    static string? pictures; static int pictured;
+    static string? pictures; static int pictured, unhandled; static bool closing;
     internal static void Picture(string name)
     {
         if (pictures == null) return; Directory.CreateDirectory(pictures);
@@ -55,6 +55,7 @@ static class RealWindowChecks
 
     static void Measure()
     {
+        string? only = Environment.GetCommandLineArgs().SkipWhile(a => a != "--real-window").Skip(1).FirstOrDefault();
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash real ' & é " + Guid.NewGuid().ToString("N")[..8]);
         foreach (string d in new[] { "tools", "runtime", "build", "config", "dump/modules" }) Directory.CreateDirectory(Path.Combine(root, d));
         string In(string file) => Path.Combine(root, file.Replace('/', '\\'));
@@ -74,6 +75,7 @@ static class RealWindowChecks
         void Key(byte k) { keybd_event(k, 0, 0, UIntPtr.Zero); keybd_event(k, 0, 2, UIntPtr.Zero); }
         async Task Part(string name, Func<Task> part)
         {
+            if (only != null && name != only && name is not ("opening" or "closing")) return;
             var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name);
             try { await part(); } catch (Exception e) { Check(false, name + ": " + e); }
             Console.WriteLine($"   ({c.Elapsed.TotalSeconds:0.0} s)");
@@ -130,6 +132,29 @@ static class RealWindowChecks
                     Check(await Until(() => IsWindowVisible(hwnd), 15), "behind: back"); clock.Restart(); int painted = s.Painted; await Until(() => s.Painted > painted + 1, 5); Console.WriteLine($"   painted again after {clock.ElapsedMilliseconds} ms"); await play; await Task.Delay(1500); Picture("behind-back");
                     Key(0x0D); await Task.Delay(900); Check(Get<string>("_playOpen") != "", "behind: the keys work after the game"); Key(0x1B); await Task.Delay(700); Console.WriteLine("   after: " + Holds());
                     if (web) { s.Navigate("mods_browser"); s.EnsureMarketplace(); Check(await Until(() => Web() > 0, 15), "behind: Browse mods opens again"); await Task.Delay(2500); Picture("browse-again"); s.Navigate("play"); await Task.Delay(400); }
+                });
+                await Part("leaving", async () =>
+                {   // Browse mods closed while the web view still builds itself, which takes it a second or so, and opened again at once
+                    var close = typeof(ClassicSurface).GetMethod("CloseMarketplace", Any)!; var left = typeof(ClassicSurface).GetField("_marketplaceLeft", Any);
+                    var others = Process.GetProcessesByName("msedgewebview2").Select(p => { using (p) return p.Id; }).ToHashSet();
+                    int Web() => Process.GetProcessesByName("msedgewebview2").Count(p => { using (p) return !others.Contains(p.Id); });
+                    void Open() { s.Navigate("mods_browser"); s.EnsureMarketplace(); }
+                    void Leave() { s.Navigate("play"); close.Invoke(s, []); }
+                    Open(); if (!await Until(() => s.MarketplaceIsReady, 15)) { Console.WriteLine("SKIP leaving: no web view here (" + Get<string>("_marketplaceError") + ")"); return; }
+                    Leave(); int before = unhandled, rounds = 0;
+                    foreach (bool again in new[] { false, true })
+                        foreach (int ms in new[] { 0, 5, 15, 30, 50, 80, 120, 160, 200, 250, 300, 350, 400, 500, 600, 700, 850, 1000, 1200, 1500 })
+                        {
+                            Open(); if (ms > 0) await Task.Delay(ms); Leave(); rounds++;
+                            if (again) { Open(); await Task.Delay(ms / 2 + 1); Leave(); }
+                            // (every other time from nothing, as the first time after the launcher starts)
+                            if (rounds % 2 == 0) await Until(() => Web() == 0, 6); else await Task.Delay(150);
+                        }
+                    await Task.Delay(1500); Check(unhandled == before, $"leaving: {rounds} times while it opens, {unhandled - before} errors");
+                    Check(await Until(() => Web() == 0 && left?.GetValue(s) == null, 10), $"leaving: nothing of it stays ({Web()} processes)");
+                    Open(); await Task.Delay(60); Leave(); Open(); var c = Stopwatch.StartNew();
+                    Check(await Until(() => s.MarketplaceIsReady, 15) && Get<string>("_marketplaceError") == "", $"leaving: and opened again right after, the page is there after {c.Elapsed.TotalSeconds:0.0} s {Get<string>("_marketplaceError")}");
+                    await Task.Delay(1500); Picture("browse-after-leaving"); Leave(); Check(await Until(() => Web() == 0, 10), $"leaving: and gone again ({Web()} processes)");
                 });
                 await Part("folders", async () =>
                 {
@@ -206,12 +231,14 @@ static class RealWindowChecks
                     for (int i = 0; i < tabs.Length; i++) { typeof(ClassicSurface).GetMethod("OpenSettingsPage", Any)!.Invoke(s, [i]); await Look("settings-" + new string([.. $"{i}-{tabs.GetValue(i)!.GetType().GetProperty("Name")?.GetValue(tabs.GetValue(i)) ?? tabs.GetValue(i)!.GetType().GetField("Name")?.GetValue(tabs.GetValue(i))}".Where(c => char.IsLetterOrDigit(c) || c == '-')])); }
                     s.Navigate("sticks"); await Look("sticks"); s.Navigate("play"); await Task.Delay(500);
                 });
-                await Part("closing", async () => { window.Close(); await Task.Delay(400); Check(!IsWindowVisible(hwnd), "close: gone"); });
+                // (with Browse mods just opened: its web view loses its window, and says so to the window's thread)
+                await Part("closing", async () => { s.Navigate("mods_browser"); s.EnsureMarketplace(); await Task.Delay(60); closing = true; window.Close(); await Task.Delay(2500); Check(!IsWindowVisible(hwnd), "close: gone"); });
             }
             catch (Exception error) { Check(false, error.ToString()); }
             finally { stop.Cancel(); }
         }
-        Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; if (LauncherCrash.Expected(e.Exception)) Console.WriteLine("   expected: " + e.Exception.Message); else Check(false, "unhandled: " + e.Exception); };
+        // (strict, unlike the launcher itself: a page that is left must not bring the web view to throw at all)
+        Dispatcher.UIThread.UnhandledException += (_, e) => { if (closing && ClassicSurface.IsWebViewStart(e.Exception)) { Console.WriteLine("   the web view's own error while closing: " + e.Exception.Message); return; /* (the launcher's to handle: this ends the test otherwise) */ } unhandled++; Check(false, "unhandled: " + e.Exception); e.Handled = true; };
         try { window.Show(); Go(); Dispatcher.UIThread.MainLoop(stop.Token); }
         finally { for (int i = 0; i < 20; i++) try { Directory.Delete(root, true); break; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (i == 19 && !e.Message.Contains("SDL3-")) Check(false, "the test's folder is still held: " + e.Message); Thread.Sleep(200); } }
     }

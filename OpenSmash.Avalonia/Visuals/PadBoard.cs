@@ -51,11 +51,12 @@ public sealed partial class ClassicSurface
     }
     void BoardDelete() { if (_board!.Text == "") { Bump(Key.Left); return; } Sound(MenuSound.Erase); if (_board.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
     double _boardDeleted = -9;   // (when a controller last deleted there)
+    bool BoardBacksOut => _board is { Text: "" };
     void BoardKeyDown(Key key)
     {
         // (a controller's back deletes; on an empty box it closes without saving, so that back leads back here too. Not in a row
         // of quick presses: the one after the last letter would close it, and the next would leave the page.)
-        if (key == Key.Escape && _padKey && _board!.Text.Length == 0 && Now - _boardDeleted > .5) { _boardDeleted = -9; Activate("key:cancel"); }
+        if (key == Key.Escape && _padKey && BoardBacksOut && Now - _boardDeleted > .5) { _boardDeleted = -9; Activate("key:cancel"); }
         else if (key == Key.Escape && _padKey) { if (_board!.Text.Length > 0) _boardDeleted = Now; BoardDelete(); }
         else if (key == Key.Escape) Activate("key:cancel");
         else if (key == Key.Back) BoardDelete();

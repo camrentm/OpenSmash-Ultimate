@@ -230,6 +230,6 @@ public sealed partial class ClassicSurface
     {
         AddHit("check_prompt:block", 0, 0, W, H);
         Ask(g, W, H, new("check", "Check mods", [(_checkModsText, 17)],
-            _checkModsUpdates.Count > 0 ? [new("check_prompt:close", "Close"), new("check_prompt:install", "Install updates", true)] : [new("check_prompt:close", "Close")], 760));
+            _checkModsUpdates.Count > 0 ? [new("check_prompt:close", "Close"), new("check_prompt:install", "Install updates", true)] : [new("check_prompt:close", "Close", true)], 760));
     }
 }

@@ -27,9 +27,11 @@ if cmd=='status':
  while time.time()<end and (root/'slow').exists():time.sleep(.05)
  print((root/'status.json').read_text())
 elif cmd=='apply' and (root/'fail-apply').exists():print('LOG working');print('RESULT '+json.dumps({'ok':False,'error':'The mod Example is damaged.'}));sys.exit(1)
-else:print('RESULT '+json.dumps({'ok':True}))
+else:
+ if cmd in ('apply','vanilla') and (root/'slow-apply').exists():time.sleep(float((root/'slow-apply').read_text()))
+ print('RESULT '+json.dumps({'ok':True}))
 """;
-    const string Game = """
+    internal const string Game = """
 cd "$(dirname "$0")/../.."
 case "$(cat game)" in
  plays) sleep .3; echo "[gfx] window ready (stand-in)"; sleep 2; exit 0;;
