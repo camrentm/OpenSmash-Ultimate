@@ -17,7 +17,7 @@ static class LongRunChecks
     static readonly List<string> Failed = [];
     static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) Failed.Add(what); }
 
-    static TimeSpan _gone; static double _fast = 1; static readonly Stopwatch Real = Stopwatch.StartNew(); static readonly DateTime Began = DateTime.UtcNow;
+    static TimeSpan _gone; static double _fast = 1; static int _looks; static readonly Stopwatch Real = Stopwatch.StartNew(); static readonly DateTime Began = DateTime.UtcNow;
     static readonly string[] Variables = [Notices.Variable, "SSBU_OFFICIAL_LOBBY", "OPENSMASH_SUPABASE_URL", "OPENSMASH_SUPABASE_KEY", "OPENSMASH_GITHUB_API", "OPENSMASH_GITHUB_WEB", "OPENSMASH_UPDATE_CHANNEL", Account.TicketReuseVariable];
     const string Mine = "1111111111111111111111111111111111111111", Newer = "2222222222222222222222222222222222222222", Repo = "/repos/OpenSmash-Ultimate/OpenSmash-Ultimate";
 
@@ -28,7 +28,7 @@ static class LongRunChecks
         {
             foreach (var (name, value) in new[] { (Notices.Variable, net.At + "/notices/launcher.json"), ("SSBU_OFFICIAL_LOBBY", "127.0.0.1:" + net.Port), ("OPENSMASH_SUPABASE_URL", net.At), ("OPENSMASH_SUPABASE_KEY", "test"),
                 ("OPENSMASH_GITHUB_API", net.At), ("OPENSMASH_GITHUB_WEB", net.At), ("OPENSMASH_UPDATE_CHANNEL", "main"), (Account.TicketReuseVariable, "0") }) Environment.SetEnvironmentVariable(name, value);
-            SteadyClock.Pc = () => Began + Real.Elapsed * _fast + _gone;
+            SteadyClock.Pc = () => { if (!Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref _looks); return Began + Real.Elapsed * _fast + _gone; };
             Questions(Path.Combine(temporary, "questions"));
             Days(Path.Combine(temporary, "days"), net);
             Session(Path.Combine(temporary, "session"), net);
@@ -52,12 +52,17 @@ static class LongRunChecks
         Put("tools/linux/play.sh", "cd \"$(dirname \"$0\")/../..\"\necho x >> started\necho \"[gfx] window ready (stand-in)\"\nexec build-linux/ssbu \"$(cat seconds)\"\n"); Put("seconds", "1");
     }
     static MainWindow Opened(string root) { var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 640, Height = 360 }; window.Show(); window.Surface.FrozenTime = 10; return window; }
-    static bool Wait(Func<bool> done, double seconds = 20) { var clock = Stopwatch.StartNew(); while (!done()) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(4); if (clock.Elapsed.TotalSeconds > seconds) return false; } return true; }
+    static bool Wait(Func<bool> done, double seconds = 60) { var clock = Stopwatch.StartNew(); while (!done()) { Dispatcher.UIThread.RunJobs(); Thread.Sleep(4); if (clock.Elapsed.TotalSeconds > seconds) return false; } return true; }
     static object? Call(MainWindow window, string method, params object?[] with) => typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, with);
-    static void Do(MainWindow window, string method, params object?[] with) { var task = (Task)Call(window, method, with)!; if (!Wait(() => task.IsCompleted, 40)) throw new TimeoutException("FAIL " + method); task.GetAwaiter().GetResult(); }
+    static void Do(MainWindow window, string method, params object?[] with) { var task = (Task)Call(window, method, with)!; if (!Wait(() => task.IsCompleted, 120)) throw new TimeoutException("FAIL " + method); task.GetAwaiter().GetResult(); }
     static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, Any)!.GetValue(of)!;
     static string Says(ClassicSurface s, string part = "Title") => Field<object?>(s, "_modal") is { } m ? (string)m.GetType().GetField(part)!.GetValue(m)! : "";
     static void Still(double seconds) { var clock = Stopwatch.StartNew(); Wait(() => clock.Elapsed.TotalSeconds > seconds, seconds + 5); }
+    // What the launcher asked by itself is answered; and the ticket's renewal waits by the clock again (it looks at it every OnlinePass.Look, off
+    // the window's thread; one moved forward before that wait began would be no time gone by for it).
+    static bool Asks(MainWindow window) { Call(window, "ConnectionTick"); return Field<bool>(window, "_askingAgain"); }
+    static void Settled(MainWindow window) { if (!Wait(() => !Field<bool>(window, "_askingAgain"))) throw new TimeoutException("FAIL still asking"); }
+    static void Dozes() { int from = Volatile.Read(ref _looks); if (!Wait(() => Volatile.Read(ref _looks) >= from + 5)) throw new TimeoutException("FAIL nothing waits by the clock"); }
 
     static void Questions(string root)
     {
@@ -85,27 +90,32 @@ static class LongRunChecks
     static void Days(string root, StandIn net)
     {
         Made(root); net.Way = Way.Good;
-        net.Text["/notices/launcher.json"] = (Posts(Post("one"), Post("soon-over", $",\"until\":\"{DateTime.UtcNow.AddSeconds(6):O}\"")), "\"a\""); net.Text[Repo + "/commits/main"] = (Mine, "");
-        var window = Opened(root); var s = window.Surface; string Ids() => string.Join(",", Field<List<Notice>>(s, "_news").Select(n => n.Id)); string Update() => Field<string>(s, "_updateState");
-        Do(window, "NewsRefresh", false); Do(window, "CheckUpdates", false, false); Call(window, "ConnectionTick");
+        net.Text[Repo + "/commits/main"] = (Mine, ""); MainWindow window; DateTime until;
+        for (int left = 6; ; left *= 2)   // (the news go by the PC's own date: a machine that needs longer to open gets a post that lasts longer)
+        {
+            until = DateTime.UtcNow.AddSeconds(left); net.Text["/notices/launcher.json"] = (Posts(Post("one"), Post("soon-over", $",\"until\":\"{until:O}\"")), "\"a" + left + "\"");
+            window = Opened(root); Do(window, "NewsRefresh", false); if (DateTime.UtcNow < until || left > 200) break; window.Close();
+        }
+        var s = window.Surface; string Ids() => string.Join(",", Field<List<Notice>>(s, "_news").Select(n => n.Id)); string Update() => Field<string>(s, "_updateState");
+        Do(window, "CheckUpdates", false, false); Call(window, "ConnectionTick"); Settled(window);
         Check(Ids() == "one,soon-over" && Update() == "uptodate", "days: opened with the news and no update");
-        net.Asked.Clear(); _gone += TimeSpan.FromMinutes(20); Call(window, "ConnectionTick"); Still(.3); Check(net.Asked.IsEmpty, "days: after twenty minutes nothing is asked for again");
+        net.Asked.Clear(); _gone += TimeSpan.FromMinutes(20); bool asks = Asks(window); Still(.3); Check(!asks && net.Asked.IsEmpty, "days: after twenty minutes nothing is asked for again");
 
         // back at the PC after it slept
-        Still(6); _gone += TimeSpan.FromHours(9); Call(window, "ConnectionTick");
-        Check(Wait(() => Ids() == "one", 5), "days: a post whose time is over is gone, although the news are the same (" + Ids() + ")");
-        net.Text["/notices/launcher.json"] = (Posts(Post("two"), Post("one")), "\"b\""); Still(.6); net.Text[Repo + "/commits/main"] = (Newer, ""); net.Text[Repo + "/compare/" + Mine + "..." + Newer] = ("{\"status\":\"ahead\",\"ahead_by\":3}", "");
-        window.WindowState = WindowState.Minimized; net.Asked.Clear(); _gone += TimeSpan.FromHours(30); Call(window, "ConnectionTick"); Still(.3); Check(net.Asked.IsEmpty, "days: a minimized launcher asks for nothing " + string.Join(" ", net.Asked));
+        Wait(() => DateTime.UtcNow > until, 500); _gone += TimeSpan.FromHours(9); Call(window, "ConnectionTick");
+        Check(Wait(() => Ids() == "one"), "days: a post whose time is over is gone, although the news are the same (" + Ids() + ")");
+        Settled(window); net.Text["/notices/launcher.json"] = (Posts(Post("two"), Post("one")), "\"b\""); net.Text[Repo + "/commits/main"] = (Newer, ""); net.Text[Repo + "/compare/" + Mine + "..." + Newer] = ("{\"status\":\"ahead\",\"ahead_by\":3}", "");
+        window.WindowState = WindowState.Minimized; net.Asked.Clear(); _gone += TimeSpan.FromHours(30); asks = Asks(window); Still(.3); Check(!asks && net.Asked.IsEmpty, "days: a minimized launcher asks for nothing " + string.Join(" ", net.Asked));
         window.WindowState = WindowState.Normal; Call(window, "ConnectionTick");
-        Check(Wait(() => Ids() == "two,one", 5), "days: a post of yesterday is there when the player comes back (" + Ids() + ")");
-        Check(Wait(() => Update() == "available", 5) && !s.OperationRunning, "days: and so is an update, which does not begin by itself (" + Update() + ")");
+        Check(Wait(() => Ids() == "two,one"), "days: a post of yesterday is there when the player comes back (" + Ids() + ")");
+        Check(Wait(() => Update() == "available") && !s.OperationRunning, "days: and so is an update, which does not begin by itself (" + Update() + ")");
 
-        net.Text["/notices/launcher.json"] = (Posts(Post("three")), "\"d\""); s.Navigate("settings"); Still(.6); _gone += TimeSpan.FromHours(9); Call(window, "ConnectionTick"); Still(.4); bool held = Ids() == "two,one"; s.Navigate("play"); Call(window, "ConnectionTick");
-        Check(held && Wait(() => Ids() == "three", 5), "days: not while the settings are open, where Update is, but once they are left"); Still(.6);
+        net.Text["/notices/launcher.json"] = (Posts(Post("three")), "\"d\""); Settled(window); s.Navigate("settings"); _gone += TimeSpan.FromHours(9); asks = Asks(window); Still(.4); bool held = !asks && Ids() == "two,one"; s.Navigate("play"); Call(window, "ConnectionTick");
+        Check(held && Wait(() => Ids() == "three"), "days: not while the settings are open, where Update is, but once they are left"); Settled(window);
 
         // the same without a connection: what was known stays
-        net.Way = Way.Gone; string? commit = Field<string?>(window, "_releaseCommit"); _gone += TimeSpan.FromHours(9); Call(window, "ConnectionTick"); Still(1);
-        Check(Ids() == "three" && Update() == "available", "days: without a connection what was known stays"); net.Way = Way.Good; window.Close();
+        net.Way = Way.Gone; string? commit = Field<string?>(window, "_releaseCommit"); _gone += TimeSpan.FromHours(9); asks = Asks(window); Settled(window);
+        Check(asks && Ids() == "three" && Update() == "available", "days: without a connection what was known stays"); net.Way = Way.Good; window.Close();
 
         // the release whose commit was found is still the one that Update installs
         Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", null); net.Text[Repo + "/releases/latest"] = ("{\"tag_name\":\"v99.0.0\"}", ""); net.Text[Repo + "/commits/v99.0.0"] = (Newer, "");
@@ -120,16 +130,16 @@ static class LongRunChecks
         else File.WriteAllText(file, "first");
         net.Text["/auth/v1/token"] = ("{\"access_token\":\"x\",\"refresh_token\":\"second\",\"expires_in\":3600,\"user\":{\"id\":\"id1\"}}", ""); net.Text["/rest/v1/profiles"] = ("[{\"username\":\"Tester\",\"tag\":1}]", "");
         net.Text["/rest/v1/rpc/lobby_ticket"] = ($"\"id1|Tester|{now + 14400}|{now}.x\"", ""); OnlinePass.Look = TimeSpan.FromMilliseconds(100);
-        var window = Opened(root); var c = window.Surface.Community; window.AccountInit(root); _ = window.AccountTakeUp(root);
-        Check(Wait(() => c.SignedIn && net.Count("lobby_ticket") > 0), "session: taken up"); Still(.5); int had = net.Count("lobby_ticket");
-        _gone += TimeSpan.FromHours(8); Check(Wait(() => net.Count("lobby_ticket") > had, 5), "session: after a night asleep the game's ticket is renewed at once, not an hour later");
-        window.Surface.Navigate("profile"); Still(.3); Call(window, "ConnectionTick"); Still(.5); var loaded = Field<DateTime>(window, "_accountLoadedAt"); _gone += TimeSpan.FromHours(5); Call(window, "ConnectionTick"); Still(.5);
-        Check(Field<DateTime>(window, "_accountLoadedAt") - loaded > TimeSpan.FromHours(4), "session: Profile left open asks for the player's own points again"); window.Surface.Navigate("play");
+        var window = Opened(root); var c = window.Surface.Community; window.AccountInit(root); var taken = window.AccountTakeUp(root);
+        Check(Wait(() => c.SignedIn && net.Count("lobby_ticket") > 0 && taken.IsCompleted), "session: taken up"); Dozes(); int had = net.Count("lobby_ticket");
+        _gone += TimeSpan.FromHours(8); Check(Wait(() => net.Count("lobby_ticket") > had), "session: after a night asleep the game's ticket is renewed at once, not an hour later");
+        window.Surface.Navigate("profile"); DateTime Loaded() => Field<DateTime>(window, "_accountLoadedAt"); Do(window, "AccountLoadGsp", root); Call(window, "ConnectionTick"); Settled(window); var loaded = Loaded(); _gone += TimeSpan.FromHours(5); Call(window, "ConnectionTick");
+        Check(Wait(() => Loaded() - loaded > TimeSpan.FromHours(4)) && SteadyClock.UtcNow - loaded < TimeSpan.FromHours(6), "session: Profile left open asks for the player's own points again"); Settled(window); window.Surface.Navigate("play");
         // the token was used by another program of this player (--online-pass), which wrote the next one: that is no end
         net.Codes["/auth/v1/token"] = 400; string good = net.Text["/auth/v1/token"].Body; net.Text["/auth/v1/token"] = ("{\"error\":\"invalid_grant\"}", "");
-        net.Way = Way.Page; _gone += TimeSpan.FromHours(8); Still(1); Check(c.SignedIn && File.Exists(file), "session: a network with a sign-in page of its own ends nothing");
+        net.Way = Way.Page; Dozes(); had = net.Count("/auth/v1/token"); _gone += TimeSpan.FromHours(8); bool tried = Wait(() => net.Count("/auth/v1/token") > had); Dozes(); Check(tried && c.SignedIn && File.Exists(file), "session: a network with a sign-in page of its own ends nothing");
         net.Way = Way.Good; _gone += TimeSpan.FromHours(8);
-        Check(Wait(() => !c.SignedIn, 5) && !File.Exists(file), "session: one that was ended elsewhere is seen while the launcher is open, not at its next start"); window.Close(); OnlinePass.Look = TimeSpan.FromMinutes(1);
+        Check(Wait(() => !c.SignedIn && !File.Exists(file)), "session: one that was ended elsewhere is seen while the launcher is open, not at its next start"); window.Close(); OnlinePass.Look = TimeSpan.FromMinutes(1);
         net.Codes.Clear(); net.Text["/auth/v1/token"] = (good, "");
     }
 
@@ -137,22 +147,23 @@ static class LongRunChecks
     {
         Made(root); string In(string file) => Path.Combine(root, file); string user = (string)typeof(CompleteSave).GetField("User", BindingFlags.Static | Any)!.GetValue(null)!, work = In("save/" + user + ".work.");
         // a game that ended with the power: its number is another program's since
-        Directory.CreateDirectory(work + "0"); Thread.Sleep(3000); using var other = Process.Start("/bin/sleep", "30")!; Directory.Move(work + "0", work + other.Id);
+        Directory.CreateDirectory(work + "0"); Thread.Sleep(3000); using var other = Process.Start("/bin/sleep", "300")!; Directory.Move(work + "0", work + other.Id);
         Check(!CompleteSave.GameRunning(root), "leftover: a crashed game's number that is another program's now is no open game"); Directory.Delete(work + other.Id);
         Directory.CreateDirectory(work + other.Id); Check(CompleteSave.GameRunning(root), "leftover: one that is younger than its program is"); Directory.Delete(work + other.Id); other.Kill();
 
         // the launcher is gone (crashed, or ended in Task Manager) and opened again while its game runs
-        File.WriteAllText(In("seconds"), "6"); var first = Opened(root); first.Surface.SetLaunchMode("mods"); var play = (Task)Call(first, "Play")!;
+        // (that game goes on until "over" is there, not for a time)
+        string script = File.ReadAllText(In("tools/linux/play.sh")); File.WriteAllText(In("tools/linux/play.sh"), script.Replace("exec build-linux/ssbu \"$(cat seconds)\"", "build-linux/ssbu 300 &\nwhile [ ! -e over ] && kill -0 $!; do sleep .05; done\nkill $!\nwait $!\nexit 0")); var first = Opened(root); first.Surface.SetLaunchMode("mods"); var play = (Task)Call(first, "Play")!;
         Check(Wait(() => !first.IsVisible), "reopened: the first launcher's game runs");
         var second = Opened(root); second.Surface.SetLaunchMode("mods"); Do(second, "Play");
         Check(Says(second.Surface) == "The game is already open" && File.ReadAllLines(In("started")).Length == 1, "reopened: it starts no second game over the first (" + Says(second.Surface) + ", " + File.ReadAllLines(In("started")).Length + " started)"); second.Surface.Activate("modal:yes");
-        Wait(() => play.IsCompleted); File.WriteAllText(In("seconds"), "0.3"); int was = File.ReadAllLines(In("started")).Length; Do(second, "Play");
+        File.WriteAllText(In("over"), ""); Wait(() => play.IsCompleted); File.Delete(In("over")); File.WriteAllText(In("tools/linux/play.sh"), script); File.WriteAllText(In("seconds"), "0.3"); int was = File.ReadAllLines(In("started")).Length; Do(second, "Play");
         Check(File.ReadAllLines(In("started")).Length == was + 1 && !second.Surface.HasPrompt, "reopened: and one once that is closed"); first.Close(); second.Close();
 
         // plugins are built for minutes, with nobody at the PC
         string bin = In("bin"), path = Environment.GetEnvironmentVariable("PATH")!; Directory.CreateDirectory(bin); File.WriteAllText(Path.Combine(bin, "systemd-inhibit"), "#!/bin/sh\necho x >> \"${0%/bin/*}/awake\"\n"); File.SetUnixFileMode(Path.Combine(bin, "systemd-inhibit"), (UnixFileMode)0b111_101_101);
         var builds = Opened(root); Environment.SetEnvironmentVariable("PATH", bin + ":" + path);
-        try { Do(builds, "ModCommand", "build", null, true); Check(Wait(() => File.Exists(In("awake")), 3), "builds: the PC stays awake while plugins are built"); File.Delete(In("awake")); Do(builds, "ModCommand", "apply", null, false); Still(.3); Check(!File.Exists(In("awake")), "builds: the moment before each start asks for nothing"); }
+        try { Do(builds, "ModCommand", "build", null, true); Check(Wait(() => File.Exists(In("awake"))), "builds: the PC stays awake while plugins are built"); File.Delete(In("awake")); Do(builds, "ModCommand", "apply", null, false); Still(.3); Check(!File.Exists(In("awake")), "builds: the moment before each start asks for nothing"); }
         finally { Environment.SetEnvironmentVariable("PATH", path); builds.Close(); }
 
         // a month of evenings leaves what one did
@@ -169,7 +180,7 @@ static class LongRunChecks
         Made(root); string In(string file) => Path.Combine(root, file); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", null); net.Way = Way.Good;
         net.Text[Repo + "/releases/latest"] = ("{\"tag_name\":\"v99.0.0\"}", ""); net.Text[Repo + "/commits/v99.0.0"] = (Newer, ""); net.Text[Repo + "/compare/" + Mine + "..." + Newer] = ("{\"status\":\"ahead\",\"ahead_by\":3}", "");
         File.WriteAllText(In("tools/linux/install.sh"), "cd \"$(dirname \"$0\")/../..\"\necho x > updated\nexit 1\n");
-        using var game = Process.Start(new ProcessStartInfo(In("build-linux/ssbu"), "60") { WorkingDirectory = root })!; Thread.Sleep(300);
+        using var game = Process.Start(new ProcessStartInfo(In("build-linux/ssbu"), "300") { WorkingDirectory = root })!; Wait(() => CompleteSave.GameRunning(root));
         var window = Opened(root); Do(window, "CheckUpdates", true, false);
         Check(!File.Exists(In("updated")) && Field<string>(window.Surface, "_updateState") == "available" && !window.Surface.HasPrompt, "update: a launcher opened beside a running game shows it, and does not install it under the game"); window.Close();
         window = Opened(root); File.WriteAllText(In("tools/build_game.py"), "open('built','w')\n"); File.WriteAllText(In("tools/data_location.py"), "open('moved','w')\n");

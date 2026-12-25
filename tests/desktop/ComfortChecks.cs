@@ -88,23 +88,23 @@ static class ComfortChecks
         // ---- work that is left alone for a while keeps the PC awake, as the first build does (Linux: a stand-in for systemd-inhibit says when it is asked) ----
         if (OperatingSystem.IsLinux())
         {
-            string bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, note = Path.Combine(root, "awake"), stand = Path.Combine(bin, "systemd-inhibit"), path = Environment.GetEnvironmentVariable("PATH")!;
-            string shNote = note.Replace("'", "'\\''"), pyNote = note.Replace("\\", "\\\\").Replace("'", "\\'");   // (the whole run's folder has an apostrophe in its name)
-            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{shNote}'\nexec sleep 60\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,sys,time\nfor i in range(200):\n    if os.path.exists('{pyNote}') and open('{pyNote}').read().strip(): break\n    time.sleep(.05)\ntime.sleep(.4)\n");
+            string bin = Directory.CreateDirectory(Path.Combine(root, "bin")).FullName, note = Path.Combine(root, "awake"), seen = Path.Combine(root, "seen"), stand = Path.Combine(bin, "systemd-inhibit"), path = Environment.GetEnvironmentVariable("PATH")!;
+            string shNote = note.Replace("'", "'\\''"), pySeen = seen.Replace("\\", "\\\\").Replace("'", "\\'");   // (the whole run's folder has an apostrophe in its name)
+            File.WriteAllText(stand, $"#!/bin/sh\necho $$ > '{shNote}'\nexec sleep 300\n"); File.SetUnixFileMode(stand, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (string tool in new[] { "data_location.py", "build_game.py" }) File.WriteAllText(Path.Combine(root, "tools", tool), $"import os,time\nfor i in range(1200):\n    if os.path.exists('{pySeen}'): break\n    time.sleep(.05)\n");   // (each job goes on until it was seen that the PC is kept awake, not for a time)
             bool Awake() => File.Exists(note) && File.ReadAllText(note).Trim() is { Length: > 0 } id && Directory.Exists("/proc/" + id);
             void Job(string what, bool holds, Func<Task> start)
             {
-                File.Delete(note); var job = start(); bool held = false; var end = DateTime.UtcNow.AddSeconds(30);
-                while (!job.IsCompleted) { Dispatcher.UIThread.RunJobs(); held |= Awake(); if (DateTime.UtcNow > end) throw new TimeoutException(what); Thread.Sleep(5); }
-                for (int i = 0; i < 200 && Awake(); i++) Thread.Sleep(10);
+                File.Delete(note); File.Delete(seen); var job = start(); bool held = false; var end = DateTime.UtcNow.AddSeconds(120);
+                while (!job.IsCompleted) { Dispatcher.UIThread.RunJobs(); if (!held && Awake()) { held = true; File.WriteAllText(seen, ""); } if (DateTime.UtcNow > end) throw new TimeoutException(what); Thread.Sleep(5); }
+                for (int i = 0; i < 3000 && Awake(); i++) Thread.Sleep(10);
                 Check(held == holds && !Awake(), $"{what}: the PC {(holds ? "stays awake until it is over" : "may sleep")}"); Set("_modal", null); Step();
             }
             Task Call(string method, params object?[] with) => (Task)typeof(MainWindow).GetMethod(method, Any)!.Invoke(window, with)!;
             Environment.SetEnvironmentVariable("PATH", bin + ":" + path);
             try
             {
-                Job("HDR's install", true, () => Call("HdrJob", "Installing HDR", (Func<CancellationToken, Task>)(_ => Task.Delay(700)), true));
+                Job("HDR's install", true, () => Call("HdrJob", "Installing HDR", (Func<CancellationToken, Task>)(async _ => { for (int i = 0; i < 6000 && !File.Exists(seen); i++) await Task.Delay(10); }), true));
                 Job("switching HDR off, a moment's work", false, () => Call("HdrJob", "Uninstalling HDR", (Func<CancellationToken, Task>)(_ => Task.Delay(300)), false));
                 Job("moving the game's files", true, () => Call("MoveStorage", Path.Combine(root, "elsewhere")));
                 Job("rebuilding the game", true, () => Call("RebuildAll"));

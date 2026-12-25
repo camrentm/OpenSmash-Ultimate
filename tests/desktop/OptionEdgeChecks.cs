@@ -182,8 +182,15 @@ static class OptionEdgeChecks
         p.S.ChangeSetting("lobby", "private"); p.S.ChangeSetting("volume", "10"); p.S.Activate("modal:yes"); Check(p["lobby"] == "private", "a private lobby still without its code stays through it", p["lobby"]);
         Directory.Delete(blocker); p.S.ChangeSetting("window", "windowed"); Check(p.Text("display.ini").Contains("window = windowed") && p.Prompt == "", "once it can be saved, it is"); 
         // held for a moment, as a virus scanner or a backup does
-        Directory.CreateDirectory(blocker); var free = Task.Run(() => { Thread.Sleep(50); Directory.Delete(blocker); });
-        p.S.ChangeSetting("window", "fullscreen"); free.Wait(); Check(p.Text("display.ini").Contains("window = fullscreen") && p.Prompt == "", "a file held for a moment is saved all the same, and nothing is said"); if (p.Prompt != "") p.S.Activate("modal:yes");
+        // (let go when the second try has failed, not after a time: a slow machine had used up its tries before that)
+        Directory.CreateDirectory(blocker); int here = Environment.CurrentManagedThreadId; var refused = new HashSet<Exception>(ReferenceEqualityComparer.Instance);
+        void Refused(object? _, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {   // (a try is refused twice: its file is not written, and not deleted. The third refusal is the second try's first)
+            if (Environment.CurrentManagedThreadId == here && e.Exception is IOException or UnauthorizedAccessException && e.Exception.Message.Contains("display.ini.tmp") && refused.Add(e.Exception) && refused.Count == 3) Directory.Delete(blocker);
+        }
+        AppDomain.CurrentDomain.FirstChanceException += Refused; try { p.S.ChangeSetting("window", "fullscreen"); } finally { AppDomain.CurrentDomain.FirstChanceException -= Refused; }
+        Check(refused.Count == 3 && !Directory.Exists(blocker), "a file was held for the first two tries", refused.Count + " refusals"); if (Directory.Exists(blocker)) Directory.Delete(blocker);
+        Check(p.Text("display.ini").Contains("window = fullscreen") && p.Prompt == "", "a file held for a moment is saved all the same, and nothing is said"); if (p.Prompt != "") p.S.Activate("modal:yes");
         string wall = p.At("wall.ini"); Directory.CreateDirectory(wall); try { IniFile.Set(wall, "", "a", "1"); Check(false, "a save over a folder fails"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Check(!File.Exists(wall + ".tmp"), "a save that fails leaves no .tmp file");
         if (!OperatingSystem.IsWindows()) return;
