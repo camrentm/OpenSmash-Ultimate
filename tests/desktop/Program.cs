@@ -69,6 +69,13 @@ if(args.Contains("--place-edges"))
     try{PlaceEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--long-run"))
+{   // (only a launcher that stays open for days, and games started and ended in unusual order, LongRunChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-long-run-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{LongRunChecks.Run(only,args);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--comfort"))
 {   // (only the small comforts of someone who comes back every evening, ComfortChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-comfort-").FullName;
@@ -661,6 +668,7 @@ try
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
     PlaceEdgeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"places")).FullName);
+    LongRunChecks.Run(Directory.CreateDirectory(Path.Combine(root,"long run")).FullName);
     SetupReportChecks.Run(root);   // (v0.5.5)
     Console.WriteLine("All desktop launcher checks passed.");
 }
