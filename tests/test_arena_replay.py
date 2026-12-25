@@ -156,7 +156,7 @@ class ArenaReplayTests(unittest.TestCase):
         data = bytearray(0x18 + 32)
         data[:4], data[0x10:0x18] = b'HBSS', b'BPLH' + struct.pack('<HH', 1, 1)
         for field, names, tail in ((0x18, ['a', 'HandR', 'x', 'DEFAULT', 'DEFAULT', 'H_ElbowR', 'x'], struct.pack('<2I20f', 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, *[0] * 6)),
-                                   (0x28, ['b', 'x', 'x', 'ArmR', 'H_ElbowR'], struct.pack('<I17f', 2, .5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, *[180] * 6))):
+                                   (0x28, ['b', 'Trans', 'x', 'ArmR', 'H_ElbowR'], struct.pack('<I17f', 2, .5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, *[180] * 6))):
             at = len(data)
             struct.pack_into('<QQ', data, field, at - field, 1)
             data.extend(bytes(8 * len(names)) + tail)
@@ -180,7 +180,7 @@ class ArenaReplayTests(unittest.TestCase):
         ssbh.read = read
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(self.arena.write_files_model({'model.nuhlpb': bytes(data)}, d), 1)
-            self.assertEqual(Path(d, 'helpers.txt').read_text(), 'aim 2 3 0 1 0 0 0 1 0 0 0 0 1 0 0 0 1\norient 1 3 2 0.5 0 0 0 0 0 1 0 0 0 1\n')
+            self.assertEqual(Path(d, 'helpers.txt').read_text(), 'aim 2 3 -1 1 0 0 0 1 0 0 0 0 1 0 0 0 1\norient 1 3 0 0.5 0 0 0 0 0 1 0 0 0 1\n')
         for damaged in ({}, {'model.nuhlpb': b'HBSS'}):
             with tempfile.TemporaryDirectory() as d:
                 self.assertEqual(self.arena.write_files_model(damaged, d), 1)

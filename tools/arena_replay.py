@@ -134,7 +134,7 @@ def write_model_and_looks(path, bones, meshes, tex_names):
 
 
 def helper_rows(data, bone_of):
-    """model.nuhlpb, the bones that go after others: "aim <the bone it points to> <bone> 0 <numbers>", "orient <the bone it follows> <bone> <type> <numbers>".
+    """model.nuhlpb, the bones that go after others: "aim <the bone it points to> <bone> -1 <numbers>", "orient <the bone it follows> <bone> <the bone both are seen from> <numbers>".
     The numbers as the file has them: aim: the axis that points, the one that stays up, two turns; orient: how much of each axis, two turns"""
     from brawl import ssbh
     names = [('n%d' % i, ssbh.STR(4)) for i in range(7)]
@@ -144,11 +144,11 @@ def helper_rows(data, bone_of):
     if data[:4] != b'HBSS' or struct.unpack_from('<HH', data, 0x14) != (1, 1):
         raise ValueError('not a list of helper bones this tool knows')
     of, rows = ssbh.read(data, 0x18, ssbh.S(('aims', aims), ('orients', orients))), []
-    for kind, source, target, count in (('aims', 'n1', 'n5', 14), ('orients', 'n3', 'n4', 11)):
+    for kind, source, target, seen, count in (('aims', 'n1', 'n5', '', 14), ('orients', 'n3', 'n4', 'n1', 11)):
         for e in of[kind]:
-            if e[source] in bone_of and e[target] in bone_of:
-                rows.append(' '.join([kind[:-1], str(bone_of[e[source]]), str(bone_of[e[target]]), str(e.get('type', 0))] + ['%.7g' % e[n] for n, _ in numbers[:count]]))
-    return rows
+            if e[source] in bone_of and e[target] in bone_of and (not seen or e[seen] in bone_of):
+                rows.append(' '.join([kind[:-1], str(bone_of[e[source]]), str(bone_of[e[target]]), str(bone_of.get(e.get(seen), -1))] + ['%.7g' % e[n] for n, _ in numbers[:count]]))
+    return list(dict.fromkeys(rows))          # (some have the same row twice)
 
 
 def write_files_model_and_helpers(files, d, *a, **k):

@@ -69,7 +69,7 @@ static inline int replay_bare(int status) {
 }
 
 typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
-enum { REPLAY_OWN = 3 };
+enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
 static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *next, int status, long long since, int plain) {
     if (plain || !now->there || !next->there) return REPLAY_KEEP;
@@ -78,8 +78,10 @@ static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *ne
     if (status != now->status && now->status != 181 && replay_own(now->status) && since > REPLAY_OWN * 2) return REPLAY_ASK;
     return since < 1 ? REPLAY_LEAVE : REPLAY_KEEP;
 }
-/* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. */
-static inline int replay_other_motion(const ReplayStep *now, int status, long long since) {
+/* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. wrong: for how
+ * many frames the game has had another status. A grab may get hold a frame or two later here, which it can't once its motion is gone. */
+static inline int replay_other_motion(const ReplayStep *now, int status, long long since, int wrong) {
+    if (wrong <= REPLAY_HOLDS && now->status >= 56 && now->status <= 70) return 0;
     if (status != now->status && !replay_bare(now->status)) return 0;
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
 }

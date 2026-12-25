@@ -30,9 +30,16 @@ namespace OpenSmash.Core.Arena
         public bool Eye => Layer && Material is "EyeL" or "EyeR";
     }
 
-    /// <summary>a bone no motion turns, which goes after another one: an elbow turns half as far as the arm below it (Shares, for each axis),
-    /// or a muscle points to a bone (Aim, its own axis that does)</summary>
-    public sealed class ModelHelper { public int Bone, After; public Vector3? Aim; public Vector3 Shares; internal Matrix4x4 Beside; }
+    /// <summary>a bone no motion turns, which goes after another one: an elbow turns half as far as the arm below it (Shares, for each axis,
+    /// counted from Middle, as seen from the bone From), or a muscle points to a bone (Aim, its own axis that does)</summary>
+    public sealed class ModelHelper { public int Bone, After, From = -1; public Vector3? Aim; public Vector3 Shares; internal Matrix4x4 Middle, Beside;
+        /// <summary>how the bone is turned in the model, from how the one it follows is and the one both are seen from</summary>
+        internal Matrix4x4 Turn(in Matrix4x4 after, in Matrix4x4 from)
+        {
+            var m = after * Matrix4x4.Transpose(from) * Matrix4x4.Transpose(Middle);
+            return Beside * Matrix4x4.CreateRotationX(MathF.Atan2(m.M23, m.M33) * Shares.X) * Matrix4x4.CreateRotationY(MathF.Asin(Math.Clamp(-m.M13, -1, 1)) * Shares.Y) * Matrix4x4.CreateRotationZ(MathF.Atan2(m.M12, m.M11) * Shares.Z) * Middle * from;
+        }
+    }
 
     /// <summary>model.rvm: bones, and meshes that hang on up to four of them</summary>
     public sealed class ReplayModel
@@ -71,19 +78,29 @@ namespace OpenSmash.Core.Arena
             return m;
             static int Count(int n) => n >= 0 && n <= Most ? n : throw new InvalidDataException("damaged");
         }
-        // "aim <the bone it points to> <bone> <type> <axis> ...", "orient <the bone it follows> <bone> <type> <share of each axis> ...": those nearest to the root first
+        // "aim <the bone it points to> <bone> -1 <axis> ...", "orient <the bone it follows> <bone> <the bone both are seen from> <share of each axis> <middle> ...":
+        // each after those it goes by
         static ModelHelper[] Follow(ReplayModel m, IEnumerable<string> rows)
         {
-            var all = new List<ModelHelper>();
+            var all = new List<ModelHelper>(); bool Bone(string s, out int bone) => int.TryParse(s, out bone) && bone >= 0 && bone < m.Parent.Length;
             foreach (var q in rows.Select(r => r.Split(' ')))
             {
-                if (q.Length < 7 || !int.TryParse(q[1], out int after) || !int.TryParse(q[2], out int bone) || after == bone || Math.Min(after, bone) < 0 || Math.Max(after, bone) >= m.Parent.Length || m.Parent[bone] < 0) continue;
+                bool aim = q[0] == "aim"; if (q.Length < (aim ? 7 : 11) || !Bone(q[1], out int after) || !Bone(q[2], out int bone) || after == bone || m.Parent[bone] < 0) continue;
                 var n = new Vector3(ReplayModels.Number(q[4]), ReplayModels.Number(q[5]), ReplayModels.Number(q[6])); if (!float.IsFinite(n.LengthSquared()) || n == Vector3.Zero) continue;
-                if (!Matrix4x4.Invert(m.Inverse[bone], out var rest) || !Matrix4x4.Invert(m.Inverse[after], out var other)) continue;
-                all.Add(new ModelHelper { Bone = bone, After = after, Aim = q[0] == "aim" ? Vector3.Normalize(n) : null, Shares = n, Beside = Turned(rest) * Matrix4x4.Transpose(Turned(other)) });
+                if (aim) { all.Add(new ModelHelper { Bone = bone, After = after, Aim = Vector3.Normalize(n) }); continue; }
+                var middle = new Quaternion(ReplayModels.Number(q[7]), ReplayModels.Number(q[8]), ReplayModels.Number(q[9]), ReplayModels.Number(q[10])); if (!Bone(q[3], out int from) || !(Math.Abs(middle.LengthSquared() - 1) < .1f)) continue;
+                if (!Matrix4x4.Invert(m.Inverse[bone], out var rest) || !Matrix4x4.Invert(m.Inverse[after], out var other) || !Matrix4x4.Invert(m.Inverse[from], out var seen)) continue;
+                var h = new ModelHelper { Bone = bone, After = after, From = from, Shares = n, Middle = Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(middle)), Beside = Matrix4x4.Identity }; var follows = Turned(other) * Matrix4x4.Transpose(Turned(seen));
+                // (a middle on the other side of where the bone rests, as some right arms have it: half of the way from there could go either way round)
+                var off = follows * Matrix4x4.Transpose(h.Middle); if (off.M11 + off.M22 + off.M33 < 0) h.Middle = follows;
+                h.Beside = Turned(rest) * Matrix4x4.Transpose(h.Turn(Turned(other), Turned(seen))); all.Add(h);
             }
-            int Deep(int b) { int deep = 0; for (; b >= 0 && deep <= m.Parent.Length; b = m.Parent[b]) deep++; return deep; }
-            return all.OrderBy(h => Deep(h.Bone)).ToArray();
+            var order = new List<ModelHelper>();
+            while (all.Count > 0)
+            {
+                var next = all.FirstOrDefault(h => !all.Any(o => o.Bone != h.Bone && (o.Bone == h.After || o.Bone == h.From || o.Bone == m.Parent[h.Bone]))) ?? all[0]; all.Remove(next); order.Add(next);
+            }
+            return order.ToArray();
         }
         /// <summary>only how it is turned: neither its size nor its place</summary>
         internal static Matrix4x4 Turned(in Matrix4x4 m)
@@ -165,7 +182,7 @@ namespace OpenSmash.Core.Arena
                     var way = Vector3.TransformNormal(world[h.After].Translation - Vector3.Transform(p.At, on), back); if (!(way.LengthSquared() > 1e-6f)) continue;
                     to = own * Arc(Vector3.TransformNormal(axis, own), Vector3.Normalize(way));
                 }
-                else to = Shared(h.Beside * ReplayModel.Turned(world[h.After]) * back * Matrix4x4.Transpose(own), h.Shares) * own;
+                else to = h.Turn(ReplayModel.Turned(world[h.After]), ReplayModel.Turned(world[h.From])) * back;
                 var turn = Quaternion.CreateFromRotationMatrix(to); if (!float.IsFinite(turn.LengthSquared())) continue;
                 p.Turn = turn; to = Matrix4x4.CreateScale(p.Scale) * to; to.Translation = p.At; world[h.Bone] = to * on;
             }
@@ -177,9 +194,6 @@ namespace OpenSmash.Core.Arena
             var about = Vector3.Cross(from, to); float with = Vector3.Dot(from, to); if (about.LengthSquared() < 1e-10f) return Matrix4x4.Identity;
             return Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(about), MathF.Atan2(about.Length(), with));
         }
-        /// <summary>a turn, only a share of it about each of its axes</summary>
-        static Matrix4x4 Shared(in Matrix4x4 m, Vector3 shares) =>
-            Matrix4x4.CreateRotationX(MathF.Atan2(m.M23, m.M33) * shares.X) * Matrix4x4.CreateRotationY(MathF.Asin(Math.Clamp(-m.M13, -1, 1)) * shares.Y) * Matrix4x4.CreateRotationZ(MathF.Atan2(m.M12, m.M11) * shares.Z);
         void Stand(ReplayMotion.Place[] places, Matrix4x4[] world)
         {
             var done = new bool[world.Length]; for (int i = 0; i < world.Length; i++) Hang(i, 0);

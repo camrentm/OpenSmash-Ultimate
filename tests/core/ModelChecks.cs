@@ -45,12 +45,14 @@ static class ModelChecks
         string file = Path.Combine(folder, "helpers.txt"); var skin = new Matrix4x4[ReplayModel.Read(folder).Parent.Length];
         try
         {
-            File.WriteAllLines(file, new[] { "orient 3 6 2 0.5 0.5 0.5 0 0 0 1 0 0 0 1", "aim 5 8 0 0 0 1 0 1 0 0 0 0 1 0 0 0 1", "orient 3 99 2 1 1 1 0 0 0 1 0 0 0 1", "orient 3 3 2 1 1 1 0 0 0 1 0 0 0 1", "damaged" });
-            var a = new ReplayActor { Model = ReplayModel.Read(folder) }; check(a.Model.Helpers.Length == 2, "models: bones that go after others are read, damaged rows left out");
+            File.WriteAllLines(file, new[] { "orient 7 9 2 0.5 0.5 0.5 0 0 0 1 0 0 0 1", "orient 3 6 2 0.5 0.5 0.5 0 0 0 1 0 0 0 1", "orient 3 7 2 0.5 0.5 0.5 1 0 0 0 0 0 0 1", "aim 5 8 -1 0 0 1 0 1 0 0 0 0 1 0 0 0 1", "orient 3 99 2 1 1 1 0 0 0 1 0 0 0 1", "orient 3 3 2 1 1 1 0 0 0 1 0 0 0 1", "orient 3 6 2 1 1 1 0 0 0 0 0 0 0 1", "damaged" });
+            var a = new ReplayActor { Model = ReplayModel.Read(folder) }; check(a.Model.Helpers.Select(h => h.Bone).SequenceEqual(new[] { 6, 7, 8, 9 }), "models: bones that go after others are read, damaged rows left out");
             foreach (float degrees in new[] { 0f, 60, -90, 170 })
             {
                 var m = new ReplayMotion(); m.Bones[3] = new[] { new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, degrees * MathF.PI / 180), At = a.Model.Rest[3].At } }; a.Pose(m, 0, skin);
                 check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[6]), Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationX(degrees * MathF.PI / 360))), "models: a bone goes half as far as another, " + degrees + " degrees");
+                check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[7]), Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationX(degrees * MathF.PI / 360))), "models: also with its middle on the other side, " + degrees + " degrees");
+                check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[9]), Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationX(degrees * MathF.PI / 720))), "models: a bone that follows one that follows, " + degrees + " degrees");
                 Matrix4x4.Invert(a.Model.Inverse[8], out var hip); Matrix4x4.Invert(a.Model.Inverse[5], out var hand); var at = Vector3.Transform(hip.Translation, skin[8]); var to = Vector3.Normalize(Vector3.Transform(hand.Translation, skin[5]) - at);
                 check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[8]), to), "models: a bone points to another, " + degrees + " degrees");
             }

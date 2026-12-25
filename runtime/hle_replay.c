@@ -34,7 +34,7 @@ int game_fight_on(void);     /* (hle_fight_test.c) */
 
 static ReplayScript script;
 /* (each fighter's own, written only by the thread that runs that fighter's frame line) */
-static struct { u64 boma; long long frame; int status, asked, off, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
+static struct { u64 boma; long long frame; int status, asked, off, wrong, plain, asleep; long long asked_at, lines; } who[REPLAY_PLAYERS];
 static volatile int seen;
 static int quiet;   /* SSBU_REPLAY_PLAIN=1: only places and motions, no statuses (to find out what a status does) */
 
@@ -119,8 +119,8 @@ static void frame(Cpu *c, u64 boma, int entry) {
         who[entry].asked = next->status;
         who[entry].asked_at = f;
     }
-    if (status != now->status) who[entry].off++;
-    else scripts(c, boma, entry, 0);
+    if (status != now->status) { who[entry].off++; who[entry].wrong++; }
+    else { who[entry].wrong = 0; scripts(c, boma, entry, 0); }
 
     if (!now->there || replay_away(now->status)) return;   /* (past the blast zone: the game brings them back itself) */
     stand(c, boma, now);
@@ -137,7 +137,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
     u64 motion = ask(c, FN("30MotionModule__motion_kind_impl"), boma) & mask;
     if (want == REPLAY_LEAVE) return;
     if (motion != (now->motion & mask)) {
-        if (now->motion && replay_other_motion(now, status, f - who[entry].asked_at)) {
+        if (now->motion && replay_other_motion(now, status, f - who[entry].asked_at, who[entry].wrong)) {
             const u64 x[4] = {now->motion & mask, 0, 0, 0};
             const float s[3] = {now->motion_frame, 1.0f, 0.0f};
             scripts(c, boma, entry, status != now->status);
