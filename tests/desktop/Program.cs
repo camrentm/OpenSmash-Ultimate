@@ -212,6 +212,11 @@ if(args.Contains("--new-player"))
     try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Length==3&&args[0]=="--odd-answers"&&args[1]=="dates")
+{   // (a program of its own: which roots .NET trusts is read once, from the environment it was started with)
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    OddAnswerChecks.Dates(args[2]);return;
+}
 if(args.Contains("--odd-answers"))
 {   // (only answers that are wrong instead of missing, OddAnswerChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-odd-answers-").FullName;

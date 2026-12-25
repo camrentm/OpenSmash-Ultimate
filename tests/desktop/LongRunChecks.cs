@@ -10,7 +10,7 @@ using static OfflineChecks;
 
 // A launcher that stays open for days, on a PC that sleeps in between, and games that this launcher did not start or see end (alone:
 // --long-run). The clock is moved by hand (SteadyClock.Pc), the services are OfflineChecks' stand-in, the game a small program.
-// "--long-run rest" also leaves a launcher alone for three days, 5000 times as fast, and measures what it holds: a minute.
+// "--long-run unseen" is only the game that runs on without its window. "--long-run rest" also leaves a launcher alone for three days, 5000 times as fast, and measures what it holds: a minute.
 static class LongRunChecks
 {
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
@@ -29,11 +29,13 @@ static class LongRunChecks
             foreach (var (name, value) in new[] { (Notices.Variable, net.At + "/notices/launcher.json"), ("SSBU_OFFICIAL_LOBBY", "127.0.0.1:" + net.Port), ("OPENSMASH_SUPABASE_URL", net.At), ("OPENSMASH_SUPABASE_KEY", "test"),
                 ("OPENSMASH_GITHUB_API", net.At), ("OPENSMASH_GITHUB_WEB", net.At), ("OPENSMASH_UPDATE_CHANNEL", "main"), (Account.TicketReuseVariable, "0") }) Environment.SetEnvironmentVariable(name, value);
             SteadyClock.Pc = () => { if (!Dispatcher.UIThread.CheckAccess()) Interlocked.Increment(ref _looks); return Began + Real.Elapsed * _fast + _gone; };
+            if (args?.Contains("unseen") == true && OperatingSystem.IsLinux()) { Unseen(Path.Combine(temporary, "unseen")); if (Failed.Count > 0) throw new Exception("FAIL " + string.Join("\nFAIL ", Failed)); return; }
             Awake();
             Questions(Path.Combine(temporary, "questions"));
+            Reports(Path.Combine(temporary, "reports of months"));
             Days(Path.Combine(temporary, "days"), net);
             Session(Path.Combine(temporary, "session"), net);
-            if (OperatingSystem.IsLinux()) { Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); QuietLook(Path.Combine(temporary, "quiet"), net); UpdateFirst(Path.Combine(temporary, "first"), net); }
+            if (OperatingSystem.IsLinux()) { Unseen(Path.Combine(temporary, "unseen")); Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); QuietLook(Path.Combine(temporary, "quiet"), net); UpdateFirst(Path.Combine(temporary, "first"), net); }
             else Console.WriteLine("note: games that another launcher started are checked on Linux");
             if (args?.Contains("rest") == true) Rest(Path.Combine(temporary, "rest"), net);
         }
@@ -93,6 +95,50 @@ static class LongRunChecks
         }
         s.GameRunning = true; Check(!Close("WindowClosing") && Says(s) == "Close the game", "closing: a click on X while the game runs is answered"); s.Activate("modal:yes");
         Check(Close("OSShutdown"), "closing: a launcher behind a game does not hold up the PC's shutdown"); if (window.IsVisible) { s.GameRunning = false; window.Close(); }
+    }
+
+    // The reports folder after months: only what is both older than 30 days and not among the newest 20 goes, and nothing that is no report.
+    static void Reports(string root)
+    {
+        Made(root); string dir = Path.Combine(root, "reports"), log = Path.Combine(root, "build", "launcher_update.log"); var now = DateTime.UtcNow;
+        string[] kinds = ["crash", "freeze", "rollback", "stopped"];
+        string Put(string name, double days) { string file = Path.Combine(dir, name); File.WriteAllText(file, "x"); File.SetLastWriteTimeUtc(file, now.AddDays(-days)); return name; }
+        string Name(int i, string kind, string ext = "txt") => kind + "_" + now.AddDays(-i).ToString("yyyyMMdd") + "_" + (100000 + i) + "." + ext;
+        string[] Left() => Directory.EnumerateFileSystemEntries(dir).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal).ToArray();
+        void Tidied(MainWindow window) { if (typeof(MainWindow).GetMethod("TidyReports", Any)?.Invoke(window, null) is not Task task) return; if (!Wait(() => task.IsCompleted)) throw new TimeoutException("FAIL tidy"); task.GetAwaiter().GetResult(); }
+        void Same(string[] wanted, string what) { var left = Left(); Check(left.SequenceEqual(wanted.Order(StringComparer.Ordinal)), what + $" ({left.Length} files, {wanted.Length} expected" + string.Concat(left.Except(wanted).Take(4).Select(f => ", there " + f)) + string.Concat(wanted.Except(left).Take(4).Select(f => ", gone " + f)) + ")"); }
+        void Begin() { if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir); }
+
+        // one every two days, the crashes with their minidumps: the 20 newest reach back 40 days
+        Begin(); var keep = new List<string>();
+        for (int i = 1; i <= 40; i++) { string kind = kinds[i % 4]; var files = new List<string> { Put(Name(2 * i, kind), 2 * i) }; if (kind == "crash") files.Add(Put(Name(2 * i, kind, "dmp"), 2 * i)); if (i <= 20) keep.AddRange(files); }
+        // what is not the game's, however old
+        foreach (string other in new[] { "perf_session.json", "notes.txt", "crash_notes.txt", "crash_20200101_000000.txt.bak", "my crash_20200101_000000.txt", "crash_20200101_000000 (1).txt", "crash_20200101_000000.zip", "crash_2020_1.txt", "replay_20200101_000000.txt" }) keep.Add(Put(other, 900));
+        Directory.CreateDirectory(Path.Combine(dir, "crash_20200101_000001.txt")); keep.Add("crash_20200101_000001.txt");
+        string outside = Path.Combine(root, "outside.txt"), folder = Path.Combine(root, "somewhere else"); File.WriteAllText(outside, "mine"); File.SetLastWriteTimeUtc(outside, now.AddDays(-900));
+        if (!OperatingSystem.IsWindows()) { File.CreateSymbolicLink(Path.Combine(dir, "crash_20200101_000002.txt"), outside); keep.Add("crash_20200101_000002.txt"); }   // (Windows wants a right of its own for one)
+        var window = Opened(root); Tidied(window);
+        Same([.. keep], "reports: of 40 the newest 20 stay with their minidumps, and all that is no report"); Check(File.ReadAllText(outside) == "mine" && File.Exists(log) && File.ReadAllText(log).Contains("old reports: 20 deleted"), "reports: nothing behind a link is touched, and the log says what went");
+        string again = Put("crash_20190101_000000.txt", 2000); Tidied(window); Check(Left().Contains(again), "reports: once a start"); window.Close();
+
+        // more than 20 within 30 days: all of them stay, and the old ones go
+        Begin(); keep.Clear(); for (int i = 0; i < 45; i++) { string file = Put(Name(i, "freeze"), i < 35 ? i * .8 : 31 + i); if (i < 35) keep.Add(file); }
+        window = Opened(root); Tidied(window); window.Close(); Same([.. keep], "reports: 35 of the last 30 days all stay");
+        Begin(); keep.Clear(); for (int i = 0; i < 20; i++) keep.Add(Put(Name(400 + i, "rollback"), 400 + i)); window = Opened(root); Tidied(window); window.Close(); Same([.. keep], "reports: the last 20 stay however old they are");
+
+        // the folder itself is a link to another one, is a file, or is not there
+        if (!OperatingSystem.IsWindows())
+        {
+            for (int i = 20; i < 30; i++) Put(Name(400 + i, "crash"), 400 + i); Directory.Move(dir, folder); Directory.CreateSymbolicLink(dir, folder); int had = Left().Length;
+            window = Opened(root); Tidied(window); window.Close(); Check(Left().Length == had && had == 30, "reports: a folder that is a link is left alone (" + Left().Length + ")"); Directory.Delete(dir); Directory.Move(folder, dir);
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            using var game = Process.Start(new ProcessStartInfo(Path.Combine(root, "build-linux/ssbu"), "300") { WorkingDirectory = root })!; Wait(() => CompleteSave.GameRunning(root)); int had = Left().Length;
+            window = Opened(root); Tidied(window); window.Close(); Check(Left().Length == had, "reports: none goes while a game runs"); game.Kill(); game.WaitForExit();
+            window = Opened(root); Tidied(window); window.Close(); Check(Left().Length == 20, "reports: and at the next start without one they do (" + Left().Length + ")");
+        }
+        Directory.Delete(dir, true); File.WriteAllText(dir, "x"); window = Opened(root); Tidied(window); window.Close(); File.Delete(dir); window = Opened(root); Tidied(window); Check(!Directory.Exists(dir) && !window.Surface.HasPrompt, "reports: no folder, or a file in its place, is nothing to say"); window.Close();
     }
 
     static string Posts(params string[] posts) => "{\"schema\":1,\"notices\":[" + string.Join(",", posts) + "]}";
@@ -184,6 +230,72 @@ static class LongRunChecks
         took.Restart(); MainWindow.GameLog(new Project(root, Project.CurrentPlatform)); Console.WriteLine($"MEASURED the last game's log of 300 MB kept: {took.Elapsed.TotalMilliseconds:0} ms"); File.Delete(In("build/play.log")); File.Delete(In("build/play.prev.log"));
         Do(window, "Play"); Do(window, "Play"); var once = Left();
         for (int i = 0; i < 28; i++) Do(window, "Play"); Check(Left().Except(once).ToArray() is { Length: 0 }, "evenings: thirty games leave no more files than two: " + string.Join(", ", Left().Except(once))); window.Close();
+    }
+
+    // A game with a real window of X11: the word in "does" is what it does next, and "opened" is what it opened itself (a browser, say).
+    const string WindowGame = """
+import ctypes,os,subprocess,sys,time
+x=ctypes.CDLL('libX11.so.6');p=ctypes.c_void_p;l=ctypes.c_ulong
+x.XOpenDisplay.restype=p;x.XDefaultRootWindow.restype=l;x.XDefaultRootWindow.argtypes=[p];x.XInternAtom.restype=l;x.XInternAtom.argtypes=[p,ctypes.c_char_p,ctypes.c_int]
+x.XCreateSimpleWindow.restype=l;x.XCreateSimpleWindow.argtypes=[p,l]+[ctypes.c_int]*2+[ctypes.c_uint]*3+[l,l];x.XSync.argtypes=[p,ctypes.c_int]
+x.XChangeProperty.argtypes=[p,l,l,l,ctypes.c_int,ctypes.c_int,p,ctypes.c_int]
+for f in (x.XMapWindow,x.XUnmapWindow,x.XDestroyWindow):f.argtypes=[p,l]
+d=x.XOpenDisplay(None);w=0
+def make():
+ global w
+ w=x.XCreateSimpleWindow(d,x.XDefaultRootWindow(d),0,0,64,36,0,0,0);pid=(ctypes.c_long*1)(os.getpid())
+ x.XChangeProperty(d,w,x.XInternAtom(d,b'_NET_WM_PID',0),6,32,0,ctypes.cast(pid,p),1);x.XMapWindow(d,w);x.XSync(d,0)
+def say(t):print(t,flush=True)
+if open('does').read()!='no window':make()
+open('pid','w').write(str(os.getpid()));s=subprocess.Popen(['/bin/sleep','300'],start_new_session=True,**({} if os.path.exists('holds') else dict(stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)));open('opened','w').write(str(s.pid));say('[gfx] window ready (stand-in)');was=''
+while True:
+ does=open('does').read()
+ if does=='churn':
+  for i in range(20):x.XDestroyWindow(d,w);make()
+ if does!=was:
+  was=does
+  if does in('hide','gone','restart'):{'hide':x.XUnmapWindow}.get(does,x.XDestroyWindow)(d,w);x.XSync(d,0)
+  if does=='restart':say('[settings] starting the game again')
+  if does in('back','again'):make()
+  if does=='end':sys.exit(0)
+  if does!='':open('did','w').write(does)
+ time.sleep(.02)
+""";
+
+    static void Unseen(string root)
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY"))) { Console.WriteLine("note: a game without its window needs an X server (xvfb-run)"); return; }
+        Made(root); string In(string file) => Path.Combine(root, file); void Put(string file, string text) { File.WriteAllText(In(file + ".new"), text); File.Move(In(file + ".new"), In(file), true); }
+        File.WriteAllText(In("game.py"), WindowGame); File.WriteAllText(In("tools/linux/play.sh"), "cd \"$(dirname \"$0\")/../..\"\nrm -f did pid opened\npython3 game.py 2>&1 | cat\nexit \"${PIPESTATUS[0]}\"\n");
+        var every = typeof(GameLaunch).GetNestedType("Unseen", Any)?.GetField("Every", BindingFlags.Static | Any); var was = every?.GetValue(null); every?.SetValue(null, TimeSpan.FromMilliseconds(100)); const double enough = 2;   // (seven looks are .7 s)
+        var window = Opened(root); var s = window.Surface; s.SetLaunchMode("mods"); Task play = Task.CompletedTask;
+        bool Alive(string file) { try { string stat = File.ReadAllText("/proc/" + File.ReadAllText(In(file)) + "/stat"); return stat[(stat.LastIndexOf(')') + 2)] != 'Z'; } catch (IOException) { return false; } }
+        void Start(string does = "") { Put("does", does); play = (Task)Call(window, "Play")!; if (!Wait(() => !window.IsVisible && File.Exists(In("opened"))) || does == "" && !Wait(() => File.Exists(In("pid")))) throw new TimeoutException("FAIL unseen: no game"); }
+        void Now(string does) { Put("does", does); if (does != "end" && !Wait(() => File.Exists(In("did")) && File.ReadAllText(In("did")) == does)) throw new TimeoutException("FAIL unseen: " + does); }
+        bool Asked() => Says(s) == "The game is still running"; bool Asks(double seconds = 30) => Wait(Asked, seconds);
+        void Quiet(string what) { Still(enough); Check(!window.IsVisible && !s.HasPrompt && s.GameRunning, "unseen: " + what); }
+        void Over(string what) { if (!Wait(() => play.IsCompleted)) throw new TimeoutException("FAIL unseen: still runs, " + what); play.GetAwaiter().GetResult(); using var opened = Process.GetProcessById(int.Parse(File.ReadAllText(In("opened")))); opened.Kill(); }
+        try
+        {
+            Start(); Quiet("a game with its window is never asked about"); Now("hide"); Quiet("nor one whose window is only put away"); Now("churn"); Quiet("nor while windows come and go at every moment");
+            Now("restart"); Quiet("nor one that starts itself again, while it has no window yet"); Now("back"); Still(.4); Now("end"); Over("ended"); Check(window.IsVisible && !s.HasPrompt, "unseen: a game that is closed as ever says nothing");
+            Start("no window"); Quiet("a window that was never seen is not missed"); Now("back"); Still(.4); Now("gone"); bool asked = Asks(5);
+            Check(asked && window.IsVisible && s.GameRunning && Says(s, "Yes") == "End it" && Says(s, "No") == "Leave it", "unseen: the window is gone and the game is not: the launcher is back, and asks (\"" + Says(s) + "\")"); if (!asked) { Now("end"); Over("not asked"); return; }
+            Check(!(bool)typeof(ClassicSurface).GetProperty("PadsTaken", Any)!.GetValue(s)!, "unseen: a controller can answer"); using (var frame = window.CaptureRenderedFrame()) if (Path.GetDirectoryName(Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT")) is { } pictures) frame!.Save(Path.Combine(pictures, "unseen.png"));
+            Now("again"); Check(Wait(() => !window.IsVisible, 10) && !s.HasPrompt && s.GameRunning, "unseen: its window comes back after all: nothing is asked any more, and the launcher makes way");
+            Now("gone"); Asks(); Now("end"); Over("by itself"); Check(window.IsVisible && !s.HasPrompt && !s.GameRunning, "unseen: it ends by itself under the question: nothing is left to ask");
+
+            Start(); Still(.4); Now("gone"); Asks(); s.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = Avalonia.Input.InputElement.KeyDownEvent, Key = Avalonia.Input.Key.Escape, Source = s }); bool closed = !s.HasPrompt; Still(enough);
+            Check(closed && !s.HasPrompt && s.GameRunning && Alive("pid") && window.IsVisible, "unseen: left (back does it too), the game goes on and is not asked about again"); Do(window, "Play"); Check(File.Exists(In("pid")) && Alive("pid") && !s.StartingGame, "unseen: and nothing is started over it");
+            Now("again"); Still(.5); Now("gone"); Still(enough); Check(!s.HasPrompt, "unseen: not in that whole run"); Now("end"); Over("left");
+
+            File.WriteAllText(In("holds"), ""); Start(); File.Delete(In("holds")); Still(.4); Now("gone"); Asks(); s.Activate("modal:yes");   // (what the game opened holds its log open)
+            bool ended = Wait(() => play.IsCompleted, 20); Dispatcher.UIThread.RunJobs();
+            Check(ended && !Alive("pid") && Alive("opened"), $"unseen: End it ends the game and nothing that it opened (game {(Alive("pid") ? "runs" : "over")}, the other {(Alive("opened") ? "runs" : "over")})");
+            Check(ended && !s.HasPrompt && !s.GameRunning && window.IsVisible, "unseen: and no crash is told (\"" + Says(s) + "\")"); Over("ended here");
+            Start(); Quiet("Play works again"); Now("end"); Over("last");
+        }
+        finally { every?.SetValue(null, was); if (!play.IsCompleted) { Put("does", "end"); Wait(() => play.IsCompleted, 10); } window.Close(); }
     }
 
     static void UpdateBesideGame(string root, StandIn net)

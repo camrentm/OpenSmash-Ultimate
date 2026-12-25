@@ -121,6 +121,8 @@ namespace OpenSmash.Core
         public bool Ended => endedWith != null;
         string endedWith;           // (the refresh token it refused)
         int signedOut;              // (how often this program signed out: an answer that was on its way then is nobody's)
+        /// <summary>the last question to the accounts server failed for this PC's date (PcDate.cs)</summary>
+        public bool DateWrong { get; private set; }
         /// <summary>how the message of an AccountException begins when no answer came from the accounts server</summary>
         public const string Unreachable = "Cannot reach the accounts server: ";
         /// <summary>opens a URL in the player's browser (the launcher's own way; tests catch it)</summary>
@@ -305,12 +307,14 @@ namespace OpenSmash.Core
             s.Write(body, 0, body.Length);
         }
 
+        /// <summary>this PC's session ended, here and at the accounts server; other PCs, the website and SSBU Arena stay signed in</summary>
         public async Task SignOutAsync()
         {
             // (this PC first: without a connection the request takes up to 20 s to fail, and the player stayed signed in for it)
             string was = access;
             SignOutLocal();
-            if (was != null) try { await RequestAsync("POST", "/auth/v1/logout", "{}", was); } catch { }
+            // (Supabase's default scope is "global": every session of the account)
+            if (was != null) try { await RequestAsync("POST", "/auth/v1/logout?scope=local", "{}", was); } catch { }
         }
 
         void SignOutLocal()
@@ -473,8 +477,10 @@ namespace OpenSmash.Core
             try { rs = await http.SendAsync(rq); }
             catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException)
             {   // (#507) the inner exception names the real cause (DNS, TLS, refused)
+                DateWrong = PcDate.Wrong(e);
                 throw new AccountException(Unreachable + e.Message + (e.InnerException != null ? " (" + e.InnerException.Message + ")" : ""));
             }
+            DateWrong = false;
             using (rs)
             {
                 string text = await rs.Content.ReadAsStringAsync();

@@ -44,7 +44,7 @@ public sealed partial class ClassicSurface
     [DllImport("user32.dll", ExactSpelling = true)] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     // (Ranked: SSBU Arena starts its game in its step "launch", and an adapter for GameCube controllers can only be open once)
     // (OpenSmash's own: once it is really started. What comes before, the mods above all, can take long, and back stops it)
-    bool PadsTaken => GameIsUp && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
+    bool PadsTaken => GameIsUp && !GameUnseen && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
     bool _padsGiven;
     /// <summary>the game's program starts now: the controllers are its own until it is over</summary>
     internal void GivePads() { _padsGiven = true; DropMenuPads(); InvalidateVisual(); }
