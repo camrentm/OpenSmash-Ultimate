@@ -4752,9 +4752,9 @@ int menu_osk_run(const char *title, const char *guide, const char *initial, int 
 }
 
 /* (hle_applet.c, on the game's thread) the menu opened by the game and kept until the player closes it, the last
- * frame shown again under it while the game waits, as it would wait for the console's shop. The game darkens the
- * picture before it asks, so the menu stands on that dark picture and the game brightens it again once this
- * returns: no bright main menu flashing up in between. 1 opened and closed, 0 not here (the renderer can't show a
+ * frame shown again under it while the game waits, as it would wait for the console's shop (SSBU_SHOP_MENU_WAIT=1
+ * only). The game darkens the picture before it asks, so the menu stands on that dark picture and the game
+ * brightens it again once this returns. 1 opened and closed, 0 not here (the renderer can't show a
  * frame again: the caller opens it over the running game, menu_request_open). */
 int menu_run_open(void)
 {
