@@ -596,7 +596,7 @@ def export_list(tree, path):
     keep = ("title", "gamebanana", "file_id", "file", "md5", "author")
     mods = [dict({"name": n, "enabled": bool(state["mods"][n].get("enabled"))},
                  **{k: state["mods"][n][k] for k in keep if state["mods"][n].get(k) not in (None, "")})
-            for n in state["order"]]
+            for n in players_mods(tree, state)]
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"format": LIST_FORMAT, "version": 1, "mods": mods}, f, indent=1)
     return mods
@@ -2419,6 +2419,14 @@ def hdr_seen(tree):
     return tuple(m for m in HDR_FOLDERS if os.path.isdir(os.path.join(tree.mods, m)))
 
 
+def players_mods(tree, state):
+    """The mods that are the player's own, in order, for every list of them: without HDR's folders once it is installed (or while
+    tools/hdr.py swaps them). They stay in mods/, where HDR's plugin and ARCropolis read them (sd:/ultimate/mods/hdr...), but HDR
+    is installed, played and removed with its own card. A folder of such a name without HDR installed is a mod like any other."""
+    ours = any(os.path.isfile(os.path.join(tree.root, "dump", "hdr", f)) for f in ("installed.json", "replace.json"))
+    return [n for n in state["order"] if not (ours and n in HDR_FOLDERS)]
+
+
 def seen(tree, state):
     """The mods folders ARCropolis is shown (dump/skyline/mods.txt), in order: the turned-on ones and HDR's."""
     always = set(hdr_seen(tree))
@@ -3096,7 +3104,7 @@ def listing(tree):
     state = tree.load()
     applied = tree.applied()
     out = []
-    for n in state["order"]:
+    for n in players_mods(tree, state):
         m = state["mods"][n]
         files = mod_files(os.path.join(tree.mods, n))
         out.append({"name": n, "enabled": bool(m.get("enabled")), "files": len(files),
