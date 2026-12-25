@@ -1187,8 +1187,9 @@ public sealed partial class ClassicSurface
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
         {   // (Left and Right: a whole list's height at a time)
             _keys = true;
-            if (key is Key.Up or Key.Left ? _fighterSel == 0 : _fighterSel >= rows.Count - 1) Bump(key);
-            PickFighterLine(Math.Clamp(_fighterSel + key switch { Key.Down => 1, Key.Up => -1, Key.Right => _fighterShown, _ => -_fighterShown }, 0, Math.Max(0, rows.Count - 1)));
+            int line = key is Key.Up or Key.Down ? ListStep(_fighterSel + (key == Key.Down ? 1 : -1), rows.Count) : Math.Clamp(_fighterSel + (key == Key.Right ? _fighterShown : -_fighterShown), 0, Math.Max(0, rows.Count - 1));   // (PadMenu.cs)
+            if (line == _fighterSel) Bump(key);
+            PickFighterLine(line);
             int ahead = _fighterShown > 3 ? 1 : 0;   // (the next one shows before it is reached, and a held key never outruns the list)
             _fighterFirst = Math.Clamp(Math.Clamp(_fighterFirst, _fighterSel - _fighterShown + 1 + ahead, _fighterSel - ahead), 0, Math.Max(0, rows.Count - _fighterShown));
         }

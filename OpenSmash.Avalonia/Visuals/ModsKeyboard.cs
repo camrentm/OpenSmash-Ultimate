@@ -37,7 +37,7 @@ public sealed partial class ClassicSurface
         {
             var line=_modLines.FirstOrDefault(m=>"modpick:"+m.GroupKey==_openDropdownKey);
             if(line==null){_openDropdownKey=null;return true;}
-            if(key is Key.Up or Key.Down){int was=_dropdownHoverIndex;_dropdownHoverIndex=Math.Clamp(was+(key==Key.Up?-1:1),0,line.Names.Length-1);if(_dropdownHoverIndex==was)Bump(key);}
+            if(key is Key.Up or Key.Down){int was=_dropdownHoverIndex;_dropdownHoverIndex=ListStep(was+(key==Key.Up?-1:1),line.Names.Length);if(_dropdownHoverIndex==was)Bump(key);}
             if(key==Key.Enter&&_dropdownHoverIndex>=0&&_dropdownHoverIndex<line.Names.Length){ActionRequested?.Invoke("modvariant:"+line.Names[_dropdownHoverIndex]);_openDropdownKey=null;Sound(MenuSound.Choose);}
             if(key==Key.Escape)_openDropdownKey=null;
             return true;
@@ -74,7 +74,7 @@ public sealed partial class ClassicSurface
                 _modPart=parts[Math.Clamp(Array.IndexOf(parts,_modPart)+way,0,parts.Length-1)];
             }
             else if(way<0&&picked<=0){_modPart="";_modBar="modshow:"+_modShow;}
-            else {_sel=ModActionCount+Math.Clamp(picked+way,0,_modLines.Count-1);if(!ModParts(_modLines[_sel-ModActionCount]).Contains(_modPart))_modPart="";}
+            else {_sel=ModActionCount+ListStep(picked+way,_modLines.Count);if(!ModParts(_modLines[_sel-ModActionCount]).Contains(_modPart))_modPart="";}
             if(_modBar==""&&_sel>=ModActionCount&&_modLines.Count>0)ModShowRow(Math.Clamp(_sel-ModActionCount,0,_modLines.Count-1));
             return true;
         }

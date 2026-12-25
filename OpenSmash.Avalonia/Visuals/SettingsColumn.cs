@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
             _keys = true; _hover = "";
             if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = Math.Max(SectionStart(_settingsTab), FirstOn()); _settingsScroll = 0; _remapFocus = FirstPadItem(); _padReveal = true; return true; }
             int to = key == Key.Up ? at - 1 : key == Key.Down ? at + 1 : -1;
-            if (_padKey && !_padStill && key is Key.Up or Key.Down) to = (to + tabs.Length) % tabs.Length;   // (pressed again at an end, not held: round to the other one)
+            if (GoesRound && key is Key.Up or Key.Down) to = ListStep(to, tabs.Length);   // (PadMenu.cs)
             if (to < 0 || to >= tabs.Length) Bump(key); else SideShow(tabs[to]);
             return true;
         }

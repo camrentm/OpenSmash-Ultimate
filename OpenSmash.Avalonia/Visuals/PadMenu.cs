@@ -166,6 +166,10 @@ public sealed partial class ClassicSurface
     }
     static string PadSearch(PadDevice pad) => IsGameCube(pad) ? "east" : "west";
 
+    // Up and Down in a list by controller: pressed at an end it goes round to the other one, held it stops there.
+    bool GoesRound => _padKey && !_padStill;
+    int ListStep(int to, int count) => count > 0 && GoesRound && (to < 0 || to >= count) ? to < 0 ? count - 1 : 0 : Math.Clamp(to, 0, Math.Max(0, count - 1));
+
     void PadKey(PadDevice pad, Key key)
     {
         (_used, _usedPad) = (UsedLast.Pad, pad);
