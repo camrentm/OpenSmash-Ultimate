@@ -117,12 +117,12 @@ public sealed partial class ClassicSurface
     }
 
     // ---- the controls
-    // While a match plays and nobody touches anything, all that is not the match goes: the header, the help bar and the controls.
+    // While a match plays and nobody touches anything, all but the match and the header goes: the help bar and the controls.
     // Moving the mouse, a key or a button brings them back.
     float _replayBare; const double ReplayStays = 2.2;
     float ReplayBare()
     {
-        bool away = _reader == null && ReplayReady && _replayPlays && !HasPrompt && _pressed == "" && Now - Math.Max(_inputAt, _viewAt) > ReplayStays && !(_hover.StartsWith("replay:") && _hover != "replay:field" && !_keys);
+        bool away = _reader == null && ReplayReady && _replayPlays && !HasPrompt && _pressed == "" && Now - _inputAt > ReplayStays && Now - _viewAt > 2 * ReplayStays && !(_hover.StartsWith("replay:") && _hover != "replay:field" && !_keys);
         return _replayBare = Glide("replay:bare", away ? 1 : 0, 14);
     }
     // What goes with them, `by` units up or down; not painted, nor to be pressed, once it is gone.
@@ -133,29 +133,49 @@ public sealed partial class ClassicSurface
         var st = g.Save(); g.TranslateTransform(0, MathF.Round(by * _s * bare)); paint(); g.Restore(st);
     }
 
+    // What the last press did, large over the match for a moment.
+    double _replayPressedAt = -9;
+    void PaintReplayPressed(Graphics g, float seen, float top, int H)
+    {
+        float t = (float)(Now - _replayPressedAt) / .5f; if (t is < 0 or >= 1) return;
+        KeepsMoving(); float z = 92 * _s * (_calm ? 1 : .85f + .25f * ArtworkTheme.Ease(t)), cx = seen / 2, cy = top + (H - top) * .42f, fade = 1 - t * t;
+        using (var b = new SolidBrush(A(ArtworkTheme.Fade(ReplayStrip, .8f * fade)))) g.FillEllipse(b, cx - z / 2, cy - z / 2, z, z);
+        DrawMarkIn(g, _replayPlays ? "play" : "pause", cx - z * .24f, cy - z * .24f, z * .48f, A(ArtworkTheme.Fade(Color.White, fade)));
+    }
+
     // One row of Settings: on its dark end the buttons and the time, on its pale one the match as a level, the speed and two switches.
     void PaintReplayPanel(Graphics g, ReplayFile r, int at, int W, float y)
     {
-        float s = _s, x = 24 * s, w = W - 48 * s, h = 44 * s, z = 36 * s, bx = x + 8 * s; int n = r.Frames.Count; bool slim = W < 800 * s, over = !_replayPlays && at >= n - 1;
-        string time = ReplayLength(at) + (slim ? "" : " / " + ReplayLength(n)); float told = (slim ? 52 : 108) * s, split = x + 8 * s + 3 * z + 10 * s + told + 18 * s;
+        float s = _s, x = 24 * s, w = W - 48 * s, h = 44 * s, z = 36 * s, bx = x + 8 * s; int n = r.Frames.Count; bool slim = _replaySlim = W < 900 * s, over = !_replayPlays && at >= n - 1;
+        string time = ReplayLength(at) + (slim ? "" : " / " + ReplayLength(n)); float told = (slim ? 52 : 108) * s, split = x + 8 * s + (slim ? 3 : 5) * z + 10 * s + told + 18 * s;
         AddHit("replay:bar", x, y, w, h); OptRow(g, x, y, w, h, split, "", [], 1, false, 1);
-        void Button(string id, string mark, string what, float size)
+        string tip = "", tipKey = ""; float tipAt = 0;
+        void Button(string id, string mark, string what, float size, string key)
         {
-            Says(id, what); AddHit(id, bx, y, z, h); float hv = ArtworkTheme.Ease(Hov(id, _hover == id)); size *= Down(id) ? .9f : 1;
+            Says(id, what); if (_hover == id && !_keys) (tip, tipKey, tipAt) = (UiLocale.Text(what), key, bx + z / 2); AddHit(id, bx, y, z, h); float hv = ArtworkTheme.Ease(Hov(id, _hover == id)); size *= Down(id) ? .9f : 1;
             DrawMarkIn(g, mark, bx + (z - size) / 2, y + (h - size) / 2, size, ArtworkTheme.Mix(Color.White, PillYellow, hv)); bx += z;
         }
-        Button("replay:before", "ko:before", "Previous knockout", 15 * s); Button("replay:play", over ? "retry" : _replayPlays ? "pause" : "play", over ? "Watch again" : _replayPlays ? "Pause" : "Play", 22 * s); Button("replay:after", "ko:after", "Next knockout", 15 * s);
+        Button("replay:before", "ko:before", "Previous knockout", 15 * s, "PgUp"); if (!slim) Button("replay:back", _replayPlays ? "wind:before" : "step:before", _replayPlays ? "Back 2 seconds" : "Back one frame", 17 * s, "\u2190"); Button("replay:play", over ? "retry" : _replayPlays ? "pause" : "play", over ? "Watch again" : _replayPlays ? "Pause" : "Play", 24 * s, "Space"); if (!slim) Button("replay:on", _replayPlays ? "wind:after" : "step:after", _replayPlays ? "Forward 2 seconds" : "Forward one frame", 17 * s, "\u2192"); Button("replay:after", "ko:after", "Next knockout", 15 * s, "PgDn");
         ArtworkTheme.Label(g, time, FB(15 * s, true), A(Color.White), bx + 10 * s, y, h);
 
         // (from the right)
-        float right = x + w - 9 * s, ph = h - 14 * s;
-        void Pill(string id, string mark, string word, string value, bool on, float pw)
+        float right = x + w - 9 * s, ph = h - 14 * s; bool words = W > 1240 * s;
+        void Pill(string id, string mark, string word, string value, bool on, float pw, string key)
         {
-            right -= pw; Says(id, word, value, on); AddHit(id, right, y, pw, h); if (_hover == id) _help = UiLocale.Text(word); OptPill(g, value, right, y + 7 * s, pw, ph, on, true, over: Hov(id, _hover == id), px: 15 * s);
-            if (mark != "") DrawMarkIn(g, mark, right + pw / 2 - 9.5f * s, y + h / 2 - 9.5f * s, 19 * s, on ? OptInk : Color.FromArgb(255, 72, 79, 85)); right -= 11 * s;
+            string says = mark != "" && words ? UiLocale.Text(word) : ""; var wf = FB(14.5f * s, true); if (says != "") pw = 38 * s + ArtworkTheme.TextWidth(g, says, wf, 0);
+            right -= pw; Says(id, word, value, on); AddHit(id, right, y, pw, h); if (_hover == id && !_keys) (tip, tipKey, tipAt) = (UiLocale.Text(word), key, right + pw / 2); OptPill(g, value, right, y + 7 * s, pw, ph, on, true, over: Hov(id, _hover == id), px: 15 * s);
+            Color ink = on ? OptInk : Color.FromArgb(255, 72, 79, 85); if (says != "") { DrawMarkIn(g, mark, right + 8 * s, y + h / 2 - 9 * s, 18 * s, ink); ArtworkTheme.Label(g, says, wf, A(ink), right + 30 * s, y, h); right -= 11 * s; return; }
+            if (mark != "") DrawMarkIn(g, mark, right + pw / 2 - 9.5f * s, y + h / 2 - 9.5f * s, 19 * s, ink); right -= 11 * s;
         }
-        Pill("replay:stats", "board", "Stats", "", _replayNumbers, 42 * s); Pill("replay:boxes", "hitbox", "Hitboxes", "", _replayBoxes, 42 * s);
-        Pill("replay:speed", "", "Speed", _replaySpeed switch { 0 => "¼x", 1 => "½x", var i => ReplaySpeeds[i].ToString(CultureInfo.InvariantCulture) + "x" }, _replaySpeed != 2, 50 * s);
+        Pill("replay:stats", "board", "Stats", "", _replayNumbers, 42 * s, "S"); Pill("replay:boxes", "hitbox", "Hitboxes", "", _replayBoxes, 42 * s, "H");
+        void Arrow(string id, string mark, string what, bool more, string key)
+        {
+            float aw = 26 * s; right -= aw; Says(id, what); AddHit(id, right, y, aw, h); if (_hover == id && !_keys) (tip, tipKey, tipAt) = (UiLocale.Text(what), key, right + aw / 2);
+            DrawMarkIn(g, mark, right + (aw - 16 * s) / 2, y + (h - 16 * s) / 2, 16 * s, more ? ArtworkTheme.Mix(OptInk, OptMark, Hov(id, _hover == id)) : Color.FromArgb(255, 178, 190, 197));
+        }
+        if (!slim) { right += 3 * s; Arrow("replay:faster", "step:after", "Play faster", _replaySpeed < ReplaySpeeds.Length - 1, "\u2191"); right -= 4 * s; }
+        Pill("replay:speed", "", "Speed", _replaySpeed switch { 0 => "¼x", 1 => "½x", var i => ReplaySpeeds[i].ToString(CultureInfo.InvariantCulture) + "x" }, _replaySpeed != 2, 50 * s, "");
+        if (!slim) { right += 7 * s; Arrow("replay:slower", "step:before", "Play slower", _replaySpeed > 0, "\u2193"); right -= 6 * s; }
 
         // the match as a level: how far it is, and where stocks were lost
         float tx = split + 24 * s, tw = right - 12 * s - tx; _replayLine = new(tx, y, tw, h); AddHit("replay:line", tx - 10 * s, y, tw + 20 * s, h); Says("replay:line", "Time", ReplayLength(at));
@@ -165,6 +185,22 @@ public sealed partial class ClassicSurface
             float kx = tx + tw * ko.At / Math.Max(1, n - 1), d = 11 * s, cy = y + h / 2; using (var b = new SolidBrush(A(OptInk))) g.FillEllipse(b, kx - d, cy - d, 2 * d, 2 * d);
             using (var b = new SolidBrush(A(Sides[ko.Player % 4]))) g.FillEllipse(b, kx - d + 1.6f * s, cy - d + 1.6f * s, 2 * d - 3.2f * s, 2 * d - 3.2f * s); DrawFighter(g, FighterOf(r.Players[ko.Player]), kx - 7 * s, cy - 7 * s, 14 * s);
         }
+        // (on the line: where a press leads to)
+        if ((_hover == "replay:line" || _pressed == "replay:line") && !_keys && _pointerAt is { } p)
+        {
+            var near = ReplayKnockoutAt(p.X); double to = near is { } ko ? ko.At : ReplayFrameAt(p.X); tipAt = tx + tw * (float)to / Math.Max(1, n - 1); (tip, tipKey) = near != null ? (UiLocale.Text("Knockout"), ReplayLength((int)to)) : (ReplayLength((int)to), "");
+            if (near == null) using (var b = new SolidBrush(A(OptInk))) g.FillRectangle(b, tipAt - 1 * s, y + 9 * s, 2 * s, h - 18 * s);
+        }
+        if (tip != "") PaintReplayTip(g, tip, tipKey, tipAt, y - 10 * s, W);
+    }
+    bool _replaySlim;
+    // What the button under the pointer does, and the key that does it too.
+    void PaintReplayTip(Graphics g, string says, string key, float cx, float foot, int W)
+    {
+        float s = _s, h = 27 * s; var f = FB(15 * s, true); float tw = ArtworkTheme.TextWidth(g, says, f, 0), kw = key == "" ? 0 : ArtworkTheme.TextWidth(g, key, f, 0) + 10 * s, w = tw + kw + 22 * s, x = Math.Clamp(cx - w / 2, 8 * s, Math.Max(8 * s, W - w - 8 * s)), y = foot - h;
+        using (var p = ArtworkTheme.RoundRect(x, y, w, h, 4 * s)) using (var b = new SolidBrush(A(Color.FromArgb(240, 14, 12, 16)))) g.FillPath(b, p);
+        Poly(g, Color.FromArgb(240, 14, 12, 16), (cx - 6 * s, foot), (cx + 6 * s, foot), (cx, foot + 6 * s));
+        ArtworkTheme.Label(g, says, f, A(Color.White), x + 11 * s, y, h); if (key != "") ArtworkTheme.Label(g, key, f, A(PillYellow), x + 21 * s + tw, y, h);
     }
 
     // ---- the match in numbers: a row's dark name in the middle, each player's number at their side; both players' damage below

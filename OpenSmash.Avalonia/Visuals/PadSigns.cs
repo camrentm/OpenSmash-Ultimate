@@ -38,7 +38,7 @@ public sealed partial class ClassicSurface
     Sign? SignFor(Key key)
     {
         if (_used == UsedLast.Keys)
-            return key switch { Key.Enter => "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.PageDown => "PgDn", Key.Delete => "Del", Key.H or Key.S => key.ToString(), Key.Left or Key.Right or Key.Up or Key.Down => key.ToString(), _ => "" } is { Length: > 0 } cap ? new(SignSet.Keys, cap, cap is "Enter" or "Left" or "Right" or "Up" or "Down" ? "" : cap) : null;
+            return key switch { Key.Enter => ReplayReady && !HasPrompt ? "Space" : "Enter", Key.Escape => "Esc", Key.PageUp => "PgUp", Key.PageDown => "PgDn", Key.Delete => "Del", Key.H or Key.S => key.ToString(), Key.Left or Key.Right or Key.Up or Key.Down => key.ToString(), _ => "" } is { Length: > 0 } cap ? new(SignSet.Keys, cap, cap is "Enter" or "Left" or "Right" or "Up" or "Down" ? "" : cap) : null;
         if (StartingGame && PadsTaken) return null;   // (the game has the controllers: none is read here)
         return _used == UsedLast.Pad && _usedPad is { } pad && ControlFor(pad, key) is { Length: > 0 } control ? SignOn(pad, control) : null;
     }
