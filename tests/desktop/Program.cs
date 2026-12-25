@@ -76,6 +76,13 @@ if(args.Contains("--comfort"))
     try{ComfortChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--touch"))
+{   // (only a finger or a pen in place of the mouse, TouchChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-touch-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{TouchChecks.Run(only,args.Contains("sizes"));}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--signs"))
 {   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
@@ -614,7 +621,7 @@ try
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
     MoveChecks.Run(root);
-    WindowChecks.Run(root);ScreenEdgeChecks.Run(root);
+    WindowChecks.Run(root);ScreenEdgeChecks.Run(root);TouchChecks.Run(root);
     RandomChecks.Run(root);
     StabilityChecks.Run(root);
     StressChecks.Run(root);
