@@ -53,6 +53,20 @@ static class IniFileChecks
             check(File.ReadAllText(server) == "# The online lobby\n# host:port\n\nlan\n", "first line: replaced, its comments kept");
             IniFile.SetFirstLine(server, "");
             check(File.ReadAllText(server) == "# The online lobby\n# host:port\n\n" && IniFile.FirstLine(server) == "", "first line: an empty value removes it");
+
+            string ansi = Path.Combine(root, "ansi.ini");
+            File.WriteAllBytes(ansi, Encoding.Latin1.GetBytes("; größer\nwindow = windowed\nname = José\n"));
+            IniFile.Set(ansi, "", "window", "fullscreen");
+            check(Encoding.Latin1.GetString(File.ReadAllBytes(ansi)) == "; größer\nwindow = fullscreen\nname = José\n" && IniFile.Value(ansi, "", "name") == "José", "ini: a file that is not UTF-8 keeps its accents");
+            IniFile.Set(ansi, "", "name", "ピカ");
+            check(File.ReadAllText(ansi) == "; größer\nwindow = fullscreen\nname = ピカ\n", "ini: and becomes UTF-8 for letters it has no byte for");
+
+            string wall = Path.Combine(root, "wall.ini"); Directory.CreateDirectory(wall); bool failed = false;
+            try { IniFile.Set(wall, "", "a", "1"); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { failed = true; }
+            check(failed && !File.Exists(wall + ".tmp"), "ini: a save that fails says so and leaves no .tmp file");
+            Directory.CreateDirectory(display + ".tmp"); var free = System.Threading.Tasks.Task.Run(() => { System.Threading.Thread.Sleep(40); Directory.Delete(display + ".tmp"); });
+            IniFile.Set(display, "", "pacing", "clock"); free.Wait();
+            check(IniFile.Value(display, "", "pacing") == "clock", "ini: a file held for a moment is written all the same");
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
