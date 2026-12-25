@@ -124,14 +124,14 @@ static class RowStateChecks
         {
             foreach (var system in Enum.GetValues<DesktopPlatform>())
             {
-                ClassicSurface.RowsOf = system; bool windows = system == DesktopPlatform.Windows, mac = system == DesktopPlatform.MacOS;
+                ClassicSurface.RowsOf = system; bool windows = system == DesktopPlatform.Windows;
                 using var p = new OptionEdgeChecks.Place(temporary, "on-" + system, ("display.ini", file)); var rows = Listed(p);
-                Check(rows.Contains("gpu") == windows && rows.Contains("renderer") == !mac, $"{system}: Graphics card {(windows ? "listed" : "not listed")}, Renderer {(mac ? "not listed" : "listed")}", string.Join(" ", rows));
-                Check(p.Values("renderer").SequenceEqual(windows ? ["auto", "direct3d11", "vulkan"] : ["auto", "vulkan"]) && p.Labels("renderer").Length == p.Values("renderer").Length && p.Shown("renderer") == (windows ? "Direct3D 11" : "Auto"), $"{system}: Renderer's choices", string.Join(" ", p.Values("renderer")) + ", " + p.Shown("renderer"));
+                Check(rows.Contains("gpu") == windows && rows.Contains("renderer") == windows, $"{system}: Graphics card and Renderer {(windows ? "listed" : "not listed")}", string.Join(" ", rows));
+                if (windows) Check(p.Values("renderer").SequenceEqual(["auto", "direct3d11", "vulkan"]) && p.Labels("renderer").Length == p.Values("renderer").Length && p.Shown("renderer") == "Direct3D 11", $"{system}: Renderer's choices", string.Join(" ", p.Values("renderer")) + ", " + p.Shown("renderer"));
                 p.Tab("Display & Graphics"); p.Shot("graphics-" + system.ToString().ToLowerInvariant()); var stops = Stops(p, "Display & Graphics"); p.S.Navigate("play"); p.S.ValidateSettingsForPlay();
                 Check(p.Text("display.ini") == file && stops.Contains("pacing") && stops.Contains("overlay"), $"{system}: what is not listed stays in the file");
                 p.S.ChangeSetting("volume", "50"); Check(p.Text("display.ini") == file.Replace("40", "50"), $"{system}: also when another row is changed", p.Text("display.ini"));
-                if (!mac) { p.S.ChangeSetting("renderer", "vulkan"); Check(p.Shown("renderer") == "Vulkan" && p.Text("display.ini").Contains("renderer = vulkan"), $"{system}: Vulkan is written"); }
+                if (windows) { p.S.ChangeSetting("renderer", "vulkan"); Check(p.Shown("renderer") == "Vulkan" && p.Text("display.ini").Contains("renderer = vulkan"), $"{system}: Vulkan is written"); }
             }
         }
         finally { ClassicSurface.RowsOf = here; }
