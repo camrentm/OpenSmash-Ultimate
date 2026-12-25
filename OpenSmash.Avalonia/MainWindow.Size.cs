@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     double _sizeToKeep, _openedSize;   // (the width when not maximized: the height follows, KeepAspect)
     WindowState _stateToKeep = WindowState.Normal;   // (the last one but minimized)
     bool _openedMaximized;
+    Avalonia.Size? _comesBackTo;       // (opened maximized: the size it has once it is taken out of that)
 
     void OpenAtSize()
     {
@@ -42,7 +43,7 @@ public sealed partial class MainWindow
         _openedMaximized = maximized.Value;
         if (_openedMaximized)
         {
-            _stateToKeep = WindowState.Maximized;
+            _stateToKeep = WindowState.Maximized; _comesBackTo = new(_normal.Width, _normal.Height);
             // (macOS: asked for while the window is still opening, it only moved to the screen's corner, as small as before)
             if (OperatingSystem.IsMacOS()) DispatcherTimer.RunOnce(() => { if (!_closed && WindowState == WindowState.Normal) WindowState = WindowState.Maximized; }, TimeSpan.FromMilliseconds(50));
             else WindowState = WindowState.Maximized;
@@ -57,11 +58,21 @@ public sealed partial class MainWindow
         {
             if (e.Property != WindowStateProperty || WindowState != WindowState.Normal) return;
             bool large = e.OldValue is WindowState.Maximized && !OperatingSystem.IsWindows();
-            DispatcherTimer.RunOnce(() => { if (large) SmallerThanScreen(); ScreensChanged(); StayInReach(); }, TimeSpan.FromMilliseconds(120));
+            DispatcherTimer.RunOnce(() => { if (large) SmallerThanScreen(); ComeBack(); ScreensChanged(); StayInReach(); }, TimeSpan.FromMilliseconds(120));
         };
         // A screen unplugged, or its resolution or scaling changed, while the launcher is open (looked at once the desktop is done with it)
         _screensWere = ScreensNow();
         Screens.Changed += (_, _) => DispatcherTimer.RunOnce(ScreensChanged, TimeSpan.FromMilliseconds(400));
+    }
+
+    // Windows: the window was made with its first size (1440 x 810) and maximized before it was told the kept one, so it came out of
+    // that with the first size, and closing wrote it over the kept one. Another size is the desktop's or the player's (put to a side).
+    void ComeBack()
+    {
+        if (_closed || WindowState != WindowState.Normal || _comesBackTo is not { } to) return;
+        _comesBackTo = null;
+        if (Math.Abs(ClientSize.Width - 1440) < 2 && Math.Abs(to.Width - 1440) >= 2) (Width, Height) = (to.Width, to.Height);
+        else NoteSize();
     }
 
     // In Gaming Mode: nothing there makes a window as large as the screen, and a smaller one is blown up to it, its letters blurred.
@@ -156,7 +167,7 @@ public sealed partial class MainWindow
     {
         if (_closed || !IsVisible || WindowState == WindowState.Minimized) return;
         _stateToKeep = WindowState;
-        if (WindowState != WindowState.Normal) return;
+        if (WindowState != WindowState.Normal || _comesBackTo != null) return;
         if (Math.Abs(ClientSize.Width - _fitted) > 1) { _sizeToKeep = ClientSize.Width; _fitted = 0; }
         if (OwnScreen() is not { } screen || ClientSize.Width * DesktopScaling < screen.WorkingArea.Width - 8) _normal = (ClientSize.Width, ClientSize.Height, Position);
     }

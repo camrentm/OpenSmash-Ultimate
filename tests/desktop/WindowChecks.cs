@@ -29,8 +29,10 @@ static class WindowChecks
         window = Open(); Check(usual != 960 && window.Width == 960 && window.Height == 540, $"window: it opens as large as it was closed: {window.Width} x {window.Height}");
         window.WindowState = WindowState.Maximized; Jobs(); window.Close();
         window = Open(); Check(window.WindowState == WindowState.Maximized && IniFile.Value(ini, "opensmash", "window_width") == "960", "window: closed maximized, it opens maximized and still knows its size: " + window.WindowState + " " + IniFile.Value(ini, "opensmash", "window_width"));
-        window.WindowState = WindowState.Normal; Jobs(); window.Close();
-        Check(IniFile.Value(ini, "opensmash", "window_maximized") == "off", "window: taken out of maximized, it stays so");
+        window.WindowState = WindowState.Normal; (window.Width, window.Height) = (1440, 810); Jobs();   // (as Windows does: it comes out with the size it was made with)
+        for (var end = DateTime.UtcNow.AddSeconds(5); window.Width != 960 && DateTime.UtcNow < end; Thread.Sleep(10)) Jobs();
+        Check(window.Width == 960 && window.Height == 540, $"window: taken out of maximized, it has the kept size: {window.Width} x {window.Height}"); Jobs(); window.Close();
+        Check(IniFile.Value(ini, "opensmash", "window_maximized") == "off" && IniFile.Value(ini, "opensmash", "window_width") == "960", "window: taken out of maximized, it stays so, and its size is still kept");
         foreach (var (w, h, scale, small) in new[] { (1280, 800, 1.0, true), (1280, 800, 1.5, true), (1366, 768, 1, true), (1920, 1080, 1, false), (1920, 1080, 1.5, false), (1920, 1080, 1.75, true), (2560, 1600, 1.5, false), (3840, 2160, 2, false) })
             Check(MainWindow.Small(new PixelSize(w, h), scale) == small, $"window: {w} x {h} at {scale:P0} opens {(small ? "maximized" : "as a window")} at first");
         IniFile.Set(ini, "opensmash", "window_width", "99999");
