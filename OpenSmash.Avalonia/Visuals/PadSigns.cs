@@ -371,7 +371,7 @@ public sealed partial class ClassicSurface
         return true;
     }
 
-    // A sign on the corner of what it presses: an answer of a box, a key of the keyboard on the screen. It lies over the edge, so
-    // that nothing moves when the player changes from the mouse to a controller.
+    // A sign on the corner of a key of the keyboard on the screen. It lies over the edge, so that nothing moves when the player changes
+    // from the mouse to a controller. Cancel, and the answers of a box, have none: players know that back does that.
     void PaintBadge(Graphics g, Key key, float x, float y, float z) { if (SignFor(key) is { } sign) PaintSign(g, sign, x - SignWidth(sign, z) * .4f, y, z); }
 }
