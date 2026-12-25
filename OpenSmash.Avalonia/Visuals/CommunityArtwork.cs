@@ -45,6 +45,9 @@ public sealed class CommunityView
     public Func<string, byte[]?>? IconBytes;
     public int Icons;   // (goes up when one has come: what was drawn without it is drawn again)
 
+    /// <summary>what helps when the accounts server gave no answer; another sentence when it is this PC's date (OpenSmash.Core PcDate.cs)</summary>
+    public string NoAnswer(string otherwise) => DateWrong() ? OpenSmash.Core.PcDate.Advice : otherwise;
+    public Func<bool> DateWrong = () => false;
     public bool NoInternet;    // (it is this computer that has no connection, not the lobby: Internet.cs)
     public bool BoardAsked;    // (the leaderboard has come: it is asked for with Profile only)
 

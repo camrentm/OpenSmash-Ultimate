@@ -380,6 +380,7 @@ public sealed partial class MainWindow : Window
         bool Says(params string[] signs)=>signs.Any(sign=>why.Contains(sign,StringComparison.OrdinalIgnoreCase));
         if(ClassicSurface.DriveFull(why))return "The drive is full. Free some space, then try again.";
         if(Says("WinError 32]","WinError 5]","being used by another process"))return "A file is in use. Close the game, then try again.";
+        if(PcDate.Wrong(why))return PcDate.Advice;
         return Says("urlopen","timed out","getaddrinfo","Connection","SSL")?"Check your internet connection, then try again.":why;
     }
     async Task ModCommand(string command,string[]? names=null,bool refresh=true)

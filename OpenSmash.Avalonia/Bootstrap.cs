@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     internal static string DownloadTrouble(Exception error) => error is HttpRequestException { StatusCode: { } code }
         ? OpenSmash.Launcher.UiLocale.Format("GitHub answered with an error ({0}). Try again later.", (int)code) : OpenSmash.Launcher.UiLocale.Text(error switch
     {
+        _ when PcDate.Wrong(error) => PcDate.Advice,
         HttpRequestException or HttpIOException or IOException { InnerException: System.Net.Sockets.SocketException } => "The connection to GitHub was lost. Check your internet connection and try again.",
         OperationCanceledException => "GitHub took too long to answer. Try again.",
         UnauthorizedAccessException => "OpenSmash can't write to this folder. Choose another one.",

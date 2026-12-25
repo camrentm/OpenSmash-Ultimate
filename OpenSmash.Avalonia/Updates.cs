@@ -44,6 +44,7 @@ public sealed partial class MainWindow
     /// <summary>what the player reads of a check that failed; the log has the rest</summary>
     internal static string UpdateSays(Exception error)=>(error is InvalidOperationException?error.InnerException:error) switch
     {
+        var date when PcDate.Wrong(date)=>PcDate.Advice,
         null=>error.Message,   // (said by this launcher: a copy that names no commit)
         HttpRequestException{StatusCode:null} or OperationCanceledException=>"Check your internet connection, then try again.",
         HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException=>"GitHub did not answer. Try again in a few minutes.",

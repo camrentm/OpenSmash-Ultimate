@@ -38,7 +38,7 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { _account = null; }
         if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && mine.Ended && Surface.Community.SignedIn) { Updater.Log(root, "account: the accounts server ended the session"); _ = AccountGone(root); } });
         var c = Surface.Community;
-        c.AccountMode = AccountMode;
+        c.AccountMode = AccountMode; c.DateWrong = () => _account?.DateWrong == true;
         c.AccountPage = _account?.Service.AccountPage != null;
         c.Me = null; c.BoardId = null; c.Mastery = null; c.MasteryAsked = false; c.Resuming = c.Unreachable = false;
         if (AccountMode && _backgroundActions) _ = AccountTakeUp(root);
@@ -80,6 +80,7 @@ public sealed partial class MainWindow
     internal static string SignInSays(Exception e) =>
         e is not AccountException ? "The sign-in didn't work. Try again."
         : e.Message.StartsWith(Account.Failed, StringComparison.Ordinal) ? "The sign-in didn't work. Try again."   // (what the browser brought back, in English and not for players: its tab says it too)
+        : PcDate.Wrong(e) ? PcDate.Advice
         : e.Message.StartsWith(Account.Unreachable, StringComparison.Ordinal) || e.Message.StartsWith("The accounts server answered", StringComparison.Ordinal) ? "Can't reach the accounts server. Check your internet connection."
         : e.Message;
 
