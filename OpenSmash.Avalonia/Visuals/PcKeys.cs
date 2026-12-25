@@ -13,4 +13,11 @@ public sealed partial class ClassicSurface
         if (!held) ActionRequested?.Invoke("max");
         return true;
     }
+
+    // Ctrl+F (Cmd+F) in Mods: into the search, as a click on it. (Letters typed there search too, but nobody knows that beforehand.)
+    bool FindKey(KeyEventArgs e)
+    {
+        if (_padKey || _view != "mods" || !PadFindHere || e.Key != Key.F || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0) return false;
+        (_keys, _hover) = (true, ""); Activate("modfind"); return true;
+    }
 }

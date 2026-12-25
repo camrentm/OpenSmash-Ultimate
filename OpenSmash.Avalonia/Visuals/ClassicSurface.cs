@@ -461,6 +461,7 @@ public sealed partial class ClassicSurface : Control
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
         if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();TellLate();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter){if(_modal is{No:"",Mid:""})Activate("modal:yes");else ShowFocus();}e.Handled=true;return;}   // (one that only tells something: Enter closes it)
+        if(FindKey(e)){e.Handled=true;InvalidateVisual();return;}   // (PcKeys.cs)
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)

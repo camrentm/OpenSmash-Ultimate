@@ -67,6 +67,12 @@ static class ComfortChecks
         Key(PhysicalKey.F11); Check(asked.Count == 2, "and again after it was let go"); asked.Clear(); Key(PhysicalKey.Enter); Check(asked.SequenceEqual(["play"]), "Enter alone still plays");
         s.Navigate("mods"); s.Alert("Title", "Words"); Step(); asked.Clear(); Key(PhysicalKey.F11); Check(asked.SequenceEqual(["max"]) && s.HasPrompt, "over a box it leaves the box open"); Key(PhysicalKey.Escape);
         window.KeyPressQwerty(PhysicalKey.F11, 0); s.FrozenTime += 3; asked.Clear(); window.KeyPressQwerty(PhysicalKey.F11, 0); window.KeyReleaseQwerty(PhysicalKey.F11, 0); Check(asked.SequenceEqual(["max"]), "one that was let go over another window is not taken for held");
+
+        // ---- Ctrl+F: the search of Mods ----
+        void Mods() { s.SetMods(JsonSerializer.Serialize(new { mods = Enumerable.Range(0, 40).Select(i => new { name = "Mod " + i, title = "Mod " + i, enabled = i % 3 != 0, category = "Stages", author = "Ann" }) })); s.Navigate("news"); s.Navigate("mods"); Step(); }
+        Mods(); Key(PhysicalKey.F, RawInputModifiers.Control); Check((bool)Get("_modFindOn")! && (string)Get("_modFind")! == "", "Ctrl+F in Mods goes into the search");
+        window.KeyTextInput("39"); Step(); Check((string)Get("_modFind")! == "39" && ((System.Collections.ICollection)Get("_modLines")!).Count == 1, "what is typed is searched"); Key(PhysicalKey.Escape); Check(!(bool)Get("_modFindOn")! && s.CurrentView == "mods", "Esc leaves the search first");
+        s.Navigate("settings"); Step(); Key(PhysicalKey.F, RawInputModifiers.Control); Check(s.CurrentView == "settings" && !(bool)Get("_modFindOn")!, "elsewhere it does nothing");
         window.Close();
     }
 }
