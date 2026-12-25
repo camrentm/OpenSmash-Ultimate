@@ -23,7 +23,7 @@ public sealed partial class ClassicSurface
         if (folder == null || fighter == null) return null;
         if (_fighterIcons.TryGetValue(folder, out var img)) return img;   // (null: what came is not a picture)
         if (Community.IconBytes?.Invoke(fighter) is not { } bytes) return null;
-        img = SKBitmap.Decode(bytes) is { } decoded ? new Bitmap(decoded) : null;
+        img = Bitmap.Read(bytes) is { } decoded ? new Bitmap(decoded) : null;
         _fighterIcons[folder] = img;
         return img;
     }

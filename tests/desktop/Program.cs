@@ -132,6 +132,13 @@ if(args.Contains("--new-player"))
     try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--odd-answers"))
+{   // (only answers that are wrong instead of missing, OddAnswerChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-odd-answers-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{OddAnswerChecks.Run(only,Path.GetDirectoryName(Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT")));}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--offline"))
 {   // (only without a connection, or with a bad one, OfflineChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-offline-").FullName;

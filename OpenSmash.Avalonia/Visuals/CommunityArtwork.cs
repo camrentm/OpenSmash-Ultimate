@@ -77,7 +77,7 @@ public sealed partial class ClassicSurface
         if (!ReferenceEquals(_avatarBytes, Community.Avatar))
         {
             _avatar?.Dispose(); _avatar = null; _avatarBytes = Community.Avatar;
-            if (_avatarBytes != null && SKBitmap.Decode(_avatarBytes) is { } decoded) _avatar = new Bitmap(decoded);
+            if (_avatarBytes != null && Bitmap.Read(_avatarBytes) is { } decoded) _avatar = new Bitmap(decoded);
         }
         return _avatar;
     }
