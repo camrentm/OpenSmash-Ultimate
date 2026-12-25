@@ -126,8 +126,8 @@ public sealed partial class ClassicSurface
             case HdrPhase.Ready:
                 items = [new("hdr:play", "Play", "Start the game with HDR.", true, live), new("hdr:room", "Private room", "Play with friends by sharing a room code.", On: live),
                     new("hdr:uninstall", "Uninstall", "Remove HDR. Your other mods stay.", On: live)];
-                if (_hdrQueueLanguage != UiLocale.Language || (DateTime.UtcNow - _hdrQueueAt).TotalSeconds >= 2)
-                    (_hdrQueueText, _hdrQueueLanguage, _hdrQueueAt) = (HdrQueueText(Project!.Root), UiLocale.Language, DateTime.UtcNow);
+                if (_hdrQueueLanguage != UiLocale.Language || (SteadyClock.UtcNow - _hdrQueueAt).TotalSeconds >= 2)
+                    (_hdrQueueText, _hdrQueueLanguage, _hdrQueueAt) = (HdrQueueText(Project!.Root), UiLocale.Language, SteadyClock.UtcNow);
                 detail = _hdrQueueText;
                 break;
             case HdrPhase.UpdateAvailable:

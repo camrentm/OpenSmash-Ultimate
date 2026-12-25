@@ -163,11 +163,11 @@ namespace OpenSmash.Core
                     : Service.Url + "/auth/v1/authorize?provider=discord&redirect_to=" + Uri.EscapeDataString(redirect) +
                       "&code_challenge=" + Challenge(verifier) + "&code_challenge_method=s256";
                 OpenBrowser(url);
-                var until = DateTime.UtcNow.AddMinutes(10);
+                var until = SteadyClock.UtcNow.AddMinutes(10);
                 while (true)
                 {
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                    timeout.CancelAfter(until - DateTime.UtcNow);
+                    timeout.CancelAfter(until - SteadyClock.UtcNow);
                     TcpClient c;
                     try { c = await listener.AcceptTcpClientAsync(timeout.Token); }
                     catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new AccountException("The sign-in in the browser took too long: try again."); }
@@ -312,11 +312,11 @@ namespace OpenSmash.Core
 
         async Task EnsureAccessAsync()
         {
-            if (access != null && DateTime.UtcNow < accessUntil) return;
+            if (access != null && SteadyClock.UtcNow < accessUntil) return;
             await renewing.WaitAsync();
             try
             {
-                if (access != null && DateTime.UtcNow < accessUntil) return;   // (renewed while this one waited)
+                if (access != null && SteadyClock.UtcNow < accessUntil) return;   // (renewed while this one waited)
                 // (another program of this user may have renewed the session since: the launcher's --online-pass, which
                 // Play SSBU and the web launcher start. Supabase rotates refresh tokens and can end a session whose old
                 // token is used again, so a token in the file that this program did not write is the newer one)
@@ -335,7 +335,7 @@ namespace OpenSmash.Core
             var r = d.RootElement;
             access = r.GetProperty("access_token").GetString();
             refresh = r.GetProperty("refresh_token").GetString();
-            accessUntil = DateTime.UtcNow.AddSeconds(r.GetProperty("expires_in").GetDouble() - 60);
+            accessUntil = SteadyClock.UtcNow.AddSeconds(r.GetProperty("expires_in").GetDouble() - 60);
             var user = r.GetProperty("user");
             string id = user.GetProperty("id").GetString();
             string email = user.TryGetProperty("email", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : "";

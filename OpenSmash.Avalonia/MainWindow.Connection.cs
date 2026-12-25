@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     internal void ConnectionBack()
     {
         if (_closed) return;
-        var soon = DateTime.UtcNow.AddSeconds(2);
+        var soon = SteadyClock.UtcNow.AddSeconds(2);
         _againTries = 0; if (_againAt > soon) _againAt = soon;
         if (Surface.Community.Down && _communityAt > DateTime.MinValue) _communityAt = DateTime.MinValue;
         if (_healAt > soon) (_healTries, _healAt) = (0, soon);
@@ -44,8 +44,8 @@ public sealed partial class MainWindow
     void ConnectionTick()
     {
         if (!SomethingMissing) { _againTries = 0; _againAt = DateTime.MaxValue; return; }
-        if (_againAt == DateTime.MaxValue) _againAt = DateTime.UtcNow + AskAgainAfter(0);
-        if (_askingAgain || DateTime.UtcNow < _againAt || !CommunityShown && !Surface.GameRunning) return;
+        if (_againAt == DateTime.MaxValue) _againAt = SteadyClock.UtcNow + AskAgainAfter(0);
+        if (_askingAgain || SteadyClock.UtcNow < _againAt || !CommunityShown && !Surface.GameRunning) return;
         _ = AskAgain();
     }
 
@@ -63,6 +63,6 @@ public sealed partial class MainWindow
             Fighters.AskAgain(); Surface.PicturesAgain();
             if (!_closed) Surface.InvalidateVisual();
         }
-        finally { _askingAgain = false; _againAt = DateTime.UtcNow + AskAgainAfter(++_againTries); }
+        finally { _askingAgain = false; _againAt = SteadyClock.UtcNow + AskAgainAfter(++_againTries); }
     }
 }

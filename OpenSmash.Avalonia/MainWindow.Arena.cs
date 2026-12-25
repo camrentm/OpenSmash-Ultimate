@@ -51,8 +51,8 @@ public sealed partial class MainWindow
     async Task ArenaLook(bool force = false)
     {
         if (_arena == null || _arena.Busy) return;
-        if (!force && DateTime.UtcNow - _arenaLookedAt < TimeSpan.FromSeconds(30)) return;
-        _arenaLookedAt = DateTime.UtcNow;
+        if (!force && SteadyClock.UtcNow - _arenaLookedAt < TimeSpan.FromSeconds(30)) return;
+        _arenaLookedAt = SteadyClock.UtcNow;
         await ArenaRun(() => _arena.RefreshAsync());
     }
 

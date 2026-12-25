@@ -94,7 +94,7 @@ public sealed partial class MainWindow
     {
         if (!AccountMode || _account == null || !_account.SignedIn) return;
         var c = Surface.Community; var player = c.Me;
-        _accountLoadedAt = DateTime.UtcNow;
+        _accountLoadedAt = SteadyClock.UtcNow;
         string? ticket = await AccountTicket(root);
         var lobbies = OfficialLobby.All(root);
         // (mastery: the accounts service, the source, with the account's place; /mastery/me of the lobbies summed only when
