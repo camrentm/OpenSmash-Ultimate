@@ -122,7 +122,7 @@ static void frame(Cpu *c, u64 boma, int entry) {
 
     /* what they do: asked for in the frame before the one the recording has it in, as the game then does it in this frame */
     ReplayWant want = replay_want(now, next, status, f - who[entry].asked_at, quiet);
-    if (!quiet && replay_item_throw(now, next, status, f - who[entry].asked_at)) {
+    if (want == REPLAY_KEEP && next->status == REPLAY_ITEM_THROW && now->status != next->status && status != next->status && !quiet) {
         const u64 hand = 0;
         int has = (int)(call(c, FN("29ItemModule__is_have_item_impl") "i", boma, &hand, 1, NULL, 0, NULL) & 1);
         if (has) want = REPLAY_ASK;
@@ -270,12 +270,11 @@ static void thing(Cpu *c, u64 object, u32 id, int category, long long f) {
     if (!now) return;
     float off = fabsf(x - now->x) + fabsf(y - now->y);
     if (off > things[at].most) things[at].most = off;
-    int stays = things[at].led && off > REPLAY_ASTRAY;   /* (it lies on the ground, which holds it: it was put here in the last frame) */
     if (off > REPLAY_ASTRAY) things[at].led = 1;
     if (!things[at].led) return;
     if (!next) next = now;
     ask(c, FN("35KineticModule__clear_speed_all_impl"), boma);
-    place(c, boma, next->x, next->y, stays || off > REPLAY_ASTRAY * 4);
+    place(c, boma, next->x, next->y, off > REPLAY_ASTRAY * 4);
     float lr = number(c, FN("22PostureModule__lr_impl"), boma), side = next->facing < 0 ? -1.0f : 1.0f;
     if (lr != side) call(c, FN("26PostureModule__set_lr_impl") "f", boma, NULL, 0, &side, 1, NULL);
 }
