@@ -24,7 +24,7 @@ static class ArenaChecks
         throw new DirectoryNotFoundException("tests/core/arena");
     }
 
-    static Dictionary<string, ArenaState> States()
+    internal static Dictionary<string, ArenaState> States()
     {
         string status = File.ReadLines(Path.Combine(Recordings(), "status_v2.jsonl")).First(l => l.Contains("\"status\""));
         ArenaState Installed(ArenaRelease? latest, string? line = null) => ArenaCard.FromInstall(Line(line ?? status), SemVer.Parse("0.2.80"), Exe, latest);

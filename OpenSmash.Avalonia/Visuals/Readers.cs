@@ -20,7 +20,7 @@ public sealed partial class ClassicSurface
     readonly Dictionary<string, Spot> _spots = []; List<Spot> _spotsInOrder = [];
     readonly Dictionary<string, string> _saysOf = [];   // (names that only the code that paints a button knows)
     TextBox? _readerBox;   // (the text box being typed in)
-    const string Words = "words";
+    const string Words = "words", Buttons = "buttons";   // (the page's words, and what the buttons in the help bar do)
 
     protected override AutomationPeer OnCreateAutomationPeer()
     {
@@ -60,6 +60,7 @@ public sealed partial class ClassicSurface
         // (as one reads: the top bar, then a list at the side, then line by line)
         var order = places.OrderBy(p => p.Value.Y + p.Value.Height / 2 < HeaderH * _s ? 0 : p.Key.StartsWith("tab:") || p.Key is "ps:new" || p.Key.StartsWith("ps:sel:") ? 1 : 2).ThenBy(p => MathF.Round((p.Value.Y + p.Value.Height / 2) / (22 * _s))).ThenBy(p => p.Value.X).Select(p => p.Key).ToList();
         order.Insert(0, Words); places[Words] = new(0, HeaderH * _s, ClientSize.Width, Math.Max(1, ClientSize.Height - (HeaderH + StatusH) * _s));
+        if (HintWords() != "") { order.Add(Buttons); places[Buttons] = new(0, ClientSize.Height - StatusH * _s, ClientSize.Width, StatusH * _s); }
         string at = ReaderAt(); if (at.StartsWith("modrow:") && places.ContainsKey("modopen:" + ModRowOf(at))) at = "modopen:" + ModRowOf(at); if (!places.ContainsKey(at)) at = "";
         bool ours = IsFocused || VisualChildren.OfType<Spot>().Any(p => p.IsFocused);
 
@@ -73,7 +74,7 @@ public sealed partial class ClassicSurface
         foreach (string id in order)
         {
             var r = places[id]; var spot = _spots[id];
-            var (name, kind, on) = id == Words ? (PageWords(), AutomationControlType.Text, null) : told[id];
+            var (name, kind, on) = id == Words ? (PageWords(), AutomationControlType.Text, null) : id == Buttons ? (HintWords(), AutomationControlType.Text, null) : told[id];
             if (name != "") spot.Tell(name, kind, on, id == at ? _help : "");
             spot.Measure(Avalonia.Size.Infinity); spot.Arrange(new(r.X / _pixelScale, r.Y / _pixelScale, Math.Max(1, r.Width / _pixelScale), Math.Max(1, r.Height / _pixelScale)));
         }
@@ -93,6 +94,8 @@ public sealed partial class ClassicSurface
             if (gone.Length > 0) { VisualChildren.RemoveAll(gone); LogicalChildren.RemoveAll(gone); }
         }, DispatcherPriority.Background);
     }
+    // "A: Select. B: Back.": the signs of the help bar by their names (PadSigns.cs).
+    string HintWords() => Sentences(Hints().Select(h => string.Join(", ", h.Signs.Select(SignName)) + ": " + UiLocaleText(h.What)));
     // (a list's own arrow says again what its row says)
     internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && of[2] == "dd")
         && id is not ("modscroll" or "setscroll" or "vol:volume" or "comp:fighter:panel") && !id.StartsWith("comp:bar:");
@@ -104,7 +107,7 @@ public sealed partial class ClassicSurface
     // Pressed by the reader, as by a click.
     void ReaderPresses(string id) { _inputAt = Now; Activate(id); InvalidateVisual(); }
     // Gone to by the reader, as under the pointer.
-    void ReaderPoints(string id) { if (_readerMoves || id == Words) return; (_keys, _hover, _pointerAt) = (false, id, null); InvalidateVisual(); }
+    void ReaderPoints(string id) { if (_readerMoves || id is Words or Buttons) return; (_keys, _hover, _pointerAt) = (false, id, null); InvalidateVisual(); }
 
     /// <summary>the id of what is chosen now</summary>
     internal string ReaderAt()

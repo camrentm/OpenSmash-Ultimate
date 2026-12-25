@@ -19,7 +19,8 @@ static class PadMenuChecks
         public (int X, int Y) L, R;
         public bool Disposed;
         public IReadOnlyList<PadDevice> Pads() => List.ToList();
-        public ISet<string> Pressed(uint id) => id == List[0].Id ? new HashSet<string>(Held) : new HashSet<string>();
+        public Dictionary<uint, string[]> HeldBy = new();   // (what another pad than the first holds)
+        public ISet<string> Pressed(uint id) => id == List[0].Id ? new HashSet<string>(Held) : new HashSet<string>(HeldBy.GetValueOrDefault(id) ?? []);
         public (int X, int Y) Stick(uint id, bool right) => id != List[0].Id ? (0, 0) : right ? R : L;
         public void Dispose() => Disposed = true;
     }
@@ -112,6 +113,9 @@ static class PadMenuChecks
             s.Activate("tab:" + Tab("Display & Graphics")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "pacing"; i++) Press("dpdown");
             Press("south"); bool open = (string?)Get("_openDropdownKey") == "pacing"; Press("east");
             Check(open && Get("_openDropdownKey") == null && Open() == "Display & Graphics", "pad menu: confirm opens a list, back only closes the list");
+            // (the pages beside this one have their pictures made while nothing moves, Controls' too: that must not let go of a held row)
+            for (int i = 0; i < 14 && Row() != "window"; i++) Press("dpup"); s.WipeWhenFrozen = true; Press("south"); for (int i = 0; i < 90; i++) Step();
+            Check(Row() == "window" && (string?)Get("_editRow") == "window", "pad menu: a held row is held until it is let go"); Press("east"); s.WipeWhenFrozen = false;
 
             // a text box: the keyboard on the screen
             s.ChangeSetting("lobby", "auto"); s.Activate("tab:" + Tab("Online")); Step(); for (int i = 0; i < 14; i++) Press("dpup"); for (int i = 0; i < 14 && Row() != "name"; i++) Press("dpdown");
@@ -157,16 +161,36 @@ static class PadMenuChecks
                 while (from.TryDequeue(out var f)) foreach (string way in new[] { "dpup", "dpdown", "dpleft", "dpright" }) { Set("_remapFocus", f); Press(way); if (seen.Add(s.RemapFocus)) from.Enqueue(s.RemapFocus); }
                 Check(seen.Contains(id), "pad layout: reaches " + id); Set("_remapFocus", id); Step();
             }
+            // a button that moves nothing in the menus goes to its own box; left and right keep their height across the drawing
+            Check(s.RemapFocus == "remap:set:ZL", "pad layout: it opens on the first box at the left (" + s.RemapFocus + ")");
+            Press("dpright"); Check(s.RemapFocus == "remap:set:ZR", "pad layout: right of ZL is ZR, across the drawing (" + s.RemapFocus + ")"); Press("dpleft"); Check(s.RemapFocus == "remap:set:ZL", "pad layout: and left of it ZL again");
+            Press("rightshoulder"); Check(s.RemapFocus == "remap:set:R" && s.OnPadPage && s.Remap!.Capturing == null, "pad layout: a shoulder goes to its box (" + s.RemapFocus + ")");
+            Press("back"); Check(s.RemapFocus == "remap:set:MINUS", "pad layout: the small left button goes to its box");
+            Press("west"); Check(s.RemapFocus == "remap:set:Y", "pad layout: the left of the four goes to its box (" + s.RemapFocus + ")"); Press("dpright"); Check(s.RemapFocus == "remap:set:A", "pad layout: one step from there to A");
+            Press("leftstick"); Check(s.RemapFocus == "sticks:open" && !(bool)Get("_sticksOpen")!, "pad layout: a stick's click goes to the sticks");
+            Press("east"); Check((bool)Get("_sticksOpen")! && s.RemapFocus == "sticks:dz:0", "pad layout: the sticks open on the dead zone (" + s.RemapFocus + ")");
+            { var stops = new HashSet<string>(); foreach (string way in new[] { "dpdown", "dpdown", "dpdown", "dpright", "dpdown", "dpdown", "dpdown", "dpup", "dpup", "dpup", "dpup" }) { Press(way); stops.Add(s.RemapFocus); } Check(!stops.Contains("sticks:done") && stops.Contains("sticks:range:1"), "pad layout: Done is no stop with a controller: back closes the sticks"); }
+            Press("south"); Check(!(bool)Get("_sticksOpen")! && s.RemapFocus == "sticks:open", "pad layout: back closes them");
+            {   // another controller's button shows that one, until one is picked from the list
+                var second = new PadDevice(9, "XInput Controller #1", "xbox360", "0300fa67380700002647000000017801"); pads.List.Add(second); typeof(RemapState).GetMethod("Scan", any)!.Invoke(s.Remap, []); Set("_menuScanAt", -1.0); Step();
+                pads.HeldBy[second.Id] = ["east"]; Step(); pads.HeldBy.Clear(); Step();
+                Check(s.Remap!.Selected == second && s.OnPadPage && s.Remap.Capturing == null, "pad layout: a press on another controller shows that one, and does nothing else");
+                Press("dpup"); Press("dpup"); Press("dpup"); Press("dpup"); Press("dpup"); Check(s.RemapFocus == "remap:pads", "pad layout: up from the top is the list of controllers (" + s.RemapFocus + ")");
+                Check(s.Remap.Selected == pro, "pad layout: the first one's own press shows it again");
+                Press("east"); Press("dpdown"); Press("east"); Check(s.Remap.Selected == second && !(bool)Get("_padsOpen")!, "pad layout: the other one picked from the list, with the first");
+                Press("back"); Check(s.Remap.Selected == second && s.OnPadPage, "pad layout: once picked, the first one's buttons leave it");
+                pads.List.Remove(second); typeof(RemapState).GetMethod("Scan", any)!.Invoke(s.Remap, []); Set("_menuScanAt", -1.0); Step();
+            }
             To("remap:set:X"); Press("east");
             Check(s.Remap!.Capturing == "X", "pad layout: confirm waits for a button");
             Press("south"); Step();
             Check(s.Remap.Capturing == null && s.OnPadPage && File.ReadAllText(ini).Contains("X = south"), "pad layout: the back button can be the answer and does not leave the page");
             foreach (var (at, way, to) in new[] { ("UP", "dpdown", "DOWN"), ("DOWN", "dpup", "UP"), ("UP", "dpleft", "LEFT"), ("UP", "dpright", "RIGHT"), ("DOWN", "dpleft", "LEFT"), ("DOWN", "dpright", "RIGHT"), ("LEFT", "dpup", "UP"), ("LEFT", "dpdown", "DOWN"), ("LEFT", "dpright", "RIGHT"), ("RIGHT", "dpleft", "LEFT"), ("RIGHT", "dpup", "UP"), ("RIGHT", "dpdown", "DOWN") })
             { Set("_remapFocus", "remap:set:" + at); Press(way); Check(s.RemapFocus == "remap:set:" + to, $"pad layout: {way} from the D-pad's {at}: {to} ({s.RemapFocus})"); }
-            foreach (string id in new[] { "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "remap:set:ZL", "remap:set:MINUS", "remap:set:PLUS", "remap:reset", "settings:pads", "sticks:open" }) To(id);
+            foreach (string id in new[] { "remap:set:UP", "remap:set:DOWN", "remap:set:LEFT", "remap:set:RIGHT", "remap:set:ZL", "remap:set:MINUS", "remap:set:PLUS", "sticks:open" }) To(id);   // (Reset all and the file are no stops with a controller: Start resets)
             // (the sticks: pressed to open, a slider pressed to change)
-            Press("east"); Check(s.RemapFocus == "remap:set:LSTICK", "pad layout: confirm opens the sticks (" + s.RemapFocus + ")");
-            foreach (string id in new[] { "remap:set:RSTICK", "sticks:calibrate:0", "sticks:calibrate:1", "sticks:range:1", "sticks:done" }) To(id);
+            Press("east"); Check(s.RemapFocus == "sticks:dz:0", "pad layout: confirm opens the sticks (" + s.RemapFocus + ")");
+            foreach (string id in new[] { "remap:set:RSTICK", "sticks:calibrate:0", "sticks:calibrate:1", "sticks:range:1", "remap:set:LSTICK" }) To(id);
             To("sticks:dz:0"); int dz = s.Sticks!.Deadzone[0]; Press("dpright"); Check(s.Sticks.Deadzone[0] == dz && s.RemapFocus != "sticks:dz:0", "pad layout: Right goes past a slider that was not pressed (" + s.RemapFocus + ")");
             Set("_remapFocus", "sticks:dz:0"); Press("east"); Press("dpright"); Press("dpright"); Check(s.Sticks.Deadzone[0] == dz + 2 && s.RemapFocus == "sticks:dz:0", "pad layout: pressed, Right moves it");
             Press("dpdown"); Check(s.RemapFocus == "sticks:dz:0", "pad layout: and Down does not leave it"); Press("south"); Check(s.Sticks.Deadzone[0] == dz && s.OnPadPage, "pad layout: back puts it back as it was");
@@ -266,7 +290,7 @@ static class PadMenuChecks
                 Press("east"); Press("south"); Check(Column() && s.CurrentView == "settings", "column: back leaves the options first"); Press("south"); Check(s.CurrentView == "play", "column: then Settings");
                 With(pro); s.Activate("tab:" + Tab("Storage")); Step(); Check(Hover() == "", "column: Storage's buttons wait"); Press("dpright"); Step(); Check(Hover().StartsWith("storage:"), "column: right goes to them");
                 With(pro); s.Activate("tab:" + Tab("Controls")); Step(); Check(s.OnPadPage && Column() && s.Remap?.Selected == pro, "column: Controls shows the controller beside the categories");
-                Press("dpright"); Check(!Column() && s.RemapFocus == "remap:pads", "column: right goes to it (" + s.RemapFocus + ")");
+                Press("dpright"); Check(!Column() && s.RemapFocus.StartsWith("remap:set:"), "column: right goes to it, on its first box (" + s.RemapFocus + ")");
                 foreach (string c in new[] { "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger" }) { Press(c); Check(s.OnPadPage && !Column(), "column: " + c + " can be tried without leaving the page"); }
                 for (int i = 0; i < 4 && !Column(); i++) Press("dpleft"); Check(Column() && s.OnPadPage, "column: left goes back to the categories");
                 Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", any)!, 0)); s.Navigate("play"); s.Navigate("remap"); Step();

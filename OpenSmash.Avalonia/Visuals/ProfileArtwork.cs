@@ -275,7 +275,7 @@ public sealed partial class ClassicSurface
         if (!on) { Shown(); return; }
         var at = TileShape(x, y, w, h, left, right, low);
         Pressable(g, id, at, Shown);
-        if (!Moving(id)) BreatheFrame(g, at, (h < 60 * _s ? 4.5f : 7.75f) * _s, (h < 60 * _s ? 3.5f : 6) * _s);
+        if (!Moving(id)) BreatheFrame(g, at, 7.75f * TileFrame(h) * _s, 6 * TileFrame(h) * _s);
     }
 
     // The card's and the board's lines are many small texts that stand still nearly always: once they do (`still`), they are one
@@ -308,15 +308,19 @@ public sealed partial class ClassicSurface
     }
     // The size at which every one of these names fits a tile this wide: tiles side by side are lettered alike.
     float TileSize(float px, float w, params string[] labels) => px * labels.Min(l => Math.Min(1, (w - 48 * _s) / (px * 1.9f + NameWidth(UiLocale.Text(l), px))));
+    // How thick a tile's frame is, against Play's large panels: a low tile has a thinner one, as in the Vault, where it takes
+    // about a tenth of the tile's height.
+    float TileFrame(float h) => h < 60 * _s ? .58f : h < 96 * _s ? .74f : .88f;
     void DrawTile(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool lit, float px, float left, float right, bool low, Color? dark, bool stack)
     {
         float s = _s, since = (float)(Now - _profSelAt);
         bool on = _profSel == id, small = h < 60 * s;
         Color c = PageColor(), bright = Vivid(c);
         var at = TileShape(x, y, w, h, left, right, low);
-        if (lit) Poly(g, on ? Color.FromArgb(255, 255, 244, 58) : bright, (x + w / 2 - 15 * s, y + h + (on ? 13 : -1) * s), (x + w / 2 + 15 * s, y + h + (on ? 13 : -1) * s), (x + w / 2, y + h + (on ? 25 : 12) * s));
-        if (on) ProfileFrame(g, at, small ? .58f : 1);
-        using (var path = PolyPath(on ? Wider(at, (small ? -3.5f : -6) * s) : at))
+        float frame = TileFrame(h), edge = on ? 13 * frame : -1;
+        if (lit) Poly(g, on ? Color.FromArgb(255, 255, 244, 58) : bright, (x + w / 2 - 15 * s, y + h + edge * s), (x + w / 2 + 15 * s, y + h + edge * s), (x + w / 2, y + h + (edge + 12) * s));
+        if (on) ProfileFrame(g, at, frame);
+        using (var path = PolyPath(on ? Wider(at, -6 * frame * s) : at))
         {
             var box = path.GetBounds();
             if (on) using (var b = new LinearGradientBrush(new RectangleF(box.X, box.Y - 1, box.Width, box.Height + 2), A(ArtworkTheme.Mix(bright, Color.Black, .1f)), A(bright), LinearGradientMode.Vertical)) g.FillPath(b, path);
@@ -327,7 +331,7 @@ public sealed partial class ClassicSurface
                 Hatch(g, x, y, w, h, .045f, 5);
                 if (on)
                 {
-                    for (int i = 1; i <= 5; i++) using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .05f)), i * (small ? 3 : 5) * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
+                    for (int i = 1; i <= 5; i++) using (var pen = new Pen(A(ArtworkTheme.Fade(Color.Black, .05f)), i * 5 * frame * s) { LineJoin = LineJoin.Round }) g.DrawPath(pen, path);
                     if (since < .16f) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, .6f * (1 - since / .16f))))) g.FillPath(b, path);
                 }
                 g.Restore(st);
@@ -460,9 +464,9 @@ public sealed partial class ClassicSurface
         ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + mw + gap : x, by, manage ? w - gap - mw : w, bh, false, bpx, manage ? 0 : 26 * s, 26 * s, true);
         float ry = by - gap - rowH;
         bool shownOn = _profSel == "community:shown";
-        float word = Math.Max(ArtworkTheme.TextWidth(g, "On", FB(15.5f * s, true)), ArtworkTheme.TextWidth(g, "Off", FB(15.5f * s, true))), pw = Math.Clamp(word + 12 * s, 76 * s, (w > 480 * s ? 130 : 88) * s), end = pw + 36 * s;
+        float pw = Math.Min(SwitchWide(15.5f * s), (w > 480 * s ? 150 : 112) * s), end = pw + 36 * s;   // (the switch of Settings: SettingsMotion.cs)
         Color rc = PageColor();
-        bool resting = !shownOn && _pills.TryGetValue("shown", out var pill) && pill.Says == (c.Shown ? "On" : "Off") && Now - Math.Max(pill.At, Math.Max(_viewAt, _cardAt)) > .4;
+        bool resting = !shownOn && _valuesShown.TryGetValue("community:shown", out var last) && last.Value == (c.Shown ? "on" : "off") && Now - Math.Max(last.At, Math.Max(_viewAt, _cardAt)) > .4;
         ProfileChoice(g, "community:shown", x, ry, w, rowH, 0, () => Still(g, "shown", resting, x - 4 * s, ry - 4 * s, w + 8 * s, rowH + 8 * s, [c.Shown], g => {
         RowBar(g, x, ry, w, rowH, false, end, 0, shownOn ? Vivid(rc) : TileDark(rc));
         string show = UiLocale.Text("Show me on leaderboards");
@@ -474,7 +478,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < lines.Length; i++)
             PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 17 * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
         float px = x + w - pw - 14 * s, py = ry + 8 * s, ph = rowH - 16 * s;
-        PillLands(g, "shown", c.Shown ? "On" : "Off", true, px, py, pw, ph, () => PaintPill(g, UiLocale.Text(c.Shown ? "On" : "Off"), px, py, pw, ph, c.Shown, true));
+        OptSwitch(g, "community:shown", c.Shown, px, py, pw, ph, true, Hov("community:shown", _hover == "community:shown"), 15.5f * s);
         }));
 
         float h = ry - gap - 6 * s - y; var ranked = MyRankedRow(); var mastery = c.Mastery;
@@ -636,10 +640,11 @@ public sealed partial class ClassicSurface
         foreach (var (name, right) in new[] { ("Points", cPoints), ("Games", cGames), ("Wins", cWins) }) ArtworkTheme.Label(g, name, hf, A(PaperMuted), 0, y, 16 * s, 0, StringAlignment.Far, right);
         y += 24 * s;
         var list = m.Fighters.Take(Math.Max(1, (int)((bottom - y) / (24.5f * s)))).ToList();
-        rowH = Math.Min((bottom - y) / list.Count, 32 * s); icon = Math.Min(rowH - s, 28 * s);
+        rowH = Math.Min((bottom - y) / list.Count, 38 * s); icon = Math.Min(rowH - s, 31 * s);   // (few fighters: taller, and closed by a line where the paper goes on)
         // (the names all alike: as large as the longest fits beside its points; one that is far too long gets smaller by itself)
         float npx = 15 * s * list.Min(r => Math.Clamp((cPoints - ArtworkTheme.TextWidth(g, N(r.Total), FB(15 * s, true), 0, false) - 10 * s - x - icon - 6 * s) / ArtworkTheme.TextWidth(g, Mastery.FighterName(r.Fighter), FB(15 * s, true), 0, false) * .98f, .88f, 1));
         float whole = _alpha, listTop = y;
+        if (listTop + list.Count * rowH < bottom - 8 * s) using (var pen = new Pen(A(PaperLine), Math.Max(1, s))) g.DrawLine(pen, x, listTop + list.Count * rowH, x + w, listTop + list.Count * rowH);
         foreach (int row in Enumerable.Range(0, list.Count).OrderBy(n => "comp:mine:" + list[n].Fighter == _profSel))
         {   // (one after the other when they arrive)
             var r = list[row]; float ry = listTop + row * rowH;

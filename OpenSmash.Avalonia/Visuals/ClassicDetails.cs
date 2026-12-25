@@ -50,7 +50,7 @@ public sealed partial class ClassicSurface
     {
         base.OnTextInput(e);
         if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
-        if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){RoomType(e.Text);e.Handled=true;return;}   // (PlayRoom.cs)
+        if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){string had=_roomTyped;RoomType(e.Text);if(_roomTyped!=had&&!_roomWrong)Sound(MenuSound.Type);e.Handled=true;return;}   // (PlayRoom.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
@@ -281,7 +281,7 @@ public sealed partial class ClassicSurface
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
             bool on=Bool(item,"enabled")??true;
             string group=Str(item,"group");
-            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Skipped=(int)(Num(item,"skipped")??0)});
+            _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),FileId=item.TryGetProperty("file_id",out var file)&&file.ValueKind is JsonValueKind.Number or JsonValueKind.String?file.ToString():"",Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Skipped=(int)(Num(item,"skipped")??0)});
             string picture=Str(item,"picture"),image=Str(item,"image");long written=0;
             try{if(picture!="")written=File.GetLastWriteTimeUtc(picture).Ticks;}catch(IOException){}
             _modPictures[name]=new(picture,image,Str(item,"thumb"),written);

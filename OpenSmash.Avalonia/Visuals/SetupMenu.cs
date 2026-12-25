@@ -121,7 +121,7 @@ public sealed partial class ClassicSurface
     {
         int to = _jobs + way;
         if (to is < 1 or > 64) { Bump(way < 0 ? Key.Left : Key.Right); return; }
-        _jobs = to;
+        _jobs = to; Sound(MenuSound.Step);
     }
     bool SetupOption(string id) => id switch { "opt:shortcuts" => _optShortcuts, "opt:firewall" => _optFirewall, "opt:shaders" => _optShaders, "opt:updates" => _optUpdates, "opt:save_disk" => SaveDiskOn, _ => _optLicense };
 

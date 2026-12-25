@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
     bool Later => _drawing > 5 && (_warming || Now - Math.Max(_settingsPageAt, _viewAt) < .6) && (FrozenTime == null || WipeWhenFrozen);
 
     // The pages one press away have their pictures drawn while nothing moves, a few in each frame, so that opening one does not
-    // wait for them: the chosen tile's page, or the ones before and after the open page.
+    // wait for them: the chosen tile's page, or the ones before and after the open page. (Not while a row is held: Controls lets go of it.)
     readonly HashSet<string> _warmed = [];
     bool _warming, _warmLeft; Bitmap? _nothing; string _warmFor = ""; double _warmFrom;
     void WarmSettings(Graphics g, int W, int H)
@@ -27,7 +27,7 @@ public sealed partial class ClassicSurface
         if (_view != "settings" || HasPrompt || _settingsTabs.Length == 0 || FrozenTime != null && !WipeWhenFrozen) return;
         string here = $"{_settingsOpen}:{_settingsTab}:{_sel}:{_hover}:{_openDropdownKey}:{_pressed}:{_editingKey}:{_settingsScroll}";
         if (here != _warmFor) { (_warmFor, _warmFrom) = (here, Now); return; }
-        if (_pressed != "" || _openDropdownKey != null || _editingKey != null || Now - Math.Max(_warmFrom, Math.Max(_viewAt, _settingsPageAt)) < .2) return;
+        if (_pressed != "" || _openDropdownKey != null || _editingKey != null || _editRow != null || Now - Math.Max(_warmFrom, Math.Max(_viewAt, _settingsPageAt)) < .2) return;
         int[] pages = SettingsTiles().SelectMany(SettingsGroupMembers).ToArray(); int at = Array.IndexOf(pages, _settingsTab);
         int[] next = SettingsSide ? [.. pages.OrderBy(p => Math.Abs(Array.IndexOf(pages, p) - at))] : !_settingsOpen ? [_settingsTab] : [.. new[] { at + 1, at - 1 }.Where(i => i >= 0 && i < pages.Length).Select(i => pages[i])];
         string Name(int t) => $"{t}:{W}x{H}:{PageColor().ToArgb()}:{OpenSmash.Launcher.UiLocale.Language}";
@@ -106,16 +106,42 @@ public sealed partial class ClassicSurface
 
     // On or Off as one switch: yellow with its knob at the right while it is on, grey with the knob at the left while it is
     // off. As wide as its longer word needs, against the right end of the room it has.
+    float SwitchWide(float px) => Math.Max(96 * _s, 62 * _s + Math.Max(WordWidth("On", 100), WordWidth("Off", 100)) / 100 * px);
     void OptSwitch(Graphics g, string key, bool on, float x, float y, float room, float h, bool enabled, float over = 0, float px = 0)
     {
         float s = _s, knob = 28 * s, wide = Math.Max(WordWidth("On", 100), WordWidth("Off", 100)) / 100;
-        px = px > 0 ? px : 19 * s; float w = Math.Min(room, Math.Max(96 * s, knob + wide * px + 34 * s)); px = Math.Min(px, (w - knob - 20 * s) / wide);
+        px = px > 0 ? px : 19 * s; float w = Math.Min(room, SwitchWide(px)); px = Math.Min(px, (w - knob - 20 * s) / wide);
         x += room - w; over = MathF.Round(over * 5) / 5;
         float at = Glide("switch:" + key, on ? 1 : 0, 38); bool lit = at > .5f;
         OptPill(g, "", x, y, w, h, lit, enabled, over: over);
+        ValueLands(g, key, on ? "on" : "off", x, y, w, h);
         float edge = 4 * s, left = x + edge + at * (w - knob - 2 * edge);
         PaintWord(g, lit ? "On" : "Off", x + (lit ? w - knob - edge : w + knob + edge) / 2, y + h / 2, px, enabled ? lit ? OptInk : Color.FromArgb(255, 58, 65, 71) : ArtworkTheme.Fade(OptInk, .6f));
         using (var p = ArtworkTheme.RoundRect(left, y + edge, knob, h - 2 * edge, 3 * s)) using (var b = new SolidBrush(A(!enabled ? Color.FromArgb(255, 130, 140, 146) : lit ? OptInk : Color.White))) g.FillPath(b, p);
+    }
+
+    // What a row says at its end: the current choice of a list, yellow; or what pressing it does, a button with the row's dark
+    // end as the game's Test: yellow is only ever a value.
+    void OptValue(Graphics g, Setting set, string text, string id, float x, float y, float w, float h, bool on, bool enabled, float px)
+    {
+        float s = _s, over = MathF.Round(Hov(id + ":dd", enabled && _hover == id + ":dd") * 5) / 5;
+        if (set.Action == null) { OptPill(g, text, x, y, w, h, true, enabled, true, over, px); ValueLands(g, set.Key, text, x, y, w, h); return; }
+        px = px > 0 ? px : 19 * s;
+        Still(g, $"does:{text}:{on}:{enabled}:{over}:{px}", x, y, w, h, 6 * s, (d, l, t) =>
+        {
+            float k = 2.4f * s, r = 7 * s, end = h * 1.1f;
+            Color edge = enabled ? OptInk : Color.FromArgb(255, 150, 159, 165);
+            using (var p = ArtworkTheme.RoundRect(l - k, t - k, w + 2 * k, h + 2 * k, r + k)) using (var b = new SolidBrush(A(edge))) d.FillPath(b, p);
+            using (var p = ArtworkTheme.RoundRect(l, t, w, h, r))
+            {
+                using (var b = new SolidBrush(A(ArtworkTheme.Mix(OptPale, Color.White, on ? 1 : .35f + .65f * over)))) d.FillPath(b, p);
+                var st = d.Save(); d.SetClip(p, CombineMode.Intersect); using (var b = new SolidBrush(A(on ? Vivid(PageColor()) : edge))) d.FillRectangle(b, l, t, end, h); d.Restore(st);
+            }
+            float z = h * .3f, cx = l + end / 2 + z * .12f, cy = t + h / 2;
+            Poly(d, Color.White, (cx - z * .6f, cy - z), (cx + z * .9f, cy), (cx - z * .6f, cy + z));
+            float room = w - end - 16 * s, wide = WordWidth(text, px), size = px * Math.Min(1, room / Math.Max(1, wide));
+            PaintWord(d, text, l + end + (w - end) / 2, cy, size, enabled ? OptInk : ArtworkTheme.Fade(OptInk, .6f));
+        });
     }
 
     // A row's choices beside each other. The yellow one slides to the new choice.
@@ -130,8 +156,9 @@ public sealed partial class ClassicSurface
         }
         if (at < 0) { _glides.Remove("pill:" + key); return; }
         float to = Glide("pill:" + key, at, 38), left = x + to * (pw + gap);
-        if (MathF.Abs(to - at) < .004f) { OptPill(g, labels[current], x + at * (pw + gap), y, pw, h, true, enabled, false, 0, px); return; }
-        OptPill(g, "", left, y, pw, h, true, enabled);
+        bool blinks = Blinks(key, labels[current]);
+        if (MathF.Abs(to - at) < .004f && !blinks) { OptPill(g, labels[current], x + at * (pw + gap), y, pw, h, true, enabled, false, 0, px); return; }
+        OptPill(g, "", left, y, pw, h, true, enabled); if (blinks) ValueLands(g, key, labels[current], left, y, pw, h);
         // (the words it passes over turn dark where it covers them)
         var st = g.Save(); g.SetClip(new RectangleF(left, y, pw, h), CombineMode.Intersect);
         for (int n = Math.Max(0, (int)to); n <= Math.Min(order.Length - 1, (int)to + 1); n++) OptPill(g, labels[order[n]], x + n * (pw + gap), y, pw, h, true, enabled, false, 0, px, plain: true);

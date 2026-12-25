@@ -109,7 +109,7 @@ public sealed partial class ClassicSurface
         {
             case Key.Escape or Key.Back when _roomAsking != null: RoomStop(); break;   // (PlayRoom.cs)
             case Key.Left or Key.Right or Key.Up or Key.Down when _roomAsking != null: Bump(key); break;
-            case Key.Back or Key.Delete when CodeOpen: RoomErase(key == Key.Delete); break;
+            case Key.Back or Key.Delete when CodeOpen: string had = _roomTyped; RoomErase(key == Key.Delete); if (_roomTyped != had) Sound(MenuSound.Erase); break;
             case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 _sel = !_playSpots.Any(p => p.Id == choices[at]) ? Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1)   // (not drawn yet: in their order)
