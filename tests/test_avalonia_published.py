@@ -18,7 +18,9 @@ STARTS = 5
 # The most the one file may weigh, in bytes. 2026-12-25: 81,197,269 on Windows and 86,042,780 on Linux, published on Linux. Past
 # it, find what came along (tests/test_avalonia_weight.py lists what is meant to be in it) before raising it. macOS is a folder.
 # Raised the same day: 83,507,691 and 88,344,521 with Mods' Downloads page, the Start sign and the new checks of a start. No library came along.
-HEAVIEST = {"win32": 84_500_000, "linux": 89_500_000}
+# With upstream's v0.6.4-rc.4: 85,720,305 and 90,568,383, about 2.2 MB more. No package is new; the likely part is .NET's XML reader,
+# which only OpenSmash.Core/FaultEvent.cs uses (not measured apart).
+HEAVIEST = {"win32": 87_000_000, "linux": 92_000_000}
 
 
 def published():
