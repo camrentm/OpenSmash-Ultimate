@@ -170,10 +170,10 @@ static class SameEverywhereChecks
             // ---- the keyboard: Space presses what Enter presses, except while something is typed ----
             bool? taken = null; window.AddHandler(InputElement.KeyDownEvent, (_, e) => { if (e.Key == Key.Space) taken = e.Handled; }, Avalonia.Interactivity.RoutingStrategies.Bubble, true);
             string ByKey(PhysicalKey key)
-            {   // (where it leads, what it asks for and how it sounds)
+            {   // (where it leads, what it asks for and how it sounds; a job of Downloads without its number, each opening has new ones)
                 heard.Clear(); asked = ""; s.FrozenTime += .5; window.KeyPressQwerty(key, 0); window.KeyReleaseQwerty(key, 0); Dispatcher.UIThread.RunJobs(); Step(.02); Step(.02); string sounds = string.Join("+", heard); Step(1);
                 string box = Get("_modal") is { } m ? (string)m.GetType().GetField("Title")!.GetValue(m)! : "";
-                return $"{Of("SoundPage")} {Of("SoundAt")} bar {Get("_modBar")} list {Get("_openDropdownKey")} {Get("_fighterPickOpen")} held {Get("_editRow")} box {box}{Get("_presetAsk")} {Get("_board") != null} {Get("_folders")?.GetType().GetField("At")!.GetValue(Get("_folders"))} asked {asked} heard {sounds}";
+                return $"{Of("SoundPage")} {System.Text.RegularExpressions.Regex.Replace($"{Of("SoundAt")}", @"dl:job:\d+", "dl:job")} bar {Get("_modBar")} list {Get("_openDropdownKey")} {Get("_fighterPickOpen")} held {Get("_editRow")} box {box}{Get("_presetAsk")} {Get("_board") != null} {Get("_folders")?.GetType().GetField("At")!.GetValue(Get("_folders"))} asked {asked} heard {sounds}";
             }
             void Typing(string what, bool typed) { taken = null; window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); if (taken != !typed) throw new Exception($"FAIL same everywhere: {what}: Space is {(typed ? "not left to the text" : "typed")}"); if (typed) window.KeyTextInput(" "); Step(); }
             void ToKeys() { s.Focus(); Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", Any)!, 1)); Set("_keys", true); }

@@ -1448,6 +1448,7 @@ static void vk_present_(u64 guest, u32 width, u32 height) {
     }
     if (keys & 1) overlay = !overlay;
     if (keys & 2) { details = !details; overlay = 1; }
+    menu_overlay_details(&details);
     int menu_shot = menu_frame(&overlay, (keys & 4) != 0) & MENU_SHOT;
     if (menu_shot) keys &= ~4;
     if (keys & 16) {   /* F5: depth buffers sampled as textures, or not */
