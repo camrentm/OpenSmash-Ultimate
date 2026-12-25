@@ -127,16 +127,7 @@ public static partial class GameLaunch
         readonly Process? _process;
         public Child(Process process) { _process = process; Id = process.Id; }
         public int Id { get; }
-        public bool HasWindow
-        {
-            get
-            {
-                if (!OperatingSystem.IsWindows()) return false;
-                try { using var process = Process.GetProcessById(Id); process.Refresh(); return IsGameWindow(process.MainWindowHandle); }
-                catch (ArgumentException) { return false; }
-                catch (InvalidOperationException) { return false; }
-            }
-        }
+        public bool HasWindow => OperatingSystem.IsWindows() && HasGameWindow(Id);
         public bool HasExited => _process?.HasExited ?? NativeExited;
         /// <summary>done when it has ended; nothing runs until then</summary>
         public Task Exited() => _process?.WaitForExitAsync() ?? NativeExit();

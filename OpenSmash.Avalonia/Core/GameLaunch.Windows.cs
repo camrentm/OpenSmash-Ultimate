@@ -7,11 +7,13 @@ namespace OpenSmash.Core;
 
 public static partial class GameLaunch
 {
-    static bool IsGameWindow(IntPtr window)
+    // Looked for by its class. The process's "main window" can be another one: Windows puts windows of its own into a program, for
+    // input languages for one, and the first in sight is taken for the main one.
+    static bool HasGameWindow(int process)
     {
-        if(window==IntPtr.Zero)return false;
-        var name=new StringBuilder(64);
-        return GetClassName(window,name,name.Capacity)>0&&name.ToString().Equals("ssbu",StringComparison.OrdinalIgnoreCase);
+        for (IntPtr window = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "ssbu", null); window != IntPtr.Zero; window = FindWindowEx(IntPtr.Zero, window, "ssbu", null))
+            if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && IsWindowVisible(window)) return true;
+        return false;
     }
     static Child StartWindows(Command command, string log)
     {
@@ -105,5 +107,7 @@ public static partial class GameLaunch
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(SafeProcessHandle handle,uint milliseconds);
     [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetExitCodeProcess(SafeProcessHandle handle,out uint code);
-    [DllImport("user32.dll",EntryPoint="GetClassNameW",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,StringBuilder name,int capacity);
+    [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string? title);
+    [DllImport("user32.dll", ExactSpelling = true)] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", ExactSpelling = true)] [return: MarshalAs(UnmanagedType.Bool)] static extern bool IsWindowVisible(IntPtr window);
 }
