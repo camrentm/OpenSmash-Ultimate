@@ -163,10 +163,11 @@ public sealed partial class MainWindow
     {
         CheckModIdle();
         var plan = ModResult(await Python("os_mods.py", "plan-list", path));
-        string[] install = ModListNames(plan, "install"), already = ModListNames(plan, "already"), missing = ModListNames(plan, "missing");
+        string[] install = ModListNames(plan, "install"), already = ModListNames(plan, "already"), missing = ModListNames(plan, "missing"), others = ModListNames(plan, "others");
         string notHere = missing.Length == 0 ? "" : "\n\n" + UiLocale.Format("Not on GameBanana, ask your friend for them: {0}", string.Join(", ", missing));
+        string makesWay = others.Length == 0 ? "" : "\n\n" + UiLocale.Format("Not as in the list, will be replaced or turned off: {0}", string.Join(", ", others));
         if (install.Length + already.Length == 0) { Surface.Alert("Share mods", UiLocale.Text("This list has no mods to install.") + notHere); return; }
-        Surface.Confirm("Install these mods?", UiLocale.Format("To download: {0}. Already here: {1}.", install.Length, already.Length) + "\n\n" + UiLocale.Text("Your mods are turned on or off, and put in order, as in the list.") + notHere, async () =>
+        Surface.Confirm("Install these mods?", UiLocale.Format("To download: {0}. Already here: {1}.", install.Length, already.Length) + "\n\n" + UiLocale.Text("Your mods are turned on or off, and put in order, as in the list.") + makesWay + notHere, async () =>
         {
             try
             {

@@ -916,6 +916,7 @@
     "This list has no mods to install.": "此列表中没有可安装的模组。",
     "To download: {0}. Already here: {1}.": "待下载：{0}。已有：{1}。",
     "Your mods are turned on or off, and put in order, as in the list.": "你的模组将按列表开启、关闭和排序。",
+    "Not as in the list, will be replaced or turned off: {0}": "与列表不同，将被替换或关闭：{0}",
     "Installing the list": "正在安装列表",
     "Installed: {0}. Already here: {1}.": "已安装：{0}。已有：{1}。",
     "Did not download, try again later: {0}": "未能下载，请稍后再试：{0}",
