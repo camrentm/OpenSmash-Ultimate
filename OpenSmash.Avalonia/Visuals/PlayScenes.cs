@@ -190,7 +190,7 @@ public sealed partial class ClassicSurface
             finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
-        _scenes[key] = (image, ++_sceneUse); _madeAt = Now;
+        _scenes[key] = (image, ++_sceneUse); _madeAt = Now; FrameLog.Note?.Invoke("made " + id);
         if (_drawingIn == 0) { if (_shown != null) _shown.Add(image); else if (_warming) CardPictures.Want(image); }
         return image;
     }
