@@ -34,7 +34,7 @@ static class CantUseChecks
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the things that cannot be used now:\n" + string.Join("\n", Failed));
     }
 
-    static Place Open(string temporary, string name) { var p = new Place(temporary, name); p.S.WipeWhenFrozen = true;   /* (sounds are off with a stopped clock) */ p.S.ActionRequested += Asked.Add; return p; }
+    static Place Open(string temporary, string name) { var p = new Place(temporary, name); p.S.WipeWhenFrozen = p.S.ShaderRebuildSupported = true;   /* (macOS has no Rebuild shaders; its button is checked on every OS) (sounds are off with a stopped clock) */ p.S.ActionRequested += Asked.Add; return p; }
 
     // By the mouse and by the keys: what the help bar says there, and what a press does.
     static void Refused(Place p, string where, string id, string why)

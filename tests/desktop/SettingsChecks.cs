@@ -54,6 +54,7 @@ static class SettingsChecks
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 5;
         FieldInfo Private(string name) => typeof(ClassicSurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = OpenSmash.Core.DesktopPlatform.Windows;   // (as in OtherSizes)
         int looked = 0, went = 0;
         foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (800, 1000), (1000, 500) })
         {
@@ -73,7 +74,7 @@ static class SettingsChecks
                 }
             }
         }
-        window.Close();
+        ClassicSurface.RowsOf = rowsWere; window.Close();
         Check(looked > 50 && went >= 5, $"a heading leaves a scrolled page before the band cuts it ({looked} looked at, {went} left)");
         void Render(string name)
         {
@@ -108,6 +109,7 @@ static class SettingsChecks
             try { typing.CopyPixels(new Avalonia.PixelRect((int)box.Right - 6, (int)box.Center.Y, 1, 1), hold.AddrOfPinnedObject(), 4, 4); } finally { hold.Free(); }
             Check(pixel.Take(3).All(c => c > 200), "the field stays light while a name is typed in it");
         }
+        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = OpenSmash.Core.DesktopPlatform.Windows;   // (the longest Graphics page: on macOS it is too short to scroll)
         s.Activate("tab:" + Array.IndexOf(tabs, "Display & Graphics")); Render();
         float max = (float)Private("_settingsMaxScroll").GetValue(s)!;
         Private("_settingsScroll").SetValue(s, max); Render();
@@ -117,7 +119,7 @@ static class SettingsChecks
         float top = (float)Private("_settingsViewTop").GetValue(s)!, bottom = top + (float)Private("_settingsViewH").GetValue(s)!;
         var hits = (List<(string Id, System.Drawing.RectangleF R)>)Private("_hits").GetValue(s)!;
         Check(hits.Where(h => h.Id.EndsWith(":dd") || h.Id.StartsWith("vol:")).All(h => h.R.Top >= top - 0.5f && h.R.Bottom <= bottom + 0.5f), "the controls are clickable only inside the list, not over the status bar");
-        window.Close();
+        ClassicSurface.RowsOf = rowsWere; window.Close();
     }
 
     // (2026-12-19) Windows that are not 16:9 (Windows Snap's halves: 960 × 1040, 1280 × 1440; a tiling window manager): the
@@ -488,7 +490,7 @@ static class SettingsChecks
         try
         {
             window.Show(); window.Width = 1280; window.Height = 720;
-            var s = window.Surface; s.FrozenTime = 5;
+            var s = window.Surface; s.FrozenTime = 5; s.SaveDiskSupported = s.ShaderRebuildSupported = true;   // (macOS has neither row; its Storage has one button, which Enter presses)
             var asked = new List<string>(); s.ActionRequested += a => asked.Add(a);
             object? Get(string name) => typeof(ClassicSurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s);
             object[] Visible() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!).Cast<object>().ToArray();

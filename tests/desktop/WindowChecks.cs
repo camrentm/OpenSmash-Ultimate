@@ -49,6 +49,7 @@ static class WindowChecks
         s.Confirm("Question", "Text", () => { }); Frame(); Back();
         Check(!s.HasPrompt && s.CurrentView == "settings", "window: the mouse's back button closes the question first");
         Back(); Check(s.CurrentView == "play", "window: then it leaves the page: " + s.CurrentView);
+        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = DesktopPlatform.Windows;   // (the longest Graphics page, as in TouchChecks.cs: on macOS, without Renderer, Graphics card and Aspect ratio, no page is long enough to scroll)
         s.Navigate("settings"); for (int tab = 0; tab < 8; tab++) { s.Activate("tab:" + tab); Frame(); if (Value("_settingsMaxScroll") > 0) break; }
         window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame(); float at = Scrolled();
         Check(at > 0, $"window: the wheel scrolls Settings: {at} of {Value("_settingsMaxScroll")}, {window.ClientSize}, {s.CurrentView}, question {s.HasPrompt}");
@@ -61,7 +62,7 @@ static class WindowChecks
             Check(MainWindow.Sized(new Size(960, 540), edge, dx, dy, 640) is var now && now.Width == w && Math.Abs(now.Width * 9 / 16 - now.Height) <= .5, $"window: {edge} dragged by {dx}, {dy}: {now}");
         s.Navigate("settings"); Frame();
         s.Confirm("Question", "Text", () => { }); Frame(); window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame();
-        Check(Scrolled() == at, "window: under a question the page stays where it is"); s.Activate("modal:no");
+        Check(Scrolled() == at, "window: under a question the page stays where it is"); s.Activate("modal:no"); ClassicSurface.RowsOf = rowsWere;
 
         // Linux: Downloads by the name it has in the desktop's language
         string home = Path.Combine(root, "home é"); Directory.CreateDirectory(Path.Combine(home, "Téléchargements"));
