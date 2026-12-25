@@ -588,6 +588,8 @@ def module_fingerprint(fp, name, legacy=None):
     hooks, inline, patches = hookable(name), inline_points(name), plugin_patches(name)
     cold = coldcode.fingerprint_tag(name)   # (SSBU_COLD_O0 / SSBU_BIG_O0: a script module's C has functions marked unoptimised)
     cold += occ_build.fingerprint_tag(name)   # (SSBU_OCC: some functions by our own compiler)
+    if name in standard_plugins():   # (its own exports, not the runtime's of the same names: _build)
+        cold += "\nown exports"
     if not hooks and not inline and not patches:
         return modcache.fingerprint(fp + cold, legacy) if cold else fp
     return modcache.fingerprint(fp + cold + "\nhooks " + " ".join(f"{h:x}" for h in hooks) + "\ninline " + " ".join(f"{h:x}" for h in inline) +
