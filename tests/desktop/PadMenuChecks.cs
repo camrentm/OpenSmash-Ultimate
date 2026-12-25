@@ -173,8 +173,9 @@ static class PadMenuChecks
                 pads.HeldBy[second.Id] = ["east"]; Step(); pads.HeldBy.Clear(); Step();
                 Check(s.Remap!.Selected == second && s.OnPadPage && s.Remap.Capturing == null, "pad layout: a press on another controller shows that one, and does nothing else");
                 Press("dpup"); Press("dpup"); Press("dpup"); Press("dpup"); Press("dpup"); Check(s.RemapFocus == "remap:pads", "pad layout: up from the top is the list of controllers (" + s.RemapFocus + ")");
-                Press("east"); Press("dpup"); Press("dpup"); Press("east"); Check(s.Remap.Selected == pro, "pad layout: the first one picked from the list");
-                pads.HeldBy[second.Id] = ["leftshoulder"]; Step(); pads.HeldBy.Clear(); Step(); Check(s.Remap.Selected == pro, "pad layout: once picked, the other's buttons leave it");
+                Check(s.Remap.Selected == pro, "pad layout: the first one's own press shows it again");
+                Press("east"); Press("dpdown"); Press("east"); Check(s.Remap.Selected == second && !(bool)Get("_padsOpen")!, "pad layout: the other one picked from the list, with the first");
+                Press("back"); Check(s.Remap.Selected == second && s.OnPadPage, "pad layout: once picked, the first one's buttons leave it");
                 pads.List.Remove(second); typeof(RemapState).GetMethod("Scan", any)!.Invoke(s.Remap, []); Set("_menuScanAt", -1.0); Step();
             }
             To("remap:set:X"); Press("east");
