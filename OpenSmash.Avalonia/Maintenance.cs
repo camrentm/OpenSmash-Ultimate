@@ -59,7 +59,7 @@ public sealed partial class MainWindow
         var p=RequireProject();
         string script=p.PathIn("tools",p.Platform==DesktopPlatform.Windows?"rebuild-all.ps1":"build_game.py");
         if(!File.Exists(script)){Surface.Alert("Something went wrong",OpenSmash.Launcher.UiLocale.Format("This file is missing: {0}",script));return;}
-        _updateBusy=true;Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
+        BeginUpdateWork();Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
         string failure="";bool launcher=false;
         using(WorksAlone())   // (WindowsChrome.cs)
         try

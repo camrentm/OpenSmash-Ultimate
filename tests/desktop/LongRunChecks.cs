@@ -33,7 +33,7 @@ static class LongRunChecks
             Questions(Path.Combine(temporary, "questions"));
             Days(Path.Combine(temporary, "days"), net);
             Session(Path.Combine(temporary, "session"), net);
-            if (OperatingSystem.IsLinux()) { Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); }
+            if (OperatingSystem.IsLinux()) { Games(Path.Combine(temporary, "games")); UpdateBesideGame(Path.Combine(temporary, "update"), net); QuietLook(Path.Combine(temporary, "quiet"), net); }
             else Console.WriteLine("note: games that another launcher started are checked on Linux");
             if (args?.Contains("rest") == true) Rest(Path.Combine(temporary, "rest"), net);
         }
@@ -188,6 +188,31 @@ static class LongRunChecks
         { Do(window, method, with); Check(Says(window.Surface) == "Close the game" && !File.Exists(In(left)), "update: " + what + " beside a running game says to close it first"); window.Surface.Activate("modal:yes"); }
         window.Close(); game.Kill(); game.WaitForExit(); File.Delete(In("updated")); window = Opened(root); Do(window, "CheckUpdates", true, false);
         Check(File.Exists(In("updated")), "update: without a game it begins as before"); window.Close(); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", "main");
+    }
+
+    // The look for updates that nobody asked for is out, and GitHub takes its time over it: the player does not wait for it.
+    static void QuietLook(string root, StandIn net)
+    {
+        Made(root); string In(string file) => Path.Combine(root, file); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", null); net.Way = Way.Good; TaskCompletionSource answer;
+        net.Text[Repo + "/releases/latest"] = ("{\"tag_name\":\"v99.0.0\"}", ""); net.Text[Repo + "/commits/v99.0.0"] = (Newer, ""); net.Text[Repo + "/compare/" + Mine + "..." + Newer] = ("{\"status\":\"ahead\",\"ahead_by\":3}", "");
+        File.WriteAllText(In("tools/linux/install.sh"), "cd \"$(dirname \"$0\")/../..\"\necho \"$OPENSMASH_UPDATE_COMMIT\" >> updated\nwhile [ -f hold ]; do sleep .05; done\nexit 1\n");
+        File.WriteAllText(In("tools/build_game.py"), "open('built','w')\n"); File.WriteAllText(In("tools/data_location.py"), "open('moved','w')\n");
+        var window = Opened(root); var s = window.Surface; string State() => Field<string>(s, "_updateState"); void Shut() { for (int i = 0; i < 5 && s.HasPrompt; i++) { s.Activate("modal:yes"); Dispatcher.UIThread.RunJobs(); } }
+        Do(window, "CheckUpdates", false, false); Check(State() == "available", "quiet: an update was found before");
+        Task Out() { answer = new(TaskCreationOptions.RunContinuationsAsynchronously); net.Hold = answer.Task; net.Asked.Clear(); var look = (Task)Call(window, "CheckUpdates", false, true)!; Wait(() => net.Asked.Count > 0, 5); return look; }
+        answer = new(); var quiet = Out(); Do(window, "MoveStorage", root); string said = Says(s);
+        Check(!quiet.IsCompleted && File.Exists(In("moved")) && said == "", "quiet: Move pressed in that moment moves (\"" + said + "\")"); Shut(); answer.SetResult(); Wait(() => quiet.IsCompleted); Check(State() == "available", "quiet: and its answer is taken after it");
+        quiet = Out(); Do(window, "RebuildAll"); Check(!quiet.IsCompleted && File.Exists(In("built")), "quiet: so does Rebuild"); Shut(); answer.SetResult(); Wait(() => quiet.IsCompleted);
+        // Update pressed: the release that was found is installed, and the late answer changes nothing under it
+        File.WriteAllText(In("hold"), ""); quiet = Out(); var update = (Task)Call(window, "ApplyUpdate")!; bool began = Wait(() => File.Exists(In("updated")), 5);
+        net.Text[Repo + "/commits/v99.0.0"] = (Mine, ""); answer.SetResult(); Wait(() => quiet.IsCompleted); Do(window, "ApplyUpdate"); Do(window, "CheckUpdates", false, false);
+        Check(began && State() == "updating" && s.OperationRunning, "quiet: Update begins, and the late answer changes nothing under it (" + State() + ")");
+        File.Delete(In("hold")); Wait(() => update.IsCompleted); string[] ran = began ? File.ReadAllLines(In("updated")) : [];
+        Check(ran is [Newer], "quiet: once, with the release that was found before (" + string.Join(",", ran) + ")"); Shut();
+        // Check for updates pressed while a quiet one is out: that one is shown
+        net.Text[Repo + "/commits/v99.0.0"] = (Newer, ""); quiet = Out(); Do(window, "CheckUpdates", false, false); string shown = State(); answer.SetResult(); Wait(() => quiet.IsCompleted);
+        Check(shown == "checking" && State() == "available", "quiet: Check for updates, pressed meanwhile, shows the one that is out (" + shown + ", " + State() + ")");
+        net.Hold = null; window.Close(); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", "main");
     }
 
     // Three days on Play, with the lobby up: what is asked, and what is kept.
