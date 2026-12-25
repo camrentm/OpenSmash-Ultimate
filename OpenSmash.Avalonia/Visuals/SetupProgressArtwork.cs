@@ -110,6 +110,12 @@ public sealed partial class ClassicSurface
     internal static string ForThePage(string error)
     {
         error = System.Text.RegularExpressions.Regex.Replace(error.Trim(), "^(ERROR|FAILED): *", "").Replace(" (see above)", " (see the log)");
+        // (the setup's look at the folders ends in how to name another one on a command line; the page has a button for that)
+        if (System.Text.RegularExpressions.Regex.Match(error, @"^The \w+ folder is not usable \((?<why>.+)\)\. Name it with --.+$", System.Text.RegularExpressions.RegexOptions.Singleline) is { Success: true } folder)
+        {
+            error = folder.Groups["why"].Value; int problem = error.LastIndexOf("Problem: ", StringComparison.Ordinal); if (problem >= 0) error = error[(problem + 9)..];
+            error = char.ToUpperInvariant(error[0]) + error[1..];
+        }
         return System.Text.RegularExpressions.Regex.Replace(error, @"\brun this again\b", "resume");
     }
 

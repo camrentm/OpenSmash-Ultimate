@@ -163,7 +163,7 @@ public sealed partial class ClassicSurface
     bool SetupNeeds(bool build)
     {
         CheckFolders();
-        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", "This folder is gone. Choose another or clear it.")
+        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", _fwStatus == "Folder not found" ? "This folder is gone. Choose another or clear it." : "Choose another folder or clear it.")
             : build && Username == "" ? ("setup:name", "Type your name first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
         if (_setupNeed == "") return false;
         _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Refuse(Key.Right); return true;

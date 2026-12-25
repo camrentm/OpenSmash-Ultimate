@@ -234,7 +234,7 @@ public sealed partial class ClassicSurface : Control
         if(_view=="profile"&&view!="profile")Community.Error="";   // (what went wrong has been read)
         if(view=="settings"){_sideColumn=_view is not ("rooms" or "setup");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
         bool enteringSettings=view=="settings"&&_view!="settings";string leaving=_view;
-        if(view=="setup") { IsInstaller=true; _view="setup"; }
+        if(view=="setup") { bool opened=!IsInstaller&&Project?.IsBuilt==true;IsInstaller=true; _view="setup"; if(opened){(_gamePath,_keysPath,_fwPath)=("","","");LoadFolders();}else CheckFolders(); }   // (opened from the finished install: the files in use, not some that were chosen and left)
         else { IsInstaller=false; _view=view; }
         _viewAt=Now;_lead=0;if(_keys)_hover="";   // (PadMenu.cs)
         if(view=="settings")LoadSettings();
@@ -251,34 +251,40 @@ public sealed partial class ClassicSurface : Control
     public string FolderOf(string kind)=>kind switch{"game"=>_gamePath,"keys"=>_keysPath,_=>_fwPath};
     public void SetFolder(string kind,string path)
     {
+        if(path!="")path=ChosenFolders.Meant(kind,path);
         switch(kind) { case "game":_gamePath=path;break;case "keys":_keysPath=path;break;case "firmware":_fwPath=path;break; }
         CheckFolders();
     }
     void LoadFolders()
     {
         if(Project==null) return;
-        string saved=Project.PathIn("dump","build_folders.txt");
-        if(File.Exists(saved)) foreach(var line in Reading(()=>File.ReadAllLines(saved),[]))
-        { int i=line.IndexOf('='); if(i<0)continue; string key=line[..i],value=line[(i+1)..]; if(key=="game")_gamePath=value; if(key=="keys")_keysPath=value; if(key=="firmware")_fwPath=value; }
+        var saved=ChosenFolders.Remembered(Project); bool without=saved.TryGetValue("firmware",out string? firmware)&&firmware=="";   // (the player went without: not the emulator's again)
+        _gamePath=saved.GetValueOrDefault("game",_gamePath);_keysPath=saved.GetValueOrDefault("keys",_keysPath);_fwPath=saved.GetValueOrDefault("firmware",_fwPath);
         string app=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var bases=new[]{app,Path.Combine(home,".local","share"),Path.Combine(home,"Library","Application Support")};
         foreach(string basePath in bases) foreach(string name in new[]{"yuzu","eden","sudachi","citron","suyu","Ryujinx"})
         {
             string dir=Path.Combine(basePath,name);
             foreach(string key in new[]{Path.Combine(dir,"keys"),Path.Combine(dir,"system")}) if(_keysPath==""&&File.Exists(Path.Combine(key,"prod.keys")))_keysPath=key;
-            foreach(string game in new[]{Path.Combine(dir,"nand","user","Contents","registered"),Path.Combine(dir,"bis","user","Contents","registered")}) if(_gamePath==""&&Directory.Exists(game))_gamePath=game;
-            foreach(string fw in new[]{Path.Combine(dir,"nand","system","Contents","registered"),Path.Combine(dir,"bis","system","Contents","registered")}) if(_fwPath==""&&Directory.Exists(fw))_fwPath=fw;
+            foreach(string game in new[]{Path.Combine(dir,"nand","user","Contents","registered"),Path.Combine(dir,"bis","user","Contents","registered")}) if(_gamePath==""&&ChosenFolders.Game(game)==ChosenFolders.Look.Fine)_gamePath=game;
+            foreach(string fw in new[]{Path.Combine(dir,"nand","system","Contents","registered"),Path.Combine(dir,"bis","system","Contents","registered")}) if(_fwPath==""&&!without&&ChosenFolders.Firmware(fw)==ChosenFolders.Look.Fine)_fwPath=fw;
         }
         if(_keysPath==""&&File.Exists(Path.Combine(home,".switch","prod.keys")))_keysPath=Path.Combine(home,".switch");
         string online=Project.ConfigFile("online_name.txt"); if(File.Exists(online))_username.Text=Reading(()=>File.ReadAllText(online).Trim(),_username.Text);
+        if(Username==""&&saved.TryGetValue("name",out string? called))_username.Text=called;
         CheckFolders();
     }
     public bool CheckFolders()
     {
-        _gameOk=Directory.Exists(_gamePath);_keysOk=File.Exists(Path.Combine(_keysPath,"prod.keys"));_fwOk=_fwPath==""||Directory.Exists(_fwPath);
-        _gameStatus=_gameOk==true?"Folder found":_gamePath!=""?"Folder not found":"Choose the folder containing your own dumped game";
-        _keysStatus=_keysOk==true?"prod.keys found":_keysPath==""?"Choose the folder with your prod.keys":"prod.keys was not found in this folder";
-        _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder chosen":"Folder not found";
+        // (what is in them is looked at only where setup shows it: ChosenFolders.cs)
+        var game=ChosenFolders.Look.Missing;var fw=game;var keys=ChosenFolders.Keys(_keysPath);
+        if(_gamePath!="")game=IsInstaller?ChosenFolders.Game(_gamePath):Directory.Exists(_gamePath)?ChosenFolders.Look.Fine:game;
+        if(_fwPath!="")fw=IsInstaller?ChosenFolders.Firmware(_fwPath):Directory.Exists(_fwPath)?ChosenFolders.Look.Fine:fw;
+        _gameOk=game==ChosenFolders.Look.Fine;_keysOk=keys==ChosenFolders.Look.Fine;_fwOk=_fwPath==""||fw==ChosenFolders.Look.Fine;
+        static string Wrong(ChosenFolders.Look look,string none)=>look switch{ChosenFolders.Look.Missing=>"Folder not found",ChosenFolders.Look.Closed=>"This folder can't be opened.",ChosenFolders.Look.Empty=>"The files in this folder are empty",_=>none};
+        _gameStatus=_gamePath==""?"Choose the folder containing your own dumped game":_gameOk==true?"Folder found":Wrong(game,"No game files in this folder");
+        _keysStatus=_keysPath==""?"Choose the folder with your prod.keys":_keysOk==true?"prod.keys found":keys==ChosenFolders.Look.Empty?"prod.keys is empty":"prod.keys was not found in this folder";
+        _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder chosen":Wrong(fw,"No firmware files in this folder");
         _status=Installed?"Check the folders, then Rebuild. Steps already done are skipped.":"Choose your files, type your name, then build the game.";
         InvalidateVisual();return _gameOk==true&&_keysOk==true&&_fwOk==true;
     }
