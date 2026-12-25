@@ -8,6 +8,8 @@ using OpenSmash.Visuals;
 
 MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
 ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the launcher)
+if (args.Contains("--demo")) { Demo.Run(args); return; }
+if (args.Contains("--live")) { Demo.Live(args); return; }
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else UnixWindowChecks.Run(); return; }
