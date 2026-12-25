@@ -21,7 +21,7 @@ int main(int n, char **a) {
     if (why) { printf("%s\n", why); return 0; }
     if (n == 6) { printf("%d%d%d\n", replay_held(atoi(a[2]), atoi(a[3])), replay_after_hold(atoi(a[2]), atoi(a[3])), replay_damage(atoi(a[4]), atoi(a[5]), 1)); return 0; }
     if (n == 3) { ReplayStep now = {0}; now.status = (int16_t)atoi(a[2]); printf("%d%d%d\n", replay_other_motion(&now, now.status, 99, 0) || now.status > 55, replay_other_motion(&now, 0, 99, 1), replay_other_motion(&now, 0, 99, 9)); return 0; }
-    if (n == 5 || n == 7) {
+    if (n == 5 || n == 8) {
         ReplayStep at[3] = {{0}};
         for (int i = 0; i < 3; i++) { at[i].there = 1; at[i].status = n > 6 ? 73 : 11; at[i].y = (float)atof(a[2 + i]); }
         printf("%d\n", replay_sudden(&at[0], &at[1], &at[2]) + 2 * replay_sudden(NULL, &at[1], &at[2]));
@@ -117,7 +117,7 @@ class ReplayScriptTests(unittest.TestCase):
         def says(*of):
             return subprocess.run([self.exe, file] + [str(v) for v in of], capture_output=True, text=True, timeout=30).stdout.strip()
         self.assertEqual([says(0, 0, 3), says(3, 6, 8.9), says(0, 4, 4)], ['1', '0', '1'], 'a jump and its end, not one that goes on')
-        self.assertEqual(says(0, 0, 3, 'hit', 'hit'), '0', 'not a launch')
+        self.assertEqual(says(0, 0, 3, 'hit', 'hit', 'hit'), '0', 'not a launch')
         self.assertEqual([says(s)[0] for s in (64, 70)], ['1', '1'], 'which throw it is, is set at once')
 
     def test_plain_or_away(self):
