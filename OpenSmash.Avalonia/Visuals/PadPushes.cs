@@ -80,13 +80,16 @@ public sealed partial class ClassicSurface
     }
 
     // Browse mods scrolls from a fifth of the way on, and a worn stick can rest beyond that: one that has not moved for four seconds
-    // and is not far out is at rest there, and is measured from that place.
-    readonly Dictionary<uint, (int At, double Since, int From)> _scrollRests = [];
+    // and is not far out is at rest there, and is measured from that place. A stick that comes back to its middle is not worn: held
+    // still a little way down by a thumb, to read slowly, it scrolls for as long as it is held (it stopped after four seconds, and let
+    // go it went back up for four more).
+    readonly Dictionary<uint, (int At, double Since, int From, double Mid, bool Sound)> _scrollRests = [];
     int ScrollPush(PadDevice pad)
     {
-        var (x, y) = MenuStick(pad, true); var was = _scrollRests.TryGetValue(pad.Id, out var known) ? known : (At: y, Since: Now, From: 0);
+        var (x, y) = MenuStick(pad, true); var was = _scrollRests.TryGetValue(pad.Id, out var known) ? known : (At: y, Since: Now, From: 0, Mid: -1, Sound: false);
         if (Math.Abs(y - was.At) > 2000) was = was with { At = y, Since = Now };
-        if (Now - was.Since >= 4 && Math.Abs(y) < 13000) was.From = was.At;
+        if (Math.Abs(y) >= 4000) was.Mid = -1; else if (was.Mid < 0) was.Mid = Now; else if (Now - was.Mid >= .5) (was.Sound, was.From) = (true, 0);
+        if (!was.Sound && Now - was.Since >= 4 && Math.Abs(y) < 13000) was.From = was.At;
         _scrollRests[pad.Id] = was; y -= was.From;
         return Math.Abs(y) > Math.Abs(x) && !_menuFar.Over(pad.Id) ? y : 0;
     }

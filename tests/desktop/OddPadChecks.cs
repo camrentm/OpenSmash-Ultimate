@@ -115,8 +115,11 @@ static class OddPadChecks
             {
                 int Push() => (int)typeof(ClassicSurface).GetMethod("ScrollPush", any)!.Invoke(s, [one])!;
                 void Reads(int y, double seconds) { for (int i = 0; i < seconds * 60; i++) { pads.R[5] = (0, y + Noise(900)); Poll(); Push(); } pads.R[5] = (0, y); }
+                void Fresh() => ((System.Collections.IDictionary)Get("_scrollRests")!).Clear();
                 Reads(0, 1); pads.R[5] = (0, 9000); Check(Push() == 9000, "scrolling: a healthy stick pushed a little scrolls");
-                Reads(11400, 5); Check(Math.Abs(Push()) < 7000, $"scrolling: a stick that rests 35 % down does not scroll for ever ({Push()})");
+                Reads(9800, 6); int slow = Push(); Reads(0, .2); int let = Push();
+                Check(slow > 8000 && Math.Abs(let) < 1000, $"scrolling: a healthy stick held still 30 % down for six seconds goes on scrolling, and let go the page stands ({slow}, {let})");
+                Fresh(); Reads(11400, 5); Check(Math.Abs(Push()) < 7000, $"scrolling: a stick that rests 35 % down does not scroll for ever ({Push()})");
                 Reads(32000, 6); Check(Push() > 18000, $"scrolling: pushed down it scrolls, for as long as it is held ({Push()})"); Reads(11400, .1); Check(Math.Abs(Push()) < 7000, "scrolling: and let go it stops at once"); Reads(-32000, .1); Check(Push() < -30000, "scrolling: and up");
             }
 
