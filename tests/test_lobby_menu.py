@@ -864,6 +864,17 @@ class PcModeSticks(MenuTest):
         self.assertIn('GameCube stick scaling', m.labels())
         self.assertEqual(m.row('Stick dead zone')['value'], '25%')
 
+    def test_y_puts_one_setting_back(self):
+        m = self.sticks_page('2')
+        ini = m.dir / 'controllers.ini'
+        m.go_to('Stick dead zone')
+        m.key('ENTER')
+        m.key('RIGHT')
+        m.key('ENTER')
+        self.assertIn('deadzone', ini.read_text())
+        m.pad('Y')   # (Y or Delete: this setting's default again, the others stay)
+        self.assertNotIn('deadzone', ini.read_text())   # (the stub controller does not read the file again: only the file is checked)
+
 
 class Keyboard(MenuTest):
     """The game's software keyboard (an arena's name...) on the menu's text grid, the one its own names use:

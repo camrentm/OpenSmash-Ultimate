@@ -2951,6 +2951,19 @@ static void event(int ev, unsigned ch)
             settings_ini_set(pad_ini_path(), section, pad_button_name(row->id - R_REMAP_FIRST), NULL);
             pad_reload();
         }
+        if (row && pad_slot >= 0 && pads[pad_slot].connected)
+        { /* (one setting of this controller back to its default, as its page's reset does for all of them) */
+            const char *key = row->id == R_PAD_LAYOUT ? "layout" : row->id == R_PAD_DEADZONE ? "deadzone" : row->id == R_PAD_RUMBLE ? "rumble"
+                              : row->id == R_PAD_TRIGGER ? "trigger_threshold" : row->id == R_PAD_DPAD ? "dpad_moves"
+                              : row->id == R_PAD_STICKTAUNT ? "stick_taunts" : NULL;
+            if (key)
+            {
+                char section[128];
+                pad_section(&pads[pad_slot], section, sizeof section);
+                settings_ini_set(pad_ini_path(), section, key, NULL);
+                pad_reload();
+            }
+        }
         if (page == P_KEYS && row && IS_KEY(row->id))
         {
             settings_ini_set(pad_ini_path(), pad_key_section(), pad_key_label(row->id - R_KEY_FIRST), NULL);
