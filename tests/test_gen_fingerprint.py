@@ -6,7 +6,8 @@ game files:
     while those bytes are today's;
   - a release install asks recomp.py for the release's prebuilt runtime first (SSBU_PREBUILT_RUNTIME);
   - the commit file the updater writes at every update, and the launchers' own tools, are no reason to build
-    (SSBU_UPDATE_GATE)."""
+    (SSBU_UPDATE_GATE);
+  - a plugin marked as a standard one after its C was written has it written again."""
 import ast
 import os
 import shutil
@@ -151,6 +152,20 @@ class Stamps(unittest.TestCase):
         self.assertFalse(recomp.c_current(str(self.dir), 'CD34', 'main', ('old0', ())))   # (another build id)
         self.assertFalse(recomp.c_current(str(self.dir), 'AB12', 'sdk', ('old0', ())))
         self.assertFalse(recomp.c_current(str(self.dir / 'none'), 'AB12', 'main', ('old0', ())))
+
+    def test_a_plugin_marked_standard_later(self):
+        """A standard plugin keeps its own exports; one the record (dump/skyline/plugins.json) does not call so gets the
+        runtime's of the same names (recomp._build). C written before the mark was there is written again."""
+        with mock.patch.object(recomp, 'standard_plugins', return_value=set()):
+            fps = recomp.module_fingerprints(['arcropolis', 'main'])
+        with mock.patch.object(recomp, 'standard_plugins', return_value={'arcropolis'}), \
+                mock.patch.dict(recomp.MODULES, {'arcropolis': 0x7200000000}):
+            modcache.write_stamp(str(self.dir), 'AB12', 0x7200000000, 'arcropolis', fps['arcropolis'][0])
+            now = recomp.module_fingerprints(['arcropolis', 'main'])
+            self.assertFalse(recomp.c_current(str(self.dir), 'AB12', 'arcropolis', now['arcropolis']))
+            self.assertEqual(now['main'], fps['main'])
+            modcache.write_stamp(str(self.dir), 'AB12', 0x7200000000, 'arcropolis', now['arcropolis'][0])
+            self.assertTrue(recomp.c_current(str(self.dir), 'AB12', 'arcropolis', now['arcropolis']))
 
     def test_the_pair(self):
         with mock.patch.object(recomp, 'tools_fingerprint', lambda legacy=None: 'bytes' if legacy else 'meaning'), \
