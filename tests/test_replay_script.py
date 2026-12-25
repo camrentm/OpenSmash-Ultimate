@@ -90,6 +90,7 @@ class ReplayScriptTests(unittest.TestCase):
     def test_a_status_lost_is_asked_for_again_but_not_all_the_time(self):
         self.assertEqual(self.wants([step(4)] * 2, (1, 0, 99, 0), (1, 0, 3, 0), (1, 0, 0, 0)), [ASK, KEEP, LEAVE])
         self.assertEqual(self.wants([step(181)] * 2, (1, 470, 99, 0)), [KEEP], 'nobody is knocked out twice')
+        self.assertEqual(self.wants([step(73), step(181)], (1, 470, 99, 0), (1, 181, 99, 0)), [KEEP, KEEP], 'nor when the game was a little early')
 
     def test_who_is_too_far_away_to_have_walked(self):
         file = os.path.join(self.dir, 'far.osrp')
