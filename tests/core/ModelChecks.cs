@@ -71,8 +71,10 @@ static class ModelChecks
         check(to != null && Same(Vector3.Zero) && Same(Vector3.UnitY) && Same(Vector3.UnitZ), "models: what hangs from a fighter lies on their bone and turns with it");
         var large = stands.ToArray(); large[1] = body.Model.Inverse[1] * Matrix4x4.CreateScale(4) * Bone(body, stands); var kept = body.Hung("Back", large, thing, "Have", held).Value;
         check(Vector3.Distance(Vector3.Transform(Vector3.UnitY, Bone(thing, held) * kept), Vector3.Transform(Vector3.UnitY, Bone(body, stands))) < .001f, "models: and keeps its size where a motion makes that bone larger");
-        var two = body.Model; two.ShownNames = new[] { "link_tate", "link_tateb" }; ModelMesh hand = new ModelMesh { Shown = 0, Default = true }, back = new ModelMesh { Shown = 1, Default = true }; two.Meshes.Clear(); two.Meshes.Add(hand); two.Meshes.Add(back);
-        bool both = ReplayActor.Shows(two, hand, null, 0) && !ReplayActor.Shows(two, back, null, 0); hand.Default = false; check(both && ReplayActor.Shows(two, back, null, 0), "models: a shield is in the hand or on the back, not both");
+        var link = body.Model; link.ShownNames = new[] { "link_tate", "link_tateb", "link_sayatuka" }; link.Meshes.Clear(); foreach (int i in new[] { 0, 1, 2 }) link.Meshes.Add(new ModelMesh { Shown = i });
+        string Seen(bool hand, bool back, bool sheath) { (link.Meshes[0].Default, link.Meshes[1].Default, link.Meshes[2].Default) = (hand, back, sheath); return string.Concat(link.Meshes.Select(m => ReplayActor.Shows(link, m, null, 0) ? '1' : '0')); }
+        check(Seen(true, true, true) == "101" && Seen(false, true, true) == "011" && Seen(true, false, true) == "101", "models: Link's shield is in the hand or on the back, not both");
+        check(Seen(false, false, true) == "011" && Seen(false, false, false) == "000" && Seen(false, true, false) == "010", "models: on the back when it is nowhere, unless the sheath is gone too");
         check(body.Hung("Belt", stands, thing, "Have", held) == null && body.Hung("Back", stands, thing, "Hold", held) == null, "models: and is nowhere without that bone");
     }
 

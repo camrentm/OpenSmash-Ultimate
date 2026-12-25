@@ -172,6 +172,9 @@ sealed class ReplayScene : IDisposable
     static readonly int[] Bows = [30, 194, 423]; static readonly ulong BowRests = ReplayNames.Hash40("n_start") & 0xffffffffff;
     readonly Dictionary<int, (ReplayActor Actor, Matrix4x4[] Skin, Matrix4x4 Swung, float Facing, Matrix4x4 To)> _stands = [];
     internal static bool OnTheBack(ReplayObject o) => o.Category == 1 && Bows.Contains(o.Kind) && (o.Motion & 0xffffffffff) == BowRests && o.MotionFrame <= 0;
+    // (the arrow on its way from the quiver to the string: the game does not show it there, and it would lie level in the air)
+    static readonly int[] Arrows = [31, 195, 424]; static readonly ulong ArrowHeld = ReplayNames.Hash40("haved") & 0xffffffffff;
+    internal static bool OnItsWay(ReplayObject o) => o.Category == 1 && Arrows.Contains(o.Kind) && (o.Motion & 0xffffffffff) == ArrowHeld && o.MotionFrame < 11;
     bool Hang(ReplayActor bow, ReplayObject o)
     {
         if (!_stands.TryGetValue(o.Owner, out var by)) return false;
@@ -208,7 +211,7 @@ sealed class ReplayScene : IDisposable
         if (fr.Others != null)
             foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && Stand(a, _otherPoses.GetValueOrDefault(b.Slot), fr.At, b)) _others.Add(b.Slot);
         foreach (var o in fr.Objects)
-            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && (OnTheBack(o) ? Hang(a, o) || true : Stand(a, o))) _objects.Add(o.Id);   // (one that cannot be hung up is not drawn)
+            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && (OnItsWay(o) || (OnTheBack(o) ? Hang(a, o) || true : Stand(a, o)))) _objects.Add(o.Id);   // (one that cannot be hung up is not drawn)
         _painter.Turn(k, left, top); var (l, t, rr, under) = _painter.Reach(); if (!(rr > 0 && under > 0 && l < w && t < h)) return default;
         int x = Math.Max(0, (int)l), y = Math.Max(0, (int)t), wide = Math.Min(w, (int)rr + 1) - x, high = Math.Min(h, (int)under + 1) - y; if (wide <= 0 || high <= 0) return default;
         if (to.Length < wide * high) to = new uint[Math.Max(wide * high, Math.Min(w * h, wide * high * 3 / 2))];
