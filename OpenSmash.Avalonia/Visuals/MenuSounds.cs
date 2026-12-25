@@ -131,7 +131,8 @@ static class MenuSounds
         {
             while (true)
             {
-                if (!Asked.TryTake(out var next, OperatingSystem.IsWindows() && MenuVoices.Open ? 5000 : Timeout.Infinite)) { MenuVoices.Rest(); continue; }
+                // (opening the device takes about 50 ms, a voice that is open 1: it stays open while the menus are being used)
+                if (!Asked.TryTake(out var next, OperatingSystem.IsWindows() && MenuVoices.Open ? 20000 : Timeout.Infinite)) { MenuVoices.Rest(); continue; }
                 if (Asked.Count > 0 && Environment.TickCount64 - next.At > 150) continue;   // (the sound system was slow: what is long past is not made up for)
                 if (OperatingSystem.IsWindows()) { var (at, rate, channels) = Leveled(next.Sound, next.Loud); MenuVoices.Play(at, rate, channels); }
                 else PlayFile(next.Sound, next.Loud);
