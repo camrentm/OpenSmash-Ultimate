@@ -236,6 +236,13 @@ try
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is ready to install.",1),"update: a copy ahead of the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","diverged",3,false).State=="available","update: a copy on another line than the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer OpenSmash is ready to install.",4),"update: a newer release, as before");
+    foreach(var (update,forced,begins) in new[]{((string?)null,(string?)null,true),("off",null,false),(" OFF ",null,false),(null,"0",false),("force","1",true)})
+    {   // (OPENSMASH_UPDATE=off: a copy made to test with stays what it is)
+        var before=(Environment.GetEnvironmentVariable("OPENSMASH_UPDATE"),Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"));
+        Environment.SetEnvironmentVariable("OPENSMASH_UPDATE",update);Environment.SetEnvironmentVariable("OPENSMASH_FORCED_UPDATE",forced);
+        try{Check(MainWindow.ForcedUpdateAtBoot("available",true)==begins&&!MainWindow.ForcedUpdateAtBoot("available",false)&&!MainWindow.ForcedUpdateAtBoot("uptodate",true),$"update: at the start with OPENSMASH_UPDATE={update}, OPENSMASH_FORCED_UPDATE={forced}: {(begins?"begins":"left to Settings")}");}
+        finally{Environment.SetEnvironmentVariable("OPENSMASH_UPDATE",before.Item1);Environment.SetEnvironmentVariable("OPENSMASH_FORCED_UPDATE",before.Item2);}
+    }
     Check(MainWindow.UpdateDecision("v0.5.6","identical",0,false).State=="uptodate","update: the release's own tree");
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false,newer:true).State=="uptodate","update: a launcher newer than the release is never taken back to it");
     Check(MainWindow.UpdateDecision("main","behind",0,false).State=="uptodate","update: the main channel ahead of main: up to date, as before");
