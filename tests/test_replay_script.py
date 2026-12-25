@@ -19,6 +19,26 @@ int main(int n, char **a) {
     ReplayScript s;
     const char *why = replay_read(&s, a[1]);
     if (why) { printf("%s\n", why); return 0; }
+    if (n > 2 && !strcmp(a[2], "which")) {      /* category, kind, owner, born, frame, one that is taken */
+        uint8_t taken[8] = {0};
+        if (atoi(a[8]) >= 0) taken[atoi(a[8])] = 1;
+        int i = replay_which(&s, taken, atoi(a[3]), atoi(a[4]), atoi(a[5]), atoi(a[6]), atoi(a[7]));
+        const ReplaySpot *at = replay_spot(&s, i, atoi(a[7]));
+        printf("%d %g\n", i, at ? at->x : -1);
+        return 0;
+    }
+    if (n > 2 && !strcmp(a[2], "stops")) {      /* recorded now and next, the game's status, the one asked for */
+        ReplayStep now = {0}, next = {0};
+        now.there = next.there = 1; now.status = (int16_t)atoi(a[3]); next.status = (int16_t)atoi(a[4]);
+        printf("%d\n", replay_stops(&now, &next, atoi(a[5]), atoi(a[6])));
+        return 0;
+    }
+    if (n > 2 && !strcmp(a[2], "told")) {
+        char text[64], *line[3];
+        snprintf(text, sizeof text, "%s", a[3]);
+        if (replay_told(text, line)) printf("%s|%s|%s\n", line[0], line[1], line[2]); else printf("no\n");
+        return 0;
+    }
     if (n > 2 && !strcmp(a[2], "over")) { printf("%d\n", replay_over(atoi(a[3]), atoi(a[4]), atoi(a[5]))); return 0; }
     if (n == 6) { printf("%d%d%d\n", replay_held(atoi(a[2]), atoi(a[3])), replay_after_hold(atoi(a[2]), atoi(a[3])), replay_damage(atoi(a[4]), atoi(a[5]), 1)); return 0; }
     if (n == 3) { ReplayStep now = {0}; now.status = (int16_t)atoi(a[2]); printf("%d%d%d\n", replay_other_motion(&now, now.status, 99, 0) || now.status > 55, replay_other_motion(&now, 0, 99, 1), replay_other_motion(&now, 0, 99, 9)); return 0; }
@@ -73,7 +93,10 @@ class ReplayScriptTests(unittest.TestCase):
     def test_read(self):
         self.assertEqual(self.play([step(0)] * 3), ['1 3'])
         self.assertEqual(self.play([], head=b'nothing of it, but long'), ['is no recorded match'])
-        self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 2, 1, 1)), ['is of another version'])
+        self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 3, 1, 1)), ['is of another version'])
+        self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 2, 1, 1)), ['is cut short'], 'without its items')
+        wrong = struct.pack('<II', 1, 1) + struct.pack('<HBBIII', 7, 4, 0, 1, 2, 0) + bytes(12)
+        self.assertEqual(self.play([step(0), wrong], head=struct.pack('<4sIII', b'OSRP', 2, 1, 1)), ['is damaged'], 'an item of more places than there are')
         self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 1, 9, 1)), ['is damaged'])
         self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 1, 1, 2)), ['is cut short'])
         self.assertEqual(self.play([step(0)], (0, 0, 9, 0), (1, 0, 9, 0))[1:], ['none', 'none'])
@@ -127,6 +150,36 @@ class ReplayScriptTests(unittest.TestCase):
         Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, 1) + step(0))
         says = [subprocess.run([self.exe, file, 'over'] + [str(v) for v in of], capture_output=True, text=True, timeout=30).stdout.strip() for of in ((900, 900, 0), (946, 900, 0), (500, 900, 180), (500, 900, 181))]
         self.assertEqual(says, ['0', '1', '0', '1'], 'a moment after the recording, or after a match that was over before it')
+
+    def says(self, name, *of, things=()):
+        file = os.path.join(self.dir, name + '.osrp')
+        tail, at = b'', 0
+        for kind, category, owner, first, places in things:
+            tail, at = tail + struct.pack('<HBBIII', kind, category, owner, first, len(places), at), at + len(places)
+        spots = b''.join(struct.pack('<ffb3x', x, 0, 1) for t in things for x in t[4])
+        Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 2, 1, 1) + step(0) + struct.pack('<II', len(things), at) + tail + spots)
+        return subprocess.run([self.exe, file, name] + [str(v) for v in of], capture_output=True, text=True, timeout=30).stdout.strip()
+
+    def test_which_item_it_is(self):
+        things = [(7, 4, 0, 100, [1, 2, 3]), (7, 4, 0, 110, [10, 11, 12]), (7, 4, 1, 108, [20] * 30), (8, 1, 0, 108, [30] * 30)]
+        def which(*of, taken=-1):
+            return self.says('which', *of, taken, things=things)
+        self.assertEqual(which(4, 7, 0, 101, 101), '0 2')
+        self.assertEqual(which(4, 7, 0, 108, 108), '1 -1', 'the next one, which comes two frames later there; the first is gone')
+        self.assertEqual(which(4, 7, 0, 101, 101, taken=0), '1 -1', 'not one that another is already')
+        self.assertEqual([which(4, 7, 1, 108, 110), which(1, 8, 0, 108, 110)], ['2 20', '3 30'], 'its player, its kind')
+        self.assertEqual([which(4, 9, 0, 108, 108), which(4, 7, 1, 20, 20)], ['-1 -1', '-1 -1'], 'none of that kind; none about that time')
+
+    def test_what_is_held_is_not_let_go_of_early(self):
+        self.assertEqual(self.says('stops', 476, 476, 476, 495), '1', 'a grenade that is held is not thrown')
+        self.assertEqual(self.says('stops', 476, 27, 476, 495), '1', 'nor in the frame in which a shield follows')
+        self.assertEqual([self.says('stops', 476, 495, 476, 495), self.says('stops', 28, 28, 28, 29)], ['0', '1'], 'when it was thrown it is; a shield stays')
+        self.assertEqual([self.says('stops', 28, 28, 28, 71), self.says('stops', 28, 71, 28, 29)], ['0', '0'], 'being hit is not stopped, nor what leads to it')
+        self.assertEqual(self.says('stops', 476, 476, 0, 476), '0', 'somebody who is elsewhere may come back')
+
+    def test_what_a_waiting_game_is_told(self):
+        self.assertEqual(self.says('told', 'a b.osrp\np1=mario\r\n945\n'), 'a b.osrp|p1=mario|945')
+        self.assertEqual([self.says('told', 'a\nb\n9'), self.says('told', 'a\n\n9\n'), self.says('told', '')], ['no'] * 3)
 
     def test_plain_or_away(self):
         self.assertEqual(self.wants([step(0), step(39)], (1, 0, 99, 1)), [KEEP])

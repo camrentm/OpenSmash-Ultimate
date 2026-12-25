@@ -30,6 +30,7 @@ public sealed partial class MainWindow
         bool go = false;
         try
         {
+            await ReplayGameStop();   // (MainWindow.Replay.cs)
             if (await Task.Run(() => CompleteSave.GameRunning(p.Root)))
             { Surface.Alert("The game is already open", "Close it first, then press Play again."); return; }
             if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;

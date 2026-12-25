@@ -211,6 +211,7 @@ public sealed partial class ClassicSurface
         "comp:tab:ranked" => "The best players in SSBU Arena's ranked matches.",
         "comp:tab:mastery" => "The players with the most mastery points.",
         "comp:tab:replays" => "Your last 100 SSBU Arena matches, to watch again.",
+        "comp:rmode" => "Closes the game again when you leave the replays.",
         "comp:rshow:all" => "Every recorded match.",
         "comp:rshow:won" => "The matches you won.",
         "comp:rshow:lost" => "The matches you lost.",

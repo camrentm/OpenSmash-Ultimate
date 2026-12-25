@@ -7,7 +7,7 @@
 #include <string.h>
 
 enum { REPLAY_PLAYERS = 4, REPLAY_READY = 473 /* ENTRY: until the game says go */, REPLAY_THROW = 64, REPLAY_THROWN = 70,
-       REPLAY_SHOWN = 80 /* a fighter's frame lines until the game is shown (display_hide): the picture of who plays whom is over, the count is not */ };
+       REPLAY_SHOWN = 160 /* a fighter's frame lines until the game is shown (display_hide): a second before its go, in line 219 */ };
 
 /* One fighter as they are at the start of a frame, before the game moves them on. */
 typedef struct ReplayStep {
@@ -19,7 +19,27 @@ typedef struct ReplayStep {
 } ReplayStep;
 _Static_assert(sizeof(ReplayStep) == 40, "ReplayStep is the file's");
 
-typedef struct ReplayScript { uint32_t players, frames; ReplayStep *step; } ReplayScript;
+/* (version 2) A projectile or an item of the match, from the frame it was first there in on, and where it was in each. */
+typedef struct ReplayThing { uint16_t kind; uint8_t category, owner; uint32_t first, count, at; } ReplayThing;     /* owner: the player; at: its first ReplaySpot */
+typedef struct ReplaySpot { float x, y; int8_t facing; uint8_t unused[3]; } ReplaySpot;
+_Static_assert(sizeof(ReplayThing) == 16 && sizeof(ReplaySpot) == 12, "ReplayThing and ReplaySpot are the file's");
+
+typedef struct ReplayScript { uint32_t players, frames, things, spots; ReplayStep *step; ReplayThing *thing; ReplaySpot *spot; } ReplayScript;
+
+static inline const char *replay_things(ReplayScript *s, FILE *f) {
+    uint32_t n[2];
+    if (fread(n, 4, 2, f) != 2) return "is cut short";
+    if (n[0] > 1u << 16 || n[1] > 1u << 24) return "is damaged";
+    s->thing = malloc(((size_t)n[0] + 1) * sizeof *s->thing);
+    s->spot = malloc(((size_t)n[1] + 1) * sizeof *s->spot);
+    if (!s->thing || !s->spot) return "is too large";
+    if (fread(s->thing, sizeof *s->thing, n[0], f) != n[0] || fread(s->spot, sizeof *s->spot, n[1], f) != n[1]) return "is cut short";
+    for (uint32_t i = 0; i < n[0]; i++)
+        if (!s->thing[i].count || s->thing[i].at > n[1] || s->thing[i].count > n[1] - s->thing[i].at) return "is damaged";
+    s->things = n[0];
+    s->spots = n[1];
+    return NULL;
+}
 
 /* NULL, or why it can't be played. */
 static inline const char *replay_read(ReplayScript *s, const char *file) {
@@ -29,14 +49,17 @@ static inline const char *replay_read(ReplayScript *s, const char *file) {
     if (!f) return "can't be opened";
     const char *why = NULL;
     if (fread(head, 4, 4, f) != 4 || memcmp(head, "OSRP", 4)) why = "is no recorded match";
-    else if (head[1] != 1) why = "is of another version";
+    else if (head[1] != 1 && head[1] != 2) why = "is of another version";
     else if (head[2] < 1 || head[2] > REPLAY_PLAYERS || head[3] < 1 || head[3] > 60 * 60 * 60) why = "is damaged";
     else {
         size_t n = (size_t)head[2] * head[3];
         s->step = malloc(n * sizeof *s->step);
         if (!s->step) why = "is too large";
         else if (fread(s->step, sizeof *s->step, n, f) != n) { free(s->step); s->step = NULL; why = "is cut short"; }
-        else { s->players = head[2]; s->frames = head[3]; }
+        else if (head[1] == 2 && (why = replay_things(s, f))) {
+            free(s->step); free(s->thing); free(s->spot);
+            memset(s, 0, sizeof *s);
+        } else { s->players = head[2]; s->frames = head[3]; }
     }
     fclose(f);
     return why;
@@ -45,6 +68,43 @@ static inline const char *replay_read(ReplayScript *s, const char *file) {
 /* frame: from 1, as the fighter's frame line counts. NULL: not in the recording */
 static inline const ReplayStep *replay_step(const ReplayScript *s, int player, long long frame) {
     return player < 0 || player >= (int)s->players || frame < 1 || frame > s->frames ? NULL : &s->step[(size_t)(frame - 1) * s->players + (size_t)player];
+}
+
+/* What a game that waits is told (SSBU_REPLAY_WAIT): three lines, the recording's file, the match (SSBU_DEBUG_MATCH) and its end
+ * (SSBU_DEBUG_END). 0: not all of it is there. The lines are cut apart in text. */
+static inline int replay_told(char *text, char *line[3]) {
+    for (int i = 0; i < 3; i++) {
+        char *end = strchr(text, '\n');
+        if (!end || end == text) return 0;
+        *end = 0;
+        if (end[-1] == '\r') end[-1] = 0;
+        line[i] = text;
+        text = end + 1;
+    }
+    return 1;
+}
+
+/* NULL: not there in this frame */
+static inline const ReplaySpot *replay_spot(const ReplayScript *s, int thing, long long frame) {
+    if (thing < 0 || thing >= (int)s->things) return NULL;
+    const ReplayThing *t = &s->thing[thing];
+    return frame < t->first || frame - t->first >= t->count ? NULL : &s->spot[t->at + (uint32_t)(frame - t->first)];
+}
+/* Which of the recorded projectiles and items the game's own one is, that is there since the frame born: of the same kind and player, not
+ * another one's (taken), and there since about the same time. -1: none, or not yet. */
+#define REPLAY_BORN 45
+#define REPLAY_ASTRAY 0.75f     /* so far from where it was it goes another way (they are recorded to a sixteenth) */
+static inline int replay_which(const ReplayScript *s, const uint8_t *taken, int category, int kind, int owner, long long born, long long frame) {
+    int found = -1;
+    long long nearest = REPLAY_BORN + 1;
+    for (uint32_t i = 0; i < s->things; i++) {
+        const ReplayThing *t = &s->thing[i];
+        long long off = (long long)t->first - born;
+        if (off < 0) off = -off;
+        if (taken[i] || t->category != category || t->kind != kind || t->owner != owner || frame >= (long long)t->first + t->count) continue;
+        if (off < nearest) { nearest = off; found = (int)i; }
+    }
+    return found;
 }
 
 /* FIGHTER_STATUS_KIND_..., by their numbers in 13.0.5. DEAD, and STANDBY, the second until the platform comes */
@@ -88,6 +148,7 @@ static inline int replay_bare(int status) {
     return replay_own(status) || (status >= 56 && status <= 64) || (status >= 65 && status <= 69) || (status >= 71 && status <= 79) || (status >= 91 && status <= 125);
 }
 
+enum { REPLAY_ITEM_THROW = 143 };   /* (only with an item in the hand) */
 typedef enum ReplayWant { REPLAY_KEEP, REPLAY_ASK, REPLAY_LEAVE } ReplayWant;
 enum { REPLAY_OWN = 3, REPLAY_HOLDS = 5, REPLAY_HITS = 3 };
 /* What to do with a fighter who is in `status` at the start of this frame. since: frames since a status was asked for. */
@@ -98,6 +159,13 @@ static inline ReplayWant replay_want(const ReplayStep *now, const ReplayStep *ne
     /* the game went elsewhere by itself: asked for again, not in every frame */
     if (status != now->status && now->status != 181 && (replay_own(now->status) || replay_after_hold(now->status, status)) && since > REPLAY_OWN * 2) return REPLAY_ASK;
     return since < 1 ? REPLAY_LEAVE : REPLAY_KEEP;
+}
+/* Whether a change of status the game's own scripts ask for is left out. Nobody holds a button here, so what is held (a shield, a grenade in
+ * the hand, a charge) would be let go of at once, and also a frame before the recorded end, in place of what is asked for. As long as they
+ * are in the recorded status, only the recorded one can follow; being hit and the like is not theirs to choose. */
+static inline int replay_stops(const ReplayStep *now, const ReplayStep *next, int status, int to) {
+    if (!now->there || !next->there || status != now->status || to == next->status || !replay_own(to)) return 0;
+    return next->status == now->status || replay_own(next->status);
 }
 /* Whether a motion that is not the recorded one is replaced: not while the status that was just asked for sets its own. wrong: for how
  * many frames the game has had another status. A grab may get hold a frame or two later here, which it can't once its motion is gone. */
