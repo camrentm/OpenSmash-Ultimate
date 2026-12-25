@@ -123,6 +123,7 @@ void InitializeSettings() {
         }
 
         string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key == "reports" && Community is { SignedIn: false, Resuming: false, Unreachable: false } ? "Only sent while you are signed in."   // (CrashReport.cs SendIfAnyAsync; the row still counts: it stops the setup errors too, which need no account)
+             : key == "menu_sounds" && SoundsOn && GetSetting("volume") == "0" ? "Silent while Volume is 0."   // (they are as loud as the game: MenuSounds.cs)
              : key == "hide_cursor" ? "When idle" : key == "aspect" && !_wideOnline ? "Online matches are always 16:9." : SettingCatalog.Help(key);
         bool _wideOnline;   // (the game menu's experimental "Ultrawide online", which is what keeps another shape there: runtime/gpu_display.c display_aspect_take)
         // An On / Off row: Off and On beside each other, like the other choices (DetailsArtwork.cs); a click beside them flips it

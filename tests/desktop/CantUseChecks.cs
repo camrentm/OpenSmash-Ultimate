@@ -27,7 +27,7 @@ static class CantUseChecks
         Environment.SetEnvironmentVariable("SSBU_UI_LANGUAGE", null); UiLocale.Select("en"); MenuSounds.Heard = Heard.Add;
         try
         {
-            foreach (var part in new Action<string>[] { Buttons, Tiles, Pad, Rows, Finger, Words, Reader })
+            foreach (var part in new Action<string>[] { Buttons, Tiles, Pad, Rows, Finger, Words, Reader, Volume })
                 try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         }
         finally { MenuSounds.Heard = null; UiLocale.Select("en"); }
@@ -125,7 +125,7 @@ static class CantUseChecks
     {
         foreach (string language in UiLocale.Codes.Where(c => c is not ("en" or "auto")))
         {
-            UiLocale.Select(language); string[] bare = [.. new[] { Busy, Game, "Set up the game first", "Connect a controller." }.Where(t => UiLocale.Text(t) == t)];
+            UiLocale.Select(language); string[] bare = [.. new[] { Busy, Game, "Set up the game first", "Connect a controller.", "Silent while Volume is 0." }.Where(t => UiLocale.Text(t) == t)];
             Check(bare.Length == 0, "every reason is there in " + language, string.Join(" ", bare));
         }
         UiLocale.Select("en");
@@ -159,5 +159,14 @@ static class CantUseChecks
         var pads = new PadMenuChecks.FakePads(); for (int i = 0; i < 24; i++) pads.List.Add(new PadDevice((uint)(5 + i), $"XInput Controller #{i + 1}", "xbox360", $"0300fa67380700002647000000{i:x2}7801")); p.S.StopMenuPads(); p.S.PadSourceFactory = () => pads;
         p.Tab("Controls"); for (int i = 0; i < 20; i++) { p.S.FrozenTime += .1; p.S.PollMenuPads(); p.Frame(); } p.S.Activate("remap:pads"); Named("the list of 24 controllers");
         Check(((List<(string Id, RectangleF R)>)p.Get("_hits")).Count(h => h.Id.StartsWith("remap:pad:")) > 3, "reader: the list of controllers is open"); Check(p.S.Tell("remap:pad:0").On == true && p.S.Tell("remap:pad:1").On == false && p.S.Tell("remap:pad:0").Name != p.S.Tell("remap:pad:1").Name && p.S.Tell("remap:pads").Name.Contains(p.S.Tell("remap:pad:0").Name), "reader: which controller is which, and which one is used", string.Join("; ", new[] { "remap:pads", "remap:pad:0", "remap:pad:1" }.Select(i => p.S.Tell(i).ToString()))); p.Shot("many-controllers");
+    }
+
+    // The menus' sounds are as loud as the game (MenuSounds.cs): at 0 there are none, whatever their row says.
+    static void Volume(string temporary)
+    {
+        using var p = Open(temporary, "volume"); p.Tab("Game"); string id = "set:" + ((Array)p.Get("_settings")).Cast<object>().ToList().IndexOf(p.Row("menu_sounds"));
+        string With(string volume, string sounds) { p.S.ChangeSetting("volume", volume); p.S.ChangeSetting("menu_sounds", sounds); p.Frame(); return Point(p, id); }
+        Check(With("50", "on") == "", "Menu sounds: nothing to say while they are heard", Help(p)); Check(With("0", "off") == "", "Menu sounds: nor while they are off", Help(p));
+        Check(With("0", "on") == "Silent while Volume is 0.", "Menu sounds: on, with Volume at 0, the help bar says that they are silent", Help(p)); p.Shot("menu-sounds");
     }
 }

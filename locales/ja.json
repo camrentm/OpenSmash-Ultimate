@@ -10,6 +10,7 @@
     "Shoulders": "L・Rボタン",
     "Space bar": "スペース",
     "Menu sounds": "メニューの効果音",
+    "Silent while Volume is 0.": "音量が 0 の間は鳴りません。",
     "Press a key for {0}. Esc to cancel.": "{0}に使うキーを押してください。Escでキャンセル。",
     "Choose a key for {0}.": "{0}に使うキーを選んでください。",
     "The game keeps that key for itself. Press another one.": "そのキーはゲームが使います。別のキーを押してください。",

@@ -10,6 +10,7 @@
     "Shoulders": "L/R 버튼",
     "Space bar": "스페이스",
     "Menu sounds": "메뉴 효과음",
+    "Silent while Volume is 0.": "음량이 0이면 들리지 않습니다.",
     "Press a key for {0}. Esc to cancel.": "{0}에 쓸 키를 누르세요. Esc로 취소합니다.",
     "Choose a key for {0}.": "{0}에 쓸 키를 고르세요.",
     "The game keeps that key for itself. Press another one.": "그 키는 게임이 사용합니다. 다른 키를 누르세요.",
