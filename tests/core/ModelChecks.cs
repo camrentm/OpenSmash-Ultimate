@@ -2,6 +2,7 @@
 // The models of a recorded match: OpenSmash.Core/Arena/ReplayModels.cs, with the made-up ones of ModelSample.cs and, where
 // a script can be a program, a stand-in for SSBU Arena's tool.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -30,12 +31,35 @@ static class ModelChecks
         // (the arm's bone turned a quarter about x: what was below it is behind it)
         var turn = new ReplayMotion(); turn.Bones[4] = new[] { new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2), At = new Vector3(2.1f, 1.6f, 0) } };
         a.Pose(turn, 99, skin); var shoulder = new Vector3(2.1f, 10.2f, 0); check(Near(Vector3.Transform(shoulder - Vector3.UnitY, skin[4]), shoulder - Vector3.UnitZ) && Near(Vector3.Transform(shoulder - Vector3.UnitY, skin[5]), shoulder - Vector3.UnitZ) && Near(Vector3.Transform(shoulder, skin[2]), shoulder), "models: a bone takes the ones below it along, a frame past the end is the last one");
+        Helpers(check, a.Model.Folder);
         var travel = new ReplayMotion(); travel.Bones[0] = new[] { new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.Identity, At = new Vector3(0, 0, 50) } }; a.Pose(travel, 0, skin); check(Near(Vector3.Transform(Vector3.Zero, skin[0]), Vector3.Zero), "models: the way a motion travels is left to the recorded place");
         var sword = a.Model.Meshes[2]; check(!ReplayActor.Shows(a.Model, sword, a.Motion(ReplayNames.Hash40("wait")), 3) && ReplayActor.Shows(a.Model, sword, a.Motion(ReplayNames.Hash40("attack_s4_s")), 3) && a.Motion(ReplayNames.Hash40("entry")) == null, "models: a motion shows and hides parts, an empty one is none");
         var all = File.ReadAllBytes(Path.Combine(build, "replay_assets", "red_c00_v5", "model.rvm")); int bad = 0; string cut = Path.Combine(dir, "cut"); Directory.CreateDirectory(cut);
         foreach (int n in new[] { 0, 3, 8, 200, all.Length / 2, all.Length - 1 }) { File.WriteAllBytes(Path.Combine(cut, "model.rvm"), all[..n]); try { ReplayModel.Read(cut); } catch (Exception e) when (e is IOException || e is InvalidDataException) { bad++; } }
         check(bad == 6, "models: one that is cut short is said to be damaged");
         Directory.Delete(Path.Combine(build, "replay_assets", "blue_m5"), true); check(ReplayModels.Made(build, match) == null, "models: a removed folder is made again");
+    }
+
+    // The elbow (6, on the chest) goes half as far as the head; a plate on the hip (8) points to the hand (5).
+    static void Helpers(Action<bool, string> check, string folder)
+    {
+        string file = Path.Combine(folder, "helpers.txt"); var skin = new Matrix4x4[ReplayModel.Read(folder).Parent.Length];
+        try
+        {
+            File.WriteAllLines(file, new[] { "orient 7 9 2 0.5 0.5 0.5 0 0 0 1 0 0 0 1", "orient 3 6 2 0.5 0.5 0.5 0 0 0 1 0 0 0 1", "orient 3 7 2 0.5 0.5 0.5 1 0 0 0 0 0 0 1", "aim 5 8 -1 0 0 1 0 1 0 0 0 0 1 0 0 0 1", "orient 3 99 2 1 1 1 0 0 0 1 0 0 0 1", "orient 3 3 2 1 1 1 0 0 0 1 0 0 0 1", "orient 3 6 2 1 1 1 0 0 0 0 0 0 0 1", "damaged" });
+            var a = new ReplayActor { Model = ReplayModel.Read(folder) }; check(a.Model.Helpers.Select(h => h.Bone).SequenceEqual(new[] { 6, 7, 8, 9 }), "models: bones that go after others are read, damaged rows left out");
+            foreach (float degrees in new[] { 0f, 60, -90, 170 })
+            {
+                var m = new ReplayMotion(); m.Bones[3] = new[] { new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, degrees * MathF.PI / 180), At = a.Model.Rest[3].At } }; a.Pose(m, 0, skin);
+                check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[6]), Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationX(degrees * MathF.PI / 360))), "models: a bone goes half as far as another, " + degrees + " degrees");
+                check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[7]), Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationX(degrees * MathF.PI / 360))), "models: also with its middle on the other side, " + degrees + " degrees");
+                check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[9]), Vector3.TransformNormal(Vector3.UnitZ, Matrix4x4.CreateRotationX(degrees * MathF.PI / 720))), "models: a bone that follows one that follows, " + degrees + " degrees");
+                Matrix4x4.Invert(a.Model.Inverse[8], out var hip); Matrix4x4.Invert(a.Model.Inverse[5], out var hand); var at = Vector3.Transform(hip.Translation, skin[8]); var to = Vector3.Normalize(Vector3.Transform(hand.Translation, skin[5]) - at);
+                check(Near(Vector3.TransformNormal(Vector3.UnitZ, skin[8]), to), "models: a bone points to another, " + degrees + " degrees");
+            }
+        }
+        finally { File.Delete(file); }
+        check(ReplayModel.Read(folder).Helpers.Length == 0, "models: made without them");
     }
 
     static void Places(Action<bool, string> check, string dir)
@@ -71,8 +95,10 @@ static class ModelChecks
         check(to != null && Same(Vector3.Zero) && Same(Vector3.UnitY) && Same(Vector3.UnitZ), "models: what hangs from a fighter lies on their bone and turns with it");
         var large = stands.ToArray(); large[1] = body.Model.Inverse[1] * Matrix4x4.CreateScale(4) * Bone(body, stands); var kept = body.Hung("Back", large, thing, "Have", held).Value;
         check(Vector3.Distance(Vector3.Transform(Vector3.UnitY, Bone(thing, held) * kept), Vector3.Transform(Vector3.UnitY, Bone(body, stands))) < .001f, "models: and keeps its size where a motion makes that bone larger");
-        var two = body.Model; two.ShownNames = new[] { "link_tate", "link_tateb" }; ModelMesh hand = new ModelMesh { Shown = 0, Default = true }, back = new ModelMesh { Shown = 1, Default = true }; two.Meshes.Clear(); two.Meshes.Add(hand); two.Meshes.Add(back);
-        bool both = ReplayActor.Shows(two, hand, null, 0) && !ReplayActor.Shows(two, back, null, 0); hand.Default = false; check(both && ReplayActor.Shows(two, back, null, 0), "models: a shield is in the hand or on the back, not both");
+        var link = body.Model; link.ShownNames = new[] { "link_tate", "link_tateb", "link_sayatuka" }; link.Meshes.Clear(); foreach (int i in new[] { 0, 1, 2 }) link.Meshes.Add(new ModelMesh { Shown = i });
+        string Seen(bool hand, bool back, bool sheath) { (link.Meshes[0].Default, link.Meshes[1].Default, link.Meshes[2].Default) = (hand, back, sheath); return string.Concat(link.Meshes.Select(m => ReplayActor.Shows(link, m, null, 0) ? '1' : '0')); }
+        check(Seen(true, true, true) == "101" && Seen(false, true, true) == "011" && Seen(true, false, true) == "101", "models: Link's shield is in the hand or on the back, not both");
+        check(Seen(false, false, true) == "011" && Seen(false, false, false) == "000" && Seen(false, true, false) == "010", "models: on the back when it is nowhere, unless the sheath is gone too");
         check(body.Hung("Belt", stands, thing, "Have", held) == null && body.Hung("Back", stands, thing, "Hold", held) == null, "models: and is nowhere without that bone");
     }
 
@@ -110,10 +136,38 @@ static class ModelChecks
         check(Go(("wait", 0, 1, 0, 0), ("attack_11", 0, -1, 0, 0), ("attack_11", 1, -1, 0, 0)).Select(p => p.Swing).SequenceEqual(new float[] { 0, 180, 0 }) && Go(("attack_11", 0, 1, 46, 0), ("attack_11", 1, -1, 46, 0), ("attack_11", 2, -1, 46, 0)).Select(p => p.Swing).SequenceEqual(new float[] { -36, 104, 66 }), "poses: any other new motion shows one frame of the old side, a smash attack swings");
         check(Go(("attack_11", 5, 1, 0, 0))[0].Forward == 5 && Go(("dash", 5, 1, 0, 0))[0].Forward == 0 && Go(("attack_11", 5.5f, 1, 0, 0))[0].Forward == 5.5f, "poses: a motion moves the body where the recorded place leaves that out, also between two frames");
         var falls = Enumerable.Range(0, 40).Select(i => ("fall", (float)i, 1, 0, i * i * .1f)).ToArray(); check(Go(falls)[39].Bend is > 45 and < 51 && Go(falls.Select(f => (f.Item1, f.Item2, -1, f.Item4, f.Item5)).ToArray())[39].Bend is < -45 and > -51, "poses: who falls leans the way they go");
+        // a motion without an animation: the last pose stays, at the start the next one's
+        check(Bends(new float[] { 40, 40, 40 }, ("attack_11", 5, 1, 0, 0), ("unheard_of", 0, 1, 0, 0), ("unheard_of", 1, 1, 0, 0)) && Bends(new float[] { 40, 40 }, ("unheard_of", 0, 1, 0, 0), ("attack_11", 9, 1, 0, 0)), "poses: a motion the game has no animation for does not make anybody disappear");
+        {   // between two recorded frames
+            var r = new ReplayFile(); r.Players.Add(new ReplayPlayer()); r.Lines.Add(new ReplayLine()); float[][] still = { new float[] { 0, 0, 10, 0 } }, moved = { new float[] { 4, 2, 14, 2 } };
+            ReplayBody Body(float x, float frame, int status) => new ReplayBody { Motion = Id("dash"), X = x, Y = x / 2, MotionFrame = frame, Facing = 1, Status = status, Damage = x, Hurts = new[] { new ReplayHurt { X = x, X2 = x + 2, R = 1 } }, Hits = Array.Empty<ReplayHit>() };
+            ReplayFrame Frame(int at, float x, float[][] lines, int status = 0) => new ReplayFrame { At = at, Lines = lines, Main = new[] { Body(x, at, status) }, Objects = new[] { new ReplayObject { Id = (uint)(at < 2 ? 7 : 8), X = x, Turn = at == 0 ? 170 : -170, Facing = 1, Scale = 1, Hits = Array.Empty<ReplayHit>() } } };
+            r.Frames.AddRange(new[] { Frame(0, 0, still), Frame(1, 8, moved), Frame(2, 200, moved), Frame(3, 201, moved, 181) }); var half = ReplayFrame.Between(r.Frames[0], r.Frames[1], .25f); var b = half.Main[0];
+            check(half.At == 0 && b.X == 2 && b.Y == 1 && b.Damage == 0 && b.Hurts[0].X2 == 4 && half.Lines[0][0] == 1 && half.Objects[0].X == 2 && half.Objects[0].Turn == 175 && r.Frames[0].Main[0].X == 0 && r.Frames[0].Main[0].Hurts[0].X == 0, "replays: a quarter of the way to the next frame everything has gone a quarter of its way");
+            check(ReplayFrame.Between(r.Frames[1], r.Frames[2], .5f) is { } far && far.Main[0] == r.Frames[1].Main[0] && far.Objects[0].X == 8 && ReplayFrame.Between(r.Frames[2], r.Frames[3], .5f).Main[0].X == 200 && ReplayFrame.Between(r.Frames[0], r.Frames[1], 0) == r.Frames[0], "replays: nobody slides to where they were put, or out of the match");
+            var poses = new ReplayPoses(actor, Mixed(), f => f.Main[0]); var skin = new Matrix4x4[actor.Model.Parent.Length]; float Bend(float part) { poses.Pose(0, part, skin, out _, out _); var up = Vector3.TransformNormal(Vector3.UnitY, skin[1]); return MathF.Atan2(up.Z, up.Y) * 180 / MathF.PI; }
+            ReplayFile Mixed() { var m = new ReplayFile(); m.Players.Add(new ReplayPlayer()); foreach (var (name, frame) in new[] { ("wait", 39f), ("walk_slow", 9f) }) m.Frames.Add(new ReplayFrame { At = m.Frames.Count, Main = new[] { new ReplayBody { Motion = Id(name), MotionFrame = frame, Facing = 1, Hurts = Array.Empty<ReplayHurt>(), Hits = Array.Empty<ReplayHit>() } } }); return m; }
+            float next = Bend(.999f), middle = Bend(.5f); check(Math.Abs(Bend(0)) < .1f && next > 1 && Math.Abs(middle - next / 2) < .5f, $"poses: and so does the body ({middle}, {next})");
+        }
+        {   // thrown: as the thrower's files say, facing as the thrower; a thrown motion of their own is not even needed
+            ReplayMotion Bent(float degrees) { var m = new ReplayMotion(); m.Bones[1] = Enumerable.Range(0, 3).Select(f => new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (degrees + 10 * f) * MathF.PI / 180), At = new Vector3(0, 6, 0) }).ToArray(); return m; }
+            actor.Thrown["near_m5"] = new Dictionary<ulong, ReplayMotion> { [Id("thrown_hi")] = Bent(30) }; actor.Thrown["far_m5"] = new Dictionary<ulong, ReplayMotion> { [Id("thrown_hi")] = Bent(70) };
+            ReplayBody One(string motion, float frame, int status, int facing, float x) => new ReplayBody { Motion = Id(motion), MotionFrame = frame, Status = status, Facing = facing, X = x, Hurts = Array.Empty<ReplayHurt>(), Hits = Array.Empty<ReplayHit>() };
+            var r = new ReplayFile(); r.Players.Add(new ReplayPlayer());
+            foreach (var (motion, frame, status, by) in new[] { ("wait", 0f, 0, 0), ("thrown_hi", 0, 70, 64), ("thrown_hi", 1.8f, 70, 64), ("thrown_hi", 9, 70, 0), ("wait", 0, 71, 0) })
+                r.Frames.Add(new ReplayFrame { At = r.Frames.Count, Main = new[] { One(motion, frame, status, -1, 0), One("wait", 0, by, 1, 5), One("wait", 0, 64, -1, 50) } });
+            (float Bend, float Way)[] Thrown(Func<ReplayFrame, IEnumerable<(ReplayBody, string)>> others)
+            {
+                var poses = new ReplayPoses(actor, r, f => f.Main[0], others); var skin = new Matrix4x4[actor.Model.Parent.Length];
+                return r.Frames.Select(f => { poses.Pose(f.At, skin, out float way, out _); var up = Vector3.TransformNormal(Vector3.UnitY, skin[1]); return (MathF.Round(MathF.Atan2(up.Z, up.Y) * 180 / MathF.PI), way); }).ToArray();
+            }
+            var thrown = Thrown(f => new[] { (f.Main[2], "far_m5"), (f.Main[1], "near_m5") }); check(thrown.SequenceEqual(new[] { (0f, -1f), (30, 1), (40, 1), (50, 1), (0, -1) }), "poses: who is thrown moves as the nearest thrower's files say " + string.Join(' ', thrown));
+            check(Thrown(null).All(p => p == (0, -1)) && Thrown(f => new[] { (f.Main[1], "unknown") }).All(p => p == (0, -1)), "poses: without the thrower's files as their own say"); actor.Thrown.Clear();
+        }
         actor.Rows.Clear(); check(Bends(new float[] { 0, 40 }, ("wait", 5, 1, 0, 0), ("attack_11", 0, 1, 0, 0)) && Go(("attack_11", 5, 1, 0, 0))[0].Forward == 0, "poses: without the game's list each motion stands for itself");
 
         // (Steve's arm: swung by code, read from its hurt box. Here: hanging down at rest, recorded pointing forwards)
-        actor.Model.Folder = "pickel_c00_o3"; actor.Model.Names = Enumerable.Range(0, actor.Model.Parent.Length).Select(i => i == 4 ? "ShoulderR" : i == 5 ? "ArmR" : "b" + i).ToArray(); var match = new ReplayFile(); match.Players.Add(new ReplayPlayer());
+        actor.Model.Folder = "pickel_c00_o4"; actor.Model.Names = Enumerable.Range(0, actor.Model.Parent.Length).Select(i => i == 4 ? "ShoulderR" : i == 5 ? "ArmR" : "b" + i).ToArray(); var match = new ReplayFile(); match.Players.Add(new ReplayPlayer());
         var body = new ReplayBody { Motion = Id("wait"), Facing = -1, X = 7, Y = 3, Hits = Array.Empty<ReplayHit>(), Hurts = new[] { new ReplayHurt { Part = 4, X2 = 7 - 2 * 5, Y2 = 3 + 2 * 10.2f } } }; match.Frames.Add(new ReplayFrame { Main = new[] { body } });
         var bones = new Matrix4x4[actor.Model.Parent.Length]; new ReplayPoses(actor, match, f => f.Main[0]).Pose(0, bones, out _, out _); var shoulder = new Vector3(2.1f, 10.2f, 0); Matrix4x4.Invert(actor.Model.Inverse[5], out var hand);
         var end = Vector3.Transform(Vector3.Transform(new Vector3(1.6f, 0, 0), hand), bones[5]) - shoulder; check(Near(Vector3.Transform(shoulder, bones[4]), shoulder) && end.Z > 1 && Math.Abs(end.Y) < .01f && bones[6].IsIdentity, "poses: Steve's arm points to its hurt box");
@@ -136,8 +190,11 @@ static class ModelChecks
         Says("sleep 30"); using (var stop = new CancellationTokenSource(300)) { var t = System.Diagnostics.Stopwatch.StartNew(); bool left = false; try { Load(stop.Token); } catch (AggregateException e) when (e.InnerException is OperationCanceledException) { left = true; } check(left && t.ElapsedMilliseconds < 8000, "models: a replay that is left stops the tool"); }
         Says("cp -r '" + Path.Combine(dir, "made", "replay_assets") + "' \"$6\""); var made = Load(making: () => told = true); check(told && made.Why.Contains("with OpenSmash's additions") && made.Models.Fighters.Length == 2 && made.Models.Fighters[0].Model.Meshes[0].Look == ModelLook.Unknown, "models: made by the tool, then read; without what ours adds when only its own way works " + made.Why);
         // (ours: a folder and a list of its own, and how each mesh is seen through)
-        string ours = Path.Combine(dir, "ours"); Directory.Move(Path.Combine(dir, "made", "replay_assets"), ours); Directory.Move(Path.Combine(ours, "replays5"), Path.Combine(ours, "replays3")); File.WriteAllLines(Path.Combine(ours, "red_c00_v5", "looks.txt"), new[] { "cut front", "blend both", "solid both", "blend front" });
+        string ours = Path.Combine(dir, "ours"); Directory.Move(Path.Combine(dir, "made", "replay_assets"), ours); File.WriteAllLines(Path.Combine(ours, "red_c00_v5", "looks.txt"), new[] { "cut front", "blend both", "solid both", "blend front" });
+        Directory.CreateDirectory(Path.Combine(ours, "red_m5", "blue_m5")); File.Copy(Directory.GetFiles(Path.Combine(ours, "red_m5"), "*.rva")[0], Path.Combine(ours, "red_m5", "blue_m5", "0000001234.rva"));
+        Directory.Move(Path.Combine(ours, "replays5"), Path.Combine(ours, "replays6"));
         Says("test -s \"$2\" && test \"$OPENSMASH_ARENA_TOOLS\" = '" + Path.GetDirectoryName(script) + "' && cp -r '" + ours + "/.' \"$6\""); var better = Load(); var meshes = better.Models?.Fighters[0].Model.Meshes;
+        check(better.Models?.Fighters[0] is { Kind: "red_m5" } red && red.ThrownBy("blue_m5", 0x1234) != null && red.Motion(0x1234) == null, "models: the motions a fighter is thrown with are read");
         check(better.Why == null && meshes != null && meshes.Select(m => (m.Look, m.BothSides)).SequenceEqual(new[] { (ModelLook.Cut, false), (ModelLook.Blend, true), (ModelLook.Solid, true), (ModelLook.Blend, false) }), "models: made by the tool with OpenSmash's additions " + better.Why);
         told = false; Load(making: () => told = true); check(!told, "models: the second time they are there");
     }

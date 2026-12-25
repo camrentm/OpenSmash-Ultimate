@@ -140,7 +140,7 @@ static class StressChecks
             for (int i = 0; i < steps; i++)
             {
                 if (i % 60 == 59) WayOut();
-                if (i % 30 == 0) { string to = One(["play", "mods", "news", "settings", "profile", "presets", "remap", "sticks", "rooms", "mods_browser", "setup_modding"]); Did("to " + to); s.Navigate(to); }
+                if (i % 30 == 0) { string to = One(["play", "mods_home", "mods", "news", "settings", "profile", "presets", "remap", "sticks", "rooms", "mods_browser", "setup_modding"]); Did("to " + to); s.Navigate(to); }
                 int what = random.Next(100);
                 if (what < 30) { var key = One(Keys); Did(key.ToString()); Press(key); }
                 else if (what < 58)

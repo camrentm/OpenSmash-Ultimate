@@ -20,7 +20,7 @@ public sealed partial class MainWindow : Window
     bool _closeAfterInstall;
     readonly bool _backgroundActions;
     readonly SemaphoreSlim _modStatusGate=new(1,1);
-    static readonly HttpClient Http=new() {Timeout=TimeSpan.FromSeconds(20)};
+    static readonly HttpClient Http=new(new HttpClientHandler{MaxAutomaticRedirections=8}) {Timeout=TimeSpan.FromSeconds(20)};
 
     public MainWindow(string[] args,string? launcherDirectory=null,bool enableBackgroundActions=true)
     {
@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
         Surface.InputRequested+=answer=> {if(_shaderPriority!=null){_shaderPriority.TrySetResult(answer);return;}try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("Input failed",error.Message);} };
         Closing+=(_,e)=>
         {
+            // (the PC shuts down with a game open or starting: the launcher is hidden behind it, and its "no" would hold Windows up without a word to be seen)
+            if(e.CloseReason==WindowCloseReason.OSShutdown&&(Surface.GameRunning||Surface.StartingGame)&&!Surface.OperationRunning)return;
             if((_startStop!=null||_arenaStarting)&&Surface.StartingGame&&Surface.StartCanStop){e.Cancel=true;_closeAfterStart=true;StopStart();}   // (nothing of a start is left behind: MainWindow.Play.cs)
             else if(Surface.GameRunning&&!Surface.StartingGame){e.Cancel=true;Surface.Alert("Close the game","Close the game before exiting the launcher.");}
             else if(_bootstrapCancel!=null){e.Cancel=true;Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",()=>{_closeAfterBootstrap=true;CancelDownload();},"Stop","Keep going");}
@@ -90,10 +92,10 @@ public sealed partial class MainWindow : Window
     // A monitor with other scaling keeps the size in DIPs, so the window can grow past that screen.
     void FitToScreen()
     {
-        if(_closed||WindowState!=WindowState.Normal||Screens.ScreenFromWindow(this) is not { } screen)return;
+        if(_closed||OwnScreen() is not { } screen)return;LeastFor(screen);if(WindowState!=WindowState.Normal)return;
         double scale=RenderScaling;var now=new PixelRect(Position,PixelSize.FromSize(ClientSize,scale));
         var fit=FitToArea(now,screen.WorkingArea);if(fit==now)return;
-        Width=fit.Width/scale;Height=fit.Height/scale;Position=fit.Position;
+        _fitted=fit.Width/scale;Width=fit.Width/scale;Height=fit.Height/scale;Position=fit.Position;
     }
     internal static PixelRect FitToArea(PixelRect window,PixelRect area)
     {
@@ -186,7 +188,8 @@ public sealed partial class MainWindow : Window
     Project RequireProject()=>_project??throw new InvalidOperationException("Choose an OpenSmash project folder first.");
     async Task ChooseProject()
     {
-        if(await PickFolder("Choose OpenSmash project","Use existing copy",file:Path.Combine("config","version.ini"),found:"OpenSmash found") is { } folder)SetProject(folder);
+        if(await PickFolder("Choose OpenSmash project","Use existing copy",file:Path.Combine("config","version.ini"),found:"OpenSmash found") is not { } folder)return;
+        if(ChosenFolders.OpenSmash(folder) is { } own)SetProject(own);else Surface.Alert("No OpenSmash here","Choose the folder that OpenSmash is in.");
     }
     async Task Action(string id)
     {
@@ -214,6 +217,7 @@ public sealed partial class MainWindow : Window
                     if(_bootstrapCancel is{IsCancellationRequested:false})Surface.Confirm("Cancel the download?","The project will be left untouched. You can download again later.",CancelDownload,"Stop","Keep going");break;
                 case "play":await Play();break;
                 case "play:stop":StopStart();break;   // (MainWindow.Play.cs)
+                case var replay when replay.StartsWith("replay:game:"):await WatchInGame(replay[12..]);break;   // (MainWindow.Replay.cs)
                 case "room:host":case "room:join":await StartRoom(host:id=="room:host");break;   // (the private room's menu: MainWindow.HostJoin.cs)
                 case "room:playing":PresenceStop();break;   // (the Yuzu room's game shows its own, as Play's does)
                 case "room:over":PresenceStart();break;
@@ -306,12 +310,15 @@ public sealed partial class MainWindow : Window
             Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
         Directory.CreateDirectory(p.PathIn("build","logs"));
         await EndFileCheck();if(Surface.IsInstalling)return;
+        using var alone=OneSetup.Begin(p);
+        if(alone==null){Surface.Alert("OpenSmash is being built already","Another launcher is building it in this folder. Go on there, or close it first.");return;}
+        ChosenFolders.Keep(p,options.Game,options.Keys,options.Firmware,options.Name);
         Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;var awake=new KeepAwake();
         try
         {
             exit=await ProcessRunner.Run(Commands.Install(p,options),line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,
                 logPath:p.PathIn("build","logs","installer_window.log"),inputReady:writer=>_installerInput=writer,
-                environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall));
+                environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall),started:alone.Runs);
             // (macOS: Metal makes its own shaders as it plays, ShadersDone; tools/shader_aot.py has nothing to do there.)
             if(exit==0&&p.IsBuilt&&options.Shaders&&p.Platform!=DesktopPlatform.Windows&&p.Platform!=DesktopPlatform.MacOS)
             {
@@ -382,6 +389,7 @@ public sealed partial class MainWindow : Window
         Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","add"=>"Adding mod","update"=>"Updating mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
         _modMutationVersion++;
         Surface.OperationRunning=true;Surface.InvalidateVisual();
+        using var alone=!_updateBusy&&command is "enable" or "disable" or "refresh" or "build" or "fetch" or "install" or "add" or "update"?WorksAlone():null;   // (plugins take minutes to build: WindowsChrome.cs. An update has its own around it)
         bool pluginJob=command is "enable" or "disable" or "refresh" or "build";
         if(pluginJob)Surface.PluginBuildActivity(true);
         try

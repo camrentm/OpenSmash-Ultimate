@@ -497,11 +497,13 @@ static class Program
     static async Task<int> Main(string[] args)
     {
         if (ArenaChecks.Fake(args) is int fakeArena) return fakeArena;   // (this program standing in for SSBU-Arena.exe: ArenaChecks.cs)
+        if (args.Length == 3 && args[0] == "--replay-script") { var match = OpenSmash.Core.Arena.ReplayFile.Read(args[1]); OpenSmash.Core.Arena.ReplayScript.Write(match, args[2]); Console.WriteLine(OpenSmash.Core.Arena.ReplayScript.Match(match) ?? "no names for its fighters or its stage"); return 0; }   // (a recorded match for SSBU_REPLAY)
         if (args.Length == 2 && args[0] == "--replay") { ReplayChecks.Small(args[1]); return 0; }   // (writes the match arena/replay5.ssbv is made from)
         await SetupReportChecks.Run(Check);   // (v0.5.5: SetupReportChecks.cs)
         await ArenaChecks.Run(Check);   // (SSBU Arena for the Ranked card: ArenaChecks.cs)
         ReplayChecks.Run(Check);   // (the matches SSBU Arena recorded: ReplayChecks.cs)
         ModelChecks.Run(Check);   // (their models: ModelChecks.cs)
+        LaunchPresetChecks.Run(Check);   // (the player's own mods around a preset: LaunchPresetChecks.cs)
         // ---- versions
         Check(SemVer.Parse("0.5.0") > SemVer.Parse("0.5.0-rc.2"), "release newer than its rc");
         Check(SemVer.Parse("0.5.0-rc.10") > SemVer.Parse("0.5.0-rc.2"), "numeric pre-release parts");

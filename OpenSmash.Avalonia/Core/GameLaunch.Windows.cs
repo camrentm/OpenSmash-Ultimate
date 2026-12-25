@@ -9,11 +9,13 @@ public static partial class GameLaunch
 {
     // Looked for by its class. The process's "main window" can be another one: Windows puts windows of its own into a program, for
     // input languages for one, and the first in sight is taken for the main one.
-    static bool HasGameWindow(int process)
+    static bool HasGameWindow(int process) => GameWindow(process) != IntPtr.Zero;
+    static void ToFront(int process) { if (GameWindow(process) is var window && window != IntPtr.Zero) SetForegroundWindow(window); }
+    static IntPtr GameWindow(int process)
     {
         for (IntPtr window = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "ssbu", null); window != IntPtr.Zero; window = FindWindowEx(IntPtr.Zero, window, "ssbu", null))
-            if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && IsWindowVisible(window)) return true;
-        return false;
+            if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && IsWindowVisible(window)) return window;
+        return IntPtr.Zero;
     }
     static Child StartWindows(Command command, string log)
     {
@@ -110,4 +112,5 @@ public static partial class GameLaunch
     [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string? title);
     [DllImport("user32.dll", ExactSpelling = true)] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", ExactSpelling = true)] [return: MarshalAs(UnmanagedType.Bool)] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", ExactSpelling = true)] [return: MarshalAs(UnmanagedType.Bool)] static extern bool SetForegroundWindow(IntPtr window);
 }

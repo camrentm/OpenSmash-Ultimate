@@ -116,7 +116,7 @@ static class PadFaultChecks
             s.ChangeSetting("name", name);
 
             // Presets: the triggers on a mod of a preset, after the last mod was deleted outside the launcher
-            With(one); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); s.Activate("ps:ask:empty"); Step(); Step();
+            With(one); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); s.Activate("ps:ask:save"); Step(); Step();
             Check(s.CurrentView == "presets" && !s.HasPrompt, "(a preset is there)");
             Set("_presetFocus", "ps:mod:0"); Step();
             string threw = ""; try { Press(one, "righttrigger"); Press(one, "lefttrigger"); } catch (Exception e) { threw = e.GetBaseException().GetType().Name; }
@@ -167,7 +167,7 @@ static class PadFaultChecks
             Check(narrow == "", "Controls at 400 pixels wide: the opened sticks are painted " + narrow);
 
             // Mods: one of the buttons over the list is chosen, the last mod goes (removed outside the launcher), and for a controller that bar is then empty
-            With(one); s.Activate("nav:mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
+            With(one); s.Navigate("mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
             string empty = ""; try { Press(one, "dpleft"); Press(one, "dpright"); Press(one, "dpdown"); Press(one, "dpup"); } catch (Exception e) { empty = e.GetBaseException().Message; }
             Check(empty == "", "Mods without a mod while a button over the list is chosen, a controller's arrows: nothing is thrown " + empty);
 

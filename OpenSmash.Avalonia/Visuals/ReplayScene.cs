@@ -98,8 +98,8 @@ sealed class ReplayScene : IDisposable
     public ReplayScene(ReplayModels models, ReplayFile r)
     {
         _models = models; _fighters = new bool[models.Fighters.Length];
-        _poses = [.. models.Fighters.Select((a, i) => a == null || i >= r.Players.Count ? null : new ReplayPoses(a, r, fr => fr.Main[i]))];
-        foreach (var (slot, a) in models.Others) _otherPoses[slot] = new(a, r, fr => fr.Others?.FirstOrDefault(o => o.Body.Slot == slot).Body);
+        _poses = [.. models.Fighters.Select((a, i) => a == null || i >= r.Players.Count ? null : new ReplayPoses(a, r, fr => fr.Main[i], fr => models.Throwers(fr, i)))];
+        foreach (var (slot, a) in models.Others) _otherPoses[slot] = new(a, r, fr => fr.Others?.FirstOrDefault(o => o.Body.Slot == slot).Body, fr => models.Throwers(fr, -1));
         foreach (var m in models.Fighters.Concat(models.Others.Values).Concat(models.Objects.Values).Select(a => a?.Model).Append(models.Stage?.Model).OfType<ReplayModel>().Distinct())
             for (int i = 0; i < m.Textures; i++) _textures.TryAdd((m.Folder, i), null);
         var read = new System.Collections.Concurrent.ConcurrentDictionary<(string, int), ModelTexture?>();
@@ -161,17 +161,20 @@ sealed class ReplayScene : IDisposable
     /// <summary>what a kind of projectile is called, "" when nobody knows</summary>
     public string Called(ReplayObject o) => _models.Called.GetValueOrDefault((o.Category, o.Kind), "");
 
-    bool Stand(ReplayActor actor, ReplayPoses? poses, int at, ReplayBody b)
+    bool Stand(ReplayActor actor, ReplayPoses? poses, ReplayFrame fr, ReplayBody b)
     {
-        var skin = new Matrix4x4[actor.Model.Parent.Length]; if (poses?.Pose(at, skin, out float facing, out float swing) != true) return false;
+        var skin = new Matrix4x4[actor.Model.Parent.Length]; if (poses?.Pose(fr.At, fr.Part, skin, out float facing, out float swing) != true) return false; var (motion, frame) = poses.Shown(fr.At);
         _stands[b.Slot] = (actor, skin, Matrix4x4.CreateRotationY(-swing), facing, Matrix4x4.CreateTranslation(b.X, b.Y, 0));
-        return Stand(actor, actor.Motion(b.Motion), b.MotionFrame, skin, Matrix4x4.CreateRotationY(-swing), facing, actor.Scale, Matrix4x4.CreateTranslation(b.X, b.Y, 0));
+        return Stand(actor, actor.Motion(motion), frame, skin, Matrix4x4.CreateRotationY(-swing), facing, actor.Scale, Matrix4x4.CreateTranslation(b.X, b.Y, 0));
     }
     // The three Links' bows while they are not drawn: on the back, which the recording does not say (it has a place for them, but not
     // how they are turned). Drawn, they have another motion or a later frame of this one, and their place is in the hand.
     static readonly int[] Bows = [30, 194, 423]; static readonly ulong BowRests = ReplayNames.Hash40("n_start") & 0xffffffffff;
     readonly Dictionary<int, (ReplayActor Actor, Matrix4x4[] Skin, Matrix4x4 Swung, float Facing, Matrix4x4 To)> _stands = [];
     internal static bool OnTheBack(ReplayObject o) => o.Category == 1 && Bows.Contains(o.Kind) && (o.Motion & 0xffffffffff) == BowRests && o.MotionFrame <= 0;
+    // (the arrow on its way from the quiver to the string: the game does not show it there, and it would lie level in the air)
+    static readonly int[] Arrows = [31, 195, 424]; static readonly ulong ArrowHeld = ReplayNames.Hash40("haved") & 0xffffffffff;
+    internal static bool OnItsWay(ReplayObject o) => o.Category == 1 && Arrows.Contains(o.Kind) && (o.Motion & 0xffffffffff) == ArrowHeld && o.MotionFrame < 11;
     bool Hang(ReplayActor bow, ReplayObject o)
     {
         if (!_stands.TryGetValue(o.Owner, out var by)) return false;
@@ -204,11 +207,11 @@ sealed class ReplayScene : IDisposable
     {
         _painter.Clear(); _objects.Clear(); _others.Clear(); _stands.Clear(); Array.Clear(_fighters);
         for (int i = 0; i < _fighters.Length && i < fr.Main.Length; i++)
-            if (_models.Fighters[i] is { } a && fr.Main[i] is { Out: false } b) _fighters[i] = Stand(a, _poses[i], fr.At, b);
+            if (_models.Fighters[i] is { } a && fr.Main[i] is { Out: false } b) _fighters[i] = Stand(a, _poses[i], fr, b);
         if (fr.Others != null)
-            foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && Stand(a, _otherPoses.GetValueOrDefault(b.Slot), fr.At, b)) _others.Add(b.Slot);
+            foreach (var (_, b) in fr.Others) if (!b.Out && _models.Others.GetValueOrDefault(b.Slot) is { } a && Stand(a, _otherPoses.GetValueOrDefault(b.Slot), fr, b)) _others.Add(b.Slot);
         foreach (var o in fr.Objects)
-            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && (OnTheBack(o) ? Hang(a, o) || true : Stand(a, o))) _objects.Add(o.Id);   // (one that cannot be hung up is not drawn)
+            if (_models.Objects.GetValueOrDefault((o.Category, o.Kind)) is { } a && (OnItsWay(o) || (OnTheBack(o) ? Hang(a, o) || true : Stand(a, o)))) _objects.Add(o.Id);   // (one that cannot be hung up is not drawn)
         _painter.Turn(k, left, top); var (l, t, rr, under) = _painter.Reach(); if (!(rr > 0 && under > 0 && l < w && t < h)) return default;
         int x = Math.Max(0, (int)l), y = Math.Max(0, (int)t), wide = Math.Min(w, (int)rr + 1) - x, high = Math.Min(h, (int)under + 1) - y; if (wide <= 0 || high <= 0) return default;
         if (to.Length < wide * high) to = new uint[Math.Max(wide * high, Math.Min(w * h, wide * high * 3 / 2))];
@@ -249,6 +252,8 @@ sealed class ReplayPainter
     // Every corner to its place in the picture, and the light on it. What lies behind the fighters is a little higher, what lies
     // before them lower, as from a camera above the stage; at the fighters' own depth nothing moves, so the hitboxes still fit.
     const float Lean = .16f;
+    // (from the sun, from the sky on the other side, and round the outline, which the game lights so that a fighter stands out)
+    static float Lit(float sun, float sky, float facing) { float rim = 1 - Math.Min(1, facing); return Math.Min(1, .54f + .5f * Math.Max(0, sun) + .16f * Math.Max(0, sky) + .2f * rim * rim * rim); }
     static void Turn(Piece p, float k, float left, float top)
     {
         var mesh = p.Of; var to = p.Corners; bool bones = p.Skin != null; float l = float.MaxValue, t = float.MaxValue, r = float.MinValue, b = float.MinValue, deep = 0;
@@ -269,7 +274,7 @@ sealed class ReplayPainter
             var normal = new Vector3(way.X, way.Y, way.Z); float far = normal.Length(); if (far > 0) normal /= far;
             float sun = Vector3.Dot(normal, Sun), sky = Vector3.Dot(normal, Sky);
             to[i] = new() { X = left + at.X * k, Y = top - (at.Y - Lean * at.Z) * k, Z = at.Z, U = mesh.Uv[i].X * p.Eye.X + p.Eye.Z, V = mesh.Uv[i].Y * p.Eye.Y + p.Eye.W,
-                Light = Math.Min(1, .66f + .5f * Math.Max(0, sun) + .19f * Math.Max(0, sky)), Back = Math.Min(1, .66f + .5f * Math.Max(0, -sun) + .19f * Math.Max(0, -sky)) };
+Light = Lit(sun, sky, Math.Abs(normal.Z)), Back = Lit(-sun, -sky, Math.Abs(normal.Z)) };
             float x = to[i].X, y = to[i].Y; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; deep += at.Z;
         }
         p.Reach = (l, t, r, b); p.Depth = mesh.Points.Length > 0 ? deep / mesh.Points.Length : 0;

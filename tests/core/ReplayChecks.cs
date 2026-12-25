@@ -31,6 +31,22 @@ static class ReplayChecks
         check(a.Me == 0 && a.Won == null, "a match without an end has no winner");
         check(a.Frames.Any(f => f.Main[0]?.Hits.Length > 0) && a.Frames.All(f => f.Main[0] == null || f.Main[0].Hurts.Length == 10), "a replay's hit and hurt boxes are read");
 
+        string script = Path.Combine(dir, "small.osrp"); ReplayScript.Write(a, script); byte[] said = File.ReadAllBytes(script); int number = a.Frames[^1].Number, last = 16 + (number * 2 - 1) * 40; var end = a.Frames[^1].Main[1];
+        check(said.Length == 16 + number * 80 && BitConverter.ToInt32(said, 8) == 2 && BitConverter.ToUInt64(said, last) == (end.Motion & 0xffffffffff) && BitConverter.ToSingle(said, last + 8) == end.X && BitConverter.ToInt16(said, last + 28) == end.Status && said[last + 33] == 1, "a match is written down for the game to play it back");
+        check(ReplayScript.Match(a) is { } match && match.StartsWith("p1=mario,c1=") && match.Contains(",p2=human,stage=battle_field,form=normal,hazards=off,items=off,stock=3"), $"and how it has to be set up ({ReplayScript.Match(a)})");
+
+        // the match in the game: on a copy of the save, which alone is completed
+        string root = Path.Combine(dir, "game"), save = CompleteSave.SaveFile(root); check(ReplayGame.Fits(a) && !ReplayGame.HasSave(root), "a match fits the game; without a save there is nothing to play it on");
+        Directory.CreateDirectory(Path.GetDirectoryName(save)); var kept = new byte[CompleteSave.Size]; BitConverter.GetBytes(CompleteSave.Size).CopyTo(kept, 0); BitConverter.GetBytes(CompleteSave.Format).CopyTo(kept, 4); BitConverter.GetBytes(CompleteSave.Version1305).CopyTo(kept, 8); foreach (int n in CompleteSave.Starters) kept[CompleteSave.Flags + 8 * n] = 1; File.WriteAllBytes(save, kept);
+        for (int again = 0; again < 2; again++)
+        {
+            var with = ReplayGame.Prepare(root, small); string own = with["SSBU_DATA_ROOT"]; byte[] copy = File.ReadAllBytes(CompleteSave.SaveFile(own));
+            check(ReplayGame.HasSave(root) && File.ReadAllBytes(save).SequenceEqual(kept) && copy.Length == kept.Length && copy[CompleteSave.Flags + 8 * 73] == 1, "a match in the game: the player's save stays as it is, its copy has everything");
+            check(File.ReadAllBytes(with["SSBU_REPLAY"]).SequenceEqual(said) && with["SSBU_DEBUG_MATCH"] == ReplayScript.Match(a) && with["SSBU_DEBUG_END"] == (number + 45).ToString(), "a match in the game: the match and its end are said");
+        }
+        string old = Path.Combine(dir, "old.exe"), able = Path.Combine(dir, "able.exe"); var program = new byte[(1 << 20) + 500]; File.WriteAllBytes(old, program); System.Text.Encoding.ASCII.GetBytes("SSBU_REPLAY_HIDE").CopyTo(program, (1 << 20) - 7); File.WriteAllBytes(able, program);
+        check(!ReplayGame.Knows(old) && ReplayGame.Knows(able), "a game made before replays could play in it is told apart");
+
         var b = ReplayFile.Read(Path.Combine(AppContext.BaseDirectory, "arena", "replay5.ssbv")); double most = 0, box = 0; bool same = b.Frames.Count == a.Frames.Count;
         for (int i = 0; same && i < a.Frames.Count; i++)
             for (int k = 0; k < 2; k++)

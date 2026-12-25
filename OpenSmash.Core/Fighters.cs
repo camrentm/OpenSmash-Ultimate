@@ -200,7 +200,7 @@ namespace OpenSmash.Core
             try
             {
                 var info = new FileInfo(file);
-                if (!info.Exists || DateTime.UtcNow - info.LastWriteTimeUtc > CacheAge) return null;
+                if (!info.Exists || (DateTime.UtcNow - info.LastWriteTimeUtc).Duration() > CacheAge) return null;
                 if (info.Length <= MaxIcon && File.ReadAllBytes(file) is var b && IsPng(b)) return b;
                 File.Delete(file);
             }

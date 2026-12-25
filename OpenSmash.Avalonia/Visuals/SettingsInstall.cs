@@ -48,16 +48,6 @@ public sealed partial class ClassicSurface
         return h;
     }
 
-    // A button that was pressed and has its work under way stays the chosen one, greyed: the choice went on to another button, which
-    // the next press set off (Check for updates, then Report a problem in the browser). Pressed again it only says no.
-    readonly HashSet<string> _greyed = [];
-    bool Waits(string id, bool enabled)
-    {
-        bool waits = !enabled && !IsInstaller && _keys && _hover == id && !HasPrompt && (id.StartsWith("update:") || id.StartsWith("dlc:") || id.StartsWith("storage:"));
-        if (waits) _greyed.Add(id); else _greyed.Remove(id);
-        return waits;
-    }
-
     // The versions of this copy and of its game, looked up in their files again every few seconds, not for every frame.
     (string Root, double At, string Copy, string Game) _versions = ("", -100, "", "");
     (string Copy, string Game) Versions()
@@ -80,7 +70,7 @@ public sealed partial class ClassicSurface
         var st = PushIn(g, 0);
         float y = PaintInstallCard(g, x, top, w, "opt:drive", "Location", facts.ToArray(), text) + (W < TabsNarrow * s ? 24 : 30) * s;
         PopFade(g, st);
-        bool can = !_storageBusy;
+        bool can = !_storageBusy && !Busy && !RoomGameRunning && !_shaderUi;   // (a move is refused while any of these goes on, after the folder was chosen: Maintenance.cs)
         _corner = ("storage:move", _storageBusy ? "Working…" : "Move to another drive", "opt:drive", can);
         if (SaveDiskSupported && Project != null)
         {   // config/save_disk.txt (OpenSmash.Core DiskSpace.cs), read by the installer and every update's build. Off by default.
@@ -103,7 +93,7 @@ public sealed partial class ClassicSurface
         if (ShaderRebuildSupported)
         {   // (MainWindow's Shaders.cs: this install's compiled shaders deleted, then prepared again)
             st = PushIn(g, 2);
-            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + EdgeIn * s, y + 4 * s, Math.Min(290 * s, w - 2 * EdgeIn * s), 46 * s, can && !_shaderUi && !Busy && Project?.IsBuilt == true);
+            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + EdgeIn * s, y + 4 * s, Math.Min(290 * s, w - 2 * EdgeIn * s), 46 * s, can && Project?.IsBuilt == true);
             PopFade(g, st);
         }
     }
@@ -129,7 +119,7 @@ public sealed partial class ClassicSurface
         float y = PaintInstallCard(g, x, top, w, "opt:manage", status, facts.ToArray(), message, _updateState switch { "uptodate" => Color.FromArgb(255, 34, 142, 70), "error" => Color.FromArgb(255, 196, 40, 34), _ => null },
             _updateState switch { "uptodate" => "check", "error" => "opt:warn", "checking" or "updating" => "retry", _ => "opt:manage" }) + 34 * s;
         PopFade(g, st);
-        bool canCheck = !_updateChecking && !_updateApplying, canBuild = !Busy && canCheck, showApply = _updateState == "available" || _updateApplying;
+        bool canCheck = !_updateChecking && !_updateApplying, canBuild = !Busy && !RoomGameRunning && canCheck, showApply = _updateState == "available" || _updateApplying;
         string check = _updateState == "checking" ? "Checking\u2026" : "Check for updates";
         int across = showApply && w > 700 * s ? 3 : 2; float bw = Math.Min(290 * s, (w - (across - 1) * 22 * s - 2 * EdgeIn * s) / across);
         st = PushIn(g, 1);
@@ -140,6 +130,6 @@ public sealed partial class ClassicSurface
         int at = showApply ? 2 : 1;
         OptButton(g, "update:report", "Report a problem", "opt:warn", x + EdgeIn * s + at % across * (bw + 22 * s), y + at / across * (bh + 22 * s), bw, bh, Project != null, beside: "Rebuild OpenSmash");
         PopFade(g, st);
-        _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canCheck) : ("update:check", check, "retry", canCheck);
+        _corner = showApply ? ("update:apply", _updateApplying ? "Updating\u2026" : "Update", "opt:manage", _updateState == "available" && canBuild) : ("update:check", check, "retry", canCheck);
     }
 }

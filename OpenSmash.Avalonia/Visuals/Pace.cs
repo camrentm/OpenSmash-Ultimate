@@ -92,7 +92,7 @@ public sealed partial class ClassicSurface
             }
             _leftOut = false;
             if (pace == 0) { FrameLog.Note?.Invoke("frame"); Judge(); } else { FrameLog.Note?.Invoke("paced"); _frameAt = -9; }
-            Tick(); NextFrame();
+            FrameLog.Note?.Invoke("tick"); Tick(); NextFrame(); FrameLog.Note?.Invoke("ticked");
         });
     }
 

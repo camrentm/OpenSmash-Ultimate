@@ -87,6 +87,9 @@ internal sealed class PadLayout
     public bool Pressed(string button, ISet<string> held) => buttons[button].Controls.Any(held.Contains);
     public string Shown(string button) => buttons[button].Controls is [var only] && only.StartsWith("dp") ? only : string.Join(" / ", buttons[button].Controls.Select(Name));   // ("dpup" alone: drawn, not written)
 
+    /// <summary>one of the four buttons under the thumb of a controller of no known make, that have no letters to go by: it is drawn, as in the help bar. "": any other</summary>
+    public string Face(string button) => buttons[button].Controls is [("south" or "east" or "west" or "north") and var only] && PrintedOn(type, gameCubePad, only) == null ? only : "";
+
     // A control by what is printed on this kind of pad.
     public string Name(string control) => PrintedOn(type, gameCubePad, control) ?? UiLocale.Text(PadProfile.SourceLabel(control));
     internal static string? PrintedOn(PadDevice pad, string control) => PrintedOn(pad.Type.ToLowerInvariant(), pad.Type.Equals("gamecube", StringComparison.OrdinalIgnoreCase) || pad.Name.Contains("gamecube", StringComparison.OrdinalIgnoreCase), control);
@@ -138,7 +141,7 @@ public sealed partial class ClassicSurface
 
     void EnterRemap()
     {
-        _padShown = ("", -9); _sticksOpen = _padPinned = false; _editRow = null; _remapFocus = _padLeft = _padSays = _heardButtons = _heardSticks = ""; _padsOpen = false; _padLayout = null;
+        _padShown = ("", -9); _sticksOpen = _padPinned = false; _editRow = null; _remapFocus = _padSays = _heardButtons = _heardSticks = ""; _padLeft = _padLast; _padsOpen = false; _padLayout = null;
         if (Project == null) return;
         string root = Project.Root, ini = Project.ConfigFile("controllers.ini");
         _padsWereFree = PadsFree; _padsTried = _used != UsedLast.Pad;
@@ -155,6 +158,7 @@ public sealed partial class ClassicSurface
 
     void LeaveRemap()
     {
+        if (!_warming && _remap != null && (_remapFocus != "" ? _remapFocus : _padLeft) is { Length: > 0 } focus && !focus.StartsWith("keys:key:") && !focus.StartsWith("remap:pad:")) _padLast = focus;
         _remapTimer?.Stop(); _remapTimer = null;
         _sticks?.Drop();
         _remap?.Stop(); _remap = null; _sticks?.Stop(); _sticks = null;
@@ -328,7 +332,7 @@ public sealed partial class ClassicSurface
 
     void StopWaiting() { _padsOpen = _sticksOpen = false; _editRow = null; _remap?.CancelCapture(); _keyMap?.Cancel(); _sticks?.Cancel(); }
     void LeavePads() { string was = _remapFocus; _remapFocus = ""; CloseSettingsPage(); _padLeft = was; }   // (to the categories: SettingsMenu.cs; Right comes back to where it was)
-    string _padLeft = "";
+    string _padLeft = "", _padLast = "";   // (_padLast: the same after Controls was left, until the launcher closes)
     string FirstPadItem() { var items = PadItems(); if (_padLeft != "" && items.Exists(i => i.Id == _padLeft)) return _padLeft; return items.FirstOrDefault(i => i.Id.StartsWith("remap:set:")).Id ?? (items.Exists(i => i.Id == "remap:pads") ? "remap:pads" : items.FirstOrDefault().Id ?? ""); }   // (the first box at the left: the list of controllers is one step up)
     // What the arrows can stand on, also where it is scrolled out of sight.
     // With a controller the buttons under the page are no stops: Start resets all, back closes the sticks, and the file is the mouse's.
@@ -518,7 +522,7 @@ public sealed partial class ClassicSurface
                 PaintWord(g, press, tx * s + pw / 2, py + ph / 2, 15 * s, Color.White);
             }
             g.Restore(lean);
-            if (ready) AddHit("sticks:open", x * s, y * s, w * s, h * s);
+            if (ready) AddHit("sticks:open", x * s, y * s, w * s, h * s); else AddCant("sticks:open", WhyCant("sticks:open"), x * s, y * s, w * s, h * s);
             if (on && _help == "") _help = UiLocaleText("Dead zone, range and calibration.");
         }
         // opened: the two beside each other, as large as the page
@@ -552,16 +556,17 @@ public sealed partial class ClassicSurface
         void PadList()
         {
             if (!_padsOpen || pads.Count == 0) return;   // (the list, over the page, as a Settings row's: DetailsArtwork.cs PaintDropdown)
-            float itemH = 40, ly = top + pickH + 9;
+            // (more controllers than have room, as an adapter and virtual ones can make up: lower rows)
+            float ly = top + pickH + 9, itemH = Math.Clamp((bottom - ly - 8) / (pads.Count + 1), 16, 40);
             ListBox(g, midX * s, ly * s, midW * s, ((pads.Count + 1) * itemH + 8) * s);
             for (int i = 0; i <= pads.Count; i++)   // (the keyboard last)
             {
-                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : PadNames.Of(pads[i], pads); float iy = (ly + 4 + i * itemH) * s, px = 18 * s;
+                bool board = i == pads.Count; string id = "remap:pad:" + (board ? "keyboard" : i), called = board ? "Keyboard" : PadNames.Of(pads[i], pads); float iy = (ly + 4 + i * itemH) * s, px = Math.Min(18, itemH * .62f) * s;
                 bool hot = At(id); if (hot) using (var b = new SolidBrush(Vivid(PageColor()))) g.FillRectangle(b, (midX + 4) * s, iy, (midW - 8) * s, itemH * s);
                 else ListLine(g, midX * s, iy, midW * s, itemH * s, board ? keys : !keys && pads[i] == sel, false);
                 px *= Math.Min(1, (midW - 60) * s / WordWidth(called, px));
                 PaintWord(g, called, (midX + 18) * s + WordWidth(called, px) / 2, iy + itemH * s / 2, px, hot ? Color.White : OptInk);
-                if (board ? keys : !keys && pads[i] == sel) DrawMarkIn(g, "check", (midX + midW - 34) * s, iy + (itemH / 2 - 9) * s, 18 * s, hot ? Color.White : OptInk);   // (the one shown, as in every other list)
+                if (board ? keys : !keys && pads[i] == sel) DrawMarkIn(g, "check", (midX + midW - 34) * s, iy + (itemH - Math.Min(18, itemH * .62f)) / 2 * s, Math.Min(18, itemH * .62f) * s, hot ? Color.White : OptInk);   // (the one shown, as in every other list)
                 AddHit(id, midX * s, iy, midW * s, itemH * s);
             }
         }
@@ -593,8 +598,8 @@ public sealed partial class ClassicSurface
 
     // One console button: its name, and the control that presses it. Lit while it is pressed.
     void PadCell(Graphics g, string b, string label, float x, float y, float w, float h, bool beside, PadLayout? layout, bool enabled, bool on, bool down) =>
-        ControlCell(g, "remap", b, label, layout?.Shown(b) ?? "", x, y, w, h, beside, layout != null, enabled, on, down, _remap?.Capturing == b, layout?.Changed(b) == true);
-    void ControlCell(Graphics g, string kind, string b, string label, string text, float x, float y, float w, float h, bool beside, bool there, bool enabled, bool on, bool down, bool capturing, bool changed)
+        ControlCell(g, "remap", b, label, layout?.Shown(b) ?? "", x, y, w, h, beside, layout != null, enabled, on, down, _remap?.Capturing == b, layout?.Changed(b) == true, layout?.Face(b) ?? "");
+    void ControlCell(Graphics g, string kind, string b, string label, string text, float x, float y, float w, float h, bool beside, bool there, bool enabled, bool on, bool down, bool capturing, bool changed, string face = "")
     {
         // (what is printed on a controller is no word of the launcher's: with the space, "Options" is not looked up and stays as it is on the pad)
         static string AsPrinted(string name) => name is "Start" or "Options" or "Share" ? name + " " : name;
@@ -611,7 +616,7 @@ public sealed partial class ClassicSurface
         bool round = sign || label is "-" or "+" || label.Length == 1 && b is "A" or "B" or "X" or "Y" && !label.StartsWith("dp");   // (its sign: a round button's or an arm's is a circle, any other's a plate)
         float inner = Math.Min(30 * s, bh - 8 * s), pad = (bh - inner) / 2, plate = !beside ? 0 : round ? inner : Math.Max(inner * 1.2f, Math.Min(w * .5f - pad, WordWidth(label, 15 * s) + 13 * s)), end = beside ? plate + pad : 0;
         bool undoable = changed && !capturing && _used == UsedLast.Mouse, corner = undoable && (w < 84 * s || beside && !text.StartsWith("dp") && WordWidth(text, 17 * s) > w - end - 28 * s);   // (corner: a small box, or one with a long name, has its Default on its corner, not in the room of the name)
-        Still(g, $"cell:{label}:{text}:{beside}:{there}:{on}:{lit}:{capturing}:{beat}:{undoable}:{hot}", x, y, w, h, 8 * s, (d, l, t) =>
+        Still(g, $"cell:{label}:{text}:{face}:{beside}:{there}:{on}:{lit}:{capturing}:{beat}:{undoable}:{hot}", x, y, w, h, 8 * s, (d, l, t) =>
         {
             float top = t + name, k = 2 * s;
             Color fill = capturing ? ArtworkTheme.Mix(Color.FromArgb(255, 248, 202, 66), Color.White, .55f * beat) : ArtworkTheme.Mix(on || changed ? Color.White : Color.FromArgb(255, 199, 209, 216), Vivid(PageColor()), lit);
@@ -644,6 +649,7 @@ public sealed partial class ClassicSurface
                     using (var br = new SolidBrush(ink)) d.FillRectangle(br, cx - z + dx * 2 * z - .5f * s, cy - z + dy * 2 * z - .5f * s, 2 * z + s, 2 * z + s);
                 }
             }
+            else if (face != "" && !capturing) { float z = Math.Min(24 * s, bh - 8 * s); SignBody(d, new(SignSet.Other, face, ""), from + (room - z) / 2, top + (bh - z) / 2, z, z, Math.Max(1, z * .055f)); }   // (PadSigns.cs)
             else if (value is "-" or "+" && kind == "remap") PlusMinus(d, value, from + room / 2, top + bh / 2, 6.5f * s, ink);
             else
             {
@@ -769,6 +775,6 @@ public sealed partial class ClassicSurface
             for (int i = 0; i < names.Length; i++) PaintWord(d, names[i], l + w / 2, t + h / 2 + (i - (names.Length - 1) / 2f) * px * 1.06f, px, Color.White);
         });
         g.Restore(st);
-        if (enabled) AddHit(id, x, y, w, h);
+        if (enabled) AddHit(id, x, y, w, h); else AddCant(id, WhyCant(id), x, y, w, h);
     }
 }

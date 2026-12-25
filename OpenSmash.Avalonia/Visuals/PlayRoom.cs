@@ -36,7 +36,7 @@ public sealed partial class ClassicSurface
         // (the line under the two is about the one that is chosen)
         bool join = !RoomLooking && _playOpen == id && _sel == 1; string same = panel.Id == "mods" ? "Everyone in the room needs the same mods." : "";
         string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
-        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
+        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : "The game copies your room code when it starts.", RoomLooking ? [doing, stop] :
         [
             new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
             new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),
@@ -85,8 +85,29 @@ public sealed partial class ClassicSurface
         return answer.Task;
     }
 
-    /// <summary>opens the private room's menu under a panel's</summary>
-    public void OpenRoomMenu(string panel) { if (!Busy) OpenPlayMenu(panel + "/room"); }
+    /// <summary>opens the private room's menu under a panel's, on Host or on Join, whichever was played last</summary>
+    public void OpenRoomMenu(string panel)
+    {
+        if (Busy) return;
+        OpenPlayMenu(panel + "/room");
+        if (LastRoom().Way == "join") _sel = Math.Max(0, Array.IndexOf(PlayChoices, "play:room:join"));
+    }
+
+    // The last room, in launcher.ini as "join mods": hosted or joined, and the panel it was played from. The panel only as long as nothing
+    // else was played since: the launcher opens on it (PickLastPlayed). Anything else that stands there counts as nothing.
+    (string Way, string Panel) LastRoom()
+    {
+        string[] said = Project == null ? [] : Reading(() => OpenSmash.Core.IniFile.Value(Project.ConfigFile("launcher.ini"), "opensmash", "room_last") ?? "", "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return said.ElementAtOrDefault(0) is "host" or "join" ? (said[0], said.ElementAtOrDefault(1) is "vanilla" or "mods" or "hdr" ? said[1] : "") : ("", "");
+    }
+    /// <summary>a room is played from this panel ("": something else is played, and Host or Join stays as it was)</summary>
+    internal void RoomPlayed(string panel, bool? host)
+    {
+        var was = LastRoom(); string way = host is { } h ? h ? "host" : "join" : was.Way;
+        if (Project == null || way == "" || (way, panel) == was) return;
+        try { Directory.CreateDirectory(Path.GetDirectoryName(Project.ConfigFile("launcher.ini"))!); OpenSmash.Core.IniFile.Set(Project.ConfigFile("launcher.ini"), "opensmash", "room_last", (way + " " + panel).Trim()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // (not remembered; still plays)
+    }
 
     void OpenRoomCode()
     {   // (with the code that was last joined)
@@ -122,7 +143,7 @@ public sealed partial class ClassicSurface
     {
         if (_roomAsking != null) return;
         string more = CodeOnly(text), now = _roomKept ? "" : _roomTyped;
-        if (more == "") return;
+        if (more == "") { if (text.Any(c => c != '-' && !char.IsWhiteSpace(c) && !char.IsControl(c))) Refuse(Key.Right); return; }   // (a letter no code has, of another alphabet)
         _hover = ""; _keys = true;
         if (now.Length == CodeLetters) { _sel = _roomWrong ? 0 : 2; Refuse(Key.Right); return; }
         _roomTyped = CodeOnly(now + more); _roomWrong = _roomKept = false; _roomSays = ""; _sel = 0;

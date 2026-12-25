@@ -22,6 +22,8 @@ public sealed partial class MainWindow
                 await EnsureToolsPython();
             }
             if(_closed||Surface.IsInstaller||Surface.HasPrompt)return;
+            await OwnModsHome();   // (after a preset was played by a launcher that is gone, or a game that outlived it: MainWindow.Presets.cs)
+            if(_closed||Surface.HasPrompt)return;
             await PrepareExternalChanges(forPlay:false,force);
         }
         catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}
@@ -49,6 +51,7 @@ public sealed partial class MainWindow
         await RefreshMods();
         if(_closed)return false;
         if(!forPlay&&(_addingLocalMod||Surface.OperationRunning||mutationVersion!=_modMutationVersion))return false;
+        if(!forPlay&&!force&&Surface.HasPrompt)return false;   // (one was opened while the mods were read: this one comes with the next visit, not over it)
         if(added.Length>0)
         {
             string choice=await Surface.ShowNewMods(added);

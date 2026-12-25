@@ -68,8 +68,8 @@ namespace OpenSmash.Core
             Add(Environment.UserName, "<user>"); Add(Environment.MachineName, "<pc>");
             foreach (var w in words.OrderByDescending(w => w.Key.Length))
             {
-                t = Regex.Replace(t, Regex.Escape(w.Key), w.Value, RegexOptions.IgnoreCase);
-                if (w.Key.Contains('\\')) t = Regex.Replace(t, Regex.Escape(w.Key.Replace('\\', '/')), w.Value, RegexOptions.IgnoreCase);
+                t = Regex.Replace(t, Regex.Escape(w.Key), w.Value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (w.Key.Contains('\\')) t = Regex.Replace(t, Regex.Escape(w.Key.Replace('\\', '/')), w.Value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             }
             t = Regex.Replace(t, @"[0-9a-fA-F-]{36}\|[^|\s]{1,64}\|\d+(\|\d+)?\.[0-9a-fA-F]{64}", "<pass>");
             t = Regex.Replace(t, @"\b[0-9a-fA-F]{64}\b", "<signature>");

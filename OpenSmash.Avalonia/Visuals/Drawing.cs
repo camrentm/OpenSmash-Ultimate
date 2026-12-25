@@ -179,6 +179,12 @@ sealed class Bitmap : IDisposable
     internal SKImage Image(int w,int h) {if(_small==null||_small.Width!=w||_small.Height!=h){_small?.Dispose();var one=Scaled(w,h);one.SetImmutable();_small=SKImage.FromBitmap(one);}return _small;}
     public Bitmap(int w, int h) { Native = new(w,h, SKColorType.Bgra8888, SKAlphaType.Premul); Native.Erase(SKColors.Transparent); }
     public Bitmap(SKBitmap bitmap) { Native = bitmap; }
+    /// <summary>what came from a server or a file, read; null when it is no picture (SKBitmap.Decode throws then, in the middle of a frame)</summary>
+    internal static SKBitmap? Read(byte[] file)
+    {
+        if(file.Length==0)return null;
+        using var data=SKData.CreateCopy(file);using var codec=SKCodec.Create(data);return codec==null?null:SKBitmap.Decode(codec);
+    }
     public Bitmap(byte[] encoded) {Encoded=encoded;Native=SKBitmap.Decode(encoded);}
     // Skia: a large image drawn small (the 512px emblem in a 34px header) is resampled once per size, not every frame.
     internal SKBitmap Scaled(int w,int h)

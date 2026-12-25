@@ -101,7 +101,7 @@ static class MemoryChecks
                 await Report("Play, after 1 s"); await Task.Delay(2 * Wait); await Report("Play");
                 foreach (string menu in s.HdrSupported ? new[] { "vanilla", "mods", "hdr", "arena" } : ["vanilla", "mods"]) { s.OpenPlayMenu(menu); s.InvalidateVisual(); await Task.Delay(Wait); await Report("Play, " + menu); }
                 s.OpenPlayMenu("");
-                foreach (string page in new[] { "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
+                foreach (string page in new[] { "mods_home", "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
                 await Task.Delay(20000); await Report("20 s later");
                 s.StartingGame = true; s.InvalidateVisual(); await Task.Delay(Wait); await Report("a game starts");
                 s.GameRunning = true; s.GameOpened(); await Task.Delay(300); await s.LetGoOfCard(); await Report("behind the game");   // (as it is hidden: BehindGame.cs)

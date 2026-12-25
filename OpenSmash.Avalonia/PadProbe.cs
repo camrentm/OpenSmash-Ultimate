@@ -18,6 +18,19 @@ namespace OpenSmash.Launcher
         (int X, int Y) Stick(uint id, bool right) => (0, 0);
     }
 
+    // When a trigger is pressed: past half way, as in the game, and let go again a little further in, so that one held just there does not
+    // press over and over. SDL gives a trigger that was not read yet, or that the device does not have, as 16383: that is not pressed.
+    internal sealed class PadTriggers
+    {
+        readonly HashSet<(uint, int)> held = new();
+        public bool Held(uint pad, int trigger, int at)
+        {
+            bool on = at > (held.Contains((pad, trigger)) ? 13000 : 16500);
+            if (on) held.Add((pad, trigger)); else held.Remove((pad, trigger));
+            return on;
+        }
+    }
+
     // The pad source for this platform, through the game's own SDL: Windows build\SDL3.dll; macOS the app's
     // Contents/Frameworks/SDL3.framework (tools/mac/build_mac.py copy_sdl3), else deps/SDL3's; Linux SDL2 from
     // build-linux/lib (the program's rpath $ORIGIN/lib, tools/linux/build_linux.py), else the system's.
@@ -99,6 +112,7 @@ namespace OpenSmash.Launcher
         readonly NameFn? name; readonly GuidFn? guid; readonly TypeFn? type; readonly TypeNameFn? typeName; readonly VoidFn? update;
         readonly ButtonFn? button; readonly AxisFn? axis;
         readonly Dictionary<uint, IntPtr> opened = new();
+        readonly PadTriggers triggers = new();
         bool started;
         public string Problem { get; } = "";
 
@@ -173,8 +187,8 @@ namespace OpenSmash.Launcher
             update!();
             for (int b = 0; b < 26; b++)
                 if (button!(gp, b)) held.Add(PadProfile.Sources[b]);
-            if (axis!(gp, 4) > 16000) held.Add("lefttrigger");    // (SDL_GAMEPAD_AXIS_LEFT_TRIGGER, past half way)
-            if (axis!(gp, 5) > 16000) held.Add("righttrigger");
+            if (triggers.Held(id, 4, axis!(gp, 4))) held.Add("lefttrigger");    // (SDL_GAMEPAD_AXIS_LEFT_TRIGGER, past half way)
+            if (triggers.Held(id, 5, axis!(gp, 5))) held.Add("righttrigger");
             return held;
         }
 

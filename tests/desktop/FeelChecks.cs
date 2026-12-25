@@ -54,7 +54,7 @@ static class FeelChecks
             (window.Width, window.Height) = (1280, 720); Frame(); Frame();
             heard.Clear(); var pages = new List<string>();
             for (int i = 0; i < 4; i++) { Press(Key.PageDown); pages.Add(s.CurrentView); Frame(); }
-            Check(pages.SequenceEqual(["mods", "news", "settings", "profile"]) && heard.Count(h => h == MenuSound.Page) == 4, "Page Down goes along the top bar, each page with its sound");
+            Check(pages.SequenceEqual(["mods_home", "news", "settings", "profile"]) && heard.Count(h => h == MenuSound.Page) == 4, "Page Down goes along the top bar, each page with its sound");
             heard.Clear(); Press(Key.PageDown);
             Check(s.CurrentView == "profile" && heard.SequenceEqual([MenuSound.Edge]), "after the last page there is only the nudge");
             for (int i = 0; i < 4; i++) { Press(Key.PageUp); Frame(); }
@@ -86,7 +86,7 @@ static class FeelChecks
             s.SetNews(Enumerable.Range(0, 4).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = "Text" }).ToList());
             s.SetMods("{\"mods\":[{\"name\":\"a\",\"title\":\"A mod\",\"enabled\":true},{\"name\":\"b\",\"title\":\"Another\",\"enabled\":false}]}");
             int over = 0;
-            foreach (string page in new[] { "mods", "presets", "news", "profile", "settings", "remap", "play" })
+            foreach (string page in new[] { "mods_home", "mods", "presets", "news", "profile", "settings", "remap", "play" })
             {
                 s.Navigate(page); Frame(); Frame();
                 foreach (var r in ((System.Collections.IEnumerable)Get("_hits")!).Cast<object>().Select(h => (System.Drawing.RectangleF)h.GetType().GetField("Item2")!.GetValue(h)!).ToArray())
@@ -129,7 +129,7 @@ static class FeelChecks
             Press(Key.Down); s.MarketplaceSound("bump"); s.MarketplaceHelp("Another line."); Frame(.02); Frame(); s.MarketplaceSound("choose");
             Check(heard.SequenceEqual([MenuSound.Bump, MenuSound.Choose]), "what is done in Browse mods makes the same sounds, once each");
             heard.Clear(); s.MarketplaceLeave(); Frame(.02); Frame();
-            Check(s.CurrentView == "mods" && heard.SequenceEqual([MenuSound.Back]), "leaving Browse mods makes the back sound");
+            Check(s.CurrentView == "mods_home" && heard.SequenceEqual([MenuSound.Back]), "leaving Browse mods makes the back sound");
 
             // work that goes on rises into the help bar; only what got to its end is said to be done, and it goes by itself
             object? Job() => Get("_job");

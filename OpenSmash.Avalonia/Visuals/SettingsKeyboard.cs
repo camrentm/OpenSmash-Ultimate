@@ -72,8 +72,8 @@ public sealed partial class ClassicSurface
         }
         if(key==Key.Enter)
         {
-            if(_settingsTabs[_settingsTab].Name.Equals("Update",StringComparison.OrdinalIgnoreCase))ActionRequested?.Invoke(_updateState=="available"?"update:apply":"update:check");
-            else if(_settingsTabs[_settingsTab].Name=="DLC"){if(!DlcBusy)ActionRequested?.Invoke("dlc:files");}
+            if(_settingsTabs[_settingsTab].Name.Equals("Update",StringComparison.OrdinalIgnoreCase))Activate(_updateState=="available"?"update:apply":"update:check");
+            else if(_settingsTabs[_settingsTab].Name=="DLC")Activate("dlc:files");
             else if(selected!=null&&SettingOn(selected)&&(selected.Slider||_pillRows.Contains(selected.Key))){_openDropdownKey=null;StartEdit(selected.Key,HeldValue(selected));}
             else if(selected!=null&&!selected.Slider)Activate("set:"+Array.IndexOf(_settings,selected));
             return true;

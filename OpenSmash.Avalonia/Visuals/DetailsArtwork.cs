@@ -43,6 +43,7 @@ public sealed partial class ClassicSurface
             var vis = GetVisibleSettings();
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
+            if (pageCount > 0 && !SettingOn(vis[_sel])) _sel = RowNear(vis, pageStart, pageCount, _sel);   // (it turned grey under the selection: SettingsRowLast.cs)
             float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? SideValue * s : 0;
             if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
             // (a page that is only a little too long for the window stands closer instead of scrolling)
@@ -65,12 +66,14 @@ public sealed partial class ClassicSurface
             viewH = Math.Max(rowH, H - StatusH * s - listTop);
             _settingsViewTop = listTop; _settingsViewH = viewH;
             _settingsMaxScroll = content > viewH ? content + 6 * s - viewH : 0;   // (rows that just fit need no scrollbar)
+            if (_rowReveal && !_warming && pageCount > 0) { _rowReveal = false; _settingsScroll = Math.Max(0, rowTops[_sel] + rowH - viewH); }
             _settingsScroll = Math.Min(_settingsScroll, _settingsMaxScroll);
             float scrolled = _settingsMaxScroll == 0 ? 0 : MathF.Round(Glide("scroll:" + tab, _settingsScroll, 24, _pressed == "setscroll"));   // (whole pixels: the letters stay sharp)
 
             // (the row pointed at stays the selected one when the pointer moves off it)
             for (int i = pageStart; !_keys && _editRow == null && _openDropdownKey == null && i < pageStart + pageCount; i++)
                 if (SettingOn(vis[i]) && ($"{_hover}:".StartsWith($"set:{Array.IndexOf(_settings, vis[i])}:") || _hover == "vol:" + vis[i].Key)) _sel = i;
+            RowUsed(vis, pageStart);
             var clip = g.Save();
             g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));   // (the list runs under the band at the top and the help bar)
             int openIdx = -1; RectangleF openAt = default;
@@ -138,6 +141,7 @@ public sealed partial class ClassicSurface
                 float Top(float y) => Math.Max(y, listTop);
                 void Hit(string hit, float hx, float hy, float hw, float hh) { float t = Top(hy), b = Math.Min(hy + hh, listTop + viewH); if (live && b > t) AddHit(hit, hx, t, hw, b - t); }
                 Hit(id, x, ry, cw, bh);
+                if (!enabled && inView && Math.Min(ry + bh, listTop + viewH) - Top(ry) is > 0 and var inList) AddCant(id, WhyOff(set), x, Top(ry), cw, inList);   // (SettingsWhyOff.cs)
                 if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
                 else if (set.Slider) { if (inView) PaintLevel(g, set, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
                 else if (pills)

@@ -51,8 +51,8 @@ public sealed partial class MainWindow
     async Task ArenaLook(bool force = false)
     {
         if (_arena == null || _arena.Busy) return;
-        if (!force && DateTime.UtcNow - _arenaLookedAt < TimeSpan.FromSeconds(30)) return;
-        _arenaLookedAt = DateTime.UtcNow;
+        if (!force && SteadyClock.UtcNow - _arenaLookedAt < TimeSpan.FromSeconds(30)) return;
+        _arenaLookedAt = SteadyClock.UtcNow;
         await ArenaRun(() => _arena.RefreshAsync());
     }
 
@@ -216,7 +216,7 @@ public sealed partial class MainWindow
             UploadCrash = CrashReportsOn(_arenaRoot),
         };
         if (_arenaStarting) return;
-        _arenaStarting = true; _arenaStop = false;
+        _arenaStarting = true; _arenaStop = false; Surface.RoomPlayed("", null);
         try
         {
             if (!await HdrLeave()) return;   // (Ranked is always without mods: nothing of HDR's workspace left on)

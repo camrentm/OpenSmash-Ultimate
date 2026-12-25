@@ -163,7 +163,7 @@ public sealed partial class ClassicSurface
     bool SetupNeeds(bool build)
     {
         CheckFolders();
-        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", "This folder is gone. Choose another or clear it.")
+        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", _fwStatus == "Folder not found" ? "This folder is gone. Choose another or clear it." : "Choose another folder or clear it.")
             : build && Username == "" ? ("setup:name", "Type your name first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
         if (_setupNeed == "") return false;
         _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Refuse(Key.Right); return true;
@@ -192,7 +192,7 @@ public sealed partial class ClassicSurface
         if (id == "setup:guide") { OpenGuide(); return true; }
         void OpenGuide() => OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" }));
         if (id != "setup:name") return false;
-        if (_used == UsedLast.Pad) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
+        if (_used == UsedLast.Pad || _padKey) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
         else { _username.Focus(); _username.SelectAll(); }
         return true;
     }

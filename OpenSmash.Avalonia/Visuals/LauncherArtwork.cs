@@ -184,7 +184,7 @@ public sealed partial class ClassicSurface
             using var dark = OnBlack();
             float line = Math.Max(3, 4 * s), corner = CornerWidth(W), right = W - corner; bool small = W <= 1050 * s || corner > 0;
             string step = string.IsNullOrEmpty(detail) ? OpenSmash.Launcher.UiLocale.Text("Working") : OpenSmash.Launcher.UiLocale.Text(detail);
-            step = char.ToUpper(step[0]) + step[1..];
+            step = char.ToUpperInvariant(step[0]) + step[1..];
             eta = OpenSmash.Launcher.UiLocale.Message(eta);
             string done = frac < 0 || ready > 0 && !small ? "" : $"{(int)Math.Round(frac * 100)}%", left = small ? done : (done + "   " + eta).Trim();
             Font big = FB(15 * s, true), low = FB((small ? 16 : 13.5f) * s, small);
@@ -240,7 +240,7 @@ public sealed partial class ClassicSurface
 
         // A page's name. A page under another one (Plugins under Mods, Button layout under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
-        static string Capital(string view) => view switch { "mods" => "Mods", "settings" => "Settings", _ => "Play" };
+        static string Capital(string view) => view switch { ModsHome => "Mods", "settings" => "Settings", _ => "Play" };
         string _bandPage = "";
         void PaintSectionHead(Graphics g, string title, bool sub = false)
         {
