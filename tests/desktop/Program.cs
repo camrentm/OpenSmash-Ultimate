@@ -53,6 +53,9 @@ if(args.Contains("--signs"))
     try{PadSignChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if (args.Length == 5 && args[0] == "--replay-match") { ReplayModelChecks.Match(args[1..]); return; }
+if (args.Length == 4 && args[0] == "--replay-models") { ReplayModelChecks.Paint(args[1..]); return; }
+if (args.Length == 4 && args[0] == "--replay-page") { ReplayModelChecks.Page(args[1..]); return; }
 if(args.Contains("--replays"))
 {   // (only SSBU Arena's replays, ReplayPageChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-replays-").FullName;

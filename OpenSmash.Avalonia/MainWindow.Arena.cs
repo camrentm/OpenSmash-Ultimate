@@ -37,6 +37,7 @@ public sealed partial class MainWindow
         _arena?.Dispose();
         _arenaRoot = root;
         _arena = arena;
+        Surface.ReplayLog = said => Updater.Log(root, said);
         _arenaSynced = null;
         _arenaRead = null; _arenaUnsent.Clear(); Surface.ArenaRowsRead(null);
         Surface.ArenaSharedChanged -= ArenaShareOne; Surface.ArenaSharedChanged += ArenaShareOne;

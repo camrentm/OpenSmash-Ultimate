@@ -19,8 +19,7 @@ namespace OpenSmash.Core.Arena
             if (string.IsNullOrEmpty(installDir)) return (null, true);
             try
             {
-                string build = Path.Combine(installDir, "build"), at = Path.Combine(installDir, "build_location.txt");
-                if (File.Exists(at) && File.ReadLines(at).FirstOrDefault()?.Trim().Trim('"') is { Length: > 0 } moved) build = Path.GetFullPath(Environment.ExpandEnvironmentVariables(moved), installDir);
+                string build = Build(installDir);
                 string saves = Directory.Exists(Path.Combine(build, "..", "dump", "romfs")) ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(build)), "saves") : Path.Combine(build, "saves");
                 string ini = Path.Combine(build, "config", "launcher.ini"); var off = new HashSet<string>();
                 if (File.Exists(ini))
@@ -34,6 +33,12 @@ namespace OpenSmash.Core.Arena
                 return (Path.Combine(saves, "replays"), !off.IsSupersetOf(Kinds));
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) { return (null, true); }
+        }
+        /// <summary>the install's build folder, which build_location.txt can put on another drive</summary>
+        internal static string Build(string installDir)
+        {
+            string at = Path.Combine(installDir, "build_location.txt");
+            return File.Exists(at) && File.ReadLines(at).FirstOrDefault()?.Trim().Trim('"') is { Length: > 0 } moved ? Path.GetFullPath(Environment.ExpandEnvironmentVariables(moved), installDir) : Path.Combine(installDir, "build");
         }
         // (what can be recorded: ranked matches, rooms, matches on this PC. Its fourth switch is for what it does not have yet)
         static readonly string[] Kinds = { "replay_matchmaking", "replay_ldn", "replay_local" };

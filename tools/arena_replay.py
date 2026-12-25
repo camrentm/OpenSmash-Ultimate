@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The models of a match SSBU Arena recorded, for the launcher's replay viewer (OpenSmash.Core/Arena/ReplayModels.cs).
+
+SSBU Arena's own tool, tools/replay/replay_assets.py of the player's install, does the work: it reads the player's game files
+and writes models, motions and the match's list, with the same arguments as this script. Started here, it also keeps what its
+own viewer does not use:
+  - every picture's alpha, and looks.txt beside each model: one line per mesh, "<look> <sides>", look: solid, cut (seen through
+    along its edges), blend (mixed with what is behind), sides: front or both
+  - motions whose tracks are written frame by frame, without compression, and what is shown or hidden for a whole motion (0x2..)
+  - the parts no motion starts without (Mario's hair, Steve's eyes), and the parts of a stage that also cast its shadow (Smashville's floor)
+The files get names and a folder of their own, SSBU Arena's are left as they are. Nothing made here is ever uploaded.
+
+    OPENSMASH_ARENA_TOOLS=<SSBU Arena>/tools/replay python arena_replay.py --arc <data.arc> --out <folder> --replay <file.ssbv>
+"""
+import contextlib
+import io
+import os
+import re
+import struct
+import sys
+
+sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
+import numpy as np
+import replay_assets as arena
+
+arena.VM, arena.MM, arena.LIST = '_o1', '_om1', 'replays1'
+
+BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
+SAMPLER, MIRRORED = 0xe, 2                     # how a picture goes on past its edges; its number is its picture's and 16 more
+CUT_BIT = 0x40000                              # in the shader's number: it leaves out what the picture's alpha says
+
+
+def look_of(material):
+    state = {p['param'][0]: p['param'][1] for p in reversed(material['attributes']) if p['param'][0] in (BLEND, RASTER)}
+    label, look, sides = material['shader_label'], 'solid', 'both'
+    blend, raster = state.get(BLEND), state.get(RASTER)
+    number = re.search('_([0-9a-f]{8,})(_|$)', label.lower())
+    if blend and struct.unpack_from('<I', blend, 8)[0]:            # (what is behind counts)
+        look = 'blend'
+    elif blend and struct.unpack_from('<I', blend, 24)[0]:         # (alpha to coverage)
+        look = 'cut'
+    elif not blend and label.endswith(('_sort', '_far', '_near')):
+        look = 'blend'
+    elif number and int(number[1], 16) & CUT_BIT:
+        look = 'cut'
+    if raster and struct.unpack_from('<I', raster, 4)[0] == 0:     # (back sides left out)
+        sides = 'front'
+    return look + ' ' + sides
+
+
+def mirrored(material, picture):
+    """in which of its two directions a material's picture goes on as in a mirror, not as it begins"""
+    ways = {p['param_id']: p['param'][1] for p in material['attributes'] if p['param'][0] == SAMPLER}
+    at = next((p['param_id'] for p in material['attributes'] if p['param'][1] == picture and p['param_id'] + 16 in ways), None)
+    return [w == MIRRORED for w in struct.unpack_from('<2I', ways[at + 16])] if at is not None else [False, False]
+
+
+mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
+bool_track, vec4_track, wait_visibility = arena.bool_track, arena.vec4_track, arena.wait_visibility
+
+
+def mesh_data_and_looks(files, *a, **k):
+    from brawl import ssbh
+    materials = {e['label']: e for e in ssbh.parse(files.get('model.numatb'))[2]['entries']}
+    looks = {label: look_of(e) for label, e in materials.items()}
+    meshes = mesh_data(files, *a, **k)
+    for m in meshes:
+        m['look'] = 'blend front' if m.get('layer') else looks.get(m['material'], 'solid both')
+        if m['tex'] and m['name'].lower().startswith('shadowcast'):      # (left out by its name, but it has a picture: it is seen too)
+            m['name'] = 'seen_' + m['name']
+        for way, turned in enumerate(mirrored(materials[m['material']], m['tex']) if m['tex'] and m['material'] in materials else ()):
+            if turned:                    # (the viewer lets every picture begin again: these are folded back into it here)
+                m['uv'] = m['uv'].copy()
+                m['uv'][:, way] = 1 - np.abs(m['uv'][:, way] % 2 - 1)
+    return meshes
+
+
+def texture_with_alpha(data, path, shader=''):
+    return texture_png(data, path, 'kept_alpha')
+
+
+def write_model_and_looks(path, bones, meshes, tex_names):
+    with open(os.path.join(os.path.dirname(path), 'looks.txt'), 'w') as f:
+        f.write(''.join(m.get('look', 'solid both') + '\n' for m in meshes))
+    write_model(path, bones, meshes, tex_names)
+
+
+def decode_any_track(data, flags, frame_count):
+    if flags >> 8 in (1, 5):          # 11 numbers a frame (scale, quaternion, translation, one more), or once for all of them
+        n = frame_count if flags >> 8 == 1 else 1
+        if len(data) >= n * 44:
+            return np.frombuffer(data, '<f4', n * 11).reshape(n, 11)[:, :10].copy()
+    return decode_track(data, flags, frame_count)
+
+
+def once_for_all(flags):              # 0x2..: one value for the whole motion, as 0x5..
+    return flags & 0xff | 0x500 if flags >> 8 == 2 else flags
+
+
+def bool_any_track(data, flags, count):
+    return bool_track(data, once_for_all(flags), count)
+
+
+def vec4_any_track(data, flags, frame_count):
+    return vec4_track(data, once_for_all(flags), frame_count)
+
+
+def shown_standing(arc, tree, fighter):
+    """what a fighter shows standing, and with it the parts its standing motion does not name and no motion starts without"""
+    from brawl import ssbh
+    shown = wait_visibility(arc, tree, fighter)
+    try:
+        files = arena.Files(arc, tree, 'fighter/%s/c00' % fighter, 'fighter/%s/motion/body/c00' % fighter)
+        listed, always_there = files.get('motion_list.bin'), {}
+        for name in {r[0] & arena.M40 for r in arena.motion_rows(listed).values() if r} if listed else ():
+            with contextlib.redirect_stdout(io.StringIO()):      # (it speaks of every file it cannot unpack)
+                data = files.get(name)
+            anim = ssbh.parse(data)[2] if data else {'groups': []}
+            for node in (n for g in anim['groups'] if g['type'] == 2 for n in g['nodes']):
+                t = node['tracks'][0]
+                b = arena.bool_track(anim['buffer'][t['data_offset']:t['data_offset'] + t['data_size']], t['flags'], t['frame_count'])
+                always_there[node['name']] = always_there.get(node['name'], True) and bool(b) and b[0]
+        return {**{n: True for n, there in always_there.items() if there}, **shown}
+    except Exception as e:
+        print('shown standing', fighter, e)
+        return shown
+
+
+arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
+arena.bool_track, arena.vec4_track, arena.wait_visibility = bool_any_track, vec4_any_track, shown_standing
+
+if __name__ == '__main__':
+    arena.main()

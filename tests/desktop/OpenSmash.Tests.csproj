@@ -9,6 +9,7 @@
     <ProjectReference Include="../../OpenSmash.Avalonia/OpenSmash.csproj" />
     <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
     <Compile Include="../core/ReplaySample.cs" />
+    <Compile Include="../core/ModelSample.cs" />
     <Content Include="References/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

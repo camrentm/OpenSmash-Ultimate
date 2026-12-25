@@ -54,6 +54,7 @@ static class ReplayPageChecks
         List<(string Id, System.Drawing.RectangleF R)> Hits() => ((List<(string, System.Drawing.RectangleF)>)Get("_hits")!).ToList();
         string At() => (string)Get("_profSel")!; double Pos() => (double)Get("_replayPos")!; bool Plays() => (bool)Get("_replayPlays")!;
         void Read() { for (int i = 0; i < 400 && !s.ReplayWork.IsCompleted; i++) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); } Dispatcher.UIThread.RunJobs(); if (!s.ReplayWork.IsCompleted) throw new Exception("FAIL a replay is still being read after 4 s"); s.ReplayWork.GetAwaiter().GetResult(); }
+        void Models() { for (int i = 0; i < 1000 && !s.ReplayModelWork.IsCompleted; i++) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); } Dispatcher.UIThread.RunJobs(); if (!s.ReplayModelWork.IsCompleted) throw new Exception("FAIL the models are still being read after 10 s"); s.ReplayModelWork.GetAwaiter().GetResult(); }
         void Draw(double after) { s.FrozenTime += after; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } }
         void Frame(string? name) { Draw(5); s.FrozenTime += 1; s.InvalidateVisual(); using var f = window.CaptureRenderedFrame(); if (pictures != null && name != null) f!.Save(Path.Combine(pictures, name + ".png")); }
         void Press(Key key) { s.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = s }); Draw(.02); }
@@ -95,6 +96,19 @@ static class ReplayPageChecks
                 Press(Key.Escape); Read(); Draw(1); Check(s.CurrentView == "profile" && At() == "comp:replay:0", $"replays: Esc goes back to its row {s.CurrentView} {At()} {Get("_replayAt")} {Get("_boardTab")} {Get("_hover")}"); Check(Get("_replay") == null, "replays: nothing of the match is kept");
             }
             (window.Width, window.Height) = (1280, 720);
+
+            // the models take the figures' place as soon as they are there, at every size
+            string match = Path.Combine(install, "build", "saves", "replays", "m00.ssbv"); ModelSample.Make(Path.Combine(install, "build"), match); var said = new List<string>(); s.ReplayLog = said.Add;
+            foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (960, 1040), (800, 1000) })
+            {
+                (window.Width, window.Height) = (w, h); Tab(); s.Activate("comp:replay:0"); Read(); Models(); Set("_replayPos", 700.0); Set("_replayPlays", false); Frame($"replay-models-{w}x{h}");
+                Check(Get("_replayScene") is ReplayScene { StageShown: true } on && on.Shown(0) && on.Shown(1), $"replays: both fighters and the stage have their models at {w}x{h} {string.Join(" ", said)}"); Fits("a match with models", w, h);
+            }
+            (window.Width, window.Height) = (1280, 720); Draw(1); var seenIn = (ReplayFile)Get("_replay")!; int thrown = seenIn.Frames.FindIndex(f => f.Objects.Length > 0); Set("_replayPos", (double)thrown); Frame("replay-models-item"); Check(((ReplayScene)Get("_replayScene")!).ObjectShown(seenIn.Frames[thrown].Objects[0].Id), "replays: an item with a model shows it");
+            if (pictures != null) { var ko = ((ReplayStats)Get("_replayStats")!).Knockouts[0].At; Set("_replayPos", (double)ko + 8); Frame("replay-models-ko"); s.Activate("replay:boxes"); Set("_replayPos", 300.0); Frame("replay-models-plain"); s.Activate("replay:boxes"); }
+            foreach (string f in Directory.GetFiles(Path.Combine(install, "build", "replay_assets", "red_m5"))) File.WriteAllBytes(f, []); s.Navigate("profile"); Read(); Check(Get("_replayScene") == null, "replays: nothing of the models is kept"); Tab(); s.Activate("comp:replay:0"); Read(); Models(); Set("_replayPos", 700.0); Set("_replayPlays", false); Frame("replay-models-one");
+            Check(!((ReplayScene)Get("_replayScene")!).Shown(0) && ((ReplayScene)Get("_replayScene")!).Shown(1), "replays: a motion without an animation is the plain figure");
+            File.WriteAllBytes(Path.Combine(install, "build", "replay_assets", "blue_c00_v5", "model.rvm"), [1, 2, 3]); File.WriteAllBytes(Path.Combine(install, "build", "replay_assets", "red_c00_v5", "model.rvm"), []); File.Delete(Path.Combine(install, "build", "replay_assets", "stage3_battlefield", "model.rvm")); Tab(); s.Activate("comp:replay:0"); Read(); Models(); Frame(null); Check(s.CurrentView == "replay" && Get("_replayScene") == null && said.Count > 0, "replays: damaged models are left out and written down, the match plays with figures"); Directory.Delete(Path.Combine(install, "build", "replay_assets"), true); Tab();
 
             // wins and losses
             Tab(); int all = ((List<ReplayFile>)Get("_replayList")!).Count; Check(all == 18, "replays: every match is listed, a file that is none is not");
