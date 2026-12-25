@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     {
         var screen = MainScreen();
         LeastFor(screen);
+        if (GameMode.On && screen != null) { FillScreen(); Screens.Changed += (_, _) => DispatcherTimer.RunOnce(FillScreen, TimeSpan.FromMilliseconds(400)); return; }   // (docked, the screen is another one)
         var (width, maximized) = KeptSize();
         if (screen != null)
         {
@@ -61,6 +62,15 @@ public sealed partial class MainWindow
         // A screen unplugged, or its resolution or scaling changed, while the launcher is open (looked at once the desktop is done with it)
         _screensWere = ScreensNow();
         Screens.Changed += (_, _) => DispatcherTimer.RunOnce(ScreensChanged, TimeSpan.FromMilliseconds(400));
+    }
+
+    // In Gaming Mode: nothing there makes a window as large as the screen, and a smaller one is blown up to it, its letters blurred.
+    // The size kept for the desktop is neither used nor written.
+    void FillScreen()
+    {
+        if (_closed || !IsVisible || MainScreen() is not { } screen) return;
+        (Width, Height, Position) = (screen.Bounds.Width / screen.Scaling, screen.Bounds.Height / screen.Scaling, screen.Bounds.Position);
+        WindowState = WindowState.FullScreen;
     }
 
     void Settle(int times) => DispatcherTimer.RunOnce(() =>

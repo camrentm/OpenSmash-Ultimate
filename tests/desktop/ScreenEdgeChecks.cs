@@ -32,6 +32,8 @@ static class ScreenEdgeChecks
         ("laptop-200", ["1366x768+0+0@2"], ""),
         ("laptop-200-window", ["1366x768+0+0@2"], "window_width = 640\nwindow_maximized = off\n"),
         ("deck", ["1280x800+0+0@1"], ""),
+        ("gamescope", ["1280x800+0+0@1"], ""),   // (a Steam Deck's Gaming Mode: no desktop that makes a window larger. X alone stands in for it)
+        ("gamescope-small-window", ["1280x800+0+0@1"], "window_width = 900\nwindow_maximized = off\n"),
         ("deck-200-window", ["1280x800+0+0@2.5"], "window_maximized = off\n"),
         ("hd-300", ["1920x1080+0+0@3.5"], "window_maximized = off\n"),
         ("4k-300", ["3840x2160+0+0@3"], ""),
@@ -58,6 +60,7 @@ static class ScreenEdgeChecks
             (new PixelRect(1850, 100, 1440, 810), false, "a strip of 70 pixels left"), (new PixelRect(100, 1035, 1440, 810), false, "under the taskbar"),
             (new PixelRect(-32000, -32000, 1440, 810), false, "where Windows keeps a minimized window"), (new PixelRect(-757, -1500, 1280, 720), false, "its header above every screen"),
         }) Check(MainWindow.InReach(window, [main, left, above]) == there, $"screens: a window {why} {(there ? "stays" : "is brought back")}");
+        Check(GameMode.Says(n => n == "GAMESCOPE_WAYLAND_DISPLAY" ? "gamescope-0" : null) && GameMode.Says(n => n == "XDG_CURRENT_DESKTOP" ? "gamescope" : null) && !GameMode.Says(n => n switch { "SteamGamepadUI" => "1", "XDG_CURRENT_DESKTOP" => "KDE", _ => "" }), "screens: Gaming Mode is known, and Big Picture on a desktop is not taken for it");
         Check(!MainWindow.InReach(new PixelRect(-1700, 100, 1440, 810), [main]), "screens: the left one gone, it is brought back");
         Check(MainWindow.Inside(new PixelRect(-1700, 100, 1440, 810), main.Item1) == new PixelRect(0, 100, 1440, 810), "screens: to the nearest edge");
         Check(MainWindow.Inside(new PixelRect(500, 900, 2400, 1350), main.Item1).Position == new PixelPoint(0, 0), "screens: one too large keeps its header in sight");
@@ -115,11 +118,11 @@ static class ScreenEdgeChecks
             for (int i = 0; i < 50 && !File.Exists("/tmp/.X11-unix/X" + display[1..]); i++) Thread.Sleep(100);
             Thread.Sleep(300);
             for (int i = 0; i < screens.Length; i++) { using var set = Start("xrandr", display, ["--setmonitor", (i == 0 ? "*" : "") + "S" + i, Monitor(screens[i]), i == 0 ? "screen" : "none"]); set.WaitForExit(); }
-            using var desktop = Start("openbox", display, []); Thread.Sleep(500);
+            bool gaming = name.StartsWith("gamescope"); using var desktop = gaming ? null : Start("openbox", display, []); Thread.Sleep(500);
             using var it = Start("dotnet", display, [typeof(ScreenEdgeChecks).Assembly.Location, "--screen-edges", "one", name, pictures],
-                ("AVALONIA_SCREEN_SCALE_FACTORS", string.Join(";", screens.Select((s, i) => $"S{i}={s.Split('@')[1]}"))));
+                ("AVALONIA_SCREEN_SCALE_FACTORS", string.Join(";", screens.Select((s, i) => $"S{i}={s.Split('@')[1]}"))), ("GAMESCOPE_WAYLAND_DISPLAY", gaming ? Environment.GetEnvironmentVariable("OPENSMASH_TEST_GAMESCOPE") ?? "gamescope-0" : ""));
             if (!it.WaitForExit(60000)) { it.Kill(); Console.WriteLine("FAIL " + name + ": no end"); bad++; } else if (it.ExitCode != 0) bad++;
-            desktop.Kill(); x.Kill(); x.WaitForExit();
+            desktop?.Kill(); x.Kill(); x.WaitForExit();
         }
         Console.WriteLine(bad == 0 ? "every screen passed" : $"{bad} cases failed"); Environment.ExitCode = bad == 0 ? 0 : 1;
     }
@@ -161,6 +164,11 @@ static class ScreenEdgeChecks
         // (the programs are told of the last change of this kind; Avalonia learns of it a moment later)
         async Task Told(int width) { Tool("xrandr", "--output", "screen", "--primary"); Tool("xrandr", "--output", "screen", "--noprimary"); for (int i = 0; i < 60 && (window.Screens.All.Count != 1 || window.Screens.All[0].Bounds.Width != width); i++) await Task.Delay(100); await Task.Delay(1500); }
         await Task.Delay(name == "ultrawide" ? 9000 : 2500); Picture();   // (the way in takes long without a graphics card)
+        if (name.StartsWith("gamescope"))
+        {
+            Say(window.Position == default && window.ClientSize == new Size(1280, 800), "fills the screen by itself");
+            Check(window.Surface.FoldersHere, name + ": folders and files are chosen in the launcher's own list, not in a second window"); return;
+        }
         Say(Whole(), "opens whole on a screen");
         if (screens.Length > 1)
         {
