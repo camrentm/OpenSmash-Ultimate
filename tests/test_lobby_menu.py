@@ -545,12 +545,12 @@ class Mouse(MenuTest):
 
     @staticmethod
     def tab(i):
-        return 190, 219 + 72 * i   # (the pages' names down the left side)
+        return 190, 217 + 72 * i   # (the pages' names down the left side)
 
     @staticmethod
     def row_y(j):
         assert j < 11   # (the rows that fit: the first ones, with nothing scrolled)
-        return int(213 + 60 * j)
+        return int(211 + 60 * j)
 
     def index(self, m, label):
         rows = m.rows()   # (its place on the screen: the empty rows above it count)
@@ -579,7 +579,7 @@ class Mouse(MenuTest):
         y = self.row_y(self.index(m, 'Frame pacing'))
         self.click(m, 1500, y)   # (right of the value: forward)
         forward = re.search(r'pacing\s*=\s*(\w+)', m.file('display.ini')).group(1)
-        self.click(m, 980, y)    # (the value's left half: back)
+        self.click(m, 1030, y)   # (the value's left half: back)
         back = re.search(r'pacing\s*=\s*(\w+)', m.file('display.ini')).group(1)
         self.assertNotEqual(forward, back)
 
@@ -634,9 +634,9 @@ class Mouse(MenuTest):
     def test_l_and_r_buttons(self):
         m = self.menu()
         m.key('ESC')
-        self.click(m, 98, 720)   # (under the pages' names: L)
+        self.click(m, 98, 718)   # (under the pages' names: L)
         self.assertEqual(m.page()[1], PAGES - 1)
-        self.click(m, 164, 720)   # (R, beside it)
+        self.click(m, 164, 718)   # (R, beside it)
         self.assertEqual(m.page()[1], 0)
 
     def test_text_grid(self):

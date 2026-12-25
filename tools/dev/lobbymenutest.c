@@ -132,8 +132,29 @@ int gfx_renderer(void) { return RENDERER_D3D11; }
 int audio_master_volume(void) { return 100; }                 /* (ipc_audio.c: the master volume) */
 void audio_set_master_volume(int percent) { (void)percent; }
 /* (hle_mod_switch.c: no mods here) */
-int mods_switch_list(ModSwitch *out, int max, int *code) { (void)out; (void)max; *code = -1; return 0; }
-int mods_switch_set(const char *name, int on) { (void)name; (void)on; return 0; }
+/* (LOBBYMENUTEST_MODS=<n>: n made-up mods, every third one off; a switch turned stays turned) */
+static int fake_mod_on[40], fake_mods = -1;
+int mods_switch_list(ModSwitch *out, int max, int *code) {
+    static const char *const TITLES[] = {"Made-up stage pack", "Another costume", "Longer names of a mod that somebody made up", "Menu music"};
+    if (fake_mods < 0) {
+        const char *e = getenv("LOBBYMENUTEST_MODS");
+        fake_mods = e ? atoi(e) : 0;
+        if (fake_mods > 40) fake_mods = 40;
+        for (int i = 0; i < fake_mods; i++) fake_mod_on[i] = i % 3 != 2;
+    }
+    *code = -1;
+    for (int i = 0; i < fake_mods && i < max; i++) {
+        snprintf(out[i].name, sizeof out[i].name, "made-up-%d", i + 1);
+        snprintf(out[i].title, sizeof out[i].title, "%s %d", TITLES[i % 4], i + 1);
+        out[i].on = fake_mod_on[i];
+    }
+    return fake_mods < max ? fake_mods : max;
+}
+int mods_switch_set(const char *name, int on) {
+    int i = 0;
+    if (sscanf(name, "made-up-%d", &i) == 1 && i >= 1 && i <= fake_mods) { fake_mod_on[i - 1] = on; return 1; }
+    return 0;
+}
 int mods_switch_state(char *msg, size_t n) { if (msg && n) msg[0] = 0; return MODS_SWITCH_IDLE; }
 int mods_running_count(void) { return 0; }
 int rt_code_patches_on(void) { return 0; }

@@ -8,6 +8,7 @@
  * the frame's own (one of three: no more frames are with the GPU at once). */
 #define _CRT_SECURE_NO_WARNINGS
 #include "gpu_metal.h"
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -148,7 +149,24 @@ void ovl_quad(const float p[8], unsigned color) {
     o[0] = a; o[1] = b; o[2] = d; o[3] = d; o[4] = b; o[5] = c;
     nverts += 6;
 }
-void ovl_quad_soft(const float p[8], unsigned color) { ovl_quad(p, color); }
+/* ovl_quad plus a one-pixel feather outside every slanted edge (colour fading to alpha 0): smooth slants, as gpu_overlay.c's
+ * (the settings menu's rows are slanted). p: TL, TR, BR, BL. */
+void ovl_quad_soft(const float p[8], unsigned color) {
+    ovl_quad(p, color);
+    float u = (float)((127 - 32) % COLS * CELL_W + CELL_W / 2) / ATLAS_W, v = (float)((127 - 32) / COLS * CELL_H + CELL_H / 2) / ATLAS_H;
+    unsigned clear = color & 0x00FFFFFFu;
+    for (int i = 0; i < 4; i++) {
+        float x0 = p[i * 2], y0 = p[i * 2 + 1], x1 = p[(i + 1) % 4 * 2], y1 = p[(i + 1) % 4 * 2 + 1];
+        float dx = x1 - x0, dy = y1 - y0, len = sqrtf(dx * dx + dy * dy);
+        if (len < 1e-3f || fabsf(dx) < 1e-3f || fabsf(dy) < 1e-3f) continue;
+        float nx = dy / len, ny = -dx / len; /* (outward for the clockwise order on screen) */
+        if (nverts + 6 > MAX_QUADS * 6) return;
+        Vertex a = {x0, y0, u, v, color}, b = {x1, y1, u, v, color}, c = {x1 + nx, y1 + ny, u, v, clear}, d = {x0 + nx, y0 + ny, u, v, clear};
+        Vertex *o = &verts[nverts];
+        o[0] = a; o[1] = b; o[2] = d; o[3] = d; o[4] = b; o[5] = c;
+        nverts += 6;
+    }
+}
 float ovl_text(float x, float y, float size, unsigned color, const char *s) { return text_sized(x, y, size, color, s); }
 float ovl_text_flat(float x, float y, float size, unsigned color, const char *s) { return text_laid(x, y, size, color, s, 0); }
 /* (the news post's card: not drawn on this renderer yet, the post's words are: gpu_menu.c news_draw) */

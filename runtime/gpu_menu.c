@@ -1722,12 +1722,19 @@ static void build(void)
 }
 
 static int selectable(const Row *r) { return r->kind != K_INFO; }
-/* An on/off row: drawn as a switch, which A turns at once (the other choices are chosen with A first: event). */
+/* An on/off row (a mod's too): drawn as a switch, which A turns at once (the other choices are chosen with A first:
+ * event). 0: not one, 1: off, 2: on. */
 static int row_switch(const Row *r)
 {
+    if (r->kind != K_CHOICE)
+        return 0;
+    if (r->id >= R_MOD_FIRST && r->id < R_MOD_FIRST + MENU_MODS)
+        return strcmp(r->value, "on") ? 1 : 2;
     const char *v = ui_text(r->value);
-    return r->kind == K_CHOICE && (!strcmp(v, ui_text("On")) || !strcmp(v, ui_text("Off")));
+    return !strcmp(v, ui_text("On")) ? 2 : !strcmp(v, ui_text("Off")) ? 1 : 0;
 }
+/* A turns it at once: a switch, or the code patches' row, which only flips. */
+static int row_flips(const Row *r) { return row_switch(r) || r->id == R_MOD_CODE; }
 
 /* UTF-8 text (the game's initial text can be any): its characters. */
 static size_t utf8_chars(const char *s)
@@ -2919,7 +2926,7 @@ static void event(int ev, unsigned ch)
     case EV_ENTER:
         if (row && selectable(row))
         {
-            if (row->kind == K_CHOICE && !row_switch(row))
+            if (row->kind == K_CHOICE && !row_flips(row))
                 adjusting = row->id;
             else
                 action(row);
@@ -2961,7 +2968,7 @@ static void event(int ev, unsigned ch)
             page = (int)(ch - '1');
         else if (ch == ' ' && row && selectable(row))
         {
-            if (row->kind == K_CHOICE && !row_switch(row))
+            if (row->kind == K_CHOICE && !row_flips(row))
                 adjusting = row->id;
             else
                 action(row);
@@ -3696,7 +3703,7 @@ static void wrap(const char *s, int cols, char *out, size_t size) {
 static void box(float x, float y, float w, float h, float s)
 {
     ovl_rect(x, y, w, h, OVL_RGBA(14, 16, 24, 245));
-    ovl_rect(x, y, w, 3 * s, OVL_RGBA(225, 60, 60, 255));
+    ovl_rect(x, y, w, 3 * s, OVL_RGBA(126, 52, 214, 255)); /* (the menu's purple) */
 }
 
 /* The message showing now (its time starting at the first look), or 0. */
@@ -3742,7 +3749,9 @@ static void edged(float x, float y, float w, float h, float e, unsigned color)
 /* The frame round what the cursor is on: yellow outside, black inside (the game's own). */
 static void cursor_frame(float x, float y, float w, float h, float s)
 {
-    ovl_rect(x - 9 * s, y - 9 * s, w + 18 * s, h + 18 * s, M_YELLOW);
+    /* (its yellow goes to orange and back, a beat every 1.2 s, as the game's cursor glows: a colour, nothing moves) */
+    float k = 0.5f - 0.5f * cosf(6.2831853f * (float)(GetTickCount64() % 1200) / 1200.0f);
+    ovl_rect(x - 9 * s, y - 9 * s, w + 18 * s, h + 18 * s, OVL_RGBA(250, (unsigned)(204 - 58 * k), (unsigned)(52 - 22 * k), 255));
     ovl_rect(x - 5 * s, y - 5 * s, w + 10 * s, h + 10 * s, M_BLACK);
 }
 
@@ -4565,6 +4574,7 @@ void menu_draw(float w, float h)
         ovl_quad_soft(black, M_BLACK);
     }
     ovl_text(52 * s, 40 * s, 48 * s, M_WHITE, ui_text("Settings"));
+    ovl_text(500 * s, 62 * s, 38 * s, M_WHITE, ui_text(PAGE_NAMES[SUB_PAGE(page) ? P_PADS : page])); /* (the page shown, on the band) */
     char banner[600] = "";
     char status[512];
     net_status(status, sizeof status);
@@ -4595,7 +4605,7 @@ void menu_draw(float w, float h)
         }
     }
     /* the pages: their names down the left side, the one shown on purple; under them the L and R buttons that switch them */
-    float cat_size = 32 * s, cat_h = 62 * s, cat_step = 72 * s, cat_x = edge, cat_y = 188 * s, cat_w = 0;
+    float cat_size = 32 * s, cat_h = 62 * s, cat_step = 72 * s, cat_x = edge, cat_y = 186 * s, cat_w = 0;
     for (int i = 0; i < PAGES; i++)
     {
         float nw = text_w(PAGE_NAMES[i], cat_size);
@@ -4625,8 +4635,8 @@ void menu_draw(float w, float h)
         button_icon(cat_x + 14 * s + bw + 10 * s, by, bw, bh, s, HIT_NEXT, "R");
     }
     /* the rows */
-    float rx = cat_x + cat_w + 44 * s, ry = 188 * s, rw = w - edge - 26 * s - rx, rh = 60 * s, bar = 50 * s, size = 28 * s;
-    float band_y = h - 164 * s, help_y = band_y + 16 * s;
+    float rx = cat_x + cat_w + 44 * s, ry = 186 * s, rw = w - edge - 26 * s - rx, rh = 60 * s, bar = 50 * s, size = 28 * s;
+    float band_y = h - 180 * s, help_y = band_y + 14 * s; /* (the help: four lines at most, in the languages the menu has) */
     /* along the bottom, on black: the selected row's help and the keys; Restart game and Quit game, on every page (the
      * cursor goes there past the last row) */
     ovl_rect(0, band_y, w, h - band_y, M_BLACK);
@@ -4675,7 +4685,7 @@ void menu_draw(float w, float h)
         if (!free_view && !above && sel[page] < fit)
             *t0 = 0;
     }
-    float vx = rx + rw * 0.40f, ycur = ry, lean = bar * 0.42f;
+    float vx = rx + rw * 0.43f, ycur = ry, lean = bar * 0.42f;
     const char *on_text = ui_text("On"), *off_text = ui_text("Off");
     for (int pass = 0; pass < 2; pass++) /* (the row under the cursor last: its frame lies over its neighbours' edges) */
     {
@@ -4708,7 +4718,7 @@ void menu_draw(float w, float h)
             if (on && adjusting == r->id && !toggle) /* (chosen with A: Left / Right change it) */
                 snprintf(v, sizeof v, "< %s >", shown);
             else
-                snprintf(v, sizeof v, "%s", shown);
+                snprintf(v, sizeof v, "%s", toggle == 2 ? on_text : toggle ? off_text : shown);
             /* the right edge: a note in words; otherwise nothing for "now" (most rows) and a small amber square for "next start"
              * (the help line says so in words) */
             const char *tag = r->note[0] ? r->note : "";
@@ -4745,10 +4755,18 @@ void menu_draw(float w, float h)
                 ovl_rect(rx, y, rw, bar, on ? M_PURPLE : M_INK);
             else
                 slant(rx, y, vx - 34 * s - lean - rx, bar, lean, on ? M_PURPLE : M_INK);
-            ovl_text(lx, ty, size, M_WHITE, r->label);
+            char name[sizeof r->label + 4];
+            snprintf(name, sizeof name, "%s", r->label);
+            int name_room = (int)(((plain ? rx + rw : vx - 34 * s - lean) - 12 * s - lx) / (size / 2));
+            if (name_room > 3 && ui_text_columns(name) > name_room)
+            { /* (a mod's or a controller's name longer than the bar: cut short, not run over the value) */
+                name[ui_prefix_bytes(name, name_room - 3)] = 0;
+                strcat(name, "...");
+            }
+            ovl_text(lx, ty, size, M_WHITE, name);
             if (toggle)
             { /* the switch: yellow with its knob at the right when on, grey with it at the left when off */
-                int is_on = !strcmp(shown, on_text);
+                int is_on = toggle == 2;
                 float ow = text_w(on_text, size), fw = text_w(off_text, size), knob = bar - 20 * s;
                 float sw_w = (ow > fw ? ow : fw) + knob + 34 * s, sy = y + 6 * s, sh = bar - 12 * s;
                 edged(vx, sy, sw_w, sh, 3 * s, is_on ? M_YELLOW : OVL_RGBA(176, 182, 194, 255));

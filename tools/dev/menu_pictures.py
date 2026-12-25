@@ -11,10 +11,13 @@ checks nothing by itself. Linux and macOS (clang, Pillow, numpy).
 
 Usage: menu_pictures.py OUT_FOLDER [--language CODE[,CODE...]] [--size WxH[,WxH...]] [--scene NAME[,NAME...]]
                         [--pad N] [--list]
+       menu_pictures.py --check [--language ...] [--size ...] [--pad N]
   --language  the menu's language (SSBU_UI_LANGUAGE; default en; "all": every one in locales/)
   --size      the picture's size (default 1920x1080)
   --scene     only these scenes (--list names them)
   --pad N     LOBBYMENUTEST_PCPAD (a made-up GameCube adapter as player 1)
+  --check     no pictures: every page walked row by row, and each text that runs past the picture's edge or over
+              another text named (exit status 1 if any)
 A file per scene, language and size: OUT_FOLDER/<scene>-<language>-<W>x<H>.png."""
 import argparse
 import os
@@ -40,6 +43,15 @@ SCENES += [
     ('foot', ['key ESC', 'key UP']),
     ('quit', ['key ESC', 'key UP', 'key RIGHT', 'key ENTER']),
     ('typing', ['key ESC', 'key TAB 2', 'key DOWN', 'key ENTER']),
+    ('mods-list', ['key ESC', 'key TAB 5', 'key DOWN 6']),
+    ('pad-controllers', ['key ESC', 'key TAB']),
+    ('pad-controls', ['key ESC', 'key TAB', 'key ENTER']),
+    ('pad-customize', ['key ESC', 'key TAB', 'key ENTER', 'key ENTER']),
+    ('pad-buttons', ['key ESC', 'key TAB', 'key ENTER', 'key ENTER', 'key DOWN 2', 'key ENTER', 'key DOWN 2']),
+    ('pad-keys', ['key ESC', 'key TAB', 'key DOWN 3', 'key ENTER', 'key DOWN 3']),
+    ('pad-sticks', ['key ESC', 'key TAB', 'key ENTER', 'key ENTER', 'key DOWN 3', 'key ENTER']),
+    ('pad-rumble', ['key ESC', 'key TAB', 'key ENTER', 'key ENTER', 'key DOWN 4', 'key ENTER']),
+    ('pad-inputs', ['key ESC', 'key TAB', 'key ENTER', 'key ENTER', 'key DOWN 5', 'key ENTER']),
 ]
 
 
@@ -56,20 +68,34 @@ def build(folder):
     return exe
 
 
-def draw_list(exe, folder, commands, language, w, h, pad):
-    """The menu's shapes after the commands: (kind, numbers, colour, text) each."""
+def draw_lists(exe, folder, commands, language, w, h, pad, mods=0):
+    """The menu's shapes at each "picture" among the commands (one is added at their end if there is none): a list
+    each, of (kind, numbers, colour, text)."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('SSBU_')}
     env.update(SSBU_NET_UPNP='0', SSBU_UI_LANGUAGE=language)
     if pad:
         env['LOBBYMENUTEST_PCPAD'] = pad
+    if mods:
+        env['LOBBYMENUTEST_MODS'] = str(mods)
     run = tempfile.mkdtemp(dir=folder)
-    out = os.path.join(run, 'picture.txt')
-    script = '\n'.join(commands + ['picture %s %d %d' % (out, w, h), 'quit']) + '\n'
-    r = subprocess.run([exe], input=script, capture_output=True, text=True, encoding='utf-8', env=env, cwd=run, timeout=60)
+    if 'picture' not in commands:
+        commands = commands + ['picture']
+    files, script = [], []
+    for c in commands:
+        if c == 'picture':
+            files.append('picture%d.txt' % len(files))
+            c = 'picture %s %d %d' % (files[-1], w, h)
+        script.append(c)
+    r = subprocess.run([exe], input='\n'.join(script + ['quit']) + '\n', capture_output=True, text=True, encoding='utf-8', env=env,
+                       cwd=run, timeout=120)
     if 'error' in r.stdout.split('\n'):
         print('  (a command answered "error": %s)' % ' | '.join(commands))
+    return [read_shapes(os.path.join(run, f)) for f in files]
+
+
+def read_shapes(file):
     shapes = []
-    for line in Path(out).read_text(encoding='utf-8').split('\n'):
+    for line in Path(file).read_text(encoding='utf-8').split('\n'):
         if not line:
             continue
         kind = line[0]
@@ -187,6 +213,61 @@ class Painter:
         return self.Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8), 'RGB')
 
 
+def text_boxes(shapes):
+    """Each line of text drawn: (x0, y0, x1, y1, text)."""
+    boxes = []
+    for kind, n, _color, text in shapes:
+        if kind in 'TF':
+            for i, line in enumerate(text.split('\n')):
+                cols = sum(Painter.columns(ord(c)) for c in line)
+                if cols:
+                    boxes.append((n[0], n[1] + i * n[2], n[0] + cols * n[2] / 2, n[1] + (i + 1) * n[2], line))
+    return boxes
+
+
+def misfits(shapes, w, h):
+    """What does not fit: a line of text past the picture's edge, two lines of text over each other, or a name
+    running out of its slanted bar (a row's, a page's)."""
+    boxes, out = text_boxes(shapes), []
+    for kind, n, _color, _text in shapes:
+        if kind == 'S' and n[5] - n[1] < h / 8:   # (a bar: top left n[0], n[1]; its bottom edge ends at n[4], n[5])
+            for b in boxes:
+                if n[0] <= b[0] < n[4] and n[1] <= b[1] and b[3] <= n[5] + 1 and b[2] > n[4]:
+                    out.append('out of its bar: %r' % b[4])
+    for i, a in enumerate(boxes):
+        if a[2] > w + 0.5 or a[3] > h + 0.5:
+            out.append('past the edge: %r' % a[4])
+        for b in boxes[i + 1:]:
+            if a[0] < b[2] - 1 and b[0] < a[2] - 1 and a[1] < b[3] - 1 and b[1] < a[3] - 1:
+                out.append('%r over %r' % (a[4], b[4]))
+    return out
+
+
+def check(exe, folder, languages, sizes, pad):
+    """Every page walked down row by row in every language and size (the pages' names, each row under the cursor
+    with its help, Restart and Quit), no picture painted: prints what does not fit, returns how many."""
+    bad = 0
+    for language in languages:
+        for w, h in sizes:
+            seen = set()
+            custom = ['key ESC', 'key TAB', 'key ENTER', 'key ENTER']   # (a made-up controller's pages, and the keyboard's)
+            walks = [(name, ['key ESC'] + (['key TAB %d' % i] if i else []), pad) for i, name in enumerate(PAGES)]
+            walks += [('controllers (pad)', ['key ESC', 'key TAB'], '1'), ('customize', custom, '1'),
+                      ('keys', ['key ESC', 'key TAB', 'key DOWN 3', 'key ENTER'], '1')]
+            walks += [(name, custom + ['key DOWN %d' % (i + 2), 'key ENTER'], '1')
+                      for i, name in enumerate(('buttons', 'sticks', 'rumble', 'inputs'))]
+            for name, start, with_pad in walks:
+                walk = start + ['picture', 'key LEFT', 'picture', 'key RIGHT'] + ['key DOWN', 'picture'] * 45
+                for shapes in draw_lists(exe, folder, walk, language, w, h, with_pad, 14):
+                    for m in misfits(shapes, w, h):
+                        if (name, m) not in seen:
+                            seen.add((name, m))
+                            print('%s %dx%d %s: %s' % (language, w, h, name, m))
+            bad += len(seen)
+    print('%d texts do not fit' % bad if bad else 'every text fits (%s; %s)' % (', '.join(languages), ', '.join('%dx%d' % s for s in sizes)))
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('out', nargs='?')
@@ -195,14 +276,18 @@ def main():
     ap.add_argument('--scene', default='')
     ap.add_argument('--pad', default='')
     ap.add_argument('--list', action='store_true')
+    ap.add_argument('--check', action='store_true')
     a = ap.parse_args()
-    if a.list or not a.out:
+    if a.list or not (a.out or a.check):
         for name, commands in SCENES:
             print('%-18s %s' % (name, ' | '.join(commands)))
         return 0
     languages = sorted(p.stem for p in (ROOT / 'locales').glob('*.json')) if a.language == 'all' else a.language.split(',')
     sizes = [tuple(int(v) for v in s.split('x')) for s in a.size.split(',')]
     want = set(a.scene.split(',')) if a.scene else None
+    if a.check:
+        with tempfile.TemporaryDirectory() as folder:
+            return 1 if check(build(folder), folder, languages, sizes, a.pad) else 0
     os.makedirs(a.out, exist_ok=True)
     painter = Painter()
     with tempfile.TemporaryDirectory() as folder:
@@ -212,7 +297,9 @@ def main():
                 continue
             for language in languages:
                 for w, h in sizes:
-                    shapes = draw_list(exe, folder, commands, language, w, h, a.pad)
+                    mods = 14 if name.startswith('mods') else 0   # (the Mods page: made-up mods)
+                    pad = a.pad or ('1' if name.startswith('pad') else '')   # (the controller's pages: a made-up one)
+                    shapes = draw_lists(exe, folder, commands, language, w, h, pad, mods)[-1]
                     file = os.path.join(a.out, '%s-%s-%dx%d.png' % (name, language, w, h))
                     painter.paint(shapes, w, h).save(file)
                     print('%s: %d shapes' % (file, len(shapes)))
