@@ -389,10 +389,10 @@ public sealed partial class MainWindow : Window
     // that leaves, here and, where something was still held, at the next start before the mods are read.
     // The Downloads page stops one the same way, and the launcher stays open.
     CancellationTokenSource? _modStop;bool _closingAnyway,_modStopped;
-    CancellationToken ModStoppable()
+    CancellationToken ModStoppable(string name="")
     {
         // (what an earlier one left has to go first: a new note would take it for mods that were there before)
-        if(_project==null||!OpenSmash.Core.StoppedModJob.Clean(_project.Root)||!OpenSmash.Core.StoppedModJob.Begin(_project.Root))return default;
+        if(_project==null||!OpenSmash.Core.StoppedModJob.Clean(_project.Root)||!OpenSmash.Core.StoppedModJob.Begin(_project.Root,name:name))return default;
         _modStop=new();Surface.ModCanStop=true;return _modStop.Token;
     }
     void StopMod()
@@ -422,8 +422,12 @@ public sealed partial class MainWindow : Window
     }
     async Task AfterStoppedJob()
     {
-        if(_project is{} project&&OpenSmash.Core.StoppedModJob.Left(project.Root))await Task.Run(()=>OpenSmash.Core.StoppedModJob.Clean(project.Root));
+        // (a note that is still there: the launcher was ended while a mod installed. Closed anyway, it cleared up and left none.)
+        string? cut=null;
+        if(_project is{} project&&OpenSmash.Core.StoppedModJob.Left(project.Root)){cut=OpenSmash.Core.StoppedModJob.Name(project.Root);await Task.Run(()=>OpenSmash.Core.StoppedModJob.Clean(project.Root));}
+        _=Task.Run(()=>OpenSmash.Core.StoppedModJob.ClearOld());
         await CheckExternalChanges(atBoot:true);
+        if(cut!=null&&!_closed&&!Surface.HasPrompt)Surface.Alert("Not installed",cut==""?OpenSmash.Launcher.UiLocale.Text("A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods."):OpenSmash.Launcher.UiLocale.Format("{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.",cut));
     }
     /// <summary>a line of os_mods.py while it installs: how far it is and at what, for the strip along the window's bottom</summary>
     void ModProgress(string line,string name)

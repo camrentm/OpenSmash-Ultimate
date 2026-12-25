@@ -2655,6 +2655,8 @@
     "This mod is being installed. You can leave this page.": "正在安装该模组。你可以离开此页面。",
     "This one starts when the ones before it are done.": "前面的完成后就会开始。",
     "It is in Your mods now.": "它现在在“你的模组”里。",
-    "This mod is no longer installed.": "该模组已不再安装。"
+    "This mod is no longer installed.": "该模组已不再安装。",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "有一个模组没有安装：启动器在完成前关闭了。请在“浏览模组”中重新安装。",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} 没有安装：启动器在完成前关闭了。请在“浏览模组”中重新安装。"
   }
 }

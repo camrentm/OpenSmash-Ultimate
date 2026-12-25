@@ -26,7 +26,13 @@ public sealed partial class MainWindow
             string type = Get("type"), id = Get("modId"), name = Get("name");
             switch (type)
             {
-                case "ready": Surface.MarketplaceLoaded(); await PushMarketplaceState(); await TellMarketplaceJobs(); return;
+                case "ready":
+                    Surface.MarketplaceLoaded();
+                    // (the page starts unseen while the Mods menu is shown, perhaps while Python is still being set up: what the mods
+                    // tool can't say yet is no message over a page the player did not open. The mods are read again when setup is done.)
+                    try { if (_pythonStop == null) await PushMarketplaceState(); }
+                    catch (Exception error) when (Surface.CurrentView != "mods_browser" && error is InvalidOperationException or IOException or JsonException) { OpenSmash.Core.Updater.Log(RequireProject().Root, "mods for Browse mods: " + error.Message); }
+                    await TellMarketplaceJobs(); return;
                 case "escape": Surface.MarketplaceLeave(); return;
                 case "sound": Surface.MarketplaceSound(Get("name")); return;
                 case "detail": return;
@@ -91,7 +97,7 @@ public sealed partial class MainWindow
             try
             {
                 await MarketplaceStatus(id, "downloading", OpenSmash.Launcher.UiLocale.Format(type == "remove" ? "Removing {0}" : "Installing {0}", name), 0);
-                var stop = script == "os_mods.py" && type != "remove" ? ModStoppable() : default;
+                var stop = script == "os_mods.py" && type != "remove" ? ModStoppable(name) : default;
                 string result = await Python(script, arguments, line =>
                 {
                     if (script == "os_mods.py" && type != "remove") ModProgress(line, name);

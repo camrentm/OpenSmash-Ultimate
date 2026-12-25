@@ -2001,6 +2001,8 @@
     "This mod is being installed. You can leave this page.": "이 모드를 설치하는 중입니다. 이 페이지를 떠나도 됩니다.",
     "This one starts when the ones before it are done.": "앞의 모드가 끝나면 시작합니다.",
     "It is in Your mods now.": "이제 내 모드에 있습니다.",
-    "This mod is no longer installed.": "이 모드는 더 이상 설치되어 있지 않습니다."
+    "This mod is no longer installed.": "이 모드는 더 이상 설치되어 있지 않습니다.",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "모드가 설치되지 않았습니다. 끝나기 전에 런처가 닫혔습니다. 모드 찾아보기에서 다시 설치하세요.",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0}이(가) 설치되지 않았습니다. 끝나기 전에 런처가 닫혔습니다. 모드 찾아보기에서 다시 설치하세요."
   }
 }

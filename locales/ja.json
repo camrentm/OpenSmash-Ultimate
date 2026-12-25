@@ -2001,6 +2001,8 @@
     "This mod is being installed. You can leave this page.": "このMODをインストール中です。このページを離れてもかまいません。",
     "This one starts when the ones before it are done.": "前のものが終わると始まります。",
     "It is in Your mods now.": "「自分のMOD」に入りました。",
-    "This mod is no longer installed.": "このMODはもうインストールされていません。"
+    "This mod is no longer installed.": "このMODはもうインストールされていません。",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "MODはインストールされませんでした。完了前にランチャーが閉じました。「MODを探す」からもう一度インストールしてください。",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0}はインストールされませんでした。完了前にランチャーが閉じました。「MODを探す」からもう一度インストールしてください。"
   }
 }

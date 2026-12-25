@@ -2002,6 +2002,8 @@
     "This mod is being installed. You can leave this page.": "Este mod se está instalando. Puedes salir de esta página.",
     "This one starts when the ones before it are done.": "Este empieza cuando terminen los anteriores.",
     "It is in Your mods now.": "Ya está en Tus mods.",
-    "This mod is no longer installed.": "Este mod ya no está instalado."
+    "This mod is no longer installed.": "Este mod ya no está instalado.",
+    "A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "Un mod no se instaló: el launcher se cerró antes de terminar. Instálalo de nuevo desde Explorar mods.",
+    "{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.": "{0} no se instaló: el launcher se cerró antes de terminar. Instálalo de nuevo desde Explorar mods."
   }
 }

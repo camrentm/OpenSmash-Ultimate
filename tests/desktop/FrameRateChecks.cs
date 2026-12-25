@@ -131,6 +131,18 @@ static class FrameRateChecks
                 s.Navigate("mods_home"); await Task.Delay(900);
                 await Scene("Mods: Presets, opened", 6, i => s.Navigate(i % 2 == 0 ? "presets" : "mods_home"), 750);
                 s.Navigate("mods_home"); await Task.Delay(900);
+                // (a mod installs for minutes while the player waits on a page: what the launcher takes meanwhile, and whether it grows)
+                foreach (string page in new[] { "play", "mods_home", "mods_downloads" })
+                {
+                    if (only.Length > 0 && !only.Any("Mods: while a mod installs".Contains)) break;
+                    s.Navigate(page); s.OperationRunning = true; s.SetOperationLabel("Installing Dry Bowser"); await Task.Delay(3000);
+                    var me = Process.GetCurrentProcess(); me.Refresh(); long was = me.PrivateMemorySize64, made = GC.GetTotalAllocatedBytes(); int held = CardPictures.Held, painted = s.Painted; var used = me.TotalProcessorTime; double from = clock.Elapsed.TotalSeconds;
+                    for (int i = 0; i < 40; i++) { await Task.Delay(500); s.SetOperationProgress("Downloading Dry Bowser", i / 40f); }
+                    me.Refresh(); double took = clock.Elapsed.TotalSeconds - from;
+                    Console.WriteLine($"{"Mods: while a mod installs, " + page,-44} {took:0} s: {(me.TotalProcessorTime - used).TotalSeconds / took * 100:0}% of a processor, painted {(s.Painted - painted) / took:0} times a second, {(GC.GetTotalAllocatedBytes() - made) / took / 1024:0} KB made a second, private memory {(me.PrivateMemorySize64 - was) / 1048576.0:+0.0;-0.0} MB (now {me.PrivateMemorySize64 >> 20}), kept pictures {CardPictures.Held - held:+0;-0} (now {CardPictures.Held})");
+                    s.OperationRunning = false; s.InvalidateVisual();
+                }
+                s.Navigate("mods_home"); await Task.Delay(900);
                 // (Browse mods is a web page in a view of its own: from the press to the page being there, the first time and again)
                 foreach (string time in new[] { "first", "again" })
                 {
