@@ -2187,6 +2187,7 @@ def apply(tree, log=print):
             + (" - HDR mode: ARCropolis' HDR workspace, HewDraw Remix alone" if hdr_mode(state) else ""))
         return {"mods": on, "files": 0, "skipped": {}}
     if not on and not menu_button_wanted():
+        shutil.rmtree(os.path.join(tree.work, "menu_button"), ignore_errors=True)   # (made under the switch: not kept without it)
         sync_plugins(tree, log)
         shutil.copyfile(tree.vanilla_cfg, tree.cfg)
         os.makedirs(tree.work, exist_ok=True)
