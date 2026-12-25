@@ -33,8 +33,8 @@ int main(int n, char **a) {
         printf("%d\n", replay_stops(&now, &next, atoi(a[5]), atoi(a[6])));
         return 0;
     }
-    if (n > 2 && !strcmp(a[2], "on")) {         /* frame, the game's status, motion and its frame */
-        printf("%d\n", replay_goes_on(&s, 0, atoi(a[3]), atoi(a[4]), strtoull(a[5], NULL, 10), (float)atof(a[6])));
+    if (n > 2 && !strcmp(a[2], "on")) {         /* frame, the game's status, air or ground, motion and its frame */
+        printf("%d\n", replay_goes_on(&s, 0, atoi(a[3]), atoi(a[4]), atoi(a[5]), strtoull(a[6], NULL, 10), (float)atof(a[7])));
         return 0;
     }
     if (n > 2 && !strcmp(a[2], "told")) {
@@ -192,9 +192,10 @@ class ReplayScriptTests(unittest.TestCase):
             steps = [step(status, i, motion=air, situation=2) for i in range(5)] + [step(status, 5 + i, motion=ground, situation=0 if lands else 2) for i in range(5)]
             Path(file).write_bytes(struct.pack('<4sIII', b'OSRP', 1, 1, len(steps)) + b''.join(steps))
             return subprocess.run([self.exe, file, 'on'] + [str(v) for v in (frame,) + of], capture_output=True, text=True, timeout=30).stdout.strip()
-        self.assertEqual([says(476, 7, 476, air, 5), says(476, 4, 476, ground, 4)], ['1', '1'], 'a grenade is not pulled a second time, whichever of the two lands first')
-        self.assertEqual([says(143, 7, 143, air, 5), says(476, 7, 476, air, 5, lands=False)], ['0', '0'], 'an item is let go of; the next part of a move')
-        self.assertEqual([says(476, 7, 476, other, 5), says(476, 7, 476, air, 1), says(476, 7, 0, air, 5)], ['0'] * 3, 'another motion, another place in it, another move')
+        self.assertEqual([says(476, 7, 476, 0, air, 5), says(476, 4, 476, 2, ground, 4)], ['1', '1'], 'a grenade is not pulled a second time, whichever of the two lands first')
+        self.assertEqual([says(476, 7, 476, 0, other, 5, lands=False), says(476, 7, 476, 2, other, 5, lands=False)], ['1', '0'], 'only the game lands')
+        self.assertEqual([says(143, 7, 143, 2, air, 5), says(476, 7, 476, 2, air, 5, lands=False)], ['0', '0'], 'an item is let go of; the next part of a move')
+        self.assertEqual([says(476, 7, 476, 0, other, 5), says(476, 7, 476, 2, air, 1), says(476, 7, 0, 2, air, 5)], ['0'] * 3, 'another motion, another place in it, another move')
 
     def test_what_a_waiting_game_is_told(self):
         self.assertEqual(self.says('told', 'a b.osrp\np1=mario\r\n945\n'), 'a b.osrp|p1=mario|945')

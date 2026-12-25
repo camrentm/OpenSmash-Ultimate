@@ -185,13 +185,15 @@ static inline int replay_other_motion(const ReplayStep *now, int status, long lo
     return since >= REPLAY_OWN || (status == now->status && since >= 2) || !replay_own(now->status);
 }
 /* Whether the game's motion (it is at frame `at`) goes on in the recorded one: a special move that began in the air and lands has another
- * motion on the ground, and the recording lands a few frames before or after. Started anew in its middle, all that the move did until
+ * motion on the ground, and the recording lands a few frames before or after, or not at all before the move ends (situation: whether the
+ * game's fighter is on the ground or in the air). Started anew in its middle, all that the move did until
  * there would be done again at once, and a second grenade be in the hand. Any other motion is started anew: an item is only let go of then. */
 #define REPLAY_LANDS 8
-static inline int replay_goes_on(const ReplayScript *s, int player, long long frame, int status, uint64_t motion, float at) {
+static inline int replay_goes_on(const ReplayScript *s, int player, long long frame, int status, int situation, uint64_t motion, float at) {
     const uint64_t mask = 0xffffffffffull;
     const ReplayStep *now = replay_step(s, player, frame);
     if (!now || status != now->status || status < 476 || now->motion_frame < 1.5f || fabsf(now->motion_frame - at) >= 4) return 0;
+    if (!situation != !now->situation) return 1;   /* (0: on the ground) */
     for (int way = -1; way <= 1; way += 2)
         for (int i = 1; i <= REPLAY_LANDS; i++) {
             const ReplayStep *other = replay_step(s, player, frame + way * i);
