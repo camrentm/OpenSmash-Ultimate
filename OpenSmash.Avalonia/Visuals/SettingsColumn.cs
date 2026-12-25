@@ -98,7 +98,7 @@ public sealed partial class ClassicSurface
             if (to < 0 || to >= tabs.Length) Bump(key); else SideShow(tabs[to]);
             return true;
         }
-        if (key == Key.Escape) { CloseSettingsPage(); return true; }
+        if (key == Key.Escape) { if (!BackToPlay()) CloseSettingsPage(); return true; }   // (PlayReturn.cs)
         if (key != Key.Left) return null;
         if (HandleFocusKey(key)) return true;   // (Update and Storage: their buttons)
         _keys = true; CloseSettingsPage(); return true;

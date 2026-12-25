@@ -49,9 +49,12 @@ public sealed partial class ClassicSurface
         foreach (char c in text) if (!char.IsControl(c) && _board!.Text.Length < _board.Max) _board.Text += c;
     }
     void BoardDelete() { if (_board!.Fresh) { _board.Text = ""; _board.Fresh = false; } else if (_board.Text.Length > 0) _board.Text = _board.Text[..^1]; }
+    // Back on an empty room code leaves it, as that keyboard comes up by itself (PlayRoom.cs). In any other text back only takes letters away.
+    bool BoardBacksOut => _board is { Code: true, Text: "" };
     void BoardKeyDown(Key key)
     {
-        if (key == Key.Escape && _padKey) BoardDelete();
+        if (key == Key.Escape && _padKey && BoardBacksOut) { Sound(MenuSound.Back); CloseBoard(false); }
+        else if (key == Key.Escape && _padKey) BoardDelete();
         else if (key == Key.Escape) CloseBoard(false);
         else if (key == Key.Back) BoardDelete();
         else if (key == Key.F10 || key == Key.Enter && !_padKey) CloseBoard(true);
@@ -130,7 +133,7 @@ public sealed partial class ClassicSurface
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
             });
             _alpha = full; if (off) return;
-            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad => Key.Escape, "key:cancel" when _used == UsedLast.Keys => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
+            Key? key = id switch { "key:shift" when _used == UsedLast.Pad => Key.PageUp, "key:space" => Key.Space, "key:delete" when _used == UsedLast.Pad && !BoardBacksOut => Key.Escape, "key:cancel" when _used == UsedLast.Keys || _used == UsedLast.Pad && BoardBacksOut => Key.Escape, "key:done" => _used == UsedLast.Pad ? Key.F10 : Key.Enter, _ => null };
             if (key is { } does) PaintBadge(g, does, cx + 2 * k, cy + 2 * k, MathF.Round(26 * k));   // (PadSigns.cs)
             AddHit(id, cx, cy, wide, ch);
         }

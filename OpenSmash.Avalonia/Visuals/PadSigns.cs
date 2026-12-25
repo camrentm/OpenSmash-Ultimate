@@ -250,7 +250,7 @@ public sealed partial class ClassicSurface
         if (_board != null)
         {
             if (!pad) { does[Key.Enter] = "Done"; does[Key.Escape] = "Cancel"; return; }
-            does[Key.Enter] = "Select"; does[Key.Escape] = "Delete"; does[Key.F10] = "Done"; if (!_board.Code) does[Key.Space] = "Space bar";
+            does[Key.Enter] = "Select"; does[Key.Escape] = BoardBacksOut ? "Cancel" : "Delete"; does[Key.F10] = "Done"; if (!_board.Code) does[Key.Space] = "Space bar";
             return;
         }
         if (_folders is { } folders)
@@ -292,6 +292,7 @@ public sealed partial class ClassicSurface
         if (MarketplaceRemovable || mod) does[Key.Space] = "Remove";
         if (mod && _modLines[_sel - ModActionCount].Pick) does[Key.F10] = "Versions";
         if (PadQuits) does[Key.F10] = "Quit";
+        if (PresetToPlay != null) does[Key.F10] = "Play";   // (PresetsArtwork.cs)
         if (PadFindHere && _view != "mods") does[Key.F3] = "Search";   // (Mods has the button in its search box)
         if (PadJumps) does[Key.Home] = "Page";
     }
@@ -313,7 +314,7 @@ public sealed partial class ClassicSurface
                 case "play":
                     var choices = PlayChoices; if (choices.Length == 0) return false;
                     string on = choices[Math.Clamp(_sel, 0, choices.Length - 1)];
-                    return _playOpen == "" || MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == on && !i.On) != true;
+                    return on != "play:back" && (_playOpen == "" || MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == on && !i.On) != true);
                 case "news": return _news.Count > 0;
                 case "mods_browser": return _marketplaceReady && _marketplaceError == "";
                 case "setup_modding": return PluginActionIds[Math.Clamp(_sel, 0, PluginActionIds.Length - 1)] is var id && (id == "setup_log" || !_setupModding && !(id == "act:rebuild" && Busy));

@@ -35,7 +35,7 @@ public sealed partial class ClassicSurface
         if (_used != UsedLast.Pad) { _marketplace?.Focus(); _ = MarketplaceScript("window.__osm&&window.__osm.type()"); return; }
         OpenBoard("Search", text, 60, false, typed => _ = MarketplaceScript($"window.__osm&&window.__osm.type({JsonSerializer.Serialize(typed.Trim())})"), fresh: true);
     }
-    public void MarketplaceLeave() { BackSound(); Navigate("mods"); }
+    public void MarketplaceLeave() { BackSound(); GoBack(); }
     // The keys while the web view has not got the focus, and a controller's: the page moves its own pick.
     bool MarketplaceKey(Key key)
     {

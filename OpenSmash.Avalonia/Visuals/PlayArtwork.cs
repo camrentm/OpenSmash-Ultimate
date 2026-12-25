@@ -60,7 +60,16 @@ public sealed partial class ClassicSurface
         }
         Navigate("play");
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (MainWindow.Arena.cs: the install looked at again)
-        if (_playWas == "") _sel = !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));   // (the last one started, at first the large one)
+        if (_playWas == "") PickLastPlayed();
+    }
+    // The way that was played last, at first the large one: confirm twice starts it again.
+    void PickLastPlayed() => _sel = PlayedRanked() ? Math.Max(0, Array.IndexOf(PlayChoices, "play:open:arena")) : !_launched ? 0 : Math.Max(0, Array.IndexOf(PlayChoices, "play:open:" + (_lastHdr && HdrSupported ? "hdr" : _launchMode)));
+    // (launch_mode.txt knows nothing of SSBU Arena, whose starts leave their own file: GameStart.cs. The newer one is the last)
+    bool PlayedRanked()
+    {
+        if (!RankedShown || Project == null) return false;
+        try { string ranked = Project.PathIn("build", "work", "start_seconds_ranked.txt"), others = Project.PathIn("build", "launch_mode.txt"); return File.Exists(ranked) && (!File.Exists(others) || File.GetLastWriteTimeUtc(ranked) > File.GetLastWriteTimeUtc(others)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     bool ActivatePlayHit(string id)
@@ -70,8 +79,8 @@ public sealed partial class ClassicSurface
         switch (id)
         {
             case "play:back": OpenPlayMenu(MenuAbove(_playOpen)); return true;
-            case "play:vanilla:pad": Navigate("remap"); return true;
-            case "play:arena:board": Navigate("profile"); Activate("comp:tab:ranked"); return true;
+            case "play:vanilla:pad": OpenFromPlay("vanilla", id, "settings", () => Navigate("remap")); return true;   // (PlayReturn.cs)
+            case "play:arena:board": OpenFromPlay("arena", id, "profile", () => { Navigate("profile"); Activate("comp:tab:ranked"); }); return true;
             case "play:vanilla":
             case "play:mods":
                 if (!Busy) { SetLaunchMode(id == "play:vanilla" ? "vanilla" : "mods"); ActionRequested?.Invoke("play"); }
@@ -120,6 +129,7 @@ public sealed partial class ClassicSurface
             case Key.Enter:
                 string taken = choices.Contains(_hover) ? _hover : choices[at];
                 if (JustChanged(taken)) break;
+                if (taken == "play:back") { Bump(Key.Right); break; }   // (only something under way is shown: confirm is no way out)
                 if (_playOpen != "" && MenuOf(_playOpen, PlayMenus())?.Items.Any(i => i.Id == taken && !i.On) == true) Refuse(Key.Right);   // (not now: the help bar says why)
                 else Activate(taken);
                 break;
@@ -187,7 +197,7 @@ public sealed partial class ClassicSurface
             if (menu != null && _playOpen != "" && MenuOf(_playOpen, menus) is { } above) PaintPlayMenu(g, above, W, top, bottom, true, 1); else PaintPlayPanels(g, menus, W, top, bottom, true);
             return;
         }
-        if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); return; }
+        if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); CodeBoardComes(); return; }
         if (!into) e = 1 - e;
         if (H <= (Plain ? 700 : 1500) || g.OnCard) { PaintFlight(g, menus, menu, W, top, bottom, into, p, e); return; }
         // (without a graphics card a very large window, or any but a small one on a slow PC, has more points to fill than it can: what is under way is painted at half the size, which the eye does
