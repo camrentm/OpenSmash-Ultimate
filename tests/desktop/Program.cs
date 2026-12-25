@@ -133,6 +133,13 @@ if(args.Contains("--pad-tour"))
     try{PadTourChecks.Run(only,args[^1]=="--pad-tour"?"":args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--play-pad"))
+{   // (only Play and what it opens with a controller, PlayPadChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-play-pad-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PlayPadChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--input-fixture"))
 {
     Console.WriteLine("PROMPT");Console.WriteLine(Console.ReadLine());Console.WriteLine(Environment.GetEnvironmentVariable("SSBU_GUI_INSTALL"));return;
@@ -572,6 +579,7 @@ try
     PadFaultChecks.Run(root);
     PadSignChecks.Run(root);
     BrowseChecks.Run(root,null);
+    PlayPadChecks.Run(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
     SetupPadChecks.Run(root);

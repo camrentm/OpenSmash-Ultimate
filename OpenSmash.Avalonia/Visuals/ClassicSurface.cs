@@ -210,6 +210,7 @@ public sealed partial class ClassicSurface : Control
             if(changed && File.Exists(launch)) {string last=Reading(()=>File.ReadAllText(launch).Trim(),"");_launchMode=last=="vanilla"?"vanilla":"mods";_lastHdr=last=="hdr";_launched=true;}
             ShowSavedMods(project);PresetsReload();
             if(changed||!wasBuilt&&_built)LoadSettings();
+            if(changed&&!IsInstaller)PickLastPlayed();   // (PlayArtwork.cs)
         }
         UpdateNativeControls();InvalidateVisual();
     }
@@ -223,7 +224,7 @@ public sealed partial class ClassicSurface : Control
         if(_view=="mods"&&view!="mods")_modWas=_modBar==""&&_sel>=ModActionCount&&_modLines.ElementAtOrDefault(_sel-ModActionCount) is{Names.Length:>0} left?left.Names[0]:"";
         if(view!="mods")ModsFilterOff();
         PresetsEnter(view);   // (PresetsArtwork.cs)
-        _playOpen=_playFrom="";_roomAsking=null;   // (Play opens on its panels: PlayArtwork.cs)
+        _playOpen=_playFrom="";_roomAsking=null;ForgetPlayWay(view);   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(view=="setup")SetupFrom(_view);if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         ReplayLeave(view);   // (ReplayArtwork.cs)
@@ -450,9 +451,9 @@ public sealed partial class ClassicSurface : Control
         if(!IsInstaller&&_view=="mods_browser"&&!HasPrompt&&MarketplaceKey(e.Key)){e.Handled=true;return;}   // (Marketplace.cs)
         if(_view=="profile"&&_modal==null&&FighterPickKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(ReplayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (ReplayArtwork.cs)
-        if(e.Key==Key.Escape&&PresetsBack()){e.Handled=true;return;}   // (PresetsArtwork.cs)
+        if(e.Key==Key.Escape&&PresetsStepOut()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")Navigate(ParentView);InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter){if(_modal is{No:"",Mid:""})Activate("modal:yes");else ShowFocus();}e.Handled=true;return;}   // (one that only tells something: Enter closes it)
         if(!IsInstaller&&_view is "mods" or "setup_modding"&&!HasPrompt&&HandleModsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
@@ -484,10 +485,11 @@ public sealed partial class ClassicSurface : Control
         else if(id=="jobs:+")_jobs=Math.Min(64,_jobs+1);
         else if(ActivatePlayHit(id)) { }   // (PlayArtwork.cs)
         else if(ActivateNews(id)||ActivateProfile(id)||ActivateReplay(id)) { }   // (NewsArtwork.cs, ProfileArtwork.cs, ReplayArtwork.cs)
+        else if(id=="nav:back"&&BackToPlay()){}   // (PlayReturn.cs)
         else if(id=="nav:back"&&_view=="settings"&&_settingsOpen)CloseSettingsPage();
         else if(id=="nav:back"&&_view=="settings")OpenPlayPage();
         else if(id=="nav:back")Navigate(ParentView);
-        else if(id is "nav:mods" or "nav:news" or "nav:settings" or "nav:profile")Navigate(id[4..]);
+        else if(id is "nav:mods" or "nav:news" or "nav:settings" or "nav:profile"){_playWay=null;Navigate(id[4..]);}
         else if(id is "nav:play" or "brand")OpenPlayPage();
         else if(id=="act:back")Navigate("setup");
         else if(id=="act:continue") { if(Installed){OpenPlayPage();ActionRequested?.Invoke("project:ready");}else ActionRequested?.Invoke("close"); }
