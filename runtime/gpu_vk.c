@@ -5160,7 +5160,7 @@ void vk_match_wait(void) {
 }
 
 /* The start's last step (the makers run): the list opened, and the warm threads started on it. */
-/* SSBU_VK_COMPILE_MEM_MB=<n> (default 4096, 0: off): a pipeline whose compile takes the process's memory without end.
+/* SSBU_VK_COMPILE_MEM_MB=<n> (default 2048, 0: off): a pipeline whose compile takes the process's memory without end.
  * On an RTX 5070 Laptop (driver 596.49, 2026-12-25) two pipelines of the warm start's list (0b5c30ad and 03704bcb, one
  * pixel program, two vertex programs) never came back from vkCreateGraphicsPipelines: with one of them alone at the
  * driver the process grew by 3 GB a second, from 2.4 to 12.7 GB in 3.7 s, until a limit set for the run ended it (a run
@@ -5168,27 +5168,29 @@ void vk_match_wait(void) {
  * be taken back from the driver, so the process cannot be kept: when the process has grown by n MB since a pipeline
  * that has been at the driver for 1.5 s or more was first seen there, every such pipeline goes to vulkan_skip_auto.txt
  * (left out from the next start on, as a pipeline the driver crashed on) and the game ends with a message, before the
- * computer runs out of memory; under renderer = auto the next start takes Direct3D 11 (lost_note). Looked at five times a second, only while a compile is that old. */
+ * computer runs out of memory; under renderer = auto the next start takes Direct3D 11 (lost_note). Looked at ten times a second, only while a compile is 0.3 s old or more; the growth counts
+ * from there (counted from 1.5 s and with 4096 MB the game ended itself at 9.3 to 12.2 GB on that card, with several
+ * such pipelines at the driver together). */
 static DWORD WINAPI compile_mem_watch(void *limit_mb) {
     u64 limit = (u64)(uintptr_t)limit_mb << 20;
     static struct { u64 since, bytes; } seen[MAKING_SLOTS];
     for (;;) {
-        Sleep(200);
+        Sleep(100);
         u64 tick = GetTickCount64(), now = 0;
         LONG n = making_n < MAKING_SLOTS ? making_n : MAKING_SLOTS, over = -1;
         for (LONG i = 0; i < n; i++) {
             u64 since = making[i].since;
-            if (!making[i].busy || tick - since < 1500) { seen[i].since = 0; continue; }
+            if (!making[i].busy || tick - since < 300) { seen[i].since = 0; continue; }
             if (!now) now = private_bytes();
             if (seen[i].since != since) { seen[i].since = since; seen[i].bytes = now; continue; }
-            if (now >= seen[i].bytes + limit && making[i].busy && making[i].since == since) over = i;
+            if (tick - since >= 1500 && now >= seen[i].bytes + limit && making[i].busy && making[i].since == since) over = i;
         }
         if (over < 0) continue;
         char names[600];
         int at = 0;
         names[0] = 0;
         for (LONG i = 0; i < n; i++) {   /* (every compile that old: two of them were at the driver together) */
-            if (!seen[i].since || !making[i].busy || making[i].since != seen[i].since) continue;
+            if (!seen[i].since || !making[i].busy || making[i].since != seen[i].since || tick - seen[i].since < 1500) continue;
             u64 v = making[i].sum ? making[i].sum : making[i].vs;
             skip_add(v);
             if (at < (int)sizeof names - 80)
@@ -5211,7 +5213,7 @@ static void compile_mem_watch_go(void) {
     static LONG once;
     if (InterlockedExchange(&once, 1)) return;
     const char *e = getenv("SSBU_VK_COMPILE_MEM_MB");
-    long mb = e && *e ? atol(e) : 4096;
+    long mb = e && *e ? atol(e) : 2048;
     if (mb <= 0) return;
     HANDLE w = CreateThread(NULL, 0, compile_mem_watch, (void *)(uintptr_t)mb, 0, NULL);
     if (w) CloseHandle(w);
