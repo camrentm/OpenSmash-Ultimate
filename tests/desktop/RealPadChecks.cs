@@ -103,7 +103,7 @@ for line in sys.stdin:
         async Task<bool> Until(Func<bool> done, double seconds) { var c = Stopwatch.StartNew(); while (!done()) { if (c.Elapsed.TotalSeconds > seconds) return false; await Task.Delay(20); } return true; }
         async Task Part(string name, Func<Task> part)
         {
-            var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name); try { await part(); } catch (Exception e) { Check(false, $"{name}: {e}"); Picture("stopped"); if (s.HasPrompt) s.Activate("modal:no"); }
+            var c = Stopwatch.StartNew(); Console.WriteLine("-- " + name); try { await part(); } catch (Exception e) { Check(false, $"{name}: {e}"); Picture("stopped"); if (s.BoardText != null) s.Activate("key:cancel"); if (s.HasPrompt) s.Activate("modal:no"); }
             Console.WriteLine($"   ({c.Elapsed.TotalSeconds:0.0} s)");
         }
 
@@ -134,7 +134,7 @@ for line in sys.stdin:
                         if (!leads.TryGetValue((q.At, d), out var next)) { way = q.At == on ? d : q.First; break; }
                         else if (been.Add(next)) from.Enqueue((next, q.At == on ? d : q.First));
                 if (way == null) break;
-                await Press(way); leads[(on, way)] = On(); if (s.InColumn && !on.StartsWith("tab:")) await Press("right");   // (Left at the edge leads to the categories)
+                await Press(way); leads[(on, way)] = On(); if (s.CurrentView == "settings" && s.InColumn && !on.StartsWith("tab:")) await Press("right");   // (Left at the edge leads to the categories)
             }
             throw new Exception($"{to} is not reached from {first}: it ends on {On()} ({s.CurrentView}, {Asked()}; {string.Join(", ", leads.Select(l => $"{l.Key.Item1} {l.Key.Item2} {l.Value}"))})");
         }
