@@ -121,7 +121,7 @@ public sealed partial class ClassicSurface
         if (!_keys && !InColumn && _cant.ContainsKey(_hover)) return _hover;   // (a grey row is never the selected one, but it can be gone to and read)
         switch (_view)
         {
-            case "play": return _playSel;
+            case "play" or ModsHome: return _playSel;
             case "news": return _newsOpen ? _hover is "news:before" or "news:after" ? _hover : _newsOk || !NewsHasButton ? "news:ok" : "news:open" : "news:" + _newsSel;
             case "presets": return _presetFocus;
             case "profile": return _fighterPickOpen ? _spots.Keys.FirstOrDefault(k => k == _hover && k.StartsWith("comp:pick:")) ?? "comp:pick:" + FighterEntries().ElementAtOrDefault(_fighterSel) : _profSel;
@@ -176,7 +176,7 @@ public sealed partial class ClassicSurface
         if (_folders != null && of[0] == "folder" && of[1] == "row" && n >= 0 && n < _folders.Rows.Count) return (_folders.Rows[n].Name, list, _folders.Files != null && _folders.Marked.Contains(_folders.Rows[n].Path) ? true : null);
         switch (of[0])
         {
-            case "nav": string page = of[1]; return (T(page switch { "play" => "Play", "mods" => "Mods", "news" => "News", _ => "Settings" }), tab, page == _view);
+            case "nav": string page = of[1]; return (T(page switch { "play" => "Play", "mods" => "Mods", "news" => "News", _ => "Settings" }), tab, page == _view || page == "mods" && PartOf(_view) == page);
             case "tab" when n >= 0 && n < _settingsTabs.Length: return (T(TabLabel(n)), tab, n == _settingsTab);
             case "tabg" when n >= 0 && n < _settingsTabs.Length: return (T(TabGroup(n)), button, null);
             case "news" when n >= 0 && n < _news.Count: return (Joined(_news[n].Title, _news[n].Subtitle), list, null);
@@ -196,8 +196,11 @@ public sealed partial class ClassicSurface
                 if (of[0] == "modpick") return (Joined(m.Title, m.Variants.Length > 0 ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : ""), AutomationControlType.ComboBox, null);
                 if (of[0] == "modopen") return (Joined(m.Title, m.Meta), AutomationControlType.TreeItem, null);
                 return (Joined(m.Title, of[0] == "modrow" ? !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta : ""), tick, m.Enabled);
-            case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("Default") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
-            case "ps" when of[1] == "code" && _presets.Presets.FirstOrDefault(p => p.Id == _presetEdit) is { } code: return (Joined(T("Code patches"), T(of[2] switch { "auto" => "Auto", "on" => "On", _ => "Off" })), choice, code.CodePatches switch { true => "on", false => "off", _ => "auto" } == of[2]);
+            case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("In use") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
+            case "ps" when of[1] is "use" or "code" && _presets.Find(_presetEdit) is { } row:
+                bool use = of[1] == "use"; var names = use ? UseNames : CodeNames;
+                if (of.Length > 3 && n >= 0 && n < names.Length) return (Joined(T(use ? "Use this preset" : "Code patches"), T(names[n])), choice, PresetChoice("ps:" + of[1], row) == n);
+                return (use ? T("Use this preset") : Joined(T("Code patches"), T(names[PresetChoice("ps:code", row)])), use ? tick : AutomationControlType.ComboBox, use ? _presets.Default == row.Id : null);
             case "comp" when of[1] == "replay" && n >= 0 && n < _replayList.Count: return (ReplayTold(n), list, null);
             case "comp" when of[1] == "rdel" && n >= 0 && n < _replayList.Count: return (Joined(T("Delete"), ReplayTold(n)), button, null);
             case "comp" when of[1] == "rshow": return (T(ReplayShowNames[Math.Max(0, Array.IndexOf(ReplayShows, of[2]))]), choice, _replayShow == of[2]);
@@ -222,8 +225,10 @@ public sealed partial class ClassicSurface
                 if (id == "play:open:" + menu.Id) return (Joined(T(menu.Title), T(menu.Help)), button, null);
                 if (menu.Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } item) return (T(item.Label), button, null);
             }
+        if (HomeShown && !HasPrompt && ModsHomeMenu().Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } way) return (T(way.Label), button, null);
         bool? on = id.StartsWith("comp:tab:") ? (_boardTab == "" ? _profTab : _boardTab) == of[2] : id.StartsWith("setup:tab:") ? n == _setupTab : null;
-        if (id.StartsWith("ps:mod:")) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));
+        if (id.StartsWith("ps:mod:")) return (_saysOf.GetValueOrDefault(id, ""), list, null);
+        if (id.StartsWith(PickRow)) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));   // (PresetPicker.cs)
         return (_saysOf.GetValueOrDefault(id, ""), on != null ? tab : button, on);
     }
     readonly HashSet<string> _saysOn = [];
@@ -250,7 +255,8 @@ public sealed partial class ClassicSurface
             "replay" when _replay is { Frames.Count: > 0 } r => Sentences([T("Replay"), Joined([.. r.Players.Select((p, i) => Joined(ReplayName(r, i), FighterOf(p)))]), OpenSmash.Core.Arena.ReplayNames.Stage(r.Stage), _replayPlays ? "" : ReplayLength(ReplayFrameNow) + " / " + ReplayLength(r.Frames.Count)]),
             "replay" => Sentences([T("Replay"), T(_replayTrouble)]),
             "presets" => T("Presets"), "mods_browser" => T("Browse mods"), "setup_modding" => T("Plugins"),
-            "mods" => Joined(T("Mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
+            ModsHome => T("Mods"),
+            "mods" => Joined(T("Your mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
             "profile" => Sentences(new[] { T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : "", T(Community.Error) }.Concat(Leaders())),
             _ => "",
         };

@@ -284,6 +284,32 @@ namespace OpenSmash.Core.Arena
             }
         }
 
+        // (one match at a time: what is made ahead for one is most of what the next one needs)
+        static readonly SemaphoreSlim Making = new SemaphoreSlim(1);
+        /// <summary>makes a match's files ahead, so that it opens at once later. Nothing is read, and nothing said when it can't be done</summary>
+        public static async Task Prepare(string installDir, string replay, CancellationToken stop)
+        {
+            string build = ArenaReplays.Build(installDir); if (Made(build, replay, true) == null) await Make(installDir, build, replay, true, null, stop);
+        }
+        // the list, null where it could not be made, and why; tried: there is a tool for it
+        static async Task<(string List, string Said, bool Tried)> Make(string installDir, string build, string replay, bool ours, Action making, CancellationToken stop)
+        {
+            string wrapper = ours ? Path.Combine(build, Kept[0].Folder, "arena_replay.py") : null;
+            if (Tool(installDir, build, replay, wrapper) is not { } start) return (null, "SSBU Arena's replay tool or the game's files are not there", false);
+            making?.Invoke(); await Making.WaitAsync(stop);
+            try
+            {
+                if (Made(build, replay, ours) is { } already) return (already, null, true);
+                if (ours)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(wrapper));
+                    using var from = typeof(ReplayModels).Assembly.GetManifestResourceStream("OpenSmash.Core.arena_replay.py"); using var to = File.Create(wrapper); from.CopyTo(to);
+                }
+                string now = await Run(start, stop); return (Made(build, replay, ours), (ours ? "with OpenSmash's additions: " : "") + now, true);
+            }
+            finally { Making.Release(); }
+        }
+
         /// <summary>makes what is missing (the first time with a fighter some seconds to a minute) and reads it; null: there are no models for this match, and why</summary>
         public static async Task<(ReplayModels Models, string Why)> Load(string installDir, string replay, Action making, CancellationToken stop)
         {
@@ -294,16 +320,8 @@ namespace OpenSmash.Core.Arena
                 string list = Made(build, replay, with);
                 if (list == null)
                 {
-                    string wrapper = with ? Path.Combine(build, Kept[0].Folder, "arena_replay.py") : null;
-                    if (Tool(installDir, build, replay, wrapper) is not { } start) { said = "SSBU Arena's replay tool or the game's files are not there"; continue; }
-                    tried = true;
-                    if (with)
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(wrapper));
-                        using var from = typeof(ReplayModels).Assembly.GetManifestResourceStream("OpenSmash.Core.arena_replay.py"); using var to = File.Create(wrapper); from.CopyTo(to);
-                    }
-                    making?.Invoke(); string now = await Run(start, stop); list = Made(build, replay, with);
-                    if (list == null) { said = (said == null ? "" : said + "\n") + (with ? "with OpenSmash's additions: " : "") + now; continue; }
+                    string now; bool can; (list, now, can) = await Make(installDir, build, replay, with, making, stop); if (!can) { said = now; continue; }
+                    tried = true; if (list == null) { said = (said == null ? "" : said + "\n") + now; continue; }
                 }
                 stop.ThrowIfCancellationRequested();
                 var (models, why) = await Task.Run(() => Read(list, stop), stop);

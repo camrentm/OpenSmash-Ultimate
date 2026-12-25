@@ -49,6 +49,7 @@ public sealed partial class ClassicSurface
             "vanilla" => [[E([(207, 326), (92, 331), .. Bend(124, 172, 131, 133, 155, 97, 200, 78)]), E([(275, 70), (672, 70), (622, 306), (458, 313), (484, 190), .. Bend(300, 190, 286, 190, 280, 204, 270, 222)]),
                 E((75, 404), (210, 413), (217, 628), (28, 628)), E([(266, 509), .. Bend(398, 509, 413, 509, 417, 502, 419, 492), (431, 431), (594, 443), .. Bend(574, 536, 562, 594, 518, 628, 450, 628), (264, 628)])]],
             "mods" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 26), .. ArcLine(41, 31.5f, 6.5f, 230.3f, 259.4f), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],
+            "mods:page" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],   // (the piece without the knob that would lie under the tiles: ModsMenu.cs)
             "hdr:page" => [[HdrBolt()]],   // (PlayHdr.cs)
             "hdr" => [[P((30, 0), (7, 27), (20.5f, 27), (15, 48), (41, 18.5f), (27.5f, 18.5f))]],
             "arena" => [[Trophy(), TrophyHandle(1), TrophyHandle(-1)]],   // (PlayRanked.cs)
@@ -72,6 +73,8 @@ public sealed partial class ClassicSurface
             "pause" => [[Box(8, 4, 12, 40), Box(28, 4, 12, 40)]],
             "replays" => [[[.. ArcBand(24, 25, 18.5f, 5, -35, 292)]], [P((29, 12), (46, 6), (43, 24))], [P((18.5f, 16), (33, 25), (18.5f, 34))]],   // (an arrow back round a play sign)
             "hitbox" => [[Dot(24, 24, 22), Dot(24, 24, 15.5f)], [Dot(24, 24, 8.5f)]],
+            "wind:before" => [[P((24, 8), (2, 24), (24, 40)), P((46, 8), (24, 24), (46, 40))]], "wind:after" => [[P((2, 8), (24, 24), (2, 40)), P((24, 8), (46, 24), (24, 40))]],
+            "step:before" => [[P((35, 8), (13, 24), (35, 40))]], "step:after" => [[P((13, 8), (35, 24), (13, 40))]],
             "ko:before" => [[P((44, 5), (16, 24), (44, 43)), Box(5, 5, 7, 38)]], "ko:after" => [[P((4, 5), (32, 24), (4, 43)), Box(36, 5, 7, 38)]],
             "retry" => [[[.. ArcBand(24, 25, 16, 6.5f, -30, 280)]], [P((28, 14), (47, 5), (46, 24))]],
             "screen" => [[Box(2, 5, 44, 30), Box(6, 9, 36, 22)], [Box(19, 35, 10, 5), Box(11, 40, 26, 5)]],
@@ -109,7 +112,7 @@ public sealed partial class ClassicSurface
         "vanilla:pad" => "pad", "mods:list" => "list", "mods:presets" => "presets", "mods:get" => "get", "arena:board" => "board",
         "install" or "update" => "get", "uninstall" => "bin", "cancel" => "cancel", "skip" => "skip",
         "retry" or "fix" => "retry", "offline" => "screen", "signin" => "person", "about" => "about",
-        "folder" => "folder", "logs" => "send", "settings" or "arena:settings" => "gear", "setup" or "verify" => "retry", "origmenu" => "play", _ => "note",
+        "folder" => "folder", "logs" => "send", "settings" or "arena:settings" => "gear", "setup" or "verify" => "retry", "origmenu" => "play", var own and ("find" or "plug" or "share" or "list" or "presets") => own, _ => "note",
     } : "";
 
     static IEnumerable<GraphicsPath> MarkPaths(string kind, Func<float, float, PointF> at)

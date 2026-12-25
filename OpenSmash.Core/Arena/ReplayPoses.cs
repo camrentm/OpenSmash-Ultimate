@@ -31,12 +31,30 @@ namespace OpenSmash.Core.Arena
         {
             _actor = actor; _at = new int[r.Frames.Count]; var steps = new List<Step>(r.Frames.Count); var number = new List<int>(r.Frames.Count);
             for (int i = 0; i < _at.Length; i++) { _at[i] = -1; if (body(r.Frames[i]) is { } b) { _at[i] = steps.Count; steps.Add(new Step { Body = b, Facing = b.Facing < 0 ? -1 : 1, Weight = 1, From = -1 }); number.Add(i); } }
-            _steps = steps.ToArray(); Work(number);
+            _steps = steps.ToArray(); Known(number); Work(number);
             if (actor.Model.Names is { } names && Path(actor.Model.Folder).StartsWith("pickel_", StringComparison.Ordinal))
                 _limbs = Limbs.Select(l => (Array.IndexOf(names, l.Joint), Array.IndexOf(names, l.Far), l.Part, l.End)).Where(l => l.Item1 >= 0 && l.Item2 >= 0).Select(l => (l.Item1, l.Item2, l.Part, l.End, Below(l.Item1))).ToArray();
             static string Path(string folder) => System.IO.Path.GetFileName(folder ?? "") ?? "";
         }
         bool[] Below(int joint) => Enumerable.Range(0, _actor.Model.Parent.Length).Select(b => { for (int deep = 0; b >= 0 && deep < 1000; deep++, b = _actor.Model.Parent[b]) if (b == joint) return true; return false; }).ToArray();
+
+        // A motion the game has no animation for (it moves the body by code then, or the file's name for it is another): the last pose
+        // stays, and at the start the one that comes next, else they would be gone for these frames.
+        void Known(List<int> number)
+        {
+            ReplayBody last = null;
+            for (int t = 0; t < _steps.Length; t++)
+            {
+                if (t > 0 && number[t] != number[t - 1] + 1) last = null; var b = _steps[t].Body; if (_actor.Motion(b.Motion) != null) { last = b; continue; }
+                Missing[b.Motion & 0xffffffffff] = Missing.GetValueOrDefault(b.Motion & 0xffffffffff) + 1; var from = last;
+                for (int n = t + 1; from == null && n < _steps.Length; n++) if (_actor.Motion(_steps[n].Body.Motion) != null) from = _steps[n].Body;
+                var with = b.Copy(); (with.Motion, with.MotionFrame) = from != null ? (from.Motion, from.MotionFrame) : (Wait, 0); if (_actor.Motion(with.Motion) == null) continue; _steps[t].Body = last = with;
+            }
+        }
+        /// <summary>the motions of this match without an animation, and in how many frames</summary>
+        public readonly Dictionary<ulong, int> Missing = new Dictionary<ulong, int>();
+        /// <summary>the motion whose pose is shown in a frame, and where in it: the recorded one, or what stands in for it</summary>
+        public (ulong Motion, float Frame) Shown(int frame) { int at = frame >= 0 && frame < _at.Length ? _at[frame] : -1; return at < 0 ? (0, 0) : (_steps[at].Body.Motion, _steps[at].Body.MotionFrame); }
 
         void Work(List<int> number)
         {
@@ -89,6 +107,28 @@ namespace OpenSmash.Core.Arena
                 if (way == SwingSmash) _steps[t - 1].Swing = -36;     // (the frame before has the old facing yet)
                 for (int j = 0; j < way.Length && t + j < n && (j == 0 || Way(t + j) == Way(t) && !held[t + j]); j++) _steps[t + j].Swing = way[j];
             }
+        }
+
+        (int Frame, Matrix4x4[] Skin, float Facing, float Swing, bool There) _was = (-1, null, 0, 0, false), _next = (-1, null, 0, 0, false);
+        (int Frame, Matrix4x4[] Skin, float Facing, float Swing, bool There) Kept(int frame, int bones)
+        {
+            if (_was.Frame == frame) return _was; if (_next.Frame == frame) return _next;
+            var skin = new Matrix4x4[bones]; bool there = Pose(frame, skin, out float facing, out float swing); _was = _next; return _next = (frame, skin, facing, swing, there);
+        }
+        /// <summary>the same a part of the way to the next frame. A body that turns round at once does not do so slowly here</summary>
+        public bool Pose(int frame, float part, Matrix4x4[] skin, out float facing, out float swing)
+        {
+            var a = Kept(frame, skin.Length); (facing, swing) = (a.Facing, a.Swing); if (!a.There) return false;
+            var b = part > 0 ? Kept(frame + 1, skin.Length) : default; if (!b.There || b.Facing != a.Facing || Math.Abs(b.Swing - a.Swing) > 1.2f) { a.Skin.CopyTo(skin, 0); return true; }
+            swing += (b.Swing - a.Swing) * part;
+            for (int i = 0; i < skin.Length; i++)
+            {   // (half way between two very different turns a limb would shrink)
+                ref var x = ref a.Skin[i]; ref var y = ref b.Skin[i];
+                bool near = Close(x.M11 * y.M11 + x.M12 * y.M12 + x.M13 * y.M13, x.M11 * x.M11 + x.M12 * x.M12 + x.M13 * x.M13) && Close(x.M21 * y.M21 + x.M22 * y.M22 + x.M23 * y.M23, x.M21 * x.M21 + x.M22 * x.M22 + x.M23 * x.M23);
+                skin[i] = near ? Matrix4x4.Lerp(x, y, part) : part < .5f ? x : y;
+            }
+            return true;
+            static bool Close(float with, float self) => with >= self * .5f;
         }
 
         /// <summary>each bone from where it rests to where it is in this frame of the match, which way the body faces (1 or -1) and how far

@@ -7,6 +7,7 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 
 MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
+ClassicSurface.EmulatorsIn = (Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"), Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"));   // (not this PC's own: SetupChecks.cs)
 ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the launcher)
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
@@ -248,6 +249,13 @@ if(args.Contains("--setup-pad"))
     try{SetupPadChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
+if(args.Contains("--presets"))
+{   // (only Mods > Presets and Modded with one, PresetChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-presets-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{PresetChecks.Run(only,args[^1]=="--presets"?null:args[^1]);}finally{Directory.Delete(only,true);}
+    return;
+}
 if(args.Contains("--browse"))
 {   // (only what the launcher and Browse mods tell each other with a controller, BrowseChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-browse-").FullName;
@@ -344,6 +352,13 @@ try
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is ready to install.",1),"update: a copy ahead of the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","diverged",3,false).State=="available","update: a copy on another line than the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer OpenSmash is ready to install.",4),"update: a newer release, as before");
+    foreach(var (update,forced,begins) in new[]{((string?)null,(string?)null,true),("off",null,false),(" OFF ",null,false),(null,"0",false),("force","1",true)})
+    {   // (OPENSMASH_UPDATE=off: a copy made to test with stays what it is)
+        var before=(Environment.GetEnvironmentVariable("OPENSMASH_UPDATE"),Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"));
+        Environment.SetEnvironmentVariable("OPENSMASH_UPDATE",update);Environment.SetEnvironmentVariable("OPENSMASH_FORCED_UPDATE",forced);
+        try{Check(MainWindow.ForcedUpdateAtBoot("available",true)==begins&&!MainWindow.ForcedUpdateAtBoot("available",false)&&!MainWindow.ForcedUpdateAtBoot("uptodate",true),$"update: at the start with OPENSMASH_UPDATE={update}, OPENSMASH_FORCED_UPDATE={forced}: {(begins?"begins":"left to Settings")}");}
+        finally{Environment.SetEnvironmentVariable("OPENSMASH_UPDATE",before.Item1);Environment.SetEnvironmentVariable("OPENSMASH_FORCED_UPDATE",before.Item2);}
+    }
     Check(MainWindow.UpdateDecision("v0.5.6","identical",0,false).State=="uptodate","update: the release's own tree");
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false,newer:true).State=="uptodate","update: a launcher newer than the release is never taken back to it");
     Check(MainWindow.UpdateDecision("main","behind",0,false).State=="uptodate","update: the main channel ahead of main: up to date, as before");
@@ -605,13 +620,13 @@ try
         void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
         string At(){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();return (string)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_modBar",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;}
         surface.Navigate("play");At();surface.Navigate("mods");
-        Check(At()==""&&Picked()==6,"mods keys: the page opens on its first mod");
+        Check(At()==""&&Picked()==2,"mods keys: the page opens on its first mod");
         Go(Avalonia.Input.Key.Up);Check(At()=="modshow:all","mods keys: Up from the first mod goes to the line over the list");
         Go(Avalonia.Input.Key.Left);Check(At()=="modfind","mods keys: Left there goes to the search");
         Go(Avalonia.Input.Key.Up);Check(At()==""&&Picked()==0,"mods keys: Up again goes to the actions");
         Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
-        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==7,"mods keys: Down goes through the line over the list to the mods");
-        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, its tile is picked");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==3,"mods keys: Down goes through the line over the list to the mods");
+        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, the mod chosen last is picked");
         typeof(OpenSmash.Visuals.ClassicSurface).GetField("_openDropdownKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.SetValue(surface,"modpick:pack");
         Go(Avalonia.Input.Key.Escape);Check(surface.CurrentView=="mods","mods keys: Esc closes an open list of colors and stays on the page");
     }
@@ -643,7 +658,7 @@ try
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
-    Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
+    Check(surface.CurrentView=="mods_home","marketplace Back returns to the Mods menu");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
     {   // (what a download says stands on the page in words; the log only opens when it is asked for)
         void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}

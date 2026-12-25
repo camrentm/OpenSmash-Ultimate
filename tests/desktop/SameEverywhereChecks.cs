@@ -51,13 +51,16 @@ static class SameEverywhereChecks
         void Settings(string tab, bool rows) { s.Navigate("settings"); s.Activate("tab:" + Array.IndexOf(tabs, tab)); Step(); if (rows) Press("dpright"); }
         void Presets()
         {
-            s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 2; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:current"); Step(); }
+            s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 2; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:save"); Step(); }
+            foreach (int i in Enumerable.Range(0, 20)) if (((LaunchPresets)Get("_presets")!).Presets[1] is var filled && !filled.Mods.Contains("Mod " + i)) filled.Mods.Add("Mod " + i);
+            s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[1].Id);
         }
+        void InPreset(string row) { Presets(); Step(); Set("_presetFocus", row); }
 
         (string Name, Action Open)[] pages =
         [
             ("Play", () => s.Navigate("play")), .. new[] { "vanilla", "mods", "hdr", "arena", "vanilla/room" }.Select(m => ("Play's menu " + m, (Action)(() => { s.Navigate("play"); s.OpenPlayMenu(m); }))),
-            ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 8); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Presets", Presets),
+            ("the Mods menu", () => s.Navigate("mods_home")), ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Presets", Presets), ("a preset's use", () => InPreset("ps:use")), ("a preset's Add mods", () => InPreset("ps:add")), ("a preset's mod", () => InPreset("ps:mod:3")), ("a preset's code patches", () => InPreset("ps:code")),
             ("News", () => s.Navigate("news")), ("a post", () => { s.Navigate("news"); Step(); s.Activate("news:3"); }),
             ("Profile", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); }), ("the list of fighters", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); Step(); if (!(bool)Get("_fighterPickOpen")!) s.Activate("comp:fighter"); }),
             ("Yuzu room", () => s.Navigate("rooms")), .. new[] { "Game", "Controls", "Update" }.Select(t => ("Settings, " + t, (Action)(() => Settings(t, false)))), .. new[] { "Game", "Display & Graphics", "DLC", "Storage" }.Select(t => ("the rows of " + t, (Action)(() => Settings(t, true)))),
@@ -89,7 +92,7 @@ static class SameEverywhereChecks
                 Try("south", (sound, _, told) => told.Contains("A ") == (sound is "" or "Edge") ? "does not do what the help bar says" : null);
                 Try("north", (sound, moved, told) => told.Contains("Y ") != (moved || sound != "" || asked != "") ? "does not do what the help bar says" : null);
                 Try("west", (sound, moved, _) => (Get("_board") != null) != moved || sound != (moved ? "Choose" : "") ? "is not the search, or not heard as a choice" : null);
-                Try("start", (sound, moved, told) => told.Contains("Menu ") != (moved || sound != "") ? "does not do what the help bar says" : null);
+                Try("start", (sound, moved, told) => told.Contains("Menu ") != (moved || sound != "" || asked == "play") ? "does not do what the help bar says" : null);
             }
             Check(wrong.Count == 0, $"every button does on every page what it does on the others ({tried} presses){string.Concat(wrong.Select(w => "\n  " + w))}");
 
@@ -109,10 +112,11 @@ static class SameEverywhereChecks
             object? Row() => Get("_sel"); object? Line() => Get("_dropdownHoverIndex"); object? Focus() => Get("_presetFocus");
             foreach (string tab in new[] { "Game", "Display & Graphics", "Online" }) Round("the rows of " + tab, () => Settings(tab, true), Row, true, 20);
             Round("an open list in Settings", () => { Settings("Display & Graphics", true); s.Activate("set:" + Array.FindIndex((Array.ConvertAll(((Array)Get("_settings")!).Cast<object>().ToArray(), x => (string)x.GetType().GetField("Key")!.GetValue(x)!)), k => k == "pacing")); Set("_dropdownHoverIndex", 0); }, Line, true, 10);
-            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 3); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
+            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 1); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
             Round("the list of fighters", pages.First(p => p.Name == "the list of fighters").Open, () => Get("_fighterSel"), true, 90);
             Round("the presets", () => { Presets(); Step(); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); Set("_presetFocus", "ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); }, Focus, false, 4);
-            Round("the mods of a preset", () => { Presets(); Step(); Set("_presetFocus", "ps:mod:0"); }, Focus, false, 24);
+            Round("what is in a preset", () => InPreset("ps:use"), Focus, false, 24);
+            Round("the mods to add to a preset", () => { Presets(); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); Step(); s.Activate("ps:add"); }, () => Get("_hover"), true, 24); s.Activate("ps:ask:cancel"); Step();
             pads.List.Add(new(6, "XInput Controller #2", "xboxone", "0300fa67380700002647000000017802"));
             Round("the list of controllers", () => { Settings("Controls", true); Step(1); s.Activate("remap:pads"); Step(); Set("_remapFocus", "remap:pad:0"); }, () => s.RemapFocus, false, 4); pads.List.RemoveAt(1);
 

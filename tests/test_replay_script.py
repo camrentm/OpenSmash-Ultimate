@@ -1,0 +1,94 @@
+"""What the game's replay playback does with a recorded frame (runtime/replay_script.h), run on made-up recordings.
+
+    python -m unittest tests.test_replay_script
+"""
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CLANG = shutil.which('clang')
+
+PROGRAM = r'''
+#include "replay_script.h"
+int main(int n, char **a) {
+    ReplayScript s;
+    const char *why = replay_read(&s, a[1]);
+    if (why) { printf("%s\n", why); return 0; }
+    printf("%u %u\n", s.players, s.frames);
+    for (int i = 2; i + 4 < n; i += 5) {        /* player, frame, status, since, plain */
+        int p = atoi(a[i]);
+        long long f = atoll(a[i + 1]);
+        const ReplayStep *now = replay_step(&s, p, f), *next = replay_step(&s, p, f + 1);
+        if (!now || !next) { printf("none\n"); continue; }
+        printf("%d %g\n", replay_want(now, next, atoi(a[i + 2]), atoll(a[i + 3]), atoi(a[i + 4])), replay_rate(now->motion_frame, now->motion_frame, next->motion_frame));
+    }
+    return 0;
+}
+'''
+KEEP, ASK, LEAVE = '0', '1', '2'
+
+
+def step(status, motion_frame=0.0, there=1):
+    return struct.pack('<QfffffhbBBB6x', 0x123456789a, 1, 2, motion_frame, 30, 50, status, 1, 0, 3, there)
+
+
+@unittest.skipUnless(CLANG, 'needs clang')
+class ReplayScriptTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
+        source, cls.exe = os.path.join(cls.dir, 'try.c'), os.path.join(cls.dir, 'try.exe')
+        Path(source).write_text(PROGRAM)
+        r = subprocess.run([CLANG, '-O1', '-Wall', '-Werror', '-D_CRT_SECURE_NO_WARNINGS', '-I', str(ROOT / 'runtime'), source, '-o', cls.exe], capture_output=True, text=True)
+        if r.returncode:
+            raise AssertionError(r.stdout + r.stderr)
+
+    def play(self, steps, *asked, head=None):
+        """steps: one player's frames; asked: (frame, status, since, plain) -> what it says about each"""
+        file = os.path.join(self.dir, 'match.osrp')
+        Path(file).write_bytes((head or struct.pack('<4sIII', b'OSRP', 1, 1, len(steps))) + b''.join(steps))
+        r = subprocess.run([self.exe, file] + [str(v) for a in asked for v in (0,) + a], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.splitlines()
+
+    def wants(self, steps, *asked):
+        return [line.split()[0] for line in self.play(steps, *asked)[1:]]
+
+    def test_read(self):
+        self.assertEqual(self.play([step(0)] * 3), ['1 3'])
+        self.assertEqual(self.play([], head=b'nothing of it, but long'), ['is no recorded match'])
+        self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 2, 1, 1)), ['is of another version'])
+        self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 1, 9, 1)), ['is damaged'])
+        self.assertEqual(self.play([step(0)], head=struct.pack('<4sIII', b'OSRP', 1, 1, 2)), ['is cut short'])
+        self.assertEqual(self.play([step(0)], (0, 0, 9, 0), (1, 0, 9, 0))[1:], ['none', 'none'])
+
+    def test_a_move_is_asked_for_the_frame_before(self):
+        self.assertEqual(self.wants([step(0), step(0), step(39), step(39)], (1, 0, 99, 0), (2, 0, 99, 0), (3, 39, 1, 0)), [KEEP, ASK, KEEP])
+        self.assertEqual(self.wants([step(0), step(14)], (1, 14, 99, 0)), [KEEP], 'the game got there by itself')
+
+    def test_what_needs_the_other_fighter_is_not(self):
+        for status in (71, 73, 65, 70, 118, 182, 64, 230):
+            self.assertEqual(self.wants([step(0), step(status), step(status)], (1, 0, 99, 0), (2, 0, 99, 0)), [KEEP, KEEP], status)
+        self.assertEqual(self.wants([step(73), step(181)], (1, 73, 99, 0)), [ASK], 'a knockout is')
+
+    def test_a_status_lost_is_asked_for_again_but_not_all_the_time(self):
+        self.assertEqual(self.wants([step(4)] * 2, (1, 0, 99, 0), (1, 0, 3, 0), (1, 0, 0, 0)), [ASK, KEEP, LEAVE])
+        self.assertEqual(self.wants([step(181)] * 2, (1, 470, 99, 0)), [KEEP], 'nobody is knocked out twice')
+
+    def test_plain_or_away(self):
+        self.assertEqual(self.wants([step(0), step(39)], (1, 0, 99, 1)), [KEEP])
+        self.assertEqual(self.wants([step(0, there=0), step(39)], (1, 0, 99, 0)), [KEEP])
+
+    def test_a_motion_runs_as_fast_as_it_did(self):
+        frames = [step(39, f) for f in (0, 1, 1, 3, 0)]
+        self.assertEqual([line.split()[1] for line in self.play(frames, *((f, 39, 99, 0) for f in (1, 2, 3, 4)))[1:]], ['1', '0', '2', '1'])
+
+
+if __name__ == '__main__':
+    unittest.main()

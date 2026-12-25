@@ -36,7 +36,7 @@ public sealed partial class ClassicSurface
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
-    int ModActionCount=>6;
+    int ModActionCount=>ModActionIds.Length;
     // (2026-12-20) the list's search text and which mods it shows: all, the ones on, the ones off, the ones with a warning chip
     string _modFind="",_modShow="all";
     bool _modFindOn;   // (the search box was clicked: it shows its caret before a letter is typed)
@@ -51,11 +51,12 @@ public sealed partial class ClassicSurface
         base.OnTextInput(e);
         if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
         if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){string had=_roomTyped;RoomType(e.Text);if(_roomTyped!=had&&!_roomWrong)Sound(MenuSound.Type);e.Handled=true;return;}   // (PlayRoom.cs)
+        if(PresetPicking&&_modal==null&&e.Text is{Length:>0}&&!char.IsControl(e.Text[0])){PickSearch(_pickFind+e.Text);e.Handled=true;return;}   // (PresetPicker.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
     }
-    static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share","act:presets"];   // (the toolbar, in the order the keys walk it)
+    static readonly string[] ModActionIds=["act:add","act:check"];   // (the buttons over the list, in the order the keys walk them)
     float ModListTop=>(PresetNote()==""?268:296)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
     float ModListView=>Math.Max(2,MathF.Floor((ClientSize.Height-(StatusH+12)*_s-ModListTop)/_s/38))*38;   // (whole rows)
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
@@ -75,7 +76,8 @@ public sealed partial class ClassicSurface
     void PaintDetails(Graphics g,int W,int H)
     {
         PageSeen();   // (ModsArtwork.cs)
-        if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
+        if(_view=="play")PaintPlayPage(g,W,H);else if(_view==ModsHome)PaintModsHome(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
+        if(_view=="mods"&&ModsHeld&&_modBar==""&&_sel>=ModActionCount&&_modPart!="remove"&&_modPart!="folder")_help=PresetNote();   // (PresetsArtwork.cs: why nothing can be switched now)
     }
     Rectangle _editFitted;
     void FitSettingEdit(Rectangle rect)

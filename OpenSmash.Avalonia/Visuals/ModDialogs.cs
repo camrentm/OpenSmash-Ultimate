@@ -36,12 +36,13 @@ public sealed partial class ClassicSurface
     { _checkModsText = text; _checkModsUpdates = updates; _checkModsPrompt = true; InvalidateVisual(); }
 
     /// <param name="turnOff">turns off the mod the crash happened in; null: none was named, or it is off</param>
+    /// <param name="off">what that answer says</param>
     /// <param name="again">the same start can be tried again</param>
-    public void ShowGameFailure(GameEnd end, Action openLogs, Action? turnOff = null, bool again = false)
+    public void ShowGameFailure(GameEnd end, Action openLogs, Action? turnOff = null, bool again = false, string off = "Turn off the mod")
     {
         string start = HdrLaunch ? "hdr:play" : "play";
         var told = new Prompt { Title = end.Title, Body = end.Body, Small = end.Small, No = "Close" };
-        if (turnOff != null) (told.Yes, told.OnYes, told.Mid, told.OnMid) = ("Turn off the mod", turnOff, "Open logs", openLogs);
+        if (turnOff != null) (told.Yes, told.OnYes, told.Mid, told.OnMid) = (off, turnOff, "Open logs", openLogs);
         else if (again) (told.Yes, told.OnYes, told.Mid, told.OnMid) = ("Play again", () => ActionRequested?.Invoke(start), "Open logs", openLogs);
         else (told.Yes, told.OnYes) = ("Open logs", openLogs);
         // (the launcher can be in front of its game, NewsPageRequest, with a question open there: what waits for the answer would wait for good)

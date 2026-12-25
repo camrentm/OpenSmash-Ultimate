@@ -97,17 +97,15 @@ public sealed partial class MainWindow
         // (0.6.0) the forced update, as the Windows launcher's start screen and SSBU Arena's: a release copy updates at once at
         // its start, with no "Remind later" / "Don't show this again" popup (the game's update runs on the operation bar, PLAY
         // waits for it). Failed: the alert says why and the copy plays as it was (Settings > Update, or the next start, tries
-        // again); GitHub not answering: it plays as it is. The main channel, a git checkout or OPENSMASH_FORCED_UPDATE=0: the
+        // again); GitHub not answering: it plays as it is. The main channel, a git checkout, OPENSMASH_UPDATE=off or OPENSMASH_FORCED_UPDATE=0: the
         // update is in Settings > Update.
-        if(atBoot&&!_closed&&ForcedUpdateAtBoot(_updateStatus,_releaseCommit!=null,Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"))&&!Surface.GameRunning&&!Surface.OperationRunning
+        if(atBoot&&!_closed&&ForcedUpdateAtBoot(_updateStatus,_releaseCommit!=null)&&!Surface.GameRunning&&!Surface.OperationRunning
             &&!_playPreflight&&!Surface.StartingGame&&_startStop==null   // (Play was pressed while GitHub took its time: the start goes on, the update waits in Settings > Update)
             &&_project is {} mine&&!await Task.Run(()=>CompleteSave.GameRunning(mine.Root))&&!_closed&&!_playPreflight)   // (a game that another launcher or the script started: Windows' installer asks it to close)
             await ApplyUpdate();
     }
-    /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, the switch on</summary>
-    // OPENSMASH_UPDATE=off (Updater.Off, "skips everything", as the Windows launcher's start): no update by itself either. It was
-    // only read by the Windows launcher: a test copy started with it was updated all the same.
-    public static bool ForcedUpdateAtBoot(string status,bool releaseCopy,string? variable)=>status=="available"&&releaseCopy&&(variable??"").Trim()!="0"&&!Updater.Off;
+    /// <summary>(0.6.0) the boot check's answer starts the update by itself: an update available for a release copy, not switched off</summary>
+    public static bool ForcedUpdateAtBoot(string status,bool releaseCopy)=>status=="available"&&releaseCopy&&!Updater.Off&&(Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE")??"").Trim()!="0";
     /// <summary>(v0.5.7) what a check says, from GitHub's comparison of this copy with the update's ref (status, ahead_by).
     /// On a release (updateRef a tag, not a git checkout) a copy that is not the release's commit - newer than it or from
     /// another line - is "available", as the Windows launcher's release mode says (Updater.GameOutdated), and the update

@@ -80,12 +80,13 @@ static class PlayPadChecks
         Home(); s.OpenPlayMenu("arena"); Step(); s.Activate("play:arena:settings"); Step(); Say(s.CurrentView == "settings", "Ranked's Settings open"); Go("B", "play:arena:settings", "back from Ranked's settings", home: false);
 
         // ---- presets ----
-        Go("RADRA", "ps:new", "Presets from Play"); Go("A", "ps:ask:current", "a new preset starts on its main answer", home: false);
-        Go("UA", "key:q", "its name is typed on the screen", home: false); Press("south"); Go("S", "ps:ask:current", "and Done goes on to the main answer", home: false); Press("south");
-        Say(All().Presets is [{ Name: "q", Mods.Count: 9 }], "a preset of the mods that are on"); string first = "ps:sel:" + All().Presets[0].Id;
-        Go("D", first, "Down at the end of the list stays there", home: false);
-        Go("A", "ps:mod:0", "into its mods", home: false); Go("DA", "ps:mod:1", "one is switched off", home: false); Say(All().Presets[0].Mods.Count == 8, "it is off in the preset");
-        Go("B", first, "back is on the preset in the list", home: false); Say(Hint("Y") == "Delete" && Hint("Menu") == "Play", "the help bar says what the upper button and Start do");
+        Go("RADRA", "ps:new", "Presets from Play"); Go("A", "ps:ask:save", "a new preset starts on its main answer", home: false);
+        Go("UA", "key:q", "its name is typed on the screen", home: false); Press("south"); Go("S", "ps:ask:save", "and Done goes on to the main answer", home: false); Press("south");
+        Say(All().Presets is [{ Name: "q", Mods.Count: 0 }] && At() == "ps:add", "a new preset has no mods, and Add mods is next"); string first = "ps:sel:" + All().Presets[0].Id;
+        Go("AADADAS", "ps:add", "three mods are ticked, and Start adds them", home: false); Say(All().Presets[0].Mods.Count == 3, "they are in the preset");
+        Go("B", first, "back is on the preset in the list", home: false); Go("D", first, "Down at the end of the list stays there", home: false);
+        Go("A", "ps:use", "into it", home: false); Go("DDY", "ps:mod:0", "one is taken out", home: false); Say(All().Presets[0].Mods.Count == 2 && !s.HasPrompt, "at once");
+        Go("B", first, "back is on the preset in the list again", home: false); Say(Hint("Y") == "Delete" && Hint("Menu") == "Play", "the help bar says what the upper button and Start do");
         Go("B", "play:mods:presets", "and again on Modded's tile", home: false);
         asked.Clear(); Go("AS", first, "Start plays the chosen preset", home: false); Say(asked.Contains("play") && All().Default == All().Presets[0].Id && s.LaunchMode == "mods", "it is the one Modded plays from now on");
         asked.Clear(); Go("U", "ps:new", "Up is the bar for a new one", home: false); Go("S", "ps:new", "where Start does nothing", home: false); Say(asked.Count == 0 && Hint("Menu") == "", "and is not shown");

@@ -32,6 +32,7 @@ namespace OpenSmash.Core.Arena
         /// <summary>past the blast zone, until the platform brings them back: the game keeps them there for a second (its states 181 and 470)</summary>
         public bool Out => Status == 181 || Status == 470;
         public ReplayHit[] Hits; public ReplayHurt[] Hurts;
+        public ReplayBody Copy() => (ReplayBody)MemberwiseClone();
     }
 
     /// <summary>a projectile or an item</summary>
@@ -40,6 +41,7 @@ namespace OpenSmash.Core.Arena
         public uint Id; public int Kind, Category, Owner, Facing; public float X, Y, MotionFrame, Scale; public ulong Motion; public ReplayHit[] Hits;
         /// <summary>how far it is turned as seen from the side, in degrees</summary>
         public float Turn;
+        public ReplayObject Copy() => (ReplayObject)MemberwiseClone();
     }
 
     public sealed class ReplayLine
@@ -53,6 +55,8 @@ namespace OpenSmash.Core.Arena
     {
         /// <summary>the game's own count, and this frame's place in the file</summary>
         public int Number, At;
+        /// <summary>how far it is on the way to the next frame, 0 to under 1 (Between)</summary>
+        public float Part;
         /// <summary>each player's fighter; null: not in this frame</summary>
         public ReplayBody[] Main;
         /// <summary>the players' other bodies (Nana, the Trainer's next Pokemon): whose, and the body; null: none</summary>
@@ -62,6 +66,53 @@ namespace OpenSmash.Core.Arena
         public ReplayObject[] Objects = Array.Empty<ReplayObject>();
         public ReplayBody Of(int player) => player < Main.Length && Main[player] != null ? Main[player] : Others?.FirstOrDefault(o => o.Player == player).Body;
         public bool Shows(ReplayLine line, int at) => Number >= line.FirstFrame && (at >= 64 || (LinesOn & (1UL << at)) != 0);
+
+        // (more in one frame than any launch: they were put there, by a respawn or a warp)
+        const float Jump = 24;
+        /// <summary>the match a part of the way from one frame to the next: the game wrote 60 a second, a screen shows more, and slow
+        /// motion needs what lies between them. What comes, goes or is put somewhere else stays as it is in the first of the two</summary>
+        public static ReplayFrame Between(ReplayFrame a, ReplayFrame b, float t)
+        {
+            if (!(t > 0) || b == null || a == b) return a;
+            return new ReplayFrame
+            {
+                Number = a.Number, At = a.At, Part = Math.Min(t, .999f), LinesOn = a.LinesOn, Lines = a.Lines == b.Lines || a.Lines.Length != b.Lines.Length ? a.Lines : a.Lines.Select((l, i) => Moved(l, b.Lines[i])).ToArray(),
+                Main = a.Main.Select((m, i) => i < b.Main.Length ? Body(m, b.Main[i]) : m).ToArray(),
+                Others = a.Others?.Select(o => (o.Player, Body(o.Body, b.Others?.FirstOrDefault(n => n.Body.Slot == o.Body.Slot).Body))).ToList(),
+                Objects = a.Objects.Length == 0 ? a.Objects : a.Objects.Select(o => Thing(o, Array.Find(b.Objects, n => n.Id == o.Id))).ToArray(),
+            };
+            float Mix(float x, float y) => x + (y - x) * t;
+            bool Near(float x, float y, float x1, float y1) => Math.Abs(x1 - x) < Jump && Math.Abs(y1 - y) < Jump;
+            float[] Moved(float[] l, float[] n) => l == n || !Near(l[0], l[1], n[0], n[1]) ? l : new[] { Mix(l[0], n[0]), Mix(l[1], n[1]), Mix(l[2], n[2]), Mix(l[3], n[3]) };
+            ReplayHit[] Hits(ReplayHit[] h, ReplayHit[] n, float dx, float dy)
+            {   // (without the same ones in the next frame they go along with whose they are)
+                var to = (ReplayHit[])h.Clone();
+                for (int i = 0; i < to.Length; i++)
+                    if (n.Length == h.Length && Near(h[i].X, h[i].Y, n[i].X, n[i].Y)) (to[i].X, to[i].Y, to[i].X2, to[i].Y2, to[i].R) = (Mix(h[i].X, n[i].X), Mix(h[i].Y, n[i].Y), Mix(h[i].X2, n[i].X2), Mix(h[i].Y2, n[i].Y2), Mix(h[i].R, n[i].R));
+                    else { to[i].X += dx; to[i].X2 += dx; to[i].Y += dy; to[i].Y2 += dy; }
+                return to;
+            }
+            ReplayBody Body(ReplayBody m, ReplayBody n)
+            {
+                if (m == null || n == null || m.Out != n.Out || !Near(m.X, m.Y, n.X, n.Y)) return m;
+                var to = m.Copy(); (to.X, to.Y, to.Shield) = (Mix(m.X, n.X), Mix(m.Y, n.Y), Mix(m.Shield, n.Shield)); to.Hits = Hits(m.Hits, n.Hits, to.X - m.X, to.Y - m.Y); to.Hurts = (ReplayHurt[])m.Hurts.Clone();
+                for (int i = 0; i < to.Hurts.Length; i++)
+                {
+                    ref var h = ref to.Hurts[i];
+                    if (n.Hurts.Length == to.Hurts.Length && n.Hurts[i] is var g && g.Part == h.Part) (h.X, h.Y, h.X2, h.Y2, h.R) = (Mix(h.X, g.X), Mix(h.Y, g.Y), Mix(h.X2, g.X2), Mix(h.Y2, g.Y2), Mix(h.R, g.R));
+                    else { h.X += to.X - m.X; h.X2 += to.X - m.X; h.Y += to.Y - m.Y; h.Y2 += to.Y - m.Y; }
+                }
+                return to;
+            }
+            ReplayObject Thing(ReplayObject o, ReplayObject n)
+            {
+                if (n == null || n.Kind != o.Kind || n.Category != o.Category || !Near(o.X, o.Y, n.X, n.Y)) return o;
+                float turn = n.Turn - o.Turn; turn -= 360 * MathF.Round(turn / 360); float on = n.MotionFrame - o.MotionFrame;
+                var to = o.Copy(); (to.X, to.Y, to.Scale) = (Mix(o.X, n.X), Mix(o.Y, n.Y), Mix(o.Scale, n.Scale)); if (o.Facing == n.Facing) to.Turn = o.Turn + turn * t;
+                if (o.Motion == n.Motion && on > 0 && on < 4) to.MotionFrame += on * t;
+                to.Hits = Hits(o.Hits, n.Hits, to.X - o.X, to.Y - o.Y); return to;
+            }
+        }
     }
 
     public sealed class ReplayPlayer
