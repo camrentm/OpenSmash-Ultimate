@@ -21,12 +21,21 @@ public sealed partial class MainWindow
     // Settings > Update > BUILD GAME + LAUNCHER (main's update:build). The game is built in place
     // (Windows: tools/rebuild-all.ps1 -GameOnly; elsewhere tools/build_game.py), then the launcher is rebuilt and
     // restarted by the same helper an update uses, when the .NET SDK is installed.
+    /// <summary>a game that another launcher or the script started, or that was open before this launcher, has the files: said, true</summary>
+    async Task<bool> GameElsewhere()
+    {
+        string root=RequireProject().Root;if(!await Task.Run(()=>CompleteSave.GameRunning(root)))return false;
+        if(!_closed)Surface.Alert("Close the game","Close the game, then try again.");
+        return true;
+    }
+
     // Settings > Storage > Move to another drive. It takes minutes, in which nothing may read or build those files: the page and the bar
     // at the bottom say so, Play waits, and the launcher stays open.
     async Task MoveStorage(string target)
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game, then try again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling||_shaderCancel!=null){Surface.Alert("Not done yet","Wait until this is done, then try again.");return;}
+        if(await GameElsewhere()||_updateBusy||Surface.OperationRunning||_closed)return;
         Surface.SetOperationLabel("Moving game files");Surface.OperationRunning=true;Surface.MovingStorage(target);string where="",failure="";
         using(WorksAlone())   // (WindowsChrome.cs)
         try{where=await Python("data_location.py","--move",target);}
@@ -46,6 +55,7 @@ public sealed partial class MainWindow
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before building again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling)return;
+        if(await GameElsewhere()||_updateBusy||Surface.OperationRunning||_closed)return;
         var p=RequireProject();
         string script=p.PathIn("tools",p.Platform==DesktopPlatform.Windows?"rebuild-all.ps1":"build_game.py");
         if(!File.Exists(script)){Surface.Alert("Something went wrong",OpenSmash.Launcher.UiLocale.Format("This file is missing: {0}",script));return;}

@@ -169,7 +169,10 @@ static class LongRunChecks
         using var game = Process.Start(new ProcessStartInfo(In("build-linux/ssbu"), "60") { WorkingDirectory = root })!; Thread.Sleep(300);
         var window = Opened(root); Do(window, "CheckUpdates", true, false);
         Check(!File.Exists(In("updated")) && Field<string>(window.Surface, "_updateState") == "available" && !window.Surface.HasPrompt, "update: a launcher opened beside a running game shows it, and does not install it under the game"); window.Close();
-        game.Kill(); game.WaitForExit(); File.Delete(In("updated")); window = Opened(root); Do(window, "CheckUpdates", true, false);
+        window = Opened(root); File.WriteAllText(In("tools/build_game.py"), "open('built','w')\n"); File.WriteAllText(In("tools/data_location.py"), "open('moved','w')\n");
+        foreach (var (what, method, with, left) in new (string, string, object?[], string)[] { ("Update", "ApplyUpdate", [], "updated"), ("Rebuild", "RebuildAll", [], "built"), ("Move", "MoveStorage", [root], "moved") })
+        { Do(window, method, with); Check(Says(window.Surface) == "Close the game" && !File.Exists(In(left)), "update: " + what + " beside a running game says to close it first"); window.Surface.Activate("modal:yes"); }
+        window.Close(); game.Kill(); game.WaitForExit(); File.Delete(In("updated")); window = Opened(root); Do(window, "CheckUpdates", true, false);
         Check(File.Exists(In("updated")), "update: without a game it begins as before"); window.Close(); Environment.SetEnvironmentVariable("OPENSMASH_UPDATE_CHANNEL", "main");
     }
 
