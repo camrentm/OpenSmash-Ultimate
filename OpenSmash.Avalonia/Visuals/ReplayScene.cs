@@ -327,7 +327,9 @@ sealed class ReplayPainter
             var full = picture.Sizes[0]; float ux = (ub * bx + uc * cx) * full.W, uy = (ub * by + uc * cy) * full.W, vx = (vb * bx + vc * cx) * full.H, vy = (vb * by + vc * cy) * full.H, most = Math.Max(ux * ux + vx * vx, uy * uy + vy * vy);
             int size = most > 1 && float.IsFinite(most) ? Math.Min(picture.Sizes.Count - 1, (int)(.5f * MathF.Log2(most) + .35f)) : 0; (tw, th, points) = picture.Sizes[size]; through = p.Look != ModelLook.Solid;
         }
-        var bs = SampleX * bx + SampleY * by; var cs = SampleX * cx + SampleY * cy; var zs = bs * zb + cs * zc; var one = Vector128<float>.One; var none = Vector128<float>.Zero; float dz = bx * zb + cx * zc;
+        var bs = SampleX * bx + SampleY * by; var cs = SampleX * cx + SampleY * cy; var zs = bs * zb + cs * zc; var one = Vector128<float>.One; var none = Vector128<float>.Zero; 
+        // (a see-through piece often lies right on the solid one it belongs to, as the fur on Donkey Kong's back does: it counts as a little nearer)
+        float nearer = p.Look == ModelLook.Blend && !layer ? .03f : 0;
         // (each edge's own reach, for where a row begins and ends)
         float bPad = .375f * (Math.Abs(bx) + Math.Abs(by)), cPad = .375f * (Math.Abs(cx) + Math.Abs(cy)), sx = bx + cx, sPad = bPad + cPad;
         for (int y = top; y <= bottom; y++)
@@ -341,7 +343,7 @@ sealed class ReplayPainter
             {
                 float pb = b0 + bx * x, pc = c0 + cx * x; var vb4 = Vector128.Create(pb) + bs; var vc4 = Vector128.Create(pc) + cs;
                 var inside = Vector128.GreaterThanOrEqual(vb4, none) & Vector128.GreaterThanOrEqual(vc4, none) & Vector128.LessThanOrEqual(vb4 + vc4, one); if (inside == none) continue;
-                float z = a.Z + pb * zb + pc * zc; var z4 = Vector128.Create(z) + zs; ref var was = ref Unsafe.Add(ref deep, x);
+                float z = a.Z + pb * zb + pc * zc + nearer; var z4 = Vector128.Create(z) + zs; ref var was = ref Unsafe.Add(ref deep, x);
                 inside &= Vector128.GreaterThan(z4, was); if (inside.AsUInt32() == Vector128<uint>.Zero) continue;
                 uint colour = points == null ? 0xffb0b0b0 : ModelTexture.At(points, tw, th, a.U + pb * ub + pc * uc, a.V + pb * vb + pc * vc, layer);
                 uint alpha = colour >> 24; if (through || layer) { if (alpha < 8) continue; } else alpha = 255; if (p.Look == ModelLook.Cut) { if (alpha < 128) continue; alpha = 255; }

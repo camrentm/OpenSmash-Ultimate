@@ -7,11 +7,14 @@ and writes models, motions and the match's list, with the same arguments as this
 own viewer does not use:
   - every picture's alpha, and looks.txt beside each model: one line per mesh, "<look> <sides>", look: solid, cut (seen through
     along its edges), blend (mixed with what is behind), sides: front or both
-  - motions whose tracks are written frame by frame, without compression
+  - motions whose tracks are written frame by frame, without compression, and what is shown or hidden for a whole motion (0x2..)
+  - the parts no motion starts without (Mario's hair, Steve's eyes), and the parts of a stage that also cast its shadow (Smashville's floor)
 The files get names and a folder of their own, SSBU Arena's are left as they are. Nothing made here is ever uploaded.
 
     OPENSMASH_ARENA_TOOLS=<SSBU Arena>/tools/replay python arena_replay.py --arc <data.arc> --out <folder> --replay <file.ssbv>
 """
+import contextlib
+import io
 import os
 import re
 import struct
@@ -46,6 +49,7 @@ def look_of(material):
 
 
 mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
+bool_track, vec4_track, wait_visibility = arena.bool_track, arena.vec4_track, arena.wait_visibility
 
 
 def mesh_data_and_looks(files, *a, **k):
@@ -54,6 +58,8 @@ def mesh_data_and_looks(files, *a, **k):
     meshes = mesh_data(files, *a, **k)
     for m in meshes:
         m['look'] = 'blend front' if m.get('layer') else looks.get(m['material'], 'solid both')
+        if m['tex'] and m['name'].lower().startswith('shadowcast'):      # (left out by its name, but it has a picture: it is seen too)
+            m['name'] = 'seen_' + m['name']
     return meshes
 
 
@@ -75,7 +81,41 @@ def decode_any_track(data, flags, frame_count):
     return decode_track(data, flags, frame_count)
 
 
+def once_for_all(flags):              # 0x2..: one value for the whole motion, as 0x5..
+    return flags & 0xff | 0x500 if flags >> 8 == 2 else flags
+
+
+def bool_any_track(data, flags, count):
+    return bool_track(data, once_for_all(flags), count)
+
+
+def vec4_any_track(data, flags, frame_count):
+    return vec4_track(data, once_for_all(flags), frame_count)
+
+
+def shown_standing(arc, tree, fighter):
+    """what a fighter shows standing, and with it the parts its standing motion does not name and no motion starts without"""
+    from brawl import ssbh
+    shown = wait_visibility(arc, tree, fighter)
+    try:
+        files = arena.Files(arc, tree, 'fighter/%s/c00' % fighter, 'fighter/%s/motion/body/c00' % fighter)
+        listed, always_there = files.get('motion_list.bin'), {}
+        for name in {r[0] & arena.M40 for r in arena.motion_rows(listed).values() if r} if listed else ():
+            with contextlib.redirect_stdout(io.StringIO()):      # (it speaks of every file it cannot unpack)
+                data = files.get(name)
+            anim = ssbh.parse(data)[2] if data else {'groups': []}
+            for node in (n for g in anim['groups'] if g['type'] == 2 for n in g['nodes']):
+                t = node['tracks'][0]
+                b = arena.bool_track(anim['buffer'][t['data_offset']:t['data_offset'] + t['data_size']], t['flags'], t['frame_count'])
+                always_there[node['name']] = always_there.get(node['name'], True) and bool(b) and b[0]
+        return {**{n: True for n, there in always_there.items() if there}, **shown}
+    except Exception as e:
+        print('shown standing', fighter, e)
+        return shown
+
+
 arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
+arena.bool_track, arena.vec4_track, arena.wait_visibility = bool_any_track, vec4_any_track, shown_standing
 
 if __name__ == '__main__':
     arena.main()

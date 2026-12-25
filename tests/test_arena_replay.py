@@ -29,10 +29,14 @@ class ArenaReplayTests(unittest.TestCase):
     def setUp(self):
         self.arena = arena = types.ModuleType('replay_assets')
         arena.VM, arena.MM, arena.LIST = '_v5', '_m5', 'replays5'
-        arena.mesh_data = lambda files: [dict(material='SFX_PBS_010002000804826b_opaque'), dict(material='SFX_PBS_010002000804826b_opaque', layer=True)]
+        self.meshes = [('body', 'a', {}), ('body', 'a', dict(layer=True))]
+        arena.mesh_data = lambda files: [dict(name=name, tex=tex, material='SFX_PBS_010002000804826b_opaque', **more) for name, tex, more in self.meshes]
         arena.texture_png = lambda data, path, shader='': shader
         arena.write_model = lambda path, bones, meshes, names: Path(path).write_text('model')
         arena.decode_track = lambda data, flags, frames: 'its own'
+        arena.bool_track = lambda data, flags, count: [bool(data[0])] if flags >> 8 == 5 else [bool(x) for x in data[:count]] if flags >> 8 == 1 else None
+        arena.vec4_track = lambda data, flags, frames: 'once' if flags >> 8 == 5 else None
+        arena.wait_visibility = lambda arc, tree, fighter: dict(face=True, blink=False)
         brawl, ssbh = types.ModuleType('brawl'), types.ModuleType('ssbh')
         brawl.ssbh = ssbh
         ssbh.parse = lambda data: (1, 6, dict(entries=[material('SFX_PBS_010002000804826b_opaque', blend(0), raster(0))]))
@@ -72,6 +76,28 @@ class ArenaReplayTests(unittest.TestCase):
         self.assertEqual(track[1][0], 11)
         self.assertEqual(self.arena.decode_track(data, 0x501, 9).shape, (1, 10))
         self.assertEqual(self.arena.decode_track(data, 0x401, 2), 'its own')
+
+    def test_a_value_for_the_whole_motion(self):
+        self.assertEqual(self.arena.bool_track(b'\1', 0x208, 9), [True])
+        self.assertEqual(self.arena.bool_track(b'\0', 0x208, 9), [False])
+        self.assertEqual(self.arena.vec4_track(b'', 0x209, 9), 'once')
+        self.assertEqual(self.arena.bool_track(b'\1\0', 0x108, 2), [True, False])
+
+    def test_a_shadow_caster_with_a_picture_is_seen(self):
+        self.meshes = [('shadowcast_meshShape', 'wood', {}), ('shadowcast_meshShape', None, {}), ('shadow_onlyShape', 'a', {})]
+        self.assertEqual([m['name'] for m in self.arena.mesh_data({})], ['seen_shadowcast_meshShape', 'shadowcast_meshShape', 'shadow_onlyShape'])
+
+    def test_what_no_motion_starts_without_is_shown(self):
+        motions = {1: dict(hair=b'\1\1', blink=b'\1\1', other=b'\1\1'), 2: dict(hair=b'\1\0', other=b'\0\1')}
+
+        def anim(tracks):
+            nodes = [dict(name=n, tracks=[dict(data_offset=i * 2, data_size=2, flags=0x108, frame_count=2)]) for i, n in enumerate(tracks)]
+            return dict(groups=[dict(type=2, nodes=nodes)], buffer=b''.join(tracks.values()))
+        self.arena.M40 = (1 << 40) - 1
+        self.arena.motion_rows = lambda listed: {7: (1,), 8: (2,), 9: ()}
+        self.arena.Files = lambda *a: {'motion_list.bin': b'list', 1: motions[1], 2: motions[2]}
+        self.modules['brawl'].ssbh.parse = lambda data: (1, 6, anim(data))
+        self.assertEqual(self.arena.wait_visibility(None, None, 'mario'), dict(face=True, blink=False, hair=True))
 
 
 if __name__ == '__main__':
