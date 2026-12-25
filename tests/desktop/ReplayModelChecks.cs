@@ -14,6 +14,7 @@ using SkiaSharp;
 //   --replay-match <file.ssbv> <fighter> <fighter> <stage>     a made-up match between any two fighters, for that tool
 //   --replay-models <install> <file.ssbv> <folder for pictures>  what the viewer paints of it, and how long that takes
 //   --replay-page <install> <file.ssbv> <folder for pictures>    the launcher's own page with it, as a player sees it
+//   --replay-poses <install> <file.ssbv> <file.csv>              where every bone of every fighter is in every frame: "frame,slot,bone,x,y"
 static class ReplayModelChecks
 {
     public static void Match(string[] a) => Console.WriteLine(ReplaySample.Write(a[0], new() { Name = "One", Fighter = a[1] }, new() { Name = "Two", Fighter = a[2] }, new DateTime(2026, 3, 14, 20, 0, 0), most: 1500, stage: a[3]) + " frames");
@@ -35,6 +36,24 @@ static class ReplayModelChecks
             s.InvalidateVisual(); using var f = window.CaptureRenderedFrame(); f!.Save(Path.Combine(a[2], $"page{i}.png"));
         }
         window.Close(); Directory.Delete(root, true);
+    }
+
+    public static void Poses(string[] a)
+    {
+        var (models, why) = Task.Run(() => ReplayModels.Load(a[0], a[1], () => Console.WriteLine("made by the tool"), default)).Result; Console.WriteLine(why ?? "read"); if (models == null) return;
+        var r = ReplayFile.Read(a[1]); using var to = new StreamWriter(a[2]); to.WriteLine("frame,slot,bone,x,y");
+        foreach (var (actor, body) in models.Fighters.Select((m, i) => (m, (Func<ReplayFrame, ReplayBody?>)(f => f.Main[i]))).Concat(models.Others.Select(o => ((ReplayActor?)o.Value, (Func<ReplayFrame, ReplayBody?>)(f => f.Others?.FirstOrDefault(b => b.Body.Slot == o.Key).Body)))))
+        {
+            if (actor == null) continue; var poses = new ReplayPoses(actor, r, body); var skin = new System.Numerics.Matrix4x4[actor.Model.Parent.Length];
+            foreach (var f in r.Frames)
+                if (body(f) is { } b && poses.Pose(f.At, skin, out float facing, out float swing))
+                    for (int i = 0; i < skin.Length; i++)
+                    {
+                        // (a bone's own place at rest, moved like what hangs on it)
+                        System.Numerics.Matrix4x4.Invert(actor.Model.Inverse[i], out var rest); var p = (rest * skin[i]).Translation * actor.Scale;
+                        to.WriteLine(FormattableString.Invariant($"{f.At},{b.Slot},{actor.Model.Names?[i] ?? i.ToString()},{(p.Z * MathF.Cos(swing) + p.X * MathF.Sin(swing)) * facing + b.X:0.###},{p.Y + b.Y:0.###}"));
+                    }
+        }
     }
 
     public static void Paint(string[] a)

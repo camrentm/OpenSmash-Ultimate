@@ -9,6 +9,11 @@ own viewer does not use:
     along its edges), blend (mixed with what is behind), sides: front or both
   - motions whose tracks are written frame by frame, without compression, and what is shown or hidden for a whole motion (0x2..)
   - none of the simpler parts the game shows from far away (..._low, ..._middle), where there is the full one too: both would be drawn
+  - moves.txt beside the motions: "<motion> <flags> <blend frames>" per line, from the game's own list, and the motions a fighter
+    falls and stands with even if the file never names them: the game mixes them in
+  - every fighter's size from the game's own parameters (measured on the hurt boxes, the Ice Climbers came out too large)
+  - Steve's tools, blocks and crafting table: all their materials are hidden until the game picks one. Which one is not recorded, so
+    it is always the same
   - the parts calm motions start with (Mario's hair, Steve's eyes, Pac-Man's nose) and none of the others (Yoshi's other eyes), and
     the parts of a stage that also cast its shadow (Smashville's floor)
 The files get names and a folder of their own, SSBU Arena's are left as they are. Nothing made here is ever uploaded.
@@ -27,7 +32,7 @@ sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
 import numpy as np
 import replay_assets as arena
 
-arena.VM, arena.MM, arena.LIST = '_o2', '_om2', 'replays2'
+arena.VM, arena.MM, arena.LIST = '_o3', '_om3', 'replays3'
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
 SAMPLER, MIRRORED = 0xe, 2                     # how a picture goes on past its edges; its number is its picture's and 16 more
@@ -61,6 +66,10 @@ def mirrored(material, picture):
 
 mesh_data, texture_png, write_model, decode_track = arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track
 bool_track, vec4_track, wait_visibility, fighter_of = arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of
+write_files_motions, replay_needs, scale_of, make_object = arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object
+
+SHOWN = dict(pickel_sword='swordiron', pickel_axe='axeiron', pickel_pick='pickiron', pickel_shovel='shoveliron', pickel_fishingrod='fishrod', pickel_table='table', pickelobject='stone_00')
+making = ''                                    # the weapon or item whose model is being made
 
 
 def seen_from_afar(name, names):
@@ -80,6 +89,8 @@ def mesh_data_and_looks(files, *a, **k):
         m['look'] = 'blend front' if m.get('layer') else looks.get(m['material'], 'solid both')
         if m['tex'] and m['name'].lower().startswith('shadowcast'):      # (left out by its name, but it has a picture: it is seen too)
             m['name'] = 'seen_' + m['name']
+        if making in SHOWN and m['name'] == SHOWN[making]:               # (a name no motion knows, so that none hides it again)
+            m['name'], m['default'] = 'seen_' + m['name'], True
         for way, turned in enumerate(mirrored(materials[m['material']], m['tex']) if m['tex'] and m['material'] in materials else ()):
             if turned:                    # (the viewer lets every picture begin again: these are folded back into it here)
                 m['uv'] = m['uv'].copy()
@@ -88,19 +99,21 @@ def mesh_data_and_looks(files, *a, **k):
 
 
 def texture_with_alpha(data, path, shader=''):
-    """made smaller here, colours and alpha each on their own: together, what has no alpha would turn black (Little Mac's skin)"""
+    """made smaller here, colours and alpha each on their own: together, what has no alpha would turn black (Little Mac's skin).
+    Written once, small: written in full first, the pictures alone were half of the time a match takes"""
     from PIL import Image
-    most, arena.TEX_MAX = arena.TEX_MAX, 1 << 20
+    (most, arena.TEX_MAX), full, save = (arena.TEX_MAX, 1 << 20), [], Image.Image.save
+    Image.Image.save = lambda im, to, *a, **k: full.append(im)
     try:
         made = texture_png(data, path, 'kept_alpha')
     finally:
-        arena.TEX_MAX = most
-    if made:
-        with Image.open(path) as im:
-            im.load()
+        arena.TEX_MAX, Image.Image.save = most, save
+    if made and full:
+        im = full[-1]
         if max(im.size) > most:
             size = [max(1, x * most // max(im.size)) for x in im.size]
-            Image.merge(im.mode, [c.resize(size, Image.BILINEAR) for c in im.split()]).save(path)
+            im = Image.merge(im.mode, [c.resize(size, Image.BILINEAR) for c in im.split()])
+        im.save(path, compress_level=1)
     return made
 
 
@@ -114,6 +127,61 @@ def write_model_and_looks(path, bones, meshes, tex_names):
     with open(os.path.join(os.path.dirname(path), 'looks.txt'), 'w') as f:
         f.write(''.join(m.get('look', 'solid both') + '\n' for m in meshes))
     write_model(path, bones, meshes, tex_names)
+
+
+def make_object_and_material(arc, tree, cat, kind, *a, **k):
+    global making
+    making = arena.object_place(cat, kind)[0]
+    try:
+        return make_object(arc, tree, cat, kind, *a, **k)
+    finally:
+        making = ''
+
+
+def write_motions_and_rows(files, model, missing, folder):
+    made, listed, rows = write_files_motions(files, model, missing, folder), files.get('motion_list.bin'), []
+    if listed is not None:
+        p = 24
+        for _ in range(struct.unpack_from('<Q', listed, 16)[0]):
+            key, _game, flags, blends, n, tail = struct.unpack_from('<QQHBBI', listed, p)
+            p += 24 + 8 * n + (n + 3) // 4 * 4 + tail
+            rows.append('%010x %d %d\n' % (key & arena.M40, flags, blends))
+        path = os.path.join(folder, 'moves.txt')
+        with open(path + '.tmp', 'w') as f:
+            f.write(''.join(rows))
+        os.replace(path + '.tmp', path)
+    return made
+
+
+def name_hash(name):
+    return len(name) << 32 | zlib.crc32(name.encode())
+
+
+def needs_and_mixed_in(path):
+    replay, fighters, motions = replay_needs(path)
+    for used in motions.values():
+        used.add(name_hash('wait'))
+        for fall in ('fall', 'fall_aerial'):
+            if any(m & 0xffffffffff == name_hash(fall) & 0xffffffffff for m in used):
+                used.update((name_hash(fall + '_f'), name_hash(fall + '_b')))
+    return replay, fighters, motions
+
+
+sizes = {}
+
+
+def size_of(arc, tree, name, colour, slot, replay, out):
+    try:
+        if not sizes:
+            from brawl import prc
+            read = prc.Prc(arena.Files(arc, tree, 'fighter/resident_param', 'fighter/common/param').get('fighter_param.prc')).root
+            for _, row in dict(read[1])[name_hash('fighter_param_table')][1]:
+                row = dict(row)
+                sizes[row[name_hash('fighter_kind')][1]] = row[name_hash('scale')][1]
+        return '%g' % sizes[name_hash('fighter_kind_' + name)]
+    except Exception as e:
+        print('size of', name, e)
+        return scale_of(arc, tree, name, colour, slot, replay, out)
 
 
 def decode_any_track(data, flags, frame_count):
@@ -164,6 +232,7 @@ def shown_standing(arc, tree, fighter):
 
 arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
 arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of = bool_any_track, vec4_any_track, shown_standing, fighter_with_model
+arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object = write_motions_and_rows, needs_and_mixed_in, size_of, make_object_and_material
 
 if __name__ == '__main__':
     arena.main()

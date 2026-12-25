@@ -33,7 +33,7 @@ namespace OpenSmash.Core.Arena
     /// <summary>model.rvm: bones, and meshes that hang on up to four of them</summary>
     public sealed class ReplayModel
     {
-        public string Folder; public int[] Parent; public Matrix4x4[] Local, Inverse; public string[] ShownNames; public int Textures;
+        public string Folder; public string[] Names; public ReplayMotion.Place[] Rest; public int[] Parent; public Matrix4x4[] Local, Inverse; public string[] ShownNames; public int Textures;
         public List<ModelMesh> Meshes = new List<ModelMesh>();
         const int Most = 4_000_000;
 
@@ -45,6 +45,8 @@ namespace OpenSmash.Core.Arena
             (m.Parent, m.Local, m.Inverse) = (new int[bones], new Matrix4x4[bones], new Matrix4x4[bones]);
             for (int i = 0; i < bones; i++) { m.Parent[i] = b.ReadInt32(); m.Local[i] = Of<Matrix4x4>(b, 1)[0]; m.Inverse[i] = Of<Matrix4x4>(b, 1)[0]; }
             for (int i = 0; i < bones; i++) if (m.Parent[i] >= bones) throw new InvalidDataException("damaged");
+            m.Rest = m.Local.Select(l => Matrix4x4.Decompose(l, out var scale, out var turn, out var at) ? new ReplayMotion.Place { Scale = scale, Turn = turn, At = at } : new ReplayMotion.Place { Scale = Vector3.One, Turn = Quaternion.Identity, At = l.Translation }).ToArray();
+            string bonesFile = Path.Combine(folder, "names.txt"); if (File.Exists(bonesFile) && File.ReadAllLines(bonesFile) is var called && called.Length == bones) m.Names = called;
             m.Textures = Count(b.ReadInt32()); for (int i = 0; i < m.Textures; i++) Name(b);
             m.ShownNames = new string[Count(b.ReadInt32())]; for (int i = 0; i < m.ShownNames.Length; i++) m.ShownNames[i] = Name(b);
             string looks = Path.Combine(folder, "looks.txt"); var seen = File.Exists(looks) ? File.ReadAllLines(looks) : Array.Empty<string>();   // (tools/arena_replay.py)
@@ -80,6 +82,9 @@ namespace OpenSmash.Core.Arena
         public readonly Dictionary<int, Place[]> Bones = new Dictionary<int, Place[]>();
         public readonly Dictionary<string, byte[]> Shown = new Dictionary<string, byte[]>();
         public readonly Dictionary<string, Vector4[]> Eyes = new Dictionary<string, Vector4[]>();
+        /// <summary>the number of its last frame</summary>
+        public float Last => _last ??= Bones.Count == 0 ? 0 : Bones.Values.Max(t => t.Length) - 1;
+        float? _last;
 
         /// <summary>null: the game has no animation under this name</summary>
         public static ReplayMotion Read(string file)
@@ -92,6 +97,12 @@ namespace OpenSmash.Core.Arena
             return m;
         }
         public static T At<T>(T[] track, float frame) => track[Math.Clamp((int)frame, 0, track.Length - 1)];
+        /// <summary>a bone between two frames</summary>
+        public static Place Between(Place[] track, float frame)
+        {
+            frame = Math.Clamp(frame, 0, track.Length - 1); int at = (int)frame; return frame > at ? Mix(track[at], track[at + 1], frame - at) : track[at];
+        }
+        public static Place Mix(in Place a, in Place b, float t) => new Place { Scale = Vector3.Lerp(a.Scale, b.Scale, t), Turn = Quaternion.Lerp(a.Turn, b.Turn, t), At = Vector3.Lerp(a.At, b.At, t) };
     }
 
     /// <summary>a fighter, a projectile or an item: its model, its size in the game and its motions</summary>
@@ -100,25 +111,36 @@ namespace OpenSmash.Core.Arena
         public ReplayModel Model; public float Scale = 1; public Dictionary<ulong, ReplayMotion> Motions = new Dictionary<ulong, ReplayMotion>();
         public ReplayMotion Motion(ulong id) => Motions.GetValueOrDefault(id & 0xffffffffff);
 
+        /// <summary>what the game's list says about each motion: its flags, and over how many frames the one before goes on in it. Empty: made by a tool that does not say</summary>
+        public Dictionary<ulong, (int Flags, int Blend)> Rows = new Dictionary<ulong, (int, int)>();
+        public (int Flags, int Blend) Row(ulong motion) => Rows.TryGetValue(motion & 0xffffffffff, out var row) ? row : (4, 0);
+
         /// <summary>each bone from where it rests to where it is in this frame of the motion (null: at rest)</summary>
         public void Pose(ReplayMotion motion, float frame, Matrix4x4[] skin)
         {
-            var world = new Matrix4x4[skin.Length]; var done = new bool[skin.Length];
-            for (int i = 0; i < skin.Length; i++) World(i, 0);
-            for (int i = 0; i < skin.Length; i++) skin[i] = Model.Inverse[i] * world[i];
-            void World(int i, int deep)
+            var places = new ReplayMotion.Place[skin.Length]; var world = new Matrix4x4[skin.Length]; Places(motion, frame, places, false); World(places, world); Skin(world, skin);
+        }
+        /// <summary>every bone beside the one it hangs on. goes: also the way the motion itself moves the body (else that is already in the recorded place)</summary>
+        public void Places(ReplayMotion motion, float frame, ReplayMotion.Place[] to, bool goes)
+        {
+            for (int i = 0; i < to.Length; i++)
             {
-                if (done[i]) return; int parent = Model.Parent[i]; if (deep > skin.Length) throw new InvalidDataException("damaged");
-                if (parent >= 0) World(parent, deep + 1);
-                Matrix4x4 at = Model.Local[i];
-                if (motion != null && motion.Bones.TryGetValue(i, out var track) && track.Length > 0)
-                {
-                    var p = ReplayMotion.At(track, frame); at = Matrix4x4.CreateScale(p.Scale) * Matrix4x4.CreateFromQuaternion(p.Turn);
-                    at.Translation = parent < 0 ? Vector3.Zero : p.At;   // (the way a motion goes is already in the recorded place)
-                }
+                bool moves = motion != null && motion.Bones.TryGetValue(i, out var track) && track.Length > 0; to[i] = moves ? ReplayMotion.Between(motion.Bones[i], frame) : Model.Rest[i];
+                if (moves && Model.Parent[i] < 0 && !(goes && i == 0)) to[i].At = Vector3.Zero;
+            }
+        }
+        public void World(ReplayMotion.Place[] places, Matrix4x4[] world)
+        {
+            var done = new bool[world.Length]; for (int i = 0; i < world.Length; i++) Hang(i, 0);
+            void Hang(int i, int deep)
+            {
+                if (done[i]) return; int parent = Model.Parent[i]; if (deep > world.Length) throw new InvalidDataException("damaged");
+                if (parent >= 0) Hang(parent, deep + 1);
+                ref var p = ref places[i]; var at = Matrix4x4.CreateScale(p.Scale) * Matrix4x4.CreateFromQuaternion(p.Turn); at.Translation = p.At;
                 world[i] = parent >= 0 ? at * world[parent] : at; done[i] = true;
             }
         }
+        public void Skin(Matrix4x4[] world, Matrix4x4[] skin) { for (int i = 0; i < skin.Length; i++) skin[i] = Model.Inverse[i] * world[i]; }
         public static bool Shows(ReplayModel model, ModelMesh mesh, ReplayMotion motion, float frame) =>
             mesh.Shown >= 0 && motion != null && motion.Shown.TryGetValue(model.ShownNames[mesh.Shown], out var track) && track.Length > 0 ? ReplayMotion.At(track, frame) != 0 : mesh.Default;
     }
@@ -198,9 +220,11 @@ namespace OpenSmash.Core.Arena
     {
         public ReplayActor[] Fighters = Array.Empty<ReplayActor>(); public Dictionary<int, ReplayActor> Others = new Dictionary<int, ReplayActor>();
         public Dictionary<(int Category, int Kind), ReplayActor> Objects = new Dictionary<(int, int), ReplayActor>(); public ReplayStage Stage;
+        /// <summary>what each kind of projectile and item is called, also those without a model ("mario_fireball")</summary>
+        public Dictionary<(int Category, int Kind), string> Called = new Dictionary<(int, int), string>();
         public bool Any => Stage != null || Fighters.Any(f => f != null);
         // (the version of the files: what an older tool made is not read. Ours first, then what SSBU Arena's own viewer uses)
-        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays2"), ("replay_assets", "replays5") };
+        static readonly (string Folder, string List)[] Kept = { ("replay_assets_opensmash", "replays3"), ("replay_assets", "replays5") };
         internal static float Number(string s) => float.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
 
         /// <summary>the list of what this match needs, as the tool wrote it, and all of it there; null: still to be made</summary>
@@ -298,19 +322,25 @@ namespace OpenSmash.Core.Arena
                 {
                     var a = new ReplayActor { Model = ReplayModel.Read(folder), Scale = Number(scale) };
                     if (Directory.Exists(moves))
-                        foreach (string f in Directory.GetFiles(moves, "*.rva"))
-                            if (ulong.TryParse(Path.GetFileNameWithoutExtension(f), NumberStyles.HexNumber, null, out ulong id) && ReplayMotion.Read(f) is { } m) a.Motions[id] = m;
+                        // (side by side: a virus scanner looks into each new file when it is first read, a hundred of them took more than a second)
+                        foreach (var (id, m) in Directory.GetFiles(moves, "*.rva").AsParallel().WithDegreeOfParallelism(8).Select(f => (ulong.TryParse(Path.GetFileNameWithoutExtension(f), NumberStyles.HexNumber, null, out ulong id) ? id : 0, ReplayMotion.Read(f))))
+                            if (id != 0 && m != null) a.Motions[id] = m;
+                    string rows = Path.Combine(moves, "moves.txt");      // (tools/arena_replay.py)
+                    if (File.Exists(rows)) foreach (var q in File.ReadLines(rows).Select(l => l.Split(' '))) if (q.Length >= 3) a.Rows[ulong.Parse(q[0], NumberStyles.HexNumber)] = (int.Parse(q[1]), int.Parse(q[2]));
                     return a;
                 }
-                catch (Exception e) when (Damaged(e)) { why = model + ": " + e.Message; return null; }
+                catch (Exception e) when (Damaged((e as AggregateException)?.InnerException ?? e)) { why = model + ": " + ((e as AggregateException)?.InnerException ?? e).Message; return null; }
             }
             foreach (var p in File.ReadAllLines(list).Select(l => l.Split(' ')))
+            {
+                if (p[0] == "object" && p.Length >= 4) made.Called[(int.Parse(p[1]), int.Parse(p[2]))] = p[3];
                 if (p[0] == "fighter" && p.Length >= 2 && int.TryParse(p[1], out int k) && k is >= 0 and < 8) { while (fighters.Count <= k) fighters.Add(null); if (p.Length >= 5) fighters[k] = Actor(p[2], p[3], p[4]); }
                 else if (p[0] == "extra" && p.Length >= 6) { if (Actor(p[3], p[4], p[5]) is { } a) made.Others[int.Parse(p[2])] = a; }
                 else if (p[0] == "object" && p.Length >= 7) { if (Actor(p[4], p[5], p[6]) is { } a) made.Objects[(int.Parse(p[1]), int.Parse(p[2]))] = a; }
                 else if (p[0] == "stage" && File.Exists(Path.Combine(assets, p[1], "model.rvm")))
                     try { made.Stage = ReplayStage.Read(Path.Combine(assets, p[1])); if (made.Stage.Model.Meshes.Count == 0) made.Stage = null; }
                     catch (Exception e) when (Damaged(e)) { why = p[1] + ": " + e.Message; }
+            }
             made.Fighters = fighters.ToArray();
             return made.Any ? (made, why) : (null, why ?? "no models for these fighters");
         }
