@@ -9,6 +9,8 @@ own viewer does not use:
     along its edges), blend (mixed with what is behind), sides: front or both
   - motions whose tracks are written frame by frame, without compression, and what is shown or hidden for a whole motion (0x2..)
   - bones a motion says to leave as they rest, in place, turn or size (thrown fighters: their parts all fell into one point)
+  - who is thrown moves as the thrower's files say, not as their own: these motions are in a folder below the thrown one's motions,
+    called as the thrower's
   - none of the simpler parts the game shows from far away (..._low, ..._middle), where there is the full one too: both would be drawn
   - moves.txt beside the motions: "<motion> <flags> <blend frames>" per line, from the game's own list, and the motions a fighter
     falls and stands with even if the file never names them: the game mixes them in
@@ -35,7 +37,7 @@ sys.path.insert(0, os.environ['OPENSMASH_ARENA_TOOLS'])
 import numpy as np
 import replay_assets as arena
 
-arena.VM, arena.MM, arena.LIST = '_o4', '_om4', 'replays5'
+arena.VM, arena.MM, arena.LIST = '_o4', '_om4', 'replays6'
 HOME = 'replay_assets_opensmash'                 # the folder of what is made here (ReplayModels.cs)
 
 BLEND, RASTER = 0x11, 0x12                     # the kinds of a material's parameters that say how it is mixed, and which sides it has
@@ -197,21 +199,25 @@ def at_rest(local):
 
 
 rests = {}                                    # the bones of the model whose motions are being written, as they rest
+hip = 1                                       # how much closer to the body's middle the hips are than in the file (a throw made for a taller fighter)
 RESTS = (1, slice(7, 10)), (2, slice(3, 7)), (4, slice(0, 3))      # a track's transform flags: place, turn, size are the skeleton's
 
 
 def write_motion_and_rests(path, anim, bone_of):
     buffer = bytearray(anim['buffer'])
-    for t, rest in ((n['tracks'][0], rests.get(n['name'])) for g in anim['groups'] if g['type'] == 1 for n in g['nodes'] if n['tracks']):
-        if rest is None or not t.get('transform_flags', 0) & 7:
+    for name, t, rest in ((n['name'], n['tracks'][0], rests.get(n['name'])) for g in anim['groups'] if g['type'] == 1 for n in g['nodes'] if n['tracks']):
+        moved = name == 'Hip' and hip != 1
+        if rest is None or not (t.get('transform_flags', 0) & 7 or moved):
             continue
         a = decode_any_track(bytes(buffer[t['data_offset']:t['data_offset'] + t['data_size']]), t['flags'], t['frame_count'])
         if a is None:
             continue
         rows = np.zeros((len(a), 11), '<f4')
         rows[:, :10] = a
+        if moved:
+            rows[:, 7:10] *= hip
         for bit, part in RESTS:
-            if t['transform_flags'] & bit:
+            if t.get('transform_flags', 0) & bit:
                 rows[:, part] = rest[part]
         data = rows.tobytes()                 # (written behind the others, plain: one row a frame, or one for all)
         t.update(data_offset=len(buffer), data_size=len(data), flags=t['flags'] & 0xff | (0x100 if len(a) == t['frame_count'] else 0x500))
@@ -219,14 +225,17 @@ def write_motion_and_rests(path, anim, bone_of):
     write_motion(path, dict(anim, buffer=bytes(buffer)), bone_of)
 
 
+def bones_at_rest(model):
+    from brawl import ssbh
+    data = model.get('model.nusktb')
+    bones = ssbh.parse(data)[2] if data else dict(bone_entries=[])
+    return {b['name']: at_rest(bones['local'][i]) for i, b in enumerate(bones['bone_entries'])}
+
+
 def write_motions_and_rows(files, model, missing, folder):
     rests.clear()
     try:
-        from brawl import ssbh
-        data = model.get('model.nusktb')
-        if data:
-            bones = ssbh.parse(data)[2]
-            rests.update((b['name'], at_rest(bones['local'][i])) for i, b in enumerate(bones['bone_entries']))
+        rests.update(bones_at_rest(model))
     except Exception as e:                    # (without them the motions are as SSBU Arena's tool has them)
         print('bones at rest', folder, e)
     made, listed, rows = write_files_motions(files, model, missing, folder), files.get('motion_list.bin'), []
@@ -247,8 +256,12 @@ def name_hash(name):
     return len(name) << 32 | zlib.crc32(name.encode())
 
 
+needed_fighters = []                          # those of the match: name, colour, slot, player
+
+
 def needs_and_mixed_in(path):
     replay, fighters, motions = replay_needs(path)
+    needed_fighters[:] = fighters
     for used in motions.values():
         used.add(name_hash('wait'))
         for fall in ('fall', 'fall_aerial'):
@@ -272,6 +285,41 @@ def size_of(arc, tree, name, colour, slot, replay, out):
     except Exception as e:
         print('size of', name, e)
         return scale_of(arc, tree, name, colour, slot, replay, out)
+
+
+THROWN = 70                                   # the status of who is being thrown
+
+
+def write_throws(arc, tree, victim, slot, replay, out):
+    """the motions this fighter was thrown with, as each other fighter of the match has them, on this one's bones"""
+    global hip
+    used = {fr['f'][slot]['motion'] & arena.M40 for fr in replay.frames if slot in fr['f'] and fr['f'][slot]['status'] == THROWN}
+    if not used:
+        return
+    model = arena.Files(arc, tree, 'fighter/%s/c00' % victim, 'fighter/%s/model/body/c00' % victim)
+    for ui, _colour, by_slot, _entry in needed_fighters:
+        thrower = arena.fighter_of(ui)
+        if not thrower or by_slot == slot:
+            continue
+        folder = os.path.join(out, victim + arena.MM, thrower + arena.MM)
+        missing = [m for m in sorted(used) if not os.path.exists(os.path.join(folder, '%010x.rva' % m))]
+        if not missing:
+            continue
+        os.makedirs(folder, exist_ok=True)
+        try:
+            own, theirs = (bones_at_rest(m)['Rot'][8] for m in (model, arena.Files(arc, tree, 'fighter/%s/c00' % thrower, 'fighter/%s/model/body/c00' % thrower)))
+            hip = own / theirs if own > 0 and theirs > 0 else 1
+            arena.write_files_motions(arena.Files(arc, tree, 'fighter/%s/c00' % thrower, 'fighter/%s/motion/body/c00' % thrower), model, missing, folder)
+        except Exception as e:                # (without them they are thrown as their own files say)
+            print('thrown', victim, 'by', thrower, e)
+        finally:
+            hip = 1
+
+
+def throws_and_size(arc, tree, name, colour, slot, replay, out):
+    """(the one step that is there for every fighter and knows the slot)"""
+    write_throws(arc, tree, name, slot, replay, out)
+    return size_of(arc, tree, name, colour, slot, replay, out)
 
 
 def decode_any_track(data, flags, frame_count):
@@ -322,7 +370,7 @@ def shown_standing(arc, tree, fighter):
 
 arena.mesh_data, arena.texture_png, arena.write_model, arena.decode_track = mesh_data_and_looks, texture_with_alpha, write_model_and_looks, decode_any_track
 arena.bool_track, arena.vec4_track, arena.wait_visibility, arena.fighter_of = bool_any_track, vec4_any_track, shown_standing, fighter_with_model
-arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object = write_motions_and_rows, needs_and_mixed_in, size_of, make_object_and_material
+arena.write_files_motions, arena.replay_needs, arena.scale_of, arena.make_object = write_motions_and_rows, needs_and_mixed_in, throws_and_size, make_object_and_material
 arena.write_files_model, arena.write_motion = write_files_model_and_helpers, write_motion_and_rests
 
 
