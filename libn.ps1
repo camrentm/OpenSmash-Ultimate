@@ -1,3 +1,5 @@
+param([double]$TestHours=$(if($env:TEST_HOURS){[double]$env:TEST_HOURS}else{3}))   # how long the checks may wait for a free PC, counted from the start
+$FreeUntil=(Get-Date).AddHours($TestHours)
 Add-Type -ReferencedAssemblies System.Drawing @'
 using System;using System.Text;using System.Drawing;using System.Collections.Generic;using System.Runtime.InteropServices;
 public static class W{
@@ -37,4 +39,4 @@ public static class W{
 # never while somebody uses this PC: no input for a while, nothing in full screen, no game, not locked (5: ordinary desktop)
 # (a script started by another one takes over how long the controllers have been quiet)
 $since=[BitConverter]::ToUInt32([BitConverter]::GetBytes([Environment]::TickCount),0);if($env:PAD_SINCE){$since=[uint32]$env:PAD_SINCE};[W]::WatchPads($since)
-function Free([int]$IdleSeconds=600){$idle=[long]([BitConverter]::ToUInt32([BitConverter]::GetBytes([Environment]::TickCount),0))-[long][W]::InputTick();($idle -ge $IdleSeconds*1000)-and([W]::Busy() -eq 5)-and ((Get-Date) -lt ([datetime]'2026-12-25T08:45:00'))-and !(Test-Path "$PSScriptRoot\building")-and !(Get-Process OpenSmash* -EA SilentlyContinue)-and !(Get-Process ssbu,ssbu_native*,SSBU-Arena,'League of Legends' -EA SilentlyContinue)}
+function Free([int]$IdleSeconds=600){$idle=[long]([BitConverter]::ToUInt32([BitConverter]::GetBytes([Environment]::TickCount),0))-[long][W]::InputTick();($idle -ge $IdleSeconds*1000)-and([W]::Busy() -eq 5)-and ((Get-Date) -lt $FreeUntil)-and !(Test-Path "$PSScriptRoot\building")-and !(Get-Process OpenSmash* -EA SilentlyContinue)-and !(Get-Process ssbu,ssbu_native*,SSBU-Arena,'League of Legends' -EA SilentlyContinue)}

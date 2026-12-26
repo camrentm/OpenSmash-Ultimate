@@ -3,7 +3,7 @@ $OtherMarks='D:\PUT-THE-OTHER-PROJECTS-MARKS-FOLDER-HERE'   # placeholder: where
 # rc4-trial, step 2: build the game in D:\OpenSmash\rc4-trial (no downloads), then its plugins with the one test start. 14 minutes a turn.
 $ErrorActionPreference='Stop'
 $mark='D:\OpenSmash\menu-sounds-test\LAUNCHER-RUNNING';$wait='D:\OpenSmash\menu-sounds-test\LAUNCHER-WAITING';$runs=$OtherMarks;$tag='rc4-trial for the user'
-$T='D:\OpenSmash\rc4-trial';$Commit='ad2c0e938ae9cc40593e5ec2eab46af263f341f3'
+$Install='D:\OpenSmash\settings-main';$Trial='D:\OpenSmash\rc4-trial';$Commit='ad2c0e938ae9cc40593e5ec2eab46af263f341f3'
 Add-Type @"
 using System;using System.Runtime.InteropServices;
 public class Box{
@@ -22,7 +22,7 @@ public class Box{
 }
 "@
 function Foreign{ # games that are not the trial's own; a program just started may have no path yet: look again
- foreach($g in @(Get-Process ssbu*,SSBU-Arena,yuzu*,eden* -EA SilentlyContinue)){$y=$g.Path;for($z=0;!$y -and $z -lt 5;$z++){Start-Sleep -Milliseconds 300;$a2=Get-Process -Id $g.Id -EA SilentlyContinue;if(!$a2){break};$y=$a2.Path};if((Get-Process -Id $g.Id -EA SilentlyContinue) -and $y -notlike "$T\*"){$g}}}
+ foreach($g in @(Get-Process ssbu*,SSBU-Arena,yuzu*,eden* -EA SilentlyContinue)){$y=$g.Path;for($z=0;!$y -and $z -lt 5;$z++){Start-Sleep -Milliseconds 300;$a2=Get-Process -Id $g.Id -EA SilentlyContinue;if(!$a2){break};$y=$a2.Path};if((Get-Process -Id $g.Id -EA SilentlyContinue) -and $y -notlike "$Trial\*"){$g}}}
 function Say($t){"$(Get-Date -f HH:mm:ss) $t"}
 function Drop($f){if((Test-Path $f) -and [IO.File]::ReadAllText($f) -like "*$tag*"){Remove-Item -LiteralPath $f;Say "my $(Split-Path $f -Leaf) removed"}}
 function Put($f,$t){try{$s=[IO.File]::Open($f,'CreateNew','Write');$b=[Text.Encoding]::ASCII.GetBytes($t);$s.Write($b,0,$b.Length);$s.Dispose();$true}catch{$false}}
@@ -37,7 +37,7 @@ function Take{ # waits for a turn of ours; false after 20 minutes
   if((Test-Path $mark) -and "$(Get-Content $mark -Raw -EA SilentlyContinue)" -match 'replay-demo'){$replay=$true};if(!$replay){$why+='the replay task first '}
   if($why -ne $told){$told=$why;Say "waiting: $why"}
   if($why){$free=0}else{$free++;if($free -ge 20 -and (Put $mark "test launchers $(Get-Date -f HH:mm:ss) $tag, check")){Start-Sleep -Milliseconds 500;if(!(Test-Path "$runs\GAME-RUNNING") -and !(Held)){Drop $wait;return $true};Drop $mark;$free=0}}
-  if(((Get-Date)-$since).TotalMinutes -gt 20){Say 'NO TURN for the check in 20 minutes';$since=Get-Date};Start-Sleep 1}}
+  if(((Get-Date)-$since).TotalMinutes -gt 20){Say 'NO TURN for the check in 20 minutes';$since=Get-Date;$seen=$true};Start-Sleep 1}}
 function Busy{(Test-Path "$runs\GAME-RUNNING") -or (Held) -or (Get-Process ssbu*,SSBU-Arena,yuzu*,eden* -EA SilentlyContinue)}
 $script:began=$null
 function Turn{if(!((Test-Path $mark) -and [IO.File]::ReadAllText($mark) -like "*$tag*")){Take|?{$_ -isnot [bool]};$script:began=Get-Date;Say 'turn begins'}elseif(!$script:began){$script:began=(Get-Item $mark).LastWriteTime;Say 'goes on in the same turn'}}
@@ -46,7 +46,7 @@ function Run-Step($name,$argv,[double]$gb){ # goes on after a stop; returns the 
  while($true){
   Turn
   $log="$PSScriptRoot\trial-$name-$(Get-Date -f HHmmss).txt";$box=New-Object Box $gb
-  $p=Start-Process "$T\deps\venv\Scripts\python.exe" -ArgumentList $argv -WorkingDirectory $T -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err";$null=$p.Handle;$box.Add($p.Handle);try{$p.PriorityClass='BelowNormal'}catch{}
+  $p=Start-Process "$Trial\deps\venv\Scripts\python.exe" -ArgumentList $argv -WorkingDirectory $Trial -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err";$null=$p.Handle;$box.Add($p.Handle);try{$p.PriorityClass='BelowNormal'}catch{}
   Say "$name begins ($log)";$t=[Diagnostics.Stopwatch]::StartNew();$why='';$least=999
   while(!$p.WaitForExit(1000)){
    $free=(Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory).FreePhysicalMemory/1MB;if($free -lt $least){$least=$free}
@@ -60,19 +60,19 @@ function Run-Step($name,$argv,[double]$gb){ # goes on after a stop; returns the 
   if($why -eq 'memory is tight'){$script:Jobs=[math]::Max(2,[int]($script:Jobs/2));$argv=$argv -replace '--jobs \d+',"--jobs $($script:Jobs)";Say "now $($script:Jobs) jobs"}
   Drop $mark;$script:AfterOther=$true}}
 try{
- $got=& git -c safe.directory=D:/OpenSmash/rc4-trial -C $T rev-parse HEAD;if($got -ne $Commit){throw "wrong commit: $got"}
+ $got=& git -c safe.directory=D:/OpenSmash/rc4-trial -C $Trial rev-parse HEAD;if($got -ne $Commit){throw "wrong commit: $got"}
  foreach($v in @(Get-ChildItem env:|?{$_.Name -like 'SSBU_*' -or $_.Name -like 'OPENSMASH_*'}|%{$_.Name})){Remove-Item "env:$v"}
- foreach($v in 'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY'){Set-Item "env:$v" 'http://127.0.0.1:9'};$env:NO_PROXY='';$env:TEMP="$T\temp";$env:TMP=$env:TEMP;$env:PYTHONIOENCODING='utf-8';$env:PYTHONUNBUFFERED='1'
+ foreach($v in 'HTTP_PROXY','HTTPS_PROXY','ALL_PROXY'){Set-Item "env:$v" 'http://127.0.0.1:9'};$env:NO_PROXY='';$env:TEMP="$Trial\temp";$env:TMP=$env:TEMP;$env:PYTHONIOENCODING='utf-8';$env:PYTHONUNBUFFERED='1'
  $env:OPENSMASH_BETA_DATA='0';$env:OPENSMASH_SETUP_REPORTS='0';$env:OPENSMASH_EXIT_REPORT='0';$env:OPENSMASH_FORCED_UPDATE='0';$env:OPENSMASH_UPDATE='off';$env:SSBU_DISCORD='0';$env:SSBU_PREBUILT_RUNTIME='0'
- [IO.File]::WriteAllText("$T\config\telemetry.txt","off`n",(New-Object Text.UTF8Encoding $false))
- if(!(Select-String -LiteralPath "$T\config\display.ini" -Pattern '^renderer = direct3d11$' -Quiet)){throw 'display.ini has no direct3d11'}
- $before=@(Get-ChildItem 'D:\OpenSmash\settings-main\build' -File|Sort-Object Name|%{"$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)"}) -join "`n"
+ [IO.File]::WriteAllText("$Trial\config\telemetry.txt","off`n",(New-Object Text.UTF8Encoding $false))
+ if(!(Select-String -LiteralPath "$Trial\config\display.ini" -Pattern '^renderer = direct3d11$' -Quiet)){throw 'display.ini has no direct3d11'}
+ $before=@(Get-ChildItem "$Install\build" -File|Sort-Object Name|%{"$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)"}) -join "`n"
  if(!$OnlyPlugins){Run-Step 'build' "tools\build_game.py --no-input --game-dll --jobs $Jobs" 0;if($script:code -ne 0){throw "the build ended with $($script:code)"}}
  if(!$NoPlugins){Run-Step 'plugins' "tools\skyline.py build --jobs $Jobs" 9;if($script:code -ne 0){throw "the plugin step ended with $($script:code)"}}
- '--- checks';Get-ChildItem "$T\build\ssbu.exe","$T\build\ssbu_game.dll" -EA SilentlyContinue|%{"$($_.Name) $($_.Length) $($_.LastWriteTime)"}
- "plugins.txt: $(@(Get-Content "$T\dump\skyline\plugins.txt"|?{$_}) -join ' | ')"
- "probe.log: $(@(Get-Content "$T\dump\skyline\probe.log" -EA SilentlyContinue).Count) lines";Get-Content "$T\dump\skyline\probe.log" -EA SilentlyContinue|Select-String -Pattern 'Failed to get','arcrop file callback for','not recompiled into this build','freeze','crash','exception','Direct3D','renderer'|Select-Object -First 20|%{$_.Line}
- $after=@(Get-ChildItem 'D:\OpenSmash\settings-main\build' -File|Sort-Object Name|%{"$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)"}) -join "`n";"settings-main\build unchanged: $($before -eq $after)"
- "left running from the trial: $(@(Get-Process -EA SilentlyContinue|?{$_.Path -like "$T\*"}).Count)"
+ '--- checks';Get-ChildItem "$Trial\build\ssbu.exe","$Trial\build\ssbu_game.dll" -EA SilentlyContinue|%{"$($_.Name) $($_.Length) $($_.LastWriteTime)"}
+ "plugins.txt: $(@(Get-Content "$Trial\dump\skyline\plugins.txt"|?{$_}) -join ' | ')"
+ "probe.log: $(@(Get-Content "$Trial\dump\skyline\probe.log" -EA SilentlyContinue).Count) lines";Get-Content "$Trial\dump\skyline\probe.log" -EA SilentlyContinue|Select-String -Pattern 'Failed to get','arcrop file callback for','not recompiled into this build','freeze','crash','exception','Direct3D','renderer'|Select-Object -First 20|%{$_.Line}
+ $after=@(Get-ChildItem "$Install\build" -File|Sort-Object Name|%{"$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)"}) -join "`n";"settings-main\build unchanged: $($before -eq $after)"
+ "left running from the trial: $(@(Get-Process -EA SilentlyContinue|?{$_.Path -like "$Trial\*"}).Count)"
  Say 'done'
 }catch{Say "STOPPED: $($_.Exception.Message)";exit 5}finally{Drop $wait;Drop $mark}

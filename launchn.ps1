@@ -1,5 +1,6 @@
+param([double]$TestHours=$(if($env:TEST_HOURS){[double]$env:TEST_HOURS}else{3}))   # how long the checks may wait for a free PC, counted from the start
 # after everything else: start times, does the trimmed build work, card timing. Same rules: idle PC only, stops when somebody is back.
-$ErrorActionPreference='Stop';. "$PSScriptRoot\libn.ps1";$M=$PSScriptRoot;$O="$M\$Folder";[void](New-Item -ItemType Directory -Force $O);$until=([datetime]'2026-12-25T08:45:00')
+$ErrorActionPreference='Stop';. "$PSScriptRoot\libn.ps1" -TestHours $TestHours;$M=$PSScriptRoot;$O="$M\$Folder";[void](New-Item -ItemType Directory -Force $O);$until=$FreeUntil
 [void][W]::SetProcessDpiAwarenessContext([IntPtr](-4))
 function Still-Free{if([W]::InputTick() -ne $script:began){throw 'somebody is back'}}
 function Rest($s){for($k=0;$k -lt $s*4;$k++){Start-Sleep -Milliseconds 250;Still-Free}}
