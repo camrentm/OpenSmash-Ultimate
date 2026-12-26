@@ -6,12 +6,14 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CLANG = shutil.which('clang')
+LIBM = [] if sys.platform in ('darwin', 'win32') else ['-lm']   # (there it is part of the system's own library)
 
 PROGRAM = r'''
 #include "replay_script.h"
@@ -79,7 +81,7 @@ class ReplayScriptTests(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
         source, cls.exe = os.path.join(cls.dir, 'try.c'), os.path.join(cls.dir, 'try.exe')
         Path(source).write_text(PROGRAM)
-        r = subprocess.run([CLANG, '-O1', '-Wall', '-Werror', '-D_CRT_SECURE_NO_WARNINGS', '-I', str(ROOT / 'runtime'), source, '-lm', '-o', cls.exe], capture_output=True, text=True)
+        r = subprocess.run([CLANG, '-O1', '-Wall', '-Werror', '-D_CRT_SECURE_NO_WARNINGS', '-I', str(ROOT / 'runtime'), source, *LIBM, '-o', cls.exe], capture_output=True, text=True)
         if r.returncode:
             raise AssertionError(r.stdout + r.stderr)
 
