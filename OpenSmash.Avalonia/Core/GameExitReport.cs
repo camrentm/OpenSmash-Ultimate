@@ -42,7 +42,7 @@ public static class GameExitReport
         if (line != null) { int at = line.IndexOf(": ", StringComparison.Ordinal); if (at > 0) line = line[(at + 2)..]; }
         else line = log.LastOrDefault(l => l.Contains("cannot use the game library", StringComparison.OrdinalIgnoreCase))?.Replace("[boot] ", "");
         if (string.IsNullOrWhiteSpace(line)) return null;
-        line = Short(char.ToUpperInvariant(line[0]) + line[1..]);
+        line = Short(char.ToUpper(line[0]) + line[1..]);
         return line.EndsWith('.') || line.EndsWith(')') || line.EndsWith('…') ? line : line + ".";
     }
 

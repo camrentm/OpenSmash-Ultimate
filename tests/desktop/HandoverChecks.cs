@@ -72,7 +72,7 @@ static class HandoverChecks
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash handover " + Guid.NewGuid().ToString("N"));
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         MenuSounds.Heard = _ => { };
         if (args.Contains("fine") && OperatingSystem.IsWindows()) timeBeginPeriod(1);
         var app = OpenSmash.Program.Builder();

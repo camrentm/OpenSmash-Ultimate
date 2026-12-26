@@ -48,6 +48,19 @@ static class LookChecks
         }
         string script = (string)typeof(ClassicSurface).GetMethod("ColorScript",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(surface,null)!;
         Check(script.Contains("--accent") && script.Contains($"#{own.Bg.R:X2}{own.Bg.G:X2}{own.Bg.B:X2}"), "marketplace receives the launcher's colors");
+        if(OperatingSystem.IsWindows())
+        {
+            // GDI+ must draw each weight's own face: another one, or a thickened regular one, has other widths.
+            var body=((OpenSmash.Visuals.ArtworkTheme)typeof(OpenSmash.Visuals.ClassicSurface).GetField("ArtworkTheme",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!);
+            using var bitmap=new System.Drawing.Bitmap(8,8);using var g=System.Drawing.Graphics.FromImage(bitmap);
+            foreach(var (face,font) in new[]{("Medium",body.Body(100)),("ExtraBold",body.Body(100,true)),("Black",body.Heavy(100))})
+            {
+                using var paint=font.Paint(System.Drawing.Color.White);
+                float drawn=g.MeasureString("Display and Graphics",font.Windows,100000,System.Drawing.StringFormat.GenericTypographic).Width,meant=paint.MeasureText("Display and Graphics");
+                Check(Math.Abs(drawn-meant)<meant*.02f, $"Windows draws M PLUS 1p {face} itself ({drawn:0} wide, the face is {meant:0})");
+                font.Dispose();
+            }
+        }
         window.Close();
     }
 }

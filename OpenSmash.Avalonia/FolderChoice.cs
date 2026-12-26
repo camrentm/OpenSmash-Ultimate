@@ -10,8 +10,6 @@ public sealed partial class MainWindow
     {
         if (Surface.FoldersHere) return await Surface.ChooseFolder(heading, start, file, found, places);
         var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = OpenSmash.Launcher.UiLocale.Text(title), AllowMultiple = false });
-        // (a phone or a network place that is no folder on this PC: nothing happened, and nobody said why)
-        if (picked.FirstOrDefault() is { } place && place.TryGetLocalPath() == null) Surface.Alert("This folder can't be used", "Choose a folder on one of this PC's drives.");
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }
 

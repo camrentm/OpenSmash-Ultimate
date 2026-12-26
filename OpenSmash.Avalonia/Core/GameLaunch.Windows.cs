@@ -11,12 +11,10 @@ public static partial class GameLaunch
     // input languages for one, and the first in sight is taken for the main one.
     static bool HasGameWindow(int process) => GameWindow(process) != IntPtr.Zero;
     static void ToFront(int process) { if (GameWindow(process) is var window && window != IntPtr.Zero) SetForegroundWindow(window); }
-    // (hidden ones too: one that hangs is hidden by Windows, which shows a pale copy in its place)
-    static bool HasAnyWindow(int process) => GameWindow(process, seen: false) != IntPtr.Zero;
-    static IntPtr GameWindow(int process, bool seen = true)
+    static IntPtr GameWindow(int process)
     {
         for (IntPtr window = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "ssbu", null); window != IntPtr.Zero; window = FindWindowEx(IntPtr.Zero, window, "ssbu", null))
-            if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && (!seen || IsWindowVisible(window))) return window;
+            if (GetWindowThreadProcessId(window, out uint owner) != 0 && owner == process && IsWindowVisible(window)) return window;
         return IntPtr.Zero;
     }
     static Child StartWindows(Command command, string log)

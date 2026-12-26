@@ -81,9 +81,9 @@ static class DlcChecks
         string pack = Path.Combine(temporary, "made up.nsp"), folder = Path.Combine(temporary, "made up folder");
         var adding = window.DlcRead(root, [pack, folder], keys);
         s.FrozenTime += 2; Render("launcher-settings-dlc-reading");
-        int pressed = 0; void Pressed(string id) => pressed++;   // (both stay there, greyed: CantUse.cs)
-        s.ActionRequested += Pressed; s.Activate("dlc:files"); s.Activate("dlc:folder"); s.ActionRequested -= Pressed;
-        Check(s.DlcBusy && pressed == 0 , "DLC: the buttons are off while it reads");
+        int pressed = 0; void Pressed(string id) => pressed++;   // (the chosen one stays there, greyed: SettingsInstall.cs)
+        s.ActionRequested += Pressed; s.Activate("dlc:files"); s.ActionRequested -= Pressed;
+        Check(s.DlcBusy && pressed == 0 && !Has("dlc:folder"), "DLC: the buttons are off while it reads");
         File.WriteAllText(list + ".go", "");
         Finish(adding); s.FrozenTime += 2; Render("launcher-settings-dlc");
         Check(File.ReadAllLines(list + ".args").SequenceEqual(new[] { "aoc-cfg", pack, folder, "--keys", keys, "--out", list, "--app", DlcList.App, "--merge" }), "DLC: every picked path handed to tools/nca.py aoc-cfg --merge");

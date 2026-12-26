@@ -75,8 +75,7 @@ public sealed partial class ClassicSurface
         {
             var r = places[id]; var spot = _spots[id];
             var (name, kind, on) = id == Words ? (PageWords(), AutomationControlType.Text, null) : id == Buttons ? (HintWords(), AutomationControlType.Text, null) : told[id];
-            bool off = !HasPrompt && _cant.ContainsKey(id); string why = off ? UiLocaleText(_cant[id]) : "";   // (grey: CantUse.cs)
-            if (name != "") spot.Tell(name, kind, on, why != "" ? why : id == at ? _help : "", off);
+            if (name != "") spot.Tell(name, kind, on, id == at ? _help : "");
             spot.Measure(Avalonia.Size.Infinity); spot.Arrange(new(r.X / _pixelScale, r.Y / _pixelScale, Math.Max(1, r.Width / _pixelScale), Math.Max(1, r.Height / _pixelScale)));
         }
         var gone = _spots.Values.Where(p => !places.ContainsKey(p.Id)).ToArray();
@@ -97,8 +96,8 @@ public sealed partial class ClassicSurface
     }
     // "A: Select. B: Back.": the signs of the help bar by their names (PadSigns.cs).
     string HintWords() => Sentences(Hints().Select(h => string.Join(", ", h.Signs.Select(SignName)) + ": " + UiLocaleText(h.What)));
-    // (a list's own arrow, and Off and On beside each other, say again what their row says)
-    internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && (of[2] == "dd" || IsSwitch(_settings[at])))
+    // (a list's own arrow says again what its row says)
+    internal bool Spoken(string id) => id.Split(':') is var of && !(of[0] == "set" && of.Length > 2 && int.TryParse(of[1], out int at) && of[2] == "dd")
         && id is not ("modscroll" or "setscroll" or "vol:volume" or "comp:fighter:panel" or "replay:field" or "replay:bar") && !id.StartsWith("comp:bar:");
 
     // (a mod's row counts the tiles over the list, as _sel does; its buttons don't)
@@ -118,13 +117,11 @@ public sealed partial class ClassicSurface
         if (IsInstaller) return _setupSel;
         if (_openDropdownKey is { } open)
             return open.StartsWith("modpick:") ? "modpick:opt:" + _dropdownHoverIndex : $"set:{Array.FindIndex(_settings, s => s.Key == open)}:opt:{_dropdownHoverIndex}";
-        if (!_keys && !InColumn && _cant.ContainsKey(_hover)) return _hover;   // (a grey row is never the selected one, but it can be gone to and read)
         switch (_view)
         {
-            case "play" or ModsHome: return _playSel;
+            case "play": return _playSel;
             case "news": return _newsOpen ? _hover is "news:before" or "news:after" ? _hover : _newsOk || !NewsHasButton ? "news:ok" : "news:open" : "news:" + _newsSel;
             case "presets": return _presetFocus;
-            case DownloadsPage: return _dlFocus;
             case "profile": return _fighterPickOpen ? _spots.Keys.FirstOrDefault(k => k == _hover && k.StartsWith("comp:pick:")) ?? "comp:pick:" + FighterEntries().ElementAtOrDefault(_fighterSel) : _profSel;
             case "replay": return _keys ? "replay:play" : _hover;
             case "setup_modding": return PluginActionIds[Math.Clamp(_sel, 0, PluginActionIds.Length - 1)];
@@ -177,7 +174,7 @@ public sealed partial class ClassicSurface
         if (_folders != null && of[0] == "folder" && of[1] == "row" && n >= 0 && n < _folders.Rows.Count) return (_folders.Rows[n].Name, list, _folders.Files != null && _folders.Marked.Contains(_folders.Rows[n].Path) ? true : null);
         switch (of[0])
         {
-            case "nav": string page = of[1]; return (T(page switch { "play" => "Play", "mods" => "Mods", "news" => "News", _ => "Settings" }), tab, page == _view || page == "mods" && PartOf(_view) == page);
+            case "nav": string page = of[1]; return (T(page switch { "play" => "Play", "mods" => "Mods", "news" => "News", _ => "Settings" }), tab, page == _view);
             case "tab" when n >= 0 && n < _settingsTabs.Length: return (T(TabLabel(n)), tab, n == _settingsTab);
             case "tabg" when n >= 0 && n < _settingsTabs.Length: return (T(TabGroup(n)), button, null);
             case "news" when n >= 0 && n < _news.Count: return (Joined(_news[n].Title, _news[n].Subtitle), list, null);
@@ -197,11 +194,8 @@ public sealed partial class ClassicSurface
                 if (of[0] == "modpick") return (Joined(m.Title, m.Variants.Length > 0 ? m.Variants[Math.Clamp(m.Active, 0, m.Variants.Length - 1)] : ""), AutomationControlType.ComboBox, null);
                 if (of[0] == "modopen") return (Joined(m.Title, m.Meta), AutomationControlType.TreeItem, null);
                 return (Joined(m.Title, of[0] == "modrow" ? !string.IsNullOrEmpty(m.Sub) ? m.Sub : m.Meta : ""), tick, m.Enabled);
-            case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("In use") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
-            case "ps" when of[1] is "use" or "code" && _presets.Find(_presetEdit) is { } row:
-                bool use = of[1] == "use"; var names = use ? UseNames : CodeNames;
-                if (of.Length > 3 && n >= 0 && n < names.Length) return (Joined(T(use ? "Use this preset" : "Code patches"), T(names[n])), choice, PresetChoice("ps:" + of[1], row) == n);
-                return (use ? T("Use this preset") : Joined(T("Code patches"), T(names[PresetChoice("ps:code", row)])), use ? tick : AutomationControlType.ComboBox, use ? _presets.Default == row.Id : null);
+            case "ps" when of[1] == "sel" && _presets.Presets.FirstOrDefault(p => p.Id == of[2]) is { } preset: return (Joined(preset.Name, _presets.Default == preset.Id ? T("Default") : "", preset.Mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", preset.Mods.Count)), list, preset.Id == _presetEdit);
+            case "ps" when of[1] == "code" && _presets.Presets.FirstOrDefault(p => p.Id == _presetEdit) is { } code: return (Joined(T("Code patches"), T(of[2] switch { "auto" => "Auto", "on" => "On", _ => "Off" })), choice, code.CodePatches switch { true => "on", false => "off", _ => "auto" } == of[2]);
             case "comp" when of[1] == "replay" && n >= 0 && n < _replayList.Count: return (ReplayTold(n), list, null);
             case "comp" when of[1] == "rdel" && n >= 0 && n < _replayList.Count: return (Joined(T("Delete"), ReplayTold(n)), button, null);
             case "comp" when of[1] == "rshow": return (T(ReplayShowNames[Math.Max(0, Array.IndexOf(ReplayShows, of[2]))]), choice, _replayShow == of[2]);
@@ -209,9 +203,7 @@ public sealed partial class ClassicSurface
             case "comp" when of[1] is "pick" or "mine": return (of[2] == "" ? T("All fighters") : Mastery.FighterName(of[2]), of[1] == "pick" ? list : button, of[1] == "pick" ? (Community.BoardFighter ?? "") == of[2] : null);
             case "community" when of[1] == "region" && n >= 0: return (n == 0 ? T("All") : RegionName(n), choice, Community.RankedRegion == n);
             case "rooms" when of[1] == "field" && n >= 0: EnsureRooms(); return (Joined(T(new[] { "Server", "Nickname", "Password", "Room format" }[Math.Min(n, 3)]), n is 0 or 1 ? (n == 0 ? _roomServer : _roomNick)!.Text ?? "" : ""), n < 3 ? AutomationControlType.Edit : button, null);
-            case "remap" when of[1] is "pads": return (Joined(T("Controller"), OnKeyboard ? T("Keyboard") : _remap is { Selected: { } used } from ? PadNames.Of(used, from.Pads) : ""), AutomationControlType.ComboBox, null);
-            case "remap" when id == "remap:pad:keyboard": return (T("Keyboard"), choice, OnKeyboard);
-            case "remap" when of[1] == "pad" && n >= 0 && _remap is { } all && n < all.Pads.Count: return (PadNames.Of(all.Pads[n], all.Pads), choice, !OnKeyboard && ReferenceEquals(all.Pads[n], all.Selected));
+            case "remap" when of[1] is "pads": return (T("Controller"), AutomationControlType.ComboBox, null);
             case "remap" or "keys" when of[1] == "clear": return (Joined(KeyMap.Called(of[2]), T("Default")), button, null);
             case "keys" when of[1] == "key" && n >= 0: return (Joined([KeyMap.Name(n), .. _keyMap?.On(n).Select(KeyMap.Called) ?? []]), button, null);
             case "sticks" when n is 0 or 1:
@@ -226,10 +218,8 @@ public sealed partial class ClassicSurface
                 if (id == "play:open:" + menu.Id) return (Joined(T(menu.Title), T(menu.Help)), button, null);
                 if (menu.Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } item) return (T(item.Label), button, null);
             }
-        if (HomeShown && !HasPrompt && ModsHomeMenu().Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } way) return (T(way.Label), button, null);
         bool? on = id.StartsWith("comp:tab:") ? (_boardTab == "" ? _profTab : _boardTab) == of[2] : id.StartsWith("setup:tab:") ? n == _setupTab : null;
-        if (id.StartsWith("ps:mod:") || id.StartsWith("dl:job:") || id.StartsWith("dl:done:")) return (_saysOf.GetValueOrDefault(id, ""), list, null);
-        if (id.StartsWith(PickRow)) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));   // (PresetPicker.cs)
+        if (id.StartsWith("ps:mod:")) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));
         return (_saysOf.GetValueOrDefault(id, ""), on != null ? tab : button, on);
     }
     readonly HashSet<string> _saysOn = [];
@@ -255,15 +245,14 @@ public sealed partial class ClassicSurface
             "rooms" => Sentences([T("Yuzu room"), T(_roomStatus)]),
             "replay" when _replay is { Frames.Count: > 0 } r => Sentences([T("Replay"), Joined([.. r.Players.Select((p, i) => Joined(ReplayName(r, i), FighterOf(p)))]), OpenSmash.Core.Arena.ReplayNames.Stage(r.Stage), _replayPlays ? "" : ReplayLength(ReplayFrameNow) + " / " + ReplayLength(r.Frames.Count)]),
             "replay" => Sentences([T("Replay"), T(_replayTrouble)]),
-            "presets" => T("Presets"), "mods_browser" => T("Browse mods"), "setup_modding" => T("Plugins"), DownloadsPage => T("Downloads"),
-            ModsHome => T("Mods"),
-            "mods" => Joined(T("Your mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
+            "presets" => T("Presets"), "mods_browser" => T("Browse mods"), "setup_modding" => T("Plugins"),
+            "mods" => Joined(T("Mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
             "profile" => Sentences(new[] { T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : "", T(Community.Error) }.Concat(Leaders())),
             _ => "",
         };
         return job == "" ? page : Sentences([page, job]);
         IEnumerable<string> Leaders() => (_boardTab == "" ? _profTab : _boardTab) == "mastery"
-            ? ((Community.BoardFighter != null ? Community.FighterRows : Community.TopMastery) ?? []).Take(10).Select(r => $"{r.Pos}, {r.Name}, {OpenSmash.Launcher.UiLocale.Number(r.Points)}")
+            ? ((Community.BoardFighter != null ? Community.FighterRows : Community.TopMastery) ?? []).Take(10).Select(r => $"{r.Pos}, {r.Name}, {r.Points.ToString("N0", CultureInfo.CurrentCulture)}")
             : [];
     }
 
@@ -282,11 +271,11 @@ public sealed partial class ClassicSurface
     sealed class Spot : Control
     {
         readonly ClassicSurface _of; internal readonly string Id;
-        internal string Name_ = "", Help = ""; internal AutomationControlType Kind; internal bool? On; internal bool Off;
+        internal string Name_ = "", Help = ""; internal AutomationControlType Kind; internal bool? On;
         internal Spot(ClassicSurface of, string id) { (_of, Id) = (of, id); IsHitTestVisible = false; Focusable = id != Words; IsTabStop = false; FocusAdorner = null; }
-        internal void Tell(string name, AutomationControlType kind, bool? on, string help, bool off = false)
+        internal void Tell(string name, AutomationControlType kind, bool? on, string help)
         {
-            var (was, wasOn, wasHelp) = (Name_, On, Help); (Name_, Kind, On, Help, Off) = (name, kind, on, help, off);
+            var (was, wasOn, wasHelp) = (Name_, On, Help); (Name_, Kind, On, Help) = (name, kind, on, help);
             if (ControlAutomationPeer.FromElement(this) is not SpotPeer peer) return;
             if (was != name) peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, was, name);
             if (wasHelp != help) peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.HelpTextProperty, wasHelp, help);
@@ -304,7 +293,6 @@ public sealed partial class ClassicSurface
         internal bool Ticks => of.Kind == AutomationControlType.CheckBox;
         protected override string GetNameCore() => of.Name_;
         protected override string GetHelpTextCore() => of.Help;
-        protected override bool IsEnabledCore() => !of.Off;   // (it can still be gone to, so that its reason is read)
         protected override AutomationControlType GetAutomationControlTypeCore() => of.Kind;
         protected override string GetAutomationIdCore() => of.Id;
         protected override AutomationLiveSetting GetLiveSettingCore() => of.Id == Words ? AutomationLiveSetting.Polite : AutomationLiveSetting.Off;

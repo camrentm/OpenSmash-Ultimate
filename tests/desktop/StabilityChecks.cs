@@ -18,7 +18,7 @@ static class StabilityChecks
     {
         foreach (string d in new[] { "tools", "runtime", "build", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "config", "version.ini"), "1");
-        var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
+        var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         return project;
     }
 
@@ -37,7 +37,7 @@ static class StabilityChecks
             foreach (var (w, h) in new[] { (1080, 1920), (640, 1440), (400, 1500), (640, 360), (3000, 400) })
             {
                 (window.Width, window.Height) = (w, h);
-                foreach (string page in new[] { "play", "mods_home", "mods", "news", "settings", "remap", "profile", "presets", "mods_downloads", "rooms", "setup_modding", "setup" }) { s.Navigate(page); Frame(); Frame(); if (page == "news") { s.Activate("news:0"); Frame(); Frame(); } }
+                foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup_modding", "setup" }) { s.Navigate(page); Frame(); Frame(); if (page == "news") { s.Activate("news:0"); Frame(); Frame(); } }
                 Check(true, $"every page is drawn at {w}x{h}");
             }
             (window.Width, window.Height) = (960, 540);
@@ -80,7 +80,7 @@ static class StabilityChecks
                 {
                     void Settle() { Dispatcher.UIThread.RunJobs(); t.Activate("modal:yes"); if (t.HasPrompt) throw new Exception("a question stays open on " + t.CurrentView); }
                     Settle();
-                    foreach (string page in new[] { "play", "mods_home", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup" }) { t.Navigate(page); t.FrozenTime += .6; t.InvalidateVisual(); using (other.CaptureRenderedFrame()) { } Settle(); }
+                    foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup" }) { t.Navigate(page); t.FrozenTime += .6; t.InvalidateVisual(); using (other.CaptureRenderedFrame()) { } Settle(); }
                     t.Navigate("play"); _ = t.ShowUpdatePrompt(); t.Activate("update_prompt:dont"); t.Activate("update_prompt:later"); if (t.HasPrompt) throw new Exception("the update question stays");
                     t.Navigate("settings"); t.SetProject(new Project(root, Project.CurrentPlatform)); Settle();
                 }
@@ -126,7 +126,7 @@ static class StabilityChecks
         for (int r = 0; r < rounds; r++)
         {
             (window.Width, window.Height) = r % 3 == 0 ? (960, 540) : r % 3 == 1 ? (1440, 810) : (640 + r * 37 % 900, 360 + r * 23 % 500);
-            foreach (string page in new[] { "play", "mods_home", "mods", "news", "settings", "remap", "profile", "presets", "mods_downloads", "rooms", "setup_modding" }) { s.Navigate(page); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
+            foreach (string page in new[] { "play", "mods", "news", "settings", "remap", "profile", "presets", "rooms", "setup_modding" }) { s.Navigate(page); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
             foreach (string menu in new[] { "vanilla", "modded", "hdr", "arena" }) { s.Navigate("play"); s.Activate("play:open:" + menu); for (int f = 0; f < 6; f++) { s.FrozenTime += .15; s.InvalidateVisual(); using (window.CaptureRenderedFrame()) { } } }
             if (r % 5 == 4) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); read.Add(Private()); Console.WriteLine($"  round {r + 1}: {read[^1]} MB"); }
         }

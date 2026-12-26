@@ -124,33 +124,8 @@ public sealed partial class ClassicSurface
     });
 
     internal static bool WebViewUsed { get; private set; }   // (Program.cs)
-    // Browse mods is one press away from the Mods menu, and the system's web view takes a second or more to start and to load
-    // the page: so it starts as soon as that menu stands, unseen, and Browse mods is there at the press. It goes again after a
-    // minute like one that was left (RestMarketplace). Not on a weak PC (WeakPc.cs), which has no memory to spare for it.
-    public bool MarketplaceEarly { get; set; }   // (the launcher itself: not the checks, which have no web view)
-    bool _marketplaceAhead;
-    DispatcherTimer? _marketplaceSoon;
-    void MarketplaceAhead()
+    public void EnsureMarketplace()
     {
-        _marketplaceSoon?.Stop();
-        if (!MarketplaceEarly || Plain || _marketplace != null || _marketplaceError.Length > 0) return;
-        _marketplaceSoon ??= new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(.45) };   // (after the menu has come in)
-        _marketplaceSoon.Tick -= Soon; _marketplaceSoon.Tick += Soon; _marketplaceSoon.Start();
-        void Soon(object? sender, EventArgs e)
-        {
-            _marketplaceSoon!.Stop();
-            if (_view == ModsHome && !IsInstaller && !GameRunning && !StartingGame && _marketplace == null) EnsureMarketplace(ahead: true);
-        }
-    }
-
-    public void EnsureMarketplace(bool ahead = false)
-    {
-        if (_marketplace != null && !ahead && _marketplaceAhead)
-        {   // (started ahead: from now on it is waited for, and a controller's signs go to the page that is there)
-            _marketplaceAhead = false; UpdateMarketplace(); InvalidateMeasure();
-            if (_marketplaceReady) MarketplaceSigns(); else _ = CheckMarketplaceStartup(_marketplace);
-            return;
-        }
         if (_marketplace != null || _marketplaceError.Length > 0) return;
         if (_marketplaceLeft is { } left)
         {   // (left a moment ago and still starting: the same one goes on)
@@ -191,14 +166,12 @@ public sealed partial class ClassicSurface
             {
                 if (!e.IsSuccess && _marketplace == view) MarketplaceFailed("The system web view could not load the mod browser.");
             };
-            // (macOS calls a page without an address http://localhost:12345/, and NavigationStarted turned the launcher's own page away as a link)
-            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"), OperatingSystem.IsMacOS() ? new Uri("about:blank") : null);
-            _marketplace = view; WebViewUsed = true; _marketplaceAhead = ahead;
+            view.NavigateToString(MarketplaceHtml().Replace("</head>", "<script>document.addEventListener('DOMContentLoaded',()=>{" + ColorScript() + "});</script></head>"));
+            _marketplace = view; WebViewUsed = true;
             LogicalChildren.Add(view);
             VisualChildren.Add(view);
             InvalidateMeasure();
-            if (ahead) UpdateMarketplace();   // (unseen, and gone after a minute if Browse mods is not opened)
-            else _ = CheckMarketplaceStartup(view);
+            _ = CheckMarketplaceStartup(view);
         }
         catch (Exception error) { MarketplaceFailed(error.Message); }
     }
@@ -209,9 +182,8 @@ public sealed partial class ClassicSurface
     // The web view's own processes end with it. The page is loaded again the next time Browse mods is opened.
     void CloseMarketplace()
     {
-        _marketplaceRest?.Stop();
         if (_marketplace is not { } view) return;
-        _marketplace = null; _marketplaceReady = false; _marketplaceHelp = ""; _marketplaceAhead = false;
+        _marketplace = null; _marketplaceReady = false; _marketplaceHelp = "";
         if (view.TryGetPlatformHandle() != null) { DropMarketplace(view); return; }
         view.IsVisible = false; _marketplaceLeft = view;
         _ = DropLater();
@@ -268,28 +240,6 @@ public sealed partial class ClassicSurface
     void UpdateMarketplace()
     {
         if (_marketplace != null) _marketplace.IsVisible = !IsInstaller && _view == "mods_browser" && !HasPrompt && _marketplaceError.Length == 0;
-        RestMarketplace();
-    }
-
-    // The system's web view is a browser of its own beside the launcher (WebView2: four or five processes), and it stayed for as long
-    // as the launcher was open once Browse mods had been seen. It is kept for a minute after the page is left, so that the way back
-    // from Mods is as quick as before, and then goes as it does behind a game. Not while something it asked for is still running.
-    internal static TimeSpan MarketplaceRest = TimeSpan.FromSeconds(60);   // (tests/desktop: shorter)
-    DispatcherTimer? _marketplaceRest;
-    void RestMarketplace()
-    {
-        bool left = _marketplace != null && _view != "mods_browser";
-        if (!left) { _marketplaceRest?.Stop(); return; }
-        if (_marketplaceRest?.IsEnabled == true) return;
-        _marketplaceRest ??= new DispatcherTimer(DispatcherPriority.Background);
-        _marketplaceRest.Tick -= MarketplaceRested; _marketplaceRest.Tick += MarketplaceRested;
-        _marketplaceRest.Interval = MarketplaceRest; _marketplaceRest.Start();
-    }
-    void MarketplaceRested(object? sender, EventArgs e)
-    {
-        if (OperationRunning && _marketplace != null && _view != "mods_browser") return;   // (asked again after another minute)
-        _marketplaceRest?.Stop();
-        if (_view != "mods_browser") CloseMarketplace();
     }
 
     void ArrangeMarketplace(Avalonia.Size size)

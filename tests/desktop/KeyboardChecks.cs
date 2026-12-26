@@ -58,7 +58,7 @@ static class KeyboardChecks
         var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("controllers.ini"); string? saved = File.Exists(ini) ? File.ReadAllText(ini) : null;
         Directory.CreateDirectory(Path.GetDirectoryName(ini)!); File.WriteAllText(ini, "[device default]\nA = east\n[device aa]\ndpad_moves = on\n");
         var pads = new NoPads { List = [new PadDevice(1, "Pro Controller", "switchpro", "aa")] };
-        bool built = File.Exists(project.GameExecutable); if (!built) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in"); }
+        bool built = File.Exists(project.GameExecutable); if (!built) { Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, ""); }
         var window = new MainWindow([], root, enableBackgroundActions: false); var s = window.Surface; s.PadSourceFactory = () => pads; s.FrozenTime = 5;
         try
         {

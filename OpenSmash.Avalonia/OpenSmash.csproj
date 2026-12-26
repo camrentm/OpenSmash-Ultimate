@@ -7,9 +7,6 @@
     <Nullable>enable</Nullable>
     <AssemblyName>OpenSmash.Avalonia</AssemblyName>
     <ApplicationIcon>../media/opensmash.ico</ApplicationIcon>
-    <!-- (the release workflow builds with -p:Version=X.Y.Z; a local build is 0.0.0-dev, older than any release: OpenSmash.Core.Updater) -->
-    <Version Condition="'$(Version)' == '' or '$(Version)' == '1.0.0'">0.0.0-dev</Version>
-    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <!-- (a small program that rests most of the time: no collector thread of its own, and memory is given back) -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
@@ -31,6 +28,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.1" />
+    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
 
     <AvaloniaResource Include="Assets/emblem-white.png" />
     <AvaloniaResource Include="Assets/*.ttf" />

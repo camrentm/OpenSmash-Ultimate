@@ -135,12 +135,12 @@ public sealed partial class ClassicSurface
         void Cap(string id, string label, float cx, float cy, float wide, bool lit = false, bool off = false)
         {
             float full = _alpha; if (off) _alpha *= .35f;
-            bool on = _hover == id, down = Press(id) > 0, main = id == "key:done";   // (yellow, as the answer of a box)
-            Still(g, $"cap:{label}:{on}:{lit}:{main}:{down}:{wide}", cx, cy, wide, ch, 8 * k, (d, l, t) =>
+            bool on = _hover == id, down = Press(id) > 0;
+            Still(g, $"cap:{label}:{on}:{lit}:{down}:{wide}", cx, cy, wide, ch, 8 * k, (d, l, t) =>
             {
                 if (on) using (var p = ArtworkTheme.RoundRect(l - 6 * k, t - 6 * k, wide + 12 * k, ch + 12 * k, 12 * k)) using (var br = new SolidBrush(PillYellow)) d.FillPath(br, p);
                 using (var p = ArtworkTheme.RoundRect(l - 2 * k, t - 2 * k, wide + 4 * k, ch + 4 * k, 9 * k)) using (var br = new SolidBrush(OptInk)) d.FillPath(br, p);
-                using (var p = ArtworkTheme.RoundRect(l, t, wide, ch, 7 * k)) using (var br = new SolidBrush(on || lit ? Vivid(PageColor()) : main ? Color.FromArgb(255, 253, 228, 62) : down ? OptBlock : Color.White)) d.FillPath(br, p);
+                using (var p = ArtworkTheme.RoundRect(l, t, wide, ch, 7 * k)) using (var br = new SolidBrush(on || lit ? Vivid(PageColor()) : down ? OptBlock : Color.White)) d.FillPath(br, p);
                 float px = (label.Length > 1 ? 20 : 25) * k; px *= Math.Min(1, (wide - 14 * k) / NameWidth(label, px));
                 if (label.Length == 1 && !char.IsLetterOrDigit(label[0])) { var cf = FB(25 * k, true); ArtworkTheme.Label(d, label, cf, on ? Color.White : OptInk, l, t, ch, 0, StringAlignment.Center, wide); }
                 else PaintName(d, label, l + wide / 2, t + ch / 2, px, on || lit ? Color.White : OptInk, 0, Color.Transparent);
@@ -165,7 +165,7 @@ public sealed partial class ClassicSurface
         {
             ch = 47 * k; gap = 7 * k; cw = (fw - 7 * gap) / 8; top = fy + fh + 16 * k; float third = (fw - 2 * gap) / 3;
             for (int r = 0; r < 4; r++) for (int i = 0; i < 8; i++) Cap("key:" + BoardCode[r][i], char.ToUpperInvariant(BoardCode[r][i]).ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw, off: !CodeKey(b, BoardCode[r][i]));
-            for (int i = 0; i < 3; i++) Cap(new[] { "key:delete", "key:cancel", "key:done" }[i], new[] { "Delete", "Cancel", "Done" }[i], fx + i * (third + gap), top + 4 * (ch + gap), third);
+            for (int i = 0; i < 3; i++) Cap(new[] { "key:delete", "key:cancel", "key:done" }[i], new[] { "Delete", "Cancel", "Done" }[i], fx + i * (third + gap), top + 4 * (ch + gap), third, i == 2 && b.Text.Length == CodeLetters);
         }
         else for (int r = 0; r < 4; r++) for (int i = 0; i < 10; i++) Cap("key:" + BoardSmall[r][i], (b.Shift ? BoardLarge : BoardSmall)[r][i].ToString(), fx + i * (cw + gap), top + r * (ch + gap), cw);
         string[] low = ["key:shift", "key:space", "key:delete", "key:cancel", "key:done"], names = [b.Shift ? "abc" : "ABC", "Space bar", "Delete", "Cancel", "Done"];

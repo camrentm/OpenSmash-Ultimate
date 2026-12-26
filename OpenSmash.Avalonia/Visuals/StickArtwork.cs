@@ -59,7 +59,7 @@ internal sealed class StickState
     {
         this.iniPath = iniPath; file = new(iniPath);
         this.makeSource = makeSource;
-        this.clock = clock ?? (() => OpenSmash.Core.SteadyClock.UtcNow);
+        this.clock = clock ?? (() => DateTime.UtcNow);
     }
 
     readonly PadFile file;

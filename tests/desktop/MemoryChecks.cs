@@ -65,7 +65,7 @@ static class MemoryChecks
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash memory " + Guid.NewGuid().ToString("N"));
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         MenuSounds.Heard = _ => { };
         if (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") == "cpu") OpenSmash.Program.Builder().SetupWithoutStarting();
         else OpenSmash.Program.Builder().With(new X11PlatformOptions { GlxRendererBlacklist = [] }).SetupWithoutStarting();   // (Linux without a graphics card: Mesa's software one counts as one here)
@@ -101,7 +101,7 @@ static class MemoryChecks
                 await Report("Play, after 1 s"); await Task.Delay(2 * Wait); await Report("Play");
                 foreach (string menu in s.HdrSupported ? new[] { "vanilla", "mods", "hdr", "arena" } : ["vanilla", "mods"]) { s.OpenPlayMenu(menu); s.InvalidateVisual(); await Task.Delay(Wait); await Report("Play, " + menu); }
                 s.OpenPlayMenu("");
-                foreach (string page in new[] { "mods_home", "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
+                foreach (string page in new[] { "mods", "news", "settings", "profile", "play" }) { s.Navigate(page); await Task.Delay(Wait); await Report(page); }
                 await Task.Delay(20000); await Report("20 s later");
                 s.StartingGame = true; s.InvalidateVisual(); await Task.Delay(Wait); await Report("a game starts");
                 s.GameRunning = true; s.GameOpened(); await Task.Delay(300); await s.LetGoOfCard(); await Report("behind the game");   // (as it is hidden: BehindGame.cs)

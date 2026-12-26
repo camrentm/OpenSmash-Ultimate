@@ -10,7 +10,7 @@ public sealed partial class ClassicSurface
     bool _bootstrapBusy;
     public bool IsFirstRun => _view == "bootstrap";
     public string BootstrapParent => _bootstrapParent;
-    public string BootstrapTarget { get; private set; } = "";
+    public string BootstrapTarget => ProjectBootstrap.Destination(_bootstrapParent);
 
     public void ShowFirstRun(string parent)
     {
@@ -19,7 +19,7 @@ public sealed partial class ClassicSurface
     }
     public void SetBootstrapParent(string parent)
     {
-        _bootstrapParent = Path.GetFullPath(parent); _bootstrapError = _bootstrapNote = ""; BootstrapTarget = ProjectBootstrap.Destination(_bootstrapParent); LookAtPlace();
+        _bootstrapParent = Path.GetFullPath(parent); _bootstrapError = _bootstrapNote = ""; LookAtPlace();
         _status = "Choose where OpenSmash will live, then download and continue.";
         InvalidateVisual();
     }
@@ -120,7 +120,7 @@ public sealed partial class ClassicSurface
         else
         {
             double? free = FreeSpace(_bootstrapParent); bool here = BootstrapHere, taken = _bootstrapPlace == FolderState.Taken, tight = !here && !taken && free < BuildSpace(null);
-            float end = PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", OpenSmash.Launcher.UiLocale.Number(Math.Floor(gb))))] : [("Folder", BootstrapTarget)],
+            float end = PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", $"{Math.Floor(gb):N0}"))] : [("Folder", BootstrapTarget)],
                 here ? "OpenSmash is in this folder already. Open it and go on from there." : taken ? "There is a folder called OpenSmash with other files in it here. Choose another place." : tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : taken ? "Folder" : "");
             PopFade(g, st); st = PushIn(g, 1); PaintNeeds(g, x, end, w, by - end);
         }
@@ -164,9 +164,9 @@ public sealed partial class ClassicSurface
         double fraction = DownloadPart, shown = DownloadShare;
         bool unknown = _bootstrapPhase == "download" && _bootstrapTotal <= 0;
         int at = _bootstrapPhase switch { "download" => 0, "verify" => 1, "extract" => 2, _ => 3 };
-        string amount = at == 0 ? Megabytes(_bootstrapTotal > 0 ? $"{OpenSmash.Launcher.UiLocale.Number(_bootstrapDone / 1048576d, 1)} / {OpenSmash.Launcher.UiLocale.Number(_bootstrapTotal / 1048576d, 1)}" : $"{OpenSmash.Launcher.UiLocale.Number(_bootstrapDone / 1048576d, 1)}") : at == 2 && _bootstrapTotal > 0 ? $"{OpenSmash.Launcher.UiLocale.Number(_bootstrapDone)} / {OpenSmash.Launcher.UiLocale.Number(_bootstrapTotal)}" : "";
+        string amount = at == 0 ? Megabytes(_bootstrapTotal > 0 ? $"{_bootstrapDone / 1048576d:N1} / {_bootstrapTotal / 1048576d:N1}" : $"{_bootstrapDone / 1048576d:N1}") : at == 2 && _bootstrapTotal > 0 ? $"{_bootstrapDone:N0} / {_bootstrapTotal:N0}" : "";
         var steps = new[] { "Download", "Check the download", "Unpack", "Open setup" }.Select((name, i) => new SetupStep(name, i < at ? "done" : i == at ? "run" : "wait", i == at ? amount : "", i == at && _bootstrapTotal > 0 ? (float)fraction : -1)).ToList();
-        PaintSetupWork(g, x, top, w, by - 30 * s - top, unknown ? -1 : (float)shown, null, unknown ? Megabytes($"{OpenSmash.Launcher.UiLocale.Number(_bootstrapDone / 1048576d, 1)}") : $"{shown * 100:0}%", "", "", false, (rx, rw, room) =>
+        PaintSetupWork(g, x, top, w, by - 30 * s - top, unknown ? -1 : (float)shown, null, unknown ? Megabytes($"{_bootstrapDone / 1048576d:N1}") : $"{shown * 100:0}%", "", "", false, (rx, rw, room) =>
         {
             float high = Math.Min(room, 4 * 66 * s); PaintSetupSteps(g, steps, rx, top + Math.Clamp((room - high) * .4f, 0, 60 * s), rw, high, 66);
         });

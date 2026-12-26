@@ -42,11 +42,9 @@ try {
 
     & $buildScript
 
-    $LauncherPath = Join-Path $Repo 'OpenSmash.exe'   # (a launcher from before it was the Windows one names OpenSmash.Avalonia.exe)
-
     if (-not (Test-Path -LiteralPath $LauncherPath -PathType Leaf)) {
 
-        throw 'The launcher build finished without producing OpenSmash.exe.'
+        throw 'The launcher build finished without producing OpenSmash.Avalonia.exe.'
 
     }
 

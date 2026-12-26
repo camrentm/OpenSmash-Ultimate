@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Launch presets (0.6.0, the PLAY page's MODDED card): named sets of turned-on mods, plugin mods among them, and ARCropolis'
 // code patches switch. PLAY with a preset turns its mods on and every other mod off in mods/mods.json (tools/os_mods.py
-// switch, then one apply), then starts the game: the mods stay installed. The player's own set from before that is kept
-// here (Base). The launcher (OpenSmash.Avalonia) puts it back as soon as the game is over (Restore), so a preset never changes
-// what is on in Your mods. The Windows launcher (OpenSmash.Launcher) leaves the preset's mods on until "All my mods" (AllId) is
-// played. "applied": the preset whose set mods.json has now, or null / AllId.
+// switch, then one apply), then starts the game: the mods stay installed. "All my mods" (AllId) is the set the MODS page
+// had before a preset was first played: it is kept here (Base) and put back when "All my mods" is played again, so it
+// stays what Play Modded did before 0.6.0: Base is taken when a preset is played and none is kept yet, and given back (then
+// dropped) by All my mods. "applied": the preset whose set mods.json has now (for the MODS page's line), or null / AllId.
 // Stored in config/launch_presets.json:
 //   {"schema": 1, "default": "<id>" | null, "last": "<id>" | "all", "applied": "<id>" | "all" | null,
-//    "base": {"mods": ["<folder>", ...], "off": ["<folder>", ...], "code_patches": true | false | null} | null,
+//    "base": {"mods": ["<folder>", ...], "code_patches": true | false | null} | null,
 //    "presets": [{"id": "<id>", "name": "Skins pack", "mods": ["<folder>", ...], "code_patches": true | false | null}]}
-// base's mods: the ones that were on, off: the installed ones that were not (missing in files from before 2026-12-25).
 // code_patches null: as the game decides (on while a mod runs). A file of another schema, or one that does not read, is
 // left alone and the launcher starts without presets.
 using System;
@@ -26,7 +25,6 @@ namespace OpenSmash.Core
         public string Name = "";
         public List<string> Mods = new List<string>();
         public bool? CodePatches;
-        public List<string> Off;   // (only of Base: the mods that were installed and off; null: not known)
     }
 
     /// <summary>what turning a preset on changes in mods.json</summary>
@@ -108,20 +106,13 @@ namespace OpenSmash.Core
             var one = new LaunchPreset { Id = Str(p, "id") ?? "", Name = CleanName(Str(p, "name")) };
             if (needId && (one.Id == "" || one.Id.Length > 40)) return null;
             if (needId && one.Name == "") one.Name = "Preset";
-            one.Mods = Names(p, "mods") ?? one.Mods;
-            if (!needId) one.Off = Names(p, "off");
+            if (p.TryGetProperty("mods", out var ms) && ms.ValueKind == JsonValueKind.Array)
+                foreach (var m in ms.EnumerateArray())
+                    if (m.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(m.GetString()) && !one.Mods.Contains(m.GetString()))
+                        one.Mods.Add(m.GetString());
             if (p.TryGetProperty("code_patches", out var cp) && (cp.ValueKind == JsonValueKind.True || cp.ValueKind == JsonValueKind.False))
                 one.CodePatches = cp.GetBoolean();
             return one;
-        }
-
-        static List<string> Names(JsonElement p, string n)
-        {
-            if (!p.TryGetProperty(n, out var ms) || ms.ValueKind != JsonValueKind.Array) return null;
-            var names = new List<string>();
-            foreach (var m in ms.EnumerateArray())
-                if (m.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(m.GetString()) && !names.Contains(m.GetString())) names.Add(m.GetString());
-            return names;
         }
 
         /// <summary>a name as shown: one line, no control characters, at most MaxName characters</summary>
@@ -143,12 +134,6 @@ namespace OpenSmash.Core
                     w.WriteStartArray("mods");
                     foreach (var m in p.Mods) w.WriteStringValue(m);
                     w.WriteEndArray();
-                    if (!id && p.Off != null)
-                    {
-                        w.WriteStartArray("off");
-                        foreach (var m in p.Off) w.WriteStringValue(m);
-                        w.WriteEndArray();
-                    }
                     if (p.CodePatches is bool b) w.WriteBoolean("code_patches", b); else w.WriteNull("code_patches");
                     w.WriteEndObject();
                 }
@@ -267,35 +252,9 @@ namespace OpenSmash.Core
             }
             var d = Diff(preset, installed, codePatchesNow);
             if (d.Missing.Count == 0 && Base == null)
-            {
-                List<string> That(bool on) => installed.Where(kv => kv.Value == on).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).ToList();
-                Base = new LaunchPreset { Mods = That(true), Off = That(false), CodePatches = codePatchesNow };
-            }
+                Base = new LaunchPreset { Mods = installed.Where(kv => kv.Value).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).ToList(), CodePatches = codePatchesNow };
             return d;
         }
-
-        /// <summary>what puts the player's own set back after a preset was played (nothing when none is kept). Only the mods that
-        /// were there when it was kept are switched: one removed since is left out, one that came since stays as it is. Which preset
-        /// is the default stays too. Once the changes are made: Restored.</summary>
-        public PresetSwitch Restore(IReadOnlyDictionary<string, bool> installed, bool? codePatchesNow)
-        {
-            var d = new PresetSwitch();
-            if (Base == null) return d;
-            var own = new HashSet<string>(Base.Mods, StringComparer.Ordinal);
-            // (a file from before "off" was kept: what the preset turned on goes off again. Is that preset gone as well, everything
-            // that is not the player's own does)
-            var others = Base.Off ?? Find(Applied)?.Mods;
-            foreach (var kv in installed)
-                if (own.Contains(kv.Key)) { if (!kv.Value) d.TurnOn.Add(kv.Key); }
-                else if (kv.Value && (others == null || others.Contains(kv.Key))) d.TurnOff.Add(kv.Key);
-            if (Base.CodePatches != codePatchesNow) { d.CodePatches = Base.CodePatches; d.ClearCodePatches = Base.CodePatches == null; }
-            d.TurnOn.Sort(StringComparer.Ordinal);
-            d.TurnOff.Sort(StringComparer.Ordinal);
-            return d;
-        }
-
-        /// <summary>the player's own set is on again (after Restore's changes were made)</summary>
-        public void Restored() { Base = null; Applied = null; }
 
         /// <summary>an entry's set is on now (after Plan's changes were made)</summary>
         public void Played(string id)

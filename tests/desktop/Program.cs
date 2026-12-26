@@ -7,25 +7,14 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 
 MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
-ClassicSurface.EmulatorsIn = (Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"), Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"));   // (not this PC's own: SetupChecks.cs)
 ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the launcher)
 if (args.Contains("--native-window-check") || args.Contains("--native-taskbar-check")) { NativeWindowChecks.Run(args.Contains("--native-taskbar-check")); return; }
 
 if (args.Contains("--real-window")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealWindowChecks.Run(); else UnixWindowChecks.Run(); return; }
-if (args.Contains("--screen-edges") && args.Contains("real")) { ScreenEdgeChecks.Real(args); return; }
-if (args.Length == 4 && args[0] == "--screen-edges" && args[1] == "one") { ScreenEdgeChecks.One(args[2], args[3]); return; }
-if (args.Contains("--screen-edges"))
-{   // (only unusual screens, ScreenEdgeChecks.cs; "real" before: on made-up screens)
-    string only=Directory.CreateTempSubdirectory("opensmash-screens-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{ScreenEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
 if (args.Contains("--real-pad")) { if (OperatingSystem.IsWindowsVersionAtLeast(6, 1)) RealPadChecks.Run(); return; }
 if (args.Contains("--frame-rate")) { FrameRateChecks.Run(args); return; }
 if (args.Contains("--handover")) { HandoverChecks.Run(args); return; }
 if (args.Contains("--memory")) { MemoryChecks.Run(args); return; }
-if (args.Contains("--page-change") && args.Contains("real")) { PageChangeChecks.Real(args); return; }
 if (args.Contains("--setup-weight")) { SetupWeight.Run(); return; }
 if (args.Contains("--process-fixture"))
 {
@@ -50,50 +39,6 @@ if(args.Contains("--pad-faults"))
     try{PadFaultChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
-if(args.Contains("--odd-pads"))
-{   // (only controllers that are not one healthy one, OddPadChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-odd-pads-").FullName;
-    Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{OddPadChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--option-edges"))
-{   // (only Settings against files edited by hand, held or changed meanwhile, OptionEdgeChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-option-edges-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{OptionEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--odd-rooms"))
-{   // (only rooms, servers and names with unusual input, OddRoomChecks.cs, then the usual ones)
-    string only=Directory.CreateTempSubdirectory("opensmash-odd-rooms-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{OddRoomChecks.Run(only);PlayRoomChecks.Run(only,null);RoomsChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--pad-menu"))
-{   // (only the launcher's menus with a controller, PadMenuChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-pad-menu-").FullName;
-    Directory.CreateDirectory(Path.Combine(only,"runtime"));Directory.CreateDirectory(Path.Combine(only,"tools"));File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{PadMenuChecks.Run(only);SettingsChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--row-states"))
-{   // (only the rows of Settings that depend on another one, RowStateChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-row-states-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{RowStateChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--cant-use"))
-{   // (only what is there but cannot be used now, CantUseChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-cant-use-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{CantUseChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
 if(args.Contains("--same"))
 {   // (only whether the same button does the same on every page, SameEverywhereChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-same-").FullName;
@@ -101,82 +46,11 @@ if(args.Contains("--same"))
     try{SameEverywhereChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
-if(args.Contains("--page-change"))
-{   // (only what a change from page to page gives the graphics card, PageChangeChecks.cs; "real" before: what each costs)
-    string only=Directory.CreateTempSubdirectory("opensmash-page-change-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{PageChangeChecks.Run(only);WindowFrameChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--layout-dates"))
-{   // (only the dates of the scripts written into an older install, LayoutDateChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-layout-").FullName;
-    try{LayoutDateChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--place-edges"))
-{   // (only unusual folders, other regions and a clock that is set back, PlaceEdgeChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-places-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{PlaceEdgeChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--setup"))
-{   // (only setup's pages with keys, pad and pointer, SetupChecks.cs, and the first download, BootstrapChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-setup-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{Task.Run(()=>BootstrapChecks.Run(only,(ok,what)=>{if(!ok)throw new Exception("FAIL "+what);Console.WriteLine("PASS "+what);})).GetAwaiter().GetResult();SetupChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--odd-files"))
-{   // (only unusual folders handed to setup, OddFilesChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-odd-files-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{if(args.Length==5&&args[1]=="one"){Directory.Delete(only);OddFilesChecks.One(args[2],args[3],args[4]);}else OddFilesChecks.Run(only);}finally{if(Directory.Exists(only))Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--long-run"))
-{   // (only a launcher that stays open for days, and games started and ended in unusual order, LongRunChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-long-run-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{LongRunChecks.Run(only,args);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--comfort"))
-{   // (only the small comforts of someone who comes back every evening, ComfortChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-comfort-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{ComfortChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--keyboard"))
-{   // (only the keyboard on Controls, KeyboardChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-keyboard-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    foreach(string folder in new[]{"tools","runtime","build","mods","config"})Directory.CreateDirectory(Path.Combine(only,folder));
-    File.WriteAllText(Path.Combine(only,"tools","os_mods.py"),"");
-    try{KeyboardChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--touch"))
-{   // (only a finger or a pen in place of the mouse, TouchChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-touch-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{TouchChecks.Run(only,args.Contains("sizes"));}finally{Directory.Delete(only,true);}
-    return;
-}
 if(args.Contains("--signs"))
 {   // (only the signs of the buttons in the help bar, PadSignChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-signs-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{PadSignChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--start-sign"))
-{   // (only the yellow button that Start presses, StartSignChecks.cs; a folder after it gets a picture of every place)
-    string only=Directory.CreateTempSubdirectory("opensmash-start-sign-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{StartSignChecks.Run(only,args[^1]=="--start-sign"?null:args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
 if (args.Length == 5 && args[0] == "--replay-match") { ReplayModelChecks.Match(args[1..]); return; }
@@ -228,18 +102,6 @@ if(args.Contains("--new-player"))
     try{NewPlayerChecks.Run(only);NewPlayerChecks.NoController(only);}finally{Directory.Delete(only,true);}
     return;
 }
-if(args.Length==3&&args[0]=="--odd-answers"&&args[1]=="dates")
-{   // (a program of its own: which roots .NET trusts is read once, from the environment it was started with)
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    OddAnswerChecks.Dates(args[2]);return;
-}
-if(args.Contains("--odd-answers"))
-{   // (only answers that are wrong instead of missing, OddAnswerChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-odd-answers-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{OddAnswerChecks.Run(only,Path.GetDirectoryName(Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT")));}finally{Directory.Delete(only,true);}
-    return;
-}
 if(args.Contains("--offline"))
 {   // (only without a connection, or with a bad one, OfflineChecks.cs)
     string only=Directory.CreateTempSubdirectory("opensmash-offline-").FullName;
@@ -268,27 +130,6 @@ if(args.Contains("--setup-pad"))
     string only=Directory.CreateTempSubdirectory("opensmash-setup-pad-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{SetupPadChecks.Run(only);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--hdr"))
-{   // (only the HDR menu, HdrChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-hdr-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{HdrChecks.Run(only,null);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--presets"))
-{   // (only Mods > Presets and Modded with one, PresetChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-presets-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{PresetChecks.Run(only,args[^1]=="--presets"?null:args[^1]);}finally{Directory.Delete(only,true);}
-    return;
-}
-if(args.Contains("--downloads"))
-{   // (only Mods > Downloads and the queue of installs, DownloadsChecks.cs)
-    string only=Directory.CreateTempSubdirectory("opensmash-downloads-").FullName;
-    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
-    try{DownloadsChecks.Run(only,args[^1]=="--downloads"?null:args[^1]);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--browse"))
@@ -323,18 +164,6 @@ if(args.Contains("--input-fixture"))
     Console.WriteLine("PROMPT");Console.WriteLine(Console.ReadLine());Console.WriteLine(Environment.GetEnvironmentVariable("SSBU_GUI_INSTALL"));return;
 }
 if(args.Contains("--wait-fixture")){await Task.Delay(TimeSpan.FromSeconds(30));return;}
-// (a process whose parent ends at once: what a stop has to find all the same)
-if(args.Contains("--orphan-fixture"))
-{
-    var next=new System.Diagnostics.ProcessStartInfo("dotnet"){UseShellExecute=false};next.ArgumentList.Add(typeof(App).Assembly.Location.Replace("OpenSmash.Avalonia.dll","OpenSmash.Tests.dll"));next.ArgumentList.Add("--orphan-middle");
-    using(var middle=System.Diagnostics.Process.Start(next)!)middle.WaitForExit();
-    Console.WriteLine("middle ended");await Task.Delay(TimeSpan.FromSeconds(30));return;
-}
-if(args.Contains("--orphan-middle"))
-{
-    var next=new System.Diagnostics.ProcessStartInfo("dotnet"){UseShellExecute=false};next.ArgumentList.Add(typeof(App).Assembly.Location.Replace("OpenSmash.Avalonia.dll","OpenSmash.Tests.dll"));next.ArgumentList.Add("--wait-fixture");
-    using var left=System.Diagnostics.Process.Start(next)!;Console.WriteLine("left "+left.Id);return;
-}
 if(args.Length==3&&args[0]=="--game-launch-fixture")
 {
     Console.WriteLine(args[2]);Console.WriteLine("RENDERER="+(Environment.GetEnvironmentVariable("SSBU_RENDERER")??"cleared"));Console.Error.WriteLine("[gfx] window ready (synthetic fixture)");
@@ -399,13 +228,6 @@ try
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false)==("available","OpenSmash v0.5.6 is ready to install.",1),"update: a copy ahead of the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","diverged",3,false).State=="available","update: a copy on another line than the release is offered the release");
     Check(MainWindow.UpdateDecision("v0.5.6","ahead",4,false)==("available","A newer OpenSmash is ready to install.",4),"update: a newer release, as before");
-    foreach(var (update,forced,begins) in new[]{((string?)null,(string?)null,true),("off",null,false),(" OFF ",null,false),(null,"0",false),("force","1",true)})
-    {   // (OPENSMASH_UPDATE=off: a copy made to test with stays what it is)
-        var before=(Environment.GetEnvironmentVariable("OPENSMASH_UPDATE"),Environment.GetEnvironmentVariable("OPENSMASH_FORCED_UPDATE"));
-        Environment.SetEnvironmentVariable("OPENSMASH_UPDATE",update);Environment.SetEnvironmentVariable("OPENSMASH_FORCED_UPDATE",forced);
-        try{Check(MainWindow.ForcedUpdateAtBoot("available",true)==begins&&!MainWindow.ForcedUpdateAtBoot("available",false)&&!MainWindow.ForcedUpdateAtBoot("uptodate",true),$"update: at the start with OPENSMASH_UPDATE={update}, OPENSMASH_FORCED_UPDATE={forced}: {(begins?"begins":"left to Settings")}");}
-        finally{Environment.SetEnvironmentVariable("OPENSMASH_UPDATE",before.Item1);Environment.SetEnvironmentVariable("OPENSMASH_FORCED_UPDATE",before.Item2);}
-    }
     Check(MainWindow.UpdateDecision("v0.5.6","identical",0,false).State=="uptodate","update: the release's own tree");
     Check(MainWindow.UpdateDecision("v0.5.6","behind",0,false,newer:true).State=="uptodate","update: a launcher newer than the release is never taken back to it");
     Check(MainWindow.UpdateDecision("main","behind",0,false).State=="uptodate","update: the main channel ahead of main: up to date, as before");
@@ -442,13 +264,6 @@ try
         bool stopped=false;try{await ProcessRunner.Run(new Command("dotnet",[fixture,"--wait-fixture"],root),_=>{},cancel.Token);}catch(OperationCanceledException){stopped=true;}
         Check(stopped,"Stop cancels an installer process without waiting for completion");
     }
-    if(OperatingSystem.IsWindows())
-    {
-        using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(20));int left=0;bool stopped=false,ready=false;
-        try{await ProcessRunner.Run(new Command("dotnet",[fixture,"--orphan-fixture"],root),line=>{if(line.StartsWith("left "))left=int.Parse(line[5..]);else if(line=="middle ended"){ready=true;cancel.Cancel();}},cancel.Token);}catch(OperationCanceledException){stopped=true;}
-        bool gone=false;try{using var process=System.Diagnostics.Process.GetProcessById(left);gone=process.WaitForExit(2000);if(!gone)process.Kill();}catch(ArgumentException){gone=true;}
-        Check(stopped&&ready&&left!=0&&gone,"Stop also ends what a process that has already ended had started");
-    }
     foreach(var platform in Enum.GetValues<DesktopPlatform>())
     {
         var p=new Project(root,platform);var install=Commands.Install(p,new Commands.InstallOptions("game with ' & spaces","keys","","Player",2,Updates:false));
@@ -457,7 +272,6 @@ try
 
     Check(BootstrapSource.Bundled().Revision.Length>=40,"launcher contains valid embedded project download information");
     await BootstrapChecks.Run(root,Check);
-    WindowsStartChecks.Run(root,Check);
     string gameMarker=Path.Combine(root,"game-survived.txt"),gameLog=Path.Combine(root,"game %PATH% & log.txt");
     string ReadGameLog(){using var input=new FileStream(gameLog,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(input);return reader.ReadToEnd();}
     string literal="literal %PATH% & quotes \" and trailing slash\\";
@@ -675,13 +489,13 @@ try
         void Go(Avalonia.Input.Key key)=>surface.RaiseEvent(new Avalonia.Input.KeyEventArgs{RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=key,Source=surface});
         string At(){surface.InvalidateVisual();window.CaptureRenderedFrame()?.Dispose();return (string)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_modBar",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;}
         surface.Navigate("play");At();surface.Navigate("mods");
-        Check(At()==""&&Picked()==2,"mods keys: the page opens on its first mod");
+        Check(At()==""&&Picked()==6,"mods keys: the page opens on its first mod");
         Go(Avalonia.Input.Key.Up);Check(At()=="modshow:all","mods keys: Up from the first mod goes to the line over the list");
         Go(Avalonia.Input.Key.Left);Check(At()=="modfind","mods keys: Left there goes to the search");
         Go(Avalonia.Input.Key.Up);Check(At()==""&&Picked()==0,"mods keys: Up again goes to the actions");
         Go(Avalonia.Input.Key.Right);Check(Picked()==1,"mods keys: Right goes to the next action");
-        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==3,"mods keys: Down goes through the line over the list to the mods");
-        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, the mod chosen last is picked");
+        Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Go(Avalonia.Input.Key.Down);Check(At()==""&&Picked()==7,"mods keys: Down goes through the line over the list to the mods");
+        surface.Navigate("setup_modding");At();surface.Navigate("mods");Check(At()==""&&Picked()==3,"mods keys: back from Plugins, its tile is picked");
         typeof(OpenSmash.Visuals.ClassicSurface).GetField("_openDropdownKey",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.SetValue(surface,"modpick:pack");
         Go(Avalonia.Input.Key.Escape);Check(surface.CurrentView=="mods","mods keys: Esc closes an open list of colors and stays on the page");
     }
@@ -713,7 +527,7 @@ try
     surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
-    Check(surface.CurrentView=="mods_home","marketplace Back returns to the Mods menu");
+    Check(surface.CurrentView=="mods","marketplace Back returns to the installed mods screen");
     surface.FrozenTime=20;surface.Navigate("setup_modding");surface.FrozenTime=25;Capture("launcher-plugins");
     {   // (what a download says stands on the page in words; the log only opens when it is asked for)
         void Frame(double at){surface.FrozenTime=at;surface.InvalidateVisual();using var drawn=window.CaptureRenderedFrame();}
@@ -760,7 +574,7 @@ try
     using(var frame=firstRun.CaptureRenderedFrame()){Check(frame!=null,"renders retryable first-run errors");if(screenshot!=null)frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,"bootstrap-error.png"));}
     firstRun.Close();
     var moved=new MainWindow([],empty,enableBackgroundActions:false);
-    Check(moved.Surface.IsFirstRun,"moving the launcher to an empty folder shows download setup, regardless of working directory");moved.Close();
+    Check(moved.Surface.IsFirstRun,"moving the launcher to an empty folder shows download setup, regardless of working directory or remembered projects");moved.Close();
     var local=new MainWindow([],root,enableBackgroundActions:false);
     Check(local.Surface.CurrentView=="play","placing the launcher beside a built game shows the regular launcher");local.Close();
     string fresh=Path.Combine(root,"new-project");Directory.CreateDirectory(Path.Combine(fresh,"runtime"));Directory.CreateDirectory(Path.Combine(fresh,"tools"));File.WriteAllText(Path.Combine(fresh,"tools","os_mods.py"),"");
@@ -770,14 +584,11 @@ try
     UpstreamChecks.Run(root);
     LookChecks.Run(root);
     MoveChecks.Run(root);
-    WindowChecks.Run(root);ScreenEdgeChecks.Run(root);TouchChecks.Run(root);
+    WindowChecks.Run(root);
     RandomChecks.Run(root);
     StabilityChecks.Run(root);
     StressChecks.Run(root);
     SettingsChecks.Run(root);
-    OptionEdgeChecks.Run(root);
-    RowStateChecks.Run(Directory.CreateDirectory(Path.Combine(root,"row-states")).FullName);   // (its own folder: it leaves Window mode and Complete save changed, and the next checks count rows)
-    CantUseChecks.Run(root);   // (its own folder there)
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
@@ -785,22 +596,14 @@ try
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
     PadFaultChecks.Run(root);
-    OddPadChecks.Run(root);
     PadSignChecks.Run(root);
-    StartSignChecks.Run(root);
     SameEverywhereChecks.Run(root);
     BrowseChecks.Run(root,null);
-    DownloadsChecks.Run(root,null);
     PlayPadChecks.Run(root);
-    ComfortChecks.Run(root);
     PlayTriesChecks.Run(root);
     PlayTriesChecks.Starts(root);
     PadTourChecks.Run(root,"tasks");   // (the walk over every page takes minutes: --pad-tour)
     SetupChecks.Run(root);
-    {   // (a folder of its own outside the run's: that one is an OpenSmash itself, and these look for one around a chosen folder)
-        string own=Directory.CreateTempSubdirectory("opensmash-odd-files-").FullName;
-        try{OddFilesChecks.Run(own);}finally{Directory.Delete(own,true);}
-    }
     SetupPadChecks.Run(root);
     CommunityChecks.Run(root);
     CommunityChecks.Render(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
@@ -818,18 +621,13 @@ try
     ModsChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PresetChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     PlayRoomChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
-    OddRoomChecks.Run(Directory.CreateDirectory(Path.Combine(root,"odd-rooms")).FullName);
     WindowFrameChecks.Run(root);
-    PageChangeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"page-change-checks")).FullName);
     PaceChecks.Run(root);
     StartChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     AccountChecks.Run(root,fixture);
     OfflineChecks.Run(root);
     AccountChecks.Region(root);
     RoomsChecks.Run(root);
-    PlaceEdgeChecks.Run(Directory.CreateDirectory(Path.Combine(root,"places")).FullName);
-    LayoutDateChecks.Run(Directory.CreateDirectory(Path.Combine(root,"layout-dates")).FullName);
-    LongRunChecks.Run(Directory.CreateDirectory(Path.Combine(root,"long run")).FullName);
     SetupReportChecks.Run(root);   // (v0.5.5)
     Console.WriteLine("All desktop launcher checks passed.");
 }

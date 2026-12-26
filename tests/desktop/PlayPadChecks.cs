@@ -22,7 +22,7 @@ static class PlayPadChecks
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         File.WriteAllText(Path.Combine(root, "tools", "hdr_pin.json"), "{\"version\": \"v0.50.12\", \"package\": {\"size\": 1000, \"sha256\": \"AA\"}, \"deltas\": []}");
         File.WriteAllText(Path.Combine(root, "build", "launch_mode.txt"), "vanilla\n");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show(); (window.Width, window.Height) = (1280, 720);
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true;
         var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;
@@ -69,6 +69,9 @@ static class PlayPadChecks
         // ---- pages opened from a menu lead back to it ----
         var mods = Enumerable.Range(0, 14).Select(i => new { name = "Mod " + i, title = "Mod " + i, enabled = i % 3 != 0, category = "Stages", author = "Ann" }).ToArray();
         s.SetMods(JsonSerializer.Serialize(new { mods }));
+        Go("RADDA", "mods", "Your mods"); Go("B", "play:mods:list", "back from Your mods is on its tile", home: false); Go("B", "play:open:mods", "and again on Modded's panel", home: false);
+        Go("RADDA", "mods", "Your mods again"); Go("rlB", "play:open:mods", "after the top bar was used, back leads to the panels", home: false);
+        Home(); s.OpenPlayMenu("mods"); Step(); s.Activate("play:mods:get"); s.Navigate("mods_browser"); s.MarketplaceLeave(); Step(); Say(At() == "play:mods:get", "Browse mods goes back to its tile");
         Go("DRADRA", "settings", "Controls from Vanilla"); Go("B", "play:vanilla:pad", "back from Controls is on its tile", home: false);
         Go("DRADRA", "settings", "Controls again"); Press("dpleft"); for (int i = 0; i < 6 && At() == "settings"; i++) Press("dpleft");
         if (At() == "settings:list") Go("B", "play:vanilla:pad", "from the categories too", home: false);
@@ -77,14 +80,13 @@ static class PlayPadChecks
         Home(); s.OpenPlayMenu("arena"); Step(); s.Activate("play:arena:settings"); Step(); Say(s.CurrentView == "settings", "Ranked's Settings open"); Go("B", "play:arena:settings", "back from Ranked's settings", home: false);
 
         // ---- presets ----
-        Home(); s.Navigate("mods_home"); Step(); s.Activate("act:presets"); Step(); Step(); Say(At() == "ps:new", "Presets from the Mods menu (" + At() + ")"); Go("A", "ps:ask:save", "a new preset starts on its main answer", home: false);
-        Go("UA", "key:q", "its name is typed on the screen", home: false); Press("south"); Go("S", "ps:ask:save", "and Done goes on to the main answer", home: false); Press("south");
-        Say(All().Presets is [{ Name: "q", Mods.Count: 0 }] && At() == "ps:add", "a new preset has no mods, and Add mods is next"); string first = "ps:sel:" + All().Presets[0].Id;
-        Go("AADADAS", "ps:add", "three mods are ticked, and Start adds them", home: false); Say(All().Presets[0].Mods.Count == 3, "they are in the preset");
-        Go("B", first, "back is on the preset in the list", home: false); Go("D", first, "Down at the end of the list stays there", home: false);
-        Go("A", "ps:use", "into it", home: false); Go("DDY", "ps:mod:0", "one is taken out", home: false); Say(All().Presets[0].Mods.Count == 2 && !s.HasPrompt, "at once");
-        Go("B", first, "back is on the preset in the list again", home: false); Say(Hint("Y") == "Delete" && Hint("Menu") == "Play", "the help bar says what the upper button and Start do");
-        Go("B", "mods_home", "and again on the Mods menu", home: false);
+        Go("RADRA", "ps:new", "Presets from Play"); Go("A", "ps:ask:current", "a new preset starts on its main answer", home: false);
+        Go("UA", "key:q", "its name is typed on the screen", home: false); Press("south"); Go("S", "ps:ask:current", "and Done goes on to the main answer", home: false); Press("south");
+        Say(All().Presets is [{ Name: "q", Mods.Count: 9 }], "a preset of the mods that are on"); string first = "ps:sel:" + All().Presets[0].Id;
+        Go("D", first, "Down at the end of the list stays there", home: false);
+        Go("A", "ps:mod:0", "into its mods", home: false); Go("DA", "ps:mod:1", "one is switched off", home: false); Say(All().Presets[0].Mods.Count == 8, "it is off in the preset");
+        Go("B", first, "back is on the preset in the list", home: false); Say(Hint("Y") == "Delete" && Hint("Menu") == "Play", "the help bar says what the upper button and Start do");
+        Go("B", "play:mods:presets", "and again on Modded's tile", home: false);
         asked.Clear(); Go("AS", first, "Start plays the chosen preset", home: false); Say(asked.Contains("play") && All().Default == All().Presets[0].Id && s.LaunchMode == "mods", "it is the one Modded plays from now on");
         asked.Clear(); Go("U", "ps:new", "Up is the bar for a new one", home: false); Go("S", "ps:new", "where Start does nothing", home: false); Say(asked.Count == 0 && Hint("Menu") == "", "and is not shown");
         All().Presets[0].Mods.Add("gone"); Press("dpdown"); Go("S", "modal:yes", "a preset that lacks a mod says so, and offers to open it", home: false); Say(asked.Count == 0, "and is not started"); Press("east");
@@ -122,7 +124,7 @@ static class PlayPadChecks
         Last("something else\0"); Say(At() == "play:open:mods", "a name nobody knows: Modded");
         File.SetLastWriteTimeUtc(ranked, DateTime.UtcNow.AddHours(1)); Again(); Say(At() == "play:open:arena", "Ranked was played last");
         s.Arena.State = ArenaChecks.States()["not-installed"]; Again(); Say(At() == "play:open:mods", "SSBU Arena was removed since: Modded"); s.Arena.State = ArenaChecks.States()["ready"]; File.Delete(ranked);
-        Say(All().Default != null && All().Playing != LaunchPresets.AllId, "a preset is what Modded plays"); Home(); s.Navigate("mods_home"); Step(); s.Activate("act:presets"); Step(); Step(); Say(At() == "ps:sel:" + All().Default, "Presets starts on it (" + At() + ")"); Go("YRA", "ps:new", "it is deleted", home: false); Say(All() is { Default: null, Presets.Count: 0, Playing: LaunchPresets.AllId }, "Modded plays all mods again");
+        Say(All().Default != null && All().Playing != LaunchPresets.AllId, "a preset is what Modded plays"); Go("RADRA", "ps:sel:" + All().Default, "Presets starts on it"); Go("YRA", "ps:new", "it is deleted", home: false); Say(All() is { Default: null, Presets.Count: 0, Playing: LaunchPresets.AllId }, "Modded plays all mods again");
         asked.Clear(); Go("S", "ps:new", "Start has nothing to play", home: false); Say(asked.Count == 0, "and starts nothing"); Go("RAA", "play:mods", "Modded without it"); Say(asked.Contains("play"), "the game is asked for");
         Last("vanilla");
 

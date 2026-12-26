@@ -1,7 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
 using Avalonia.Headless;
-using Avalonia.Input;
 using Avalonia.Threading;
 using OpenSmash;
 using OpenSmash.Core;
@@ -21,7 +20,7 @@ static class SameEverywhereChecks
         string root = Path.Combine(temporary, "same-everywhere");
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 640, Height = 360 }; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.WipeWhenFrozen = true; s.HdrSupported = s.ArenaSupported = s.SaveDiskSupported = true;
         var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;
@@ -52,22 +51,13 @@ static class SameEverywhereChecks
         void Settings(string tab, bool rows) { s.Navigate("settings"); s.Activate("tab:" + Array.IndexOf(tabs, tab)); Step(); if (rows) Press("dpright"); }
         void Presets()
         {
-            s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 2; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:save"); Step(); }
-            foreach (int i in Enumerable.Range(0, 20)) if (((LaunchPresets)Get("_presets")!).Presets[1] is var filled && !filled.Mods.Contains("Mod " + i)) filled.Mods.Add("Mod " + i);
-            s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[1].Id);
+            s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 2; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:current"); Step(); }
         }
-        void Downloads(int waiting)
-        {
-            s.ModEnds("Stopped", false); s.ModQueue.Clear(); s.ModsDone.Clear();
-            if (waiting > 0) { s.ModBegins(new("", "", "Done")); s.ModEnds("Installed", true); s.ModBegins(new("", "", "Mod")); s.ModCanStop = true; }
-            for (int i = 0; i < waiting; i++) s.ModQueue.Add(new("", "", "Mod " + i)); s.Navigate("mods_downloads");
-        }
-        void InPreset(string row) { Presets(); Step(); Set("_presetFocus", row); }
 
         (string Name, Action Open)[] pages =
         [
             ("Play", () => s.Navigate("play")), .. new[] { "vanilla", "mods", "hdr", "arena", "vanilla/room" }.Select(m => ("Play's menu " + m, (Action)(() => { s.Navigate("play"); s.OpenPlayMenu(m); }))),
-            ("the Mods menu", () => s.Navigate("mods_home")), ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Downloads with nothing in it", () => { Downloads(0); }), ("Downloads", () => { Downloads(3); }), ("a mod that waits", () => { Downloads(3); Step(); Press("dpdown"); }), ("a mod that is done", () => { Downloads(3); Step(); Press("dpup"); }), ("Presets", Presets), ("a preset's use", () => InPreset("ps:use")), ("a preset's Add mods", () => InPreset("ps:add")), ("a preset's mod", () => InPreset("ps:mod:3")), ("a preset's code patches", () => InPreset("ps:code")),
+            ("Mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 8); }), ("Mods' tiles", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 0); }), ("Plugins", () => s.Navigate("setup_modding")), ("Presets", Presets),
             ("News", () => s.Navigate("news")), ("a post", () => { s.Navigate("news"); Step(); s.Activate("news:3"); }),
             ("Profile", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); }), ("the list of fighters", () => { s.Navigate("profile"); s.Activate("comp:tab:mastery"); Step(); if (!(bool)Get("_fighterPickOpen")!) s.Activate("comp:fighter"); }),
             ("Yuzu room", () => s.Navigate("rooms")), .. new[] { "Game", "Controls", "Update" }.Select(t => ("Settings, " + t, (Action)(() => Settings(t, false)))), .. new[] { "Game", "Display & Graphics", "DLC", "Storage" }.Select(t => ("the rows of " + t, (Action)(() => Settings(t, true)))),
@@ -86,7 +76,7 @@ static class SameEverywhereChecks
             {
                 void Try(string control, Func<string, bool, string, string?> rule)
                 {
-                    Open(open); string was = At(), told = Told() + (s.StartPainted != "" ? " Menu on the yellow button" : ""), sound = Press(control); tried++;
+                    Open(open); string was = At(), told = Told(), sound = Press(control); tried++;
                     if (rule(sound, At() != was, told) is { } fault) wrong.Add($"{name}: {control} {fault} (heard: {sound}; the help bar: {told})");
                 }
                 Try("east", (sound, moved, told) => moved != told.Contains("B ") ? "does not do what the help bar says" : moved && sound != "Back" ? "is not heard as going back" : null);
@@ -99,7 +89,7 @@ static class SameEverywhereChecks
                 Try("south", (sound, _, told) => told.Contains("A ") == (sound is "" or "Edge") ? "does not do what the help bar says" : null);
                 Try("north", (sound, moved, told) => told.Contains("Y ") != (moved || sound != "" || asked != "") ? "does not do what the help bar says" : null);
                 Try("west", (sound, moved, _) => (Get("_board") != null) != moved || sound != (moved ? "Choose" : "") ? "is not the search, or not heard as a choice" : null);
-                Try("start", (sound, moved, told) => told.Contains("Menu ") != (moved || sound != "" || asked == "play") ? "does not do what the help bar says" : null);
+                Try("start", (sound, moved, told) => told.Contains("Menu ") != (moved || sound != "") ? "does not do what the help bar says" : null);
             }
             Check(wrong.Count == 0, $"every button does on every page what it does on the others ({tried} presses){string.Concat(wrong.Select(w => "\n  " + w))}");
 
@@ -119,11 +109,10 @@ static class SameEverywhereChecks
             object? Row() => Get("_sel"); object? Line() => Get("_dropdownHoverIndex"); object? Focus() => Get("_presetFocus");
             foreach (string tab in new[] { "Game", "Display & Graphics", "Online" }) Round("the rows of " + tab, () => Settings(tab, true), Row, true, 20);
             Round("an open list in Settings", () => { Settings("Display & Graphics", true); s.Activate("set:" + Array.FindIndex((Array.ConvertAll(((Array)Get("_settings")!).Cast<object>().ToArray(), x => (string)x.GetType().GetField("Key")!.GetValue(x)!)), k => k == "pacing")); Set("_dropdownHoverIndex", 0); }, Line, true, 10);
-            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 1); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
+            Round("the mods", () => { s.Navigate("mods"); Step(); Set("_modBar", ""); Set("_sel", 3); Press("dpdown"); if ((string)Get("_modBar")! != "") Press("dpdown"); }, Row, false, 24);
             Round("the list of fighters", pages.First(p => p.Name == "the list of fighters").Open, () => Get("_fighterSel"), true, 90);
             Round("the presets", () => { Presets(); Step(); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); Set("_presetFocus", "ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); }, Focus, false, 4);
-            Round("what is in a preset", () => InPreset("ps:use"), Focus, false, 24);
-            Round("the mods to add to a preset", () => { Presets(); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); Step(); s.Activate("ps:add"); }, () => Get("_hover"), true, 24); s.Activate("ps:ask:cancel"); Step();
+            Round("the mods of a preset", () => { Presets(); Step(); Set("_presetFocus", "ps:mod:0"); }, Focus, false, 24);
             pads.List.Add(new(6, "XInput Controller #2", "xboxone", "0300fa67380700002647000000017802"));
             Round("the list of controllers", () => { Settings("Controls", true); Step(1); s.Activate("remap:pads"); Step(); Set("_remapFocus", "remap:pad:0"); }, () => s.RemapFocus, false, 4); pads.List.RemoveAt(1);
 
@@ -148,77 +137,9 @@ static class SameEverywhereChecks
 
             Open(pages.First(p => p.Name == "Profile").Open); Set("_profSel", "comp:tab:mastery"); Step(); string sounded = Press("south");
             Check(sounded == "Move" && (string)Get("_profSel")! != "comp:tab:mastery", "confirm on Profile's open tab goes on into it, as on a category of Settings");
-            Set("_profSel", "comp:tab:mastery"); Step(); Press("dpdown"); Check((string)Get("_profSel")! == "comp:fighter", "Down from a tab of Profile goes to what its board is chosen by, not past it");
-            Set("_profSel", "comp:tab:replays"); s.Activate("comp:tab:replays"); Step(); Press("dpdown"); string under = (string)Get("_profSel")!;
-            Check(!under.StartsWith("comp:mine:") && !under.StartsWith("community:"), "and never over to the player's card at the left (" + under + ")");
-
-            // Off and On outside of Settings' rows: held by confirm like theirs, and a click means the answer it is on
-            Set("_profSel", "community:shown"); Step(); bool shown = c.Shown; Press("south"); Press(shown ? "dpleft" : "dpright"); Check((string?)Get("_editRow") == "community:shown" && c.Shown == shown && (string)Get("_editValue")! == (shown ? "off" : "on"), "Profile's name on the leaderboards is held, not changed yet");
-            Press("dpdown"); Check((string)Get("_profSel")! == "community:shown", "and nothing leads away from it"); Press("east"); Check(Get("_editRow") == null && c.Shown == shown && s.CurrentView == "profile", "back leaves it as it was");
-            Open(() => Settings("Storage", false)); Step(1);
-            void Click(bool yes) { var (no, on) = ((Dictionary<string, (System.Drawing.RectangleF No, System.Drawing.RectangleF Yes)>)Get("_twoWays")!)["storage:save_disk"]; var r = yes ? on : no; var at = new Avalonia.Point(r.X + r.Width / 2, r.Y + r.Height / 2); window.MouseMove(at); Step(); window.MouseDown(at, Avalonia.Input.MouseButton.Left); window.MouseUp(at, Avalonia.Input.MouseButton.Left); Step(1); }
-            Click(true); Check(s.SaveDiskOn, "a click on On turns it on"); Click(true); Check(s.SaveDiskOn, "a second one leaves it on"); Click(false); Check(!s.SaveDiskOn, "a click on Off turns it off"); Click(false); Check(!s.SaveDiskOn, "and leaves it off");
-
-            // a list in Settings is open: LB and RB leave the page under it as it is
-            Open(() => Settings("Game", true)); Press("dpdown"); Press("south");
-            object? list = Get("_openDropdownKey"); int category = (int)Get("_settingsTab")!; Press("rightshoulder"); Press("leftshoulder");
-            Check(list != null && Equals(Get("_openDropdownKey"), list) && (int)Get("_settingsTab")! == category, "LB and RB do not turn the page under an open list of Settings");
 
             Open(() => Settings("Controls", true)); Step(1); string box = s.RemapFocus; string jumped = Press(box == "remap:set:ZR" ? "lefttrigger" : "righttrigger");
             Check(s.RemapFocus != box && jumped == "Move", $"Controls: a trigger that brings the frame to its box is heard as a move ({box} to {s.RemapFocus}: {jumped})");
-
-            // ---- the keyboard: Space presses what Enter presses, except while something is typed ----
-            bool? taken = null; window.AddHandler(InputElement.KeyDownEvent, (_, e) => { if (e.Key == Key.Space) taken = e.Handled; }, Avalonia.Interactivity.RoutingStrategies.Bubble, true);
-            string ByKey(PhysicalKey key)
-            {   // (where it leads, what it asks for and how it sounds; a job of Downloads without its number, each opening has new ones)
-                heard.Clear(); asked = ""; s.FrozenTime += .5; window.KeyPressQwerty(key, 0); window.KeyReleaseQwerty(key, 0); Dispatcher.UIThread.RunJobs(); Step(.02); Step(.02); string sounds = string.Join("+", heard); Step(1);
-                string box = Get("_modal") is { } m ? (string)m.GetType().GetField("Title")!.GetValue(m)! : "";
-                return $"{Of("SoundPage")} {System.Text.RegularExpressions.Regex.Replace($"{Of("SoundAt")}", @"dl:(job|done):\d+", "dl:$1")} bar {Get("_modBar")} list {Get("_openDropdownKey")} {Get("_fighterPickOpen")} held {Get("_editRow")} box {box}{Get("_presetAsk")} {Get("_board") != null} {Get("_folders")?.GetType().GetField("At")!.GetValue(Get("_folders"))} asked {asked} heard {sounds}";
-            }
-            void Typing(string what, bool typed) { taken = null; window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); if (taken != !typed) throw new Exception($"FAIL same everywhere: {what}: Space is {(typed ? "not left to the text" : "typed")}"); if (typed) window.KeyTextInput(" "); Step(); }
-            void ToKeys() { s.Focus(); Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", Any)!, 1)); Set("_keys", true); }
-            var other = new List<string>(); int does = 0;
-            void SpaceLike(string name, Action open)
-            {
-                string Go(PhysicalKey key) { Open(open); ToKeys(); return ByKey(key); }
-                string enter = Go(PhysicalKey.Enter), space = Go(PhysicalKey.Space), again = Go(PhysicalKey.Enter); if (space != enter && space != again) other.Add($"{name}:\n     Enter {enter}\n     Space {space}");
-                Open(open); if (enter != "" && !enter.EndsWith("asked  heard ")) does++;
-            }
-            foreach (var (name, open) in pages) if (name != "the list of fighters") SpaceLike(name, name == "News" ? () => { open(); Step(); Set("_newsSel", 0); } : open);
-            foreach (string tab in new[] { "Controls", "Update" }) SpaceLike("the rows of " + tab, () => Settings(tab, true));
-            SpaceLike("a question", () => { s.Navigate("mods"); s.Confirm("Question", "Words", () => asked = "yes"); });
-            SpaceLike("a question on its main answer", () => { s.Navigate("mods"); s.Confirm("Question", "Words", () => asked = "yes", main: true); });
-            SpaceLike("a box that tells something", () => s.Alert("Files ready", "All there."));
-            SpaceLike("the list of folders", () => { s.Navigate("mods"); _ = s.ChooseFiles("Files", [".zip"], false, folder.FullName); }); Set("_folders", null);
-            Check(other.Count == 0 && does > pages.Length / 2, $"Space presses what Enter presses, on every page and in every box ({does} presses that did something){string.Concat(other.Select(w => "\n  " + w))}");
-
-            Open(() => { s.Navigate("mods"); s.Confirm("Question", "Words", () => asked = "yes", main: true); }); ToKeys(); asked = ""; ByKey(PhysicalKey.Space); Check(asked == "yes" && !s.HasPrompt, "Space answers a question");
-            Open(() => Settings("Game", true)); ToKeys(); for (int i = 0; i < 20 && (string?)Get("_editRow") == null; i++) { ByKey(PhysicalKey.Space); if (Get("_openDropdownKey") != null) window.KeyPressQwerty(PhysicalKey.Escape, 0); if (Get("_editRow") == null) window.KeyPressQwerty(PhysicalKey.ArrowDown, 0); Step(); }
-            string? heldRow = (string?)Get("_editRow"); ByKey(PhysicalKey.Space); Check(heldRow != null && Get("_editRow") == null, $"Space takes a setting to change it, and keeps it ({heldRow})");
-            window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.Alt); window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.Control); Step(); Check(Get("_editRow") == null, "with Alt or Ctrl it is the system's");
-
-            // where it is typed
-            Open(() => s.Navigate("mods")); ToKeys(); Typing("Mods, nothing searched", false); Step();
-            Open(() => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 4); }); ToKeys(); window.KeyTextInput("mod"); Step(); Typing("the search of Mods", true); window.KeyTextInput("7"); Step(); Check((string)Get("_modFind")! == "mod 7", $"Space is a space in the search of Mods (\"{Get("_modFind")}\")"); typeof(ClassicSurface).GetMethod("ModsFilterOff", Any)!.Invoke(s, []);
-            Open(() => { Settings("Online", true); }); ToKeys();
-            {
-                var rows = (Array)Get("_settings")!; int name = Array.FindIndex(rows.Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == "name"); Settings("Online", true); Step(); s.Activate("set:" + name + ":dd"); Step(); var box2 = (Avalonia.Controls.TextBox)Get("_settingEdit")!;
-                if (!box2.IsFocused) throw new Exception("FAIL same everywhere: the name's box is not open"); box2.Text = "a"; box2.CaretIndex = 1; Typing("a name in Settings", true); window.KeyTextInput("b"); Check(box2.Text == "a b", $"and in a name (\"{box2.Text}\")"); window.KeyPressQwerty(PhysicalKey.Escape, 0); Step();
-            }
-            Open(pages.First(p => p.Name == "Yuzu room").Open); { s.Focus(); var server = s.RoomField("server"); server.Focus(); server.Text = "a"; server.CaretIndex = 1; Typing("a server's address", true); Check(server.Text == "a ", "and in a server's address"); s.Focus(); }
-            Open(() => { s.Navigate("play"); s.OpenPlayMenu("vanilla/room/code"); }); ToKeys(); window.KeyTextInput("3z0"); Step(); asked = ""; Typing("a room's code", true); Check(asked == "" && (string)Get("_roomTyped")! == "3Z0", $"a room's code goes on being typed ({Get("_roomTyped")})");
-            Open(pages.First(p => p.Name == "the list of fighters").Open); ToKeys(); window.KeyPressQwerty(PhysicalKey.D, 0); window.KeyPressQwerty(PhysicalKey.Space, 0); Step(); Check((bool)Get("_fighterPickOpen")! && (string)Get("_fighterQuery")! == "d ", $"and in the list of fighters (\"{Get("_fighterQuery")}\")");
-            Open(() => { Presets(); Step(); s.Activate("ps:new"); }); ToKeys(); Step(); { var box3 = (Avalonia.Controls.TextBox)Get("_presetName")!; box3.Focus(); box3.Text = "a"; box3.CaretIndex = 1; window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); Step(); Check(box3.Text == "a" && (string)Get("_presetAsk")! != "", "in a preset's name it presses nothing"); s.Activate("ps:ask:cancel"); s.Focus(); }
-            Open(() => { s.Navigate("mods"); typeof(ClassicSurface).GetMethod("OpenBoard", Any)!.Invoke(s, ["Name", "ab", 32, false, (Action<string>)(_ => { }), false]); }); ToKeys(); Set("_hover", "key:a"); { Get("_board")!.GetType().GetField("Fresh")?.SetValue(Get("_board"), false); Typing("the keyboard on the screen", true); Check(s.BoardText == "ab ", $"and with the keyboard on the screen open (\"{s.BoardText}\")"); s.Activate("key:cancel"); Step(); }
-
-            // where it has a meaning of its own: the key a button is to get (held down, it is not taken for one it did not mean)
-            var none = new PadMenuChecks.FakePads(); s.PadSourceFactory = () => none; typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []); Open(() => Settings("Controls", true)); Step(2); Step(1); ToKeys(); window.KeyPressQwerty(PhysicalKey.ArrowRight, 0); window.KeyReleaseQwerty(PhysicalKey.ArrowRight, 0); Step();
-            {
-                var map = s.Keyboard ?? throw new Exception("FAIL same everywhere: no keyboard on Controls"); Set("_remapFocus", "keys:set:B"); Step(); string before = map.Shown("B");
-                window.KeyPressQwerty(PhysicalKey.Space, 0); Step(); Check(map.Capturing == "B", "on Controls Space asks for the chosen button's key"); window.KeyPressQwerty(PhysicalKey.Space, 0); Step(); Check(map.Capturing == "B" && map.Shown("B") == before, "held down it is not that key yet"); window.KeyReleaseQwerty(PhysicalKey.Space, 0);
-                Check(((HashSet<int>)Get("_keysHeld")!).Count == 0, "and nothing stays lit on the drawn keyboard"); window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); Step(); Check(map.Capturing == null && map.Shown("B") == "Space", $"pressed again it is ({map.Shown("B")})");
-                Set("_remapFocus", "keys:set:B"); window.KeyPressQwerty(PhysicalKey.Space, 0); window.KeyReleaseQwerty(PhysicalKey.Space, 0); window.KeyPressQwerty(PhysicalKey.Enter, 0); window.KeyReleaseQwerty(PhysicalKey.Enter, 0); Step(); Check(map.Capturing == null && map.Shown("B") == "Enter", $"and Enter can be chosen after it ({map.Shown("B")})");
-            }
         }
         finally { UiLocale.Select(language); MenuSounds.Heard = null; s.PadSourceFactory = null; window.Close(); }
     }
