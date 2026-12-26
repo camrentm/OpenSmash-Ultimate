@@ -354,6 +354,10 @@ class HdrOnly(unittest.TestCase):
         hdr.set_on(self.tree, True, lambda s: None)
         skyline.write_list(str(self.root), lambda s: None)
         self.assertEqual((sky / 'plugins.txt').read_text().split(), ['arcropolis', 'stage_alts', 'stage_config'])
+        for name in hdr.MODS:   # (its folders deleted by hand: out again)
+            shutil.rmtree(self.root / 'mods' / name, ignore_errors=True)
+        skyline.write_list(str(self.root), lambda s: None)
+        self.assertEqual((sky / 'plugins.txt').read_text().split(), ['arcropolis'])
 
     def test_os_mods_switches_play_mods_in_hdr_mode(self):
         import os_mods
