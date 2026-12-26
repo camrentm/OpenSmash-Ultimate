@@ -27,7 +27,7 @@ static class ModsChecks
         string root = Path.Combine(temporary, "mods-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "pictures" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         string At(string name) => Path.Combine(root, "pictures", name);
         string wide = Painted(At("wide.png"), 1600, 700, SKColors.Teal), tall = Painted(At("tall.png"), 300, 900, SKColors.Orange), broken = At("broken.png"); File.WriteAllText(broken, "not a picture");
 
@@ -54,7 +54,8 @@ static class ModsChecks
             object Mod(string name, string picture, string group = "") => new { name, title = name, enabled = true, category = "Stages", author = "Ann", group, group_title = group, part = name, picture };
             var mods = Enumerable.Range(0, 40).Select(i => Mod($"Mod {i:00}", i == 1 ? broken : i % 2 == 0 ? wide : tall)).ToList();
             mods.InsertRange(0, [Mod("One", wide, "A pack"), Mod("Two", tall, "A pack")]); mods.Add(Mod(":code_patches", ""));
-            s.Navigate("mods"); s.SetMods(JsonSerializer.Serialize(new { mods }));
+            s.Navigate("mods"); s.SetMods("{\"mods\":[]}"); Frame(1).Dispose(); using (var none = Frame(1, "mods-none")) Check(!Enumerable.Range(60, 500).Any(x => none.GetPixel(x, 270) is { Red: < 40, Green: < 40, Blue: < 40 }), "mods: without any there is no empty bar over the list");
+            s.SetMods(JsonSerializer.Serialize(new { mods }));
             Check(Read() == 0, "mods: no picture is read with the list");
             Frame(1).Dispose();
             bool Shown() { var one = typeof(ClassicSurface).GetMethod("PictureOf", Any)!; var line = ((IList)Get("_modLines")!)[0]; return ((IDictionary)Get("_picturesRead")!).Values.Cast<object>().Any(v => (bool)v.GetType().GetField("Item2")!.GetValue(v)!); }
@@ -76,7 +77,7 @@ static class ModsChecks
             // (the folder button: beside the x of the picked mod, and none on a pack, whose parts have their own)
             string asked = ""; void Folder(string id) { if (id.StartsWith("modfolder:")) asked = id; }
             s.ActionRequested += Folder;
-            string chosen = s.ModNames((int)Get("_sel")! - 6).Single();
+            string chosen = s.ModNames((int)Get("_sel")! - 2).Single();
             Press(Key.Left); Press(Key.Left); Frame(1).Dispose(); Frame(1, "mods-folder").Dispose();
             Check((string)Get("_modPart")! == "folder", "mods: the folder button is reached from the switch");
             Press(Key.Enter);
@@ -116,6 +117,26 @@ static class ModsChecks
             for (var until = DateTime.UtcNow.AddSeconds(10); (bool)Get("_modsWorking")! && DateTime.UtcNow < until; Thread.Sleep(5)) Dispatcher.UIThread.RunJobs();
             s.ActionRequested -= Asked;
             Check(sets.SequenceEqual(["False:Mod 03,Mod 05"]), "mods: switches that wait go over together (" + string.Join(" ", sets) + ")");
+
+            // the menu that the Mods tab opens on: five buttons and a strip, each opens its page, and back leads to the button it was opened from
+            string[] Places() => [.. ((IEnumerable)Get("_hits")!).Cast<object>().Select(h => (string)h.GetType().GetField("Item1")!.GetValue(h)!).Distinct()];   // (a slanted button has many)
+            string Chosen() => ((string[])typeof(ClassicSurface).GetProperty("MenuChoices", Any)!.GetValue(s)!)[(int)Get("_sel")!];
+            void Opens(string id) { if (id == "act:browse") s.Navigate("mods_browser"); else if (id == "act:setup") s.Navigate("setup_modding"); else if (id == "act:share") s.ShowSharePrompt(); }   // (MainWindow.cs)
+            var ways = new[] { ("hub:mods", "mods"), ("act:browse", "mods_browser"), ("act:presets", "presets"), ("act:setup", "setup_modding"), ("act:share", "mods_home"), ("act:downloads", "mods_downloads") };
+            s.ActionRequested += Opens; s.Navigate("play"); s.Activate("nav:mods"); Frame(1).Dispose(); Frame(1, "mods-menu").Dispose();
+            Check(s.CurrentView == "mods_home" && ways.All(w => Places().Contains(w.Item1)) && Places().Count(p => p.StartsWith("hub:") || p.StartsWith("act:")) == 6 && !Places().Contains("nav:back"), "mods: the tab opens on a menu of five buttons and the downloads");
+            Check(Chosen() == "hub:mods" && (string)Get("_help")! == "41 mods, 41 on.", "mods: it starts on Your mods, and says how many there are (" + Get("_help") + ")");
+            foreach (var (id, page) in ways)
+            {
+                typeof(ClassicSurface).GetField("_sel", Any)!.SetValue(s, Array.FindIndex(ways, w => w.Item1 == id)); Frame(1).Dispose(); Press(Key.Enter); Frame(1).Dispose();
+                Check(s.CurrentView == page && s.HasPrompt == (id == "act:share"), $"mods: {id} opens {page}"); if (id == "hub:mods") Check(Places().Count(p => p is "act:add" or "act:check") == 2 && !Places().Any(p => p is "act:browse" or "act:presets" or "act:setup" or "act:share"), "mods: the list has two buttons over it");
+                if (page is "mods" or "setup_modding") { s.Activate("nav:back"); Frame(1).Dispose(); Check(s.CurrentView == "mods_home" && Chosen() == id, $"mods: its Back leads to {id}"); s.Activate(id); Frame(1).Dispose(); }
+                Press(Key.Escape); Frame(1).Dispose(); Check(s.CurrentView == "mods_home" && !s.HasPrompt && Chosen() == id, $"mods: back from {page} is on {id} again (" + Chosen() + ")");
+            }
+            s.Activate("nav:news"); Frame(1).Dispose(); s.Activate("nav:mods"); Frame(1).Dispose(); Check(Chosen() == "act:downloads", "mods: the menu remembers its button");
+            Press(Key.Escape); Check(s.CurrentView == "play", "mods: back on the menu goes to Play"); s.ActionRequested -= Opens;
+            s.SetMods("{\"mods\":[{\"name\":\"a\",\"enabled\":false}]}"); s.Navigate("mods_home"); typeof(ClassicSurface).GetField("_sel", Any)!.SetValue(s, 0); Frame(1).Dispose(); Check((string)Get("_help")! == "1 mod, off.", "mods: one that is off is said");
+            s.SetMods("{\"mods\":[]}"); Frame(1).Dispose(); Check((string)Get("_help")! == "No mods yet.", "mods: and none"); s.SetMods(JsonSerializer.Serialize(new { mods }));
 
             s.PluginActivity(false); s.Navigate("setup_modding");
             string PluginsSay(params bool[] here)

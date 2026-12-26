@@ -60,18 +60,8 @@ public static partial class UiLocale
 
     public static void Initialize(string repo)
     {
-        string preference = "auto";
-        string file = OpenSmash.Core.Project.ConfigFile(repo, "display.ini");
-        if (File.Exists(file))
-            foreach (string raw in File.ReadLines(file))
-            {
-                string line = raw.Trim();
-                if (line.StartsWith(';') || line.StartsWith('#')) continue;
-                int eq = line.IndexOf('=');
-                if (eq >= 0 && line[..eq].Trim().Equals("ui_language", StringComparison.OrdinalIgnoreCase))
-                    preference = line[(eq + 1)..].Split(';', '#')[0].Trim();
-            }
-        Select(preference);
+        // (as Settings reads it, SettingsAsGame.cs: a file the two read differently showed one language and spoke another)
+        Select(OpenSmash.Core.IniFile.Value(OpenSmash.Core.Project.ConfigFile(repo, "display.ini"), null, "ui_language"));
     }
 
     public static void Select(string? preference)
@@ -88,7 +78,20 @@ public static partial class UiLocale
 
     // Exact source IDs only: paths, player names and arbitrary remote content are never pattern matched.
     public static string Text(string source) => string.IsNullOrEmpty(source) ? source : current.Messages.GetValueOrDefault(source, source);
-    public static string Format(string source, params object?[] args) => string.Format(CultureInfo.CurrentCulture, Text(source), args);
+    public static string Format(string source, params object?[] args) => string.Format(Numbers, Text(source), args);
+    /// <summary>how numbers are shown: as the PC's region writes them (1.234 in Germany). A sign that the launcher's letters lack is drawn
+    /// as a box or in another font: France's narrow space is a plain one here, and Arabic signs are the ones of the Latin digits beside them.</summary>
+    public static CultureInfo Numbers => ReferenceEquals(OpenSmash.Core.Region.Own, numbersOf) ? numbers! : numbers = Shown(numbersOf = OpenSmash.Core.Region.Own);
+    static CultureInfo? numbers, numbersOf;
+    internal static CultureInfo Shown(CultureInfo region)
+    {
+        var shown = (CultureInfo)region.Clone(); var n = shown.NumberFormat;
+        if (n.NumberGroupSeparator == "\u202f") n.NumberGroupSeparator = "\u00a0";
+        if ((n.NumberGroupSeparator + n.NumberDecimalSeparator).Any(c => c >= 0x250 && c != '\u2019')) shown.NumberFormat = (NumberFormatInfo)CultureInfo.InvariantCulture.NumberFormat.Clone();
+        return shown;
+    }
+    /// <summary>a count, or an amount with decimals after it</summary>
+    public static string Number(double value, int decimals = 0) => value.ToString(decimals == 0 ? "N0" : "N1", Numbers);
     public static string Interpolate(FormattableString source) => Format(source.Format, source.GetArguments());
 
     // The embedded HTML receives the same catalog; no second translation dictionary in JavaScript.

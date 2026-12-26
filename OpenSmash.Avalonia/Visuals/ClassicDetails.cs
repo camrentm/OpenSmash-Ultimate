@@ -36,7 +36,7 @@ public sealed partial class ClassicSurface
     bool _modsChecked;
     int _modScroll,_modMaxScroll;
     float _modTrackTop,_modTrackH,_modThumbH;
-    int ModActionCount=>6;
+    int ModActionCount=>ModActionIds.Length;
     // (2026-12-20) the list's search text and which mods it shows: all, the ones on, the ones off, the ones with a warning chip
     string _modFind="",_modShow="all";
     bool _modFindOn;   // (the search box was clicked: it shows its caret before a letter is typed)
@@ -51,11 +51,12 @@ public sealed partial class ClassicSurface
         base.OnTextInput(e);
         if(_board!=null){BoardType(e.Text??"");e.Handled=true;InvalidateVisual();return;}   // (PadBoard.cs)
         if(CodeOpen&&!HasPrompt&&!string.IsNullOrEmpty(e.Text)){string had=_roomTyped;RoomType(e.Text);if(_roomTyped!=had&&!_roomWrong)Sound(MenuSound.Type);e.Handled=true;return;}   // (PlayRoom.cs)
+        if(PresetPicking&&_modal==null&&e.Text is{Length:>0}&&!char.IsControl(e.Text[0])){PickSearch(_pickFind+e.Text);e.Handled=true;return;}   // (PresetPicker.cs)
         if(IsInstaller||_view!="mods"||HasPrompt||_openDropdownKey!=null||string.IsNullOrEmpty(e.Text))return;
         foreach(char c in e.Text)if(!char.IsControl(c)&&_modFind.Length<40&&!(c==' '&&_modFind.Length==0))_modFind+=c;
         ModsRefilter(true);e.Handled=true;
     }
-    static readonly string[] ModActionIds=["act:browse","act:add","act:check","act:setup","act:share","act:presets"];   // (the toolbar, in the order the keys walk it)
+    static readonly string[] ModActionIds=["act:add","act:check"];   // (the buttons over the list, in the order the keys walk them)
     float ModListTop=>(PresetNote()==""?268:296)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
     float ModListView=>Math.Max(2,MathF.Floor((ClientSize.Height-(StatusH+12)*_s-ModListTop)/_s/38))*38;   // (whole rows)
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
@@ -70,12 +71,13 @@ public sealed partial class ClassicSurface
         AttachedToVisualTree+=(_,_)=>ApplyWindowIcon();
         AttachedToVisualTree+=(_,_)=>UiLocale.Changed+=OnUiLanguageChanged;DetachedFromVisualTree+=(_,_)=>UiLocale.Changed-=OnUiLanguageChanged;
         _settingEdit.LostFocus+=(_,_)=>CommitEdit();
-        _settingEdit.KeyDown+=(_,e)=> { if(e.Key is Key.Enter or Key.Escape){CommitEdit();Focus();e.Handled=true;} };
+        _settingEdit.KeyDown+=(_,e)=> { if(e.Key is Key.Enter or Key.Escape){if(e.Key==Key.Escape)LeaveEdit();else CommitEdit();Focus();e.Handled=true;} };
     }
     void PaintDetails(Graphics g,int W,int H)
     {
         PageSeen();   // (ModsArtwork.cs)
-        if(_view=="play")PaintPlayPage(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else PaintMods(g,W,H);
+        if(_view=="play")PaintPlayPage(g,W,H);else if(_view==ModsHome)PaintModsHome(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else if(_view==DownloadsPage)PaintDownloads(g,W,H);else PaintMods(g,W,H);
+        if(_view=="mods"&&ModsHeld&&_modBar==""&&_sel>=ModActionCount&&_modPart!="remove"&&_modPart!="folder")_help=PresetNote();   // (PresetsArtwork.cs: why nothing can be switched now)
     }
     Rectangle _editFitted;
     void FitSettingEdit(Rectangle rect)
@@ -93,7 +95,10 @@ public sealed partial class ClassicSurface
     // (a file that another program holds: the page opens with what was read last, and says so)
     void LoadSettings()
     {
-        if(Project!=null&&ReadSettingsOrKeep() is {} fault)
+        // (Online mode's Private lobby or Your own server, still without its code or address, is no longer forgotten with the page)
+        var pending=_settingsLoaded?_changedSettings.Where(k=>k is "lobby" or "code" or "server").ToDictionary(k=>k,k=>_iniValues.GetValueOrDefault(k,"")):[];
+        var read=Project==null?null:ReadSettingsOrKeep();if(read==null)KeepPending(pending);
+        if(read is {} fault)
             Avalonia.Threading.Dispatcher.UIThread.Post(()=>{if(!HasPrompt)Alert("Could not read the settings",fault.Message);});   // (after the page has opened: Navigate closes what is open)
     }
     // (reading begins by forgetting what was read before: what a file refuses to give is put back)
@@ -108,14 +113,29 @@ public sealed partial class ClassicSurface
         }
     }
     public string GetSetting(string key)=>_iniValues.GetValueOrDefault(key,"");
+    // (OpenSmash.Core.OnlineSettings: a code, a host:port; and OnlineInput: one the game can use)
+    static string MissingOnline(string lobby,string code,string host)=>OpenSmash.Core.OnlineSettings.Missing(lobby,code,lobby=="custom"?OpenSmash.Core.OnlineInput.Server(host)??"":host);
+    // What Play has to know first: OK leads to its row, and back from there to the menu of Play it was asked in.
+    void OnlineRow(string key)
+    {
+        void Open()
+        {
+            Navigate("settings");OpenSettingsPage(Array.FindIndex(_settingsTabs,t=>t.Name=="Online"));
+            if(Array.FindIndex(GetVisibleSettings(),r=>r.Key==key) is >=0 and var row){_sel=row;_sideColumn=false;_rowReveal=true;}
+        }
+        if(_view=="play"&&_playOpen!=""&&PlayChoices.ElementAtOrDefault(_sel) is {} choice)OpenFromPlay(_playOpen,choice,"settings",Open);else if(_view!="settings")Open();
+        InvalidateVisual();
+    }
     public bool ValidateSettingsForPlay()
     {
         CommitEdit();if(!_settingsLoaded)LoadSettings();
         string lobby=GameLobby(),code=GetSetting("code").Replace(" ",""),host=GetSetting("server").Trim();
-        string missing=OpenSmash.Core.OnlineSettings.Missing(lobby,code,host);   // (OpenSmash.Core.OnlineSettings: a code, a host:port)
+        // (a line written by hand that the game could not use as it stands, http:// in front: made one it can)
+        if(lobby=="custom"&&OpenSmash.Core.OnlineInput.Server(host) is {} usable&&usable!=host){_iniValues["server"]=host=usable;_changedSettings.Add("server");}
+        string missing=MissingOnline(lobby,code,host);
         if(PrivatePlay!=null||RoomMode)missing=null;   // (Host / Join plays without the saved lobby; a Yuzu room, without OpenSmash's)
-        if(missing=="code"){Alert("Type a lobby code","Type a lobby code: a word your friends type too.");return false;}
-        if(missing=="server"){Alert("Check your server","Type your friend's room code, or a server as host:port.");return false;}
+        if(missing=="code"){Confirm("Type a lobby code","Type a lobby code: a word your friends type too.",()=>OnlineRow("code"),"OK","",main:true);return false;}
+        if(missing=="server"){Confirm("Check your server","Type your friend's room code, or a server as host:port.",()=>OnlineRow("server"),"OK","",main:true);return false;}
         return SaveSettings();
     }
     /// <summary>the changed settings written; false, said and in the launcher's log when a file could not be</summary>
@@ -123,6 +143,17 @@ public sealed partial class ClassicSurface
     {
         try{WriteSettingsFiles();return true;}
         catch(Exception error){OpenSmash.Core.Updater.Log(Project.Root,"settings: not saved ("+error.Message+")");Alert("Could not save",error.Message);return false;}
+    }
+    // One change made and written. What cannot be saved is said and its row goes back to what the file has: kept as changed it was
+    // tried again with every other row and at Play, and with a file that is read-only neither worked any more.
+    // (the files changed by the game or an editor since they were read: read again, so that the page does not take its old values for theirs)
+    void SaveChange(Action change)
+    {
+        bool outside=SettingsFilesStamp()!=_settingsStamp;string[] were=[.._changedSettings];var before=_iniValues.ToArray();
+        change();
+        if(SaveSettings()){if(outside)ReadSettingsAgain();else _settingsStamp=SettingsFilesStamp();return;}
+        _iniValues.Clear();foreach(var (key,value) in before)_iniValues[key]=value;
+        _changedSettings.Clear();_changedSettings.UnionWith(were);ReadSettingsAgain();
     }
     public void ChangeSetting(string key,string value)
     {
@@ -148,15 +179,15 @@ public sealed partial class ClassicSurface
         if(key=="room_password"){_iniValues[key]=value;InvalidateVisual();return;}   // (this run only: never written)
         if(key is "room_server" or "room_nickname" or "room_format")
         {
-            _iniValues[key]=value;_changedSettings.Add(key);
-            SaveSettings();
+            if(key=="room_server")value=OpenSmash.Core.OnlineInput.Address(value);
+            SaveChange(()=>{_iniValues[key]=value;_changedSettings.Add(key);});
             InvalidateVisual();return;
         }
         if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
         // (written at once and only on a choice here: closing after a game keeps the game's own language choice)
         if(key=="ui_language")
         {
-            try{SetIni(Project.ConfigFile("display.ini"),"",key,value);}catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",UiLocale.Format("Could not save interface language: {0}",error.Message));return;}
+            try{SetIni(Project.ConfigFile("display.ini"),null,key,value);}catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",UiLocale.Format("Could not save interface language: {0}",error.Message));return;}
             _iniValues[key]=value;UiLocale.Select(value);InvalidateVisual();return;
         }
         if(key=="lobby")
@@ -169,18 +200,27 @@ public sealed partial class ClassicSurface
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){Alert("Could not save",error.Message);return;}
                 _iniValues["lobby"]=before;_lobbyUnderRoom=null;
             }
-            _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
-            // (hosting keeps launcher.ini's remembered code: back to the private lobby with it)
-            if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
-            {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
             if(_editingKey!=null&&!OpenSmash.Core.OnlineSettings.Shown(_editingKey,value)){_editingKey=null;_settingEdit.IsVisible=false;}
-            SaveSettings();
+            SaveChange(()=>
+            {
+                _changedSettings.UnionWith(OpenSmash.Core.OnlineSettings.Choose(_iniValues,value,before));
+                // (Off there was the official servers', not the player's: from Offline on to LAN it stayed, and a room there was not announced)
+                if(value=="offline"&&OpenSmash.Core.OnlineSettings.OfficialServer(before)){_iniValues["direct"]=OpenSmash.Core.OnlineSettings.DirectDefault;_changedSettings.Add("direct");}
+                // (hosting keeps launcher.ini's remembered code: back to the private lobby with it)
+                if(before=="host"&&value=="private"&&_iniValues.GetValueOrDefault("code","")=="")
+                {_iniValues["code"]=IniValue(Project.ConfigFile("launcher.ini"),"opensmash","code")??"";_changedSettings.Add("code");}
+            });
             InvalidateVisual();return;
         }
-        _changedSettings.Add(key);
-        _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
-        if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
-        SaveSettings();
+        // (shown as it is saved: a code has no spaces, and a line that starts with # is a comment to the game, a name so begun was lost)
+        // (and as the game can use it: OpenSmash.Core/OnlineInput.cs. A server that is none stays as typed, and Play asks for one)
+        if(key=="code")value=OpenSmash.Core.OnlineInput.LobbyCode(value);else if(key=="name")value=OpenSmash.Core.OnlineInput.Name(value);else if(key=="server")value=OpenSmash.Core.OnlineInput.Server(value)??value.Trim();
+        SaveChange(()=>
+        {
+            _changedSettings.Add(key);
+            _iniValues[key]=value;_fileAnswers=null;   // (the shaders wanted go by the renderer)
+            if(key=="window_size"&&value.Split('x') is {Length:2} parts) {_iniValues["width"]=parts[0];_iniValues["height"]=parts[1];_changedSettings.UnionWith(["width","height"]);}
+        });
         if(OpenSmash.Core.Arena.ArenaShared.ArenaIdOf(key)!=null)ArenaSharedChanged?.Invoke(key);
         InvalidateVisual();
     }
@@ -190,9 +230,11 @@ public sealed partial class ClassicSurface
         if(_pressed=="setscroll"&&_settingsTrackH>_settingsThumbH)_settingsScroll=Math.Clamp((y-_settingsTrackTop-_settingsThumbH/2)/(_settingsTrackH-_settingsThumbH),0,1)*_settingsMaxScroll;
         InvalidateVisual();
     }
+    string _editFrom="";   // (the text the box was opened with: left at that, nothing is written over what the file has meanwhile)
+    void LeaveEdit() { _editRow=null;_editingKey=null;_settingEdit.IsVisible=false; }
     void CommitEdit()
     {
-        _editRow=null;if(_editingKey==null)return;string key=_editingKey;_editingKey=null;_settingEdit.IsVisible=false;
+        string? key=_editingKey;LeaveEdit();if(key==null||(_settingEdit.Text??"")==_editFrom)return;
         ChangeSetting(key,key=="room_password"?_settingEdit.Text??"":(_settingEdit.Text??"").Trim());   // (a password's spaces are its own)
     }
     bool ActivateDetails(string id)
@@ -220,18 +262,18 @@ public sealed partial class ClassicSurface
         if(id.StartsWith("set:")&&int.TryParse(id.Split(':')[1],out int index)&&index>=0&&index<_settings.Length)
         {
             var setting=_settings[index];var words=id.Split(':');
-            if(!SettingOn(setting)||setting.Key is "arena_about" or "arena_progress")return true;   // (a dimmed row - Offline's Your name - has no hit for the mouse; Enter does nothing on it either)
+            if(!SettingOn(setting)||setting.Key is "arena_about" or "arena_progress"){Refuse(Key.Right);return true;}   // (a dimmed row, or one that only tells something)
             if(setting.Action!=null){if(setting.Key=="arena_cancel")ArenaStop();else if(SettingOn(setting))ActionRequested?.Invoke(setting.Key=="preload_shaders"&&_shaderUi?"shaders:cancel":setting.Action);return true;}
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
-            int longest=setting.Key switch{"room_server"=>255,"room_nickname"=>20,"room_password"=>128,_=>64};
-            if(setting.Text&&_padKey){string key=setting.Key;OpenBoard(setting.Label,_iniValues.GetValueOrDefault(key,""),longest,key=="room_password",v=>ChangeSetting(key,key=="room_password"?v:v.Trim()));return true;}   // (PadBoard.cs)
+            int longest=setting.Key switch{"room_server" or "server"=>255,"room_nickname"=>20,"room_password"=>128,"name" or "code"=>32,_=>64};   // (a name, a code: as many as the game keeps, net_relay.c NAME_LEN)
+            if(setting.Text&&_padKey){string key=setting.Key;string from=_iniValues.GetValueOrDefault(key,"");OpenBoard(setting.Label,from,longest,key=="room_password",v=>{if(v!=from)ChangeSetting(key,key=="room_password"?v:v.Trim());});return true;}   // (PadBoard.cs)
             if(setting.Text&&_editRects.TryGetValue(setting.Key,out var rect))
             {CommitEdit();_editingKey=setting.Key;
              // (Room password: masked; a room's address can be a long host name, its nickname 20 characters - YuzuRoomSettings)
              _settingEdit.PasswordChar=setting.Key=="room_password"?'\u2022':default;_settingEdit.MaxLength=longest;
-             _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
+             _settingEdit.Text=_iniValues.GetValueOrDefault(setting.Key,"");_editFrom=_settingEdit.Text??"";FitSettingEdit(rect);_settingEdit.IsVisible=true;_settingEdit.Focus();_settingEdit.SelectAll();return true;}
             if(IsSwitch(setting)){if(SettingOn(setting))ChangeSetting(setting.Key,_iniValues.GetValueOrDefault(setting.Key,setting.Values[0])==setting.Values[0]?setting.Values[1]:setting.Values[0]);return true;}   // (On / Off: flipped, no list)
             if(_pillRows.Contains(setting.Key)){StepSetting(setting,1,true);return true;}   // (every choice is on the row: the next one)
             // (the keyboard's highlight starts on the current choice, as the Windows launcher's: Up / Down step from it)
@@ -246,13 +288,15 @@ public sealed partial class ClassicSurface
         try
         {
             var lines=new List<string>();int code=await ProcessRunner.Run(new Command(Project.Python,[Project.PathIn("tools","data_location.py")],Project.Root),lines.Add,CancellationToken.None);
-            _storageText=(code==0?"":"Could not read where the folders are:\n")+string.Join("\n",lines);ok=code==0;
+            ok=code==0;_storageText=ok?string.Join("\n",lines):NoFolders;   // (half of the install gone: the program's own words are for the log)
+            if(!ok)OpenSmash.Core.Updater.Log(Project.Root,"where the folders are: "+string.Join("\n",lines));
         }
-        catch(Exception error){_storageText=error.Message;}
+        catch(Exception error){_storageText=NoFolders;OpenSmash.Core.Updater.Log(Project.Root,"where the folders are: "+error.Message);}
         finally{_storageBusy=false;if(!ok)_storageFailed=_settingsPageAt;InvalidateVisual();}
     }
     /// <summary>the folders are on their way to another drive, which takes minutes</summary>
     public void MovingStorage(string to) { _storageBusy=true;_storageText=OpenSmash.Launcher.UiLocale.Format("Moving the game's files to {0}. Keep the launcher open.",to);InvalidateVisual(); }
+    const string NoFolders="Can't tell where the game's folders are.";
     double? _storageFailed;   // (the page as it was opened when the folders could not be read)
     public void SetStorageResult(string text) { _storageText=text;_storageFailed=null;_storageBusy=false;InvalidateVisual(); }
 
@@ -281,6 +325,7 @@ public sealed partial class ClassicSurface
         if(doc.RootElement.TryGetProperty("mods",out var mods))foreach(var item in mods.EnumerateArray())
         {
             string name=Str(item,"name"),title=Str(item,"title");if(title=="")title=name;
+            if(HdrFiles?.OwnsFolder(name)==true)continue;   // (HDR has its own menu on Play. tools/mods.py leaves it out too; one from before that did not)
             bool on=Bool(item,"enabled")??true;
             string group=Str(item,"group");
             _mods.Add(new ModInfo{Name=name,Title=title,GamebananaId=Str(item,"gamebanana") is {Length:>0} mod?mod:Str(item,"gamebanana_item"),FileId=item.TryGetProperty("file_id",out var file)&&file.ValueKind is JsonValueKind.Number or JsonValueKind.String?file.ToString():"",Enabled=on,Plugin=item.TryGetProperty("plugins",out var own)&&own.ValueKind==JsonValueKind.Array&&own.GetArrayLength()>0,Group=group,Part=Str(item,"part"),GroupTitle=Str(item,"group_title"),Author=Str(item,"author"),Category=Str(item,"category"),Kind=Str(item,"kind"),About=Str(item,"about"),Online=Str(item,"online"),Code=Str(item,"code"),Pick=Bool(item,"pick")??false,Variant=Str(item,"variant"),Skipped=(int)(Num(item,"skipped")??0)});

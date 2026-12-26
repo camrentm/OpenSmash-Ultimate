@@ -890,7 +890,8 @@ window.__osm = {
   },
   status(payload) {
     payload = payload || {};
-    const id = String(payload.modId || "global"), over = payload.state === "done" || payload.state === "error";
+    // (waiting: the launcher installs others first. gone: the player took it out of that queue, or stopped it)
+    const id = String(payload.modId || "global"), over = payload.state === "done" || payload.state === "error" || payload.state === "gone";
     if (over) state.jobs.delete(id);
     else state.jobs.set(id, {
       state: payload.state || "info",
@@ -913,9 +914,10 @@ window.__osm = {
     }
 
     // A finished (or failed) job releases the next queued install.
-    if (installBusy === id && (payload.state === "done" || payload.state === "error")) {
-      setTimeout(releaseInstallQueue, 250);
-    }
+    if (over) sentMods.delete(id);
+    else if (!/^(component|plugin):/.test(id)) sentMods.add(id);   // (one it had before this page was opened, too)
+    if (installBusy === id && over) setTimeout(releaseInstallQueue, 250);
+    else if (!installBusy && installQueue.length) setTimeout(pumpInstallQueue, 250);
   }
 };
 
@@ -2438,9 +2440,12 @@ el.backBtn.addEventListener("click", closeDetail);
  * Install queue
  * ------------------------------------------------------------------ *
  * Requirements have to finish before the mod that needs them, and the host
- * reports progress asynchronously, so installs are queued and released one
- * terminal status at a time.
+ * reports progress asynchronously, so plugins are queued here and released one
+ * terminal status at a time. Mods go to the launcher at once: it has a queue of
+ * its own for them (Mods > Downloads). Those asked for after a plugin wait for
+ * it, and a plugin waits for the mods sent before it.
  */
+const sentMods = new Set();   // (the ids of the mods that the launcher has and is not done with)
 const installQueue = [];
 let installBusy = "";   // (the id of the one that is running)
 let installTimer = 0;
@@ -2460,7 +2465,15 @@ function postInstall(payload) {
 function pumpInstallQueue() {
   if (installBusy || !installQueue.length) return;
 
+  const mod = installQueue[0].type === "install" || installQueue[0].type === "update";
+  if (!mod && sentMods.size) return;
   const next = installQueue.shift();
+  if (mod) {
+    sentMods.add(requirementId(next));
+    bridge.post(next.type, next);
+    pumpInstallQueue();
+    return;
+  }
   installBusy = requirementId(next) || "global";
   const job = state.jobs.get(installBusy);
   if (job && job.state === "waiting") { job.state = "downloading"; applyJobStatus(); }
@@ -2513,7 +2526,7 @@ function closeRequirementPrompt() {
 function announceInstall(payload) {
   if (!payload || !payload.notice) return;
   if (payload.type !== "install_component" && payload.modId) {   // (its button and its card say so at once)
-    state.jobs.set(String(payload.modId), { state: installBusy ? "waiting" : "downloading", message: payload.notice, percent: 0 });
+    state.jobs.set(String(payload.modId), { state: installBusy || sentMods.size ? "waiting" : "downloading", message: payload.notice, percent: 0 });
     applyJobStatus(); markCards(); tell();
   }
   showToast({
@@ -2567,6 +2580,7 @@ const toasts = new Map();
 function showToast(payload) {
   const id = String(payload.modId || "global");
   const kind = payload.state || "info";
+  if (kind === "waiting" || kind === "gone") { clearToast(id); return; }   // (its card and its button say it)
   // (the file's own row says it while its page is open, and its card in the list. Why it failed is told in the list, too)
   const card = !state.detail && el.grid.querySelector('.card[data-mod-id="' + CSS.escape(id) + '"]');
   if (state.busyFiles.has(id) && state.detail && modId(state.detail.mod) === id || card && kind !== "error" && kind !== "info") {
@@ -2659,11 +2673,12 @@ function renderSort() {
 function openSort(open) {
   if (open === !el.sortList.hidden) return;
   el.sortList.hidden = !open;
-  pick.go(open ? el.sortList.querySelector(".current") : pick.pad() && el.grid.querySelector(sortFrom) || el.sort);
+  pick.go(open ? el.sortList.querySelector(".current") : pick.pad() && sortFrom && el.grid.querySelector(sortFrom) || el.sort);
   tell();
 }
 let sortFrom = "";   // (a controller opens the list from the card it is on, and is back there after it)
-el.sort.addEventListener("click", () => openSort(el.sortList.hidden));
+// (opened on the button itself, by a controller too: back on the button. No card was left, and looking for none threw, so that no order could be chosen.)
+el.sort.addEventListener("click", () => { if (el.sortList.hidden) sortFrom = ""; openSort(el.sortList.hidden); });
 el.sortList.addEventListener("click", event => {
   const chosen = event.target.dataset.sort;
   if (!chosen) return;

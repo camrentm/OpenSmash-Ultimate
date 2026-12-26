@@ -198,7 +198,7 @@ static class LauncherCrash
         {
             string path=LogPath;
             var sb=new StringBuilder();
-            sb.Append("=== ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append("  launcher ").Append(Updater.Current).Append("  ").Append(thread).Append('\n');
+            sb.Append("=== ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)).Append("  launcher ").Append(Updater.Current).Append("  ").Append(thread).Append('\n');
             sb.Append(ex?.ToString()??"(no exception)").Append("\n\n");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             if(File.Exists(path)&&new FileInfo(path).Length>512<<10){string old=File.ReadAllText(path);File.WriteAllText(path,old[(old.Length/2)..]);}

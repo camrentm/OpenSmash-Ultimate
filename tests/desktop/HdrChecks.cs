@@ -231,13 +231,33 @@ static class HdrChecks
             Directory.CreateDirectory(Path.GetDirectoryName(script)!);
             File.WriteAllText(script, "echo \"PROTOCOL=${SSBU_NET_PROTOCOL-none}\"\necho \"[gfx] window ready (stand-in)\"\n");
             // (a start looks first whether what the game needs is there: Core/GameFiles.cs)
-            foreach (string file in new[] { project.GameExecutable, At("data.arc"), At("dump", "modules", "romfs.cfg") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, file.EndsWith("romfs.cfg") ? At("data.arc") + "\n0\n" : ""); }
+            foreach (string file in new[] { project.GameExecutable, At("data.arc"), At("dump", "modules", "romfs.cfg") }) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, file.EndsWith("romfs.cfg") ? At("data.arc") + "\n0\n" : "stand-in"); }
             string log = At("build", "opensmash-play.log");
             Do("hdr:play");
             Check(File.ReadAllText(log).Contains("PROTOCOL=2") && Calls().SequenceEqual(["os_mods.py hdr-only on", "os_mods.py hdr-ready"]), "HDR's Play starts the game in HDR's workspace, with no apply of the player's mods");
             var play = (Task)typeof(MainWindow).GetMethod("Play", Hidden)!.Invoke(window, null)!; Wait(() => play.IsCompleted); play.GetAwaiter().GetResult();
             Check(File.ReadAllText(log).Contains("PROTOCOL=none") && Calls().First() == "os_mods.py hdr-only off", "the next Play is without HDR");
         }
+
+        // ---- HDR's folders are not among the player's mods (by-hand: put there above) ----
+        foreach (string m in HdrInstall.Folders.Append("My Skin")) Directory.CreateDirectory(At("mods", m));
+        string Row(string name) => $$"""{"name": "{{name}}", "title": "{{name}}", "enabled": false}""";
+        string listed = "{\"mods\": [" + string.Join(", ", new[] { "hdr", "hdr-assets", "hdr-stages", "hdr-motion", "by-hand", "My Skin" }.Select(Row)) + "]}";
+        surface.SetMods(listed);
+        Check(surface.InstalledMods().Keys.Order().SequenceEqual(["by-hand", "My Skin"]), "HDR's folders are not in Your mods, also when older tools list them");
+        var saved = typeof(ClassicSurface).GetMethod("ShowSavedMods", Hidden)!;
+        Put(listed.Replace("\"title\": \"My Skin\"", "\"title\": \"Saved title\""), "build", "work", "launcher_mods.json"); saved.Invoke(surface, [project]);
+        Check(surface.InstalledMods().Keys.Order().SequenceEqual(["by-hand", "My Skin"]) && surface.ModFoldersOf("", "").Length == 0
+            && ((IEnumerable<object>)typeof(ClassicSurface).GetField("_mods", Hidden)!.GetValue(surface)!).Any(m => (string)m.GetType().GetField("Title")!.GetValue(m)! == "Saved title"), "the list from the last time still shows at once with HDR installed");
+        File.Delete(At("build", "work", "launcher_mods.json")); saved.Invoke(surface, [project]);
+        Check(surface.InstalledMods().Keys.Order().SequenceEqual(["by-hand", "My Skin"]), "nor in the list before the first check");
+        Put("""{"schema": 1, "default": "p1", "presets": [{"id": "p1", "name": "Old", "mods": ["hdr", "My Skin", "hdr-assets"]}]}""", "config", "launch_presets.json");
+        Check(surface.PresetsReload().Find("p1").Mods.SequenceEqual(["My Skin"]), "a preset that had HDR's folders keeps the other mods");
+        File.Delete(At("config", "launch_presets.json")); surface.PresetsReload();
+        Directory.Delete(At("mods", "My Skin")); surface.SetMods("{\"mods\": []}");
+        File.Move(At("dump", "hdr", "installed.json"), At("dump", "hdr", "away.json"));
+        surface.SetMods(listed); Check(surface.InstalledMods().ContainsKey("hdr"), "without HDR installed a folder of that name is a mod like any other");
+        File.Move(At("dump", "hdr", "away.json"), At("dump", "hdr", "installed.json")); surface.SetMods("{\"mods\": []}"); surface.HdrFiles!.Forget();
 
         // ---- uninstall ----
         Fake("""{"remove": "a file is in use"}""");

@@ -8,7 +8,7 @@ public static class ProcessRunner
 
     public static async Task<int> Run(Command command, Action<string> line, CancellationToken cancellation,
         bool game = false, string? logPath = null, Action<StreamWriter>? inputReady = null,
-        IReadOnlyDictionary<string,string>? environment = null)
+        IReadOnlyDictionary<string,string>? environment = null, Action<Process>? started = null)
     {
         var info = command.StartInfo(capture: true);
         if (game) foreach (string name in Commands.ClearedGameVariables) info.Environment.Remove(name);
@@ -19,6 +19,8 @@ public static class ProcessRunner
         using var log = logPath == null ? null : new StreamWriter(logPath, false) { AutoFlush = true };
         object gate = new(); bool left = false;
         if (!process.Start()) throw new InvalidOperationException("The process could not start.");
+        using var job = game ? null : WholeJob.Of(process);
+        started?.Invoke(process);
         if(inputReady==null) process.StandardInput.Close();
         else {process.StandardInput.AutoFlush=true;inputReady(process.StandardInput);}
         // (65530092, 0.5.7 on Linux: a child of the tree that is not ours to end - "Operation not permitted" - threw
@@ -30,6 +32,7 @@ public static class ProcessRunner
             {
                 try { process.Kill(); } catch (Exception) { }
             }
+            job?.End();
         });
         async Task Read(StreamReader reader)
         {

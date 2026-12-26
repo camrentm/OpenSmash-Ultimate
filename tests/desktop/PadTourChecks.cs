@@ -19,7 +19,7 @@ static class PadTourChecks
         string root = Path.Combine(temporary, "pad-tour");
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config", "skyline/plugins" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true; s.SaveDiskSupported = true;
         var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;
@@ -47,10 +47,11 @@ static class PadTourChecks
             if (s.IsInstaller) return (string)Get("_setupSel")!;
             switch (s.CurrentView)
             {
-                case "play": var choices = (string[])Of("PlayChoices")!; return choices.Length == 0 ? "" : choices[Math.Clamp(sel, 0, choices.Length - 1)];
+                case "play" or "mods_home": var choices = (string[])Of("MenuChoices")!; return choices.Length == 0 ? "" : choices[Math.Clamp(sel, 0, choices.Length - 1)];
                 case "news": return (bool)Get("_newsOpen")! ? (bool)Get("_newsOk")! ? "news:ok" : "news:open" : "news:" + Get("_newsSel");
                 case "profile": return (bool)Get("_fighterPickOpen")! ? "comp:pick:" + (((System.Collections.IList)Call("FighterEntries")!)[(int)Get("_fighterSel")!] ?? "") : (string)Get("_profSel")!;
                 case "presets": return (string)Get("_presetFocus")! is { Length: > 0 } f ? f : (string)Get("_presetFramed")!;
+                case "mods_downloads": return (string)Get("_dlFocus")!;
                 case "setup_modding": var ids = (string[])Of("PluginActionIds")!; return ids[Math.Clamp(sel, 0, ids.Length - 1)];
                 case "mods":
                     if ((string)Get("_modBar")! is { Length: > 0 } bar) return bar;
@@ -72,7 +73,7 @@ static class PadTourChecks
             var words = id.Split(':');
             if (words[0] == "set" && words.Length > 2 && !s.HasPrompt) return "set:" + words[1];
             if (words[0] == "vol") return "set:" + Array.FindIndex(((Array)Get("_settings")!).Cast<object>().ToArray(), r => (string)r.GetType().GetField("Key")!.GetValue(r)! == words[1]);
-            if (words[0] is "modrow") return "modtoggle:" + (int.Parse(words[1]) - 6);
+            if (words[0] is "modrow") return "modtoggle:" + (int.Parse(words[1]) - 2);
             return id;
         }
 
@@ -121,6 +122,8 @@ static class PadTourChecks
 
         var mods = Enumerable.Range(0, 24).Select(i => new { name = "Mod " + i, title = "Mod " + i, enabled = i % 3 != 0, category = "Stages", author = "Ann", group = i is 3 or 4 or 5 ? "pack" : "", group_title = "A pack", part = "Part " + i, gamebanana = i.ToString() }).ToArray();
         string list = JsonSerializer.Serialize(new { mods }), few = JsonSerializer.Serialize(new { mods = mods.Take(2) });
+        Tour("mods menu", () => { s.SetMods(list); s.Navigate("mods_home"); });
+        Tour("downloads", () => { s.ModQueue.Clear(); s.ModsDone.Clear(); for (int i = 0; i < 9; i++) { s.ModBegins(new("", "", "Mod " + i)); s.ModEnds(i % 3 == 0 ? "Stopped" : "Installed", i % 3 != 0); } s.ModBegins(new("", "", "Mod 9")); for (int i = 10; i < 14; i++) s.ModQueue.Add(new("", "", "Mod " + i)); s.Navigate("mods_downloads"); }); s.ModEnds("Stopped", false); s.ModQueue.Clear(); s.ModsDone.Clear();
         Tour("mods none", () => { s.SetMods("{\"mods\":[]}"); s.Navigate("mods"); });
         Tour("mods few", () => { s.SetMods(few); s.Navigate("mods"); });
         Tour("mods many", () => { s.SetMods(list); s.Navigate("mods"); });
@@ -129,7 +132,8 @@ static class PadTourChecks
         Tour("plugins log", () => { Set("_setupLog", "one\ntwo\n"); s.Navigate("setup_modding"); });
         Tour("presets none", () => s.Navigate("presets"));
         Tour("presets new", () => { s.Navigate("presets"); s.Activate("ps:new"); });
-        Tour("presets three", () => { s.SetMods(list); s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 3; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:current"); Step(); } });
+        Tour("presets three", () => { s.SetMods(list); s.Navigate("presets"); for (int i = ((LaunchPresets)Get("_presets")!).Presets.Count; i < 3; i++) { s.Activate("ps:new"); Step(); ((Avalonia.Controls.TextBox)Get("_presetName")!).Text = "Preset " + i; s.Activate("ps:ask:save"); Step(); foreach (int n in i == 0 ? new int[0] : Enumerable.Range(0, 24)) ((LaunchPresets)Get("_presets")!).Presets[^1].Mods.Add("Mod " + n); } });
+        Tour("presets add mods", () => { s.SetMods(list); s.Navigate("presets"); s.Activate("ps:sel:" + ((LaunchPresets)Get("_presets")!).Presets[0].Id); s.Activate("ps:add"); });
 
         s.SetNews(Enumerable.Range(0, 11).Select(i => new Notice { Id = "n" + i, Title = "Post " + i, Text = string.Concat(Enumerable.Repeat("Some words of this post. ", i == 0 ? 260 : 8)), Button = i < 2 ? "Open" : "", Url = i < 2 ? "https://github.com/" : "" }).ToList());
         Tour("news", () => s.Navigate("news"));
@@ -161,7 +165,7 @@ static class PadTourChecks
 
         // ---- whole tasks, each from Play to its end, with nothing but the pad ----
         var asked = new List<string>(); Task doing = Task.CompletedTask;
-        s.ActionRequested += id => { asked.Add(id); if (id is not ("close" or "newslink" or "act:open") && real) doing = (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!; };
+        s.ActionRequested += id => { asked.Add(id); if (id is not ("close" or "newslink" or "act:open") && real) doing = Task.WhenAll(doing, (Task)typeof(MainWindow).GetMethod("Action", Any)!.Invoke(window, [id])!); };   // (Mods asks twice on the way to the list)
         string Shown() => Get("_modal") is { } box ? box.GetType().GetField("Title")!.GetValue(box) + ": " + box.GetType().GetField("Body")!.GetValue(box) : s.CurrentView;
         void Settle(Func<bool> done, string what)
         {
@@ -198,7 +202,7 @@ static class PadTourChecks
             if (Get("_board") == null) throw new Exception("by controller: no keyboard for " + text);
             foreach (char c in text) if (c == ' ') Press("north"); else Do("key:" + char.ToLowerInvariant(c));
         }
-        void Page(string view) { for (int i = 0; i < 12 && s.CurrentView != view; i++) { Press(i < 6 ? "rightshoulder" : "leftshoulder"); Step(); } Say(s.CurrentView == view, "the shoulders lead to " + view); }
+        void Page(string view) { if (view == "mods") { Page("mods_home"); Do("hub:mods"); Say(s.CurrentView == view, "and its first button to the list"); return; } for (int i = 0; i < 12 && s.CurrentView != view; i++) { Press(i < 6 ? "rightshoulder" : "leftshoulder"); Step(); } Say(s.CurrentView == view, "the shoulders lead to " + view); }
         void Say(bool ok, string what) { if (!ok) throw new Exception("FAIL by controller: " + what); Console.WriteLine("PASS by controller: " + what); }
         string HintText() => string.Join(" | ", s.Hints().Select(q => string.Join("/", q.Signs.Select(ClassicSurface.SignName)) + " " + q.What));
         void Tasks(string name, Action run)
@@ -211,7 +215,7 @@ static class PadTourChecks
         Tasks("quit", () =>
         {
             Say(HintText().Contains("Menu Quit"), "Play says what Start does"); Press("start"); Step();
-            Say(s.HasPrompt && Focus() == "modal:no" && asked.Count == 0, "Start asks first, and begins on Cancel");
+            Say(s.HasPrompt && Focus() == "modal:yes" && asked.Count == 0, "Start asks first, and begins on Close");
             Press("east"); Step(); Say(!s.HasPrompt && s.CurrentView == "play", "back closes the question");
             Snap("play"); Press("start"); Step(); Snap("quit"); Do("modal:yes"); Say(asked.Contains("close"), "Close closes the launcher");
         });
@@ -231,8 +235,10 @@ static class PadTourChecks
         });
         Tasks("presets", () =>
         {
-            s.SetMods(list); Page("mods"); Do("act:presets"); Say(s.CurrentView == "presets", "Mods leads to the presets"); LaunchPresets All() => (LaunchPresets)Get("_presets")!; int had = All().Presets.Count;
-            Do("ps:new"); Do("ps:ask:name"); Snap("preset-name"); Type("ab"); Press("start"); Step(); Do("ps:ask:current"); Press("north"); Step(); Say(s.HasPrompt && Focus() == "modal:no", "the upper button asks before it deletes a preset"); Press("east"); Step();
+            s.SetMods(list); Page("mods_home"); Do("act:presets"); Say(s.CurrentView == "presets", "Mods leads to the presets"); LaunchPresets All() => (LaunchPresets)Get("_presets")!; int had = All().Presets.Count;
+            Do("ps:new"); Do("ps:ask:name"); Snap("preset-name"); Type("ab"); Press("start"); Step(); Do("ps:ask:save");
+            Say(Focus() == "ps:add", "a new preset opens on Add mods (" + Focus() + ")"); Press("south"); Step(); Say(HintText().Contains("Select"), "its mods can be ticked"); Press("south"); Press("dpdown"); Press("south"); Snap("preset-add"); Say(HintText().Contains("Add"), "Start adds them"); Press("start"); Step();
+            Say(All().Presets[^1].Mods.Count == 2 && Focus() == "ps:add", "two are added (" + string.Join(", ", All().Presets[^1].Mods) + ")"); Press("dpdown"); Say(HintText().Contains("Take out"), "the upper button takes a mod out"); Press("north"); Step(); Say(All().Presets[^1].Mods.Count == 1 && !s.HasPrompt, "at once"); Press("dpleft"); Press("north"); Step(); Say(s.HasPrompt && Focus() == "modal:no", "the upper button asks before it deletes a preset"); Press("east"); Step();
             Snap("presets"); Say(All().Presets.Count == had + 1 && All().Presets.Any(p => p.Name.Equals("ab", StringComparison.OrdinalIgnoreCase)), "a preset is made and named: " + string.Join(", ", All().Presets.Select(p => p.Name)));
         });
         Tasks("fighter", () =>
@@ -247,8 +253,8 @@ static class PadTourChecks
             Say(!HintText().Contains("LT"), "Play has nothing to jump through"); s.SetMods(list); Page("mods"); Go("modtoggle:0");
             var stops = new List<string>(); for (int i = 0; i < 8 && Focus() != "modtoggle:24"; i++) { Press("righttrigger"); Step(); stops.Add(Focus()); if (!Hits().Any(h => Row(h.Id) == Focus())) throw new Exception("jumped out of sight: " + Focus()); }
             Say(Focus().StartsWith("modtoggle:2") && stops.Count <= 4, "the end of 24 mods in " + stops.Count + " presses: " + string.Join(", ", stops));
-            Snap("mods"); string last = Focus(); Press("rightshoulder"); Step(); Press("leftshoulder"); Step(); Step(); Say(s.CurrentView == "mods" && Focus() == last && Hits().Any(h => Row(h.Id) == last), "back on Mods the same mod is chosen, and in sight");
-            for (int i = 0; i < 8 && Focus() != "act:browse"; i++) { Press("lefttrigger"); Step(); } Say(Focus().StartsWith("act:"), "and up again to the tiles: " + Focus());
+            Snap("mods"); string last = Focus(); Press("rightshoulder"); Step(); Press("leftshoulder"); Step(); Step(); Say(s.CurrentView == "mods_home" && Focus() == "hub:mods" && !HintText().Contains("LT"), "the shoulders lead back to the Mods menu, which has nothing to jump through"); Press("south"); Step(); Step(); Say(s.CurrentView == "mods" && Focus() == last && Hits().Any(h => Row(h.Id) == last), "back on Your mods the same mod is chosen, and in sight");
+            for (int i = 0; i < 8 && Focus() != "act:add"; i++) { Press("lefttrigger"); Step(); } Say(Focus().StartsWith("act:"), "and up again to the tiles: " + Focus());
             pads.R = (0, 30000); Step(); Say(Focus().StartsWith("modtoggle:"), "the right stick jumps as the triggers do"); pads.R = (0, 0); Step();
             Page("news"); Go("news:0"); Press("righttrigger"); Step(); Say(int.Parse(Focus()[5..]) >= 6, "News: as many posts as the page shows: " + Focus());
             Go("news:1"); Press("south"); Step(); Press("righttrigger"); Step(); Press("east"); Step(); Step(); Say(Focus() == "news:2", "an open post: on to the next one");
@@ -267,8 +273,8 @@ static class PadTourChecks
                 Do("play:open:" + menu); Step(); string open = (string)Get("_playOpen")!; if (open == "") { while (s.HasPrompt) { Press("east"); Step(); } Say(true, menu + " opens no menu now"); continue; }
                 Press("east"); Step(); Step(); Say((string)Get("_playOpen")! == "" && Focus() == "play:open:" + menu, $"back from {menu} is on its panel again");
             }
-            s.SetMods(few); Page("mods");
-            foreach (string id in new[] { "act:setup", "act:presets", "act:share" }) { Do(id); Step(); if (id == "act:share") s.ShowSharePrompt(); if (id == "act:setup") s.Navigate("setup_modding"); Step(); Press("east"); Step(); Step(); Say(s.CurrentView == "mods" && !s.HasPrompt && Focus() == id, $"back from {id} is on its button again"); }
+            s.SetMods(few); Page("mods_home");
+            foreach (string id in new[] { "hub:mods", "act:browse", "act:setup", "act:presets", "act:share", "act:downloads" }) { Do(id); Step(); if (id == "act:share") s.ShowSharePrompt(); if (id == "act:setup") s.Navigate("setup_modding"); if (id == "act:browse") s.Navigate("mods_browser"); Step(); Press("east"); Step(); Step(); Say(s.CurrentView == "mods_home" && !s.HasPrompt && Focus() == id, $"back from {id} is on its button again"); }
         });
         Tasks("held", () =>
         {   // (the D-pad held down a long list: what is chosen never leaves the page)
@@ -310,7 +316,7 @@ static class PadTourChecks
                 if (!(bool)Call("SettingOn", row)!) continue;
                 Go(Id(key)); string before = Value(key); Press("south"); Step();
                 if (Get("_openDropdownKey") != null) { Press(Array.IndexOf(values, before) > 0 ? "dpup" : "dpdown"); Press("south"); Step(); }
-                else if (Get("_editRow") != null) { Press(Array.IndexOf(values, before) > 0 ? "dpleft" : "dpright"); Press("south"); Step(); }   // (SettingsEdit.cs)
+                else if (Get("_editRow") != null) { bool offOn = row.GetType().GetField("Labels")!.GetValue(row) is string[] and ["On", "Off"]; Press(Array.IndexOf(values, before) > 0 != offOn ? "dpleft" : "dpright"); Press("south"); Step(); }   // (SettingsEdit.cs; Off is at the left)
                 if (s.HasPrompt) { Say(true, key + " asks first"); Press("east"); Step(); continue; }
                 Say(Value(key) != before && Set1() == key && !s.InColumn, $"{tab}, {key}: {before} becomes {Value(key)}, and stays chosen"); s.ChangeSetting(key, before); Step();
             }

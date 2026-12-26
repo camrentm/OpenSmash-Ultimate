@@ -45,7 +45,7 @@ static class ReplayPageChecks
         string root = Path.Combine(temporary, "replay-checks"), install = Install(Path.Combine(root, "arena"));
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.ArenaSupported = true; s.Community.AccountMode = s.Community.Enabled = true; s.Community.RankedAsked = s.Community.TopMasteryAsked = true; s.Community.IconBytes = ProfileChecks.StandIn;
         var before = ClassicSurface.Today; ClassicSurface.Today = () => Day; var pads = new PadMenuChecks.FakePads(); pads.List.Add(Pad); s.PadSourceFactory = () => pads;
@@ -90,7 +90,7 @@ static class ReplayPageChecks
                 for (int i = 0; i < 17; i++) Press(Key.Up); Check(At() == "comp:replay:0" && (int)Get("_replayFirst")! == 0, "replays: and back up, with the first day's heading"); Press(Key.Up); Press(Key.Up); Check(At() == "comp:tab:replays", "replays: up to the tab");
 
                 // the page of a match
-                Press(Key.Down); Press(Key.Down); Press(Key.Enter); Read(); Draw(.5); Check(s.CurrentView == "replay" && Plays(), $"replays: Enter plays a match at {w}x{h}");
+                Press(Key.Down); Press(Key.Down); Press(Key.Enter); Read(); Models(); Draw(.5); Check(s.CurrentView == "replay" && Plays(), $"replays: Enter plays a match at {w}x{h}");
                 Set("_replayPos", 700.0); Press(Key.Enter); Check(!Plays(), "replays: Enter pauses it"); Frame($"replay-{w}x{h}"); Fits("a match", w, h);
                 Press(Key.S); Frame($"replay-stats-{w}x{h}"); Check(Hits().Any(x => x.Id == "replay:stats:block") && Hits().All(x => x.R.Bottom <= h + 1), $"replays: the numbers fit at {w}x{h}"); Press(Key.Escape); Check(s.CurrentView == "replay" && !Hits().Any(x => x.Id == "replay:stats:block"), "replays: Esc closes the numbers first");
                 Press(Key.Escape); Read(); Draw(1); Check(s.CurrentView == "profile" && At() == "comp:replay:0", $"replays: Esc goes back to its row {s.CurrentView} {At()} {Get("_replayAt")} {Get("_boardTab")} {Get("_hover")}"); Check(Get("_replay") == null, "replays: nothing of the match is kept");
@@ -125,7 +125,7 @@ static class ReplayPageChecks
             Set("_replayPos", (double)first.At + 6); Frame("replay-on-time"); s.Navigate("profile"); Read(); Tab();
 
             // the time goes on as the clock does, at every speed
-            Press(Key.Down); if (At() != "comp:replay:0") Press(Key.Down); Press(Key.Enter); Read(); Draw(.1); double from = Pos();
+            Press(Key.Down); if (At() != "comp:replay:0") Press(Key.Down); Press(Key.Enter); Read(); Models(); Draw(.1); double from = Pos();
             for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 60) < 1.5, $"replays: a second of the match in a second ({Pos() - from:0.0} frames)");
             Press(Key.Up); from = Pos(); for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 120) < 2.5, "replays: Up plays it twice as fast"); Press(Key.Down); Press(Key.Down); from = Pos(); for (int i = 0; i < 10; i++) Draw(.1); Check(Math.Abs(Pos() - from - 30) < 1.5, "replays: Down plays it slower"); Press(Key.Up);
             Press(Key.Space); from = Math.Floor(Pos()); Press(Key.Right); Press(Key.Right); Check(!Plays() && Pos() == from + 2, "replays: paused, Right is one frame"); Press(Key.Left); Check(Pos() == from + 1, "replays: and Left one back");

@@ -52,7 +52,7 @@ static class StressChecks
         string root = Path.Combine(temporary, "stress-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "build/work", "config", "mods/one", "dump", "skyline/plugins" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "config", "version.ini"), "1");
-        var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         var random = new Random(seed); var last = new Queue<string>(); var pads = new Pads();
         T One<T>(IReadOnlyList<T> of) => of[random.Next(of.Count)];
         string[] files = ["display.ini", "controllers.ini", "launcher.ini", "online_server.txt", "online_name.txt", "online_direct.txt", "online_delay.txt", "server_region.txt", "yuzu_client.json", "launch_presets.json", "news_read.txt", "notices_seen.txt", "save_disk.txt", "crash_reports.txt", "../version.txt", "../build/launch_mode.txt", "../build/menu_sounds.txt", "../build/work/launcher_mods.json", "../dump/build_folders.txt", "../mods/one/info.toml"];
@@ -140,7 +140,7 @@ static class StressChecks
             for (int i = 0; i < steps; i++)
             {
                 if (i % 60 == 59) WayOut();
-                if (i % 30 == 0) { string to = One(["play", "mods", "news", "settings", "profile", "presets", "remap", "sticks", "rooms", "mods_browser", "setup_modding"]); Did("to " + to); s.Navigate(to); }
+                if (i % 30 == 0) { string to = One(["play", "mods_home", "mods", "news", "settings", "profile", "presets", "remap", "sticks", "rooms", "mods_browser", "setup_modding"]); Did("to " + to); s.Navigate(to); }
                 int what = random.Next(100);
                 if (what < 30) { var key = One(Keys); Did(key.ToString()); Press(key); }
                 else if (what < 58)

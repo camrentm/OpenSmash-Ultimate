@@ -69,7 +69,7 @@ public sealed partial class ClassicSurface
     double _screenAt = -9; bool _leftOut; readonly double[] _apart = new double[8]; int _apartN;
     // What floats and breathes is painted about 60 times a second (30 by the processor), on a screen that may show 165. A timer of 1/60 s
     // did that unevenly: Avalonia's render thread waits for the screen's next refresh before it draws, and on a laptop whose screen
-    // slows down while nothing new is shown (Camren's: 5 ms until the next refresh after a frame was drawn, 10 after one without,
+    // slows down while nothing new is shown (a Windows laptop with an RTX 50 card: 5 ms until the next refresh after a frame was drawn, 10 after one without,
     // 12 to 17 after two) the frames came 8 to 30 ms apart, and in every second menu one came after 30 to 45. The timer itself was
     // late as well: Avalonia puts off what it wakes while anything else waits in the window's queue, by 10 ms or more each time.
     // So the screen's own frames go on, and on a fast screen every second one is left out, never two in a row. Fast: one of the
@@ -92,7 +92,7 @@ public sealed partial class ClassicSurface
             }
             _leftOut = false;
             if (pace == 0) { FrameLog.Note?.Invoke("frame"); Judge(); } else { FrameLog.Note?.Invoke("paced"); _frameAt = -9; }
-            Tick(); NextFrame();
+            FrameLog.Note?.Invoke("tick"); Tick(); NextFrame(); FrameLog.Note?.Invoke("ticked");
         });
     }
 

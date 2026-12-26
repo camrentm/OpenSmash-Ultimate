@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
         _playWay = new(menu, choice, view, _settingsTab);
     }
     // A page and those under it: while one of them is shown the way back is kept.
-    static string PartOf(string view) => view switch { "presets" or "mods_browser" or "setup_modding" => "mods", "rooms" => "settings", "replay" => "profile", _ => view };
+    static string PartOf(string view) => view switch { ModsHome or "presets" or "mods_browser" or "setup_modding" or DownloadsPage => "mods", "rooms" => "settings", "replay" => "profile", _ => view };
     void ForgetPlayWay(string view) { if (_playWay != null && PartOf(view) != PartOf(_playWay.View)) _playWay = null; }
 
     // Where back leads now. In Settings only from the category that was opened, or from the list of categories.

@@ -16,7 +16,7 @@ static class MenuFeelChecks
         string root = Path.Combine(temporary, "menu-feel-checks");
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
         window.Show();
         var s = window.Surface; var heard = new List<MenuSound>();
@@ -64,7 +64,8 @@ static class MenuFeelChecks
             s.ChangeSetting("volume", "100");
             string two = all.First(r => r.Values.Length == 2 && r.Labels is ["On", "Off"] && r.Key != "menu_sounds" && !r.Text && r.Action == null && Shown().Contains(r)).Key;
             To(two); bool on = Value(two) == all.First(r => r.Key == two).Values[0];
-            Heard($"{two} turned", () => Press(Key.Enter), on ? MenuSound.Off : MenuSound.On);
+            void Turn(bool to) { Press(Key.Enter); Press(to ? Key.Right : Key.Left); Settle(); }
+            Turn(!on); Check(Value(two) == all.First(r => r.Key == two).Values[on ? 0 : 1], "held, nothing is changed yet"); Heard($"{two} turned", () => Press(Key.Enter), on ? MenuSound.Off : MenuSound.On); Turn(on);
             Heard($"{two} turned back", () => Press(Key.Enter), on ? MenuSound.On : MenuSound.Off);
             Heard($"{two} turned with the mouse", () => s.Activate("set:" + Array.FindIndex(all, r => r.Key == two)), on ? MenuSound.Off : MenuSound.On); s.Activate("set:" + Array.FindIndex(all, r => r.Key == two)); Settle();
         }
@@ -88,8 +89,8 @@ static class MenuFeelChecks
         {
             s.Navigate("presets"); Settle();
             Heard("New preset asks for a name", () => s.Activate("ps:new"), MenuSound.Question);
-            Heard("a preset made", () => s.Activate("ps:ask:empty"), MenuSound.Choose);
-            Heard("a preset made the default", () => s.Activate("ps:default"), MenuSound.On); Heard("and no longer", () => s.Activate("ps:default"), MenuSound.Off);
+            Heard("a preset made", () => s.Activate("ps:ask:save"), MenuSound.Choose);
+            Heard("a preset used", () => s.Activate("ps:use:opt:1"), MenuSound.On); Heard("and no longer", () => s.Activate("ps:use:opt:0"), MenuSound.Off);
             Heard("Delete asks first", () => s.Activate("ps:delete"), MenuSound.Question);
             Heard("deleted", () => s.Activate("modal:yes"), MenuSound.Delete);
             Heard("a box that comes by itself", () => s.Alert("Something", "To be told."), MenuSound.Question);

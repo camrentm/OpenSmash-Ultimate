@@ -23,7 +23,8 @@ public sealed partial class ClassicSurface
     // (the longest name of a category: in some languages the column is a little wider for it)
     float SideName(float px) => SideTabs().Max(t => WordWidth(UiLocaleText(_settingsTabs[t].Name), px));
     // Every option's choices take the same width, so that they line up, one under the other.
-    float SideChoices(float optW) => Math.Min(372 * _s, optW * .47f);
+    float SideChoices(float optW) => Math.Min(400 * _s, optW * .49f);
+    const float SideValue = 17.5f;   // (a value's letters: a little smaller than the names, 20)
 
     float SideTop(int W) => (W < 900 * _s ? 174 : 160) * _s;   // (the band at the top reaches further down where the window is narrow)
 
@@ -92,7 +93,7 @@ public sealed partial class ClassicSurface
         {
             if (key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter)) return false;
             _keys = true; _hover = "";
-            if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = Math.Max(SectionStart(_settingsTab), FirstOn()); _settingsScroll = 0; _remapFocus = FirstPadItem(); _padReveal = true; return true; }
+            if (key is Key.Right or Key.Enter) { _sideColumn = false; _sel = RowLast(_settingsTab); _settingsScroll = 0; _rowReveal = true; _remapFocus = FirstPadItem(); _padReveal = true; return true; }
             int to = key == Key.Up ? at - 1 : key == Key.Down ? at + 1 : -1;
             if (GoesRound && key is Key.Up or Key.Down) to = ListStep(to, tabs.Length);   // (PadMenu.cs)
             if (to < 0 || to >= tabs.Length) Bump(key); else SideShow(tabs[to]);
@@ -102,11 +103,5 @@ public sealed partial class ClassicSurface
         if (key != Key.Left) return null;
         if (HandleFocusKey(key)) return true;   // (Update and Storage: their buttons)
         _keys = true; CloseSettingsPage(); return true;
-    }
-    int FirstOn()
-    {
-        var visible = GetVisibleSettings(); int start = SectionStart(_settingsTab), count = _settingsTabs[_settingsTab].SettingKeys.Count(SettingVisible);
-        for (int i = start; i < start + count; i++) if (SettingOn(visible[i])) return i;
-        return start;
     }
 }

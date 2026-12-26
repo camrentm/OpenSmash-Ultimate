@@ -33,7 +33,7 @@ public sealed partial class MainWindow
     internal void ConnectionBack()
     {
         if (_closed) return;
-        var soon = DateTime.UtcNow.AddSeconds(2);
+        var soon = SteadyClock.UtcNow.AddSeconds(2);
         _againTries = 0; if (_againAt > soon) _againAt = soon;
         if (Surface.Community.Down && _communityAt > DateTime.MinValue) _communityAt = DateTime.MinValue;
         if (_healAt > soon) (_healTries, _healAt) = (0, soon);
@@ -43,10 +43,38 @@ public sealed partial class MainWindow
     // (every 5 seconds: only looks)
     void ConnectionTick()
     {
+        StaleTick();
         if (!SomethingMissing) { _againTries = 0; _againAt = DateTime.MaxValue; return; }
-        if (_againAt == DateTime.MaxValue) _againAt = DateTime.UtcNow + AskAgainAfter(0);
-        if (_askingAgain || DateTime.UtcNow < _againAt || !CommunityShown && !Surface.GameRunning) return;
+        if (_againAt == DateTime.MaxValue) _againAt = SteadyClock.UtcNow + AskAgainAfter(0);
+        if (_askingAgain || SteadyClock.UtcNow < _againAt || !CommunityShown && !Surface.GameRunning) return;
         _ = AskAgain();
+    }
+
+    // A launcher that is left open for days, or on a PC that slept: once the window is seen again it shows what one that was just opened
+    // would, the news and whether there is an update (which does not begin by itself: only a start does that). Not hidden, minimized or
+    // behind a game.
+    internal static readonly TimeSpan StaleAfter = TimeSpan.FromHours(1);
+    DateTime _seenAt = DateTime.MinValue;
+    void StaleTick()
+    {
+        if (_seenAt == DateTime.MinValue) _seenAt = SteadyClock.UtcNow;   // (its start has asked)
+        if (_askingAgain || !CommunityShown || Surface.GameRunning || Surface.StartingGame || Surface.OperationRunning || Surface.IsInstaller || SteadyClock.UtcNow - _seenAt < StaleAfter) return;
+        if (Surface.CurrentView == "settings") return;   // (Update is there: not under the player's hand, but once they leave)
+        _seenAt = SteadyClock.UtcNow; _ = SeenAgain();
+    }
+
+    async Task SeenAgain()
+    {
+        _askingAgain = true;
+        try
+        {
+            // (what did not come is asked for again above, and so is what does not come now)
+            if (_newsReady && !_newsLacks) { _newsAsked = false; await NewsRefresh(quiet: true); }
+            if (!_closed && _updateStatus is "uptodate" or "available" or "error" && !Surface.OperationRunning) await CheckUpdates(quiet: true);
+            if (!_closed && ProfileShown && _accountRoot is { } root) await AccountLoadGsp(root);
+            if (!_closed && _communityRoot is { } here) await RegionMeasure(here);   // (a laptop that has travelled while the launcher was open)
+        }
+        finally { _askingAgain = false; }
     }
 
     internal async Task AskAgain()
@@ -63,6 +91,6 @@ public sealed partial class MainWindow
             Fighters.AskAgain(); Surface.PicturesAgain();
             if (!_closed) Surface.InvalidateVisual();
         }
-        finally { _askingAgain = false; _againAt = DateTime.UtcNow + AskAgainAfter(++_againTries); }
+        finally { _askingAgain = false; _againAt = SteadyClock.UtcNow + AskAgainAfter(++_againTries); }
     }
 }

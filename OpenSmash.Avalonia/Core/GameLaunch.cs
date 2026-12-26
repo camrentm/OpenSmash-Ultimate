@@ -9,14 +9,14 @@ public static partial class GameLaunch
     // Disposing its process handles after readiness therefore leaves the game alive.
     public static Task<int> StartAndWait(Command command, DesktopPlatform platform, string logPath,
         string? nativeLog = null, CancellationToken cancellation = default) =>
-        Launch(command, logPath, nativeLog, null, cancellation);
+        Launch(command, logPath, nativeLog, null, null, cancellation);
 
     public static Task<int> Monitor(Command command, string logPath, Action ready,
-        string? nativeLog = null, CancellationToken cancellation = default) =>
-        Launch(command, logPath, nativeLog, ready, cancellation);
+        string? nativeLog = null, CancellationToken cancellation = default, Unseen? unseen = null) =>
+        Launch(command, logPath, nativeLog, ready, unseen, cancellation);
 
     static async Task<int> Launch(Command command, string logPath, string? nativeLog,
-        Action? ready, CancellationToken cancellation)
+        Action? ready, Unseen? unseen, CancellationToken cancellation)
     {
         // (off the window's thread: a complete save is read and written, and creating the process takes a moment)
         var child = await Task.Run(() =>
@@ -50,7 +50,7 @@ public static partial class GameLaunch
                         ready();
                     }
                     // (an open game is only waited for: ten looks a second at the process and its log woke the processor for as long as it ran)
-                    if (opened) await child.Exited(); else await Task.Delay(100, CancellationToken.None);
+                    if (opened) await (unseen == null ? child.Exited() : WatchUnseen(child, log, unseen)); else await Task.Delay(100, CancellationToken.None);
                 }
                 log.Read(); native.Read();
                 if (!opened && ready != null && (log.Ready || native.Ready)) { opened = true; ready(); }   // (open and over between two looks)
