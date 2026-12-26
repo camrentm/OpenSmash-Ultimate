@@ -2,6 +2,7 @@
 // A recorded match in the form OpenSmash's own game plays it back in (runtime/hle_replay.c, SSBU_REPLAY): where each fighter is in
 // every frame, plain, as runtime/replay_script.h reads it. And the match it has to set up for that (SSBU_DEBUG_MATCH).
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -19,7 +20,7 @@ namespace OpenSmash.Core.Arena
             string part = file + ".part";
             using (var w = new BinaryWriter(File.Create(part)))
             {
-                w.Write(new[] { (byte)'O', (byte)'S', (byte)'R', (byte)'P' }); w.Write(1); w.Write(players); w.Write(frames); var last = new ReplayBody[players];
+                w.Write(new[] { (byte)'O', (byte)'S', (byte)'R', (byte)'P' }); w.Write(2); w.Write(players); w.Write(frames); var last = new ReplayBody[players];
                 for (int n = 1; n <= frames; n++)
                     for (int p = 0; p < players; p++)
                     {
@@ -27,8 +28,26 @@ namespace OpenSmash.Core.Arena
                         w.Write(s.Motion & 0xffffffffff); w.Write(s.X); w.Write(s.Y); w.Write(s.MotionFrame); w.Write(s.Damage); w.Write(s.Shield);
                         w.Write((short)s.Status); w.Write((sbyte)(s.Facing < 0 ? -1 : 1)); w.Write((byte)s.Situation); w.Write((byte)s.Stocks); w.Write((byte)(b == null ? 0 : 1)); w.Write(new byte[6]);
                     }
+                Things(w, at, order);
             }
             File.Move(part, file, true);
+        }
+
+        // Each projectile and item from its first frame to its last, one after the other: what it is, then all their places. (An id that comes
+        // back after a while is another one's; a frame or two in which it was not seen are filled with where it was.)
+        static void Things(BinaryWriter w, ReplayFrame[] at, int[] order)
+        {
+            var all = new List<(ReplayObject Of, int First, List<ReplayObject> Spots)>(); var on = new Dictionary<uint, int>();
+            for (int n = 1; n < at.Length; n++)
+                foreach (var o in at[n]?.Objects ?? Array.Empty<ReplayObject>())
+                {
+                    if (on.TryGetValue(o.Id, out int i) && n - (all[i].First + all[i].Spots.Count) is var gone and >= 0 and <= 4) all[i].Spots.AddRange(Enumerable.Repeat(all[i].Spots[^1], gone));
+                    else { on[o.Id] = i = all.Count; all.Add((o, n, new())); }
+                    all[i].Spots.Add(o);
+                }
+            w.Write(all.Count); w.Write(all.Sum(t => t.Spots.Count)); int from = 0;
+            foreach (var (o, first, spots) in all) { w.Write((ushort)o.Kind); w.Write((byte)o.Category); int whose = Array.IndexOf(order, o.Owner); w.Write((byte)(whose < 0 ? 255 : whose)); w.Write(first); w.Write(spots.Count); w.Write(from); from += spots.Count; }
+            foreach (var s in all.SelectMany(t => t.Spots)) { w.Write(s.X); w.Write(s.Y); w.Write((sbyte)(s.Facing < 0 ? -1 : 1)); w.Write(new byte[3]); }
         }
 
         // (the game's players in the order of their entries)

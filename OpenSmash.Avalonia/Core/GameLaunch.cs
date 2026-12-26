@@ -39,7 +39,7 @@ public static partial class GameLaunch
             {
                 while (!child.HasExited)
                 {
-                    if (!opened && cancellation.IsCancellationRequested) { child.Kill(); cancellation.ThrowIfCancellationRequested(); }   // (stopped by the player while it starts; an open game is never ended here)
+                    if (!opened && cancellation.IsCancellationRequested) { child.Kill(); await Task.WhenAny(child.Exited(), Task.Delay(3000, CancellationToken.None)); cancellation.ThrowIfCancellationRequested(); }   // (stopped by the player while it starts; an open game is never ended here)
                     log.Read(); native.Read();
                     if (!opened && (child.HasWindow || log.Ready || native.Ready))
                     {

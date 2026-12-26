@@ -435,6 +435,7 @@ public sealed partial class ClassicSurface
             case "replay:after": ReplayKnockout(1); break;
             case "replay:boxes": _replayAskedBoxes = _replayBoxes = !_replayBoxes; break;
             case "replay:stats": _replayNumbers = !_replayNumbers; break;
+            case "replay:leave": ActionRequested?.Invoke("replay:mode:off"); break;
             case "replay:game": ReplayInGame(_replayFile); break;
             case "replay:back" or "replay:on": if (!_replayHeldOn) ReplayStep(id == "replay:back" ? -1 : 1); _replayHeldOn = false; break;
             case "replay:slower": ReplaySpeedTo(_replaySpeed - 1); break;
