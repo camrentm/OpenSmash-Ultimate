@@ -111,7 +111,7 @@ namespace OpenSmash.Core
         static readonly Regex ImagePattern = new Regex("^images/[a-z0-9][a-z0-9_-]{0,63}\\.png$");
 
         static string Str(JsonElement e, string name) =>
-            e.TryGetProperty(name, out var v) ? v.Text() : "";
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
         static DateTime? Time(JsonElement e, string name)
         {

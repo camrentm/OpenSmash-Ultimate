@@ -17,7 +17,7 @@ static class PaceChecks
         string root = Path.Combine(temporary, "pace-checks");
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
         window.Show(); window.Activate(); var s = window.Surface;
         var woken = typeof(ClassicSurface).GetField("_wokenAt", Any)!;

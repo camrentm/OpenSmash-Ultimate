@@ -1,4 +1,3 @@
-using Avalonia.Input.Platform;
 using OpenSmash.Core;
 namespace OpenSmash;
 
@@ -31,25 +30,6 @@ public sealed partial class MainWindow
         try { if (string.Equals(IniFile.Value(p.ConfigFile("launcher.ini"), "opensmash", "upnp_warn"), "off", StringComparison.OrdinalIgnoreCase)) return true; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return File.Exists(p.ConfigFile("upnp_warn_off.txt"));
-    }
-
-    // The game copies its room's code on Windows only (runtime/gpu_display.c display_clipboard_copy): elsewhere this launcher does,
-    // hidden behind it, as soon as the game has written the code down.
-    async Task CopyRoomCode(string file, CancellationToken over)
-    {
-        try
-        {
-            string old = File.Exists(file) ? File.ReadAllText(file) : "";   // (one that could not be deleted)
-            while (true)
-            {
-                await Task.Delay(500, over);
-                string text = File.Exists(file) ? File.ReadAllText(file) : "";
-                if (text == old || OpenSmash.Core.PrivatePlay.FindCode(text) is not { } code) continue;
-                if (Clipboard is { } clipboard) await clipboard.SetTextAsync(code);
-                return;
-            }
-        }
-        catch (Exception) { }   // (the game is over, or the clipboard will not take it: the code is in the file, as the game says)
     }
 
     async Task StartRoom(bool host)
@@ -92,17 +72,13 @@ public sealed partial class MainWindow
             if (_closed || !Surface.RoomAsked(asked)) return;
         }
         finally { Surface.RoomAskEnd(asked); }
-        using var hosted = new CancellationTokenSource();
         try
         {
             Surface.HdrLaunch = way == "hdr";   // (MainWindow.Hdr.cs)
             Surface.PrivatePlayMods = way != "vanilla";
             Surface.PrivatePlay = OpenSmash.Core.PrivatePlay.Environment(host, code);   // (set only now, so a plain Play queued during the wait does not start a room game)
-            // (the last room's address: read before the game has written this one's, it sent friends to a room that is gone)
-            if (host) try { File.Delete(p.PathIn("netplay_address.txt")); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (host && !OperatingSystem.IsWindows()) _ = CopyRoomCode(p.PathIn("netplay_address.txt"), hosted.Token);
             await Play();
         }
-        finally { hosted.Cancel(); Surface.PrivatePlay = null; Surface.HdrLaunch = false; Surface.InvalidateVisual(); }
+        finally { Surface.PrivatePlay = null; Surface.HdrLaunch = false; Surface.InvalidateVisual(); }
     }
 }

@@ -36,7 +36,7 @@ public sealed partial class ClassicSurface
         // (the line under the two is about the one that is chosen)
         bool join = !RoomLooking && _playOpen == id && _sel == 1; string same = panel.Id == "mods" ? "Everyone in the room needs the same mods." : "";
         string trust = UiLocaleText("Send it only to people you trust: it holds your internet address.");
-        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : "The game copies your room code when it starts.", RoomLooking ? [doing, stop] :
+        return new(id, "Private room", "", join ? "Your friend gets the code when they host." : OperatingSystem.IsWindows() ? "The game copies your room code when it starts." : "The game puts your room code in netplay_address.txt.", RoomLooking ? [doing, stop] :
         [
             new("play:room:host", "Host", "In the game: Local Wireless > Create a Room.", true, on),
             new("play:room:join", "Join", "Type or paste your friend's room code.", true, on),
@@ -122,7 +122,7 @@ public sealed partial class ClassicSurface
     {
         if (_roomAsking != null) return;
         string more = CodeOnly(text), now = _roomKept ? "" : _roomTyped;
-        if (more == "") { if (text.Any(c => c != '-' && !char.IsWhiteSpace(c) && !char.IsControl(c))) Refuse(Key.Right); return; }   // (a letter no code has, of another alphabet)
+        if (more == "") return;
         _hover = ""; _keys = true;
         if (now.Length == CodeLetters) { _sel = _roomWrong ? 0 : 2; Refuse(Key.Right); return; }
         _roomTyped = CodeOnly(now + more); _roomWrong = _roomKept = false; _roomSays = ""; _sel = 0;

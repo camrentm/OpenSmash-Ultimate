@@ -19,7 +19,7 @@ static class NewPlayerChecks
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         var project = new Project(root, Project.CurrentPlatform);
-        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
         window.Show();
         var s = window.Surface; s.FrozenTime = 50;
@@ -81,7 +81,7 @@ static class NewPlayerChecks
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         var project = new Project(root, Project.CurrentPlatform);
-        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
         var pads = new PadMenuChecks.FakePads(); var s = window.Surface; s.FrozenTime = 50; s.PadSourceFactory = () => pads;   // (before the window's own timer opens this PC's)
         window.Show(); typeof(ClassicSurface).GetMethod("DropMenuPads", Any)!.Invoke(s, []);

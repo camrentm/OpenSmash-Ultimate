@@ -28,11 +28,6 @@ if cmd=='status':
  print((root/'status.json').read_text())
 elif cmd=='apply' and (root/'fail-apply').exists():print('LOG working');print('RESULT '+json.dumps({'ok':False,'error':'The mod Example is damaged.'}));sys.exit(1)
 else:
- if cmd=='switch':
-  st=json.loads((root/'status.json').read_text())
-  for m in st['mods']:
-   if m['name'] in sys.argv[2:-1]:m['enabled']=sys.argv[-1]=='on'
-  (root/'status.json').write_text(json.dumps(st))
  if cmd in ('apply','vanilla') and (root/'slow-apply').exists():time.sleep(float((root/'slow-apply').read_text()))
  print('RESULT '+json.dumps({'ok':True}))
 """;
@@ -162,7 +157,7 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             if (windows)
             {   // a game that shows its window before its log says so, and one that starts itself again from its own settings
                 play = Play("window"); Until(() => !window.IsVisible, "hidden behind the game's window"); Over(play, "its window closed"); Check(window.IsVisible && !s.HasPrompt, "start: the game's own window is seen, without a word in its log");
-                File.Delete(In("window")); play = Play("restarts"); int again = 0; Until(() => { try { return int.TryParse(File.ReadAllText(In("window")), out again); } catch (IOException) { return false; } }, "started again");   // (it may still be writing it)
+                File.Delete(In("window")); play = Play("restarts"); Until(() => File.Exists(In("window")), "started again"); int again = int.Parse(File.ReadAllText(In("window")));
                 Check(!window.IsVisible && s.GameRunning, "start: a game that starts itself again keeps the launcher away"); Over(play, "the second one ended"); Check(!Alive(again) && window.IsVisible && !s.HasPrompt, "end: the launcher is back when the second one ends");
             }
 
@@ -190,19 +185,6 @@ say done '"ok":true,"code":0,"result":"played","exit_code":0,"secs":1'
             Put("game", "plays"); s.Activate("modal:yes"); Check(s.StartingGame, "end: Play again starts it again"); Until(() => !s.GameRunning && !s.StartingGame, "played again");
             play = Play("refuses"); Over(play, "refused"); Check(windows ? Said("Title") == "The game didn't start" && Said("Small") == "Exit code 1" : Said("Body").Contains("libexample.so"), "end: what the start script says is shown"); s.Activate("modal:no");
             Put("fail-apply", ""); play = Play("plays"); Over(play, "mods failed"); Check(Said("Body") == "The mod Example is damaged.", "start: mods that could not be prepared: the reason, not the tool's output"); s.Activate("modal:no"); File.Delete(In("fail-apply"));
-
-            // Modded with a preset (MainWindow.Presets.cs): its mods are on while the game runs, and the player's own are back however it ends
-            string onAsBefore = File.ReadAllText(In("status.json")); Put("status.json", onAsBefore.Replace("\"enabled\":true", "\"enabled\":false"));
-            var sets = new LaunchPresets(); var set = sets.Add("Set", ["example"], null); sets.Default = set.Id; sets.Save(root); s.Navigate("mods"); s.Navigate("play"); LaunchPresets Sets() => LaunchPresets.Load(root);
-            bool ModOn() => JsonDocument.Parse(File.ReadAllText(In("status.json"))).RootElement.GetProperty("mods")[0].GetProperty("enabled").GetBoolean();
-            void Home(string how) { Until(() => !s.OperationRunning && !ModOn() && Sets().Base == null, "the own mods after " + how); Check(Sets() is { Base: null, Applied: null } && Sets().Default == set.Id && Calls().Contains("switch example on"), "preset: the own mods are back after " + how); File.Delete(In("calls.txt")); }
-            File.Delete(In("calls.txt")); play = Play("held"); Put("held", ""); Until(() => !window.IsVisible, "hidden while the preset is played"); Check(ModOn() && Sets().Base is { Mods.Count: 0 }, "preset: its mod is on while the game runs"); File.Delete(In("held")); Over(play, "the preset was played"); Home("a game that was closed"); Check(!s.HasPrompt, "preset: and nothing is said");
-            play = Play("stops"); Over(play, "a preset, stopped by itself"); Check(s.HasPrompt, "preset: a start that failed says why"); s.Activate("modal:no"); Home("a start that failed");
-            Put("fail-apply", ""); play = Play("plays"); Over(play, "a preset whose mods failed"); s.Activate("modal:no"); File.Delete(In("fail-apply")); Home("mods that could not be prepared");
-            play = Play("hangs"); Until(() => File.Exists(In("child")), "a preset hangs"); For(.2); s.Activate("play:stop"); Over(play, "a preset, stopped by hand"); File.Delete(In("child")); Home("a start that was stopped"); Check(!s.HasPrompt, "preset: which says nothing");
-            play = Play("crashes"); Over(play, "a preset crashed"); Check(Said("Yes") == "Take out of preset", "preset: a crash in one of its mods offers to take it out (" + Said("Yes") + ")"); Home("a crash");
-            s.Activate("modal:yes"); Check(Sets().Find(set.Id)!.Mods.Count == 0 && !ModOn(), "preset: and does so, with Your mods as it was"); if (Directory.Exists(In("reports"))) Directory.Delete(In("reports"), true);
-            File.Delete(LaunchPresets.PathIn(root)); s.Navigate("mods"); s.Navigate("play"); Put("status.json", onAsBefore);
 
             // what is not there, and a game already open
             File.Move(p.GameExecutable, p.GameExecutable + ".away"); play = Play("plays"); Over(play, "missing"); For(.4); Frame("missing");

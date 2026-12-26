@@ -15,18 +15,9 @@ internal static partial class PadNames
 
     public static string Of(PadDevice pad, IEnumerable<PadDevice> all)
     {
-        if (Own(pad) is not { } name) return Shown(pad.Name);
+        if (Own(pad) is not { } name) return pad.Name;
         // (two of the same: with SDL's number again)
         return all.Count(p => Own(p) == name) > 1 ? name + pad.Name[pad.Name.IndexOf(" #", StringComparison.Ordinal)..] : name;
-    }
-
-    // (some give no name, one of hundreds of letters, or line breaks and other signs that cannot be drawn)
-    static string Shown(string name)
-    {
-        const int most = 40;
-        string clean = string.Join(' ', string.Concat(name.Select(c => char.IsControl(c) || c == '\ufffd' ? ' ' : c)).Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        var letters = new System.Globalization.StringInfo(clean);
-        return clean == "" ? UiLocale.Text("Controller") : letters.LengthInTextElements > most ? letters.SubstringByTextElements(0, most).TrimEnd() + "\u2026" : clean;
     }
 
     static string? Own(PadDevice pad) => !Nameless().IsMatch(pad.Name) || Ids(pad.Guid) is not { } id ? null

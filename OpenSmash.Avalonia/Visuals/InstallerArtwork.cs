@@ -149,7 +149,7 @@ public sealed partial class ClassicSurface
         var places = rows.Select(r => (r.Id, r.Paint, Y: y + i * (h + gap), K: i++)).ToList();
         foreach (var r in places.OrderBy(r => _setupSel.EndsWith(":" + r.Id))) { var st = PushIn(g, r.K); r.Paint(r.Y, r.K); PopFade(g, st); }
 
-        float by = foot - 100 * s, bx = x + EdgeIn * s;
+        float by = foot - 100 * s, bx = x + 4 * s;
         var last = PushIn(g, n);
         if (note != "") ArtworkTheme.DrawText(g, note, FB(16 * s), A(tight ? SetupRed : ArtworkTheme.Muted), x - 2 * s, y + all + 14 * s, w, 24 * s);
         PopFade(g, last); last = PushRound(g, n);
@@ -186,23 +186,23 @@ public sealed partial class ClassicSurface
     }
 
     // A row's own button gives way while it is held, as every other one (SettingsMenu.cs Sink).
-    void SinkDoes(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool on)
+    void SinkPill(Graphics g, string id, string label, float x, float y, float w, float h, bool on)
     {
-        var st = g.Save(); Sink(g, id, x, y, w, h, .94f); OptDoes(g, label, x, y, w, h, on, mark: mark); g.Restore(st);
+        var st = g.Save(); Sink(g, id, x, y, w, h, .94f); OptPill(g, label, x, y, w, h, on); g.Restore(st);
     }
 
     void PaintPathRow(Graphics g, string id, string mark, string title, string path, string status, bool? ok, string hint, float x, float y, float w, float h, string? pick = null)
     {
         pick ??= "pick:" + id;
-        float s = _s, ph = 38 * s, pw = Math.Max(150 * s, Math.Max(WordWidth("Browse", 19 * s), WordWidth("Clear", 19 * s)) + ph * 1.1f + 30 * s), end = x + w - 22 * s;
+        float s = _s, ph = 38 * s, pw = Math.Max(118 * s, Math.Max(WordWidth("Browse", 19 * s), WordWidth("Clear", 19 * s)) + 30 * s), end = x + w - 22 * s;
         bool clear = id == "firmware" && path != "" && !ByPad, on = Sel(pick) || Sel("clear:" + id), chosen = path != "";
         float from = SetupRow(g, on, mark, title, x, y, w, h, x + Math.Min(330 * s, w * .34f), hint), py = y + (h - ph) / 2;
         if (clear)
         {
-            SinkDoes(g, "clear:" + id, "Clear", "bin", end - pw, py, pw, ph, Sel("clear:" + id)); AddHit("clear:" + id, end - pw - 6 * s, y, pw + 6 * s + 22 * s, h); end -= pw + 14 * s;
+            SinkPill(g, "clear:" + id, "Clear", end - pw, py, pw, ph, Sel("clear:" + id)); AddHit("clear:" + id, end - pw - 6 * s, y, pw + 6 * s + 22 * s, h); end -= pw + 14 * s;
         }
         Says(pick, title, chosen ? path : UiLocaleText(status)); Says("clear:" + id, "Clear", UiLocaleText(title));
-        SinkDoes(g, pick, "Browse", "folder", end - pw, py, pw, ph, Sel(pick));
+        SinkPill(g, pick, "Browse", end - pw, py, pw, ph, Sel(pick));
         AddHit(pick, x, y, (clear ? end + 7 * s : x + w) - x, h);
         // the folder, and under it what was found there
         float room = end - pw - 22 * s - from; Color tone = ok == false && chosen || SetupMissing(pick) ? SetupRed : ok == true && chosen ? SetupGreen : ArtworkTheme.Fade(OptInk, .75f);
@@ -235,12 +235,13 @@ public sealed partial class ClassicSurface
         if (r != _nameRect || NameWritten != _username.Opacity > .5) { _nameRect = r; Avalonia.Threading.Dispatcher.UIThread.Post(() => { UpdateNativeControls(); InvalidateArrange(); }); }
     }
 
-    // Off and On (or the license terms' two answers) beside each other, as in Settings.
+    // A switch, as in Settings. Two answers that are not Off and On (the license terms) stand beside each other.
     void PaintOption(Graphics g, string id, string mark, string label, string no, string yes, string help, float x, float y, float w, float h)
     {
         float s = _s, ph = 38 * s, pw = Math.Max(136 * s, Math.Max(WordWidth(no, 19 * s), WordWidth(yes, 19 * s)) + 30 * s), ctl = 2 * pw + 14 * s, cx = x + w - 24 * s - ctl;
         SetupRow(g, Sel(id), mark, label, x, y, w, h, cx - 40 * s, help);
-        OptTwo(g, id, no, yes, cx, y + (h - ph) / 2, ctl, ph, 14 * s);
+        if ((no, yes) == ("Off", "On")) OptSwitch(g, id, SetupOption(id), cx, y + (h - ph) / 2, ctl, ph, true, Hov(id, _hover == id));
+        else OptChoices(g, id, id, [no, yes], [0, 1], SetupOption(id) ? 1 : 0, cx, y + (h - ph) / 2, pw, ph, 14 * s, true);
         Says(id, label); AddHit(id, x, y, w, h);
     }
 

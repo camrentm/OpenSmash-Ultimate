@@ -36,9 +36,8 @@ public sealed partial class MainWindow
         _standingPass?.Dispose(); _standingPass = null;
         try { _account = new Account(root) { OpenBrowser = Commands.OpenPath }; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException) { _account = null; }
-        if (_account is { } mine) mine.SessionEnded = () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (mine == _account && !_closed && mine.Ended && Surface.Community.SignedIn) { Updater.Log(root, "account: the accounts server ended the session"); _ = AccountGone(root); } });
         var c = Surface.Community;
-        c.AccountMode = AccountMode; c.DateWrong = () => _account?.DateWrong == true;
+        c.AccountMode = AccountMode;
         c.AccountPage = _account?.Service.AccountPage != null;
         c.Me = null; c.BoardId = null; c.Mastery = null; c.MasteryAsked = false; c.Resuming = c.Unreachable = false;
         if (AccountMode && _backgroundActions) _ = AccountTakeUp(root);
@@ -79,8 +78,6 @@ public sealed partial class MainWindow
     /// <summary>what the player reads of a sign-in that failed; the log has all of it</summary>
     internal static string SignInSays(Exception e) =>
         e is not AccountException ? "The sign-in didn't work. Try again."
-        : e.Message.StartsWith(Account.Failed, StringComparison.Ordinal) ? "The sign-in didn't work. Try again."   // (what the browser brought back, in English and not for players: its tab says it too)
-        : PcDate.Wrong(e) ? PcDate.Advice
         : e.Message.StartsWith(Account.Unreachable, StringComparison.Ordinal) || e.Message.StartsWith("The accounts server answered", StringComparison.Ordinal) ? "Can't reach the accounts server. Check your internet connection."
         : e.Message;
 
@@ -92,33 +89,12 @@ public sealed partial class MainWindow
         catch (AccountException e) { Updater.Log(root, "leaderboard: no lobby ticket now: " + e.Message); return LobbyBoard.StoredTicket(root); }
     }
 
-    /// <summary>the accounts server ended the session while the launcher was open (signed out everywhere, the account deleted): the card
-    /// went on showing the player, with no ticket for the lobbies and no numbers, until the next start signed them out</summary>
-    internal void AccountLook()
-    {
-        if (_account is not { Ended: true } || _communityRoot is not { } root || !Surface.Community.SignedIn) return;
-        Updater.Log(root, "account: the accounts server ended the session");
-        AccountGone(root);
-    }
-
-    Task AccountGone(string root)
-    {
-        var c = Surface.Community;
-        var signedOut = _account!.SignOutAsync();   // (this PC forgets the session at once, whatever the connection is like)
-        _standingPass?.Dispose(); _standingPass = null;
-        new OnlinePass(_account, root).Remove();
-        c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
-        c.Mastery = null; c.MasteryAsked = false; c.RankedMine = null; _rankedMineOf = "";
-        Surface.InvalidateVisual();
-        return signedOut;
-    }
-
     /// <summary>the account's GSP, places, row and shown choice from the official lobbies, by the ticket</summary>
     async Task AccountLoadGsp(string root)
     {
         if (!AccountMode || _account == null || !_account.SignedIn) return;
         var c = Surface.Community; var player = c.Me;
-        _accountLoadedAt = SteadyClock.UtcNow;
+        _accountLoadedAt = DateTime.UtcNow;
         string? ticket = await AccountTicket(root);
         var lobbies = OfficialLobby.All(root);
         // (mastery: the accounts service, the source, with the account's place; /mastery/me of the lobbies summed only when
@@ -204,7 +180,13 @@ public sealed partial class MainWindow
                 if (_account?.Service.AccountPage is { } page) Commands.OpenPath(page);
                 break;
             case "community:signout" when _account != null:
-                await AccountGone(root);
+                var signedOut = _account.SignOutAsync();   // (this PC forgets the session at once, whatever the connection is like)
+                _standingPass?.Dispose(); _standingPass = null;
+                new OnlinePass(_account, root).Remove();
+                c.Me = null; c.BoardId = null; c.Rank = 0; c.FighterRanks = new(); c.Records = new(); c.Error = ""; c.Shown = true;
+                c.Mastery = null; c.MasteryAsked = false;
+                Surface.InvalidateVisual();
+                await signedOut;
                 _ = CommunityRefresh();
                 break;
         }
@@ -257,15 +239,6 @@ public sealed partial class MainWindow
         try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), BuildCommit.Reported(root), s => Updater.Log(root, s), exit, log); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or AccountException) { Updater.Log(root, "crash report not sent: " + e.Message); return false; }
     }
-
-    /// <summary>old reports go, once a start and off the window's thread (OpenSmash.Core CrashReport.Tidy)</summary>
-    internal Task TidyReports()
-    {
-        if (_reportsTidied || _project?.Root is not { } root) return Task.CompletedTask;
-        _reportsTidied = true;
-        return Task.Run(() => CrashReport.Tidy(root, DateTime.UtcNow, s => Updater.Log(root, s)));
-    }
-    bool _reportsTidied;
 
     /// <summary>Settings > Privacy > crash reports: on unless config/crash_reports.txt says off</summary>
     static bool CrashReportsOn(string root)

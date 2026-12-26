@@ -271,12 +271,6 @@ public sealed partial class ClassicSurface
         if (_editRow != null && !HasPrompt) { does[Key.Enter] = "Done"; does[Key.Escape] = "Cancel"; return; }   // (SettingsEdit.cs)
         if (HasPrompt)
         {
-            if (pad && StartPress is { } start && start.Id != BackAnswer?.Id) does[Key.F10] = start.Word;   // (one answer: back has told it. The corner of a page is not told here: it stands beside the help bar with its own sign)
-            if (PresetPicking && _modal == null)
-            {   // (PresetPicker.cs)
-                does[Key.Enter] = "Select"; does[Key.Escape] = BackAnswer!.Value.Word; if (_pickShown.Count > _pickRows) does[pad ? Key.Home : Key.PageUp] = "Page";
-                return;
-            }
             does[Key.Enter] = "Select"; if (BackAnswer is { } answer) does[Key.Escape] = answer.Word;
             return;
         }
@@ -284,73 +278,34 @@ public sealed partial class ClassicSurface
         if (ConfirmHere) does[Key.Enter] = "Select";
         if (IsInstaller)
         {
-            if (SetupBack != "") does[Key.Escape] = SetupBack == "setup:tab:0" ? "Back" : _running ? "Stop" : _bootstrapBusy ? "Cancel" : "Back"; else if (pad) does[Key.Escape] = "Quit";
+            if (SetupBack != "") does[Key.Escape] = SetupBack == "setup:tab:0" ? "Back" : _running ? "Stop" : _bootstrapBusy ? "Cancel" : "Back";
             if (!IsFirstRun) does[Key.PageUp] = "Page";
             if (FirmwareToClear) does[Key.Space] = "Clear";
             if (pad && SetupPage == "log") does[Key.Home] = "Scroll";
+            if (pad && PadQuits) does[Key.F10] = "Quit";
             return;
         }
         if (_view != "play" || _playOpen != "") does[Key.Escape] = _view == "mods" && (_modFind != "" || _modFindOn) ? "Clear" : MarketplaceOpen && _marketplaceBack != "" ? _marketplaceBack : _view == "play" && RoomLooking ? "Cancel" : "Back";   // (it empties the search first)
         if (!pad && _view == "settings" && _settingsOpen && !(SettingsSide && _sideColumn) && _openDropdownKey == null) does[Key.PageUp] = "Page";
         bool mod = _view == "mods" && !Busy && _modBar == "" && _openDropdownKey == null && _sel >= ModActionCount && _sel - ModActionCount < _modLines.Count;
         if (ReplayToDelete != null) { does[pad ? Key.Space : Key.Delete] = "Delete"; if (ReplayGameHere) does[pad ? Key.F10 : Key.G] = "In the game"; }   // (ReplaysArtwork.cs)
-        if (PresetToDelete != "") does[pad ? Key.Space : Key.Delete] = "Delete"; else if (PresetModPicked >= 0) does[pad ? Key.Space : Key.Delete] = "Take out";   // (PresetsArtwork.cs)
-        if (DownloadAct is { Length: > 0 } act) does[pad ? Key.Space : Key.Delete] = act;   // (DownloadsArtwork.cs)
         if (!pad) { if (CanReset) does[Key.Delete] = "Reset"; if (mod) does[Key.Delete] = "Remove"; return; }
         if (CanReset) does[Key.Space] = "Reset";
         if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy) does[Key.F10] = "Reset all";
         // (Controls: a trigger, like any button the menus have no use for, goes to its own box; a GameCube controller's sign for this key is the C-stick, which does not)
         if (OnPadPage && !_sticksOpen && !InColumn && !PadsBusy && !PadJumps && !OnKeyboard && _usedPad is { } held && !IsGameCube(held)) does[Key.Home] = "Jump";
+        if (PresetToDelete != "") does[Key.Space] = "Delete";
         if (mod) does[Key.Space] = "Remove";
         if (MarketplaceOpen && _marketplaceAct != "") does[Key.Space] = _marketplaceAct;
-        if (mod && !ModsHeld && _modLines[_sel - ModActionCount].Pick) does[Key.F10] = "Versions";
+        if (mod && _modLines[_sel - ModActionCount].Pick) does[Key.F10] = "Versions";
         if (PadQuits) does[Key.F10] = "Quit";
         if (PresetToPlay != null) does[Key.F10] = "Play";   // (PresetsArtwork.cs)
         // (the search is not told here: every page that has one shows its button in the search box)
         if (PadJumps && _view != "mods_browser") does[Key.Home] = "Page";
     }
 
-    // The yellow button that Start presses, and its word: of a box where something is typed, ticked or listed, and of the page's corner.
-    // A plain question has none: what is asked there is read first, and Start itself opens one (PadQuits).
-    (string Id, string Word)? StartPress
-    {
-        get
-        {
-            if (_board != null) return null;   // (the keyboard's Done has a sign of its own: PadBoard.cs)
-            if (_folders is { } f) return !f.Ready || f.Files != null && !f.Many ? null : ("folder:use", f.Files != null ? "Add" : "Use this folder");
-            if (_modal is { } m) return m.Files is { Count: > 0 } && !m.Loses ? ("modal:yes", m.Yes) : null;
-            if (PresetPicking) return _pickOn.Count > 0 ? ("ps:ask:add", "Add") : null;
-            if (_presetAsk != "") return PresetNamed ? ("ps:ask:save", "Save") : null;
-            if (_checkModsPrompt) return _checkModsUpdates.Count > 0 ? ("check_prompt:install", "Install updates") : null;
-            if (_newModsPrompt) return ("newmods:build", _newMods.Count == 1 ? "Add mod" : "Add mods");
-            if (HasPrompt || StartingGame || _openDropdownKey != null || _editRow != null) return null;
-            return _corner is { On: true } c ? (c.Id, c.Label) : null;
-        }
-    }
-    // The corner is known once its page is painted: before that, Start does not press the one of the page that was left.
-    (string, bool, int, bool, int, bool) _cornerPage;
-    (string, bool, int, bool, int, bool) PageNow => (_view, IsInstaller, _settingsTab, _settingsOpen, _setupTab, _logTab);
-    bool PadStart()
-    {
-        if (StartPress is not { } start) { if (_modal == null && _presetAsk is "new" or "rename") { Refuse(Key.Right); return true; } return false; }
-        if (!HasPrompt && _cornerPage != PageNow) return false;
-        if (_settingEdit.IsFocused || RoomFieldFocused || _username.IsFocused || _presetName is { IsFocused: true }) { CommitEdit(); Focus(); }   // (what is typed counts)
-        _inputAt = Now; Activate(start.Id); return true;
-    }
-    /// <summary>the button that has it on it in this frame (for the checks)</summary>
-    internal string StartPainted { get; private set; } = "";
-    const float StartRoom = 34;   // (what the sign adds to the width of its button)
-    bool Signed(string id) => StartPress is { } start && start.Id == id;
-    // Start's sign on that button, while a controller is used; returns how wide it is (0: none). mid: x is its middle, not its left edge.
-    float PaintStart(Graphics g, string id, float x, float cy, float z, bool mid = false)
-    {
-        if (_used != UsedLast.Pad || !Signed(id) || SignFor(Key.F10) is not { } sign) return 0;
-        float w = SignWidth(sign, z); if (mid) { if (w > 46 * _s) w = SignWidth(sign, z = MathF.Floor(z * 46 * _s / w)); x -= w / 2; }
-        PaintSign(g, sign, x, cy, z); StartPainted = id; return w;
-    }
-
     // What back answers in the box that is asked now, and the word on that answer. null: it has to be answered another way.
-    (string Id, string Word)? BackAnswer => _modal == null && _presetAsk != "" ? ("ps:ask:cancel", PresetPicking && _pickAll.Count == 0 ? "Close" : "Cancel") : _modal is { } m ? m.BackIsYes || m is { No: "", Mid: "", Also: "", OnYes: null } ? ("modal:yes", m.Yes) : m.No != "" ? ("modal:no", m.No) : ("", "Close")
+    (string Id, string Word)? BackAnswer => _presetAsk != "" ? ("ps:ask:cancel", "Cancel") : _modal is { } m ? m.BackIsYes || m is { No: "", Mid: "", Also: "", OnYes: null } ? ("modal:yes", m.Yes) : m.No != "" ? ("modal:no", m.No) : ("", "Close")
         : _newModsPrompt ? null : _pluginPrompt ? ("plugin_prompt:cancel", _pluginPromptPlays ? "Cancel" : "Later") : _rebuildPrompt ? ("rebuild_prompt:cancel", "Cancel") : _shaderPrompt ? ("shader_prompt:later", "Later")
         : _updatePrompt ? ("update_prompt:later", "Remind later") : _sharePrompt ? ("share_prompt:cancel", "Close") : _checkModsPrompt ? ("check_prompt:close", "Close") : null;
 
@@ -370,15 +325,14 @@ public sealed partial class ClassicSurface
                 case "news": return _news.Count > 0;
                 case "mods_browser": return _marketplaceReady && _marketplaceError == "";
                 case "setup_modding": return PluginActionIds[Math.Clamp(_sel, 0, PluginActionIds.Length - 1)] is var id && (id == "setup_log" || !_setupModding && !(id == "act:rebuild" && Busy));
-                case "mods": return _modBar != "" || (_sel < ModActionCount ? ModActionIds[_sel] != "act:add" || !Busy : _modLines.Count > 0 && (!ModsHeld || _modPart is "remove" or "folder" or "open"));
-                case "presets": return (_presetFocus == "" ? _presetFramed : _presetFocus) is var at && at != "" && !at.StartsWith("ps:mod:");
-                case DownloadsPage: return false;
+                case "mods": return _modBar != "" || (_sel < ModActionCount ? ModActionIds[_sel] != "act:add" || !Busy : _modLines.Count > 0);
+                case "presets": return (_presetFocus == "" ? _presetFramed : _presetFocus) != "";
                 case "profile": return _fighterPickOpen ? _fighterSel < FighterEntries().Count : _profSel != "";
                 case "settings" when _settingsOpen && !InColumn:
-                    if (OnPadPage) return _remapFocus != "" && !_cant.ContainsKey(_remapFocus) && (OnKeyboard || _remap?.Ready == true || !_remapFocus.StartsWith("remap:set:"));
-                    if (_settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage") return _hover != "" && !_cant.ContainsKey(_hover) && (_corner is { On: true } main && main.Id == _hover || _hits.Any(h => h.Id == _hover));   // (the corner is painted after this)
+                    if (OnPadPage) return _remapFocus != "" && (OnKeyboard || _remap?.Ready == true || !_remapFocus.StartsWith("remap:set:"));
+                    if (_settingsTabs[_settingsTab].Name is "Update" or "DLC" or "Storage") return _hover != "" && !_greyed.Contains(_hover) && (_corner is { On: true } main && main.Id == _hover || _hits.Any(h => h.Id == _hover));   // (the corner is painted after this)
                     var rows = GetVisibleSettings(); return _sel >= 0 && _sel < rows.Length && SettingOn(rows[_sel]);
-                default: return !_cant.ContainsKey(_hover);
+                default: return true;
             }
         }
     }

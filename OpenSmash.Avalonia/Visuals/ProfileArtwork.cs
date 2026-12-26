@@ -23,7 +23,7 @@ public sealed partial class ClassicSurface
         if (folder == null || fighter == null) return null;
         if (_fighterIcons.TryGetValue(folder, out var img)) return img;   // (null: what came is not a picture)
         if (Community.IconBytes?.Invoke(fighter) is not { } bytes) return null;
-        img = Bitmap.Read(bytes) is { } decoded ? new Bitmap(decoded) : null;
+        img = SKBitmap.Decode(bytes) is { } decoded ? new Bitmap(decoded) : null;
         _fighterIcons[folder] = img;
         return img;
     }
@@ -180,14 +180,10 @@ public sealed partial class ClassicSurface
         bool across = key is Key.Left or Key.Right; int way = key is Key.Right or Key.Down ? 1 : -1; string from = _profSel;
         // (between the tabs Left and Right open the next one, whichever way one came to them)
         if (WayBack(from, key, id => _profIds.Contains(id) && _hits.Exists(h => h.Id == id)) is { } back && !(across && from.StartsWith("comp:tab:") && back.StartsWith("comp:tab:"))) { SelectProfile(back); _lastMove = (from, back, key); return true; }
-        // (Up and Down stay on their side: the player's card at the left, the open board at the right. From a tab Down goes to what its board is chosen by)
-        bool OnCard(string id) => id is "community:signin" or "community:cancel" or "community:retry:account" or "community:manage" or "community:signout" or "community:shown" || id.StartsWith("comp:mine:");
-        string chooser = key == Key.Down && from.StartsWith("comp:tab:") ? _profTab == "ranked" ? "community:region:" + Community.RankedRegion.ToString(CultureInfo.InvariantCulture) : _profTab == "mastery" ? "comp:fighter" : "" : "";
-        if (chooser != "" && _profIds.Contains(chooser) && _hits.Exists(h => h.Id == chooser)) { SelectProfile(chooser); _lastMove = (from, chooser, key); return true; }
         (string Id, float Far) best = ("", float.MaxValue);
         foreach (var (id, q) in _hits)
         {
-            if (id == _profSel || !_profIds.Contains(id) || !across && !_profNarrow && OnCard(id) != OnCard(from)) continue;
+            if (id == _profSel || !_profIds.Contains(id)) continue;
             float ahead = way * (across ? q.X + q.Width / 2 - at.X - at.Width / 2 : q.Y + q.Height / 2 - at.Y - at.Height / 2);
             float clear = across ? way > 0 ? q.X - at.Right : at.X - q.Right : way > 0 ? q.Y - at.Bottom : at.Y - q.Bottom;
             float beside = across ? Math.Max(0, Math.Max(q.Y - at.Bottom, at.Y - q.Bottom)) : Math.Max(0, Math.Max(q.X - at.Right, at.X - q.Right));
@@ -433,7 +429,7 @@ public sealed partial class ClassicSurface
             bool lost = c.Unreachable && !c.Busy;   // (there is a session, and no answer about it)
             float th = 104 * s, sh = bottom - y - th - 36 * s;
             PaintSheet(g, x, y, w, sh, UiLocale.Text("Your account"));
-            string line = c.Busy ? "Finish in the browser." : lost ? c.NoAnswer("Can't reach your account. Check your internet connection.") : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
+            string line = c.Busy ? "Finish in the browser." : lost ? "Can't reach your account. Check your internet connection." : c.Error != "" ? c.Error : Mastery.UiOn ? "Sign in to see your mastery and rank." : "Sign in to see your GSP and rank.";
             line = UiLocale.Message(line);
             var lines = ProfileLines(g, line, FB(16 * s), w - 48 * s);
             // (each sentence on its own lines, where there is room: the second one began at the end of the first line)
@@ -469,21 +465,21 @@ public sealed partial class ClassicSurface
         ProfileTile(g, "community:signout", "Sign out", "leave", manage ? x + mw + gap : x, by, manage ? w - gap - mw : w, bh, false, bpx, manage ? 0 : 26 * s, 26 * s, true);
         float ry = by - gap - rowH;
         bool shownOn = _profSel == "community:shown";
-        float gapTwo = 7 * s, pw = Math.Clamp(2 * Math.Max(WordWidth("Off", 15.5f * s), WordWidth("On", 15.5f * s)) + 40 * s + gapTwo, 130 * s, Math.Min(230 * s, w * .5f)), end = pw + 36 * s;   // (Off and On as in Settings: SettingsMotion.cs)
+        float pw = Math.Min(SwitchWide(15.5f * s), (w > 480 * s ? 150 : 112) * s), end = pw + 36 * s;   // (the switch of Settings: SettingsMotion.cs)
         Color rc = PageColor();
-        bool resting = !shownOn && _valuesShown.TryGetValue("community:shown", out var last) && last.Value == (c.Shown ? "On" : "Off") && Now - Math.Max(last.At, Math.Max(_viewAt, _cardAt)) > .4;
+        bool resting = !shownOn && _valuesShown.TryGetValue("community:shown", out var last) && last.Value == (c.Shown ? "on" : "off") && Now - Math.Max(last.At, Math.Max(_viewAt, _cardAt)) > .4;
         ProfileChoice(g, "community:shown", x, ry, w, rowH, 0, () => Still(g, "shown", resting, x - 4 * s, ry - 4 * s, w + 8 * s, rowH + 8 * s, [c.Shown], g => {
         RowBar(g, x, ry, w, rowH, false, end, 0, shownOn ? Vivid(rc) : TileDark(rc));
         string show = UiLocale.Text("Show me on leaderboards");
         float spx = 19 * s, sw = NameWidth(show, spx), sroom = w - end - 48 * s;
         int middle = sroom / sw < .75f ? Enumerable.Range(1, show.Length - 2).Where(i => show[i] == ' ').OrderBy(i => Math.Abs(2 * i - show.Length)).FirstOrDefault() : 0;
         string[] lines = middle > 0 ? [show[..middle], show[(middle + 1)..]] : [show];   // (two lines before it gets too small to read)
-        if (lines.Length > 1) { spx = 16.5f * s; sw = lines.Max(l => NameWidth(l, spx)); }
+        if (lines.Length > 1) { spx = 15 * s; sw = lines.Max(l => NameWidth(l, spx)); }
         if (sw > sroom) { spx *= sroom / sw; sw = sroom; }
         for (int i = 0; i < lines.Length; i++)
-            PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 18.5f * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
+            PaintName(g, lines[i], x + 22 * s + NameWidth(lines[i], spx) / 2, ry + rowH / 2 + (i - (lines.Length - 1) / 2f) * 17 * s, spx, shownOn ? Color.White : TilePale(rc), shownOn ? 1 : 0, Color.Transparent);
         float px = x + w - pw - 14 * s, py = ry + 8 * s, ph = rowH - 16 * s;
-        OptTwo(g, "community:shown", "Off", "On", px, py, pw, ph, gapTwo, 15.5f * s);
+        OptSwitch(g, "community:shown", c.Shown, px, py, pw, ph, true, Hov("community:shown", _hover == "community:shown"), 15.5f * s);
         }));
 
         float h = ry - gap - 6 * s - y; var ranked = MyRankedRow(); var mastery = c.Mastery;
@@ -510,7 +506,7 @@ public sealed partial class ClassicSurface
         }
         else if (AvatarImage() == null && called != "")
         {
-            string first = FirstLetter(called); var f = FB(44 * s, true);
+            string first = StringInfo.GetNextTextElement(called); var f = FB(44 * s, true);
             using (var b = new SolidBrush(A(PageColor()))) g.FillEllipse(b, x + pad + 2 * s, cy + 2 * s, a - 4 * s, a - 4 * s);
             DrawCentered(g, first, f, Color.White, x + pad, cy, a, a);
         }
@@ -640,9 +636,7 @@ public sealed partial class ClassicSurface
         float Named(string name) => ArtworkTheme.TextWidth(g, name, hf, 0) + 10 * s;
         float all = Named("Points") + Named("Games") + Named("Wins"), space = Math.Min(142 * s, w - NameWidth("Fighters", 18 * s) - 8 * s);
         if (all > space) hf = FB(Math.Max(10.5f, 12.5f * space / all) * s);
-        // (and as wide as its longest number, from 10,000 games on)
-        float Counted(Func<MasteryFighter, int> of) => ArtworkTheme.TextWidth(g, N(m.Fighters.Max(of)), FB(14 * s), 0, false) + 12 * s;
-        float cWins = x + w, cGames = cWins - Math.Max(Math.Max(38 * s, Named("Wins")), Counted(f => f.Wins)), cPoints = cGames - Math.Max(Math.Max(49 * s, Named("Games")), Counted(f => f.Games));
+        float cWins = x + w, cGames = cWins - Math.Max(38 * s, Named("Wins")), cPoints = cGames - Math.Max(49 * s, Named("Games"));
         PaintHeading(g, "Fighters", x, y - 2 * s, 18 * s, 18 * s, PaperInk);
         foreach (var (name, right) in new[] { ("Points", cPoints), ("Games", cGames), ("Wins", cWins) }) ArtworkTheme.Label(g, name, hf, A(PaperMuted), 0, y, 16 * s, 0, StringAlignment.Far, right);
         y += 24 * s;
@@ -1011,7 +1005,7 @@ public sealed partial class ClassicSurface
     }
 
     void BoardFailed(Graphics g, float x, float top, float bottom, float cw, string board) =>
-        BoardNote(g, x, top - 18 * _s, bottom, cw, "plug", "Can't load the leaderboard", Community.NoAnswer("Check your internet connection, then try again."), board == "" ? "" : "community:retry:" + board);
+        BoardNote(g, x, top - 18 * _s, bottom, cw, "plug", "Can't load the leaderboard", "Check your internet connection, then try again.", board == "" ? "" : "community:retry:" + board);
 
     // The top mastery (each row with its main fighter) or, with OPENSMASH_MASTERY_UI=0, the GSP top 10.
     void PaintPointsRows(Graphics g, float x, float cw, float top, float bottom, bool mastery)
@@ -1182,9 +1176,6 @@ public sealed partial class ClassicSurface
     {
         if (!_fighterPickOpen)
         {
-            if (_editRow == "community:shown" && _profSel == _editRow && HandleTwoWay(key) is { } held) return held;   // (SettingsEdit.cs)
-            _editRow = null;
-            if (key == Key.Enter && _profSel == "community:shown") { StartTwoWay(_profSel); return true; }
             if (key is Key.Left or Key.Right or Key.Up or Key.Down) { _keys = true; if (!(ReplaysMove(key) ?? ProfileMove(key))) Bump(key); return true; }
             if (key == Key.Delete && ReplayToDelete is { } replay) { ReplayDelete(replay); return true; }   // (ReplaysArtwork.cs)
             if (key == Key.G && ReplayGameHere && ReplayToDelete is { } watched) { ReplayInGame(watched.Path); return true; }

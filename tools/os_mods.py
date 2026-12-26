@@ -576,7 +576,7 @@ def main(argv):
             return result(True, updates=found)
         if cmd == "export-code":
             state = tree.load()
-            rows = [dict(state["mods"][n], name=n) for n in mods.players_mods(tree, state)]
+            rows = [dict(state["mods"][n], name=n) for n in state["order"]]
             return result(True, code=mods.list_code(rows), count=len(rows),
                           local=[m.get("title") or m["name"] for m in rows if not m.get("gamebanana")])
         if cmd in ("export-list", "import-list", "plan-list"):

@@ -45,9 +45,6 @@ public sealed class CommunityView
     public Func<string, byte[]?>? IconBytes;
     public int Icons;   // (goes up when one has come: what was drawn without it is drawn again)
 
-    /// <summary>what helps when the accounts server gave no answer; another sentence when it is this PC's date (OpenSmash.Core PcDate.cs)</summary>
-    public string NoAnswer(string otherwise) => DateWrong() ? OpenSmash.Core.PcDate.Advice : otherwise;
-    public Func<bool> DateWrong = () => false;
     public bool NoInternet;    // (it is this computer that has no connection, not the lobby: Internet.cs)
     public bool BoardAsked;    // (the leaderboard has come: it is asked for with Profile only)
 
@@ -80,7 +77,7 @@ public sealed partial class ClassicSurface
         if (!ReferenceEquals(_avatarBytes, Community.Avatar))
         {
             _avatar?.Dispose(); _avatar = null; _avatarBytes = Community.Avatar;
-            if (_avatarBytes != null && Bitmap.Read(_avatarBytes) is { } decoded) _avatar = new Bitmap(decoded);
+            if (_avatarBytes != null && SKBitmap.Decode(_avatarBytes) is { } decoded) _avatar = new Bitmap(decoded);
         }
         return _avatar;
     }
@@ -98,16 +95,13 @@ public sealed partial class ClassicSurface
         }
         string name = c.SignedIn ? c.ShownName ?? "" : "";
         using (var b = new SolidBrush(A(name != "" ? ArtworkTheme.Accent : ArtworkTheme.Fade(ArtworkTheme.Text, 0.16f)))) g.FillPath(b, clip);
-        if (name != "") { ArtworkTheme.Label(g, FirstLetter(name), FB(a * .5f, true), A(OnAccent), x, y, a, 0, StringAlignment.Center, a); return; }
+        if (name != "") { ArtworkTheme.Label(g, name[..1].ToUpperInvariant(), FB(a * .5f, true), A(OnAccent), x, y, a, 0, StringAlignment.Center, a); return; }
         using var ink = new SolidBrush(A(ArtworkTheme.Text));
         g.FillEllipse(ink, x + a * .36f, y + a * .2f, a * .28f, a * .28f);
         using var body = new GraphicsPath();
         body.AddArc(x + a * .24f, y + a * .56f, a * .52f, a * .5f, 180, 180); body.CloseFigure();
         g.FillPath(ink, body);
     }
-
-    // a name's first letter for its disc; of an emoji made of several only the first
-    static string FirstLetter(string name) => name.EnumerateRunes().First().ToString().ToUpperInvariant();
 
     /// <summary>text in at most two lines of width max (broken at a space; the second line is fitted only when even two
     /// lines are not enough), so a short sentence or name wraps instead of losing its end</summary>

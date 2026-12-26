@@ -33,7 +33,7 @@ static class PadFaultChecks
         string root = Path.Combine(temporary, "pad-fault-replays"), install = ReplayPageChecks.Install(Path.Combine(root, "arena"), 6);
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.ArenaSupported = true; s.Community.AccountMode = s.Community.Enabled = true; s.Community.RankedAsked = s.Community.TopMasteryAsked = true; s.Community.IconBytes = ProfileChecks.StandIn;
@@ -116,7 +116,7 @@ static class PadFaultChecks
             s.ChangeSetting("name", name);
 
             // Presets: the triggers on a mod of a preset, after the last mod was deleted outside the launcher
-            With(one); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); s.Activate("ps:ask:save"); Step(); Step();
+            With(one); s.Navigate("presets"); Step(); s.Activate("ps:new"); Step(); s.Activate("ps:ask:empty"); Step(); Step();
             Check(s.CurrentView == "presets" && !s.HasPrompt, "(a preset is there)");
             Set("_presetFocus", "ps:mod:0"); Step();
             string threw = ""; try { Press(one, "righttrigger"); Press(one, "lefttrigger"); } catch (Exception e) { threw = e.GetBaseException().GetType().Name; }
@@ -167,7 +167,7 @@ static class PadFaultChecks
             Check(narrow == "", "Controls at 400 pixels wide: the opened sticks are painted " + narrow);
 
             // Mods: one of the buttons over the list is chosen, the last mod goes (removed outside the launcher), and for a controller that bar is then empty
-            With(one); s.Navigate("mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
+            With(one); s.Activate("nav:mods"); Step(); Set("_modBar", "modshow:" + Get("_modShow")); Step();
             string empty = ""; try { Press(one, "dpleft"); Press(one, "dpright"); Press(one, "dpdown"); Press(one, "dpup"); } catch (Exception e) { empty = e.GetBaseException().Message; }
             Check(empty == "", "Mods without a mod while a button over the list is chosen, a controller's arrows: nothing is thrown " + empty);
 

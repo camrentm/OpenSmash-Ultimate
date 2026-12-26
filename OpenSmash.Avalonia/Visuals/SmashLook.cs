@@ -13,7 +13,7 @@ public sealed partial class ClassicSurface
     Color PageColor() => PageColor(_view);
     Color PageColor(string view) => view switch
     {
-        ModsHome or "mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage => ModsTeal,
+        "mods" or "mods_browser" or "setup_modding" or "presets" => Color.FromArgb(255, 20, 142, 176),
         "news" => NewsYellow,
         "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
@@ -61,8 +61,9 @@ public sealed partial class ClassicSurface
     // The light page behind everything but Play: two wide soft curves at the sides.
     void PaintBackdrop(Graphics g, int W, int H)
     {
-        if (!IsInstaller && _view is "play" or ModsHome) return;   // (they cover all of it: PaintPlayPage, PaintModsHome)
-        PaintBackdropOnce(g, W, H);   // (Skia is quicker at the large curves than at copying a kept picture of them)
+        if (!IsInstaller && _view == "play") return;   // (Play covers all of it: PaintPlayPage)
+        if (WindowsRasterizer.Enabled) g.CopyImage(Drawn("backdrop", W, H, (d, _, _) => PaintBackdropOnce(d, W, H)));   // (GDI+ takes long for the large curves; Skia is quicker than the copy)
+        else PaintBackdropOnce(g, W, H);
     }
     void PaintBackdropOnce(Graphics g, int W, int H)
     {
@@ -139,7 +140,7 @@ public sealed partial class ClassicSurface
         if (parent != null)   // (a long name in a narrow window: smaller, so that it keeps clear of the edge)
         { float all = ArtworkTheme.TextWidth(g, parent, FH(px)) + ArtworkTheme.TextWidth(g, title, FH(px)), room = W - Math.Max(Gutter * s, BackWidth + 12 * s) - 66 * s; if (all > room) px *= Math.Max(.6f, room / all); }
         // (a page of its own has its mark before its name; one under another has the way back in the corner)
-        string mark = parent != null ? "" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
+        string mark = parent != null ? "" : _view == "mods" ? "mods" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
         float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
         var f = FH(px);
@@ -185,15 +186,14 @@ public sealed partial class ClassicSurface
     void PaintHelpBar(Graphics g, int W, int H)
     {
         float s = _s, h = StatusH * s, y = H - h * (1 - BarAway);   // (Feel.cs)
-        using var _ = OnBlack(); CantHelp();   // (CantUse.cs)
+        using var _ = OnBlack();
         g.DrawImage(Drawn("helpbar:" + s, W, h, (d, w, h) => { using (var b = new SolidBrush(Color.Black)) d.FillRectangle(b, 0, 0, w, h); Hatch(d, 0, 0, w, h, .07f); }), new RectangleF(0, MathF.Round(y), W, MathF.Ceiling(h)), 1);
         if (_folders != null || _board != null || HasPrompt) _help = "";   // (FolderBoard.cs, PadBoard.cs, Questions.cs: only their buttons, not a line about the page under them)
         // (one line goes, then the next comes, over a tenth of a second: never one over the other)
         if (_help != _helpShown) (_helpWas, _helpShown, _helpAt) = (_helpShown, _help, Now);
         float fade = Clamp01((float)(Now - _helpAt) / .1f); if (fade < 0 || FrozenTime != null && !WipeWhenFrozen) fade = 1;
         // (all the room there is while no line stands beside them; else enough of it is left for that line, in two rows, in a narrow window)
-        // (a job's ring at the bar's end takes its part first: in a narrow window the least needed button gives way, not the line)
-        float free = W - CornerWidth(W) - 40 * s - _ringWide, most = _help == "" || _view == "replay" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
+        float free = W - CornerWidth(W) - 40 * s, most = _help == "" || _view == "replay" ? free - (_view == "play" && W > 1050 * s ? 620 * s : 0) : Math.Min((OnPadPage ? 620 : 460) * s, free - (IsInstaller ? 0 : 200 * s));
         if (IsInstaller) most = Math.Min(most, W - CornerWidth(W) - 60 * s - ArtworkTheme.TextWidth(g, _help, FB(21 * s * .8f)));   // (setup's narrow windows: what to do goes before the keys)
         float hints = PaintHints(g, 28 * s, y + h / 2, most);   // (PadSigns.cs)
         if (fade < .3f) PaintHelpLine(g, _helpWas, W, y, h, 1 - fade / .3f, hints);

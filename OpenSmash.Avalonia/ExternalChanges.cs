@@ -9,7 +9,6 @@ public sealed partial class MainWindow
     string _dismissedPluginState="";
     bool _addingLocalMod;
     long _modMutationVersion;
-    bool _updateFirst,_questionWaits;   // (at the start: a question about a build waits for GitHub's answer, and there is one)
     async Task CheckExternalChanges(bool atBoot=false,bool force=false)
     {
         if(_closed||_checkingChanges||_playPreflight||_addingLocalMod||_project==null||!_project.IsBuilt||Surface.IsInstaller||Surface.HasPrompt||Surface.OperationRunning||Surface.GameRunning)return;
@@ -23,9 +22,6 @@ public sealed partial class MainWindow
                 await EnsureToolsPython();
             }
             if(_closed||Surface.IsInstaller||Surface.HasPrompt)return;
-            await OwnModsHome();   // (after a preset was played by a launcher that is gone, or a game that outlived it: MainWindow.Presets.cs)
-            if(_closed||Surface.HasPrompt)return;
-            if(atBoot)_updateFirst=UpdateMayBeRequired();
             await PrepareExternalChanges(forPlay:false,force);
         }
         catch(Exception error){if(!_closed)Surface.Alert("Could not check mods",error.Message);}
@@ -36,15 +32,9 @@ public sealed partial class MainWindow
         if(atBoot&&!_closed&&!Surface.IsInstaller&&!Surface.HasPrompt)
         {
             // (the update first: it changes what the shaders are made from, and a game built while they are made is slower to come)
-            try
-            {
-                try{await CheckUpdates(atBoot:true);}finally{_updateFirst=false;}
-                if(_questionWaits&&!_closed)await CheckExternalChanges();   // (no update came, or something is left to build after it)
-                if(!_closed)await AskShaders();
-            }
+            try{await CheckUpdates(atBoot:true);if(!_closed)await AskShaders();}
             catch(Exception error){if(!_closed)Surface.Alert("Startup check",error.Message);}
         }
-        else if(atBoot)_updateFirst=false;
     }
     async Task<bool> PrepareExternalChanges(bool forPlay,bool force=false)
     {
@@ -59,7 +49,6 @@ public sealed partial class MainWindow
         await RefreshMods();
         if(_closed)return false;
         if(!forPlay&&(_addingLocalMod||Surface.OperationRunning||mutationVersion!=_modMutationVersion))return false;
-        if(!forPlay&&!force&&Surface.HasPrompt)return false;   // (one was opened while the mods were read: this one comes with the next visit, not over it)
         if(added.Length>0)
         {
             string choice=await Surface.ShowNewMods(added);
@@ -77,8 +66,6 @@ public sealed partial class MainWindow
         if(why.Length==0){_dismissedPluginState="";return true;}
         string state=PluginPromptState();
         if(!forPlay&&!force&&_dismissedPluginState==state)return true;
-        // (an update that begins by itself builds the game too: "Later", answered just before it, was no answer. Play asks as always)
-        _questionWaits=_updateFirst&&!forPlay&&!force;if(_questionWaits)return true;
         string action=await Surface.ShowPluginPrompt(!full,why,game:full&&waiting.Count==0&&GameChanged(buildReason),play:forPlay);
         if(_closed)return false;
         if(action is "build" or "refresh")

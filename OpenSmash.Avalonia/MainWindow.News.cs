@@ -47,8 +47,7 @@ public sealed partial class MainWindow
         }
         if (!answer.Same) await Task.Run(() => news.Keep(answer.Bytes, answer.Mark));
         var posts = NewsPosts(news.Json);
-        // (the same news a day later: a post's time may have come, or be over)
-        if (_newsShown != news.Json || !posts.Select(n => n.Id).SequenceEqual(Surface.NewsForGame().Select(n => n.Id))) { _newsShown = news.Json; Surface.SetNews(posts, pictures: true); }
+        if (_newsShown != news.Json) { _newsShown = news.Json; Surface.SetNews(posts, pictures: true); }
         bool all = await NewsPictures(news, posts, ask: true, again: !answer.Same);
         if (_closed) return;
         _newsReady = all; _newsAsked = all; _newsLacks = !all && ++_newsPictureTries < 5; _newsFolder = "";   // (the game's posts too, where something is new: NewsExport.Kept)

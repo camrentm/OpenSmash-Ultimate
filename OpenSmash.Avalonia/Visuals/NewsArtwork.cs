@@ -63,7 +63,7 @@ public sealed partial class ClassicSurface
     internal static Bitmap? ReadNewsImage(byte[]? png)
     {
         if (png == null) return null;
-        using var whole = Bitmap.Read(png); if (whole == null) return null;
+        using var whole = SKBitmap.Decode(png); if (whole == null) return null;
         var cut = NewsCut(whole); const float Wide = 1920;
         float w = whole.Width * cut.Width, h = whole.Height * cut.Height, k = Math.Min(1, Wide / w);
         var shown = new Bitmap(Math.Max(1, (int)(w * k)), Math.Max(1, (int)(h * k)));

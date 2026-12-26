@@ -15,4 +15,5 @@ launcher, so font discovery on another desktop cannot change the layout.
 - Anton and the emblem continue to come from `OpenSmash.Launcher/Assets`.
 
 The other font binaries are unmodified. The copies were matched to their embedded font
-version and licensing metadata. Skia draws them on every system.
+version and licensing metadata. Skia draws them on every system; the GDI+ renderer
+(Windows only, `OPENSMASH_RENDERER=gdi`) is kept to compare with.

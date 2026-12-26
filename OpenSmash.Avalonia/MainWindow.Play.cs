@@ -20,10 +20,10 @@ public sealed partial class MainWindow
     {
         if (Surface.RoomGameRunning) { Surface.Navigate("rooms"); return; }   // rooms: the room session owns the game
         var p = RequireProject();
-        if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning && _ownModsBack is not { IsCompleted: false }) return;
+        if (Surface.GameRunning || Surface.IsInstalling || Surface.ModsRunning || Surface.OperationRunning) return;
         if (_playPreflight || _checkingChanges || Surface.HasPrompt || ArenaInTheWay()) return;
         if (GameMissing(p)) return;
-        if (Surface.RoomMode && !Surface.HdrLaunch && Surface.PrivatePlay == null) { Surface.PlayRoom(); return; }   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
+        if (Surface.RoomMode && !Surface.HdrLaunch) { Surface.PlayRoom(); return; }   // (Online mode's Yuzu room: the room page connects and starts the game, RoomsArtwork.cs)
         using var stop = _startStop = new CancellationTokenSource();
         _playPreflight = true; Surface.StartStopping = false; Surface.StartingGame = true;
         Surface.FinishOpening();   // (the account, whose ticket the game takes along)
@@ -33,14 +33,13 @@ public sealed partial class MainWindow
             await ReplayGameStop();   // (MainWindow.Replay.cs)
             if (await Task.Run(() => CompleteSave.GameRunning(p.Root)))
             { Surface.Alert("The game is already open", "Close it first, then press Play again."); return; }
-            if (_ownModsBack is { IsCompleted: false } back) await back;   // (pressed right after a game with a preset: MainWindow.Presets.cs)
             if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;
             if (stop.IsCancellationRequested || !Surface.ValidateSettingsForPlay()) return;
             if (!await SomethingToPlayWith(p) || stop.IsCancellationRequested) return;
             if (_closed || await CheckStaleGame(p)) return;   // (v0.5.5: a game not rebuilt after an update said first; Play again starts it as it is)
             go = !stop.IsCancellationRequested && !_closed;
         }
-        finally { _playPreflight = false; if (!go) { StartEnded(); await OwnModsHome(); } }   // (a preset may have been switched to already)
+        finally { _playPreflight = false; if (!go) StartEnded(); }
         if (!go) return;
         Surface.StartingGame = true; Surface.GameRunning = true; Surface.InvalidateVisual();
         bool opened = false;
@@ -58,8 +57,7 @@ public sealed partial class MainWindow
             Directory.CreateDirectory(p.PathIn("build"));
             await Task.WhenAny(ticketThere ? _onlineFiles : Task.WhenAll(_onlineFiles, pass), Task.Delay(NetworkPatience, stop.Token));
             stop.Token.ThrowIfCancellationRequested();
-            string log = await Task.Run(() => GameLog(p));   // (a long game writes a long log, and this copies it)
-            stop.Token.ThrowIfCancellationRequested();   // (Stop pressed while it was copied)
+            string log = GameLog(p);
             var ticket = pass.IsCompletedSuccessfully ? pass.Result : AccountPassLater(p.Root);
             async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
             PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
@@ -71,10 +69,9 @@ public sealed partial class MainWindow
             {
                 exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithHdr(WithPrivatePlay(ticket)) }, log,
                     () => { opened = true; Surface.GameOpened(); _ = KeepTicket(); _ = HideForGame(); },
-                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p));
+                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default);
             }
             finally { AccountGameEnded(p.Root); }
-            if (_unseenEnded) exit = 0;   // (MainWindow.Unseen.cs: the player ended it, that is no crash)
             string said = p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : log;
             // (v0.5.5: the report the game wrote, or one made from its exit code when it crashed without one; MainWindow.Account.cs)
             _ = AccountCrashReport(p.Root, started, exit, said);
@@ -89,7 +86,7 @@ public sealed partial class MainWindow
             if (!_closed) Surface.ShowGameFailure(new("The game didn't start", why, ""), () => Surface.OpenOrSay(p.PathIn("build")), again: Surface.PrivatePlay == null);
             ShowAfterGame();
         }
-        finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); await OwnModsHome(); }
+        finally { Surface.GameRunning = false; StartEnded(); PresenceStart(); }
     }
 
     internal static bool AsksForController = true;   // (tests: a machine without one starts its stand-in games unasked)
@@ -120,7 +117,7 @@ public sealed partial class MainWindow
 
     void StartEnded()
     {
-        _startStop = null; Surface.UnseenOver(); Surface.GameUnseen = false; Surface.TakePadsBack(); Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
+        _startStop = null; Surface.TakePadsBack(); Surface.StartingGame = false; Surface.StartStopping = false; Surface.StartCanStop = true; Surface.InvalidateVisual();
         if (_closeAfterStart && !_closed) { _closeAfterStart = false; Close(); }
     }
 
@@ -191,13 +188,11 @@ public sealed partial class MainWindow
         if (WindowState != state) WindowState = state;
         // (Windows puts a minimized window at -32000, -32000: that is no place to come back to)
         if (hidden && !minimized && state == WindowState.Normal && Position != _placeBefore) Position = _placeBefore;
-        ScreensChanged(); StayInReach();   // (the screen it stood on may have gone during the game)
         ComeToFront(free); Surface.Focus(); Surface.InvalidateVisual();   // (a hidden window forgets what had the keys)
     }
 
     void RestoreAfterGame(int exit, string log, string logsDirectory, bool opened, DateTime started, bool again = true)
     {
-        Surface.UnseenOver();   // (over by itself while it was asked about: MainWindow.Unseen.cs)
         Surface.GameRunning = false; Surface.StartingGame = false;
         // (v0.5.5) a game that could not use its game library, or wrote nothing: reported, its code in the message
         string line = exit != 0 ? ReportGameStart(_project?.Root, exit, log) : "";
@@ -208,17 +203,14 @@ public sealed partial class MainWindow
             var hint = _project == null ? (null, null) : CrashBlame.Hint(_project.Root, started);
             string? mod = hint.Mod != null && Surface.ModIsOn(hint.Mod) ? hint.Mod : null;
             if (hint.Text != null) { end = end with { Body = hint.Text }; Updater.Log(_project!.Root, "crash: " + hint.Text); }
-            // (a preset was played: its list is what the mod was on by, not the player's own switches)
-            string? preset = mod == null ? null : Surface.PresetPlayedWith(mod);
-            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : preset != null ? () => TakeOutAfterCrash(preset, mod) : () => _ = TurnOffAfterCrash(mod),
-                again: again && Surface.PrivatePlay == null, preset != null ? "Take out of preset" : "Turn off the mod");
+            Surface.ShowGameFailure(end, () => Surface.OpenOrSay(logsDirectory), mod == null ? null : () => _ = TurnOffAfterCrash(mod), again: again && Surface.PrivatePlay == null);
         }
         ShowAfterGame();
     }
 
     async Task TurnOffAfterCrash(string mod)
     {
-        try { await OwnModsBack(); await ModCommand("disable", [mod]); }
+        try { await ModCommand("disable", [mod]); }
         catch (Exception error) when (error is InvalidOperationException or IOException or System.ComponentModel.Win32Exception) { Surface.Alert("Could not switch mods", FetchError(error.Message)); }
     }
 }

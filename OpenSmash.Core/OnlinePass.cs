@@ -54,7 +54,6 @@ namespace OpenSmash.Core
                 if (!OperatingSystem.IsWindows()) System.IO.File.SetUnixFileMode(tmp, UnixFileMode.UserRead | UnixFileMode.UserWrite);
                 System.IO.File.WriteAllText(tmp, t);
                 System.IO.File.Move(tmp, File, true);
-                written = t;
                 return true;
             }
             catch (Exception e) { Log("online pass not renewed: " + e.Message); return false; }
@@ -90,30 +89,6 @@ namespace OpenSmash.Core
             return 0;
         }
 
-        string written;   // (the ticket this program was given and wrote last)
-
-        /// <summary>seconds until half of what is left of a ticket is over, at least 30; 0 when it is over or none. just: the service
-        /// gave it a moment ago, so when it looks over (or not even issued) it is this PC's clock that is wrong, and the ticket's
-        /// own times say how long it is good. (Without that a PC some hours ahead asked for a new one every minute, and one that
-        /// is behind kept a ticket until it was over.)</summary>
-        public static long HalfLeft(string ticket, long nowUnix, bool just)
-        {
-            long exp = Expiry(ticket), issued = Issued(ticket);
-            if (just && issued > 0 && exp > issued && (nowUnix >= exp || nowUnix < issued - 60)) return Math.Max((exp - issued) / 2, 30);
-            return exp > nowUnix ? Math.Max((exp - nowUnix) / 2, 30) : 0;
-        }
-
-        /// <summary>how often WaitAsync looks at the clock (tests: more often)</summary>
-        public static TimeSpan Look = TimeSpan.FromMinutes(1);
-
-        /// <summary>a wait by the clock, in short steps: one of an hour stands still while the PC sleeps, and the ticket was over when it
-        /// woke, for up to another hour</summary>
-        public static async Task WaitAsync(TimeSpan time, CancellationToken cancel)
-        {
-            var until = SteadyClock.UtcNow + time;
-            for (TimeSpan left; (left = until - SteadyClock.UtcNow) > TimeSpan.Zero;) await Task.Delay(left < Look ? left : Look, cancel);
-        }
-
         /// <summary>renews the ticket at half its life until Dispose (the game exited); one that could not be had is asked for
         /// again after a minute, then after twice as long each time, up to 10 minutes</summary>
         public void KeepFresh()
@@ -124,11 +99,10 @@ namespace OpenSmash.Core
                 int failed = 0;
                 while (!token.IsCancellationRequested)
                 {
-                    string t = null;
-                    try { t = System.IO.File.ReadAllText(File).Trim(); } catch { }
-                    long wait = HalfLeft(t, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), failed == 0 && t != null && t == written);
-                    if (wait == 0) wait = Math.Min(60 << Math.Min(failed, 4), 600);
-                    try { await WaitAsync(TimeSpan.FromSeconds(Math.Min(wait, 3600)), token); } catch (OperationCanceledException) { return; }
+                    long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), exp = 0;
+                    try { exp = Expiry(System.IO.File.ReadAllText(File).Trim()); } catch { }
+                    long wait = exp > now ? Math.Max((exp - now) / 2, 30) : Math.Min(60 << Math.Min(failed, 4), 600);
+                    try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(wait, 3600)), token); } catch (OperationCanceledException) { return; }
                     failed = await WriteAsync() ? 0 : failed + 1;   /* (half of what was left has gone by) */
                 }
             }, token);

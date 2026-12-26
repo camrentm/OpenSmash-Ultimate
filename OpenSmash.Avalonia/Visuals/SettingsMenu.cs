@@ -17,7 +17,7 @@ public sealed partial class ClassicSurface
         CommitEdit(); _hover = "";
         bool same = _settingsOpen && TabGroup(tab) == TabGroup(_settingsTab); int was = _settingsTab;
         if (same && tab == was) return;
-        _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SettingsSide ? RowLast(tab) : SectionStart(tab); _rowReveal = SettingsSide && !_sideColumn;   // (SettingsRowLast.cs)
+        _settingsTab = tab; _settingsOpen = true; _settingsScroll = 0; _openDropdownKey = null; _sel = SectionStart(tab);
         MoveSettings(same ? Math.Sign(tab - was) : 1); FollowPadPage();   // (ControllerArtwork.cs)
     }
     void CloseSettingsPage()
@@ -384,13 +384,12 @@ public sealed partial class ClassicSurface
     float CornerWidth(int W) => _corner is { } c && !HasPrompt ? Within(NameWidth(c.Label, 30 * _s) + 190 * _s, 290 * _s, W * .62f) : 0;
     void PaintSettingsCorner(Graphics g, int W, int H)
     {
-        _cornerPage = PageNow;
         if (_corner is not { } c) return;
         float s = _s, w = CornerWidth(W);
         if (w == 0) return;
         float px = 30 * s, tw = NameWidth(c.Label, px), h = 80 * s,
             e = SetupTabbed || !Lively ? 1 : ArtworkTheme.Ease(Clamp01(Math.Min((float)(Now - _viewAt - .1) / .22f, (float)(Now - _settingsPageAt) / .17f))), x = W - w + (1 - e) * (w + 20 * s), y = H - h, k = 16 * s;
-        bool chosen = IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id;   // (by the keys or a pad: in the page's colour, as every chosen thing)
+        bool waits = Waits(c.Id, c.On), chosen = (c.On || waits) && (IsInstaller ? Sel(c.Id) : _keys && _hover == c.Id);   // (by the keys or a pad: in the page's colour, as every chosen thing)
         float hv = c.On ? ArtworkTheme.Ease(Hov(c.Id, _hover == c.Id)) : 0, black = 54 * s;
         px *= Math.Min(1, (w - 120 * s) / tw); float white = c.On ? ButtonLight(c.Id, chosen) : 0;
         var at = g.Save(); if (chosen) { Lean(g); (W, H) = (W + (int)(8 * s), H + (int)(8 * s)); }   // (pushed to the left or up, it still reaches the window's edge)
@@ -399,28 +398,25 @@ public sealed partial class ClassicSurface
         Poly(g, Color.FromArgb(255, 34, 34, 36), (x + k, y), (W, y), (W, H), (x, H));
         Color yellow = chosen && c.On ? Vivid(PageColor()) : c.On ? ArtworkTheme.Mix(Color.FromArgb(255, 253, 233, 84), Color.White, .45f * hv) : Color.FromArgb(255, 190, 184, 140);
         Poly(g, yellow, (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
-        // (with a controller, Start's sign instead of the mark: PadSigns.cs)
-        if (!c.On || PaintStart(g, c.Id, x + (black + k) / 2, y + h / 2 + 2 * s, MathF.Round(38 * s), true) == 0) DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
+        DrawMarkIn(g, c.Mark, x + (black + k) / 2 - 13 * s, y + h / 2 - 11 * s, 26 * s, c.On ? Color.FromArgb(255, 253, 233, 84) : Color.Gray);
         PaintName(g, c.Label, x + (black + k / 2 + w) / 2, y + h / 2 + 3 * s, px, chosen && c.On ? Color.White : c.On ? Color.FromArgb(255, 106, 72, 22) : Color.FromArgb(255, 120, 112, 80), 0, Color.Transparent);
         if (Press(c.Id) > 0) Poly(g, Color.FromArgb(40, 0, 0, 0), (x + black + k, y + 6 * s), (W, y + 6 * s), (W, H), (x + black, H));
         if (white > 0) Poly(g, ArtworkTheme.Fade(Color.White, white), (x + k, y), (W, y), (W, H), (x, H));
         g.Restore(at);
-        Says(c.Id, c.Label); AddHit(c.Id, x, y, w, h);   // (one that cannot be pressed: CantUse.cs)
+        Says(c.Id, c.Label); if (c.On || waits) AddHit(c.Id, x, y, w, h);
     }
 
-    // How far in a button stands under a row or a card: their edges are 2 and 2.4 wide, so that both start on one line.
-    const float EdgeIn = .4f;
     // A smaller button: pale with a dark end that holds its mark.
     void OptButton(Graphics g, string id, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus = false, string beside = "")   // (beside: what the button next to it says; both in one size)
     {
-        Says(id, label); focus |= _keys && _hover == id;
+        Says(id, label); bool waits = Waits(id, enabled); focus |= (enabled || waits) && _keys && _hover == id;
         float s = _s, hv = enabled ? ArtworkTheme.Ease(Hov(id, _hover == id)) : 0;
         hv = MathF.Round(hv * 6) / 6; bool down = Press(id) > 0;
         var st = g.Save(); if (focus && !IsInstaller) Lean(g); Sink(g, id, x, y, w, h, .94f);
         Still(g, $"button:{label}:{mark}:{enabled}:{focus}:{hv}:{down}:{beside}", x, y, w, h, 9 * s, (d, l, t) => OptButtonBody(d, label, mark, l, t, w, h, enabled, focus, hv, down, beside));
         if (enabled && ButtonLight(id, focus) is > 0 and var white) using (var p = ArtworkTheme.RoundRect(x, y, w, h, 8 * s)) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.White, white)))) g.FillPath(b, p);
         g.Restore(st);
-        if (enabled) AddHit(id, x, y, w, h); else AddCant(id, WhyCant(id), x, y, w, h);   // (CantUse.cs)
+        if (enabled || waits) AddHit(id, x, y, w, h);
     }
     void OptButtonBody(Graphics g, string label, string mark, float x, float y, float w, float h, bool enabled, bool focus, float hv, bool down, string beside)
     {

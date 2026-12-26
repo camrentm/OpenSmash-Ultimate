@@ -21,23 +21,13 @@ public sealed partial class MainWindow
     // Settings > Update > BUILD GAME + LAUNCHER (main's update:build). The game is built in place
     // (Windows: tools/rebuild-all.ps1 -GameOnly; elsewhere tools/build_game.py), then the launcher is rebuilt and
     // restarted by the same helper an update uses, when the .NET SDK is installed.
-    /// <summary>a game that another launcher or the script started, or that was open before this launcher, has the files: said, true</summary>
-    async Task<bool> GameElsewhere()
-    {
-        string root=RequireProject().Root;if(!await Task.Run(()=>CompleteSave.GameRunning(root)))return false;
-        if(!_closed)Surface.Alert("Close the game","Close the game, then try again.");
-        return true;
-    }
-
     // Settings > Storage > Move to another drive. It takes minutes, in which nothing may read or build those files: the page and the bar
     // at the bottom say so, Play waits, and the launcher stays open.
     async Task MoveStorage(string target)
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game, then try again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling||_shaderCancel!=null){Surface.Alert("Not done yet","Wait until this is done, then try again.");return;}
-        if(await GameElsewhere()||_updateBusy||Surface.OperationRunning||_closed)return;
         Surface.SetOperationLabel("Moving game files");Surface.OperationRunning=true;Surface.MovingStorage(target);string where="",failure="";
-        using(WorksAlone())   // (WindowsChrome.cs)
         try{where=await Python("data_location.py","--move",target);}
         catch(Exception error){failure=error.Message;try{where=await Python("data_location.py");}catch(Exception){where="";}}   // (the page says where they are now; read again when it says nothing)
         finally{Surface.OperationRunning=false;Surface.SetStorageResult(where);}
@@ -55,13 +45,11 @@ public sealed partial class MainWindow
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before building again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling)return;
-        if(await GameElsewhere()||_updateBusy||Surface.OperationRunning||_closed)return;
         var p=RequireProject();
         string script=p.PathIn("tools",p.Platform==DesktopPlatform.Windows?"rebuild-all.ps1":"build_game.py");
         if(!File.Exists(script)){Surface.Alert("Something went wrong",OpenSmash.Launcher.UiLocale.Format("This file is missing: {0}",script));return;}
-        BeginUpdateWork();Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
+        _updateBusy=true;Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
         string failure="";bool launcher=false;
-        using(WorksAlone())   // (WindowsChrome.cs)
         try
         {
             await EnsureToolsPython();
@@ -74,7 +62,7 @@ public sealed partial class MainWindow
         catch(Exception error){failure=error.Message;}
         finally{_updateBusy=false;Surface.OperationRunning=false;Surface.InvalidateVisual();}
         if(_closed)return;
-        if(failure.Length>0){Surface.Alert("Build did not finish",StepSays(failure)+"\n\nThe log is build/logs/rebuild_all.log.");return;}
+        if(failure.Length>0){Surface.Alert("Build did not finish",failure+"\n\nThe log is build/logs/rebuild_all.log.");return;}
         if(launcher){try{ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("The launcher was not updated",error.Message);}return;}
         Surface.SetProject(p);
         Surface.Alert("Game built","The game was rebuilt. The launcher was not: install the .NET 8 SDK to rebuild it, or use the release launcher.");

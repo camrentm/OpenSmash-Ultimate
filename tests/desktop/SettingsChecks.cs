@@ -54,7 +54,6 @@ static class SettingsChecks
         var window = new MainWindow([], root, enableBackgroundActions: false); window.Show();
         var s = window.Surface; s.FrozenTime = 5;
         FieldInfo Private(string name) => typeof(ClassicSurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = OpenSmash.Core.DesktopPlatform.Windows;   // (as in OtherSizes)
         int looked = 0, went = 0;
         foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (800, 1000), (1000, 500) })
         {
@@ -74,7 +73,7 @@ static class SettingsChecks
                 }
             }
         }
-        ClassicSurface.RowsOf = rowsWere; window.Close();
+        window.Close();
         Check(looked > 50 && went >= 5, $"a heading leaves a scrolled page before the band cuts it ({looked} looked at, {went} left)");
         void Render(string name)
         {
@@ -109,7 +108,6 @@ static class SettingsChecks
             try { typing.CopyPixels(new Avalonia.PixelRect((int)box.Right - 6, (int)box.Center.Y, 1, 1), hold.AddrOfPinnedObject(), 4, 4); } finally { hold.Free(); }
             Check(pixel.Take(3).All(c => c > 200), "the field stays light while a name is typed in it");
         }
-        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = OpenSmash.Core.DesktopPlatform.Windows;   // (the longest Graphics page: on macOS it is too short to scroll)
         s.Activate("tab:" + Array.IndexOf(tabs, "Display & Graphics")); Render();
         float max = (float)Private("_settingsMaxScroll").GetValue(s)!;
         Private("_settingsScroll").SetValue(s, max); Render();
@@ -119,7 +117,7 @@ static class SettingsChecks
         float top = (float)Private("_settingsViewTop").GetValue(s)!, bottom = top + (float)Private("_settingsViewH").GetValue(s)!;
         var hits = (List<(string Id, System.Drawing.RectangleF R)>)Private("_hits").GetValue(s)!;
         Check(hits.Where(h => h.Id.EndsWith(":dd") || h.Id.StartsWith("vol:")).All(h => h.R.Top >= top - 0.5f && h.R.Bottom <= bottom + 0.5f), "the controls are clickable only inside the list, not over the status bar");
-        ClassicSurface.RowsOf = rowsWere; window.Close();
+        window.Close();
     }
 
     // (2026-12-19) Windows that are not 16:9 (Windows Snap's halves: 960 × 1040, 1280 × 1440; a tiling window manager): the
@@ -397,7 +395,7 @@ static class SettingsChecks
         var s = window.Surface;
         s.Navigate("settings");
         string[] Visible() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!).Cast<object>().Select(x => Field<string>(x, "Key")).ToArray();
-        Check(SettingDefaults.AdvancedKeys.Where(k => k is not ("gpu" or "renderer") || OperatingSystem.IsWindows()).Where(k => k != "aspect" || !OperatingSystem.IsMacOS()).All(Visible().Contains) && !Visible().Contains("show_advanced"), "every row shown, with no Show advanced settings switch");
+        Check(SettingDefaults.AdvancedKeys.All(Visible().Contains) && !Visible().Contains("show_advanced"), "every row shown, with no Show advanced settings switch");
         Check(s.GetSetting("language") == "it" && s.GetSetting("aspect") == "16:9" && s.GetSetting("online_delay") == "25", "game menu settings read as the game reads them (language case, aspect default, delay capped at 25)");
         Check(File.ReadAllText(display) == "language = IT\nwindow = borderless\n" && File.ReadAllText(Path.Combine(config, "online_delay.txt")) == "40\n", "reading the game menu settings writes nothing");
         s.ChangeSetting("language", "fr-CA"); s.ChangeSetting("aspect", "21:9"); s.ChangeSetting("online_delay", "3");
@@ -430,8 +428,8 @@ static class SettingsChecks
         Check(s.GetSetting("lobby") == "auto" && s.GetSetting("code") == "" && s.GetSetting("server") == "" && s.GetSetting("direct") == "off",
               "official lobby: an old launcher.ini's code and server and an online_direct.txt 'on' are not shown");
         Check(!On("code") && !On("server") && !On("direct") && On("region") && On("name"), "official lobby: only the name and the server region are shown");
-        Check(Field<string[]>(Setting(s, "region"), "Values").SequenceEqual(new[] { "auto", "eu", "na-east", "sa" }) && Field<string[]>(Setting(s, "region"), "Labels").SequenceEqual(new[] { "Closest", "Europe", "North America East", "South America" }),
-              "Server region: Closest, Europe, North America East and South America");
+        Check(Field<string[]>(Setting(s, "region"), "Values").SequenceEqual(new[] { "eu", "na-east", "sa" }) && Field<string[]>(Setting(s, "region"), "Labels").SequenceEqual(new[] { "Europe", "North America East", "South America" }),
+              "Server region: Europe, North America East and South America");
         Check(File.ReadAllText(server) == "auto\n" && File.ReadAllText(direct) == "on\n", "reading writes nothing");
         s.ChangeSetting("lobby", "custom");
         Check(s.GetSetting("code") == "" && s.GetSetting("server") == "" && s.GetSetting("direct") == "on" && On("code") && On("server") && On("direct") && !On("region"),
@@ -461,25 +459,6 @@ static class SettingsChecks
         s2.ChangeSetting("lobby", "auto"); s2.ChangeSetting("lobby", "custom"); s2.ChangeSetting("lobby", "auto");
         Check(File.ReadAllText(server).Trim() == "auto" && s2.GetSetting("code") == "" && s2.GetSetting("server") == "" && File.ReadAllText(direct).Trim() == "off", "back and forth: the official lobby, consistent");
         again.Close();
-        // HDR's Quickplay code (tools/hdr_queue.py) stays in the file until a start that isn't HDR's: the page shows the player's own line
-        string hdr = OpenSmash.Core.OfficialLobby.Default + " hdr2", mark = Path.Combine(root, "dump", "hdr", "queue.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(mark)!);
-        foreach (var (before, lobby, code) in new[] { ("auto", "auto", ""), (SettingDefaults.PublicLobby + " friends1", "private", "friends1"), ("lan", "lan", "") })   // (LAN has no code row: the last private one is remembered)
-        {
-            File.WriteAllText(server, hdr + "\n");
-            File.WriteAllText(mark, System.Text.Json.JsonSerializer.Serialize(new { before, set = hdr }));
-            var after = new MainWindow([], root, enableBackgroundActions: false);
-            after.Surface.Navigate("settings");
-            Check(after.Surface.GetSetting("lobby") == lobby && (lobby == "lan" || after.Surface.GetSetting("code") == code) && File.ReadAllText(server).Trim() == hdr, $"after an HDR game: Online mode is the player's own ({before}), the file is left to HDR");
-            after.Surface.ChangeSetting("lobby", "offline");
-            Check(File.ReadAllText(server).Trim() == "off", $"after an HDR game: another Online mode is written ({before})");
-            after.Close();
-        }
-        File.Delete(mark); File.WriteAllText(server, hdr + "\n");
-        var own = new MainWindow([], root, enableBackgroundActions: false);
-        own.Surface.Navigate("settings");
-        Check(own.Surface.GetSetting("lobby") == "private" && own.Surface.GetSetting("code") == "hdr2", "HDR's code typed by the player is the player's");
-        own.Close();
     }
     // The Settings page by the keys (Up / Down rows, Left / Right tabs, Enter, Esc): what each lands on, through the tabs
     // without rows, the dimmed rows, the open lists and the text box.
@@ -490,7 +469,7 @@ static class SettingsChecks
         try
         {
             window.Show(); window.Width = 1280; window.Height = 720;
-            var s = window.Surface; s.FrozenTime = 5; s.SaveDiskSupported = s.ShaderRebuildSupported = true;   // (macOS has neither row; its Storage has one button, which Enter presses)
+            var s = window.Surface; s.FrozenTime = 5;
             var asked = new List<string>(); s.ActionRequested += a => asked.Add(a);
             object? Get(string name) => typeof(ClassicSurface).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s);
             object[] Visible() => ((Array)typeof(ClassicSurface).GetMethod("GetVisibleSettings", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!).Cast<object>().ToArray();

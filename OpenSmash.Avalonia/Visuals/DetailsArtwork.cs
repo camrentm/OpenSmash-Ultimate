@@ -43,8 +43,7 @@ public sealed partial class ClassicSurface
             var vis = GetVisibleSettings();
             int pageStart = SectionStart(tab), pageCount = _settingsTabs[tab].SettingKeys.Count(SettingVisible);
             if (pageCount > 0 && (_sel < pageStart || _sel >= pageStart + pageCount)) _sel = pageStart;
-            if (pageCount > 0 && !SettingOn(vis[_sel])) _sel = RowNear(vis, pageStart, pageCount, _sel);   // (it turned grey under the selection: SettingsRowLast.cs)
-            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? SideValue * s : 0;
+            float bh = 64 * s, rowH = 80 * s, headH = 44 * s, content = 0, ctlH = (side ? 31 : 38) * s, namePx = (side ? 20 : 25) * s, optPx = side ? 16 * s : 0;
             if (side) (bh, rowH, headH) = (SideRow * s, SideStep * s, SideHead * s);
             // (a page that is only a little too long for the window stands closer instead of scrolling)
             int headed = RowHeadings(vis.Skip(pageStart).Take(pageCount).Select(v => v.Key).ToArray()).Count(h => h != ""); float seen = H - (StatusH + 156) * s;
@@ -66,14 +65,12 @@ public sealed partial class ClassicSurface
             viewH = Math.Max(rowH, H - StatusH * s - listTop);
             _settingsViewTop = listTop; _settingsViewH = viewH;
             _settingsMaxScroll = content > viewH ? content + 6 * s - viewH : 0;   // (rows that just fit need no scrollbar)
-            if (_rowReveal && !_warming && pageCount > 0) { _rowReveal = false; _settingsScroll = Math.Max(0, rowTops[_sel] + rowH - viewH); }
             _settingsScroll = Math.Min(_settingsScroll, _settingsMaxScroll);
             float scrolled = _settingsMaxScroll == 0 ? 0 : MathF.Round(Glide("scroll:" + tab, _settingsScroll, 24, _pressed == "setscroll"));   // (whole pixels: the letters stay sharp)
 
             // (the row pointed at stays the selected one when the pointer moves off it)
             for (int i = pageStart; !_keys && _editRow == null && _openDropdownKey == null && i < pageStart + pageCount; i++)
                 if (SettingOn(vis[i]) && ($"{_hover}:".StartsWith($"set:{Array.IndexOf(_settings, vis[i])}:") || _hover == "vol:" + vis[i].Key)) _sel = i;
-            RowUsed(vis, pageStart);
             var clip = g.Save();
             g.SetClip(new RectangleF(0, HeaderH * s, W, H - HeaderH * s));   // (the list runs under the band at the top and the help bar)
             int openIdx = -1; RectangleF openAt = default;
@@ -111,21 +108,21 @@ public sealed partial class ClassicSurface
                 }
 
                 // the pale end: every choice beside the others where there is room, else the current one with a list to open
-                float gap = side ? 10 : 14, inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
-                bool onOff = IsSwitch(set); int[] order = onOff ? [1, 0] : Enumerable.Range(0, set.Values.Length).ToArray();   // (Off at the left, On at the right)
+                const float gap = 14; float inset = (side ? 14 : 24) * s, nameLeft = OptNameLeft(bh, true), nameW = WordWidth(set.Label, namePx), gapName = 46 * s;
+                bool onOff = IsSwitch(set); int[] order = Enumerable.Range(0, set.Values.Length).ToArray();
                 float pw = 0, ctlW = side ? SideChoices(cw) : Math.Min(330 * s, cw * .46f);
                 bool pills = false;
-                if (side && set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
+                if (onOff) { if (!side) ctlW = Math.Min(200 * s, cw * .3f); }
+                else if (side && set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
                     pw = (ctlW - gap * s * (order.Length - 1)) / order.Length;
-                    pills = onOff || set.Labels.Max(l => WordWidth(l, optPx)) * .8f <= pw - 16 * s;   // (a little smaller, or a list)
+                    pills = set.Labels.Max(l => WordWidth(l, optPx)) * .8f <= pw - 16 * s;   // (a little smaller, or a list)
                 }
                 else if (set.Action == null && !set.Text && !set.Slider && set.Values.Length is 2 or 3 && set.Labels != null)
                 {
                     pw = Math.Max((side ? 130 : 158) * s, set.Labels.Max(l => WordWidth(l, 19 * s)) + 26 * s);
                     float all = pw * order.Length + gap * s * (order.Length - 1), room = cw - inset - gapName - nameLeft - Math.Min(nameW, cw * .42f);
-                    if (onOff && all > room) { pw = Math.Max(64 * s, (room - gap * s) / 2); all = pw * 2 + gap * s; }
-                    if (pills = onOff || all <= room) ctlW = all;
+                    if (pills = all <= room) ctlW = all;
                 }
                 if (cards) (ctlW, inset) = side ? (ctlW + inset, 0) : (Math.Min(392 * s, cw * .4f), 0);
                 if (set.Slider && !side) ctlW = Math.Min(620 * s, cw * .56f);
@@ -141,15 +138,15 @@ public sealed partial class ClassicSurface
                 float Top(float y) => Math.Max(y, listTop);
                 void Hit(string hit, float hx, float hy, float hw, float hh) { float t = Top(hy), b = Math.Min(hy + hh, listTop + viewH); if (live && b > t) AddHit(hit, hx, t, hw, b - t); }
                 Hit(id, x, ry, cw, bh);
-                if (!enabled && inView && Math.Min(ry + bh, listTop + viewH) - Top(ry) is > 0 and var inList) AddCant(id, WhyOff(set), x, Top(ry), cw, inList);   // (SettingsWhyOff.cs)
                 if (cards) OptCards(g, set.Key, split, ry, cw - (split - x), bh, on);
                 else if (set.Slider) { if (inView) PaintLevel(g, set, x, ry, cw, bh, split, on, enabled); Hit("vol:" + set.Key, ctlX, ry, ctlW - 90 * s, bh); }
+                else if (onOff) OptSwitch(g, set.Key, SwitchedOn(set), ctlX, cy, ctlW, ctlH, enabled, Hov(id, enabled && _hover == id), optPx);   // (the whole row turns it)
                 else if (pills)
                 {
                     _pillRows.Add(set.Key);
-                    int current = Array.IndexOf(set.Values, HeldValue(set)), place = Array.IndexOf(order, current);
+                    int current = Array.IndexOf(set.Values, HeldValue(set));
                     OptChoices(g, set.Key, id, set.Labels!, order, current, ctlX, cy, pw, ctlH, gap * s, enabled, optPx);
-                    if (_editRow == set.Key && current >= 0 && ctlX + _glides["pill:" + set.Key].Value * (pw + gap * s) is var held) EditArrows(g, held - 4.5f * s, held + pw + 4.5f * s, cy + ctlH / 2, place > 0, place < order.Length - 1, .62f);
+                    if (_editRow == set.Key && current >= 0 && ctlX + _glides["pill:" + set.Key].Value * (pw + gap * s) is var held) EditArrows(g, held - 4.5f * s, held + pw + 4.5f * s, cy + ctlH / 2, current > 0, current < order.Length - 1, .62f);
                     for (int n = 0; n < order.Length; n++) Hit($"{id}:opt:{order[n]}", ctlX + n * (pw + gap * s), cy, pw, ctlH);
                 }
                 else if (set.Key is "arena_about" or "arena_progress")   // (SSBU Arena's version, or how far its setup is: nothing to set)

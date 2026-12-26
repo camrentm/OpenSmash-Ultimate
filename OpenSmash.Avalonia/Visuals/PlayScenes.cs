@@ -49,7 +49,6 @@ public sealed partial class ClassicSurface
             "vanilla" => [[E([(207, 326), (92, 331), .. Bend(124, 172, 131, 133, 155, 97, 200, 78)]), E([(275, 70), (672, 70), (622, 306), (458, 313), (484, 190), .. Bend(300, 190, 286, 190, 280, 204, 270, 222)]),
                 E((75, 404), (210, 413), (217, 628), (28, 628)), E([(266, 509), .. Bend(398, 509, 413, 509, 417, 502, 419, 492), (431, 431), (594, 443), .. Bend(574, 536, 562, 594, 518, 628, 450, 628), (264, 628)])]],
             "mods" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 26), .. ArcLine(41, 31.5f, 6.5f, 230.3f, 259.4f), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],
-            "mods:page" => [[[(3, 15), (14, 15), .. ArcLine(19.5f, 10, 6.5f, 129.7f, 280.6f), (36, 15), (36, 47), (25, 47), .. ArcLine(19.5f, 42, 6.5f, 50.3f, -280.6f), (3, 47)]]],   // (the piece without the knob that would lie under the tiles: ModsMenu.cs)
             "hdr:page" => [[HdrBolt()]],   // (PlayHdr.cs)
             "hdr" => [[P((30, 0), (7, 27), (20.5f, 27), (15, 48), (41, 18.5f), (27.5f, 18.5f))]],
             "arena" => [[Trophy(), TrophyHandle(1), TrophyHandle(-1)]],   // (PlayRanked.cs)
@@ -112,7 +111,7 @@ public sealed partial class ClassicSurface
         "vanilla:pad" => "pad", "mods:list" => "list", "mods:presets" => "presets", "mods:get" => "get", "arena:board" => "board",
         "install" or "update" => "get", "uninstall" => "bin", "cancel" => "cancel", "skip" => "skip",
         "retry" or "fix" => "retry", "offline" => "screen", "signin" => "person", "about" => "about",
-        "folder" => "folder", "logs" => "send", "settings" or "arena:settings" => "gear", "setup" or "verify" => "retry", "origmenu" => "play", var own and ("find" or "plug" or "share" or "list" or "presets") => own, _ => "note",
+        "folder" => "folder", "logs" => "send", "settings" or "arena:settings" => "gear", "setup" or "verify" => "retry", "origmenu" => "play", _ => "note",
     } : "";
 
     static IEnumerable<GraphicsPath> MarkPaths(string kind, Func<float, float, PointF> at)
@@ -193,7 +192,7 @@ public sealed partial class ClassicSurface
             finally { _drawingIn--; }
             _alpha = alpha; _drawing += System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds;
         }
-        _scenes[key] = (image, ++_sceneUse); _madeAt = Now; FrameLog.Note?.Invoke("made " + id);
+        _scenes[key] = (image, ++_sceneUse); _madeAt = Now;
         if (_drawingIn == 0) { if (_shown != null) _shown.Add(image); else if (_warming) CardPictures.Want(image); }
         return image;
     }

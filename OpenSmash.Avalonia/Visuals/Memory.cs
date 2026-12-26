@@ -20,7 +20,7 @@ public sealed partial class ClassicSurface
         {
             _settledAt = Now;
             // (the way back to Play, and there the menu that Enter opens next, or the open one with the light of each choice)
-            var keep = _scenes.Where(v => (_view == "play" || HomeShown) && MenuShown.Length > 0 && v.Key.Item1.StartsWith("page:" + MenuShown) || v.Key.Item1 == _playKept.Panels || v.Key.Item1.StartsWith(_playKept.Panels + "+") && (_view == "play" && _playOpen.Length == 0 || v.Key.Item1 == _playKept.Panels + "+play:open:" + _playKept.Alone.Split(':')[^1])).Select(v => v.Value.Image).ToHashSet();
+            var keep = _scenes.Where(v => _view == "play" && _playOpen.Length > 0 && v.Key.Item1.StartsWith("page:" + _playOpen) || v.Key.Item1 == _playKept.Panels || v.Key.Item1.StartsWith(_playKept.Panels + "+") && (_view == "play" && _playOpen.Length == 0 || v.Key.Item1 == _playKept.Panels + "+play:open:" + _playKept.Alone.Split(':')[^1])).Select(v => v.Value.Image).ToHashSet();
             if (_view != "play" && _menuShown.Count > 0 && Now - _viewAt > Unseen / 1000.0) { _menuShown = []; _warm = ""; }   // (sent again when Play is come back to)
             CardPictures.Settle(Unseen, one => keep.Contains(one) || _view == "play" && _menuShown.Contains(one));
         }

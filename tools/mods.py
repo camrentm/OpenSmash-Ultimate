@@ -335,7 +335,7 @@ def find_roots(top):
     for dp, dirs, _files in os.walk(top):
         if any(d.lower() in ROOTS for d in dirs):
             roots.append(dp)
-        dirs[:] = sorted(d for d in dirs if d.lower() not in ROOTS)   # (a mod's own data folders are not other mods; by name, whatever order the disk has)
+        dirs[:] = [d for d in dirs if d.lower() not in ROOTS]   # (a mod's own data folders are not other mods)
     return roots
 
 
@@ -596,7 +596,7 @@ def export_list(tree, path):
     keep = ("title", "gamebanana", "file_id", "file", "md5", "author")
     mods = [dict({"name": n, "enabled": bool(state["mods"][n].get("enabled"))},
                  **{k: state["mods"][n][k] for k in keep if state["mods"][n].get(k) not in (None, "")})
-            for n in players_mods(tree, state)]
+            for n in state["order"]]
     with open(path, "w", encoding="utf-8") as f:
         json.dump({"format": LIST_FORMAT, "version": 1, "mods": mods}, f, indent=1)
     return mods
@@ -667,36 +667,21 @@ def _list_file(m):
 
 
 def _list_have(state, m, rows, taken):
-    """The installed mod a list's row means: the same folder name (not when both say which file they are and it is
-    another: a version of the mod), or the same GameBanana file. A pack is many rows with one file: a folder that
-    another of its rows names, or that a row has already, is not this one's."""
-    here = state["mods"].get(m["name"])
-    if here is not None and m["name"] not in taken and not (
-            all(_list_file(here)) and all(_list_file(m)) and _list_file(here) != _list_file(m)):
+    """The installed mod a list's row means: the same folder name, or the same GameBanana file. A pack is
+    many rows with one file: a folder that another row names, or that a row has already, is not this one's."""
+    if m["name"] in state["mods"] and m["name"] not in taken:
         return m["name"]
-    named = {r["name"] for r in rows if _list_file(r) == _list_file(m)}
+    named = {r["name"] for r in rows}
     return next((n for n, e in state["mods"].items() if m.get("gamebanana") and _list_file(e) == _list_file(m)
                  and n not in taken and n not in named), None)
 
 
-def _list_others(state, rows):
-    """The installed mods that are of a listed GameBanana page and that no row means: another version of the mod, or
-    a part of its pack that the sharer took out. A mod of a page that is not in the list is the player's own."""
-    have = []
-    for m in rows:
-        have.append(_list_have(state, m, rows, have))
-    pages = {str(m["gamebanana"]) for m in rows if m.get("gamebanana")}
-    return [n for n in state["order"] if n not in have and str(state["mods"][n].get("gamebanana") or "") in pages]
-
-
 def plan_list(tree, path):
     """What import_list would do with a list, nothing downloaded or changed: {"install" (titles to download),
-    "already" (folders here), "missing" (names with no GameBanana source), "others" (titles of the mods that are
-    replaced or turned off, so that they do not run beside the list's: _list_others)}."""
-    out = {"install": [], "already": [], "missing": [], "others": []}
+    "already" (folders here), "missing" (names with no GameBanana source)}."""
+    out = {"install": [], "already": [], "missing": []}
     state = tree.load()
     rows, asked = _list_rows(read_list(path)), set()
-    out["others"] = list(dict.fromkeys(state["mods"][n].get("title") or n for n in _list_others(state, rows)))
     for m in rows:
         have = _list_have(state, m, rows, out["already"])
         if have:
@@ -712,14 +697,11 @@ def plan_list(tree, path):
 
 def import_list(tree, path, log=print, progress=None):
     """Install the mods of a shared list this folder doesn't have (those with a GameBanana source), then turn
-    them on or off and order them as the list says. Another version of a listed mod makes way for the list's (both
-    on, the two change the same files), and what else is here of its page is turned off (_list_others). A mod that
-    does not download is named in "failed", what is here of it stays as it is, and the rest go on.
-    Returns {"installed", "already", "missing", "failed"}."""
+    them on or off and order them as the list says. A mod that does not download is named in "failed" and
+    the rest go on. Returns {"installed", "already", "missing", "failed"}."""
     rows, asked = _list_rows(read_list(path)), set()
     out = {"installed": [], "already": [], "missing": [], "failed": []}
-    names, failed = [], set()
-    others = _list_others(tree.load(), rows)
+    names = []
     for m in rows:
         state = tree.load()
         have = _list_have(state, m, rows, names)
@@ -736,15 +718,7 @@ def import_list(tree, path, log=print, progress=None):
             except (Error, OSError, ValueError) as e:   # (one mod's page gone or a download cut: the others still install)
                 log(f"{m.get('title') or m['name']} was not installed: {e}")
                 out["failed"].append(m.get("title") or m["name"])
-                failed.add(str(m["gamebanana"]))
                 continue
-            mods = tree.load()["mods"]
-            old = [n for n in others if n in mods and n not in got and str(mods[n]["gamebanana"]) == str(m["gamebanana"])
-                   and _list_file(mods[n]) not in {_list_file(r) for r in rows}
-                   and file_stem(mods[n].get("file")) == file_stem(mods[got[0]].get("file")) != ""]
-            if old:   # (by their files' names versions of one file: "red.zip" is not replaced by "blue.zip", only turned off)
-                got = take_place(tree, old, got)
-                others = [n for n in others if n not in old]
             out["installed"] += got
             have = _list_have(tree.load(), m, rows, names)
         else:
@@ -755,10 +729,6 @@ def import_list(tree, path, log=print, progress=None):
             tree.save(state)
             names.append(have)
     state = tree.load()
-    pages = {str(m["gamebanana"]) for m in rows if m.get("gamebanana")} - failed
-    for n in others + out["installed"]:   # (installed: a pack's download brings the parts that the sharer took out too)
-        if n in state["mods"] and n not in names and str(state["mods"][n].get("gamebanana") or "") in pages:
-            state["mods"][n]["enabled"] = False
     state["order"] = names + [n for n in state["order"] if n not in names]
     tree.save(state)
     return out
@@ -817,14 +787,9 @@ def gamebanana_update(tree, names, file_id, progress=None):
     pages = {state["mods"][n].get("gamebanana") for n in names}
     if len(pages) != 1 or None in pages:
         raise Error("that mod is not installed")
-    return take_place(tree, names, gamebanana_install(tree, pages.pop(), file_id, progress))
-
-
-def take_place(tree, names, added):
-    """The folders `added` in the place of `names`, an older version of the mod: gamebanana_update."""
-    state = tree.load()
-    names = [n for n in state["order"] if n in names]
     was = {n: bool(state["mods"][n].get("enabled")) for n in names}
+    added = gamebanana_install(tree, pages.pop(), file_id, progress)
+    state = tree.load()
     at = state["order"].index(names[0])
     names = [n for n in names if n not in added]   # (the same file again took its folder already)
     fresh = {}   # (the new folder: the name it takes)
@@ -2454,14 +2419,6 @@ def hdr_seen(tree):
     return tuple(m for m in HDR_FOLDERS if os.path.isdir(os.path.join(tree.mods, m)))
 
 
-def players_mods(tree, state):
-    """The mods that are the player's own, in order, for every list of them: without HDR's folders once it is installed (or while
-    tools/hdr.py swaps them). They stay in mods/, where HDR's plugin and ARCropolis read them (sd:/ultimate/mods/hdr...), but HDR
-    is installed, played and removed with its own card. A folder of such a name without HDR installed is a mod like any other."""
-    ours = any(os.path.isfile(os.path.join(tree.root, "dump", "hdr", f)) for f in ("installed.json", "replace.json"))
-    return [n for n in state["order"] if not (ours and n in HDR_FOLDERS)]
-
-
 def seen(tree, state):
     """The mods folders ARCropolis is shown (dump/skyline/mods.txt), in order: the turned-on ones and HDR's."""
     always = set(hdr_seen(tree))
@@ -3139,7 +3096,7 @@ def listing(tree):
     state = tree.load()
     applied = tree.applied()
     out = []
-    for n in players_mods(tree, state):
+    for n in state["order"]:
         m = state["mods"][n]
         files = mod_files(os.path.join(tree.mods, n))
         out.append({"name": n, "enabled": bool(m.get("enabled")), "files": len(files),

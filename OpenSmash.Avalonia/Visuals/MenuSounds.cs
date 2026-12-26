@@ -217,7 +217,7 @@ public sealed partial class ClassicSurface
     string _soundAt = "";
     string SoundAt => HasPrompt ? Inert(_hover) ? "" : _hover : IsInstaller ? _setupSel : _view switch
     {
-        "play" or ModsHome => _playSel,
+        "play" => _playSel,
         "news" => _soundAt,   // (the help bar's line comes and goes with the wall, which a post slides over)
         // (the buttons of the pages without rows count as well)
         "settings" => $"{_settingsTab}|{InColumn}|{_sel}|{_soundAt}|{_help}|{_openDropdownKey}{(_openDropdownKey != null ? _dropdownHoverIndex : 0)}|{ButtonAt("update:", "dlc:", "storage:")}",
@@ -269,15 +269,16 @@ public sealed partial class ClassicSurface
         if (IsInstaller) return of[0] == "opt" && id != "opt:jobs" ? SetupOption(id) : null;
         switch (of[0])
         {
-            case "set" when of.Length is 2 or 4 && n >= 0 && n < _settings.Length && IsSwitch(_settings[n]): return SwitchedOn(_settings[n]);
+            case "set" when of.Length == 2 && n >= 0 && n < _settings.Length && IsSwitch(_settings[n]): return SwitchedOn(_settings[n]);
             case "modrow" or "modtoggle" when (of[0] == "modrow" ? n - ModActionCount : n) is var row && row >= 0 && row < _modLines.Count: return ModShownOn(_modLines[row]);
             case "ps" when _presets.Find(_presetEdit) is { } p:
-                return of[1] == "use" ? _presets.Default == p.Id : null;
+                if (id == "ps:default") return _presets.Default == p.Id;
+                return of[1] == "mod" && int.TryParse(of[^1], out int mod) && PresetMods(p) is var mods && mod >= 0 && mod < mods.Count ? p.Mods.Contains(mods[mod].Name) : null;
         }
         return id switch { "storage:save_disk" => SaveDiskOn, "community:shown" => Community.Shown, "update_prompt:dont" => _updateDontShow, _ => null };
     }
     string ChoicePlace => SoundPage + ":" + (_boardTab == "" ? _profTab : _boardTab) + ":" + InColumn + (IsInstaller ? _setupTab + ":" + _logTab : "");
-    static bool Inert(string id) => id.EndsWith(":block") || id.StartsWith("ps:mod:") || id is "modscroll" or "setscroll" or "comp:fighter:panel" or "replay:line" or "replay:bar" || id.StartsWith("comp:bar:");   // (the dark round a question, a bar that was dragged)
+    static bool Inert(string id) => id.EndsWith(":block") || id is "modscroll" or "setscroll" or "comp:fighter:panel" or "replay:line" or "replay:bar" || id.StartsWith("comp:bar:");   // (the dark round a question, a bar that was dragged)
     void ChoiceSound(string id, bool elsewhere)
     {
         if (id is "close" or "min" or "max" || Inert(id)) return;

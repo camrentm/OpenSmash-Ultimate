@@ -116,25 +116,6 @@ static class RealWindowChecks
                     File.WriteAllText(In("game"), "crashes"); play = Act("play"); await play; await Task.Delay(600); Picture("crashed"); Check(s.HasPrompt && IsWindowVisible(hwnd) && GetForegroundWindow() == hwnd, "crash: said, in front"); s.Activate("modal:no"); await Task.Delay(300);
                     var before = Place(); File.WriteAllText(In("game"), "plays"); play = Act("play"); window.WindowState = WindowState.Minimized; await play; await Task.Delay(900); Picture("minimized-back"); Check(!IsIconic(hwnd) && IsWindowVisible(hwnd) && Place() == before, $"minimized while the game started: back in the open, where it was ({before}; now {Place()}, minimized {IsIconic(hwnd)})");
                 });
-                await Part("Browse mods left", async () =>
-                {   // what the system's web view holds beside the launcher, and that it goes a while after its page is left (Visuals/Marketplace.cs)
-                    typeof(ClassicSurface).GetMethod("CloseMarketplace", Any)!.Invoke(s, []); await Task.Delay(2500);   // (one of an earlier part)
-                    var others = Process.GetProcessesByName("msedgewebview2").Select(p => { using (p) return p.Id; }).ToHashSet();
-                    (int Count, long Private, long InMemory) Web() { int n = 0; long own = 0, set = 0; foreach (var p in Process.GetProcessesByName("msedgewebview2")) using (p) { try { if (others.Contains(p.Id)) continue; n++; own += p.PrivateMemorySize64; set += p.WorkingSet64; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } } return (n, own, set); }
-                    var rest = ClassicSurface.MarketplaceRest; ClassicSurface.MarketplaceRest = TimeSpan.FromSeconds(4);
-                    try
-                    {
-                        s.Navigate("mods_browser"); s.EnsureMarketplace();
-                        if (!await Until(() => s.MarketplaceIsReady, 15)) { Console.WriteLine("SKIP Browse mods left: no web view here (" + Get<string>("_marketplaceError") + ")"); s.Navigate("play"); return; }
-                        await Task.Delay(3000); var open = Web(); Console.WriteLine($"   open: {open.Count} web view processes, {open.Private >> 20} MB private, {open.InMemory >> 20} in memory");
-                        s.Navigate("mods"); await Task.Delay(1500); var left = Web(); Console.WriteLine($"   left: {left.Count} web view processes, {left.Private >> 20} MB private, {left.InMemory >> 20} in memory");
-                        Check(left.Count > 0, "Browse mods left: the web view is kept at first");
-                        s.Navigate("mods_browser"); await Task.Delay(5000); Check(Web().Count > 0 && s.MarketplaceIsReady, "Browse mods left: back in time, it is the same one");
-                        s.Navigate("play"); Check(await Until(() => Web().Count == 0, 15), "Browse mods left: its processes end after the rest");
-                        s.Navigate("mods_browser"); s.EnsureMarketplace(); Check(await Until(() => s.MarketplaceIsReady, 15), "Browse mods left: the page opens again"); s.Navigate("play"); await Until(() => Web().Count == 0, 15);
-                    }
-                    finally { ClassicSurface.MarketplaceRest = rest; }
-                });
                 await Part("behind the game", async () =>
                 {   // what the launcher costs while a game runs (Visuals/BehindGame.cs)
                     using var me = Process.GetCurrentProcess();

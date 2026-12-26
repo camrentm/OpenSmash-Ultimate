@@ -74,9 +74,9 @@ public sealed partial class ClassicSurface
         {
             if (s.State != state) InvalidateVisual();   // (a step that begins or ends is worth a look: the page moves again)
             s.State = state;
-            if (state == "run" && s.T0 == null) s.T0 = OpenSmash.Core.SteadyClock.UtcNow;
+            if (state == "run" && s.T0 == null) s.T0 = DateTime.Now;
             if (secs is double v && v > 0) s.Secs = v;
-            else if ((state is "done" or "fail" or "stop") && s.T0 != null && s.Secs <= 0) s.Secs = (OpenSmash.Core.SteadyClock.UtcNow - s.T0.Value).TotalSeconds;
+            else if ((state is "done" or "fail" or "stop") && s.T0 != null && s.Secs <= 0) s.Secs = (DateTime.Now - s.T0.Value).TotalSeconds;
             if (msg != "") s.Msg = msg;
             if (state == "done" && s.Total > 0) s.Done = s.Total;
         }

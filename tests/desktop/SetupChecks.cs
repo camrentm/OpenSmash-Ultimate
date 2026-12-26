@@ -73,11 +73,10 @@ static class SetupChecks
         // a project of its own, not built yet
         string root = Path.Combine(temporary, "setup-pages", "OpenSmash"), games = Path.Combine(temporary, "setup-pages", "game"), keys = Path.Combine(temporary, "setup-pages", "keys");
         foreach (string folder in new[] { Path.Combine(root, "runtime"), Path.Combine(root, "tools"), Path.Combine(root, "config"), games, keys }) Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic"); File.WriteAllText(Path.Combine(games, "made up.nca"), "synthetic");
+        File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic");
 
         var first = new Page(["--first-run"], root);
         try { FirstStart(first, temporary); } finally { first.Window.Close(); }
-        Emulator(root, temporary);
         var p = new Page(["--project", root], root);
         try { Files(p, root, games, keys); Build(p, root); } finally { p.Window.Close(); }
         AtRandom(root);
@@ -165,7 +164,7 @@ static class SetupChecks
         Opening(p); p.Set("_setupSel", "bootstrap:download"); p.Step();
         p.S.SpaceForTest = _ => 5; p.Step(); p.Clear("folder without room"); p.S.SpaceForTest = _ => 500; p.Step();
         p.Clear("folder"); p.Reach("folder", w => p.Key(Arrow(w))); p.Reach("folder with a pad", w => p.Press("dp" + w));
-        p.Press("east"); Check(p.S.HasPrompt && !p.Asked.Contains("close"), "setup: a pad's back asks before it closes the launcher"); p.Press("east"); Check(!p.S.HasPrompt, "setup: and back again stays");
+        p.Press("east"); Check(!p.Asked.Contains("close"), "setup: a pad's back does not close the launcher");
         p.Set("_setupSel", "bootstrap:browse"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("bootstrap:browse"), "setup: a pad's confirm asks for the folder");
         Check(p.S.FolderAt == temporary, "setup: a pad gets the folders on the screen, from the one chosen before"); p.Press("start"); Check(p.S.FolderAt == null && p.S.BootstrapParent == temporary, "setup: Start takes the open folder");
         p.S.StartBootstrap(); p.S.BootstrapProgress(new BootstrapProgress("download", 25, 100)); p.Step();
@@ -177,7 +176,7 @@ static class SetupChecks
         string places = Path.Combine(temporary, "setup-places"), taken = Path.Combine(places, "taken"), here = Path.Combine(places, "here"); Directory.CreateDirectory(Path.Combine(taken, "OpenSmash")); File.WriteAllText(Path.Combine(taken, "OpenSmash", "other.txt"), "synthetic");
         foreach (string d in new[] { "runtime", "tools" }) Directory.CreateDirectory(Path.Combine(here, "OpenSmash", d)); File.WriteAllText(Path.Combine(here, "OpenSmash", "tools", "os_mods.py"), "");
         p.S.SetBootstrapParent(taken); p.Step(); p.Asked.Clear(); p.Set("_setupSel", "bootstrap:download"); p.Press("south"); Check(p.Chosen == "bootstrap:browse" && p.Asked.Count == 0, "setup: a folder with other files in it is not downloaded into"); p.Clear("folder with other files");
-        p.S.SetBootstrapParent(here); p.Step(); Check(p.S.BootstrapHere, "setup: an OpenSmash that is there already is opened"); p.S.SetBootstrapParent(Directory.CreateDirectory(Path.Combine(places, "empty")).FullName); p.Step(); Check(!p.S.BootstrapHere, "setup: and an empty place is free");   // (not the run's own folder: in the whole run that is an OpenSmash itself, which is opened now)
+        p.S.SetBootstrapParent(here); p.Step(); Check(p.S.BootstrapHere, "setup: an OpenSmash that is there already is opened"); p.S.SetBootstrapParent(temporary); p.Step(); Check(!p.S.BootstrapHere, "setup: and an empty place is free");
         p.S.FinishBootstrap("Synthetic connection failure."); p.Step(); p.Clear("stopped download"); p.Reach("stopped download", w => p.Key(Arrow(w)));
         p.Asked.Clear(); p.Key(PhysicalKey.Escape); Check(p.Asked.Contains("close"), "setup: Esc closes the first start");
     }
@@ -197,26 +196,10 @@ static class SetupChecks
         p.Window.Width = 1280; p.Window.Height = 720; p.Step();
         for (int n = 0; n < 14; n++) p.Press("dpdown"); Check(At() == "folder:use" && p.Hits.Any(h => h.Id == "folder:row:11"), "folders: Down goes through the whole list, then to the answers");
         p.Press("dpleft"); Check(At() == "folder:cancel", "folders: Left is Cancel"); p.Press("dpup"); Check(At() == "folder:row:11", "folders: Up goes back to the list");
-        p.Press("south"); Check(p.S.FolderAt == Path.Combine(over, "OpenSmash"), "folders: confirm opens one"); p.Press("east"); p.Press("start"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: Start takes the open one, and the keys in it are found");
-        p.Press("south"); p.Press("east"); Check(p.S.FolderAt == over && At() == "folder:row:1", "folders: the one with the keys is chosen first"); p.Press("south"); p.Press("south"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: confirm twice takes it");
+        p.Press("south"); Check(p.S.FolderAt == Path.Combine(over, "OpenSmash"), "folders: confirm opens one"); p.Press("east"); p.Press("start"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == over, "folders: Start takes the open one");
+        p.Press("south"); Check(p.S.FolderAt == over && At() == "folder:row:1", "folders: the one with the keys is chosen first"); p.Press("south"); p.Press("south"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: confirm twice takes it");
         p.Press("south"); for (int n = 0; n < 40 && p.S.FolderAt != ""; n++) p.Press("east"); Check(p.S.FolderAt == "" && p.Hits.All(h => h.Id != "folder:use"), "folders: at the top are this computer's places, and none is taken there");
         p.Press("east"); Check(p.S.FolderAt == null && p.S.FolderOf("keys") == keys, "folders: back from there changes nothing"); p.Step();
-    }
-
-    // An emulator on this PC: its folders are filled in. (The other checks see none, whatever the PC they run on has.)
-    static void Emulator(string root, string temporary)
-    {
-        string home = Path.Combine(temporary, "setup-emulator"), eden = Path.Combine(home, "data", "eden"), keys = Path.Combine(eden, "keys");
-        string game = Path.Combine(eden, "nand", "user", "Contents", "registered"), firmware = Path.Combine(eden, "nand", "system", "Contents", "registered");
-        foreach (string folder in new[] { keys, game, firmware }) Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(keys, "prod.keys"), "synthetic"); foreach (string folder in new[] { game, firmware }) File.WriteAllText(Path.Combine(folder, "synthetic.nca"), "synthetic");
-        var none = ClassicSurface.EmulatorsIn; ClassicSurface.EmulatorsIn = (Path.Combine(home, "data"), home);
-        try
-        {
-            var p = new Page(["--project", root], root);
-            try { Check(p.S.FolderOf("game") == game && p.S.FolderOf("keys") == keys && p.S.FolderOf("firmware") == firmware, "setup: an emulator's folders are filled in"); } finally { p.Window.Close(); }
-        }
-        finally { ClassicSurface.EmulatorsIn = none; }
     }
 
     static void Files(Page p, string root, string games, string keys)
@@ -228,7 +211,7 @@ static class SetupChecks
         typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(root, DesktopPlatform.Windows)); p.Step(); p.Clear("files on Windows"); p.Reach("files on Windows", w => p.Key(Arrow(w)));
         typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); p.Step();
 
-        p.Set("_setupSel", "setup:name"); p.Press("south"); Check(p.S.BoardText != null, "setup: a pad types the username on the on-screen keyboard"); p.Press("start"); p.Step();
+        p.Set("_setupSel", "setup:name"); p.Press("south"); Check(p.S.BoardText != null, "setup: a pad types the username on the on-screen keyboard"); p.Press("start"); p.Press("east"); p.Step();
         Check(p.S.BoardText == null, "setup: the on-screen keyboard closes again");
         p.Set("_setupSel", "setup:name"); p.Key(PhysicalKey.Enter); Check(p.Get<Avalonia.Controls.TextBox>("_username").IsFocused, "setup: Enter goes into the username's box");
         using (var frame = p.Window.CaptureRenderedFrame()!) using (var file = new MemoryStream())
@@ -241,9 +224,7 @@ static class SetupChecks
         Folders(p, keys);
         p.Key(PhysicalKey.PageDown); Check(p.Chosen == "opt:shortcuts", "setup: PgDn opens the options"); p.Clear("options"); p.Reach("options", w => p.Key(Arrow(w)));
         p.Set("_setupSel", "opt:shaders"); bool was = p.Get<bool>("_optShaders");
-        PhysicalKey Other() => p.Get<bool>("_optShaders") ? PhysicalKey.ArrowLeft : PhysicalKey.ArrowRight;
-        p.Key(Other()); Check(p.Get<bool>("_optShaders") == was, "setup: Left and Right alone change no option"); p.Set("_setupSel", "opt:shaders"); p.Press("south"); p.Key(Other()); Check(p.Get<bool>("_optShaders") == was && p.Chosen == "opt:shaders", "setup: a held option is not changed yet"); p.Press("east"); Check(p.Get<bool>("_optShaders") == was && p.Chosen == "opt:shaders", "setup: back leaves it as it was");
-        p.Press("south"); p.Key(Other()); p.Press("south"); Check(p.Get<bool>("_optShaders") != was, "setup: confirm keeps the other answer"); p.Key(PhysicalKey.Enter); p.Key(Other()); p.Key(PhysicalKey.Enter); Check(p.Get<bool>("_optShaders") == was, "setup: and so does Enter");
+        p.Press("south"); Check(p.Get<bool>("_optShaders") != was, "setup: confirm changes an option"); p.Key(PhysicalKey.ArrowRight); p.Key(PhysicalKey.ArrowLeft); Check(p.Get<bool>("_optShaders") != was, "setup: Left and Right do not"); p.Key(PhysicalKey.Enter); Check(p.Get<bool>("_optShaders") == was, "setup: Enter turns it back");
         p.Set("_jobs", 3); p.Set("_setupSel", "opt:jobs"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 3 && p.Chosen == "opt:jobs", "setup: the arrows alone leave the compiler jobs as they are"); p.Press("south"); p.Press("dpright"); p.Press("east"); Check(p.Get<int>("_jobs") == 3, "setup: back puts them back"); p.Press("south"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 4, "setup: Right is one more compiler job"); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); Check(p.Get<int>("_jobs") == 1, "setup: never fewer than one"); p.Key(PhysicalKey.Enter);
         p.Press("leftshoulder"); Check(p.Chosen == "pick:game", "setup: a pad's L goes back to the files");
         var row = p.Hits.First(h => h.Id == "pick:keys").R; p.Window.MouseMove(new Avalonia.Point(row.X + 40, row.Y + row.Height / 2)); p.Step(); p.Step(); Check(p.Chosen == "pick:keys", "setup: the pointer chooses the row under it");
@@ -256,7 +237,7 @@ static class SetupChecks
         static object? Part(object f, string name) => f.GetType().GetProperty(name)!.GetValue(f);
         Scan("""{"program":{},"summary":["the game (base): 1.0.0 - abc.nca in Game [1].nsp (encrypted, will be decrypted)","the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)","DLC: 11 add-on contents"]}""");
         Check(Rows() == "Game 1.0.0 Game [1].nsp True, Update 13.0.5 Update.nsp True, DLC 11  True", "setup: Check files lists the game, its update and its DLC: " + Rows()); p.Key(PhysicalKey.Enter);
-        Scan("""{"program":null,"problem":"this folder has the game's update, but not the game itself.","summary":["the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)"]}""");
+        Scan("""{"program":null,"problem":"there is the game's update here, but not the game itself.","summary":["the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)"]}""");
         Check(Rows() == "Game Missing  False, Update 13.0.5 Update.nsp True", "setup: Check files says what is missing: " + Rows()); p.Key(PhysicalKey.Enter); Check(p.Chosen == "pick:game", "setup: after a check that failed, the game's folder is chosen");
         p.S.SetFolder("game", games);
         p.S.SetFolder("keys", games); Need("pick:keys", "the missing keys"); p.S.SetFolder("keys", keys); p.Get<Avalonia.Controls.TextBox>("_username").Text = ""; Need("setup:name", "the missing username"); p.Get<Avalonia.Controls.TextBox>("_username").Text = "Player";

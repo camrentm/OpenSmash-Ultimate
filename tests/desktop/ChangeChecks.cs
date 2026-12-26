@@ -36,11 +36,7 @@ static class ChangeChecks
         string first=project.PathIn("first-indexed");Directory.CreateDirectory(Path.Combine(first,"runtime"));Directory.CreateDirectory(Path.Combine(first,"tools"));File.WriteAllText(Path.Combine(first,"tools","os_mods.py"),"");Directory.CreateDirectory(Path.Combine(first,"mods","old"));Directory.CreateDirectory(Path.Combine(first,"mods","dropped"));File.WriteAllText(Path.Combine(first,"mods","mods.json"),"{\"mods\":{\"old\":{}}}");
         Check(new ModChanges(new Project(first,Project.CurrentPlatform)).Scan().SequenceEqual(["dropped"]),"first shared-launcher scan detects additions absent from existing index");
     }
-    static Task Invoke(MainWindow window,string method,params object[] arguments)
-    {   // (what is not given stays as the method has it)
-        var m=typeof(MainWindow).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic)!;
-        return (Task)m.Invoke(window,[..arguments,..m.GetParameters().Skip(arguments.Length).Select(p=>p.DefaultValue)])!;
-    }
+    static Task Invoke(MainWindow window,string method,params object[] arguments)=>(Task)typeof(MainWindow).GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(window,arguments)!;
     static void PumpUntil(Func<bool> done)
     {
         var deadline=DateTime.UtcNow.AddSeconds(20);
@@ -72,7 +68,7 @@ else:
         void Status(string build="",string refresh="",string vanilla="")=>File.WriteAllText(p.PathIn("status.json"),JsonSerializer.Serialize(new {mods=Array.Empty<object>(),needs_build=build,needs_refresh=refresh,needs_build_vanilla=vanilla}));
         File.WriteAllText(p.PathIn("retain-status"),"");
         Status(refresh:"newly imported plugin");
-        Finish(Invoke(window,"ModCommand","enable",new[]{"imported"},true,null!));
+        Finish(Invoke(window,"ModCommand","enable",new[]{"imported"},true));
         Status(refresh:"newly imported plugin");
         Finish(Invoke(window,"CheckExternalChanges",false,false));
         Check(!surface.HasPrompt,"launcher import does not immediately show an update warning");
@@ -88,7 +84,7 @@ else:
         var racing=Invoke(window,"CheckExternalChanges",false,false);
         PumpUntil(()=>File.Exists(p.PathIn("status-started")));
         File.WriteAllText(p.PathIn("retain-status"),"");
-        var importing=Invoke(window,"ModCommand","enable",new[]{"linked-import"},true,null!);
+        var importing=Invoke(window,"ModCommand","enable",new[]{"linked-import"},true);
         File.Delete(p.PathIn("hold-status"));
         PumpUntil(()=>racing.IsCompleted||surface.HasPrompt);
         Check(!surface.HasPrompt,"an in-flight pre-import status check cannot show an update prompt");

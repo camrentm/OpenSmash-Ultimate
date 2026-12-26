@@ -110,12 +110,6 @@ public sealed partial class ClassicSurface
     internal static string ForThePage(string error)
     {
         error = System.Text.RegularExpressions.Regex.Replace(error.Trim(), "^(ERROR|FAILED): *", "").Replace(" (see above)", " (see the log)");
-        // (the setup's look at the folders ends in how to name another one on a command line; the page has a button for that)
-        if (System.Text.RegularExpressions.Regex.Match(error, @"^The \w+ folder is not usable \((?<why>.+)\)\. Name it with --.+$", System.Text.RegularExpressions.RegexOptions.Singleline) is { Success: true } folder)
-        {
-            error = folder.Groups["why"].Value; int problem = error.LastIndexOf("Problem: ", StringComparison.Ordinal); if (problem >= 0) error = error[(problem + 9)..];
-            error = char.ToUpperInvariant(error[0]) + error[1..];
-        }
         return System.Text.RegularExpressions.Regex.Replace(error, @"\brun this again\b", "resume");
     }
 
@@ -165,15 +159,15 @@ public sealed partial class ClassicSurface
         {
             var steps = _steps.Select(st => new SetupStep(st.Title, st.State, st.State switch
             {
-                "run" when st.Total > 0 && !st.EstP => st.Msg == "MB" ? Megabytes($"{OpenSmash.Launcher.UiLocale.Number(st.Done)} / {OpenSmash.Launcher.UiLocale.Number(st.Total)}") : $"{OpenSmash.Launcher.UiLocale.Number(st.Done)} / {OpenSmash.Launcher.UiLocale.Number(st.Total)}", "run" when st.T0 != null => FmtDur((OpenSmash.Core.SteadyClock.UtcNow - st.T0.Value).TotalSeconds),
+                "run" when st.Total > 0 && !st.EstP => st.Msg == "MB" ? Megabytes($"{st.Done:N0} / {st.Total:N0}") : $"{st.Done:N0} / {st.Total:N0}", "run" when st.T0 != null => FmtDur((DateTime.Now - st.T0.Value).TotalSeconds),
                 "skip" => "Skipped", "dry" => "Would run", "fail" or "stop" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
             }, st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
-            string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((OpenSmash.Core.SteadyClock.UtcNow - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
+            string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((DateTime.Now - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
             var now = _running ? _steps.FirstOrDefault(st => st.State == "run") : null;
             if (now is { Share: >= 0 }) { if (now.Left is double said) left = FmtLeft(said); }   // (the build knows its files and this computer's pace)
             else if (now is { Total: > 0, Done: > 0, T0: { } from })
             {
-                double part = Math.Clamp(now.Done / now.Total, 0, .999), gone = (OpenSmash.Core.SteadyClock.UtcNow - from).TotalSeconds;
+                double part = Math.Clamp(now.Done / now.Total, 0, .999), gone = (DateTime.Now - from).TotalSeconds;
                 if (part >= .03 && gone >= 8) left = FmtLeft(gone * (1 - part) / part);
             }
             if (_stopping) left = "";
@@ -199,13 +193,15 @@ public sealed partial class ClassicSurface
         PopFade(g, last);
         if (BuildTip() is var tip and not "") _help = OpenSmash.Launcher.UiLocale.Text(tip);
         if (_succeeded && !_running && game) { _corner = ("act:continue", Installed ? "Continue" : "Close", "play", true); if (Sel("act:continue")) _help = OpenSmash.Launcher.UiLocale.Text("The game is built."); }
-        else if (over) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Nothing that finished is lost. The bar starts lower, as some steps run again."); }
+        else if (over) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Goes on where it stopped. Nothing that finished is lost."); }
     }
 
     // It stays the chosen thing once it was pressed, until what it stops has ended.
     float SetupStopButton(Graphics g, string id, string label, bool pressed, float x, float y, string help)
     {
-        return SetupButton(g, id, label, "cancel", x, y, help, !pressed);
+        float next = SetupButton(g, id, label, "cancel", x, y, help, !pressed);
+        if (pressed) AddHit(id, x, y, next - x - 22 * _s, 46 * _s);
+        return next;
     }
 
     // A build takes its time: once nothing was touched for a while, the help line tells what else the launcher does, one thing after

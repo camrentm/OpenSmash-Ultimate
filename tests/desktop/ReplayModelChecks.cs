@@ -24,7 +24,7 @@ static class ReplayModelChecks
         AppBuilder.Configure<App>().WithInterFont().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
         const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public; string root = Directory.CreateTempSubdirectory("opensmash-page-").FullName; Directory.CreateDirectory(a[2]);
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d)); File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1440, Height = 810 }; window.Show(); var s = window.Surface; s.FrozenTime = 50; s.ArenaSupported = true; s.Arena.State = ReplayPageChecks.State(a[0]); s.ReplayLog = Console.WriteLine;
         void Wait(Task work, string of) { var t = Stopwatch.StartNew(); while (!work.IsCompleted && t.Elapsed.TotalMinutes < 5) { Thread.Sleep(10); Dispatcher.UIThread.RunJobs(); } Dispatcher.UIThread.RunJobs(); Console.WriteLine($"{of}: {t.ElapsedMilliseconds} ms{(work.IsCompleted ? "" : ", NOT DONE")}"); }
         typeof(ClassicSurface).GetMethod("ReplayOpen", any)!.Invoke(s, [ReplayFile.Read(a[1])]); Wait(s.ReplayWork, "match"); Wait(s.ReplayModelWork, "models");

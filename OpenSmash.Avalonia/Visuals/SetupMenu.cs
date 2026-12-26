@@ -84,7 +84,7 @@ public sealed partial class ClassicSurface
     {
         if (_view == "setup") { int to = _setupTab + way; if (to is < 0 or > 1) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _setupTab = to); }
         else if (_view == "build") { if (_logTab == way > 0) Bump(way < 0 ? Key.Left : Key.Right); else SwitchTo(() => _logTab = way > 0); }
-        void SwitchTo(Action to) { if (_editRow == "opt:jobs") { _jobs = int.Parse(_editValue); EndEdit(false); } _editRow = null; to(); if (_keys && _backFrom == "") Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
+        void SwitchTo(Action to) { if (_editRow == "opt:jobs") { _jobs = int.Parse(_editValue); EndEdit(false); } to(); if (_keys && _backFrom == "") Sound(MenuSound.Page); }   // (a click has had its sound: MenuSounds.cs)
         UpdateNativeControls();
     }
 
@@ -118,8 +118,7 @@ public sealed partial class ClassicSurface
         _keys = true; _hover = "";
         if (_padKey) _setupSel = _setupSel switch { "clear:firmware" => "pick:firmware", "act:logs" => SetupFirst(SetupPage), _ => _setupSel };   // (chosen with the mouse before)
         if (_editRow != null && _setupSel == _editRow)
-        {   // (held: SettingsEdit.cs)
-            if (IsTwoWay(_editRow)) return HandleTwoWay(key) ?? true;
+        {   // (the compiler jobs, held: SettingsEdit.cs)
             if (key is Key.Left or Key.Right) StepJobs(key == Key.Left ? -1 : 1);
             else if (key is Key.Enter or Key.Space or Key.Escape) { if (key == Key.Escape) _jobs = int.Parse(_editValue); EndEdit(key != Key.Escape); }
             else if (key is Key.Up or Key.Down) Bump(key);
@@ -130,15 +129,14 @@ public sealed partial class ClassicSurface
         {
             if (SetupBack == "setup:tab:0") SetupTab(-1);
             else if (SetupBack != "") Activate(SetupBack);
-            else if (_padKey) AskQuit();
-            else if (IsFirstRun) ActionRequested?.Invoke("close");
+            else if (IsFirstRun && !_padKey) ActionRequested?.Invoke("close");
             else Bump(Key.Left);
             return true;
         }
         if (key is Key.PageUp or Key.PageDown) { SetupTab(key == Key.PageUp ? -1 : 1); return true; }
         if (key is Key.Enter or Key.Space)
         {
-            if (_setupSel == "opt:jobs") StartEdit(_setupSel, _jobs.ToString()); else if (IsTwoWay(_setupSel)) StartTwoWay(_setupSel); else if (_setupSel is not ("" or "log")) Activate(_setupSel);
+            if (_setupSel == "opt:jobs") StartEdit(_setupSel, _jobs.ToString()); else if (_setupSel is not ("" or "log")) Activate(_setupSel);
             return true;
         }
         if (_setupSel == "log" && (key == Key.Up || key == Key.Down && _logScroll > 0)) { _logScroll = Math.Max(0, _logScroll + (key == Key.Up ? 3 : -3)); return true; }
@@ -164,7 +162,7 @@ public sealed partial class ClassicSurface
     bool SetupNeeds(bool build)
     {
         CheckFolders();
-        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", _fwStatus == "Folder not found" ? "This folder is gone. Choose another or clear it." : "Choose another folder or clear it.")
+        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", "This folder is gone. Choose another or clear it.")
             : build && Username == "" ? ("setup:name", "Type your name first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
         if (_setupNeed == "") return false;
         _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Refuse(Key.Right); return true;
@@ -193,7 +191,7 @@ public sealed partial class ClassicSurface
         if (id == "setup:guide") { OpenGuide(); return true; }
         void OpenGuide() => OpenOrSay("https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/blob/main/docs/" + (Project?.Platform switch { OpenSmash.Core.DesktopPlatform.MacOS => "MACOS.md", OpenSmash.Core.DesktopPlatform.Linux => "LINUX.md", _ => "INSTALL.md" }));
         if (id != "setup:name") return false;
-        if (_used == UsedLast.Pad || _padKey) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
+        if (_used == UsedLast.Pad) OpenBoard("Your name", Username, _username.MaxLength, false, text => _username.Text = text.Trim());
         else { _username.Focus(); _username.SelectAll(); }
         return true;
     }
