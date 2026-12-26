@@ -52,7 +52,7 @@ namespace OpenSmash.Core
         /// after Forget): no process started, no network.</summary>
         public HdrInfo Look(string? error)
         {
-            if (_cached != null && _cachedError == error && (DateTime.UtcNow - _cachedAt).TotalSeconds < 2) return _cached;
+            if (_cached != null && _cachedError == error && (SteadyClock.UtcNow - _cachedAt).TotalSeconds < 2) return _cached;
             var pin = Pinned();
             string? have = InstalledVersion();
             HdrPhase phase;
@@ -66,7 +66,7 @@ namespace OpenSmash.Core
                 bytes = have != null && pin.Value.DeltaFrom != null && SameVersion(have, pin.Value.DeltaFrom) ? pin.Value.DeltaSize : pin.Value.Size;
             _cached = new HdrInfo(phase, have, pin?.Version, bytes, 0, error);
             _cachedError = error;
-            _cachedAt = DateTime.UtcNow;
+            _cachedAt = SteadyClock.UtcNow;
             return _cached;
         }
 
@@ -128,7 +128,7 @@ namespace OpenSmash.Core
         public string? ShownVersion(string? installed)
         {
             if (installed == null) return null;
-            if (_labelFor == installed && (DateTime.UtcNow - _labelAt).TotalSeconds < 10) return _label;
+            if (_labelFor == installed && (SteadyClock.UtcNow - _labelAt).TotalSeconds < 10) return _label;
             string shown = installed;
             try
             {
@@ -140,7 +140,7 @@ namespace OpenSmash.Core
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            (_labelFor, _label, _labelAt) = (installed, shown, DateTime.UtcNow);
+            (_labelFor, _label, _labelAt) = (installed, shown, SteadyClock.UtcNow);
             return shown;
         }
 

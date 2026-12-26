@@ -28,6 +28,7 @@ public sealed partial class ClassicSurface
         if(HandleEditKey(key) is bool held)return held;   // (SettingsEdit.cs)
         if(SettingsSide&&HandleColumnKey(key) is bool done)return done;   // (SettingsColumn.cs)
         if(!_settingsOpen)return HandleSettingsTilesKey(key);   // (SettingsMenu.cs)
+        if(key is Key.PageUp or Key.PageDown&&_openDropdownKey!=null)return true;   // (its own list is open: the page under it stays, as with every other list)
         if(key is Key.PageUp or Key.PageDown){_keys=true;StepSettingsPage(key==Key.PageUp?-1:1);return true;}   // (PadMenu.cs)
         if(HandleFocusKey(key))return true;   // (Update and Storage: their buttons)
         var visible=GetVisibleSettings();
@@ -71,8 +72,8 @@ public sealed partial class ClassicSurface
         }
         if(key==Key.Enter)
         {
-            if(_settingsTabs[_settingsTab].Name.Equals("Update",StringComparison.OrdinalIgnoreCase))ActionRequested?.Invoke(_updateState=="available"?"update:apply":"update:check");
-            else if(_settingsTabs[_settingsTab].Name=="DLC"){if(!DlcBusy)ActionRequested?.Invoke("dlc:files");}
+            if(_settingsTabs[_settingsTab].Name.Equals("Update",StringComparison.OrdinalIgnoreCase))Activate(_updateState=="available"?"update:apply":"update:check");
+            else if(_settingsTabs[_settingsTab].Name=="DLC")Activate("dlc:files");
             else if(selected!=null&&SettingOn(selected)&&(selected.Slider||_pillRows.Contains(selected.Key))){_openDropdownKey=null;StartEdit(selected.Key,HeldValue(selected));}
             else if(selected!=null&&!selected.Slider)Activate("set:"+Array.IndexOf(_settings,selected));
             return true;

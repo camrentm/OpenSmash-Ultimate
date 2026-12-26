@@ -88,7 +88,7 @@ static class PlayTriesChecks
         void Put(string text, params string[] parts) { Directory.CreateDirectory(Path.GetDirectoryName(At(parts))!); File.WriteAllText(At(parts), text); }
         foreach (string d in new[] { "runtime", "build/work", "mods", "config", "dump/hdr", "skyline/plugins" }) Directory.CreateDirectory(At(d));
         Put("", "tools", "os_mods.py"); Put("{\"version\": \"v0.50.12\", \"package\": {\"size\": 1000, \"sha256\": \"AA\"}, \"deltas\": []}", "tools", "hdr_pin.json");
-        var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        var project = new Project(root, Project.CurrentPlatform); Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         var random = new Random(seed); T One<T>(IReadOnlyList<T> of) => of[random.Next(of.Count)];
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 960, Height = 540 }; window.Show();
         var s = window.Surface; s.FrozenTime = 50; s.HdrSupported = s.ArenaSupported = true; s.Community.HasApp = true;
@@ -186,7 +186,7 @@ static class PlayTriesChecks
                 if (random.Next(5) == 0) Press(control, .05);
                 if (random.Next(12) == 0) { World(); if (random.Next(2) == 0) Paint(.05); }
                 for (int n = later.Count - 1; n >= 0; n--) { later[n] = (later[n].In - 1, later[n].Do); if (later[n].In <= 0) { var then = later[n].Do; later.RemoveAt(n); then(); if (random.Next(2) == 0) Paint(.03); } }
-                if (s.CurrentView is not ("play" or "presets" or "mods") && random.Next(4) == 0 || i % 50 == 49)
+                if (s.CurrentView is not ("play" or "presets" or "mods" or "mods_home") && random.Next(4) == 0 || i % 50 == 49)
                 {   // (back, and nothing else, leads to the panels)
                     foreach (var (_, then) in later.ToArray()) then(); foreach (var (_, then) in later.Skip(0).ToArray()) then(); later.Clear();
                     s.StartingGame = s.GameRunning = false; Paint(1); Did("out:"); string start = s.CurrentView;

@@ -16,6 +16,10 @@ public sealed partial class ClassicSurface
     readonly HashSet<object> _askedNow = [];
     (Question Q, double At)? _askedLast;
 
+    // What is told while a question is open waits for its answer: in the question's place it would take the answer meant for it.
+    readonly Queue<Prompt> _toldLate = [];
+    void TellLate() { if (_modal == null && _toldLate.TryDequeue(out var told)) _modal = told; }
+
     void PaintQuestions(Graphics g, int W, int H)
     {
         _askedNow.Clear();
@@ -51,7 +55,7 @@ public sealed partial class ClassicSurface
     const float AskPad = 36, AskHead = 64, AskButton = 54, AnswerPx = 20;
     void PaintBox(Graphics g, int W, int H, Question q, float seen, float size)
     {
-        float s = _s, pad = AskPad * s, gap = 16 * s, bh = AskButton * s, longest = q.Answers.Length == 0 ? 0 : q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s));
+        float s = _s, pad = AskPad * s, gap = 16 * s, bh = AskButton * s, longest = q.Answers.Length == 0 ? 0 : q.Answers.Max(a => WordWidth(a.Text, AnswerPx * s) + (Signed(a.Id) ? StartRoom * s : 0));   // (with or without a controller, so that the box keeps its size)
         using (var b = new SolidBrush(Color.FromArgb((int)(165 * seen), 0, 0, 0))) g.FillRectangle(b, 0, 0, W, H - StatusH * s);   // (not the help bar: it says what the buttons do in the box)
 
         // the answers, all as wide as the longest: beside each other, or above each other in a window too narrow for that
@@ -129,7 +133,10 @@ public sealed partial class ClassicSurface
             Color ink = !a.On ? Color.FromArgb(255, 120, 126, 133) : on || a.Loses ? Color.White : a.Main ? Color.FromArgb(255, 60, 40, 8) : Slate;
             bool dense = UiLocaleText(a.Text).Any(c => c >= 0x2e80);   // (kanji and hangul fill up under a black edge at this size)
             if (dense && on && a.Main && !a.Loses) ink = Color.FromArgb(255, 60, 40, 8);
-            PaintWord(g, a.Text, x + w / 2, y + h / 2, Math.Min(px, px * (w - 28 * s) / Math.Max(1, WordWidth(a.Text, px))), ink, on && !dense ? 1 : 0);
+            // Start presses it: its sign stands at the left end, and the word in the middle of the tile, or of what is left where it is long
+            float sign = a.On ? PaintStart(g, a.Id, x + 12 * s, y + h / 2, MathF.Round(30 * s)) : 0, from = sign > 0 ? sign + 25 * s : 0;
+            float size = Math.Min(px, px * (w - (sign > 0 ? from + 12 * s : 28 * s)) / Math.Max(1, WordWidth(a.Text, px)));
+            PaintWord(g, a.Text, Math.Max(x + w / 2, x + from + WordWidth(a.Text, size) / 2), y + h / 2, size, ink, on && !dense ? 1 : 0);
         }, on);
         Says(a.Id, a.Text); if (a.On) AddHit(a.Id, x, y, w, h);
     }

@@ -40,7 +40,7 @@ static class PadSignChecks
         string root = Path.Combine(temporary, "sign-checks");
         foreach (string d in new[] { "tools", "runtime", "build", "mods" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
         window.Show(); var s = window.Surface; s.FrozenTime = 50; string language = UiLocale.Preference;
         var pads = new Hands(); pads.List.AddRange([Pro, One]);
@@ -57,9 +57,9 @@ static class PadSignChecks
 
             // from one thing in the hands to the next
             s.SetMods("{\"mods\":[{\"name\":\"one\",\"title\":\"One\",\"enabled\":true},{\"name\":\"two\",\"title\":\"Two\",\"enabled\":false}]}");
-            s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 6); s.PollMenuPads(); Frame();
+            s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 2); s.PollMenuPads(); Frame();
             window.MouseMove(new(600, 600)); window.MouseMove(new(640, 640)); Frame(); Check(s.Hints().Length == 0 && s.HintsPainted.Shown.Length == 0, "none after the mouse");
-            Set("_sel", 6); Press(Pro, "leftstick"); Frame(); Check(Shown() == "Nintendo", "a button of a controller brings its own at once, one the menus don't use too");
+            Set("_sel", 2); Press(Pro, "leftstick"); Frame(); Check(Shown() == "Nintendo", "a button of a controller brings its own at once, one the menus don't use too");
             Check(Words().Contains("X Remove"), "Nintendo: X removes a mod (" + Words() + ")");
             Press(One, "leftstick"); Check(Shown() == "Xbox" && Words().Contains("Y Remove"), "the other controller's: Xbox, Y removes a mod");
             Type(Key.Down); Check(Shown() == "Keys", "a key brings the key caps"); Press(One, "dpup"); Check(Shown() == "Xbox", "and the controller its own again");
@@ -83,7 +83,7 @@ static class PadSignChecks
             void Use(PadDevice? pad) { pads.List.Clear(); if (pad != null) pads.List.Add(pad); Set("_menuScanAt", -1d); Set("_usedPad", pad); Set("_used", Enum.ToObject(typeof(ClassicSurface).GetNestedType("UsedLast", Any)!, pad == null ? 1 : 2)); Set("_keys", true); }
             (string Name, Action Open)[] pages =
             [
-                ("play", () => s.Navigate("play")), ("a menu of Play", () => { s.Navigate("play"); s.OpenPlayMenu("vanilla"); }), ("mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 6); }),
+                ("play", () => s.Navigate("play")), ("a menu of Play", () => { s.Navigate("play"); s.OpenPlayMenu("vanilla"); }), ("the Mods menu", () => s.Navigate("mods_home")), ("mods", () => { s.Navigate("mods"); Set("_modBar", ""); Set("_sel", 2); }),
                 ("news", () => s.Navigate("news")), ("settings", () => { s.Navigate("settings"); s.Activate("tab:0"); Set("_sideColumn", false); }), ("profile", () => s.Navigate("profile")), ("presets", () => s.Navigate("presets")),
                 ("a question", () => { s.Navigate("mods"); s.Confirm("Remove these mods?", "The files are deleted.", () => { }, "Remove"); }),
             ];

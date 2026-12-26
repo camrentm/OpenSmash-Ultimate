@@ -18,9 +18,8 @@ public sealed partial class ClassicSurface
     IReadOnlyList<PadDevice> _menuList = [];
     DispatcherTimer? _menuTimer;
     int[] _menuMoved = []; HashSet<string> _menuHeld = [];
-    string _menuWay = "";             // (the way the D-pad or the stick is held, and when it counts again)
-    double _menuWayAt, _menuScanAt;
-    int _menuFar; double _menuFarAt;  // (the way the right stick is held)
+    readonly PadPushes _menuWay = new(), _menuFar = new();   // (the way the D-pad or the stick is held, and the right stick: PadPushes.cs)
+    double _menuWayAt, _menuFarAt, _menuScanAt;              // (when each counts again)
     bool _menuSkip, _padKey, _padStill, _menuSetup;   // (_padStill: the way is still held from an earlier step. _menuSetup: opened for the setup pages, which read them another way on Windows)
 
     internal void StartMenuPads()
@@ -45,13 +44,13 @@ public sealed partial class ClassicSurface
     [DllImport("user32.dll", ExactSpelling = true)] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     // (Ranked: SSBU Arena starts its game in its step "launch", and an adapter for GameCube controllers can only be open once)
     // (OpenSmash's own: once it is really started. What comes before, the mods above all, can take long, and back stops it)
-    bool PadsTaken => GameIsUp && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
+    bool PadsTaken => GameIsUp && !GameUnseen && !(StartingGame && !StartRanked && !_padsGiven) || RoomGameRunning || StartRanked && StartingGame && Arena.State.Progress?.Phase == "launch";
     bool _padsGiven;
     /// <summary>the game's program starts now: the controllers are its own until it is over</summary>
     internal void GivePads() { _padsGiven = true; DropMenuPads(); InvalidateVisual(); }
     internal void TakePadsBack() => _padsGiven = false;
     internal void StopMenuPads() { _menuTimer?.Stop(); _menuTimer = null; DropMenuPads(); }
-    void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay = ""; }
+    void DropMenuPads() { _menuPads?.Dispose(); _menuPads = null; _menuList = []; _menuHeld = []; _menuWay.Clear(); _menuFar.Clear(); _padRests.Clear(); _scrollRests.Clear(); }
     SharedPads MenuPads(string root)
     {
         if (_menuPads == null) { _menuSetup = IsInstaller; _menuPads = new SharedPads(PadSourceFactory?.Invoke() ?? (IsInstaller && OperatingSystem.IsWindows() ? new XInputPadSource() : OperatingSystem.IsMacOS() ? PadSources.ForProject(root) : new PadThread(() => PadSources.ForProject(root)))); _menuScanAt = -1; _menuSkip = true; }
@@ -87,57 +86,57 @@ public sealed partial class ClassicSurface
         if (_menuScanAt < 0 || Math.Abs(Now - _menuScanAt) >= 1)
         {   // (one that turns up with a button down, as when it was pressed to wake it: that is no press)
             var was = _menuList; _menuList = _menuPads!.Pads(); _menuScanAt = Now; KeepUsedPad();
-            if (_menuList.Any(pad => !was.Any(p => p.Id == pad.Id))) _menuSkip = true;
+            foreach (var pad in _menuList) if (!was.Any(p => p.Id == pad.Id)) PadComes(pad);   // (PadPushes.cs)
         }
 
-        var held = new HashSet<string>(); string way = ""; PadDevice? from = null; var pressed = new List<(PadDevice Pad, string Control)>();
+        var held = new HashSet<string>(); var ways = new List<(PadDevice, string)>(); var fars = new List<(PadDevice, string)>(); var pressed = new List<(PadDevice Pad, string Control)>();
         foreach (var pad in _menuList)
         {
-            var now = _menuPads!.Pressed(pad.Id); var (x, y) = _menuPads.Stick(pad.Id, false);
+            var now = _menuPads!.Pressed(pad.Id); var (x, y) = MenuStick(pad, false); var (rx, ry) = MenuStick(pad, true);
             foreach (string c in now) { held.Add(pad.Id + ":" + c); if (!_menuHeld.Contains(pad.Id + ":" + c)) pressed.Add((pad, c)); }
-            if (way != "") continue;
-            way = PadWay(now, x, y, _menuWay);
-            if (way != "") from = pad;
+            ways.Add((pad, PadWay(MenuCross(pad, now), x, y, _menuWay.Of(pad.Id))));
+            fars.Add((pad, Math.Abs(ry) > (_menuFar.Of(pad.Id) == "" ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx) ? ry < 0 ? "Up" : "Down" : ""));
         }
+        pressed.RemoveAll(p => PressedTwice(p.Pad, p.Control, held));
+        string wayWas = _menuWay.Way, farWas = _menuFar.Way; var from = _menuWay.Read(ways, Now); string way = _menuWay.Way;
+        var farFrom = _menuFar.Read(fars, Now, MarketplaceOpen ? double.MaxValue : PadPushes.Longest); string far = _menuFar.Way;
+        if (way != "" && way != wayWas) { _menuFar.OnlyFrom(from!.Id); if (farFrom != from) far = ""; }   // (the one that is being used, not another one's axis that lies at its end)
         if (_remap != null)
         {   // (the layout and the sticks page show what the pads do: they stay awake while something is pressed or moved)
             // (measured from where they were when that was last shown: a worn stick that trembles between two values does not count)
             int[] sticks = [.. _menuList.SelectMany(pad => { var (lx, ly) = _menuPads!.Stick(pad.Id, false); var (rx, ry) = _menuPads.Stick(pad.Id, true); return new[] { lx, ly, rx, ry }; })];
-            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 700).Any();
+            bool moved = sticks.Length != _menuMoved.Length || sticks.Where((at, i) => Math.Abs(at - _menuMoved[i]) >= 1600).Any();
             if (moved) _menuMoved = sticks;
             if (moved || !held.SetEquals(_menuHeld)) InvalidateVisual();
         }
         // (Controls opened with the mouse: every button can be tried there, until a direction shows that the controller is to be used)
-        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; _menuWay = ""; pressed.Clear(); }
+        _menuHeld = held; if (_padsTried && OnPadPage && way != "" && !PadsBusy) { _padsTried = _menuSkip = false; wayWas = ""; pressed.Clear(); }
         // (what is pressed for a button of the layout, or rolled for a calibration, is not a move in the menu)
         bool measuring = _sticks?.Measuring == true, taken = _remap?.Capturing != null || measuring || _padsTried && OnPadPage, skip = _menuSkip || taken || !active;
         _menuSkip = taken || !active;
         if (skip)
         {
-            _menuWay = way; _menuWayAt = double.MaxValue;
+            _menuWay.LetGoFirst(); _menuFar.LetGoFirst();
             if (measuring && active) foreach (var (pad, c) in pressed) if (PadMeaning(pad, c) == Key.Escape) { PadKey(pad, Key.Escape); break; }
             return;
         }
         // (any button of a controller, one the menus have no use for too, brings its signs into the help bar)
         if (pressed.Count > 0 && (_used != UsedLast.Pad || _usedPad != pressed[^1].Pad)) { (_used, _usedPad) = (UsedLast.Pad, pressed[^1].Pad); if (!_keys) { _keys = true; _hover = ""; } InvalidateVisual(); }
         bool button = pressed.RemoveAll(p => PadGoesTo(p.Pad, p.Control)) > 0;   // (Controls: ControllerArtwork.cs)
-        foreach (var (pad, c) in pressed)
+        // (one button at a time: the second would press what the first one opened, unseen. Back before all others, which loses nothing)
+        foreach (var (pad, c) in pressed.Where(p => PadMeaning(p.Pad, p.Control) != null).OrderBy(p => PadMeaning(p.Pad, p.Control) != Key.Escape).Take(1).ToArray())
             if (PadMeaning(pad, c) is { } key) { button = true; PadKey(pad, key); if (_remap?.Capturing != null || _sticks?.Measuring == true) { _menuSkip = true; return; } }
-        int far = 0;
-        foreach (var pad in _menuList)
-            if (_menuPads!.Stick(pad.Id, true) is var (rx, ry) && Math.Abs(ry) > (_menuFar == 0 ? 22000 : 13000) && Math.Abs(ry) > Math.Abs(rx)) { far = Math.Sign(ry); from ??= pad; break; }
         if (_view == "mods_browser" || _marketplaceStick != 0)
         {   // (Browse mods scrolls by it as far as it is pushed: Marketplace.cs)
-            var by = MarketplaceOpen && PadJumps && _board == null ? _menuList.Select(p => (Pad: p, Y: _menuPads!.Stick(p.Id, true) is var (sx, sy) && Math.Abs(sy) > Math.Abs(sx) ? sy : 0)).OrderByDescending(p => Math.Abs(p.Y)).FirstOrDefault() : default;
+            var by = MarketplaceOpen && PadJumps && _board == null ? _menuList.Select(p => (Pad: p, Y: ScrollPush(p))).OrderByDescending(p => Math.Abs(p.Y)).FirstOrDefault() : default;
             if (MarketplaceStick(by.Pad, by.Y)) InvalidateVisual();
-            far = 0;
+            far = "";
         }
-        if (far != 0 && way == "" && _board == null && (far != _menuFar || Now >= _menuFarAt)) { _menuFarAt = Now + (far != _menuFar ? .4 : .2); PadKey(from!, far < 0 ? Key.Home : Key.End); }
-        _menuFar = far;
-        if (way == "") { _menuWay = ""; return; }
-        _padStill = way == _menuWay;
-        if (!_padStill) (_menuWay, _menuWayAt) = (way, Now + .36);
-        else if (button) { _menuWayAt = double.MaxValue; _padStill = false; return; }   // (held through a confirm or a back: not carried on into what that opened or closed, until it is let go)
+        if (far != "" && way == "" && _board == null && (far != farWas || Now >= _menuFarAt)) { _menuFarAt = Now + (far != farWas ? .4 : .2); PadKey(farFrom!, far == "Up" ? Key.Home : Key.End); }
+        if (way == "") return;
+        _padStill = way == wayWas;
+        if (!_padStill) _menuWayAt = Now + .36;
+        else if (button) { _menuWay.LetGoFirst(); _padStill = false; return; }   // (held through a confirm or a back: not carried on into what that opened or closed, until it is let go)
         else if (Now < _menuWayAt) return;
         else _menuWayAt = Now + .08;
         try { PadKey(from!, Enum.Parse<Key>(way)); } finally { _padStill = false; }
@@ -185,6 +184,11 @@ public sealed partial class ClassicSurface
         if (_modBar is "modfind" or "act:open") _modBar = _mods.Count > 0 ? "modshow:" + _modShow : "";
         if (_presetFocus == "ps:delete") _presetFocus = "";
         if (_editRow != null && key is Key.Home or Key.End or Key.PageUp or Key.PageDown) return;   // (a setting is being changed: SettingsEdit.cs)
+        if (key is Key.Home or Key.End or Key.F3 or Key.F10 && PresetPicking && _modal == null && _board == null)
+        {   // (PresetPicker.cs)
+            _inputAt = Now; if (key == Key.F10) PickPress("ps:ask:add"); else if (key == Key.F3) PickFind(); else PickJump(key == Key.End ? 1 : -1);
+            InvalidateVisual(); return;
+        }
         if (key is Key.Home or Key.End)
         {
             if (_board == null && _folders == null && !HasPrompt && IsInstaller && SetupPage == "log") { JumpLog(key == Key.End ? 1 : -1); InvalidateVisual(); return; }   // (SetupMenu.cs)
@@ -196,6 +200,7 @@ public sealed partial class ClassicSurface
         // (out of a category of Settings too: only its own list and a text box keep them)
         if (key is Key.PageUp or Key.PageDown && _board == null && _folders == null && !IsInstaller && !HasPrompt && _view == "settings" && (InColumn || !OnPadPage) && _openDropdownKey == null)
         { _inputAt = Now; if (_settingEdit.IsFocused) { CommitEdit(); Focus(); } StepTopBar(key); InvalidateVisual(); return; }
+        if (key == Key.F10 && _board == null && _folders == null && PadStart()) { InvalidateVisual(); return; }   // (PadSigns.cs: the yellow button)
         if (_board == null && _folders == null)
         {
             if (key is Key.F10 or Key.Space)   // (the board's own, PadBoard.cs, and a mod's)
@@ -205,11 +210,13 @@ public sealed partial class ClassicSurface
                 else if (MarketplaceOpen) MarketplacePress(key == Key.Space ? "act" : "start");   // (Marketplace.cs: the mod itself, the order of the list)
                 else if (OnPadPage && !InColumn && !HasPrompt) { if (key == Key.Space) ResetFocused(); else if (!PadsBusy) AskReset(); InvalidateVisual(); }   // (ControllerArtwork.cs)
                 else if (key == Key.Space && PresetToDelete is { Length: > 0 } preset) { PresetSelect(preset); Activate("ps:delete"); InvalidateVisual(); }   // (PresetsArtwork.cs)
+                else if (key == Key.Space && PresetModPicked is >= 0 and var out_) { Activate("ps:out:" + out_); InvalidateVisual(); }
+                else if (key == Key.Space && DownloadAct != "") { DownloadPress(); InvalidateVisual(); }   // (DownloadsArtwork.cs)
                 else if (key == Key.F10 && PresetToPlay is { } play) PresetPlay(play);   // (PresetsArtwork.cs)
                 else if (key == Key.Space && ReplayToDelete is { } replay) { ReplayDelete(replay); InvalidateVisual(); }   // (ReplaysArtwork.cs)
                 else if (key == Key.F10 && ReplayGameHere && ReplayToDelete is { } watched) ReplayInGame(watched.Path);   // (ReplayArtwork.cs)
                 else if (_view == "replay" && !HasPrompt) { ReplayKey(key == Key.Space ? Key.H : key); InvalidateVisual(); }   // (ReplayArtwork.cs)
-                else if (key == Key.F10 && PadQuits) Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close");
+                else if (key == Key.F10 && PadQuits) AskQuit();
                 return;
             }
         }
@@ -221,8 +228,10 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
     }
 
-    // The window's own x is out of a pad's reach: start asks to close it, on the pages that back does not lead on from.
-    bool PadQuits => !HasPrompt && !StartingGame && (IsInstaller ? SetupBack == "" : _view == "play" && _playOpen == "");
+    // The window's own x is out of a pad's reach: Start on Play asks to close it. In setup, where Start is the yellow button, back does
+    // on the pages that it does not lead on from (SetupMenu.cs).
+    bool PadQuits => !HasPrompt && !StartingGame && !IsInstaller && _view == "play" && _playOpen == "";
+    void AskQuit() => Confirm("Close OpenSmash?", "", () => ActionRequested?.Invoke("close"), "Close", main: true);   // (starts on Close: nothing is lost with it. A job that runs has a question of its own: MainWindow.cs)
 
     // The mod chosen: the pad's upper button removes it (it asks first), start opens the list of its variants.
     void PadModKey(Key key)
@@ -247,7 +256,7 @@ public sealed partial class ClassicSurface
     bool PadJumps => !IsInstaller && _editRow == null && !HasPrompt && !StartingGame && _openDropdownKey == null && _view switch
     {
         "settings" => _settingsOpen && (InColumn || !OnPadPage || !SettingsSide),
-        "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
+        "mods" => _modLines.Count > 0, "presets" => _presets.Presets.Count > 0, DownloadsPage => _dlMost > 0, "mods_browser" => _marketplaceReady && _marketplaceError == "",
         "news" => _news.Count > 1, "profile" => _fighterPickOpen || _profIds.Count(i => i.StartsWith("comp:tab:")) > 1, "replay" => ReplayReady, _ => false,
     };
     void PadJump(int way)
@@ -262,6 +271,7 @@ public sealed partial class ClassicSurface
                 break;
             case "mods": if (!JumpMods(way)) Bump(along); break;   // (ModsKeyboard.cs)
             case "presets": if (!JumpPresets(way)) Bump(along); break;   // (PresetsArtwork.cs)
+            case DownloadsPage: if (!JumpDownloads(way)) Bump(along); break;   // (DownloadsArtwork.cs)
             case "mods_browser": _ = MarketplaceScript($"window.__osm&&window.__osm.jump({way})"); break;
             case "news":
                 if (_newsOpen) { TurnNewsPost(way); break; }
@@ -301,11 +311,13 @@ public sealed partial class ClassicSurface
         if (!_keys) return;
         if (OnPadPage && !InColumn && !HasPrompt && _used == UsedLast.Pad && _remapFocus == "")
         { _remapFocus = FirstPadItem(); _padReveal = true; if (_remapFocus != "") Dispatcher.UIThread.Post(InvalidateVisual); return; }
-        if (_hover != "" && !HasPrompt) return;
+        if (_hover != "" && !HasPrompt || _board == null && PickAt >= 0) return;   // (PresetPicker.cs: a row that is still scrolling into sight)
         var items = FocusItems(); if (items.Count == 0 || items.Any(i => i.Id == _hover)) return;
         // (a box with four answers offers ways to go on: it starts on the main one, not on Cancel)
-        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:current", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
+        string first = _modal is { Also: not "" } or { Main: true } && items.Any(i => i.Id == "modal:yes") ? "modal:yes" : new[] { _view == "profile" && !HasPrompt ? _profSel : "", _board is { Code: true } b ? b.Text.Length == CodeLetters ? "key:done" : "key:0" : "key:q", "modal:no", "newmods:build", "plugin_prompt:build", "shader_prompt:high", "rebuild_prompt:refresh", "update_prompt:update", "ps:ask:save", "ps:ask:name", PickRow + _pickFirst, _pickFind != "" && _pickShown.Count == 0 ? "ps:ask:find" : "", "ps:ask:cancel", "share_prompt:copy", "check_prompt:close", "community:signin", "comp:tab:" + (_boardTab == "" ? BoardTabs().FirstOrDefault() : _boardTab), "rooms:field:0", "rooms:connect", "dlc:files", "storage:save_disk", "update:apply" }.FirstOrDefault(id => items.Any(i => i.Id == id))
             ?? (items.Any(i => i.Id == "update:check") ? "update:check" : items[0].Id);
+        // (not on one that cannot be pressed now, as long as there is another. One that was pressed and is at work stays chosen: it is on the page)
+        if (!HasPrompt && _cant.ContainsKey(first)) first = items.FirstOrDefault(i => !_cant.ContainsKey(i.Id)).Id ?? first;
         _hover = first; Dispatcher.UIThread.Post(InvalidateVisual);
     }
     // Enter where nothing is marked yet (the mouse was used last): what it would press is shown first, as an arrow does.
@@ -319,7 +331,8 @@ public sealed partial class ClassicSurface
         {
             if (!_keys || at < 0) return false;
             string id = _hover; if (HasPrompt && _board == null && id != "update_prompt:dont") _hover = "";
-            Activate(id); return true;
+            if (id == "storage:save_disk") StartTwoWay(id); else Activate(id);   // (SettingsEdit.cs)
+            return true;
         }
         bool shown = _keys; _keys = true;
         if (at < 0 || !shown) { if (key is Key.Left or Key.Right && !HasPrompt) return false; _hover = ""; KeepFocus(); return true; }

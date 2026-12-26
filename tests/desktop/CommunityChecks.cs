@@ -96,7 +96,7 @@ static class CommunityChecks
             Check(Hit("news:1").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"News stays in the window at {w}x{h}");
             surface.Activate("news:0");surface.FrozenTime+=5;Frame($"news-post-{w}x{h}");
             Check(Hit("news:open").Width>0&&Hit("nav:back").Width>0&&hits.All(x=>x.R.Right<=w+1&&x.R.Bottom<=h+1),$"an opened post stays in the window at {w}x{h}");surface.SetNews([]);
-            surface.Navigate("mods");surface.FrozenTime+=5;Frame($"mods-{w}x{h}");
+            surface.Navigate("mods_home");surface.FrozenTime+=5;Frame($"mods-menu-{w}x{h}");surface.Navigate("mods");surface.FrozenTime+=5;Frame($"mods-{w}x{h}");
             Check(hits.Where(x=>!x.Id.StartsWith("modscroll")).All(x=>x.R.Right<=w+1),$"the Mods page stays in the window at {w}x{h}");
         }
         window.Width=1440;window.Height=810;surface.Navigate("profile");surface.FrozenTime+=5;Frame(null);

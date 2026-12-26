@@ -19,7 +19,7 @@ static class WindowChecks
         foreach (string d in new[] { "tools", "runtime", "build", "mods", "config" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         var project = new Project(root, Project.CurrentPlatform); string ini = project.ConfigFile("launcher.ini");
-        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "");
+        Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         static void Jobs() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         MainWindow Open() { var w = new MainWindow([], root, enableBackgroundActions: false); w.Show(); Jobs(); if (OperatingSystem.IsMacOS()) { Thread.Sleep(80); Jobs(); } return w; }   // (maximized a moment later there)
 
@@ -29,8 +29,10 @@ static class WindowChecks
         window = Open(); Check(usual != 960 && window.Width == 960 && window.Height == 540, $"window: it opens as large as it was closed: {window.Width} x {window.Height}");
         window.WindowState = WindowState.Maximized; Jobs(); window.Close();
         window = Open(); Check(window.WindowState == WindowState.Maximized && IniFile.Value(ini, "opensmash", "window_width") == "960", "window: closed maximized, it opens maximized and still knows its size: " + window.WindowState + " " + IniFile.Value(ini, "opensmash", "window_width"));
-        window.WindowState = WindowState.Normal; Jobs(); window.Close();
-        Check(IniFile.Value(ini, "opensmash", "window_maximized") == "off", "window: taken out of maximized, it stays so");
+        window.WindowState = WindowState.Normal; (window.Width, window.Height) = (1440, 810); Jobs();   // (as Windows does: it comes out with the size it was made with)
+        for (var end = DateTime.UtcNow.AddSeconds(5); window.Width != 960 && DateTime.UtcNow < end;) { using var over = new CancellationTokenSource(100); Avalonia.Threading.Dispatcher.UIThread.MainLoop(over.Token); }   // (timers go off only in the loop)
+        Check(window.Width == 960 && window.Height == 540, $"window: taken out of maximized, it has the kept size: {window.Width} x {window.Height}"); Jobs(); window.Close();
+        Check(IniFile.Value(ini, "opensmash", "window_maximized") == "off" && IniFile.Value(ini, "opensmash", "window_width") == "960", "window: taken out of maximized, it stays so, and its size is still kept");
         foreach (var (w, h, scale, small) in new[] { (1280, 800, 1.0, true), (1280, 800, 1.5, true), (1366, 768, 1, true), (1920, 1080, 1, false), (1920, 1080, 1.5, false), (1920, 1080, 1.75, true), (2560, 1600, 1.5, false), (3840, 2160, 2, false) })
             Check(MainWindow.Small(new PixelSize(w, h), scale) == small, $"window: {w} x {h} at {scale:P0} opens {(small ? "maximized" : "as a window")} at first");
         IniFile.Set(ini, "opensmash", "window_width", "99999");
@@ -47,9 +49,10 @@ static class WindowChecks
         s.Confirm("Question", "Text", () => { }); Frame(); Back();
         Check(!s.HasPrompt && s.CurrentView == "settings", "window: the mouse's back button closes the question first");
         Back(); Check(s.CurrentView == "play", "window: then it leaves the page: " + s.CurrentView);
+        var rowsWere = ClassicSurface.RowsOf; ClassicSurface.RowsOf = DesktopPlatform.Windows;   // (the longest Graphics page, as in TouchChecks.cs: on macOS, without Renderer, Graphics card and Aspect ratio, no page is long enough to scroll)
         s.Navigate("settings"); for (int tab = 0; tab < 8; tab++) { s.Activate("tab:" + tab); Frame(); if (Value("_settingsMaxScroll") > 0) break; }
         window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame(); float at = Scrolled();
-        Check(at > 0, "window: the wheel scrolls Settings");
+        Check(at > 0, $"window: the wheel scrolls Settings: {at} of {Value("_settingsMaxScroll")}, {window.ClientSize}, {s.CurrentView}, question {s.HasPrompt}");
         s.SetMods("{\"mods\":[" + string.Join(",", Enumerable.Range(1, 60).Select(i => $"{{\"name\":\"m{i}\",\"title\":\"Mod {i}\",\"enabled\":true}}")) + "]}"); s.Navigate("mods"); Frame();
         int Mods() => (int)typeof(ClassicSurface).GetField("_modScroll", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(s)!;
         void Stroke(double by, int parts) { for (int i = 0; i < parts; i++) { s.FrozenTime += .01; window.MouseWheel(new Point(500, 500), new Vector(0, by)); } Jobs(); }
@@ -59,7 +62,7 @@ static class WindowChecks
             Check(MainWindow.Sized(new Size(960, 540), edge, dx, dy, 640) is var now && now.Width == w && Math.Abs(now.Width * 9 / 16 - now.Height) <= .5, $"window: {edge} dragged by {dx}, {dy}: {now}");
         s.Navigate("settings"); Frame();
         s.Confirm("Question", "Text", () => { }); Frame(); window.MouseWheel(new Point(900, 400), new Vector(0, -2)); Frame();
-        Check(Scrolled() == at, "window: under a question the page stays where it is"); s.Activate("modal:no");
+        Check(Scrolled() == at, "window: under a question the page stays where it is"); s.Activate("modal:no"); ClassicSurface.RowsOf = rowsWere;
 
         // Linux: Downloads by the name it has in the desktop's language
         string home = Path.Combine(root, "home é"); Directory.CreateDirectory(Path.Combine(home, "Téléchargements"));

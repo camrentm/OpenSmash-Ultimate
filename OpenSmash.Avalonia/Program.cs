@@ -13,6 +13,7 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        Core.Region.Settle();   // (files, addresses and comparisons the same on every PC: OpenSmash.Core Region.cs)
         StartTimes.Mark("main");
         if(args.Contains("--licenses")) { Core.LegalNotices.Open(); return; }
         if(args.Contains("--source-info")) { Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Core.BootstrapSource.Bundled())); return; }
@@ -24,6 +25,12 @@ internal static class Program
             string root=Path.GetFullPath(at>=0&&at+1<args.Length?args[at+1]:Environment.CurrentDirectory);
             Environment.ExitCode=Core.OnlinePass.WriteForStartAsync(root,Console.WriteLine).GetAwaiter().GetResult();
             return;
+        }
+        if(OperatingSystem.IsWindows())
+        {
+            if(WindowsStart.Play(args))return;
+            if(WindowsStart.Begin(args) is not {} started)return;
+            args=started;
         }
         Arguments = args;
         LauncherCrash.Install();   // (v0.5.5: the launcher's own crashes written and reported; MainWindow.SetupReports.cs)

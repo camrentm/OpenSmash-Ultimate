@@ -108,12 +108,12 @@ public sealed partial class ClassicSurface
     }
 
     // The pointer moves the same selection as the arrows, and it stays there when the pointer goes elsewhere.
-    void PlayPointed(string id) { int at = Array.IndexOf(PlayChoices, id); if (at >= 0) _sel = at; }
+    void PlayPointed(string id) { int at = Array.IndexOf(MenuChoices, id); if (at >= 0) _sel = at; }
 
     bool HandlePlayKey(Key key)
     {
         KeepChoice(PlayMenus());   // (the menu may have changed since it was painted)
-        var choices = PlayChoices;
+        var choices = MenuChoices;
         int n = choices.Length, at = Math.Clamp(_sel, 0, n - 1);
         switch (key)
         {
@@ -121,6 +121,8 @@ public sealed partial class ClassicSurface
             case Key.Left or Key.Right or Key.Up or Key.Down when _roomAsking != null: Bump(key); break;
             case Key.Back or Key.Delete when CodeOpen: string had = _roomTyped; RoomErase(key == Key.Delete); if (_roomTyped != had) Sound(MenuSound.Erase); break;
             case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
+            case Key.Left or Key.Right when choices[at] == ModdedPresetId && _presets.Presets.Count > 0: NextModdedPreset(key == Key.Left ? -1 : 1); Sound(MenuSound.Move); break;   // (PlayModded.cs: its arrows)
+            case Key.Left or Key.Right when choices[at] == DownloadsId: Bump(key); break;   // (as wide as the menu, which leans: its end lies beside the tile over it)
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 _sel = !_playSpots.Any(p => p.Id == choices[at]) ? Math.Clamp(at + (key is Key.Left or Key.Up ? -1 : 1), 0, n - 1)   // (not drawn yet: in their order)
                     : Neighbour(_playSpots, choices[at], key) is { } next && Array.IndexOf(choices, next) is >= 0 and var to ? to : at;   // (Moves.cs)
@@ -175,7 +177,7 @@ public sealed partial class ClassicSurface
     void PlaySpot(string id, (float X, float Y)[] at) => _playSpots.Add((id, at));
 
     // A panel's colour belongs to its place, whatever lies there: red for the large one, orange for the last.
-    Color PanelColor(string id) => PanelOf(id) switch { "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when RankedShown => PlayOrange, _ => PlayRed };
+    Color PanelColor(string id) => PanelOf(id) switch { ModsHome => ModsTeal, "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when RankedShown => PlayOrange, _ => PlayRed };
     float MenuShade(string id) => PanelColor(id) == PlayOrange ? .2f : LookOf(PanelOf(id)).Shade;
     string _playPanel = "";   // (the panel that is selected, or whose menu is open: Play has its colour)
     static float LitShade(Color c) => c == PlayOrange ? .15f : .34f;   // (how much darker the selected panel is towards the picture: orange turns brown sooner than the others)
@@ -391,6 +393,7 @@ public sealed partial class ClassicSurface
                     yield return (menus[i].Id + "+", c, box[1].X - box[0].X - 2 * k, box[2].Y - box[0].Y - 2 * k, 40 + i * 13, LitShade(c));
                     yield return ("menu:" + menus[i].Id, c, W, bottom - top, 91, MenuShade(menus[i].Id));
                 }
+                yield return ("menu:" + ModsHome, PanelColor(ModsHome), W, bottom - top, 91, MenuShade(ModsHome));   // (the Mods tab's: ModsMenu.cs)
             }
             FieldsEarly(Fields().ToArray(), W + "x" + bottom + ":" + n + _playRows);
         }
@@ -751,7 +754,7 @@ public sealed partial class ClassicSurface
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
         int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
         float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null, string? Behind = null, bool Sloped = false);
-    MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, _ => RankedLook };
+    MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, ModsHome => ModsHomeLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
     {
@@ -846,15 +849,17 @@ public sealed partial class ClassicSurface
     {
         float s = _s, full = bottom - top, v = full / 616, w = W / s;
         Color c = PanelColor(m.Id);
+        // (what is downloading is painted over the menu's pictures: with it in them all of them would be made anew at every percent)
+        if (m.Id == ModsHome) m = m with { Items = [.. m.Items.Select(i => i.Id == DownloadsId ? i with { Label = "Downloads" } : i)] };
         int n = m.Items.Length;
         (float X, float Y)[] Page(params (float X, float Y)[] at) => at.Select(p => (p.X * s, top + p.Y * v)).ToArray();
 
         var choices = m.Items.Where(i => i.Id != "").Select(i => i.Id).ToArray();
-        string chosen = pick ?? (choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(_playOpen == m.Id ? _sel : 0, 0, choices.Length - 1)]);
+        string chosen = pick ?? (choices.Length == 0 ? "" : choices.Contains(_hover) ? _hover : choices[Math.Clamp(MenuShown == m.Id ? _sel : 0, 0, choices.Length - 1)]);
         float since = Selected(chosen, live);
         var (look, tiles, strip, laid) = LayMenu(m, W, top, bottom);
         int sel = Array.FindIndex(m.Items, i => i.Id != "" && i.Id == chosen);
-        if (sel >= 0 && _playOpen == m.Id) _help = UiLocaleText(m.Items[sel].On ? m.Items[sel].Help : WhyNot(m.Items[sel]));
+        if (sel >= 0 && MenuShown == m.Id) _help = UiLocaleText(m.Items[sel].On ? m.Items[sel].Help : WhyNot(m.Items[sel]));
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
         string state = "page:" + m.Id + c.ToArgb() + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
         float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
@@ -916,7 +921,7 @@ public sealed partial class ClassicSurface
         }
         void Whole(Graphics to) { to.DrawImage(Open(), page); if (sel >= 0) Lit(sel, to); }
         bool still = !live || !Moving(chosen);   // (Feel.cs)
-        float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - _playOpenAt) - FlyIn - .4f) : 0;
+        float drift = live && shown >= 1 && !_playRows ? Drift((float)(Now - MenuShownAt) - FlyIn - .4f) : 0;
         void Opened()
         {   // (a card puts it together from what is there since the flight, and needs no picture of the whole page: 14 MB in a large window)
             if (WindowFrame.OnCard) OnGround(); else g.DrawImage(Open(), page, _alpha);
@@ -960,14 +965,19 @@ public sealed partial class ClassicSurface
         }
         else { OnGround(); PaintMenuPicture(g, m.Id, c, W, top, bottom, shown, drift); if (sel >= 0) Pressable(g, chosen, Page(tiles[sel]), () => Chosen(g, since)); PaintMenuName(g, m, top, shown, back); }
         if (m.Items.FirstOrDefault().Id == "play:room:code") { var shape = Page(tiles[0]); if (sel == 0) Pressable(g, chosen, shape, () => PaintRoomCode(g, shape, c, true)); else PaintRoomCode(g, shape, c, false); }
-        if (live) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
-        if (live)
+        if (m.Id == ModsHome && Array.FindIndex(m.Items, i => i.Id == DownloadsId) is >= 0 and var strips)
+        {
+            var shape = Page(tiles[strips]); Color tint = m.Items[strips].Tint ?? c;
+            if (sel == strips) Pressable(g, chosen, shape, () => PaintDownloadsStrip(g, shape, tint, true)); else PaintDownloadsStrip(g, shape, tint, false);
+        }
+        if (live && m.Id != ModsHome) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
+        if (live || m.Id == ModsHome)   // (there also while it comes in: ModsMenu.cs)
         {
             for (int i = 0; i < n; i++)
             {
                 if (m.Items[i].Id == "") continue;
                 PlaySpot(m.Items[i].Id, Page(tiles[i]));
-                if (m.Items[i].On) AddPolyHit(m.Items[i].Id, Page(tiles[i]));
+                AddPolyHit(m.Items[i].Id, Page(tiles[i])); if (!m.Items[i].On) _cant[m.Items[i].Id] = WhyNot(m.Items[i]);   // (CantUse.cs)
             }
         }
     }
@@ -1045,7 +1055,8 @@ public sealed partial class ClassicSurface
     void PaintMenuName(Graphics g, PlayMenu m, float top, float shown, float over)
     {
         float a = _alpha; _alpha = a * shown;
-        PaintCorner(g, m.Title, MenuKind(m.Id), top, PanelColor(m.Id), over);
+        if (m.Id == ModsHome) PaintCorner(g, m.Title, "mods", top);   // (a page of its own)
+        else PaintCorner(g, m.Title, MenuKind(m.Id), top, PanelColor(m.Id), over);
         _alpha = a;
     }
 
@@ -1113,6 +1124,7 @@ public sealed partial class ClassicSurface
         var fills = MarkBox(job ? "note" : kind);   // (laid out by what is seen of a mark: a pad is wide and low, a bolt narrow and high)
         bool tall = !_playRows && w < h * look.Above;
         var inner = Wider(shape, -Math.Min((item.Main ? 40 : 34) * s, h * .28f));
+        if (item.Id == ModdedPresetId) { float mid = (l + r) / 2, arrow = 44 * s; inner = inner.Select(p => (p.X > mid ? p.X - arrow : p.X + arrow, p.Y)).ToArray(); }   // (room for its arrows: PaintMenuTile)
         float y0 = inner.Min(p => p.Y) + 1, y1 = inner.Max(p => p.Y) - 1;
         // (above one another: each in the middle of the tile at its own height, so that the group leans as the tile does)
         float Lean(float y) => !tall || at.Length != 4 ? 0 : ((at[0].X + at[1].X) * (1 - y / h) + (at[3].X + at[2].X) * (y / h) - l - r) / 2;
@@ -1146,7 +1158,7 @@ public sealed partial class ClassicSurface
         }
         string label = UiLocaleText(item.Label); full = Math.Min(full, most);
         var one = Best(label.Split('\n'), full);
-        if (one.Lines.Length > 1 || !label.Contains(' ') || one.Px > full * (tall || job ? .86f : .72f)) return one;
+        if (one.Lines.Length > 1 || !label.Contains(' ') || item.Id == ModdedPresetId || one.Px > full * (tall || job ? .86f : .72f)) return one;
         // (in two lines, cut where they come out most alike, if that makes the name larger)
         int cut = Enumerable.Range(0, label.Length).Where(i => label[i] == ' ').MinBy(i => Math.Max(NameWidth(label[..i], 100), NameWidth(label[(i + 1)..], 100)));
         var two = Best([label[..cut], label[(cut + 1)..]], tall ? full : Math.Min(full, h * (job ? .36f : .3f)));
@@ -1157,7 +1169,7 @@ public sealed partial class ClassicSurface
     TileText[] LayTiles(PlayItem[] items, List<(float X, float Y)[]> tiles, MenuLook look)
     {
         var laid = items.Select((item, i) => LayTile(item, tiles[i], look)).ToArray();
-        bool Dark(int i) => !items[i].Main && items[i].Id != "";
+        bool Dark(int i) => !items[i].Main && items[i].Id is not ("" or DownloadsId);
         return laid.Select((text, i) => Dark(i) && Enumerable.Range(0, items.Length).Where(j => Dark(j) && laid[j].Tall == text.Tall).Min(j => laid[j].Px) is var least && least < text.Px ? LayTile(items[i], tiles[i], look, Math.Max(least, text.Px * .8f)) : text).ToArray();
     }
 
@@ -1167,8 +1179,9 @@ public sealed partial class ClassicSurface
         float s = _s;
         Color bright = look.Lit ?? Vivid(c), above = ArtworkTheme.Mix(bright, Color.Black, .1f);   // (the selected tile runs from this down to bright)
         if (item.Tint is { } tint) { c = tint; if (item.Main) above = Vivid(tint); else { bright = Vivid(tint); above = ArtworkTheme.Mix(bright, Color.Black, .1f); } }
-        bool lit = on && item.On, job = item.Id == "";
+        bool lit = on && item.On, job = item.Id == "", value = item.Id is ModdedPresetId or DownloadsId;   // (it says how something stands, and is no large way to go: PlayModded.cs, DownloadsArtwork.cs)
         Color dark = ArtworkTheme.Mix(c, Color.Black, item.Tint == null ? look.Dark : .66f), pale = ArtworkTheme.Mix(c, Color.White, .84f);
+        if (value) (dark, pale) = (ArtworkTheme.Mix(c, Color.White, .88f), ArtworkTheme.Mix(c, Color.Black, .62f));   // (pale, its words dark)
         void Fill((float X, float Y)[] shape, Color k) { using var p = PolyPath(shape); using var b = new SolidBrush(A(k)); g.FillPath(b, p); }
         var inside = at;
         if (lit)
@@ -1206,7 +1219,7 @@ public sealed partial class ClassicSurface
             }
             g.Restore(st);
         }
-        if (!words || item.Id == "play:room:code") return;   // (the code's places: PlayRoom.cs)
+        if (!words || item.Id is "play:room:code" or DownloadsId) return;   // (the code's places: PlayRoom.cs, and words that change all the time: DownloadsArtwork.cs)
         float dim = _alpha; if (!item.On) _alpha *= .4f;
         Color ink = lit || job && item.Main ? Color.White : pale;
         if (!job)
@@ -1222,6 +1235,14 @@ public sealed partial class ClassicSurface
             foreach (var (letter, x) in Spaced(line).At) p.AddString(letter, f.FontFamily, (int)f.Style, px, new PointF(x0 + x * k, y), ArtworkTheme.Typo);
             p.Warp(text.On);
             InkName(g, p, px, ink, lit || job && item.Main ? 1 : 0, Color.Transparent);
+        }
+        if (item.Id == ModdedPresetId && text.Lines.Length == 1 && _presets.Presets.Count > 0)
+        {   // (an arrow before and after: it changes. None while there is no preset to change to)
+            float px = text.Px, half = NameWidth(UiLocaleText(text.Lines[0]), px) / 2, z = px * .34f, y = text.At[0].Y, gap = px * .9f;
+            float left = Math.Min(text.MarkX, text.At[0].X - half) - gap, right = text.At[0].X + half + gap;
+            using var b = new SolidBrush(A(ink));
+            g.FillPolygon(b, new[] { text.On.At(left, y - z), text.On.At(left - z * 1.2f, y), text.On.At(left, y + z) });
+            g.FillPolygon(b, new[] { text.On.At(right, y - z), text.On.At(right + z * 1.2f, y), text.On.At(right, y + z) });
         }
         _alpha = dim;
     }

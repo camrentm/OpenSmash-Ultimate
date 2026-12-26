@@ -19,14 +19,16 @@ static class OfflineChecks
     const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
     static void Check(bool ok, string what) { if (!ok) throw new Exception("FAIL " + what); Console.WriteLine("PASS " + what); }
 
-    enum Way { Good, Gone, Silent, Broken, Page, Nonsense, Half }
+    internal enum Way { Good, Gone, Silent, Broken, Page, Nonsense, Half }
 
-    sealed class StandIn : IDisposable
+    internal sealed class StandIn : IDisposable
     {
         public volatile Way Way = Way.Good;
+        public volatile Task? Hold;   // (every answer waits for it)
         public readonly ConcurrentQueue<string> Asked = new();
         public readonly ConcurrentDictionary<string, (string Body, string Mark)> Text = new();
         public readonly ConcurrentDictionary<string, byte[]> Files = new();
+        public readonly ConcurrentDictionary<string, int> Codes = new();   // (an answer in Text that is a refusal)
         readonly TcpListener _door = new(IPAddress.Loopback, 0);
         readonly CancellationTokenSource _stop = new();
         public int Port => ((IPEndPoint)_door.LocalEndpoint).Port;
@@ -48,6 +50,7 @@ static class OfflineChecks
                 int length = lines.FirstOrDefault(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) is { } sent ? int.Parse(sent[15..]) : 0;
                 while (length-- > 0) await s.ReadAsync(one, _stop.Token);
                 var way = Way;
+                if (Hold is { } hold) await hold.WaitAsync(_stop.Token);
                 if (way == Way.Gone) { c.Client.LingerState = new(true, 0); return; }
                 if (way == Way.Silent) { await Task.Delay(Timeout.Infinite, _stop.Token); return; }
                 string kind = "application/json", tag = ""; int code = 200; byte[] body = [];
@@ -56,7 +59,7 @@ static class OfflineChecks
                 else if (way == Way.Page) (kind, body) = ("text/html", "<html>Sign in to this network</html>"u8.ToArray());
                 else if (way == Way.Nonsense) body = """{"online":{"a":1},"players":[7,{"rank":"x","gsp":"y","fighter":[]}],"schema":"one","sha":5,"status":{},"0":null}"""u8.ToArray();
                 else if (Files.TryGetValue(plain, out var file)) (kind, body, tag) = ("image/png", file, "\"" + file.Length + "\"");
-                else if (Text.TryGetValue(plain, out var text)) (body, tag) = (Encoding.UTF8.GetBytes(text.Body), text.Mark);
+                else if (Text.TryGetValue(plain, out var text)) (body, tag, code) = (Encoding.UTF8.GetBytes(text.Body), text.Mark, Codes.GetValueOrDefault(plain, 200));
                 else code = 404;
                 if (tag != "" && tag == mark) (code, body) = (304, []);
                 await s.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {code} X\r\nContent-Type: {kind}\r\nContent-Length: {body.Length + (way == Way.Half ? 500 : 0)}\r\n{(tag == "" ? "" : "ETag: " + tag + "\r\n")}Connection: close\r\n\r\n"), _stop.Token);
@@ -201,6 +204,12 @@ static class OfflineChecks
         }
         Do(window, "AskAgain"); Check(State() == "error", "update: asked again by itself without an answer, the page stays as it is");
         net.Way = Way.Good; Do(window, "AskAgain"); Check(State() == "available" && !Field<bool>(window, "_updateUnknown") && !window.Surface.OperationRunning, "update: found by itself once there is an answer, and not begun");
+        // pressed while a quiet check still waits for its answer
+        net.Way = Way.Silent; Task quiet = null!, pressed = null!; Task Ask(bool byItself) => (Task)typeof(MainWindow).GetMethod("CheckUpdates", Any)!.Invoke(window, [false, byItself])!;
+        Dispatcher.UIThread.InvokeAsync(() => quiet = Ask(true)); Wait(() => quiet != null, "a quiet check begins"); Check(State() == "available", "update: a quiet check changes nothing while it waits");
+        Dispatcher.UIThread.InvokeAsync(() => pressed = Ask(false)); Wait(() => pressed != null, "the press is taken"); Check(State() == "checking", "update: a press on Check for updates shows while a quiet check is still waiting (" + State() + ")");
+        Wait(() => quiet.IsCompleted, "the check is over"); Check(State() == "error" && Said() != "", "update: and its answer is told: \"" + Said() + "\"");
+        net.Way = Way.Good; Do(window, "CheckUpdates", false, false); Check(State() == "available", "update: and the next one is as always");
         window.Close();
     }
 

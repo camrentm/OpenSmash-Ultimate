@@ -123,6 +123,7 @@ public sealed partial class MainWindow
         var cancel = new CancellationTokenSource();
         if (counted) _hdrCancel = cancel;
         Surface.HdrJobStart(label, counted);
+        using var alone = counted ? WorksAlone() : null;   // (WindowsChrome.cs)
         try { await work(cancel.Token); }
         finally
         {

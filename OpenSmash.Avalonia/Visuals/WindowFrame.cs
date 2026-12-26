@@ -1,6 +1,6 @@
 // How what is painted reaches the window. With a graphics card a frame is only written down (an SKPicture) and the card draws it,
 // on Avalonia's own render thread: the menus then keep the screen's pace, however large the window is. Without one it is painted
-// into a bitmap by the processor. The window opens on one black frame that finds out which it is. OPENSMASH_RENDERER=cpu, gpu or gdi (WindowsRasterizer.cs)
+// into a bitmap by the processor. The window opens on one black frame that finds out which it is. OPENSMASH_RENDERER=cpu or gpu
 // chooses by hand.
 using Avalonia;
 using Avalonia.Media;
@@ -27,8 +27,8 @@ sealed class WindowFrame(PixelSize size) : IDisposable
     static readonly string Asked = (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") ?? "").ToLowerInvariant();
     /// <summary>whether the window is to be painted without a graphics card from its first frame on: asked for by hand, or Windows has only its own
     /// stand-in for one (NoCard.cs)</summary>
-    public static readonly bool ByProcessor = Asked is "cpu" or "skia" or "gdi" || Asked != "gpu" && NoCard.OnWindows();
-    static volatile int _card = Asked switch { "gpu" => 1, "cpu" or "skia" or "gdi" => -1, _ => ByProcessor ? -1 : 0 };   // (0: not known yet)
+    public static readonly bool ByProcessor = Asked is "cpu" or "skia" || Asked != "gpu" && NoCard.OnWindows();
+    static volatile int _card = Asked switch { "gpu" => 1, "cpu" or "skia" => -1, _ => ByProcessor ? -1 : 0 };   // (0: not known yet)
     internal static void UseCard(bool yes) => _card = yes ? 1 : -1;   // (tests/desktop)
 
     public static bool OnCard => _card > 0;
@@ -102,7 +102,7 @@ sealed class WindowFrame(PixelSize size) : IDisposable
             if (shot == null) { if (_card == 0) { _card = lease?.GrContext != null ? 1 : -1; StartTimes.Mark(_card > 0 ? "card" : "no-card"); } return; }
             if (lease == null) return;
             FrameLog.Note?.Invoke("draw");
-            CardPictures.Give(lease.GrContext);
+            CardPictures.Give(lease.GrContext); FrameLog.Note?.Invoke("gave");
             var canvas = lease.SkCanvas; int save = canvas.Save(); canvas.Scale((float)(1 / scale));
             // (point for point: a window scaled by 125 % comes out as good as 1, which would soften every edge)
             var m = canvas.TotalMatrix;

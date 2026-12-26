@@ -1,8 +1,8 @@
 // A setting is changed only once it was chosen with Enter or a pad's confirm: the arrows alone go from row to row and back to the
 // categories, so that nothing is changed on the way (2026-12-24: Left on its way to the categories changed what it passed). A
-// switch is turned by the confirm itself and a list or a text box is opened by it; choices beside each other, a level, the
-// sticks' sliders, Keyboard player and Setup's compiler jobs are held here: Left and Right change them, the confirm again keeps
-// the new value, Esc or a pad's back puts the old one back. The mouse changes things at once, as before.
+// list or a text box is opened by the confirm; choices beside each other (Off and On too), a level, the sticks' sliders,
+// Keyboard player and Setup's options are held here: Left and Right change them, the confirm again keeps the new value, Esc or a
+// pad's back puts the old one back. The mouse changes things at once, as before.
 using System.Drawing;
 using Avalonia.Input;
 namespace OpenSmash.Visuals;
@@ -47,17 +47,43 @@ public sealed partial class ClassicSurface
     bool? HandleEditKey(Key key)
     {
         if (_editRow == null) return null;
+        if (IsTwoWay(_editRow)) return HandleTwoWay(key);
         var visible = GetVisibleSettings(); var row = !InColumn && _sel >= 0 && _sel < visible.Length ? visible[_sel] : null;
         if (row?.Key != _editRow || !SettingOn(row) || !row.Slider && !_pillRows.Contains(row.Key)) { _editRow = null; return null; }   // (gone from under it: a game was started, the window grew narrow)
         if (key == Key.Escape) { EndEdit(false); return true; }
-        if (key == Key.Enter) { string value = _editValue; EndEdit(true); if (value != GetSetting(row.Key)) ChangeSetting(row.Key, value); return true; }
+        if (key == Key.Enter)
+        {
+            string value = _editValue; bool turned = value != GetSetting(row.Key);
+            if (turned && IsSwitch(row)) { _editRow = null; _optAt = Now; Activate($"set:{Array.IndexOf(_settings, row)}:opt:{Array.IndexOf(row.Values, value)}"); return true; }   // (heard as On or Off)
+            EndEdit(true); if (turned) ChangeSetting(row.Key, value); return true;
+        }
         if (key is not (Key.Left or Key.Right)) { if (key is Key.Up or Key.Down) Bump(key); return true; }
         int way = key == Key.Left ? -1 : 1; string was = _editValue;
         if (row.Slider) { int.TryParse(was, out int level); _editValue = LevelAt(row, level + way * (row.Max > 50 ? 5 : 1)); }
-        else _editValue = row.Values[Math.Clamp(Array.IndexOf(row.Values, was) + way, 0, row.Values.Length - 1)];
+        else _editValue = row.Values[Math.Clamp(Array.IndexOf(row.Values, was) + (IsSwitch(row) ? -way : way), 0, row.Values.Length - 1)];
         if (_editValue == was) Bump(key);
         return true;
     }
+
+    // The same for two answers outside of Settings' own rows: Storage's Save disk space, Setup's options, Profile's name on the leaderboards.
+    static bool IsTwoWay(string id) => id is "storage:save_disk" or "community:shown" || id.StartsWith("opt:") && id != "opt:jobs";
+    bool TwoWayOn(string id) => id switch { "storage:save_disk" => SaveDiskOn, "community:shown" => Community.Shown, _ => SetupOption(id) };
+    void StartTwoWay(string id) => StartEdit(id, TwoWayOn(id) ? "on" : "off");
+    bool? HandleTwoWay(Key key)
+    {
+        string id = _editRow!;
+        if (!_hits.Exists(h => h.Id == id)) { _editRow = null; return null; }
+        if (key == Key.Escape) EndEdit(false);
+        else if (key is Key.Enter or Key.Space)
+        {
+            if (_editValue == "on" == TwoWayOn(id)) EndEdit(true); else { _editRow = null; _optAt = Now; Activate(id); }
+        }
+        else if (key is Key.Left or Key.Right) { string to = key == Key.Left ? "off" : "on"; if (to == _editValue) Bump(key); else { _editValue = to; Sound(MenuSound.Step); } }
+        else if (key is Key.Up or Key.Down) Bump(key);
+        return true;
+    }
+    // A click on the answer it has already.
+    bool AnsweredSo(string id, bool finger = false) => IsTwoWay(id) && _pointerAt is { } p && _twoWays.TryGetValue(id, out var two) && (finger ? FingerAnswer(two, TwoWayOn(id), p.Y) : TwoWayOn(id) ? two.Yes : two.No).Contains(p);
 
     // The same on Controls: a stick's slider or Keyboard player. What they do is seen at once, on the drawn sticks too.
     bool? HandlePadEdit(Key key)

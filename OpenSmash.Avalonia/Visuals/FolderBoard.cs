@@ -25,7 +25,7 @@ public sealed partial class ClassicSurface
     internal string? FolderAt => _folders?.At;
 
     /// <summary>a controller asked last: the folder is chosen here and not in the system's window</summary>
-    public bool FoldersHere => _used == UsedLast.Pad;
+    public bool FoldersHere => _used == UsedLast.Pad || GameMode.On;
 
     /// <summary>asks for a folder; null when none was chosen</summary>
     /// <param name="start">where to begin: the folder chosen before, or "" for the places of this computer</param>
@@ -94,7 +94,7 @@ public sealed partial class ClassicSurface
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return ([], false, "This folder can't be opened."); }
-        return ([.. rows.Where(r => r.File), .. rows.Where(r => !r.File).OrderBy(r => r.Hidden).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)], f.Fits?.Invoke(at) == true, "");
+        return ([.. rows.Where(r => r.File), .. rows.Where(r => !r.File).OrderBy(r => r.Hidden).ThenBy(r => r.Name, StringComparer.Create(OpenSmash.Core.Region.Own, true))], f.Fits?.Invoke(at) == true, "");
     }
 
     /// <param name="from">the folder this one is reached from: its row is chosen on the way up</param>

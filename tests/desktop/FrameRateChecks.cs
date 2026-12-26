@@ -8,7 +8,7 @@ using OpenSmash.Core;
 using OpenSmash.Visuals;
 
 // --frame-rate [sounds] [large]: how many frames the menus reach in a real window on this PC (about 30 s; it has to stay in front).
-// OPENSMASH_RENDERER=skia measures Skia in place of GDI+ on Windows. A measurement for a person to read, not a check: it has no
+// A measurement for a person to read, not a check: it has no
 // limit to pass. "sounds": they are played as well, silently. "large": the window fills the screen. "rest": what the launcher
 // takes while nobody touches it instead (processor, memory), with and without reading the controllers (about 70 s).
 // "only=Vanilla": just the scenes with that in their name. "draw=cpu" or "draw=gpu": as OPENSMASH_RENDERER;
@@ -52,7 +52,7 @@ static class FrameRateChecks
         string root = Path.Combine(Path.GetTempPath(), "OpenSmash frame rate " + Guid.NewGuid().ToString("N"));
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), ""); File.WriteAllText(Path.Combine(root, "display.ini"), "volume = 4\n");
-        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "");
+        string game = new Project(root, Project.CurrentPlatform).GameExecutable; Directory.CreateDirectory(Path.GetDirectoryName(game)!); File.WriteAllText(game, "stand-in");
         int heard = 0; if (!sounds) MenuSounds.Heard = _ => heard++;
         var app = OpenSmash.Program.Builder();
         if (Environment.GetEnvironmentVariable("OPENSMASH_RENDERER") == "gpu") app = app.With(new X11PlatformOptions { GlxRendererBlacklist = [] });   // (Mesa's software card stands for one, as in MemoryChecks.cs)
@@ -96,7 +96,7 @@ static class FrameRateChecks
                 if (large) window.WindowState = WindowState.Maximized;
                 window.Activate(); await Task.Delay(2500);
                 double k = window.RenderScaling;
-                Console.WriteLine($"drawn with {(WindowsRasterizer.Enabled ? "GDI+" : "Skia")} {(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
+                Console.WriteLine($"drawn with Skia {(WindowFrame.OnCard ? "on a card" : "by the processor")}, {Environment.ProcessorCount} processors, {window.ClientSize.Width * k:0} x {window.ClientSize.Height * k:0} pixels, scale {k}, screen {window.Screens.Primary?.Bounds}, sounds {(sounds ? "played silently" : "off")}");
                 if (rest)
                 {
                     await Task.Delay(15000); await AtRest("Play");
@@ -117,6 +117,43 @@ static class FrameRateChecks
                 await Scene("Vanilla, moving about", 4, i => Press(i % 4 < 2 ? Key.Down : Key.Up)); s.OpenPlayMenu("");
                 await Scene("page to page", 5, i => Press(i % 8 < 4 ? Key.PageDown : Key.PageUp), 600);
                 foreach (string page in new[] { "mods", "settings" }) { s.Navigate(page); await Task.Delay(900); await Scene(page + ", at rest", 3); }
+                // (the pages about mods, with as many mods as a keen player has, each with a picture of its own)
+                string picture = Path.Combine(root, "picture.png");
+                using (var made = new SkiaSharp.SKBitmap(1280, 720)) { made.Erase(new SkiaSharp.SKColor(40, 90, 160)); using var to = File.Create(picture); made.Encode(to, SkiaSharp.SKEncodedImageFormat.Png, 90); }
+                s.SetMods(System.Text.Json.JsonSerializer.Serialize(new { mods = Enumerable.Range(1, 60).Select(i => new { name = "mod-" + i, title = "Example mod " + i, enabled = i % 3 != 0, author = "Ann", category = i % 2 == 0 ? "Skins" : "Stages", picture, about = "What this mod changes, in a sentence or two." }) }));
+                s.Navigate("play"); await Task.Delay(900);
+                await Scene("Mods: the menu, opened", 6, i => s.Navigate(i % 2 == 0 ? "mods_home" : "play"), 750);
+                s.Navigate("mods_home"); await Task.Delay(900);
+                await Scene("Mods: the menu, moving about", 4, i => Press(i % 4 < 2 ? Key.Right : Key.Left));
+                await Scene("Mods: Your mods, opened", 6, i => s.Navigate(i % 2 == 0 ? "mods" : "mods_home"), 750);
+                s.Navigate("mods"); await Task.Delay(900);
+                await Scene("Mods: Your mods, down the list", 5, i => Press(i % 40 < 20 ? Key.Down : Key.Up), 120);
+                s.Navigate("mods_home"); await Task.Delay(900);
+                await Scene("Mods: Presets, opened", 6, i => s.Navigate(i % 2 == 0 ? "presets" : "mods_home"), 750);
+                s.Navigate("mods_home"); await Task.Delay(900);
+                // (a mod installs for minutes while the player waits on a page: what the launcher takes meanwhile, and whether it grows)
+                foreach (string page in new[] { "play", "mods_home", "mods_downloads" })
+                {
+                    if (only.Length > 0 && !only.Any("Mods: while a mod installs".Contains)) break;
+                    s.Navigate(page); s.OperationRunning = true; s.SetOperationLabel("Installing Dry Bowser"); await Task.Delay(3000);
+                    var me = Process.GetCurrentProcess(); me.Refresh(); long was = me.PrivateMemorySize64, made = GC.GetTotalAllocatedBytes(); int held = CardPictures.Held, painted = s.Painted; var used = me.TotalProcessorTime; double from = clock.Elapsed.TotalSeconds;
+                    for (int i = 0; i < 40; i++) { await Task.Delay(500); s.SetOperationProgress("Downloading Dry Bowser", i / 40f); }
+                    me.Refresh(); double took = clock.Elapsed.TotalSeconds - from;
+                    Console.WriteLine($"{"Mods: while a mod installs, " + page,-44} {took:0} s: {(me.TotalProcessorTime - used).TotalSeconds / took * 100:0}% of a processor, painted {(s.Painted - painted) / took:0} times a second, {(GC.GetTotalAllocatedBytes() - made) / took / 1024:0} KB made a second, private memory {(me.PrivateMemorySize64 - was) / 1048576.0:+0.0;-0.0} MB (now {me.PrivateMemorySize64 >> 20}), kept pictures {CardPictures.Held - held:+0;-0} (now {CardPictures.Held})");
+                    s.OperationRunning = false; s.InvalidateVisual();
+                }
+                s.Navigate("mods_home"); await Task.Delay(900);
+                // (Browse mods is a web page in a view of its own: from the press to the page being there, the first time and again)
+                foreach (string time in new[] { "first", "again" })
+                {
+                    if (only.Length > 0 && !only.Any("Mods: Browse mods".Contains)) break;
+                    frames.Clear(); busy.Clear(); last = 0; counting = true; double from = clock.Elapsed.TotalMilliseconds, ready = -1;
+                    s.Navigate("mods_browser"); s.EnsureMarketplace();
+                    while (clock.Elapsed.TotalMilliseconds - from < 15000 && ready < 0) { await Task.Delay(5); if (s.MarketplaceIsReady) ready = clock.Elapsed.TotalMilliseconds - from; }
+                    await Task.Delay(500); counting = false;
+                    Console.WriteLine($"{"Mods: Browse mods, " + time,-28} the page is there after {(ready < 0 ? "more than 15000" : $"{ready:0}")} ms; longest wait between frames {(frames.Count > 0 ? frames.Max() : 0):0} ms, the window's longest work at once {(busy.Count > 0 ? busy.Max() : 0):0} ms");
+                    s.Navigate("mods_home"); await Task.Delay(1500);
+                }
             }
             catch (Exception error) { Console.WriteLine(error); }
             finally { stop.Cancel(); }
