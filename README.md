@@ -17,7 +17,7 @@ Windows PowerShell 5.1 scripts that build a test launcher, check it out of sight
 | `freeze37.ps1` | Tries to reproduce a hang. Prepared, not run yet. |
 | `trial-copy.ps1` | Checks out a commit into `rc4-trial`, copies what it needs from an existing install, checks the plugin list. |
 | `trial-build.ps1` | Builds the game there with downloads blocked, in turns of 14 minutes, then the plugins with one hidden test start. |
-| `trial-runs.ps1` | Three hidden, silent, offline runs: menus, a short match, a second start. Not run yet when this was written. |
+| `trial-runs.ps1` | Three hidden, silent, offline runs: menus, a short match, a second start. On a new save, run `menus` once or twice first: the gifts for the extra fighters come before the menus, and the match waits for the fighter select screen. The run is ended from outside, so its exit code says nothing. Look at the pictures: no error line does not mean that a match was played. |
 | `trial-all.ps1` | Copy, then build. |
 | `rc4-trial-plan.md` | The rules for that trial. |
 

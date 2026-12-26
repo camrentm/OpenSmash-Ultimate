@@ -77,11 +77,11 @@ function Play($name,[int]$seconds,$seq,$match){
  if($why){throw "stopped for $why"}}
 try{
  if(!(Test-Path "$Trial\build\ssbu.exe")){throw 'no built game'}
- $go='@movie 60 @until:2500-9000/30:A/120 60:SUP/30 20:SLEFT/18 30:A 90:PLUS 100:A @untilmark:module:lua2cpp_donkey:A+PLUS/40/6'   # (tools/dev/stutter_run.py)
+ $go='@movie 60 @until:780-810/60:A/120 60 '+((1..5|%{'40:SUP/12 20:A/6 40:PLUS/6'}) -join ' ')+' 20:A/6 @untilmark:module:lua2cpp_donkey:A+PLUS/40/6'   # (like tools/dev/stutter_run.py, but for a new save: A until the fighter select screen, about 794 draw calls, then the hand up to its small grid)
  # 1: only the way in, stopped at the main menu by the count of presses; 2: a match of 30 seconds, results, on; 3: like 1
  $menu=(1..14|%{'110:A/6'}) -join ' ';$after='@fight 2100 '+((1..45|%{'60:A/6'}) -join ' ')
  if($Only -match 'menus'){Play 'menus' 100 $menu ''}
- if($Only -match 'match'){Play 'match' 330 "$go $after" 'p1=mario,p2=donkey,p2=cpu,cpu=3,stage=battle_field,form=normal,rule=time,seconds=30,items=off'}
+ if($Only -match 'match'){Play 'match' 100 "$go $after" 'p1=mario,p2=donkey,p2=cpu,cpu=3,stage=battle_field,form=normal,rule=time,seconds=30,items=off'}
  if($Only -match 'second'){Play 'second' 100 $menu ''}
  "left running from the trial: $(@(Get-Process -EA SilentlyContinue|?{$_.Path -like "$Trial\*"}).Count)";Say 'done'
 }catch{Say "STOPPED: $($_.Exception.Message)";exit 5}finally{Drop $wait;Drop $mark}
