@@ -2883,6 +2883,7 @@ static void makers_start(void) {
  * skipped - and joins the skip list and its file, so no later start gives it to the driver.
  * What the unwinding leaves behind in the driver (memory of the compile; a lock, if it held one there) is not known:
  * the alternative was the end of the game. SSBU_VK_COMPILE_GUARD=0: as before (the landing takes the read). */
+#ifdef _WIN32
 int vk_landing_guard(int on);        /* gpu_vk_landing.c: this thread gives the driver a compile (1) / has it back (0: 1 if given up) */
 int vk_landing_gave_up(void *info);  /* (the __except filter: takes the fault of a compile given up, nothing else) */
 static volatile LONG64 vk_stat_gave_up;
@@ -2896,6 +2897,7 @@ static void compile_gave_up(void) {
                         "given up, and it is left out from now on (draws that need it are skipped; %s)\n",
                 sum, (unsigned long long)vs, (unsigned long long)ps, auto_skip_path[0] ? auto_skip_path : "SSBU_VK_AUTO_SKIP=0: this run only");
 }
+#endif
 /* SSBU_VK_PIPE_MEM_MB=<n>: a line for each pipeline during whose making the process grew by n MB or more (its sum and
  * programs, the growth, the time, the process's size after), to name the pipelines behind a climb like the one of
  * 2026-12-25 (an RTX 5070 Laptop, driver 596.49: 7 GB for 141 pipelines right after the menus'). The threads make
@@ -2947,6 +2949,7 @@ static DWORD WINAPI pipe_mem_watch(void *unused) {
 static __declspec(noinline) VkResult guarded_graphics_pipeline(VkPipelineCache cache, const VkGraphicsPipelineCreateInfo *pci, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
     u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
+#ifdef _WIN32
     vk_landing_guard(1);
     __try {
         r = vkCreateGraphicsPipelines(device, cache, 1, pci, NULL, p);
@@ -2954,12 +2957,16 @@ static __declspec(noinline) VkResult guarded_graphics_pipeline(VkPipelineCache c
         r = VK_ERROR_UNKNOWN;
     }
     if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
+#else   /* (no such crash is known of the Linux driver, and no landing is made there: gpu_vk_landing.c) */
+    r = vkCreateGraphicsPipelines(device, cache, 1, pci, NULL, p);
+#endif
     if (mem0) pipe_mem_line(mem0, t0);
     return r;
 }
 static __declspec(noinline) VkResult guarded_compute_pipeline(VkPipelineCache cache, const VkComputePipelineCreateInfo *cpi, VkPipeline *p) {
     volatile VkResult r = VK_ERROR_UNKNOWN;
     u64 mem0 = pipe_mem_mb() ? private_bytes() : 0, t0 = mem0 ? rt_clock_ns() : 0;
+#ifdef _WIN32
     vk_landing_guard(1);
     __try {
         r = vkCreateComputePipelines(device, cache, 1, cpi, NULL, p);
@@ -2967,6 +2974,9 @@ static __declspec(noinline) VkResult guarded_compute_pipeline(VkPipelineCache ca
         r = VK_ERROR_UNKNOWN;
     }
     if (vk_landing_guard(0)) { r = VK_ERROR_UNKNOWN; compile_gave_up(); }
+#else   /* (no such crash is known of the Linux driver, and no landing is made there: gpu_vk_landing.c) */
+    r = vkCreateComputePipelines(device, cache, 1, cpi, NULL, p);
+#endif
     if (mem0) pipe_mem_line(mem0, t0);
     return r;
 }
