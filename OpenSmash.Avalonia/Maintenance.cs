@@ -21,10 +21,16 @@ public sealed partial class MainWindow
     // Settings > Update > BUILD GAME + LAUNCHER (main's update:build). The game is built in place
     // (Windows: tools/rebuild-all.ps1 -GameOnly; elsewhere tools/build_game.py), then the launcher is rebuilt and
     // restarted by the same helper an update uses, when the .NET SDK is installed.
+    /// <summary>the same for an update that would begin by itself: nothing is said. The preparation of the shaders is no game, the update ends it</summary>
+    async Task<bool> GameBeside(Project p)=>_shaderCancel==null&&await Task.Run(()=>CompleteSave.GameRunning(p.Root));
     /// <summary>a game that another launcher or the script started, or that was open before this launcher, has the files: said, true</summary>
     async Task<bool> GameElsewhere()
     {
-        string root=RequireProject().Root;if(!await Task.Run(()=>CompleteSave.GameRunning(root)))return false;
+        string root=RequireProject().Root;bool ours=_shaderCancel!=null;
+        await EndShaders();   // (it runs the game's own program, and would be taken for a game that is open)
+        bool open=await Task.Run(()=>CompleteSave.GameRunning(root));
+        for(int i=0;open&&ours&&i<50;i++){await Task.Delay(100);open=await Task.Run(()=>CompleteSave.GameRunning(root));}   // (just ended, it may take a moment to leave)
+        if(!open)return false;
         if(!_closed)Surface.Alert("Close the game","Close the game, then try again.");
         return true;
     }
@@ -35,7 +41,7 @@ public sealed partial class MainWindow
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game, then try again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling||_shaderCancel!=null){Surface.Alert("Not done yet","Wait until this is done, then try again.");return;}
-        if(await GameElsewhere()||_updateBusy||Surface.OperationRunning||_closed)return;
+        if(await GameElsewhere()||_updateBusy||Surface.OperationRunning||_shaderCancel!=null||_closed)return;
         Surface.SetOperationLabel("Moving game files");Surface.OperationRunning=true;Surface.MovingStorage(target);string where="",failure="";
         using(WorksAlone())   // (WindowsChrome.cs)
         try{where=await Python("data_location.py","--move",target);}
@@ -49,7 +55,7 @@ public sealed partial class MainWindow
     {
         if(Surface.GameRunning||Surface.RoomGameRunning){Surface.Alert("Close the game","Close the game before building again.");return;}
         if(_updateBusy||Surface.OperationRunning||Surface.IsInstalling)return;
-        Surface.Confirm("Rebuild OpenSmash?","This can take from 30 minutes to a few hours, and you can't play until it's done.",()=>_=RebuildAll(),"Rebuild");
+        Surface.Confirm("Rebuild OpenSmash?","This takes about 10 minutes on a PC with 6 cores, longer on a slower one. You can't play until it's done.",()=>_=RebuildAll(),"Rebuild");
     }
     async Task RebuildAll()
     {
@@ -60,7 +66,7 @@ public sealed partial class MainWindow
         string script=p.PathIn("tools",p.Platform==DesktopPlatform.Windows?"rebuild-all.ps1":"build_game.py");
         if(!File.Exists(script)){Surface.Alert("Something went wrong",OpenSmash.Launcher.UiLocale.Format("This file is missing: {0}",script));return;}
         BeginUpdateWork();Surface.SetOperationLabel("Building the game");Surface.OperationRunning=true;Surface.InvalidateVisual();
-        string failure="";bool launcher=false;
+        string failure="";bool launcher=false;var vulkan=new VulkanPart();
         using(WorksAlone())   // (WindowsChrome.cs)
         try
         {
@@ -68,7 +74,7 @@ public sealed partial class MainWindow
             Command command=p.Platform==DesktopPlatform.Windows
                 ?new("powershell.exe",["-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",script,"-GameOnly"],p.Root)
                 :new(p.Python,["-u",script],p.Root);
-            await RunUpdateStep(command,"rebuild_all.log");
+            await RunUpdateStep(command,"rebuild_all.log",said:line=>vulkan.Line(p,line));
             launcher=CanBuildSharedLauncher()&&await DotnetSdkAvailable();
         }
         catch(Exception error){failure=error.Message;}
@@ -78,5 +84,6 @@ public sealed partial class MainWindow
         if(launcher){try{ScheduleLauncherBuildAndRestart();}catch(Exception error){Surface.Alert("The launcher was not updated",error.Message);}return;}
         Surface.SetProject(p);
         Surface.Alert("Game built","The game was rebuilt. The launcher was not: install the .NET 8 SDK to rebuild it, or use the release launcher.");
+        Surface.SayNoVulkan(vulkan);
     }
 }

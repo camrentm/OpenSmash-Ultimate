@@ -168,7 +168,7 @@ class SlowDiskTests(unittest.TestCase):
     setUp, module, key, current, make, names = (TidyTests.setUp, TidyTests.module, staticmethod(TidyTests.key), TidyTests.current,
                                                 TidyTests.make, staticmethod(TidyTests.names))
 
-    def build(self, free, seconds=0.2, files=8):
+    def build(self, free, seconds=0.2, files=8, patience=0.5):
         """A build that ends with `files` objects to store, one at a time, on a disk that takes `seconds` for each."""
         d = self.module('main', files=files)
         real, self.at_work, self.began = compact.compress, 0, []
@@ -179,7 +179,7 @@ class SlowDiskTests(unittest.TestCase):
             real(paths, *a, **kw)
             self.at_work -= 1
         t = self.make()
-        with mock.patch.object(tidy, 'SLICE', 1), mock.patch.object(tidy, 'PATIENCE', 0.5), \
+        with mock.patch.object(tidy, 'SLICE', 1), mock.patch.object(tidy, 'PATIENCE', patience), \
                 mock.patch.object(disk_room, 'free_gb', return_value=free), mock.patch.object(compact, 'compress', slow):
             t.finished(d)
             t0 = time.time()
@@ -246,7 +246,7 @@ class SlowDiskTests(unittest.TestCase):
             compact_dir.rmdir()
 
     def test_a_fast_disk_leaves_nothing(self):
-        d, t = self.build(free=50.0, seconds=0)
+        d, t = self.build(free=50.0, seconds=0, patience=60)   # (half a second was too little for the eight on a PC at work)
         self.assertEqual(self.stored(d), [True] * 8)
         self.assertFalse(self.note())
         self.assertNotIn('slow', self.said[-1])
@@ -326,13 +326,20 @@ class SmallerStepsTests(unittest.TestCase):
             self.assertTrue(glslang_lib.fetch())
 
 
-@unittest.skipUnless(sys.platform == 'win32', 'the Windows build')
+@unittest.skipUnless(sys.platform in ('win32', 'darwin'), 'the Windows and the macOS build')
 class DiskRoomTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tree = tmp.name
         (Path(self.tree) / 'build' / 'occ').mkdir(parents=True)
+
+        self.on('win32')
+
+    def on(self, system):
+        system = mock.patch.object(sys, 'platform', system)
+        system.start()
+        self.addCleanup(system.stop)
 
     def before(self, free, share, clang, compressing=True):
         """What the player is told, None when the build goes on."""
@@ -356,6 +363,17 @@ class DiskRoomTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'SSBU_DISK_ROOM': '0'}):
             self.assertIsNone(self.before(0.1, 1, True))
 
+    def test_on_a_mac(self):
+        """Only a build that clang makes: the installer has asked for what the other one takes."""
+        self.on('darwin')
+        self.assertIsNone(self.before(0.1, 1, False))
+        self.assertIsNone(self.before(9.1, 1, True))
+        said = self.before(5, 1, True)
+        self.assertIn('needs 9.0 GB', said)
+        self.assertIn('could not run on this Mac,', said)
+        self.assertIn('needs 12.0 GB', self.before(5, 1, True, compressing=False))
+        self.assertIsNone(self.before(3.1, 0.2, True))
+
     def test_what_the_player_reads(self):
         (Path(self.tree) / 'build' / 'occ' / 'blocked.txt').write_text('during the build: [WinError 4551] blocked\n', encoding='utf-8')
         said = self.before(3.1, 1, True)
@@ -376,7 +394,7 @@ class DiskRoomTests(unittest.TestCase):
                     build_game.run(['x'], 'the usual words')
             return str(e.exception)
         self.assertEqual(run(disk_room.EXIT, 3.0, 'free 4 GB'), 'free 4 GB')
-        self.assertEqual(run(disk_room.EXIT, 3.0), 'the usual words')
+        self.assertEqual(run(disk_room.EXIT, 3.0), disk_room.FULL if build_game.MACOS else 'the usual words')   # (a Mac's steps end so when the disk was full)
         self.assertEqual(run(1, 3.0, 'old words'), 'the usual words')
 
     def test_a_full_disk(self):

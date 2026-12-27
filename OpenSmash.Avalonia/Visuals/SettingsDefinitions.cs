@@ -116,7 +116,7 @@ void InitializeSettings() {
             {
                 case "preload_shaders": row.Action = "settings:shaders"; break;
                 case "game_files": row.Action = "settings:game"; break;
-                case "renderer" when RowsOf != DesktopPlatform.Windows: (row.Values, row.Labels) = (["auto", "vulkan"], ["Auto", "Vulkan"]); break;   // (Direct3D 11 is Auto there: runtime/renderer.h renderer_parse)
+                case "renderer" when RowsOf == DesktopPlatform.Linux: row.Labels = ["Auto", "DXVK (Direct3D 11)", "Vulkan"]; break;   // (Auto: Vulkan, and by itself DXVK where Vulkan cannot)
                 case "region": (row.Values, row.Labels) = ([OpenSmash.Core.ServerRegion.Auto, .. spec.Values], ["Closest", .. spec.Labels]); break;   // (the measured one, as with no region chosen)
                 case "overlay": (row.Values, row.Labels) = (["0", "1", "2"], ["Off", "FPS", "Details"]); break;   // (the frame rate and its graph; with F2's details: runtime/gpu_overlay.c hud)
                 case "hide_cursor": row.Labels = new[] { "On", "Off" }; break;   // ("When idle" or "Never" is on or off, and its help line says when)
@@ -124,8 +124,9 @@ void InitializeSettings() {
             return row;
         }
 
-        string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key == "reports" && Community is { SignedIn: false, Resuming: false, Unreachable: false } ? "Only sent while you are signed in."   // (CrashReport.cs SendIfAnyAsync; the row still counts: it stops the setup errors too, which need no account)
+        string SettingHelp(string key) => key.StartsWith("arena") ? ArenaSettingHelp(key) : key is "reports" or "telemetry" && Community is { SignedIn: false, Resuming: false, Unreachable: false } ? "Only sent while you are signed in."   // (CrashReport.cs SendIfAnyAsync; the row still counts: it stops the setup errors too, which need no account)
              : key == "menu_sounds" && SoundsOn && GetSetting("volume") == "0" ? "Silent while Volume is 0."   // (they are as loud as the game: MenuSounds.cs)
+             : key == "renderer" && RowsOf == DesktopPlatform.Linux ? "Choose DXVK if the picture is wrong."
              : key == "hide_cursor" ? "When idle" : key == "aspect" && !_wideOnline ? "Online matches are always 16:9." : SettingCatalog.Help(key);
         bool _wideOnline;   // (the game menu's experimental "Ultrawide online", which is what keeps another shape there: runtime/gpu_display.c display_aspect_take)
         // An On / Off row: Off and On beside each other, like the other choices (DetailsArtwork.cs); a click beside them flips it
@@ -134,6 +135,8 @@ void InitializeSettings() {
         public Func<bool> ShadersPending {get;set;}=()=>false;
         /// <summary>(v0.5.0) the server region was saved here</summary>
         public event Action RegionChangedRequested;
+        /// <summary>another renderer was saved here: its shaders are other ones (MainWindow.ShaderGate.cs)</summary>
+        public event Action RendererChanged;
         /// <summary>(v0.5.0) the regions were measured: the row shows the pick ("Closest (Europe)")</summary>
         public void RegionMeasured() { _fileAnswers = null; InvalidateVisual(); }
         // (the Online rows a lobby choice does not use are not shown at all - OpenSmash.Core.OnlineSettings.Listed: the official
@@ -142,8 +145,10 @@ void InitializeSettings() {
         bool SettingVisible(string key)=>key is "code" or "server" or "direct" or "region" or "name" or "net_ping" or "online_delay" || key.StartsWith("room_")
             ? OpenSmash.Core.OnlineSettings.Listed(key, _iniValues.GetValueOrDefault("lobby", OpenSmash.Core.OnlineSettings.Official), OwnOfficial())
             : key=="aspect" ? RowsOf!=DesktopPlatform.MacOS   // (the wider shapes are not on macOS yet: gpu_display.c display_shape_locked)
-            : key is "gpu" or "renderer" ? RowsOf==DesktopPlatform.Windows   // (picked there only: Linux always draws through DXVK, macOS through Metal; the game's own menu leaves the card out too)
-            : key!="preload_shaders"||_shaderUi||ShadersWanted();
+            : key=="renderer" ? RowsOf!=DesktopPlatform.MacOS   // (macOS always draws through Metal)
+            : key=="telemetry" ? RowsOf==DesktopPlatform.Windows   // (sent from Windows only, as ever: MainWindow.Account.cs)
+            : key=="gpu" ? RowsOf==DesktopPlatform.Windows   // (picked there only; the game's own menu leaves the card out too)
+            : key!="preload_shaders"||ShadersWanted();
         // What the rows ask of the files (the shaders' marker, the server an install names as its own official one, the closest region's name): looked up
         // again every few seconds or after a change here, not for every row of every frame, as Versions() (SettingsInstall.cs).
         (double At, bool Own, bool Shaders, string Closest)? _fileAnswers;
@@ -176,7 +181,7 @@ void InitializeSettings() {
 
         string ShownValue(Setting s)
         {
-            if (s.Key == "preload_shaders") return _shaderUi ? "Cancel compilation" : "Compile shaders";
+            if (s.Key == "preload_shaders") return "Compile shaders";
             if (s.Key == "game_files") return "Open setup";
             if (s.Key.StartsWith("arena_") || IsArenaRow(s.Key) && s.Action != null) return ArenaSettingButton(s.Key);
             string v = _iniValues.GetValueOrDefault(s.Key, s.Text || s.Slider || s.Values.Length == 0 ? "" : s.Values[0]);
@@ -336,7 +341,7 @@ void InitializeSettings() {
                 _iniValues[key] = Math.Max(least, int.TryParse(_iniValues[key], out int n) ? n : 0).ToString(System.Globalization.CultureInfo.InvariantCulture);
             _iniValues["window_size"] = _iniValues["width"] + "x" + _iniValues["height"];
             _iniValues["renderer"] = SettingDefaults.RendererShown(D("renderer"), OpenSmash.Core.IniFile.Value(display, null, "renderer_menu", last: true));   // (#429)
-            if (RowsOf != DesktopPlatform.Windows && _iniValues["renderer"] == "direct3d11") _iniValues["renderer"] = "auto";   // (the same there)
+            if (RowsOf == DesktopPlatform.MacOS && _iniValues["renderer"] == "direct3d11") _iniValues["renderer"] = "auto";   // (the same there)
             // (the in-game menu's own settings: SettingDefaults.MenuTable)
             _iniValues["language"] = SettingDefaults.Language(D("language"));
             _iniValues["aspect"] = D("aspect");
@@ -344,10 +349,7 @@ void InitializeSettings() {
             string delayFile = Project.ConfigFile("online_delay.txt");
             _iniValues["online_delay"] = SettingDefaults.OnlineDelay(File.Exists(delayFile) ? FirstLine(delayFile) : SettingDefaults.OfFile("online_delay.txt"));
             _iniValues["keyboard_player"] = SettingsAsGame.Used("keyboard_player", IniValue(pads, "general", "keyboard_player") ?? SettingDefaults.Of("keyboard_player"));
-            // (controllers always work in the background: an Off saved by the Windows launcher ends here)
-            // (a file that cannot be written now is left: this is only read here, and the rest of the page still has to be)
-            if (IniValue(pads, "general", "background")?.Trim() == "0")
-                try { SetIni(pads, "general", "background", "1"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // (controllers in the background: no row here; what the game's menu or an earlier launcher saved stays as it is)
             _iniValues["menu_sounds"] = SoundsOn ? "on" : "off";   // (MenuSounds.cs)
             // online_server.txt is the truth (the game's settings menu writes it too); launcher.ini only remembers the
             // code and the server typed here, for when that choice is picked again.
@@ -376,6 +378,7 @@ void InitializeSettings() {
             // (Privacy: config/crash_reports.txt and setup_reports.txt, "off" stops each; no file is on, as on Windows)
             _iniValues["reports"] = PrivacyOff(OpenSmash.Core.SetupReport.CrashSettingFile) ? "off" : "on";
             _iniValues["setup_reports"] = OpenSmash.Core.SetupReport.SettingOn(Project.Root) ? "on" : "off";
+            _iniValues["telemetry"] = OpenSmash.Core.PerfReport.Enabled(Project.Root) ? "on" : "off";
             // (the save before each start: OpenSmash.Core CompleteSave.cs, on with no file)
             _iniValues["complete_save"] = OpenSmash.Core.CompleteSave.SettingOn(Project.Root) ? "on" : "off";
             _iniValues["unlock_fighters"] = OpenSmash.Core.CompleteSave.UnlockSettingOn(Project.Root) ? "on" : "off";
@@ -440,9 +443,10 @@ void InitializeSettings() {
                 File.WriteAllText(Path.Combine(Project.Root, "config", OpenSmash.Core.SetupReport.CrashSettingFile), _iniValues.GetValueOrDefault("reports", "on") == "off" ? "off\n" : "on\n");
             }
             if (_changedSettings.Contains("setup_reports")) OpenSmash.Core.SetupReport.SetSetting(Project.Root, _iniValues.GetValueOrDefault("setup_reports", "on") != "off");
+            if (_changedSettings.Contains("telemetry")) OpenSmash.Core.PerfReport.SetEnabled(Project.Root, _iniValues.GetValueOrDefault("telemetry", "on") != "off");
             if (_changedSettings.Contains("complete_save")) OpenSmash.Core.CompleteSave.SetSetting(Project.Root, _iniValues.GetValueOrDefault("complete_save", "on") != "off");
             if (_changedSettings.Contains("unlock_fighters")) OpenSmash.Core.CompleteSave.SetUnlockSetting(Project.Root, _iniValues.GetValueOrDefault("unlock_fighters", "on") != "off");
-            bool regionChanged = _changedSettings.Contains("region");
+            bool regionChanged = _changedSettings.Contains("region"), rendererChanged = _changedSettings.Contains("renderer");
             if (regionChanged) OpenSmash.Core.ServerRegion.SetSetting(Project.Root, _iniValues.GetValueOrDefault("region", OpenSmash.Core.ServerRegion.Auto));
             string launcherIni = Project.ConfigFile("launcher.ini");
             // (the room's rows: config/yuzu_client.json once all three are valid - YuzuRoomSettings.Save; until then kept here,
@@ -457,6 +461,7 @@ void InitializeSettings() {
             _changedSettings.Clear();   // (written: the game's later changes stay)
             _settingsStamp = SettingsFilesStamp();   // (what was just written is what the page shows)
             if (roomPending) _changedSettings.UnionWith(RoomFileKeys);
+            if (rendererChanged) RendererChanged?.Invoke();
             if (regionChanged) RegionChangedRequested?.Invoke();   // (MainWindow.Discord.cs: measured when Auto, the lobby asked again)
             if (serverChanged && !serverReady) _changedSettings.UnionWith(["lobby", "code", "server"]);
             // (only when changed here: a stale copy once hid the lobby the game's menu had picked)

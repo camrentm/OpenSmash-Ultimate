@@ -98,13 +98,16 @@ namespace OpenSmash.Core
 
         /// <summary>what identifies the player or the PC removed from a text (paths, user and PC names, tickets, long
         /// signatures, internet addresses but the rooms' own 10.x, e-mail addresses)</summary>
-        public static string Clean(string t, params string[] paths)
+        public static string Clean(string t, params string[] paths) => CleanOn(Environment.MachineName, t, paths);
+
+        /// <summary>(for the tests: the PC's name given)</summary>
+        public static string CleanOn(string pc, string t, params string[] paths)
         {
             var words = new List<KeyValuePair<string, string>>();
             void Add(string w, string to) { if (!string.IsNullOrEmpty(w) && w.Length >= 3) words.Add(new KeyValuePair<string, string>(w, to)); }
             foreach (var p in paths) Add(p?.TrimEnd('\\', '/'), "<install>");
             Add(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "<home>");
-            Add(Environment.UserName, "<user>"); Add(Environment.MachineName, "<pc>");
+            Add(Environment.UserName, "<user>"); if (pc != null && !pc.All(char.IsAsciiDigit)) Add(pc, "<pc>");   // (a Mac named by its address, "192": it made "<pc>0x1080" of 1920x1080, and digits alone name nobody)
             foreach (var w in words.OrderByDescending(w => w.Key.Length))
             {
                 t = Regex.Replace(t, Regex.Escape(w.Key), w.Value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -151,9 +154,9 @@ namespace OpenSmash.Core
                    Encoding.UTF8.GetString(b, bStart, b.Length - bStart);
         }
 
-        /// <summary>what a cut play log keeps of its middle: each rollback fight's start, its pace every ten seconds, its long waits, its
+        /// <summary>what a cut play log keeps of its middle: each rollback fight's start, its pace every ten seconds, its long waits, the generators compared, its
         /// slow catch-ups and its end (runtime/hle_rb_core.c). A test log of 23/12 had two of its three fights in the part left out.</summary>
-        public static readonly Regex FightLines = new Regex(@"^(\d\d:\d\d:\d\d\.\d{3} )?\[rb\] (fight start: fight|net pace,|long waits?\b|slow catch-up|loop mode done|time sync:|report: |net mode \(player|net mode: (\d+ players,|the link then|player \d+ is gone|DESYNC|logic frame \d+))",
+        public static readonly Regex FightLines = new Regex(@"^(\d\d:\d\d:\d\d\.\d{3} )?\[rb\] (fight start: fight|net pace,|long waits?\b|slow catch-up|loop mode done|time sync:|net info\b|  (global|script) generator|report: |net mode \(player|net mode: (\d+ players,|the link then|player \d+ is gone|DESYNC|logic frame \d+))",
             RegexOptions.CultureInvariant);
 
         // the lines from `from` to the end part that keep names, most bytes with their mark, the newest ones when there are more. The end part
@@ -232,12 +235,12 @@ namespace OpenSmash.Core
             var pending = Pending(root, startedUtc, exitCode, windows, mac, Environment.GetEnvironmentVariable(ExitCodeReport.Variable), StoppedFromStable);
             if (pending == null) return false;
             Interlocked.Increment(ref sending);
-            try { return await SendAsync(pending.Value, account, root, enabled, commit, log, logPath, windows, mac, pid, startedUtc); }
+            try { return await SendAsync(pending.Value, account, root, startedUtc, pid, enabled, commit, log, logPath, windows, mac); }
             finally { Interlocked.Decrement(ref sending); }
         }
 
-        static async Task<bool> SendAsync((string Kind, string File, int? ExitCode) pending, Account account, string root, bool enabled, string commit, Action<string> log,
-                                          string logPath, bool windows, bool mac, int? pid, DateTime startedUtc)
+        static async Task<bool> SendAsync((string Kind, string File, int? ExitCode) pending, Account account, string root, DateTime startedUtc, int? pid, bool enabled, string commit, Action<string> log,
+                                          string logPath, bool windows, bool mac)
         {
             string file = pending.File;
             string playLog = logPath ?? Path.Combine(root, "build", "play.log");

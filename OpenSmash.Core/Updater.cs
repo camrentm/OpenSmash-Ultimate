@@ -43,6 +43,12 @@ namespace OpenSmash.Core
         /// <summary>a pre-release of a version ("0.6.4-rc.2"); a local build (0.0.0-dev) is none</summary>
         public static bool IsPreRelease(SemVer v) => v != null && v.IsPreRelease && (v.Major | v.Minor | v.Patch) != 0;
 
+        /// <summary>"TEST VERSION 0.6.4-rc.5" for a pre-release, null for any other: the top bar and the window's title</summary>
+        public static string TestLabel => IsPreRelease(Current) ? "TEST VERSION " + Current : null;
+
+        /// <summary>a window's title, with the test version's name behind it</summary>
+        public static string WindowTitle(string name) => TestLabel == null ? name : name + " - " + TestLabel;
+
         /// <summary>(0.6.4) the commit this launcher was built from (release.yml: -p:OpenSmashCommit), null for another build. In
         /// a release it is also the commit of the files that belong to it (StaleGame: said when they are another version's)</summary>
         public static string OwnCommit
@@ -120,6 +126,122 @@ namespace OpenSmash.Core
             catch { return null; }
         }
 
+        /// <summary>what the installer is told of the release: OPENSMASH_RELEASE_TAG when this copy's sources are its commit (the
+        /// game as a library of its own and the release's prebuilt runtime); nothing for another commit, a git checkout, updates off.
+        /// (0.6.4) a pre-release's launcher: its own release first (its files are here after a first start), also when a newer one
+        /// is out: files, runtime and launcher of one version, then the update. firstBuild: a folder of another version, never
+        /// built, with this launcher put in it: OPENSMASH_UPDATE_COMMIT too, so the installer brings its files to the release
+        /// first (Step-Update) and no old game is built under this version's number. The release's lobby is written here.
+        /// Throws when GitHub cannot be reached.</summary>
+        public static async Task<System.Collections.Generic.Dictionary<string, string>> ForInstallerAsync(string root, bool firstBuild)
+        {
+            var said = new System.Collections.Generic.Dictionary<string, string>();
+            if (Off || Directory.Exists(Path.Combine(root, ".git"))) return said;
+            bool pre = IsPreRelease(Current);
+            string have = InstalledCommit(root);
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(pre ? 30 : 15));
+            Release r = null;
+            if (pre) { try { r = await Releases.OwnAsync(limit.Token).ConfigureAwait(false); } catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException) { } }
+            if (r == null || r.Commit != have) r = await Releases.LatestAsync(Channel(root), limit.Token).ConfigureAwait(false) ?? r;
+            if (r == null || have == null) return said;
+            if (r.Commit != have)
+            {
+                if (!firstBuild || !pre || Current > r.Version) return said;
+                said["OPENSMASH_UPDATE_COMMIT"] = r.Commit;
+            }
+            said["OPENSMASH_RELEASE_TAG"] = r.Tag;
+            WriteLobby(r, root);
+            return said;
+        }
+
+        /// <summary>(0.6.4, Linux and macOS) the commit a pre-release's launcher has its folder brought to at every set-up: its own release's, or
+        /// the newest it may have when that one was taken back; null: nothing to say (a final version's launcher, a build that is not
+        /// published, a git checkout, updates off). Without it the installer took the latest stable release, or main (0.6.4-rc.5 on a
+        /// folder of November: v0.6.3's files and installer). Throws when GitHub does not answer and the folder is another version's.</summary>
+        public static async Task<string> OwnSourcesAsync(string root)
+        {
+            if (Off || !IsPreRelease(Current) || Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git")) || InstalledCommit(root) == null) return null;
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                string have = InstalledCommit(root);
+                var own = await Releases.OwnAsync(limit.Token).ConfigureAwait(false);
+                if (own?.Commit == have) return have;
+                Release newest = null;
+                try { newest = await Releases.LatestAsync(Channel(root), limit.Token).ConfigureAwait(false); }
+                catch (Exception e) when (own != null && (e is System.Net.Http.HttpRequestException or IOException or OperationCanceledException)) { }
+                if (newest?.Commit == have) return null;   // (a newer test version's folder is not taken back)
+                bool? newer = await Releases.NewerThanAsync(Current, have, limit.Token).ConfigureAwait(false);   // (nor one between this launcher's and the newest)
+                if (newer == true || newer == null && SameVersion(root)) return null;
+                var r = own ?? newest;
+                return r == null || Current > r.Version ? null : r.Commit;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException or OperationCanceledException)
+            {
+                if (SameVersion(root)) return null;
+                throw new InvalidOperationException(OlderFiles, e);
+            }
+        }
+        const string OlderFiles = "This folder's files are an older version's, and GitHub did not answer. Check your internet connection, then press Resume.";
+
+        /// <summary>(0.6.4, Linux) the commit an older folder is brought to before its set-up runs, for a final version's launcher too: the
+        /// newest release's, as that set-up would take it itself, or this launcher's own where that one is older; null: nothing to
+        /// say. Throws when GitHub does not answer.</summary>
+        public static async Task<string> NewestSourcesAsync(string root)
+        {
+            string have = InstalledCommit(root);
+            if (Off || (Current.Major | Current.Minor | Current.Patch) == 0 || have == null || Directory.Exists(Path.Combine(root, ".git")) || File.Exists(Path.Combine(root, ".git"))) return null;
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            try
+            {
+                var r = await Releases.LatestAsync(Channel(root), limit.Token).ConfigureAwait(false);
+                if (r == null || Current > r.Version) r = await Releases.OwnAsync(limit.Token).ConfigureAwait(false);
+                return r == null || r.Commit == have ? null : r.Commit;
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or IOException or OperationCanceledException) { throw new InvalidOperationException(OlderFiles, e); }
+        }
+
+        static bool SameVersion(string root)
+        {
+            string f = Path.Combine(root, "tools", "release_version.txt");   // ("0.6.4", for its pre-releases too)
+            return File.Exists(f) && Current.ToString().Split('-')[0] == File.ReadAllText(f).Trim();
+        }
+
+        /// <summary>(0.6.4) a pre-release's launcher started outside the OpenSmash folder (from Downloads) while that folder's own
+        /// OpenSmash.exe is older: there is that launcher's version, "" or null when it says none. The game's files would go to
+        /// the pre-release, and the older launcher, started from its shortcut the next time, would take them back.</summary>
+        public static bool TakesOver(SemVer me, string there) => IsPreRelease(me) && (!SemVer.TryParse(there, out var old) || me > old);
+
+        /// <summary>the version the OpenSmash.exe in folder says, null without one</summary>
+        public static string LauncherVersion(string folder)
+        {
+            string exe = Path.Combine(folder, "OpenSmash.exe");
+            try { return File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe).ProductVersion ?? "" : null; }
+            catch { return ""; }
+        }
+
+        /// <summary>this launcher in the place of folder's OpenSmash.exe (the one of before: OpenSmash.exe.old, deleted at the
+        /// next start); throws when it cannot, with the old one back in its place</summary>
+        public static void PutLauncher(string folder, string self)
+        {
+            string exe = Path.Combine(folder, "OpenSmash.exe"), old = exe + ".old", fresh = exe + ".new";
+            File.Copy(self, fresh, true);
+            bool was = File.Exists(exe);
+            try { if (was) File.Move(exe, old, true); }
+            catch { try { File.Delete(fresh); } catch { } throw; }
+            try { InstallFiles.Move(fresh, exe); }
+            catch { if (was) File.Move(old, exe, true); throw; }
+        }
+
+        /// <summary>the PC's variables that send a Python to other modules or start it differently, off for this program and what
+        /// it starts (the tools, the game's Mods menu); the installer does the same (install_opensmash.ps1, Clear-PythonVariables)</summary>
+        public static void ClearPythonVariables()
+        {
+            foreach (string name in new[] { "PYTHONHOME", "PYTHONPATH", "PYTHONPLATLIBDIR", "PYTHONSAFEPATH", "PYTHONSTARTUP", "PYTHONEXECUTABLE",
+                "PYTHONINSPECT", "PYTHONOPTIMIZE", "PYTHONCASEOK", "PYTHONWARNINGS", "PYTHONVERBOSE" })
+                Environment.SetEnvironmentVariable(name, null);
+        }
+
         /// <summary>an update of the game that began and did not end well (the launcher writes it, the installer's success removes it)</summary>
         public static string PendingMarker(string root) => Path.Combine(root, "config", "update-game-build.pending");
 
@@ -167,7 +289,9 @@ namespace OpenSmash.Core
             File.WriteAllBytes(me + ".new", exe);
             if (File.Exists(me + ".old")) File.Delete(me + ".old");
             File.Move(me, me + ".old");
-            File.Move(me + ".new", me);
+            // (0.6.4: refused here - an antivirus reading the new one - there was no launcher left)
+            try { InstallFiles.Move(me + ".new", me, null, cancel); }
+            catch { RestoreOld(me); throw; }
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(me, (UnixFileMode)0b111_101_101);
             foreach (var other in otherCopies.Where(o => o != null && File.Exists(o) && !string.Equals(Path.GetFullPath(o), Path.GetFullPath(me), StringComparison.OrdinalIgnoreCase)))
                 try { File.WriteAllBytes(other, exe); } catch { }
@@ -199,7 +323,8 @@ namespace OpenSmash.Core
         public static async Task FirstInstallAsync(Release r, string root, Action<string> say, CancellationToken cancel = default, IProgress<double> progress = null)
         {
             say?.Invoke("Downloading OpenSmash " + r.Version + "...");
-            byte[] zip = await Releases.GetAsync(r.SourceZipUrl, cancel, null, progress);
+            byte[] zip = null;
+            await Downloads.Tried(async () => zip = await Releases.GetAsync(r.SourceZipUrl, cancel, null, progress), cancel);
             say?.Invoke("Unpacking...");
             Unpack(zip, root);
             // (the commit, as the installer's own updater records it: the next update knows where the sources are)

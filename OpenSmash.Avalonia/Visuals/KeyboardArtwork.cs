@@ -33,7 +33,7 @@ internal sealed class KeyMap(string iniPath)
     static (int Code, string Name, string Print)[] Marks => [(0xBA, "Semicolon", ";"), (0xBB, "Equals", "="), (0xBC, "Comma", ","), (0xBD, "Minus", "-"), (0xBE, "Period", "."), (0xBF, "Slash", "/"), (0xC0, "Grave", "`"), (0xDB, "LBracket", "["), (0xDC, "Backslash", "\\"), (0xDD, "RBracket", "]"), (0xDE, "Quote", "'")];
 
     readonly PadFile file = new(iniPath);
-    string read = "\0"; Dictionary<string, int[]> keys = []; bool leverless, said; string player = "0";   // (said: the file has a movement line)
+    string read = "\0"; Dictionary<string, int[]> keys = []; bool leverless, said; string player = "1";   // (said: the file has a movement line)
     public string? Capturing { get; private set; }
     public string Status { get; private set; } = "";
     public string About { get; private set; } = "";   // (the button that is about)
@@ -60,17 +60,18 @@ internal sealed class KeyMap(string iniPath)
     {
         string text = file.Text(); if (text == read) return;
         read = text; var all = PadProfile.Sections(text);
-        player = int.TryParse(all.GetValueOrDefault("general")?.GetValueOrDefault("keyboard_player"), out int n) && n is >= 1 and <= 8 ? n.ToString() : "0";
+        string? plays = all.GetValueOrDefault("general")?.GetValueOrDefault("keyboard_player");
+        player = plays == null ? SettingDefaults.Of("keyboard_player") : int.TryParse(plays, out int n) && n is >= 1 and <= 8 ? n.ToString() : "0";
         said = all.GetValueOrDefault("keyboard")?.ContainsKey("movement") == true;
         (leverless, var own) = InUse(all);
         keys = Buttons.ToDictionary(b => b, b => KeysOf(own, b, leverless));
     }
-    /// <summary>the set of keys the game uses with this file, and its lines (hle_pad.c config_set): [leverless], unless another
-    /// movement is chosen or the file is from before there was a choice and has keys of its own</summary>
+    /// <summary>the set of keys the game uses with this file, and its lines (hle_pad.c config_set): [keyboard], unless leverless
+    /// is chosen as its movement</summary>
     public static (bool Leverless, Dictionary<string, string> Own) InUse(Dictionary<string, Dictionary<string, string>> all)
     {
         var old = all.GetValueOrDefault("keyboard") ?? [];
-        bool lever = old.TryGetValue("movement", out string? how) ? how.Trim().Equals("leverless", StringComparison.OrdinalIgnoreCase) : !Lines.Any(old.ContainsKey);
+        bool lever = old.TryGetValue("movement", out string? how) && how.Trim().Equals("leverless", StringComparison.OrdinalIgnoreCase);
         return (lever, lever ? all.GetValueOrDefault("leverless") ?? [] : old);
     }
     /// <summary>every name a key's line can have</summary>
@@ -84,8 +85,6 @@ internal sealed class KeyMap(string iniPath)
         string? line = own.GetValueOrDefault(b) ?? b switch { "LSTICK" => own.GetValueOrDefault("STICK_L"), "RSTICK" => own.GetValueOrDefault("STICK_R"), _ => null };
         return (line ?? (leverless ? Leverless : Standard).GetValueOrDefault(b, "none")).Split(',').Select(Code).Where(c => c != 0).Take(4).ToArray();
     }
-    /// <summary>each button's first key with these lines of its set (0: none; ArenaPads.cs)</summary>
-    public static IEnumerable<(string Button, int Key)> FirstKeys(Dictionary<string, string> own, bool leverless) => Buttons.Where(b => b is not ("WALK" or "MODX" or "MODY")).Select(b => (b, KeysOf(own, b, leverless).FirstOrDefault()));
     public int[] Keys(string button) { Read(); return keys[button]; }
     public string Shown(string button) => string.Join(" / ", Keys(button).Select(k => k switch { 8 => "Back ", 37 => "\u2190", 38 => "\u2191", 39 => "\u2192", 40 => "\u2193", _ => Printed(k) }));   // (Back and the arrows: as they are printed on the drawn keys)
     static string Printed(int code) => Marks.FirstOrDefault(m => m.Code == code).Print ?? UiLocale.Text(Name(code));
@@ -113,7 +112,7 @@ internal sealed class KeyMap(string iniPath)
     public void StepPlayer(int way) { About = ""; int to = ((int.Parse(Player) + way) % 9 + 9) % 9; Write("general", "keyboard_player", to.ToString(), to == 0 ? "The keyboard does not play." : UiLocale.Format("The keyboard plays as player {0}.", to)); }
     public void Reset()
     {
-        About = ""; string text = PadProfile.Set(file.Text(), "keyboard", "movement", null);   // (the default is [leverless], as without a file)
+        About = ""; string text = PadProfile.Set(file.Text(), "keyboard", "movement", null);   // (the default is [keyboard], as without a file)
         foreach (string part in new[] { "keyboard", "leverless" }) foreach (string b in Lines) text = PadProfile.Set(text, part, b, null);
         Save(text, "Keyboard reset.");
     }

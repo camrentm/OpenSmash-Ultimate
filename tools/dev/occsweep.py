@@ -3,7 +3,7 @@
 own C statements, with a record of what the runs reached.
 
 Usage: occsweep.py <dump folder> --work DIR [--modules main,sdk,...|all] [--rounds 8] [--states 16] [--jobs 12]
-                   [--source occ_opt.c] [--only addr,...] [--max N] [--minutes N] [--resume] [--clang 0|1] [--fault store|load]
+                   [--source occ_opt.c] [--only addr,...] [--max N] [--minutes N] [--resume] [--clang 0|1] [--fault store|load] [--sysv 1]
 
 tools/dev/occtest.py compares a sample of the functions with clang's code. This one leaves none out: the reference needs no
 compile of the functions (occsweep.c interprets the guest code; only the distinct statements are compiled), so a module
@@ -16,10 +16,13 @@ round has an entry (occ_opt.c, In.enter) at some of the blocks not yet run and o
 taken with everything in the context and any flags, as the interpreter starts there too. An entry changes the code of its
 own block's head and of the jumps to it, so what a run did in the block it started in does not count; the blocks after it are
 as they are in the game.
---clang 1: not occ's code but clang's, of the C the build gives it (/O2) with the generator's switches of the environment
+--clang 1: not occ's code but clang's, of the C the build gives it (/O2, or --level Od: the files compiled unoptimised, occ_build.unplayed) with the generator's switches of the environment
 (SSBU_VCACHE, SSBU_ICACHE); 0 the same with both off. Runs start at functions only (the rounds before --turning's), and one that
 ends at a bad access without all being the same there says nothing: clang may drop a load nobody needs and move others. --fault: the C spoilt, one store or read back of
 tools/vcache.py left out in each function that has one.
+--sysv 1: the code of the Linux build, run here: occ_opt.c's System V convention in a Windows object, and every function it
+calls or that calls it declared so (sysv_abi). What that leaves out is Linux's own: the ELF file, its unwind data and the way
+an exception comes to a landing pad (tools/dev/occelf.py, occ_linux_eh.py).
 --minutes: no new round after that long; what is known is kept in <work>/<module>/state.npz, and --resume goes on from it.
 Printed: the functions run, the share of instructions and of branch ways that a run which agreed went over, and every
 difference. A function the scripts have in common is checked once. Exit code 0: no difference, and every module done with. A program that ends in a function counts as a difference there; one
@@ -45,6 +48,7 @@ XFER = ("SSBU_REGCACHE", "SSBU_DYNAMIC_JUMPS", "SSBU_FLAGS_XFER")
 import cc
 import occ
 import occ_opt
+from occtest import as_built
 
 NUMBER = re.compile(r"(?<![\w.])(?<![pP][+-])(0x[0-9A-Fa-f]+|\d+)(ull|ll|u|)(?![\w.])")
 KIND = {"ull": "p[{}]", "ll": "(i64)p[{}]", "u": "(u32)p[{}]", "": "(int)p[{}]"}
@@ -56,6 +60,7 @@ if CLANG is not None:
     if not CLANG:
         os.environ.pop("SSBU_VCACHE", None)
         os.environ.pop("SSBU_ICACHE", None)
+SYSV = "--sysv" in sys.argv and sys.argv[sys.argv.index("--sysv") + 1] == "1"
 templates, constant = {}, set()   # statement with its numbers as arguments -> name; those that must keep them
 
 
@@ -66,6 +71,13 @@ def arg(name, default=None):
 def write(path, text):
     with open(path, "w", newline="\n") as f:
         f.write(text)
+
+
+def nans(r):
+    """The environment of round r's programs: in every fourth, half of the numbers are NaNs (occtest_calls.c, a_nan), so the NaN helper is
+    entered with one or both operands so, from every place that calls it."""
+    env = {k: v for k, v in os.environ.items() if k != "OCCSWEEP_NANS"}
+    return dict(env, OCCSWEEP_NANS="1") if r % 4 == 3 else env
 
 
 def shape(text):
@@ -80,19 +92,30 @@ def shape(text):
     return NUMBER.sub(out, text), nums
 
 
-_mods = {}
+def abi_header(folder):
+    """recomp.h with the functions occ's code calls, and those it writes, in the System V convention: before the runtime's own."""
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(cc.RUNTIME, "recomp.h"), encoding="utf-8") as f:
+        text = f.read()
+    for old in ("typedef void GuestFn(Cpu *);", "GuestFn *rt_lookup(u64 guest_addr);", "_Noreturn void rt_trap(Cpu *c, u64 pc, const char *why);",
+                "void rt_svc(Cpu *c, u32 number);"):
+        if text.count(old) != 1:
+            raise SystemExit(f"recomp.h: {old} is not there once")
+        text = text.replace(old, "__attribute__((sysv_abi)) " + old if not old.startswith("typedef") else "typedef void __attribute__((sysv_abi)) GuestFn(Cpu *);")
+    write(os.path.join(folder, "recomp.h"), text)
+    for flags in (cc.CFLAGS, cc.GAME_CFLAGS):
+        flags[1:1] = ["/I", folder]
 
 
-def as_built(dump, mod, name, base, found, funcs):
-    """What the build tells the Lifter of this module beside its functions: where setjmp is, and the callees that see all of
-    their caller's registers (tools/hooks.txt; recomp._build)."""
-    import recomp
-    from nso import Module
-    if dump not in _mods:
-        _mods[dump] = recomp.hook_imports({n: Module(os.path.join(dump, "exefs", n)) for n in ("main", "subsdk0", "sdk")})
-    native = recomp.native_only(recomp.forwards(mod, base, found, funcs, name))
-    callees, callers = recomp.resolve_hooks(mod, base, dict(funcs), name, set(found), _mods[dump], native)
-    return {"setjmp": recomp.setjmp_targets(mod), "exact_callees": callees, "exact_callers": callers}
+def abi_helpers(text):
+    """occ.helpers_c's functions that occ's code calls, in the convention under test, each leaving nothing in the registers it may
+    change (occspoil.h): the NaN helper, which returns in many places, from a function around it."""
+    text, n = re.subn(r"^GuestFn \*(occ_\w+_target)\((.*?)\) \{ return (.*); \}$", r"OCC_CONV GuestFn *\1(\2) { GuestFn *t_ = \3; OCC_SPOIL_KEEP; return t_; }", text, flags=re.M)
+    text, m = re.subn(r"^void (occ_\w+_fp)\(Cpu \*c, u32 w\) \{(.*?)^\}$", r"static void \1_in(Cpu *c, u32 w) {\2}\nOCC_CONV void \1(Cpu *c, u32 w) { \1_in(c, w); OCC_SPOIL; }", text, flags=re.M | re.S)
+    text, k = re.subn(r"^void (ow_\w+\(.*?\)) \{ (.*) \}$", r"OCC_CONV void \1 { \2 OCC_SPOIL; }", text, flags=re.M)
+    if (n, m) not in ((0, 0), (1, 1)) or re.search(r"^(void (ow_|occ_\w+_fp\()|GuestFn \*occ_)", text, flags=re.M) or re.search(r"^OCC_CONV void ow_.*\breturn\b", text, flags=re.M):
+        raise SystemExit("occ.helpers_c's text is not the one abi_helpers knows")
+    return '#include "occspoil.h"\n' + text
 
 
 class Sweep:
@@ -101,7 +124,7 @@ class Sweep:
         from eh import landing_pads
         from lift import Lifter
         from nso import Module
-        self.on, self.holes, self.false_starts = False, [], 0
+        self.on, self.holes, self.false_starts, self.over = False, [], 0, False
         self.name, self.image, self.base, self.jobs = os.path.basename(path).removesuffix(".nro"), image, base, jobs
         self.work = os.path.join(work, self.name)
         os.makedirs(self.work, exist_ok=True)
@@ -146,6 +169,7 @@ class Sweep:
             self.lifter = Lifter(self.img, *self.lift_as[0], **self.lift_as[1])
             self.module = occ_opt.Module(self.lifter, self.funcs, [a for a, _z in funcs])
             self.module.open = True
+            self.module.sysv, self.module.elf = SYSV, False
         finally:
             for k, v in old.items():
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
@@ -247,8 +271,9 @@ class Sweep:
         self.inside &= np.frombuffer(reach.raw, "u1") > 0   # (what no way leads to is not in the code)
         done, tag, base = set(self.done), f"{self.base:x}", self.base
         near = {a for a in self.entries if 0 <= a < len(self.img)}
-        table = [HEAD.replace("#define", "//"), "void occt_stub(Cpu *c, u64 addr);\n"]
-        table += [f"void f_{base + a:x}(Cpu *c) {{ occt_stub(c, 0x{base + a:X}ull); }}\n" for a in sorted(near)]
+        table = [HEAD.replace("#define", "//"), '#include "occspoil.h"\n', "void occt_stub(Cpu *c, u64 addr);\n",
+                 "OCC_CONV static __attribute__((noinline)) void spoiled(Cpu *c, u64 addr) { occt_stub(c, addr); OCC_SPOIL; }\n"]   # (once: a stub ends with a jump to it)
+        table += [f"GuestFn f_{base + a:x}; void f_{base + a:x}(Cpu *c) {{ spoiled(c, 0x{base + a:X}ull); }}\n" for a in sorted(near)]
         table += [f"GuestFn g_{base + a:x};\n" for a in self.done]
         table.append("GuestFn *const sweep_code[] = {" + ", ".join(f"g_{base + a:x}" if a in done else "0" for a, _z in self.funcs) + "};\n")
         table.append("typedef void Stmt(Cpu *c, OccF *f, const u64 *p);\n" + "".join(f"Stmt {n};\n" for n in mine))
@@ -260,7 +285,7 @@ class Sweep:
         helpers = sorted(self.module.helpers().items())
         for n in range(0, max(1, len(helpers)), 1500):
             src.append(os.path.join(self.work, f"help{n}.c"))
-            write(src[-1], occ.helpers_c(tag, dict(helpers[n:n + 1500]), support=not n))
+            write(src[-1], abi_helpers(occ.helpers_c(tag, dict(helpers[n:n + 1500]), support=not n)))
         self.objects = cc.compile_many(src, self.jobs, "/O1")
         return stats
 
@@ -303,12 +328,20 @@ class Sweep:
 
     def by_clang(self, lib, code, todo, path, exe):
         """The program with clang's code: the functions still to run, the others empty."""
+        import lift
         import vcache
         from lift import Lifter
         code.tofile(path)
         todo.astype("u1").tofile(path + ".todo")
         open(path + ".enter", "wb").close()
-        lifter = Lifter(code.tobytes()[:len(self.img)], *self.lift_as[0], **self.lift_as[1])
+        if self.plugin:   # (as recomp._init: a plugin's C has no register cache, and hands its flags on)
+            lift.REGCACHE = False
+            os.environ["SSBU_FLAGS_XFER"] = "1"
+        try:
+            lifter = Lifter(code.tobytes()[:len(self.img)], *self.lift_as[0], **self.lift_as[1])
+        finally:
+            if self.plugin:
+                del os.environ["SSBU_FLAGS_XFER"]
         base, files, size = self.base, [[]], 0
         for (a, z), t in zip(self.funcs, todo):
             if size > 6000:
@@ -331,7 +364,7 @@ class Sweep:
         for n, some in enumerate(files):
             src.append(os.path.join(self.work, f"clang{n:03d}.c"))
             write(src[-1], '#include "recomp.h"\n' + vcache.PRELUDE + "".join(f"GuestFn f_{base + c:x};\n" for c in sorted(set().union(*(c for c, _t in some)))) + "\n".join(t for _c, t in some))
-        objects = cc.compile_many(src, self.jobs)
+        objects = cc.compile_many(src, self.jobs, "/" + arg("--level", "O2"))
         cc.link([lib["harness"], *self.objects, *lib["objects"], *objects], exe, ["/OPT:NOREF", "/HIGHENTROPYVA"])
         return exe, path
 
@@ -388,7 +421,7 @@ class Sweep:
             os.environ.pop("OCCSWEEP_POINTERS", None) if not d.get("pointers") else os.environ.__setitem__("OCCSWEEP_POINTERS", "1")
             for _ in range(times):
                 q = subprocess.run([exe, self.filled if d.get("globals") else self.image, f"{self.base:x}", self.work, str(k), str(k + 1), str(max(17, d["state"] + 1)), str(d["seed"]), path, str(int(self.plugin)), out],
-                                   capture_output=True, text=True)
+                                   capture_output=True, text=True, env=nans(d["round"]))
                 hit = [ln.split()[0] for ln in q.stdout.splitlines() if ln.startswith(("DIFF", "ONCE", "SELF")) and int(ln.split()[2]) == d["state"]]
                 d["again"].append(hit[0] if hit else "same" if not q.returncode else hex(q.returncode & 0xFFFFFFFF))
             print(f"   replay {d['kind']} {d['address']} round {d['round']} state {d['state']}: {d['again']}", flush=True)
@@ -410,7 +443,7 @@ class Sweep:
                 for t in range(30):   # (now and then Windows has put something of its own where the image or the heap must go: it ends before any function)
                     with open(out + ".at", "w") as err:
                         q = subprocess.run([exe, image, f"{self.base:x}", self.work, str(a), str(b), str(states), str(seed), path, str(int(self.plugin)), out],
-                                           stdout=subprocess.PIPE, stderr=err, text=True)
+                                           stdout=subprocess.PIPE, stderr=err, text=True, env=nans(r))
                     if os.path.exists(out):
                         break
                     self.false_starts += 1
@@ -466,7 +499,8 @@ class Sweep:
         done = np.isin(order[0] * 4, np.array(self.done))
         state, self.filled = os.path.join(self.work, "state.npz"), self.globals()
         if "--resume" in sys.argv and os.path.exists(state):
-            old = np.load(state)
+            with np.load(state) as state_file:   # (closed again: Windows does not replace an open file)
+                old = dict(state_file)
             if len(old["got"]) != len(w) or int(old["seed"]) != seed:
                 raise SystemExit(f"{state}: another module's or seed's")
             got, anywhere, history, met, runs, first = old["got"], old["anywhere"], old["history"], old["met"], old["runs"], int(old["round"])
@@ -482,7 +516,8 @@ class Sweep:
             unfull = self.inside & ~full
             need = np.concatenate([[0], np.cumsum(unfull)])
             todo = done & (need[order[0] + order[1]] > need[order[0]])
-            if not todo.any():
+            if not todo.any():   # (every instruction and both ways of every branch: nothing is left to do)
+                self.over = True
                 break
             enter = ()
             if r >= turning:   # starts at blocks not done with and at those before them, and the ways not seen
@@ -515,12 +550,17 @@ class Sweep:
                 break
             met[((fresh | fresh >> 4) & 1 > 0) & ((got | got >> 4) & 1 == 0)] = r
             anywhere |= fresh
+            if "--keep-rounds" in sys.argv:   # (for occways.py: the code of this round, and what its agreeing runs went over)
+                at = np.nonzero(fresh)[0]
+                np.savez_compressed(os.path.join(self.work, f"round{r}.npz"), at=at.astype("u4"), mark=fresh[at], enter=np.asarray(enter, "u4"),
+                                    turned=np.nonzero(turned)[0].astype("u4"), seed=seed)
             if len(enter):   # (the block a run started in)
                 own = np.zeros(len(self.leader), bool)
                 own[self.block[enter]] = True
                 fresh[own[self.block]] = 0
             got |= fresh
-            np.savez(state, got=got, anywhere=anywhere, history=history, met=met, runs=runs, round=r + 1, seed=seed)
+            np.savez(state[:-4] + ".new.npz", got=got, anywhere=anywhere, history=history, met=met, runs=runs, round=r + 1, seed=seed)
+            os.replace(state[:-4] + ".new.npz", state)   # (ended while it writes: the round before stays whole)
             strong = got | got >> 4
             ways = cond & (strong & 1 > 0)
             line = (f"  round {r}: {int(todo.sum()):,} functions; {len(enter):,} entries; so far {100 * (strong[self.inside] & 1).mean():.2f} % of instructions "
@@ -544,6 +584,13 @@ def main():
         raise SystemExit("--rounds: 64 at most")
     if arg("--source"):
         occ_opt.SOURCE = arg("--source")
+    import occcases
+    with open(occ_opt.SOURCE, encoding="utf-8") as f:   # (occcases.py ROOM)
+        text = occcases.roomy(f.read())
+    os.makedirs(work, exist_ok=True)
+    occ_opt.SOURCE = os.path.join(os.path.abspath(work), "occ_opt_roomy.c")
+    with open(occ_opt.SOURCE, "w", encoding="utf-8") as f:
+        f.write(text)
     import recomp
     from occtest import nro_base
     paths = [os.path.join(dump, "exefs", n) for n in ("main", "subsdk0", "sdk")] + sorted(glob.glob(os.path.join(dump, "nro", "*.nro")))
@@ -552,6 +599,10 @@ def main():
              or ("scripts" in want and "lua2cpp_" in p)]
     os.makedirs(os.path.join(work, "lib"), exist_ok=True)
     lib = {"dir": os.path.join(work, "lib"), "n": 0, "objects": [], "harness": os.path.join(work, "occsweep.obj")}
+    if SYSV:
+        abi_header(os.path.join(os.path.abspath(work), "abi"))
+    for flags in (cc.CFLAGS, cc.GAME_CFLAGS):
+        flags[1:1] = ["/I", HERE, *(["/DOCC_SYSV"] if SYSV else [])]
     cc.compile_one(os.path.join(HERE, "occsweep.c"), lib["harness"])
     seen, unfinished, bad, holes, t0, sums = set(), [], 0, 0, time.time(), np.zeros(8, "i8")
     for p in paths:
@@ -581,8 +632,11 @@ def main():
         sums += mine
         holes += len(s.holes)
         state = os.path.join(s.work, "state.npz")
-        reached = int(np.load(state)["round"]) if os.path.exists(state) else 0
-        if reached >= rounds:
+        reached = 0
+        if os.path.exists(state):
+            with np.load(state) as state_file:
+                reached = int(state_file["round"])
+        if reached >= rounds or s.over:
             with open(summary, "w") as f:
                 json.dump({"rounds": rounds, "sums": mine}, f)
         else:

@@ -59,7 +59,7 @@ static class PlayRoomChecks
         }
         string Menu() => Get<string>("_playOpen"); string Typed() => Get<string>("_roomTyped"); int Sel() => Get<int>("_sel");
         bool Asking() => Get<object?>("_roomAsking") != null;
-        object? Question() => Get<object?>("_modal");
+        object? Question() => Get<object?>("_modalShown");
         string? asked = null; Task started = Task.CompletedTask;
         surface.ActionRequested += id => { if (id.StartsWith("room:")) { asked = id; started = (Task)typeof(MainWindow).GetMethod("StartRoom", Any)!.Invoke(window, [id == "room:host"])!; } };
 
@@ -123,7 +123,8 @@ static class PlayRoomChecks
 
         // a host that answers: the game's own start comes next
         Key(PhysicalKey.Delete); window.KeyTextInput(code); Frame();
-        var answering = Task.Run(async () => { while (true) { var got = await host.ReceiveAsync(); if (got.Buffer.Length > 3 && got.Buffer[3] == 1) await host.SendAsync(new byte[] { (byte)'S', (byte)'N', 0, 2 }, 4, got.RemoteEndPoint); } });
+        // (Windows says at the next receive that an earlier question's port is gone: no reason to stop answering)
+        var answering = Task.Run(async () => { while (true) { UdpReceiveResult got; try { got = await host.ReceiveAsync(); } catch (SocketException) { continue; } if (got.Buffer.Length > 3 && got.Buffer[3] == 1) await host.SendAsync(new byte[] { (byte)'S', (byte)'N', 0, 2 }, 4, got.RemoteEndPoint); } });
         Key(PhysicalKey.Enter); Until(() => started.IsCompleted, "the start after the host's answer");
         Check(IniFile.Value(project.ConfigFile("launcher.ini"), "opensmash", "join_code") == code && !Asking(), "private room: a host that answers is joined, and its code kept");
         if (surface.HasPrompt) Key(PhysicalKey.Escape);

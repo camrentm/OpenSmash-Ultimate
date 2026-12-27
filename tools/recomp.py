@@ -892,10 +892,10 @@ def _cover(funcs):
 
 
 def _emit(args):
-    index, funcs, outdir, to_occ = (*args, False)[:4]   # (to_occ: for our own compiler)
+    index, funcs, outdir, to_occ = (*args, False)[:4]   # (to_occ: for our own compiler; COLD_SUFFIX: a file compiled unoptimised, whole)
     lifter = _lifter()
-    if to_occ:   # (a chunk for our own compiler: what it leaves, if anything, goes on as C)
-        obj = f"g{index:04d}{occ_build.SUFFIX}"
+    if to_occ and to_occ != COLD_SUFFIX:   # (a chunk for our own compiler: what it leaves, if anything, goes on as C)
+        obj = f"g{index:04d}{occ_build.suffix()}"
         path = os.path.join(outdir, obj)
         done, left, helpers, stats = occ_build.emit(lifter, funcs, _state["defined"], path + ".tmp")
         if done:
@@ -913,7 +913,7 @@ def _emit(args):
         bad += sum(why.values())
         bodies.append(code)
         ext |= callees
-    name = f"g{index:04d}.c"
+    name = f"g{index:04d}" + (COLD_SUFFIX if to_occ else ".c")
     slots = sorted(lifter.hookable & (ext | own))   # (the hookable functions it calls or defines)
     executed, big = _state.get("executed"), _state.get("big") or 0
     # (tools/coldcode.py: never executed in play, or longer than SSBU_BIG_O0; a hookable function is left optimised:
@@ -934,7 +934,7 @@ def _emit(args):
     cold_name = name[:-2] + COLD_SUFFIX
     if marked:
         parts.append((cold_name, [b for (a, _), b in zip(funcs, bodies) if a in marked], [f for f in funcs if f[0] in marked]))
-    elif os.path.exists(os.path.join(outdir, cold_name)):
+    elif not to_occ and os.path.exists(os.path.join(outdir, cold_name)):
         os.remove(os.path.join(outdir, cold_name))
     rows, problems, listed = [], [], lifter.hookable | hookables(lifter.base)
     for fname, part, pfuncs in parts:
@@ -1357,9 +1357,13 @@ def _build(mod, found, funcs, path, outdir, jobs, per_file, imports):
     if occ_build.tier() == 1 and os.environ.get("SSBU_FLAGS_XFER") == "1":   # (a plugin's flags: only tools/occ_opt.c)
         to_occ = set()
     hot = bool(to_occ) and occ_build.mode() == "hot"
-    chunks = split([f for f in funcs if f[0] not in to_occ], min(per_file, occ_build.HOT_PER_FILE) if hot else per_file,
+    # (what clang makes only for the list of untested functions and no counted fight ran: unoptimised, in files of their own,
+    # those with landing sites apart, as they are C++ on Linux and take longer. A hookable function stays where it was: _emit)
+    idle = occ_build.unplayed(name, path, funcs) - to_occ - set(slots) if hot else set()
+    chunks = split([f for f in funcs if f[0] not in to_occ and f[0] not in idle], min(per_file, occ_build.HOT_PER_FILE) if hot else per_file,
                    occ_build.SLOW.get(name, ()) if hot else ())
     own_chunks = split([f for f in funcs if f[0] in to_occ], occ_build.PER_FILE[occ_build.tier()])
+    idle_chunks = [c for sites in (False, True) for c in split([f for f in funcs if f[0] in idle and bool(pads.get(f[0])) == sites], occ_build.UNPLAYED_PER_FILE)]
     defined = {a for a, _ in funcs}
     missing, manifest, bad, unresolved, problems = set(), [], 0, [], []
     points = sorted(set(inline_points(name)))   # (those at an instruction of a function)
@@ -1378,7 +1382,8 @@ def _build(mod, found, funcs, path, outdir, jobs, per_file, imports):
                   "the others compiled unoptimised (SSBU_COLD_O0)")
     with (Pool if jobs > 1 else _Here)(jobs, _init, (image_file(mod), set(found), base, forward, setjmp, pads, exact_callees, exact_callers,
                             slots, patches, inline, executed, big, defined if to_occ else ())) as pool:
-        tasks = [(i, c, outdir, i >= len(chunks)) for i, c in enumerate(chunks + own_chunks)]
+        kinds = [False] * len(chunks) + [COLD_SUFFIX] * len(idle_chunks) + [True] * len(own_chunks)
+        tasks = [(i, c, outdir, kinds[i]) for i, c in enumerate(chunks + idle_chunks + own_chunks)]
         objects, helpers, own_insns, own_funcs, own_left = [], {}, 0, 0, Counter()
         done, total, started, last = 0, max(1, len(tasks)), time.time(), 0.0
         for _name, ext, _insns, _biggest, b, unres, rows, own, probs in pool.imap_unordered(_emit, tasks):
@@ -1413,7 +1418,7 @@ def _build(mod, found, funcs, path, outdir, jobs, per_file, imports):
     write_if_changed(os.path.join(outdir, "g_module.c"), table)
     keep = {n for n, _i, _b in manifest} | {"g_module.c"}
     for old in bigdir.listdir(outdir):   # drop files left over from a different partitioning
-        if (old.startswith("g") and old.endswith((".c", ".obj")) and os.path.splitext(old)[0] + ".c" not in keep
+        if (old.startswith("g") and old.endswith((".c", ".obj", ".o")) and os.path.splitext(old)[0] + ".c" not in keep
                 and old not in objects):
             os.remove(os.path.join(outdir, old))
     write_if_changed(os.path.join(outdir, "manifest.tsv"), "".join(f"{n}\t{i}\t{b}\n" for n, i, b in sorted(manifest)))
@@ -1523,10 +1528,15 @@ def game_key(record, src, compiler, headers):
 def c_needed(outdir):
     """Whether a module folder whose C was removed after it compiled (tools/trim.py --c, objcache.TRIMMED)
     needs it back: an object of it is to be compiled (a flag, a header or the compiler changed) and its
-    source is gone, or the record no longer knows a source. build_all then writes the module's C again
-    (the same C: the objects whose source and command did not change stay)."""
+    source is gone, or the record no longer knows a source; or a plugin hooks a function of which nobody knows
+    whether clang copied it (removed by a version before tools/copied.py: written again, it is known). build_all then
+    writes the module's C again (the same C: the objects whose source and command did not change stay)."""
     if not os.path.exists(os.path.join(outdir, objcache.TRIMMED)):
         return False
+    if os.name == "nt":
+        import skyline
+        if skyline.copies_unknown(TREE, outdir):
+            return True
     try:
         return any(not os.path.isfile(src) for src, _obj, _opt, _cost in plan(outdir)[0])
     except (FileNotFoundError, KeyError, ValueError):
@@ -1573,6 +1583,8 @@ def compile_dirs(outdirs, jobs, shown=None, steps=None, fatal=None, done=None, l
     todo, keys, infos, owner, records = [], {}, {}, {}, {}   # (owner: source -> its folder)
     for d in outdirs:
         files, records[d], k, why, i = plan(d, times)
+        if files:
+            cc.want_newer()
         if files and objcache.summary(why):
             print(f"{os.path.basename(d)}: {objcache.summary(why)}")
         records[d].forget([obj for _src, obj, _opt, _cost in files])
@@ -1921,6 +1933,8 @@ def link(dirs, exe, rt_dir=None, steps=None):
     workers = max(4, min(os.cpu_count() or 4, 12, int((ladder.installed_mb() or 0) // 1536)))
 
     def compile_now(chosen):   # (as compile_dir: a file that fails to compile leaves no old object)
+        if chosen:
+            cc.want_newer()
         record.forget([obj for _src, obj, _opt in chosen])
         for _src, obj, _opt in chosen:
             if os.path.exists(obj):
@@ -1931,6 +1945,14 @@ def link(dirs, exe, rt_dir=None, steps=None):
                 group.sort(key=lambda job: -os.path.getsize(job[0]))   # (the longest first: the last to end is not one of them)
                 failures.extend(cc.compile_each(group, workers, compiled=lambda job, _level: record.compiled(job[1], keys[job[1]]),
                                                 flags=None if flags is None else list(flags), steps=steps))
+    def say_clang():
+        # which clang made the library's objects, for a desync's report (runtime/hle_rb_core.c game_code_made): every player's
+        # PC compiles the game with its own, and until now only the objects' keys knew which
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(game_lib)), "clang.txt"), "w", encoding="utf-8", newline="\n") as f:
+                f.write((cc.clang_version(cc.CLANG)[1] or "not known") + "\n")
+        except OSError:
+            pass
     def link_game():   # (the library: from the modules' objects, and its two small ones, alone)
         try:
             cc.link_library(library, game_lib)
@@ -1941,6 +1963,7 @@ def link(dirs, exe, rt_dir=None, steps=None):
             if os.path.exists(exe):
                 os.remove(exe)
             raise
+        say_clang()
 
     def beside():   # (what the program needs next to it)
         isa.record(os.path.dirname(os.path.abspath(exe)), cc.ISA, cc.ISA_TOLD)   # (what build_game.py's build_is_current compares)
@@ -1966,6 +1989,8 @@ def link(dirs, exe, rt_dir=None, steps=None):
             every = [job for job in every if job not in first]
         if GAME_DLL and not failures:
             kept = library_kept(library, game_lib)
+            if kept:   # (its objects are this clang's: another one's would have been compiled again)
+                say_clang()
             if not kept:
                 library_stamp(game_lib, None)
                 if os.path.exists(game_lib):   # (made again now)
@@ -2099,7 +2124,7 @@ def build_all(exefs, out, jobs, compile_c=True, gen_jobs=None):
     how long it takes. compile_c False (--generate-only): the C only. gen_jobs (--gen-jobs): how many
     processes write the C when that is fewer than `jobs` (a writer holds more memory than a compiler
     of a usual file: tools/build_game.py gives the compilers more, within tools/ladder.py's budget)."""
-    if not compile_c:
+    if not compile_c and not occ_build.linux():
         os.environ["SSBU_OCC"] = "0"   # (the C alone, for another platform's build: all of it)
     gen = max(1, min(jobs, gen_jobs or jobs))
     ladder.settings()   # (SSBU_COMPILE_LIMIT, SSBU_OPTNONE_ABOVE, SSBU_LONGEST_FIRST: one that is not a number stops the build now)
@@ -2131,7 +2156,7 @@ def build_all(exefs, out, jobs, compile_c=True, gen_jobs=None):
         shown.module(name, (mod.text.end - mod.text.mem) // 4, stale(targets[name]) if current else None)
     ours = bool(occ_build.mode())
     clean = tidy.from_env(ROOT if compile_c else None)
-    if compile_c:   # (now that it is known who compiles the game, and how much of it: tools/disk_room.py)
+    if compile_c or sys.platform == "darwin":   # (now that it is known who compiles the game, and how much of it: tools/disk_room.py)
         disk_room.before_build(again / max(1, code), not ours, clean.objects, ROOT)
     build_ids = {name: mod.build_id for name, mod in mods.items()}
     # (for the modules whose C is generated again; the names come from the boot modules, 13.0.5's,
@@ -2249,7 +2274,13 @@ def compile_and_link(paths, targets, build_ids, fps, jobs, shown, exe, out, clea
         shown.begin("link")
         early_shaders()
         clean.finish()
-        ok = link([t for n, t in targets.items() if n not in left_out], exe, steps=steps)
+        import cc
+        try:
+            ok = link([t for n, t in targets.items() if n not in left_out], exe, steps=steps)
+        except cc.LinkFailed as e:   # (its text without a traceback, and an exit code of its own: tools/build_game.py)
+            sys.stdout.flush()
+            print(e, file=sys.stderr, flush=True)
+            raise SystemExit(cc.LINK_FAILED)
         shown.end("link")
         return ok
     finally:

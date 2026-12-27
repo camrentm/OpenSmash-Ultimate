@@ -16,7 +16,6 @@ public sealed partial class MainWindow : Window
     Project? _project;
     CancellationTokenSource? _installerCancel;
     StreamWriter? _installerInput;
-    TaskCompletionSource<string>? _shaderPriority;
     bool _closeAfterInstall;
     readonly bool _backgroundActions;
     readonly SemaphoreSlim _modStatusGate=new(1,1);
@@ -25,11 +24,14 @@ public sealed partial class MainWindow : Window
     public MainWindow(string[] args,string? launcherDirectory=null,bool enableBackgroundActions=true)
     {
         _backgroundActions=enableBackgroundActions;StartTimes.Mark("surface");
-        Title="OpenSmash";WindowDecorations=Avalonia.Controls.WindowDecorations.None;CanResize=true;MinWidth=640;MinHeight=360;
+        Title=Updater.WindowTitle("OpenSmash");WindowDecorations=Avalonia.Controls.WindowDecorations.None;CanResize=true;MinWidth=640;MinHeight=360;
         Background=Avalonia.Media.Brush.Parse("#050505");Width=1440;Height=810;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;Content=Surface;
         InitializeWindowsChrome();MacMenu.ForWindow(this,()=>{if(!Surface.IsInstaller&&!Surface.HasPrompt&&!Surface.StartingGame&&!Surface.GameRunning)Surface.Navigate("settings");},MinimizeWindow);
-        Surface.ShadersPending=()=>_project?.IsBuilt==true&&!ShadersDone();
+        Surface.ShadersPending=()=>_project?.IsBuilt==true&&(ShadersByHand||Shaders() is {Now:ShaderGate.Phase.Failed});
+        Surface.ShadersAtWork=()=>_shaderCancel!=null;
+        Surface.RendererChanged+=ShadersOfAnotherRenderer;
+        if(enableBackgroundActions)WatchShaders();   // (MainWindow.ShaderGate.cs)
         if(enableBackgroundActions)Surface.ActionRequested+=async id=>await Action(id);
         Surface.DragRequested+=e=>
         {
@@ -43,7 +45,7 @@ public sealed partial class MainWindow : Window
         else KeepAspectAfterSizing();
         if(enableBackgroundActions)Surface.RegionChangedRequested+=()=>_=RegionChanged();   // (MainWindow.Discord.cs)
         if(enableBackgroundActions){Surface.MarketplaceMessage+=async message=>await MarketplaceMessage(message);Surface.MarketplaceEarly=true;}
-        Surface.InputRequested+=answer=> {if(_shaderPriority!=null){_shaderPriority.TrySetResult(answer);return;}try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("Input failed",error.Message);} };
+        Surface.InputRequested+=answer=> {try{_installerInput?.WriteLine(answer);}catch(IOException error){Surface.Alert("Input failed",error.Message);} };
         Closing+=(_,e)=>
         {
             // (the PC shuts down with a game open or starting: the launcher is hidden behind it, and its "no" would hold Windows up without a word to be seen)
@@ -55,7 +57,7 @@ public sealed partial class MainWindow : Window
             else if(_hdrCancel!=null){e.Cancel=true;Surface.Confirm("Stop and close?","HDR isn't ready yet. What it already downloaded is kept for next time.",()=>{if(_hdrCancel==null){Close();return;}_closeAfterHdr=true;HdrStop();},"Stop","Keep going");}
             else if(_pythonStop is { } python)python.Cancel();
             else if(_closeAfterBuild&&_buildStop==null){}   // (the game's build was stopped: BuildStoppableDone)
-            else if(_buildStop!=null){e.Cancel=true;Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",StopBuildAndClose,"Stop","Keep going");}
+            else if(_buildStop!=null){e.Cancel=true;StopAsked(StopAsker(_closeButton,e.CloseReason,e.IsProgrammatic));Surface.Confirm("Stop the build?","Nothing that finished is lost. The next start goes on from where it stopped.",StopBuildAndClose,"Stop","Keep going");}
             else if(Surface.OperationRunning&&_closingAnyway){}   // (the mod's install was stopped and cleared away: below)
             else if(Surface.OperationRunning&&_modStop!=null){e.Cancel=true;Surface.Confirm("Not done yet","Closing now stops this. What is half done is cleared away, and your other mods stay as they are.",()=>_=CloseAnyway(),"Close anyway","Wait");}
             else if(Surface.OperationRunning){e.Cancel=true;Surface.Alert("Not done yet","Wait until this is done, then close the launcher.");}
@@ -66,12 +68,13 @@ public sealed partial class MainWindow : Window
             StartTimes.Mark("opened");
             Surface.StartEntrance();
             _opened=true;
-            if(enableBackgroundActions){_=AfterStoppedJob();_=GameSoundsStart();Surface.OnceOpen(()=>{if(_closed)return;CommunityStart();BetaAtStart();if(_project!=null)ArenaInit(_project.Root);_=TidyReports();});}
+            if(enableBackgroundActions){OpeningBegins();_=AfterStoppedJob();_=GameSoundsStart();Surface.OnceOpen(()=>{if(_closed)return;DropOldLauncher();CommunityStart();if(_project!=null)ArenaInit(_project.Root);_=TidyReports();BetaAtStart();});}
             Surface.Focus();
             OpenAtSize();   // (MainWindow.Size.cs)
         };
-        Closed+=(_,_)=>{_closed=true;ReplayModeOff();_modQueueLook?.Stop();KeepSize();_=_fileCheckCancel?.CancelAsync();ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();};
+        Closed+=(_,_)=>{_closed=true;ReplayModeOff();_modQueueLook?.Stop();KeepSize();_=_fileCheckCancel?.CancelAsync();ArenaClosed();CommunityStop();Surface.CancelChangePrompt();_shaderCancel?.Cancel();_store?.Cancel();};
         if(enableBackgroundActions)Activated+=(_,_)=>{if(_opened)_=CheckExternalChanges();};
+        if(enableBackgroundActions){Surface.FilesChosen=()=>Dispatcher.UIThread.Post(()=>_=LookAtFiles());Activated+=(_,_)=>LookAgain();}   // (MainWindow.FileCheck.cs)
         if(enableBackgroundActions)Activated+=(_,_)=>_=ArenaLook();   // (installed, updated or started by SSBU Arena itself meanwhile)
         Activated+=(_,_)=>Surface.InvalidateVisual();   // (Pace.cs)
         if(enableBackgroundActions){Surface.FollowSystemMotion();Activated+=(_,_)=>Surface.FollowSystemMotion();}   // (Calm.cs)
@@ -88,7 +91,7 @@ public sealed partial class MainWindow : Window
         StartTimes.Mark("window");
         if(_project==null)Surface.ShowFirstRun(DefaultBootstrapParent());
         else if(!_project.IsBuilt&&Core.GameFiles.AwayFolder(_project) is { } away)Surface.Alert("Game files not found",AwayText(away));   // (not an install to begin again: MainWindow.Play.cs)
-        if(args.Contains("--play")&&_project?.IsBuilt==true)Opened+=async(_,_)=>{if(!_playAsked){_playAsked=true;await Play();}};   // (not again after the game)
+        if(args.Contains("--play")&&_project?.IsBuilt==true)Opened+=async(_,_)=>{if(!_playAsked){_playAsked=true;await Action("play");}};   // (not again after the game; as the button: the start-up check of the mods is on by now, and Play() alone would leave without a word)
     }
 
     bool _playAsked;
@@ -187,26 +190,26 @@ public sealed partial class MainWindow : Window
         // (an online_server.txt without a line: the official lobby, the default - OpenSmash.Core.OnlineSettings)
         if(_backgroundActions)OpenSmash.Core.OnlineSettings.EnsureLine(_project.ConfigFile("online_server.txt"));
         Surface.SetProject(_project,forceInstaller);
-        if(_opened&&_backgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();BetaAtStart();ArenaInit(_project.Root);}   // (CommunityStart: MainWindow.Discord.cs)
+        if(_opened&&_backgroundActions){_=CheckExternalChanges(atBoot:true);CommunityStart();ArenaInit(_project.Root);BetaAtStart();}   // (CommunityStart: MainWindow.Discord.cs)
     }
     Project RequireProject()=>_project??throw new InvalidOperationException("Choose an OpenSmash project folder first.");
     async Task ChooseProject()
     {
         if(await PickFolder("Choose OpenSmash project","Use existing copy",file:Path.Combine("config","version.ini"),found:"OpenSmash found") is not { } folder)return;
-        if(ChosenFolders.OpenSmash(folder) is { } own)SetProject(own);else Surface.Alert("No OpenSmash here","Choose the folder that OpenSmash is in.");
+        if(ChosenFolders.OpenSmash(folder) is { } own){SetProject(own);RememberInstall(own);}else Surface.Alert("No OpenSmash here","Choose the folder that OpenSmash is in.");
     }
     async Task Action(string id)
     {
         try
         {
-            if(_checkingChanges&&id is "play" or "hdr:play" or "hdr:skip" or "room:host" or "room:join" or "arena:play" or "arena:offline")
-            {   // (pressed during the look at the mods folder: it goes on after it, and is seen to have been pressed)
+            if((_checkingChanges||_openingHolds)&&id is "play" or "hdr:play" or "hdr:skip" or "room:host" or "room:join" or "arena:play" or "arena:offline")
+            {   // (pressed during the look for an update, or at the mods folder: it goes on after it, and is seen to have been pressed)
                 _playQueued=id;if(id=="play"&&!Surface.HasPrompt&&!Surface.OperationRunning)Surface.StartingGame=true;return;
             }
             if((_checkingChanges||_playPreflight)&&id is not ("close" or "min" or "max" or "arena:cancel" or "hdr:cancel" or "play:stop"))return;
             switch(id)
             {
-                case "close":Close();break;
+                case "close":_closeButton=true;try{Close();}finally{_closeButton=false;}break;
                 case var community when community.StartsWith("community:"):await CommunityAction(community);break;   // (MainWindow.Discord.cs)
                 case var arena when arena.StartsWith("arena:"):await ArenaAction(arena);break;   // (MainWindow.Arena.cs)
                 case "min":MinimizeWindow();break;
@@ -227,9 +230,9 @@ public sealed partial class MainWindow : Window
                 case "room:playing":PresenceStop();break;   // (the Yuzu room's game shows its own, as Play's does)
                 case "room:over":PresenceStart();break;
                 case var hdr when hdr.StartsWith("hdr:"):await HdrAction(hdr);break;   // (the Play page's HDR card: MainWindow.Hdr.cs)
-                case "settings:shaders":await CompileShaders("medium");break;
+                case "settings:shaders":if(ShadersByHand)await CompileShaders("medium");else RetryShaders();break;
                 case "settings:game":Surface.Navigate("setup");break;   // the build re-reads the game folder's DLC; finished steps are skipped
-                case "shaders:cancel":_shaderCancel?.Cancel();break;
+                case "shaders:why":ShowShaderFailure();break;
                 case "pick:game":case "pick:keys":case "pick:firmware":
                     bool keys=id=="pick:keys";
                     if(await PickFolder(keys?"Choose the folder with your keys":id=="pick:game"?"Choose the folder with your game files":"Choose the folder with your firmware",keys?"Keys":id=="pick:game"?"Game files":"Firmware",Surface.FolderOf(id[5..]),keys?"prod.keys":id=="pick:game"?GameFileNames:"*.nca",keys?"prod.keys found":id=="pick:game"?"Game files found":"Firmware found",keys?KeyPlaces():[]) is { } folder)Surface.SetFolder(id[5..],folder);break;
@@ -267,10 +270,10 @@ public sealed partial class MainWindow : Window
                 case "setup_add":await AddPluginFiles();break;
                 case "act:remove":
                     string[] names=Surface.SelectedModNames;if(names.Length>0)Surface.Confirm(names.Length==1?"Remove mod?":"Remove mods?",OpenSmash.Launcher.UiLocale.Format("Remove {0} from your mods?",string.Join(", ",names)),async()=>{try{await ModCommand("remove",names);}catch(Exception error){Surface.Alert("Could not remove",error.Message);}},"Remove");break;
-                case "act:build":await ModCommand("build");break;
+                case "act:build":await BuildGameOrPlugins();break;
                 case "act:rebuild":
                     string rebuild=await Surface.ShowRebuildPrompt();
-                    if(rebuild is "build" or "refresh")await ModCommand(rebuild);break;
+                    if(rebuild=="build")await BuildGameOrPlugins();else if(rebuild=="refresh")await ModCommand(rebuild);break;
                 case "settings:remap":Surface.Navigate("remap");break;   // the controller page (Visuals/ControllerArtwork.cs)
                 case "settings:pads":
                     string pads=RequireProject().ConfigFile("controllers.ini");if(!File.Exists(pads))File.WriteAllText(pads,"[general]\nkeyboard_player = 1\nbackground = 1\n");Commands.OpenPath(pads);break;
@@ -278,9 +281,10 @@ public sealed partial class MainWindow : Window
                 case "update:apply":await ApplyUpdate();break;
                 case "update:build":AskRebuildAll();break;   // Maintenance.cs
                 case "update:report":ReportProblem();break;   // Maintenance.cs
-                case "storage:shaders":AskRebuildShaders();break;   // Shaders.cs
+                case "storage:shaders":AskRebuildShaders();break;   // MainWindow.ShaderGate.cs
                 case "dlc:files":case "dlc:folder":await DlcAdd(folder:id=="dlc:folder");break;   // MainWindow.Dlc.cs
                 case "storage:refresh":Surface.SetStorageResult(await Python("data_location.py"));break;
+                case "storage:own_copy":await MakeOwnCopy();break;
                 case "storage:move":
                     if(await PickFolder("Choose where the game's files go","Move game files") is { } target)Surface.Confirm("Move game files?",OpenSmash.Launcher.UiLocale.Format("Move the game's files to {0}? Close the game first. This can take a while.",target),()=>_=MoveStorage(target),"Move");break;   // Maintenance.cs
                 default:
@@ -304,6 +308,8 @@ public sealed partial class MainWindow : Window
     {
         if(Surface.IsInstalling)return;
         var p=RequireProject();
+        if(Surface.CheckingFiles){Surface.BuildWaits=true;await Task.WhenAny(_fileCheck,Task.Delay(15000));Surface.BuildWaits=false;if(_closed||Surface.IsInstalling)return;}   // (its answer is seconds away; Python's first set-up is the build's to do)
+        if(Surface.FilesWrong){Surface.SayFilesWrong();return;}
         if(!Surface.CheckFolders()){Surface.Alert("Fix these folders","Choose your game files and keys. The line under each folder says what is missing.");return;}
         if(Surface.Username==""){Surface.Alert("Your name","Type your name first.");return;}
         if(p.Platform==DesktopPlatform.Windows&&!Surface.AcceptLicense){Surface.Alert("License terms","Accept Microsoft's license terms in Options before installing the compiler, or install the build tools yourself first.");return;}
@@ -313,9 +319,10 @@ public sealed partial class MainWindow : Window
             Surface.Confirm("Smart App Control is on","It blocks programs it does not know, and with them the build and the game. Turn it off in Windows Security, under App & browser control. Windows may not let you turn it on again without a reset.",()=>{_blockAsked=true;_=Action("act:install");},"Build anyway","Go back");return;
         }
         var options=new Commands.InstallOptions(Surface.GameFolder,Surface.KeysFolder,Surface.FirmwareFolder,Surface.Username,Surface.Jobs,
-            Surface.Shortcuts,Surface.Firewall,Surface.Shaders,Surface.Updates,Surface.AcceptLicense);
+            Surface.Shortcuts,Surface.Firewall,true,Surface.Updates,Surface.AcceptLicense);
+        if(!await KeepSaid(p)||Surface.IsInstalling)return;   // (said before the player could delete a file the game will need)
         Directory.CreateDirectory(p.PathIn("build","logs"));
-        await EndFileCheck();if(Surface.IsInstalling)return;
+        _buildBegins=true;try{await EndFileCheck();await EndStoring();await EndShaders();}finally{_buildBegins=false;}if(Surface.IsInstalling)return;   // (no await from here to BeginInstall)
         using var alone=OneSetup.Begin(p);
         if(alone==null){Surface.Alert("OpenSmash is being built already","Another launcher is building it in this folder. Go on there, or close it first.");return;}
         ChosenFolders.Keep(p,options.Game,options.Keys,options.Firmware,options.Name);
@@ -323,30 +330,38 @@ public sealed partial class MainWindow : Window
         Surface.BeginInstall();_installerCancel=new CancellationTokenSource();int exit=1;var awake=new KeepAwake();
         try
         {
-            exit=await ProcessRunner.Run(Commands.Install(p,options),line=>{_beta?.Line(line);Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line));},_installerCancel.Token,
-                logPath:p.PathIn("build","logs","installer_window.log"),inputReady:writer=>_installerInput=writer,
-                environment:Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall),started:alone.Runs);
-            // (macOS: Metal makes its own shaders as it plays, ShadersDone; tools/shader_aot.py has nothing to do there.)
-            if(exit==0&&p.IsBuilt&&options.Shaders&&p.Platform!=DesktopPlatform.Windows&&p.Platform!=DesktopPlatform.MacOS)
+            var environment=await WithReleaseTag(p,Commands.GuiEnvironment(p,options.Shortcuts,options.Firewall,shadersNext:true),firstBuild:!p.IsBuilt);
+            void Line(string line){_beta?.Line(line);Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line));}
+            int ready=0;
+            if(await OwnSources(p,options.Updates) is {} commit)
             {
-                _installerInput=null;_shaderPriority=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-                _beta?.Line(ShaderQuestion.Asked);Surface.ReceiveInstallLine(ShaderQuestion.Asked);string priority=await _shaderPriority.Task.WaitAsync(_installerCancel.Token);_shaderPriority=null;_beta?.Line("shader priority: "+priority);
-                Surface.BeginShaderStep();
-                exit=await ProcessRunner.Run(new Command(p.Python,[p.PathIn("tools","shader_aot.py"),"--priority",priority],p.Root),
-                    line=>Dispatcher.UIThread.Post(()=>Surface.ReceiveInstallLine(line)),_installerCancel.Token,logPath:p.PathIn("build","logs","shader_window.log"));
+                environment=new Dictionary<string,string>(environment){["OPENSMASH_UPDATE_COMMIT"]=commit};
+                if(OldInstaller.SourcesFirst(p,commit,setup:true) is {} first)
+                    ready=await ProcessRunner.Run(first,Line,_installerCancel.Token,logPath:p.PathIn("build","logs","sources_first.log"),environment:environment,started:alone.Runs);
             }
+            exit=ready!=0?ready:await ProcessRunner.Run(Commands.Install(p,options),Line,_installerCancel.Token,
+                logPath:p.PathIn("build","logs","installer_window.log"),inputReady:writer=>_installerInput=writer,
+                environment:environment,started:alone.Runs);
+            // (the shaders after it, with the bar at the bottom and Play shut until they are done: MainWindow.ShaderGate.cs)
         }
         catch(OperationCanceledException){exit=130;Surface.ReceiveInstallLine("Build stopped. Completed work is kept; press Resume to continue.");}
         catch(Exception error){Surface.ReceiveInstallLine("ERROR: "+error.Message);}
-        finally{awake.Dispose();_shaderPriority=null;_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);if(!_closeAfterInstall)AskForAttention();
+        finally{awake.Dispose();_installerInput=null;_installerCancel.Dispose();_installerCancel=null;Surface.EndInstall(exit);
             if(_beta!=null){var (wrong,step)=Surface.InstallFailureInfo();BetaOver(p,exit==0,exit,exit==130?"stopped":wrong,step,p.PathIn("build","logs","installer_window.log"));}
-            if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
+            if(!_closeAfterInstall&&!Surface.SetupWaits)AskForAttention();if(exit!=0&&exit!=130&&!_closeAfterInstall)ReportInstallStop(p,exit);Surface.SetProject(p);_=GameSoundsStart();if(_closeAfterInstall)Close();}
+        if(exit==0){Shaders()?.Built();_=AskShaders();}
+        if(exit==0&&!_closeAfterInstall)Surface.SayUnconfirmed();   // (after AskShaders: the shaders first, then the message)
+        if(exit==0&&!_closeAfterInstall)Surface.SayKeep();
+        if(exit==0&&!_closeAfterInstall)Surface.SayNoVulkan();
     }
     Task<string> Python(string script,params string[] args)=>Python(script,args,null);
     async Task<string> Python(string script,string[] args,Action<string>? observe,CancellationToken cancellation=default)
     {
-        var p=RequireProject();var output=new StringBuilder();
-        int exit=await ProcessRunner.Run(new Command(p.Python,new[]{p.PathIn("tools",script)}.Concat(args).ToArray(),p.Root),line=>{output.AppendLine(line);observe?.Invoke(line);},cancellation);
+        var p=RequireProject();var output=new StringBuilder();int exit;
+        if(BuildsGame(script,args.FirstOrDefault()??""))await EndShaders();
+        if(ShaderGate.ChangesMods(script,args.FirstOrDefault()??"")||script is "data_location.py"&&args.Contains("--move"))await EndStoring();
+        try{exit=await ProcessRunner.Run(new Command(p.Python,new[]{p.PathIn("tools",script)}.Concat(args).ToArray(),p.Root),line=>{output.AppendLine(line);observe?.Invoke(line);},cancellation);}
+        finally{if(ShaderGate.ChangesMods(script,args.FirstOrDefault()??""))_gateBuild=true;}   // (however short it ran: MainWindow.ShaderGate.cs)
         if(exit!=0)throw new InvalidOperationException(output.Length>0?FetchError(output.ToString()):$"{script} failed (exit {exit}).");
         return output.ToString().Trim();
     }
@@ -399,8 +414,8 @@ public sealed partial class MainWindow : Window
     // The game being built again, after an update or for its plugins, takes minutes: closing the launcher stops it, asked first. What is
     // waiting to be built stays written down, so the next start asks for it again and goes on.
     CancellationTokenSource? _buildStop;bool _closeAfterBuild;
-    CancellationToken BuildStoppable(){_buildStop=new();return _buildStop.Token;}
-    void StopBuildAndClose(){_closeAfterBuild=true;if(_buildStop is not{} stop){Close();return;}Surface.SetOperationLabel("Stopping");_=stop.CancelAsync();}
+    CancellationToken BuildStoppable(){_buildStop=new();StopAskedNoMore();return _buildStop.Token;}
+    void StopBuildAndClose(){_closeAfterBuild=true;_stopQuestion.Stop();_stopBuild.Stop();if(_buildStop is not{} stop){Close();return;}Surface.SetOperationLabel("Stopping");_=stop.CancelAsync();}
     void BuildStoppableDone(){_buildStop?.Dispose();_buildStop=null;if(_closeAfterBuild&&!_closed)Close();}
     CancellationToken ModStoppable(string name="")
     {
@@ -437,7 +452,7 @@ public sealed partial class MainWindow : Window
     {
         // (a note that is still there: the launcher was ended while a mod installed. Closed anyway, it cleared up and left none.)
         string? cut=null;
-        if(_project is{} project&&OpenSmash.Core.StoppedModJob.Left(project.Root)){cut=OpenSmash.Core.StoppedModJob.Name(project.Root);await Task.Run(()=>OpenSmash.Core.StoppedModJob.Clean(project.Root));}
+        if(_project is{} project&&OpenSmash.Core.StoppedModJob.Left(project.Root))try{cut=OpenSmash.Core.StoppedModJob.Name(project.Root);await Task.Run(()=>OpenSmash.Core.StoppedModJob.Clean(project.Root));}catch(Exception error) when(error is IOException or UnauthorizedAccessException){Updater.Log(project.Root,"a stopped mod install was not cleared away: "+error.Message);}
         _=Task.Run(()=>OpenSmash.Core.StoppedModJob.ClearOld());
         await CheckExternalChanges(atBoot:true);
         if(cut!=null&&!_closed&&!Surface.HasPrompt)Surface.Alert("Not installed",cut==""?OpenSmash.Launcher.UiLocale.Text("A mod wasn't installed: the launcher closed before it was done. Install it again from Browse mods."):OpenSmash.Launcher.UiLocale.Format("{0} wasn't installed: the launcher closed before it was done. Install it again from Browse mods.",cut));
@@ -457,6 +472,7 @@ public sealed partial class MainWindow : Window
         if(Surface.OperationRunning)throw new InvalidOperationException("Wait for the current mod operation to finish.");
         Surface.SetOperationLabel(command switch {"fetch"=>"Downloading plugins","install"=>"Installing mods","add"=>"Adding mod","update"=>"Updating mods","remove"=>"Removing mods","build"=>"Updating plugins","refresh"=>"Refreshing plugins","apply"=>"Preparing mods","vanilla"=>"Preparing vanilla","switch"=>"Switching mods",_=>"Updating mods"});
         _modMutationVersion++;
+        _gateLooks=!ShaderGate.ChangesMods("os_mods.py",command);   // (a start's own apply)
         Surface.OperationRunning=true;Surface.InvalidateVisual();
         using var alone=!_updateBusy&&command is "enable" or "disable" or "refresh" or "build" or "fetch" or "install" or "add" or "update"?WorksAlone():null;   // (plugins take minutes to build: WindowsChrome.cs. An update has its own around it)
         bool pluginJob=command is "enable" or "disable" or "refresh" or "build";
@@ -481,7 +497,7 @@ public sealed partial class MainWindow : Window
             try{await RefreshMods();}catch(Exception e) when(e is IOException or InvalidOperationException or JsonException){}
             throw;
         }
-        finally{ModStoppableDone();if(installs)Surface.ModEnds(outcome,ok);if(pluginJob)Surface.PluginBuildActivity(false);if(!_closingAnyway)Surface.OperationRunning=false;Surface.InvalidateVisual();if(command=="build")BuildStoppableDone();LookAtModQueue(NextMod);}
+        finally{ModStoppableDone();if(installs)Surface.ModEnds(outcome,ok);if(pluginJob)Surface.PluginBuildActivity(false);if(!_closingAnyway)Surface.OperationRunning=false;_gateLooks=false;Surface.InvalidateVisual();if(command=="build")BuildStoppableDone();LookAtModQueue(NextMod);}
     }
     /// <summary>the player stopped it: nothing went wrong</summary>
     sealed class ModStoppedException:Exception;

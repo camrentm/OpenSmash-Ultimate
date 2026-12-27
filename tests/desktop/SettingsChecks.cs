@@ -284,7 +284,8 @@ static class SettingsChecks
         var window = new MainWindow([], root, enableBackgroundActions: false);
         var s = window.Surface;
         Check(s.GetSetting("reports") == "on" && s.GetSetting("setup_reports") == "on", "privacy: crash and setup error reports on with no file");
-        Check(Settings(s).Any(x => Field<string>(x, "Key") == "reports") && !Settings(s).Any(x => Field<string>(x, "Key") == "telemetry"), "privacy: the reports rows are listed, performance stats are not");
+        Check(Settings(s).Any(x => Field<string>(x, "Key") == "reports") && s.GetSetting("telemetry") == "on", "privacy: the reports and performance rows are listed, on with no file");
+        s.ChangeSetting("telemetry", "off"); Check(File.ReadAllText(Path.Combine(config, "telemetry.txt")).Trim() == "off" && !OpenSmash.Core.PerfReport.Enabled(root), "privacy: performance stats off written to config/telemetry.txt");
         s.ChangeSetting("reports", "off");
         Check(File.ReadAllText(Path.Combine(config, "crash_reports.txt")).Trim() == "off" && !File.Exists(Path.Combine(config, "setup_reports.txt")), "privacy: crash reports off written to config/crash_reports.txt alone");
         s.ChangeSetting("setup_reports", "off");

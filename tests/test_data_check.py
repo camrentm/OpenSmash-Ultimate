@@ -5,13 +5,13 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 
-@unittest.skipUnless(os.name == 'nt', 'Windows only')
 class DataCheckTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='data-check-test-')
@@ -40,6 +40,24 @@ class DataCheckTests(unittest.TestCase):
         self.assertFalse(check.finish())
         self.assertIn('  all match', self.logged)
         self.assertIn('  given back', self.logged)
+
+    @unittest.skipUnless(sys.platform == 'linux', 'Linux')
+    def test_data_counts_once_it_is_on_the_disk(self):
+        """A power cut after the check cannot leave data that counts as set up with zeros in it."""
+        (self.modules / 'romfs_patch.bin').write_bytes(b'data')
+        real, seen = os.fsync, []
+
+        def fsync(f):
+            seen.append((os.path.basename(os.readlink('/proc/self/fd/%d' % f)), self.g['romfs_checked']()))
+            real(f)
+        with mock.patch('os.fsync', side_effect=fsync):
+            self.started('pass').finish()
+        self.assertEqual(seen[:2], [('romfs_patch.bin', False), ('romfs.layers', False)])
+        self.assertTrue(self.g['romfs_checked']())
+        self.pending.write_text('x')
+        with mock.patch('os.fsync', side_effect=OSError(5, 'made up')):
+            self.started('pass').finish()
+        self.assertFalse(self.g['romfs_checked']())   # (set up again by the next build)
 
     def test_a_failed_check_stops_the_build_and_stays_pending(self):
         check = self.started('raise SystemExit("cut short")')

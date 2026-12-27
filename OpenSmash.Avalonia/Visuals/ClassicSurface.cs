@@ -38,9 +38,9 @@ public sealed partial class ClassicSurface : Control
     public string Username => OpenSmash.Core.OnlineInput.Name(_username.Text);
     public bool Shortcuts => _optShortcuts;
     public bool Firewall => _optFirewall;
-    public bool Shaders => _optShaders;
     public bool Updates => _optUpdates;
     public bool AcceptLicense => _optLicense;
+    /// <summary>how many compilers at once, as the player set it; 0: Auto, the setup chooses by this computer</summary>
     public int Jobs => _jobs;
     public string LaunchMode => HdrLaunch?"mods":PrivatePlay!=null?(PrivatePlayMods?"mods":"vanilla"):_launchMode;
     /// <summary>this start's private room (OpenSmash.Core.PrivatePlay.Environment), the saved settings kept: without mods
@@ -48,7 +48,7 @@ public sealed partial class ClassicSurface : Control
     internal Dictionary<string,string>? PrivatePlay;
     internal bool PrivatePlayMods=true;
     public string CurrentView => IsInstaller ? "installer:"+_view : _view;
-    public double Progress => _succeeded && !_jobDry ? 1 : _overallProgress;
+    public double Progress => _succeeded && !_jobDry && !SetupWaits ? 1 : _overallProgress;
     double _overallProgress;
     double? _frozenTime;
     public double? FrozenTime // deterministic artwork verification; null in normal use
@@ -95,14 +95,15 @@ public sealed partial class ClassicSurface : Control
     string _gamePath="",_keysPath="",_fwPath="";
     string _gameStatus="Not chosen",_keysStatus="Not chosen",_fwStatus="Optional: open-source fonts will be used";
     bool? _gameOk,_keysOk,_fwOk=true;
-    bool _optShortcuts=true,_optFirewall=true,_optShaders=true,_optUpdates=true,_optLicense=true;
-    int _jobs=Math.Max(1,Math.Min(24,Environment.ProcessorCount-2));
+    bool _optShortcuts=true,_optFirewall=true,_optUpdates=true,_optLicense=true;
+    int _jobs;   // (0: Auto. A number of the launcher's own, two less than the processors, left half of a 4 core PC idle)
     sealed class Step
     {
         public string Id="",Title="",State="wait",Msg="";
         public double Est=10,Secs,Done,Total,Share=-1; // Share: how far the build's own bar says the step is (0 to 1, -1 without one)
         public double? Left;                           // and the seconds it says are left
         public bool EstP;
+        public bool Compiles;                          // (off Windows the C is written first, with a bar of its own: InstallerProgress.cs)
         public DateTime? T0;
     }
     readonly List<Step> _steps=[];
@@ -125,8 +126,17 @@ public sealed partial class ClassicSurface : Control
         public List<FoundFile>? Files;   // (FileCheck.cs)
         public Action? OnYes,OnMid,OnAlso,OnNo;
         public Prompt? Under;   // (a question that still waits for its answer: back once this one is turned down)
+        public bool Waits;   // (something goes on only with an answer: MainWindow.GameSource.cs)
+        public bool Holds(Prompt other){for(var p=this;p!=null;p=p.Under)if(p==other)return true;return false;}
     }
-    Prompt? _modal;
+    Prompt? _modalShown;
+    /// <summary>the question or message on screen. One that Waits and is replaced (by another message) or closed (another page)
+    /// without an answer is answered with its No: else Play would wait for it for good. Not one that is kept under the new one.</summary>
+    Prompt? _modal
+    {
+        get=>_modalShown;
+        set { var old=_modalShown;_modalShown=value;for(var p=old;p!=null;p=p.Under)if(p.Waits&&value?.Holds(p)!=true){p.Waits=false;p.OnNo?.Invoke();} }
+    }
 
     public ClassicSurface()
     {
@@ -201,14 +211,26 @@ public sealed partial class ClassicSurface : Control
     /// <summary>that work now, for a game that starts at once</summary>
     public void FinishOpening(){var work=_onceOpen;_onceOpen=null;work?.Invoke();}
     void StartEntranceClock(){_shownAt=_lastTick=Now;_lead=_calm?0:IsInstaller?SetupLead:_view!="play"||Bounds.Width<Bounds.Height*1050/720?0:LeadTime;_viewAt=_shownAt+_lead;_pendingDt=0;_leaving?.Dispose();_leaving=null;}   // (Feel.cs)
+    bool _unconfirmed;   // (OpenSmash.Core UnconfirmedFiles: said under the rows of the game files' page)
+    /// <summary>after an install: the files the game reads in place, once (OpenSmash.Core/GameSource.cs)</summary>
+    public void SayKeep()
+    {
+        if(_modal==null&&Project!=null&&OpenSmash.Core.GameSource.KeepNow(Project.Root,OpenSmash.Launcher.UiLocale.Text) is {Length:>0} keep)Alert("Keep your game files",keep);
+    }
+    /// <summary>after an install: game files an update left unconfirmed, told once</summary>
+    public void SayUnconfirmed()
+    {
+        _unconfirmed=OpenSmash.Core.UnconfirmedFiles.Count(Project?.Root)>0;
+        if(_modal==null&&OpenSmash.Core.UnconfirmedFiles.SayNow(Project?.Root))Alert("Some game files are not confirmed",OpenSmash.Launcher.UiLocale.Text(OpenSmash.Core.UnconfirmedFiles.Text));
+    }
     public void SetProject(Project? project,bool forceInstaller=false)
     {
         bool changed=Project?.Root!=project?.Root,wasBuilt=_built;
         if(changed)_changedSettings.Clear();   // (what was not written yet was the other project's)
         _fileAnswers=null;_saveDisk=null;   // (Storage's Save disk space: read again from this project)
-        Project=project; _built=project?.IsBuilt==true;
+        Project=project; _built=project?.IsBuilt==true; _unconfirmed=OpenSmash.Core.UnconfirmedFiles.Count(project?.Root)>0;
         if(changed || forceInstaller) { IsInstaller=forceInstaller || !_built; _view=IsInstaller?"setup":"play"; _viewAt=Now; LoadFolders(); }
-        else if(IsInstaller && _view=="setup" && _built && !forceInstaller) { IsInstaller=false; _view="play"; _viewAt=Now; }
+        else if(IsInstaller && _view=="setup" && _built && !forceInstaller) { IsInstaller=false; _view="play"; _viewAt=Now; if(!RankedShown)PickLastPlayed(); }
         if(project!=null)
         {
             if(changed)Launcher.UiLocale.Initialize(project.Root);
@@ -235,6 +257,7 @@ public sealed partial class ClassicSurface : Control
         if(view=="setup")SetupFrom(_view);if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         ReplayLeave(view);   // (ReplayArtwork.cs)
         if(view=="play"&&_view!="play"&&Array.IndexOf(PlayChoices,_playWas) is >0 and var panel)_sel=panel;
+        else if(view=="play"&&_view!="play"&&_playWas==""&&!RankedShown)PickLastPlayed();   // (not on a card that has nothing to play here yet)
         if(view==ModsHome&&_view!=view)_sel=Math.Max(0,Array.FindIndex(ModsHomeMenu().Items,i=>i.Id==_homeWas));
         KeepPage(view);   // (PageWipe.cs)
         if(_view=="profile"&&view!="profile")Community.Error="";   // (what went wrong has been read)
@@ -258,6 +281,7 @@ public sealed partial class ClassicSurface : Control
     public void SetFolder(string kind,string path)
     {
         if(path!="")path=ChosenFolders.Meant(kind,path);
+        if(kind!="firmware"){_verdict=null;_lookedAt=default;}if(kind=="game")_gameFound=false;   // (chosen again: its files may be others by now)
         switch(kind) { case "game":_gamePath=path;break;case "keys":_keysPath=path;break;case "firmware":_fwPath=path;break; }
         CheckFolders();
     }
@@ -274,7 +298,7 @@ public sealed partial class ClassicSurface : Control
         {
             string dir=Path.Combine(basePath,name);
             foreach(string key in new[]{Path.Combine(dir,"keys"),Path.Combine(dir,"system")}) if(_keysPath==""&&File.Exists(Path.Combine(key,"prod.keys")))_keysPath=key;
-            foreach(string game in new[]{Path.Combine(dir,"nand","user","Contents","registered"),Path.Combine(dir,"bis","user","Contents","registered")}) if(_gamePath==""&&ChosenFolders.Game(game)==ChosenFolders.Look.Fine)_gamePath=game;
+            foreach(string game in new[]{Path.Combine(dir,"nand","user","Contents","registered"),Path.Combine(dir,"bis","user","Contents","registered")}) if(_gamePath==""&&!_noGameIn.Contains(game)&&ChosenFolders.Game(game)==ChosenFolders.Look.Fine)(_gamePath,_gameFound)=(game,true);
             foreach(string fw in new[]{Path.Combine(dir,"nand","system","Contents","registered"),Path.Combine(dir,"bis","system","Contents","registered")}) if(_fwPath==""&&!without&&ChosenFolders.Firmware(fw)==ChosenFolders.Look.Fine)_fwPath=fw;
         }
         if(_keysPath==""&&File.Exists(Path.Combine(home,".switch","prod.keys")))_keysPath=Path.Combine(home,".switch");
@@ -291,9 +315,13 @@ public sealed partial class ClassicSurface : Control
         _gameOk=game==ChosenFolders.Look.Fine;_keysOk=keys==ChosenFolders.Look.Fine;_fwOk=_fwPath==""||fw==ChosenFolders.Look.Fine;
         static string Wrong(ChosenFolders.Look look,string none)=>look switch{ChosenFolders.Look.Missing=>"Folder not found",ChosenFolders.Look.Closed=>"This folder can't be opened.",ChosenFolders.Look.Empty=>"The files in this folder are empty",_=>none};
         _gameStatus=_gamePath==""?"Choose the folder containing your own dumped game":_gameOk==true?"Folder found":Wrong(game,"No game files in this folder");
+        if(_gamePath==""&&_noGameIn.Count>0)_gameStatus="Your emulator's folder does not have the game itself: choose yours";
+        else if(IsInstaller&&_gameOk==true&&VerdictHere is {} v)(_gameOk,_gameStatus)=(v.Ok,v.Told);
+        else if(_gameOk==true&&CheckingFiles)_gameStatus=BuildWaits?"The build starts after this check\u2026":PreparingCheck?"Getting ready to check your game files\u2026":"Checking your game files\u2026";
         _keysStatus=_keysPath==""?"Choose the folder with your prod.keys":_keysOk==true?"prod.keys found":keys==ChosenFolders.Look.Empty?"prod.keys is empty":"prod.keys was not found in this folder";
         _fwStatus=_fwPath==""?"Optional: open-source fonts will be used":_fwOk==true?"Firmware folder chosen":Wrong(fw,"No firmware files in this folder");
         _status=Installed?"Check the folders, then Rebuild. Steps already done are skipped.":"Choose your files, type your name, then build the game.";
+        if(IsInstaller&&_gameOk==true&&_keysOk==true&&VerdictHere==null&&_lookedAt!=(_gamePath,_keysPath)){_lookedAt=(_gamePath,_keysPath);FilesChosen?.Invoke();}   // (FileCheck.cs)
         InvalidateVisual();return _gameOk==true&&_keysOk==true&&_fwOk==true;
     }
     void UpdateNativeControls()
@@ -480,7 +508,7 @@ public sealed partial class ClassicSurface : Control
         if(ReplayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (ReplayArtwork.cs)
         if(e.Key==Key.Escape&&PresetsStepOut()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();TellLate();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;if(!dismissed.BackIsYes)dismissed.Waits=false;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();TellLate();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter){if(_modal is{No:"",Mid:""})Activate("modal:yes");else ShowFocus();}e.Handled=true;return;}   // (one that only tells something: Enter closes it)
         if(EndKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PcKeys.cs)
         if(FindKey(e)){e.Handled=true;InvalidateVisual();return;}   // (PcKeys.cs)
@@ -497,7 +525,7 @@ public sealed partial class ClassicSurface : Control
         if(_board!=null&&id is not ("close" or "min" or "max")){Choose(id,ActivateBoard);return;}   // (PadBoard.cs)
         if(_folders!=null&&id is not ("close" or "min" or "max")){ActivateFolder(id);return;}   // (FolderBoard.cs)
         if(StartingGame&&!HasPrompt&&id is not ("close" or "min" or "max" or "play:stop"))return;   // (what a start asks is answered)
-        if(!HasPrompt&&_cant.ContainsKey(id)){Refuse(Key.Right);return;}   // (CantUse.cs)
+        if(!HasPrompt&&_cant.ContainsKey(id)&&id!="act:install"){Refuse(Key.Right);return;}   // (CantUse.cs)
         Fired(id);Choose(id,CarryOut);   // (Feel.cs, MenuSounds.cs)
     }
     void CarryOut(string id)
@@ -510,9 +538,9 @@ public sealed partial class ClassicSurface : Control
         if(_modal==null&&ActivatePresets(id)) { UpdateNativeControls();InvalidateVisual();return; }   // (PresetsArtwork.cs)
         if(_modal==null&&ActivateDownloads(id)) { InvalidateVisual();return; }   // (DownloadsArtwork.cs)
         if(ActivateDetails(id)) { InvalidateVisual();return; }
-        if(id.StartsWith("modal:")) { var prompt=_modal;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:also":prompt?.OnAlso?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;}TellLate(); }
-        else if(id.StartsWith("opt:")) { switch(id){case "opt:shortcuts":_optShortcuts=!_optShortcuts;break;case "opt:firewall":_optFirewall=!_optFirewall;break;case "opt:shaders":_optShaders=!_optShaders;break;case "opt:updates":_optUpdates=!_optUpdates;break;case "opt:license":_optLicense=!_optLicense;break;} }
-        else if(id=="jobs:-")_jobs=Math.Max(1,_jobs-1);
+        if(id.StartsWith("modal:")) { var prompt=_modal;if(prompt!=null)prompt.Waits=false;_modal=id=="modal:no"?prompt?.Under:null;switch(id){case "modal:yes":prompt?.OnYes?.Invoke();break;case "modal:mid":prompt?.OnMid?.Invoke();break;case "modal:also":prompt?.OnAlso?.Invoke();break;case "modal:no":prompt?.OnNo?.Invoke();break;}TellLate(); }
+        else if(id.StartsWith("opt:")) { switch(id){case "opt:shortcuts":_optShortcuts=!_optShortcuts;break;case "opt:firewall":_optFirewall=!_optFirewall;break;case "opt:updates":_optUpdates=!_optUpdates;break;case "opt:license":_optLicense=!_optLicense;break;} }
+        else if(id=="jobs:-")_jobs=Math.Max(0,_jobs-1);
         else if(id=="jobs:+")_jobs=Math.Min(64,_jobs+1);
         else if(ActivatePlayHit(id)) { }   // (PlayArtwork.cs)
         else if(ActivateNews(id)||ActivateProfile(id)||ActivateReplay(id)) { }   // (NewsArtwork.cs, ProfileArtwork.cs, ReplayArtwork.cs)
@@ -537,47 +565,67 @@ public sealed partial class ClassicSurface : Control
         catch(Exception error) when(error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException){Alert("Could not open this",what);}
     }
     /// <summary>a question that is still open is answered first (TellLate in Questions.cs)</summary>
-    public void Alert(string title,string message) { var told=new Prompt{Title=title,Body=message};if(_modal is{Asks:true})_toldLate.Enqueue(told);else _modal=told;UpdateNativeControls();InvalidateVisual(); }
-    /// <summary>two answers that both do something</summary>
-    public void Choose(string title,string message,string yes,string no,Action onYes,Action onNo) { _modal=new Prompt{Title=title,Body=message,Yes=yes,No=no,OnYes=onYes,OnNo=onNo};UpdateNativeControls();InvalidateVisual(); }
+    public void Alert(string title,string message) { var told=new Prompt{Title=title,Body=message};if(_modal is{Asks:true}||_modal?.Title==OpenSmash.Core.VulkanPart.Title)_toldLate.Enqueue(told);else _modal=told;UpdateNativeControls();InvalidateVisual(); }
     /// <param name="act">what the yellow answer does, in a word: nobody has to read the question to know it</param>
     /// <param name="main">a controller starts on it, as nothing is lost with it</param>
-    public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel",bool main=false) { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,Main=main,OnYes=yes,Under=_modal is{Mid:not ""}?_modal:_modal?.Under};UpdateNativeControls();InvalidateVisual(); }
+    public void Confirm(string title,string message,Action yes,string act="Yes",string keep="Cancel",bool main=false) { _modal=new Prompt{Title=title,Body=message,Yes=act,No=keep,Main=main,OnYes=yes,Under=_modal is{Mid:not ""}or{Waits:true}?_modal:_modal?.Under};UpdateNativeControls();InvalidateVisual(); }
+    /// <param name="waits">something goes on only with an answer: closed without one, it is the No</param>
+    public void Choose(string title,string message,string yes,string no,Action onYes,Action onNo,bool waits=false) { _modal=new Prompt{Title=title,Body=message,Yes=yes,No=no,OnYes=onYes,OnNo=onNo,Waits=waits};UpdateNativeControls();InvalidateVisual(); }
     public void BeginInstall()
     {
-        ResetSteps();_running=true;_succeeded=_stopping=_halted=_logTab=false;_jobStart=SteadyClock.UtcNow;_view="build";IsInstaller=true;_log.Clear();_logAt++;_status="Working… this can take from 30 minutes to a few hours.";UpdateNativeControls();InvalidateVisual();
+        ResetSteps();_vulkan=new();_firstShaders=!_jobDry&&Project is{} here&&!File.Exists(here.PathIn("dump","shadercache","prepared.json"));_running=true;_succeeded=_stopping=_halted=_noContainer=_logTab=SetupWaits=false;_jobStart=SteadyClock.UtcNow;_view="build";IsInstaller=true;_log.Clear();_logAt++;_status="Working… this takes about 10 minutes on a PC with 6 cores, longer on a slower one.";UpdateNativeControls();InvalidateVisual();
     }
+    OpenSmash.Core.VulkanPart _vulkan=new();
+    /// <summary>after a build that worked: without its Vulkan part, told once and nothing asked; after what is being said already</summary>
+    public void SayNoVulkan(OpenSmash.Core.VulkanPart? of=null) { if((of??_vulkan).Missing)TellAfter(OpenSmash.Core.VulkanPart.Title,OpenSmash.Core.VulkanPart.Words); }
     public void ReceiveInstallLine(string line)
     {
-        if(line.Trim()==ShaderQuestion.Asked) { var ask=new Prompt{Title="Shader compile",Body="Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",Small="If you don't answer, it uses Low after a minute.",Yes="High",Mid="Medium",No="Low",OnYes=()=>InputRequested?.Invoke("high"),OnMid=()=>InputRequested?.Invoke("medium"),OnNo=()=>InputRequested?.Invoke("low")};if(_modal is{No:not ""})_modal.Under=ask;else _modal=ask;AnswerLater(ask);InvalidateVisual();return; }   // (not over "Stop the build?")
+        if(line.Trim()==ShaderQuestion.Asked) { AskShaders();return; }
+        if(AskContainer(line))return;   // (ContainerPrompt.cs)
+        if(Project is { } built&&_vulkan.Line(built,line))InvalidateVisual();   // (said on the page: SetupProgressArtwork.cs)
         if(line.StartsWith("##ssbu ")) { try {using var doc=JsonDocument.Parse(line[7..]);HandleEvent(doc.RootElement);}catch(JsonException){Log(line);} }
         else { Log(line);if(!_jsonSeen&&!ParseSetupLine(line.Trim()))ApplyMeasure(line.Trim());if(line.Trim().StartsWith("ERROR")||line.StartsWith("FAILED"))_errMsg=line;_status=WithoutBar(line); }
         UpdateOverallProgress();
         SetupTold();   // (SetupMenu.cs)
     }
-    // The question comes after hours of building, when nobody may be there: it does not hold the rest up.
-    internal static TimeSpan ShaderPatience=TimeSpan.FromSeconds(ShaderQuestion.Seconds);
-    void AnswerLater(Prompt ask)=>Avalonia.Threading.DispatcherTimer.RunOnce(()=>
+    // The shaders' question: it comes after the build, when nobody may be there. Low by itself after a minute (OpenSmash.Core/ShaderQuestion.cs).
+    ShaderQuestion? _shaderAsk;Prompt? _shaderModal;Avalonia.Threading.DispatcherTimer? _shaderTimer;
+    static string ShaderWait(int left)=>OpenSmash.Launcher.UiLocale.Interpolate($"Without an answer it is Low in {left} s.");
+    void AskShaders()
     {
-        if(!_running)return;
-        if(_modal==ask)_modal=ask.Under;else if(_modal?.Under==ask)_modal.Under=ask.Under;else return;   // (answered)
-        ask.OnNo?.Invoke();TellLate();UpdateNativeControls();InvalidateVisual();
-    },ShaderPatience);
+        _shaderAsk=new ShaderQuestion(DateTime.UtcNow);
+        _shaderModal=new Prompt{Title="Shader compile",Body="Pick how hard this PC works on the shaders. Low keeps it usable. High finishes sooner but slows the PC until it's done.",Small=ShaderWait(ShaderQuestion.Seconds),Yes="High",Mid="Medium",No="Low",OnYes=()=>AnswerShaders("high"),OnMid=()=>AnswerShaders("medium"),OnNo=()=>AnswerShaders("low")};
+        if(_modal is{No:not ""})_modal.Under=_shaderModal;else _modal=_shaderModal;   // (not over "Stop the build?")
+        _shaderTimer?.Stop();_shaderTimer=new(){Interval=TimeSpan.FromMilliseconds(500)};_shaderTimer.Tick+=(_,_)=>TickShaderQuestion(DateTime.UtcNow);_shaderTimer.Start();
+        InvalidateVisual();
+    }
+    void AnswerShaders(string? answer)   // (null: the setup is over, nobody waits for it any more)
+    {
+        _shaderTimer?.Stop();_shaderTimer=null;
+        if(_shaderAsk==null)return;   // (once)
+        _shaderAsk=null;var asked=_shaderModal!;_shaderModal=null;
+        if(_modal==asked)_modal=asked.Under;else if(_modal?.Under==asked)_modal.Under=asked.Under;
+        if(answer!=null)InputRequested?.Invoke(answer);
+        TellLate();UpdateNativeControls();InvalidateVisual();
+    }
+    internal void TickShaderQuestion(DateTime now)
+    {
+        if(_shaderAsk==null)return;
+        int left=_shaderAsk.Left(now);
+        if(left==0){Log("No answer about the shaders: Low.");AnswerShaders(ShaderQuestion.Unanswered);return;}
+        _modal??=_shaderModal;   // (another page was opened, and the player goes on)
+        string wait=ShaderWait(left);if(_shaderModal!.Small!=wait){_shaderModal.Small=wait;InvalidateVisual();}
+    }
     bool _stopping,_halted;   // (the player's own stop: under way, and done. It is not an error)
     /// <summary>the player stops the build: said at once, as ending its programs can take a moment</summary>
     public void StoppingInstall() { if(!_running||_stopping)return;_stopping=true;UpdateNativeControls();InvalidateVisual(); }
     public void EndInstall(int exit)
     {
-        _modal=null;_toldLate.Clear();_running=false;_jobEnd=SteadyClock.UtcNow;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;_halted=!_succeeded&&exit==130;_stopping=false;Sound(_succeeded?MenuSound.Land:_halted?MenuSound.Back:MenuSound.Bump);   // (MenuSounds.cs)
+        AnswerShaders(null);ContainerOver();_modal=null;_toldLate.Clear();_running=false;_jobEnd=SteadyClock.UtcNow;_setupEndAt=Now;_succeeded=exit==0&&_doneOk!=false&&Installed;_failedBefore=!_succeeded;_halted=!_succeeded&&exit==130;_stopping=false;_shadersStopped=false;SetupWaits=_succeeded&&_jobKind=="install"&&!_jobDry&&ShaderGate()!=null;if(!SetupWaits)Sound(_succeeded?MenuSound.Land:_halted?MenuSound.Back:MenuSound.Bump);   // (MenuSounds.cs; SetupWaits: SetupMenu.cs)
         foreach(var step in _steps.Where(s=>s.State=="run"))SetStepState(step,_succeeded?"done":_halted?"stop":"fail",null,"");
         _errShown=_succeeded||_halted?"":SetupTrouble();   // (SetupProgressArtwork.cs)
-        if(_halted)_errMsg=_errHint="";else if(!_succeeded&&_errMsg=="")_errMsg=$"Setup stopped (exit {exit}). See the log, fix the problem, then resume.";
+        if(_halted){_errHint="";if(!_noContainer)_errMsg="";}else if(!_succeeded&&_errMsg=="")_errMsg=$"Setup stopped (exit {exit}). See the log, fix the problem, then resume.";
         _status=_succeeded?"The game is built. Press Continue to open the launcher.":_errMsg;InvalidateVisual();
-    }
-    public void BeginShaderStep()
-    {
-        foreach(var step in _steps.Where(s=>s.State=="run"))SetStepState(step,"done",null,"");
-        var next=AddStep("shaders","Prepare the shaders",600);SetStepState(next,"run",null,"");_jsonSeen=false;
     }
     // the build prints its bar again and again ("[####----]  40%  about 25 min left  (...)"): the log keeps the newest, and the footer has only the words, as the page has a bar
     static readonly System.Text.RegularExpressions.Regex ConsoleBar=new(@"^\s*\[[#-]{8,}\]\s*\d+%\s*");   // (not Compiled: that costs every start more than it saves in a build)

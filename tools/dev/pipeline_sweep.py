@@ -42,9 +42,11 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 # The fighters, by their ui_chara_ names (the select screen's), and the versus stages, by their ui_stage_ names.
 FIGHTERS = """mario donkey link samus samusd yoshi kirby fox pikachu luigi ness captain purin peach daisy koopa
 ice_climber sheik zelda mariod pichu falco marth lucina younglink ganon mewtwo roy chrom gamewatch metaknight pit
-pitb szerosuit wario snake ike ptrainer diddy lucas sonic dedede pikmin lucario robot toonlink wolf murabito rockman
+pitb szerosuit wario snake ike pzenigame pfushigisou plizardon diddy lucas sonic dedede pikmin lucario robot toonlink wolf murabito rockman
 wiifit rosetta littlemac gekkouga palutena pacman reflet shulk koopajr duckhunt ryu ken cloud kamui bayonetta inkling
-ridley simon richter krool shizue gaogaen packun jack brave buddy dolly master tantan pickel edge element demon trail""".split()
+ridley simon richter krool shizue gaogaen packun jack brave buddy dolly master tantan pickel edge flame_first light_first demon trail""".split()
+# (Pokemon Trainer by his three Pokemon, Pyra and Mythra by their own names: "ptrainer" and "element" are no fighters to a debug
+# match, which then loads Mario and says nothing)
 # (not the Mii Fighters: a debug match with one crashes as it loads - their Mii is chosen on the select screen, which
 # SSBU_DEBUG_MATCH does not walk; their moves' effects are the other fighters' and the items')
 STAGES = """battle_field battle_field_l battle_field_s end mario_castle64 dk_jungle zelda_hyrule yoshi_story
@@ -99,7 +101,7 @@ FINAL_AT = "600,900"   # SSBU_DEBUG_FINAL: the fighters' Final Smashes in turn, 
 
 WARM_HEAD = 32
 WARM_RECORD = 440
-WARM_MAX = 32768       # (gpu_vk.c WARM_RECORDS)
+WARM_MAX = 65536 * 9 // 10   # (gpu_vk.c WARM_RECORDS, less a tenth for what each card adds to its own list)
 STAGE_NAMES = ("vs", "ps", "cs")
 
 
@@ -169,8 +171,7 @@ def merge(sources, into):
     found_unique = {r[8:] for r in found}
     new = len(merged) - len(ship)
     if len(merged) > WARM_MAX:
-        print(f"warning: {len(merged)} records, the renderer reads {WARM_MAX}: the last ones left out")
-        merged = merged[:WARM_MAX]
+        sys.exit(f"{len(merged)} records, a shipped list may hold {WARM_MAX}: raise WARM_RECORDS and PIPE_SLOTS in runtime/gpu_vk.c first (nothing written)")
     with open(warm_path, "wb") as f:
         f.write(found_head + b"".join(merged))
     head, keys = read_prewarm(pre_path)
@@ -669,7 +670,7 @@ def cmd_assign(a):
         have = {r[8:] for r in ship}
         new = [r for r in recs if r[8:] not in have and not have.add(r[8:])]
         if len(ship) + len(new) > WARM_MAX:
-            sys.exit(f"{len(ship) + len(new)} records: the renderer reads {WARM_MAX}")
+            sys.exit(f"{len(ship) + len(new)} records, a shipped list may hold {WARM_MAX}: raise WARM_RECORDS and PIPE_SLOTS in runtime/gpu_vk.c first")
         open(warm_path, "wb").write(head + b"".join(ship + new))
         print(f"{warm_path}: {len(new)} records of {extra} added, {len(ship) + len(new)} now")
     sums = lambda recs: [struct.unpack_from("<I", r, 4)[0] for r in recs]
@@ -697,7 +698,7 @@ def cmd_assign(a):
         w = line.split()
         if not w or w[0].startswith("#"):
             continue
-        skip = {"boot": 1, "common": 1, "pair": 3}.get(w[0], 2)
+        skip = {"boot": 1, "common": 1, "any": 1, "pair": 3}.get(w[0], 2)
         grouped.update(int(x, 16) for x in w[skip:])
     picked = set(a.picked or [])
     out, counts = {}, {}

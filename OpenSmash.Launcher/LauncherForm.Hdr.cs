@@ -52,7 +52,7 @@ namespace OpenSmash.Launcher
             if (IsHandleCreated) BeginInvoke(new Action(() =>
             {
                 Invalidate();
-                if (!IsDisposed && !_hdrBusy && RestToStore && ShadersDone()) StoreTheRest();   // (HdrRun stopped it)
+                if (!IsDisposed && !_hdrBusy && RestToStore && ShadersReady) StoreTheRest();   // (HdrRun stopped it)
             }));
         }
 
@@ -178,6 +178,7 @@ namespace OpenSmash.Launcher
             psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
             foreach (string a in args) psi.ArgumentList.Add(a);
             using var p = Process.Start(psi) ?? throw new InvalidOperationException("python did not start");
+            using var noted = new AtEnd(() => NoteMods(args));   // (LauncherForm.ShaderGate.cs; a cancelled one may have changed some too)
             _hdrProcess = p;
             void Take(string? line)
             {
@@ -293,11 +294,14 @@ namespace OpenSmash.Launcher
             try
             {
                 SetLoad("CHECKING HDR'S PLUGINS", -1);
-                var (known, ready, why) = await Task.Run(() =>
+                (int Code, string Said) Tool(string command) { int code = RunPython(new[] { Path.Combine(_repo, "tools", "os_mods.py"), command }, out string output); return (code, output); }
+                var said = await Task.Run(() => Tool("hdr-ready"));
+                if (HdrInstall.ReadOff(said.Said) is { Length: > 0 } off)   // (turned off by the player: turned on only with a yes, and for HDR alone)
                 {
-                    int code = RunPython(new[] { Path.Combine(_repo, "tools", "os_mods.py"), "hdr-ready" }, out string output);
-                    return HdrInstall.ReadReady(code, output);
-                });
+                    if (UiLocale.Message(this, UiLocale.Format(HdrInstall.OffText, string.Join(", ", off)), "OpenSmash", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+                    said = await Task.Run(() => { Tool("hdr-turn-on"); return Tool("hdr-ready"); });
+                }
+                var (known, ready, why) = HdrInstall.ReadReady(said.Code, said.Said);
                 if (!known) return true;   // (the check itself did not run: StartPlayCore's plugin prompt still asks)
                 if (ready) { _hdrPluginsChecked = true; return true; }
                 reason = why;
@@ -357,7 +361,7 @@ namespace OpenSmash.Launcher
         /// as it is). The pinned HDR differing from the installed one: updated first, unless skipUpdate.</summary>
         async void HdrPlay(bool skipUpdate)
         {
-            if (Busy || _hdrBusy) return;
+            if (Busy || _hdrBusy || !ShadersOpen) return;
             if (!await HdrReadyToStart(skipUpdate)) return;
             string mode = _launchMode;
             _launchMode = "mods";   // (not written to launch_mode.txt)
@@ -378,7 +382,7 @@ namespace OpenSmash.Launcher
         /// the same HDR - the pinned one - as the online mod set is HDR's.</summary>
         async void HdrPrivateRoom()
         {
-            if (Busy || _hdrBusy) return;
+            if (Busy || _hdrBusy || !ShadersOpen) return;
             if (!await HdrReadyToStart(skipUpdate: false)) return;
             await StartHostJoinCore(hdr: true);
         }

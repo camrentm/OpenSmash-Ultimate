@@ -58,18 +58,16 @@ static class NewPlayerChecks
             Check(start.IsCompleted, "the question is answered with Escape");
 
             // The shaders' question does not hold a build up when nobody is there.
-            var patience = ClassicSurface.ShaderPatience; var answers = new List<string>(); s.InputRequested += answers.Add;
-            void Wait(int ms) { using var over = new CancellationTokenSource(ms); Dispatcher.UIThread.MainLoop(over.Token); }   // (timers go off only in the loop)
+            var answers = new List<string>(); s.InputRequested += answers.Add;
             try
             {
-                ClassicSurface.ShaderPatience = TimeSpan.FromMilliseconds(120);
                 s.BeginInstall();
-                s.ReceiveInstallLine("SHADER_PRIORITY?"); Wait(400);
+                s.ReceiveInstallLine("SHADER_PRIORITY?"); s.TickShaderQuestion(DateTime.UtcNow.AddSeconds(30)); Check(answers.Count == 0 && s.HasPrompt, "shaders: half a minute is waited"); s.TickShaderQuestion(DateTime.UtcNow.AddSeconds(61));
                 Check(answers.SequenceEqual(["low"]) && !s.HasPrompt, "shaders: nobody answers, it goes on with Low");
-                answers.Clear(); s.ReceiveInstallLine("SHADER_PRIORITY?"); s.Activate("modal:yes"); Wait(400);
+                answers.Clear(); s.ReceiveInstallLine("SHADER_PRIORITY?"); s.Activate("modal:yes"); s.TickShaderQuestion(DateTime.UtcNow.AddSeconds(61));
                 Check(answers.SequenceEqual(["high"]), "shaders: an answer is given once");
             }
-            finally { ClassicSurface.ShaderPatience = patience; s.InputRequested -= answers.Add; }
+            finally { s.InputRequested -= answers.Add; }
         }
         finally { window.Close(); }
     }
@@ -81,6 +79,7 @@ static class NewPlayerChecks
         foreach (string d in new[] { "tools", "runtime", "build" }) Directory.CreateDirectory(Path.Combine(root, d));
         File.WriteAllText(Path.Combine(root, "tools", "os_mods.py"), "");
         var project = new Project(root, Project.CurrentPlatform);
+        File.WriteAllText(project.ConfigFile("controllers.ini"), "[general]\nkeyboard_player = 0\n");   // (it is player 1's where nothing is written)
         Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "stand-in");
         var window = new MainWindow([], root, enableBackgroundActions: false) { Width = 1280, Height = 720 };
         var pads = new PadMenuChecks.FakePads(); var s = window.Surface; s.FrozenTime = 50; s.PadSourceFactory = () => pads;   // (before the window's own timer opens this PC's)

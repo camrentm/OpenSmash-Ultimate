@@ -27,6 +27,8 @@ public sealed class ProjectBootstrap(HttpClient client)
         string destination = Destination(parent);
         if (Project.IsProject(destination)) return new(destination, null, true);
         CheckDestination(destination);
+        // (before anything is downloaded: Program Files refused it only at the end)
+        if (OperatingSystem.IsWindows() && InstallFiles.CannotWrite(destination) is string cannot) throw new UnauthorizedAccessException(cannot);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         await Task.Run(() => ClearLeftovers(Path.GetDirectoryName(destination)!), cancellation);
         string work = Path.Combine(Path.GetDirectoryName(destination)!, WorkName + Guid.NewGuid().ToString("N"));
@@ -35,7 +37,7 @@ public sealed class ProjectBootstrap(HttpClient client)
         try
         {
             string archive = Path.Combine(work, "source.zip");
-            await Download(source, archive, progress, cancellation);
+            await Downloads.Tried(() => Download(source, archive, progress, cancellation), cancellation);
             string extract = Path.Combine(work, "extract");
             string relativeLauncher = await Task.Run(() =>
             {   // (none of it on the window's thread)
@@ -105,17 +107,17 @@ public sealed class ProjectBootstrap(HttpClient client)
         var ct = quiet.Token;
         using var request = new HttpRequestMessage(HttpMethod.Get, source.ArchiveUrl);
         request.Headers.UserAgent.ParseAdd("OpenSmash-Setup/1.0");
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await Downloads.Within(c => client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, c), ct);
         response.EnsureSuccessStatusCode();
         long total = response.Content.Headers.ContentLength ?? -1, expected = total >= 0 ? total : source.Size;
         if (total > MaxDownload) throw new InvalidDataException("The project download is unexpectedly large.");
         await using var input = await response.Content.ReadAsStreamAsync(ct);
-        await using var output = new FileStream(archive, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+        await using var output = new FileStream(archive, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[81920]; long done = 0; var clock = Stopwatch.StartNew();
         progress(new("download", 0, expected));
         int read;
-        while ((read = await input.ReadAsync(buffer, ct)) > 0)
+        while ((read = await Downloads.Within(c => input.ReadAsync(buffer, c).AsTask(), ct)) > 0)
         {
             done += read; quiet.CancelAfter(Silence);
             if (done > MaxDownload) throw new InvalidDataException("The project download is unexpectedly large.");
@@ -125,7 +127,7 @@ public sealed class ProjectBootstrap(HttpClient client)
         if (total >= 0 && total != done) throw new InvalidDataException("The download was interrupted. Try again.");
         progress(new("verify", done, done));
         string actual = Convert.ToHexString(hash.GetHashAndReset());
-        if (source.Sha256.Length > 0 && !actual.Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
+        if (!actual.Equals(source.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The download does not match this release's checksum. Nothing was installed. Try again.");
     }
 

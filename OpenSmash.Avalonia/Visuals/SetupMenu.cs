@@ -12,11 +12,11 @@ public sealed partial class ClassicSurface
     bool _logTab;            // (the build page's second tab)
     double _setupEndAt = -9;   // (when the work ended, well or not)
     readonly Dictionary<string, (string State, double At)> _stepSeen = [];   // (each step's state, and since when)
-    bool SetupBusy => IsInstaller && (_running || _bootstrapBusy);
+    bool SetupBusy => IsInstaller && (Working || _bootstrapBusy);
     // Seconds between two frames while something is downloaded, built or prepared (Pace.cs). A build needs the processor itself, and
     // the shaders the graphics card too: as soon as the moves after a key or a new step are over the page is drawn once a second, which
     // is as often as the time on it changes, and nothing on it breathes, turns or shines (Life). The first download: four times.
-    double SetupPace(double since, bool front) => since < Full ? front ? 0 : 1 / 30.0 : _running || !front ? 1 : .25;
+    double SetupPace(double since, bool front) => since < Full ? front ? 0 : 1 / 30.0 : Working || !front ? 1 : .25;
     /// <summary>a download or a build says how far it is: seen with the next frame, but it does not set a resting page moving again</summary>
     void SetupTold() { if (FrozenTime != null || !_resting) base.InvalidateVisual(); }
 
@@ -24,9 +24,44 @@ public sealed partial class ClassicSurface
     bool _titled;
     void SetupTitle()
     {
-        bool working = IsInstaller && (_running || _bootstrapBusy); if (!working && !_titled || TopLevel.GetTopLevel(this) is not Window window) return;
-        string title = !working ? "OpenSmash" : $"{(int)Math.Round((_running ? Progress : DownloadShare) * 100)}% - OpenSmash"; _titled = working;
+        bool working = IsInstaller && (Working || _bootstrapBusy); if (!working && !_titled || TopLevel.GetTopLevel(this) is not Window window) return;
+        string name = OpenSmash.Core.Updater.WindowTitle("OpenSmash"), title = !working ? name : $"{(int)Math.Round((Working ? Progress : DownloadShare) * 100)}% - {name}"; _titled = working;
         if (window.Title != title) window.Title = title;
+    }
+
+    /// <summary>the build has ended well and Play is still shut: whether every shader is there is being asked, or they are being prepared (on
+    /// Linux all of them, minutes; ShaderGate.cs). Until then setup is not over: no "Ready!", its clock runs on, and they are its last step</summary>
+    public bool SetupWaits { get; private set; }
+    bool Working => _running || SetupWaits;
+    public bool ShadersStopped => SetupWaits && _shadersStopped;
+    bool _shadersStopped;   // (they could not be prepared: the message says why, and Try again goes on here)
+
+    /// <summary>how far they are, once the question has been answered. True when this was the end of the setup: Play is open</summary>
+    public bool SetupShaders()
+    {
+        if (!SetupWaits) return false;
+        var gate = ShaderGate(); var step = GetStep("shaders");
+        if (gate is not { Open: false })
+        {
+            if (step != null) { step.Share = 1; SetStepState(step, "done", null, ""); }
+            SetupWaits = _shadersStopped = false; _jobEnd = OpenSmash.Core.SteadyClock.UtcNow; _setupEndAt = Now;
+            if (IsInstaller && _view == "build") Sound(MenuSound.Land);
+            InvalidateVisual(); return true;
+        }
+        if (step == null)
+        {
+            if (_outer != null)
+            {   // (the installer's own steps are back, all done)
+                foreach (var one in _outer.Where(one => one.State == "run")) SetStepState(one, "done", null, "");
+                var all = _outer.ToList(); _outer = null; _steps.Clear(); _steps.AddRange(all);
+            }
+            step = AddStep("shaders", "Prepare the shaders", ShaderSeconds);
+        }
+        _shadersStopped = gate.Now == OpenSmash.Core.ShaderGate.Phase.Failed;
+        SetStepState(step, _shadersStopped ? "fail" : "run", null, "");
+        if (gate.Fraction >= 0) Reached(step, 0, 1, gate.Fraction);
+        step.Left = _shadersStopped ? null : gate.LeftS;
+        UpdateOverallProgress(); SetupTold(); return false;   // (once a second, for minutes: a resting page is not woken)
     }
 
     // (another tab of the same page: only the rows change, and what stands round them stays where it is)
@@ -34,8 +69,14 @@ public sealed partial class ClassicSurface
     GraphicsState PushRound(Graphics g, int i) { if (!SetupTabbed) return PushIn(g, i); _alpha = 1; return g.Save(); }
 
     /// <summary>the game files are being read (MainWindow.CheckFiles)</summary>
-    public bool CheckingFiles { get => _checkingFiles; set { _checkingFiles = value; InvalidateVisual(); } }
+    public bool CheckingFiles { get => _checkingFiles; set { _checkingFiles = value; if (IsInstaller && !_running) CheckFolders(); InvalidateVisual(); } }
     bool _checkingFiles;
+    /// <summary>...and what reads them is still being set up, the first time (PythonPreparation.cs; Linux and macOS: GameFileCheck.cs)</summary>
+    public bool PreparingCheck { get => _preparingCheck; set { _preparingCheck = value; if (IsInstaller && !_running) CheckFolders(); } }
+    bool _preparingCheck;
+    /// <summary>...and Build was pressed meanwhile (MainWindow.Install)</summary>
+    public bool BuildWaits { get => _buildWaits; set { _buildWaits = value; if (IsInstaller && !_running) CheckFolders(); } }
+    bool _buildWaits;
 
     string SetupPage => _view == "setup" ? "setup" + _setupTab : _view == "build" ? _logTab ? "log" : "build" : _bootstrapBusy ? "download" : "bootstrap";
     static int SetupPlace(string page) => Array.IndexOf(["bootstrap", "download", "setup0", "setup1", "build", "log"], page);
@@ -58,7 +99,7 @@ public sealed partial class ClassicSurface
     {
         "setup0" => _setupWas == "setup1" || _gameOk != true ? "pick:game" : _keysOk != true ? "pick:keys" : _fwOk == false ? "pick:firmware" : Username == "" ? "setup:name" : "act:install",
         "setup1" => "opt:shortcuts",
-        "build" => _running ? "act:stop" : _succeeded ? SetupDone : "act:resume",
+        "build" => _running ? "act:stop" : _succeeded ? SetupDone : StoppedAtFiles ? "act:back" : "act:resume",
         "log" => "log",
         "download" => "bootstrap:cancel",
         _ => "bootstrap:download",
@@ -153,20 +194,21 @@ public sealed partial class ClassicSurface
         if (to != null) _setupSel = to; else Bump(key);
         return true;
     }
+    string JobsShown => _jobs > 0 ? _jobs.ToString(System.Globalization.CultureInfo.CurrentCulture) : OpenSmash.Launcher.UiLocale.Text("Auto");
     void StepJobs(int way)
     {
         int to = _jobs + way;
-        if (to is < 1 or > 64) { Bump(way < 0 ? Key.Left : Key.Right); return; }
+        if (to is < 0 or > 64) { Bump(way < 0 ? Key.Left : Key.Right); return; }
         _jobs = to; Sound(MenuSound.Step);
     }
-    bool SetupOption(string id) => id switch { "opt:shortcuts" => _optShortcuts, "opt:firewall" => _optFirewall, "opt:shaders" => _optShaders, "opt:updates" => _optUpdates, "opt:save_disk" => SaveDiskOn, _ => _optLicense };
+    bool SetupOption(string id) => id switch { "opt:shortcuts" => _optShortcuts, "opt:firewall" => _optFirewall, "opt:updates" => _optUpdates, "opt:save_disk" => SaveDiskOn, _ => _optLicense };
 
     // Something the build needs is not there: that row is chosen, says so in red and in the help line, and nudges.
     string _setupNeed = ""; string _setupNeedText = "";
     bool SetupNeeds(bool build)
     {
         CheckFolders();
-        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", _fwStatus == "Folder not found" ? "This folder is gone. Choose another or clear it." : "Choose another folder or clear it.")
+        (_setupNeed, _setupNeedText) = _gameOk != true ? ("pick:game", VerdictHere is { Ok: false } v ? v.Told : "Choose your game files first.") : _keysOk != true ? ("pick:keys", "Choose the folder with prod.keys first.") : _fwOk == false ? ("pick:firmware", _fwStatus == "Folder not found" ? "This folder is gone. Choose another or clear it." : "Choose another folder or clear it.")
             : build && Username == "" ? ("setup:name", "Type your name first.") : build && Project?.Platform == OpenSmash.Core.DesktopPlatform.Windows && !_optLicense ? ("opt:license", "Building needs Microsoft's license terms accepted.") : ("", "");
         if (_setupNeed == "") return false;
         _view = "setup"; _setupTab = 0; UpdateNativeControls(); (_setupSel, _hover) = (_setupNeed, ""); Refuse(Key.Right); return true;
@@ -184,6 +226,7 @@ public sealed partial class ClassicSurface
         if (id == "act:home") { if (Installed && !_running) LeaveSetup(); return true; }
         if (id == "opt:save_disk") { ToggleSaveDisk(); return true; }
         if (id == "bootstrap:download" && _bootstrapPlace == FolderState.Taken) { _setupSel = "bootstrap:browse"; Refuse(Key.Down); return true; }
+        if (id == "act:check") _verdict = null;   // (asked for: looked at anew)
         if (id is "act:install" or "act:check" && _view == "setup" && SetupNeeds(id == "act:install")) return true;
         if (id == "setup:terms") { OpenOrSay("https://go.microsoft.com/fwlink/?LinkId=2327714"); return true; }
         if (id == "setup:guide" && ByPad)

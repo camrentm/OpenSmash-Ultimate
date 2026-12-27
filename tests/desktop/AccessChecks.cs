@@ -89,7 +89,7 @@ static class AccessChecks
     }
 
     static void Reader(string root, bool ranked)
-    {   // (Ranked, on Windows only, has the first panel in Vanilla's place)
+    {   // (where Ranked is not there yet, Play opens on Vanilla, the last panel)
         var window = Open(root, 50); var s = window.Surface; s.ArenaSupported = ranked; string first = ranked ? "Ranked" : "Vanilla";
         int Things() => s.GetVisualChildrenCount();
         void Painted() { for (int i = 0; i < 2; i++) { s.FrozenTime += 2; s.InvalidateVisual(); Dispatcher.UIThread.RunJobs(); using (window.CaptureRenderedFrame()) { } Dispatcher.UIThread.RunJobs(); } }
@@ -121,7 +121,7 @@ static class AccessChecks
             }
             typeof(ClassicSurface).GetField("_playWas", Any)!.SetValue(s, "");   // (Play as it opens at first, not on the panel it was left on)
             s.Navigate("play"); Look(); Check(Focused()?.GetName().StartsWith(first) == true, "the chosen panel has the keyboard: " + Focused()?.GetName());
-            Press(PhysicalKey.ArrowRight); string second = Focused()?.GetName() ?? ""; Check(second != "" && !second.StartsWith(first), "it goes along with the arrows: " + second);
+            Press(ranked ? PhysicalKey.ArrowRight : PhysicalKey.ArrowLeft); string second = Focused()?.GetName() ?? ""; Check(second != "" && !second.StartsWith(first), "it goes along with the arrows: " + second);
             Press(PhysicalKey.PageDown); Check(Focused()?.GetName() == "Your mods", "on the Mods menu its button: " + Focused()?.GetName()); Press(PhysicalKey.Enter);
             var mod = Focused(); Check(mod?.GetName().StartsWith("First mod") == true && mod.GetAutomationControlType() == AutomationControlType.CheckBox && mod.GetProvider<IToggleProvider>()?.ToggleState == ToggleState.On, "a mod is a switch, and is said to be on");
             string asked = ""; s.ActionRequested += id => asked = id; mod!.GetProvider<IInvokeProvider>()!.Invoke(); Look();
@@ -130,6 +130,11 @@ static class AccessChecks
             Check(Focused()?.GetName() == row.GetName(), "the reader can go to a row: " + row.GetName());
             s.Navigate("presets"); s.Activate("ps:new"); Look();
             Check(window.FocusManager!.GetFocusedElement() is Avalonia.Controls.TextBox && Focused()?.GetAutomationControlType() == AutomationControlType.Edit, "a text box keeps the keyboard");
+            // work whose progress is not known yet has no figure: it was read as "-100%"
+            s.Activate("ps:cancel"); s.Navigate("play"); s.SetOperationLabel("Updating OpenSmash"); s.OperationRunning = true; string words = All()[0].GetName();
+            Check(words.Contains("Updating OpenSmash") && !words.Contains('%'), "work of unknown length is read without a figure: " + words);
+            typeof(ClassicSurface).GetField("_loadProgress", Any)!.SetValue(s, .42f); words = All()[0].GetName();
+            Check(words.Contains("Updating OpenSmash, 40%"), "a known one is read with it: " + words); s.OperationRunning = false;
         }
         finally { window.Close(); }
     }

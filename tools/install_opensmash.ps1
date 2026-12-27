@@ -46,8 +46,8 @@ Steps, each skipped when it is already done, so running it again carries on wher
   8. extras    a desktop shortcut to OpenSmash.exe and, if ticked, a Windows Firewall rule for
                build\ssbu.exe (asks for administrator rights once).
   9. build     tools\build_game.py with those folders: the game's program, fonts, data, DLC,
-               fighters, then the build itself (10 minutes to an hour; minutes after an update).
- 10. shaders   if ticked, compiled in this same window. The setup window asks low, medium, or high.
+               fighters, then the build itself (5 to 30 minutes on most PCs with the shaders; minutes after an update).
+ 10. shaders   prepared in this same window; Play opens in the launcher when they are done.
 Everything is written to install.log next to this folder's launchers.
 
 Why the embeddable Python and not `winget install Python.Python.3.14`: the embeddable zip goes
@@ -156,24 +156,14 @@ $NeedDiskGb = 45   # (Save disk space off: a full install of 0.6.3, 39.5 GB, and
 # decrypted copy is never written)
 # (the launcher's "Save disk space", config\save_disk.txt = on: the build as with SSBU_DATA_IN_PLACE=1 and
 # SSBU_TRIM=c,nsp,map,img, where neither is set by hand - tools\build_game.py save_disk_apply reads the same file.
-# On by default since 0.6.4, by tools\save_disk.py's rule: no file is on, except in an install whose data was set up
-# as a decrypted copy before (dump\modules\romfs.cfg without romfs.crypt: 0.6.3 or older with it off), which stays off
-# and gets "off" written, so nothing of it changes; OPENSMASH_SAVE_DISK_DEFAULT=off: no file is off, as 0.6.3)
+# No file is on, the default since 0.6.4 (tools\save_disk.py's rule), after an update from an older version too: a decrypted
+# copy of the game's data that is there stays there. OPENSMASH_SAVE_DISK_DEFAULT=off: no file is off, as 0.6.3)
 $SaveDiskFile = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'config') 'save_disk.txt'
 function Test-SaveDisk {
     if (Test-Path -LiteralPath $SaveDiskFile) {
         return ([string](Get-Content -LiteralPath $SaveDiskFile -TotalCount 1 -ErrorAction SilentlyContinue)).Trim() -match '^(?i)on'
     }
-    if ([string]$env:OPENSMASH_SAVE_DISK_DEFAULT -match '^(?i)\s*off') { return $false }
-    $modules = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'dump') 'modules'
-    if ((Test-Path -LiteralPath (Join-Path $modules 'romfs.cfg')) -and -not (Test-Path -LiteralPath (Join-Path $modules 'romfs.crypt'))) {
-        try {
-            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SaveDiskFile)
-            [IO.File]::WriteAllText($SaveDiskFile, "off`n")
-        } catch { }
-        return $false
-    }
-    return $true
+    return [string]$env:OPENSMASH_SAVE_DISK_DEFAULT -notmatch '^(?i)\s*off\s*$'
 }
 if (Test-SaveDisk) {
     if ($null -eq $env:SSBU_DATA_IN_PLACE) { $env:SSBU_DATA_IN_PLACE = '1' }
@@ -622,6 +612,28 @@ function Test-CpuFeature {
     }
 }
 
+function Get-PcFacts {
+    <# What step 2 asks of this PC: Caption, Version, Build, Is64, Cpu, RamBytes. From WMI; each one WMI does not answer
+       (its service stopped, its store damaged: setup ended there with an error of WMI's) from the registry and .NET. #>
+    $os = try { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop | Select-Object -First 1 } catch { $null }
+    $cpu = try { Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1 } catch { $null }
+    $pc = try { Get-CimInstance Win32_ComputerSystem -ErrorAction Stop | Select-Object -First 1 } catch { $null }
+    $facts = @{ Caption = 'Windows'; Version = [Environment]::OSVersion.Version.ToString(3); Is64 = [Environment]::Is64BitOperatingSystem; Cpu = ''; RamBytes = [uint64]0 }
+    if ($os -and $os.Version) {
+        $facts.Caption = $os.Caption
+        $facts.Version = $os.Version
+        $facts.Is64 = $os.OSArchitecture -match '64'
+    }
+    $facts.Build = ([version]$facts.Version).Build
+    if ($cpu -and $cpu.Name) { $facts.Cpu = $cpu.Name }
+    else { try { $facts.Cpu = [string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString } catch { } }
+    $facts.Cpu = ($facts.Cpu -replace '\s+', ' ').Trim()
+    if (-not $facts.Cpu) { $facts.Cpu = 'unknown processor' }
+    if ($pc -and $pc.TotalPhysicalMemory) { $facts.RamBytes = [uint64]$pc.TotalPhysicalMemory }
+    else { try { Add-Type -AssemblyName Microsoft.VisualBasic; $facts.RamBytes = (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).TotalPhysicalMemory } catch { } }
+    return $facts
+}
+
 function Get-FirewallRuleCommand {
     <# The PowerShell that adds the inbound allow rule for the game (run with administrator rights). #>
     param([string]$Exe, [string]$Name)
@@ -860,6 +872,73 @@ function Write-Info { param([string]$Text) Write-Host "  $Text" }
 function Write-Warn { param([string]$Text) Write-Host "  $Text" -ForegroundColor Yellow }
 function Write-Would { param([string]$Text) Write-Host "  (dry run) would $Text" -ForegroundColor DarkGray }
 
+# One download's patience: a line every so many seconds, given up for a new connection when no byte came for so long, and
+# how often it is tried (rc.4: two setups stopped by hand after minutes of a window that said nothing)
+$DownloadSaySeconds = 5
+$DownloadStallSeconds = 60
+$DownloadTries = 3
+$DownloadPauseSeconds = 3
+
+function Receive-Url {
+    <# One try of a download into $File: says every few seconds how far it is, or that nothing comes; throws when no byte
+       came for $DownloadStallSeconds or the file ended early. #>
+    param([string]$Url, [string]$File, [string]$What)
+    Add-Type -AssemblyName System.Net.Http
+    $client = New-Object System.Net.Http.HttpClient
+    $stop = New-Object System.Threading.CancellationTokenSource
+    $resp = $null; $from = $null; $to = $null; $whole = $false
+    try {
+        $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan   # (the wait below decides)
+        [void]$client.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', $UserAgent)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $got = [long]0; $total = [long]0; $last = 0.0; $said = 0.0; $saidGot = [long]0
+        $buffer = New-Object byte[] (1MB)
+        $task = $client.GetAsync($Url, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead, $stop.Token)
+        while ($true) {
+            $here = $task.IsCompleted -or ([IAsyncResult]$task).AsyncWaitHandle.WaitOne(250)
+            $now = $clock.Elapsed.TotalSeconds
+            if ($now - $said -ge $DownloadSaySeconds) {
+                $size = if ($total) { '{0:N1} of {1:N1} MB' -f ($got / 1MB), ($total / 1MB) } else { '{0:N1} MB so far' -f ($got / 1MB) }
+                if ($got -gt $saidGot) { Write-Info ('{0}: {1}, {2:N0} KB/s' -f $What, $size, (($got - $saidGot) / 1KB / ($now - $said))) }
+                else { Write-Info ('{0}: {1}, nothing new for {2:N0} s' -f $What, $size, ($now - $last)) }
+                $said = $now; $saidGot = $got
+            }
+            if (-not $here) {
+                if ($now - $last -ge $DownloadStallSeconds) { throw "nothing came for $DownloadStallSeconds s" }
+                continue
+            }
+            $answer = $task.GetAwaiter().GetResult()
+            $last = $now
+            if (-not $resp) {
+                $resp = $answer
+                if (-not $resp.IsSuccessStatusCode) {
+                    $code = [int]$resp.StatusCode
+                    $e = New-Object System.Exception "the server answered HTTP $code"
+                    if ($code -lt 500 -and $code -ne 408 -and $code -ne 429) { $e.Data['Final'] = $true }   # (asking again changes nothing)
+                    throw $e
+                }
+                if ($resp.Content.Headers.ContentLength) { $total = [long]$resp.Content.Headers.ContentLength }
+                $from = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+                # (.NET takes the path as it is: a folder with [ ] in its name is no pattern here, #757)
+                $to = [IO.File]::Open($File, 'Create', 'Write', 'Read')
+            } else {
+                if ($answer -eq 0) { break }
+                $to.Write($buffer, 0, $answer)
+                $got += $answer
+            }
+            $task = $from.ReadAsync($buffer, 0, $buffer.Length)
+        }
+        if ($total -and $got -ne $total) { throw ('the connection ended early, at {0:N1} of {1:N1} MB' -f ($got / 1MB), ($total / 1MB)) }
+        $whole = $true
+    } finally {
+        if ($to) { $to.Dispose() }
+        if (-not $whole) { $stop.Cancel() }   # (a connection that stands still is cut, not waited for)
+        if ($resp) { $resp.Dispose() }
+        $client.Dispose()
+        $stop.Dispose()
+    }
+}
+
 function Invoke-Download {
     param([string]$Url, [string]$Dest, [string]$What)
     Write-Info "downloading $What"
@@ -867,23 +946,33 @@ function Invoke-Download {
     $dir = Split-Path -Parent $Dest
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
     $partial = "$Dest.partial"
-    # Windows PowerShell 5.1's -OutFile takes its path as a wildcard pattern and has no literal form: a folder
-    # named with [ ] (as "Super Smash Bros. Ultimate [OpenSmash]") fails with "the specified file was not found"
-    # (#757), and escaping it does not help. Such a download goes to the temporary folder first.
-    $out = $partial
-    if ([Management.Automation.WildcardPattern]::ContainsWildcardCharacters($partial)) {
-        $out = Join-Path ([IO.Path]::GetTempPath()) ('opensmash-' + [guid]::NewGuid().ToString('N') + '.partial')
+    for ($try = 1; ; $try++) {
+        try { Receive-Url $Url $partial $What; break }
+        catch {
+            $e = $_.Exception
+            while ($e.InnerException) { $e = $e.InnerException }
+            if ($e.Data['Final'] -or $try -ge $DownloadTries) {
+                $times = if ($try -gt 1) { " after $try tries" } else { '' }
+                throw "$What could not be downloaded$($times): $($e.Message). Check the internet connection (a VPN, a firewall or an antivirus can hold it too), then start this again. ($Url)"
+            }
+            Write-Warn "$($What): $($e.Message); trying again over a new connection ($($try + 1) of $DownloadTries)"
+            Start-Sleep -Seconds $DownloadPauseSeconds
+        }
     }
-    $old = $ProgressPreference
-    $ProgressPreference = 'SilentlyContinue'   # (the progress bar makes Windows PowerShell's downloads very slow)
-    try {
-        Invoke-WebRequest -Uri $Url -OutFile $out -UseBasicParsing -Headers @{ 'User-Agent' = $UserAgent }
-    } finally {
-        $ProgressPreference = $old
-    }
-    if ($out -ne $partial) { Move-Item -LiteralPath $out -Destination $partial -Force }
-    Move-Item -LiteralPath $partial -Destination $Dest -Force
+    Move-Patiently $partial $Dest $What   # (S6: an antivirus reading it)
     Write-Info ("  {0:N1} MB" -f ((Get-Item -LiteralPath $Dest).Length / 1MB))
+}
+
+$MoveTries = 30   # (a second apart)
+function Move-Patiently {
+    <# (0.6.4) What was just downloaded or unpacked, moved to its place. While another program has one of its files open - an
+       antivirus reading what is new - Windows refuses that: tried again for half a minute (tools\patient.py does the same). #>
+    param([string]$From, [string]$To, [string]$What)
+    try { Invoke-WithRetry { Move-Item -LiteralPath $From -Destination $To -Force -ErrorAction Stop } -Tries $MoveTries }
+    catch {
+        throw ("$What is there, but Windows refused to put it in its place, $MoveTries times: $($_.Exception.Message) Another program holds it, most " +
+               "often an antivirus that reads what is new. Wait until it is done, or leave the OpenSmash folder out of its checks, then start this again.")
+    }
 }
 
 function Expand-Zip {
@@ -955,12 +1044,12 @@ function Invoke-WithRetry {
 
 function Get-Json {
     param([string]$Url)
-    return Invoke-RestMethod -Uri $Url -UseBasicParsing -Headers @{ 'User-Agent' = $UserAgent; 'Accept' = 'application/vnd.github+json' }
+    return Invoke-RestMethod -Uri $Url -UseBasicParsing -TimeoutSec $DownloadStallSeconds -Headers @{ 'User-Agent' = $UserAgent; 'Accept' = 'application/vnd.github+json' }
 }
 
 function Get-Text {
     param([string]$Url)
-    $c = (Invoke-WebRequest -Uri $Url -UseBasicParsing -Headers @{ 'User-Agent' = $UserAgent }).Content
+    $c = (Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec $DownloadStallSeconds -Headers @{ 'User-Agent' = $UserAgent }).Content
     # (Windows PowerShell hands a file GitHub serves as application/octet-stream, such as a release's .sha256, as bytes)
     if ($c -is [byte[]]) { return [Text.Encoding]::UTF8.GetString($c) }
     return [string]$c
@@ -994,6 +1083,19 @@ function Invoke-Python {
     try { & $exe @pre @Arguments 2>&1 | ForEach-Object { "$_" } | Out-Host }   # (to the window and install.log, not into this function's result)
     finally { $ErrorActionPreference = $old }
     return $LASTEXITCODE
+}
+
+function Get-PlainFolder {
+    <# (0.6.4) A chosen folder that came as \\?\D:\games, as D:\games when that opens it too; else it stays: a long path, or a name
+       with a dot or a space at its end, opens in that form only. #>
+    param([string]$Folder)
+    if (-not $Folder -or -not $Folder.StartsWith('\\?\')) { return $Folder }
+    $plain = $Folder.Substring(4)
+    if ($plain.StartsWith('UNC\', [StringComparison]::OrdinalIgnoreCase)) { $plain = '\\' + $plain.Substring(4) }
+    elseif ($plain -notmatch '^[A-Za-z]:\\') { return $Folder }   # (\\?\Volume{...}\)
+    foreach ($part in $plain.Split('\')) { if ($part -match '[. ]$') { return $Folder } }   # (without \\?\ it is another folder)
+    if (Test-Path -LiteralPath $plain -PathType Container) { return $plain }
+    return $Folder
 }
 
 function ConvertTo-FolderArgument {
@@ -1220,7 +1322,7 @@ function Update-FromZipLocked {
     param([string]$Old, [string]$New, [string]$NewDate)
     $work = Get-UpdateWorkFolder
     $zip = Join-Path $work "OpenSmash-$New.zip"
-    Invoke-WithRetry { Invoke-Download "https://codeload.github.com/$RepoOwner/$RepoName/zip/$New" $zip "OpenSmash $($New.Substring(0, 7))" }
+    Invoke-Download "https://codeload.github.com/$RepoOwner/$RepoName/zip/$New" $zip "OpenSmash $($New.Substring(0, 7))"   # (tries again by itself)
     # (S5) into deps\update\x\s rather than deps\update\extract\OpenSmash-Ultimate-<sha>: 60 characters shorter.
     # SSBU_UPDATE_LONG_EXTRACT=1: as 0.5.7.
     $extract = Join-Path $work 'x'
@@ -1240,6 +1342,15 @@ function Update-FromZipLocked {
         throw 'The downloaded OpenSmash does not look complete; nothing was changed. Run this again.'
     }
     $src = $top[0].FullName
+    $said = Join-Path $src 'tools\release_version.txt'
+    $said = if (Test-Path -LiteralPath $said -PathType Leaf) { [IO.File]::ReadAllText($said) } else { '' }
+    if (Test-OlderThanSources $said) {
+        # (0.6.4: an older launcher on this folder asks for its own release's files)
+        Write-Warn "OpenSmash $($New.Substring(0, 7)) is older than the version in this folder: nothing was changed."
+        Write-Warn "If a launcher asked for this update, it is an older version's: get this version's from https://github.com/$RepoOwner/$RepoName/releases"
+        try { Remove-Item -LiteralPath $work -Recurse -Force } catch { }
+        return $false
+    }
     $newFiles = @(Get-ChildItem -LiteralPath $src -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($src.Length + 1).Replace('\', '/') })
     $removed = @()
     $tree = Invoke-Api "$RepoApi/git/trees/$($Old)?recursive=1"
@@ -1384,15 +1495,14 @@ function Step-Update {
 # ---- step 2: the PC ---------------------------------------------------------------------------------
 function Step-CheckPc {
     Write-Step '[2/10] Check this PC'
-    $os = Get-CimInstance Win32_OperatingSystem
-    $build = [int]$os.BuildNumber
-    Write-Info "$($os.Caption) ($($os.Version), $($os.OSArchitecture))"
-    if ($os.OSArchitecture -notmatch '64') { throw 'OpenSmash needs 64-bit Windows; this Windows is not 64-bit.' }
-    if ([version]$os.Version -lt [version]'10.0') { throw 'OpenSmash needs Windows 10 or 11.' }
+    $pc = Get-PcFacts
+    $build = $pc.Build
+    Write-Info "$($pc.Caption) ($($pc.Version), $(if ($pc.Is64) { '64-bit' } else { '32-bit' }))"
+    if (-not $pc.Is64) { throw 'OpenSmash needs 64-bit Windows; this Windows is not 64-bit.' }
+    if ([version]$pc.Version -lt [version]'10.0') { throw 'OpenSmash needs Windows 10 or 11.' }
     if ((Get-SmartAppControlState) -eq 1) { Write-Warn $SmartAppControlAdvice }   # (0.6.2, U1: said before 40 minutes of build)
 
-    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-    $name = ($cpu.Name -replace '\s+', ' ').Trim()
+    $name = $pc.Cpu
     $sse42 = $null
     $avx2 = $null
     if ($build -ge 19041) {   # Windows 10 version 2004 and later can be asked about SSE4.2 and AVX2 (features 38 and 40)
@@ -1426,9 +1536,10 @@ function Step-CheckPc {
     } elseif ($avx2 -eq $false) { Write-Info "$name - has no AVX2: the game is built for older processors (x86-64-v2), expected to be slower" }
     else { Write-Warn "$name - whether it has AVX2 is unknown: the game is built for older processors (x86-64-v2), expected to be slower (with AVX2: docs\BUILDING.md, SSBU_ISA)" }
 
-    $ramGb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
-    if ($ramGb -lt $MinRamGb) { throw "This PC has $ramGb GB of RAM; OpenSmash needs at least $MinRamGb GB (8 GB is the least that is comfortable to build with, 16 GB is comfortable)." }
-    if ($ramGb -lt $LowRamGb) {
+    $ramGb = [math]::Round($pc.RamBytes / 1GB)
+    if (-not $ramGb) { Write-Warn "this PC's memory could not be read: OpenSmash needs at least $MinRamGb GB" }
+    if ($ramGb -and $ramGb -lt $MinRamGb) { throw "This PC has $ramGb GB of RAM; OpenSmash needs at least $MinRamGb GB (8 GB is the least that is comfortable to build with, 16 GB is comfortable)." }
+    if (-not $ramGb) { } elseif ($ramGb -lt $LowRamGb) {
         # Low memory: one compile at a time (each can take 1-2 GB), so the build fits; slower, but it finishes.
         if (-not $Jobs) { $script:Jobs = 1 }
         Write-Warn "$ramGb GB of RAM: less than $LowRamGb GB. The game is built one file at a time (an hour or more) - close other programs while it builds, and keep Windows' page file on (the default). The game itself uses about 4 GB in a match."
@@ -1473,7 +1584,7 @@ function Step-CheckPc {
     } else {
         Write-Warn "the free space on $drive could not be read; the build needs about $NeedDiskGb GB"
     }
-    $gpu = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) | Select-Object -First 1
+    $gpu = try { @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { $_.Name }) | Select-Object -First 1 } catch { $null }
     if ($gpu) { Write-Info "graphics: $gpu (needs DirectX 11 and an up-to-date driver)" }
 }
 
@@ -1566,13 +1677,27 @@ function Find-VenvBase {
 
 function Test-PythonPackages {
     <# Whether the chosen Python has what the tools import (pycryptodomex, a zstd, and a TOML reader). #>
-    $r = Get-PythonOutput @('-c', 'import Cryptodome')
-    if ($r.Code -ne 0) { return $false }
-    $r = Get-PythonOutput @('-c', $ZstdCheck)
-    if ($r.Code -ne 0) { return $false }
-    $r = Get-PythonOutput @('-c', $TomlCheck)
-    return ($r.Code -eq 0)
+    $Script:PackagesFault = ''
+    foreach ($check in 'import Cryptodome', $ZstdCheck, $TomlCheck) {
+        $r = Get-PythonOutput @('-c', $check)
+        if ($r.Code -eq 0) { continue }
+        $last = @("$($r.Output)" -split "`n" | Where-Object { $_.Trim() })   # (its last line says why: ImportError: ...)
+        $Script:PackagesFault = if ($last.Count) { $last[-1].Trim() } else { "exit code $($r.Code)" }
+        return $false
+    }
+    return $true
 }
+
+function Get-PackagesAdvice {
+    <# What the player reads when the packages of a Python just set up cannot be loaded either. #>
+    $why = 'Python is there, but Windows does not let its packages load, not even right after setting it up. '
+    if ((Get-SmartAppControlState) -eq 1) {
+        return $why + 'Smart App Control is on and may be blocking them. It has no exception for one program: Windows Security > App & browser control > Smart App Control settings > Off, then press Resume.'
+    }
+    return $why + 'An antivirus may have blocked or removed files: look in its quarantine, add the OpenSmash folder as an exclusion, then press Resume.'
+}
+
+$PackagesMissing = 'The packages are still missing after pip install.'
 
 $Py7zr = 'py7zr==1.1.4'   # (pinned: update after checking a newer one)
 
@@ -1635,7 +1760,7 @@ function Add-PythonPackages {
         $env:PIP_DISABLE_PIP_VERSION_CHECK = '1'
         if ((Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $Root 'requirements.txt'), $Py7zr)) -ne 0 -and
             (Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $Root 'requirements.txt'))) -ne 0) { throw 'pip could not install the packages (see above).' }
-        if (-not (Test-PythonPackages)) { throw 'The packages are still missing after pip install.' }
+        if (-not (Test-PythonPackages)) { Write-Warn "a package cannot be loaded: $($Script:PackagesFault)"; throw $PackagesMissing }
     }
 }
 
@@ -1646,6 +1771,7 @@ function Step-Python {
     # Every Python is checked first (Get-PythonFault). One on the PC that is damaged, that deps\venv cannot be made from or that the
     # packages do not go into is left alone, and python.org's embeddable one is used instead, in deps\python.
     $venv = Join-Path $Root 'deps\venv'
+    $new = $false   # (deps\python set up by this run)
     $found = Find-OwnPython
     if (-not $found) {
         $base = Find-VenvBase
@@ -1669,21 +1795,28 @@ function Step-Python {
     if ($found) {
         Write-Info "Python $($found.Version): $($found.Command -join ' ')"
     } else {
+        $new = $true
         if ($DryRun) { Write-Would "download Python $PythonMinor (embeddable, from python.org) into deps\python, add pip, and install requirements.txt there"; return }
         $found = Install-OwnPython
     }
     $Script:Python = @($found.Command)
     try { Add-PythonPackages }
     catch {
-        # (a venv of the PC's Python only: with our own, trying again changes nothing. No network fails the same way here, and
-        # Install-OwnPython then says so)
-        if ($DryRun -or $Script:Python[0] -ne (Join-Path $venv 'Scripts\python.exe')) { throw }
-        Write-Warn "$($_.Exception.Message) OpenSmash uses a Python of its own instead of deps\venv."
+        # (a venv of the PC's Python: our own instead of it. Our own from an earlier run whose packages are there for pip but do not
+        # load - files an antivirus took -: every Resume stopped here again, so it is set up again, once. Else trying again changes
+        # nothing. No network fails the same way here, and Install-OwnPython then says so, before it removes anything)
+        $missing = $_.Exception.Message -eq $PackagesMissing
+        $fromVenv = $Script:Python[0] -eq (Join-Path $venv 'Scripts\python.exe')
+        $stuck = $missing -and -not $new -and $Script:Python[0] -eq (Join-Path $Root 'deps\python\python.exe')
+        if ($DryRun) { throw }
+        if (-not $fromVenv -and -not $stuck) { if ($missing) { throw (Get-PackagesAdvice) }; throw }
+        if ($stuck) { Write-Warn "$($_.Exception.Message) Setting up deps\python again, once." }
+        else { Write-Warn "$($_.Exception.Message) OpenSmash uses a Python of its own instead of deps\venv." }
         $found = Install-OwnPython
         $Script:Python = @($found.Command)
-        Add-PythonPackages
+        try { Add-PythonPackages } catch { if ($_.Exception.Message -eq $PackagesMissing) { throw (Get-PackagesAdvice) }; throw }
         # (the launcher and find_python.bat would take it first; a file of it in use: the next run of this step sees to it)
-        try { Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction Stop } catch { Write-Warn "deps\venv could not be removed: $($_.Exception.Message)" }
+        if ($fromVenv) { try { Remove-Item -LiteralPath $venv -Recurse -Force -ErrorAction Stop } catch { Write-Warn "deps\venv could not be removed: $($_.Exception.Message)" } }
     }
     # deps\venv is the tools' Python only from here on, with its packages in (the launcher and find_python.bat look for this file)
     if (-not $DryRun -and $Script:Python.Count -eq 1 -and $Script:Python[0] -eq (Join-Path $Root 'deps\venv\Scripts\python.exe')) {
@@ -1847,7 +1980,7 @@ function Step-Compiler {
         if ($DryRun) { Write-Would "run: winget $($install -join ' ')"; return }
         Write-Info 'installing the Visual Studio Build Tools with the C++ workload and Clang through winget'
         Write-Info 'this downloads a few GB and takes a while; a progress window opens, and this window waits for it'
-        & $winget.Source @install
+        & $winget.Source @install | Out-Host   # (to the window: its text went into Step-Build's $true, and the setup stopped before the shaders)
         $code = $LASTEXITCODE
         if ($code -eq -1978335189) {   # already installed, but without what we need: add it
             $instances = @(Get-VsInstances)
@@ -1908,10 +2041,9 @@ function Step-Sdl3 {
     $inner = Get-ChildItem -LiteralPath $extract -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'include\SDL3\SDL_gamepad.h') } | Select-Object -First 1
     if (-not $inner) { throw "$($asset.Name) does not hold include\SDL3 as expected." }
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
-    Move-Item -LiteralPath $inner.FullName -Destination $dir
+    Move-Patiently $inner.FullName $dir "SDL3 $($asset.Version)"
     Remove-SdlSymbols $dir
-    Remove-Item -LiteralPath $extract -Recurse -Force
-    Remove-Item -LiteralPath $zip -Force
+    try { Invoke-WithRetry { Remove-Item -LiteralPath $extract, $zip -Recurse -Force -ErrorAction Stop } } catch { }   # (still held: left there)
     Write-Info "deps\SDL3: SDL3 $($asset.Version)"
 }
 
@@ -1971,8 +2103,9 @@ function Get-UpdateBuildAnswers {
 function Test-KeysFolder {
     param([string]$Folder)
     if (-not $Folder -or -not (Test-Path -LiteralPath $Folder -PathType Container)) { return @{ Ok = $false; Text = 'Choose the folder with prod.keys and title.keys.' } }
-    $prod = Test-Path -LiteralPath (Join-Path $Folder 'prod.keys')
-    $title = Test-Path -LiteralPath (Join-Path $Folder 'title.keys')
+    # (IO.Path, not Join-Path, for a chosen folder: on \\?\D:\games Windows PowerShell's Join-Path throws 'the value of argument "drive" is null')
+    $prod = Test-Path -LiteralPath ([IO.Path]::Combine($Folder, 'prod.keys'))
+    $title = Test-Path -LiteralPath ([IO.Path]::Combine($Folder, 'title.keys'))
     if (-not $prod) { return @{ Ok = $false; Text = 'There is no prod.keys here.' } }
     if (-not $title) { return @{ Ok = $true; Text = 'prod.keys found; no title.keys (needed for games bought from the eShop).' } }
     return @{ Ok = $true; Text = 'prod.keys and title.keys found.' }
@@ -1992,7 +2125,7 @@ function Test-GameFolder {
     <# What tools\gamefiles.py finds in the folder, with the keys. #>
     param([string]$Folder, [string]$KeysFolder)
     if (-not $Folder -or -not (Test-Path -LiteralPath $Folder -PathType Container)) { return @{ Ok = $false; Text = 'Choose the folder with your game files.' } }
-    if (-not $KeysFolder -or -not (Test-Path -LiteralPath (Join-Path $KeysFolder 'prod.keys'))) { return @{ Ok = $false; Text = 'The keys folder is needed to read the game files.' } }
+    if (-not $KeysFolder -or -not (Test-Path -LiteralPath ([IO.Path]::Combine($KeysFolder, 'prod.keys')))) { return @{ Ok = $false; Text = 'The keys folder is needed to read the game files.' } }
     $r = Get-PythonOutput @((Join-Path $Root 'tools\gamefiles.py'), (ConvertTo-FolderArgument $Folder), '--keys', (ConvertTo-FolderArgument $KeysFolder), '--json')
     try {
         $scan = $r.Output | ConvertFrom-Json
@@ -2000,7 +2133,7 @@ function Test-GameFolder {
         return @{ Ok = $false; Text = ('Could not read the folder: ' + ($r.Output -split "`n" | Select-Object -Last 1)) }
     }
     $lines = @($scan.summary)
-    if (Test-Path -LiteralPath (Join-Path $Folder 'romfs.bin')) { $lines += 'romfs.bin found (the game data, used as it is).' }
+    if (Test-Path -LiteralPath ([IO.Path]::Combine($Folder, 'romfs.bin'))) { $lines += 'romfs.bin found (the game data, used as it is).' }
     if ($scan.program) { return @{ Ok = $true; Text = ($lines -join ' ') } }
     return @{ Ok = $false; Text = ((@("Problem: $($scan.problem)") + $lines) -join ' ') }   # (the problem first: two lines show)
 }
@@ -2080,8 +2213,7 @@ function Show-Wizard {
     $checks = @{}
     foreach ($spec in @(
         @{ Key = 'Shortcut'; Text = 'Make a desktop shortcut'; On = $true },
-        @{ Key = 'Firewall'; Text = 'Allow the game through Windows Firewall now (asks for administrator rights once; needed for playing online)'; On = $true },
-        @{ Key = 'Shaders'; Text = 'After the build, prepare the shaders in this window (you pick low, medium, or high; stops the first-time stutter of effects)'; On = $true }
+        @{ Key = 'Firewall'; Text = 'Allow the game through Windows Firewall now (asks for administrator rights once; needed for playing online)'; On = $true }
     )) {
         $cb = New-Object Windows.Forms.CheckBox
         $cb.Text = $spec.Text
@@ -2094,7 +2226,7 @@ function Show-Wizard {
     }
 
     $note = New-Object Windows.Forms.Label
-    $note.Text = 'Then the game is built, which takes 10 minutes to an hour. If it stops, run OpenSmash.exe again: it carries on where it stopped.'
+    $note.Text = 'Then the game is built: about 10 minutes on a PC with 6 cores, longer on a slower one. If it stops, run OpenSmash.exe again: it carries on where it stopped.'
     $note.Location = New-Object Drawing.Point(16, ($y + 4))
     $note.Size = New-Object Drawing.Size(728, 40)
     $form.Controls.Add($note)
@@ -2169,7 +2301,7 @@ function Show-Wizard {
     if ($form.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { return $null }
     return @{
         Game = $rows['Game'].Box.Text.Trim().Trim('"'); Keys = $rows['Keys'].Box.Text.Trim().Trim('"'); Firmware = $rows['Firmware'].Box.Text.Trim().Trim('"')
-        OnlineName = $nameBox.Text.Trim(); Shortcut = $checks['Shortcut'].Checked; Firewall = $checks['Firewall'].Checked; Shaders = $checks['Shaders'].Checked
+        OnlineName = $nameBox.Text.Trim(); Shortcut = $checks['Shortcut'].Checked; Firewall = $checks['Firewall'].Checked
     }
 }
 
@@ -2198,7 +2330,6 @@ function Read-Answers {
     $answers['OnlineName'] = $n
     $answers['Shortcut'] = ((Read-Host 'Put a shortcut on the desktop? [Y/n]').Trim() -notmatch '^n')
     $answers['Firewall'] = ((Read-Host 'Allow the game through Windows Firewall (asks for administrator rights)? [Y/n]').Trim() -notmatch '^n')
-    $answers['Shaders'] = ((Read-Host 'Prepare the shaders after the build, in this window? [Y/n]').Trim() -notmatch '^n')
     return $answers
 }
 
@@ -2239,6 +2370,12 @@ function Step-GameFiles {
             @{ Name = 'game'; Result = $(if ($Script:GameFilesFirst) { $Script:GameFilesFirst } else { Test-GameFolder $Game $Keys }) }
         )) {
             Write-Info "$($pair.Name): $($pair.Result.Text)"
+            if ($pair.Name -eq 'firmware' -and -not $pair.Result.Ok) {
+                # (optional: a wrong folder is none, it does not stop the setup)
+                Write-Info 'The firmware is optional: going on without it, with the open fonts (no Chinese, Japanese or Korean text; fights are the same).'
+                $fw = ''
+                continue
+            }
             if (-not $pair.Result.Ok -and -not $DryRun) { throw $pair.Result.Text }
         }
         if (-not $DryRun -and $default -and -not (Test-Path -LiteralPath $nameFile)) { [IO.File]::WriteAllText($nameFile, $default + "`r`n") }
@@ -2268,6 +2405,10 @@ function Get-DesktopFolder {
     return [Environment]::GetFolderPath('Desktop')
 }
 
+function Get-ProgramsFolder {
+    return [Environment]::GetFolderPath('Programs')
+}
+
 function Test-FirewallRule {
     <# Whether the rule is there for this folder's ssbu.exe (another OpenSmash folder has its own). #>
     param([string]$Exe)
@@ -2282,8 +2423,11 @@ function Step-Extras {
     param([hashtable]$Answers)
     Write-Step '[8/10] Shortcut and firewall'
     # OpenSmash-Launcher (the launcher) and OpenSmash-Ultimate (--play: the game without the launcher), both with
-    # OpenSmash's icon; an older OpenSmash / Play SSBU shortcut on the desktop to this folder's exe is replaced.
+    # OpenSmash's icon; an older OpenSmash / Play SSBU shortcut on the desktop to this folder's exe is replaced. Both on
+    # the desktop and in the Start menu's OpenSmash folder.
     $desk = Get-DesktopFolder
+    $programs = Get-ProgramsFolder
+    $places = @($desk) + @(if ($programs) { Join-Path $programs 'OpenSmash' })
     $launcher = Join-Path $Root 'OpenSmash.exe'
     $shortcuts = @(
         @{ Name = 'OpenSmash-Launcher.lnk'; Args = ''; What = 'OpenSmash launcher: play, settings and mods' },
@@ -2292,7 +2436,7 @@ function Step-Extras {
     if (-not $Answers.Shortcut) {
         Write-Info 'shortcut: not wanted'
     } elseif ($DryRun) {
-        Write-Would "put OpenSmash-Launcher and OpenSmash-Ultimate on the desktop, pointing at OpenSmash.exe"
+        Write-Would "put OpenSmash-Launcher and OpenSmash-Ultimate on the desktop and in the Start menu, pointing at OpenSmash.exe"
     } else {
         $ws = New-Object -ComObject WScript.Shell
         foreach ($old in @('OpenSmash.lnk', 'Play SSBU.lnk')) {
@@ -2301,17 +2445,20 @@ function Step-Extras {
                 if ((Test-Path -LiteralPath $p) -and ($ws.CreateShortcut($p).TargetPath -ieq $launcher)) { Remove-Item -LiteralPath $p -Force }
             } catch { }
         }
-        foreach ($sc in $shortcuts) {
-            $lnk = Join-Path $desk $sc.Name
-            if (Test-Path -LiteralPath $lnk) { Write-Info "shortcut: already on the desktop ($($sc.Name))"; continue }
-            $s = $ws.CreateShortcut($lnk)
-            $s.TargetPath = $launcher
-            $s.Arguments = $sc.Args
-            $s.WorkingDirectory = $Root
-            $s.IconLocation = $launcher + ',0'
-            $s.Description = $sc.What
-            $s.Save()
-            Write-Info "shortcut: $lnk"
+        foreach ($place in $places) {
+            if (-not (Test-Path -LiteralPath $place)) { [void](New-Item -ItemType Directory -Force -Path $place) }
+            foreach ($sc in $shortcuts) {
+                $lnk = Join-Path $place $sc.Name
+                if (Test-Path -LiteralPath $lnk) { Write-Info "shortcut: already there ($lnk)"; continue }
+                $s = $ws.CreateShortcut($lnk)
+                $s.TargetPath = $launcher
+                $s.Arguments = $sc.Args
+                $s.WorkingDirectory = $Root
+                $s.IconLocation = $launcher + ',0'
+                $s.Description = $sc.What
+                $s.Save()
+                Write-Info "shortcut: $lnk"
+            }
         }
     }
     $exe = Join-Path $Root 'build\ssbu.exe'
@@ -2348,24 +2495,25 @@ function Step-Build {
     # SSBU_PLUGINS_FIRST=0: after the build, as before.
     $build += '--std-plugins'
     $buildStart = Get-Date
-    # (v0.5.0) an install of a release (the launcher names its tag in OPENSMASH_RELEASE_TAG): the game as a library
-    # of its own (ssbu_game.dll) and the release's prebuilt runtime in place of the one built here (tools/runtime_fetch.py),
-    # so a runtime fix of a later release needs no compile of the game
+    # (v0.5.0) the game as a library of its own (ssbu_game.dll), and for an install of a release (the launcher names its
+    # tag in OPENSMASH_RELEASE_TAG) the release's prebuilt runtime in place of the one built here (tools/runtime_fetch.py),
+    # so a runtime fix of a later release needs no compile of the game. The library also without a tag (this script run by
+    # hand, a ZIP of main, GitHub not answering the launcher in time): one ssbu.exe with the game in it takes 1.04 GB, never
+    # stored compressed, against 0.32 GB
+    $build += '--game-dll'
     $releaseTag = [string]$env:OPENSMASH_RELEASE_TAG
-    $gameDll = $releaseTag -match '^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$'
-    if ($gameDll) { $build += '--game-dll' }
-    # (test/os-opt) a test build (tools\test_build.txt): built as a release is (the game DLL), but its runtime is the one
-    # compiled here from these sources - never a release's prebuilt one (tools/runtime_fetch.py refuses too)
+    $release = $releaseTag -match '^v\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$'
+    # (test/os-opt) a test build (tools\test_build.txt): its runtime is the one compiled here from these sources -
+    # never a release's prebuilt one (tools/runtime_fetch.py refuses too)
     $testBuild = Test-Path (Join-Path $Root 'tools\test_build.txt')
-    if ($testBuild -and -not $gameDll) { $gameDll = $true; $build += '--game-dll' }
     if ($testBuild) { $env:SSBU_PREBUILT_RUNTIME = '0' }
     if ($BuildAfterUpdate) { $build += '--no-input' }   # (the launcher's: nobody to answer a folder question there)
     if ($DryRun) { Write-Would ('run: ' + ($Script:Python -join ' ') + ' ' + ($build -join ' ')); return $false }
-    # (an update of the mod manager or other tools only: the game is as it was, no build - its own check. A release's
+    # (an update of the mod manager or other tools only: the game is as it was, no build - its own check. The
     # build is the program and its game library: a program without the library - a build whose library link failed -
     # does not start, so that is a build to run again, not one to skip)
     if (-not $Rebuild -and -not $SkipBuild -and (Test-Path (Join-Path $Root 'build\ssbu.exe')) -and
-        (-not $gameDll -or (Test-Path (Join-Path $Root 'build\ssbu_game.dll'))) -and
+        (Test-Path (Join-Path $Root 'build\ssbu_game.dll')) -and
         (Invoke-Python @((Join-Path $Root 'tools\skyline.py'), 'uptodate')) -eq 0) {
         Write-Info 'nothing that goes into the game changed: no build'
         # (DLC put in the game folder since the last build: build_game.py's step 7 reads it, quickly and without a
@@ -2389,18 +2537,18 @@ function Step-Build {
         return $true
     }
     if ($SkipBuild) { Write-Info 'the program, fonts, data, DLC and fighters; not the build itself (-SkipBuild)' }
-    else { Write-Info 'the program, fonts, data, DLC and fighters, then the build: 10 minutes to an hour' }
-    if ($Script:CompilerLater) { $build += '--accept-license' }
+    else { Write-Info 'the program, fonts, data, DLC and fighters, then the build and the shaders: about 10 minutes on a PC with 6 cores, longer on a slower one' }
+    if ($Script:CompilerLater -or ($BuildAfterUpdate -and $AcceptLicense)) { $build += '--accept-license' }   # (the second: LauncherForm.cs asked)
     $code = Invoke-Python $build
     if ($code -eq 3 -and $Script:CompilerLater) {   # (build_game.py COMPILER_FAILED: the other ways, as before the build)
         Write-Warn 'the compiler could not be set up in the background (see above): trying again now'
         $Script:CompilerNow = $true
-        Step-Compiler
+        Step-Compiler | Out-Host   # (nothing of it into this function's own result)
         $code = Invoke-Python $build
     }
     if ($code -ne 0) { throw 'The build stopped (the message above says why). Fix that, then run OpenSmash.exe again: it carries on where it stopped.' }
     if ($SkipBuild) { return $false }
-    if ($gameDll -and -not $testBuild -and (Test-Path (Join-Path $Root 'build\ssbu_game.dll'))) {
+    if ($release -and -not $testBuild -and (Test-Path (Join-Path $Root 'build\ssbu_game.dll'))) {
         if ((Invoke-Python @((Join-Path $Root 'tools\runtime_fetch.py'), $releaseTag)) -ne 0) {
             Write-Warn "the prebuilt runtime of $releaseTag could not be put in place (see above): the runtime built here stays"
         }
@@ -2514,6 +2662,13 @@ function Invoke-UpdateGameBuild {
         foreach ($line in $first) { Write-Info $line.Trim() }
         $env:SSBU_COMPILER_CHECK_SOFT = '1'   # (build_game.py's own check: a warning too, no compiler download)
     }
+    elseif (-not $compiler.Ok -and $compiler.Output -match 'compiler on this PC is too old') {
+        # (an install that follows main, or one with SSBU_CLANG: only a release's update gets a newer compiler by itself, above)
+        $how = 'Connect to the internet, open Setup and press Set up and build again: OpenSmash gets a compiler of its own, and the old one can stay.'
+        if ($env:SSBU_CLANG) { $how = 'The setting SSBU_CLANG names it: remove that setting, or name a newer compiler, then retry the update.' }
+        throw ("The compiler on this PC is too old for this version of OpenSmash, so the update can not be finished and the game " +
+               "does not start until this is done. $how`n" + $compiler.Output)
+    }
     elseif (-not $compiler.Ok) {
         throw ("The game compiler is not ready. Open Setup to repair the compiler, then retry the update. If an antivirus " +
                "removed or locked files in this folder (deps\llvm, deps\msvc), add the OpenSmash folder as an exclusion first.`n" +
@@ -2537,6 +2692,21 @@ function Test-PreReleaseLauncherStays {
     return ([version]$v.Groups[1].Value) -gt ([version]$t.Groups[1].Value)
 }
 
+function Test-OlderThanSources {
+    <# (0.6.4) Whether $Text (a release's tag, or another version's tools\release_version.txt; '' when it has none, so before
+       0.6.4) is older than this folder's sources, which tools\release_version.txt names. An older release's launcher goes by its
+       own number and puts its release's files back at its next start, so it is never put here, and an update never writes
+       older files over newer ones (tools\launcher_fetch.py has the same). A folder that does not say its version: never. #>
+    param([string]$Text)
+    $file = Join-Path $Root 'tools\release_version.txt'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+    $version = '^\s*v?(\d+\.\d+\.\d+)(?![\d.])'
+    $mine = [regex]::Match([IO.File]::ReadAllText($file), $version)
+    if (-not $mine.Success) { return $false }
+    $other = [regex]::Match($Text, $version)
+    return (-not $other.Success) -or (([version]$other.Groups[1].Value) -lt ([version]$mine.Groups[1].Value))
+}
+
 function Update-LauncherExe {
     <# OpenSmash.exe never replaced itself: v0.3.0-alpha.1 and alpha.2 have no updater, alpha.3 and later fetch the
        source only, and only a PC with the .NET SDK rebuilds one. So, on a copy that follows the versioned releases,
@@ -2553,7 +2723,7 @@ function Update-LauncherExe {
         # the one swapped out last time: deleted once it no longer runs; put back if a swap stopped half-way
         try {
             if (Test-Path -LiteralPath $exe -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
-            else { Move-Item -LiteralPath $old -Destination $exe }
+            else { Move-Patiently $old $exe 'OpenSmash.exe' }
         } catch { }
     }
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
@@ -2568,6 +2738,7 @@ function Update-LauncherExe {
     if (-not $tag) { Write-Warn "launcher: GitHub did not say which release is the latest ($($Script:UpdateRefProblem)); this one stays"; return $false }
     $here = [string](Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
     if (Test-PreReleaseLauncherStays $here $tag) { Write-Info "launcher: OpenSmash.exe $here is newer than ${tag}'s: it stays"; return $false }
+    if ($tag -ne $UpdateBranch -and (Test-OlderThanSources $tag)) { Write-Info "launcher: $tag is older than this folder's files: OpenSmash.exe $here stays"; return $false }
     # following main (or no release yet): main's own build, published as the prerelease $MainLauncherTag
     $label = $tag
     if ($tag -eq $UpdateBranch) { $tag = $MainLauncherTag; $label = $UpdateBranch }
@@ -2580,9 +2751,9 @@ function Update-LauncherExe {
         if ($DryRun) { Write-Would "replace OpenSmash.exe with $($label)'s"; return $false }
         Invoke-Download "$base/OpenSmash.exe" $tmp "the OpenSmash launcher of $label"
         if (-not (Test-FileSha256 $tmp $sum)) { throw 'its SHA-256 differs from the published one' }
-        Move-Item -LiteralPath $exe -Destination $old -Force
-        try { Move-Item -LiteralPath $tmp -Destination $exe -Force }
-        catch { Move-Item -LiteralPath $old -Destination $exe -Force; throw }
+        Move-Patiently $exe $old 'the OpenSmash.exe of before'
+        try { Move-Patiently $tmp $exe "$($label)'s OpenSmash.exe" }
+        catch { Move-Patiently $old $exe 'the OpenSmash.exe of before'; throw }
         Write-Info "launcher: OpenSmash.exe is now $($label)'s. Close OpenSmash and open it again to use it."
         $Script:LauncherIsRelease = $true
         return $true
@@ -2604,17 +2775,24 @@ function Step-Launcher {
     }
     if ($DryRun) { Write-Would 'build or download OpenSmash.exe (the launcher)'; return }
     if (Get-Command dotnet -ErrorAction SilentlyContinue) {
-        try { & (Join-Path $Root 'tools\build_launcher.ps1'); if (Test-Path -LiteralPath $exe) { Write-Info 'launcher: OpenSmash.exe built'; return } }
+        try { & (Join-Path $Root 'tools\build_launcher.ps1') | Out-Host; if (Test-Path -LiteralPath $exe) { Write-Info 'launcher: OpenSmash.exe built'; return } }
         catch { Write-Warn "launcher: the build stopped ($($_.Exception.Message)); trying the release" }
     }
     $base = 'https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate/releases/latest/download'
     try {
+        # (0.6.4) the release by its name, so that the one judged is the one fetched; never one older than this folder's files
+        $tag = Get-UpdateRef
+        if (-not $tag) { throw "GitHub did not say which release is the latest ($($Script:UpdateRefProblem))" }
+        if ($tag -ne $UpdateBranch) {
+            if (Test-OlderThanSources $tag) { throw "the latest release, $tag, is older than this folder's files, and its launcher would put its own files back. This version's OpenSmash.exe, once it is out: https://github.com/$RepoOwner/$RepoName/releases" }
+            $base = "https://github.com/$RepoOwner/$RepoName/releases/download/$([uri]::EscapeDataString($tag))"
+        }
         $sum = ((Get-Text "$base/OpenSmash.exe.sha256") -split '\s+')[0].Trim().ToLower()
         if ($sum -notmatch '^[0-9a-f]{64}$') { throw 'no checksum published' }
         $tmp = "$exe.download"
         Invoke-Download "$base/OpenSmash.exe" $tmp 'the OpenSmash launcher'
         if (-not (Test-FileSha256 $tmp $sum)) { Remove-Item -LiteralPath $tmp -Force; throw "its SHA-256 differs from the published one" }
-        Move-Item -LiteralPath $tmp -Destination $exe -Force
+        Move-Patiently $tmp $exe 'OpenSmash.exe'
         Write-Info 'launcher: OpenSmash.exe downloaded and checked'
     } catch {
         Write-Warn "launcher: not available ($($_.Exception.Message)); OpenSmash.exe opens its own window instead (tools\build_launcher.ps1 builds OpenSmash.exe with the .NET 8 SDK)"
@@ -2653,20 +2831,12 @@ function Step-Shaders {
     param([hashtable]$Answers, [bool]$Built)
     Write-Step '[10/10] Shaders'
     if (-not $Answers.Shaders) { Write-Info 'not wanted (`python tools\shader_aot.py` does it any time)'; return }
-    if ($DryRun -or -not $Built) { Write-Would 'ask low, medium, or high, then compile the shaders in this window'; return }
+    if ($DryRun -or -not $Built) { Write-Would 'prepare the shaders in this window'; return }
     $compact = Start-Compact
-    Write-Host ''
-    Write-Host 'How hard should this PC work on the shaders? low keeps it usable, high finishes sooner.'
-    Write-Host 'SHADER_PRIORITY?'
-    $choice = ''
-    try { $choice = [Console]::In.ReadLine() } catch { $choice = '' }
-    if ($null -eq $choice) { $choice = '' }
-    $choice = $choice.Trim().ToLower()
-    if ($choice -notin @('low', 'medium', 'high')) { $choice = 'low' }
-    Write-Info "shader priority: $choice"
-    $py = @((Join-Path $Root 'tools\shader_aot.py'), '--priority', $choice)
+    # (high: every core at normal priority. Nobody is asked: the game waits for them)
+    $py = @((Join-Path $Root 'tools\shader_aot.py'), '--priority', 'high')
     if ((Invoke-Python $py) -ne 0) {
-        Write-Warn 'the shader compile stopped (see above). What finished is kept; `python tools\shader_aot.py` runs the rest.'
+        Write-Warn 'the shaders are not all made (see above). What is made is kept; OpenSmash.exe goes on with them, or says what is wrong.'
         $full = Get-FullDiskAdvice $Root
         if ($full) { Write-Warn $full }
     }
@@ -2682,6 +2852,9 @@ function Main {
         if ($DryRun) { Write-Host '  dry run: saying what each step would do, doing nothing' -ForegroundColor DarkGray }
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         Clear-PythonVariables
+        $Script:Game = Get-PlainFolder $Game
+        $Script:Keys = Get-PlainFolder $Keys
+        $Script:Firmware = Get-PlainFolder $Firmware
         if ($PythonOnly) {
             Step-Python
             return 0
@@ -2724,6 +2897,7 @@ function Main {
         Step-Sdl3
         Step-Codecs
         $answers = Step-GameFiles
+        $answers['Shaders'] = [string]$env:OPENSMASH_SHADERS_AUTO -ne '0'   # (always: Play stays shut until they are made. 0: tests, developers)
         Step-Extras $answers
         # (what "Save disk space" compresses after the build: beside the shaders when they follow; SSBU_COMPACT_LATER=0: before them)
         # (and the shaders' list and the known ones begun beside the link: recomp.py early_shaders; SSBU_SHADERS_EARLY=0: after the build)
@@ -2740,14 +2914,15 @@ function Main {
             Step-Launcher
             if ($built -and $answers.Shaders -and -not $DryRun) {
                 Write-Host ''
-                Write-Host 'The game is ready: it can be played from now on (OpenSmash.exe). The shaders below only make its first matches smoother; closing this window keeps what is compiled.' -ForegroundColor Green
+                Write-Host 'The game is built. Its shaders are made now, and PLAY opens in OpenSmash.exe when they are done. Closing this window keeps what is made: OpenSmash.exe goes on with the rest.' -ForegroundColor Green
             }
         }
         Step-Shaders $answers $built
         if ($shadersFirst) { Step-Launcher }
         Write-Host ''
         if ($built) {
-            Write-Host 'Done. Start the game with OpenSmash.exe, or the shortcut on the desktop.' -ForegroundColor Green
+            $start = if ($answers.Shortcut) { 'OpenSmash.exe, or the shortcut on the desktop' } else { 'OpenSmash.exe' }
+            Write-Host "Done. Start the game with $start." -ForegroundColor Green
         } else {
             Write-Host 'Setup done.' -ForegroundColor Green
         }
@@ -2770,5 +2945,5 @@ function Main {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    exit (Main)
+    exit @(Main)[-1]   # (its last value: 'exit' given a list, text of a program before the 1, ends with 0, as if all went well)
 }

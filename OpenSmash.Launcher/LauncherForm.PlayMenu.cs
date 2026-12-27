@@ -89,6 +89,8 @@ namespace OpenSmash.Launcher
                 case "hdr:skip": SetLastMode("hdr"); HdrPlay(skipUpdate: true); return true;
                 case "hdr:room": SetLastMode("hdr"); HdrPrivateRoom(); return true;
                 case "hdr:uninstall": HdrUninstallAsk(); return true;
+                case "shaders:retry": RetryShaders(); return true;   // (LauncherForm.ShaderGate.cs)
+                case "shaders:why": ShowShaderFailure(); return true;
             }
             if (ActivatePresetHit(id)) return true;   // (LauncherForm.PresetEditor.cs)
             return false;
@@ -108,7 +110,7 @@ namespace OpenSmash.Launcher
         // before the preset is switched on, so the preset's switches land in the normal workspace.)
         void PlayVanilla(bool room)
         {
-            if (Busy) return;
+            if (Busy || !ShadersOpen) return;
             SetLastMode("vanilla");
             if (room) StartHostJoin(withMods: false);
             else { _launchMode = "vanilla"; StartPlay(); }
@@ -116,7 +118,7 @@ namespace OpenSmash.Launcher
 
         void PlayModded(bool room)
         {
-            if (Busy) return;
+            if (Busy || !ShadersOpen) return;
             SetLastMode("mods");
             string preset = ModdedPreset();
             async Task<bool> prepare() => await HdrLeaveAsync() && await PresetPrepare(preset);
@@ -541,11 +543,12 @@ namespace OpenSmash.Launcher
             ArenaTextBlock(g, new[] { ("The game as it is. Quickplay and mastery points count here.", A(Theme.Mix(Theme.Muted, Theme.Text, 0.35f))) },
                 ix, y + 66 * s + tb.Height + 20 * s, Math.Min(iw, 520 * s), 80 * s, 15 * s);
             float actH = 58 * s, actY = y + h - 34 * s - actH;
-            bool on = _built && !Busy;
-            float bw = ButtonWidth(g, "PLAY", 17 * s, 230 * s);
-            PaintButton(g, "play:vanilla", "PLAY", ix, actY, bw, actH, true, on, 17 * s);
-            float rh = actH * 0.72f, rpx = 13 * s;
-            PaintButton(g, "play:vanilla:room", "PRIVATE ROOM", ix + bw + 16 * s, actY + (actH - rh) / 2, ButtonWidth(g, "PRIVATE ROOM", rpx, 150 * s), rh, false, on, rpx);
+            var (id, label, on) = PlayOr("play:vanilla", "PLAY");   // (LauncherForm.ShaderGate.cs)
+            float bw = ButtonWidth(g, label, 17 * s, 230 * s);
+            PaintButton(g, id, label, ix, actY, bw, actH, true, on, 17 * s);
+            float rh = actH * 0.72f, rpx = 13 * s, lh = 24 * s;
+            if (ShadersFailed) PaintLink(g, "shaders:why", "What happened?", ix + bw + 22 * s, actY + (actH - lh) / 2, lh);
+            else PaintButton(g, "play:vanilla:room", "PRIVATE ROOM", ix + bw + 16 * s, actY + (actH - rh) / 2, ButtonWidth(g, "PRIVATE ROOM", rpx, 150 * s), rh, false, on, rpx);
             PopFade(g, st);
         }
 
@@ -573,17 +576,17 @@ namespace OpenSmash.Launcher
             float pad = 20 * s, ix = x + pad, iw = w - 2 * pad;
             float goH = Math.Min(36 * s, h * 0.22f), goY = y + h - 14 * s - goH;
             float bpx = 12.5f * s;
-            bool live = _built && !Busy;
-            var lf = FB(12.5f * s, true);
             switch (mode)
             {
                 case "vanilla":
                 {
                     CardTitle(g, "VANILLA", ix, y + 18 * s, iw);
                     CardLine(g, "OpenSmash without mods", ix, y + 64 * s);
-                    float bw = ButtonWidth(g, "PLAY", bpx, 110 * s);
-                    PaintButton(g, "play:vanilla", "PLAY", x + w - pad - bw, goY, bw, goH, true, live, bpx);
-                    RoomButton(g, "play:vanilla:room", x + w - pad - bw - 10 * s, ix, goY, goH, live);
+                    var (id, label, on) = PlayOr("play:vanilla", "PLAY");
+                    float bw = ButtonWidth(g, label, bpx, 110 * s);
+                    PaintButton(g, id, label, x + w - pad - bw, goY, bw, goH, true, on, bpx);
+                    if (ShadersFailed) PaintLink(g, "shaders:why", "What happened?", ix, goY + (goH - 22 * s) / 2, 22 * s);
+                    else RoomButton(g, "play:vanilla:room", x + w - pad - bw - 10 * s, ix, goY, goH, on);
                     break;
                 }
                 case "mods":
@@ -593,9 +596,10 @@ namespace OpenSmash.Launcher
                     string preset = ModdedPreset();
                     CardLine(g, preset == LaunchPresets.AllId ? UiLocale.Text("OpenSmash with mods enabled")
                         : UiLocale.Format("OpenSmash with preset \"{0}\"", PresetSummary(preset).Item1), ix, y + 64 * s);
-                    float bw = ButtonWidth(g, "PLAY", bpx, 110 * s);
-                    PaintButton(g, "play:mods", "PLAY", x + w - pad - bw, goY, bw, goH, true, live, bpx);
-                    RoomButton(g, "play:mods:room", x + w - pad - bw - 10 * s, ix, goY, goH, live);
+                    var (id, label, on) = PlayOr("play:mods", "PLAY");
+                    float bw = ButtonWidth(g, label, bpx, 110 * s);
+                    PaintButton(g, id, label, x + w - pad - bw, goY, bw, goH, true, on, bpx);
+                    if (!ShadersFailed) RoomButton(g, "play:mods:room", x + w - pad - bw - 10 * s, ix, goY, goH, on);
                     break;
                 }
                 case "hdr":
@@ -668,11 +672,15 @@ namespace OpenSmash.Launcher
                     // (2026-12-20: no description line, only the queue below)
                     // (Quickplay's queue: HDR's own lobby code in HDR mode - tools/hdr_queue.py, OpenSmash.Core.HdrQueue)
                     if (textH >= 36 * s) Theme.Label(g, HdrQueueLine(), FB(11.5f * s, true), A(Theme.Text), ix, textY + textH - 18 * s, 18 * s);
-                    float bw = ButtonWidth(g, "PLAY HDR", bpx, 110 * s);
-                    PaintButton(g, "hdr:play", "PLAY HDR", x + w - pad - bw, goY, bw, goH, true, live, bpx);
-                    float rl = RoomButton(g, "hdr:room", x + w - pad - bw - 10 * s, ix, goY, goH, live);
-                    if (live && ix + Theme.TextWidth(g, UiLocale.Text("Uninstall") + "  →", FB(12.5f * s, true), 0.4f * s, localize: false) < rl - 8 * s)
-                        PaintLink(g, "hdr:uninstall", "Uninstall", ix, ly, lh);
+                    var (id, label, on) = PlayOr("hdr:play", "PLAY HDR");
+                    float bw = ButtonWidth(g, label, bpx, 110 * s);
+                    PaintButton(g, id, label, x + w - pad - bw, goY, bw, goH, true, on, bpx);
+                    if (!ShadersFailed)
+                    {
+                        float rl = RoomButton(g, "hdr:room", x + w - pad - bw - 10 * s, ix, goY, goH, on);
+                        if (on && ix + Theme.TextWidth(g, UiLocale.Text("Uninstall") + "  →", FB(12.5f * s, true), 0.4f * s, localize: false) < rl - 8 * s)
+                            PaintLink(g, "hdr:uninstall", "Uninstall", ix, ly, lh);
+                    }
                     break;
                 }
                 case HdrPhase.UpdateAvailable:
@@ -681,9 +689,10 @@ namespace OpenSmash.Launcher
                         ? (size != "" ? UiLocale.Format("HDR {0} is out ({1}).", hdr.PinnedVersion, size) : UiLocale.Format("HDR {0} is out.", hdr.PinnedVersion))
                         : UiLocale.Text("An update of HDR is out.");
                     Theme.DrawWrapped(g, what, tf, A(Theme.Text), ix, textY, iw, textH);
-                    float bw = ButtonWidth(g, "UPDATE & PLAY", bpx, 110 * s);
-                    PaintButton(g, "hdr:update", "UPDATE & PLAY", x + w - pad - bw, goY, bw, goH, true, live, bpx);
-                    if (live)
+                    var (id, label, on) = PlayOr("hdr:update", "UPDATE & PLAY");
+                    float bw = ButtonWidth(g, label, bpx, 110 * s);
+                    PaintButton(g, id, label, x + w - pad - bw, goY, bw, goH, true, on, bpx);
+                    if (on && !ShadersFailed)
                     {   // (small: the old version as it is)
                         var sf = FB(11 * s);
                         float hv = Hov("hdr:skip", PlayHot("hdr:skip"));

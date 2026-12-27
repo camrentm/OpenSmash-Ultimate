@@ -519,6 +519,8 @@ def install(tree, archive, name=None, meta=None):
 
 
 def gamebanana_get(path):
+    import certs
+    certs.use_system()
     ctx = ssl.create_default_context()
     try:
         import certifi   # (python.org's Python has no certificates of its own until it is told)
@@ -917,13 +919,16 @@ def close_image(image):
 def play_vanilla(tree, log=print):
     """The game without mods, the list of mods staying as it is (Apply brings them back): romfs.cfg the
     game's own, and for the real ARCropolis no mod in sd:/ultimate/mods (dump/skyline/mods.txt), so it
-    loads none and runs none of their plugins. The community plugins still load; with no mods they
-    change nothing."""
+    loads none and runs none of their plugins. The community plugins OpenSmash brings still load - with no
+    mods they change nothing - and no other: a mod's plugin with a name of its own is on the game's own list
+    (dump/skyline/plugins.txt), not ARCropolis', so it is taken off that (skyline.write_list)."""
     vanilla_cfg(tree)
     shutil.copyfile(tree.vanilla_cfg, tree.cfg)
     listed = os.path.join(tree.root, "dump", "skyline", "mods.txt")
     if os.path.exists(listed):
         open(listed, "w").close()
+    import skyline
+    skyline.write_list(tree.root, log, vanilla=True)
     arcropolis = os.path.exists(os.path.join(tree.root, "skyline", "plugins", "libarcropolis.nro"))
     os.makedirs(tree.work, exist_ok=True)
     with open(os.path.join(tree.work, "applied.json"), "w", encoding="utf-8") as f:
@@ -938,8 +943,20 @@ def play_vanilla(tree, log=print):
     log("the game as it is (the mods stay on the list: Apply to game turns them back on)")
 
 
+def folder_moved(tree):
+    """The install's folder was moved, renamed or copied from another PC: the cfgs name the game's data by the old place. The
+    game finds it by itself (runtime/hle_fs.c), mods and HDR stopped ("No such file or directory: ... romfs.layers"): named
+    by its place here now, as the build and the shaders' preparation do."""
+    try:
+        import build_game
+        build_game.relocate_cfgs(tree.modules)
+    except (Exception, SystemExit) as e:   # (the reading that follows says what is wrong)
+        print(f"the game data's paths could not be looked at: {type(e).__name__}: {e}", flush=True)
+
+
 def vanilla_cfg(tree):
     """romfs_vanilla.cfg: the game as it is (romfs.cfg, kept the first time mods are applied)."""
+    folder_moved(tree)
     if not tree.is_modded() and os.path.exists(tree.cfg):
         shutil.copyfile(tree.cfg, tree.vanilla_cfg)
     if not os.path.exists(tree.vanilla_cfg):

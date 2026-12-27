@@ -27,9 +27,12 @@ import json
 import os
 import struct
 import sys
+import time
 
-from Cryptodome.Cipher import AES
-from Cryptodome.Util import Counter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import aes_ctr  # noqa: E402
+import objcache  # noqa: E402
+import patient  # noqa: E402
 
 try:
     from compression.zstd import ZstdDecompressor, decompress as zstd_decompress   # Python 3.14
@@ -50,6 +53,36 @@ except ImportError:                                                             
 
 def _log(line):   # (stderr: gamefiles.py --json keeps stdout for its answer)
     print(line, file=sys.stderr, flush=True)
+
+
+def _patiently(do, what):
+    """do(), tried again for about ten seconds when it is refused (PermissionError): on Windows an antivirus that reads
+    a new file, here one of 3.6 GB, holds it open meanwhile. The log says so when it was."""
+    began = time.monotonic()
+    for attempt in range(40):
+        try:
+            done = do()
+        except PermissionError:
+            if attempt == 39:
+                _log("[nsz] %s: still refused after %.1f s" % (what, time.monotonic() - began))
+                raise
+            time.sleep(0.25)
+        else:
+            if attempt:
+                _log("[nsz] %s: refused %d time(s), done after %.1f s" % (what, attempt, time.monotonic() - began))
+            return done
+
+
+def _cut(path, size):
+    """The file without what follows its first `size` bytes. Refused for good, it stays longer: disk space, and nothing
+    reads by its length (the layer map and .split say how much of it counts). The next run cuts it."""
+    def cut():
+        with open(path, "r+b") as f:
+            f.truncate(size)
+    try:
+        _patiently(cut, "cutting " + os.path.basename(path))
+    except PermissionError:
+        _log("[nsz] %s stays %d bytes longer than it needs to be" % (path, os.path.getsize(path) - size))
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,12 +119,8 @@ def encrypt(secs, off, data, starts=None):
             continue
         a = lo & ~0xF                          # (CTR works in 16-byte steps)
         pad = lo - a
-        c = Counter.new(64, prefix=ctr[:8], initial_value=a >> 4)
-        if pad:
-            enc = AES.new(key, AES.MODE_CTR, counter=c).encrypt(bytes(pad) + bytes(out[lo - off:hi - off]))
-            out[lo - off:hi - off] = enc[pad:]
-        else:
-            out[lo - off:hi - off] = AES.new(key, AES.MODE_CTR, counter=c).encrypt(memoryview(out)[lo - off:hi - off])
+        piece = bytes(pad) + bytes(out[lo - off:hi - off]) if pad else memoryview(out)[lo - off:hi - off]
+        out[lo - off:hi - off] = memoryview(aes_ctr.crypt(key, ctr[:8] + (a >> 4).to_bytes(8, "big"), piece))[pad:]
     return out
 
 
@@ -109,6 +138,44 @@ class Body:
             off, data = off + n, data[n:]
         if data:
             self.dst.write(encrypt(secs, off, data, starts))
+
+
+def beside(items, room=2):
+    """items, which on a Mac are made in a thread of their own, up to `room` of them ahead: a package's reading, its
+    decompression and its writing go on at once there (none of the three holds Python's lock). Elsewhere: items."""
+    if sys.platform != "darwin":
+        yield from items
+        return
+    import queue
+    import threading
+    ready, stop = queue.Queue(room), threading.Event()
+
+    def make():
+        failed = None
+        try:
+            for item in items:
+                ready.put((item, None, False))
+                if stop.is_set():
+                    break
+        except BaseException as e:   # (said where the items are used)
+            failed = e
+        ready.put((None, failed, True))
+
+    thread = threading.Thread(target=make, daemon=True)
+    thread.start()
+    last = False
+    try:
+        while not last:
+            item, failed, last = ready.get()
+            if failed:
+                raise failed
+            if not last:
+                yield item
+    finally:   # (left before its end, by an error where the items are used: the thread ends too, the file it reads may be closed)
+        stop.set()
+        while not last:
+            last = ready.get()[2]
+        thread.join()
 
 
 def ncz_to_nca(src, start, size, dst, body=None, end=0):
@@ -135,30 +202,44 @@ def ncz_to_nca(src, start, size, dst, body=None, end=0):
         _ver, _typ, _u, exp, nblk, total = struct.unpack("<BBBBIQ", src.read(16))
         sizes = struct.unpack("<%dI" % nblk, src.read(4 * nblk))
         bsize = 1 << exp
-        for i, cs in enumerate(sizes):
-            raw = src.read(cs)
-            want = min(bsize, 0x4000 + total - off) if i == nblk - 1 else bsize
-            data = raw if cs >= want else zstd_decompress(raw)
-            to.write(secs, off, data, starts)
-            off += len(data)
+
+        def plain():
+            at = off
+            for i, raw in enumerate(beside(src.read(cs) for cs in sizes)):
+                want = min(bsize, 0x4000 + total - at) if i == nblk - 1 else bsize
+                data = raw if sizes[i] >= want else zstd_decompress(raw)
+                yield data
+                at += len(data)
     else:
         src.seek(pos)
-        left = start + size - pos
-        d = ZstdDecompressor()
-        while left > 0:
-            piece = src.read(min(CHUNK, left))
-            if not piece:
-                break
-            left -= len(piece)
-            data = d.decompress(piece)
-            if data:
-                to.write(secs, off, data, starts)
-                off += len(data)
+
+        def pieces():
+            left = start + size - pos
+            while left > 0:
+                piece = src.read(min(CHUNK, left))
+                if not piece:
+                    break
+                left -= len(piece)
+                yield piece
+
+        def plain():
+            d = ZstdDecompressor()
+            for piece in beside(pieces()):
+                data = d.decompress(piece)
+                if data:
+                    yield data
+    for data in beside(plain()):
+        to.write(secs, off, data, starts)
+        off += len(data)
     return off
 
 
 def make_sparse(f):
-    """The open file marked sparse (Windows; the parts never written take no disk). False where it can't be."""
+    """The open file marked sparse (Windows; the parts never written take no disk). False where it can't be. APFS leaves
+    out what was never written of any file, and so do Linux's file systems; a disk that does not (exFAT) holds zeros there,
+    which read the same."""
+    if sys.platform in ("darwin", "linux"):
+        return True
     if sys.platform != "win32":
         return False
     import ctypes
@@ -174,7 +255,7 @@ def make_sparse(f):
 def split_wanted(env=os.environ):
     """Whether an update's plain copy is made split: only in a build that removes the copy as soon as the game data is
     set up (SSBU_TRIM with nsp: "Save disk space", on by default). SSBU_NSZ_SPLIT=0: never, as before."""
-    return (sys.platform == "win32" and env.get("SSBU_NSZ_SPLIT", "1").strip() != "0"
+    return (sys.platform in ("win32", "darwin", "linux") and env.get("SSBU_NSZ_SPLIT", "1").strip() != "0"
             and "nsp" in env.get("SSBU_TRIM", "").lower().replace(",", " ").split())
 
 
@@ -203,7 +284,7 @@ class Split:
     def save(self):
         with open(self.path + ".partial", "w", encoding="utf-8") as f:
             json.dump({"nca": self.nca, "end": self.end, "parts": self.parts}, f)
-        os.replace(self.path + ".partial", self.path)
+        _patiently(lambda: os.replace(self.path + ".partial", self.path), "the split copy's list")
 
     def read(self, off, size):
         """The decrypted bytes at `off` of the NCA."""
@@ -227,6 +308,14 @@ class Split:
         <name>.nsp.tail. False when they can't be (then they are copied: update.write_patch_data)."""
         (body, whole), *rest = self.parts
         path = os.path.abspath(path)
+        if os.path.normcase(body) == os.path.normcase(path) and whole == size:
+            # (it is there already: a run stopped between the move and the cut to size, or the data set up again. Written anew
+            # it would be read while it is replaced, which Windows refuses, each time)
+            self.close()
+            if os.path.getsize(path) < size:   # (the cut would fill it up with zeros)
+                raise ValueError("%s is shorter than it was made: run this again" % path)
+            _cut(path, size)
+            return True
         if rest or whole < size or os.path.normcase(body) == os.path.normcase(path):
             return False
         tail = self.path[:-len(".split")] + ".tail"
@@ -235,18 +324,22 @@ class Split:
             while data := f.read(CHUNK):
                 out.write(data)
         self.close()
-        was = self.parts
-        # (said first: cut short between the two, a part is missing, and the plain copy is made again - whole)
-        self.parts = [[path, size], [os.path.abspath(tail), whole - size]]
-        self.save()
+        was, said = self.parts, False
         try:
-            os.replace(body, path)
+            # (an older one there goes first, or, cut short after the save, it would be taken for this one)
+            if os.path.exists(path):
+                objcache._retried(lambda: os.remove(path))
+            # (said first: cut short between the two, a part is missing, and the plain copy is made again - whole)
+            self.parts = [[path, size], [os.path.abspath(tail), whole - size]]
+            self.save()
+            said = True
+            _patiently(lambda: os.replace(body, path), "moving " + os.path.basename(path))   # (given up, it is copied: 3.6 GB)
         except OSError:
             self.parts = was
-            self.save()
+            if said:   # (else the list on the disk is still the old one)
+                self.save()
             return False
-        with open(path, "r+b") as f:
-            f.truncate(size)
+        _cut(path, size)
         return True
 
 
@@ -299,12 +392,23 @@ def convert(src_path, out_path, log=_log, split=None):
             json.dump(kept, f)
         if not Split(out_path).whole():
             raise ValueError("%s: the package ends early" % os.path.basename(src_path))
-    os.replace(partial, out_path)
+    patient.replace(partial, out_path)
 
 
-def _stamp(path):
+def stamp_of(path):
+    """An .nsz's size and time, as its plain copy's <name>.nsp.src says (tools/trim.py looks for it too)."""
     st = os.stat(path)
     return "%d %d" % (st.st_size, int(st.st_mtime))
+
+
+def _boot():
+    """(Linux) Which start of the PC this is: after another one, a power cut perhaps, a split copy is made again. Nothing
+    is flushed to the disk while it is made, and a file cut to its size can then hold zeros. "" elsewhere."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return " " + f.read().strip()
+    except (OSError, ValueError):
+        return ""
 
 
 def plain_nsp(nsz_path, cache=CACHE, log=_log, split=None):
@@ -314,12 +418,14 @@ def plain_nsp(nsz_path, cache=CACHE, log=_log, split=None):
     os.makedirs(cache, exist_ok=True)
     out = os.path.join(cache, os.path.splitext(os.path.basename(nsz_path))[0] + ".nsp")
     stamp = out + ".src"
-    want = _stamp(nsz_path)
+    want = stamp_of(nsz_path)
+    want_split = want + _boot() + " split"
     try:
         with open(stamp, encoding="utf-8") as f:
             said = f.read().strip()
         if os.path.isfile(out) and (said == want and not os.path.exists(out + ".split")
-                                    or said == want + " split" and Split(out).whole()):
+                                    or said == want_split and os.environ.get("SSBU_NSZ_SPLIT", "1").strip() != "0"
+                                    and Split(out).whole()):
             return out
     except (OSError, ValueError, KeyError):
         pass
@@ -328,7 +434,7 @@ def plain_nsp(nsz_path, cache=CACHE, log=_log, split=None):
     log("  %s: compressed (.nsz); making a plain copy in dump\\nsz (once, a few minutes)" % os.path.basename(nsz_path))
     convert(nsz_path, out, log, split() if split else None)
     with open(stamp, "w", encoding="utf-8") as f:
-        f.write(want + (" split" if os.path.exists(out + ".split") else "") + "\n")
+        f.write((want_split if os.path.exists(out + ".split") else want) + "\n")
     return out
 
 

@@ -48,7 +48,7 @@ static class RandomChecks
                 else if (what < 94) { Did("wheel"); window.MouseWheel(new(480, 300), new Avalonia.Vector(0, random.Next(-3, 4))); }
                 else if (what < 96) { Did("another size"); (window.Width, window.Height) = random.Next(2) == 0 ? (960, 540) : (560, 700); }
                 else if (what < 98) { Did("a question"); s.Confirm("Question", "Words.", () => { }); }
-                else { Did("work"); s.ShaderActivity(random.Next(2) == 0, ""); }
+                else { Did("work"); if (random.Next(2) == 0) ShaderBar.Show(s, .3f); else ShaderBar.Hide(s); }
                 Frame(random.Next(3) switch { 0 => .016, 1 => .05, _ => .5 });
             }
         }

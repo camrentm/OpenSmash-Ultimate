@@ -60,6 +60,20 @@ class CatalogTests(unittest.TestCase):
                     if cp >= 128:
                         self.assertIn(cp, glyphs)
 
+    def test_the_build_pages_time_is_the_same_in_both_windows_and_translated(self):
+        """The time a build takes, measured (0.6.4): the pages and the question before one say the same, in every language."""
+        times = {'OpenSmash.Avalonia/Visuals/ClassicSurface.cs': 'Working… this takes about 10 minutes on a PC with 6 cores, longer on a slower one.',
+                 'OpenSmash.Avalonia/Visuals/InstallerArtwork.cs': 'Takes about 10 minutes on a PC with 6 cores, longer on a slower one. You can stop and pick up later.',
+                 'OpenSmash.Avalonia/Maintenance.cs': "This takes about 10 minutes on a PC with 6 cores, longer on a slower one. You can't play until it's done.",
+                 'OpenSmash.Launcher/InstallerForm.cs': 'This takes about 10 minutes on a PC with 6 cores, longer on a slower one. You can close the window and pick up later.'}
+        catalogs = dict(L.load_catalogs())
+        for source, line in times.items():
+            text = (ROOT / source).read_text(encoding='utf-8')
+            self.assertIn('"%s"' % line, text, source)
+            self.assertNotRegex(text, r'30 minutes to a few hours', source)
+            for code in ('de', 'es', 'fr', 'ja', 'ko', 'zh-CN'):
+                self.assertIn(line, catalogs[code]['messages'], code)
+
     def test_the_launchers_own_text_is_not_in_the_games_table(self):
         """The table is part of the game: a changed one builds every player's game again."""
         texts = {'Volume': 'Lautst\u00e4rke', 'Press %d keys': '%d Tasten', '3 frames': '3 Bilder', 'By {0}': 'Von {0}'}
@@ -83,7 +97,6 @@ class CatalogTests(unittest.TestCase):
         given = {t for t in given if t in translated}
         self.assertGreater(len(given), 20)
         self.assertEqual([t for t in sorted(given) if '{' + L.c_string(t) + ', ' not in table], [])
-
     def test_literal_percent_is_not_a_printf_argument(self):
         self.assertEqual(L.placeholders('Push past 80% strength.'), ([], []))
         self.assertEqual(L.placeholders('%d%%')[0], ['%d'])

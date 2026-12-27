@@ -147,9 +147,13 @@ namespace OpenSmash.Launcher
         };
 
         // GET url into destination; onProgress(bytes so far, total or -1 when the server does not say).
-        public static async Task DownloadAsync(string url, string destination, Func<long, long, Task> onProgress, CancellationToken ct = default)
+        // (0.6.4) One that stands still for a minute, or is cut, is tried again from its start (Core Downloads).
+        public static Task DownloadAsync(string url, string destination, Func<long, long, Task> onProgress, CancellationToken ct = default) =>
+            OpenSmash.Core.Downloads.Tried(() => DownloadOnceAsync(url, destination, onProgress, ct), ct);
+
+        static async Task DownloadOnceAsync(string url, string destination, Func<long, long, Task> onProgress, CancellationToken ct)
         {
-            using var response = await DownloadClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var response = await OpenSmash.Core.Downloads.Within(c => DownloadClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, c), ct);
             response.EnsureSuccessStatusCode();
 
             long total = response.Content.Headers.ContentLength ?? -1;
@@ -160,7 +164,7 @@ namespace OpenSmash.Launcher
             long received = 0;
             int read;
 
-            while ((read = await source.ReadAsync(buffer, ct)) > 0)
+            while ((read = await OpenSmash.Core.Downloads.Within(c => source.ReadAsync(buffer, c).AsTask(), ct)) > 0)
             {
                 await target.WriteAsync(buffer.AsMemory(0, read), ct);
                 received += read;
@@ -200,31 +204,9 @@ namespace OpenSmash.Launcher
             return IsProject(remembered) ? remembered : null;
         }
 
-        // %LOCALAPPDATA%\OpenSmash\project_folder.txt; OPENSMASH_SETTINGS_DIR moves it (tests).
-        static string RememberFile()
-        {
-            string? dir = Environment.GetEnvironmentVariable("OPENSMASH_SETTINGS_DIR");
-            if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenSmash");
-            return Path.Combine(dir, "project_folder.txt");
-        }
-
-        public static string Remembered()
-        {
-            try
-            {
-                string file = RememberFile();
-                if (!File.Exists(file)) return "";
-                return File.ReadLines(file, Encoding.UTF8).FirstOrDefault()?.Trim().Trim('"') ?? "";
-            }
-            catch { return ""; }
-        }
-
-        public static void Remember(string dir)
-        {
-            string file = RememberFile();
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, Path.GetFullPath(dir) + Environment.NewLine, new UTF8Encoding(false));
-        }
+        // (%LOCALAPPDATA%\OpenSmash\project_folder.txt: OpenSmash.Core/InstallFolder.cs, shared with OpenSmash.Avalonia)
+        public static string Remembered() => OpenSmash.Core.InstallFolder.Remembered();
+        public static void Remember(string dir) => OpenSmash.Core.InstallFolder.Remember(dir);
 
         // ---------------------------------------------------------------------------
         // The folder a new copy goes into
@@ -288,7 +270,7 @@ namespace OpenSmash.Launcher
                     zip = Path.Combine(work, "OpenSmash-Ultimate.zip");
                     string partial = zip + ".partial";
                     await DownloadAsync(source, partial, (got, total) => { onProgress("download", got, total); return Task.CompletedTask; }, ct);
-                    File.Move(partial, zip);
+                    await Task.Run(() => OpenSmash.Core.InstallFiles.Move(partial, zip, null, ct), ct);   // (an antivirus reading it: tried again)
                 }
 
                 string extract = Path.Combine(work, "extract");
@@ -345,32 +327,10 @@ namespace OpenSmash.Launcher
             catch { }
         }
 
-        /// <summary>(0.6.4) a pre-release's launcher started outside the OpenSmash folder (from Downloads) while that folder's own
-        /// OpenSmash.exe is older: there is that launcher's version, "" or null when it says none. The game's files would go to
-        /// the pre-release, and the older launcher, started from its shortcut the next time, would take them back.</summary>
-        internal static bool TakesOver(OpenSmash.Core.SemVer me, string? there) =>
-            OpenSmash.Core.Updater.IsPreRelease(me) && (!OpenSmash.Core.SemVer.TryParse(there, out var old) || me > old);
-
-        /// <summary>the version the OpenSmash.exe in folder says, null without one</summary>
-        internal static string? LauncherVersion(string folder)
-        {
-            string exe = Path.Combine(folder, "OpenSmash.exe");
-            try { return File.Exists(exe) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).ProductVersion ?? "" : null; }
-            catch { return ""; }
-        }
-
-        /// <summary>this launcher in the place of folder's OpenSmash.exe (the one of before: OpenSmash.exe.old, deleted at the
-        /// next start); throws when it cannot, with the old one back in its place</summary>
-        internal static void PutLauncher(string folder, string self)
-        {
-            string exe = Path.Combine(folder, "OpenSmash.exe"), old = exe + ".old", fresh = exe + ".new";
-            File.Copy(self, fresh, true);
-            bool was = File.Exists(exe);
-            try { if (was) File.Move(exe, old, true); }
-            catch { try { File.Delete(fresh); } catch { } throw; }
-            try { File.Move(fresh, exe); }
-            catch { if (was) File.Move(old, exe, true); throw; }
-        }
+        // (0.6.4: a test version that takes over an older install; both launchers', OpenSmash.Core Updater.cs)
+        internal static bool TakesOver(OpenSmash.Core.SemVer me, string? there) => OpenSmash.Core.Updater.TakesOver(me, there);
+        internal static string? LauncherVersion(string folder) => OpenSmash.Core.Updater.LauncherVersion(folder);
+        internal static void PutLauncher(string folder, string self) => OpenSmash.Core.Updater.PutLauncher(folder, self);
 
         static void Extract(string zip, string destination, Action<string, long, long> onProgress, CancellationToken ct)
         {

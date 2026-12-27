@@ -66,14 +66,15 @@ public sealed partial class ClassicSurface
         var facts = new List<(string, string)>(); var rest = new List<string>();
         foreach (string line in _storageText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             if (line.StartsWith("dump: ")) facts.Add(("Game files", line[6..])); else if (line.StartsWith("build: ")) facts.Add(("Compiled game", line[7..])); else rest.Add(line);
-        string text = rest.Count > 0 ? OpenSmash.Launcher.UiLocale.Message(string.Join("\n", rest)) : "These folders take tens of GB. You can move them to another drive.";
+        LookAtSaveRow(); if (_ownFile != "") facts.Add((OpenSmash.Core.GameSource.CopyTitle, _ownFile));   // (ClassicDetails.cs)
+        string text = rest.Count > 0 ? OpenSmash.Launcher.UiLocale.Message(string.Join("\n", rest)) : _ownFile != "" ? "The game needs the update file. Do not delete or move it." : "You can move these folders to another drive.";
         var st = PushIn(g, 0);
         float y = PaintInstallCard(g, x, top, w, "opt:drive", "Location", facts.ToArray(), text) + (W < TabsNarrow * s ? 24 : 30) * s;
         PopFade(g, st);
         bool can = !_storageBusy && !Busy && !RoomGameRunning && !_shaderUi;   // (a move is refused while any of these goes on, after the folder was chosen: Maintenance.cs)
         _corner = ("storage:move", _storageBusy ? "Working…" : "Move to another drive", "opt:drive", can);
         if (SaveDiskSupported && Project != null)
-        {   // config/save_disk.txt (OpenSmash.Core DiskSpace.cs), read by the installer and every update's build. On by default in a new install.
+        {   // config/save_disk.txt (OpenSmash.Core DiskSpace.cs), read by the installer and every update's build. On by default since 0.6.4.
             const string id = "storage:save_disk";
             st = PushIn(g, 1);
             bool side = SettingsSide;   // (SettingsColumn.cs: as its other rows)
@@ -83,19 +84,29 @@ public sealed partial class ClassicSurface
             OptRow(g, x, y, w, h, split, RowMark("save_disk"), names, npx, over, OptSince(over ? id : ""));
             OptTwo(g, id, "Off", "On", x + w - inset - ctl, y + (h - ph) / 2, ctl, ph, (side ? 10 : 14) * s, side ? SideValue * s : 0);
             Says(id, "Save disk space"); AddHit(id, x, y, w, h);
-            string note = OpenSmash.Launcher.UiLocale.Text("Saves about 14 GB, starting with the next build. Leave your game files where they are.");
-            bool below = ArtworkTheme.TextWidth(g, note, FB(16 * s)) > W - CornerWidth(W) - 460 * s;   // (too long for what the corner's button and the pad's hints leave of the help bar)
-            if (over && !below) _help = note;
+            // (all of it always under the row: what it does here, and that the player's game files must stay)
+            string note = OpenSmash.Launcher.UiLocale.Text(_saveText); Font nf = FB(15 * s); float nh = g.MeasureString(note, nf, (int)w).Height + 4 * s;
+            ArtworkTheme.DrawWrapped(g, note, nf, A(ArtworkTheme.Muted), x, y + h + 8 * s, w, nh);
             PopFade(g, st);
-            y += h + 30 * s;
-            if (below) { st = PushIn(g, 1); ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, y - 6 * s, w, 50 * s); PopFade(g, st); y += 50 * s; }
+            y += h + 8 * s + nh + 16 * s;
         }
         if (ShaderRebuildSupported)
         {   // (MainWindow's Shaders.cs: this install's compiled shaders deleted, then prepared again)
             st = PushIn(g, 2);
-            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + EdgeIn * s, y + 4 * s, Math.Min(290 * s, w - 2 * EdgeIn * s), 46 * s, can && Project?.IsBuilt == true);
+            float bw = Math.Min(290 * s, _ownFile != "" ? (w - 2 * EdgeIn * s - 22 * s) / 2 : w - 2 * EdgeIn * s);
+            OptButton(g, "storage:shaders", "Rebuild shaders", "opt:spark", x + EdgeIn * s, y + 4 * s, bw, 46 * s, can && Project?.IsBuilt == true, beside: _ownFile != "" ? OwnCopyWords : "");
+            if (_ownFile != "") PaintOwnCopy(g, x + EdgeIn * s + bw + 22 * s, y + 4 * s, bw, can);
             PopFade(g, st);
         }
+        else if (_ownFile != "") { st = PushIn(g, 2); PaintOwnCopy(g, x + EdgeIn * s, y + 4 * s, Math.Min(290 * s, w - 2 * EdgeIn * s), can); PopFade(g, st); }
+    }
+
+    // The player's update file is read in place: a copy of its data here lets them delete it (MainWindow.GameSource.cs).
+    const string OwnCopyWords = "Make my own copy";
+    void PaintOwnCopy(Graphics g, float x, float y, float w, bool can)
+    {
+        OptButton(g, "storage:own_copy", OwnCopyWords, "opt:page", x, y, w, 46 * _s, can, beside: ShaderRebuildSupported ? "Rebuild shaders" : "");
+        if (_hover == "storage:own_copy") _help = OpenSmash.Launcher.UiLocale.Format("With your own copy ({0:0.0} GB more) you can delete the update file.", OpenSmash.Core.GameSource.UpdateBytes(Project!.Root) / 1e9);
     }
 
     void PaintUpdateSettings(Graphics g, int W, float x, float cw)

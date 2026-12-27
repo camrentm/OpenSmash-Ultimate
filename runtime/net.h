@@ -39,8 +39,10 @@
 #define NET_PROTOCOL_DEFAULT NET_PROTOCOL   /* what a game asks for without SSBU_NET_PROTOCOL (3 once played with) */
 /* (v0.5.0) the game's online level, "CV" after its JOIN's mod set: the official lobby tells games below its
  * minimum (tools/ssbu_relay.py --min-client-level) to update. Raise it when online play changes for every game.
- * 2 = 0.6.0 (the forced update): the official lobby turns away the builds before it with "update OpenSmash". */
-#define NET_CLIENT_LEVEL 2
+ * 2 = 0.6.0 (the forced update): the official lobby turns away the builds before it with "update OpenSmash".
+ * 3 = 0.6.4 (SIM_VERSION 2): the same again, once the lobbies run with --min-client-level 3; until then a player of 0.6.3
+ * only meets others of 0.6.3 there, and nothing says why. */
+#define NET_CLIENT_LEVEL 3
 #define NET_LDN_PORT    65511         /* local wireless's own messages (hle_net.c): always through the relay */
 
 int net_configured(void);            /* netplay asked for (host or join) */
@@ -113,6 +115,8 @@ int net_private_play(void);          /* 0 none, 1 Host, 2 Join (SSBU_PRIVATE_PLA
 int net_share_code(char out[12]);    /* a hosted room's code: 0 none yet, 1 for the internet, 2 for this network only */
 enum { NET_JOIN_TRYING, NET_JOIN_JOINED, NET_JOIN_UNREACHABLE, NET_JOIN_REFUSED };
 int net_join_state(char *why, size_t n);
+int net_too_old(char *why, size_t n);   /* not in, for this game is older than the lobby or the host takes: their words in why */
+int net_sign_in_first(char *why, size_t n);   /* the lobby refused this game: its player is not signed in */
 /* Rollback netplay on by default (kernel.c's kernel_rb_switch when SSBU_RB is not set): started with
  * --online, with a lobby or a private room to play in (SSBU_NET_HOST, SSBU_NET_RELAY, else
  * online_server.txt not "off"), and online_rollback.txt (the settings menu's Online > Rollback
@@ -151,6 +155,7 @@ double net_link_heard_ms(void);
 /* (hle_net.c) Whether this player is in a local wireless network now, the player at ip one of its
  * nodes: only then do that player's direct packets reach the game. */
 int ldn_in_network(u32 ip);
+int ldn_active(void);   /* (hle_net.c) this game is in Local Wireless: its room list, or a room */
 
 /* ---- rollback netplay's messages (SSBU_RB_NET=relay, runtime/hle_rb_relay.c) -----------------
  * The rollback link's messages travel as datagrams between the virtual port NET_RB_PORT of two

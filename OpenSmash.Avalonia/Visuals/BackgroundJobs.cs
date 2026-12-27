@@ -3,23 +3,15 @@ namespace OpenSmash.Visuals;
 public sealed partial class ClassicSurface
 {
     bool _shaderUi,_pluginBuildUi;
+    /// <summary>their preparation runs. It ends for an update's build and goes on after it: meanwhile the bar, and what a screen reader says, is the build's</summary>
+    public Func<bool> ShadersAtWork {get;set;}=()=>true;
+    bool ShaderStrip=>_shaderUi&&(!OperationRunning||ShadersAtWork());
     float _shaderFrac,_pluginFrac=-1;
     string _shaderDetail="",_shaderEta="",_pluginDetail="",_pluginEta="";
     public void PluginBuildActivity(bool active,string line="")
     {
         if(active&&!_pluginBuildUi){_pluginFrac=-1;_pluginDetail="Starting the plugin build";_pluginEta="";}
         _pluginBuildUi=active;if(line.Length>0)NotePluginBuild(line);InvalidateVisual();
-    }
-    /// <summary>said with every line while they are prepared, which takes minutes: the page wakes when it begins and ends (Pace.cs); a new
-    /// percent or time is painted once, and where nothing on it changed nothing is</summary>
-    public void ShaderActivity(bool active,string line="")
-    {
-        var was=(_shaderUi,(int)Math.Round(_shaderFrac*100),_shaderEta);
-        if(active&&!_shaderUi){_shaderFrac=0;_shaderDetail="Listing shader files";_shaderEta="";}
-        _shaderUi=active;_fileAnswers=null;if(line.Length>0)NoteShaderLine(line);
-        if(was._shaderUi!=active||FrozenTime!=null)InvalidateVisual();
-        else if(SetupBusy)SetupTold();
-        else if(was!=(active,(int)Math.Round(_shaderFrac*100),_shaderEta))base.InvalidateVisual();
     }
         void NotePluginBuild(string text)
         {
@@ -34,43 +26,5 @@ public sealed partial class ClassicSurface
             else if (!text.Contains("recomp.py") && text.Length < 240)
                 _pluginDetail = text;
             InvalidateVisual();
-        }
-        void NoteShaderLine(string line)
-        {
-            var files = Regex.Match(line, @"(listing|reading) shader files:\s*([\d,]+)\s+of\s+([\d,]+)", RegexOptions.IgnoreCase);
-            if (files.Success
-                && double.TryParse(files.Groups[2].Value.Replace(",", ""), out double read)
-                && double.TryParse(files.Groups[3].Value.Replace(",", ""), out double filesTotal)
-                && filesTotal > 0)
-            {
-                _shaderFrac = (float)(read / filesTotal);
-                string phase = files.Groups[1].Value.Equals("listing", StringComparison.OrdinalIgnoreCase)
-                    ? "Listing shader files" : "Reading shader files";
-                _shaderDetail = $"{OpenSmash.Launcher.UiLocale.Text(phase)}  {OpenSmash.Launcher.UiLocale.Number(read)} / {OpenSmash.Launcher.UiLocale.Number(filesTotal)}";
-                _shaderEta = "";
-                return;
-            }
-            var count = Regex.Match(line, @"([\d,]+)\s+of\s+([\d,]+)\s+shaders(?:,\s*(.+))?$", RegexOptions.IgnoreCase);
-            if (count.Success
-                && double.TryParse(count.Groups[1].Value.Replace(",", ""), out double done)
-                && double.TryParse(count.Groups[2].Value.Replace(",", ""), out double total)
-                && total > 0)
-            {
-                _shaderFrac = (float)(done / total);
-                _shaderDetail = $"{OpenSmash.Launcher.UiLocale.Text("Compiling shaders")}  {OpenSmash.Launcher.UiLocale.Number(done)} / {OpenSmash.Launcher.UiLocale.Number(total)}";
-                _shaderEta = count.Groups[3].Success ? count.Groups[3].Value.Trim() : "";
-            }
-            else if (line.StartsWith("getting ready", StringComparison.OrdinalIgnoreCase))
-            {
-                _shaderFrac = 0;
-                _shaderDetail = "Translating vertex programs";
-                _shaderEta = "";
-            }
-            else if (line.StartsWith("compiling with", StringComparison.OrdinalIgnoreCase))
-            {
-                _shaderFrac = 0;
-                _shaderDetail = "Compiling shaders";
-                _shaderEta = "";
-            }
         }
 }

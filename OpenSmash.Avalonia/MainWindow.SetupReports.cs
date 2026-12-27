@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         var f=new SetupFailure
         {
             Kind=stage=="rebuild"?"build_error":SetupReport.KindFor("update",null,said),
-            Where="update: "+stage,Error=SetupReport.Describe(error)+(said.Length>0?" — "+said:""),Root=p.Root,
+            Where="update: "+stage,Error=error is UpdateStepStopped{Silent:true} step?step.Why:SetupReport.Describe(error)+(said.Length>0?" — "+said:""),Root=p.Root,
             Output=message,Detail=error.ToString(),
             Logs=[p.PathIn("build","logs","source_update.log"),p.PathIn("build","logs","update_game_build.log"),p.PathIn("build","logs","python_setup.log")],
         };
@@ -107,7 +107,10 @@ public sealed partial class MainWindow
         if(found==null)return false;
         _staleSaid=true;ReportLog(p.Root,"stale game: "+found.Detail);
         string line=ReportSetup(StaleGame.Failure(p.Root,found),(before,now)=>Surface.ShowReportLine(before,now));
-        Surface.Alert("Update not finished",OpenSmash.Launcher.UiLocale.Text(found.Message)+" "+OpenSmash.Launcher.UiLocale.Text("Press Play again to start it as it is.")+(line.Length>0?"\n\n"+line:""));
+        string said=found.Message;bool away=false;
+        if(found.Reason=="launcher_older"&&p.Platform!=DesktopPlatform.Windows&&release!=null){away=!OwnLauncher(p);said=LauncherHere(p)?LauncherWaits:away?LauncherElsewhere(release):said;}   // (UpdateLauncher.cs)
+        said=OpenSmash.Launcher.UiLocale.Text(said)+" "+OpenSmash.Launcher.UiLocale.Text("Press Play again to start it as it is.")+(line.Length>0?"\n\n"+line:"");
+        if(away)SayWithPage("Update not finished",said,LauncherPage(release!));else Surface.Alert("Update not finished",said);
         return true;
     }
 
@@ -130,7 +133,9 @@ static class LauncherCrash
     static int s_inside,s_fatal;
     static readonly Queue<long> s_uiErrors=new();
 
-    static string LogPath=>Root!=null?Path.Combine(Root,"build","launcher_crash.log"):Path.Combine(AppContext.BaseDirectory,"launcher_crash.log");
+    static string LogPath=>Root!=null?Path.Combine(Root,"build","launcher_crash.log"):Path.Combine(BeforeAnInstall,"launcher_crash.log");
+    // (macOS: a file written into the app would break its signature)
+    static string BeforeAnInstall=>OperatingSystem.IsMacOS()?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenSmash"):AppContext.BaseDirectory;
 
     internal static bool Expected(Exception ex)
     {

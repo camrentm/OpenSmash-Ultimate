@@ -78,7 +78,7 @@ static class ReplayPageChecks
             s.Arena.State = State(null); Tab(); Frame("replays-no-arena");
             string empty = Path.Combine(root, "empty"); Directory.CreateDirectory(Path.Combine(empty, "build", "config")); s.Arena.State = State(empty); Tab(); Frame("replays-none");
             File.WriteAllText(Path.Combine(empty, "build", "config", "launcher.ini"), "replay_matchmaking = off\nreplay_ldn = off\nreplay_local = off\n"); Tab(); Frame("replays-off"); Check(!(bool)Get("_replaysRecorded")!, "replays: recording that is switched off is said");
-            s.ArenaSupported = false; s.Navigate("profile"); Draw(1); Check(!Hits().Any(h => h.Id == "comp:tab:replays"), "replays: no tab where SSBU Arena cannot be"); s.ArenaSupported = true;
+            s.ArenaSupported = false; s.Navigate("profile"); Draw(1); s.Activate("comp:tab:replays"); Draw(1); Frame("replays-not-here"); Check(Hits().Any(h => h.Id == "comp:tab:replays") && !Hits().Any(h => h.Id.StartsWith("replay:")), "replays: the tab is there where SSBU Arena is not yet, with nothing to press"); s.ArenaSupported = true;
 
             s.Arena.State = State(install);
             foreach (var (w, h) in new[] { (1440, 810), (1280, 720), (960, 540), (960, 1040), (800, 1000) })
@@ -145,7 +145,8 @@ static class ReplayPageChecks
             // (the longest words: every control still in its place)
             // (another window in front: a match that plays goes on, a paused one costs next to nothing)
             double Pace() => (double)typeof(ClassicSurface).GetMethod("Pace", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(s, null)!;
-            object impl = typeof(Avalonia.Controls.TopLevel).GetProperty("PlatformImpl", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(window)!; void Front(bool on) => ((Action?)impl.GetType().GetInterfaces().Select(i => i.GetProperty(on ? "Activated" : "Deactivated")).First(q => q != null)!.GetValue(impl))?.Invoke();
+            // (what Avalonia itself calls when the system says so. The backend's own Activated and Deactivated, read by name, have no getter in a trimmed program: nothing else reads them)
+            void Front(bool on) => typeof(Avalonia.Controls.WindowBase).GetMethod(on ? "HandleActivated" : "HandleDeactivated", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, null);
             Front(false); Set("_wokenAt", -99.0); Set("_replayPlays", true); double plays = Pace(); Set("_replayPlays", false); double rests = Pace(); bool behind = !window.IsActive; Front(true);
             Check(behind && plays is > 0 and < .04 && rests >= .25, $"replays: a match goes on behind another window, and rests there while paused ({behind}, {plays:0.000}, {rests:0.00})");
             Set("_replayPlays", false); foreach (string language in new[] { "de", "ja" })

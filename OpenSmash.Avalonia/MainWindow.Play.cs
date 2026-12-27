@@ -36,6 +36,8 @@ public sealed partial class MainWindow
             if (_ownModsBack is { IsCompleted: false } back) await back;   // (pressed right after a game with a preset: MainWindow.Presets.cs)
             if (stop.IsCancellationRequested || !await PrepareExternalChanges(forPlay: true)) return;
             if (stop.IsCancellationRequested || !Surface.ValidateSettingsForPlay()) return;
+            if (stop.IsCancellationRequested || !await ShadersLetPlay()) return;   // (MainWindow.ShaderGate.cs)
+            if (stop.IsCancellationRequested || !await GameSourceReady(p)) return;   // (the game's own file, moved: MainWindow.GameSource.cs)
             if (!await SomethingToPlayWith(p) || stop.IsCancellationRequested) return;
             if (_closed || await CheckStaleGame(p)) return;   // (v0.5.5: a game not rebuilt after an update said first; Play again starts it as it is)
             go = !stop.IsCancellationRequested && !_closed;
@@ -53,7 +55,9 @@ public sealed partial class MainWindow
             // (v0.5.0: the account's lobby ticket for the official lobbies, renewed while the game runs; MainWindow.Account.cs)
             bool ticketThere = LobbyBoard.StoredTicket(p.Root) != null;
             var pass = AccountPassForGame(p.Root);
-            if (!Surface.HdrLaunch && Directory.Exists(p.PathIn("mods")) && File.Exists(p.PathIn("mods", "mods.json"))) await ModCommand(Surface.LaunchMode == "vanilla" ? "vanilla" : "apply", refresh: false);
+            // (0.6.4: a plugin put in by hand needs no mod: Vanilla takes it off the game's list, the next start with mods puts it back - tools/skyline.py write_list)
+            bool hasMods = Directory.Exists(p.PathIn("mods")) && File.Exists(p.PathIn("mods", "mods.json"));
+            if (!Surface.HdrLaunch && (hasMods || File.Exists(p.PathIn("dump", "skyline", Surface.LaunchMode == "vanilla" ? "plugins_all.txt" : "plugins_vanilla.txt")))) await ModCommand(Surface.LaunchMode == "vanilla" ? "vanilla" : "apply", refresh: false);
             stop.Token.ThrowIfCancellationRequested();
             Directory.CreateDirectory(p.PathIn("build"));
             await Task.WhenAny(ticketThere ? _onlineFiles : Task.WhenAll(_onlineFiles, pass), Task.Delay(NetworkPatience, stop.Token));
@@ -63,21 +67,22 @@ public sealed partial class MainWindow
             var ticket = pass.IsCompletedSuccessfully ? pass.Result : AccountPassLater(p.Root);
             async Task KeepTicket() { await pass; if (Surface.GameRunning) AccountGameStarted(); }
             PresenceStop();   // (the game's own Rich Presence takes over; MainWindow.Discord.cs)
-            int exit;
+            int exit; int? pid = null;
             DateTime started = DateTime.UtcNow;
             if (!StartedGameStops(p)) Surface.StartCanStop = false;
+            if (OperatingSystem.IsLinux()) PowerSession.BeforeGame();
             Surface.GivePads();   // (Visuals/PadMenu.cs)
             try
             {
-                exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithHdr(WithPrivatePlay(ticket)) }, log,
+                exit = await GameLaunch.Monitor(Commands.Play(p, true) with { Environment = WithShaderWord(WithHdr(WithPrivatePlay(ticket))) }, log,
                     () => { opened = true; Surface.GameOpened(); _ = KeepTicket(); _ = HideForGame(); },
-                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p));
+                    nativeLog: p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : null, Surface.StartCanStop ? stop.Token : default, LooksForUnseen(p), id => pid = id);
             }
             finally { AccountGameEnded(p.Root); }
             if (_unseenEnded) exit = 0;   // (MainWindow.Unseen.cs: the player ended it, that is no crash)
             string said = p.Platform == DesktopPlatform.MacOS ? p.PathIn("build", "play.log") : log;
             // (v0.5.5: the report the game wrote, or one made from its exit code when it crashed without one; MainWindow.Account.cs)
-            _ = AccountCrashReport(p.Root, started, exit, said);
+            _ = AccountCrashReport(p.Root, started, exit, said, OperatingSystem.IsWindows() ? pid : null);
             // (a window this launcher did not see, in a game that ran for a minute, is no failed start)
             RestoreAfterGame(exit, said, p.PathIn("build"), opened || DateTime.UtcNow - started > TimeSpan.FromMinutes(1), started);
         }

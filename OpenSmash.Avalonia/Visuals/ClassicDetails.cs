@@ -155,6 +155,17 @@ public sealed partial class ClassicSurface
         _iniValues.Clear();foreach(var (key,value) in before)_iniValues[key]=value;
         _changedSettings.Clear();_changedSettings.UnionWith(were);ReadSettingsAgain();
     }
+    // Direct3D 11 (on Linux: DXVK) has shaders of its own, and Play stays shut until they are made: asked before anything is changed.
+    internal const string RendererQuestion="Change the renderer?",RendererTakesHours="The first time, preparing the shaders of {0} can take hours, and Play stays closed until they are done.";
+    internal static string OwnShadersOf=>RowsOf==DesktopPlatform.Linux?"DXVK":"Direct3D 11";
+    bool _rendererAgreed;
+    bool AsksForRenderer(string key,string value)
+    {
+        if(key!="renderer"||value!="direct3d11"||_rendererAgreed||GetSetting(key)==value||OpenSmash.Core.ShaderGate.Off||ShaderGate()==null)return false;
+        _openDropdownKey=null;
+        Confirm(RendererQuestion,UiLocale.Format(RendererTakesHours,OwnShadersOf),()=>{_rendererAgreed=true;try{ChangeSetting(key,value);}finally{_rendererAgreed=false;}},"Change");
+        InvalidateVisual();return true;
+    }
     public void ChangeSetting(string key,string value)
     {
         if(IsArenaRow(key)){ArenaRowSet(key,value);_openDropdownKey=null;return;}   // (SSBU Arena's own: ArenaSettingsArtwork.cs)
@@ -184,6 +195,7 @@ public sealed partial class ClassicSurface
             InvalidateVisual();return;
         }
         if(GameRunning) { Alert("Close the game","Close the game before changing its settings.");return; }
+        if(AsksForRenderer(key,value))return;
         // (written at once and only on a choice here: closing after a game keeps the game's own language choice)
         if(key=="ui_language")
         {
@@ -263,7 +275,7 @@ public sealed partial class ClassicSurface
         {
             var setting=_settings[index];var words=id.Split(':');
             if(!SettingOn(setting)||setting.Key is "arena_about" or "arena_progress"){Refuse(Key.Right);return true;}   // (a dimmed row, or one that only tells something)
-            if(setting.Action!=null){if(setting.Key=="arena_cancel")ArenaStop();else if(SettingOn(setting))ActionRequested?.Invoke(setting.Key=="preload_shaders"&&_shaderUi?"shaders:cancel":setting.Action);return true;}
+            if(setting.Action!=null){if(setting.Key=="arena_cancel")ArenaStop();else if(SettingOn(setting))ActionRequested?.Invoke(setting.Action);return true;}
             if(words.Length==4&&words[2]=="opt"&&int.TryParse(words[3],out int option)&&option>=0&&option<setting.Values.Length)
             {ChangeSetting(setting.Key,setting.Values[option]);_openDropdownKey=null;return true;}
             if(setting.Key=="pads"){ActionRequested?.Invoke("settings:pads");return true;}
@@ -298,18 +310,27 @@ public sealed partial class ClassicSurface
     public void MovingStorage(string to) { _storageBusy=true;_storageText=OpenSmash.Launcher.UiLocale.Format("Moving the game's files to {0}. Keep the launcher open.",to);InvalidateVisual(); }
     const string NoFolders="Can't tell where the game's folders are.";
     double? _storageFailed;   // (the page as it was opened when the folders could not be read)
+    public void SetStorageProgress(string text) { _storageText=text;_storageBusy=true;InvalidateVisual(); }
     public void SetStorageResult(string text) { _storageText=text;_storageFailed=null;_storageBusy=false;InvalidateVisual(); }
 
     // Storage's "Save disk space" (config/save_disk.txt, OpenSmash.Core DiskSpace.cs; the Windows launcher's
-    // ToggleSaveDisk): read once, written at once like the other switches. Not on macOS (no in-place data there).
-    internal bool SaveDiskSupported=!OperatingSystem.IsMacOS();
+    // ToggleSaveDisk): read once, written at once like the other switches. On every system, and on by default since 0.6.4.
+    internal bool SaveDiskSupported=true;
     bool? _saveDisk;
+    string _saveText="",_ownFile="";double _saveReadAt=double.NegativeInfinity;   // (what the switch does here, and the update file while the game reads it: MainWindow.GameSource.cs)
+    /// <summary>the row and the update file are read again</summary>
+    public void ReadSaveRow(){_saveDisk=null;_saveReadAt=double.NegativeInfinity;InvalidateVisual();}
+    void LookAtSaveRow()   // (files: not at every frame)
+    {
+        if(Project==null||Math.Abs(Now-_saveReadAt)<=2)return;
+        _saveReadAt=Now;_saveText=OpenSmash.Core.DiskSpace.About(Project.Root);_ownFile=OpenSmash.Core.GameSource.Spare(Project.Root);
+    }
     internal bool SaveDiskOn=>_saveDisk??=Project!=null&&OpenSmash.Core.DiskSpace.Saving(Project.Root);
     void ToggleSaveDisk()
     {
         if(Project==null)return;
         bool on=!SaveDiskOn;
-        try{OpenSmash.Core.DiskSpace.SetSaving(Project.Root,on);_saveDisk=on;}
+        try{OpenSmash.Core.DiskSpace.SetSaving(Project.Root,on);_saveDisk=on;_saveReadAt=double.NegativeInfinity;}
         catch(Exception e) when (e is IOException or UnauthorizedAccessException){Alert("Could not save",e.Message);}
     }
     public void SetUpdateResult(string state,string message,string local="",string head="",int behind=0)
@@ -318,7 +339,7 @@ public sealed partial class ClassicSurface
     public void SetMods(string json)
     {
         using var doc=JsonDocument.Parse(json);
-        PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");
+        PluginBuildReason=Str(doc.RootElement,"needs_build");VanillaBuildReason=Str(doc.RootElement,"needs_build_vanilla");PluginRefreshReason=Str(doc.RootElement,"needs_refresh");PluginMustUpdate=Bool(doc.RootElement,"must_update")??false;
         _modPictures.Clear();   // (only where they are: ModPictures.cs reads the one that is looked at)
         _mods.Clear();_modLines.Clear();_stdPlugins.Clear();
         if(doc.RootElement.TryGetProperty("plugins",out var plugins))foreach(var item in plugins.EnumerateArray())_stdPlugins.Add((Str(item,"name"),Str(item,"version"),Bool(item,"fetched")??false,Str(item,"status"),Str(item,"source")));

@@ -160,7 +160,7 @@ public sealed partial class ClassicSurface
         AddHit("plugin_prompt:block", 0, 0, W, H);
         string title = _pluginPromptKind switch { "refresh" => "Refresh plugin", "game" => "Update the game", _ => "Update plugins" };
         Ask(g, W, H, new("plugin", title, [(_pluginPromptText, 18)],
-            _pluginPromptPlays ? [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)] : [new("plugin_prompt:cancel", "Later"), new("plugin_prompt:build", title, true)], 760));
+            _pluginPromptMust ? [new("plugin_prompt:cancel", _pluginPromptPlays ? "Cancel" : "Later"), new("plugin_prompt:build", title, true)] : _pluginPromptPlays ? [new("plugin_prompt:cancel", "Cancel"), new("plugin_prompt:play", "Play anyway"), new("plugin_prompt:build", title, true)] : [new("plugin_prompt:cancel", "Later"), new("plugin_prompt:build", title, true)], 760));
     }
 
     void PaintNewModsPrompt(Graphics g, int W, int H)

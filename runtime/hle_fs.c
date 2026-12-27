@@ -88,11 +88,14 @@ static int pread_all(HANDLE h, u64 offset, void *buf, u64 size) {
  * tools/nca.py --in-place) there is no copy: romfs.cfg names the game's own file and romfs.crypt, beside it,
  * lists that file's encrypted bytes: "<file>\t<from>\t<to>\t<nca>\t<key>\t<counter>" for file bytes [from, to),
  * the counter block of a byte being <counter> (8 bytes) then (offset - <nca>) / 16, big-endian. What is read of
- * those bytes is decrypted here, with the processor's AES instructions (every x86-64 processor since 2011 has
- * them; without them the game says so at start and the installer's decrypted copy is the way). Without a
- * romfs.crypt nothing here runs. */
+ * those bytes is decrypted here, with the processor's AES instructions, or by rom_aes_plain_* below where there are
+ * none: a few processors that run the game never had them, and a PC's BIOS or a virtual machine can turn them off on
+ * any other (0.6.4-rc.5: a 12th generation Intel, stopped at every start by an instruction that was not there). Without
+ * a romfs.crypt nothing here runs. Its first line, "#romfs.crypt\t<lines>\t<crc32>" (tools/nca.py crypt_sum), says how
+ * many there are: one lost or damaged would leave encrypted bytes taken for the game's. */
+enum { ROM_SAMPLE_MAX = 65536 };
 typedef struct { u64 from, to, nca; u8 rk[11][16]; u8 ctr[8]; } RomCrypt;
-static struct { RomCrypt *v; u32 n; } rom_crypt[ROM_SOURCES + 1];   /* by source; the last: the plain image's file */
+static struct { RomCrypt *v; u32 n; } rom_crypt[ROM_SOURCES + 1];   /* by source; the last: the plain image's file. In order, none over another: an update read in place has thousands, searched */
 static char rom_paths[ROM_SOURCES + 1][1024];
 
 #if defined(__x86_64__) || defined(_M_X64)
@@ -168,19 +171,159 @@ ROM_AES static void rom_aes_ctr(const RomCrypt *c, u64 pos, u8 *p, u64 n) {
         p += m; n -= m; skip = 0; block++;
     }
 }
+#elif defined(__APPLE__) && defined(__aarch64__)
+/* The same with Arm's AES instructions, which every Apple silicon processor has (-mcpu=apple-m1 turns them on). aese is
+ * the round key's xor, then the bytes' substitution and the rows' shift; aesmc the columns' mix: so a block's rounds
+ * take the keys one step earlier than x86's aesenc, and the last key is xored by itself. */
+#include <arm_neon.h>
+static int rom_aes_ok(void) { return 1; }
+static void rom_aes_key(const u8 *key, u8 rk[11][16]) {
+    memcpy(rk[0], key, 16);
+    for (int i = 1, rcon = 1; i < 11; i++, rcon = rcon << 1 ^ (rcon >> 7) * 0x11B) {
+        u32 w[4], t;
+        memcpy(w, rk[i - 1], 16);
+        /* (four equal columns: the rows' shift changes nothing, which leaves the substitution alone) */
+        t = vgetq_lane_u32(vreinterpretq_u32_u8(vaeseq_u8(vreinterpretq_u8_u32(vdupq_n_u32(w[3])), vdupq_n_u8(0))), 0);
+        w[0] ^= (t >> 8 | t << 24) ^ (u32)rcon;
+        w[1] ^= w[0]; w[2] ^= w[1]; w[3] ^= w[2];
+        memcpy(rk[i], w, 16);
+    }
+}
+static inline uint8x16_t rom_aes_counter(uint8x16_t iv, u64 block) {
+    return vreinterpretq_u8_u64(vsetq_lane_u64(__builtin_bswap64(block), vreinterpretq_u64_u8(iv), 1));
+}
+/* p[0..n): the bytes at offset pos of the NCA, decrypted in place (CTR: the same for encrypting). */
+static void rom_aes_ctr(const RomCrypt *c, u64 pos, u8 *p, u64 n) {
+    uint8x16_t rk[11], iv = vcombine_u8(vld1_u8(c->ctr), vdup_n_u8(0));
+    for (int i = 0; i < 11; i++) rk[i] = vld1q_u8(c->rk[i]);
+    u64 block = pos >> 4;
+    u32 skip = (u32)(pos & 15);
+    while (n) {
+        if (!skip && n >= 64) {   /* four blocks at a time: the processor runs their rounds side by side */
+            uint8x16_t s0 = rom_aes_counter(iv, block), s1 = rom_aes_counter(iv, block + 1);
+            uint8x16_t s2 = rom_aes_counter(iv, block + 2), s3 = rom_aes_counter(iv, block + 3);
+            for (int i = 0; i < 9; i++) {
+                s0 = vaesmcq_u8(vaeseq_u8(s0, rk[i])); s1 = vaesmcq_u8(vaeseq_u8(s1, rk[i]));
+                s2 = vaesmcq_u8(vaeseq_u8(s2, rk[i])); s3 = vaesmcq_u8(vaeseq_u8(s3, rk[i]));
+            }
+            s0 = veorq_u8(vaeseq_u8(s0, rk[9]), rk[10]); s1 = veorq_u8(vaeseq_u8(s1, rk[9]), rk[10]);
+            s2 = veorq_u8(vaeseq_u8(s2, rk[9]), rk[10]); s3 = veorq_u8(vaeseq_u8(s3, rk[9]), rk[10]);
+            vst1q_u8(p, veorq_u8(vld1q_u8(p), s0)); vst1q_u8(p + 16, veorq_u8(vld1q_u8(p + 16), s1));
+            vst1q_u8(p + 32, veorq_u8(vld1q_u8(p + 32), s2)); vst1q_u8(p + 48, veorq_u8(vld1q_u8(p + 48), s3));
+            p += 64; n -= 64; block += 4;
+            continue;
+        }
+        uint8x16_t s = rom_aes_counter(iv, block);
+        for (int i = 0; i < 9; i++) s = vaesmcq_u8(vaeseq_u8(s, rk[i]));
+        u8 ks[16];
+        vst1q_u8(ks, veorq_u8(vaeseq_u8(s, rk[9]), rk[10]));
+        u32 m = 16 - skip < n ? 16 - skip : (u32)n;
+        for (u32 i = 0; i < m; i++) p[i] ^= ks[skip + i];
+        p += m; n -= m; skip = 0; block++;
+    }
+}
 #else
 static int rom_aes_ok(void) { return 0; }
 static void rom_aes_key(const u8 *key, u8 rk[11][16]) { (void)key; (void)rk; }
 static void rom_aes_ctr(const RomCrypt *c, u64 pos, u8 *p, u64 n) { (void)c; (void)pos; (void)p; (void)n; }
 #endif
 
+#if defined(__APPLE__) && defined(__aarch64__)
+#define rom_crypt_choose() ((void)rom_aes_ok())   /* (every Apple silicon processor has the instructions) */
+#define rom_crypt_key rom_aes_key
+#define rom_crypt_ctr rom_aes_ctr
+#else
+/* The same in plain C, for a processor without the instructions: about 10 times slower (300 MB a second on a Zen 2). A
+ * round is four table look-ups a column (the bytes' substitution and the columns' mix in one). Same round keys, byte for byte. */
+static int rom_aes_plain;   /* chosen once, by rom_crypt_choose, before anything is read: 1, the functions here */
+static u8 rom_aes_sub[256];
+static u32 rom_aes_mix[4][256];   /* a substituted byte's part of its column, by the row it came from */
+static void rom_aes_plain_tables(void) {
+    u8 p = 1, q = 1;   /* (q: p's inverse, p going through every byte but 0: 3 times the one before) */
+    do {
+        p = (u8)(p ^ p << 1 ^ (p >> 7) * 0x1B);
+        q ^= (u8)(q << 1); q ^= (u8)(q << 2); q ^= (u8)(q << 4); q ^= (u8)((q >> 7) * 0x09);
+        rom_aes_sub[p] = (u8)(0x63 ^ q ^ (q << 1 | q >> 7) ^ (q << 2 | q >> 6) ^ (q << 3 | q >> 5) ^ (q << 4 | q >> 4));
+    } while (p != 1);
+    rom_aes_sub[0] = 0x63;
+    for (int i = 0; i < 256; i++) {
+        u32 b = rom_aes_sub[i], b2 = (b << 1 ^ (b >> 7) * 0x1B) & 0xFF, w = b2 | b << 8 | b << 16 | (b2 ^ b) << 24;
+        for (int r = 0; r < 4; r++, w = w << 8 | w >> 24) rom_aes_mix[r][i] = w;
+    }
+}
+static u32 rom_aes_sub4(u32 a, u32 b, u32 c, u32 d) {   /* one byte of each, in its row */
+    return rom_aes_sub[a & 0xFF] | (u32)rom_aes_sub[b >> 8 & 0xFF] << 8 | (u32)rom_aes_sub[c >> 16 & 0xFF] << 16 | (u32)rom_aes_sub[d >> 24] << 24;
+}
+static void rom_aes_plain_key(const u8 *key, u8 rk[11][16]) {
+    memcpy(rk[0], key, 16);
+    for (u32 i = 1, rcon = 1; i < 11; i++, rcon = rcon << 1 ^ (rcon >> 7) * 0x11B) {
+        u32 w[4], t;
+        memcpy(w, rk[i - 1], 16);
+        t = rom_aes_sub4(w[3], w[3], w[3], w[3]);
+        w[0] ^= (t >> 8 | t << 24) ^ rcon;
+        w[1] ^= w[0]; w[2] ^= w[1]; w[3] ^= w[2];
+        memcpy(rk[i], w, 16);
+    }
+}
+static inline void rom_aes_plain_block(u32 rk[11][4], u32 s[4]) {   /* one block encrypted; s: its four columns */
+    u32 a = s[0] ^ rk[0][0], b = s[1] ^ rk[0][1], c = s[2] ^ rk[0][2], d = s[3] ^ rk[0][3];
+#define ROM_AES_COLUMN(w, x, y, z) (rom_aes_mix[0][(w) & 0xFF] ^ rom_aes_mix[1][(x) >> 8 & 0xFF] ^ rom_aes_mix[2][(y) >> 16 & 0xFF] ^ rom_aes_mix[3][(z) >> 24])
+    for (int i = 1; i < 10; i++) {
+        u32 a1 = ROM_AES_COLUMN(a, b, c, d) ^ rk[i][0], b1 = ROM_AES_COLUMN(b, c, d, a) ^ rk[i][1];
+        u32 c1 = ROM_AES_COLUMN(c, d, a, b) ^ rk[i][2], d1 = ROM_AES_COLUMN(d, a, b, c) ^ rk[i][3];
+        a = a1; b = b1; c = c1; d = d1;
+    }
+#undef ROM_AES_COLUMN
+    s[0] = rom_aes_sub4(a, b, c, d) ^ rk[10][0]; s[1] = rom_aes_sub4(b, c, d, a) ^ rk[10][1];
+    s[2] = rom_aes_sub4(c, d, a, b) ^ rk[10][2]; s[3] = rom_aes_sub4(d, a, b, c) ^ rk[10][3];
+}
+/* p[0..n): the bytes at offset pos of the NCA, decrypted in place (CTR: the same for encrypting). */
+static void rom_aes_plain_ctr(const RomCrypt *c, u64 pos, u8 *p, u64 n) {
+    u32 rk[11][4], iv[2], ks[4], w[4];
+    memcpy(rk, c->rk, sizeof rk);
+    memcpy(iv, c->ctr, sizeof iv);
+    u32 skip = (u32)(pos & 15);
+    for (u64 block = pos >> 4; n; block++) {
+        ks[0] = iv[0]; ks[1] = iv[1]; ks[2] = __builtin_bswap32((u32)(block >> 32)); ks[3] = __builtin_bswap32((u32)block);
+        rom_aes_plain_block(rk, ks);
+        if (!skip && n >= 16) {
+            memcpy(w, p, 16);
+            for (int i = 0; i < 4; i++) w[i] ^= ks[i];
+            memcpy(p, w, 16);
+            p += 16; n -= 16;
+            continue;
+        }
+        u32 m = 16 - skip < n ? 16 - skip : (u32)n;
+        for (u32 i = 0; i < m; i++) p[i] ^= ((const u8 *)ks)[skip + i];
+        p += m; n -= m; skip = 0;
+    }
+}
+static void rom_crypt_choose(void) {
+    const char *e = getenv("SSBU_ROM_AES");   /* (0: as if the processor had no AES instructions, to test it on one that has) */
+    int has = rom_aes_ok();
+    if (has && !(e && !strcmp(e, "0"))) return;
+    rom_aes_plain_tables();
+    rom_aes_plain = 1;
+    fprintf(stderr, "[fs] RomFS: %s: the game's data is decrypted without them, more slowly\n",
+            has ? "the processor's AES instructions are not used (SSBU_ROM_AES=0)" : "this processor has no AES instructions, or they are turned off (BIOS, virtual machine)");
+}
+static void rom_crypt_key(const u8 *key, u8 rk[11][16]) { if (rom_aes_plain) rom_aes_plain_key(key, rk); else rom_aes_key(key, rk); }
+static void rom_crypt_ctr(const RomCrypt *c, u64 pos, u8 *p, u64 n) { if (rom_aes_plain) rom_aes_plain_ctr(c, pos, p, n); else rom_aes_ctr(c, pos, p, n); }
+#endif
+
 /* pread_all of a RomFS source, with what romfs.crypt says is encrypted of it decrypted. */
 static int rom_src_read(u32 src, HANDLE h, u64 offset, void *buf, u64 size) {
     if (!pread_all(h, offset, buf, size)) return 0;
-    for (u32 k = 0; k < rom_crypt[src].n; k++) {
+    u32 k = 0;
+    for (u32 hi = rom_crypt[src].n; k < hi;) {   /* the first that ends after `offset` */
+        u32 mid = (k + hi) / 2;
+        if (rom_crypt[src].v[mid].to <= offset) k = mid + 1; else hi = mid;
+    }
+    for (; k < rom_crypt[src].n; k++) {
         const RomCrypt *c = &rom_crypt[src].v[k];
+        if (c->from >= offset + size) break;
         u64 lo = offset > c->from ? offset : c->from, hi = offset + size < c->to ? offset + size : c->to;
-        if (lo < hi) rom_aes_ctr(c, lo - c->nca, (u8 *)buf + (lo - offset), hi - lo);
+        if (lo < hi) rom_crypt_ctr(c, lo - c->nca, (u8 *)buf + (lo - offset), hi - lo);
     }
     return 1;
 }
@@ -204,19 +347,75 @@ static int rom_hex(const char *s, u8 *out, u32 n) {
     return 1;
 }
 
+static u32 rom_crc32(u32 crc, const char *p, size_t n) {   /* (zlib's) */
+    for (crc = ~crc; n--; p++) {
+        crc ^= (u8)*p;
+        for (int i = 0; i < 8; i++) crc = crc >> 1 ^ (0xEDB88320u & (0u - (crc & 1)));
+    }
+    return ~crc;
+}
+
+static int rom_crypt_order(const void *a, const void *b) {
+    u64 x = ((const RomCrypt *)a)->from, y = ((const RomCrypt *)b)->from;
+    return x < y ? -1 : x > y;
+}
+
+/* Samples of a file read in place ("<file>\t=\t<at>\t<size>\t<crc32>" in romfs.crypt, tools/update.py patch_samples), looked at at
+ * each start: a file that was changed, replaced or cut short under its name would be read as the game's data. */
+typedef struct { u64 at; u32 src, size, crc; } RomSample;
+static HANDLE rom_source(u32 s) { return s == ROM_SOURCES ? rom.file : rom.sources[s]; }
+
+static void rom_samples_check(const RomSample *v, u32 n) {
+    if (!n) return;
+    ULONGLONG t0 = GetTickCount64();
+    char *p = malloc(ROM_SAMPLE_MAX);
+    for (u32 i = 0; i < n; i++)
+        if (!rom_src_read(v[i].src, rom_source(v[i].src), v[i].at, p, v[i].size) || rom_crc32(0, p, v[i].size) != v[i].crc)
+            rt_fatal("%s is not the file OpenSmash was set up with any more: it was changed, replaced or cut short. Put the same file back, "
+                     "or set the game's data up again from your game files.", rom_paths[v[i].src]);
+    free(p);
+    fprintf(stderr, "[fs] RomFS: %u samples of the files read in place are right (%llu ms)\n", n, (unsigned long long)(GetTickCount64() - t0));
+}
+
 /* romfs.crypt beside romfs.cfg, once the sources are open (rom_paths: their names as romfs.cfg has them). */
 static void rom_crypt_open(void) {
     char path[1100], line[2048];
     snprintf(path, sizeof path, "%s/romfs.crypt", rt_data_dir);
     FILE *f = fopen(path, "r");
     if (!f) return;
-    u32 found = 0;
+    rom_crypt_choose();
+    u32 found = 0, lines = 0, sum = 0, want_lines = 0, want_sum = 0;
+    int headed = 0;
+    RomSample *samples = NULL;
+    u32 nsamples = 0;
     while (fgets(line, sizeof line, f)) {
+        size_t len = strcspn(line, "\r\n");
+        if (!len) continue;
+        line[len] = 0;
         char *tab = strchr(line, '\t');
+        if (!lines && !headed && !strncmp(line, "#romfs.crypt", 12)) {
+            headed = 1;
+            if (!tab || sscanf(tab + 1, "%u\t%x", &want_lines, &want_sum) != 2) want_lines = 0xFFFFFFFFu;
+            continue;
+        }
+        const char *rest = tab ? tab + 1 : line;
+        sum = rom_crc32(rom_crc32(sum, rest, strlen(rest)), "\n", 1);
+        lines++;
         if (!tab) continue;
         *tab = 0;
         unsigned long long from, to, nca;
         char key[40], ctr[24];
+        RomSample one;
+        if (sscanf(tab + 1, "=\t%llu\t%u\t%x", &from, &one.size, &one.crc) == 3) {
+            if (one.size > ROM_SAMPLE_MAX) rt_fatal("%s: a sample of %u bytes", path, one.size);
+            for (one.at = from, one.src = 0; one.src <= ROM_SOURCES; one.src++)
+                if (rom_paths[one.src][0] && rom_same_path(rom_paths[one.src], line)) {
+                    samples = realloc(samples, sizeof one * (nsamples + 1));
+                    samples[nsamples++] = one;
+                    break;   /* (a file named twice is the same file) */
+                }
+            continue;
+        }
         if (sscanf(tab + 1, "%llu\t%llu\t%llu\t%32s\t%16s", &from, &to, &nca, key, ctr) != 5 || strlen(key) != 32 || strlen(ctr) != 16) continue;
         for (u32 s = 0; s <= ROM_SOURCES; s++) {
             if (!rom_paths[s][0] || !rom_same_path(rom_paths[s], line)) continue;
@@ -224,19 +423,37 @@ static void rom_crypt_open(void) {
             u8 k[16];
             rom_crypt[s].v = realloc(rom_crypt[s].v, sizeof *c * (rom_crypt[s].n + 1));
             c = &rom_crypt[s].v[rom_crypt[s].n];
+            memset(c, 0, sizeof *c);
             c->from = from; c->to = to; c->nca = nca;
             if (!rom_hex(key, k, 16) || !rom_hex(ctr, c->ctr, 8)) rt_fatal("%s: a line's key cannot be read", path);
-            rom_aes_key(k, c->rk);
+            rom_crypt_key(k, c->rk);
             rom_crypt[s].n++;
             found++;
         }
     }
     fclose(f);
-    if (!found) return;
-    if (!rom_aes_ok())
-        rt_fatal("the game's data is read in place from the game's own encrypted file (%s), which needs a processor with AES "
-                 "instructions: this one has none. Run the installer again without SSBU_DATA_IN_PLACE (it makes a decrypted copy).", path);
-    fprintf(stderr, "[fs] RomFS: %u encrypted region%s of the game's own file read in place, decrypted as read (%s)\n", found, found == 1 ? "" : "s", path);
+    if (headed && (lines != want_lines || sum != want_sum))
+        rt_fatal("%s is damaged (cut short or changed): the game's data can't be read with it. Set the game's data up again: "
+                 "run the installer, or Repair in the launcher.", path);
+    for (u32 s = 0; s <= ROM_SOURCES; s++) {
+        if (!rom_crypt[s].n) continue;
+        qsort(rom_crypt[s].v, rom_crypt[s].n, sizeof *rom_crypt[s].v, rom_crypt_order);
+        /* (a line that is there twice would have its bytes decrypted twice, which encrypts them again; and two that differ cannot both be right) */
+        RomCrypt *v = rom_crypt[s].v;
+        u32 n = 1;
+        for (u32 k = 1; k < rom_crypt[s].n; k++) {
+            if (!memcmp(&v[k], &v[n - 1], sizeof *v)) continue;
+            if (v[k].from < v[n - 1].to)
+                rt_fatal("%s has two different lines for the same part of %s: the game's data can't be read with it. Set the game's data up again: "
+                         "run the installer, or Repair in the launcher.", path, rom_paths[s]);
+            if (n != k) v[n] = v[k];
+            n++;
+        }
+        rom_crypt[s].n = n;
+    }
+    if (found) fprintf(stderr, "[fs] RomFS: %u encrypted region%s of the game's own file read in place, decrypted as read (%s)\n", found, found == 1 ? "" : "s", path);
+    rom_samples_check(samples, nsamples);
+    free(samples);
 }
 
 /* Read image bytes [at, at + size). */
@@ -275,7 +492,9 @@ static HANDLE rom_file_open(const char *path) {
             if (h != INVALID_HANDLE_VALUE) fprintf(stderr, "[fs] romfs.cfg names %s, which is not there: using %s (the folder was moved)\n", path, moved);
         }
     }
-    if (h == INVALID_HANDLE_VALUE) rt_fatal("cannot open the game's RomFS at %s (moved the folder to another PC? run the installer there once)", path);
+    if (h == INVALID_HANDLE_VALUE)
+        rt_fatal("The game needs this file and can't open it: %s. It was moved, renamed or deleted, or its drive is not connected. Put it back, or press Play in "
+                 "the OpenSmash launcher and show where it is now. (The whole folder moved to another PC: run the installer there once.)", path);
     return h;
 }
 
@@ -286,6 +505,7 @@ static HANDLE rom_file_open(const char *path) {
  * carries this line (host.c). Empty when there is no such file. */
 /* (rt_romfs_warning: host.c's, which every build links - a crash report reads it) */
 
+extern unsigned rt_romfs_blocks_open;   /* (debug_perf_session.c: the fight's row) */
 static void rom_unverified_note(void) {
     char path[1100], line[512];
     snprintf(path, sizeof path, "%s/romfs.unverified.txt", rt_data_dir);
@@ -296,6 +516,7 @@ static void rom_unverified_note(void) {
         if (line[0] >= '0' && line[0] <= '9') blocks++;   /* (not "#" notes, nor the indented lines under a block) */
     fclose(f);
     if (!blocks) return;
+    rt_romfs_blocks_open = blocks;
     snprintf(rt_romfs_warning, sizeof rt_romfs_warning,
              "game data: %u blocks of 16 KB unconfirmed (dump/modules/romfs.unverified.txt) - the base had an update "
              "merged in; a crash may come from them", blocks);
@@ -393,6 +614,7 @@ typedef struct Handle {
     HANDLE host;              /* host file */
     char texture_path[600];
     int system_save;          /* the game's system save (system_data.bin): its text language is the chosen one */
+    int new_save_language;    /* no file: ARCropolis' question before there is a save (new_save_language), the answer + 1 */
     u64 offset, size;         /* rom file: data offset in the RomFS image and length */
     u64 accessor;             /* arc file: guest nn-fuse IFile */
     char **names; u8 *types; u64 *sizes; i64 count, next;   /* directory listing */
@@ -740,6 +962,7 @@ static const char *data_root(char *out, size_t n, const char *leaf) {   /* nativ
  * always did, and says so in the log; with SSBU_FS_LOCK_STRICT=1 nothing is done without it: the
  * mount fails, Commit fails and a decided commit waits (another process may be applying it). One
  * process mounts a save once. */
+#include "host_open.h"
 #define SHARE_ALL (FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)   /* (a commit can move a file someone reads) */
 #define JOURNAL_FORMAT "ssbu-save-journal 1"   /* the journal's first line */
 #ifndef ERROR_SHARING_VIOLATION
@@ -901,6 +1124,19 @@ static int replace_open_file(const char *from, const char *to) {
 #define not_read_only(path) ((void)0)   /* (POSIX: a file's own permissions never stop a rename or a deletion) */
 #define replace_open_file(from, to) 0   /* (rename replaces an open file) */
 #endif
+
+/* The game's own opens: a moment's wait while another program holds the file (its thread waits with it: a quarter of a
+ * second at most), and a line in the log for any reason but "not there" - the game is told "path not found" for all of
+ * them, and nothing showed that a file could not be opened at all. */
+static HANDLE open_for_game(const char *path, DWORD access) {
+    HANDLE h = host_open_patient(path, access, 250, 0);
+    DWORD e = h == INVALID_HANDLE_VALUE ? GetLastError() : 0;
+    static volatile LONG said;
+    if (e && e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND && !is_dir(path) && InterlockedIncrement(&said) <= 32)
+        fprintf(stderr, "[fs] cannot open %s: system error %lu, %s\n", path, (unsigned long)e, host_open_why(e));
+    if (e) SetLastError(e);
+    return h;
+}
 
 /* Windows: a file someone holds open (an antivirus scan, a backup) cannot be moved or deleted
  * for a moment - tried again for about a second. */
@@ -1377,8 +1613,28 @@ static u32 save_open(struct Mount *m, const char *rest, Handle *h) {
             snprintf(path, sizeof path, "%s", w);
         }
     }
-    h->host = CreateFileA(path, GENERIC_READ | (h->mode & OPEN_WRITE ? GENERIC_WRITE : 0), SHARE_ALL, NULL, OPEN_EXISTING, 0, NULL);
+    h->host = open_for_game(path, GENERIC_READ | (h->mode & OPEN_WRITE ? GENERIC_WRITE : 0));
     return h->host == INVALID_HANDLE_VALUE ? R_PATH_NOT_FOUND : 0;
+}
+
+/* ARCropolis takes the game's region from the text language in the save, and US English when there is no save. The game makes
+ * its save in the language it is given (GetDesiredLanguage), so at the first start in any other one ARCropolis had made room
+ * for the mods' files in the wrong region: HDR's title screen was cut at the size of the game's own and the game crashed
+ * there (0.6.2: 11 reports, none of them in US English; hidden test starts, which always have a new save), and a mod's
+ * file for one region (+eu_it) was left out. Asked for that file with no save there, it is told the language the new save
+ * will have, as it reads at every later start. Only it: the game and every other caller still find no save.
+ * SSBU_ARC_NEW_SAVE_LANGUAGE (on unless 0). The save's text language, or -1. */
+int save_language_new(const char **code);   /* (hle_env.c) */
+static int new_save_language(Cpu *c, const char *rest) {
+    char from[128];
+    if (!language_asked_by_arcropolis(rt_describe(c->x[30], from, sizeof from), rest)) return -1;
+    const char *e = getenv("SSBU_ARC_NEW_SAVE_LANGUAGE"), *code;
+    if (e && *e == '0') return -1;
+    int v = save_language_new(&code);
+    static volatile LONG logged;
+    if (!InterlockedExchange(&logged, 1))
+        fprintf(stderr, "[fs] no save yet: ARCropolis is told the language the new one will have: %d (%s)\n", v, code);
+    return v;
 }
 
 static u32 save_create(struct Mount *m, const char *rest, i64 size, int dir) {
@@ -1572,6 +1828,7 @@ HLE(_ZN2nn2fs12GetEntryTypeEPNS0_18DirectoryEntryTypeEPKc) {
         u32 r = save_rel(m, rest, rel, sizeof rel);
         int type = r ? 0 : view(m, rel, path, sizeof path);
         LeaveCriticalSection(&jlock);
+        if (!r && !type && new_save_language(c, rest) >= 0) type = 1;
         if (r || !type) { c->x[0] = r ? r : R_PATH_NOT_FOUND; return; }
         st32(c->x[0], type == 2 ? DIR_ENTRY : FILE_ENTRY);
     } else {
@@ -1618,8 +1875,13 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
         h.system_save = !(mode & OPEN_WRITE) && !_stricmp(leaf, "system_data.bin");
         EnterCriticalSection(&jlock);   /* (held until the handle is in the table: Commit looks for writers there) */
         u32 r = save_open(m, rest, &h);
+        if (r == R_PATH_NOT_FOUND && !h.host && h.system_save) {   /* (not there: save_open did not come to opening it) */
+            h.new_save_language = new_save_language(c, rest) + 1;
+            h.size = LANGUAGE_SAVE_FILE_SIZE;
+            if (h.new_save_language) r = 0;
+        }
         u64 v = r ? 0 : new_handle(h);
-        if (!r && !v) { CloseHandle(h.host); r = R_TOO_MANY_HANDLES; }
+        if (!r && !v) { if (h.host) CloseHandle(h.host); r = R_TOO_MANY_HANDLES; }
         LeaveCriticalSection(&jlock);
         if (r) { c->x[0] = r; return; }
         st64(c->x[0], v);
@@ -1628,7 +1890,7 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
     } else {
         char path[1024];
         host_path(path, sizeof path, m, rest);
-        h.host = CreateFileA(path, GENERIC_READ | (mode & OPEN_WRITE ? GENERIC_WRITE : 0), SHARE_ALL, NULL, OPEN_EXISTING, 0, NULL);
+        h.host = open_for_game(path, GENERIC_READ | (mode & OPEN_WRITE ? GENERIC_WRITE : 0));
         if (h.host == INVALID_HANDLE_VALUE) { c->x[0] = R_PATH_NOT_FOUND; return; }
         const char *extension = strrchr(path, '.');
         if (!(mode & OPEN_WRITE) && extension && !_stricmp(extension, ".nutexb"))
@@ -1678,6 +1940,13 @@ static u64 read_at(Handle *h, i64 offset, void *buf, u64 size) {
     if (offset < 0 || (u64)offset > total) return ~0ull;
     if (size > total - (u64)offset) size = total - (u64)offset;
     if (!size) return 0;
+    if (h->new_save_language) {
+        rb_guest_writing(buf, size);
+        memset(buf, 0, size);
+        if ((u64)offset <= LANGUAGE_SAVE_OFFSET && LANGUAGE_SAVE_OFFSET - (u64)offset < size)
+            ((u8 *)buf)[LANGUAGE_SAVE_OFFSET - (u64)offset] = (u8)(h->new_save_language - 1);
+        return size;
+    }
     int ok = h->host ? pread_all(h->host, (u64)offset, buf, size) : rom_read(h->offset + (u64)offset, buf, size);
     if (ok && h->system_save) system_save_language(total, offset, buf, size);
     /* Costume inference reads headers, not pixels: only a full load needs a snapshot. */

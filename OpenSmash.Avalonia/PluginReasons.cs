@@ -28,6 +28,8 @@ public sealed partial class MainWindow
             {
                 if (reason.Contains("copied into its callers"))
                     parts.Add(OpenSmash.Launcher.UiLocale.Text("A mod hooks a function the game also copies into other functions. Update once so the hook reaches the copies too."));
+                else if (reason.Contains("hook reaches every call"))
+                    parts.Add(OpenSmash.Launcher.UiLocale.Text("A mod hooks a function of the game. This build does not say whether the hook reaches every place that uses it. Update once."));
                 else if (reason.Contains("hooks a function"))
                     parts.Add(OpenSmash.Launcher.UiLocale.Text("A mod hooks the middle of a function. Update once so the hook can run."));
                 else if (reason.StartsWith("the plugin "))

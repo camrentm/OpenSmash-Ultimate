@@ -590,6 +590,13 @@ namespace OpenSmash.Launcher
             float ww = Theme.Label(g, "OPENSMASH", FD(21 * s), A(Theme.Text), wx, 0, HeaderH * s, 0.84f * s);
             float ww2 = Theme.Label(g, "-ULTIMATE", FD(21 * s), A(Theme.Dim), wx + ww + 0.84f * s, 0, HeaderH * s, 0.84f * s);
             AddHit("brand", mx, my, mark + 10 * s + ww + ww2, mark);
+            if (OpenSmash.Core.Updater.TestLabel is string test)   // (a pre-release says so on every page, under the name: nothing beside it moves)
+            {
+                var tf = FB(10 * s, true);
+                float tw = Theme.TextWidth(g, test, tf, s), th = 14 * s, ty = 45 * s;
+                using (var b = new SolidBrush(A(Theme.Accent))) g.FillRectangle(b, wx, ty, tw + 10 * s, th);
+                Theme.Label(g, test, tf, A(Color.White), wx + 5 * s, ty, th, s);
+            }
             if (_view != "home" || AccountMode) PaintDiscordHeader(g, wx + ww + 0.84f * s + ww2 + 36 * s, HeaderH * s / 2);   // (LauncherForm.Discord.cs; home: the right column's; the v0.5.0 account: on every page)
 
             // Window buttons
@@ -697,7 +704,7 @@ namespace OpenSmash.Launcher
             }
 
             float x = 40 * s, dot = 8 * s, dy = y + h / 2;
-            Color dc = _built ? Theme.Ready : Theme.Bad;
+            Color dc = _built && !ShadersFailed ? Theme.Ready : Theme.Bad;
             if (_built)
             {
                 float ph = (float)(Now % 2.0 / 2.0);
@@ -712,11 +719,11 @@ namespace OpenSmash.Launcher
 
             var fb = FM(11 * s, true);
             float sp = 11 * s * 0.12f;
-            float lw = Theme.Label(g, _built ? "READY" : "NOT BUILT", fb, A(Theme.Text), x + dot + 10 * s, y, h, sp);
-            string info = _built
+            float lw = Theme.Label(g, _built ? ShadersFailed ? "The shaders could not be prepared." : "READY" : "NOT BUILT", fb, A(Theme.Text), x + dot + 10 * s, y, h, sp);
+            string info = ShadersFailed ? "" : _built
                 ? (_version != "" ? $"GAME {_version}  /  " : "") + $"{_mods.Count} MOD{(_mods.Count == 1 ? "" : "S")}  /  {_plugins} PLUGIN{(_plugins == 1 ? "" : "S")}"   // (no "GAME ?" when the version is not known)
                 : "RUN THE INSTALLER TO BUILD THE GAME";
-            if (_built && _view == "play") info += "  /  " + RendererChip() + "  /  F1  GAME MENU";   // (the old home page's chips)
+            if (_built && _view == "play") info += (info == "" ? "" : "  /  ") + RendererChip() + "  /  F1  GAME MENU";   // (the old home page's chips)
             float infoX = x + dot + 10 * s + lw + 18 * s;
 
             string hint = _view switch
@@ -1523,11 +1530,14 @@ namespace OpenSmash.Launcher
             float wBuild = 230 * s, wPlay = 160 * s, wCancel = 120 * s;
             float xBuild = mx + mw - pad - wBuild;
             float xPlay = xBuild - gap - wPlay;
-            float xCancel = xPlay - gap - wCancel;
+            float xCancel = (_pluginPromptMust ? xBuild : xPlay) - gap - wCancel;
             Theme.ButtonAnimated(g, "CANCEL", xCancel, by, wCancel, bh, s, false, Hov("plugin_prompt:cancel", _hover == "plugin_prompt:cancel"), true, 13 * s, _alpha, press: Press("plugin_prompt:cancel"));
             AddHit("plugin_prompt:cancel", xCancel, by, wCancel, bh);
-            Theme.ButtonAnimated(g, "PLAY ANYWAY", xPlay, by, wPlay, bh, s, false, Hov("plugin_prompt:play", _hover == "plugin_prompt:play"), true, 13 * s, _alpha, press: Press("plugin_prompt:play"));
-            AddHit("plugin_prompt:play", xPlay, by, wPlay, bh);
+            if (!_pluginPromptMust)
+            {
+                Theme.ButtonAnimated(g, "PLAY ANYWAY", xPlay, by, wPlay, bh, s, false, Hov("plugin_prompt:play", _hover == "plugin_prompt:play"), true, 13 * s, _alpha, press: Press("plugin_prompt:play"));
+                AddHit("plugin_prompt:play", xPlay, by, wPlay, bh);
+            }
             Theme.ButtonAnimated(g, refresh ? "REFRESH PLUGIN" : "UPDATE PLUGINS", xBuild, by, wBuild, bh, s, true, Hov("plugin_prompt:build", _hover == "plugin_prompt:build"), true, 13 * s, _alpha, press: Press("plugin_prompt:build"));
             AddHit("plugin_prompt:build", xBuild, by, wBuild, bh);
             PopFade(g, st);
@@ -2015,12 +2025,22 @@ namespace OpenSmash.Launcher
             PopFade(g, st);
         }
 
+        string _saveText = "";   // (what the Save disk space row says, read again after two seconds)
+        double _saveReadAt = double.NegativeInfinity;
+        string _copyText = "";   // (the update file's row, only while the game reads it: LauncherForm.GameSource.cs)
+
         void PaintStorageSettings(Graphics g, int W, int H, float x, float cw, float listTop, float viewH)
         {
             float s = _s;
             var st = PushFade(g, Up((float)(Now - _viewAt), 0.2f), 16 * s);
             float cwIn = cw;   // (2026-12-20: as wide as the other tabs' rows, so the group's row at the right sits over its edge; the text keeps a readable width)
-            float saveH = 78 * s;   // (the Save disk space row, between the text and the buttons)
+            // the Save disk space row, between the text and the buttons: as high as its text is in the player's language
+            if (Now - _saveReadAt > 2) { _saveReadAt = Now; _saveText = OpenSmash.Core.DiskSpace.About(_repo); _copyText = OwnCopyText(); }   // (files: not at every frame)
+            float saveH = Math.Max(78 * s, Math.Min(viewH - 190 * s, 44 * s + g.MeasureString(UiLocale.Text(_saveText), FB(13 * s), (int)(cwIn - 186 * s)).Height));
+            string own = UiLocale.Text("MAKE MY OWN COPY");
+            float wOwn = Math.Max(190 * s, Theme.TextWidth(g, own, FB(12 * s), 0) + 44 * s);
+            float copyH = _copyText == "" ? 0 : Math.Max(66 * s, 44 * s + g.MeasureString(_copyText, FB(12 * s), (int)(cwIn - wOwn - 76 * s)).Height);
+            saveH = Math.Min(saveH, Math.Max(78 * s, viewH - 190 * s - copyH));
             float pad = 30 * s;
             float textW = Math.Min(cwIn - pad * 2, 660 * s);
             string text = _storageText.Length > 0 ? _storageText : "The game's files (dump) and the compiled game (build) take tens of GB. They can live on another drive: the move leaves a link in their place.";
@@ -2035,29 +2055,39 @@ namespace OpenSmash.Launcher
             if (!stack) kMove = Math.Min(1, (inner - 2 * gap) / (640 * s));   // (all three on one row, Rebuild shaders too: smaller in a narrow window)
             wMove *= kMove;
             if (!stack) wRef *= kMove;
-            float ch = Math.Min(viewH, 118 * s + saveH + textH + extra);
+            float ch = Math.Min(viewH, 118 * s + saveH + copyH + textH + extra);
             using (var p = Theme.RoundRect(x, listTop, cwIn, ch, 6 * s))
             {
                 using (var b = new SolidBrush(A(Theme.Fade(Theme.Text, 0.03f)))) g.FillPath(b, p);
                 using (var pen = new Pen(A(Theme.Fade(Theme.Text, 0.2f)), Math.Max(1, s))) g.DrawPath(pen, p);
             }
-            Theme.DrawWrapped(g, text, FB(14 * s), A(Theme.Muted), x + pad, listTop + 28 * s, textW, Math.Max(0, ch - 118 * s - saveH - extra));
+            Theme.DrawWrapped(g, text, FB(14 * s), A(Theme.Muted), x + pad, listTop + 28 * s, textW, Math.Max(0, ch - 118 * s - saveH - copyH - extra));
             float by = listTop + ch - bh - 28 * s, byRef = by - extra;
             float xMove = x + cwIn - pad - wMove, xRef = stack ? x + cwIn - pad - wRef : xMove - gap - wRef;
             bool can = !_storageBusy;
             {
                 // Save disk space: one switch (config\save_disk.txt, OpenSmash.Core DiskSpace.cs), read by the installer and
-                // every update's build. On by default in a new install since 0.6.4 (an older install with a data copy: off).
+                // every update's build. On by default since 0.6.4, after an update from an older version too.
                 if (!_settingsLoaded) ReadSettings();
                 float sy = byRef - saveH, wSw = SwitchW * s, hSw = 40 * s, xSw = x + cwIn - pad - wSw;
                 SettingsLine(g, x + pad, x + cwIn - pad, sy);
                 Theme.DrawText(g, "Save disk space", FB(15 * s, true), A(Theme.Text), x + pad, sy + 15 * s, xSw - x - pad - 16 * s, 22 * s, StringAlignment.Near, StringAlignment.Near);
-                Theme.DrawWrapped(g, "About 30 GB less. Don't move your game file. Applies at the next build.",
+                Theme.DrawWrapped(g, _saveText,
                     FB(13 * s), A(Theme.Muted), x + pad, sy + 39 * s, xSw - x - pad - 16 * s, saveH - 41 * s);
                 // (the settings rows' On / Off switch)
                 float ySw = sy + (saveH - hSw) / 2;
                 SettingsSwitch(g, xSw + wSw, ySw, hSw, _saveDisk, Hov("storage:save_disk", _hover == "storage:save_disk"));
                 AddHit("storage:save_disk", xSw, ySw, wSw, hSw);
+                if (copyH > 0)   // (the player's update file, read in place: keep it, or a copy of its data here)
+                {
+                    float cy = sy - copyH, xOwn = x + cwIn - pad - wOwn;
+                    bool canOwn = !_storageBusy && !Busy;
+                    SettingsLine(g, x + pad, x + cwIn - pad, cy);
+                    Theme.DrawText(g, OpenSmash.Core.GameSource.CopyTitle, FB(15 * s, true), A(Theme.Text), x + pad, cy + 8 * s, xOwn - x - pad - 16 * s, 22 * s, StringAlignment.Near, StringAlignment.Near);
+                    Theme.DrawWrapped(g, _copyText, FB(12 * s), A(Theme.Muted), x + pad, cy + 32 * s, xOwn - x - pad - 16 * s, copyH - 34 * s);
+                    Theme.ButtonAnimated(g, "MAKE MY OWN COPY", xOwn, cy + (copyH - hSw) / 2, wOwn, hSw, s, false, Hov("storage:own_copy", canOwn && _hover == "storage:own_copy"), canOwn, 12 * s, _alpha, press: Press("storage:own_copy"));
+                    if (canOwn) AddHit("storage:own_copy", xOwn, cy + (copyH - hSw) / 2, wOwn, hSw);
+                }
             }
             SettingsButton(g, "Refresh", xRef, byRef, wRef, bh, false, Hov("storage:refresh", can && _hover == "storage:refresh"), can, 14 * s, Press("storage:refresh"));
             if (can) AddHit("storage:refresh", xRef, byRef, wRef, bh);

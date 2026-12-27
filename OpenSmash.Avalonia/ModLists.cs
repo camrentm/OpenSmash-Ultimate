@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     async Task CheckMods()
     {
         CheckModIdle(); if (Surface.NoModsYet) { Surface.Alert("Check mods", "No mods to check yet."); return; }
-        Surface.SetOperationLabel("Checking mods"); Surface.OperationRunning = true;
+        Surface.SetOperationLabel("Checking mods"); _gateLooks = true; Surface.OperationRunning = true;
         try
         {
             var conflicts = ModResult(await Python("os_mods.py", "conflicts"));
@@ -41,7 +41,7 @@ public sealed partial class MainWindow
             catch (InvalidOperationException) { }
             Surface.ShowModCheck(Surface.ModCheckText(shared, available?.Select(item => item.title).Distinct().ToArray()), available ?? []);
         }
-        finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
+        finally { Surface.OperationRunning = _gateLooks = false; Surface.InvalidateVisual(); }
     }
 
     // (each download once, though it may have brought many folders; one that fails does not stop the others)
@@ -125,18 +125,18 @@ public sealed partial class MainWindow
         else path = (await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             { Title = UiLocale.Text("Share mods"), SuggestedFileName = "opensmash-mods.json", DefaultExtension = "json", FileTypeChoices = [new FilePickerFileType(UiLocale.Text("Mod list") + " (*.json)") { Patterns = ["*.json"] }] }))?.TryGetLocalPath();
         if (path == null) return;
-        CheckModIdle(); Surface.SetOperationLabel("Saving the list"); Surface.OperationRunning = true;
+        CheckModIdle(); Surface.SetOperationLabel("Saving the list"); _gateLooks = true; Surface.OperationRunning = true;
         try
         {
             var result = ModResult(await Python("os_mods.py", "export-list", path));
             Surface.Alert("Share mods", UiLocale.Format("Saved: {0}", path) + ModListLocalNote(result));
         }
-        finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
+        finally { Surface.OperationRunning = _gateLooks = false; Surface.InvalidateVisual(); }
     }
 
     async Task CopyModCode()
     {
-        CheckModIdle(); Surface.SetOperationLabel("Making the code"); Surface.OperationRunning = true;
+        CheckModIdle(); Surface.SetOperationLabel("Making the code"); _gateLooks = true; Surface.OperationRunning = true;
         try
         {
             var result = ModResult(await Python("os_mods.py", "export-code"));
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             await Clipboard.SetTextAsync(result.GetProperty("code").GetString() ?? "");
             Surface.Alert("Share mods", UiLocale.Text("Code copied. Send it to a friend: they pick Share, then Paste code.") + ModListLocalNote(result));
         }
-        finally { Surface.OperationRunning = false; Surface.InvalidateVisual(); }
+        finally { Surface.OperationRunning = _gateLooks = false; Surface.InvalidateVisual(); }
     }
 
     async Task PasteModCode()

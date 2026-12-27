@@ -6,6 +6,8 @@ using OpenSmash;
 using OpenSmash.Core;
 using OpenSmash.Visuals;
 
+if (args.Length == 2 && args[0] == "--go-on") { OddAnswerChecks.GoOnHere(args[1]); return; }
+if (args.Contains("--updated") && Environment.GetEnvironmentVariable(OddAnswerChecks.GoOnFile) is { } goesOn) { File.WriteAllText(goesOn, Environment.ProcessId + "|" + string.Join("|", args)); return; }   // (this program as the new launcher)
 MainWindow.AsksForController = false;   // (NewPlayerChecks.cs asks for it)
 ClassicSurface.EmulatorsIn = (Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"), Path.Combine(Path.GetTempPath(), "opensmash-no-emulators"));   // (not this PC's own: SetupChecks.cs)
 ClassicSurface.Motion = "full";   // (Pace.cs: --frame-rate leaves it to the launcher)
@@ -92,6 +94,13 @@ if(args.Contains("--cant-use"))
     string only=Directory.CreateTempSubdirectory("opensmash-cant-use-").FullName;
     AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
     try{CantUseChecks.Run(only);}finally{Directory.Delete(only,true);}
+    return;
+}
+if(args.Contains("--cards"))
+{   // (only Play's cards on the three systems, CardsEverywhereChecks.cs)
+    string only=Directory.CreateTempSubdirectory("opensmash-cards-").FullName;
+    AppBuilder.Configure<App>().With(OpenSmash.Program.OwnFont).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+    try{CardsEverywhereChecks.Run(only);}finally{Directory.Delete(only,true);}
     return;
 }
 if(args.Contains("--same"))
@@ -323,7 +332,7 @@ if(args.Contains("--input-fixture"))
     Console.WriteLine("PROMPT");Console.WriteLine(Console.ReadLine());Console.WriteLine(Environment.GetEnvironmentVariable("SSBU_GUI_INSTALL"));return;
 }
 if(args.Contains("--wait-fixture")){await Task.Delay(TimeSpan.FromSeconds(30));return;}
-// (a process whose parent ends at once: what a stop has to find all the same.)
+// (a process whose parent ends at once: what a stop has to find all the same)
 if(args.Contains("--orphan-fixture"))
 {
     var next=new System.Diagnostics.ProcessStartInfo("dotnet"){UseShellExecute=false};next.ArgumentList.Add(typeof(App).Assembly.Location.Replace("OpenSmash.Avalonia.dll","OpenSmash.Tests.dll"));next.ArgumentList.Add("--orphan-middle");
@@ -417,6 +426,10 @@ try
     Check(Project.AtLauncherLocation(empty)==null,"an empty folder inside another project does not inherit its parent project");
     string appBinary=Path.Combine(root,"OpenSmash.app","Contents","MacOS");Directory.CreateDirectory(appBinary);
     Check(Project.AtLauncherLocation(appBinary)==root,"macOS app resolves only the folder containing its bundle");
+    string appFiles=Path.Combine(root,"OpenSmash.app","Contents","Resources","app");Directory.CreateDirectory(appFiles);
+    Check(Project.AtLauncherLocation(appFiles)==root&&Project.AtLauncherLocation(appFiles+Path.DirectorySeparatorChar)==root,"macOS app: the same from the folder of its files");
+    string notApp=Path.Combine(root,"other","Resources","app");Directory.CreateDirectory(notApp);
+    Check(Project.AtLauncherLocation(notApp)==null,"a folder Resources/app outside an app is no launcher's place");
     Check(project.ConfigFile("display.ini") == Path.Combine(root, "display.ini"), "unmigrated configuration stays at root");
     Directory.CreateDirectory(Path.Combine(root, "config"));
     File.WriteAllText(Path.Combine(root, "config", "version.ini"), "1");
@@ -453,10 +466,19 @@ try
     {
         var p=new Project(root,platform);var install=Commands.Install(p,new Commands.InstallOptions("game with ' & spaces","keys","","Player",2,Updates:false));
         Check(install.Arguments.Contains("game with ' & spaces")&&install.Arguments.Contains(platform==DesktopPlatform.Windows?"-NoWizard":"--yes"),$"{platform}: installer receives literal folder arguments without another wizard");
+        bool Told(bool shortcuts)=>Commands.Install(p,new Commands.InstallOptions("game","keys","","Player",2,Shortcuts:shortcuts)).Arguments.Contains("--no-launcher");
+        Check(!Told(true)&&Told(false)==(platform==DesktopPlatform.MacOS),$"{platform}: the Mac's setup is told when no shortcut is wanted");
+        string macSetup=p.PathIn("tools","mac","install_mac.py");Directory.CreateDirectory(Path.GetDirectoryName(macSetup)!);
+        File.WriteAllText(macSetup,"ap.add_argument(\"--no-wizard\", action=\"store_true\")\n");Check(!Told(true)&&!Told(false),$"{platform}: a folder of 0.6.3 or older is not told, since its setup stops at an option it does not know");
+        File.AppendAllText(macSetup,"ap.add_argument(\"--no-launcher\", action=\"store_true\")\n");Check(!Told(true)&&Told(false)==(platform==DesktopPlatform.MacOS),$"{platform}: one whose setup knows it is told");Directory.Delete(Path.GetDirectoryName(macSetup)!,true);
+        string jobs=platform==DesktopPlatform.Windows?"-Jobs":"--jobs";var auto=Commands.Install(p,new Commands.InstallOptions("game","keys","","Player",0)).Arguments;var five=Commands.Install(p,new Commands.InstallOptions("game","keys","","Player",5)).Arguments.ToList();
+        Check((platform==DesktopPlatform.Windows||!auto.Contains(jobs))&&!auto.Contains("0")&&five.IndexOf(jobs) is >0 and var at&&five[at+1]=="5"&&five.Count(one=>one==jobs)==1,$"{platform}: the player's number of compiler jobs is passed, and on Linux and the Mac no other");
+        Check(Commands.AutoJobs(12,31.9)==10&&Commands.AutoJobs(64,128)==24&&Commands.AutoJobs(16,7.9)==8&&Commands.AutoJobs(4,15.9)==4&&Commands.AutoJobs(5,15.9)==4&&Commands.AutoJobs(8,15.9)==6&&Commands.AutoJobs(2,15.9)==2&&Commands.AutoJobs(1,16)==1&&Commands.AutoJobs(12,6)==0,"Windows: Auto leaves two processors, by the memory, and little memory to the setup");
     }
 
     Check(BootstrapSource.Bundled().Revision.Length>=40,"launcher contains valid embedded project download information");
     await BootstrapChecks.Run(root,Check);
+    WindowsStartChecks.Run(root,Check);
     string gameMarker=Path.Combine(root,"game-survived.txt"),gameLog=Path.Combine(root,"game %PATH% & log.txt");
     string ReadGameLog(){using var input=new FileStream(gameLog,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);using var reader=new StreamReader(input);return reader.ReadToEnd();}
     string literal="literal %PATH% & quotes \" and trailing slash\\";
@@ -478,9 +500,16 @@ try
     string crashRelease=Path.Combine(root,"release-crash");
     int crashExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-crash-fixture",crashRelease],root),crashLog,()=>{readyCount++;File.WriteAllText(crashRelease,"");});
     Check(readyCount==1&&crashExit==23,"game monitor waits beyond readiness and captures abnormal exit exactly once");
+    string noLog=Path.Combine(root,"missing.log");
     Check(GameExitReport.Describe(crashExit,crashLog,true)!.Small.Contains("synthetic renderer failure"),"crash report includes the actual logged error");
-    Check(GameExitReport.Describe(unchecked((int)0xC0000005),Path.Combine(root,"missing.log"),true,windows:true)!.Small.Contains("0xC0000005"),"a Windows crash has its code even without a log");
-    Check(GameExitReport.Describe(23,Path.Combine(root,"missing.log"),true)!.Body=="Something went wrong in the game.","unknown crash reasons are not invented");
+    Check(GameExitReport.Describe(unchecked((int)0xC0000005),noLog,true,windows:true)! is{Body:"The game crashed."}fault&&fault.Small.Contains("0xC0000005"),"a Windows crash is called one, and has its code even without a log");
+    Check(GameExitReport.Describe(23,noLog,true)!.Body=="Something went wrong in the game.","unknown crash reasons are not invented");
+    foreach(int code in new[]{0,129,130,143})Check(GameExitReport.Describe(code,noLog,true,windows:false)==null,$"macOS and Linux: exit {code} (a normal close, or an end that was asked for) is not told as a crash");
+    foreach(int code in new[]{1,3,5,6,134,137,139})Check(GameExitReport.Describe(code,noLog,true,windows:false)!=null,$"macOS and Linux: exit {code} is told to the player");
+    Check(GameExitReport.Describe(139,noLog,true,windows:false)! is{Body:"The game crashed."}segv&&segv.Small.Contains("139 (signal 11 SIGSEGV)")&&GameExitReport.Describe(5,noLog,true,windows:false)!.Body=="The game crashed.","a crash on Linux is named");
+    Check(GameExitReport.Describe(137,noLog,true,windows:false)!.Body is{}ended&&ended.Contains("out of memory")&&!ended.Contains("crashed"),"a game ended by the system is not called a crash");
+    string stoppedLog=Path.Combine(root,"stopped-game.log");File.WriteAllText(stoppedLog,"[gfx] window ready\n*** stopped during plugin hdr_launcher: it gave up\nregisters\nan exception of no use\n");
+    Check(GameExitReport.Describe(3,stoppedLog,true,windows:false)!.Body=="Plugin hdr_launcher: it gave up.","the game's own reason comes first, with the plugin's name");
     string normalMarker=Path.Combine(root,"normal-game-marker");
     int normalExit=await GameLaunch.Monitor(new Command("dotnet",[fixture,"--game-launch-fixture",normalMarker,"normal"],root),Path.Combine(root,"normal-game.log"),()=>File.WriteAllText(normalMarker+".release",""));
     Check(normalExit==0,"normal game exit is distinguished from a crash");
@@ -545,6 +574,27 @@ try
         window.Width=1440;window.Height=810;
     }
     Capture("installer-setup");
+    ContainerChecks.Run(project);
+    if(screenshot!=null)
+    {
+        surface.BeginInstall();surface.ReceiveInstallLine("CONTAINER? distrobox");surface.InvalidateVisual();
+        using(var frame=window.CaptureRenderedFrame())frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,"installer-container.png"));
+        surface.Activate("modal:no");surface.EndInstall(130);surface.InvalidateVisual();
+        using(var frame=window.CaptureRenderedFrame())frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,"installer-container-no.png"));
+    }
+    {   // (stopped at the player's files: what is wrong, and the way back to the folders)
+        surface.BeginInstall();
+        surface.ReceiveInstallLine("[6/8] Your game files");
+        surface.ReceiveInstallLine("ERROR: The game folder cannot be used. Problem: there is the game's update here, but not the game itself (its .nsp or .xci, or its program .nca): OpenSmash needs both in one folder. Copy the game's .nsp or .xci into this folder.");
+        surface.EndInstall(1);
+        Check(surface.StoppedAtFiles&&surface.InstallFailureInfo().Error.Contains("not the game itself"),"setup stopped at the game files: said, and known as that");
+        Capture("installer-stopped-files");
+        surface.Activate("act:back");
+        Check(surface.CurrentView!="installer:build"&&!surface.IsInstalling,"setup stopped at the game files: the button leads to the folders: "+surface.CurrentView);
+        surface.BeginInstall();
+        surface.ReceiveInstallLine("[5/8] Python");surface.ReceiveInstallLine("ERROR: x");surface.EndInstall(1);
+        Check(!surface.StoppedAtFiles,"setup stopped elsewhere: Resume stays first");
+    }
     NarrowSetup("installer-setup");
     surface.BeginInstall();
     string[] titles=["Check the tools","Install the Python packages","Your folders","Copy the game's program","The fonts: your firmware's","Connect your game data","Turn on your DLC","Take out the fighters","Build the game"];
@@ -565,7 +615,18 @@ try
     Check(surface.Progress==previousProgress,"nested operations do not reset overall progress");
     surface.ReceiveInstallLine("##ssbu {\"ev\":\"step\",\"id\":\"build\",\"state\":\"done\"}");
     Check(surface.Progress>=previousProgress && surface.Progress<1,"100 percent waits for game-ready completion");
-    surface.EndInstall(1);
+    {   // (the shaders' question: a minute, then Low, once; and none left when the setup ends)
+        var answers=new List<string>();Action<string> note=answers.Add;surface.InputRequested+=note;
+        surface.ReceiveInstallLine("SHADER_PRIORITY?");
+        surface.TickShaderQuestion(DateTime.UtcNow.AddSeconds(30));
+        Check(surface.HasPrompt&&answers.Count==0,"the shaders' question waits half a minute");
+        Capture("installer-shaders");
+        surface.TickShaderQuestion(DateTime.UtcNow.AddSeconds(61));surface.TickShaderQuestion(DateTime.UtcNow.AddSeconds(62));
+        Check(!surface.HasPrompt&&answers.SequenceEqual(["low"]),"the shaders' question: Low by itself after a minute, once");
+        surface.ReceiveInstallLine("SHADER_PRIORITY?");surface.EndInstall(1);surface.TickShaderQuestion(DateTime.UtcNow.AddSeconds(61));
+        Check(!surface.HasPrompt&&answers.Count==1,"the shaders' question goes when the setup ends");
+        surface.InputRequested-=note;
+    }
     Check(surface.IsInstaller,"failed installation stays in installer for resume");
     Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!);File.WriteAllText(project.GameExecutable,"synthetic fixture");
     surface.Navigate("setup");surface.SetProject(project);
@@ -601,7 +662,7 @@ try
     surface.PrivatePlay=new();surface.PrivatePlayMods=false;Check(surface.LaunchMode=="vanilla","a VANILLA private room starts without mods");
     surface.PrivatePlayMods=true;Check(surface.LaunchMode=="mods","a MODDED private room starts with mods");surface.PrivatePlay=null;
     asked=null;surface.ArenaSupported=false;surface.Activate("play:arena");Check(asked==null,"SSBU Arena is not opened on a system without it");
-    surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");Check(!((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Any(hit=>hit.Id=="play:open:arena"),"Ranked is not on the Play page where SSBU Arena does not run");
+    surface.Navigate("play");surface.FrozenTime=19;Capture("launcher-play-no-arena");Check(((List<(string Id,System.Drawing.RectangleF R)>)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_hits",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!).Any(hit=>hit.Id=="play:open:arena"),"Ranked is on the Play page where SSBU Arena does not run too");
     surface.ArenaSupported=true;surface.ActionRequested-=Asked;
     surface.FrozenTime=10;
     surface.Navigate("play");surface.FrozenTime=14;surface.GameRunning=true;surface.StartingGame=true;Capture("launcher-starting");
@@ -611,7 +672,7 @@ try
     surface.ChangeSetting("volume","45");surface.ChangeSetting("window","borderless");
     Check(surface.GetSetting("volume")=="45"&&File.ReadAllText(project.ConfigFile("display.ini")).Contains("volume = 45"),"original settings controls persist game configuration");
     Capture("launcher-settings");
-    surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");Capture("launcher-settings-shader-progress");surface.ShaderActivity(false);
+    ShaderGateDesktopChecks.Run(window,project,Check,Capture);
     // (the tabs by name: Game, Display & Graphics, Controls, Online, Manage Install's Update and Storage)
     var tabNames=((Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settingsTabs",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!)
         .Cast<object>().Select(t=>(string)t.GetType().GetField("Name")!.GetValue(t)!).ToArray();
@@ -622,14 +683,7 @@ try
         if(tabName=="Storage")surface.SaveDiskSupported=true;   // (the Windows reference has the row; macOS has none)
         surface.Activate("tab:"+tab);Capture("launcher-settings-"+name);
         if(tabName!="Storage")continue;
-        string saveDisk=Path.Combine(project.Root,"config",OpenSmash.Core.DiskSpace.SettingFile);
-        Check(surface.SaveDiskOn,"Storage: Save disk space is on by itself in a new install");surface.Activate("storage:save_disk");   // (0.6.4)
-        Check(File.ReadAllText(saveDisk).Trim()=="off"&&!surface.SaveDiskOn,"Storage: Save disk space turns off and writes config/save_disk.txt");
-        surface.Activate("storage:save_disk");
-        Check(File.Exists(saveDisk)&&File.ReadAllText(saveDisk).Trim()=="on"&&surface.SaveDiskOn,"Storage: Save disk space turns on and writes config/save_disk.txt");
-        surface.Activate("storage:save_disk");
-        Check(File.ReadAllText(saveDisk).Trim()=="off"&&!surface.SaveDiskOn,"Storage: Save disk space turns off again");
-        surface.SaveDiskSupported=!OperatingSystem.IsMacOS();
+        StorageChecks.Run(window,project,Check,Capture);
     }
     // (the Window dropdown open on Display & Graphics: the settings page's dropdown list, as the original reference)
     var settingKeys=((Array)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_settings",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!)
@@ -711,7 +765,6 @@ try
     importChoice=surface.ChooseModImport();surface.FrozenTime=36.5;Capture("launcher-add-mod");surface.Activate("modal:also");Check(importChoice.Result=="copy","Add mod takes a folder");
     importChoice=surface.ChooseModImport();surface.Activate("modal:yes");Check(importChoice.Result=="file","Add mod takes a downloaded file");
     surface.Navigate("play");surface.PluginBuildActivity(true,"Compiling plugin 42%, about 3 min left");surface.FrozenTime=37;Capture("launcher-plugin-progress");surface.PluginBuildActivity(false);
-    surface.ShaderActivity(true,"42 of 100 shaders, about a minute left");surface.FrozenTime=38;Capture("launcher-shader-progress");surface.ShaderActivity(false);
 
     surface.FrozenTime=20;surface.Navigate("mods_browser");surface.FrozenTime=25;Capture("launcher-marketplace-heading");surface.Activate("nav:back");
     Check(surface.CurrentView=="mods_home","marketplace Back returns to the Mods menu");
@@ -742,6 +795,18 @@ try
         Check(gameRow>=0&&requested=="settings:game","Settings offers changing a built game's files");
         surface.Navigate("setup");
         Check(surface.IsInstaller&&surface.CurrentView=="installer:setup","changing the game files reopens setup for a built game");
+        {   // game files an update left unconfirmed: told once after the install, and under the buttons of this page
+            string list=project.PathIn("dump","modules","romfs.unverified.txt");
+            void Shot(string name){surface.InvalidateVisual();using var frame=window.CaptureRenderedFrame();if(screenshot!=null)frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,name+".png"));}
+            bool Noted()=>(bool)typeof(OpenSmash.Visuals.ClassicSurface).GetField("_unconfirmed",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface)!;
+            surface.SayUnconfirmed();Check(!surface.HasPrompt&&!Noted(),"no word about unconfirmed game files when all are confirmed");
+            Directory.CreateDirectory(Path.GetDirectoryName(list)!);File.WriteAllText(list,"613780 0x257650000\n");
+            surface.SayUnconfirmed();Check(surface.HasPrompt&&Noted(),"unconfirmed game files are told after the install");
+            Shot("unconfirmed-told");
+            surface.Activate("modal:yes");surface.SayUnconfirmed();Check(!surface.HasPrompt&&Noted(),"told once, and the game files' page goes on saying it");
+            Shot("unconfirmed-page");OpenSmash.Launcher.UiLocale.Select("de");Shot("unconfirmed-page-de");OpenSmash.Launcher.UiLocale.Select("en");
+            File.Delete(list);surface.SayUnconfirmed();Check(!surface.HasPrompt&&!Noted(),"and no longer once they are confirmed");
+        }
         surface.Activate("act:home");
         Check(!surface.IsInstaller&&surface.CurrentView=="settings","setup opened from Settings leads back there");
     }
@@ -761,7 +826,7 @@ try
     using(var frame=firstRun.CaptureRenderedFrame()){Check(frame!=null,"renders retryable first-run errors");if(screenshot!=null)frame!.Save(Path.Combine(Path.GetDirectoryName(screenshot)!,"bootstrap-error.png"));}
     firstRun.Close();
     var moved=new MainWindow([],empty,enableBackgroundActions:false);
-    Check(moved.Surface.IsFirstRun,"moving the launcher to an empty folder shows download setup, regardless of working directory or remembered projects");moved.Close();
+    Check(moved.Surface.IsFirstRun,"moving the launcher to an empty folder shows download setup, regardless of working directory");moved.Close();
     var local=new MainWindow([],root,enableBackgroundActions:false);
     Check(local.Surface.CurrentView=="play","placing the launcher beside a built game shows the regular launcher");local.Close();
     string fresh=Path.Combine(root,"new-project");Directory.CreateDirectory(Path.Combine(fresh,"runtime"));Directory.CreateDirectory(Path.Combine(fresh,"tools"));File.WriteAllText(Path.Combine(fresh,"tools","os_mods.py"),"");
@@ -782,6 +847,7 @@ try
     OldLauncherChecks.Run(root);
     DlcChecks.Run(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     RemapChecks.Run(root);
+    CommunityChecks.TestLabel(root,screenshot==null?null:Path.GetDirectoryName(screenshot));
     StickChecks.Run(root);
     KeyboardChecks.Run(root);
     PadMenuChecks.Run(root);
@@ -793,6 +859,7 @@ try
     BrowseChecks.Run(root,null);
     DownloadsChecks.Run(root,null);
     PlayPadChecks.Run(root);
+    CardsEverywhereChecks.Run(root);
     ComfortChecks.Run(root);
     PlayTriesChecks.Run(root);
     PlayTriesChecks.Starts(root);

@@ -122,7 +122,7 @@ public sealed partial class ClassicSurface
             if (r != _roomRects[i] || Math.Abs(_roomFont - 17 * s / _pixelScale) > .01) { _roomRects[i] = r; _roomFont = 17 * s / _pixelScale; Dispatcher.UIThread.Post(InvalidateArrange); }
         }
         float at = top + 4 * step + 2 * s, bh = 46 * s, bw = Math.Min(Math.Max(230 * s, NameWidth("Check setup", 16.5f * s) + 64 * s), (w - 26 * s) / 2);
-        string note = lit == 3 ? "Eden fits most rooms. Yuzu is for older ones." : "Your password is never saved.";
+        string note = lit == 3 ? "Eden fits most rooms. Yuzu is for older ones." : "Your password is never saved. Everyone needs the same OpenSmash version: not checked here.";
         if (tight) at += 6 * s;
         else { ArtworkTheme.DrawWrapped(g, note, FB(16 * s), A(ArtworkTheme.Muted), x, at, w, 44 * s); at += 54 * s; }
         OptButton(g, "rooms:check", "Check setup", "opt:wrench", x + EdgeIn * s, at, bw, bh, edit, beside: "Save");
@@ -280,6 +280,7 @@ public sealed partial class ClassicSurface
             }
             Directory.CreateDirectory(Path.Combine(repo, "build"));
             using var output = new StreamWriter(Path.Combine(repo, "build", "yuzu-ui-prepare.log"), false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            if (!checkOnly && OperatingSystem.IsLinux()) PowerSession.BeforeGame();
             var game = await YuzuRoomLaunch.RunAsync(settings.StartInfo(repo, password, checkOnly), line =>
             {
                 lock (output) output.WriteLine(line);

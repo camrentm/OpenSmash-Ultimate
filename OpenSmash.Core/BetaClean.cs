@@ -31,7 +31,7 @@ namespace OpenSmash.Core
             "aspect", "mod", "menu", "rb-io", "gputime", "pl", "ipc", "frame rate", "bench", "ro", "gpu times", "framing", "find", "css", "album", "vic", "test",
             "ring", "plugins", "paramconfig", "overlay", "latency", "hunt", "host1x", "probe", "panes", "opus", "n12", "motion", "loop", "kept", "hid", "game", "cs",
             "clock", "capture", "vi", "shader", "rtld", "present", "icache", "hudcalls", "fiber", "env", "debug", "d3d debug", "camwide", "camtrace", "camobj", "aoc",
-            "d3d11", "timing", "perf", "NRO hook", "host",
+            "d3d11", "timing", "perf", "NRO hook", "host", "web",
         };
         // (the mods' own loaders, by the start of their tag; another plugin's lines are hidden)
         static readonly string[] OpenStarts = { "arcropolis", "smashline", "skyline" };
@@ -75,11 +75,10 @@ namespace OpenSmash.Core
             }),
             ("nex", new[] { @"Quickplay: \d+ far gathering\(s\) .*" }),
             ("discord", new[] { @"connection: status -?\d+, error -?\d+ \(-?\d+\)", @"connected( as (?<n>.*))?", @"(no application id|no discord_partner_sdk\.dll|discord_partner_sdk\.dll did not load|signing in|the SDK has no|a join that is not ours).*", @"Rich Presence not shown.*" }),
+            ("replay", new[] { @"player \d+(,| begins in line| is there).*", @"\d+ players, \d+ frames", @"the game has no .*" }),
             ("yuzu", new[] { @"game UDP wire profile=(yuzu|eden) .*", @"this client build currently requires Windows" }),
             ("results", new[] { @"match played \((?<t>.*)\)( with the account's ticket)?: the lobby answered HTTP \d+(?<t2>.*)", @"a match not sent: the (game plays on no official lobby|official lobby's name) \((?<a>.*)\).*" }),
             ("swkbd", new[] { @"""(?<t>.*)"" \(\d+ to \d+ characters\): (typed on the on-screen keyboard|cancelled|[a-z' -]{1,60})", @"answered with SSBU_SWKBD's text \(\d+ bytes\)" }),
-            // (a match played back, hle_replay.c: its other lines name the recording's file)
-            ("replay", new[] { @"player \d+(,| begins in line| is there).*", @"\d+ players, \d+ frames", @"the game has no .*" }),
             ("keyboard", Array.Empty<string>()), ("guest", Array.Empty<string>()),
             ("mii", new[] { @"\d+ of your Miis, from .*" }),
             // [rb] link: the rollback's own connection (the rest of [rb] is open)

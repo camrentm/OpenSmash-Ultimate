@@ -153,12 +153,16 @@ public sealed partial class ClassicSurface
         return y + h;
     }
 
+    /// <summary>the setup stopped at the player's own files (the folder without the game, without its update, with another game's files ...):
+    /// with the same files it stops again, so the folders come first and then Resume</summary>
+    internal bool StoppedAtFiles => !_running && !_succeeded && !_halted && _jobKind == "install" && _steps.Any(x => x.State == "fail" && x.Title.Contains("game files", StringComparison.OrdinalIgnoreCase));
+
     void PaintBuild(Graphics g, int W, int H)
     {
         float s = _s; var (down, foot) = SetupSpan(H); float top = 158 * s + down, by = foot - 84 * s; var (x, w) = SetupColumn(W);
         bool over = !_running && !_succeeded, halted = over && _halted, failed = over && !halted, game = _jobKind == "install" && !_jobDry;
         string title = _stopping ? "Stopping the build" : _running ? _jobKind == "bootstrap" ? "Getting ready" : _jobKind == "update" ? "Updating" : _jobDry ? "Dry run" : "Building the game"
-            : _succeeded ? game ? "Game ready" : "Finished" : "Build stopped";
+            : SetupWaits ? _shadersStopped ? "The shaders could not be prepared." : "Preparing the shaders" : _succeeded ? game ? "Game ready" : "Finished" : StoppedAtFiles ? "Check your game files" : "Build stopped";
         PaintSetupHead(g, W, title, null, ["Progress", "Log"], _logTab ? 1 : 0);
         if (_logTab) PaintSetupLog(g, x, top, w, by - 26 * s - top);
         else
@@ -167,10 +171,10 @@ public sealed partial class ClassicSurface
             {
                 "run" when st.Total > 0 && !st.EstP => st.Msg == "MB" ? Megabytes($"{OpenSmash.Launcher.UiLocale.Number(st.Done)} / {OpenSmash.Launcher.UiLocale.Number(st.Total)}") : $"{OpenSmash.Launcher.UiLocale.Number(st.Done)} / {OpenSmash.Launcher.UiLocale.Number(st.Total)}", "run" when st.T0 != null => FmtDur((OpenSmash.Core.SteadyClock.UtcNow - st.T0.Value).TotalSeconds),
                 "skip" => "Skipped", "dry" => "Would run", "fail" or "stop" => "Stopped", "done" when st.Secs >= 1 => FmtDur(st.Secs), _ => "",
-            }, st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
-            string left = "", took = _running ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((OpenSmash.Core.SteadyClock.UtcNow - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
-            var now = _running ? _steps.FirstOrDefault(st => st.State == "run") : null;
-            if (now is { Share: >= 0 }) { if (now.Left is double said) left = FmtLeft(said); }   // (the build knows its files and this computer's pace)
+            }, st.Id == "shaders" ? (float)st.Share : st.Total > 0 ? (float)(st.Done / st.Total) : -1)).ToList();
+            string left = "", took = Working ? OpenSmash.Launcher.UiLocale.Format("Elapsed {0}", FmtDur((OpenSmash.Core.SteadyClock.UtcNow - _jobStart).TotalSeconds)) : _jobEnd > _jobStart ? OpenSmash.Launcher.UiLocale.Format("Took {0}", FmtDur((_jobEnd - _jobStart).TotalSeconds)) : "";
+            var now = Working ? _steps.FirstOrDefault(st => st.State == "run") : null;
+            if (now is { Share: >= 0 }) { if (now.Left is double said) left = FmtLeft(said + ShadersToCome(now)); }   // (the build knows its files and this computer's pace)
             else if (now is { Total: > 0, Done: > 0, T0: { } from })
             {
                 double part = Math.Clamp(now.Done / now.Total, 0, .999), gone = (OpenSmash.Core.SteadyClock.UtcNow - from).TotalSeconds;
@@ -180,12 +184,13 @@ public sealed partial class ClassicSurface
             // (a build that fills the drive fails after hours: said while there is still time)
             bool full = _running && FreeSpace(Project!.Root) is < 3; if (full) took = OpenSmash.Launcher.UiLocale.Format("Only {0} GB left on this drive", Math.Floor(FreeSpace(Project!.Root)!.Value));
             if (left != "") left = char.ToUpperInvariant(left[0]) + left[1..];
-            string large = _succeeded ? game ? "Ready!" : "Done" : $"{(int)Math.Round(Progress * 100)}%";
-            PaintSetupWork(g, x, top, w, by - 30 * s - top, (float)Progress, _running || halted ? null : _succeeded, large, left, took, full, (rx, rw, room) =>
+            string large = _succeeded && !SetupWaits ? game ? "Ready!" : "Done" : $"{(int)Math.Round(Progress * 100)}%";
+            PaintSetupWork(g, x, top, w, by - 30 * s - top, (float)Progress, Working || halted ? null : _succeeded, large, left, took, full, (rx, rw, room) =>
             {
                 float y = top;
-                if (halted) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, "What finished is kept. Resume goes on from there.", "", "You stopped the build", "opt:pause", PageColor()) + 26 * s; PopFade(g, st); }
+                if (halted) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, _errMsg != "" ? _errMsg : "What finished is kept. Resume goes on from there.", "", "You stopped the build", "opt:pause", PageColor()) + 26 * s; PopFade(g, st); }
                 if (failed) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, _errShown != "" ? _errShown : _errMsg == "" ? "Setup stopped. The log says more." : _errMsg, _errHint) + 26 * s; PopFade(g, st); }
+                if (!over && _vulkan.Missing) { var st = PushIn(g, 0); y = PaintSetupStop(g, rx, y, rw, 250 * s, OpenSmash.Core.VulkanPart.Words, "", OpenSmash.Core.VulkanPart.Title, "opt:warn", Color.FromArgb(255, 196, 120, 16)) + 26 * s; PopFade(g, st); }
                 if (steps.Count > 0) PaintSetupSteps(g, steps, rx, y, rw, top + room - y);
                 else if (_running) ArtworkTheme.DrawText(g, "Waiting for the first step\u2026", FB(17 * s), A(ArtworkTheme.Muted), rx, y, rw, 40 * s);
             });
@@ -193,13 +198,15 @@ public sealed partial class ClassicSurface
 
         var last = PushRound(g, 5); float bx = x + 4 * s;
         if (_running) bx = SetupStopButton(g, "act:stop", _stopping ? "Stopping\u2026" : "Stop", _stopping, bx, by, _stopping ? "One moment: the build's programs are being closed." : "You can pick up later. Nothing that finished is lost.");
+        else if (StoppedAtFiles) bx = SetupButton(g, "act:resume", "Resume", "retry", bx, by, "Nothing that finished is lost. The bar starts lower, as some steps run again.");
         else if (over || !game) bx = SetupButton(g, "act:back", "Back to files", "folder", bx, by, "Choose other files or options.");
         if (failed && _errAction == "msvc") bx = SetupButton(g, "act:msvc", "Install build tools", "opt:wrench", bx, by, "Installs Microsoft's compiler.");
         if (!ByPad) SetupButton(g, "act:logs", "Open logs", "opt:page", bx, by, "The folder with the build's logs.");
         PopFade(g, last);
         if (BuildTip() is var tip and not "") _help = OpenSmash.Launcher.UiLocale.Text(tip);
-        if (_succeeded && !_running && game) { _corner = ("act:continue", Installed ? "Continue" : "Close", "play", true); if (Sel("act:continue")) _help = OpenSmash.Launcher.UiLocale.Text("The game is built."); }
-        else if (over) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Goes on where it stopped. Nothing that finished is lost."); }
+        if (_succeeded && !_running && game) { _corner = ("act:continue", Installed ? "Continue" : "Close", "play", true); if (Sel("act:continue")) _help = OpenSmash.Launcher.UiLocale.Text(SetupWaits && !_shadersStopped ? "Play opens when they are done." : "The game is built."); }
+        else if (StoppedAtFiles) { _corner = ("act:back", "Choose a folder", "folder", true); if (Sel("act:back")) _help = OpenSmash.Launcher.UiLocale.Text("Choose other files or options."); }
+        else if (over) { _corner = ("act:resume", _jobKind == "install" ? "Resume" : "Retry", "retry", true); if (Sel("act:resume")) _help = OpenSmash.Launcher.UiLocale.Text("Nothing that finished is lost. The bar starts lower, as some steps run again."); }
     }
 
     // It stays the chosen thing once it was pressed, until what it stops has ended.

@@ -19,13 +19,16 @@ public static partial class GameLaunch
         internal static TimeSpan Every = TimeSpan.FromSeconds(5);
         // (counted in looks, not by a clock: a PC that slept in between has not waited. From the first of seven to the last: 30 seconds)
         internal const int Looks = 7;
+        // (its window closed, the game writes the shaders it made: up to a minute and a half on a slow drive, runtime/gpu_vk.c. Ended in
+        // that time they would be lost)
+        internal const int Saves = 19;
         internal void Gone(Action end) => gone(end);
         internal void Back() => back();
     }
 
     static async Task WatchUnseen(Child child, LogWatch log, Unseen unseen)
     {
-        int owner = 0, missed = 0; var over = child.Exited();
+        int owner = 0, missed = 0, saves = 0; var over = child.Exited();
         while (await Task.WhenAny(over, Task.Delay(Unseen.Every)) != over)
         {
             int now = await Task.Run(() => WindowOwner(child.Id));
@@ -36,6 +39,7 @@ public static partial class GameLaunch
             // (it starts itself again from its settings: a new start, with its own time without a window. On Windows as another process, which is looked for once this one is over)
             if (log.Restarted) { owner = missed = 0; if (!OperatingSystem.IsWindows()) log.Restarted = false; continue; }
             if (!Within(owner, child.Id)) { missed = 0; continue; }   // (the game is over, and only its script is not)
+            if (log.Saving && ++saves <= Unseen.Saves) continue;
             if (++missed >= Unseen.Looks) { int game = owner; unseen.Gone(() => End(game, child.Id, over)); }
         }
         await over;

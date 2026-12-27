@@ -25,6 +25,10 @@ namespace OpenSmash.Core
         readonly Timer _timer;
         double _least = double.MaxValue, _downloaded, _downloadS, _waited, _askedAt = -1;   // (seconds the shaders' question waited for the player: not the setup's time)
         bool _done;
+        readonly TaskCompletionSource _kept = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>done once FinishAsync has written its numbers into the queue: from then on they are sent, at the next start if not now</summary>
+        public Task Kept => _kept.Task;
 
         /// <summary>null unless this is a pre-release and the player's setting is on. flow: install, update, build</summary>
         public static BetaInstall Start(string root, string flow, string from) => root != null && BetaReport.Installs(root) ? new BetaInstall(root, flow, from) : null;
@@ -36,7 +40,7 @@ namespace OpenSmash.Core
             if (free >= 0) _d["free_before_gb"] = Math.Round(free, 2);
             try
             {
-                var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(root)));
+                var drive = new DriveInfo(DriveOf(root, OperatingSystem.IsWindows()));
                 _d["file_system"] = drive.DriveFormat; _d["drive"] = drive.DriveType.ToString().ToLowerInvariant();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
@@ -45,6 +49,9 @@ namespace OpenSmash.Core
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             _timer = new Timer(_ => Free(), null, 2000, 2000);
         }
+
+        /// <summary>of one that was stopped: who asked for it, in our own words (sent as error_line, which the server knows)</summary>
+        public string StoppedBy { get; set; }
 
         readonly Dictionary<string, long> _was = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         const int LogMost = 256 * 1024, LogHead = 64 * 1024;
@@ -64,11 +71,15 @@ namespace OpenSmash.Core
             return n <= LogMost ? Read(from, (int)n) : Read(from, LogHead) + "\n... (" + (n - LogMost) + " bytes left out)\n" + Read(f.Length - (LogMost - LogHead), LogMost - LogHead);
         }
 
+        /// <summary>what DriveInfo is asked about: the drive on Windows, elsewhere the folder itself ("/" can be another file system than the
+        /// game's, on Bazzite a full read-only image)</summary>
+        internal static string DriveOf(string root, bool windows) => windows ? Path.GetPathRoot(Path.GetFullPath(root)) : Path.GetFullPath(root);
+
         double Free()
         {
             try
             {
-                double gb = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(_root))).AvailableFreeSpace / 1073741824.0;
+                double gb = new DriveInfo(DriveOf(_root, OperatingSystem.IsWindows())).AvailableFreeSpace / 1073741824.0;
                 lock (_lock) if (gb < _least) _least = gb;
                 return gb;
             }
@@ -130,6 +141,7 @@ namespace OpenSmash.Core
                     log("test data: 1 " + _flow + " to send");
                 }
                 catch (Exception e) { log("test data: the " + _flow + " not collected: " + e.Message); }
+                finally { _kept.TrySetResult(); }
                 await BetaReport.SendQueueAsync(_root, log);
             });
         }
@@ -146,10 +158,16 @@ namespace OpenSmash.Core
             if (exitCode != null) _d["exit_code"] = exitCode.Value;
             if (!string.IsNullOrEmpty(failedStep)) _d["failed_step"] = BetaClean.Text(failedStep, _root, own);
             if (!ok && !string.IsNullOrEmpty(error)) _d["error_code"] = error == "stopped" ? "stopped" : SetupReport.Code(SetupReport.KindFor(_flow == "update" ? "update" : "install", failedStep, error), error, _root);
+            if (!ok && !string.IsNullOrEmpty(error) && error != "stopped")
+            {   // (the line itself, cleaned as the logs are: a log that does not arrive left only a code nobody could read)
+                string line = BetaClean.Install(SetupReport.FirstLine(error), _root, own);
+                _d["error_line"] = line.Length > 200 ? line.Substring(0, 200) : line;
+            }
+            if (!ok && error == "stopped" && !string.IsNullOrEmpty(StoppedBy)) _d["error_line"] = StoppedBy;
             if (_downloaded > 0) { _d["download_mb"] = Math.Round(_downloaded, 1); if (_downloadS > 0) _d["download_mbps"] = Math.Round(_downloaded / _downloadS, 1); }   // (MB a second)
             if (_least < double.MaxValue) _d["free_least_gb"] = Math.Round(_least, 2);
             if (after >= 0) _d["free_after_gb"] = Math.Round(after, 2);
-            var (size, disk) = SizeGb(_root);
+            var (size, disk) = !ok && error == "stopped" ? (0, 0) : SizeGb(_root);   // (tens of thousands of files, and the launcher may be closing)
             if (size > 0) _d["size_gb"] = Math.Round(size, 2);
             if (disk > 0) _d["disk_gb"] = Math.Round(disk, 2);
             foreach (string k in new[] { "runtime_why", "shader_tool_why", "compiler_why" }) if (_d.TryGetValue(k, out var why)) _d[k] = BetaClean.Text((string)why, _root, own);

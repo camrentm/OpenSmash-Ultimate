@@ -240,11 +240,12 @@ static class SetupChecks
 
         Folders(p, keys);
         p.Key(PhysicalKey.PageDown); Check(p.Chosen == "opt:shortcuts", "setup: PgDn opens the options"); p.Clear("options"); p.Reach("options", w => p.Key(Arrow(w)));
-        p.Set("_setupSel", "opt:shaders"); bool was = p.Get<bool>("_optShaders");
-        PhysicalKey Other() => p.Get<bool>("_optShaders") ? PhysicalKey.ArrowLeft : PhysicalKey.ArrowRight;
-        p.Key(Other()); Check(p.Get<bool>("_optShaders") == was, "setup: Left and Right alone change no option"); p.Set("_setupSel", "opt:shaders"); p.Press("south"); p.Key(Other()); Check(p.Get<bool>("_optShaders") == was && p.Chosen == "opt:shaders", "setup: a held option is not changed yet"); p.Press("east"); Check(p.Get<bool>("_optShaders") == was && p.Chosen == "opt:shaders", "setup: back leaves it as it was");
-        p.Press("south"); p.Key(Other()); p.Press("south"); Check(p.Get<bool>("_optShaders") != was, "setup: confirm keeps the other answer"); p.Key(PhysicalKey.Enter); p.Key(Other()); p.Key(PhysicalKey.Enter); Check(p.Get<bool>("_optShaders") == was, "setup: and so does Enter");
-        p.Set("_jobs", 3); p.Set("_setupSel", "opt:jobs"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 3 && p.Chosen == "opt:jobs", "setup: the arrows alone leave the compiler jobs as they are"); p.Press("south"); p.Press("dpright"); p.Press("east"); Check(p.Get<int>("_jobs") == 3, "setup: back puts them back"); p.Press("south"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 4, "setup: Right is one more compiler job"); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); Check(p.Get<int>("_jobs") == 1, "setup: never fewer than one"); p.Key(PhysicalKey.Enter);
+        p.Set("_setupSel", "opt:shortcuts"); bool was = p.Get<bool>("_optShortcuts");
+        PhysicalKey Other() => p.Get<bool>("_optShortcuts") ? PhysicalKey.ArrowLeft : PhysicalKey.ArrowRight;
+        p.Key(Other()); Check(p.Get<bool>("_optShortcuts") == was, "setup: Left and Right alone change no option"); p.Set("_setupSel", "opt:shortcuts"); p.Press("south"); p.Key(Other()); Check(p.Get<bool>("_optShortcuts") == was && p.Chosen == "opt:shortcuts", "setup: a held option is not changed yet"); p.Press("east"); Check(p.Get<bool>("_optShortcuts") == was && p.Chosen == "opt:shortcuts", "setup: back leaves it as it was");
+        p.Press("south"); p.Key(Other()); p.Press("south"); Check(p.Get<bool>("_optShortcuts") != was, "setup: confirm keeps the other answer"); p.Key(PhysicalKey.Enter); p.Key(Other()); p.Key(PhysicalKey.Enter); Check(p.Get<bool>("_optShortcuts") == was, "setup: and so does Enter");
+        Check(p.S.Jobs == 0, "setup: the compiler jobs start on Auto, the setup's own choice");
+        p.Set("_jobs", 3); p.Set("_setupSel", "opt:jobs"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 3 && p.Chosen == "opt:jobs", "setup: the arrows alone leave the compiler jobs as they are"); p.Press("south"); p.Press("dpright"); p.Press("east"); Check(p.Get<int>("_jobs") == 3, "setup: back puts them back"); p.Press("south"); p.Press("dpright"); Check(p.Get<int>("_jobs") == 4, "setup: Right is one more compiler job"); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); p.Key(PhysicalKey.ArrowLeft); Check(p.Get<int>("_jobs") == 0 && (string)typeof(ClassicSurface).GetProperty("JobsShown", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)! == "Auto", "setup: below one is Auto, and nothing under it"); p.Clear("jobs on Auto"); p.Key(PhysicalKey.Enter);
         p.Press("leftshoulder"); Check(p.Chosen == "pick:game", "setup: a pad's L goes back to the files");
         var row = p.Hits.First(h => h.Id == "pick:keys").R; p.Window.MouseMove(new Avalonia.Point(row.X + 40, row.Y + row.Height / 2)); p.Step(); p.Step(); Check(p.Chosen == "pick:keys", "setup: the pointer chooses the row under it");
         p.Window.MouseMove(new Avalonia.Point(4, 400)); p.Step(); Check(p.Chosen == "pick:keys", "setup: the row stays chosen when the pointer leaves");
@@ -252,20 +253,119 @@ static class SetupChecks
         void Need(string row, string what) { p.S.Activate("act:install"); p.Step(); Check(p.Chosen == row && !p.S.HasPrompt && !p.Asked.Contains("act:install"), "setup: Build goes to " + what); }
         p.Asked.Clear(); p.Key(PhysicalKey.PageDown); p.S.SetFolder("game", Path.Combine(games, "gone")); Need("pick:game", "the missing game files"); p.S.SetFolder("game", games);
         void Scan(string json) { using var doc = System.Text.Json.JsonDocument.Parse(json); p.S.ShowFileCheck(doc.RootElement); p.Step(); }
-        string Rows() => string.Join(", ", ((System.Collections.IEnumerable)p.Get<object>("_modal").GetType().GetField("Files")!.GetValue(p.Get<object>("_modal"))!).Cast<object>().Select(f => $"{Part(f, "Label")} {Part(f, "Value")} {Part(f, "File")} {Part(f, "Ok")}"));
+        string Rows() => string.Join(", ", ((System.Collections.IEnumerable)p.Get<object>("_modalShown").GetType().GetField("Files")!.GetValue(p.Get<object>("_modalShown"))!).Cast<object>().Select(f => $"{Part(f, "Label")} {Part(f, "Value")} {Part(f, "File")} {Part(f, "Ok")}"));
         static object? Part(object f, string name) => f.GetType().GetProperty(name)!.GetValue(f);
         Scan("""{"program":{},"summary":["the game (base): 1.0.0 - abc.nca in Game [1].nsp (encrypted, will be decrypted)","the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)","DLC: 11 add-on contents"]}""");
         Check(Rows() == "Game 1.0.0 Game [1].nsp True, Update 13.0.5 Update.nsp True, DLC 11  True", "setup: Check files lists the game, its update and its DLC: " + Rows()); p.Key(PhysicalKey.Enter);
-        Scan("""{"program":null,"problem":"there is the game's update here, but not the game itself.","summary":["the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)"]}""");
+        Scan("""{"program":null,"problem":"this folder has the game's update, but not the game itself.","summary":["the game's update: 13.0.5 - def.nca in Update.nsp (a patch over the base)"]}""");
         Check(Rows() == "Game Missing  False, Update 13.0.5 Update.nsp True", "setup: Check files says what is missing: " + Rows()); p.Key(PhysicalKey.Enter); Check(p.Chosen == "pick:game", "setup: after a check that failed, the game's folder is chosen");
+        Known(p, games, keys, Need);
         p.S.SetFolder("game", games);
         p.S.SetFolder("keys", games); Need("pick:keys", "the missing keys"); p.S.SetFolder("keys", keys); p.Get<Avalonia.Controls.TextBox>("_username").Text = ""; Need("setup:name", "the missing username"); p.Get<Avalonia.Controls.TextBox>("_username").Text = "Player";
         p.Set("_setupSel", "act:install"); p.Asked.Clear(); p.Press("south"); Check(p.Asked.Contains("act:install"), "setup: a pad starts the build");
     }
 
+    // The installer's own check, which runs by itself once both folders are there: what it found stays on the page, and the build is off while
+    // something it needs is missing.
+    static void Known(Page p, string games, string keys, Action<string, string> need)
+    {
+        const string Shut = "\"(2 files under title keys that are not in title.keys, skipped)\"", Nothing = "\"No game files (.nca, .nsp or .xci) found here.\"", Base = "\"the game (base): 1.0.0 - abc.nca in Game.nsp (encrypted, will be decrypted)\"", Dlc = "\"DLC: 11 add-on contents\""; static string Update(string v) => $"\"the game's update: {v} - def.nca in Update.nsp (a patch over the base)\"";
+        void Tell(bool ok, string problem, params string[] lines) { string contents = lines.Any(l => l.Contains("No game files")) ? "" : "{}", unread = lines.Any(l => l.Contains("could not be read") || l.Contains("title.keys")) ? "\"a.nca: synthetic\"" : ""; using var doc = System.Text.Json.JsonDocument.Parse($"{{\"contents\":[{contents}],\"unread\":[{unread}],\"program\":{(ok ? "{}" : "null")},\"problem\":\"{problem}\",\"summary\":[{string.Join(",", lines)}]}}"); p.S.KnowFiles(doc.RootElement); p.Step(); }
+        string Says() => p.Get<string>("_gameStatus"); bool Off() => p.Get<Dictionary<string, string>>("_cant").ContainsKey("act:install");
+        int asked = 0; p.S.FilesChosen = () => asked++;
+        try
+        {
+            p.S.SetFolder("game", games); p.S.CheckFolders(); p.S.CheckFolders(); p.Step(); Check(asked == 1 && Says() == "Folder found" && !Off(), "setup: a chosen folder is looked into, once: " + asked);
+            p.S.CheckingFiles = true; p.Step(); Check(Says() == "Checking your game files\u2026" && !Off(), "setup: the page says so while it is, and the build can be asked for");
+            p.S.PreparingCheck = true; p.Step(); Check(Says() == "Getting ready to check your game files\u2026" && !Off(), "setup: and that it gets ready first, where Python is not there yet: " + Says()); p.S.BuildWaits = true; Check(Says() == "The build starts after this check\u2026", "setup: Build pressed meanwhile: said too: " + Says()); p.S.BuildWaits = false; p.S.PreparingCheck = false; Check(Says() == "Checking your game files\u2026", "setup: then that it checks"); p.S.CheckingFiles = false;
+            Check(Says() == "Folder found" && !Off(), "setup: a check that could not run changes nothing");
+            foreach (var (what, told, lines) in new[] {
+                ("the update alone", "Update 13.0.5 found, but the game itself is missing", new[] { Update("13.0.5") }), ("DLC alone", "The game itself is missing here", new[] { Dlc }),
+                ("an older update", "Update 13.0.4 found, but 13.0.5 is needed", new[] { Base, Update("13.0.4") }), ("no update", "Game found, but the update 13.0.5 is missing", new[] { Base, Dlc }),
+                ("another game", "The files here are of other games", new[] { "\"None of them is Super Smash Bros. Ultimate's.\"", "\"(1 other game here, ignored)\"" }), ("not one file opened", "Unreadable files: damaged, or old keys", new[] { Nothing, "\"(3 files could not be read: keys missing or too old?)\"" }), ("parts of the game alone, some not opened", "Game: missing, damaged, or old keys", new[] { Shut }), ("the update, and a file not opened", "Game: missing, damaged, or old keys", new[] { Update("13.0.5"), Shut }),
+                ("the game, and an update not opened", "Update 13.0.5: missing, damaged, or old keys", new[] { Base, Dlc, Shut }), ("an older update, and a file not opened", "Update 13.0.5: missing, damaged, or old keys", new[] { Base, Update("13.0.4"), Shut }), ("another game, and a file not opened", "Game: missing, damaged, or old keys", new[] { "\"None of them is Super Smash Bros. Ultimate's.\"", Shut }),
+                ("nothing it can read", "No game files in this folder", new[] { Nothing }) })
+            {
+                p.S.SetFolder("game", games); Tell(false, "synthetic", lines);
+                Check(Says() == told && Off() && !p.S.HasPrompt && p.S.FolderOf("game") == games, $"setup: {what}: said on the page, without a box, and the build is off: {Says()}");
+                p.Asked.Clear(); need("pick:game", "what is wrong with the game files"); Check(p.Get<string>("_help") == told, "setup: and the help line says it too: " + p.Get<string>("_help"));
+                p.S.CheckFolders(); Check(Says() == told, "setup: it stays said");
+            }
+            asked = 0; p.S.SetFolder("game", games); p.Step(); Check(asked == 1 && !Off(), "setup: the same folder chosen again is looked into again");
+            Tell(true, "", Base, Update("13.0.5"), Dlc); Check(Says() == "Game and update 13.0.5 found, 11 DLC" && !Off(), "setup: all there: " + Says());
+            Tell(true, "", Base, Update("13.0.5")); Check(Says() == "Game and update 13.0.5 found, no DLC", "setup: DLC may be missing: " + Says());
+            Tell(true, "", "\"the game (base): 13.0.5 - abc.nca in Game.xci (readable in place)\""); Check(Says() == "Game and update 13.0.5 found, no DLC", "setup: a game that has the update in it: " + Says());
+            Tell(false, "synthetic", Update("13.0.4")); Check(Off(), "setup: a bad answer"); p.S.ForgetFiles(); p.S.CheckFolders(); p.Step(); Check(!Off() && Says() == "Folder found", "setup: and a check after it that could not run leaves the build on: " + Says());
+            // the longest of these lines, whole in every language and window: beside the folder's name and "Browse" (InstallerArtwork.cs PaintPathRow)
+            string language = OpenSmash.Launcher.UiLocale.Language; using (var picture = new OpenSmash.Visuals.Bitmap(8, 8)) using (var g = OpenSmash.Visuals.Graphics.FromImage(picture))
+            {
+                var priv = BindingFlags.Instance | BindingFlags.NonPublic; var fit = typeof(ClassicSurface).GetMethod("FitNav", priv)!; var word = typeof(ClassicSurface).GetMethod("WordWidth", priv)!; var cut = new List<string>(); float least = 99;
+                foreach (string code in new[] { "en", "de", "es", "fr", "ja", "ko", "zh-CN" }) foreach (var (w, h) in new[] { (1280, 720), (960, 540), (960, 1040), (800, 1000) })
+                {
+                    OpenSmash.Launcher.UiLocale.Select(code); p.Window.Width = w; p.Window.Height = h; p.S.SetFolder("game", games); p.Step(); float z = p.Get<float>("_s"); var row = p.Hits.First(x => x.Id == "pick:game").R;
+                    float button = Math.Max(150 * z, Math.Max((float)word.Invoke(p.S, ["Browse", 19 * z])!, (float)word.Invoke(p.S, ["Clear", 19 * z])!) + 38 * z * 1.1f + 30 * z), room = row.Width - 22 * z - button - 22 * z - (Math.Min(330 * z, row.Width * .34f) + row.Height * .21f + 18 * z) - 22 * z;
+                    foreach (var lines in new[] { null, new[] { Nothing, Shut }, [Update("13.0.5"), Shut], [Base, Shut] })
+                    {
+                        if (lines == null) { p.S.CheckingFiles = p.S.BuildWaits = true; } else { p.S.CheckingFiles = p.S.BuildWaits = false; Tell(false, "synthetic", lines); }
+                        var (font, text) = ((OpenSmash.Visuals.Font, string))fit.Invoke(p.S, [g, Says(), 14 * z, room, false])!; least = Math.Min(least, font.Size / z);
+                        if (text != Says()) cut.Add($"{code} {w}x{h}: {text}");
+                    }
+                }
+                OpenSmash.Launcher.UiLocale.Select(language); p.Window.Width = 1280; p.Window.Height = 720; p.S.SetFolder("game", games); p.Step();
+                Check(cut.Count == 0, $"setup: what is wrong with the files is read whole in every language (smallest letters {least:0.0}): " + string.Join(" / ", cut));
+            }
+            // an emulator's folder that setup found by itself
+            p.S.SetFolder("game", games); p.Set("_gameFound", true); Tell(false, "synthetic", "\"(2 files under title keys that are not in title.keys, skipped)\""); Check(p.S.FolderOf("game") == "", "setup: one with parts of the game alone is not proposed: " + Says()); p.Get<HashSet<string>>("_noGameIn").Clear();
+            p.S.SetFolder("game", games); p.Set("_gameFound", true); Tell(false, "synthetic", Nothing, "\"(3 files could not be read: keys missing or too old?)\""); Check(p.S.FolderOf("game") == games && p.Get<HashSet<string>>("_noGameIn").Count == 0 && Off(), "setup: with keys that open nothing it stays, as nothing is known of it: " + Says()); p.S.SetFolder("game", games);
+                        Tell(false, "synthetic", Update("13.0.5")); Check(p.S.FolderOf("game") == games, "setup: a folder the player chose stays, with what is wrong");
+            p.S.SetFolder("game", games); p.Set("_gameFound", true); Tell(false, "synthetic", Update("13.0.5"));
+            Check(p.S.FolderOf("game") == "" && Says().StartsWith("Your emulator's folder does not have the game itself"), "setup: an emulator's folder without the game is not proposed: " + Says());
+            p.S.SetFolder("game", games); p.Set("_gameFound", true); Tell(false, "synthetic", Base, Update("13.0.4")); Check(p.S.FolderOf("game") == games && Off(), "setup: one that has the game and an older update stays, and says so");
+        }
+        finally { p.S.FilesChosen = null; p.S.SetFolder("game", games); p.S.SetFolder("keys", keys); p.Get<HashSet<string>>("_noGameIn").Clear(); }
+    }
+
+    // The lines of a first install as the three systems print them (0.6.4: a Linux PC, this Windows PC, a Mac): the percentage goes on with
+    // the files and the shaders that are done, and never stands at the end of a step while most of its work is still to come.
+    static void Bars(Page p)
+    {
+        var here = p.S.Project!; void On(DesktopPlatform system) => typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(AccountChecks.Repo(), system));   // (the names of the steps come from the setup's own scripts)
+        double Say(params string[] lines) { foreach (string line in lines) p.S.ReceiveInstallLine(line); return p.S.Progress; }
+        static string Bar(int percent, string what) => $"[{new string('#', percent * 30 / 100).PadRight(30, '-')}] {percent,3}%  {what}";
+        string? Left() => p.Get<System.Collections.IList>("_steps").Cast<object>().Where(s => (string)s.GetType().GetField("State")!.GetValue(s)! == "run").Select(s => s.GetType().GetField("Left")!.GetValue(s)?.ToString()).LastOrDefault();
+        void Climbs(string system, double[] at, double most)
+        {
+            var steps = at.Zip(at.Skip(1), (a, b) => b - a).ToList(); string all = string.Join(" ", at.Select(a => (a * 100).ToString("0.0")));
+            Check(steps.All(d => d > .004) && steps.Max() < most && at[^1] < 1, $"setup: on {system} the percentage moves with what is done, without a stop or a jump: {all}");
+        }
+        string Compiled(int n) => $"(compiling game: {n} of 664 files)";
+        try
+        {
+            On(DesktopPlatform.Linux); p.S.BeginInstall(); Say("[8/8] Build the game", "[9/9] Build the game (build-linux/ssbu)", Bar(0, "estimating the time left"));
+            var linux = new List<double> { Say(Bar(22, "about 2 min left  (writing the C code: lua2cpp_tantan, 93 of 101 modules)")) }; Check(Left() == null, "setup: the C's own time left is not the build's");
+            linux.Add(Say(Bar(69, "under a minute left  (writing the C code: lua2cpp_szerosuit, 92 of 101 modules)"))); linux.Add(Say(Bar(100, "done"))); Check(linux[^1] < .35, "setup: with the C written the compiling is still to come (" + linux[^1] + ")");
+            Say("  compiling it for Linux:", "instruction set: avx2 (this processor has AVX2)", Bar(0, "estimating the time left"), "runtime: 1/1 compiled, 0s"); Check(p.S.Progress == linux[^1], "setup: the second bar begins where the first one ended");
+            foreach (var (percent, files) in new[] { (12, 48), (28, 117), (40, 173), (52, 233), (64, 295), (76, 371), (92, 523) }) linux.Add(Say(Bar(percent, "about 5 min left  " + Compiled(files))));
+            Check(Left() == "300", "setup: and the build's time left is shown again"); linux.Add(Say(Bar(94, "under a minute left  (linking)"), Bar(100, "done"))); Climbs("Linux", [.. linux], .11);
+            Check(linux[^1] < .65, "setup: Linux's shaders, made after the build, have their part left (" + linux[^1] + ")"); p.S.EndInstall(1);
+
+            On(DesktopPlatform.Windows); p.S.BeginInstall(); Say("[9/10] Build the game"); var windows = new List<double> { p.S.Progress };
+            foreach (var (percent, files) in new[] { (24, 0), (49, 23), (62, 115), (70, 246), (81, 427) }) windows.Add(Say(Bar(percent, $"about 2 min left  (compiling the game: {files} of 817 files)")));
+            windows.Add(Say(Bar(100, "done"))); windows.Add(Say("testing the plugins in the game \u2014 46%, under a minute left")); windows.Add(Say("testing the plugins in the game \u2014 88%, under a minute left"));
+            Say("[10/10] Shaders"); windows.Add(Say(Bar(100, "6 of 6 shaders"), Bar(7, "110 of 7,429 shaders, estimating the time left"), Bar(100, "7,429 of 7,429 shaders")));
+            foreach (string made in new[] { "2,799", "6,799", "14,467", "20,034", "25,868" }) windows.Add(Say(made + " of 27,958 pipelines")); Climbs("Windows", [.. windows], .15); p.S.EndInstall(1);
+
+            On(DesktopPlatform.MacOS); p.S.BeginInstall(); Say("[7/9] Build the game"); var mac = new List<double> { p.S.Progress };
+            mac.Add(Say(Bar(50, "estimating the time left  (writing the C code: main, 1 of 101 modules)"))); mac.Add(Say(Bar(100, "done"), "  compiling it for macOS:")); mac.Add(Say("game: 64/128 compiled, 9s")); mac.Add(Say("game: 128/128 compiled, 12s"));
+            foreach (int made in new[] { 900, 2600, 4400, 6300, 8100 }) mac.Add(Say($"[metal] shaders: {made} of 9000")); Climbs("a Mac", [.. mac], .2); p.S.EndInstall(1);
+        }
+        finally { On(here.Platform); typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); }
+    }
+
     // The scripts say their steps one at a time, and the game's build numbers its own inside the installer's.
     static void Steps(Page p, string root)
     {
+        Bars(p);
         string script = p.S.Project!.PathIn("tools", p.S.Project.Platform switch { DesktopPlatform.Windows => "install_opensmash.ps1", DesktopPlatform.MacOS => "mac/install_mac.py", _ => "linux/install_linux.py" });
         string build = p.S.Project.PathIn("tools", "build_game.py"); Directory.CreateDirectory(Path.GetDirectoryName(script)!); bool had = File.Exists(script), hadBuild = File.Exists(build);
         if (!had) File.WriteAllText(script, "step(\"[1/3] Check this PC\")\nstep('[2/3] Build the game')\nstep(\"[3/3] The fonts: your firmware's (dump)\")\n");
@@ -276,13 +376,27 @@ static class SetupChecks
             if (had || hadBuild) return;
             p.S.BeginInstall(); p.S.ReceiveInstallLine("[1/3] Check this PC");
             Check(Rows() == "Check this PC:run|Build the game:wait|The fonts: your firmware's:wait", "setup: the steps to come have their names");
-            p.S.ReceiveInstallLine("[2/3] Build the game"); Check(p.S.Progress < .05, "setup: the short steps before the build are a small part of it all");
+            p.S.ReceiveInstallLine("[2/3] Build the game"); Check(p.S.Progress < .1, "setup: the short steps before the build are a small part of it all");
             p.S.ReceiveInstallLine("[1/3] Check the tools"); Check(Rows() == "Check the tools:run|Your folders:wait|Build the game:wait", "setup: the build's own steps take the page");
             p.S.ReceiveInstallLine("[3/3] Build the game (build/ssbu)"); p.S.ReceiveInstallLine("[####--------------------------]  15%  about 1 h 05 min left  (writing the C code: synthetic_module, 101 of 101 modules)");
-            Check(p.S.Progress is > .1 and < .2, "setup: the share done is the build's own, not the C code's"); p.Step();
-            p.S.ReceiveInstallLine("[###############---------------]  50%  about 25 min left  (compiling the game: 1,204 of 2,660 files)"); Check(p.S.Progress is > .4 and < .55, "setup: half of the build is about half of it all"); p.Clear("build with its files");
-            p.S.ReceiveInstallLine("[3/3] The fonts: your firmware's (dump)"); Check(Rows() == "Check this PC:done|Build the game:done|The fonts: your firmware's:run" && p.S.Progress > .8, "setup: after the build the installer's own steps are back");
+            Check(p.S.Progress is > .02 and < .2, "setup: the share done is the build's own, not the C code's"); p.Step();
+            p.S.ReceiveInstallLine("[###############---------------]  50%  about 25 min left  (compiling the game: 1,204 of 2,660 files)"); double half = p.S.Progress; Check(half > (OperatingSystem.IsMacOS() ? .12 : .2) && half < .62, "setup: half of the build is about half of it all (less on a Mac, where the shaders after it are the longer part) (" + half + ")"); p.Clear("build with its files");
+            p.S.ReceiveInstallLine("[3/3] The fonts: your firmware's (dump)"); Check(Rows() == "Check this PC:done|Build the game:done|The fonts: your firmware's:run" && p.S.Progress > (OperatingSystem.IsLinux() ? .5 : .8), "setup: after the build the installer's own steps are back (on Linux the shaders are still to come) (" + p.S.Progress + ")");
             p.S.EndInstall(1); p.Step();
+            // a first setup's time left has the shaders in it, which come after the build; once they were made they take seconds
+            string prepared = p.S.Project.PathIn("dump", "shadercache", "prepared.json"); if (File.Exists(prepared)) return;
+            double Later(params string[] lines)
+            {
+                p.S.BeginInstall(); foreach (string line in lines) p.S.ReceiveInstallLine(line);
+                object now = ((System.Collections.IEnumerable)typeof(ClassicSurface).GetField("_steps", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!).Cast<object>().Last(step => (string)step.GetType().GetField("State")!.GetValue(step)! == "run");
+                double more = (double)typeof(ClassicSurface).GetMethod("ShadersToCome", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.S, [now])!; p.S.EndInstall(1); return more;
+            }
+            double first = Later("[1/3] Check this PC", "[2/3] Build the game"), before = Later("[1/3] Check this PC");
+            string made = p.S.Project.PathIn("dump"), under = Path.GetDirectoryName(prepared)!; bool dump = Directory.Exists(made), cache = Directory.Exists(under);
+            Directory.CreateDirectory(under); File.WriteAllText(prepared, "{}");
+            double again = Later("[1/3] Check this PC", "[2/3] Build the game"); File.Delete(prepared);
+            if (!cache) Directory.Delete(under); if (!dump) Directory.Delete(made);   // (they count for the room a build needs)
+            Check((p.S.Project.Platform == DesktopPlatform.MacOS ? first == 0 : first is > 200 and < 400) && before == 0 && again == 0, $"setup: the shaders are in a first setup's time left ({first}, {before}, {again})");
         }
         finally { if (!had) File.Delete(script); if (!hadBuild) File.Delete(build); }
     }
@@ -302,9 +416,10 @@ static class SetupChecks
         p.S.Confirm("Stop the build?", "Words.", () => { }, "Stop", "Keep going"); p.S.ReceiveInstallLine("SHADER_PRIORITY?"); p.S.Activate("modal:no"); Check(p.S.HasPrompt && answers.Count == 1, "setup: and it does not take the place of an open question"); p.S.Activate("modal:mid"); Check(answers.SequenceEqual(["high", "medium"]), "setup: nor is it lost");
         p.S.EndInstall(1); p.S.Navigate("setup"); p.Step();
         var here = p.S.Project!; typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, new Project(here.Root, DesktopPlatform.Windows)); bool could = p.S.SaveDiskSupported; p.S.SaveDiskSupported = true;
+        if (p.S.SaveDiskOn) p.S.Activate("opt:save_disk");   // (on by default since 0.6.4: the question is for who turned it off)
         p.S.SpaceForTest = _ => 500; Check(!p.S.AskForSpace(), "setup: with room there is no question");
-        if (p.S.SaveDiskOn) p.S.Activate("opt:save_disk");   // (on by itself in a new install since 0.6.4)
-        p.S.SpaceForTest = _ => 30; p.Asked.Clear(); Check(p.S.AskForSpace() && p.S.HasPrompt, "setup: a drive without room is asked about before the build"); p.S.Activate("modal:no"); Check(!p.S.SaveDiskOn, "setup: Go back changes nothing");
+        p.S.SpaceForTest = _ => 40; p.Asked.Clear();   // (less than the 45 GB with whole copies, more than the 8 to 18 GB without)
+        Check(p.S.AskForSpace() && p.S.HasPrompt, "setup: a drive without room is asked about before the build"); p.S.Activate("modal:no"); Check(!p.S.SaveDiskOn, "setup: Go back changes nothing");
         p.S.AskForSpace(); p.S.Activate("modal:yes"); Check(p.S.SaveDiskOn && !p.S.AskForSpace(), "setup: Save space makes it fit");
         p.S.SpaceForTest = _ => 5; Check(p.S.AskForSpace(), "setup: far too little room is told"); p.S.Activate("modal:yes"); p.S.Activate("opt:save_disk"); Check(!p.S.SaveDiskOn, "setup: Save disk space is one of the options");
         p.S.SpaceForTest = _ => 500; p.S.SaveDiskSupported = could; typeof(ClassicSurface).GetProperty("Project")!.SetValue(p.S, here); p.Step();
@@ -329,6 +444,16 @@ static class SetupChecks
         var project = p.S.Project!; Directory.CreateDirectory(Path.GetDirectoryName(project.GameExecutable)!); File.WriteAllText(project.GameExecutable, "synthetic test fixture");
         p.S.BeginInstall(); p.S.EndInstall(0); p.Step(); Check(p.Chosen == "act:continue", "setup: a finished build has Continue chosen"); p.Clear("finished build");
         File.Delete(project.GameExecutable); Trouble(p); File.WriteAllText(project.GameExecutable, "synthetic test fixture");
+        // (Windows) neither the download nor the build of the Vulkan part worked: said on the page and once at the end, nothing asked
+        if (project.Platform == DesktopPlatform.Windows)
+        {
+            const string No = "  (no prebuilt ssbu_glslang.dll: HTTP Error 404: Not Found; building it here)", Failed = "  glslang could not be set up (no internet): Vulkan will have no shader translator, so Direct3D 11 draws. Run python tools\\glslang_lib.py to see why.";
+            VulkanPart Part() => p.Get<VulkanPart>("_vulkan"); string dll = project.PathIn("build", "ssbu_glslang.dll"); Directory.CreateDirectory(Path.GetDirectoryName(dll)!); if (File.Exists(dll)) File.Delete(dll);
+            p.S.BeginInstall(); p.S.ReceiveInstallLine("[1/2] Check this PC"); p.S.ReceiveInstallLine("[2/2] Build the game"); p.S.ReceiveInstallLine(No); Check(!Part().Missing, "setup: a download that failed says nothing yet, as it is built here then");
+            p.S.ReceiveInstallLine(Failed); p.Step(); Check(Part().Missing && !p.S.HasPrompt, "setup: without the Vulkan part the page says so and asks nothing"); p.Clear("no Vulkan part");
+            p.S.EndInstall(0); p.S.SayNoVulkan(); Check(p.S.HasPrompt, "setup: and once at the end"); p.S.Alert("another", "message"); p.S.Activate("modal:no"); Check(p.S.HasPrompt, "setup: before other messages, which come after it"); p.S.Activate("modal:no"); Check(!p.S.HasPrompt, "setup: then it is over");
+            p.S.BeginInstall(); p.S.ReceiveInstallLine(Failed); File.WriteAllText(dll, "x"); p.S.ReceiveInstallLine("  ssbu_glslang.dll: the prebuilt one of glslang-1"); Check(!Part().Missing, "setup: the second try brought it"); p.S.EndInstall(0); p.S.SayNoVulkan(); Check(!p.S.HasPrompt, "setup: nothing is said then"); File.Delete(dll);
+        }
         // the page rests during a build, and is heard like the other menus
         p.S.BeginInstall(); p.Step(); double Rest(double since, bool front = true) => (double)typeof(ClassicSurface).GetMethod("SetupPace", any)!.Invoke(p.S, [since, front])!;
         p.Key(PhysicalKey.ArrowRight); Check(Rest(.1) == 0, "setup: the build page is drawn in full while it is used"); p.S.FrozenTime += 4; Check(Rest(1.3) == 1 && Rest(60) == 1 && Rest(5, false) == 1, "setup: and once a second as soon as it is left alone");

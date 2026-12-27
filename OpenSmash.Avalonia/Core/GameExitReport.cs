@@ -18,11 +18,12 @@ public static class GameExitReport
         string[] log = End(logPath);
         string? why = Reason(log);
         string body = !windows && exitCode == 137 ? "The system closed the game. That can happen when the PC runs out of memory."
-            : why ?? (opened ? "Something went wrong in the game." : "It closed before its window opened.");
+            : why ?? (ExitCodeReport.Abnormal(exitCode, windows, OperatingSystem.IsMacOS()) ? "The game crashed." : opened ? "Something went wrong in the game." : "It closed before its window opened.");
         // (a start script's own words, such as which libraries to install: tools/linux/bundle/scripts/common.sh)
         if (!opened && why == null && !windows && exitCode == 1 && log.Length > 0) body = string.Join("\n", log.TakeLast(4).Select(Short));
         string small = exitCode == 0 ? "" : Launcher.UiLocale.Format("Exit code {0}", windows && code > 0xFFFF ? "0x" + code.ToString("X8") : exitCode.ToString());
-        string? last = why != null ? null : log.LastOrDefault(l => l.Contains("fatal", StringComparison.OrdinalIgnoreCase)
+        if (!windows && ExitCodeReport.Abnormal(exitCode, false, OperatingSystem.IsMacOS()) && exitCode > 128) { string named = ExitCodeReport.Describe(exitCode, false, OperatingSystem.IsMacOS()); small += named[named.IndexOf(" (", StringComparison.Ordinal)..]; }   // (which signal ended it)
+        string? last = why != null ? null : log.LastOrDefault(l => l.StartsWith("*** ", StringComparison.Ordinal)) ?? log.LastOrDefault(l => l.Contains("fatal", StringComparison.OrdinalIgnoreCase)
             || l.Contains("exception", StringComparison.OrdinalIgnoreCase) || l.Contains("[error]", StringComparison.OrdinalIgnoreCase));
         if (last != null) small += (small == "" ? "" : "\n") + Short(last);
         return new(title, body, small);
@@ -39,7 +40,7 @@ public static class GameExitReport
     static string? Reason(string[] log)
     {
         string? line = log.LastOrDefault(l => l.StartsWith("*** stopped during", StringComparison.Ordinal));
-        if (line != null) { int at = line.IndexOf(": ", StringComparison.Ordinal); if (at > 0) line = line[(at + 2)..]; }
+        if (line != null) { int at = line.IndexOf(": ", StringComparison.Ordinal); if (at > 0) line = line.StartsWith("*** stopped during plugin ", StringComparison.Ordinal) ? line["*** stopped during ".Length..] : line[(at + 2)..]; }   // (which plugin: the player can turn it off)
         else line = log.LastOrDefault(l => l.Contains("cannot use the game library", StringComparison.OrdinalIgnoreCase))?.Replace("[boot] ", "");
         if (string.IsNullOrWhiteSpace(line)) return null;
         line = Short(char.ToUpperInvariant(line[0]) + line[1..]);

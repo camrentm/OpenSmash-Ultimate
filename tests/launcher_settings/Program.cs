@@ -50,6 +50,15 @@ static partial class Tests
         {
             Lobby();
             SetupReportChecks(Path.Combine(root, "setup reports"));   // (v0.5.5: SetupReportTests.cs)
+            SetupStopChecks();   // (SetupReportTests.cs)
+            UnconfirmedFilesChecks(Path.Combine(root, "unconfirmed"));   // (UnconfirmedFilesTests.cs)
+            OwnCopyInstallerChecks(Path.Combine(root, "own copy"));   // (OwnCopyTests.cs)
+            string fetched = Path.Combine(root, "fetched.zip");
+            Task.Run(() => DownloadChecks.Run("the first start's download", async (url, c) =>
+            {
+                await ProjectSetup.DownloadAsync(url, fetched, (_, _) => Task.CompletedTask, c);
+                return File.ReadAllBytes(fetched);
+            }, Check)).GetAwaiter().GetResult();   // (../core/DownloadChecks.cs)
             SaveTabChecks(Path.Combine(root, "save tab"));   // (0.6.0: SaveTabTests.cs)
             SaveErrorChecks(Path.Combine(root, "save error"));   // (SaveErrorTests.cs)
             OnlineRules(Path.Combine(root, "online"));
@@ -69,9 +78,12 @@ static partial class Tests
             GameRestart(Path.Combine(root, "restart"));
             GameClose();
             PresetStoreChecks(Path.Combine(root, "presets"));   // (PresetTests.cs: 0.6.0's launch presets, the file)
+            TestLabel(Path.Combine(root, "test-label"));
             ArenaUi(Path.Combine(root, "arena"));   // (ArenaUiTests.cs: the RANKED panel and Settings > SSBU Arena; PresetTests.cs: the PLAY page's list)
             GameFolderChecks(Path.Combine(root, "game folder"));   // (GameFolderTests.cs: the setup window's game folder)
+            PlayLeavesHdrChecks(Path.Combine(root, "play leaves hdr"));   // (PlayLeavesHdrTests.cs: the desktop shortcut after PLAY HDR)
             DlcChecks(Path.Combine(root, "dlc"));   // (DlcTests.cs: Settings > DLC)
+            ShaderGateChecks(Path.Combine(root, "shader gate"));   // (ShaderGateTests.cs: asked again after a change of the mods)
             UpdateBuildLabelChecks();   // (UpdateBuildLabelTests.cs: the build after an update)
             ForcedUpdateChecks();   // (ForcedUpdateTests.cs: 0.6.0's start screen)
             // (a real SDL3.dll, when one is given: it loads and lists the pads, none needed)
@@ -108,7 +120,7 @@ static partial class Tests
         File.WriteAllText(Path.Combine(dir, "nvidia", "GLCache", "38af177a636d64eb6428bd306291f7a8", "x.bin"), "x");
         string[] gone =
         {
-            "complete.txt", "prepare_tries.txt", "warm.done", "prewarm-all.done", "warm.log", "warm.lock",
+            "prepared.json", "complete.txt", "prepare_tries.txt", "warm.done", "prewarm-all.done", "warm.log", "warm.lock",
             "v10_vs_0123456789abcdef_000003ff_0000000000000000.dxbc",
             "v9_PS_0123456789abcdef_0000003f_0000000000000000.dxbc",
             "g1002.01100600_ps_4e9c6d74942d892b_00000007_0000000000000000.spv",
@@ -129,7 +141,7 @@ static partial class Tests
         var targets = ShaderCache.RebuildTargets(repo);
         string full = Path.GetFullPath(dir) + Path.DirectorySeparatorChar;
         Check(targets.All(t => Path.GetFullPath(t).StartsWith(full, StringComparison.OrdinalIgnoreCase)), "rebuild: only inside dump/shadercache");
-        Check(targets.Count > 0 && Path.GetFileName(targets[0]) == "complete.txt", "rebuild: complete.txt goes first");
+        Check(targets.Count > 0 && Path.GetFileName(targets[0]) == "prepared.json", "rebuild: prepared.json goes first");
         var names = targets.Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var f in gone) Check(names.Contains(f), "rebuild deletes " + f);
         Check(names.Contains("nvidia"), "rebuild deletes the game's nvidia folder");
@@ -803,6 +815,63 @@ static partial class Tests
         Check(OpenSmash.Core.CommunityPoll.Parse(null) == TimeSpan.FromMinutes(5), "the accounts service asked again every 5 minutes");
     }
 
+    // A pre-release says TEST VERSION and its version under the name in the top bar and in the window's title, on every
+    // page and at the smallest window; a version without suffix draws not one pixel more.
+    // (LAUNCHER_TEST_LABEL=<folder> keeps the pictures)
+    static void TestLabel(string repo)
+    {
+        string? keep = Environment.GetEnvironmentVariable("LAUNCHER_TEST_LABEL");
+        if (!string.IsNullOrEmpty(keep)) Directory.CreateDirectory(keep);
+        Directory.CreateDirectory(repo);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(LauncherForm);
+        try
+        {
+            foreach (var (w, h) in new[] { (1280, 720), (854, 480) })
+                foreach (string page in new[] { "home", "settings" })
+                {
+                    var shots = new List<System.Drawing.Bitmap>(); var places = new List<string>();
+                    foreach (string v in new[] { "0.6.4", "0.0.0-dev", "0.6.4-rc.12" })
+                    {
+                        OpenSmash.Core.Updater.TestCurrent = OpenSmash.Core.SemVer.Parse(v);
+                        using var form = new LauncherForm(repo, repo, Path.Combine(repo, "build"), preview: true);
+                        Check(form.Text == "OpenSmash-Ultimate" + (v.Contains("rc") ? " - TEST VERSION " + v : ""), v + ": the window's title is " + form.Text);
+                        form.StartPosition = FormStartPosition.Manual; form.Location = new System.Drawing.Point(-20000, -20000);
+                        form.MinimumSize = System.Drawing.Size.Empty; form.ClientSize = new System.Drawing.Size(w, h);
+                        form.Show(); Application.DoEvents();
+                        type.GetField("_view", flags)!.SetValue(form, page); type.GetField("_paintedView", flags)!.SetValue(form, page);
+                        foreach (var (f, at) in new[] { ("_viewAt", -10d), ("_heroAt", -10d), ("_shownAt", 0d) }) type.GetField(f, flags)!.SetValue(form, at);
+                        using (var warm = new System.Drawing.Bitmap(w, h)) form.DrawToBitmap(warm, new System.Drawing.Rectangle(0, 0, w, h));
+                        Thread.Sleep(900); Application.DoEvents();
+                        var bmp = new System.Drawing.Bitmap(w, h); form.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, w, h)); shots.Add(bmp);
+                        places.Add(string.Join("|", ((System.Collections.IList)type.GetField("_hits", flags)!.GetValue(form)!).Cast<object>()));
+                        if (!string.IsNullOrEmpty(keep)) bmp.Save(Path.Combine(keep, $"windows-{page}-{w}-{v}.png"));
+                        form.Close();
+                    }
+                    // (the lines behind the page move: looked at is the label's own colour, and that every link and button stays)
+                    float s = h / 720f;
+                    System.Drawing.Rectangle Label(System.Drawing.Bitmap a)
+                    {
+                        var red = Theme.Accent; int x0 = w, y0 = h, x1 = -1, y1 = -1;
+                        for (int y = (int)(42 * s); y < (int)(63 * s); y++)
+                        {
+                            int from = -1, to = -1, n = 0;
+                            for (int x = (int)(80 * s); x < (int)(420 * s); x++) { var c = a.GetPixel(x, y); if (Math.Abs(c.R - red.R) + Math.Abs(c.G - red.G) + Math.Abs(c.B - red.B) < 24) { if (from < 0) from = x; to = x; n++; } }
+                            if (n < 60 * s) continue;
+                            x0 = Math.Min(x0, from); x1 = Math.Max(x1, to); y0 = Math.Min(y0, y); y1 = y;
+                        }
+                        return x1 < 0 ? System.Drawing.Rectangle.Empty : System.Drawing.Rectangle.FromLTRB(x0, y0, x1 + 1, y1 + 1);
+                    }
+                    Check(Label(shots[0]).IsEmpty && Label(shots[1]).IsEmpty, $"{page} {w}x{h}: no label for a version without suffix, nor for a local build");
+                    var box = Label(shots[2]);
+                    Check(box.Width > 100 * s && box.Right <= 330 * s && box.Top >= 43 * s && box.Bottom <= 61 * s, $"{page} {w}x{h}: the label is under the name ({box})");
+                    Check(places.Distinct().Count() == 1, $"{page} {w}x{h}: every link and button where it is without the label");
+                    foreach (var b in shots) b.Dispose();
+                }
+        }
+        finally { OpenSmash.Core.Updater.TestCurrent = null; }
+    }
+
     // (by hand: LAUNCHER_TEST_RENDER=<folder> draws the PROFILE page's column - the home page's before 0.6.0 - and the remap page off screen into PNGs)
     static void Render(string repo, string outDir)
     {
@@ -858,6 +927,7 @@ static partial class Tests
         for (int i = 0; i < hits.Count; i++)
             for (int j = i + 1; j < hits.Count; j++)
                 Check(!hits[i].R.IntersectsWith(hits[j].R), $"Storage: {hits[i].Id} and {hits[j].Id} do not overlap");
+        OwnCopyRowChecks(form, repo, Shot);   // (OwnCopyTests.cs)
         // (Settings > DLC, LauncherForm.Dlc.cs: none yet, then a made-up list of 99 and the answer of an add)
         Set("_settingsTab", Array.FindIndex((Array.ConvertAll((object[])type.GetField("_settingsTabs", flags)!.GetValue(form)!, t => (string)t.GetType().GetField("Name")!.GetValue(t)!)), n => n == "DLC"));
         Shot("settings-dlc-none.png", "settings");

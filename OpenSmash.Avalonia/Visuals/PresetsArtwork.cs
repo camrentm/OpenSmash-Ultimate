@@ -67,6 +67,7 @@ public sealed partial class ClassicSurface
     LaunchPreset PresetToPlay => _view != "presets" || IsInstaller || HasPrompt || Busy || !_built || _editRow != null || (_presetFocus == "" ? _presetFramed : _presetFocus) == "ps:new" ? null : _presets.Find(_presetEdit);
     void PresetPlay(LaunchPreset p)
     {
+        if (StartShut()) return;   // (ShaderProgress.cs)
         var missing = _modsChecked ? p.Mods.Where(m => ModByName(m) == null).ToList() : [];
         if (missing.Count > 0) { ShowPresetMissing(p.Id, missing); return; }
         if (_presets.Default != p.Id) { _presets.Default = p.Id; PresetsSave(); if (HasPrompt) return; }   // (it could not be saved)

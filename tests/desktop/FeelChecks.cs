@@ -133,9 +133,9 @@ static class FeelChecks
 
             // work that goes on rises into the help bar; only what got to its end is said to be done, and it goes by itself
             object? Job() => Get("_job");
-            s.ShaderActivity(true, ""); Frame(); typeof(ClassicSurface).GetField("_shaderFrac", Any)!.SetValue(s, .4f); Frame(); heard.Clear(); s.ShaderActivity(false, ""); Frame(.01);
+            ShaderBar.Show(s, .4f); Frame(); heard.Clear(); ShaderBar.Hide(s); Frame(.01);
             Check(!heard.Contains(MenuSound.Done) && Job() != null, "work that was broken off is not said to be done"); Frame(); Frame(); Check(Job() == null, "it leaves the help bar");
-            s.ShaderActivity(true, ""); Frame(); typeof(ClassicSurface).GetField("_shaderFrac", Any)!.SetValue(s, 1f); Frame(); heard.Clear(); s.ShaderActivity(false, ""); Frame(.01); Frame(.5);
+            ShaderBar.Show(s, 1f); Frame(); heard.Clear(); ShaderBar.Hide(s); Frame(.01); Frame(.5);
             Check(heard.Count(h => h == MenuSound.Done) == 1 && Job() != null, "work that got to its end is said to be done, with one sound"); Frame(2); Frame(); Check(Job() == null, "and leaves the help bar as well");
 
             s.SoundsOn = false; heard.Clear(); Frame(); Press(Key.Right); Press(Key.PageDown); Frame();

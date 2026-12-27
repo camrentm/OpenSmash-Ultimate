@@ -12,11 +12,11 @@ public static partial class GameLaunch
         Launch(command, logPath, nativeLog, null, null, cancellation);
 
     public static Task<int> Monitor(Command command, string logPath, Action ready,
-        string? nativeLog = null, CancellationToken cancellation = default, Unseen? unseen = null) =>
-        Launch(command, logPath, nativeLog, ready, unseen, cancellation);
+        string? nativeLog = null, CancellationToken cancellation = default, Unseen? unseen = null, Action<int>? process = null) =>
+        Launch(command, logPath, nativeLog, ready, unseen, cancellation, process);
 
     static async Task<int> Launch(Command command, string logPath, string? nativeLog,
-        Action? ready, Unseen? unseen, CancellationToken cancellation)
+        Action? ready, Unseen? unseen, CancellationToken cancellation, Action<int>? process = null)
     {
         // (off the window's thread: a complete save is read and written, and creating the process takes a moment)
         var child = await Task.Run(() =>
@@ -33,6 +33,7 @@ public static partial class GameLaunch
         }, cancellation);
         try
         {
+            process?.Invoke(child.Id);   // (Windows' event log names a crashed game by it: OpenSmash.Core FaultEvent.cs)
             LogWatch log = new(logPath), native = new(nativeLog);
             bool opened = false;
             while (true)
@@ -60,7 +61,7 @@ public static partial class GameLaunch
                 // elsewhere it takes this one's place)
                 if (exit != 0 || !log.Restarted || await Successor(command.Executable, child.Id) is not { } next) return exit;
                 log.Restarted = false;
-                child.Dispose(); child = next;
+                child.Dispose(); child = next; process?.Invoke(child.Id);
             }
         }
         finally { child.Dispose(); }
@@ -82,7 +83,7 @@ public static partial class GameLaunch
     sealed class LogWatch(string? path)
     {
         long _at; string _rest = "";
-        public bool Ready, Restarted;
+        public bool Ready, Restarted, Saving;
         public void Read()
         {
             if (path == null) return;
@@ -99,6 +100,7 @@ public static partial class GameLaunch
                     _at += n; string text = _rest + System.Text.Encoding.Latin1.GetString(part, 0, n);
                     Ready |= text.Contains("[gfx] window ready", StringComparison.Ordinal);
                     Restarted |= text.Contains("[settings] starting the game again", StringComparison.Ordinal);
+                    Saving |= text.Contains("[vulkan] closing: saving", StringComparison.Ordinal);
                     _rest = text[Math.Max(0, text.Length - 40)..];
                 }
             }

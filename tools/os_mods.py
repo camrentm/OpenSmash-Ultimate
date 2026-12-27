@@ -23,7 +23,8 @@
     os_mods.py hdr-update              install the pinned version (RESULT: updated, version), then apply
     os_mods.py hdr-setup               ARCropolis' HDR workspace made (HDR's folders alone), not made the active one: the
                                        launcher's Settings > Mods > HDR turned on (applies first when HDR isn't shown yet)
-    os_mods.py hdr-ready               whether HDR's plugins are ready to start it (RESULT: ready, reason, fix "build")
+    os_mods.py hdr-ready               whether HDR's plugins are ready to start it (RESULT: ready, reason, fix "build" or "turn-on", off)
+    os_mods.py hdr-turn-on             the plugins of hdr-ready's "off" run in HDR mode, and stay off in every other start
     os_mods.py hdr-only on|off         the launcher's HDR mode: ARCropolis' HDR workspace (HDR's folders alone) made
                                        the active one, or the one before it again (tools/arc_workspace.py); the
                                        switches and plugins stay as they are (RESULT: changed: applied the first time)
@@ -168,6 +169,8 @@ def url_thumb(url, cache, name, fetch=True):
         if not os.path.exists(dest) or os.path.getsize(dest) == 0:
             if not fetch or _no_answer:
                 return ""
+            import certs
+            certs.use_system()
             import urllib.error
             import urllib.request
             from PIL import Image
@@ -309,6 +312,8 @@ def status(tree, fetch=True):
             m["group_thumb"] = g["thumb"]
     with skyline.cached_inlining_only():   # (the page never waits on the compiler: the build asks it)
         data["needs_build"] = skyline.game_link_reason(tree.root) or ""
+        # (a hook of a plugin that's on is not in the game yet: the launcher offers no PLAY ANYWAY then)
+        data["must_update"] = bool(data["needs_build"]) and skyline.hooks_need_update(tree.root)
     # (Play without mods asks only for this one: 30 mods turned on but not built don't hold up the plain game)
     data["needs_build_vanilla"] = data["needs_build"] and (skyline.game_link_reason(tree.root, mods=False) or "")
     data["needs_refresh"] = skyline.plugin_refresh_reason(tree.root) or ""
@@ -367,7 +372,16 @@ def recomp_line_busy(line, root):
     return "recomp.py" in low and " all " in low and root in low
 
 
-def fetch_plugins(tree, every, log):
+def standard_wanted(tree):
+    """Whether a build of the game fetches the standard plugins that are missing: when something here can use them. Else it
+    builds what the folder has (Linux: "Update the game" put five plugins nobody asked for into a game without mods)."""
+    folder = std_plugins.folder(tree.root)
+    own = os.path.isdir(folder) and any(n.lower().endswith(".nro") and n not in std_plugins.PLUGINS for n in os.listdir(folder))
+    return skyline.standard_needed(tree.root) or own or bool(hdr.installed(tree))
+
+
+def fetch_plugins(tree, every, log, missing=True):
+    """missing False: only those that are an older release than the one pinned"""
     old = set(std_plugins.outdated(tree.root))   # (0.6.2: an older release - Smashline 1.6 - fetched again too)
     for name, plugin in std_plugins.PLUGINS.items():
         if plugin[5] != "runs":
@@ -375,7 +389,7 @@ def fetch_plugins(tree, every, log):
         have = os.path.exists(os.path.join(std_plugins.folder(tree.root), name))
         if name in old:
             log(f"{name}: an older release than OpenSmash's {plugin[0]}: fetching {plugin[0]}")
-        if every or not have or name in old:
+        if every or missing and not have or name in old:
             try:
                 std_plugins.fetch(tree.root, name, log)
             except SystemExit as e:   # (std_plugins.fetch says a refused download this way)
@@ -464,8 +478,12 @@ def main(argv):
                 hdr.make_workspace(tree, log)
             return result(True, version=hdr.installed(tree))
         if cmd == "hdr-ready":   # (0.6.2, before every HDR start: its plugins ready, or why not - the launcher builds then)
-            why = hdr.plugins_reason(tree)
-            return result(True, ready=why is None, reason=(why or {}).get("reason", ""), fix=(why or {}).get("fix", ""))
+            why = hdr.plugins_reason(tree) or {}
+            if hdr.installed(tree):
+                hdr.menu_files(tree, log)
+            return result(True, ready=not why, reason=why.get("reason", ""), fix=why.get("fix", ""), off=why.get("off", []))
+        if cmd == "hdr-turn-on":   # (the player's yes: a plugin HDR needs, turned off by hand, on for HDR alone)
+            return result(True, on=hdr.turn_on(tree, log))
         if cmd == "hdr-only":
             if len(argv) < 3 or argv[2] not in ("on", "off"):
                 raise mods.Error("hdr-only on|off")
@@ -528,8 +546,15 @@ def main(argv):
                 raise mods.Error("name the mod's folder")
             if CODE in argv[2:]:
                 raise mods.Error(f"{CODE_TITLE} are part of the game: turn them off instead")
+            targets = []
             for name in argv[2:]:
-                mods.remove_folder(os.path.join(tree.mods, name))
+                # (the name alone says that it is a folder of mods/: one that is a link to elsewhere is a mod too, and
+                # only the link is taken out, mods.remove_folder. Windows drops dots and spaces at a name's end)
+                if not name.strip(" .") or "/" in name or "\\" in name or os.path.splitdrive(name)[0]:
+                    raise mods.Error(f"invalid mod folder name: {name!r}")
+                targets.append(os.path.join(tree.mods, name))
+            for path in targets:
+                mods.remove_folder(path)
             tree.save(tree.load())
             mods.apply(tree, log)
             return result(True)
@@ -550,11 +575,16 @@ def main(argv):
             skyline.sync(tree.root, log, skyline.build_jobs())
             skyline.cache_mod_plugins(tree.root, skyline.build_jobs(), log)
             skyline.probe_and_apply(tree.root, log)
-            return result(True)
+            # (the test start listed the plugins' hooks: one that is not in the game needs the update, and "refreshed"
+            # alone read as if all was done)
+            if not skyline.hooks_need_update(tree.root):
+                return result(True)
+            log("a plugin's hook is not in the game yet: updating the game")
+            cmd = "build"
         if cmd == "build":
             if recomp_busy():
                 raise mods.Error("plugins are already being built into the game")
-            fetch_plugins(tree, False, log)
+            fetch_plugins(tree, False, log, missing=standard_wanted(tree))
             code = skyline.build(tree.root, skyline.build_jobs(), log)
             if code:
                 raise mods.Error("the plugin build stopped")

@@ -239,7 +239,7 @@ class StackLandingTests(unittest.TestCase):
 
     def skip_program(self):
         skip = block('/* SSBU_VK_SKIP_PIPE: record sums', 'static DWORD WINAPI maker_main')
-        return PRELUDE + skip + r'''
+        return PRELUDE + 'static unsigned lost_driver = 0x80015a;\n' + skip + r'''
 static const char *cache_dir(void) { const char *d = getenv("TEST_CACHE_DIR"); return d ? d : "."; }
 int main(void) {
     int a = pipe_skip_listed(0x1a2b3c4d, 0, 0), b = pipe_skip_listed(5, 0x0123456789abcdefull, 0),
@@ -265,27 +265,85 @@ int main(void) {
         with tempfile.TemporaryDirectory() as cache:
             with open(os.path.join(cache, 'vulkan_skip_auto.txt'), 'w') as f:
                 f.write('1a2b3c4d\n\nnot hex\n')
-            run = self.build_and_run(self.skip_program(), {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache})
+            old = {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache, 'SSBU_VK_LOAD_ALL': '0'}
+            run = self.build_and_run(self.skip_program(), old)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertEqual(run.stdout.split(), ['1', '1', '0', '0', '0', '0'])
             self.assertIn('crashed on before are left out', run.stderr)
-            run = self.build_and_run(self.skip_program(), {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache, 'SSBU_VK_AUTO_SKIP': '0'})
+            run = self.build_and_run(self.skip_program(), {**old, 'SSBU_VK_AUTO_SKIP': '0'})
             self.assertEqual(run.stdout.split(), ['0', '0', '0', '0', '0', '0'])
+
+    def test_old_auto_skip_file_is_not_read_with_every_shader_loaded(self):
+        # (0.6.4) what it names is made again, and it stays as it was; this driver version's own list is read, another's is not,
+        # and what the player set by hand (SSBU_VK_SKIP_PIPE) counts as ever
+        with tempfile.TemporaryDirectory() as cache:
+            old = os.path.join(cache, 'vulkan_skip_auto.txt')
+            with open(old, 'w') as f:
+                f.write('1a2b3c4d\n0123456789abcdef\n')
+            with open(os.path.join(cache, 'vulkan_skip_80015b.txt'), 'w') as f:
+                f.write('1a2b3c4d\n')
+            run = self.build_and_run(self.skip_program(), {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache})
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertEqual(run.stdout.split(), ['0', '0', '0', '0', '0', '0'])
+            self.assertEqual(run.stderr.count('is not read any more'), 1)
+            self.assertNotIn('are left out', run.stderr)
+            run = self.build_and_run(self.skip_program(), {'SSBU_VK_SKIP_PIPE': '1a2b3c4d', 'TEST_CACHE_DIR': cache})
+            self.assertEqual(run.stdout.split(), ['1', '1', '0', '0', '0', '0'])
+            with open(os.path.join(cache, 'vulkan_skip_80015a.txt'), 'w') as f:
+                f.write('0123456789abcdef\n')
+            run = self.build_and_run(self.skip_program(), {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache})
+            self.assertEqual(run.stdout.split(), ['1', '0', '1', '0', '0', '0'])
+            with open(old) as f:
+                self.assertEqual(f.read(), '1a2b3c4d\n0123456789abcdef\n')
+
+    def test_a_draw_does_not_give_the_driver_what_was_passed_over(self):
+        # (0.6.4) the preparation's list (<list>.passed-over: guilty_sums), asked for by a draw of the game's own: a pipeline by its sum,
+        # also by the shipped record's (Z24S8, drawn as D32S8 on a card without it), a compute program by its hash
+        guilty = block('static int compute_guilty(u64 hash) {', '/* One record made')
+        run = self.build_and_run(PRELUDE + r'''
+typedef enum { VK_FORMAT_D24_UNORM_S8_UINT = 129, VK_FORMAT_D32_SFLOAT_S8_UINT = 130 } VkFormat;
+typedef struct Pipe { struct { VkFormat depth; } key; struct { u64 hash; } wvs, wps; u32 is; } Pipe;
+static VkFormat warm_z24 = VK_FORMAT_D32_SFLOAT_S8_UINT;
+static u64 guilty_sums[4];
+static u32 nguilty;
+static u32 pipe_sum(const Pipe *e) { return e->is + (e->key.depth == VK_FORMAT_D24_UNORM_S8_UINT ? 0x1000 : 0); }
+''' + guilty + r'''
+int main(void) {
+    Pipe a = {{VK_FORMAT_D32_SFLOAT_S8_UINT}, {1}, {2}, 0x831aa03d}, b = a, c = a;
+    b.is = 0x500; c.is = 7;
+    printf("%d ", draw_guilty(&a, pipe_sum(&a)));
+    guilty_sums[0] = 0x831aa03d; guilty_sums[1] = 0x1500; guilty_sums[2] = 0x628b1312ccf3cda6ull; nguilty = 3;
+    printf("%d %d %d ", draw_guilty(&a, pipe_sum(&a)), draw_guilty(&b, pipe_sum(&b)), draw_guilty(&c, pipe_sum(&c)));
+    warm_z24 = VK_FORMAT_D24_UNORM_S8_UINT;
+    printf("%d %d %d\n", draw_guilty(&b, pipe_sum(&b)), compute_guilty(0x628b1312ccf3cda6ull), compute_guilty(0x628b1312ccf3cda7ull));
+    return 0;
+}
+''')
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(run.stdout.split(), ['0', '1', '1', '0', '0', '1', '0'])
+        self.assertEqual(run.stderr.count('the draw is skipped'), 2)
+        for start, asked, given in (('static void pipe_make(Pipe *e) {', 'draw_guilty(e, sum)', 'guarded_graphics_pipeline('),
+                                    ('static void shader_make(VShader *s, const char *hlsl) {', 'compute_guilty(s->hash)', 'guarded_compute_pipeline(')):
+            made = block(start, '\n}\n')
+            self.assertLess(made.index(asked), made.index(given))
 
     def test_auto_skip_names_the_faulting_threads_pipeline(self):
         # The crash of 2026-12-24: four warm threads were making pipelines, so nothing was written. The compiler runs
         # on the thread that asked: the faulting thread's own pipeline is written; a thread of the driver's own with
-        # several being made, nothing; with one being made, that one (as before).
+        # several being made, nothing; with one being made, that one (as before). With every shader loaded only one a draw
+        # asked for: the preparation finds its own.
         making = block('/* What each compiling thread is making', 'static DWORD WINAPI maker_main')
         note = block('extern unsigned long rt_crash_thread;', 'static char warm_marker')
-        program = PRELUDE + "#include <string.h>\n#include <stdint.h>\n" + making + r'''
+        program = PRELUDE + "#include <string.h>\n#include <stdint.h>\nstatic unsigned lost_driver = 0x80015a;\n" + making + r'''
 static const char *cache_dir(void) { return getenv("TEST_CACHE_DIR"); }
 unsigned long rt_crash_thread;
+static int load_all(void) { return strcmp(getenv("SSBU_VK_LOAD_ALL"), "0") != 0; }
+static int pass_apart(void) { return 0; }
 ''' + note + r'''
 static HANDLE go;
 static volatile LONG ready;
 static DWORD WINAPI maker(void *arg) {
-    making_begin(MAKING_WARM_PIPE, (u32)(uintptr_t)arg, 1, 2);
+    making_begin(atoi(getenv("DRAWN")) ? MAKING_PIPE : MAKING_WARM_PIPE, (u32)(uintptr_t)arg, 1, 2);
     InterlockedIncrement(&ready);
     WaitForSingleObject(go, INFINITE);
     making_end();
@@ -307,12 +365,14 @@ int main(void) {
     return 0;
 }
 '''
-        for makers, crashed, written in (('4', 'own', '11eb4d69\n'), ('4', 'drivers', ''), ('1', 'drivers', '55e2752b\n')):
+        for makers, crashed, every, drawn, written in (('4', 'own', '0', '0', '11eb4d69\n'), ('4', 'drivers', '0', '0', ''), ('1', 'drivers', '0', '0', '55e2752b\n'),
+                                                       ('4', 'own', '1', '0', ''), ('1', 'drivers', '1', '0', ''), ('4', 'own', '1', '1', '11eb4d69\n')):
             with tempfile.TemporaryDirectory() as cache:
-                run = self.build_and_run(program, {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache, 'MAKERS': makers, 'CRASHED': crashed})
+                run = self.build_and_run(program, {'SSBU_VK_SKIP_PIPE': '', 'TEST_CACHE_DIR': cache, 'MAKERS': makers, 'CRASHED': crashed,
+                                                   'SSBU_VK_LOAD_ALL': every, 'DRAWN': drawn})
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                path = Path(cache) / 'vulkan_skip_auto.txt'
-                self.assertEqual(path.read_text() if path.exists() else '', written, (makers, crashed))
+                path = Path(cache) / ('vulkan_skip_auto.txt' if every == '0' else 'vulkan_skip_80015a.txt')
+                self.assertEqual(path.read_text() if path.exists() else '', written, (makers, crashed, every, drawn))
 
 
 if __name__ == '__main__':

@@ -15,7 +15,8 @@ public sealed partial class ClassicSurface
     static string WayInto(string menu) => menu.EndsWith("/code") ? "play:room:join" : PanelOf(menu) == "hdr" ? "hdr:room" : "play:" + PanelOf(menu) + ":room";
     static string MenuKind(string menu) => menu.EndsWith("/code") ? "join" : menu.EndsWith("/room") ? "room" : menu;
 
-    PlayMenu? MenuOf(string id, PlayMenu[] menus)
+    PlayMenu? MenuOf(string id, PlayMenu[] menus) => RoomMenuOf(id, menus) is { } menu ? WhileShut(menu) : null;   // (ShaderProgress.cs)
+    PlayMenu? RoomMenuOf(string id, PlayMenu[] menus)
     {
         if (menus.FirstOrDefault(m => m.Id == PanelOf(id)) is not { } panel) return null;
         if (id == panel.Id) return panel;
@@ -145,7 +146,7 @@ public sealed partial class ClassicSurface
         if (OpenSmash.Core.PrivatePlay.FindCode(copied) is { } code) { _roomTyped = ""; RoomType(code); return; }
         _roomSays = "There is no room code to paste. Copy it first."; _hover = ""; _sel = 1; Refuse(Key.Right); InvalidateVisual();
     }
-    void RoomGo() { if (RoomRight()) ActionRequested?.Invoke("room:join"); }
+    void RoomGo() { if (!StartShut() && RoomRight()) ActionRequested?.Invoke("room:join"); }
 
     bool ActivateRoom(string id)
     {

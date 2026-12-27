@@ -172,11 +172,66 @@ static void add_inline_hook(u64 at, u64 callback, InlineNative *native, u64 arg)
     note_inline_point(at);
 }
 
+/* Whether this build of the game runs an inline hook at `at`: the module's list of the points its C was written
+ * with (build/<module>/inline_hooks.txt, tools/recomp.py). 1 also when there is no list to say (another way of
+ * building it, a build from before the list). */
+static int inline_point_built(u64 at) {
+    static struct { char module[64]; u64 *at; u32 n; int known; } lists[16];
+    static u32 lists_n;
+    static SRWLOCK lock = SRWLOCK_INIT;
+    char where[96];
+    rt_describe(at, where, sizeof where);
+    char *plus = strchr(where, '+');
+    if (!plus || strncmp(plus, "+0x", 3) || plus - where >= (ptrdiff_t)sizeof lists[0].module) return 1;
+    *plus = 0;
+    u64 offset = strtoull(plus + 3, NULL, 16);
+    int built = 1;
+    AcquireSRWLockExclusive(&lock);
+    u32 i = 0;
+    while (i < lists_n && strcmp(lists[i].module, where)) i++;
+    if (i == lists_n && lists_n < sizeof lists / sizeof *lists) {
+        char path[1200], line[64];
+        snprintf(lists[i].module, sizeof lists[i].module, "%s", where);
+        snprintf(path, sizeof path, "%s/../../build/%s/inline_hooks.txt", rt_data_dir, where);
+        FILE *f = fopen(path, "r");
+        if (!f) {
+            snprintf(path, sizeof path, "%s/../../build/nro/%s/inline_hooks.txt", rt_data_dir, where);
+            f = fopen(path, "r");
+        }
+        lists[i].known = f != NULL;
+        while (f && fgets(line, sizeof line, f)) {
+            if (!(lists[i].n & 255)) {
+                u64 *more = realloc(lists[i].at, (lists[i].n + 256) * sizeof *more);
+                if (!more) { lists[i].known = 0; break; }
+                lists[i].at = more;
+            }
+            lists[i].at[lists[i].n++] = strtoull(line, NULL, 16);
+        }
+        if (f) fclose(f);
+        lists_n++;
+    }
+    if (i < lists_n && lists[i].known) {
+        built = 0;
+        for (u32 k = 0; k < lists[i].n && !built; k++) built = lists[i].at[k] == offset;
+    }
+    ReleaseSRWLockExclusive(&lock);
+    return built;
+}
+
 HLE(A64InlineHook) {
     char a[96], b[96], s[96];
     u64 at = c->x[0], site = cave_site(at);
     LOG("A64InlineHook at %s -> %s%s%s", rt_describe(at, a, sizeof a), rt_describe(c->x[1], b, sizeof b),
         site ? ": a code cave, so at the call that branches to it, " : "", site ? rt_describe(site, s, sizeof s) : "");
+    if (!inline_point_built(site ? site : at)) {
+        /* (0.6.4-rc.3: the Training Modpack added to an installed game, started without the update: its hook never
+         * ran, what it makes was missing, and the log did not say why) */
+        char who[96];
+        size_t n = plugin_of(c->x[1], who, sizeof who);
+        LOG("plugin %.*s: its hook at %s is NOT in this build of the game and never runs: update the plugins once "
+            "(Mods > REBUILD PLUGINS, or UPDATE PLUGINS at Play)", n ? (int)n : 1, n ? who : "?",
+            rt_describe(site ? site : at, a, sizeof a));
+    }
     add_inline_hook(site ? site : at, c->x[1], NULL, 0);
 }
 
@@ -1742,6 +1797,8 @@ static u64 ui_path_original;
 static void ui_path(Cpu *c) {
     u64 h = c->x[0] & 0xFFFFFFFFFFull;
     int color = (int)c->x[1];
+    void shaders_picture(unsigned long long chara, unsigned colour, unsigned kind);   /* hle_fight_test.c */
+    shaders_picture(h, (unsigned)color, (unsigned)c->x[2]);
     bench_note("portrait path asked");
     for (u32 i = 0; i < redirect_n; i++) {
         Redirect *r = &redirects[i];
@@ -1911,7 +1968,10 @@ void skyline_load_plugins(Cpu *c) {
         ui_path_original = rt_hook_function(MAIN_BASE + UI_PATH, rt_native(ui_path, "csk portrait paths"));
         return;
     }
-    if (!f) return;
+    if (!f) {   /* (no plugins: only for the select screens' choices, shaders_picture) */
+        ui_path_original = rt_hook_function(MAIN_BASE + UI_PATH, rt_native(ui_path, "csk portrait paths"));
+        return;
+    }
     const char *q = getenv("SSBU_SKYLINE_LOG");
     quiet = q && *q == '0';
     u64 saved[31];
@@ -1928,7 +1988,10 @@ void skyline_load_plugins(Cpu *c) {
     /* The real Smashline among the plugins (a standard plugin, tools/skyline.py): it hooks what the
      * native one would, so the native one stays out */
     int real_smashline = 0;
-    while (fgets(line, sizeof line, f)) { line[strcspn(line, "\r\n#")] = 0; if (!strcmp(line, "smashline")) real_smashline = 1; }
+    while (fgets(line, sizeof line, f)) {   /* ("smashline_": the same one, placed a second time - tools/skyline.py shipped_name) */
+        line[strcspn(line, "\r\n#")] = 0;
+        if (!strncmp(line, "smashline", 9) && !line[9 + strspn(line + 9, "_")]) real_smashline = 1;
+    }
     rewind(f);
     if (real_smashline) LOG("the real Smashline is listed: the native one is left out");
     for (u32 k = 0; k < NFACTORIES && !real_smashline; k++) {
@@ -1974,6 +2037,13 @@ void skyline_load_plugins(Cpu *c) {
     while (fgets(line, sizeof line, f) && count < 64) {
         line[strcspn(line, "\r\n#")] = 0;
         if (!*line) continue;
+        /* (HDR's console launcher and updater (hdr_launcher_react), there when HDR's package was put into mods by hand; known by the
+         * name inside the plugin, not its file's or folder's: any hdr_launcher..., another version or a second copy too. It asks for a web page that only a console shows, and from the second
+         * start on ended the game while it cleared that page's folder on the SD card. tools/hdr.py's own install leaves it out too) */
+        if (!strncmp(line, "hdr_launcher", 12)) {
+            fprintf(stderr, "[skyline] plugin %s: HDR's updater for the console, not started (HDR itself is not affected; OpenSmash can install and update HDR)\n", line);
+            continue;
+        }
         u64 base = rt_load_nro_named(c, line);
         if (!base) { fprintf(stderr, "[skyline] plugin %s is not recompiled into this build: left out\n", line); missing++; continue; }
         snprintf(names[count], sizeof names[count], "%s", line);

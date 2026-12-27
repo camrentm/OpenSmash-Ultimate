@@ -251,15 +251,22 @@ public sealed partial class MainWindow
     /// exit code when it crashed without writing one (OpenSmash.Core ExitCodeReport), sent as the WinForms launcher sends
     /// them: signed in only, config/crash_reports.txt "off" stops it, the same size caps and scrubbing. This launcher sent
     /// none before: OPENSMASH_EXIT_REPORT=0 keeps it so.</summary>
-    internal async Task<bool> AccountCrashReport(string root, DateTime started, int exit, string log)
+    internal async Task<bool> AccountCrashReport(string root, DateTime started, int exit, string log, int? pid = null)
     {
         if (_backgroundActions && BetaReport.Active)
         {   // (a pre-release: everything of the session in the test data's own place, signed in or not)
-            await BetaReport.AfterGameAsync(root, started, exit, Updater.InstalledCommit(root), new[] { _account?.Me?.Username }, s => Updater.Log(root, s), log);
+            await BetaReport.AfterGameAsync(root, started, exit, Updater.InstalledCommit(root), new[] { _account?.Me?.Username }, s => Updater.Log(root, s), log, pid: pid);
             return false;
         }
+        // (the session's performance summary: aggregates only, signed in only, from Windows only as ever; config/telemetry.txt "off" stops it)
+        var perf = OperatingSystem.IsWindows() && _account != null && AccountMode ? PerfReport.SendIfAnyAsync(_account, root, started, Updater.InstalledCommit(root), s => Updater.Log(root, s)) : Task.FromResult(false);
+        try { return await SendCrashReport(root, started, exit, log, pid); } finally { await perf; }
+    }
+
+    async Task<bool> SendCrashReport(string root, DateTime started, int exit, string log, int? pid)
+    {
         if (!ExitCodeReport.On(Environment.GetEnvironmentVariable(ExitCodeReport.Variable)) || _account == null || !AccountMode) return false;
-        try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), BuildCommit.Reported(root), s => Updater.Log(root, s), exit, log); }
+        try { return await CrashReport.SendIfAnyAsync(_account, root, started, CrashReportsOn(root), BuildCommit.Reported(root), s => Updater.Log(root, s), exit, log, pid); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException or AccountException) { Updater.Log(root, "crash report not sent: " + e.Message); return false; }
     }
 

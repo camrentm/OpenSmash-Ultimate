@@ -72,13 +72,35 @@ The settings are kept in files: `display.ini`, `controllers.ini` and the `online
 
 ## Controls
 
-The keyboard plays as player 1, together with player 1's pad if there is one. By default it plays like a leverless controller, with the logic of [HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move and <kbd>Shift</kbd> is the modifier. **Controllers → Keyboard controls** in the [settings](#settings) switches to the [standard controls](#standard-keyboard-controls) (arrow keys) or Smash Flash 2's.
+The keyboard plays as player 1, together with player 1's pad if there is one. These are its default keys; change any of them in the [settings](#settings) (**Controllers → Keyboard keys...**) or in the `[keyboard]` section of [`controllers.ini`](#controllersini):
 
-If OpenSmash already saved your keyboard settings, an update keeps the controls you had: choose **Leverless (WASD)** there to switch.
+| Switch button | Keyboard |
+| :--- | :--- |
+| Left stick | Arrow keys |
+| A / B / X / Y | <kbd>Z</kbd> / <kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> |
+| L / R | <kbd>A</kbd> / <kbd>S</kbd> |
+| ZL / ZR | <kbd>Q</kbd> / <kbd>W</kbd> |
+| + / − | <kbd>Enter</kbd> / <kbd>Backspace</kbd> |
+| Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
+| Walk (left stick part way) | Hold <kbd>Shift</kbd> with the arrow keys |
+
+An arrow key pushes the stick all the way at once, which the game takes as a flick: your fighter dashes, and down drops through a platform. Hold <kbd>Shift</kbd> (the `WALK` key) to push it part way instead: sideways walks and gives tilt attacks with A, down crouches on a platform without dropping through.
+
+**Controllers → Keyboard controls** in the settings switches to the [leverless controls](#leverless-keyboard-controls) (<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>) or Smash Flash 2's.
+
+#### Other keys
+
+| Key | What it does |
+| :--- | :--- |
+| <kbd>Esc</kbd> | Opens or closes the [settings](#settings). |
+| <kbd>F1</kbd> | Shows or hides the overlay: frame rate and, online, the connection. |
+| <kbd>F2</kbd> | Shows more details, including the connected pads. |
+| <kbd>F3</kbd> | Takes a screenshot. |
+| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Switches between a window and full screen. |
 
 #### Leverless keyboard controls
 
-These are the default keys. Change any of them in the settings (**Controllers → Keyboard keys...**) or in the `[leverless]` section of [`controllers.ini`](#controllersini):
+**Controllers → Keyboard controls → Leverless (WASD)** plays like a leverless controller, with the logic of [HayBox](https://github.com/JonnyHaystack/HayBox)'s Ultimate mode: <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move and <kbd>Shift</kbd> is the modifier. It has keys of its own; change any of them in the settings (**Controllers → Keyboard keys...**) or in the `[leverless]` section of [`controllers.ini`](#controllersini):
 
 | Switch button | Keyboard |
 | :--- | :--- |
@@ -101,32 +123,6 @@ HayBox has a second modifier, `MODY`, with no key by default. Give it one and th
 On Windows, tapping <kbd>Shift</kbd> five times in a row asks to turn on Sticky Keys: turn that shortcut off in Windows' accessibility settings, or move `MODX` to another key.
 
 Many keyboards can't report some sets of three or more keys held together. If a combination doesn't come out, move one of its keys.
-
-#### Standard keyboard controls
-
-**Controllers → Keyboard controls → Standard** has keys of its own, in the `[keyboard]` section of `controllers.ini`:
-
-| Switch button | Keyboard |
-| :--- | :--- |
-| Left stick | Arrow keys |
-| A / B / X / Y | <kbd>Z</kbd> / <kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd> |
-| L / R | <kbd>A</kbd> / <kbd>S</kbd> |
-| ZL / ZR | <kbd>Q</kbd> / <kbd>W</kbd> |
-| + / − | <kbd>Enter</kbd> / <kbd>Backspace</kbd> |
-| Right stick | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
-| Walk (left stick part way) | Hold <kbd>Shift</kbd> with the arrow keys |
-
-An arrow key pushes the stick all the way at once, which the game takes as a flick: your fighter dashes, and down drops through a platform. Hold <kbd>Shift</kbd> (the `WALK` key) to push it part way instead: sideways walks and gives tilt attacks with A, down crouches on a platform without dropping through.
-
-#### Other keys
-
-| Key | What it does |
-| :--- | :--- |
-| <kbd>Esc</kbd> | Opens or closes the [settings](#settings). |
-| <kbd>F1</kbd> | Shows or hides the overlay: frame rate and, online, the connection. |
-| <kbd>F2</kbd> | Shows more details, including the connected pads. |
-| <kbd>F3</kbd> | Takes a screenshot. |
-| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Switches between a window and full screen. |
 
 <details>
 <summary><strong>Keys for troubleshooting</strong></summary>
@@ -193,6 +189,7 @@ The first time the game starts, it writes **`controllers.ini`** into the OpenSma
 | `deadzone` | How much of the stick's travel around the centre is ignored, 0–50 percent. | `0` |
 | `rumble` | Rumble strength, 0–100 percent. `0` turns it off. (In `[general]`: `0` turns rumble off for every controller, `1` leaves each at its own strength.) | `100` (`1` in `[general]`) |
 | `trigger_threshold` | How far a trigger must be pulled to press ZL or ZR, 1–99 percent. (On a GameCube controller, the game itself decides how far L and R are pulled.) | `25` |
+| `left_calibration`, `right_calibration` | A stick's own centre and reach (`centre x, centre y, left, right, up, down`), for one that drifts or stops short of the edge. Measured and written by Settings, Controllers, Customize controller, Sticks, "Calibrate sticks"; kept in that pad's own section. That stick then takes no range (`outer_zone`) on top. `none`: as the pad reports it. A GameCube adapter in Wii U mode has "Recalibrate sticks" there instead. | none |
 | `stick_taunts` | `on`: the left stick's four directions (past half way) press the D-pad's buttons, the taunts, and the stick no longer moves; meant to go with `dpad_moves = on`. Also in Settings, Controllers, "Stick taunts". | `off` |
 | `dpad_moves` | `on`: the D-pad drives the left stick (full tilt: tap to walk, double-tap to dash; with the stick, the larger wins) and stops pressing its own buttons, the taunts. Also in Settings, Controllers, "D-pad moves". | `off` |
 | *remaps* | `<Switch button> = <pad control>`, for example `ZR = rightshoulder`. The file lists every name. | |
@@ -200,7 +197,7 @@ The first time the game starts, it writes **`controllers.ini`** into the OpenSma
 The file has these sections:
 
 - **`[general]`** holds `keyboard_player`, `background`, `rumble` (on or off for every controller) and `gc_switch` (`1`, the default: a GameCube adapter's sticks and triggers are scaled as a Switch console scales them, with no dead zone; `0`: the earlier scaling. The settings menu's Controllers page has it as *GameCube adapter sticks*; the environment variable `SSBU_GC_SWITCH=0` or `1` overrides the file).
-- **`[keyboard]`**'s `movement = ssf2` makes the arrow keys move as in Super Smash Flash 2: a key walks, the same key again quickly dashes, down crouches and again quickly drops through a platform, A just after a direction key is a smash attack, and up is a full hop (held) or a short hop (tapped), with A or B in it an up smash or up special; the d-pad's up key taunts in the direction held. `movement = leverless` (the default) plays as a [leverless controller](#leverless-keyboard-controls), on the keys of `[leverless]`. `movement = full` pushes the stick fully at once. A file from an older version that has keys in `[keyboard]` and no `movement` line plays as `full`. `SSBU_KEYBOARD_MOVEMENT=ssf2`, `leverless` or `full` overrides it.
+- **`[keyboard]`**'s `movement = ssf2` makes the arrow keys move as in Super Smash Flash 2: a key walks, the same key again quickly dashes, down crouches and again quickly drops through a platform, A just after a direction key is a smash attack, and up is a full hop (held) or a short hop (tapped), with A or B in it an up smash or up special; the d-pad's up key taunts in the direction held. `movement = leverless` plays as a [leverless controller](#leverless-keyboard-controls), on the keys of `[leverless]`. `movement = full` (the default) pushes the stick fully at once. `SSBU_KEYBOARD_MOVEMENT=ssf2`, `leverless` or `full` overrides it.
 - **`[keyboard]`** holds the keyboard's keys: `<Switch button> = <key>`, for example `A = Space` or `LSTICK_LEFT = A`. The buttons are `A B X Y L R ZL ZR PLUS MINUS LSTICK RSTICK` (the last two: the sticks' clicks) and the d-pad's `UP DOWN LEFT RIGHT`; the sticks' directions are `LSTICK_LEFT LSTICK_UP LSTICK_RIGHT LSTICK_DOWN` and the same with `RSTICK_`; `WALK` (default `Shift`) is held to push the left stick part way. A key is a letter or digit, `Left Up Right Down Enter Backspace Space Tab Shift Ctrl Alt`, `F1`–`F12`, `Num0`–`Num9` (the number pad), `Comma Period Slash Semicolon Quote LBracket RBracket Backslash Minus Equals Grave`, `0x` and a Windows virtual-key code, or `none`; list several with commas (`A = Z, Space`). Removing a line puts that key's default back. An ssbu-recomp `[keyboard]` section carries over as it is (its `STICK_L` / `STICK_R` are `LSTICK` / `RSTICK`); its `movement = ssf2` is kept in the file but has no effect here yet.
 - **`[leverless]`** holds the keys of `movement = leverless`, named as in `[keyboard]`, with `MODX` and `MODY` (no key by default) in place of `WALK`.
 - **`[players]`** reserves a player for one pad, for example `2 = DualSense Wireless Controller` (the settings' **Player** row writes the pad's GUID there). The log names every pad as it connects, with its type and GUID.
@@ -220,11 +217,10 @@ rumble = 60
 style = gamecube
 ```
 
-And, with the standard controls, to move with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> and jump with <kbd>Space</kbd>, with L and R (on <kbd>A</kbd> and <kbd>S</kbd> by default) and ZR (on <kbd>W</kbd>) moved out of the way:
+And to move with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> and jump with <kbd>Space</kbd>, with L and R (on <kbd>A</kbd> and <kbd>S</kbd> by default) and ZR (on <kbd>W</kbd>) moved out of the way:
 
 ```ini
 [keyboard]
-movement = full
 LSTICK_LEFT = A
 LSTICK_UP = W
 LSTICK_RIGHT = D
@@ -268,7 +264,7 @@ The first start also writes **`display.ini`**, which sets how the game starts. T
 | `ui_language` | Launcher and external menu language: `auto` (system UI language), `en`, `zh-CN`, `ja`, `ko`, `es`, `fr`, or `de`. Missing translations use English. Change it in launcher Settings > Game or external menu Game > Interface language. Independent of game text and its firmware fonts. `SSBU_UI_LANGUAGE` overrides it for one process. See [UI languages](LOCALIZATION.md). | `auto` |
 | `language` | The game's language: `auto` (the language Windows shows its menus in), or one of `ja`, `en-US`, `en-GB`, `fr`, `fr-CA`, `de`, `it`, `es`, `es-419`, `zh-Hans`, `zh-Hant`, `ko`, `nl`, `ru`. A language the game doesn't have plays in English. Chinese, Japanese and Korean text needs your console's firmware fonts. Read when the game starts; the settings menu's Game page changes it. `SSBU_LANGUAGE` overrides it. | `auto` |
 | `volume` | The game's whole sound, from `0` (silent) to `100`, over the game's own sound settings. The settings menu's Game page changes it while you play. `SSBU_VOLUME` overrides it. | `100` |
-| `overlay` | `1` shows the frame rate in the corner from the start (<kbd>F1</kbd> shows or hides it while playing); `2` also shows the details that <kbd>F2</kbd> adds. | `0` |
+| `overlay` | `1` shows the frame rate in the corner from the start (<kbd>F1</kbd> shows or hides it while playing); `2` also shows the details that <kbd>F2</kbd> adds. | `1` |
 | `gpu` | Which graphics card draws the game. `auto`: the fastest; on a laptop with two, the NVIDIA or AMD one rather than the processor's own. Or part of a card's name, such as `nvidia`, `radeon` or `intel`. `build\play.log` lists the cards found (a `[gfx] graphics cards` line). | `auto` |
 | `render_scale` | How many times bigger than 1920 × 1080 the game draws its picture, in each direction: a number from `0.5` to `4`, or `auto`. `auto` matches the picture to the screen when the game starts, for example 1.33 (2560 × 1440) on a 1440p monitor with `window = borderless`; it never goes below 1. A picture bigger than the window is shrunk to fit, which smooths edges (`2` on a 1440p monitor). Each step up costs the graphics card more: `2` draws four times the pixels and needs about 200 MB more graphics memory. | `1` |
 | `aspect` | The picture shape, for wider monitors: `16:9` (the game as made), `auto` (your monitor's), `21:9` (any 21:9 monitor: 2560 × 1080, 3440 × 1440, 3840 × 1600) or `32:9` (the widest). Wider shows more of the fight at the sides without stretching it, and the fight itself stays exactly what 16:9 has. The damage meters stay in the middle; menus and panels that sit against a side of the screen (the pause menu, the timer, Training's panels) move to that side of the picture. Online matches are played at 16:9 (the settings' Experimental tab can keep the shape online, for testing only). Not on macOS yet. The settings' Display page has it as **Aspect ratio**, and changes it without a restart; `SSBU_ASPECT` overrides it. See [Ultrawide](ULTRAWIDE-CONTEXT.md) for the words. | `16:9` |
@@ -282,7 +278,7 @@ A `display.ini` written by an older OpenSmash has no `gpu`, `render_scale` or `r
 
 The game's graphics programs (*shaders*) are prepared the first time each one is used, so a new effect can show a moment late, or stutter, the first time you see it. OpenSmash keeps every prepared shader in `dump\shadercache\` and loads them in the background each time the game starts, so each stutter happens only once.
 
-To prepare them all before playing, double-click **`python tools\shader_aot.py`** (the launcher also offers it after the install). It runs at low priority so the PC stays usable, and shows a progress bar with the time left. A first run compiles about 40,000 shaders: about half an hour on a 16-thread processor, an hour or two on a 4- to 8-thread one. You can close it at any time and start it again later; what's done stays done, so a later run takes minutes. It needs Python and Visual Studio, as for [building](BUILDING.md).
+To prepare them all before playing, double-click **`python tools\shader_aot.py`** (the launcher also offers it after the install). It runs at low priority so the PC stays usable, and shows a progress bar with the time left. A first run takes 2 to 20 minutes on most PCs (about 3 on a 16-thread processor, 10 on an 8-thread one), longer on a slow one. You can close it at any time and start it again later; what's done stays done, so a later run takes minutes. It needs Python and Visual Studio, as for [building](BUILDING.md).
 
 ## Playing with yuzu-compatible clients (Windows)
 

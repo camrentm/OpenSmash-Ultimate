@@ -63,17 +63,18 @@ public sealed partial class ClassicSurface
         }
         return _space.Free;
     }
-    // With Save disk space (by itself in a new install), kept for a while: the drive and Windows are asked, and the page is painted often.
-    static (string At, long When, int Gb) _slim = ("", 0, 0);
-    static int SlimSpace(OpenSmash.Core.Project? project)
+    /// <summary>what a new build asks for, in GB: the installers' own figures (OpenSmash.Core DiskSpace.cs, tools/mac/install_mac.py, tools/linux/install_linux.py)</summary>
+    static int BuildSpace(OpenSmash.Core.Project? project, bool saving = true, string? at = null)
     {
-        string at = project?.Root ?? ""; long now = Environment.TickCount64;
-        if (_slim.Gb == 0 || _slim.At != at || now - _slim.When > 10000)
-            _slim = (at, now, (int)OpenSmash.Core.DiskSpace.SetupNeedGb(project == null || OpenSmash.Core.DiskSpace.Compresses(at), project != null && OpenSmash.Core.DiskSpace.SlowCompiler(at)));
-        return _slim.Gb;
+        var system = project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform; string place = project?.Root ?? at ?? "";
+        if (system == OpenSmash.Core.DesktopPlatform.MacOS) return saving ? 8 : 40;
+        if (system == OpenSmash.Core.DesktopPlatform.Linux) return saving ? 14 : 30;
+        if (!saving) return (int)OpenSmash.Core.DiskSpace.CopyNeedGb;
+        if (_needs.At != place || Environment.TickCount64 - _needs.When > 5000)   // (the drive's kind and Windows' settings: not looked up for every frame)
+            _needs = (place, Environment.TickCount64, (int)OpenSmash.Core.DiskSpace.SetupNeedGb(place == "" || OpenSmash.Core.DiskSpace.Compresses(place), place != "" && OpenSmash.Core.DiskSpace.SlowCompiler(place)));
+        return _needs.Gb;
     }
-    /// <summary>about what a build takes, in GB (docs/INSTALL.md, LINUX.md, MACOS.md; on Windows what the setup asks for itself, DiskSpace.cs)</summary>
-    static int BuildSpace(OpenSmash.Core.Project? project, bool saving = true) => (project?.Platform ?? OpenSmash.Core.Project.CurrentPlatform) switch { OpenSmash.Core.DesktopPlatform.Windows => saving ? SlimSpace(project) : (int)OpenSmash.Core.DiskSpace.CopyNeedGb, OpenSmash.Core.DesktopPlatform.MacOS => 40, _ => 30 };
+    static (string? At, long When, int Gb) _needs;
     /// <summary>a new build does not fit on the drive: its script would stop at its first step. Once some of it is there, only the script knows how much is still needed.</summary>
     bool ShortOfSpace => !Installed && Project != null && !Directory.Exists(Project.PathIn("dump")) && !Directory.Exists(Project.PathIn("build", "gen")) && FreeSpace(Project.Root) is { } free && free < BuildSpace(Project, SaveDiskOn);
     /// <summary>a build was started here before, perhaps by a launcher that has been closed since, and has not ended</summary>
@@ -128,9 +129,9 @@ public sealed partial class ClassicSurface
         }
         else
         {
-            double? free = FreeSpace(_bootstrapParent); bool here = BootstrapHere, taken = _bootstrapPlace == FolderState.Taken, tight = !here && !taken && free < BuildSpace(null);
+            double? free = FreeSpace(_bootstrapParent); bool here = BootstrapHere, taken = _bootstrapPlace == FolderState.Taken, tight = !here && !taken && free < BuildSpace(null, true, _bootstrapParent);
             float end = PaintInstallCard(g, x, y, w, "folder", "Install location", free is { } gb ? [("Folder", BootstrapTarget), ("Free space", OpenSmash.Launcher.UiLocale.Format("{0} GB", OpenSmash.Launcher.UiLocale.Number(Math.Floor(gb))))] : [("Folder", BootstrapTarget)],
-                here ? "OpenSmash is in this folder already. Open it and go on from there." : taken ? "There is a folder called OpenSmash with other files in it here. Choose another place." : tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : taken ? "Folder" : "");
+                here ? "OpenSmash is in this folder already. Open it and go on from there." : taken ? "There is a folder called OpenSmash with other files in it here. Choose another place." : tight ? OpenSmash.Launcher.UiLocale.Format("The game needs about {0} GB while it is built. Choose a folder on a drive with more room.", BuildSpace(null, true, _bootstrapParent)) : "OpenSmash and the game you build are kept here. Next, you choose your own game files.", bad: tight ? "Free space" : taken ? "Folder" : "");
             PopFade(g, st); st = PushIn(g, 1); PaintNeeds(g, x, end, w, by - end);
         }
         PopFade(g, st); st = PushIn(g, 2);
@@ -143,7 +144,7 @@ public sealed partial class ClassicSurface
 
     static readonly (string Mark, string Name, string Text)[] HaveReady =
     [
-        ("opt:card", "Game files", "Your own dump, 13.0.5"), ("opt:key", "Keys", "prod.keys from your console"), ("opt:watch", "Time", "30 minutes to a few hours"),
+        ("opt:card", "Game files", "Your own dump, 13.0.5"), ("opt:key", "Keys", "prod.keys from your console"), ("opt:watch", "Time", "About 10 min on 6 cores"),
     ];
 
     // What the next steps ask for, said before anything is downloaded. Flat on the page: nothing here is pressed.

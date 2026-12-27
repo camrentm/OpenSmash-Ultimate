@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>OpenSmash.Avalonia</AssemblyName>
     <ApplicationIcon>../media/opensmash.ico</ApplicationIcon>
+    <!-- (the release workflow builds with -p:Version=X.Y.Z; a local build is 0.0.0-dev, older than any release: OpenSmash.Core.Updater) -->
+    <Version Condition="'$(Version)' == '' or '$(Version)' == '1.0.0'">0.0.0-dev</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <!-- (a small program that rests most of the time: no collector thread of its own, and memory is given back) -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
@@ -38,6 +41,7 @@
     <EmbeddedResource Include="Assets/MarketplaceHtml.html" LogicalName="MarketplaceHtml.html" />
     <EmbeddedResource Include="Layout/linux/askpass.sh" LogicalName="layout.linux.askpass.sh" />
     <EmbeddedResource Include="Layout/linux/install.sh" LogicalName="layout.linux.install.sh" />
+    <EmbeddedResource Include="Layout/linux/sources.sh" LogicalName="layout.linux.sources.sh" />
     <EmbeddedResource Include="Layout/mac/install.sh" LogicalName="layout.mac.install.sh" />
     <EmbeddedResource Include="Layout/linux/play.sh" LogicalName="layout.linux.play.sh" />
     <EmbeddedResource Include="Layout/mac/play.sh" LogicalName="layout.mac.play.sh" />
@@ -47,6 +51,18 @@
     <EmbeddedResource Include="$(BootstrapSourceManifest)" LogicalName="BootstrapSource.json" Condition="'$(BootstrapSourceManifest)' != ''" />
     <EmbeddedResource Include="$(EmbeddedNoticesArchive)" LogicalName="ThirdPartyNotices.zip" Condition="Exists('$(EmbeddedNoticesArchive)')" />
   </ItemGroup>
+  <!-- (macOS) the program alone in the app's Contents/MacOS, its .dlls in OpenSmashProgramFiles, as seen from there (tools/publish_avalonia.py):
+       the program is made once more by .NET's own task, with that path. Always, also with none given, so that an earlier one does not stay. -->
+  <Target Name="ProgramApartFromItsFiles" AfterTargets="_CreateAppHost" Condition="$(RuntimeIdentifier.StartsWith('osx')) and '$(AppHostIntermediatePath)' != '' and '$(PublishSingleFile)' != 'true'">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(AppHostIntermediatePath)"
+                   AppBinaryName="$(OpenSmashProgramFiles)$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="false"
+                   Retries="$(CopyRetryCount)"
+                   RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"
+                   EnableMacOSCodeSign="$(_EnableMacOSCodeSign)" />
+  </Target>
   <Target Name="TrackBootstrapResourceSelection" BeforeTargets="CoreCompile">
     <!-- Raw resources with the same logical name can otherwise retain a newer
          override when switching back to an older development manifest. -->

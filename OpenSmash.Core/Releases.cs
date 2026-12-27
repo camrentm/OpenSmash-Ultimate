@@ -5,6 +5,8 @@
 //    "launcher": {"windows-x64": {"file": "OpenSmash.exe", "sha256": "..."}},
 //    "runtime": {"windows-avx2": {"file": "opensmash-runtime-windows-avx2.zip", "sha256": "..."}, ...},
 //    "lobby": "<official lobby host:port>", "min_client_level": 1,
+//    "source": {"file": "opensmash-source.zip", "sha256": "..."},           (0.6.4 on: the project's files at that commit, what a
+//                                                                            first install downloads; without it none is made)
 //    "icons": {"file": "opensmash-fighter-icons.zip", "sha256": "..."}}     (0.5.5 on: the fighter icons, Fighters.cs)
 // Channels: "stable" = GitHub's latest release (never a pre-release); "testing" = the newest release, pre-releases too.
 // "prerelease" (0.6.4) = what a pre-release's launcher follows by itself: its own version's pre-releases and every final one.
@@ -48,6 +50,8 @@ namespace OpenSmash.Core
         public Dictionary<string, ReleaseFile> Runtime = new Dictionary<string, ReleaseFile>();    // by platform and ISA
         /// <summary>the fighter icons' zip (0.5.5 on: Fighters.cs), or null</summary>
         public ReleaseFile Icons;
+        /// <summary>the project's files at the release's commit (0.6.4 on), or null: what a first install downloads, checked</summary>
+        public ReleaseFile Source;
         /// <summary>the source archive of the release's commit (the first install and the game's updates)</summary>
         public string SourceZipUrl => "https://codeload.github.com/" + Releases.Repo + "/zip/" + Commit;
     }
@@ -87,14 +91,14 @@ namespace OpenSmash.Core
             using var quiet = CancellationTokenSource.CreateLinkedTokenSource(cancel); quiet.CancelAfter(Silence);
             try
             {
-                using var rs = await http.SendAsync(rq, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
+                using var rs = await Downloads.Within(c => http.SendAsync(rq, HttpCompletionOption.ResponseHeadersRead, c), quiet.Token);
                 rs.EnsureSuccessStatusCode();
                 long total = rs.Content.Headers.ContentLength ?? -1;
                 using var s = await rs.Content.ReadAsStreamAsync(quiet.Token);
                 using var m = new MemoryStream();
                 var buf = new byte[1 << 16];
                 int n;
-                while ((n = await s.ReadAsync(buf, quiet.Token)) > 0)
+                while ((n = await Downloads.Within(c => s.ReadAsync(buf, c).AsTask(), quiet.Token)) > 0)
                 {
                     m.Write(buf, 0, n); quiet.CancelAfter(Silence);
                     if (total > 0) progress?.Report((double)m.Length / total);
@@ -110,7 +114,8 @@ namespace OpenSmash.Core
         public static async Task<byte[]> DownloadCheckedAsync(ReleaseFile f, CancellationToken cancel = default, IProgress<double> progress = null)
         {
             if (f?.Url == null || string.IsNullOrEmpty(f.Sha256)) throw new InvalidDataException("the release does not list this file");
-            byte[] b = await GetAsync(f.Url, cancel, null, progress);
+            byte[] b = null;
+            await Downloads.Tried(async () => b = await GetAsync(f.Url, cancel, null, progress), cancel);
             if (!string.Equals(Sha256(b), f.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(f.File + ": the download does not match its SHA-256, not used");
             return b;
@@ -179,6 +184,27 @@ namespace OpenSmash.Core
                 if (r != null && Offered(r.Version, channel, Updater.Current) && (best == null || r.Version > best.Version)) best = r;
             }
             return best;
+        }
+
+        /// <summary>(0.6.4) whether commit is that of a release newer than version, of any channel; null: GitHub's list could not be read</summary>
+        public static async Task<bool?> NewerThanAsync(SemVer version, string commit, CancellationToken cancel)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            limit.CancelAfter(TimeSpan.FromSeconds(ApiTimeoutSeconds));
+            bool? newer = false;
+            try
+            {
+                using var list = await GetJsonAsync(ApiBase + "/repos/" + Repo + "/releases?per_page=15", limit.Token).ConfigureAwait(false);
+                foreach (var rel in list.RootElement.EnumerateArray())
+                {
+                    if (rel.TryGetProperty("draft", out var d) && d.GetBoolean()) continue;
+                    if (!SemVer.TryParse(rel.GetProperty("tag_name").GetString(), out var v) || !(v > version)) continue;
+                    try { if ((await FromGitHubAsync(JsonDocument.Parse(rel.GetRawText()), limit.Token).ConfigureAwait(false))?.Commit == commit) return true; }
+                    catch (Exception) { newer = null; }   // (one that is newer and does not say its commit)
+                }
+                return newer;
+            }
+            catch (Exception) { return null; }
         }
 
         /// <summary>(0.6.4) whether a release's version is for a copy on channel with the launcher current: "testing" every one;
@@ -291,6 +317,7 @@ namespace OpenSmash.Core
             Files(root, "launcher", r.Launcher, url);
             Files(root, "runtime", r.Runtime, url);
             if (root.TryGetProperty("icons", out var icons) && icons.ValueKind == JsonValueKind.Object) r.Icons = File1(icons, url);
+            if (root.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.Object) r.Source = File1(source, url);
             return r;
         }
 

@@ -132,7 +132,7 @@ namespace OpenSmash.Launcher
 
         // While any of these run, Play is greyed out so two jobs cannot overlap.
         bool Busy => _yuzuPage?.IsBusy == true || _modsBusy || _setupModding || _pluginBuildUi || _loadOn || _startingPlay || _newModsBusy
-            || _updateApplying || _marketplaceInstalling.Count > 0 || _maintenanceBuildUi || _shaderClearing
+            || _updateApplying || _marketplaceInstalling.Count > 0 || _maintenanceBuildUi || _shaderClearing || _ownCopying
             || ArenaPlayBusy;   // (SSBU Arena's PLAY: the two games never run together - LauncherForm.Arena.cs)
 
         bool _rebuildPrompt;
@@ -160,6 +160,7 @@ namespace OpenSmash.Launcher
         Process? _shaderProc;
         bool _gameLaunched = false;
         bool _gameReady = false;
+        bool _gameClosing, _gameClosed;   // (the launcher closes, and with it the game it had started in the background)
         bool _waitingForGame = false;
 
         // Settings dropdown state
@@ -177,6 +178,7 @@ namespace OpenSmash.Launcher
         // No-mods setup prompt, and the same card for a plugin that still needs building.
         bool _showSetupPrompt = false;
         bool _pluginPrompt;
+        bool _pluginMustUpdate, _pluginPromptMust;   // (os_mods status: must_update - a hook of a plugin that's on isn't in the game: no PLAY ANYWAY)
         string _pluginPromptKind = "update";   // "update": link the game. "refresh": rebuild a plugin DLL.
         string _pluginPromptText = "";
         string _pluginRefreshReason = "";
@@ -237,7 +239,7 @@ namespace OpenSmash.Launcher
             _pythonExe = ModManagerProcess.FindPython(repo, buildDir);
 
             // Window setup
-            Text = "OpenSmash-Ultimate";
+            Text = OpenSmash.Core.Updater.WindowTitle("OpenSmash-Ultimate");
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = C_BG;
@@ -292,6 +294,18 @@ namespace OpenSmash.Launcher
             { 
                 if (_yuzuPage?.IsBusy == true) { e.Cancel = true; return; }
                 if (BootCloseRefused()) { e.Cancel = true; return; }   // (0.6.0: the start screen's update runs)
+                // (0.6.4) A game still in the background is closed first, off this thread, and may take a while to save its shaders:
+                // the launcher shows so and closes after it. At Windows' own shutdown there is no time for that (below).
+                if (e.CloseReason == CloseReason.UserClosing && !_closingForUpdate && !_waitingForGame && !_gameClosed && _gameProcess is { HasExited: false } still)
+                {
+                    e.Cancel = true;
+                    if (_gameClosing) return;
+                    _gameClosing = true;
+                    Enabled = false;
+                    Task.Run(() => GameFolder.Close(still, saving: () => SetLoad("SAVING SHADERS", -1)))
+                        .ContinueWith(_ => { try { BeginInvoke(new Action(() => { _gameClosed = true; Close(); })); } catch (InvalidOperationException) { } });
+                    return;
+                }
                 _bootChoice?.TrySetResult(false);
                 CommitEdit();
                 PersistSettings();
@@ -303,10 +317,7 @@ namespace OpenSmash.Launcher
                 {
                     GameFolder.Close(_gameProcess);   // (WM_CLOSE first: a clean end, then Kill)
                 }
-                if (_shaderProc != null && !_shaderProc.HasExited)
-                {
-                    try { _shaderProc.Kill(entireProcessTree: true); } catch { }
-                }
+                StopShaderRun();   // (what is done is kept: the next start carries on)
                 StopStoring();
                 if (!_maintenanceRestartRequested && _maintenanceProcess != null && !_maintenanceProcess.HasExited)
                 {
@@ -318,12 +329,11 @@ namespace OpenSmash.Launcher
             Activated += (s, e) =>
             {
                 NewsReadReload();
-                if (_view == "mods" && !Busy) UpdateMods();   // (2026-12-20: mods put in the folder by hand show up; there is no REFRESH any more)
                 // (0.6.4) a game that fell back to Direct3D 11, whose shaders the preparation left out on a Vulkan PC
                 // (tools/shader_aot.py dxbc_skip): they are made now, in the background, as at the launcher's start
-                if (_gameLaunched && _built && !Busy && (_gameProcess == null || _gameProcess.HasExited) && (_shaderProc == null || _shaderProc.HasExited)
-                    && Environment.GetEnvironmentVariable("OPENSMASH_SHADERS_AUTO") != "0" && OpenSmash.Core.ShaderParts.Direct3D11Drawn(_repo) && !ShadersDone())
-                    StartShaders("low");
+                if (_gameLaunched && _built && !Busy && (_gameProcess == null || _gameProcess.HasExited) && !ShadersByHand && ShadersReady)
+                    AskShadersIfNeeded();   // (LauncherForm.ShaderGate.cs)
+                if (_view == "mods" && !Busy) UpdateMods();   // (2026-12-20: mods put in the folder by hand show up; there is no REFRESH any more)
                 if (_settingsLoaded) { ReloadSettingsIfChanged(); return; }
                 string before = _rendererIni;
                 ReadRendererIni();
@@ -342,7 +352,7 @@ namespace OpenSmash.Launcher
                 BetaData.AtStart(_repo, this);   // (a pre-release: what it sends, said once; then what waits is sent)
                 // (0.6.4, Save disk space by default: the game file the data is read from moved or gone - said now, and asked for)
                 if (GameFolder.IsBuilt(_repo)) GameSourceReady(atStart: true);
-                AskShadersIfNeeded();
+                WatchShaders();   // (LauncherForm.ShaderGate.cs: Play shut until every shader is prepared)
                 _ = EnsureOwnPythonAsync();   // (not awaited: the launcher does not wait for pip, nor stop if it fails)
                 UpdateMods();
                 ScanForNewMods();
@@ -478,7 +488,7 @@ namespace OpenSmash.Launcher
                     BeginInvoke(() =>
                     {
                         if (gen == _modsGen && !IsDisposed) ApplyModStatus(code, output);
-                        if (!IsDisposed && RestToStore && ShadersDone()) StoreTheRest();   // (a plugin build stopped it: OsMods)
+                        if (!IsDisposed && RestToStore && ShadersReady) StoreTheRest();   // (a plugin build stopped it: OsMods)
                         done.TrySetResult(true);
                     });
                 }
@@ -1135,22 +1145,32 @@ namespace OpenSmash.Launcher
             SetLoad("REBUILDING THE GAME", -1);
             _gameBuildRecompiles = false;
             _reportLine = "";   // (the message after it names this rebuild's report, not an older one)
-            bool shadersStopped = StopShadersForBuild();   // (OPENSMASH_BUILD_STOPS_SHADERS)
+            StopShadersForBuild();   // (OPENSMASH_BUILD_STOPS_SHADERS)
             try
             {
                 var folders = new List<string>();
+                Environment.SetEnvironmentVariable("OPENSMASH_ASKS_LICENSE", "1");   // (build_game.py build_with_newer: this window can ask)
                 var built = await Task.Run(() => RunPowerShellUpdate(script, "-BuildAfterUpdate", NoteGameBuildLine));
                 // (0.5.7's reports: the keys or the game files moved after the first build, and the update stopped on
                 // "Nobody can answer here". The build names the folder it still needs - build_game.py need_folder -: it is
-                // asked for here and the build runs again with it, twice at most: the keys, then the game files)
-                for (int ask = 0; ask < 2 && built.Code != 0; ask++)
+                // asked for here and the build runs again with it: the keys, then the game files. 0.6.4: also the terms of
+                // our own compiler's download, when the one on this PC is too old; asked once, a no builds with the old one)
+                for (int ask = 0; ask < 3 && built.Code != 0; ask++)
                 {
                     string? need = NeededFolder(built.Output);
-                    if (need == null) break;
-                    string? chosen = AskBuildFolder(need);
-                    if (chosen == null) break;
-                    folders.Add(need == "keys" ? "-Keys" : "-Game");
-                    folders.Add(chosen);
+                    if (need != null)
+                    {
+                        string? chosen = AskBuildFolder(need);
+                        if (chosen == null) break;
+                        folders.Add(need == "keys" ? "-Keys" : "-Game");
+                        folders.Add(chosen);
+                    }
+                    else if (NeedsLicense(built.Output))
+                    {
+                        if (AskCompilerLicense()) folders.Add("-AcceptLicense");
+                        Environment.SetEnvironmentVariable("OPENSMASH_ASKS_LICENSE", "0");
+                    }
+                    else break;
                     SetLoad("REBUILDING THE GAME", -1);
                     var args = folders.ToArray();
                     built = await Task.Run(() => RunPowerShellUpdate(script, "-BuildAfterUpdate", NoteGameBuildLine, args));
@@ -1161,7 +1181,8 @@ namespace OpenSmash.Launcher
             finally
             {
                 ClearLoad();
-                if (shadersStopped || RestToStore) AskShadersIfNeeded();   // (carries on where it stopped)
+                Gate.Built();
+                AskShadersIfNeeded();   // (an update may have brought new shaders: Play shut until they are made. A run stopped for the build carries on)
             }
         }
 
@@ -1171,6 +1192,14 @@ namespace OpenSmash.Launcher
             var m = Regex.Matches(output ?? "", @"(?m)^\s*__OPENSMASH_NEED_FOLDER__ (game|keys)\s*$");
             return m.Count > 0 ? m[m.Count - 1].Groups[1].Value : null;
         }
+
+        /// <summary>Whether the update's build stopped for Microsoft's license terms (tools\build_game.py build_with_newer).</summary>
+        internal static bool NeedsLicense(string output) => Regex.IsMatch(output ?? "", @"(?m)^\s*__OPENSMASH_NEED_LICENSE__\s*$");
+
+        // (the setup window's own question: InstallerForm.cs)
+        bool AskCompilerLicense() =>
+            MessageBox.Show(this, UiLocale.Text("The compiler needs Microsoft's C runtime and the Windows SDK (about 570 MB). They come from Microsoft. Yes accepts the Visual Studio Build Tools license terms. Read them first:\n")
+                + "https://go.microsoft.com/fwlink/?LinkId=2327714", "OpenSmash update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 
         string? AskBuildFolder(string need)
         {
@@ -1274,6 +1303,11 @@ namespace OpenSmash.Launcher
                 return;
             }
             _lastUpdateFailed = false; _lastUpdateWhy = "";
+            if (GameFolder.IsBuilt(_repo) && !GameSourceReady())   // (the update builds the game, which reads its data from that file: asked for first)
+            {
+                _lastUpdateFailed = true; _lastUpdateWhy = UiLocale.Text(OpenSmash.Core.GameSource.MissingGame);
+                return;
+            }
             _updateApplying = true;
             _gameBuildRecompiles = false;   // (a try before this one)
             _updateState = "updating";
@@ -1611,6 +1645,7 @@ namespace OpenSmash.Launcher
             bool modded = _modsModded;
             string reason = _pluginBuildReason;
             string vanillaReason = _vanillaBuildReason;
+            bool must = _pluginMustUpdate;
             string refresh = _pluginRefreshReason;
             string json = "";
             try
@@ -1623,6 +1658,7 @@ namespace OpenSmash.Launcher
                     modded = root.TryGetProperty("modded", out var md) && md.ValueKind == JsonValueKind.True;
                     reason = root.TryGetProperty("needs_build", out var nb) ? nb.GetString() ?? "" : "";
                     vanillaReason = root.TryGetProperty("needs_build_vanilla", out var nv) ? nv.GetString() ?? "" : reason;   // (older tools: needs_build)
+                    must = root.TryGetProperty("must_update", out var mu) && mu.ValueKind == JsonValueKind.True;
                     refresh = root.TryGetProperty("needs_refresh", out var nr) ? nr.GetString() ?? "" : "";
                     if (root.TryGetProperty("plugins", out var plugins) && plugins.ValueKind == JsonValueKind.Array)
                     {
@@ -1697,6 +1733,7 @@ namespace OpenSmash.Launcher
             if (!parsed) return;
             _modsModded = modded;
             _pluginBuildReason = reason;
+            _pluginMustUpdate = must;
             _vanillaBuildReason = vanillaReason;
             _pluginRefreshReason = refresh;
             _stdPlugins = pluginsSeen;
@@ -1898,7 +1935,7 @@ namespace OpenSmash.Launcher
         {
             if (_shaderClearing) return;
             string why = "";
-            if (_shaderProc != null && !_shaderProc.HasExited) why = "Prepare Shaders is running. Wait for it to finish.";
+            if (ShadersRun) why = "Prepare Shaders is running. Wait for it to finish.";
             else if ((_gameProcess != null && !_gameProcess.HasExited) || YuzuGameRunning() || _waitingForGame) why = "Close the game before rebuilding the shaders.";
             else if (Busy || _storageBusy) why = "Wait for the current job to finish.";
             if (why.Length > 0) { UiLocale.Message(this, UiLocale.Text(why), "OpenSmash", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
@@ -1921,7 +1958,8 @@ namespace OpenSmash.Launcher
                                  "OpenSmash", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            StartShaders("medium");
+            Gate.Built();
+            AskShadersIfNeeded();
         }
 
         int OsMods(string[] args, Action<string> onLine = null)
@@ -2256,7 +2294,7 @@ namespace OpenSmash.Launcher
         bool _persisting;
 
         // "Save disk space" (Settings > Storage): config\save_disk.txt, which the installer and tools\build_game.py read
-        // at every build (OpenSmash.Core DiskSpace.cs). On by default in a new install since 0.6.4; written at once, like
+        // at every build (OpenSmash.Core DiskSpace.cs). On by default since 0.6.4; written at once, like
         // the other switches.
         bool _saveDisk;
 
@@ -3054,6 +3092,7 @@ namespace OpenSmash.Launcher
             else if (id == "storage:save_disk") ToggleSaveDisk();
             else if (id == "storage:move") _ = StorageMoveAsync();
             else if (id == "storage:shaders") _ = RebuildShadersAsync();
+            else if (id == "storage:own_copy") _ = MakeOwnCopyAsync();
             else if (id.StartsWith("dlc:")) ActivateDlcHit(id);   // (Settings > DLC: LauncherForm.Dlc.cs)
             else if (id == "update:apply") _ = ApplyUpdateAsync();
             else if (id == "rebuild_prompt:cancel") { _rebuildPrompt = false; Invalidate(); }
@@ -4068,8 +4107,10 @@ namespace OpenSmash.Launcher
                     await Task.Run(() => OsMods(new[] { "vanilla" }));
                     _modsModded = false;
                 }
-                else if (_presetNeedsApply || (!_modsModded && _mods.Any(m => m.Enabled)))
+                else if (_presetNeedsApply || (!_modsModded && _mods.Any(m => m.Enabled)) || File.Exists(Path.Combine(_repo, "dump", "skyline", "plugins_vanilla.txt")))
                 {
+                    // (0.6.4: the last: Vanilla took the player's own plugins off the game's list - tools\skyline.py write_list -
+                    // and with every mod off nothing else would put them back)
                     // (a launch preset switched mods.json: applied here, whatever the last apply says, about 5 s with
                     // ARCropolis; then the game's own apply at its start - os_mods.py switch's apply_pending - is not needed)
                     SetLoad(_presetNeedsApply && _presetApplyLabel != "" ? _presetApplyLabel : "APPLYING MODS", -1);
@@ -4416,6 +4457,7 @@ namespace OpenSmash.Launcher
             string why = full ? PluginUpdateWhy(waiting, reason) : PluginRefreshWhy(waiting, _pluginRefreshReason);
             if (why.Length == 0) return "play";
             _pluginPromptKind = full ? "update" : "refresh";
+            _pluginPromptMust = full && !vanilla && _pluginMustUpdate;
             _pluginPromptText = why;
             _pluginPrompt = true;
             PlayPopup();
@@ -4462,7 +4504,11 @@ namespace OpenSmash.Launcher
             bool sameAsWaiting = reason.Contains("isn't translated") || reason.Contains("isn't recompiled");
             if (!string.IsNullOrEmpty(reason) && !(waiting.Count > 0 && sameAsWaiting))
             {
-                if (reason.Contains("hooks a function"))
+                if (reason.Contains("copied into its callers"))
+                    parts.Add(UiLocale.Text("A mod hooks a function the game also runs from copies inside other functions. The game has to be updated once so the hook reaches those too."));
+                else if (reason.Contains("hook reaches every call"))
+                    parts.Add(UiLocale.Text("A mod hooks a function of the game. This build of the game does not say whether the hook reaches every place that uses it: the game has to be updated once."));
+                else if (reason.Contains("hooks a function"))
                     parts.Add(UiLocale.Text("A mod hooks the middle of a function. Update once so the hook can run."));
                 else if (reason.StartsWith("the plugin "))
                     parts.Add(reason.Substring("the plugin ".Length).Replace(" isn't in the game", "") + UiLocale.Text(" was added. Update once so it can run."));
@@ -4486,64 +4532,6 @@ namespace OpenSmash.Launcher
             return string.Join("\n\n", parts);
         }
 
-        void AskShadersIfNeeded()
-        {
-            if (!_built) return;
-            if (ShadersDone()) { StoreTheRest(); return; }
-            // The shaders are always prepared, in the background at low priority (tools/shader_aot.py: the Vulkan
-            // renderer's first, then the graphics driver's pipelines, then Direct3D 11's; it pauses while the game
-            // runs and carries on where it stopped), so no first match compiles them: asking let a player answer
-            // "later" and play with every shader made at its first draw. OPENSMASH_SHADERS_AUTO=0: asked, as before.
-            if (Environment.GetEnvironmentVariable("OPENSMASH_SHADERS_AUTO") != "0")
-            {
-                StartShaders("low");
-                return;
-            }
-            _shaderPrompt = true;
-            _shaderPromptAt = Now;
-            Invalidate();
-        }
-
-        bool ShadersDone()
-        {
-            string marker = Path.Combine(_repo, "dump", "shadercache", "complete.txt");
-            if (!File.Exists(marker)) return false;
-            // (ab5cd31e, 0.5.7: the header gone - an update that stopped half-way, or an antivirus - crashed the launcher
-            // here: the shaders count as still to prepare, and the update or a file check puts the header back)
-            string header;
-            try { header = File.ReadAllText(Path.Combine(_repo, "runtime", "gpu_shader_cache.h")); }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
-            var ver = Regex.Match(header, @"#define SHADER_CACHE_VERSION (\d+)");
-            if (!ver.Success) return false;
-            string text = File.ReadAllText(marker);
-            if (!text.Contains("version " + ver.Groups[1].Value)) return false;
-            // Vulkan draws from SPIR-V, which a Prepare Shaders run without ssbu_glslang.dll (every run before
-            // Vulkan was the default) did not make: without it each new shader and pipeline is made in play
-            // (a minute of waits in a first session). Nor did a run before the SPIR-V version went up (#330: 1001 to 1002):
-            // its files have the old names, so the warm start found 321 programs of 13,663 pipelines on an RTX 5060 and the
-            // first match made 300 pipelines in play (2026-11-16). The names must be this version's ("spirv g<version>.");
-            // a newer glslang's library part is not checked: the game makes those in play.
-            var spv = Regex.Match(header, @"#define SHADER_CACHE_SPV_VERSION \(SHADER_CACHE_VERSION \* 100 \+ (\d+)\)");
-            string want = spv.Success ? "\nspirv g" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(spv.Groups[1].Value)) + "." : "\nspirv ";
-            // (an AMD card's translation, #353: its names are the version + SHADER_CACHE_SPV_EXACT_F16; the preparation makes
-            // it on a PC whose cards are all AMD's - tools/shader_aot.py amd_only_auto - and it counts as done too)
-            var exact = Regex.Match(header, @"#define SHADER_CACHE_SPV_EXACT_F16 (\d+)");
-            string wantExact = spv.Success && exact.Success ? "\nspirv g" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(spv.Groups[1].Value) + int.Parse(exact.Groups[1].Value)) + "." : want;
-            // Auto may fall back from Vulkan to Direct3D 11 (no Vulkan device, or one that fails): its programs must then be
-            // this DXBC revision's too (#567 raised it). 0.6.4: only once it did fall back here (OpenSmash.Core ShaderParts:
-            // the last game drew with Direct3D 11, or auto gave Vulkan up); until then the SPIR-V alone is the preparation,
-            // as tools/shader_aot.py dxbc_skip leaves the Direct3D 11 pass out (about 50 minutes and 1.7 GB less).
-            string renderer = RendererAsked();
-            if (renderer != "direct3d11" && File.Exists(Path.Combine(_repo, "build", "ssbu_glslang.dll")))
-            {
-                if (!text.Contains(want) && !text.Contains(wantExact)) return false;
-                if (renderer == "vulkan") return true;
-                if (!OpenSmash.Core.ShaderParts.DxbcAlways() && !OpenSmash.Core.ShaderParts.Direct3D11Drawn(_repo)) return true;
-            }
-            var dxbc = Regex.Match(header, @"#define SHADER_CACHE_DXBC_VERSION \(SHADER_CACHE_VERSION \* 100 \+ (\d+)\)");
-            return !dxbc.Success || Regex.IsMatch(text, @"(?m)^dxbc v" + (int.Parse(ver.Groups[1].Value) * 100 + int.Parse(dxbc.Groups[1].Value)) + @"\r?$");
-        }
-
         // (OPENSMASH_BUILD_STOPS_SHADERS: Updater.BuildStopsShaders) Prepare Shaders runs build\ssbu.exe with no window and
         // holds it and build\ssbu_game.dll: a game build that links them stops it first. true when it was running.
         bool StopShadersForBuild()
@@ -4551,8 +4539,7 @@ namespace OpenSmash.Launcher
             bool storing = StopStoring();   // (it may hold the files the link reads or writes)
             if (storing && (_shaderProc == null || _shaderProc.HasExited)) return true;
             if (!OpenSmash.Core.Updater.BuildStopsShaders() || _shaderProc == null || _shaderProc.HasExited) return false;
-            try { _shaderProc.Kill(entireProcessTree: true); _shaderProc.WaitForExit(10000); } catch { }
-            _shaderUi = false;
+            StopShaderRun();   // (LauncherForm.ShaderGate.cs: no failure, it carries on after the build)
             OpenSmash.Core.Updater.Log(_repo, "Prepare Shaders stopped for the game build (it carries on after it)");
             Invalidate();
             return true;
@@ -4576,114 +4563,6 @@ namespace OpenSmash.Launcher
             if (_storeProc == null || _storeProc.HasExited) return false;
             try { _storeProc.Kill(entireProcessTree: true); _storeProc.WaitForExit(10000); } catch { }
             return true;
-        }
-
-        void StartShaders(string priority)
-        {
-            _shaderPrompt = false;
-            if (_shaderProc != null && !_shaderProc.HasExited) return;
-            _shaderUi = true;
-            _shaderFrac = 0;
-            _shaderDetail = "Listing shader files";
-            _shaderEta = "";
-            var psi = new ProcessStartInfo
-            {
-                FileName = _pythonExe,
-                WorkingDirectory = _repo,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-            psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-            psi.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
-            psi.ArgumentList.Add(Path.Combine(_repo, "tools", "shader_aot.py"));
-            psi.ArgumentList.Add("--priority");
-            psi.ArgumentList.Add(priority);
-            var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            proc.OutputDataReceived += (_, e) => { if (e.Data != null) try { BeginInvoke(() => NoteShaderLine(e.Data)); } catch (InvalidOperationException) { } };
-            proc.ErrorDataReceived += (_, e) => { if (e.Data != null) try { BeginInvoke(() => NoteShaderLine(e.Data)); } catch (InvalidOperationException) { } };
-            proc.Exited += (_, _) =>
-            {
-                try { BeginInvoke(() => { _shaderUi = false; Invalidate(); if (ShadersDone()) StoreTheRest(); }); } catch (InvalidOperationException) { }
-            };
-            try
-            {
-                proc.Start();
-                proc.BeginOutputReadLine();
-                proc.BeginErrorReadLine();
-                _shaderProc = proc;
-            }
-            catch (Exception ex)
-            {
-                _shaderUi = true;
-                _shaderFrac = 0;
-                _shaderDetail = UiLocale.Text("Could not start the shader compile: ") + ex.Message;
-            }
-            Invalidate();
-        }
-
-        void NoteShaderLine(string line)
-        {
-            var files = Regex.Match(line, @"(listing|reading) shader files:\s*([\d,]+)\s+of\s+([\d,]+)", RegexOptions.IgnoreCase);
-            if (files.Success
-                && double.TryParse(files.Groups[2].Value.Replace(",", ""), out double read)
-                && double.TryParse(files.Groups[3].Value.Replace(",", ""), out double filesTotal)
-                && filesTotal > 0)
-            {
-                _shaderFrac = (float)(read / filesTotal);
-                string phase = files.Groups[1].Value.Equals("listing", StringComparison.OrdinalIgnoreCase)
-                    ? "Listing shader files" : "Reading shader files";
-                _shaderDetail = $"{phase}  {read:N0} / {filesTotal:N0}";
-                _shaderEta = "";
-                Invalidate();
-                return;
-            }
-            var pipes = Regex.Match(line, @"^([\d,]+)\s+of\s+([\d,]+)\s+pipelines$", RegexOptions.IgnoreCase);
-            if (pipes.Success
-                && double.TryParse(pipes.Groups[1].Value.Replace(",", ""), out double pipesDone)
-                && double.TryParse(pipes.Groups[2].Value.Replace(",", ""), out double pipesTotal)
-                && pipesTotal > 0)
-            {
-                _shaderFrac = (float)(pipesDone / pipesTotal);
-                _shaderDetail = UiLocale.Interpolate($"Preparing the graphics driver  {pipesDone:N0} / {pipesTotal:N0}");
-                _shaderEta = "";
-                Invalidate();
-                return;
-            }
-            var count = Regex.Match(line, @"([\d,]+)\s+of\s+([\d,]+)\s+shaders(?:,\s*(.+))?$", RegexOptions.IgnoreCase);
-            if (count.Success
-                && double.TryParse(count.Groups[1].Value.Replace(",", ""), out double done)
-                && double.TryParse(count.Groups[2].Value.Replace(",", ""), out double total)
-                && total > 0)
-            {
-                _shaderFrac = (float)(done / total);
-                _shaderDetail = UiLocale.Interpolate($"Compiling shaders  {done:N0} / {total:N0}");
-                _shaderEta = count.Groups[3].Success ? count.Groups[3].Value.Trim() : "";
-            }
-            else if (line.StartsWith("another shader preparation is running", StringComparison.OrdinalIgnoreCase))
-            {
-                // (tools/shader_aot.py PrepareLock: a game started first and is preparing the Vulkan shaders itself, with
-                // its own progress on its loading screen; this run goes on from what that one made)
-                _shaderFrac = 0;
-                _shaderDetail = "The game is preparing its shaders";
-                _shaderEta = "";
-            }
-            else if (line.StartsWith("getting ready", StringComparison.OrdinalIgnoreCase))
-            {
-                _shaderFrac = 0;
-                _shaderDetail = "Translating vertex programs";
-                _shaderEta = "";
-            }
-            else if (line.StartsWith("compiling with", StringComparison.OrdinalIgnoreCase))
-            {
-                _shaderFrac = 0;
-                _shaderDetail = "Compiling shaders";
-                _shaderEta = "";
-            }
-            Invalidate();
         }
 
         // prepare (0.6.0, LauncherForm.Presets.cs): the MODDED card's preset switched on first; false: no start.
@@ -4776,6 +4655,8 @@ namespace OpenSmash.Launcher
                 return;
             }
 
+            // (every start passes here: a driver, card or renderer changed since the last answer shuts Play again)
+            if (_gameProcess is not { HasExited: false } && !await ShadersLetPlay()) return;
             CheckStaleGame();   // (v0.5.5: a game not rebuilt after an update said and reported; LauncherForm.SetupReports.cs)
             bool shown = false;
             if (_gameProcess != null && !_gameProcess.HasExited)
@@ -4789,7 +4670,9 @@ namespace OpenSmash.Launcher
                 }
                 if (!shown)
                 {
-                    GameFolder.Close(_gameProcess);   // (WM_CLOSE first: a clean end, then Kill)
+                    var old = _gameProcess;
+                    await Task.Run(() => GameFolder.Close(old, saving: () => SetLoad("SAVING SHADERS", -1)));   // (WM_CLOSE first: a clean end, then Kill)
+                    if (_gameClosing) return;
                     _gameProcess = null;
                     await LaunchGameNow();
                     shown = _gameProcess != null;
@@ -4801,10 +4684,15 @@ namespace OpenSmash.Launcher
                 shown = _gameProcess != null;
             }
 
+            if (_gameClosing) return;   // (the launcher was closed meanwhile: it ends the game itself, FormClosing, and that is no failed start)
             if (_gameProcess != null && _gameProcess.HasExited)
             {
+                GameFolder.LogWritten(_gameProcess, 2000);
                 string log = Path.Combine(_buildDir, "play.log");
-                string why = File.Exists(log) ? Tail(File.ReadAllText(log)) : "The game exited before its window opened.";
+                string why = "The game exited before its window opened.";
+                // (a slow disk: the log may still be being written, and a plain read of it would be refused)
+                try { if (File.Exists(log)) why = Tail(OpenSmash.Core.CrashReport.Tail(log, 256 * 1024)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 int? startExit = null;
                 try { startExit = _gameProcess.ExitCode; } catch (InvalidOperationException) { }
                 // (0.6.2, U1: 0xC0E90002 - Smart App Control stopped it in the loader, play.log empty: say how to turn it off)
@@ -4927,6 +4815,7 @@ namespace OpenSmash.Launcher
             using (var p = Process.Start(psi))
             {
                 if (p == null) { output = "python did not start"; return 1; }
+                using var noted = new AtEnd(() => NoteMods(args));   // (LauncherForm.ShaderGate.cs)
                 void Take(string line)
                 {
                     if (line == null) return;
@@ -4974,13 +4863,14 @@ namespace OpenSmash.Launcher
                 // (hdr1/2/3) is a version 2 one, and a version 3 game met nobody there (Discord 15/12, E5; tools/hdr_queue.py
                 // protocol_enter writes online_protocol.txt for the game's own menu too)
                 var env = _hdrLaunch && _privatePlay == null ? new Dictionary<string, string> { ["SSBU_NET_PROTOCOL"] = "2" } : _privatePlay;
-                _gameProcess = GameFolder.StartGame(_repo, pass, env);
+                _gameProcess = GameFolder.StartGame(_repo, pass, WithShaderWord(env));
                 AccountWatchGame(_gameProcess);
                 _gameLaunched = true;
                 if (_gameProcess != null)
                 {
                     SetLoad("STARTING THE GAME", 0.05f);
-                    for (int i = 0; i < 450 && !_gameProcess.HasExited; i++)
+                    // (closed meanwhile: its text, "SAVING SHADERS", stays)
+                    for (int i = 0; i < 450 && !_gameProcess.HasExited && !_gameClosing; i++)
                     {
                         if (FindVisibleGameWindow() != IntPtr.Zero)
                         {
