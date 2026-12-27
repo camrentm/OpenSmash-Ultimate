@@ -57,7 +57,7 @@ static class ShaderGateDesktopChecks
         object? Call(string method,params object?[] with)=>typeof(MainWindow).GetMethod(method,Own)!.Invoke(window,with);
         ShaderGate Gate()=>(ShaderGate)Call("Shaders")!;
         // (read while a stand-in may be adding its line: without the sharing its own open failed at times, and it ended there)
-        static string[] Lines(string path){using var f=new StreamReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete));return f.ReadToEnd().Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries);}
+        static string[] Lines(string path){using var f=new StreamReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete));return f.ReadToEnd().Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);}
         void Until(Func<bool> good,string what)
         {
             var end=DateTime.UtcNow.AddSeconds(20);
