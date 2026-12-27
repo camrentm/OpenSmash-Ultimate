@@ -10,10 +10,16 @@ public sealed partial class ClassicSurface
         if(active&&!_pluginBuildUi){_pluginFrac=-1;_pluginDetail="Starting the plugin build";_pluginEta="";}
         _pluginBuildUi=active;if(line.Length>0)NotePluginBuild(line);InvalidateVisual();
     }
+    /// <summary>said with every line while they are prepared, which takes minutes: the page wakes when it begins and ends (Pace.cs); a new
+    /// percent or time is painted once, and where nothing on it changed nothing is</summary>
     public void ShaderActivity(bool active,string line="")
     {
+        var was=(_shaderUi,(int)Math.Round(_shaderFrac*100),_shaderEta);
         if(active&&!_shaderUi){_shaderFrac=0;_shaderDetail="Listing shader files";_shaderEta="";}
-        _shaderUi=active;_fileAnswers=null;if(line.Length>0)NoteShaderLine(line);InvalidateVisual();
+        _shaderUi=active;_fileAnswers=null;if(line.Length>0)NoteShaderLine(line);
+        if(was._shaderUi!=active||FrozenTime!=null)InvalidateVisual();
+        else if(SetupBusy)SetupTold();
+        else if(was!=(active,(int)Math.Round(_shaderFrac*100),_shaderEta))base.InvalidateVisual();
     }
         void NotePluginBuild(string text)
         {
@@ -42,7 +48,6 @@ public sealed partial class ClassicSurface
                     ? "Listing shader files" : "Reading shader files";
                 _shaderDetail = $"{OpenSmash.Launcher.UiLocale.Text(phase)}  {OpenSmash.Launcher.UiLocale.Number(read)} / {OpenSmash.Launcher.UiLocale.Number(filesTotal)}";
                 _shaderEta = "";
-                InvalidateVisual();
                 return;
             }
             var count = Regex.Match(line, @"([\d,]+)\s+of\s+([\d,]+)\s+shaders(?:,\s*(.+))?$", RegexOptions.IgnoreCase);
@@ -67,6 +72,5 @@ public sealed partial class ClassicSurface
                 _shaderDetail = "Compiling shaders";
                 _shaderEta = "";
             }
-            InvalidateVisual();
         }
 }

@@ -69,7 +69,12 @@ static class PaceChecks
             Since(60); typeof(ClassicSurface).GetMethod("KeepsMoving", Any)!.Invoke(s, null);
             Check(Pace() is > 0 and < .04, "a bar that runs by itself goes on when the page rests"); typeof(ClassicSurface).GetField("_movesAt", Any)!.SetValue(s, -9.0);
             var running = typeof(ClassicSurface).GetField("_running", Any)!; var installer = typeof(ClassicSurface).GetProperty("IsInstaller")!; running.SetValue(s, true); installer.SetValue(s, true); double left = Pace(); Since(5); double working = Pace(); running.SetValue(s, false); installer.SetValue(s, false);
-            Check(working is > .02 and < .05 && left == 1, "a build beside its page has the processor: half the frames, and one a second once the page is left alone");
+            Check(working == 1 && left == 1, "a build beside its page has the processor: one frame a second as soon as the page is left alone");
+            // (the shaders are told of line by line, for minutes: the Play page is not kept awake by it)
+            void Told(int from, int n, bool moves) { for (int i = 0; i < n; i++) { s.ShaderActivity(true, $"{(moves ? from + i : from) * 10} of 1,000 shaders, about 5 min left"); Painted(.5); } }
+            s.ShaderActivity(true); Told(1, 1, false); Rest(); from = s.Painted; Told(1, 4, false); int same2 = s.Painted - from; from = s.Painted; Told(10, 4, true); int counted = s.Painted - from;
+            Check(same2 <= 2 && counted is >= 3 and <= 6, $"Play page: shaders being prepared are painted with each new number and not between ({same2}, {counted} in 2 s each)");
+            s.ShaderActivity(false); int landed = Painted(.5); Check(landed > 4, $"and their end wakes it ({landed} times in half a second)"); Painted(3);
             Since(60); double rest = Pace(); s.StartingGame = true; Since(60);
             Check(rest >= 2 && Pace() == 0, "at rest there is no frame of its own; the starting screen always moves"); s.StartingGame = false;
             // (a PC that cannot keep up: frames as late as they come there, judged as if the screen had asked for them)
