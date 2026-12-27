@@ -27,7 +27,7 @@ static void nap(DWORD ms) { if (ms != 90000) SleepEx(ms, FALSE); }   /* (on_faul
 typedef struct Cpu { void *thread; } Cpu;
 static __declspec(thread) Cpu *rt_thread_cpu; static Cpu *rt_fiber_cpu(void) { return NULL; }
 static const char *phase = "the test"; static int rt_trace; static char rt_romfs_warning[8];
-static void (*rt_crash_module_hook)(const char *);
+static void (*rt_crash_module_hook)(const char *); static unsigned long rt_crash_thread;
 
 /* functions with a frame of 0x1098 bytes that read address 0x123450: on the stack given, and on the thread's own */
 void broken(void *top); void sound(void); extern char game_code[], game_end[];
