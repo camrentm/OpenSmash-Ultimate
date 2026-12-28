@@ -206,6 +206,11 @@ int main(int argc, char **argv) {
         int is = arena_mate((u32)atoi(argv[2]), (u32)atoi(argv[3]), (u64)atoi(argv[4]));
         printf("%%d %%u\n", is, arena_rings_for((u32)atoi(argv[2]), is != 2)); return 0;
     }
+    if (!strcmp(argv[1], "pad")) {   /* own button, then was open:open:held for each moment: what the game sees */
+        u64 hide = 0;
+        for (int k = 3; k < argc; k++) printf("%%x ", (u32)arena_pad_seen(&hide, argv[k][0] == '1', argv[k][1] == '1', (u64)atoi(argv[2]), strtoul(argv[k] + 2, NULL, 16)));
+        return 0;
+    }
     if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
         printf("%%d\n", arena_start_is_stale((u64)atoi(argv[2]), (u64)atoi(argv[3]), (u64)atoi(argv[4]), (u32)atoi(argv[5])));
         return 0;
@@ -419,8 +424,17 @@ class ArenaGroups(unittest.TestCase):
         self.assertIn("rt_call(c, ARENA_LEAVE)", between(SOURCE, "static void spots_step(", "\n}\n"))
         self.assertIn("group = kept[station] ? kept[station] - 1u : arena_spot_for(", between(SOURCE, "static void register_hook(", "\n}\n"))
         pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
-        self.assertIn("if (pick_open) { *buttons = 0; stick[0] = stick[1] = stick[2] = stick[3] = 0; }", pad)
+        self.assertIn("if (pick_open) { stick[0] = stick[1] = stick[2] = stick[3] = 0; }", pad)
         self.assertNotIn("ZR", pad)   # (the game's side menu)
+
+    def test_the_game_gets_its_buttons(self):   # (1: A, 2: B, 100: ZL. A kept from it with the picker closed: no fighter confirmed, no fight)
+        for moments, seen in (("001 000 002", "1 0 2"),                       # closed: all of them
+                              ("00100 00101 001", "0 1 1"),                   # ... but ZL
+                              ("01100 111 101 101 000 001", "0 0 0 0 0 1"),   # A in the open picker closes it; held on: hidden until let go
+                              ("011 101 001 000 001", "0 0 0 0 1"),
+                              ("113 103 002 000 002", "0 0 0 0 2")):
+            self.assertEqual(self.run_it("pad", 256, *moments.split()), seen, moments)
+        self.assertEqual(self.run_it("pad", 0, "00100"), "100")   # (no rings to pick: ZL is the game's, a shield in a fight)
 
     def test_a_newcomers_ring(self):
         for have, ring in (((0, 0), 0), ((1, 0), 0), ((2, 0), 0), ((2, 1), 1), ((1, 3), 0), ((2, 2), 0), ((3, 2), 1), ((0, 2), 1), ((2,), 0), ((5,), 0), ((2, 2, 1), 2), ((3, 2, 2, 3), 1), ((0, 0, 0), 0)):

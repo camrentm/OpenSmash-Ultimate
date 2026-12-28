@@ -413,6 +413,13 @@ static void arena_line_view(u8 *list, u32 group) {
         *g = *g != NO_GROUP && *g == group ? 0 : NO_GROUP;
     }
 }
+/* What the game sees of a controller's buttons where the picker can be opened (own: the button that opens it, never the game's
+ * there): nothing while it is open, nor what is still held as it closes; all else as pressed, or nobody could confirm a fighter. */
+static u64 arena_pad_seen(u64 *hide, int was_open, int open, u64 own, u64 buttons) {
+    *hide |= own | (was_open || open ? buttons : 0);
+    *hide &= buttons;
+    return open ? 0 : buttons & ~*hide;
+}
 /* ---- */
 
 static u64 arena_session(u64 list) {   /* the session of a station list, or 0: not an arena's */
@@ -1385,6 +1392,7 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
         if (press & ZL) { rule_pick = rule_pick % RINGS + 1; fprintf(stderr, "[arena] rule: max fights at once set to %u\n", rule_pick); }
         *buttons &= ~(u64)ZL;
     }
+    int was_open = pick_open;
     if (!rings) pick_open = 0;
     else if (press & ZL) { pick_open = !pick_open; if (pick_at >= (int)rings) pick_at = 0; }
     else if (pick_open) {
@@ -1394,10 +1402,8 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
         else if (press & X) __atomic_store_n(&my.want, SPOT_OFF, __ATOMIC_RELEASE);
         if (press & (A | B | X)) pick_open = 0;
     }
-    if (rings && (pick_open || press & (A | B | X | ZL))) hide[id] |= *buttons | ZL;
-    hide[id] &= *buttons;
-    *buttons &= ~hide[id];
-    if (pick_open) { *buttons = 0; stick[0] = stick[1] = stick[2] = stick[3] = 0; }
+    *buttons = arena_pad_seen(&hide[id], was_open, pick_open, rings ? ZL : 0, *buttons);
+    if (pick_open) { stick[0] = stick[1] = stick[2] = stick[3] = 0; }
 }
 static void rule_row_draw(float w, float h) {
     float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, x = 790 * u, y = 6 * u, bw = 660 * u, bh = 82 * u, size = 32 * u, note = 20 * u;
