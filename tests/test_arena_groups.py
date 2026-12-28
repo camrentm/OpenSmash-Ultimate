@@ -112,7 +112,7 @@ static int one(int rings, char **in, const char *loser, int hold) {
 static u8 watch = 1;
 static void blank(ArenaLine *l) { memset(l, 0, sizeof *l); memset(l->group, 0xff, sizeof l->group); memset(l->beaten_by, 0xff, sizeof l->beaten_by); l->ring = 2; l->watch = watch; }
 static int comes(ArenaLine *l, u8 *kept, u32 rings, u32 i) { int got = arena_ask(l, kept, 2, rings, i, ASK_COME); arena_enter(l, kept, 2, rings, i); return got; }
-static void busy(ArenaLine *l, u32 g, int is) { for (u32 k = 0; k < STATIONS; k++) if (l->in[k] && l->group[k] == g) l->busy[k] = (u8)is; }
+static void busy(ArenaLine *l, u32 g, int is) { for (u32 k = 0; k < STATIONS; k++) if (l->in[k] && l->group[k] == g && (l->watch || arena_holds(l, k))) l->busy[k] = (u8)is; }
 static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now, int players) {
     ArenaLine l = *at;
     for (u32 g = 0; g < RINGS; g++) MUST(arena_used(&l, kept, g) <= (g < rings ? 2u : 0u));
