@@ -1,5 +1,6 @@
-/* An experiment: up to four rings in one Battle Arena (SSBU_ARENA_GROUPS=2..4, 1: two; off by default, and then nothing is
- * hooked).
+/* Several fights at once in one Battle Arena: the arena's rule "Max fights at once", 1 to 4, set by its maker on the Create
+ * Arena screen ("the rule on the screen" below). 1, as it starts, is the game's own arena: nothing of the rings is hooked
+ * before an arena has more. SSBU_ARENA_GROUPS=1..4 sets the rule beforehand (tests); 0: no such rule at all.
  *
  * The game (13.0.5, read off the binary; session kinds 7 and 8 are the arenas) keeps a group number for each of the
  * session's 16 stations: S + 0xa010 is the station list L, station i is L + 0x78 * i: + 8 its id, + 0x60 present,
@@ -12,14 +13,14 @@
  *                  it was asked for;
  *   main+0x168eb40 (S, group, seat) -> 1: that seat is in the ring: its ticket is among the first <ring size>
  *                  (S + 0x26071) of its station's group.
- * With the switch:
+ * In an arena with more than one ring:
  *   - the host alone gives rings and tickets (arena_join, arena_rotate: "the rule" below) and its records carry them;
  *     every game keeps the rings it heard in arena_ring, which stands still for the own fight while that is on;
  *   - the line is the asked group's own. Without this the split would mean nothing: a station of group 1 would be in
  *     no line and no ring.
  *   - each group starts its own fights (below, "a start for one group"). The results, the turns after a fight and the
  *     arena's screen are the game's own and know of one ring.
- * All games of an arena must run with the same setting.
+ * All games of an arena go by the host's number ("the rule on its way" below).
  * SSBU_ARENA_GROUPS=log: the lines about each station only, the game's own groups (for comparing).
  * Log: "[arena] station i: group g, ticket t, in the ring yes/no", when one of them changes. */
 #define _CRT_SECURE_NO_WARNINGS
@@ -79,9 +80,12 @@
 #define NO_GROUP   0xffu
 
 static GuestFn *line_orig, *register_orig, *in_ring_orig;
+static int log_only;
 static int split;   /* 1: rings of their own; 0: the log only */
 #define RINGS 4u       /* at the most: eight players in an arena, two in a ring */
-static u32 rings_max = 1;   /* how many may be in use at once */
+static u32 rule_pick = 1;    /* the rule as this player sets it, for the next arena made here */
+static u32 arena_max = 1;    /* this arena's: its host's */
+static int rings_on;         /* this arena has more than one: the hooks below do something */
 
 /* ---- the rule and the line (tests/test_arena_groups.py runs these) ---- */
 static u8 arena_ring[STATIONS] = { NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP, NO_GROUP,
@@ -239,6 +243,20 @@ static u32 arena_rank_of(const u8 *group, const i32 *ticket, u32 station, u32 ow
     return n;
 }
 
+/* The rule's mark in a record (RULE_BYTES): the number it says, or 0 (an old game leaves anything there). */
+#define RULE_BYTES 7u
+#define NEW_MS 6000u   /* so long a newcomer may take to answer before it counts as an old game */
+static void arena_mark(u8 *m, u32 max) {
+    m[0] = 'O'; m[1] = 'R'; m[2] = 'n'; m[3] = 'g'; m[4] = 1; m[5] = (u8)max; m[6] = (u8)(0xA5 ^ max);
+}
+static u32 arena_mark_read(const u8 *m) {
+    return m[0] == 'O' && m[1] == 'R' && m[2] == 'n' && m[3] == 'g' && m[4] == 1 && m[5] >= 1 && m[5] <= RINGS && m[6] == (u8)(0xA5 ^ m[5]) ? m[5] : 0;
+}
+/* What the host makes of another game here that says a number (0: nothing yet) this long after it came: 0 it goes by the
+ * same maximum, 1 it may still say so, 2 it is an old game. One old game there: one ring. */
+static int arena_mate(u32 max, u32 says, u64 here_ms) { return says == max ? 0 : here_ms < NEW_MS ? 1 : 2; }
+static u32 arena_rings_for(u32 max, int all_know) { return all_know ? max : 1; }
+
 /* A free spot of a place for a token that must move: the wanted one, else the first free one, else NO_GROUP.
  * (taken: two bytes a spot, the first set when a token has it.) */
 static u32 arena_free_slot(const u8 *taken, u32 spots, u32 want) {
@@ -276,7 +294,7 @@ static void arena_line_view(u8 *list, u32 group) {
 
 static u64 arena_session(u64 list) {   /* the session of a station list, or 0: not an arena's */
     u64 p = list ? ld64(list) : 0, s = p ? ld64(p) : 0;
-    return s && s + S_LIST == list && ld32(s + S_KIND) - 7u < 2u ? s : 0;
+    return rings_on && s && s + S_LIST == list && ld32(s + S_KIND) - 7u < 2u ? s : 0;
 }
 
 /* One line for each station whose group, ticket or in-ring answer changed. ring: the game's own answer for station
@@ -326,7 +344,6 @@ static u64 ready_at[RINGS];   /* when somebody last got ready in a ring (screen 
  * arena host's word on these two counts (record_hook). After a fight each game that shows the results names who goes to the
  * back of the line (main+0x16f6810; message 0xc7 to the host). With the switch that is a report to the host, which moves the
  * player by the rule once both fighters' games have said so. States: 6 free in the arena, 7 ready, 8 and 12 in a fight. */
-#define ARENA_SEND_RECORD 0x71016eb0e0ull /* (L, station, to; 0xff: all): message 0xb3 */
 #define S_CHANGED  0x26120u   /* what the screens look at again: 0x2000000 << station */
 #define SETTLE_MS  8000u      /* one fighter's game has named the loser and the other says nothing */
 #define RESULTS_MS 45000u     /* back in the arena, and nobody has named a loser */
@@ -346,6 +363,106 @@ static __thread u32 message_from = 0xffu;
 static u64 now_ms(void) { return rt_now_ns() / 1000000u; }
 static u32 station_of(u64 s, u64 id), stations_here(u64 s);
 
+static int arena_is_host(u64 s) { return s && ld64(s + S_SELF) && ld64(s + S_SELF) == ld64(s + S_LEADER); }
+
+/* ---- the rule on its way ----------------------------------------------------------------------
+ * A station's record goes out as message 0xb3 (ARENA_SEND_RECORD): 0x80 bytes, of which the game fills 0x78 and the station's
+ * number and leaves the last seven as they are; no game reads them (main+0x16f03b0). They carry a mark and a number: from
+ * the arena's host the maximum, from anybody else the maximum that game goes by. So it comes with the arena's own data, to
+ * those who join later too. A game that knows nothing of this never answers: while one is there the host keeps one ring, the
+ * game's own kind of arena (arena_rings_for). */
+#define ARENA_SEND_RECORD 0x71016eb0e0ull /* (L, station, to; 0xff: all): message 0xb3 */
+#define ARENA_RECORD    0x71016f03b0ull   /* (L, station, type, message): the station list's messages */
+enum { MATE_KNOWS, MATE_NEW, MATE_OLD };
+static struct { u64 id, since; u32 says; int fresh; } mate[STATIONS];
+static int mate_is(u64 s, u32 i, u64 now) {
+    u64 id = ld64(s + S_LIST + i * STATION + 8);
+    if (id == ld64(s + S_SELF)) return MATE_KNOWS;
+    if (mate[i].id != id) return MATE_NEW;
+    return arena_mate(arena_max, mate[i].says, now - mate[i].since);
+}
+static int mates_known(u64 s) {   /* no game here is an old one */
+    u32 here = stations_here(s);
+    for (u32 i = 0; i < STATIONS; i++) if (here >> i & 1 && mate_is(s, i, now_ms()) == MATE_OLD) return 0;
+    return 1;
+}
+static GuestFn *send_record_orig;
+static void send_record_hook(Cpu *c) {   /* (its message is at sp - 0x90, on its own stack, not yet in use) */
+    u8 mark[RULE_BYTES];
+    arena_mark(mark, rings_on ? arena_max : 1);
+    for (u32 i = 0; i < RULE_BYTES; i++) st8(c->sp - 0x90 + 0x79 + i, mark[i]);
+    send_record_orig(c);
+}
+static void mark_heard(u64 list, u32 from, u32 type, u64 message) {
+    u64 p = list ? ld64(list) : 0, s = p ? ld64(p) : 0, d = message ? ld64(message + 8) : 0, id;
+    u8 mark[RULE_BYTES];
+    if (type != 0xb3 || !s || !d || from >= STATIONS || s + S_LIST != list || ld32(s + S_KIND) - 7u > 1u || ld32(message) < 0x79 + RULE_BYTES) return;
+    for (u32 i = 0; i < RULE_BYTES; i++) mark[i] = ld8(d + 0x79 + i);
+    u32 says = arena_mark_read(mark);
+    if (!says || !(id = ld64(list + from * STATION + 8)) || id == ld64(s + S_SELF)) return;
+    if (mate[from].id != id) { mate[from].id = id; mate[from].since = now_ms(); mate[from].fresh = 1; mate[from].says = 0; }
+    if (mate[from].says != says) fprintf(stderr, "[arena] rule: station %u%s says %u\n", from, id == ld64(s + S_LEADER) ? " (the host)" : "", says);
+    mate[from].says = says;
+}
+#include "gpu_menu.h"
+static int rings_install(void);
+static void rings_forget(void);
+/* Each sixth step: whose word counts, and saying one's own. */
+static void rule_step(Cpu *c, u64 step) {
+    static u64 self_was, said_at;
+    static u32 said, times;
+    static int made, heard, one_ring, format_said;
+    u64 a = ld64(SESSION_ROOT), b = a ? ld64(a + 8) : 0, s = b ? ld64(b + 0x88) : 0, now = now_ms(), self = s ? ld64(s + S_SELF) : 0;
+    if (s && s != step) return;
+    if (!s || !self || ld32(s + S_KIND) - 7u > 1u || self != self_was) {
+        if (rings_on) { fprintf(stderr, "[arena] rule: this arena is left\n"); rings_forget(); }
+        self_was = s && ld32(s + S_KIND) - 7u < 2u ? self : 0;
+        rings_on = !split && log_only; arena_max = 1; made = heard = one_ring = format_said = 0; said = times = 0;
+        memset(mate, 0, sizeof mate);
+        return;
+    }
+    u32 here = stations_here(s), host = station_of(s, ld64(s + S_LEADER)), max = arena_max;
+    int is_host = arena_is_host(s);
+    for (u32 i = 0; i < STATIONS; i++) {
+        u64 id = ld64(s + S_LIST + i * STATION + 8);
+        if (!(here >> i & 1)) mate[i].id = 0;
+        else if (mate[i].id != id) { mate[i].id = id; mate[i].since = now; mate[i].says = 0; mate[i].fresh = 1; }
+    }
+    if (is_host && !made && !(here & (here - 1)) && here) max = rule_pick;   /* (made here: nobody else yet) */
+    if (is_host || host < STATIONS) made = 1;
+    if (!is_host && host < STATIONS) {   /* (a host that says nothing is an old game: its arena is the game's own) */
+        if (mate[host].says) { max = mate[host].says; heard = 1; }
+        else if (!heard || now - mate[host].since > NEW_MS) max = 1;
+    }
+    if (max != arena_max) {
+        if (max > 1 && !rings_install()) { fprintf(stderr, "[arena] rule: NOT ALL HOOKED: one ring\n"); return; }
+        arena_max = max;
+        if (max > 1) { split = 1; rings_on = 1; }
+        fprintf(stderr, "[arena] rule: at most %u fights at once in this arena (%s)\n", max, is_host ? "made here" : "the host's");
+        times = 0;
+    }
+    if (arena_max < 2) return;
+    if (is_host) {
+        int known = mates_known(s);
+        if (known == one_ring) {
+            one_ring = !known;
+            fprintf(stderr, "[arena] rule: %s\n", one_ring ? "a game here knows nothing of rings: one ring" : "every game here knows rings");
+            if (one_ring) menu_toast("One fight at a time for now: a player here has an OpenSmash without \"Max fights at once\"");
+        }
+        if (ld8(s + S_RING) != 2 && !format_said) { format_said = 1; menu_toast("\"Max fights at once\" is for 1-on-1 arenas: here it is one fight at a time"); }
+    }
+    u32 word = arena_max | here << 8;   /* (again when somebody comes; a few times over, then now and then) */
+    if (word != said) { said = word; times = 0; }
+    if (ld8(s + S_MATCH_ON) || now - said_at < (times < 5 ? 1000u : 10000u)) return;
+    said_at = now; times++;
+    u32 mine = station_of(s, self);
+    if (mine >= STATIONS) return;
+    Cpu after = *c;
+    c->x[0] = s + S_LIST; c->x[1] = mine; c->x[2] = 0xff;
+    rt_call(c, ARENA_SEND_RECORD);
+    *c = after;
+}
+
 static void arena_line_read(u64 s, ArenaLine *l) {
     u32 here = stations_here(s);
     u64 now = now_ms();
@@ -356,14 +473,14 @@ static void arena_line_read(u64 s, ArenaLine *l) {
         /* (once somebody of a ring is ready, its line's screens show "The battle is about to start": one moved to the
          * other ring then would never leave that window) */
         l->busy[i] = ld32(at + 0x70) != 6 || (turn[i].back_at && now - turn[i].back_at < RESULTS_MS) || (l->in[i] && ready_at[l->group[i]] && now - ready_at[l->group[i]] < READY_MS);
+        if (arena_is_host(s) && mate_is(s, i, now) == MATE_NEW) l->busy[i] = 1;   /* (not moved before it says it knows rings) */
         l->beaten_by[i] = turn[i].fought ? NO_GROUP : turn[i].beaten_by;
     }
     memcpy(l->left, left, sizeof left);
     l->turn = left_turn;
 }
 /* (more than one ring for one-on-one fights only: eight players, two a ring) */
-static u32 rings_now(u64 s) { return ld8(s + S_RING) == 2 ? rings_max : 1; }
-static int arena_is_host(u64 s) { return s && ld64(s + S_SELF) && ld64(s + S_SELF) == ld64(s + S_LEADER); }
+static u32 rings_now(u64 s) { return ld8(s + S_RING) != 2 ? 1 : arena_is_host(s) ? arena_rings_for(arena_max, mates_known(s)) : arena_max; }
 
 /* The rings as this game goes by them: the records', but nobody comes into or leaves the own fight's group while it is on. */
 static u64 own_moved_at, own_pressed_at;   /* ms: when this player last changed rings; when a ready press in the own ring was last taken in */
@@ -437,6 +554,15 @@ static void arena_host_turn(Cpu *c, u64 s) {
         for (u32 o = 0; o < rings; o++) others |= o != g && ring_busy_at[o] && now - ring_busy_at[o] < HOLD_MS;
         if (settled_at[g] && others && since < HOLD_MAX) hold |= 1u << g;
     }
+    for (u32 i = 0; i < STATIONS; i++) {   /* (a newcomer waited in the first line until it said that it knows rings) */
+        if (!mate[i].fresh || !line.in[i] || line.busy[i] || mate_is(s, i, now) != MATE_KNOWS) continue;
+        mate[i].fresh = 0;
+        if (arena_rank(&line, i) < ring) continue;
+        ArenaLine without = line;
+        without.in[i] = 0;
+        u32 to = arena_join(&without, ring, rings);
+        if (to != line.group[i]) arena_to_back(&line, i, to);
+    }
     arena_rotate(&line, ring, rings, loser, hold);
     memcpy(left, line.left, sizeof left);
     left_turn = line.turn;
@@ -476,6 +602,7 @@ static void back_hook(Cpu *c) {
     st8(at + 0x64, group); st32(at + 0x6c, ticket);
 }
 static void record_hook(Cpu *c) {
+    mark_heard(c->x[0], (u32)c->x[1] & 0xff, (u32)c->x[2] & 0xffff, c->x[3]);
     u64 s = arena_session(c->x[0]), m = c->x[3], d = m ? ld64(m + 8) : 0;
     u32 from = (u32)c->x[1] & 0xff, who = s && d && ((u32)c->x[2] & 0xffff) == 0xb3 ? ld8(d + 0x78) : NO_GROUP;
     if (who >= STATIONS || from == station_of(s, ld64(s + S_LEADER))) { record_orig(c); }
@@ -499,7 +626,7 @@ static void register_hook(Cpu *c) {
     if (split) {   /* (one that is in a line already keeps its ring) */
         ArenaLine line;
         arena_line_read(s, &line);
-        group = line.in[station] ? line.group[station] : arena_join(&line, ld8(s + S_RING), rings_now(s));
+        group = line.in[station] ? line.group[station] : mate_is(s, station, now_ms()) != MATE_KNOWS ? 0 : arena_join(&line, ld8(s + S_RING), rings_now(s));
         turn[station].placed_at = now_ms();
     }
     if (split) st8(request + 1, (u8)group);
@@ -610,6 +737,8 @@ static void step_hook(Cpu *c) {
         starter_id = 0;
     }
     if (++frame % 6) return;
+    if (!within) rule_step(c, s);
+    if (!split) return;
     if (!s || s != arena_now() || within) { if (!within) tokens_look(c, 0); panel_look(0); return; }
     if (arena_is_host(s)) { Cpu after = *c; arena_host_turn(c, s); *c = after; }
     arena_follow(s);
@@ -912,6 +1041,7 @@ static void tokens_look(Cpu *c, u64 s) {
 #define S_NAME 0x38u
 #define ROOM_SCENE_1 0x654d656e696c6e4full   /* "OnlineMe" */
 #define ROOM_SCENE_2 0x536d6f6f5265656cull   /* "leeRoomS": the arena's screen; its fights have other scenes */
+#define RULE_SCENE "OnlineMeleeRoomTopScene"
 #define SCENE_ROOT 0x710523cd78ull           /* (hle_fight_test.c scene_name) */
 typedef struct Panel { u32 on; struct { char name[16], ring[96], state[32], line[200]; } of[RINGS - 1]; } Panel;   /* (on: how many) */
 static Panel panel[2];
@@ -973,7 +1103,48 @@ static void panel_look(u64 s) {
     panel[next] = p;
     __atomic_store_n(&panel_at, next, __ATOMIC_RELEASE);
 }
-int arena_panel_wanted(void) { return split && panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on; }
+/* ---- the rule on the screen -------------------------------------------------------------------
+ * A row of OpenSmash's own at the top of the game's Create Arena screen, ZL / ZR to change it: the game's rows are fixed parts
+ * of its layout, each written by code of its own, so there is no adding one there. */
+static int rule_ready;
+static volatile int row_up;
+static u32 scene_is(u64 name[6]) {   /* the scene's name */
+    u64 q, x, p;
+    if (!kernel_read64(SCENE_ROOT, &q) || !q || !kernel_read64(q + 0x20, &x) || !x || !kernel_read64(x + 0x60, &p) || !p) return 0;
+    for (u32 i = 0; i < 6; i++) if (!kernel_read64(p + 0x10 + 8 * i, &name[i])) return 0;
+    return 1;
+}
+/* (hle_hid.c, a controller's buttons on their way to the game) */
+void arena_rule_pad(u32 id, u64 *buttons) {
+    enum { ZL = 1 << 8, ZR = 1 << 9 };
+    static u64 looked, held[33], was[6];
+    u64 now = now_ms(), name[6] = { 0 };
+    if (!rule_ready || id > 32) return;
+    if (now - looked >= 50) {
+        looked = now;
+        int up = scene_is(name) && !memcmp(name, RULE_SCENE, sizeof RULE_SCENE - 1);
+        if (getenv("SSBU_ARENA_GROUPS") && memcmp(name, was, 40)) { memcpy(was, name, 40); fprintf(stderr, "[arena] scene %.40s\n", (const char *)name); }
+        row_up = up;
+    }
+    u64 press = *buttons & (ZL | ZR) & ~held[id];
+    held[id] = *buttons & (ZL | ZR);
+    if (!row_up) return;
+    if (press & ZL && rule_pick > 1) rule_pick--;
+    if (press & ZR && rule_pick < RINGS) rule_pick++;
+    if (press) fprintf(stderr, "[arena] rule: max fights at once set to %u\n", rule_pick);
+    *buttons &= ~(u64)(ZL | ZR);
+}
+static void rule_row_draw(float w, float h) {
+    float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, x = 790 * u, y = 6 * u, bw = 660 * u, bh = 82 * u, size = 32 * u, note = 20 * u;
+    char t[64];
+    ovl_rect(x, y, bw, bh, OVL_RGBA(8, 14, 34, 240));
+    ovl_rect(x, y, 6 * u, bh, OVL_RGBA(255, 150, 40, 255));
+    ovl_text(x + 20 * u, y + 8 * u, size, OVL_RGBA(255, 255, 255, 255), "Max fights at once");
+    snprintf(t, sizeof t, "ZL %s %u %s ZR", rule_pick > 1 ? "<" : " ", rule_pick, rule_pick < RINGS ? ">" : " ");
+    ovl_text(x + 430 * u, y + 8 * u, size, OVL_RGBA(255, 200, 60, 255), t);
+    ovl_text(x + 20 * u, y + 52 * u, note, OVL_RGBA(190, 202, 225, 255), rule_pick > 1 ? "For 1-on-1. Everyone needs an OpenSmash with this rule." : "One ring, the normal arena. More: 1-on-1 only.");
+}
+int arena_panel_wanted(void) { return row_up || (rings_on && panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on); }
 static float panel_text(float x, float y, float room, float size, unsigned colour, const char *t) {   /* (smaller when it is too long) */
     u32 columns = 0;
     for (const char *q = t; *q; ) columns += (u32)ui_columns(ui_utf8_next(&q));
@@ -984,6 +1155,7 @@ static float panel_text(float x, float y, float room, float size, unsigned colou
  * has three rows; of several each has two, who waits only where somebody does. */
 void arena_panel_draw(float w, float h) {
     Panel p = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)];
+    if (row_up) { rule_row_draw(w, h); return; }
     float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, size = (p.on > 1 ? 26 : 30) * u > 13 ? (p.on > 1 ? 26 : 30) * u : 13, pad = 9 * u, bw = (p.on > 1 ? 18.7f : 16.2f) * size, y = 98 * u;
     for (u32 k = 0; k < p.on; k++) {
         int waits = p.on < 2 || !strncmp(p.of[k].line, "Next", 4);
@@ -1012,51 +1184,70 @@ static GuestFn *arena_hook(u64 at, GuestFn *hook, const char *name) {
     return o ? rt_lookup(o) : NULL;
 }
 
+/* The rings' own hooks, at the first arena with more than one. 1: all in. */
+static int rings_install(void) {
+    static int all = -1;
+    static const struct { u64 at; GuestFn *hook, **orig; const char *name; } hooks[] = {
+        { ARENA_LINE, line_hook, &line_orig, "arena groups: a group's line" },
+        { ARENA_REGISTER, register_hook, &register_orig, "arena groups: the host's place for a station" },
+        { ARENA_IN_RING, in_ring_hook, &in_ring_orig, "arena groups: in the ring" },
+        { ARENA_COUNT, count_hook, &count_orig, "arena groups: how many are ready to play" },
+        { ARENA_TAKES, takes_hook, &takes_orig, "arena groups: takes part" },
+        { ARENA_SEND_ALL, send_all_hook, &send_all_orig, "arena groups: a message to all" },
+        { ARENA_SEND_ONE, send_one_hook, &send_one_orig, "arena groups: a message to one" },
+        { ARENA_READY, ready_hook, &ready_orig, "arena groups: Start" },
+        { ARENA_READY_MSG, ready_msg_hook, &ready_msg_orig, "arena groups: the ready message" },
+        { ARENA_START, start_hook, &start_orig, "arena groups: the start step" },
+        { ARENA_START_2, start2_hook, &start2_orig, "arena groups: the start step's follow-up" },
+        { ARENA_MESSAGE, message_hook, &message_orig, "arena groups: a session message" },
+        { ARENA_FIGHT_MSG, fight_msg_hook, &fight_msg_orig, "arena groups: a fight message" },
+        { ARENA_SCENE_MSG, scene_msg_hook, &scene_msg_orig, "arena groups: a scene message" },
+        { ARENA_ROOM_MSG, room_msg_hook, &room_msg_orig, "arena groups: a screen message" },
+        { ARENA_PICK, pick_hook, &pick_orig, "arena groups: the ring's seats" },
+        { ARENA_SETTINGS, settings_hook, &settings_orig, "arena groups: the match's settings" },
+        { ARENA_LEADER, leader_hook, &leader_orig, "arena groups: who leads" },
+        { ARENA_SEAT, seat_hook, &seat_orig, "arena groups: a seat" },
+        { ARENA_WHO, who_hook, &who_orig, "arena groups: who takes part" },
+        { ARENA_NEXT_TOKEN, next_hook, &next_orig, "arena groups: the next token to move" },
+        { ARENA_PUT_TOKEN, put_token_hook, &put_token_orig, "arena groups: a token put down" },
+        { ARENA_AWAITED, awaited_hook, &awaited_orig, "arena groups: whom the results wait for" },
+        { ARENA_TOKEN, token_hook, &token_orig, "arena groups: a token on the screen" },
+        { ARENA_CHANGED, changed_hook, &changed_orig, "arena groups: a station changed" },
+        { ARENA_WAITING, waiting_hook, &waiting_orig, "arena groups: a waiting ring" },
+        { 0x71016f6810ull, back_hook, &back_orig, "arena groups: to the back of the line" },
+        { ARENA_END, end_hook, &end_orig, "arena groups: a match's end" },
+    };
+    if (all >= 0) return all;
+    all = 1;
+    for (u32 i = 0; i < (log_only ? 3u : (u32)(sizeof hooks / sizeof hooks[0])); i++) all &= (*hooks[i].orig = arena_hook(hooks[i].at, hooks[i].hook, hooks[i].name)) != NULL;
+    return all;
+}
+static void rings_forget(void) {   /* (the arena is left: the next one starts afresh) */
+    memset(turn, 0, sizeof turn); memset(left, 0, sizeof left); left_turn = 0;
+    memset(ready_at, 0, sizeof ready_at); memset(ring_busy_at, 0, sizeof ring_busy_at); memset(settled_at, 0, sizeof settled_at);
+    memset(arena_ring, NO_GROUP, sizeof arena_ring);
+    own_moved_at = own_pressed_at = 0;
+    room_screen = 0;
+    panel_look(0);
+}
+
 /* (hle_fs.c, when the game mounts its data) */
 void arena_groups_install(void) {
     static int done;
     const char *e = getenv("SSBU_ARENA_GROUPS");
-    if (done || !e || (strcmp(e, "log") && (e[0] < '1' || e[0] > '4' || e[1]))) return;
+    if (done || (e && !strcmp(e, "0"))) return;
     done = 1;
-    split = strcmp(e, "log") != 0;
-    if (split) rings_max = e[0] == '1' ? 2 : (u32)(e[0] - '0');   /* (1: on, two rings, as at first) */
-    if ((e = getenv("SSBU_ARENA_TEST_CROSS")) && *e) { cross.ms = (u32)atoi(e); cross.keep = strstr(e, "keep") != NULL; cross.in = strstr(e, ",in") != NULL; cross.fight = strstr(e, "fight") != NULL; cross.lost = strstr(e, "lost") != NULL; e = "on, TEST: a late host"; }
-    line_orig = arena_hook(ARENA_LINE, line_hook, "arena groups: a group's line");
-    register_orig = arena_hook(ARENA_REGISTER, register_hook, "arena groups: the host's place for a station");
-    in_ring_orig = arena_hook(ARENA_IN_RING, in_ring_hook, "arena groups: in the ring");
-    int all = line_orig && register_orig && in_ring_orig;
-    if (split) {
-        static const struct { u64 at; GuestFn *hook, **orig; const char *name; } starts[] = {
-            { ARENA_COUNT, count_hook, &count_orig, "arena groups: how many are ready to play" },
-            { ARENA_TAKES, takes_hook, &takes_orig, "arena groups: takes part" },
-            { ARENA_SEND_ALL, send_all_hook, &send_all_orig, "arena groups: a message to all" },
-            { ARENA_SEND_ONE, send_one_hook, &send_one_orig, "arena groups: a message to one" },
-            { ARENA_READY, ready_hook, &ready_orig, "arena groups: Start" },
-            { ARENA_READY_MSG, ready_msg_hook, &ready_msg_orig, "arena groups: the ready message" },
-            { ARENA_START, start_hook, &start_orig, "arena groups: the start step" },
-            { ARENA_START_2, start2_hook, &start2_orig, "arena groups: the start step's follow-up" },
-            { ARENA_MESSAGE, message_hook, &message_orig, "arena groups: a session message" },
-            { ARENA_FIGHT_MSG, fight_msg_hook, &fight_msg_orig, "arena groups: a fight message" },
-            { ARENA_SCENE_MSG, scene_msg_hook, &scene_msg_orig, "arena groups: a scene message" },
-            { ARENA_ROOM_MSG, room_msg_hook, &room_msg_orig, "arena groups: a screen message" },
-            { ARENA_PICK, pick_hook, &pick_orig, "arena groups: the ring's seats" },
-            { ARENA_SETTINGS, settings_hook, &settings_orig, "arena groups: the match's settings" },
-            { ARENA_LEADER, leader_hook, &leader_orig, "arena groups: who leads" },
-            { ARENA_SEAT, seat_hook, &seat_orig, "arena groups: a seat" },
-            { ARENA_STEP, step_hook, &step_orig, "arena groups: the session's step" },
-            { ARENA_WHO, who_hook, &who_orig, "arena groups: who takes part" },
-            { ARENA_NEXT_TOKEN, next_hook, &next_orig, "arena groups: the next token to move" },
-            { ARENA_PUT_TOKEN, put_token_hook, &put_token_orig, "arena groups: a token put down" },
-            { ARENA_AWAITED, awaited_hook, &awaited_orig, "arena groups: whom the results wait for" },
-            { ARENA_TOKEN, token_hook, &token_orig, "arena groups: a token on the screen" },
-            { ARENA_CHANGED, changed_hook, &changed_orig, "arena groups: a station changed" },
-            { ARENA_WAITING, waiting_hook, &waiting_orig, "arena groups: a waiting ring" },
-            { 0x71016f6810ull, back_hook, &back_orig, "arena groups: to the back of the line" },
-            { 0x71016f03b0ull, record_hook, &record_orig, "arena groups: a record" },
-            { ARENA_END, end_hook, &end_orig, "arena groups: a match's end" },
-        };
-        for (u32 i = 0; i < sizeof starts / sizeof starts[0]; i++) all &= (*starts[i].orig = arena_hook(starts[i].at, starts[i].hook, starts[i].name)) != NULL;
-    }
-    fprintf(stderr, "[arena] SSBU_ARENA_GROUPS=%s: up to %u rings%s%s\n", e, rings_max, split ? "" : ", log only",
-            all ? "" : " - NOT ALL HOOKED: this run says nothing");
+    log_only = e && !strcmp(e, "log");
+    if (e && e[0] >= '1' && e[0] <= '4' && !e[1]) rule_pick = (u32)(e[0] - '0');
+    const char *t = getenv("SSBU_ARENA_TEST_CROSS");
+    if (t && *t) { cross.ms = (u32)atoi(t); cross.keep = strstr(t, "keep") != NULL; cross.in = strstr(t, ",in") != NULL; cross.fight = strstr(t, "fight") != NULL; cross.lost = strstr(t, "lost") != NULL; }
+    /* (these three only read, and mark a record's unused bytes, until an arena has more than one ring) */
+    step_orig = arena_hook(ARENA_STEP, step_hook, "arena groups: the session's step");
+    record_orig = arena_hook(ARENA_RECORD, record_hook, "arena groups: a record");
+    send_record_orig = arena_hook(ARENA_SEND_RECORD, send_record_hook, "arena groups: a record on its way");
+    int all = step_orig && record_orig && send_record_orig;
+    if (log_only) all &= rings_on = rings_install();
+    rule_ready = all && !log_only;
+    if (e) fprintf(stderr, "[arena] SSBU_ARENA_GROUPS=%s: %s, max fights at once %u%s%s\n", e, log_only ? "log only" : "the arena rule", rule_pick, cross.ms ? ", TEST: a late host" : "",
+                   all ? "" : " - NOT ALL HOOKED: this run says nothing");
 }

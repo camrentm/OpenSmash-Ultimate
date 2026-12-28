@@ -110,6 +110,16 @@ static int one(int rings, char **in, const char *loser, int hold) {
 int main(int argc, char **argv) {
     if (!strcmp(argv[1], "play")) return play(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), (unsigned)atoi(argv[6]));
     if (!strcmp(argv[1], "one")) return one(argc - 4, argv + 2, argv[argc - 2], atoi(argv[argc - 1]));
+    if (!strcmp(argv[1], "mark")) {   /* a maximum as it goes out and comes in; every wrong byte is seen */
+        u8 m[RULE_BYTES]; u32 max = (u32)atoi(argv[2]), wrong = 0;
+        arena_mark(m, max);
+        for (u32 i = 0; i < RULE_BYTES; i++) for (u32 v = 1; v < 256; v++) { u8 x[RULE_BYTES]; memcpy(x, m, sizeof x); x[i] ^= (u8)v; wrong += arena_mark_read(x) != 0; }
+        printf("%%u %%u\n", arena_mark_read(m), wrong); return 0;
+    }
+    if (!strcmp(argv[1], "mate")) {   /* the arena's maximum, what the other says, ms here */
+        int is = arena_mate((u32)atoi(argv[2]), (u32)atoi(argv[3]), (u64)atoi(argv[4]));
+        printf("%%d %%u\n", is, arena_rings_for((u32)atoi(argv[2]), is != 2)); return 0;
+    }
     if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
         printf("%%d\n", arena_start_is_stale((u64)atoi(argv[2]), (u64)atoi(argv[3]), (u64)atoi(argv[4]), (u32)atoi(argv[5])));
         return 0;
@@ -296,25 +306,41 @@ class ArenaGroups(unittest.TestCase):
         self.assertEqual(SOURCE.count("arena_host_turn(c, s)"), 1)
         self.assertIn("now - ring_busy_at[o] < HOLD_MS", SOURCE)   # (another fight still on: no rematch ...
         self.assertIn("others && since < HOLD_MAX", SOURCE)        # ... for so long)
-        self.assertIn("return ld8(s + S_RING) == 2 ? rings_max : 1;", SOURCE)   # (one-on-one only)
         line = between(SOURCE, "static void arena_line_read(u64 s, ArenaLine *l) {", "\n}\n")   # (nobody is moved out of a ring that gets ready)
         self.assertIn("now - ready_at[l->group[i]] < READY_MS", line)
         record = between(SOURCE, "static void record_hook(Cpu *c) {", "\n}\n")   # (a player's own record does not undo the host's word)
         self.assertIn("st8(at + 0x64, group); st32(at + 0x6c, ticket);", record)
         overlay = (ROOT / "runtime/gpu_overlay.c").read_text(encoding="utf-8")
         self.assertEqual(overlay.count("if (arena) arena_panel_draw("), 2)
-        self.assertIn("return split && panel[", between(SOURCE, "int arena_panel_wanted(void) {", "\n"))   # (nothing with the switch off)
+        self.assertIn("return row_up || (rings_on && panel[", between(SOURCE, "int arena_panel_wanted(void) {", "\n"))   # (nothing with the switch off)
 
     def test_a_fights_messages(self):   # (places and records, 0xa3-0xbd, must go on reaching both groups)
         self.assertEqual(self.run_it(0, "types"), "be bf c0 c1 c2 c3 c4 cc")
 
-    def test_off_unless_asked_for(self):
+    def test_the_rule_on_its_way(self):   # (in bytes the game leaves as they are: an old game's can be anything)
+        for most in range(1, 5):
+            self.assertEqual(self.run_it("mark", most), f"{most} 0")
+        for most in (0, 5):
+            self.assertEqual(self.run_it("mark", most).split()[0], "0", most)
+        hook = between(SOURCE, "static void send_record_hook(Cpu *c) {", "\n}\n")
+        self.assertLess(hook.index("0x79 + i"), hook.index("send_record_orig(c)"))
+
+    def test_an_old_game_in_the_arena_means_one_ring(self):   # (maximum, what the other says, ms here): what it is, the rings
+        for given, after in (((4, 0, 1000), "1 4"), ((4, 4, 1000), "0 4"), ((4, 4, 90000), "0 4"), ((4, 0, 6000), "2 1"), ((4, 1, 90000), "2 1"), ((2, 0, 90000), "2 1")):
+            self.assertEqual(self.run_it("mate", *given), after, given)
+        self.assertIn("return ld8(s + S_RING) != 2 ? 1 :", SOURCE)   # (one-on-one only)
+
+    def test_a_maximum_of_one_is_the_games_own_arena(self):
+        self.assertIn("static u32 rule_pick = 1;", SOURCE)
         install = between(SOURCE, "void arena_groups_install(void) {", "\n}\n")
-        guard = install.index("if (done || !e || (strcmp(e, \"log\") && (e[0] < '1' || e[0] > '4' || e[1]))) return;")
-        self.assertLess(guard, install.index("arena_hook("))
-        self.assertNotIn("HLE_WRAP(", SOURCE)   # (a wrap would be in the build with the switch off too)
+        self.assertIn('if (done || (e && !strcmp(e, "0"))) return;', install)
+        self.assertEqual(install.count("arena_hook("), 3)   # (the step, a record in, a record out)
+        self.assertIn("if (log_only) all &= rings_on = rings_install();", install)
+        self.assertIn("if (max > 1 && !rings_install())", between(SOURCE, "static void rule_step(", "\n}\n"))
+        self.assertEqual(SOURCE.count("rings_install()"), 2)
+        self.assertIn("return rings_on && s && ", between(SOURCE, "static u64 arena_session(u64 list) {", "\n}\n"))   # (nothing after a maximum above one, either)
+        self.assertNotIn("HLE_WRAP(", SOURCE)
         self.assertEqual(SOURCE.count("rt_hook_function("), 1)
-        self.assertLess(install.index("if (split) {"), install.index("ARENA_START,"))   # (the log changes no start)
 
     def test_the_start_message_leaves_the_seats_sent_before_it(self):   # (the host's old seats over them: two fighters on one seat, a stop in round 2)
         hook = between(SOURCE, "static void message_hook(Cpu *c) {", "\n}\n")
