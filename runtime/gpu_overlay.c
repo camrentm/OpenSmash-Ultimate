@@ -463,7 +463,7 @@ void overlay_present(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTa
     last = now;
     int menu = menu_visible(), ping = !menu && badge_wanted(), fping = !menu && fight_ping_wanted(), msg = message[0] != 0;
     int tab = !menu && menu_tab_visible();   /* (the NEWS tab on the main menu: the badges stay) */
-    int arena = !menu && arena_panel_wanted();
+    int arena = !menu_blocks_input() && arena_panel_wanted();   /* (a message leaves it up) */
     if (!show && !menu && !tab && !ping && !fping && !msg && !arena) return;
     if (!state) state = init(dev) ? 1 : -1;
     if (state < 0) return;
@@ -496,7 +496,7 @@ unsigned overlay_quads(unsigned w, unsigned h, int show, const char *detail, con
     int tab = !menu && menu_tab_visible();   /* (the NEWS tab on the main menu: the badges stay) */
     *verts = (const OverlayVertex *)verts_out();
     img.n = img.under = 0;   /* (before the early return: the card is drawn without quads, so a closed one must not linger) */
-    int arena = !menu && arena_panel_wanted();
+    int arena = !menu_blocks_input() && arena_panel_wanted();   /* (a message leaves it up) */
     if (!show && !menu && !tab && !ping && !fping && !msg && !arena) return 0;
     nverts = 0;
     if (show && !menu_blocks_input()) hud(detail);
