@@ -116,7 +116,7 @@ static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now,
         for (u32 i = 0; i < STATIONS; i++) if (l.in[i] && l.group[i] == g && !arena_group_busy(&l, g) && !(h < 2 && !arena_holds(&l, i))) MUST((arena_rank(&l, i) < 2) == arena_holds(&l, i));   /* (the game's own ring: the same two) */
         if (g < rings && h + arena_kept(&l, kept, g) < 2 && !arena_group_busy(&l, g)) { u32 i = arena_line_nth(&l, 0, 1); MUST(i == NO_GROUP || i == loser); }   /* (no free spot while somebody could take it) */
     }
-    for (u32 i = 0; i < STATIONS; i++) for (u32 k = 0; k < i; k++) if (l.in[i] && l.in[k]) MUST(l.group[i] != l.group[k] || l.ticket[i] != l.ticket[k]);
+    for (u32 i = 0; i < STATIONS; i++) for (u32 k = 0; k < i; k++) if (l.in[i] && l.in[k]) MUST(l.ticket[i] != l.ticket[k]);   /* (the game would send one of the two to the end) */
 }
 static int spots_play(int players, u32 rings, int turns, unsigned from) {
     ArenaLine l; u8 kept[STATIONS] = {0}; int fighting[RINGS] = {0}, now = 0; u32 most = 0, hops = 0, lined = 0, lost = NO_GROUP;
