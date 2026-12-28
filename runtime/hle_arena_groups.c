@@ -100,6 +100,14 @@ static u32 arena_token_place(int other, u32 rank, u32 own, u32 ring, u32 *slot) 
     return 2;
 }
 
+/* A free spot of a place for a token that must move: the wanted one, else the first free one, else NO_GROUP.
+ * (taken: two bytes a spot, the first set when a token has it.) */
+static u32 arena_free_slot(const u8 *taken, u32 spots, u32 want) {
+    if (want < spots && !taken[2 * want]) return want;
+    for (u32 i = 0; i < spots; i++) if (!taken[2 * i]) return i;
+    return NO_GROUP;
+}
+
 /* The station list as the game's sort may see it: the asked group's stations are group 0's, all others in none. */
 static void arena_line_view(u8 *list, u32 group) {
     for (u32 i = 0; i < STATIONS; i++) {
@@ -403,6 +411,17 @@ static void token_hook(Cpu *c) {
         if (mine >= 0) {
             u32 to = arena_token_place(arena_other(s, station), rank, own, ld8(s + S_RING), &slot);
             fprintf(stderr, "[arena] screen: station %u at %u/%u -> %u/%u\n", station, place, (u32)c->x[3] & 0xff, to, slot);
+            /* After a battle the screen empties the winners' stand one token at a time until none is left on it, and a
+             * taken spot moves nobody: only a free spot may be named there (else the game's own choice stands). */
+            if (c->x[30] - 0x710188c490ull < 0x4d0) {
+                u64 view = ld64(ld64(c->x[0] + 0x1e8) + 0x80), at = view + (to == 1 ? 0x4f8 : 0x548), first = ld64(at);
+                u32 spots = first ? (u32)((ld64(at + 8) - first) >> 1) : 0;
+                u8 taken[32];
+                if (spots > 16) spots = 16;
+                for (u32 i = 0; i < 2 * spots; i++) taken[i] = ld8(first + i);
+                slot = arena_free_slot(taken, spots, slot);
+                if (slot == NO_GROUP) { token_orig(c); return; }
+            }
             c->x[2] = to; c->x[3] = slot;
         }
     }

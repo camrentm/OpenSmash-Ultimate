@@ -25,6 +25,7 @@ typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t 
 int main(int argc, char **argv) {
     static u8 list[8 + STATIONS * STATION];
     u32 asked = (u32)atoi(argv[1]);
+    if (argc == 6) { u8 taken[8]; for (u32 i = 0; i < 4; i++) { taken[2 * i] = argv[2][i] == '1'; taken[2 * i + 1] = 0xAA; } printf("%%u\n", arena_free_slot(taken, (u32)atoi(argv[3]), asked)); return 0; }
     if (argc == 5) { u32 slot, to = arena_token_place(asked, (u32)atoi(argv[2]), (u32)atoi(argv[3]), (u32)atoi(argv[4]), &slot); printf("%%u/%%u\n", to, slot); return 0; }
     if (argc == 4) { printf("%%u\n", arena_leader_of(asked, (u32)atoi(argv[2]), (u32)strtoul(argv[3], NULL, 0))); return 0; }
     if (argc == 3) { for (u32 t = 0; t < 0x200; t++) if (arena_fight_message(t)) printf("%%x ", t); return 0; }
@@ -94,6 +95,10 @@ class ArenaGroups(unittest.TestCase):
     def test_where_the_screen_shows_a_player(self):   # (other group?, rank, the own group's players, ring size)
         for given, shown in (((0, 0, 2, 2), "1/0"), ((0, 1, 2, 2), "1/1"), ((0, 2, 3, 2), "2/0"), ((1, 0, 2, 2), "2/0"), ((1, 1, 3, 2), "2/2"), ((1, 0, 0, 2), "2/0")):
             self.assertEqual(self.run_it(*given), shown, given)
+
+    def test_a_token_that_must_move_gets_a_free_spot(self):   # (wanted, taken spots, how many) a taken one froze the screen
+        for wanted, taken, spots, given in ((1, "0000", 4, 1), (1, "0100", 4, 0), (0, "1100", 4, 2), (1, "1100", 2, 255), (5, "1000", 4, 1), (0, "0000", 0, 255)):
+            self.assertEqual(self.run_it(wanted, taken, spots, "spot", "-"), str(given), (wanted, taken, spots))
 
     def test_a_fights_messages(self):   # (places and records, 0xa3-0xbd, must go on reaching both groups)
         self.assertEqual(self.run_it(0, "types"), "be bf c0 c1 c2 c3 c4 cc")
