@@ -1006,6 +1006,32 @@ static void seats_look(u64 s, const char *what, u32 from) {
     }
 }
 
+/* SSBU_ARENA_TEST_STALE=1..3 (tests; from this game's second fight on): what this game has of its ring's seats is out of date when
+ * the start comes: 1 the number a fighter had with the places the other way round, 2 the seat as it was before its last change,
+ * 3 no such seat yet. SSBU_ARENA_TEST_FEW_SEATS=1: a start carries only the seats it has changed (as before seats_send). */
+static int stale, few_seats, fights_seen;
+static u8 seat_now[8][SEAT], seat_before[8][SEAT];   /* (the host's block, by its changes) */
+static void stale_look(u64 s, u32 host) {
+    if (stale != 2 || host >= STATIONS) return;
+    for (u32 i = 0; i < 8; i++) {
+        u8 seat[SEAT];
+        for (u32 k = 0; k < SEAT; k++) seat[k] = ld8(s + S_BLOCKS + host * BLOCK + i * SEAT + k);
+        if (memcmp(seat, seat_now[i], SEAT)) { memcpy(seat_before[i], seat_now[i], SEAT); memcpy(seat_now[i], seat, SEAT); }
+    }
+}
+static void stale_put(u64 s, u32 starter, u32 self) {
+    if (!stale || !fights_seen || self == starter) return;
+    for (u32 i = 0; i < 8; i++) {
+        u64 at = s + S_BLOCKS + starter * BLOCK + i * SEAT;
+        u32 of = ld8(at);
+        if (of >= STATIONS || arena_group_of(of) != arena_group_of(self)) continue;
+        if (stale == 1 && of == self) st8(at + 8, ld8(at + 8) ? 0 : 1);
+        if (stale == 2) for (u32 k = 0; k < SEAT; k++) if (k != 0x18) st8(at + k, seat_before[i][k]);
+        if (stale == 3 && of == self) { st8(at, NO_GROUP); for (u32 k = 0; k < 4; k++) st8(at + 8 + k, 0xff); }
+        fprintf(stderr, "[arena] TEST: seat %u of station %u is out of date now (%d)\n", i, of, stale);
+    }
+}
+
 /* The host's seats and rules into the starter's block (the starter's own seat, in its own game, is the newer one). */
 static void arena_copy_block(u64 s, u32 host, u32 starter, u32 self) {
     u64 from = s + S_BLOCKS + host * BLOCK, to = s + S_BLOCKS + starter * BLOCK;
@@ -1019,6 +1045,7 @@ static void arena_copy_block(u64 s, u32 host, u32 starter, u32 self) {
         if (i >= 0xf90 && i < 0xfa4) continue;   /* (the match's seed and the last stages: the starter draws and sends its own) */
         st32(to + i, ld32(from + i));
     }
+    stale_put(s, starter, self);
     seats_look(s, "the copy", starter);
 }
 
@@ -1138,6 +1165,7 @@ static void message_hook(Cpu *c) {
     if (!s || !arena_fight_message(type)) {
         char what[16];
         message_from = from; message_orig(c); message_from = NO_GROUP;
+        if (type == 0xb6) stale_look(s, station_of(s, ld64(s + S_LEADER)));
         if (seats_log) { snprintf(what, sizeof what, "%#x of", type); seats_look(s, what, from); }
         return;
     }
@@ -1147,6 +1175,7 @@ static void message_hook(Cpu *c) {
     fprintf(stderr, "[arena] message %#x of station %u: ready %#x, match on %u -> %u, taking part %#x, in the ring %#x, seats %#x\n", type, from,
             ld32(s + S_READY), on, ld8(s + S_MATCH_ON), ld32(s + S_MASKS), ld32(s + S_MASKS + 4), ld32(s + S_MASKS + 0xc));
     seats_look(s, "a fight's message of", from);
+    fights_seen += !on && ld8(s + S_MATCH_ON);
 }
 /* A starter tells its group only the seats its own start has changed. The others have the rest from their own copies of the
  * host's block, and those can be older than the starter's: one player's seat as it was a fight ago, or empty, and that game
@@ -1179,7 +1208,7 @@ static void send_all_hook(Cpu *c) {
     Cpu in = *c;
     u32 self = station_of(s, ld64(s + S_SELF)), here = stations_here(s);
     fprintf(stderr, "[arena] sending %#x to the own group's stations\n", (u32)in.x[1] & 0xffff);
-    if (((u32)in.x[1] & 0xffff) == 0xc2 && starter_id && self < STATIONS && ld64(s + S_SELF) == starter_id) seats_send(c, s, self);
+    if (((u32)in.x[1] & 0xffff) == 0xc2 && !few_seats && starter_id && self < STATIONS && ld64(s + S_SELF) == starter_id) seats_send(c, s, self);
     for (u32 i = 0; i < STATIONS; i++) {
         if (!(here >> i & 1) || arena_other(s, i) || (i == self && !(in.x[4] & 1))) continue;
         *c = in;
@@ -1771,6 +1800,8 @@ void arena_groups_install(void) {
     if (t && *t) { cross.ms = (u32)atoi(t); cross.keep = strstr(t, "keep") != NULL; cross.in = strstr(t, ",in") != NULL; cross.fight = strstr(t, "fight") != NULL; cross.lost = strstr(t, "lost") != NULL; }
     const char *w = getenv("SSBU_ARENA_WATCH"), *sl = getenv("SSBU_ARENA_GROUPS_SEATS");
     seats_log = sl && *sl == '1';
+    const char *st = getenv("SSBU_ARENA_TEST_STALE"), *fs = getenv("SSBU_ARENA_TEST_FEW_SEATS");
+    stale = st ? atoi(st) : 0; few_seats = fs && *fs == '1';
     watching = w && *w == '1';
     const char *sp = getenv("SSBU_ARENA_SPOTS");
     spots = !(sp && *sp == '0');
