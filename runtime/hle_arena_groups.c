@@ -47,6 +47,9 @@
 #define ARENA_PICK      0x71016a15d0ull   /* (S, test) -> mask: the ring's seats that pass a test */
 #define ARENA_SETTINGS  0x71016ebe80ull   /* (L) -> the leader's block: the match's settings */
 #define ARENA_END       0x710169edd0ull   /* (S, w1): a match ends or is called off */
+#define ARENA_NEXT_TOKEN 0x7101890660ull /* (the tokens, place, spot): the place's first token from that spot on, or 8 */
+#define ARENA_PUT_TOKEN 0x7101c60ad0ull   /* (the tokens, station, place, spot, w4): puts a token down, whatever lies there */
+#define ARENA_AWAITED   0x7101890340ull   /* (mask) -> the stations of it that are still here */
 #define ARENA_TOKEN     0x71018907e0ull   /* (screen, station, place, slot): puts a player's token in the ring (1), in the line (2).. */
 #define ARENA_CHANGED   0x7101895570ull   /* (the screen's callback, station): a station's record changed */
 #define ARENA_WAITING   0x7101c50320ull   /* (room), each frame: the ring waits for its players, and for the button */
@@ -106,6 +109,24 @@ static u32 arena_free_slot(const u8 *taken, u32 spots, u32 want) {
     if (want < spots && !taken[2 * want]) return want;
     for (u32 i = 0; i < spots; i++) if (!taken[2 * i]) return i;
     return NO_GROUP;
+}
+
+/* After a battle the game's three loops (ring, line, winners' stand) ask for a place's first token from a spot on, move
+ * it, and ask again until none is left. A token moved to the same place again, or not at all, would be named for ever:
+ * here each loop is given each token at most once, so it ends after eight at the most. 8: none left. */
+#define TOKENS 8u
+static u32 arena_next_token(u32 *given, const u8 *place, const u8 *spot, u32 want, u32 from) {
+    u32 found = TOKENS;
+    for (u32 i = 0; i < TOKENS; i++)
+        if (place[i] == want && spot[i] >= from && spot[i] < 8 && !(*given >> i & 1) && (found == TOKENS || spot[i] < spot[found])) found = i;
+    if (found < TOKENS) *given |= 1u << found;
+    return found;
+}
+
+/* The stations of a mask that are of one group. */
+static u32 arena_group_mask(u32 mask, u32 group) {
+    for (u32 i = 0; i < 32; i++) if (arena_group_of(i) != group) mask &= ~(1u << i);
+    return mask;
 }
 
 /* The station list as the game's sort may see it: the asked group's stations are group 0's, all others in none. */
@@ -200,7 +221,7 @@ static void in_ring_hook(Cpu *c) {
  *   - messages of the other group's fight, its scene and its battle notices are dropped on arrival.
  * What is not a fight's (places, lines, records) stays with the arena's host. */
 static GuestFn *count_orig, *takes_orig, *send_all_orig, *ready_orig, *ready_msg_orig, *start_orig, *start2_orig, *message_orig,
-               *fight_msg_orig, *scene_msg_orig, *room_msg_orig, *pick_orig, *settings_orig, *end_orig, *token_orig, *changed_orig, *waiting_orig, *send_one_orig, *leader_orig, *seat_orig, *step_orig, *who_orig;
+               *fight_msg_orig, *scene_msg_orig, *room_msg_orig, *pick_orig, *settings_orig, *end_orig, *token_orig, *put_token_orig, *awaited_orig, *next_orig, *changed_orig, *waiting_orig, *send_one_orig, *leader_orig, *seat_orig, *step_orig, *who_orig;
 static __thread int within, only_own;   /* in the start code; only the own group's stations count */
 static __thread u64 host_id, starter_id;
 
@@ -242,7 +263,7 @@ static void arena_within(Cpu *c, GuestFn *f, int copy) {
     u32 h = station_of(s, host), l = arena_leader_of(arena_group_of(self), h, stations_here(s));
     int swap = h != NO_GROUP && l != NO_GROUP && l != h;
     if (swap) {
-        if (copy) arena_copy_block(s, h, l, self);
+        if (copy && !ld8(s + S_MATCH_ON)) arena_copy_block(s, h, l, self);   /* (in a match the starter's own word stands) */
         host_id = host; starter_id = ld64(s + S_LIST + l * STATION + 8);
         st64(s + S_LEADER, starter_id);
     }
@@ -332,7 +353,7 @@ static void message_hook(Cpu *c) {
     if (!s || !arena_fight_message(type)) { message_orig(c); return; }
     if (dropped(c, "session")) return;
     u8 on = ld8(s + S_MATCH_ON);
-    arena_within(c, message_orig, type == 0xc2);
+    arena_within(c, message_orig, 0);   /* (the starter has just sent its seats and rules: the host's may be a round old) */
     fprintf(stderr, "[arena] message %#x of station %u: ready %#x, match on %u -> %u, taking part %#x, in the ring %#x, seats %#x\n", type, from,
             ld32(s + S_READY), on, ld8(s + S_MATCH_ON), ld32(s + S_MASKS), ld32(s + S_MASKS + 4), ld32(s + S_MASKS + 0xc));
 }
@@ -394,6 +415,47 @@ static void seat_hook(Cpu *c) {
     c->x[0] = l; c->x[1] = NO_GROUP; c->x[2] = NO_GROUP; c->x[30] = lr;   /* (the game's own empty seat) */
     seat_orig(c);
 }
+static u64 token_view(u64 screen) { return ld64(ld64(screen + 0x1e8) + 0x80); }
+static u32 token_free(u64 view, u32 place, u32 want) {   /* a free spot of the ring (1) or the line (2) */
+    u64 at = view + (place == 1 ? 0x4f8 : 0x548), first = ld64(at);
+    u32 spots = first ? (u32)((ld64(at + 8) - first) >> 1) : 0;
+    u8 taken[32];
+    if (spots > 16) spots = 16;
+    for (u32 i = 0; i < 2 * spots; i++) taken[i] = ld8(first + i);
+    return arena_free_slot(taken, spots, want);
+}
+/* The screen, set up again after a battle, puts each fighter back on the ring spot it fought from: with two fights, two
+ * tokens a spot, and the last one counts as the fighter there. The other group's go into the line. */
+static void put_token_hook(Cpu *c) {
+    u64 s = arena_now();
+    u32 station = (u32)c->x[1] & 0xff, spot;
+    if (c->x[30] == 0x71018984c4ull && s && ((u32)c->x[2] & 0xff) == 1 && arena_other(s, station) && (spot = token_free(c->x[0], 2, 0)) != NO_GROUP) {
+        fprintf(stderr, "[arena] screen set up: station %u is the other group's: from 1/%u to 2/%u\n", station, (u32)c->x[3] & 0xff, spot);
+        c->x[2] = 2; c->x[3] = spot;
+    }
+    put_token_orig(c);
+}
+/* It then waits for a word of all who were in a battle at that moment. The other group's words are left out here (0x193),
+ * so when both fights end together it would wait for ever: only the own group is waited for. */
+static void awaited_hook(Cpu *c) {
+    u64 s = arena_now();
+    u32 self = s ? station_of(s, ld64(s + S_SELF)) : NO_GROUP;
+    if (self != NO_GROUP) c->x[0] = arena_group_mask((u32)c->x[0], arena_group_of(self));
+    awaited_orig(c);
+}
+static void next_hook(Cpu *c) {
+    static u32 given[3];
+    u64 lr = c->x[30], view = c->x[0];
+    u32 loop = lr == 0x710188c498ull ? 0 : lr == 0x710188c588ull ? 1 : lr == 0x710188c774ull ? 2 : 3, want = (u32)c->x[1] & 0xff, from = (u32)c->x[2] & 0xff;
+    if (loop == 3 || !arena_now()) { next_orig(c); return; }
+    if (loop == 0 && from == 1) memset(given, 0, sizeof given);   /* (the first loop's first question: always asked first) */
+    u8 place[TOKENS], spot[TOKENS];
+    for (u32 i = 0; i < TOKENS; i++) { place[i] = ld8(view + 0xaf8 + 0x1e8 * i); spot[i] = ld8(view + 0xaf9 + 0x1e8 * i); }
+    u32 before = given[loop], all = 0, again = arena_next_token(&all, place, spot, want, from);
+    c->x[0] = arena_next_token(&given[loop], place, spot, want, from);
+    if (again < TOKENS && before >> again & 1)
+        fprintf(stderr, "[arena] screen: loop %u would have been given station %u again (place %u, spot %u); given %u instead\n", loop + 1, again, want, spot[again], (u32)c->x[0]);
+}
 static void token_hook(Cpu *c) {
     u64 s = arena_now();
     u32 station = (u32)c->x[1] & 0xff, place = (u32)c->x[2] & 0xff;
@@ -411,15 +473,17 @@ static void token_hook(Cpu *c) {
         if (mine >= 0) {
             u32 to = arena_token_place(arena_other(s, station), rank, own, ld8(s + S_RING), &slot);
             fprintf(stderr, "[arena] screen: station %u at %u/%u -> %u/%u\n", station, place, (u32)c->x[3] & 0xff, to, slot);
-            /* After a battle the screen empties the winners' stand one token at a time until none is left on it, and a
-             * taken spot moves nobody: only a free spot may be named there (else the game's own choice stands). */
-            if (c->x[30] - 0x710188c490ull < 0x4d0) {
-                u64 view = ld64(ld64(c->x[0] + 0x1e8) + 0x80), at = view + (to == 1 ? 0x4f8 : 0x548), first = ld64(at);
-                u32 spots = first ? (u32)((ld64(at + 8) - first) >> 1) : 0;
-                u8 taken[32];
-                if (spots > 16) spots = 16;
-                for (u32 i = 0; i < 2 * spots; i++) taken[i] = ld8(first + i);
-                slot = arena_free_slot(taken, spots, slot);
+            /* A taken spot moves nobody. After a battle the screen empties the winners' stand one token at a time until none
+             * is left on it: only a free spot may be named there (else the game's own choice stands). And to swap two in the
+             * ring the game first asks one back into the line: then it goes there, or the two would keep their spots and
+             * the games of a pair, each with an order of its own, would call every start off. */
+            int loop = c->x[30] - 0x710188c490ull < 0x4d0;
+            u32 wanted = slot, at = to;
+            if (loop || (to == 1 && place == 2)) {
+                u32 had = station < TOKENS ? ld16(token_view(c->x[0]) + 0xaf8 + 0x1e8 * station) : 0;
+                if (had != (to | slot << 8)) slot = token_free(token_view(c->x[0]), to, slot);
+                if (!loop && slot != wanted) { to = 2; slot = token_free(token_view(c->x[0]), to, 0); }
+                if (slot != wanted || to != at) fprintf(stderr, "[arena] screen: spot %u/%u is taken or missing; station %u gets %u/%u\n", at, wanted, station, to, slot);
                 if (slot == NO_GROUP) { token_orig(c); return; }
             }
             c->x[2] = to; c->x[3] = slot;
@@ -494,6 +558,9 @@ void arena_groups_install(void) {
             { ARENA_SEAT, seat_hook, &seat_orig, "arena groups: a seat" },
             { ARENA_STEP, step_hook, &step_orig, "arena groups: the session's step" },
             { ARENA_WHO, who_hook, &who_orig, "arena groups: who takes part" },
+            { ARENA_NEXT_TOKEN, next_hook, &next_orig, "arena groups: the next token to move" },
+            { ARENA_PUT_TOKEN, put_token_hook, &put_token_orig, "arena groups: a token put down" },
+            { ARENA_AWAITED, awaited_hook, &awaited_orig, "arena groups: whom the results wait for" },
             { ARENA_TOKEN, token_hook, &token_orig, "arena groups: a token on the screen" },
             { ARENA_CHANGED, changed_hook, &changed_orig, "arena groups: a station changed" },
             { ARENA_WAITING, waiting_hook, &waiting_orig, "arena groups: a waiting ring" },
