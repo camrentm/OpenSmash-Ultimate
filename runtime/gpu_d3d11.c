@@ -6640,7 +6640,8 @@ static void save_sampled(void) {
 }
 
 /* SSBU_CAPTURE=<dir>: save the game's picture there every few seconds (frame_N.bmp); with
- * SSBU_CAPTURE_WINDOW too, the window's back buffer as well, as fitted into it (window_N.bmp). */
+ * SSBU_CAPTURE_WINDOW too, the window's back buffer as well, as fitted into it (window_N.bmp); with
+ * SSBU_CAPTURE_WINDOW=2 that one with the overlay on it (capture_shown). */
 static void save_bmp(ID3D11Texture2D *back, const char *path) {
     D3D11_TEXTURE2D_DESC td;
     ID3D11Texture2D_GetDesc(back, &td);
@@ -6689,6 +6690,7 @@ static int capture_fight_window(void) {
     return 1;
 }
 
+static char capture_shown[300];   /* the window's picture to save once the overlay is drawn */
 static void capture(ID3D11Texture2D *back, ID3D11Texture2D *window) {
     static const char *dir;
     static int checked, count;
@@ -6727,7 +6729,8 @@ static void capture(ID3D11Texture2D *back, ID3D11Texture2D *window) {
     if (test_fight_frame) fprintf(stderr, "[capture] frame_%03d.bmp at fight frame %lld\n", count, test_fight_frame);
     if (window && getenv("SSBU_CAPTURE_WINDOW")) {
         snprintf(path, sizeof path, "%s/window_%03d.bmp", dir, count);
-        save_bmp(window, path);
+        if (!strcmp(getenv("SSBU_CAPTURE_WINDOW"), "2")) snprintf(capture_shown, sizeof capture_shown, "%s", path);
+        else save_bmp(window, path);
     }
     if (getenv("SSBU_CAPTURE_SURFACES")) capture_surfaces(dir, count);
     count++;
@@ -7676,6 +7679,7 @@ void d3d11_present(u64 guest, u32 width, u32 height) {
     if (on_dxvk() && prewarm_status(prep, sizeof prep, &prep_progress)) overlay_message(prep, prep_progress);
     else overlay_message(NULL, -1);
     overlay_present(dev, ctx, rtv, fit_x, fit_y, fit_w, fit_h, overlay, details ? detail : hint);
+    if (capture_shown[0]) { save_bmp(back, capture_shown); capture_shown[0] = 0; }
     if (menu_shot) {   /* F3 with the settings menu open: the window as it is, menu and all */
         CreateDirectoryA("screenshots", NULL);
         SYSTEMTIME st;

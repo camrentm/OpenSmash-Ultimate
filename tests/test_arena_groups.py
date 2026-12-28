@@ -22,7 +22,79 @@ typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t 
 #define STATION 0x78u
 #define NO_GROUP 0xffu
 %s
+/* An arena as the host sees it, played by the rule alone. Every turn something happens: a fight starts in a ring that is
+ * full and free (all of that ring's line look on, so they are busy), or ends, or both end, or a player leaves or comes. */
+#define MUST(x) do { if (!(x)) { printf("turn %%d, %%d players: %%s\n", now, players, #x); show(&l); exit(1); } } while (0)
+static unsigned seed;
+static int chance(int n) { seed = seed * 1103515245u + 12345u; return (int)(seed >> 16 & 0x7fff) %% n; }
+static void show(const ArenaLine *l) {
+    for (u32 g = 0; g < 2; g++) { printf("  ring %%u:", g); for (u32 k = 0; k < arena_size(l, g); k++) { u32 i = arena_nth(l, g, k); printf(" %%u%%s", i, l->busy[i] ? "*" : ""); } printf("\n"); }
+}
+static int play(int players, int turns, int changes, unsigned with) {
+    ArenaLine l; int fighting[2] = {0, 0}, idle[STATIONS] = {0}, now = 0, fights = 0, together = 0, repeats = 0, last[STATIONS], worst = 0, both = 0;
+    memset(&l, 0, sizeof l); memset(l.beaten_by, 0xff, sizeof l.beaten_by); memset(l.group, 0xff, sizeof l.group);
+    seed = with;
+    for (int i = 0; i < STATIONS; i++) last[i] = -1;
+    for (int i = 0; i < players; i++) { arena_to_back(&l, (u32)i, arena_join(&l, 2)); arena_rotate(&l, 2, NO_GROUP, 0); }
+    for (now = 0; now < turns; now++) {
+        int there = 0;
+        for (u32 g = 0; g < 2; g++) {   /* start */
+            u32 a = arena_nth(&l, g, 0), b = arena_nth(&l, g, 1);
+            if (fighting[g] || a == NO_GROUP || b == NO_GROUP || l.busy[a] || l.busy[b] || chance(3) == 0) continue;
+            fighting[g] = 1; fights++;
+            repeats += last[a] == (int)b && last[b] == (int)a;
+            last[a] = (int)b; last[b] = (int)a;
+            for (u32 i = 0; i < STATIONS; i++) if (l.in[i] && l.group[i] == g) { l.busy[i] = 1; l.beaten_by[i] = NO_GROUP; }
+            for (u32 i = 0; i < STATIONS; i++) if (l.in[i]) { if (i == a || i == b) idle[i] = 0; else if (++idle[i] > worst) worst = idle[i]; }
+        }
+        both += fighting[0] && fighting[1];
+        int ends = chance(4), over[2] = {(ends == 0 || ends == 2) && fighting[0], (ends == 1 || ends == 2) && fighting[1]};
+        together += over[0] && over[1];
+        u32 lost[2] = {NO_GROUP, NO_GROUP};
+        for (u32 g = 0; g < 2; g++) if (over[g]) {   /* (both have ended before either loser is moved) */
+            fighting[g] = 0; lost[g] = arena_nth(&l, g, (u32)chance(2));
+            for (u32 i = 0; i < STATIONS; i++) if (l.group[i] == g) l.busy[i] = 0;
+        }
+        for (u32 g = 0; g < 2; g++) if (over[g]) arena_rotate(&l, 2, lost[g], fighting[!g] || (g == 0 && over[1]));
+        if (changes && chance(6) == 0) {
+            u32 who = (u32)chance(players);
+            if (l.in[who]) {
+                u32 g = l.group[who];
+                if (fighting[g] && arena_rank(&l, who) < 2) { fighting[g] = 0; for (u32 i = 0; i < STATIONS; i++) if (l.group[i] == g) l.busy[i] = 0; }   /* (left in the fight: it is called off) */
+                l.in[who] = l.busy[who] = 0; l.group[who] = NO_GROUP; l.beaten_by[who] = NO_GROUP; idle[who] = 0; last[who] = -1;
+            } else { arena_to_back(&l, who, arena_join(&l, 2)); }
+        }
+        arena_rotate(&l, 2, NO_GROUP, fighting[0] || fighting[1]);
+        ArenaLine again = l; arena_rotate(&again, 2, NO_GROUP, fighting[0] || fighting[1]);
+        MUST(!memcmp(&again, &l, sizeof l));   /* (it comes to rest: nobody is moved for ever) */
+        for (u32 i = 0; i < STATIONS; i++) {
+            there += l.in[i];
+            MUST(!l.in[i] || (l.group[i] < 2 && l.ticket[i] >= 0));
+            for (u32 j = 0; j < i; j++) MUST(!l.in[i] || !l.in[j] || l.group[i] != l.group[j] || l.ticket[i] != l.ticket[j]);
+            MUST(idle[i] <= 4 * players);   /* (nobody is left out for good) */
+        }
+        if (!changes) MUST(there == players);
+        for (u32 g = 0; g < 2; g++) if (fighting[g]) MUST(l.busy[arena_nth(&l, g, 0)] && l.busy[arena_nth(&l, g, 1)]);   /* (the fighters stay) */
+        if (!fighting[0] && !fighting[1]) MUST(there < 2 || arena_size(&l, 0) >= 2 || arena_size(&l, 1) >= 2);
+        if (!fighting[0] && !fighting[1]) MUST(there < 4 || (arena_size(&l, 0) >= 2 && arena_size(&l, 1) >= 2));
+    }
+    printf("%%d %%d %%d %%d %%d\n", fights, both, together, repeats, worst);
+    return 0;
+}
+/* "0:abc 1:de" and who lost -> the same after the rule; a capital is busy; hold: the other fight goes on */
+static int one(const char *a, const char *b, const char *loser, int hold) {
+    ArenaLine l; const char *in[2] = {a, b};
+    memset(&l, 0, sizeof l); memset(l.beaten_by, 0xff, sizeof l.beaten_by); memset(l.group, 0xff, sizeof l.group);
+    for (u32 g = 0; g < 2; g++) for (const char *p = in[g]; *p; p++) if (*p != '-') { u32 i = (u32)((*p | 32) - 'a'); arena_to_back(&l, i, g); l.busy[i] = !(*p & 32); }
+    for (; *loser; loser++) arena_rotate(&l, 2, *loser == '-' ? NO_GROUP : (u32)(*loser - 'a'), hold);
+    for (u32 g = 0; g < 2; g++) { for (u32 k = 0; k < arena_size(&l, g); k++) { u32 i = arena_nth(&l, g, k); putchar((l.busy[i] ? 'A' : 'a') + (int)i); } putchar(g ? '\n' : ' '); }
+    return 0;
+}
 int main(int argc, char **argv) {
+    if (!strcmp(argv[1], "play")) return play(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
+    if (!strcmp(argv[1], "one")) return one(argv[2], argv[3], argv[4], atoi(argv[5]));
+    if (!strcmp(argv[1], "join")) { ArenaLine l; memset(&l, 0, sizeof l); for (u32 g = 0, i = 0; g < 2; g++) for (int k = atoi(argv[2 + g]); k--; ) arena_to_back(&l, i++, g); printf("%%u\n", arena_join(&l, 2)); return 0; }
+    for (u32 i = 0; i < STATIONS; i++) arena_ring[i] = (u8)(i & 1);
     static u8 list[8 + STATIONS * STATION];
     u32 asked = (u32)atoi(argv[1]);
     if (argc == 7) {   /* a loop of the game over tokens that are never moved, or moved about in their place */
@@ -115,6 +187,49 @@ class ArenaGroups(unittest.TestCase):
         for how in ("still", "moved"):
             for want, places, turns in ((5, "55115522", 4), (2, "22222222", 8), (1, "55225522", 0)):
                 self.assertEqual(self.run_it(want, places, how, "-", "-", "-"), str(turns), (want, places, how))
+
+    def test_who_goes_where_after_a_fight(self):   # (ring and line 0, 1; who lost; is the other fight still on) capitals: busy
+        for given, after in (
+            (("ab", "CD", "b", 1), "a CDb"),        # four: the loser waits at the other ring, and is not sent straight back
+            (("a", "cdb", "d", 0), "ad cb"),        # ... whose loser takes the free place: opponents have changed
+            (("ab", "cd", "bd", 1), "ad cb"),       # both end together
+            (("abe", "CD", "b", 1), "ae CDb"),      # five: the shorter line
+            (("ABe", "cd", "d", 1), "ABd ce"),      # nobody waits at the own ring: not the same fight again
+            (("abe", "CDf", "b", 1), "ae CDfb"),    # as long: the other's
+            (("abeg", "CDf", "a", 1), "beg CDfa"),
+            (("abe", "CDfg", "b", 1), "aeb CDfg"),  # the own line is the shorter one
+            (("abc", "-", "b", 0), "acb -"),        # three: one ring, one waiting
+            (("ab", "-", "b", 0), "ab -"),          # two: again
+            (("a", "CDe", "-", 0), "ae CD"),        # someone left: a waiting player comes over
+            (("a", "CDE", "-", 0), "a CDE"),        # ... once done looking on
+            (("a", "cd", "-", 0), "- cda"),         # nobody waits: the one left alone joins the line
+            (("abcd", "-", "-", 0), "ab cd"),       # a fourth came: a second ring
+        ):
+            self.assertEqual(self.run_it("one", *given).split(), after.replace("-", "").split(), given)
+
+    def test_nobody_is_lost_or_left_out(self):   # (random fights; the harness checks every turn)
+        for players in range(2, 9):
+            for changes in (0, 1):
+                for seed in range(1, 26):
+                    fights, both, together, repeats, worst = map(int, self.run_it("play", players, 1500, changes, seed).split())
+                    self.assertGreater(fights, 100, (players, changes, seed))
+                    if players >= 4 and not changes:
+                        self.assertGreater(both, 100); self.assertGreater(together, 10)
+                        self.assertLess(repeats, fights * 0.35, (players, seed))
+
+    def test_a_newcomers_ring(self):
+        for have, ring in (((0, 0), 0), ((1, 0), 0), ((2, 0), 0), ((2, 1), 1), ((1, 3), 0), ((2, 2), 0), ((3, 2), 1), ((0, 2), 1)):
+            self.assertEqual(self.run_it("join", *have), str(ring), have)
+
+    def test_only_the_host_gives_places(self):
+        turn = between(SOURCE, "static void step_hook(Cpu *c) {", "\n}\n")
+        self.assertIn("if (arena_is_host(s)) {", turn)
+        self.assertEqual(SOURCE.count("arena_host_turn(c, s)"), 1)
+        record = between(SOURCE, "static void record_hook(Cpu *c) {", "\n}\n")   # (a player's own record does not undo the host's word)
+        self.assertIn("st8(at + 0x64, group); st32(at + 0x6c, ticket);", record)
+        overlay = (ROOT / "runtime/gpu_overlay.c").read_text(encoding="utf-8")
+        self.assertEqual(overlay.count("if (arena) arena_panel_draw("), 2)
+        self.assertIn("return split && panel[", between(SOURCE, "int arena_panel_wanted(void) {", "\n"))   # (nothing with the switch off)
 
     def test_a_fights_messages(self):   # (places and records, 0xa3-0xbd, must go on reaching both groups)
         self.assertEqual(self.run_it(0, "types"), "be bf c0 c1 c2 c3 c4 cc")

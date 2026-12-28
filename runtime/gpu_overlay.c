@@ -443,6 +443,8 @@ static void fight_ping(float w, float h) {
     }
     if (fp.dlen) ping_text(x + sep, y - PING_CAP * size, size, o, PING_LIGHT, fp.delay);
 }
+int arena_panel_wanted(void);   /* (hle_arena_groups.c: the arena's other ring; only with SSBU_ARENA_GROUPS=1) */
+void arena_panel_draw(float w, float h);
 static void draw(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTargetView *rtv, unsigned x0, unsigned y0, unsigned w, unsigned h);
 static double history[HISTORY];   /* milliseconds per frame, newest at [head - 1] */
 static unsigned head, filled;
@@ -461,7 +463,8 @@ void overlay_present(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTa
     last = now;
     int menu = menu_visible(), ping = !menu && badge_wanted(), fping = !menu && fight_ping_wanted(), msg = message[0] != 0;
     int tab = !menu && menu_tab_visible();   /* (the NEWS tab on the main menu: the badges stay) */
-    if (!show && !menu && !tab && !ping && !fping && !msg) return;
+    int arena = !menu && arena_panel_wanted();
+    if (!show && !menu && !tab && !ping && !fping && !msg && !arena) return;
     if (!state) state = init(dev) ? 1 : -1;
     if (state < 0) return;
     nverts = 0;
@@ -469,6 +472,7 @@ void overlay_present(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTa
     if (show && !menu_blocks_input()) hud(detail);   /* (an open menu instead of the overlay) */
     if (ping) badge((float)w);
     if (fping) fight_ping((float)w, (float)h);
+    if (arena) arena_panel_draw((float)w, (float)h);
     if (menu || tab) menu_draw((float)w, (float)h);
     if (msg) message_draw((float)w, (float)h);
     draw(dev, ctx, rtv, x0, y0, w, h);
@@ -492,11 +496,13 @@ unsigned overlay_quads(unsigned w, unsigned h, int show, const char *detail, con
     int tab = !menu && menu_tab_visible();   /* (the NEWS tab on the main menu: the badges stay) */
     *verts = (const OverlayVertex *)verts_out();
     img.n = img.under = 0;   /* (before the early return: the card is drawn without quads, so a closed one must not linger) */
-    if (!show && !menu && !tab && !ping && !fping && !msg) return 0;
+    int arena = !menu && arena_panel_wanted();
+    if (!show && !menu && !tab && !ping && !fping && !msg && !arena) return 0;
     nverts = 0;
     if (show && !menu_blocks_input()) hud(detail);
     if (ping) badge((float)w);
     if (fping) fight_ping((float)w, (float)h);
+    if (arena) arena_panel_draw((float)w, (float)h);
     if (menu || tab) menu_draw((float)w, (float)h);
     if (msg) message_draw((float)w, (float)h);
     return nverts;
