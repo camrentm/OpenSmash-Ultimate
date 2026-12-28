@@ -93,6 +93,10 @@ static int one(const char *a, const char *b, const char *loser, int hold) {
 int main(int argc, char **argv) {
     if (!strcmp(argv[1], "play")) return play(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
     if (!strcmp(argv[1], "one")) return one(argv[2], argv[3], argv[4], atoi(argv[5]));
+    if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
+        printf("%%d\n", arena_start_is_stale((u64)atoi(argv[2]), (u64)atoi(argv[3]), (u64)atoi(argv[4]), (u32)atoi(argv[5])));
+        return 0;
+    }
     if (!strcmp(argv[1], "join")) { ArenaLine l; memset(&l, 0, sizeof l); for (u32 g = 0, i = 0; g < 2; g++) for (int k = atoi(argv[2 + g]); k--; ) arena_to_back(&l, i++, g); printf("%%u\n", arena_join(&l, 2)); return 0; }
     for (u32 i = 0; i < STATIONS; i++) arena_ring[i] = (u8)(i & 1);
     static u8 list[8 + STATIONS * STATION];
@@ -216,6 +220,22 @@ class ArenaGroups(unittest.TestCase):
                     if players >= 4 and not changes:
                         self.assertGreater(both, 100); self.assertGreater(together, 10)
                         self.assertLess(repeats, fights * 0.35, (players, seed))
+
+    def test_a_move_that_crosses_a_ready_press(self):
+        for now, moved, pressed, state, stale in (
+            (2000, 1000, 990, 4, 1),    # pressed in the old ring, then moved: the window is still up a second later
+            (2000, 1000, 1000, 2, 1),   # both in the same moment
+            (1900, 1000, 990, 4, 0),    # the game may still do it by itself
+            (2000, 1000, 1500, 4, 0),   # pressed in the new ring since: its own start
+            (2000, 1000, 990, 1, 0),    # waiting: nothing is up
+            (2000, 1000, 990, 5, 0),    # a battle is on
+            (2000, 0, 990, 4, 0),       # never moved
+        ):
+            self.assertEqual(int(self.run_it("stale", now, moved, pressed, state)), stale, (now, moved, pressed, state))
+        look = between(SOURCE, "static void start_look(Cpu *c, u64 view) {", "\n}\n")
+        self.assertLess(look.index("st8(screen + SCREEN_CALLED_OFF, 0)"), look.index("rt_call(c, ARENA_CALL_OFF)"))   # (or the game does nothing)
+        hook = between(SOURCE, "static void room_msg_hook(Cpu *c) {", "\n}\n")
+        self.assertLess(hook.index("dropped("), hook.index("own_pressed_at ="))   # (only the own ring's presses count)
 
     def test_a_newcomers_ring(self):
         for have, ring in (((0, 0), 0), ((1, 0), 0), ((2, 0), 0), ((2, 1), 1), ((1, 3), 0), ((2, 2), 0), ((3, 2), 1), ((0, 2), 1)):

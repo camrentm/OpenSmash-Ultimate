@@ -155,6 +155,17 @@ static void arena_rotate(ArenaLine *l, u32 ring, u32 loser, int hold) {
     }
 }
 
+/* A move to the other ring can cross a ready press in the old one. The moved player's screen then has a start under way
+ * that is no longer its own. The game calls such a start off itself when somebody leaves the ring on that screen, but if
+ * the start takes its next step in the same moment, that is lost, and "already called off" keeps it from being tried
+ * again: "The battle is about to start" stays up for good, and the new ring cannot start. So a start that is still under
+ * way this long after the move (ms), with no press in the new ring since, is called off once more. moved, pressed: when
+ * (0 never); state: the ring's on the screen. */
+#define STALE_MS 1000u
+static int arena_start_is_stale(u64 now, u64 moved, u64 pressed, u32 state) {
+    return moved && now - moved >= STALE_MS && pressed <= moved && state >= 2 && state <= 4;
+}
+
 /* The session messages that belong to one group's fight: ready (0xbe, 0xbf), the start (0xc0-0xc3), its end (0xc4) and
  * the count of fights (0xcc). The others (places, records, the clock) are the whole arena's. */
 static int arena_fight_message(u32 type) { return (type >= 0xbe && type <= 0xc4) || type == 0xcc; }
@@ -263,6 +274,12 @@ static u64 ready_at[2];   /* when somebody last got ready in a ring (screen mess
 #define HOLD_MS    30000u     /* a lone winner does not get back whom it beat before both rings have been idle that long */
 static struct { u32 state, reports; int fought; u64 back_at, lost_at, placed_at; u8 beaten_by; } turn[STATIONS];
 static u64 ring_busy_at[2];
+/* Tests only, SSBU_ARENA_TEST_CROSS=<ms>[,in|,fight][,lost]: the arena's host hears of the arena's first ready press that
+ * much later, and half way there moves a player who waits at that ring to the other one, as if move and press had crossed
+ * on a slow line; in: one who waits at the other ring is moved to the ring that gets ready; fight: the moved player gets a
+ * fighter's place at once (the second fighter there goes behind). lost (on the moved player's game): the game's own
+ * calling off is lost, as described at STALE_MS; keep: and nothing is done about it. */
+static struct { u32 ms; int keep, in, fight, lost, done[2]; u64 heard[2]; } cross;
 static __thread u32 message_from = 0xffu;
 static u64 now_ms(void) { return rt_now_ns() / 1000000u; }
 static u32 station_of(u64 s, u64 id), stations_here(u64 s);
@@ -283,6 +300,7 @@ static void arena_line_read(u64 s, ArenaLine *l) {
 static int arena_is_host(u64 s) { return s && ld64(s + S_SELF) && ld64(s + S_SELF) == ld64(s + S_LEADER); }
 
 /* The rings as this game goes by them: the records', but nobody comes into or leaves the own fight's group while it is on. */
+static u64 own_moved_at, own_pressed_at;   /* ms: when this player last changed rings; when a ready press in the own ring was last taken in */
 static void arena_follow(u64 s) {
     u32 self = station_of(s, ld64(s + S_SELF)), mine = arena_group_of(self);
     int on = ld8(s + S_MATCH_ON);
@@ -292,6 +310,7 @@ static void arena_follow(u64 s) {
         if (g > 1) g = NO_GROUP;
         if (g == arena_ring[i] || (on && (arena_group_of(i) == mine || (g == NO_GROUP ? 0 : g) == mine))) continue;
         fprintf(stderr, "[arena] ring of station %u: %d -> %d\n", i, arena_ring[i] == NO_GROUP ? -1 : arena_ring[i], g == NO_GROUP ? -1 : g);
+        if (i == self && g < 2 && arena_ring[i] < 2) own_moved_at = now_ms();
         arena_ring[i] = g;
     }
 }
@@ -323,6 +342,22 @@ static void arena_host_turn(Cpu *c, u64 s) {
     }
     if (pending && loser == NO_GROUP) return;
     before = line;
+    for (u32 g = 0; cross.ms && g < 2; g++) {
+        if (!cross.heard[g]) continue;
+        if (!cross.done[g] && now - cross.heard[g] >= cross.ms / 2) {
+            u32 who = arena_nth(&line, cross.in ? !g : g, ring);
+            cross.done[g] = 1;
+            fprintf(stderr, "[arena] TEST: ring %u is getting ready and the host has not heard: station %d is moved to ring %u\n", g, who == NO_GROUP ? -1 : (int)who, cross.in ? g : !g);
+            if (who != NO_GROUP) {
+                u32 to = cross.in ? g : !g, second = arena_nth(&line, to, 1);
+                arena_to_back(&line, who, to);
+                if (cross.fight && second != NO_GROUP) arena_to_back(&line, second, to);
+                goto apply;
+            }
+        }
+        if (cross.done[g] == 1 && now - cross.heard[g] >= cross.ms) { cross.done[g] = 2; ready_at[g] = now; }
+        if (cross.done[g] < 2) return;   /* (nothing else is decided meanwhile) */
+    }
     if (loser != NO_GROUP) {   /* (that fight is settled: its people are free) */
         u32 g = line.group[loser];
         turn[loser].lost_at = 0;
@@ -331,6 +366,7 @@ static void arena_host_turn(Cpu *c, u64 s) {
     }
     arena_rotate(&line, ring, loser, now - ring_busy_at[0] < HOLD_MS || now - ring_busy_at[1] < HOLD_MS);
     if (loser != NO_GROUP) turn[loser].beaten_by = line.beaten_by[loser];
+apply:
     for (u32 i = 0; i < STATIONS; i++) {
         if (!line.in[i] || (line.group[i] == before.group[i] && line.ticket[i] == before.ticket[i])) continue;
         fprintf(stderr, "[arena] host: station %u%s: ring %u, ticket %d -> ring %u, ticket %d\n", i, i == loser ? " (lost)" : "", before.group[i], before.ticket[i], line.group[i], line.ticket[i]);
@@ -435,7 +471,7 @@ static u64 arena_now(void) {   /* the session, if it is an arena's */
     u64 a = ld64(SESSION_ROOT), b = a ? ld64(a + 8) : 0, s = b ? ld64(b + 0x88) : 0;
     return s && arena_session(s + S_LIST) == s ? s : 0;
 }
-static void panel_look(u64 s), tokens_look(u64 s);   /* (below) */
+static void panel_look(u64 s), tokens_look(Cpu *c, u64 s);   /* (below) */
 static u32 station_of(u64 s, u64 id) {
     for (u32 i = 0; id && i < STATIONS; i++) if (ld64(s + S_LIST + i * STATION + 8) == id) return i;
     return NO_GROUP;
@@ -499,10 +535,10 @@ static void step_hook(Cpu *c) {
         starter_id = 0;
     }
     if (++frame % 6) return;
-    if (!s || s != arena_now() || within) { if (!within) tokens_look(0); panel_look(0); return; }
+    if (!s || s != arena_now() || within) { if (!within) tokens_look(c, 0); panel_look(0); return; }
     if (arena_is_host(s)) { Cpu after = *c; arena_host_turn(c, s); *c = after; }
     arena_follow(s);
-    tokens_look(s);
+    tokens_look(c, s);
     panel_look(s);
 }
 static void who_hook(Cpu *c) {
@@ -559,8 +595,13 @@ static void fight_msg_hook(Cpu *c) { if (!dropped(c, "fight")) fight_msg_orig(c)
 static void scene_msg_hook(Cpu *c) { if (!dropped(c, "scene")) scene_msg_orig(c); }
 static void room_msg_hook(Cpu *c) {   /* 0x190-0x193: a ring's players, who gets ready, who fights, how it goes (0x194: a hello) */
     u32 type = (u32)c->x[2] & 0xffff, from = (u32)c->x[1] & 0xff;
-    if (type == 0x190 && from < STATIONS && arena_ring[from] < 2) ready_at[arena_ring[from]] = rt_now_ns() / 1000000u;   /* (READY_MS) */
+    if (type == 0x190 && from < STATIONS && arena_ring[from] < 2) {   /* (READY_MS) */
+        u32 g = arena_ring[from];
+        if (!cross.ms || cross.done[g] == 2 || cross.heard[!g]) ready_at[g] = rt_now_ns() / 1000000u;
+        else if (!cross.heard[g]) cross.heard[g] = rt_now_ns() / 1000000u;
+    }
     if (type >= 0x190 && type <= 0x193 && dropped(c, "battle notice")) return;
+    if (type == 0x190) own_pressed_at = rt_now_ns() / 1000000u;
     room_msg_look(c);
 }
 static void message_hook(Cpu *c) {
@@ -736,13 +777,39 @@ static void waiting_hook(Cpu *c) {
  * from the other ring that is not enough: all of the own ring may stand elsewhere now. So while the arena waits for a
  * fight, a token that is not where its player's ticket says for half a second is looked at again (its "changed" bit). */
 static int arena_screen_up(void);
-static void tokens_look(u64 s) {
+#define ARENA_CALL_OFF 0x7101891fd0ull   /* (screen, stations, set the ring's size again): a start under way is called off */
+#define SCREEN_STARTING 0x24du            /* everybody is ready */
+#define SCREEN_CALLED_OFF 0x24fu          /* and it has been called off: not again until the next time */
+static void start_look(Cpu *c, u64 view) {
+    static u32 last;
+    static u64 lost_for;
+    u64 screen = room_screen, now = now_ms();
+    u32 state = ld32(view + 0x2c0), word = state | (u32)ld8(screen + SCREEN_STARTING) << 8 | (u32)ld8(screen + SCREEN_CALLED_OFF) << 16;
+    if (word != last && own_moved_at && now - own_moved_at < 20000u)
+        fprintf(stderr, "[arena] screen: ring state %u, everybody ready %u, called off %u, %u ms after the move\n", state, word >> 8 & 0xff, word >> 16, (u32)(now - own_moved_at));
+    last = word;
+    if (cross.lost && own_moved_at && lost_for != own_moved_at && state >= 2 && state <= 4 && own_pressed_at <= own_moved_at) {
+        lost_for = own_moved_at;
+        st8(screen + SCREEN_CALLED_OFF, 1);
+        fprintf(stderr, "[arena] TEST: the game's calling off is lost (ring state %u)\n", state);
+    }
+    if (cross.keep || !arena_start_is_stale(now, own_moved_at, own_pressed_at, state)) return;
+    own_moved_at = 0;
+    fprintf(stderr, "[arena] screen: the old ring's start is still up (ring state %u): called off\n", state);
+    Cpu after = *c;
+    st8(screen + SCREEN_CALLED_OFF, 0);
+    c->x[0] = screen; c->x[1] = 0; c->x[2] = 0;
+    rt_call(c, ARENA_CALL_OFF);
+    *c = after;
+}
+static void tokens_look(Cpu *c, u64 s) {
     static u64 wrong_at[TOKENS];
     static u32 asked;
     u64 view = 0, now = now_ms();
     u32 self = s ? station_of(s, ld64(s + S_SELF)) : NO_GROUP, again = 0, ring_state;
     if (self == NO_GROUP || ld8(s + S_MATCH_ON) || !arena_screen_up()) { room_screen = 0; return; }
     if (!room_screen || !kernel_read64(room_screen + 0x1e8, &view) || !view || !kernel_read64(view + 0x80, &view) || !view) return;
+    start_look(c, view);
     ring_state = ld32(view + 0x2c0);
     ArenaLine l;
     arena_line_read(s, &l);
@@ -863,6 +930,8 @@ void arena_groups_install(void) {
     if (done || !e || (strcmp(e, "1") && strcmp(e, "log"))) return;
     done = 1;
     split = !strcmp(e, "1");
+    if ((e = getenv("SSBU_ARENA_TEST_CROSS")) && *e) { cross.ms = (u32)atoi(e); cross.keep = strstr(e, "keep") != NULL; cross.in = strstr(e, ",in") != NULL; cross.fight = strstr(e, "fight") != NULL; cross.lost = strstr(e, "lost") != NULL; e = "1, TEST: a late host"; }
+    else e = split ? "1" : "log";
     line_orig = arena_hook(ARENA_LINE, line_hook, "arena groups: a group's line");
     register_orig = arena_hook(ARENA_REGISTER, register_hook, "arena groups: the host's place for a station");
     in_ring_orig = arena_hook(ARENA_IN_RING, in_ring_hook, "arena groups: in the ring");
