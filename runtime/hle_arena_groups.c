@@ -57,6 +57,7 @@
 #define ARENA_CHANGED   0x7101895570ull   /* (the screen's callback, station): a station's record changed */
 #define ARENA_WAITING   0x7101c50320ull   /* (room), each frame: the ring waits for its players, and for the button */
 #define ARENA_LEADER    0x71016e4b20ull   /* (L, group) -> the station that leads it: its block has the seats and rules */
+#define ARENA_SEAT_COPY 0x71016ea530ull   /* (to, seat): a seat as a message carries it */
 #define ARENA_STEP      0x7101686850ull   /* (session): its work of a frame */
 #define ARENA_WHO       0x71016b6e40ull   /* (session) -> the stations that take part */
 #define ARENA_STEP_WAITS 0x71016892d8ull  /* the step, back from ARENA_WHO: from here to its end it looks who has loaded */
@@ -1147,12 +1148,38 @@ static void message_hook(Cpu *c) {
             ld32(s + S_READY), on, ld8(s + S_MATCH_ON), ld32(s + S_MASKS), ld32(s + S_MASKS + 4), ld32(s + S_MASKS + 0xc));
     seats_look(s, "a fight's message of", from);
 }
+/* A starter tells its group only the seats its own start has changed. The others have the rest from their own copies of the
+ * host's block, and those can be older than the starter's: one player's seat as it was a fight ago, or empty, and that game
+ * stops while the fight loads. So the group's seats all go out with every start, ahead of its masks (0xc2). */
+#define SEAT_MESSAGE 0x1e8u   /* 0xb6: the seat, whose block, which seat */
+static void seats_send(Cpu *c, u64 s, u32 self) {
+    u32 here = stations_here(s);
+    Cpu after = *c;
+    u64 msg = (c->sp - SEAT_MESSAGE - 0x20) & ~0xFull;
+    c->sp = msg;
+    for (u32 seat = 0; seat < 8; seat++) {
+        u64 at = s + S_BLOCKS + self * BLOCK + seat * SEAT;
+        u32 of = ld8(at);
+        if (of >= STATIONS || !(here >> of & 1) || arena_other(s, of)) continue;
+        for (u32 i = 0; i < SEAT_MESSAGE; i += 8) st64(msg + i, 0);
+        c->x[0] = msg; c->x[1] = at;
+        rt_call(c, ARENA_SEAT_COPY);
+        st8(msg + SEAT, (u8)self); st8(msg + SEAT + 1, (u8)seat);
+        for (u32 i = 0; i < STATIONS; i++) {
+            if (i == self || !(here >> i & 1) || arena_other(s, i)) continue;
+            c->x[0] = s; c->x[1] = i; c->x[2] = 0xb6; c->x[3] = msg; c->x[4] = SEAT_MESSAGE; c->x[5] = 0;
+            rt_call(c, ARENA_SEND_ONE);
+        }
+    }
+    *c = after;
+}
 static void send_all_hook(Cpu *c) {
     u64 s = arena_now();
     if (!within || !s || c->x[0] != s) { send_all_orig(c); return; }
     Cpu in = *c;
     u32 self = station_of(s, ld64(s + S_SELF)), here = stations_here(s);
     fprintf(stderr, "[arena] sending %#x to the own group's stations\n", (u32)in.x[1] & 0xffff);
+    if (((u32)in.x[1] & 0xffff) == 0xc2 && starter_id && self < STATIONS && ld64(s + S_SELF) == starter_id) seats_send(c, s, self);
     for (u32 i = 0; i < STATIONS; i++) {
         if (!(here >> i & 1) || arena_other(s, i) || (i == self && !(in.x[4] & 1))) continue;
         *c = in;

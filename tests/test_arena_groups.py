@@ -515,6 +515,14 @@ class ArenaGroups(unittest.TestCase):
         # over and a lost; a=: over without a loser; aw2: a watches ring 2; as: to the spectators; an: play next; a-: gone
         self.tell(SPOTS)
 
+    def test_a_start_carries_every_seat(self):   # (a seat left out was the other fighter's own, older copy: its game stopped)
+        body = between(SOURCE, "static void seats_send(", "\n}\n")
+        self.assertIn("seat < 8", body)
+        self.assertIn("arena_other(s, of)", body)
+        hook = between(SOURCE, "static void send_all_hook(", "\n}\n")
+        self.assertLess(hook.index("0xc2"), hook.index("rt_call(c, ARENA_SEND_ONE)"))
+        self.assertIn("seats_send(c, s, self)", hook)
+
     def test_without_spectators(self):   # (the way it is unless SSBU_ARENA_WATCH=1: who has no spot plays next, and nobody looks on)
         for rings, what, after in (
                 (4, "ac bc cc dc ec", "| ab cd e - |"),
