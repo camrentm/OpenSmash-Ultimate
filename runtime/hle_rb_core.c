@@ -5926,10 +5926,33 @@ static void record_before(Cpu *c, const u64 args[8], void *ctx) {
     record_before_steps(c);
     watchdog_note(NULL);
 }
+/* SSBU_ARENA_TRACE=1 (research, off by default): a Battle Arena match's set-up as the game left it, before rollback
+ * changes any of it - the other games heard (all of the arena's, not only the ring's: why online_setup leaves an arena
+ * of 3 or more to the game's own netcode) and each ring player's panel. Run on every PC of one arena, the logs side by
+ * side show what ties a panel to its player's game, which a second ring's match needs. Nothing is written to the game. */
+double net_heard_ago(u32 ip);   /* (hle_net.c, net.h) */
+static void arena_trace(int idx, u64 st, u64 lr) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("SSBU_ARENA_TRACE"); on = e && *e == '1'; }
+    if (!on || lr != MATCH_SETUP_CALLER || ld8(MELEE_INFO) != ARENA_MELEE || !readable(st, 0x460)) return;
+    if (idx == 0) {
+        u32 ips[8], me = net_local_ip();
+        int n = net_recent_peers(ips, 8, 30000);
+        fprintf(stderr, "[arena] match set-up: this game %u.%u.%u.%u, %d other games heard in 30 s\n",
+                me >> 24, me >> 16 & 255, me >> 8 & 255, me & 255, n);
+        for (int i = 0; i < n; i++)
+            fprintf(stderr, "[arena] other game %u.%u.%u.%u, last heard %.0f ms ago\n",
+                    ips[i] >> 24, ips[i] >> 16 & 255, ips[i] >> 8 & 255, ips[i] & 255, net_heard_ago(ips[i]));
+    }
+    fprintf(stderr, "[arena] panel %d: type %u, network player %u, controller slot %d\n", idx + 1, ld32(st + 0x78), ld8(st + 0x451),
+            (int)ld32(st + 0x210));
+    panel_dump("arena", idx, st);
+}
 static void record_before_steps(Cpu *c) {
     int idx = (int)c->x[1];
     u64 st = c->x[0];
     record_caller = c->x[30];
+    arena_trace(idx, st, c->x[30]);
     ms_record(idx, st, c->x[30]);   /* (mastery: a match's set-up, and this game's own player as the game built the panel) */
     if (rb_log && readable(st, 0x460))
         fprintf(stderr, "[rb] record %d: panel type %u, slot %d, ui_chara %016llx, colour %u, +0x450 %02x %02x\n", idx, ld32(st + 0x78),
