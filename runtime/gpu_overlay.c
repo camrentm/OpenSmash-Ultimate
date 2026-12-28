@@ -443,7 +443,7 @@ static void fight_ping(float w, float h) {
     }
     if (fp.dlen) ping_text(x + sep, y - PING_CAP * size, size, o, PING_LIGHT, fp.delay);
 }
-int arena_panel_wanted(void);   /* (hle_arena_groups.c: the arena's other ring; only with SSBU_ARENA_GROUPS=1) */
+int arena_panel_wanted(void);   /* (hle_arena_groups.c: an arena of several rings, and the arena rule's row) */
 void arena_panel_draw(float w, float h);
 static void draw(ID3D11Device *dev, ID3D11DeviceContext *ctx, ID3D11RenderTargetView *rtv, unsigned x0, unsigned y0, unsigned w, unsigned h);
 static double history[HISTORY];   /* milliseconds per frame, newest at [head - 1] */

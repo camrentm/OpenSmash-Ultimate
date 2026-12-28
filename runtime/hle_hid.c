@@ -261,7 +261,7 @@ void rb_pad(u32 id, u64 *buttons, i32 *lx, i32 *ly, i32 *rx, i32 *ry, i32 *lt, i
 int rb_pad_sampling(u64 *sampling);
 void web_modes_poll(void);                        /* (hle_applet.c) */
 void web_modes_pad(u32 id, u64 *buttons);
-void arena_rule_pad(u32 id, u64 *buttons);        /* (hle_arena_groups.c) */
+void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]);   /* (hle_arena_groups.c) */
 static void npad_state(u64 out, u32 id, u32 style) {
     u64 buttons = 0;
     i32 lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
@@ -284,7 +284,7 @@ static void npad_state(u64 out, u32 id, u32 style) {
             buttons = 0; lx = ly = rx = ry = 0;   /* (the menu, or the shader preparation, has them; still connected) */
         }
         web_modes_pad(id, &buttons);
-        arena_rule_pad(id, &buttons);
+        {   i32 stick[4] = {lx, ly, rx, ry}; arena_rule_pad(id, &buttons, stick); lx = stick[0]; ly = stick[1]; rx = stick[2]; ry = stick[3]; }
         rb_pad(id, &buttons, &lx, &ly, &rx, &ry, &lt, &rt);
         if (id == NPAD_NO1) { void vi_lat_poll(u64 b); vi_lat_poll(buttons); }   /* (SSBU_LAT_TRACE: ipc_vi.c) */
         {
