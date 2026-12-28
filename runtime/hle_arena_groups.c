@@ -249,6 +249,8 @@ static void line_hook(Cpu *c) {
     else arena_with_view(c, line_orig);
 }
 
+static u64 ready_at[2];   /* when somebody last got ready in a ring (screen message 0x190), as this game heard it */
+#define READY_MS 12000u   /* the game gives a start up after some 5 s; one that goes through is in the states by then */
 /* ---- the host's turns ------------------------------------------------------------------------
  * A station's record (message 0xb3) comes from its own game too, with the ring and the ticket that one knew: only the
  * arena host's word on these two counts (record_hook). After a fight each game that shows the results names who goes to the
@@ -258,7 +260,7 @@ static void line_hook(Cpu *c) {
 #define S_CHANGED  0x26120u   /* what the screens look at again: 0x2000000 << station */
 #define SETTLE_MS  8000u      /* one fighter's game has named the loser and the other says nothing */
 #define RESULTS_MS 45000u     /* back in the arena, and nobody has named a loser */
-#define HOLD_MS    30000u     /* a lone winner waits that long for a fight that does not begin */
+#define HOLD_MS    30000u     /* a lone winner does not get back whom it beat before both rings have been idle that long */
 static struct { u32 state, reports; int fought; u64 back_at, lost_at, placed_at; u8 beaten_by; } turn[STATIONS];
 static u64 ring_busy_at[2];
 static __thread u32 message_from = 0xffu;
@@ -272,7 +274,9 @@ static void arena_line_read(u64 s, ArenaLine *l) {
         u64 at = s + S_LIST + i * STATION;
         l->group[i] = ld8(at + 0x64); l->ticket[i] = (i32)ld32(at + 0x6c);
         l->in[i] = (here >> i & 1) && l->group[i] < 2 && l->ticket[i] >= 0;
-        l->busy[i] = ld32(at + 0x70) != 6 || (turn[i].back_at && now - turn[i].back_at < RESULTS_MS);
+        /* (once somebody of a ring is ready, its line's screens show "The battle is about to start": one moved to the
+         * other ring then would never leave that window) */
+        l->busy[i] = ld32(at + 0x70) != 6 || (turn[i].back_at && now - turn[i].back_at < RESULTS_MS) || (l->in[i] && ready_at[l->group[i]] && now - ready_at[l->group[i]] < READY_MS);
         l->beaten_by[i] = turn[i].fought ? NO_GROUP : turn[i].beaten_by;
     }
 }
@@ -325,7 +329,7 @@ static void arena_host_turn(Cpu *c, u64 s) {
         for (u32 i = 0; i < STATIONS; i++) if (line.in[i] && line.group[i] == g) { turn[i].back_at = 0; turn[i].fought = 0; line.busy[i] = turn[i].state != 6; line.beaten_by[i] = turn[i].beaten_by; }
         ring_busy_at[!g] = now;   /* (the hold counts from here) */
     }
-    arena_rotate(&line, ring, loser, now - ring_busy_at[0] < HOLD_MS && now - ring_busy_at[1] < HOLD_MS);
+    arena_rotate(&line, ring, loser, now - ring_busy_at[0] < HOLD_MS || now - ring_busy_at[1] < HOLD_MS);
     if (loser != NO_GROUP) turn[loser].beaten_by = line.beaten_by[loser];
     for (u32 i = 0; i < STATIONS; i++) {
         if (!line.in[i] || (line.group[i] == before.group[i] && line.ticket[i] == before.ticket[i])) continue;
@@ -554,7 +558,8 @@ static void room_msg_look(Cpu *c) {
 static void fight_msg_hook(Cpu *c) { if (!dropped(c, "fight")) fight_msg_orig(c); }
 static void scene_msg_hook(Cpu *c) { if (!dropped(c, "scene")) scene_msg_orig(c); }
 static void room_msg_hook(Cpu *c) {   /* 0x190-0x193: a ring's players, who gets ready, who fights, how it goes (0x194: a hello) */
-    u32 type = (u32)c->x[2] & 0xffff;
+    u32 type = (u32)c->x[2] & 0xffff, from = (u32)c->x[1] & 0xff;
+    if (type == 0x190 && from < STATIONS && arena_ring[from] < 2) ready_at[arena_ring[from]] = rt_now_ns() / 1000000u;   /* (READY_MS) */
     if (type >= 0x190 && type <= 0x193 && dropped(c, "battle notice")) return;
     room_msg_look(c);
 }
@@ -823,20 +828,20 @@ static float panel_text(float x, float y, float room, float size, unsigned colou
     float fit = columns ? 2 * room / columns : size;
     return ovl_text(x, y + (fit < size ? (size - fit) / 2 : 0), fit < size ? fit : size, colour, t);
 }
-/* Top right, over the Waiting Area: under the arena's ID and clear of the tokens and the game's prompts. */
+/* Top left, between the bar and the Spectator Stands: nobody's token, no prompt and no button is ever there. */
 void arena_panel_draw(float w, float h) {
     Panel p = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)];
-    float u = w / 16 < h / 9 ? w / 16 / 120 : h / 9 / 120, size = 30 * u > 13 ? 30 * u : 13, pad = 12 * u, bw = 500 * u, x = w - bw - 24 * u, y = 132 * u;
-    float row = size * 1.15f, bh = 4 * row + 2 * pad;
+    float u = w / 1920 < h / 1080 ? w / 1920 : h / 1080, size = 30 * u > 13 ? 30 * u : 13, pad = 9 * u, bw = 16.2f * size, x = 15 * u, y = 98 * u;
+    float row = size * 1.12f, bh = 3 * row + 2 * pad;
     unsigned mark = p.state[0] == 'F' ? OVL_RGBA(255, 120, 60, 255) : OVL_RGBA(120, 220, 130, 255);
     if (!p.on) return;
-    ovl_rect(x, y, bw, bh, OVL_RGBA(8, 14, 34, 215));
+    ovl_rect(x, y, bw, bh, OVL_RGBA(8, 14, 34, 225));
     ovl_rect(x, y, 6 * u, bh, mark);
     x += pad + 6 * u; y += pad; bw -= 2 * pad + 6 * u;
-    panel_text(x, y, bw, size * 0.8f, OVL_RGBA(170, 185, 215, 255), "THE OTHER RING");
+    panel_text(x, y + size * 0.1f, bw, size * 0.8f, OVL_RGBA(170, 185, 215, 255), "OTHER RING");
+    panel_text(x + size * 4.8f, y, bw - size * 4.8f, size, mark, p.state);
     panel_text(x, y + row, bw, size, OVL_RGBA(255, 255, 255, 255), p.ring);
-    panel_text(x, y + 2 * row, bw, size, mark, p.state);
-    panel_text(x, y + 3 * row, bw, size, OVL_RGBA(225, 230, 240, 255), p.line);
+    panel_text(x, y + 2 * row, bw, size, OVL_RGBA(225, 230, 240, 255), p.line);
 }
 static void end_hook(Cpu *c) {
     u64 s = arena_now();
