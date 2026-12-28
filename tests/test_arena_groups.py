@@ -109,7 +109,8 @@ static int one(int rings, char **in, const char *loser, int hold) {
 }
 /* ---- spots ---- Players do what they like: come, take a spot, hop, go to the spectators, say "play next", look on elsewhere
  * from their spot, leave; rings with both players there fight, and end with a loser or without. */
-static void blank(ArenaLine *l) { memset(l, 0, sizeof *l); memset(l->group, 0xff, sizeof l->group); memset(l->beaten_by, 0xff, sizeof l->beaten_by); l->ring = 2; }
+static u8 watch = 1;
+static void blank(ArenaLine *l) { memset(l, 0, sizeof *l); memset(l->group, 0xff, sizeof l->group); memset(l->beaten_by, 0xff, sizeof l->beaten_by); l->ring = 2; l->watch = watch; }
 static int comes(ArenaLine *l, u8 *kept, u32 rings, u32 i) { int got = arena_ask(l, kept, 2, rings, i, ASK_COME); arena_enter(l, kept, 2, rings, i); return got; }
 static void busy(ArenaLine *l, u32 g, int is) { for (u32 k = 0; k < STATIONS; k++) if (l->in[k] && l->group[k] == g) l->busy[k] = (u8)is; }
 static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now, int players) {
@@ -251,6 +252,7 @@ static int spots_tell(u32 rings, int n, char **w) {
     printf("\n"); return 0;
 }
 int main(int argc, char **argv) {
+    if (argv[1][0] == '-') { watch = 0; argv[1]++; }   /* (-tell: no spectators) */
     if (!strcmp(argv[1], "spots")) return spots_play(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
     if (!strcmp(argv[1], "wait")) return spots_wait(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
     if (!strcmp(argv[1], "tell")) return spots_tell((u32)atoi(argv[2]), argc - 3, argv + 3);
@@ -301,7 +303,7 @@ int main(int argc, char **argv) {
     memset(list, 0xAA, sizeof list);
     /* stations 0-5 in the line by the rule, the rest in no group */
     for (u32 i = 0; i < STATIONS; i++) list[i * STATION + 0x64] = (u8)(i < 6 ? arena_group_of(i) : NO_GROUP);
-    arena_line_view(list, asked, 0);
+    arena_line_view(list, asked, 0, 0);
     for (u32 i = 0; i < STATIONS; i++) printf("%%u ", list[i * STATION + 0x64]);
     u32 other = 0;
     for (u32 k = 0; k < sizeof list; k++) other += k %% STATION != 0x64 && list[k] != 0xAA;
@@ -512,6 +514,25 @@ class ArenaGroups(unittest.TestCase):
         # ac: a comes; a2: a asks for ring 2; a+ joins on the game's own ring; ar, a*: its ring gets ready, fights; a!: that is
         # over and a lost; a=: over without a loser; aw2: a watches ring 2; as: to the spectators; an: play next; a-: gone
         self.tell(SPOTS)
+
+    def test_without_spectators(self):   # (the way it is unless SSBU_ARENA_WATCH=1: who has no spot plays next, and nobody looks on)
+        for rings, what, after in (
+                (4, "ac bc cc dc ec", "| ab cd e - |"),
+                (2, "ac bc cc dc ec", "| ab cd | e>1+"),
+                (2, "ac bc cc dc ec fc a* c* a! c!", "| be df | a>1+ c>2+"),
+                (2, "ac bc cc dc ec a* c* c! a!", "| bc de | a>1+"),
+                (2, "ac bc cc cw1 a* a!", "none | bc a |"),
+                (2, "ac bc cc as", "none | ab c |"),
+                (2, "ac bc a* a!", "| ab - |"),
+                (2, "ac bc cc dc ec c-", "| ab de |")):
+            self.assertEqual(self.run_it("-tell", rings, *what.split()), after, what)
+        for players in range(2, 9):
+            for rings in range(2, 5):
+                for seed in range(3):
+                    self.assertNotIn("away", self.run_it("-spots", players, rings, 4000, seed))
+                    self.assertGreater(int(self.run_it("-wait", players, rings, 2000, seed).split()[0]), 100)
+        self.assertIn("g = WAITS", between(SOURCE, "static void arena_follow(", "\n}\n"))   # (in no ring's fight: a group of their own)
+        self.assertIn("watching = w && *w == '1'", SOURCE)
 
     def test_the_section_and_play_next(self):   # (what the picker sends is what the host knows)
         pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
