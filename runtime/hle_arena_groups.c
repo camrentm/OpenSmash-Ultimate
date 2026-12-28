@@ -979,6 +979,32 @@ static u32 stations_here(u64 s) {
     return m & ld32(s + S_PRESENT);
 }
 
+/* SSBU_ARENA_GROUPS_SEATS=1: each change of a seat, as station.number.sum of what it holds, in the blocks of the host (h), the own
+ * ring's starter (s) and the match (m), and what made it (tests: two fighters with one number, or a seat gone empty, stop the game). */
+static int seats_log;
+static void seats_look(u64 s, const char *what, u32 from) {
+    static u32 was[3][8];
+    static const char *const name[] = { "h", "s", "m" };
+    if (!seats_log || !s) return;
+    u32 self = station_of(s, ld64(s + S_SELF)), h = arena_is_host(s) ? self : station_of(s, starter_id ? host_id : ld64(s + S_LEADER));
+    u32 l = self < STATIONS ? arena_leader_of(arena_group_of(self), h, stations_here(s)) : NO_GROUP;
+    for (u32 b = 0; b < 3; b++) {
+        u64 at = b == 2 ? s + 0x23738 : (b ? l : h) < STATIONS ? s + S_BLOCKS + (b ? l : h) * BLOCK : 0;
+        u32 now[8] = { 0 }, new = 0;
+        for (u32 i = 0; at && i < 8; i++) {
+            u32 sum = 0;
+            for (u32 k = 0; k < SEAT; k += 4) if (k != 8 && k != 0x18) sum = sum * 31 + ld32(at + i * SEAT + k);
+            now[i] = (u32)ld8(at + i * SEAT) << 24 | (u32)ld8(at + i * SEAT + 8) << 16 | (sum & 0xffff);
+            new |= now[i] != was[b][i];
+        }
+        if (!new) continue;
+        fprintf(stderr, "[arena] seats %s%u, %s %u:", name[b], b == 2 ? 0 : b ? l : h, what, from);
+        for (u32 i = 0; i < 8; i++) fprintf(stderr, " %d.%d.%04x%s", (int)(signed char)(now[i] >> 24), (int)(signed char)(now[i] >> 16), now[i] & 0xffff, now[i] != was[b][i] ? "*" : "");
+        fprintf(stderr, "\n");
+        memcpy(was[b], now, sizeof now);
+    }
+}
+
 /* The host's seats and rules into the starter's block (the starter's own seat, in its own game, is the newer one). */
 static void arena_copy_block(u64 s, u32 host, u32 starter, u32 self) {
     u64 from = s + S_BLOCKS + host * BLOCK, to = s + S_BLOCKS + starter * BLOCK;
@@ -992,6 +1018,7 @@ static void arena_copy_block(u64 s, u32 host, u32 starter, u32 self) {
         if (i >= 0xf90 && i < 0xfa4) continue;   /* (the match's seed and the last stages: the starter draws and sends its own) */
         st32(to + i, ld32(from + i));
     }
+    seats_look(s, "the copy", starter);
 }
 
 /* Runs a piece of the start for this game's group. copy: bring the starter's block up to date first. */
@@ -1107,12 +1134,18 @@ static void room_msg_hook(Cpu *c) {   /* 0x190-0x193: a ring's players, who gets
 static void message_hook(Cpu *c) {
     u32 type = (u32)c->x[2] & 0xffff, from = (u32)c->x[1] & 0xff;
     u64 s = arena_now();
-    if (!s || !arena_fight_message(type)) { message_from = from; message_orig(c); message_from = NO_GROUP; return; }
+    if (!s || !arena_fight_message(type)) {
+        char what[16];
+        message_from = from; message_orig(c); message_from = NO_GROUP;
+        if (seats_log) { snprintf(what, sizeof what, "%#x of", type); seats_look(s, what, from); }
+        return;
+    }
     if (dropped(c, "session")) return;
     u8 on = ld8(s + S_MATCH_ON);
     arena_within(c, message_orig, 0);   /* (the starter has just sent its seats and rules: the host's may be a round old) */
     fprintf(stderr, "[arena] message %#x of station %u: ready %#x, match on %u -> %u, taking part %#x, in the ring %#x, seats %#x\n", type, from,
             ld32(s + S_READY), on, ld8(s + S_MATCH_ON), ld32(s + S_MASKS), ld32(s + S_MASKS + 4), ld32(s + S_MASKS + 0xc));
+    seats_look(s, "a fight's message of", from);
 }
 static void send_all_hook(Cpu *c) {
     u64 s = arena_now();
@@ -1709,7 +1742,8 @@ void arena_groups_install(void) {
     if (e && e[0] >= '1' && e[0] <= '4' && !e[1]) rule_pick = (u32)(e[0] - '0');
     const char *t = getenv("SSBU_ARENA_TEST_CROSS");
     if (t && *t) { cross.ms = (u32)atoi(t); cross.keep = strstr(t, "keep") != NULL; cross.in = strstr(t, ",in") != NULL; cross.fight = strstr(t, "fight") != NULL; cross.lost = strstr(t, "lost") != NULL; }
-    const char *w = getenv("SSBU_ARENA_WATCH");
+    const char *w = getenv("SSBU_ARENA_WATCH"), *sl = getenv("SSBU_ARENA_GROUPS_SEATS");
+    seats_log = sl && *sl == '1';
     watching = w && *w == '1';
     const char *sp = getenv("SSBU_ARENA_SPOTS");
     spots = !(sp && *sp == '0');
