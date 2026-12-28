@@ -151,7 +151,7 @@ static int spots_play(int players, u32 rings, int turns, unsigned from) {
             MUST(arena_spot_of(&l, i) == spot && l.group[i] == g); away += spot != NO_GROUP && spot != g;   /* (the spot stays) */
             break;
         case 5: got = arena_ask(&l, kept, 2, rings, i, chance(2) ? ASK_SECTION : ASK_NEXT);
-            if (got != SPOT_YOURS) MUST(!memcmp(&was, &l, sizeof l) && l.busy[i]);
+            if (got != SPOT_YOURS) MUST(!memcmp(&was, &l, sizeof l) && (l.watch ? l.busy[i] : got == SPOT_NONE));
             if (!l.in[i]) kept[i] = 0;
             break;
         case 6: if (l.in[i] && !l.busy[i] && !chance(3)) { l.in[i] = 0; l.group[i] = 0xff; } break;   /* gone */
@@ -203,7 +203,7 @@ static int spots_wait(int players, u32 rings, int turns, unsigned from) {
         for (u32 i = 0; i < STATIONS; i++) there += l.in[i];
         MUST(full == pairs && there == (u32)players);
         u32 i = (u32)chance(players), g = (u32)chance((int)rings);
-        if (l.since[i] && !l.busy[i]) { arena_ask(&l, kept, 2, rings, i, ASK_WATCH + g); arena_settle(&l, kept, 2, rings, NO_GROUP); if (arena_group_busy(&l, l.group[i]) && chance(2)) l.busy[i] = 1; }
+        if (l.watch && l.since[i] && !l.busy[i]) { arena_ask(&l, kept, 2, rings, i, ASK_WATCH + g); arena_settle(&l, kept, 2, rings, NO_GROUP); if (arena_group_busy(&l, l.group[i]) && chance(2)) l.busy[i] = 1; }
         g = (u32)chance((int)rings);
         if (!arena_group_busy(&l, g)) continue;
         busy(&l, g, 0); fights++;
@@ -530,7 +530,9 @@ class ArenaGroups(unittest.TestCase):
             for rings in range(2, 5):
                 for seed in range(3):
                     self.assertNotIn("away", self.run_it("-spots", players, rings, 4000, seed))
-                    self.assertGreater(int(self.run_it("-wait", players, rings, 2000, seed).split()[0]), 100)
+                    fights, worst = map(int, self.run_it("-wait", players, rings, 2000, seed).split())
+                    self.assertGreater(fights, 100)
+                    self.assertLessEqual(worst, max(0, players - 2 * min(rings, players // 2)))   # (strictly in turn)
         self.assertIn("g = WAITS", between(SOURCE, "static void arena_follow(", "\n}\n"))   # (in no ring's fight: a group of their own)
         self.assertIn("watching = w && *w == '1'", SOURCE)
 
