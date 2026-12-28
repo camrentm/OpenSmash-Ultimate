@@ -25,7 +25,9 @@ typedef uint64_t u64; typedef uint32_t u32; typedef uint8_t u8; typedef int32_t 
 int main(int argc, char **argv) {
     static u8 list[8 + STATIONS * STATION];
     u32 asked = (u32)atoi(argv[1]);
-    (void)argc;
+    if (argc == 5) { u32 slot, to = arena_token_place(asked, (u32)atoi(argv[2]), (u32)atoi(argv[3]), (u32)atoi(argv[4]), &slot); printf("%%u/%%u\n", to, slot); return 0; }
+    if (argc == 4) { printf("%%u\n", arena_leader_of(asked, (u32)atoi(argv[2]), (u32)strtoul(argv[3], NULL, 0))); return 0; }
+    if (argc == 3) { for (u32 t = 0; t < 0x200; t++) if (arena_fight_message(t)) printf("%%x ", t); return 0; }
     memset(list, 0xAA, sizeof list);
     /* stations 0-5 in the line by the rule, the rest in no group */
     for (u32 i = 0; i < STATIONS; i++) list[i * STATION + 0x64] = (u8)(i < 6 ? arena_group_of(i) : NO_GROUP);
@@ -82,12 +84,27 @@ class ArenaGroups(unittest.TestCase):
         self.assertEqual(self.view(0), [0, 255, 0, 255, 0, 255] + [255] * 10)
         self.assertEqual(self.view(1), [255, 0, 255, 0, 255, 0] + [255] * 10)
 
+    def run_it(self, *args):
+        return subprocess.run([str(self.exe), *map(str, args)], capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_who_starts_a_group(self):
+        for group, host, here, starter in ((0, 0, 0xf, 0), (1, 0, 0xf, 1), (1, 0, 0xd, 3), (1, 0, 0x5, 255), (0, 3, 0xe, 2), (1, 3, 0xe, 3), (1, 255, 0xf, 1)):
+            self.assertEqual(self.run_it(group, host, here), str(starter), (group, host, here))
+
+    def test_where_the_screen_shows_a_player(self):   # (other group?, rank, the own group's players, ring size)
+        for given, shown in (((0, 0, 2, 2), "1/0"), ((0, 1, 2, 2), "1/1"), ((0, 2, 3, 2), "2/0"), ((1, 0, 2, 2), "2/0"), ((1, 1, 3, 2), "2/2"), ((1, 0, 0, 2), "2/0")):
+            self.assertEqual(self.run_it(*given), shown, given)
+
+    def test_a_fights_messages(self):   # (places and records, 0xa3-0xbd, must go on reaching both groups)
+        self.assertEqual(self.run_it(0, "types"), "be bf c0 c1 c2 c3 c4 cc")
+
     def test_off_unless_asked_for(self):
         install = between(SOURCE, "void arena_groups_install(void) {", "\n}\n")
         guard = install.index('if (done || !e || (strcmp(e, "1") && strcmp(e, "log"))) return;')
         self.assertLess(guard, install.index("arena_hook("))
         self.assertNotIn("HLE_WRAP(", SOURCE)   # (a wrap would be in the build with the switch off too)
         self.assertEqual(SOURCE.count("rt_hook_function("), 1)
+        self.assertLess(install.index("if (split) {"), install.index("ARENA_START,"))   # (the log changes no start)
 
     def test_only_arenas(self):
         session = between(SOURCE, "static u64 arena_session(u64 list) {", "\n}\n")
