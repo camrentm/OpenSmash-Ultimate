@@ -2,6 +2,8 @@
 #include <assert.h>
 #include <math.h>
 #include "../../runtime/gpu_overlay.c"
+int arena_panel_wanted(void) { return 0; }   /* (hle_arena_groups.c, not linked here) */
+void arena_panel_draw(float w, float h) { (void)w; (void)h; }
 
 int menu_visible(void) { return 0; }
 int menu_tab_visible(void) { return 0; }
