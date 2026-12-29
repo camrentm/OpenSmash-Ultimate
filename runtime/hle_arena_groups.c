@@ -607,14 +607,13 @@ static u32 arena_next_token(u32 *given, const u8 *place, const u8 *spot, u32 wan
     return found;
 }
 
-/* A chip's way to another place, gentle at both ends. Two that change places would run into each other: each keeps a little to
- * its own left on the way. */
-#define GLIDE_MS 800u
+/* A chip's way to another place, as the game moves its own (main + 0x1c75af4): straight, 3/10 of what is left with every
+ * 60th of a second, the first of them at once. */
+#define GLIDE_MS 300u
 static void arena_glide(float fx, float fy, float tx, float ty, u64 ms, float *x, float *y) {
-    float t = ms >= GLIDE_MS ? 1 : (float)ms / (float)GLIDE_MS, e = t * t * t * (t * (6 * t - 15) + 10), bow = 4 * e * (1 - e) * 0.14f;
-    if (t >= 1) { *x = tx; *y = ty; return; }
-    *x = fx + (tx - fx) * e - (ty - fy) * bow;
-    *y = fy + (ty - fy) * e + (tx - fx) * bow;
+    float left = ms >= GLIDE_MS ? 0 : powf(0.7f, 1 + (float)ms * 0.06f);
+    *x = tx + (fx - tx) * left;
+    *y = ty + (fy - ty) * left;
 }
 
 /* The stations of a mask that are of one group. */

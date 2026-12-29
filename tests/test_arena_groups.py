@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "runtime/hle_arena_groups.c").read_text(encoding="utf-8")
 
 HARNESS = r'''
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -365,8 +366,8 @@ int main(int argc, char **argv) {
         for (int b = 2; b <= n; b++) printf("%%u%%u ", arena_who_ip(w[1], 100 + (u64)b, 101, 3000 + (u64)atoi(argv[4])), arena_who_ip(w[b], 101, 100 + (u64)b, 3000 + (u64)atoi(argv[4])));
         printf("\n"); return 0;
     }
-    if (!strcmp(argv[1], "glide")) {   /* from x y, to x y: where the chip is every 100 ms */
-        for (u64 ms = 0; ms <= GLIDE_MS + 100; ms += 100) { float x, y; arena_glide((float)atof(argv[2]), (float)atof(argv[3]), (float)atof(argv[4]), (float)atof(argv[5]), ms, &x, &y); printf("%%.2f,%%.2f ", x, y); }
+    if (!strcmp(argv[1], "glide")) {   /* from x y, to x y: where the chip is every 50 ms, three of the game's frames */
+        for (u64 ms = 0; ms <= GLIDE_MS + 50; ms += 50) { float x, y; arena_glide((float)atof(argv[2]), (float)atof(argv[3]), (float)atof(argv[4]), (float)atof(argv[5]), ms, &x, &y); printf("%%.2f,%%.2f ", x, y); }
         printf("\n"); return 0;
     }
     if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
@@ -706,13 +707,17 @@ class ArenaGroups(unittest.TestCase):
 
     def test_a_chips_way_to_its_new_slot(self):   # (it jumped there, or was there all at once)
         way = lambda *a: [tuple(map(float, p.split(","))) for p in self.run_it("glide", *map(str, a)).split()]
-        go, back = way(-300, 100, 400, 100), way(400, 100, -300, 100)
-        self.assertEqual((go[0], go[-1], go[-2]), ((-300, 100), (400, 100), (400, 100)))
-        steps = [b[0] - a[0] for a, b in zip(go, go[1:-1])]
-        self.assertTrue(all(s > 0 for s in steps))   # (never back)
-        self.assertLess(max(steps[0], steps[-1]), 0.05 * 700)   # (gentle at both ends)
-        self.assertLess(max(steps), 0.3 * 700)
-        self.assertGreater(min(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5 for a, b in zip(go, back)), 110)   # (two that change places do not run into each other)
+        go = way(-300, 100, 400, 200)
+        self.assertEqual((go[-1], go[-2]), ((400, 200), (400, 200)))
+        x, game = -300, []
+        for frame in range(19):   # (the game's own: 3/10 of what is left, every frame)
+            x += (400 - x) * 0.3
+            if frame % 3 == 0: game.append(x)
+        for (at, y), own in zip(go[:-2], game):
+            self.assertAlmostEqual(at, own, delta=1)
+            self.assertAlmostEqual((y - 100) / 100, (at + 300) / 700, delta=0.02)   # (straight)
+        self.assertLess(400 - go[3][0], 0.05 * 700)   # (as good as there in 150 ms)
+        self.assertLess(400 - game[-1], 1)   # (no jump at the end)
         self.assertEqual(set(way(50, 60, 50, 60)), {(50, 60)})
 
     def test_back_from_a_fight_everybody_is_there(self):   # (only the own ring's two were shown, then the others came one by one)
