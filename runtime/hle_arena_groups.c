@@ -332,7 +332,7 @@ static u32 arena_first(const ArenaLine *l, int only_next, u32 but) {   /* who ha
     return best;
 }
 static u32 arena_longest(const ArenaLine *l, u32 a, u32 b) { return l->fights[b] > l->fights[a] ? b : a; }
-/* New opponents: a ring whose two have just fought each other, and nobody waits to take the loser's spot. Two such rings
+/* New opponents, once no fight is on: a ring whose two have just fought each other, and nobody waited for the loser's spot. Two such rings
  * exchange a player each, so that those meet who have not met for longest: four players go ab cd, ac bd, ad bc, ab cd ...
  * One such ring by itself exchanges with one that has new opponents and has not begun. */
 static int arena_just_fought(const ArenaLine *l, u32 group) {   /* 2: each other; 1: others, and may still be moved; 0: leave them */
@@ -341,6 +341,7 @@ static int arena_just_fought(const ArenaLine *l, u32 group) {   /* 2: each other
     return l->last[a] == b + 1 && l->last[b] == a + 1 ? 2 : l->last[a] && l->last[b];
 }
 static void arena_mix(ArenaLine *l, u32 rings) {
+    for (u32 g = 0; g < RINGS; g++) if (arena_group_busy(l, g) || l->locked[g]) return;   /* (once everybody is back: until then who likes plays again) */
     for (u32 turn = 0; turn < RINGS; turn++) {
         u32 to = NO_GROUP, from = 0, stays = 0, goes = 0, late = 0, early = 0;
         for (u32 g = 0; g < rings; g++)
@@ -389,7 +390,7 @@ static void arena_settle(ArenaLine *l, const u8 *kept, u32 ring, u32 rings, u32 
     u32 there = arena_spot_of(l, i);
     if (there == NO_GROUP) arena_sit(l, loser, g, NEXT); else arena_put(l, loser, there);
     arena_put(l, i, g);
-    arena_clock(l, kept);
+    arena_clock(l, kept);   /* (arena_mix: at the host's next step) */
 }
 /* What a player asks for (ASK_*). Somebody not in the arena's line yet has it kept (kept) and then joins. */
 static int arena_ask(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station, u32 what) {
@@ -437,13 +438,6 @@ static void arena_enter(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station
     to = arena_spot_for(l, kept, ring, rings);
     if (to != NO_GROUP) arena_put(l, station, to);
     else arena_sit(l, station, l->in[station] ? l->group[station] : arena_watch(l, rings), NEXT);
-}
-
-/* Back from a fight with the same opponent still opposite: how long this player waits for another ring's fight, whose two then
- * exchange with these (arena_mix). known: another ring is full (the host may be about to); fighting: its fight is on. */
-#define MIX_MS 30000u
-static int arena_holds_on(u32 foe, u32 opposite, u32 known, u32 fighting, u64 since) {
-    return foe && foe == opposite && ((fighting && since < MIX_MS) || (known && since < 3000));
 }
 
 /* A move to the other ring can cross a ready press in the old one. The moved player's screen then has a start under way
@@ -1572,7 +1566,7 @@ static void tokens_look(Cpu *c, u64 s) {
 #define RULE_SCENE "OnlineMeleeRoomTopScene"
 #define SCENE_ROOT 0x710523cd78ull           /* (hle_fight_test.c scene_name) */
 enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY };
-typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine, hold; u8 seat[RINGS][2], wait[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; hold: 1 + the ring whose fight is waited for, to exchange players; seat, wait: stations + 1) */
+typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine; u8 seat[RINGS][2], wait[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
      struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
 static Panel panel[2];
 static volatile u32 panel_at;   /* the one to draw; the other one is written */
@@ -1703,26 +1697,12 @@ static int slot_empty(const Panel *p, float x, float y) {
     int at = arena_slot_at(p->on, x, y);
     return at && !p->seat[(u32)(at - 1) >> 1][(u32)(at - 1) & 1];
 }
-static void hold_say(u32 ring) {
-    char t[96];
-    snprintf(t, sizeof t, "New opponents when Ring %u's fight ends (or play again in %u s)", ring, MIX_MS / 1000);
-    menu_toast(t);
-}
 static void panel_look(u64 s) {
     static Panel p;
     static u8 sat[STATIONS];   /* (the slot each was in, 1 + ring * 2 + seat) */
     u8 sits[STATIONS] = { 0 };
     u32 self = s ? station_of(s, ld64(s + S_SELF)) : NO_GROUP, next = !panel_at, rings = s ? rings_now(s) : 1;
-    static u32 foe;   /* (station + 1 of whom this player fought last) */
-    static u64 back;
     memset(&p, 0, sizeof p);
-    if (self == NO_GROUP) foe = 0;
-    else if ((ld32(s + S_LIST + self * STATION + 0x70) | 4) == 12) {
-        ArenaLine l;
-        arena_line_read(s, &l);
-        for (u32 k = 0; k < 2; k++) { u32 i = arena_nth(&l, l.group[self], k); if (i != NO_GROUP && i != self) foe = i + 1; }
-        back = 0;
-    }
     if (self != NO_GROUP && !ld8(s + S_MATCH_ON) && arena_screen_up()) {
         ArenaLine l;
         u32 ring = ld8(s + S_RING), waits = 0;
@@ -1761,13 +1741,6 @@ static void panel_look(u64 s) {
         }
         if (now_ms() < set_down.until && set_down.at) sits[self] = (u8)set_down.at;   /* (on its way there) */
         memcpy(sat, sits, sizeof sat);
-        if (!p.busy && spots && p.mine && foe) {
-            u32 g = (p.mine - 1) >> 1;
-            if (!back) back = now_ms();
-            for (u32 o = 0; o < p.on; o++)
-                if (o != g && !p.hold && p.seat[o][0] && p.seat[o][1] && arena_holds_on(foe, p.seat[g][!((p.mine - 1) & 1)], 1, p.of[o].state == RING_FIGHT, now_ms() - back)) p.hold = o + 1;
-            if (p.hold && !panel[panel_at].hold && p.of[p.hold - 1].state == RING_FIGHT) hold_say(p.hold);
-        }
         for (u32 i = 0; p.on && spots && i < STATIONS; i++) {
             if (!l.in[i] || arena_spot_of(&l, i) != NO_GROUP) continue;
             int next_up = arena_next(&l, i);
@@ -1847,7 +1820,6 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
     if (rings && slots_up(now_up)) {
         pick_open = 0;
         kept_from[id] &= *buttons;
-        if (press & PLUS && now_up->hold) { hold_say(now_up->hold); kept_from[id] |= PLUS; }
         if (hand.held && !hand.back) {
             if (press & B) hand.back = now;
             else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;
