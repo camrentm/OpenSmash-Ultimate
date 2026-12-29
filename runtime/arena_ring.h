@@ -2,7 +2,8 @@
 #ifndef ARENA_RING_H
 #define ARENA_RING_H
 /* why: 0 rollback may play it, else hle_rb_match.h's reason (somebody looks on, the other fighter's address not known both
- * ways); ip: the other fighter's; salt: the same number on both sides, another for each pair of players. */
-typedef struct ArenaFight { int why; unsigned ip, salt; } ArenaFight;
+ * ways); ip: the other fighter's; salt: the same number on both sides, another for each pair of players; at: the two's places in
+ * the match (their stations), own: which of them is this game's. */
+typedef struct ArenaFight { int why, own, at[2]; unsigned ip, salt; } ArenaFight;
 int arena_ring_fight(ArenaFight *f);   /* 0: not in an arena of several rings (or not known): as any other arena */
 #endif

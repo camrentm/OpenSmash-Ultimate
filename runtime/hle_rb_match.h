@@ -38,6 +38,22 @@ static int rbm_players(const unsigned type[RBM_PLACES], const unsigned long long
     }
     return n >= 2 ? n : 0;
 }
+/* A ring's pair has any two of the arena's places (elsewhere rollback's players 1 and 2 have the first two). at: the first and the
+ * second; 0: not two players, or not the two the arena says (want). */
+static int rbm_pair(const unsigned type[RBM_PLACES], const int want[2], int at[2]) {
+    int n = 0;
+    for (int i = 0; i < RBM_PLACES; i++) {
+        if (type[i] == RBM_NONE) continue;
+        if (type[i] != 0 || n == 2) return 0;
+        at[n++] = i;
+    }
+    return n == 2 && at[0] == want[0] && at[1] == want[1];
+}
+/* which of rollback's n players has this place, -1 none */
+static int rbm_player_at(const int *at, int n, int place) {
+    for (int p = 0; p < n; p++) if (at[p] == place) return p;
+    return -1;
+}
 /* Of them the people (once rbm_players believes the table): a room's match may have the computer in it too, and rollback plays that. */
 static int rbm_people(const unsigned type[RBM_PLACES]) {
     int n = 0;

@@ -91,6 +91,19 @@ int main(void) {
         rbm_record_back(now, own, sizeof now, 0);
         is("  the old way: all of it", memcmp(now, own, sizeof now), 0);
     }
+    for (int a = 0; a < RBM_PLACES; a++) for (int b = a + 1; b < RBM_PLACES; b++) {   /* (a ring's pair, at any two places) */
+        unsigned t[RBM_PLACES];
+        int want[2] = {a, b}, other[2] = {a, b == 7 ? (a ? 0 : 1) : 7}, at[2] = {-1, -1}, right = 0;
+        for (int i = 0; i < RBM_PLACES; i++) t[i] = i == a || i == b ? 0 : RBM_NONE;
+        is("a ring's pair", rbm_pair(t, want, at) && at[0] == a && at[1] == b, 1);
+        for (int i = 0; i < RBM_PLACES; i++) right += rbm_player_at(at, 2, i) == (i == a ? 0 : i == b ? 1 : -1);
+        is("  each place's player, and nobody's", right, RBM_PLACES);
+        is("  not the two the arena says", rbm_pair(t, other, at), 0);
+        t[b] = RBM_NONE; is("  one alone", rbm_pair(t, want, at), 0);
+        t[b] = 1; is("  the computer", rbm_pair(t, want, at), 0);
+        t[b] = 0; for (int i = 0; i < RBM_PLACES; i++) if (t[i] == RBM_NONE) { t[i] = 0; break; }
+        is("  a third", rbm_pair(t, want, at), 0);
+    }
     printf("%d cases, %d wrong\n", cases, wrong);
     return wrong;
 }

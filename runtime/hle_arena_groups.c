@@ -834,6 +834,8 @@ int arena_ring_fight(ArenaFight *f) {
     else {
         whos_take(); f->ip = arena_who_ip(whos, id, self, now_ms()); whos_give();
         f->salt = arena_salt(id, self);
+        u32 mine = station_of(s, self);
+        f->own = mine > other; f->at[f->own] = (int)mine; f->at[!f->own] = (int)other;
         if (!f->ip) f->why = RBM_NO_ADDRESS;
     }
     fprintf(stderr, "[arena] rollback: taking part %#x, in the ring %#x: %s (the other fighter: station %d)\n", taking, ring,

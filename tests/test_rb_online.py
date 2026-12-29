@@ -58,14 +58,17 @@ class OnlineMatch(unittest.TestCase):
                       'longer only while the other game is heard, and never past ONLINE_WAIT_MAX_MS')
         self.assertIn('online_forget("no rollback on the other side");', core)
         # each panel: this game's own on its number's slot, the network player a local one
-        self.assertIn('slot = type == 0 && !ld8(st + 0x451) ? (u32)net_local : (u32)idx;', core)
+        self.assertIn('slot = type == 0 && !ld8(st + 0x451) ? (u32)net_local : (u32)pl;', core)
+        self.assertIn('int pl = net_player_at(idx);', core)   # (a place's player: the same number, but for an arena ring's pair)
+        self.assertIn('for (int p = 0; p < RBN_PLAYERS; p++) net_place[p] = p;', core)
         self.assertIn('st32(st + 0x210, slot); st8(st + 0x451, 0);', core)
         self.assertIn('if (ch_have_mine && net_online) {', core, 'the game server\'s fighters and colours are kept')
 
     def test_game_setup_back(self):
         core = src('hle_rb_core.c')
         self.assertIn('f_71017880c0_orig(c);', core, 'the game\'s own record built again from its panel')
-        self.assertIn('memcpy(online_rec[idx], P(u8, rec), ONLINE_REC); online_rec_have[idx] = 1;', core)
+        self.assertIn('memcpy(online_rec[pl], P(u8, rec), ONLINE_REC); online_rec_have[pl] = 1;', core)
+        self.assertIn('u64 rec = MELEE_INFO + ONLINE_HDR + (u64)net_place[p] * ONLINE_REC;', core)
         # (the results page lost the loser's card and the names: the record's + 0xc, the fighter's number, stays the fight's)
         self.assertIn('rbm_record_back(P(u8, rec), online_rec[p], ONLINE_REC, keep); n++;', core)
         self.assertIn('getenv("SSBU_RB_KEEP_FIGHTER"); keep = !(e && *e == \'0\');', core)

@@ -80,6 +80,7 @@ static int pads_switched;   /* (the controller put in its local mode for rollbac
 int online_pads_local_now(void) { return pads_switched; }
 static void online_pads_local(u64 self, int after) {
     int rb_online_match_now(void);   /* (hle_rb_core.c: the players of rollback's Online match now, else 0) */
+    int rb_online_place(int p);
     static int on = -1, switched;
     static u64 fc_was;
     static u32 map_was[8], mode_was;
@@ -107,7 +108,7 @@ static void online_pads_local(u64 self, int after) {
                         "players 1-%d on controllers 1-%d (were%s)\n", ld8(fc + 0xD), n, n, m);
     }
     st32(fc + 8, 0);
-    for (int i = 0; i < n && i < 8; i++) st32(fc + 0x298 + 4ull * i, (u32)i);
+    for (int i = 0; i < n && i < 8; i++) st32(fc + 0x298 + 4ull * rb_online_place(i), (u32)i);   /* (a place's pad, from its player's controller) */
 }
 
 /* A sudden death's hold (hle_rb_core.c sd_hold_begin): the step's own end of its session, asked as the game asks it at
@@ -215,8 +216,8 @@ static int gn_match;       /* (the step at its match state, the game's own netco
 int online_gn_match_now(void) { return gn_match; }   /* (hle_rb_core.c: the fight's reading for mastery) */
 static int gn_decided;     /* (the last match of the game's own netcode went to its end here; cleared at the next set-up) */
 int online_fight_decided(void) {   /* (hle_arena_groups.c: a fight's result) */
-    int rb_online_arena_decided(void);
-    return gn_rb_played ? rb_online_arena_decided() : gn_decided;
+    int rb_online_arena_last(void);
+    return gn_rb_played ? rb_online_arena_last() : gn_decided;
 }
 static int gn_over_on(void) {
     static int on = -1;

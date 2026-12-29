@@ -4900,6 +4900,7 @@ static int net_ready_take(const u8 *buf, int len) {
     else if (r.all && r.player == 0 && rbl_accept(0) >= 0) all_ready = 1;
     return 1;
 }
+static int net_place[RBN_PLAYERS];   /* (each player's place in the match: defined with the Online match's state below) */
 /* the fighters are made (the fighter manager there, player 1's entry a battle object) */
 static int fighters_made(Cpu *c) {
     static u64 inst = 1;
@@ -4909,7 +4910,7 @@ static int fighters_made(Cpu *c) {
     if (!impl) return 0;
     static Cpu keep;
     keep = *c;
-    u32 id = (u32)rt_callsym(c, "_ZN3app7fighter20get_id_from_entry_idEi", 1, (u64)0);
+    u32 id = (u32)rt_callsym(c, "_ZN3app7fighter20get_id_from_entry_idEi", 1, (u64)net_place[0]);
     *c = keep;
     return id != 0x50000000u && id != 0;
 }
@@ -6060,6 +6061,13 @@ static int online_hdr_rb_have;
 static u8 online_panel[RBN_PLAYERS][0x460];
 static u8 online_rec[RBN_PLAYERS][ONLINE_REC];
 static int online_rec_have[RBN_PLAYERS];
+/* The place of each of rollback's players in the match: its record's, its fighter's entry and its pad's number in the game. The
+ * same number, but for an arena of several rings, whose pair has any two places (online_setup_try). */
+static int net_place[RBN_PLAYERS] = {0, 1, 2, 3, 4, 5, 6, 7};
+_Static_assert(RBN_PLAYERS == 8, "net_place's first values");
+static int net_player_at(int place) { return rbm_player_at(net_place, net_n, place); }
+int rb_online_place(int p) { return p >= 0 && p < RBN_PLAYERS ? net_place[p] : p; }   /* (hle_online_delay.c) */
+static int ms_at(int i) { return online_match ? rb_online_place(i) : i; }
 static u64 fm_impl(void) {
     static u64 inst = 1;
     if (inst == 1) inst = rt_symbol("_ZN3lib9SingletonIN3app14FighterManagerEE9instance_E");
@@ -6158,7 +6166,7 @@ static void ms_sample(void) {
     if (!MS.in_match) return;
     u32 lf = ld32(LOGIC_FRAME);
     for (int i = 0; i < MS.n; i++) {
-        u64 rec = ms_info(i);
+        u64 rec = ms_info(ms_at(i));
         u32 v = rec ? ld32(rec + 0xd8) : 100;
         if (v >= 100) continue;
         MS.st[i] = (int)v;
@@ -6176,7 +6184,7 @@ static void ms_fight_start(void) {
         MS.in_match = 1;
         int n = 0;
         for (int i = 0; i < MS_PLAYERS; i++) {
-            MS.chara[i] = ld64(MS_REC(i));
+            MS.chara[i] = ld64(MS_REC(ms_at(i)));
             if ((i8)ld8(MS_REC(i) + 8) >= 0) n = i + 1;   /* (+ 8 the fighter kind: -1 no player there) */
         }
         MS.n = online_match ? net_n : n;
@@ -6364,6 +6372,8 @@ static void quit_watch_arm(void);   /* (the opponent-quit notice, below) */
  * left, was lost from, or that this game was cut off from: those keep the end they have. */
 static int online_arena_decided;
 int rb_online_arena_decided(void) { return online_arena_decided; }
+static int online_arena_last;   /* (the same, kept past the results, until the next set-up: the arena's screen comes after them) */
+int rb_online_arena_last(void) { return online_arena_last; }
 static int arena_decided_now(void) {
     int p = 1 - net_local;
     if (online_lw || online_hdr[0] != ARENA_MELEE || net_n != 2 || net_local < 0 || net_local > 1) return 0;
@@ -6373,7 +6383,7 @@ static int arena_decided_now(void) {
 static void online_restore(void) {
     if (!online_match) return;
     quit_watch_arm();
-    online_arena_decided = arena_decided_now();   /* (before the match's report, which takes MS) */
+    online_arena_last = online_arena_decided = arena_decided_now();   /* (before the match's report, which takes MS) */
     online_report_match();
     /* A Local Wireless room's match (#180): its results go on rollback's own set-up, every player local as in the fight.
      * With the room's set-up back (the other player a network player again) the results no longer matched the fight's
@@ -6424,7 +6434,7 @@ static void online_restore(void) {
     { const char *e = getenv("SSBU_RB_KEEP_FIGHTER"); keep = !(e && *e == '0'); }
     for (int p = 0; p < RBN_PLAYERS; p++)
         if (online_rec_have[p]) {
-            u64 rec = MELEE_INFO + ONLINE_HDR + (u64)p * ONLINE_REC;
+            u64 rec = MELEE_INFO + ONLINE_HDR + (u64)net_place[p] * ONLINE_REC;
             rbm_record_back(P(u8, rec), online_rec[p], ONLINE_REC, keep); n++;
             fprintf(stderr, "[rb] online: player %d's record back, its fighter's number %d%s\n", p + 1, (int)ld32(rec + RBM_REC_FIGHTER), keep ? " (the fight's)" : "");
         }
@@ -6437,6 +6447,7 @@ static void online_forget(const char *why) {
     if (!net_online) return;
     if (net_local >= 0 || online_match) fprintf(stderr, "[rb] online: %s: this game's number and players forgotten\n", why);
     rbl_relay_online_end();
+    for (int p = 0; p < RBN_PLAYERS; p++) net_place[p] = p;
     InterlockedIncrement(&quit_gen);   /* (a watch of the opponent-quit notice under way ends: this game's results are over) */
     online_match = 0; online_reported = 0; online_arena_decided = 0; online_agreed_ms = 0; quit_room_end_ms = 0;
     net_local = -1; net_pending = 1; online_own_pad = -1;
@@ -6885,6 +6896,7 @@ static int online_take(int own, u32 ip) {
 #include "arena_ring.h"
 static int online_setup_try(u64 st) {
     online_forget("a new match set-up");
+    online_arena_last = 0;
     u8 mode = ld8(MELEE_INFO);
     u32 seen[8];
     int peers, room = 0;
@@ -6906,12 +6918,22 @@ static int online_setup_try(u64 st) {
     if (in_ring && ring.ip) { seen[0] = ring.ip; peers = 1; }
     if (!readable(st, 0x460)) { online_up.why = RBM_PANEL; return 0; }
     int own = ld32(st + 0x78) == 0 && !ld8(st + 0x451) ? 0 : 1;   /* (player 1's panel is this game's own, or the network player's) */
+    if (in_ring) own = ring.own;   /* (the first place may be nobody's) */
     u32 key = 0;
     online_up.n = peers;
     for (int i = 0; i < peers; i++) { online_up.p[i].ip = seen[i]; online_up.p[i].heard = net_heard_ago(seen[i]); }
     int people = 0, players = online_count_on() ? online_places(st, &key, &people) : 0, may = rbm_may(room ? people : players, mode == ARENA_MELEE, room, online_up.p, peers, &online_up.players);
     if (!online_count_on()) { online_up.players = peers + 1; may = peers == 1 ? RBM_OK : RBM_PLAYERS; }
     if (in_ring) { if (ring.why) may = ring.why; if (key) { key ^= ring.salt; key += !key; } }
+    int at_place[2] = {0, 1};
+    if (in_ring && may == RBM_OK) {
+        unsigned type[RBM_PLACES];
+        for (int i = 0; i < RBM_PLACES; i++) type[i] = ld32(PLACES_TYPE + (u64)i * PLACES_STEP);   /* (read by online_places: there) */
+        if (!key || !rbm_pair(type, ring.at, at_place)) {
+            may = RBM_PANEL;
+            fprintf(stderr, "[rb] online: the match's places are not the ring's two (%d and %d)\n", ring.at[0] + 1, ring.at[1] + 1);
+        }
+    }
     online_up.say = (RblMatch){RBL_MATCH_WAITS, 0, online_up.players, own, key};
     {   char t[200]; size_t k = 0; t[0] = 0;
         for (int i = 0; i < peers; i++)
@@ -6948,6 +6970,8 @@ static int online_setup_try(u64 st) {
                 what, rbl_relay ? "open" : "not open");
         return 0;
     }
+    net_place[0] = at_place[0]; net_place[1] = at_place[1];   /* (a ring has one address: nothing below takes another) */
+    if (in_ring) fprintf(stderr, "[rb] online: a ring's pair: player 1 has place %d, player 2 place %d\n", net_place[0] + 1, net_place[1] + 1);
     quit_errq_install();   /* (SSBU_QUIT_NOERR) */
     fprintf(stderr, "[rb] online: %s (melee mode %u): this game is player %d; waiting for the other game's rollback (up to %.0f s)\n",
             what, mode, own + 1, ONLINE_WAIT_MS / 1000);
@@ -7072,19 +7096,19 @@ void f_71017880c0_orig(Cpu *c);   /* (the builder itself: hle_each_frame.c's wra
 static void record_after(Cpu *c, const u64 args[8], void *ctx) {
     (void)c; (void)ctx;
     u64 rec = args[3];
-    int idx = (int)args[1];
-    if (net_online && online_match && net_armed && idx >= 0 && idx < net_n && rec && readable(rec, ONLINE_REC) && readable(args[0], 0x460)) {
+    int pl = net_player_at((int)args[1]);
+    if (net_online && online_match && net_armed && pl >= 0 && rec && readable(rec, ONLINE_REC) && readable(args[0], 0x460)) {
         /* (the game's own record of this player, for after the fight: built again from the panel as the game left it) */
         static u8 conv_rec[ONLINE_REC], conv_panel[0x460];
         static Cpu keep;
         memcpy(conv_rec, P(u8, rec), ONLINE_REC);
         memcpy(conv_panel, P(u8, args[0]), 0x460);
-        memcpy(P(u8, args[0]), online_panel[idx], 0x460);
+        memcpy(P(u8, args[0]), online_panel[pl], 0x460);
         keep = *c;
         for (int k = 0; k < 8; k++) c->x[k] = args[k];
         f_71017880c0_orig(c);
         *c = keep;
-        memcpy(online_rec[idx], P(u8, rec), ONLINE_REC); online_rec_have[idx] = 1;
+        memcpy(online_rec[pl], P(u8, rec), ONLINE_REC); online_rec_have[pl] = 1;
         memcpy(P(u8, rec), conv_rec, ONLINE_REC);
         memcpy(P(u8, args[0]), conv_panel, 0x460);
     }
@@ -7162,16 +7186,17 @@ static void record_before_steps(Cpu *c) {
         if (net_results) { InterlockedExchange(&net_results, 0); fprintf(stderr, "[rb] results: a new match set up: A and B no longer passed\n"); }
     }
     if (net_mode == 2 && idx == 0) net_panel0 = st;   /* (the results' research: character select's panel, watched after the fight) */
-    if (net_mode == 2 && net_armed && idx >= 0 && idx < net_n && readable(st, 0x460)) {
+    int pl = net_player_at(idx);   /* (rollback's player of this place) */
+    if (net_mode == 2 && net_armed && pl >= 0 && readable(st, 0x460)) {
         /* (the panel state, read off the PR's runs: + 0x78 type (0 human), + 0x88 ui_chara, + 0x90 colour,
          * + 0x210 the controller slot, + 0x450 "human with a name tag") */
         u32 cur = ld32(SEL_CUR);
         u64 sel = SEL_BASE + 0x20ull * (cur < 3 ? cur : 0);
         u32 type = ld32(st + 0x78), slot = ld32(st + 0x210);
         fprintf(stderr, "[rb] handshake: panel %d as the select screen left it: type %u (0 human, 1 CPU, 3 none), controller slot %d, ui_chara %016llx, colour %d\n",
-                idx + 1, type, (int)slot, (unsigned long long)ld64(st + 0x88), ld8(st + 0x90));
-        panel_dump("left", idx, st);
-        if (idx == 0) {
+                pl + 1, type, (int)slot, (unsigned long long)ld64(st + 0x88), ld8(st + 0x90));
+        panel_dump("left", pl, st);
+        if (pl == 0) {
             ch_have_mine = 0;   /* (a new set-up: this game's own choice read again) */
             memset(&su_peer, 0, sizeof su_peer); su_colours[0] = 0;
             if (!net_online && su_test_hazards() >= 0) st8(SEL_HAZ, (u8)su_test_hazards());
@@ -7187,10 +7212,10 @@ static void record_before_steps(Cpu *c) {
          * controller joined on another slot (as player 1, before the host's game was up and gave it its number) is held
          * as a spare: its choice if no panel on its own slot comes by its own panel (it may join again once numbered) */
         static RbnChoice ch_spare; static int ch_have_spare;
-        if (idx == 0) ch_have_spare = 0;
-        if (net_online) memcpy(online_panel[idx], P(u8, st), 0x460);   /* (as the game left it: record_after builds its own record too) */
+        if (pl == 0) ch_have_spare = 0;
+        if (net_online) memcpy(online_panel[pl], P(u8, st), 0x460);   /* (as the game left it: record_after builds its own record too) */
         if (net_online) {   /* (an Online match: this game's own panel is the one not a network player's; it plays on its number's slot) */
-            if (idx == net_local && online_own_pad < 0) {
+            if (pl == net_local && online_own_pad < 0) {
                 if (type == 0 && !ld8(st + 0x451) && slot < 8) {   /* (PAD_SLOTS) */
                     online_own_pad = (int)slot;   /* (before hid_slot_is_gc below: the pad's own style goes to the peer) */
                     fprintf(stderr, "[rb] online: this game's player %d picked with this PC's controller slot %u: it plays the match with it\n",
@@ -7198,7 +7223,7 @@ static void record_before_steps(Cpu *c) {
                 } else fprintf(stderr, "[rb] online: this game's player %d: its panel (type %u, network %u, controller slot %d) names no "
                                "controller slot here: it plays with slot 1\n", net_local + 1, type, ld8(st + 0x451), (int)slot);
             }
-            slot = type == 0 && !ld8(st + 0x451) ? (u32)net_local : (u32)idx;
+            slot = type == 0 && !ld8(st + 0x451) ? (u32)net_local : (u32)pl;
             st32(st + 0x210, slot); st8(st + 0x451, 0);
         }
         int exact = type == 0 && slot == (u32)net_local, spare = !exact && type == 0 && net_local > 0 && !ch_have_spare && !net_online;
@@ -7218,63 +7243,63 @@ static void record_before_steps(Cpu *c) {
             if (spare) {
                 ch_spare = ch_mine; ch_have_spare = 1; memset(&ch_mine, 0, sizeof ch_mine);
                 fprintf(stderr, "[rb] handshake: this game's player picked on panel %d with controller slot %d, not %d: its choice unless its own slot's panel comes\n",
-                        idx + 1, (int)slot, net_local);
+                        pl + 1, (int)slot, net_local);
             } else {
                 ch_have_mine = 1;
-                fprintf(stderr, "[rb] handshake: this game's player %d (panel %d): ui_chara %016llx, colour %d%s (stage entry %u: %016llx, hazards %d)\n", net_local + 1, idx + 1,
+                fprintf(stderr, "[rb] handshake: this game's player %d (panel %d): ui_chara %016llx, colour %d%s (stage entry %u: %016llx, hazards %d)\n", net_local + 1, pl + 1,
                         (unsigned long long)ch_mine.chara, ch_mine.colour, net_local == 0 ? ", sent with the stage" : "", cur, (unsigned long long)ld64(sel), ld8(SEL_HAZ));
                 for (int k = 0; k < 3; k++) { net_choice_send(0); Sleep(5); }
             }
         }
-        if (idx == net_local && !ch_have_mine && ch_have_spare) {
+        if (pl == net_local && !ch_have_mine && ch_have_spare) {
             ch_mine = ch_spare; ch_have_mine = 1;
             fprintf(stderr, "[rb] handshake: this game's player %d: the choice it made on another panel (ui_chara %016llx, colour %d)\n",
                     net_local + 1, (unsigned long long)ch_mine.chara, ch_mine.colour);
             for (int k = 0; k < 3; k++) { net_choice_send(0); Sleep(5); }
         }
-        if (idx == net_local) {   /* this game's own player's slot: its own choice */
+        if (pl == net_local) {   /* this game's own player's slot: its own choice */
             if (ch_have_mine && net_online) {   /* (an Online match: the game server's set-up is the same on both: kept) */
             } else if (ch_have_mine) {
                 st64(st + 0x88, ch_mine.chara); st8(st + 0x90, (u8)ch_mine.colour);
-            } else fprintf(stderr, "[rb] handshake: player %d's own controller hasn't joined before this panel: join with your own controller FIRST (this match will not be the agreed one)\n", idx + 1);
+            } else fprintf(stderr, "[rb] handshake: player %d's own controller hasn't joined before this panel: join with your own controller FIRST (this match will not be the agreed one)\n", pl + 1);
         } else {   /* the other player: its game's choice, waited for */
-            if (!ch_have_peer[idx]) {
-                fprintf(stderr, "[rb] handshake: waiting for player %d's choice from its game\n", idx + 1);
+            if (!ch_have_peer[pl]) {
+                fprintf(stderr, "[rb] handshake: waiting for player %d's choice from its game\n", pl + 1);
                 watchdog_note("rollback: record_before -> the other player's choice (up to 10 min)");
                 double t0 = now_ms();
-                while (!ch_have_peer[idx] && now_ms() - t0 < 600000) { net_hello(1); net_choice_send(1); net_wait_say("Waiting for the others to pick their fighters..."); Sleep(16); }   /* (ours asks for theirs) */
+                while (!ch_have_peer[pl] && now_ms() - t0 < 600000) { net_hello(1); net_choice_send(1); net_wait_say("Waiting for the others to pick their fighters..."); Sleep(16); }   /* (ours asks for theirs) */
                 net_wait_say(NULL);
             }
-            if (ch_have_peer[idx]) setup_heard(idx, &ch_peer[idx], st, kept);
-            if (ch_have_peer[idx] && net_online) {   /* (an Online match: both games have the same players, colours and stage) */
-                if (ch_peer[idx].chara != ld64(st + 0x88))
-                    fprintf(stderr, "[rb] online: player %d's fighter differs between the games (%016llx here, %016llx there)\n", idx + 1,
-                            (unsigned long long)ld64(st + 0x88), (unsigned long long)ch_peer[idx].chara);
-            } else if (ch_have_peer[idx]) {
-                const RbnChoice *pc = &ch_peer[idx];
+            if (ch_have_peer[pl]) setup_heard(pl, &ch_peer[pl], st, kept);
+            if (ch_have_peer[pl] && net_online) {   /* (an Online match: both games have the same players, colours and stage) */
+                if (ch_peer[pl].chara != ld64(st + 0x88))
+                    fprintf(stderr, "[rb] online: player %d's fighter differs between the games (%016llx here, %016llx there)\n", pl + 1,
+                            (unsigned long long)ld64(st + 0x88), (unsigned long long)ch_peer[pl].chara);
+            } else if (ch_have_peer[pl]) {
+                const RbnChoice *pc = &ch_peer[pl];
                 u64 was = ld64(st + 0x88);
                 st64(st + 0x88, pc->chara); st8(st + 0x90, (u8)pc->colour);
                 if (pc->has_stage && !kept) {
                     for (int k = 0; k < 0x20; k++) st8(sel + (u64)k, pc->stage[k]);
                     st8(SEL_HAZ, (u8)pc->hazards);
                 }
-                fprintf(stderr, "[rb] handshake: player %d set from its game's choice (ui_chara %016llx, was %016llx; colour %d)%s\n", idx + 1,
+                fprintf(stderr, "[rb] handshake: player %d set from its game's choice (ui_chara %016llx, was %016llx; colour %d)%s\n", pl + 1,
                         (unsigned long long)pc->chara, (unsigned long long)was, pc->colour, pc->has_stage && !kept ? "; the stage too" : "");
-            } else fprintf(stderr, "[rb] handshake: no choice from the other game after 10 min: player %d as this game has it\n", idx + 1);
+            } else fprintf(stderr, "[rb] handshake: no choice from the other game after 10 min: player %d as this game has it\n", pl + 1);
         }
         /* every game builds the same players: human, each on its own controller slot (whatever joined the panel
          * first), each with its own game's name tag (a tag brings its own controls): this game's from its list, the
          * others' put in a free slot here (version 10; before, no tag for anyone) */
-        if (!tag_given[idx]) {
-            if (idx == net_local) tag_given[idx] = ch_have_mine && ch_mine.has_tag ? tag_mine_slot : 0;
-            else if (ch_have_peer[idx] && ch_peer[idx].has_tag) tag_given[idx] = tag_place(ch_peer[idx].tag, idx);
+        if (!tag_given[pl]) {
+            if (pl == net_local) tag_given[pl] = ch_have_mine && ch_mine.has_tag ? tag_mine_slot : 0;
+            else if (ch_have_peer[pl] && ch_peer[pl].has_tag) tag_given[pl] = tag_place(ch_peer[pl].tag, pl);
         }
         /* (+ 0x450: 1 for a human's panel, 0 for a CPU's - tag research, 10-31; the PR's 0 for everyone left every
          * player on the default controls, the tag's own never applied: R jumped nowhere, gc1) */
         if (!kept) su_own = setup_here(sel);   /* (the stage player 1's game said, written above) */
-        st32(st + 0x78, 0); st32(st + 0x210, (u32)idx); st8(st + 0x450, 1);
-        st8(st + 0x454, 0); st8(st + 0x455, 0); st32(st + 0x214, tag_given[idx]);
-        panel_dump("built", idx, st);
+        st32(st + 0x78, 0); st32(st + 0x210, (u32)pl); st8(st + 0x450, 1);
+        st8(st + 0x454, 0); st8(st + 0x455, 0); st32(st + 0x214, tag_given[pl]);
+        panel_dump("built", pl, st);
     }
 }
 
