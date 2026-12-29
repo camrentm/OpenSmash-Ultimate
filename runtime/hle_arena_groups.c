@@ -1598,7 +1598,7 @@ static const char *const RING_WORD[] = { "Free", "Waiting for an opponent", "Rea
 static struct { float x, y; } chip_to[8];   /* (in the layout's own measure: from the middle, up) */
 static volatile u32 chip_placed, chip_next;   /* (a bit for each station: it has a place of ours; it is the next to play) */
 static volatile u32 chip_self = NO_GROUP;
-static struct { volatile int held; volatile float x, y, from_x, from_y; volatile u64 back, moved, seen; volatile u32 on, still; } hand;   /* (x, y: on the screen; from: where the chip was; back: since when it is being put back; on: the game shows it, no menu is open; still: a question has the stick, until it moves again) */
+static struct { volatile int held; volatile float x, y, from_x, from_y; volatile u64 back, moved, seen; volatile u32 on, still, went; } hand;   /* (x, y: on the screen; from: where the chip was; back: since when it is being put back; on: the game shows it, no menu is open; still: a question has the stick, until it moves again) */
 static int slots_up(const Panel *p) { return p->on > 1 && spots && !watching && !p->busy && arena_board_ready(); }
 static void chips_place(const Panel *p, u32 self) {
     u32 have = 0, next_up = 0;
@@ -1820,11 +1820,13 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
     if (rings && slots_up(now_up)) {
         pick_open = 0;
         kept_from[id] &= *buttons;
+        if (now - hand.seen > 500) hand.went = 0;   /* (the game rests its hand on a slot of ring 4: an A there before it was ever moved is no choice) */
+        else if (stick[0] > 8000 || stick[0] < -8000 || stick[1] > 8000 || stick[1] < -8000) hand.went = 1;
         if (hand.held && !hand.back) {
             if (press & B) hand.back = now;
             else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;
         } else if (hand.still && press & (A | B)) hand.still = 0;   /* (answered) */
-        else if (press & A && hand.on && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }   /* (without the chip in the hand: it goes there by itself) */
+        else if (press & A && hand.on && hand.went && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }   /* (without the chip in the hand: it goes there by itself) */
         else if (press & A && hand.y < 95) hand.still = 1;   /* (the bar's buttons ask something) */
         else if ((stick[0] > 16384 || stick[0] < -16384 || stick[1] > 16384 || stick[1] < -16384) && now - hand.moved > 300 && now - pushed[id] > 300 &&
                  hand.x > 60 && hand.x < 1860 && hand.y > 60 && hand.y < 1020) hand.still = 1;   /* (the stick moves something else) */
@@ -1837,7 +1839,7 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
         }
         return;
     }
-    kept_from[id] = 0;
+    kept_from[id] = 0; hand.went = 0;
     if (!rings) pick_open = 0;
     else if (press & ZL) {   /* (it opens at the own ring) */
         pick_open = !pick_open;

@@ -625,10 +625,12 @@ class ArenaGroups(unittest.TestCase):
 
     def test_a_on_an_empty_slot(self):
         pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
-        line = "else if (press & A && hand.on && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }"
+        line = "else if (press & A && hand.on && hand.went && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }"
         self.assertIn(line, pad)   # (the checks are chip_down's: a ring in a fight refuses it too)
         self.assertLess(pad.index("if (hand.held && !hand.back)"), pad.index(line))
         self.assertLess(pad.index("hand.still = 0;   /* (answered)"), pad.index(line))   # (an answer to a question is no hop)
+        self.assertIn("if (now - hand.seen > 500) hand.went = 0;", pad)   # (the hand rests on a slot when the screen opens: only a moved one chooses)
+        self.assertLess(pad.index("hand.went = 1;"), pad.index(line))
         self.assertIn("!p->seat[", between(SOURCE, "static int slot_empty(", "\n}\n"))   # (a taken one is the game's: the own chip is picked up)
 
     def test_setting_a_chip_down(self):
