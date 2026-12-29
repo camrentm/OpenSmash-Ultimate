@@ -298,7 +298,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "mark")) {   /* a maximum as it goes out and comes in; every wrong byte is seen */
         u8 m[RULE_BYTES]; u32 max = (u32)atoi(argv[2]), wrong = 0;
         ArenaMark a = { max, 7, 3 }, b;
-        arena_mark(m, a);
+        a.one = 1; arena_mark(m, a); if (max >= 1 && max <= RINGS && (arena_mark_read(m, &b) != max || !b.one || b.tally)) { puts("LOST: one ring"); return 0; }
+        a.one = 0; arena_mark(m, a); arena_mark_read(m, &b); if (b.one) { puts("one ring from nowhere"); return 0; }
         for (u32 i = 0; i < RULE_BYTES; i++) for (u32 v = 1; v < 256; v++) { u8 x[RULE_BYTES]; memcpy(x, m, sizeof x); x[i] ^= (u8)v; wrong += arena_mark_read(x, &b) != 0; }
         u32 max_read = arena_mark_read(m, &b); printf("%%u %%u%%s\n", max_read, wrong, max_read && (b.turn != 7 || b.what != 3 || b.tally) ? " LOST" : ""); return 0;
     }
@@ -877,6 +878,13 @@ int main(void) {
         self.assertIn("if (copy && !ld8(s + S_MATCH_ON)) arena_copy_block(", SOURCE)
         for sender in ("ready_hook", "ready_msg_hook", "start_hook"):   # (the starter takes the host's before it sends)
             self.assertRegex(SOURCE, rf"static void {sender}\(Cpu \*c\) {{ arena_within\(c, \w+_orig, 1\); }}")
+
+    def test_a_message_before_the_next_arena_is_known(self):   # (one left an arena with rings and joined again: read through no session, a stop)
+        body = SOURCE.split("static void message_hook(Cpu *c) {")[1].split("\n}")[0]
+        self.assertIn("if (!s || !arena_fight_message(type))", body)
+        for line in body.split("return;")[0].splitlines():
+            if "s + S_" in line:
+                self.assertIn("if (s && ", line)
 
     def test_only_arenas(self):
         session = between(SOURCE, "static u64 arena_session(u64 list) {", "\n}\n")

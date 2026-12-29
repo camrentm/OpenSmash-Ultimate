@@ -483,16 +483,16 @@ static u32 arena_rank_of(const u8 *group, const i32 *ticket, u32 station, u32 ow
 /* The rule's mark in a record (RULE_BYTES): the number it says, or 0 (an old game leaves anything there). */
 #define RULE_BYTES 7u
 #define NEW_MS 6000u   /* so long a newcomer may take to answer before it counts as an old game */
-typedef struct ArenaMark { u32 max, turn, what, tally; } ArenaMark;   /* turn, what: a player asks for a spot (the ring + 1), or the host's answer to that turn (SPOT_*); tally: the two are arena_tally_pack's */
+typedef struct ArenaMark { u32 max, turn, what, tally, one; } ArenaMark;   /* one: the host keeps one ring for now, an old game is here; turn, what: a player asks for a spot (the ring + 1), or the host's answer to that turn (SPOT_*); tally: the two are arena_tally_pack's */
 static void arena_mark(u8 *m, ArenaMark a) {
     u32 h = 2166136261u;
-    m[0] = 'O'; m[1] = 'R'; m[2] = (u8)((a.tally ? 0x40 : 0x20) | a.max); m[3] = (u8)a.turn; m[4] = (u8)a.what;
+    m[0] = 'O'; m[1] = 'R'; m[2] = (u8)((a.tally ? 0x40 : 0x20) | (a.one ? 8 : 0) | a.max); m[3] = (u8)a.turn; m[4] = (u8)a.what;
     for (u32 i = 0; i < 5; i++) h = (h ^ m[i]) * 16777619u;
     m[5] = (u8)(h >> 8); m[6] = (u8)(h >> 20);
 }
 static u32 arena_mark_read(const u8 *m, ArenaMark *a) {
     u8 want[RULE_BYTES];
-    a->max = m[2] & 15; a->turn = m[3]; a->what = m[4]; a->tally = m[2] >> 6 & 1;
+    a->max = m[2] & 7; a->turn = m[3]; a->what = m[4]; a->tally = m[2] >> 6 & 1; a->one = m[2] >> 3 & 1;
     arena_mark(want, *a);
     return !memcmp(m, want, RULE_BYTES) && a->max >= 1 && a->max <= RINGS ? a->max : 0;
 }
@@ -722,7 +722,7 @@ static int arena_is_host(u64 s) { return s && ld64(s + S_SELF) && ld64(s + S_SEL
 #define ARENA_SEND_RECORD 0x71016eb0e0ull /* (L, station, to; 0xff: all): message 0xb3 */
 #define ARENA_RECORD    0x71016f03b0ull   /* (L, station, type, message): the station list's messages */
 enum { MATE_KNOWS, MATE_NEW, MATE_OLD };
-static struct { u64 id, since; u32 says; int fresh; } mate[STATIONS];
+static struct { u64 id, since; u32 says, one; int fresh; } mate[STATIONS];
 static int mate_is(u64 s, u32 i, u64 now) {
     u64 id = ld64(s + S_LIST + i * STATION + 8);
     if (id == ld64(s + S_SELF)) return MATE_KNOWS;
@@ -752,7 +752,7 @@ static void send_record_hook(Cpu *c) {   /* (its message is at sp - 0x90, on its
     u8 mark[RULE_BYTES];
     u64 l = c->x[0], p = l ? ld64(l) : 0, s = p ? ld64(p) : 0;
     u32 to = (u32)c->x[2] & 0xff;
-    ArenaMark a = { rings_on ? arena_max : 1, 0, 0, 0 };
+    ArenaMark a = { rings_on ? arena_max : 1, 0, 0, 0, rings_on && s && arena_is_host(s) && !mates_known(s) };
     if (rings_on && s && ((u32)c->x[1] & 0xff) == station_of(s, ld64(s + S_SELF))) {
         if (tally_say) {
             u32 i = tally_say - 1, t = arena_tally_pack(i, shown[i].wins, shown[i].streak);
@@ -772,9 +772,9 @@ static void mark_heard(u64 list, u32 from, u32 type, u64 message) {
     ArenaMark a;
     u32 says = arena_mark_read(mark, &a);
     if (!says || !(id = ld64(list + from * STATION + 8)) || id == ld64(s + S_SELF)) return;
-    if (mate[from].id != id) { mate[from].id = id; mate[from].since = now_ms(); mate[from].fresh = 1; mate[from].says = 0; }
+    if (mate[from].id != id) { mate[from].id = id; mate[from].since = now_ms(); mate[from].fresh = 1; mate[from].says = mate[from].one = 0; }
     if (mate[from].says != says) fprintf(stderr, "[arena] rule: station %u%s says %u\n", from, id == ld64(s + S_LEADER) ? " (the host)" : "", says);
-    mate[from].says = says;
+    mate[from].says = says; mate[from].one = a.one;
     if (a.tally) {
         u32 t = a.turn | a.what << 8, i = t & 7;
         if (id != ld64(s + S_LEADER) || arena_is_host(s) || ld8(d + 0x78) != from) return;
@@ -873,7 +873,7 @@ static void rule_step(Cpu *c, u64 step) {
     for (u32 i = 0; i < STATIONS; i++) {
         u64 id = ld64(s + S_LIST + i * STATION + 8);
         if (!(here >> i & 1)) mate[i].id = 0;
-        else if (mate[i].id != id) { mate[i].id = id; mate[i].since = now; mate[i].says = 0; mate[i].fresh = 1; }
+        else if (mate[i].id != id) { mate[i].id = id; mate[i].since = now; mate[i].says = mate[i].one = 0; mate[i].fresh = 1; }
     }
     if (is_host && !made && !(here & (here - 1)) && here) max = rule_pick;   /* (made here: nobody else yet) */
     if (is_host || host < STATIONS) made = 1;
@@ -899,7 +899,7 @@ static void rule_step(Cpu *c, u64 step) {
         if (ld8(s + S_RING) != 2 && !format_said) { format_said = 1; menu_toast("\"Max fights at once\" is for 1-on-1 arenas: here it is one fight at a time"); }
     }
     who_step(self, now);
-    u32 word = arena_max | here << 8;   /* (again when somebody comes; a few times over, then now and then) */
+    u32 word = arena_max | here << 8 | (u32)(is_host && one_ring) << 24;   /* (again when somebody comes; a few times over, then now and then) */
     if (word != said) { said = word; times = 0; }
     if (ld8(s + S_MATCH_ON) || now - said_at < (times < 5 ? 1000u : 10000u)) return;
     said_at = now; times++;
@@ -936,7 +936,11 @@ static void arena_line_read(u64 s, ArenaLine *l) {
     }
 }
 /* (more than one ring for one-on-one fights only: eight players, two a ring) */
-static u32 rings_now(u64 s) { return ld8(s + S_RING) != 2 ? 1 : arena_is_host(s) ? arena_rings_for(arena_max, mates_known(s)) : arena_max; }
+/* (only the host judges who is an old game, and says so: the others, going by the maximum alone, drew rings that were not there) */
+static u32 rings_now(u64 s) {
+    u32 host = station_of(s, ld64(s + S_LEADER));
+    return ld8(s + S_RING) != 2 ? 1 : arena_rings_for(arena_max, arena_is_host(s) ? mates_known(s) : host >= STATIONS || !mate[host].one);
+}
 
 /* The rings as this game goes by them: the records', but nobody comes into or leaves the own fight's group while it is on. */
 static u64 own_moved_at, own_pressed_at;   /* ms: when this player last changed rings; when a ready press in the own ring was last taken in */
@@ -1432,7 +1436,7 @@ static void message_hook(Cpu *c) {
     if (!s || !arena_fight_message(type)) {
         char what[16];
         message_from = from; message_orig(c); message_from = NO_GROUP;
-        if (type == 0xb6) stale_look(s, station_of(s, ld64(s + S_LEADER)));
+        if (s && type == 0xb6) stale_look(s, station_of(s, ld64(s + S_LEADER)));   /* (none yet: the seats of the next arena come before it says it has rings) */
         if (seats_log) { snprintf(what, sizeof what, "%#x of", type); seats_look(s, what, from); }
         return;
     }
