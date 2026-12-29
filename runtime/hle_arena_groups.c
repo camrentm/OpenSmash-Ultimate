@@ -1301,6 +1301,32 @@ static void arena_within(Cpu *c, GuestFn *f, int copy) {
 }
 static void ready_hook(Cpu *c) { arena_within(c, ready_orig, 1); }
 static void ready_msg_hook(Cpu *c) { arena_within(c, ready_msg_orig, 1); }
+/* The start step looks each frame whether it may go on, and says nothing when it may not: once a ring with both players ready
+ * was never started. So what it looks at is told when the wait is over 3 s, and again when that changes. (S + 0x60: the step
+ * itself; + 0x30: its follow-up is under way; + 0x70: a request of the session is; + 0x26a34: who is ready; + 0x26918, + 0x26948:
+ * work still queued; + 0x210e0 + 0x1e0 * seat: how far that seat's player is: 7 is wanted, and an id, + 0x210c8.) */
+#define START_HELD_MS 3000u
+static void start_held(u64 s) {
+    static u64 since, told;
+    u32 ready = ld32(s + 0x26a34), many = 0, busy = 0;
+    if (!ld64(s + 0x60)) { since = told = 0; return; }
+    for (u32 i = 0; i < 32; i++) many += ready >> i & 1;
+    if (many < 2) { since = 0; return; }
+    u64 now = rt_now_ns() / 1000000u;
+    if (!since) since = now;
+    if (now - since < START_HELD_MS) return;
+    u64 a = ld64(0x710533a0a0ull), b = a ? ld64(a + 0x30) : 0, d = b ? ld64(b) : 0, table = d ? ld64(d + 0x40) : 0;
+    for (u32 i = 0; table && i < 16; i++) busy += ld8(table + 0x28 + 0x20 * i) == 1 && ld64(table + 0x20 + 0x20 * i);
+    u64 word = 1ull << 63 | (u64)(ld64(s + 0x30) != 0) << 62 | (u64)(ld32(s + 0x70) & 0xffff) << 32 | busy << 16 | ld8(s + 0x26a60) << 8 | ld8(s + 0x26aa0);
+    u32 seats = 0, ids = 0;
+    for (u32 i = 0; i < 4; i++) { seats |= (ld32(s + 0x210e0 + 0x1e0 * i) & 0xff) << 8 * i; ids |= (u32)(ld64(s + 0x210c8 + 0x1e0 * i) >> 56 == 0xc1) << i; }
+    word ^= (u64)seats << 24 ^ ids ^ (u64)(ld64(s + 0x26918) != 0) << 60 ^ (u64)(ld64(s + 0x26948) != 0) << 61;
+    if (word == told) return;
+    told = word;
+    fprintf(stderr, "[arena] the start is held: queued %d %d, the seats at %08x, ids %#x\n", (int)ld64(s + 0x26918), (int)ld64(s + 0x26948), seats, ids);
+    fprintf(stderr, "[arena] the start is held for %u ms: ready %#x, follow-up %s, request %d, others %u, %#x, %#x\n", (u32)(now - since), ready,
+            ld64(s + 0x30) ? "under way" : "none", (i32)ld32(s + 0x70), busy, ld8(s + 0x26a60), ld8(s + 0x26aa0));
+}
 static void start_hook(Cpu *c) { arena_within(c, start_orig, 1); }
 static void start2_hook(Cpu *c) { arena_within(c, start2_orig, 0); }
 
@@ -1321,6 +1347,7 @@ static void step_hook(Cpu *c) {
     if (!within) rule_step(c, s);
     if (!split) return;
     if (!s || s != arena_now() || within) { if (!within) tokens_look(c, 0); panel_look(0); return; }
+    start_held(s);
     if (arena_is_host(s)) { Cpu after = *c; arena_host_turn(c, s); *c = after; }
     arena_follow(s);
     if (spots) spots_step(c, s);
