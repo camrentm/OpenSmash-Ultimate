@@ -12,10 +12,11 @@
 typedef struct ArenaBoard {   /* (memset it first: two are compared byte by byte) */
     unsigned rings, rule;   /* (rule: the rule's row alone, and its number) */
     int art;   /* our own background is up: its painted rings are the frames */
+    int moving;   /* chips are on their way: nothing is drawn where they pass */
     int holding, over;   /* this player's chip is in the hand; over: the slot it is at, 1 + ring * 2 + seat, or 0 */
     int hand_x, hand_y;   /* where the game shows its hand, 0: nowhere: the slots are cut out there, for they are drawn over it */
-    struct { unsigned state, own, taken[2]; } ring[4];   /* (state: RING_EMPTY .. RING_AWAY) */
-    struct { int x, y, side, low; unsigned wins, streak; } chip[8];   /* (a chip's middle, x 0: none; side: where its flame goes, -1 left, 1 right; low: the wins go below the name, for the game's "Next" is above) */
+    struct { unsigned state, own, taken[2]; } ring[4];   /* (state: RING_EMPTY .. RING_OVER) */
+    struct { int x, y, side, low, won; unsigned wins, streak; } chip[8];   /* (won: the fight just over; a chip's middle, x 0: none; side: where its flame goes, -1 left, 1 right; low: the wins go below the name, for the game's "Next" is above) */
 } ArenaBoard;
 /* The arena's background with a ring for every fight (media/arena_rings2.jpg to 4, drawn for OpenSmash by tools/arena_art.html):
  * the renderer shows it in the place of the game's own picture while the arena has more than one ring. */

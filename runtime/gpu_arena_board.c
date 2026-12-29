@@ -191,7 +191,7 @@ static void hoop(float cx, float cy, float r0, float r1, int dashes, u32 col) {
         }
 }
 static void ring_draw(const ArenaBoard *b, int k) {
-    static const char *const WORD[] = {"Free", "1 free slot", "Not started", "Ready!", "Fighting", "Waiting"};
+    static const char *const WORD[] = {"Free", "1 free slot", "Not started", "Ready!", "Fighting", "Waiting", "Fight over"};
     int state = (int)b->ring[k].state, own = (int)b->ring[k].own, shut = state >= 3;
     float ax, ay, bx, by;
     arena_slot_place(b->rings, (unsigned)k, 0, &ax, &ay);
@@ -220,7 +220,7 @@ static void ring_draw(const ArenaBoard *b, int k) {
             hoop(cx, cy, 48, 53, 16, RGBA(47, 62, 70, shut ? 110 : 220));
         }
     }
-    text((ax + bx) / 2, ay + 2, 0, 24, UB, 1, state == 4 ? YELLOW : WHITE, 4, BLACK, "VS");
+    if (!b->moving) text((ax + bx) / 2, ay + 2, 0, 24, UB, 1, state == 4 ? YELLOW : WHITE, 4, BLACK, "VS");
 }
 /* ---- wins --------------------------------------------------------------------------------------- */
 static float tongue(float u, float v, float lean_, float wide) {   /* a flame's tongue, its foot at v 0 and its tip at 1: how far inside (< 0: outside) */
@@ -255,7 +255,9 @@ static void wins_draw(const ArenaBoard *b) {
         if (!b->chip[i].x) continue;
         snprintf(t, sizeof t, b->chip[i].wins == 1 ? "%u win" : "%u wins", b->chip[i].wins);
         fill(lean(x - 39, at - 12, 78, 24, 5, 5), BLACK, BLACK, 0, 0);
-        fill(lean(x - 37, at - 10, 74, 20, 4, 4), RGB_(38, 50, 58), RGB_(38, 50, 58), 0, 0);
+        if (b->chip[i].won) snprintf(t, sizeof t, "Winner!");
+        u32 back = b->chip[i].won ? RGB_(214, 32, 28) : RGB_(38, 50, 58);
+        fill(lean(x - 37, at - 10, 74, 20, 4, 4), back, back, 0, 0);
         text(x + 2, at, 68, 19, EB, 1, b->chip[i].wins ? YELLOW : WHITE, 0, 0, t);
         if (b->chip[i].streak >= 3) flame(x + (float)b->chip[i].side * 66, y + 14, 52, b->chip[i].streak);
     }

@@ -607,6 +607,16 @@ static u32 arena_next_token(u32 *given, const u8 *place, const u8 *spot, u32 wan
     return found;
 }
 
+/* A chip's way to another place, gentle at both ends. Two that change places would run into each other: each keeps a little to
+ * its own left on the way. */
+#define GLIDE_MS 800u
+static void arena_glide(float fx, float fy, float tx, float ty, u64 ms, float *x, float *y) {
+    float t = ms >= GLIDE_MS ? 1 : (float)ms / (float)GLIDE_MS, e = t * t * t * (t * (6 * t - 15) + 10), bow = 4 * e * (1 - e) * 0.14f;
+    if (t >= 1) { *x = tx; *y = ty; return; }
+    *x = fx + (tx - fx) * e - (ty - fy) * bow;
+    *y = fy + (ty - fy) * e + (tx - fx) * bow;
+}
+
 /* The stations of a mask that are of one group. */
 static u32 arena_group_mask(u32 mask, u32 group) {
     for (u32 i = 0; i < 32; i++) if (arena_group_of(i) != group) mask &= ~(1u << i);
@@ -1570,12 +1580,14 @@ static u32 token_free(u64 view, u32 place, u32 want) {   /* a free spot of the r
     return arena_free_slot(taken, spots, want);
 }
 /* The screen, set up again after a battle, puts each fighter back on the ring spot it fought from: with two fights, two
- * tokens a spot, and the last one counts as the fighter there. The other group's go into the line. */
+ * tokens a spot, and the last one counts as the fighter there. The other group's go into the line. So do those of them who still
+ * fight: they come with spot 255, which there is none of, and were not to be seen until they were back. */
 static void put_token_hook(Cpu *c) {
     u64 s = arena_now();
     u32 station = (u32)c->x[1] & 0xff, spot;
-    if (c->x[30] == 0x71018984c4ull && s && ((u32)c->x[2] & 0xff) == 1 && arena_other(s, station) && (spot = token_free(c->x[0], 2, 0)) != NO_GROUP) {
-        fprintf(stderr, "[arena] screen set up: station %u is the other group's: from 1/%u to 2/%u\n", station, (u32)c->x[3] & 0xff, spot);
+    if (c->x[30] == 0x71018984c4ull && s && (((u32)c->x[2] & 0xff) == 1 || ((u32)c->x[2] & 0xff) == 2) && arena_other(s, station) &&
+        (((u32)c->x[2] & 0xff) == 1 || ((u32)c->x[3] & 0xff) == 0xff) && (spot = token_free(c->x[0], 2, 0)) != NO_GROUP) {
+        fprintf(stderr, "[arena] screen set up: station %u is the other group's: from %u/%u to 2/%u\n", station, (u32)c->x[2] & 0xff, (u32)c->x[3] & 0xff, spot);
         c->x[2] = 2; c->x[3] = spot;
     }
     if (station < 8) chip_tag[station] = 0;
@@ -1594,6 +1606,9 @@ static void put_token_hook(Cpu *c) {
 #define RESULT_WHO(screen, spot) ((screen) + 0x224 + (spot))
 static int lose_result;   /* (SSBU_ARENA_TEST_NO_RESULT=<n>: at the n-th return that table is emptied) */
 static GuestFn *screen_up_orig;
+static volatile u64 chip_screen;   /* (the arena's screen, as chip_hook needs it from its first frame on) */
+static volatile u32 own_won;   /* (a bit for the station that won the fight just over) */
+static volatile u64 returned;   /* (since when a fight's results are up, 0: they are not) */
 static void screen_up_hook(Cpu *c) {
     int online_fight_decided(void);
     u64 screen = c->x[0];
@@ -1601,6 +1616,9 @@ static void screen_up_hook(Cpu *c) {
     u32 with = back ? ld8(screen + 0x232) | ld8(screen + 0x233) << 1 : 0;
     screen_up_orig(c);
     if (!back) return;
+    chip_screen = screen;
+    own_won = 0;
+    returned = now_ms();
     static int returns;
     if (lose_result && ++returns == lose_result) {
         for (u32 k = 0; k < 4; k++) { st64(RESULT_OF(screen, k), 0); st8(RESULT_WHO(screen, k), 0xff); }
@@ -1611,6 +1629,7 @@ static void screen_up_hook(Cpu *c) {
     int two = arena_two_places(kind, place), decided = online_fight_decided();
     fprintf(stderr, "[arena] back from a fight: its end %u/%u, screen %u; the fight %s, places %s; the ring's results %u %u of stations %d %d\n", ld8(END_WORD), ld8(END_WORD + 1), with,
             decided ? "decided" : "not decided", two ? "first and second" : "not two", ld8(RESULT_OF(screen, 0)), ld8(RESULT_OF(screen, 1)), (int8_t)ld8(RESULT_WHO(screen, 0)), (int8_t)ld8(RESULT_WHO(screen, 1)));
+    for (u32 i = 0; two && decided && i < 8; i++) if (kind[i] != 2 && !place[i]) own_won = 1u << i;
     if (!two || !decided || !rings_on || (ld8(RESULT_OF(screen, 0)) && ld8(RESULT_OF(screen, 1)))) return;
     for (u32 i = 0; i < 8; i++) {
         u32 spot = ld8(RESULT_ROW(i) + 0xa) - 1u;
@@ -1664,7 +1683,7 @@ static int token_trade(u64 s, u64 view, u32 self, u32 own, const u8 *group, cons
 }
 static void token_hook(Cpu *c) {
     u64 s = arena_now();
-    room_screen = c->x[0];
+    room_screen = chip_screen = c->x[0];
     u32 station = (u32)c->x[1] & 0xff, place = (u32)c->x[2] & 0xff;
     u32 self = s ? station_of(s, ld64(s + S_SELF)) : NO_GROUP;
     if (self != NO_GROUP && station < STATIONS && (place == 1 || place == 2)) {
@@ -1885,9 +1904,9 @@ static void tokens_look(Cpu *c, u64 s) {
 #define ROOM_SCENE_2 0x536d6f6f5265656cull   /* "leeRoomS": the arena's screen; its fights have other scenes */
 #define RULE_SCENE "OnlineMeleeRoomTopScene"
 #define SCENE_ROOT 0x710523cd78ull           /* (hle_fight_test.c scene_name) */
-enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY };
-typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine; u8 seat[RINGS][2], wait[8]; u8 wins[8], streak[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
-     struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
+enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY, RING_OVER };
+typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine, over, won; u8 seat[RINGS][2], wait[8]; u8 wins[8], streak[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
+     struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (over: back from a fight, its results are up: everybody where they were before it, won: who has won since; on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
 static Panel panel[2];
 static volatile u32 panel_at;   /* the one to draw; the other one is written */
 
@@ -1909,7 +1928,7 @@ static void name_of(u64 s, u32 station, char out[48]) {
     }
     out[k] = 0;
 }
-static const char *const RING_WORD[] = { "Free", "Waiting for an opponent", "Ready to start", "Getting ready", "Fighting now", "One is still watching" };
+static const char *const RING_WORD[] = { "Free", "Waiting for an opponent", "Ready to start", "Getting ready", "Fighting now", "One is still watching", "Fight over" };
 /* ---- the chips and the slots -------------------------------------------------------------------
  * On an arena with more than one ring the game's own chips stand in the slots of the rings (gpu_arena_board.c draws those):
  * two for each ring, on the mat. A chip's place each frame is its spot in the screen's layout plus an offset of its own
@@ -1918,6 +1937,7 @@ static const char *const RING_WORD[] = { "Free", "Waiting for an opponent", "Rea
 static struct { float x, y; } chip_to[8];   /* (in the layout's own measure: from the middle, up) */
 static volatile u32 chip_placed, chip_next;   /* (a bit for each station: it has a place of ours; it is the next to play) */
 static volatile u32 chip_self = NO_GROUP;
+static volatile u32 way_new;   /* (another player has this station now) */
 static struct { volatile int held; volatile float x, y, from_x, from_y; volatile u64 back, moved, seen; volatile u32 on, still, went; } hand;   /* (x, y: on the screen; from: where the chip was; back: since when it is being put back; on: the game shows it, no menu is open; still: a question has the stick, until it moves again) */
 static int slots_up(const Panel *p) { return p->on > 1 && spots && !watching && !p->busy && arena_board_ready(); }
 static void chips_place(const Panel *p, u32 self) {
@@ -1944,20 +1964,125 @@ static void chips_place(const Panel *p, u32 self) {
             if (!k) next_up |= 1u << i;
         }
     }
+    static u64 whose[8];
+    u64 s = arena_now();
+    for (u32 i = 0; s && i < 8; i++) { u64 id = ld64(s + S_LIST + i * STATION + 8); if (id != whose[i]) { whose[i] = id; way_new |= 1u << i; } }
     chip_next = next_up;
     chip_self = self;
     __atomic_store_n(&chip_placed, have, __ATOMIC_RELEASE);
 }
+/* Back from a fight the game shows its two fighters and the result, and only then the arena. Here all the rings are there at once,
+ * everybody in the slot they had before the fight (before), and with the results gone all go to their new ones together. */
+static Panel before;
+static u64 kept_id[8];
+static volatile u64 ring_seen;   /* (chip_hook: when the arena was last up without a fight or its results) */
+static void panel_return(u64 s, Panel *p, u8 *sat) {
+    static u32 fought;   /* (the rings seen fighting since this return: their win comes a moment after their players) */
+    u64 now = now_ms();
+    if (now - ring_seen < 300 || now - returned > 20000) returned = 0;
+    if (p->on < 2 || !spots || watching) return;
+    if (!returned) {
+        if (now - ring_seen >= 300) return;   /* (a fight is about to be on, or the arena not yet up) */
+        before = *p; fought = 0;
+        for (u32 i = 0; i < 8; i++) kept_id[i] = ld64(s + S_LIST + i * STATION + 8);
+        return;
+    }
+    if (before.on != p->on) return;
+    Panel h = *p;
+    h.over = 1; h.busy = 0; h.mine = before.mine; h.seen = 0;
+    memset(h.wait, 0, sizeof h.wait);
+    memset(sat, 0, STATIONS);
+    for (u32 i = 0; i < 8; i++) if (p->wins[i] > before.wins[i] && kept_id[i] == ld64(s + S_LIST + i * STATION + 8)) h.won |= 1u << i;
+    h.won |= own_won;
+    for (u32 g = 0; g < h.on; g++) {
+        u32 n = 0, fight = 0, won = 0;
+        for (u32 k = 0; k < 2; k++) {
+            u32 i = before.seat[g][k] - 1u;
+            if (i < 8 && kept_id[i] != ld64(s + S_LIST + i * STATION + 8)) i = NO_GROUP;
+            h.seat[g][k] = i < 8 ? (u8)(i + 1) : 0;
+            memcpy(h.of[g].spot[k], before.of[g].spot[k], sizeof h.of[g].spot[k]);
+            if (i >= 8) continue;
+            n++;
+            fight += (ld32(s + S_LIST + i * STATION + 0x70) | 4) == 12;
+            won |= h.won >> i & 1;
+            sat[i] = (u8)(1 + g * 2 + k);   /* (who stays in a ring stays on that side) */
+        }
+        h.of[g].own = before.of[g].own;
+        if (fight) fought |= 1u << g;
+        h.of[g].state = before.of[g].own || won || (!fight && fought >> g & 1) ? RING_OVER : fight ? RING_FIGHT : n;
+    }
+    for (u32 k = 0; k < before.seen && k < 8; k++) {
+        u32 i = before.wait[k] - 1u;
+        if (i < 8 && kept_id[i] == ld64(s + S_LIST + i * STATION + 8)) h.wait[h.seen++] = (u8)(i + 1);
+    }
+    *p = h;
+}
 static float ldf(u64 at) { u32 v = ld32(at); float f; memcpy(&f, &v, 4); return f; }
 static void stf(u64 at, float f) { u32 v; memcpy(&v, &f, 4); st32(at, v); }
+/* Where each chip is on its way (in the layout's measure). The game's own glide is over in a few frames, and a chip at rest jumps: so
+ * each frame it is put where it should be by then. All that move start together, once nobody's place has changed for a moment. */
+static struct { int on, go; float x, y, fx, fy, tx, ty; u64 at; } way[8];
+static u64 way_changed;
+static volatile u32 way_mask;   /* (who is on the move) */
+static void chip_way(u32 i, float tx, float ty, int at_once, const float *from) {   /* (from: where a newcomer's chip is now, NULL: not shown yet) */
+    u64 now = now_ms();
+    if (__atomic_fetch_and(&way_new, ~(1u << i), __ATOMIC_RELAXED) >> i & 1) way[i].on = 0;
+    if (!way[i].on) { way[i].on = 1; way[i].go = 0; way[i].x = way[i].tx = from ? from[0] : tx; way[i].y = way[i].ty = from ? from[1] : ty; }
+    if (way[i].tx != tx || way[i].ty != ty) { way[i].tx = tx; way[i].ty = ty; way[i].go = 1; way_changed = now; }
+    if (way[i].go == 1 && (at_once || now - way_changed >= 120)) { way[i].go = 2; way[i].fx = way[i].x; way[i].fy = way[i].y; way[i].at = now; }
+    if (way[i].go == 2) {
+        arena_glide(way[i].fx, way[i].fy, tx, ty, now - way[i].at, &way[i].x, &way[i].y);
+        if (now - way[i].at >= GLIDE_MS) way[i].go = 0;
+    }
+    if (way[i].go) __atomic_fetch_or(&way_mask, 1u << i, __ATOMIC_RELAXED); else __atomic_fetch_and(&way_mask, ~(1u << i), __ATOMIC_RELAXED);
+}
+/* The game's two result cards (room + 0x830, 0x18 apart; whose: + 0x8c0) are moved out of sight: they would lie over the slots, where the winner is marked. */
+static void cards_place(u64 view, int over) {
+    static u64 pane[2];
+    static float was[2];
+    u64 list = 0;
+    if (over && !kernel_read64(view + 0x8c0, &list)) list = 0;
+    for (u32 k = 0; k < 2; k++) {
+        u64 q = 0;
+        if (over && list && ld8(list + 2 * k) && kernel_read64(view + 0x830 + 0x18 * k, &q) && q && kernel_read64(q + 0x18, &q) && q && kernel_read64(q, &q) && q) {
+            if (pane[k] != q) { pane[k] = q; was[k] = ldf(q + 0x34); }
+            stf(q + 0x34, was[k] + 2000);
+            st8(q + 0x58, ld8(q + 0x58) | 0x10);
+        } else if (pane[k] && !over) {
+            stf(pane[k] + 0x34, was[k]);
+            st8(pane[k] + 0x58, ld8(pane[k] + 0x58) | 0x10);
+            pane[k] = 0;
+        }
+    }
+}
 static void chip_hook(Cpu *c) {
     static u32 moved;
     u64 chip = c->x[0], cursor = c->x[1], view = 0, chips = 0, spot = 0, at = 0;
-    if (!room_screen || !kernel_read64(room_screen + 0x1e8, &view) || !view || !kernel_read64(view + 0x80, &view) || !view || !kernel_read64(view + 0x450, &chips) || chip < chips + 0x10 ||
+    if (!chip_screen || !kernel_read64(chip_screen + 0x1e8, &view) || !view || !kernel_read64(view + 0x80, &view) || !view || !kernel_read64(view + 0x450, &chips) || chip < chips + 0x10 ||
         (chip - chips - 0x10) % 0x1e0 || (chip - chips - 0x10) / 0x1e0 >= 8) { chip_orig(c); return; }
-    u32 i = (u32)((chip - chips - 0x10) / 0x1e0), room = ld32(view + 0x2c0), placed = room >= 1 && room <= 4 && __atomic_load_n(&chip_placed, __ATOMIC_ACQUIRE) >> i & 1;   /* (11: a fight's results, with the fighters where the game has them) */
+    u32 i = (u32)((chip - chips - 0x10) / 0x1e0), room = ld32(view + 0x2c0);
+    static u64 results, seen, seen_at;   /* (the return whose results have been up: on its first frame the arena says it is open, 1, and only then come 7 and 9 to 11) */
+    if (seen != returned) { seen = returned; seen_at = now_ms(); }
+    if (returned && room >= 7 && room <= 11) results = returned;
+    u32 up = room >= 1 && room <= 4 && (!returned || results == returned || now_ms() - seen_at > 1000);
+    u32 shown_over = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].over, over = !up && returned && now_ms() - returned < 20000 && rings_on && spots && !watching && before.on > 1;   /* (a fight's results are up) */
+    u32 stay = over && !shown_over && way[i].on && !(way_new >> i & 1);   /* (its first frames: where they were) */
+    u32 placed = stay || ((up || over) && __atomic_load_n(&chip_placed, __ATOMIC_ACQUIRE) >> i & 1);
+    if (up) ring_seen = now_ms();
+    if (!i) cards_place(view, (int)over);
     if (placed && kernel_read64(chip + 0x80, &spot) && spot && kernel_read64(spot, &spot) && spot) {
-        stf(chip + 0x160, chip_to[i].x - ldf(spot + 0x30)); stf(chip + 0x164, chip_to[i].y - ldf(spot + 0x34));
+        static u32 in_hand;
+        if (ld8(chip + 0x184)) { way[i].on = 1; way[i].go = 0; way[i].x = ldf(chip + 0x140); way[i].y = ldf(chip + 0x144); way[i].tx = 1e9f; in_hand |= 1u << i; }
+        else {
+            u64 pane = 0;
+            float from[2] = { ldf(chip + 0x140), ldf(chip + 0x144) };
+            int shown = kernel_read64(chip + 0x20, &pane) && pane && kernel_read64(pane + 0x18, &pane) && pane && kernel_read64(pane, &pane) && pane && ld8(pane + 0x58) & 1;
+            chip_way(i, stay ? way[i].tx : chip_to[i].x, stay ? way[i].ty : chip_to[i].y, in_hand >> i & 1, shown ? from : NULL);
+            if (!way[i].go) in_hand &= ~(1u << i);
+            stf(chip + 0x140, way[i].x); stf(chip + 0x144, way[i].y);
+        }
+        float x = ld8(chip + 0x184) ? chip_to[i].x : way[i].x, y = ld8(chip + 0x184) ? chip_to[i].y : way[i].y;
+        stf(chip + 0x160, x - ldf(spot + 0x30)); stf(chip + 0x164, y - ldf(spot + 0x34));
         moved |= 1u << i;
         u32 tag = chip_next >> i & 1 ? 1 : 2;
         u64 pane = ld64(chip + 0x20);
@@ -1986,6 +2111,7 @@ static void chip_hook(Cpu *c) {
             if (x != hand.x || y != hand.y) { hand.moved = now; hand.still = 0; }
             hand.x = x; hand.y = y;
         }
+        if (flag == 1 && !hand.on) hand.moved = now;
         hand.on = flag == 1; hand.seen = now;
         if (held) {
             if (!hand.held) { hand.from_x = ldf(chip + 0x140); hand.from_y = ldf(chip + 0x144); hand.back = 0; }
@@ -2087,6 +2213,7 @@ static void panel_look(u64 s) {
         }
         if (waits > 4) snprintf(p.line + strlen(p.line), sizeof p.line - strlen(p.line), " +%u", waits - 4);
     }
+    if (s) panel_return(s, &p, sat);
     chips_place(&p, self);
     if (!memcmp(&p, &panel[panel_at], sizeof p)) return;
     for (u32 k = 0; k < p.on; k++) fprintf(stderr, "[arena] panel: ring %u%s: %s | %s | %s\n", k + 1, p.of[k].own ? " (own)" : "", p.of[k].spot[0], p.of[k].spot[1], RING_WORD[p.of[k].state]);
@@ -2150,6 +2277,7 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
             else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;
         } else if (hand.still && press & (A | B)) hand.still = 0;   /* (answered) */
         else if (press & A && hand.on && hand.went && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }   /* (without the chip in the hand: it goes there by itself) */
+        else if (!hand.on || now_up->over) hand.still = 0;   /* (a menu or a fight's results: no hand to rest) */
         else if (press & A && hand.y < 95) hand.still = 1;   /* (the bar's buttons ask something) */
         else if ((stick[0] > 16384 || stick[0] < -16384 || stick[1] > 16384 || stick[1] < -16384) && now - hand.moved > 300 && now - pushed[id] > 300 &&
                  hand.x > 60 && hand.x < 1860 && hand.y > 60 && hand.y < 1020) hand.still = 1;   /* (the stick moves something else) */
@@ -2193,16 +2321,20 @@ static int board_draw(const ArenaBoard *b, float w, float h, float x, float y, f
 }
 static int slots_draw(const Panel *p, float w, float h) {
     static ArenaBoard b;
-    if (!hand.on || hand.still || now_ms() - hand.seen > 500) return 1;   /* (a menu, a question or the results are up: nothing over them) */
+    static u64 over_at;
+    u32 moving = __atomic_load_n(&way_mask, __ATOMIC_RELAXED);
+    if (p->over) over_at = now_ms();
+    if (now_ms() - over_at > 600 && (!hand.on || hand.still || now_ms() - hand.seen > 500)) return 1;   /* (a menu, a question or the results are up: nothing over them) */
     memset(&b, 0, sizeof b);
     b.rings = p->on;
     b.art = (u32)arena_art_shown == p->on;
     b.holding = hand.held && !hand.back;
-    b.hand_x = (int)hand.x & ~3; b.hand_y = (int)hand.y & ~3;
+    if (!p->over) { b.hand_x = (int)hand.x & ~3; b.hand_y = (int)hand.y & ~3; }
+    b.moving = moving != 0;
     b.over = b.holding ? arena_slot_at(p->on, hand.x, hand.y) : 0;
     for (u32 k = 0; k < p->on; k++) {
         b.ring[k].state = p->of[k].state; b.ring[k].own = p->of[k].own;
-        for (u32 n = 0; n < 2; n++) b.ring[k].taken[n] = p->seat[k][n] && !(b.holding && p->mine == k * 2 + n + 1);
+        for (u32 n = 0; n < 2; n++) b.ring[k].taken[n] = b.moving || (p->seat[k][n] && !(b.holding && p->mine == k * 2 + n + 1));
     }
     for (u32 i = 0; i < 8; i++) {   /* (each chip's wins, where chips_place has it; the one in the hand is on the move) */
         u32 at = 0;
@@ -2215,7 +2347,8 @@ static int slots_draw(const Panel *p, float w, float h) {
             if (k >= p->seen || k >= 6) continue;
             arena_wait_place(p->seen, k, &x, &y);
         }
-        if (b.holding && i == chip_self) continue;
+        if ((b.holding && i == chip_self) || moving >> i & 1) continue;
+        b.chip[i].won = p->won >> i & 1;
         b.chip[i].x = (int)x; b.chip[i].y = (int)y; b.chip[i].wins = p->wins[i]; b.chip[i].streak = p->streak[i]; b.chip[i].side = at && !((at - 1) & 1) ? -1 : 1; b.chip[i].low = !at;
     }
     return board_draw(&b, w, h, ARENA_BOARD_X, ARENA_BOARD_Y, ARENA_BOARD_W, ARENA_BOARD_H);

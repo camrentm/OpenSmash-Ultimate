@@ -365,6 +365,10 @@ int main(int argc, char **argv) {
         for (int b = 2; b <= n; b++) printf("%%u%%u ", arena_who_ip(w[1], 100 + (u64)b, 101, 3000 + (u64)atoi(argv[4])), arena_who_ip(w[b], 101, 100 + (u64)b, 3000 + (u64)atoi(argv[4])));
         printf("\n"); return 0;
     }
+    if (!strcmp(argv[1], "glide")) {   /* from x y, to x y: where the chip is every 100 ms */
+        for (u64 ms = 0; ms <= GLIDE_MS + 100; ms += 100) { float x, y; arena_glide((float)atof(argv[2]), (float)atof(argv[3]), (float)atof(argv[4]), (float)atof(argv[5]), ms, &x, &y); printf("%%.2f,%%.2f ", x, y); }
+        printf("\n"); return 0;
+    }
     if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
         printf("%%d\n", arena_start_is_stale((u64)atoi(argv[2]), (u64)atoi(argv[3]), (u64)atoi(argv[4]), (u32)atoi(argv[5])));
         return 0;
@@ -683,6 +687,8 @@ class ArenaGroups(unittest.TestCase):
         self.assertIn(line, pad)   # (the checks are chip_down's: a ring in a fight refuses it too)
         self.assertLess(pad.index("if (hand.held && !hand.back)"), pad.index(line))
         self.assertLess(pad.index("hand.still = 0;   /* (answered)"), pad.index(line))   # (an answer to a question is no hop)
+        rest = "else if (!hand.on || now_up->over) hand.still = 0;"
+        self.assertLess(pad.index(rest), pad.index("hand.still = 1;"))   # (a stick pushed while the results are up hides no labels afterwards)
         self.assertIn("if (now - hand.seen > 500) hand.went = 0;", pad)   # (the hand rests on a slot when the screen opens: only a moved one chooses)
         self.assertLess(pad.index("hand.went = 1;"), pad.index(line))
         self.assertIn("!p->seat[", between(SOURCE, "static int slot_empty(", "\n}\n"))   # (a taken one is the game's: the own chip is picked up)
@@ -692,11 +698,32 @@ class ArenaGroups(unittest.TestCase):
         self.assertLess(down.index("why = 0"), down.index("ASK_RING + g"))   # (a taken slot, a ring in a fight: refused before anything is asked)
         self.assertLess(down.index("state >= RING_READY"), down.index("ASK_RING + g"))
         self.assertLess(down.index("y < 95) why = 4"), down.index("return 1;   /* (the waiting"))   # (never into the bar)
-        self.assertIn("if (!hand.on || hand.still", between(SOURCE, "static int slots_draw(", "\n}\n"))   # (nothing over a menu or a question)
+        self.assertIn("if (now_ms() - over_at > 600 && (!hand.on || hand.still", between(SOURCE, "static int slots_draw(", "\n}\n"))   # (nothing over a menu or a question; a fight's results have no hand)
         self.assertIn("set_down.until = 0;", between(SOURCE, "static void spots_step(", "\n}\n"))   # (the host says no: the chip goes back)
         chip = between(SOURCE, "static void chip_hook(Cpu *c) {", "\n}\n")
         self.assertIn("if (i == chip_self) {", chip)   # (only the own chip is ever in this hand)
         self.assertIn("else if (moved >> i & 1) { stf(chip + 0x160, 0); stf(chip + 0x164, 0);", chip)   # (the normal arena: where the game has it)
+
+    def test_a_chips_way_to_its_new_slot(self):   # (it jumped there, or was there all at once)
+        way = lambda *a: [tuple(map(float, p.split(","))) for p in self.run_it("glide", *map(str, a)).split()]
+        go, back = way(-300, 100, 400, 100), way(400, 100, -300, 100)
+        self.assertEqual((go[0], go[-1], go[-2]), ((-300, 100), (400, 100), (400, 100)))
+        steps = [b[0] - a[0] for a, b in zip(go, go[1:-1])]
+        self.assertTrue(all(s > 0 for s in steps))   # (never back)
+        self.assertLess(max(steps[0], steps[-1]), 0.05 * 700)   # (gentle at both ends)
+        self.assertLess(max(steps), 0.3 * 700)
+        self.assertGreater(min(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5 for a, b in zip(go, back)), 110)   # (two that change places do not run into each other)
+        self.assertEqual(set(way(50, 60, 50, 60)), {(50, 60)})
+
+    def test_back_from_a_fight_everybody_is_there(self):   # (only the own ring's two were shown, then the others came one by one)
+        back = between(SOURCE, "static void panel_return(", "\n}\n")
+        self.assertIn("kept_id[i] != ld64(s + S_LIST + i * STATION + 8)", back)   # (who left meanwhile is not shown)
+        self.assertLess(back.index("before = *p;"), back.index("h.over = 1;"))
+        self.assertIn("sat[i] = (u8)(1 + g * 2 + k);", back)
+        look = between(SOURCE, "static void panel_look(u64 s) {", "\n}\n")
+        self.assertLess(look.index("panel_return(s, &p, sat);"), look.index("chips_place(&p, self);"))
+        chip = between(SOURCE, "static void chip_way(", "\n}\n")
+        self.assertIn("now - way_changed >= 120", chip)   # (all start together)
 
     def test_the_slots_places(self):
         header = (ROOT / "runtime/gpu_arena_board.h").read_text(encoding="utf-8")
