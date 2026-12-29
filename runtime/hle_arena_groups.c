@@ -455,6 +455,16 @@ static int arena_start_is_stale(u64 now, u64 moved, u64 pressed, u32 state) {
  * the count of fights (0xcc). The others (places, records, the clock) are the whole arena's. */
 static int arena_fight_message(u32 type) { return (type >= 0xbe && type <= 0xc4) || type == 0xcc; }
 
+/* The games of a fight tell each other once that they are there for the sudden death (0xc0, all of them asked: 4). Seen lost
+ * once in some 40 sudden deaths over 120 ms: both games then stand for 30 s and the fight has no result. So a game that has waited
+ * WAIT_AGAIN_MS says so again, with a mark in the entry's unused last byte, and one that is through already answers.
+ * What to do with such a repeat, by the own entry's state (0 not begun, 1 waiting, 2 there, 3 too late): 0 take it as the
+ * first word, 1 leave it out and answer (the game would copy the "waiting" over its own "there"), 2 leave it out. */
+#define WAIT_AGAIN_MS 1000u
+#define WAIT_AGAIN_MARK 0xa6u
+static int arena_wait_repeat(u32 own, u32 theirs) { return theirs != 1 || own < 2 ? 0 : own == 2 ? 1 : 2; }
+static int arena_wait_due(u32 asks, u32 state, u64 waited, u64 last) { return asks == 4 && state == 1 && waited >= WAIT_AGAIN_MS && last >= WAIT_AGAIN_MS; }
+
 /* Where a game's screen shows a player of the line: the own group's first ones in the ring (1), the rest of it in the
  * waiting line (2) and the other group behind them. rank: the player's place in the own group's line, or
  * among all the others (arena_rank_of); own: how many
@@ -1357,16 +1367,81 @@ static void start2_hook(Cpu *c) { arena_within(c, start2_orig, 0); }
 /* The step's wait for "loaded" (message 0xc0) asks for the arena host's word alone (0x1689460), up to 30 s: in the fight
  * of a group without the host nobody gives it. For that part of the step, to its end, the group's starter leads. */
 static __thread u64 step_s;
+/* What the games of a fight wait for from each other (S + S_WAITS, 12 bytes each: number, what is asked, the stations heard as
+ * 16 bits, 0 none / 1 waiting / 2 there / 3 too late): said when one of the first four has changed. */
+#define S_WAITS 0x26a78u
+static void waits_look(u64 s, const char *what, u32 from) {
+    static u64 last[4];
+    u64 at = s ? ld64(s + S_WAITS) : 0;
+    u32 n = at ? (u32)((ld64(s + S_WAITS + 8) - at) / 12) : 0;
+    for (u32 i = 0; i < n && i < 4; i++) {
+        u64 v = (u64)ld8(at + 12 * i + 4) << 32 | ld32(at + 12 * i);
+        if (v == last[i]) continue;
+        last[i] = v;
+        fprintf(stderr, "[arena] wait %u, %s %d: number %u, asks %u, heard %#x, state %u (match on %u)\n", i, what, (i32)from, (u32)v & 0xff, (u32)(v >> 8) & 0xff, (u32)(v >> 16) & 0xffff, (u32)(v >> 32), ld8(s + S_MATCH_ON));
+    }
+}
+static int arena_other(u64 s, u32 station);
+static int lose_there;   /* (SSBU_ARENA_TEST_LOSE_THERE=1, tests: the first words "there for the sudden death" get lost on the way here) */
+/* The own entry i of that list to one station, or to the whole ring (NO_GROUP): marked as a repeat */
+static void wait_tell(Cpu *c, u64 s, u32 i, u32 to) {
+    u64 at = ld64(s + S_WAITS) + 12 * i;
+    u32 self = station_of(s, ld64(s + S_SELF)), here = stations_here(s);
+    Cpu after = *c;
+    u64 msg = (c->sp - 0x40) & ~0xFull;
+    if (self == NO_GROUP) return;
+    c->sp = msg;
+    for (u32 k = 0; k < 5; k++) st8(msg + k, ld8(at + k));
+    st8(msg + 5, WAIT_AGAIN_MARK);
+    for (u32 k = 0; k < STATIONS; k++) {
+        if (k == self || !(here >> k & 1) || arena_other(s, k) || (to != NO_GROUP && k != to)) continue;
+        c->x[0] = s; c->x[1] = k; c->x[2] = 0xc0; c->x[3] = msg; c->x[4] = 6; c->x[5] = 0;
+        rt_call(c, ARENA_SEND_ONE);
+    }
+    *c = after;
+}
+static u32 waits_of(u64 s) { u64 at = ld64(s + S_WAITS); return at ? (u32)((ld64(s + S_WAITS + 8) - at) / 12) : 0; }
+static void waits_again(Cpu *c, u64 s) {
+    static u64 since[4], last[4];
+    u64 at = ld64(s + S_WAITS), now = now_ms();
+    u32 n = waits_of(s), self = station_of(s, ld64(s + S_SELF));
+    for (u32 i = 0; i < 4; i++) {
+        if (i >= n || self == NO_GROUP || !ld8(s + S_MATCH_ON) || ld8(at + 12 * i + 4) != 1 || !(ld16(at + 12 * i + 2) >> self & 1)) { since[i] = 0; continue; }   /* (not begun here: the own bit is missing) */
+        if (!since[i]) { since[i] = last[i] = now; continue; }
+        if (!arena_wait_due(ld8(at + 12 * i + 1), 1, now - since[i], now - last[i])) continue;
+        last[i] = now;
+        fprintf(stderr, "[arena] wait %u: %u ms, heard %#x: said again\n", i, (u32)(now - since[i]), ld16(at + 12 * i + 2));
+        wait_tell(c, s, i, NO_GROUP);
+    }
+}
+/* 1: a repeat this game is done with */
+static int wait_repeat(Cpu *c, u64 s, u32 from) {
+    u64 message = c->x[3], data = message && ld32(message) >= 6 ? ld64(message + 8) : 0;
+    if (!data) return 0;
+    u32 i = ld8(data);
+    if (lose_there && i == 1 && ld8(data + 5) != WAIT_AGAIN_MARK && from != station_of(s, ld64(s + S_SELF))) {
+        fprintf(stderr, "[arena] TEST: station %u's word for wait %u (state %u) is lost\n", from, i, ld8(data + 4));
+        return 1;
+    }
+    if (ld8(data + 5) != WAIT_AGAIN_MARK || i >= waits_of(s) || !ld8(s + S_MATCH_ON)) return 0;
+    int what = arena_wait_repeat(ld8(ld64(s + S_WAITS) + 12 * i + 4), ld8(data + 4));
+    fprintf(stderr, "[arena] wait %u: station %u says it again (state %u), here %u%s\n", i, from, ld8(data + 4), ld8(ld64(s + S_WAITS) + 12 * i + 4), what == 1 ? ": answered" : "");
+    if (what == 1) wait_tell(c, s, i, from);
+    return what != 0;
+}
 static void step_hook(Cpu *c) {
     static u32 frame;
     u64 s = c->x[0];
+    if (s && s == arena_now()) waits_look(s, "before the step", ~0u);
     step_orig(c);
+    if (s && s == arena_now()) waits_look(s, "the step", ~0u);
     if (step_s) {
         step_s = 0;
         within = 0;
         if (ld64(s + S_LEADER) == starter_id) st64(s + S_LEADER, host_id);
         starter_id = 0;
     }
+    if (split && s && s == arena_now() && !within) waits_again(c, s);
     if (++frame % 6) return;
     if (!within) rule_step(c, s);
     if (!split) return;
@@ -1452,11 +1527,13 @@ static void message_hook(Cpu *c) {
         return;
     }
     if (dropped(c, "session")) return;
+    if (type == 0xc0 && split && wait_repeat(c, s, from)) return;
     u8 on = ld8(s + S_MATCH_ON);
     arena_within(c, message_orig, 0);   /* (the starter has just sent its seats and rules: the host's may be a round old) */
     fprintf(stderr, "[arena] message %#x of station %u: ready %#x, match on %u -> %u, taking part %#x, in the ring %#x, seats %#x\n", type, from,
             ld32(s + S_READY), on, ld8(s + S_MATCH_ON), ld32(s + S_MASKS), ld32(s + S_MASKS + 4), ld32(s + S_MASKS + 0xc));
     seats_look(s, "a fight's message of", from);
+    if (type == 0xc0) waits_look(s, "a message of", from);
     fights_seen += !on && ld8(s + S_MATCH_ON);
 }
 /* A starter tells its group only the seats its own start has changed. The others have the rest from their own copies of the
@@ -1486,7 +1563,11 @@ static void seats_send(Cpu *c, u64 s, u32 self) {
 }
 static void send_all_hook(Cpu *c) {
     u64 s = arena_now();
-    if (!within || !s || c->x[0] != s) { send_all_orig(c); return; }
+    if (s && ((u32)c->x[1] & 0xffff) == 0xc0) waits_look(s, "told to all", ~0u);
+    if (!within || !s || c->x[0] != s) {
+        if (s && ((u32)c->x[1] & 0xffff) == 0xc0) fprintf(stderr, "[arena] sending 0xc0 to all\n");
+        send_all_orig(c); return;
+    }
     Cpu in = *c;
     u32 self = station_of(s, ld64(s + S_SELF)), here = stations_here(s);
     fprintf(stderr, "[arena] sending %#x to the own group's stations\n", (u32)in.x[1] & 0xffff);
@@ -1503,8 +1584,10 @@ static void send_all_hook(Cpu *c) {
 static void send_one_hook(Cpu *c) {
     u64 s = c->x[0];
     int swapped = within && starter_id && s == arena_now() && ld64(s + S_LEADER) == starter_id && starter_id != host_id;
+    u32 to = (u32)c->x[1] & 0xff, type = (u32)c->x[2] & 0xffff;
     if (swapped) st64(s + S_LEADER, host_id);
     send_one_orig(c);
+    if (type == 0xc0 && !(u32)c->x[0] && to != station_of(s, ld64(s + S_SELF))) fprintf(stderr, "[arena] 0xc0 to station %u: not sent (present %#x)\n", to, ld32(s + S_PRESENT));
     if (swapped && ld64(s + S_LEADER) == host_id) st64(s + S_LEADER, starter_id);
 }
 static void takes_hook(Cpu *c) {
@@ -2514,6 +2597,8 @@ void arena_groups_install(void) {
     stale = st ? atoi(st) : 0; few_seats = fs && *fs == '1';
     const char *nr = getenv("SSBU_ARENA_TEST_NO_RESULT");
     lose_result = nr ? atoi(nr) : 0;
+    const char *lt = getenv("SSBU_ARENA_TEST_LOSE_THERE");
+    lose_there = lt && *lt == '1';
     watching = w && *w == '1';
     const char *sp = getenv("SSBU_ARENA_SPOTS");
     spots = !(sp && *sp == '0');

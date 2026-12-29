@@ -327,6 +327,8 @@ int main(int argc, char **argv) {
         for (int k = 3; k < argc; k++) printf("%%x ", (u32)arena_pad_seen(&hide, argv[k][0] == '1', argv[k][1] == '1', (u64)atoi(argv[2]), strtoul(argv[k] + 2, NULL, 16)));
         return 0;
     }
+    if (!strcmp(argv[1], "again")) { printf("%%d\n", arena_wait_repeat((u32)atoi(argv[2]), (u32)atoi(argv[3]))); return 0; }
+    if (!strcmp(argv[1], "due")) { printf("%%d\n", arena_wait_due((u32)atoi(argv[2]), (u32)atoi(argv[3]), (u64)atoi(argv[4]), (u64)atoi(argv[5]))); return 0; }
     if (!strcmp(argv[1], "foe")) { printf("%%d\n", (int)arena_opponent((u32)strtoul(argv[2], NULL, 0), (u32)strtoul(argv[3], NULL, 0), (u32)atoi(argv[4]))); return 0; }
     if (!strcmp(argv[1], "full")) {   /* everybody's ring before and after a swap, the viewer's; every spot is taken or not: passes until all stand right */
         u8 taken[3][32]; u32 at[STATIONS] = {0}, right[STATIONS] = {0}, n = (u32)strlen(argv[2]), pass = 0, done = 0;
@@ -861,6 +863,15 @@ int main(void) {
             self.assertEqual(self.run_it("two", places), str(two), places)
         hook = between(SOURCE, "static void screen_up_hook(Cpu *c) {", "\n}\n")
         self.assertIn("if (!two || !decided || !rings_on ||", hook)
+
+    def test_a_lost_word_before_a_sudden_death_is_said_again(self):   # (both games stood for 30 s, no result)
+        for given, due in (((4, 1, 1000, 1000), 1), ((4, 1, 999, 999), 0), ((4, 1, 5000, 400), 0), ((4, 2, 5000, 5000), 0), ((4, 3, 5000, 5000), 0), ((1, 1, 5000, 5000), 0)):
+            self.assertEqual(self.run_it("due", *given), str(due), given)
+        for own, theirs, what in ((0, 1, 0), (1, 1, 0), (2, 1, 1), (3, 1, 2), (0, 2, 0), (1, 2, 0), (2, 2, 0)):   # (0 the game takes it, 1 answered, 2 left out)
+            self.assertEqual(self.run_it("again", own, theirs), str(what), (own, theirs))
+        hook = between(SOURCE, "static void message_hook(Cpu *c) {", "\n}\n")
+        self.assertLess(hook.index('dropped(c, "session")'), hook.index("wait_repeat(c, s, from)"))   # (the own ring's alone)
+        self.assertIn("arena_other(s, k)", between(SOURCE, "static void wait_tell(", "\n}\n"))
 
     def test_the_other_fighter(self):   # (taking part, in the ring, this station)
         for taking, ring, own, foe in ((0x3, 0x3, 0, 1), (0x3, 0x3, 1, 0), (0x90, 0x90, 7, 4), (0x7, 0x3, 0, 255), (0x7, 0x3, 2, 255), (0x3, 0x3, 2, 255), (0x1, 0x1, 0, 255), (0x7, 0x7, 0, 255), (0, 0, 0, 255)):
