@@ -325,6 +325,45 @@ int main(int argc, char **argv) {
         for (int k = 3; k < argc; k++) printf("%%x ", (u32)arena_pad_seen(&hide, argv[k][0] == '1', argv[k][1] == '1', (u64)atoi(argv[2]), strtoul(argv[k] + 2, NULL, 16)));
         return 0;
     }
+    if (!strcmp(argv[1], "foe")) { printf("%%d\n", (int)arena_opponent((u32)strtoul(argv[2], NULL, 0), (u32)strtoul(argv[3], NULL, 0), (u32)atoi(argv[4]))); return 0; }
+    if (!strcmp(argv[1], "full")) {   /* everybody's ring before and after a swap, the viewer's; every spot is taken or not: passes until all stand right */
+        u8 taken[3][32]; u32 at[STATIONS] = {0}, right[STATIONS] = {0}, n = (u32)strlen(argv[2]), pass = 0, done = 0;
+        memset(taken, 0, sizeof taken);
+        for (int turn = 0; turn < 2; turn++) {
+            u8 group[STATIONS]; i32 ticket[STATIONS]; u32 own = (u32)atoi(argv[4 + turn]), mine = 0, slot;
+            memset(group, 0xff, sizeof group);
+            for (u32 i = 0; i < n; i++) { group[i] = (u8)(argv[2 + turn][i] - '0'); ticket[i] = (i32)i; mine += group[i] == own; }
+            for (u32 i = 0; i < n; i++) { u32 to = arena_token_place(group[i] != own, arena_rank_of(group, ticket, i, own, 0), mine, 2, &slot); right[i] = to | slot << 8; if (!turn) { at[i] = right[i]; taken[to][2 * slot] = 1; taken[to][2 * slot + 1] = (u8)i; } }
+        }
+        while (!done && pass < 50) {
+            pass++; done = 1;
+            for (u32 i = 0; i < n; i++) {
+                u32 to = right[i] & 0xff, want = right[i] >> 8, spots = to == 1 ? 2 : 6, slot;
+                if (at[i] == right[i] && taken[to][2 * want] && taken[to][2 * want + 1] == i) continue;
+                done = 0;
+                slot = arena_free_slot(taken[to], spots, want);
+                if (slot != want) { u32 k = arena_free_slot(taken[2], 6, 0); if (k != NO_GROUP) { to = 2; slot = k; } else if (arena_spot_holder(taken[to], spots, want, to, right) != NO_GROUP) slot = want; else continue; }
+                u8 *was = &taken[at[i] & 0xff][2 * (at[i] >> 8)];
+                if (was[0] && was[1] == i) was[0] = 0;
+                taken[to][2 * slot] = 1; taken[to][2 * slot + 1] = (u8)i; at[i] = to | slot << 8;
+            }
+        }
+        printf("%%u\n", done ? pass : 0); return 0;
+    }
+    if (!strcmp(argv[1], "two")) { u8 kind[8], place[8]; for (int i = 0; i < 8; i++) { kind[i] = argv[2][i] == '-' ? 2 : 0; place[i] = argv[2][i] == '-' ? 8 : (u8)(argv[2][i] - '0'); } printf("%%d\n", arena_two_places(kind, place)); return 0; }
+    if (!strcmp(argv[1], "salt")) { printf("%%u\n", arena_salt(strtoull(argv[2], NULL, 0), strtoull(argv[3], NULL, 0))); return 0; }
+    if (!strcmp(argv[1], "who")) {   /* games 1..n tell each other who they are, some words get lost: what game 1 makes of each */
+        int n = atoi(argv[2]); static ArenaWho w[9][STATIONS]; const char *lost = argv[3];
+        for (u64 t = 1000; t <= 3000; t += 1000) for (int a = 1; a <= n; a++) for (int b = 1; b <= n; b++) {
+            u8 m[WHO_BYTES]; u64 id, hears = 0; char k[3] = {(char)('0' + a), (char)('0' + b), 0};
+            if (a == b || strstr(lost, k)) continue;
+            for (u32 i = 0; i < STATIONS; i++) if (w[a][i].ip == (u32)b) hears = w[a][i].id;
+            arena_who_write(m, 100 + (u64)a, hears);
+            if (arena_who_read(m, sizeof m, &id, &hears)) arena_who_note(w[b], (u32)a, id, hears, t);
+        }
+        for (int b = 2; b <= n; b++) printf("%%u%%u ", arena_who_ip(w[1], 100 + (u64)b, 101, 3000 + (u64)atoi(argv[4])), arena_who_ip(w[b], 101, 100 + (u64)b, 3000 + (u64)atoi(argv[4])));
+        printf("\n"); return 0;
+    }
     if (!strcmp(argv[1], "stale")) {   /* now, moved, pressed, state */
         printf("%%d\n", arena_start_is_stale((u64)atoi(argv[2]), (u64)atoi(argv[3]), (u64)atoi(argv[4]), (u32)atoi(argv[5])));
         return 0;
@@ -777,6 +816,47 @@ int main(void) {
         for given, after in (((4, 0, 1000), "1 4"), ((4, 4, 1000), "0 4"), ((4, 4, 90000), "0 4"), ((4, 0, 6000), "2 1"), ((4, 1, 90000), "2 1"), ((2, 0, 90000), "2 1")):
             self.assertEqual(self.run_it("mate", *given), after, given)
         self.assertIn("return ld8(s + S_RING) != 2 ? 1 :", SOURCE)   # (one-on-one only)
+
+    def test_a_full_arena_swaps(self):   # eight players fill every spot of the screen: a swap must still come out right on each game
+        for before, after in (("00112233", "01031223"), ("00112233", "10321032"), ("01230123", "00112233"), ("0011223", "0101223"), ("001122", "010212")):
+            for viewer in range(len(before)):
+                passes = int(self.run_it("full", before, after, before[viewer], after[viewer]))
+                self.assertTrue(1 <= passes <= 12, (before, after, viewer, passes))
+
+    def test_a_decided_fight_keeps_its_result(self):   # (one first and one second; else the game's own word stands)
+        for places, two in (("--01----", 1), ("10------", 1), ("00------", 0), ("--------", 0), ("0-------", 0), ("012-----", 0), ("11------", 0)):
+            self.assertEqual(self.run_it("two", places), str(two), places)
+        hook = between(SOURCE, "static void screen_up_hook(Cpu *c) {", "\n}\n")
+        self.assertIn("if (!two || !decided || !rings_on ||", hook)
+
+    def test_the_other_fighter(self):   # (taking part, in the ring, this station)
+        for taking, ring, own, foe in ((0x3, 0x3, 0, 1), (0x3, 0x3, 1, 0), (0x90, 0x90, 7, 4), (0x7, 0x3, 0, 255), (0x7, 0x3, 2, 255), (0x3, 0x3, 2, 255), (0x1, 0x1, 0, 255), (0x7, 0x7, 0, 255), (0, 0, 0, 255)):
+            self.assertEqual(self.run_it("foe", taking, ring, own), str(foe), (taking, ring, own))
+        for players in range(4, 9):   # (both fighters of every pair name each other, from the same start)
+            for a in range(players):
+                for b in range(players):
+                    if a != b:
+                        self.assertEqual(self.run_it("foe", 1 << a | 1 << b, 1 << a | 1 << b, a), str(b))
+
+    def test_two_pairs_with_the_same_fighters_are_kept_apart(self):
+        ids = [101, 102, 103, 104, 0x1122334455667788, 0x1122334455667789, 7, 1 << 63]
+        salts = {}
+        for a in ids:
+            for b in ids:
+                if a < b:
+                    self.assertEqual(self.run_it("salt", a, b), self.run_it("salt", b, a))
+                    salts[a, b] = self.run_it("salt", a, b)
+        self.assertEqual(len(set(salts.values())), len(salts))
+        core = (ROOT / "runtime/hle_rb_core.c").read_text(encoding="utf-8")
+        self.assertIn("key ^= ring.salt", core)
+        self.assertLess(core.index("in_ring && ring.ip"), core.index("online_up.n = peers;"))   # (nobody else's messages count)
+
+    def test_the_other_fighters_address(self):   # (what game 1 has for each other game, and that one for game 1; 0: the game's own netcode)
+        for players in range(4, 9):
+            self.assertEqual(self.run_it("who", players, "-", 0).split(), [f"{b}1" for b in range(2, players + 1)])
+        self.assertEqual(self.run_it("who", 4, "12", 0).split(), ["00", "31", "41"])   # (one way only: neither counts)
+        self.assertEqual(self.run_it("who", 4, "21", 0).split(), ["00", "31", "41"])
+        self.assertEqual(self.run_it("who", 4, "-", 15001).split(), ["00", "00", "00"])   # (nothing heard for long)
 
     def test_a_maximum_of_one_is_the_games_own_arena(self):
         self.assertIn("static u32 rule_pick = 1;", SOURCE)

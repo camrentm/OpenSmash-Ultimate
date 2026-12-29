@@ -6882,6 +6882,7 @@ static int online_take(int own, u32 ip) {
     if (own == 0) rbl_players(net_n);
     return 1;
 }
+#include "arena_ring.h"
 static int online_setup_try(u64 st) {
     online_forget("a new match set-up");
     u8 mode = ld8(MELEE_INFO);
@@ -6900,6 +6901,9 @@ static int online_setup_try(u64 st) {
         for (int i = 0, k = e ? atoi(e) : 0; i < k && i < 6; i++) net_note_peer(0x0A0D4D01u + (u32)i);
         peers = net_recent_peers(seen, 8, 30000);
     }
+    ArenaFight ring;   /* (an arena of several rings: the arena says who the other fighter is, whoever else is heard) */
+    int in_ring = mode == ARENA_MELEE && arena_ring_fight(&ring);
+    if (in_ring && ring.ip) { seen[0] = ring.ip; peers = 1; }
     if (!readable(st, 0x460)) { online_up.why = RBM_PANEL; return 0; }
     int own = ld32(st + 0x78) == 0 && !ld8(st + 0x451) ? 0 : 1;   /* (player 1's panel is this game's own, or the network player's) */
     u32 key = 0;
@@ -6907,6 +6911,7 @@ static int online_setup_try(u64 st) {
     for (int i = 0; i < peers; i++) { online_up.p[i].ip = seen[i]; online_up.p[i].heard = net_heard_ago(seen[i]); }
     int people = 0, players = online_count_on() ? online_places(st, &key, &people) : 0, may = rbm_may(room ? people : players, mode == ARENA_MELEE, room, online_up.p, peers, &online_up.players);
     if (!online_count_on()) { online_up.players = peers + 1; may = peers == 1 ? RBM_OK : RBM_PLAYERS; }
+    if (in_ring) { if (ring.why) may = ring.why; if (key) { key ^= ring.salt; key += !key; } }
     online_up.say = (RblMatch){RBL_MATCH_WAITS, 0, online_up.players, own, key};
     {   char t[200]; size_t k = 0; t[0] = 0;
         for (int i = 0; i < peers; i++)

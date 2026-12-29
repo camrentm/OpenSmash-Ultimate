@@ -525,12 +525,74 @@ static u32 arena_tally_pack(u32 station, u32 wins, u32 streak) { return (station
 static int arena_mate(u32 max, u32 says, u64 here_ms) { return says == max ? 0 : here_ms < NEW_MS ? 1 : 2; }
 static u32 arena_rings_for(u32 max, int all_know) { return all_know ? max : 1; }
 
+/* ---- rollback in a ring ---- The fight a start is for, from its message's masks (alike in every game of the ring): the other
+ * fighter's station, or NO_GROUP: this game does not fight, or somebody looks on (their games follow the game's netcode). */
+static u32 arena_opponent(u32 taking, u32 in_ring, u32 self) {
+    u32 other = in_ring & ~(1u << self);
+    if (self >= STATIONS || !(in_ring >> self & 1) || taking != in_ring || !other || other & (other - 1)) return NO_GROUP;
+    u32 i = 0;
+    while (!(other >> i & 1)) i++;
+    return i;
+}
+/* Alike on both sides, another for each two players: two rings may have the same fighters on the same places. */
+static u32 arena_salt(u64 a, u64 b) {
+    u64 x = a < b ? a : b, y = a < b ? b : a;
+    u32 h = 2166136261u;
+    for (u32 k = 0; k < 8; k++) h = (h ^ (u32)(x >> 8 * k & 255)) * 16777619u;
+    for (u32 k = 0; k < 8; k++) h = (h ^ (u32)(y >> 8 * k & 255)) * 16777619u;
+    return h;
+}
+/* Whose game is at which address: every game says its player's id to those it talks to, and whose id it heard from there.
+ * Only an address that said both the wanted id and this game's own counts: then the other game knows this one as well. */
+#define WHO_BYTES 22u   /* (12 | "RING" | 1 | the sender's id | the id it heard from the receiver, 0 none) */
+#define WHO_MS 15000u
+typedef struct ArenaWho { u32 ip; u64 id, hears, at; } ArenaWho;
+static void arena_who_write(u8 *b, u64 id, u64 hears) {
+    b[0] = 12; b[1] = 'R'; b[2] = 'I'; b[3] = 'N'; b[4] = 'G'; b[5] = 1;
+    for (u32 k = 0; k < 8; k++) { b[6 + k] = (u8)(id >> 8 * k); b[14 + k] = (u8)(hears >> 8 * k); }
+}
+static int arena_who_read(const u8 *b, u32 len, u64 *id, u64 *hears) {
+    if (len != WHO_BYTES || b[0] != 12 || b[1] != 'R' || b[2] != 'I' || b[3] != 'N' || b[4] != 'G' || b[5] != 1) return 0;
+    *id = *hears = 0;
+    for (u32 k = 0; k < 8; k++) { *id |= (u64)b[6 + k] << 8 * k; *hears |= (u64)b[14 + k] << 8 * k; }
+    return *id != 0;
+}
+static void arena_who_note(ArenaWho *w, u32 ip, u64 id, u64 hears, u64 now) {
+    u32 at = 0;
+    for (u32 i = 0; i < STATIONS; i++) { if (w[i].ip == ip) { at = i; break; } if (w[i].at < w[at].at) at = i; }
+    w[at].ip = ip; w[at].id = id; w[at].hears = hears; w[at].at = now;
+}
+static u32 arena_who_ip(const ArenaWho *w, u64 id, u64 self, u64 now) {   /* 0: not known, or two say so */
+    u32 ip = 0;
+    for (u32 i = 0; i < STATIONS; i++) {
+        if (!w[i].ip || w[i].id != id || w[i].hears != self || now - w[i].at > WHO_MS) continue;
+        if (ip) return 0;
+        ip = w[i].ip;
+    }
+    return ip;
+}
+
 /* A free spot of a place for a token that must move: the wanted one, else the first free one, else NO_GROUP.
  * (taken: two bytes a spot, the first set when a token has it.) */
 static u32 arena_free_slot(const u8 *taken, u32 spots, u32 want) {
     if (want < spots && !taken[2 * want]) return want;
     for (u32 i = 0; i < spots; i++) if (!taken[2 * i]) return i;
     return NO_GROUP;
+}
+
+/* Eight players fill all eight spots of the screen (two in the ring, six in the line): with none free nobody could move, and
+ * after a swap every start was called off. Then the one who belongs on a spot may take it from one who does not: whose
+ * spot that is (right: each token's own, place | spot << 8), or NO_GROUP: left as it is. The other one is moved at its turn. */
+static u32 arena_spot_holder(const u8 *taken, u32 spots, u32 want, u32 place, const u32 *right) {
+    if (want >= spots || !taken[2 * want]) return NO_GROUP;
+    u32 who = taken[2 * want + 1];
+    return who < STATIONS && right[who] != (place | want << 8) ? who : NO_GROUP;
+}
+
+static int arena_two_places(const u8 *kind, const u8 *place) {   /* exactly one first and one second */
+    u32 n = 0, first = 0, second = 0;
+    for (u32 i = 0; i < 8; i++) if (kind[i] != 2) { n++; first += place[i] == 0; second += place[i] == 1; }
+    return n == 2 && first == 1 && second == 1;
 }
 
 /* After a battle the game's three loops (ring, line, winners' stand) ask for a place's first token from a spot on, move
@@ -647,6 +709,7 @@ static int cross_begun(u32 but) { for (u32 g = 0; g < RINGS; g++) if (g != but &
 static __thread u32 message_from = 0xffu;
 static u64 now_ms(void) { return rt_now_ns() / 1000000u; }
 static u32 station_of(u64 s, u64 id), stations_here(u64 s);
+static u64 arena_now(void);
 
 static int arena_is_host(u64 s) { return s && ld64(s + S_SELF) && ld64(s + S_SELF) == ld64(s + S_LEADER); }
 
@@ -726,6 +789,57 @@ static void mark_heard(u64 list, u32 from, u32 type, u64 message) {
         asked[from].turn = a.turn; asked[from].what = a.what; asked[from].order = ++ask_order; asked[from].answer = 0;
     } else if (id == ld64(s + S_LEADER) && a.turn == my.turn && my.what) my.answered = a.what;
 }
+/* ---- rollback in a ring ---- (the pieces: "the rule" above) */
+#include "arena_ring.h"
+#include "net.h"
+#include "hle_rb_match.h"
+static ArenaWho whos[STATIONS];
+static char whos_lock;
+static void whos_take(void) { while (__atomic_test_and_set(&whos_lock, __ATOMIC_ACQUIRE)) ; }
+static void whos_give(void) { __atomic_clear(&whos_lock, __ATOMIC_RELEASE); }
+static int arena_rb_take(u32 src, const void *data, u32 len) {   /* (the netplay client's thread) */
+    u64 id, hears;
+    if (!arena_who_read(data, len, &id, &hears)) return 0;
+    whos_take(); arena_who_note(whos, src, id, hears, now_ms()); whos_give();
+    return 1;
+}
+static void who_step(u64 self, u64 now) {
+    static u64 at;
+    static u32 known;
+    u32 ips[8], n, both = 0;
+    if (now - at < 1000) return;
+    at = now;
+    n = (u32)net_recent_peers(ips, 8, 15000);
+    for (u32 i = 0; i < n; i++) {
+        u64 hears = 0;
+        u8 b[WHO_BYTES];
+        whos_take();
+        for (u32 k = 0; k < STATIONS; k++) if (whos[k].ip == ips[i] && now - whos[k].at < WHO_MS) { hears = whos[k].id; both += whos[k].hears == self; }
+        whos_give();
+        arena_who_write(b, self, hears);
+        net_rb_send(ips[i], b, WHO_BYTES);
+    }
+    if (both != known) fprintf(stderr, "[arena] addresses: %u of the %u games talked to know this one and are known\n", both, n);
+    known = both;
+}
+int arena_ring_fight(ArenaFight *f) {
+    u64 s = arena_now(), self = s ? ld64(s + S_SELF) : 0;
+    memset(f, 0, sizeof *f);
+    if (!s || !self || arena_max < 2) return 0;
+    u32 taking = ld32(s + S_MASKS), ring = ld32(s + S_MASKS + 4), other = arena_opponent(taking, ring, station_of(s, self));
+    u64 id = other == NO_GROUP ? 0 : ld64(s + S_LIST + other * STATION + 8);
+    static int off = -1;
+    if (off < 0) { const char *e = getenv("SSBU_ARENA_RING_RB"); off = e && *e == '0'; }   /* (=0: the game's own netcode in every ring) */
+    if (!id || off) f->why = RBM_WATCHER;
+    else {
+        whos_take(); f->ip = arena_who_ip(whos, id, self, now_ms()); whos_give();
+        f->salt = arena_salt(id, self);
+        if (!f->ip) f->why = RBM_NO_ADDRESS;
+    }
+    fprintf(stderr, "[arena] rollback: taking part %#x, in the ring %#x: %s (the other fighter: station %d)\n", taking, ring,
+            off ? "SSBU_ARENA_RING_RB=0" : f->why == RBM_WATCHER ? "somebody looks on" : f->why ? "the other fighter's address is not known both ways" : "nobody looks on", other == NO_GROUP ? -1 : (int)other);
+    return 1;
+}
 #include "gpu_menu.h"
 static int rings_install(void);
 static void rings_forget(void);
@@ -773,6 +887,7 @@ static void rule_step(Cpu *c, u64 step) {
         }
         if (ld8(s + S_RING) != 2 && !format_said) { format_said = 1; menu_toast("\"Max fights at once\" is for 1-on-1 arenas: here it is one fight at a time"); }
     }
+    who_step(self, now);
     u32 word = arena_max | here << 8;   /* (again when somebody comes; a few times over, then now and then) */
     if (word != said) { said = word; times = 0; }
     if (ld8(s + S_MATCH_ON) || now - said_at < (times < 5 ? 1000u : 10000u)) return;
@@ -1422,6 +1537,46 @@ static void put_token_hook(Cpu *c) {
     if (station < 8) chip_tag[station] = 0;
     put_token_orig(c);
 }
+/* The arena's screen as it comes up (screen + 0x231: after a battle; + 0x232: with its result; + 0x233: a No Contest). It
+ * then takes each fighter's place from the results table, by its spot in the ring, to a table of its own (RESULT_OF: 8
+ * bytes a spot, the place + 1 first, 0: none; and each spot's station). Once, with four fights at once, that table stayed
+ * empty on both games of a fight that had gone to its end, places and all: no loser, no win counted. Why is not known. So
+ * when the fight was decided (online_fight_decided) and the results table names a first and a second, what is missing is
+ * put in from there. */
+#define ARENA_SCREEN_UP 0x7101896640ull
+#define END_WORD        0x71052E8B41ull
+#define RESULT_ROW(i)   (0x71052CC63Aull + (u64)(i) * 0x3860)   /* (2: nobody; + 0x2c: the place, from 0) */
+#define RESULT_OF(screen, spot)  ((screen) + 0x204 + 8 * (u64)(spot))
+#define RESULT_WHO(screen, spot) ((screen) + 0x224 + (spot))
+static int lose_result;   /* (SSBU_ARENA_TEST_NO_RESULT=<n>: at the n-th return that table is emptied) */
+static GuestFn *screen_up_orig;
+static void screen_up_hook(Cpu *c) {
+    int online_fight_decided(void);
+    u64 screen = c->x[0];
+    int back = arena_now() && screen && ld8(screen + 0x231);
+    u32 with = back ? ld8(screen + 0x232) | ld8(screen + 0x233) << 1 : 0;
+    screen_up_orig(c);
+    if (!back) return;
+    static int returns;
+    if (lose_result && ++returns == lose_result) {
+        for (u32 k = 0; k < 4; k++) { st64(RESULT_OF(screen, k), 0); st8(RESULT_WHO(screen, k), 0xff); }
+        fprintf(stderr, "[arena] TEST: the fight's result is lost\n");
+    }
+    u8 kind[8], place[8];
+    for (u32 i = 0; i < 8; i++) { kind[i] = ld8(RESULT_ROW(i)); place[i] = ld8(RESULT_ROW(i) + 0x2c); }
+    int two = arena_two_places(kind, place), decided = online_fight_decided();
+    fprintf(stderr, "[arena] back from a fight: its end %u/%u, screen %u; the fight %s, places %s; the ring's results %u %u of stations %d %d\n", ld8(END_WORD), ld8(END_WORD + 1), with,
+            decided ? "decided" : "not decided", two ? "first and second" : "not two", ld8(RESULT_OF(screen, 0)), ld8(RESULT_OF(screen, 1)), (int8_t)ld8(RESULT_WHO(screen, 0)), (int8_t)ld8(RESULT_WHO(screen, 1)));
+    if (!two || !decided || !rings_on || (ld8(RESULT_OF(screen, 0)) && ld8(RESULT_OF(screen, 1)))) return;
+    for (u32 i = 0; i < 8; i++) {
+        u32 spot = ld8(RESULT_ROW(i) + 0xa) - 1u;
+        if (kind[i] == 2 || spot > 1) continue;
+        st8(RESULT_OF(screen, spot), place[i] + 1); st8(RESULT_OF(screen, spot) + 1, ld8(RESULT_ROW(i) + 0x2d) + 1);
+        st32(RESULT_OF(screen, spot) + 4, place[i] == 0);   /* (won in a row, as the game's screen says it) */
+        st8(RESULT_WHO(screen, spot), (u8)i);
+    }
+    fprintf(stderr, "[arena] back from a fight: the ring's results were missing: put in, %u %u of stations %u %u\n", ld8(RESULT_OF(screen, 0)), ld8(RESULT_OF(screen, 1)), ld8(RESULT_WHO(screen, 0)), ld8(RESULT_WHO(screen, 1)));
+}
 /* It then waits for a word of all who were in a battle at that moment. The other group's words are left out here (0x193),
  * so when both fights end together it would wait for ever: only the own group is waited for. */
 static void awaited_hook(Cpu *c) {
@@ -1445,6 +1600,24 @@ static void next_hook(Cpu *c) {
 }
 static u32 token_groups(u64 s, u32 self, u8 *group, i32 *ticket);   /* (below) */
 static u64 room_screen;   /* (above too) the arena's screen, as its tokens were last asked for; 0 while another scene may be up */
+static int token_trade(u64 s, u64 view, u32 self, u32 own, const u8 *group, const i32 *ticket, u32 station, u32 place, u32 spot) {
+    u64 at = view + (place == 1 ? 0x4f8 : 0x548), first = ld64(at);
+    u32 spots = first ? (u32)((ld64(at + 8) - first) >> 1) : 0, right[STATIONS], slot;
+    u8 taken[32];
+    if (spots > 16) spots = 16;
+    for (u32 i = 0; i < 2 * spots; i++) taken[i] = ld8(first + i);
+    for (u32 i = 0; i < STATIONS; i++) {
+        right[i] = 0;
+        if (group[i] == NO_GROUP) continue;
+        u32 to = arena_token_place(arena_other(s, i), arena_rank_of(group, ticket, i, arena_group_of(self), line_ring(s)), own, ld8(s + S_RING), &slot);
+        right[i] = to | slot << 8;
+    }
+    u32 who = arena_spot_holder(taken, spots, spot, place, right);
+    if (who == NO_GROUP || who == station) return 0;
+    st16(first + 2 * spot, 0);
+    fprintf(stderr, "[arena] screen: every spot is taken: station %u takes %u/%u from station %u\n", station, place, spot, who);
+    return 1;
+}
 static void token_hook(Cpu *c) {
     u64 s = arena_now();
     room_screen = c->x[0];
@@ -1458,7 +1631,9 @@ static void token_hook(Cpu *c) {
         u32 own = token_groups(s, self, group, ticket);
         if (mine >= 0) {
             u32 to = arena_token_place(arena_other(s, station), arena_rank_of(group, ticket, station, arena_group_of(self), line_ring(s)), own, ld8(s + S_RING), &slot);
-            fprintf(stderr, "[arena] screen: station %u at %u/%u -> %u/%u\n", station, place, (u32)c->x[3] & 0xff, to, slot);
+            static u32 told[STATIONS], stuck[STATIONS];   /* (asked many times a second: said when it changes) */
+            u32 now_at = place | ((u32)c->x[3] & 0xff) << 8 | to << 16 | slot << 24;
+            if (told[station] != now_at) { told[station] = now_at; fprintf(stderr, "[arena] screen: station %u at %u/%u -> %u/%u\n", station, place, (u32)c->x[3] & 0xff, to, slot); }
             /* A taken spot moves nobody. After a battle the screen empties the winners' stand one token at a time until none
              * is left on it: only a free spot may be named there (else the game's own choice stands). And to swap two in the
              * ring the game first asks one back into the line: then it goes there, or the two would keep their spots and
@@ -1469,7 +1644,10 @@ static void token_hook(Cpu *c) {
                 u32 had = station < TOKENS ? ld16(token_view(c->x[0]) + 0xaf8 + 0x1e8 * station) : 0;
                 if (had != (to | slot << 8)) slot = token_free(token_view(c->x[0]), to, slot);
                 if (!loop && slot != wanted) { to = 2; slot = token_free(token_view(c->x[0]), to, 0); }
-                if (slot != wanted || to != at) fprintf(stderr, "[arena] screen: spot %u/%u is taken or missing; station %u gets %u/%u\n", at, wanted, station, to, slot);
+                u32 moved = at | wanted << 8 | to << 16 | slot << 24;
+                if (slot != NO_GROUP && (slot != wanted || to != at) && stuck[station] != moved) fprintf(stderr, "[arena] screen: spot %u/%u is taken or missing; station %u gets %u/%u\n", at, wanted, station, to, slot);
+                if (slot == NO_GROUP && token_trade(s, token_view(c->x[0]), self, own, group, ticket, station, at, wanted)) { to = at; slot = wanted; }
+                stuck[station] = moved;
                 if (slot == NO_GROUP) { token_orig(c); return; }
             }
             c->x[2] = to; c->x[3] = slot;
@@ -2115,6 +2293,7 @@ static int rings_install(void) {
         { ARENA_WHO, who_hook, &who_orig, "arena groups: who takes part" },
         { ARENA_NEXT_TOKEN, next_hook, &next_orig, "arena groups: the next token to move" },
         { ARENA_PUT_TOKEN, put_token_hook, &put_token_orig, "arena groups: a token put down" },
+        { ARENA_SCREEN_UP, screen_up_hook, &screen_up_orig, "arena groups: the arena's screen comes up" },
         { ARENA_AWAITED, awaited_hook, &awaited_orig, "arena groups: whom the results wait for" },
         { ARENA_TOKEN, token_hook, &token_orig, "arena groups: a token on the screen" },
         { ARENA_CHIP, chip_hook, &chip_orig, "arena groups: a chip's place" },
@@ -2135,6 +2314,7 @@ static void rings_forget(void) {
     memset(turn, 0, sizeof turn); memset(left, 0, sizeof left); left_turn = 0;
     memset(ready_at, 0, sizeof ready_at); memset(ring_busy_at, 0, sizeof ring_busy_at); memset(settled_at, 0, sizeof settled_at);
     memset(arena_ring, NO_GROUP, sizeof arena_ring);
+    whos_take(); memset(whos, 0, sizeof whos); whos_give();
     own_moved_at = own_pressed_at = 0;
     memset(tally, 0, sizeof tally); memset(shown, 0, sizeof shown);
     memset(&my, 0, sizeof my); memset(asked, 0, sizeof asked); memset(kept, 0, sizeof kept);
@@ -2156,6 +2336,8 @@ void arena_groups_install(void) {
     seats_log = sl && *sl == '1';
     const char *st = getenv("SSBU_ARENA_TEST_STALE"), *fs = getenv("SSBU_ARENA_TEST_FEW_SEATS");
     stale = st ? atoi(st) : 0; few_seats = fs && *fs == '1';
+    const char *nr = getenv("SSBU_ARENA_TEST_NO_RESULT");
+    lose_result = nr ? atoi(nr) : 0;
     watching = w && *w == '1';
     const char *sp = getenv("SSBU_ARENA_SPOTS");
     spots = !(sp && *sp == '0');
@@ -2166,6 +2348,7 @@ void arena_groups_install(void) {
     int all = step_orig && record_orig && send_record_orig;
     if (log_only) all &= rings_on = rings_install();
     rule_ready = all && !log_only;
+    if (rule_ready) net_rb_first(arena_rb_take);
     if (e) fprintf(stderr, "[arena] SSBU_ARENA_GROUPS=%s: %s, max fights at once %u%s%s\n", e, log_only ? "log only" : "the arena rule", rule_pick, cross.ms ? ", TEST: a late host" : "",
                    all ? "" : " - NOT ALL HOOKED: this run says nothing");
 }

@@ -22,7 +22,7 @@ namespace OpenSmash.Core
         static readonly TimeSpan T = TimeSpan.FromSeconds(2);
 
         /// <summary>the parts of the log whose lines are kept only in a form listed in Forms</summary>
-        public static readonly string[] Closed = { "net", "online", "nex", "discord", "yuzu", "results", "swkbd", "keyboard", "mii", "guest", "replay" };
+        public static readonly string[] Closed = { "net", "online", "nex", "discord", "yuzu", "results", "swkbd", "keyboard", "mii", "guest", "replay", "arena" };
         /// <summary>the game's other parts: kept, with Values' rules</summary>
         public static readonly string[] Open =
         {
@@ -76,6 +76,15 @@ namespace OpenSmash.Core
             ("nex", new[] { @"Quickplay: \d+ far gathering\(s\) .*" }),
             ("discord", new[] { @"connection: status -?\d+, error -?\d+ \(-?\d+\)", @"connected( as (?<n>.*))?", @"(no application id|no discord_partner_sdk\.dll|discord_partner_sdk\.dll did not load|signing in|the SDK has no|a join that is not ours).*", @"Rich Presence not shown.*" }),
             ("replay", new[] { @"player \d+(,| begins in line| is there).*", @"\d+ players, \d+ frames", @"the game has no .*" }),
+            // a Battle Arena with several rings: its panel says who stands where, the host's count says accounts
+            ("arena", new[]
+            {
+                @"panel: ring \d+( \(own\))?: (?<t1>.*) \| (?<t2>.*) \| (?<t3>.*)", @"panel: (no spectators|that is all|hidden.{0,60})", @"panel: spectator (?<t>.*)", @"panel: (?<t>.*)",
+                @"spot: (?<t>.*) is waiting for you in Ring \d+: you play after this fight", @"spot: (asking for|the host says|joined) .*",
+                @"host: station \d+ \((?<t1>[0-9a-f]+)\) beat station \d+ \((?<t2>[0-9a-f]+)\) in ring \d+: \d+ wins, \d+ in a row", @"host: (station \d+( \(lost\))?(:| says| asks)|a place for|no loser in) .*",
+                @"(station \d+|ring of station \d+|rule|wins|addresses|rollback|TEST|scene|screen|screen set up|hand|back from a fight|the fight's set-up|the background with \d rings|the rings' slots|SSBU_ARENA_GROUPS=\S*): .*",
+                @"scene [A-Za-z]{1,40}", @"seats [a-z0-9]+[ ,].*", @"(screen |scene |session |fight |battle notice )?message 0x[0-9a-f]+ of station \d+.*", @"sending 0x[0-9a-f]+ to the own group's stations", @"end of a match or a start .*",
+            }),
             ("yuzu", new[] { @"game UDP wire profile=(yuzu|eden) .*", @"this client build currently requires Windows" }),
             ("results", new[] { @"match played \((?<t>.*)\)( with the account's ticket)?: the lobby answered HTTP \d+(?<t2>.*)", @"a match not sent: the (game plays on no official lobby|official lobby's name) \((?<a>.*)\).*" }),
             ("swkbd", new[] { @"""(?<t>.*)"" \(\d+ to \d+ characters\): (typed on the on-screen keyboard|cancelled|[a-z' -]{1,60})", @"answered with SSBU_SWKBD's text \(\d+ bytes\)" }),

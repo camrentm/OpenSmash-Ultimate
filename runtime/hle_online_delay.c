@@ -213,6 +213,11 @@ void arena_seats_say(const char *when);   /* (hle_arena_groups.c) */
 static int gn_rb_played;   /* (rollback played this match: its step left out at state 4; cleared at the next set-up) */
 static int gn_match;       /* (the step at its match state, the game's own netcode playing the match) */
 int online_gn_match_now(void) { return gn_match; }   /* (hle_rb_core.c: the fight's reading for mastery) */
+static int gn_decided;     /* (the last match of the game's own netcode went to its end here; cleared at the next set-up) */
+int online_fight_decided(void) {   /* (hle_arena_groups.c: a fight's result) */
+    int rb_online_arena_decided(void);
+    return gn_rb_played ? rb_online_arena_decided() : gn_decided;
+}
 static int gn_over_on(void) {
     static int on = -1;
     if (on < 0) { const char *e = getenv("SSBU_NET_GAME_OVER"); on = !(e && *e == '0'); }
@@ -237,6 +242,7 @@ static void gn_match_end(u64 self, u8 state) {
     fprintf(stderr, "[net] online step: the game's own netcode's match ended by its scene (code 1: the match done; %d other game%s heard, "
                     "the fight %s): counted as over\n", heard, heard == 1 ? "" : "s",
             fight < 0 ? "not read here" : fight ? "decided or timed out" : "read, not decided");
+    gn_decided = fight > 0;
     online_match_over();
 }
 
@@ -528,7 +534,7 @@ HLE_WRAP(71016d7730) {
     online_penalty_watch("online step");
     {   /* (#686: which netcode plays this match - gn_match_end, below) */
         int rb_online_match_now(void);
-        if (state < 4) gn_rb_played = 0;
+        if (state < 4) gn_rb_played = gn_decided = 0;
         gn_match = state == 4 && !gn_rb_played && rb_online_match_now() <= 0;
     }
     {   /* (rollback's Online match: the step's own ends of the match. Its end asked is +0x63 - 1 over, main+0x16d5e50 when

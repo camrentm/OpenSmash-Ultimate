@@ -167,6 +167,9 @@ int ldn_active(void);   /* (hle_net.c) this game is in Local Wireless: its room 
 #define NET_RB_PORT 7701
 typedef void (*NetRbSink)(u32 src_ip, const void *data, u32 len);   /* (the client's thread) */
 void net_rb_sink(NetRbSink sink);
+/* Looks at each message first (hle_arena_groups.c), from the client's thread: 1: its own, nobody else's */
+typedef int (*NetRbFirst)(u32 src_ip, const void *data, u32 len);
+void net_rb_first(NetRbFirst first);
 void net_rb_send(u32 dst_ip, const void *data, u32 len);   /* dst 0: every player of the room (or the lobby code) */
 /* This player's room, itself included, lowest address first: a private room's members, or this
  * player and the players of its Local Wireless room in the lobby. 0 until joined. */
