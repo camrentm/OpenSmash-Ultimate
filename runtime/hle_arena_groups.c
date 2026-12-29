@@ -483,19 +483,43 @@ static u32 arena_rank_of(const u8 *group, const i32 *ticket, u32 station, u32 ow
 /* The rule's mark in a record (RULE_BYTES): the number it says, or 0 (an old game leaves anything there). */
 #define RULE_BYTES 7u
 #define NEW_MS 6000u   /* so long a newcomer may take to answer before it counts as an old game */
-typedef struct ArenaMark { u32 max, turn, what; } ArenaMark;   /* turn, what: a player asks for a spot (the ring + 1), or the host's answer to that turn (SPOT_*) */
+typedef struct ArenaMark { u32 max, turn, what, tally; } ArenaMark;   /* turn, what: a player asks for a spot (the ring + 1), or the host's answer to that turn (SPOT_*); tally: the two are arena_tally_pack's */
 static void arena_mark(u8 *m, ArenaMark a) {
     u32 h = 2166136261u;
-    m[0] = 'O'; m[1] = 'R'; m[2] = (u8)(0x20 | a.max); m[3] = (u8)a.turn; m[4] = (u8)a.what;
+    m[0] = 'O'; m[1] = 'R'; m[2] = (u8)((a.tally ? 0x40 : 0x20) | a.max); m[3] = (u8)a.turn; m[4] = (u8)a.what;
     for (u32 i = 0; i < 5; i++) h = (h ^ m[i]) * 16777619u;
     m[5] = (u8)(h >> 8); m[6] = (u8)(h >> 20);
 }
 static u32 arena_mark_read(const u8 *m, ArenaMark *a) {
     u8 want[RULE_BYTES];
-    a->max = m[2] & 15; a->turn = m[3]; a->what = m[4];
+    a->max = m[2] & 15; a->turn = m[3]; a->what = m[4]; a->tally = m[2] >> 6 & 1;
     arena_mark(want, *a);
     return !memcmp(m, want, RULE_BYTES) && a->max >= 1 && a->max <= RINGS ? a->max : 0;
 }
+/* ---- wins --------------------------------------------------------------------------------------
+ * The game's own arena keeps no count of them. The host counts, for it hears of every fight's end: one win for each fight in which
+ * a loser was named, and the wins in a row, which a loss ends. They belong to the player (id), so a change of place or station
+ * and leaving and coming back leave them alone; a fight without a loser (No Contest, one who left) changes nothing. */
+typedef struct ArenaTally { u64 id; u32 wins, streak; } ArenaTally;
+#define TALLIES 64u   /* (all who were ever here) */
+#define WINS_MOST 127u
+#define STREAK_MOST 63u
+static ArenaTally *arena_tally(ArenaTally *t, u64 id) {   /* NULL: none, or no room for one more */
+    if (!id) return NULL;
+    for (u32 i = 0; i < TALLIES; i++) {
+        if (!t[i].id) t[i] = (ArenaTally){ id, 0, 0 };
+        if (t[i].id == id) return &t[i];
+    }
+    return NULL;
+}
+static int arena_won(ArenaTally *t, u64 winner, u64 loser) {
+    ArenaTally *w = arena_tally(t, winner), *l = arena_tally(t, loser);
+    if (!w || !l || w == l) return 0;
+    w->wins += w->wins < WINS_MOST; w->streak += w->streak < STREAK_MOST; l->streak = 0;
+    return 1;
+}
+static u32 arena_tally_pack(u32 station, u32 wins, u32 streak) { return (station & 7) | (wins & WINS_MOST) << 3 | (streak & STREAK_MOST) << 10; }
+
 /* What the host makes of another game here that says a number (0: nothing yet) this long after it came: 0 it goes by the
  * same maximum, 1 it may still say so, 2 it is an old game. One old game there: one ring. */
 static int arena_mate(u32 max, u32 says, u64 here_ms) { return says == max ? 0 : here_ms < NEW_MS ? 1 : 2; }
@@ -656,14 +680,21 @@ static u8 kept[STATIONS];
 static u32 ask_order;
 static u32 since[STATIONS], fights[STATIONS], line_clock, met[STATIONS][STATIONS], mets;   /* (ArenaLine) */
 static u8 last_foe[STATIONS];
+static ArenaTally tally[TALLIES], shown[STATIONS];   /* (the host's; what is shown for each station, on every game) */
+static u32 tally_say;   /* (the next own record carries this one's: station + 1) */
+static ArenaTally shown_for(u64 s, u32 i) { u64 id = ld64(s + S_LIST + i * STATION + 8); return id && shown[i].id == id ? shown[i] : (ArenaTally){ id, 0, 0 }; }
+static void tally_send(Cpu *c, u64 s);
 static GuestFn *send_record_orig;
 static void send_record_hook(Cpu *c) {   /* (its message is at sp - 0x90, on its own stack, not yet in use) */
     u8 mark[RULE_BYTES];
     u64 l = c->x[0], p = l ? ld64(l) : 0, s = p ? ld64(p) : 0;
     u32 to = (u32)c->x[2] & 0xff;
-    ArenaMark a = { rings_on ? arena_max : 1, 0, 0 };
+    ArenaMark a = { rings_on ? arena_max : 1, 0, 0, 0 };
     if (rings_on && s && ((u32)c->x[1] & 0xff) == station_of(s, ld64(s + S_SELF))) {
-        if (!arena_is_host(s)) { a.turn = my.turn; a.what = my.what; }
+        if (tally_say) {
+            u32 i = tally_say - 1, t = arena_tally_pack(i, shown[i].wins, shown[i].streak);
+            a.tally = 1; a.turn = t & 255; a.what = t >> 8;
+        } else if (!arena_is_host(s)) { a.turn = my.turn; a.what = my.what; }
         else if (to < STATIONS) { a.turn = asked[to].answer >> 8; a.what = asked[to].answer & 0xff; }
     }
     arena_mark(mark, a);
@@ -681,6 +712,14 @@ static void mark_heard(u64 list, u32 from, u32 type, u64 message) {
     if (mate[from].id != id) { mate[from].id = id; mate[from].since = now_ms(); mate[from].fresh = 1; mate[from].says = 0; }
     if (mate[from].says != says) fprintf(stderr, "[arena] rule: station %u%s says %u\n", from, id == ld64(s + S_LEADER) ? " (the host)" : "", says);
     mate[from].says = says;
+    if (a.tally) {
+        u32 t = a.turn | a.what << 8, i = t & 7;
+        if (id != ld64(s + S_LEADER) || arena_is_host(s) || ld8(d + 0x78) != from) return;
+        ArenaTally was = shown[i];
+        shown[i] = (ArenaTally){ ld64(list + i * STATION + 8), t >> 3 & WINS_MOST, t >> 10 & STREAK_MOST };
+        if (memcmp(&was, &shown[i], sizeof was) && (was.wins | was.streak | shown[i].wins | shown[i].streak)) fprintf(stderr, "[arena] wins: station %u has %u, %u in a row (the host's word)\n", i, shown[i].wins, shown[i].streak);
+        return;
+    }
     if (!a.what || !rings_on || ld8(d + 0x78) != from) return;
     if (arena_is_host(s)) {
         if (a.turn == asked[from].turn) return;   /* (said again: answered again, spots_step) */
@@ -744,6 +783,7 @@ static void rule_step(Cpu *c, u64 step) {
     c->x[0] = s + S_LIST; c->x[1] = mine; c->x[2] = 0xff;
     rt_call(c, ARENA_SEND_RECORD);
     *c = after;
+    if (is_host) tally_send(c, s);
 }
 
 static void arena_line_read(u64 s, ArenaLine *l) {
@@ -798,9 +838,20 @@ static void record_to(Cpu *c, u64 s, u32 to) {   /* the own record, to one stati
     rt_call(c, ARENA_SEND_RECORD);
     *c = after;
 }
+static void tally_send(Cpu *c, u64 s) {   /* (the host tells everybody everybody's, now and with the rule: a newcomer hears it too, and one it missed comes again) */
+    for (u32 i = 0; i < STATIONS; i++) {
+        u64 id = ld64(s + S_LIST + i * STATION + 8);
+        ArenaTally *t = arena_tally(tally, id);
+        if (!t) continue;
+        shown[i] = *t;
+        tally_say = i + 1;
+        record_to(c, s, 0xff);
+        tally_say = 0;
+    }
+}
 static void arena_host_turn(Cpu *c, u64 s) {
     u64 now = now_ms(), l = s + S_LIST;
-    u32 ring = ld8(s + S_RING), rings = rings_now(s), loser = NO_GROUP, pending = 0, hold = 0, answer = 0;
+    u32 ring = ld8(s + S_RING), rings = rings_now(s), loser = NO_GROUP, pending = 0, hold = 0, answer = 0, counted = 0;
     if (ring < 2) return;
     for (u32 i = 0; i < STATIONS; i++) {
         u64 at = l + i * STATION;
@@ -852,7 +903,13 @@ static void arena_host_turn(Cpu *c, u64 s) {
         if (cross.done[g] < 2) return;   /* (nothing else is decided meanwhile) */
     }
     if (loser != NO_GROUP) {   /* (that fight is settled: its people are free) */
-        u32 g = line.group[loser];
+        u32 g = line.group[loser], other = arena_nth(&line, g, 0);
+        if (other == loser) other = arena_nth(&line, g, 1);
+        if (ring == 2 && turn[loser].lost_at && turn[loser].fought && other != NO_GROUP && turn[other].fought && !turn[other].lost_at) {   /* (both were named: nobody's) */
+            u64 w = ld64(l + other * STATION + 8), b = ld64(l + loser * STATION + 8);
+            counted = (u32)arena_won(tally, w, b);
+            if (counted) fprintf(stderr, "[arena] host: station %u (%llx) beat station %u (%llx) in ring %u: %u wins, %u in a row\n", other, (unsigned long long)w, loser, (unsigned long long)b, g, arena_tally(tally, w)->wins, arena_tally(tally, w)->streak);
+        }
         turn[loser].lost_at = 0;
         for (u32 i = 0; i < STATIONS; i++) if (line.in[i] && line.group[i] == g) { turn[i].back_at = 0; turn[i].fought = 0; line.busy[i] = turn[i].state != 6; line.beaten_by[i] = turn[i].beaten_by; }
         settled_at[g] = now;
@@ -909,6 +966,7 @@ apply:
     u32 self = station_of(s, ld64(s + S_SELF));
     if (self < STATIONS && answer >> self & 1) my.answered = asked[self].answer & 0xff;
     for (u32 i = 0; i < STATIONS; i++) if (i != self && answer >> i & 1) record_to(c, s, i);
+    if (counted) tally_send(c, s);
 }
 
 static GuestFn *back_orig, *record_orig;
@@ -1566,7 +1624,7 @@ static void tokens_look(Cpu *c, u64 s) {
 #define RULE_SCENE "OnlineMeleeRoomTopScene"
 #define SCENE_ROOT 0x710523cd78ull           /* (hle_fight_test.c scene_name) */
 enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY };
-typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine; u8 seat[RINGS][2], wait[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
+typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine; u8 seat[RINGS][2], wait[8]; u8 wins[8], streak[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
      struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
 static Panel panel[2];
 static volatile u32 panel_at;   /* the one to draw; the other one is written */
@@ -1617,7 +1675,9 @@ static void chips_place(const Panel *p, u32 self) {
         for (u32 k = 0; k < p->seen && k < 6; k++) {   /* (who waits: on the walkway, the next one first) */
             u32 i = p->wait[k] - 1u;
             if (i >= 8) continue;
-            chip_to[i].x = 470 + 180 * (float)k; chip_to[i].y = 35;
+            float x, y;
+            arena_wait_place(p->seen, k, &x, &y);
+            chip_to[i].x = x - 960; chip_to[i].y = 540 - y;
             have |= 1u << i;
             if (!k) next_up |= 1u << i;
         }
@@ -1711,6 +1771,7 @@ static void panel_look(u64 s) {
         p.on = rings > 1 ? rings : 0;
         p.in = l.in[self];
         p.busy = ld32(s + S_LIST + self * STATION + 0x70) != 6;
+        for (u32 i = 0; i < STATIONS; i++) { ArenaTally t = shown_for(s, i); p.wins[i] = (u8)t.wins; p.streak[i] = (u8)t.streak; }
         for (u32 i = 0; i < STATIONS; i++) p.players += l.in[i] != 0;
         for (u32 g = 0; g < p.on; g++) {
             u32 n = 0, fight = 0, ready = 0;
@@ -1881,6 +1942,20 @@ static int slots_draw(const Panel *p, float w, float h) {
         b.ring[k].state = p->of[k].state; b.ring[k].own = p->of[k].own;
         for (u32 n = 0; n < 2; n++) b.ring[k].taken[n] = p->seat[k][n] && !(b.holding && p->mine == k * 2 + n + 1);
     }
+    for (u32 i = 0; i < 8; i++) {   /* (each chip's wins, where chips_place has it; the one in the hand is on the move) */
+        u32 at = 0;
+        float x, y;
+        for (u32 k = 0; k < p->on * 2 && !at; k++) if (p->seat[k >> 1][k & 1] == i + 1) at = k + 1;
+        if (at) arena_slot_place(p->on, (at - 1) >> 1, (at - 1) & 1, &x, &y);
+        else {
+            u32 k = 0;
+            while (k < p->seen && k < 6 && p->wait[k] != i + 1) k++;
+            if (k >= p->seen || k >= 6) continue;
+            arena_wait_place(p->seen, k, &x, &y);
+        }
+        if (b.holding && i == chip_self) continue;
+        b.chip[i].x = (int)x; b.chip[i].y = (int)y; b.chip[i].wins = p->wins[i]; b.chip[i].streak = p->streak[i]; b.chip[i].side = at && !((at - 1) & 1) ? -1 : 1; b.chip[i].low = !at;
+    }
     return board_draw(&b, w, h, ARENA_BOARD_X, ARENA_BOARD_Y, ARENA_BOARD_W, ARENA_BOARD_H);
 }
 static void rule_row_draw(float w, float h) {
@@ -2021,6 +2096,7 @@ static void rings_forget(void) {
     memset(ready_at, 0, sizeof ready_at); memset(ring_busy_at, 0, sizeof ring_busy_at); memset(settled_at, 0, sizeof settled_at);
     memset(arena_ring, NO_GROUP, sizeof arena_ring);
     own_moved_at = own_pressed_at = 0;
+    memset(tally, 0, sizeof tally); memset(shown, 0, sizeof shown);
     memset(&my, 0, sizeof my); memset(asked, 0, sizeof asked); memset(kept, 0, sizeof kept);
     room_screen = 0;
     panel_look(0);

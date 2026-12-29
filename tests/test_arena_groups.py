@@ -300,7 +300,21 @@ int main(int argc, char **argv) {
         ArenaMark a = { max, 7, 3 }, b;
         arena_mark(m, a);
         for (u32 i = 0; i < RULE_BYTES; i++) for (u32 v = 1; v < 256; v++) { u8 x[RULE_BYTES]; memcpy(x, m, sizeof x); x[i] ^= (u8)v; wrong += arena_mark_read(x, &b) != 0; }
-        u32 max_read = arena_mark_read(m, &b); printf("%%u %%u%%s\n", max_read, wrong, max_read && (b.turn != 7 || b.what != 3) ? " LOST" : ""); return 0;
+        u32 max_read = arena_mark_read(m, &b); printf("%%u %%u%%s\n", max_read, wrong, max_read && (b.turn != 7 || b.what != 3 || b.tally) ? " LOST" : ""); return 0;
+    }
+    if (!strcmp(argv[1], "wins")) {   /* fights as "<winner><loser>" by the players' letters, "-": nobody's; then each one's wins and wins in a row, as another game reads them */
+        static ArenaTally t[TALLIES];
+        for (int i = 2; i < argc; i++) if (argv[i][0] != '-') arena_won(t, (u64)argv[i][0], (u64)argv[i][1]);
+        for (u32 i = 0; i < 4; i++) {
+            ArenaTally *w = arena_tally(t, 'a' + i); u8 m[RULE_BYTES];
+            u32 v = arena_tally_pack(i + 4, w->wins, w->streak);
+            ArenaMark a = { 4, v & 255, v >> 8, 1 }, b;
+            arena_mark(m, a);
+            if (arena_mark_read(m, &b) != 4 || !b.tally || ((b.turn | b.what << 8) & 7) != i + 4) return 1;
+            v = b.turn | b.what << 8;
+            printf("%%s%%u/%%u", i ? " " : "", v >> 3 & WINS_MOST, v >> 10 & STREAK_MOST);
+        }
+        return 0;
     }
     if (!strcmp(argv[1], "mate")) {   /* the arena's maximum, what the other says, ms here */
         int is = arena_mate((u32)atoi(argv[2]), (u32)atoi(argv[3]), (u64)atoi(argv[4]));
@@ -669,6 +683,12 @@ int main(void) {
         }
         if (n == 3 && art == 3 && x[4] + x[5] != 1770) return 4;   /* (a third ring stands in the middle) */
     }
+    for (unsigned n = 1; n < 7; n++) for (unsigned i = 0; i < n; i++) {   /* (and who waits is on the screen, none over another) */
+        float x, y, a, b;
+        arena_wait_place(n, i, &x, &y);
+        if (x < 1430 || x > 1850 || y < 400 || y > 600) return 8;
+        for (unsigned k = 0; k < i; k++) { arena_wait_place(n, k, &a, &b); if ((x - a) * (x - a) + (y - b) * (y - b) < 120 * 120) return 9; }
+    }
     if (arena_art_which(1920, 1080, 0xdd404a5c717a6cf3ull) != ARENA_ART_ROOM || arena_art_which(258, 760, 0xe0bc10b51b4b4a25ull) != ARENA_ART_POST) return 5;
     if (!arena_art_size(1920, 1080) || !arena_art_size(258, 760) || arena_art_size(1280, 720)) return 7;
     if (arena_art_which(1920, 1080, 1) || arena_art_which(258, 760, 0xdd404a5c717a6cf3ull) || arena_art_which(1280, 720, 0xdd404a5c717a6cf3ull)) return 6;
@@ -728,6 +748,19 @@ int main(void) {
             self.assertEqual(self.run_it("mark", most).split()[0], "0", most)
         hook = between(SOURCE, "static void send_record_hook(Cpu *c) {", "\n}\n")
         self.assertLess(hook.index("0x79 + i"), hook.index("send_record_orig(c)"))
+
+    def test_wins_and_wins_in_a_row(self):
+        for fights, after in (("", "0/0 0/0 0/0 0/0"), ("ab ac ad", "3/3 0/0 0/0 0/0"), ("ab ac ad ba", "3/0 1/1 0/0 0/0"), ("ab ac ad ba ab", "4/1 1/0 0/0 0/0"),
+                              ("ab - ac -", "2/2 0/0 0/0 0/0"), ("aa", "0/0 0/0 0/0 0/0"), ("ab " * 200, "127/63 0/0 0/0 0/0")):
+            self.assertEqual(self.run_it("wins", *fights.split()), after, fights)
+        turn = between(SOURCE, "static void arena_host_turn(Cpu *c, u64 s) {", "\n}\n")
+        count = turn[turn.index("if (ring == 2 && turn[loser].lost_at"):turn.index("arena_won(")]
+        for must in ("turn[loser].fought", "turn[other].fought", "!turn[other].lost_at"):   # (once a fight, and only when just one of them was named)
+            self.assertIn(must, count)
+        self.assertLess(turn.index("arena_won("), turn.index("turn[i].fought = 0"))
+        self.assertLess(turn.index("no loser in ring"), turn.index("arena_won("))   # (that way names no loser: lost_at is 0 there)
+        heard = between(SOURCE, "static void mark_heard(", "\n}\n")
+        self.assertIn("if (id != ld64(s + S_LEADER) || arena_is_host(s)", heard)   # (the host's word alone)
 
     def test_an_old_game_in_the_arena_means_one_ring(self):   # (maximum, what the other says, ms here): what it is, the rings
         for given, after in (((4, 0, 1000), "1 4"), ((4, 4, 1000), "0 4"), ((4, 4, 90000), "0 4"), ((4, 0, 6000), "2 1"), ((4, 1, 90000), "2 1"), ((2, 0, 90000), "2 1")):

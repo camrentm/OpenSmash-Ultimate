@@ -673,6 +673,12 @@ HLE_WRAP(71016d7730) {
                              "relay role %u, heard %u, quiet check %u/%u, last heard %llu, stations apart %u)\n",
                              end, end == 1 ? "over" : end == 2 ? "cut short" : "?", ld16(self + 0x64), ld16(self + 0x66), state, ld32(0x71052c5184ull),
                              ld8(self), ld16(self + 2), ld8(self + 0x3E), ld8(self + 0x3F), (unsigned long long)ld64(self + 0x98), ld8(self + 0x5F));
+            if (end) {   /* (what the step's own checks looked at: a player of +0x48 not in +0x4c is gone; the session's + 0x26a9c) */
+                u64 ses = ld64(0x71052C4C58ull);
+                ses = ses ? ld64(ses + 8) : 0; ses = ses ? ld64(ses + 0x88) : 0;
+                fprintf(stderr, "[net] online step: its checks: gone check %u, players %04x, sent %04x, there %04x, loaded %04x; session check %u, trouble %u\n",
+                        ld8(self + 0x39), ld16(self + 0x48), ld16(self + 0x4A), ld16(self + 0x4C), ld16(self + 0x60), ld8(self + 0x5E), ses ? ld32(ses + 0x26A9C) : 0);
+            }
             if (end == 2) gn_match_end(self, state);   /* (#686: the scene's end of a match the game's own netcode played) */
         }
         static long heard_log;

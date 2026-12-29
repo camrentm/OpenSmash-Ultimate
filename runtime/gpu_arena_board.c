@@ -222,6 +222,44 @@ static void ring_draw(const ArenaBoard *b, int k) {
     }
     text((ax + bx) / 2, ay + 2, 0, 24, UB, 1, state == 4 ? YELLOW : WHITE, 4, BLACK, "VS");
 }
+/* ---- wins --------------------------------------------------------------------------------------- */
+static float tongue(float u, float v, float lean_, float wide) {   /* a flame's tongue, its foot at v 0 and its tip at 1: how far inside (< 0: outside) */
+    if (v < 0 || v > 1) return -1;
+    float half = wide * sqrtf(sinf(3.14159f * powf(v * 0.93f + 0.07f, 0.62f))) * (1 - 0.35f * v), mid = lean_ * v * v + 0.09f * sinf(v * 6.f);
+    return half - fabsf(u - mid);
+}
+/* A flame, drawn here from nothing but sines, `h` high with its foot's middle at x, y, and the wins in a row in it. */
+static void flame(float x, float y, float h, u32 streak) {
+    char t[12];
+    for (int j = (int)(y - h - 4); j <= (int)(y + 4); j++)
+        for (int i = (int)(x - h * 0.6f); i <= (int)(x + h * 0.6f); i++) {
+            float edge = 0, out = 0, in = 0, v = 0;
+            for (int s = 0; s < 9; s++) {
+                float u = ((float)i + (float)(s % 3) / 3 + 0.17f - x) / h;
+                v = (y - (float)j - (float)(s / 3) / 3 - 0.17f) / h;
+                float a = tongue(u, v, 0.10f, 0.36f), b = tongue(u + 0.20f, v / 0.72f, -0.10f, 0.20f), c_ = tongue(u - 0.22f, v / 0.58f, 0.12f, 0.17f), m = fmaxf(a, fmaxf(b, c_));
+                edge += tongue(u, (v + 0.05f) / 1.12f, 0.10f, 0.43f) > 0 || tongue(u + 0.20f, (v + 0.05f) / 0.84f, -0.10f, 0.27f) > 0 || tongue(u - 0.22f, (v + 0.05f) / 0.70f, 0.12f, 0.24f) > 0;
+                out += m > 0; in += tongue(u, (v - 0.03f) / 0.66f, 0.05f, 0.23f) > 0;
+            }
+            put(i, j, RGB_(70, 10, 0), edge / 9);
+            put(i, j, mix(RGB_(255, 140, 0), RGB_(226, 28, 12), v), out / 9);
+            put(i, j, mix(RGB_(255, 240, 110), RGB_(255, 190, 20), v * 1.6f), in / 9);
+        }
+    snprintf(t, sizeof t, "%u", streak);
+    text(x, y - h * 0.27f, h * 0.8f, (int)(h * 0.5f), UB, 1, WHITE, 3, BLACK, t);
+}
+static void wins_draw(const ArenaBoard *b) {
+    for (int i = 0; i < 8; i++) {
+        char t[24];
+        float x = (float)b->chip[i].x, y = (float)b->chip[i].y, at = b->chip[i].low ? y + 72 : y - 48;
+        if (!b->chip[i].x) continue;
+        snprintf(t, sizeof t, b->chip[i].wins == 1 ? "%u win" : "%u wins", b->chip[i].wins);
+        fill(lean(x - 39, at - 12, 78, 24, 5, 5), BLACK, BLACK, 0, 0);
+        fill(lean(x - 37, at - 10, 74, 20, 4, 4), RGB_(38, 50, 58), RGB_(38, 50, 58), 0, 0);
+        text(x + 2, at, 68, 19, EB, 1, b->chip[i].wins ? YELLOW : WHITE, 0, 0, t);
+        if (b->chip[i].streak >= 3) flame(x + (float)b->chip[i].side * 66, y + 14, 52, b->chip[i].streak);
+    }
+}
 static void hint_draw(void) {   /* (while the chip is held the game shows nothing there) */
     static const char *const KEY[] = {"A", "B"}, *const DOES[] = {"Set down", "Put back"};
     float x = 716, y = 657;
@@ -254,6 +292,7 @@ static void board_paint(const ArenaBoard *b) {
     memset(cv, 0, (size_t)W * H * 4);
     if (b->rule) { row_paint(b); return; }
     for (u32 k = 0; k < b->rings && k < 4; k++) ring_draw(b, (int)k);
+    wins_draw(b);
     if (b->holding) hint_draw();
     if (b->hand_x) hand_cut((float)b->hand_x, (float)b->hand_y);
 }
@@ -386,7 +425,10 @@ int main(int n, char **a) {
     if (n < 6 || !arena_board_ready()) return 1;
     b.rings = (u32)atoi(a[2]); if (n > 6) b.art = 1, arena_art_shown = (int)b.rings; b.over = atoi(a[4]); b.holding = b.over >= 0;
     for (u32 i = 0; i < (u32)atoi(a[3]) && i / 2 < b.rings; i++) {
+        float x, y;
         b.ring[i / 2].taken[i & 1] = 1;
+        arena_slot_place(b.rings, i / 2, i & 1, &x, &y);
+        b.chip[i].x = (int)x; b.chip[i].y = (int)y; b.chip[i].side = i & 1 ? 1 : -1; b.chip[i].wins = i * 3 % 13; b.chip[i].streak = i * 3 % 13;
         b.ring[i / 2].state = i / 2 < (u32)atoi(a[5]) ? 4 : (i & 1) + 1; b.ring[i / 2].own |= i == 3;
     }
     cv = made[0];
