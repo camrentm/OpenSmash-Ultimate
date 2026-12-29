@@ -331,6 +331,10 @@ static u32 pr_sp_lf;   /* (#181: the logic frame at the last fight safe point, r
 static int net_self_cut;           /* (this game cut off from the others in the fight: net_all_gone, below) */
 static int sd_holding;              /* (a sudden death may follow the fight just over: sd_hold_begin, below) */
 static volatile int sd_left;        /* (... and another game said it left meanwhile) */
+#include "arena_ring.h"
+static int online_ring;             /* (this Online match is a ring's fight in an arena of several rings: online_setup_try) */
+static volatile int ring_cut;       /* (... and its other player is gone: No Contest - rb_ring_cut_now, hle_online_delay.c) */
+static int sd_follows;              /* (the fight that begins is that sudden death: the same match goes on) */
 static int sd_hold_begin(Cpu *c);
 static void sd_hold_arm(Cpu *c);
 static void sd_hold_frame(Cpu *c);
@@ -2357,10 +2361,23 @@ static void net_compare(u32 key) {
     }
     if (c > net_checked) net_checked = c;
 }
+/* (tests: SSBU_RB_TEST_PAUSE=<logic frame>,<ms>: from that frame of each fight on, what comes from the other games is lost for so long) */
+static int test_link_pause(u32 key) {
+    static int on = -1, frame, ms, said;
+    static double t0;
+    if (on < 0) { const char *e = getenv("SSBU_RB_TEST_PAUSE"); on = e && sscanf(e, "%d,%d", &frame, &ms) == 2 && ms > 0; }
+    if (!on) return 0;
+    if (key < (u32)frame) { t0 = 0; said = 0; return 0; }
+    if (t0 <= 0) { t0 = now_ms(); fprintf(stderr, "[rb] TEST: the link pauses for %d ms (logic frame %u)\n", ms, key); }
+    if (now_ms() - t0 < ms) return 1;
+    if (!said) { said = 1; fprintf(stderr, "[rb] TEST: the link is back after %.0f ms (logic frame %u)\n", now_ms() - t0, key); }
+    return 0;
+}
 static void net_receive(u32 key) {
     static u8 buf[2048];
     int n;
     while ((n = rbl_recv(buf, sizeof buf)) > 0) {
+        if (test_link_pause(key)) continue;
         RbnMsg m;
         RbnHello hh;
         if (rbn_hello_parse(buf, (size_t)n, &hh)) {   /* (a game still at its set-up: it waits for our answer) */
@@ -5048,7 +5065,15 @@ static void net_left_send(void) {
 static double net_gone_last_check;   /* (net_gone_check's last check; net_gone_reset starts it again with each fight) */
 static double net_fight_t0;   /* (v0.9.3: when this fight began here: a player never heard from in it is gone after NET_SILENT_MS) */
 static int net_pre_left_pending;
+static u32 net_gone_before;   /* (who had gone before this sudden death: net_gone_check) */
 static void net_gone_reset(void) {
+    /* A sudden death is the same match's next fight: whom the fight before went on without is gone from it too. Forgotten,
+     * their game was waited for NET_SILENT_MS more, the picture still, and in an arena the lobby let this player go for
+     * its silence meanwhile. (Only a fight that went on past their end: as a fight ends the other game's LEFT can come a
+     * frame or two early, and it plays the sudden death as well.) */
+    u32 before = 0;
+    int cut = sd_follows && net_self_cut;
+    for (int p = 0; sd_follows && p < RBN_PLAYERS; p++) if (net_gone_after[p] && net_gone_shown[p]) before |= 1u << p;
     net_fight_t0 = now_ms();
     /* (0.5.5, SSBU_RB_WAIT_NOTE, at net_wait_say) the last check was the previous fight's (or an earlier wait's): the time
      * since then is no stall of this fight. Kept, the first check of the fight took the whole time between the two (49 s
@@ -5067,11 +5092,13 @@ static void net_gone_reset(void) {
                 pre_frames, pre_logic_last - pre_logic0, pre_waited_ms, pre_waits);
     }
     memset(net_gone_after, 0, sizeof net_gone_after);
-    net_self_cut = 0;
+    net_self_cut = 0; ring_cut = 0;
     memset(net_pads_heard_ms, 0, sizeof net_pads_heard_ms);
     memset(net_gone_shown, 0, sizeof net_gone_shown);
     memset(net_gone_dump_late, 0, sizeof net_gone_dump_late);
     memset(net_gone_why, 0, sizeof net_gone_why);
+    net_gone_before = before; if (before && cut) net_self_cut = 1;
+    sd_follows = 0;
     net_pre_left_pending = 1;   /* (applied by the fight's first check of who is gone: net_gone_check) */
 }
 static DWORD WINAPI net_gone_box(LPVOID text) {   /* (its own thread: the game goes on behind it) */
@@ -5122,6 +5149,13 @@ static void net_gone_show(int p) {   /* (once this game's fight runs on past the
         char why_all[160]; snprintf(why_all, sizeof why_all, "player %d lost: %s", p + 1, net_gone_why[p] ? net_gone_why[p] : NET_LEFT_WHY);
         rb_keep_dump(why_all);
     }
+    /* A ring's fight in an arena is not played out alone: the others wait for the ring. It ends as No Contest, as the
+     * game's own netcode ends one whose other player is lost (hle_online_delay.c), and this player is back in the arena. */
+    if (online_ring && net_n == 2) {
+        ring_cut = 1;
+        fprintf(stderr, "[rb] net mode: player %d is gone from this ring's fight: No Contest asked (logic frame %u)\n", p + 1, ld32(LOGIC_FRAME));
+        return;
+    }
     fprintf(stderr, "[rb] net mode: this fight went on past player %d's end: the box shown\n", p + 1);
     static char text[768];
     snprintf(text, sizeof text,
@@ -5135,6 +5169,7 @@ static void net_gone_show(int p) {   /* (once this game's fight runs on past the
  * record for a disconnection is left as it is at the match's end, hle_online_delay.c penalty_settle - with
  * SSBU_NET_PENALTY=game only: by default the online ban is off and no record is kept) */
 int rb_online_self_cut(void) { return net_self_cut; }
+int rb_ring_cut_now(void) { return ring_cut && S.in_fight && online_match; }
 static void net_all_gone(const char *why) {   /* (a joiner without the host: every other player's pads came through it) */
     net_self_cut = 1;
     for (int p = 0; p < net_n && p < RBN_PLAYERS; p++) if (p != net_local) net_gone_mark(p, rbn_remote_newest(p), why);
@@ -5179,6 +5214,11 @@ static void net_gone_check(u32 key, double waited_ms) {
     net_gone_last_check = now;
     if (net_pre_left_pending) {   /* (round 4: who gave up on this game while it loaded) */
         net_pre_left_pending = 0;
+        for (int p = 0; p < net_n && p < RBN_PLAYERS; p++) if (net_gone_before >> p & 1) {
+            net_gone_shown[p] = 1;   /* (its box and its report came in the fight before) */
+            net_gone_mark(p, 0, NET_LEFT_WHY);
+        }
+        net_gone_before = 0;
         if (net_local >= 0 && pre_left[net_local]) net_all_gone("the host began the fight without this game (it loaded too long)");
         else for (int p = 0; p < net_n && p < RBN_PLAYERS; p++)
             if (p != net_local && pre_left[p]) {
@@ -5189,6 +5229,12 @@ static void net_gone_check(u32 key, double waited_ms) {
     }
     for (int p = 0; p < net_n && p < RBN_PLAYERS; p++) {
         if (p == net_local) continue;
+        /* (a ring's fight: the arena itself has let the other player go - sooner than the silence below when their game
+         * said that it leaves. Not for a pause in the messages: the arena keeps a silent player longer than NET_GONE_MS) */
+        if (online_ring && net_n == 2 && !net_gone_after[p] && arena_ring_mate_left()) {
+            if (p == 0) net_all_gone("they left the arena");
+            else { net_gone_mark(p, rbn_remote_newest(p), "they left the arena"); net_left_for(p, net_gone_after[p]); }
+        }
         int quiet = !net_gone_after[p] && (net_pads_heard_ms[p] > 0 ? now - net_pads_heard_ms[p] > NET_GONE_MS
                                                                    : net_fight_t0 > 0 && now - net_fight_t0 > NET_SILENT_MS);
         if (quiet && net_local == 0) {
@@ -5262,6 +5308,7 @@ static int sd_hold_begin(Cpu *c) {
     static int on = -1;
     if (on < 0) { const char *e = getenv("SSBU_RB_SUDDEN_DEATH"); on = !(e && *e == '0'); }
     if (net_mode != 2 || !net_armed || !on) return 0;
+    if (ring_cut) { fprintf(stderr, "[rb] the ring's fight is over: No Contest\n"); return 0; }   /* (level or not: no sudden death) */
     static u64 inst = 1;
     if (inst == 1) inst = rt_symbol("_ZN3lib9SingletonIN3app14FighterManagerEE9instance_E");
     u64 mgr = inst ? ld64(inst) : 0;
@@ -5309,6 +5356,7 @@ static void sd_hold_frame(Cpu *c) {
 }
 static void sd_hold_fight(void) {
     sd_holding = 0;
+    sd_follows = 1;
     fprintf(stderr, "[rb] sudden death: a fight again at logic frame %u (%d after the last one's end, %lld frames): rollback plays it, the same match\n",
             ld32(LOGIC_FRAME), (int)(ld32(LOGIC_FRAME) - sd_lf0), sd_points);
 }
@@ -6893,10 +6941,9 @@ static int online_take(int own, u32 ip) {
     if (own == 0) rbl_players(net_n);
     return 1;
 }
-#include "arena_ring.h"
 static int online_setup_try(u64 st) {
     online_forget("a new match set-up");
-    online_arena_last = 0;
+    online_arena_last = 0; online_ring = 0; ring_cut = 0;
     u8 mode = ld8(MELEE_INFO);
     u32 seen[8];
     int peers, room = 0;
@@ -7065,7 +7112,7 @@ static int online_setup_try(u64 st) {
      * too many self-destructs. Only the players are local ones here. SSBU_RB_ONLINE_MODE=<n>, research: the fight set up
      * with melee mode n instead; 0, a local melee, plays alike but ends on a local results screen the Online scene never
      * leaves. A Local Wireless room's match: below) */
-    online_match = 1; online_lw = mode != ONLINE_MELEE && mode != ARENA_MELEE;
+    online_match = 1; online_lw = mode != ONLINE_MELEE && mode != ARENA_MELEE; online_ring = in_ring;
     /* (#181: a Local Wireless room's fight is set up as a local melee, mode 0. With the room's own mode, 1, two games with
      * the same pads split on a fighter that had just used the C-stick: two games on one PC in a room, both players bots,
      * player 1's SSBU_RB_NET_BOT_CSTICK, SSBU_NET_SIM=70,0,5: DESYNC at logic frame 381 of the first match (player 1 in
@@ -7267,7 +7314,10 @@ static void record_before_steps(Cpu *c) {
                 fprintf(stderr, "[rb] handshake: waiting for player %d's choice from its game\n", pl + 1);
                 watchdog_note("rollback: record_before -> the other player's choice (up to 10 min)");
                 double t0 = now_ms();
-                while (!ch_have_peer[pl] && now_ms() - t0 < 600000) { net_hello(1); net_choice_send(1); net_wait_say("Waiting for the others to pick their fighters..."); Sleep(16); }   /* (ours asks for theirs) */
+                /* (in an arena's ring nobody picks here: both games send what the arena agreed at once. A player who left in that
+                 * second held this game for 10 minutes, and with it, if it was the host's, the whole arena) */
+                double most = online_ring ? 15000 : 600000;
+                while (!ch_have_peer[pl] && now_ms() - t0 < most) { net_hello(1); net_choice_send(1); net_wait_say("Waiting for the others to pick their fighters..."); Sleep(16); }   /* (ours asks for theirs) */
                 net_wait_say(NULL);
             }
             if (ch_have_peer[pl]) setup_heard(pl, &ch_peer[pl], st, kept);
@@ -7285,7 +7335,7 @@ static void record_before_steps(Cpu *c) {
                 }
                 fprintf(stderr, "[rb] handshake: player %d set from its game's choice (ui_chara %016llx, was %016llx; colour %d)%s\n", pl + 1,
                         (unsigned long long)pc->chara, (unsigned long long)was, pc->colour, pc->has_stage && !kept ? "; the stage too" : "");
-            } else fprintf(stderr, "[rb] handshake: no choice from the other game after 10 min: player %d as this game has it\n", pl + 1);
+            } else fprintf(stderr, "[rb] handshake: no choice from the other game after %.0f s: player %d as this game has it\n", online_ring ? 15.0 : 600.0, pl + 1);
         }
         /* every game builds the same players: human, each on its own controller slot (whatever joined the panel
          * first), each with its own game's name tag (a tag brings its own controls): this game's from its list, the

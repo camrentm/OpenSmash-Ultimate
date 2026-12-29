@@ -822,6 +822,14 @@ static void who_step(u64 self, u64 now) {
     if (both != known) fprintf(stderr, "[arena] addresses: %u of the %u games talked to know this one and are known\n", both, n);
     known = both;
 }
+static u64 mate_fights;   /* (the other fighter's account id in this game's own ring's fight) */
+int arena_ring_mate_left(void) {
+    static double since;
+    u64 s = arena_now();
+    if (!s || !mate_fights || !ld64(s + S_SELF) || station_of(s, mate_fights) < STATIONS || station_of(s, ld64(s + S_SELF)) >= STATIONS) { since = 0; return 0; }
+    if (since <= 0) since = (double)now_ms();
+    return (double)now_ms() - since > 500;
+}
 int arena_ring_fight(ArenaFight *f) {
     u64 s = arena_now(), self = s ? ld64(s + S_SELF) : 0;
     memset(f, 0, sizeof *f);
@@ -830,6 +838,7 @@ int arena_ring_fight(ArenaFight *f) {
     u64 id = other == NO_GROUP ? 0 : ld64(s + S_LIST + other * STATION + 8);
     static int off = -1;
     if (off < 0) { const char *e = getenv("SSBU_ARENA_RING_RB"); off = e && *e == '0'; }   /* (=0: the game's own netcode in every ring) */
+    mate_fights = id;
     if (!id || off) f->why = RBM_WATCHER;
     else {
         whos_take(); f->ip = arena_who_ip(whos, id, self, now_ms()); whos_give();

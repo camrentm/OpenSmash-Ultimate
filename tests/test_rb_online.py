@@ -144,6 +144,41 @@ class OnlineMatch(unittest.TestCase):
         self.assertIn('memset(net_gone_dump_late, 0, sizeof net_gone_dump_late);', core)
         self.assertIn('getenv("SSBU_RB_LEFT_REPORT_NOW")', core)
 
+    def test_a_player_gone_is_gone_from_the_sudden_death_too(self):
+        # (their game was waited for 30 s more as the sudden death began, the picture still, and in an arena the lobby let
+        # the player left behind go for its silence: 29-12)
+        core = src('hle_rb_core.c')
+        reset = core[core.index('static void net_gone_reset(void) {'):]
+        reset = reset[:reset.index('\n}')]
+        self.assertIn('for (int p = 0; sd_follows && p < RBN_PLAYERS; p++) if (net_gone_after[p] && net_gone_shown[p]) before |= 1u << p;', reset,
+                      'only whom the fight before went on without: a LEFT at a normal end comes a frame or two early')
+        self.assertLess(reset.index('before |= 1u << p'), reset.index('memset(net_gone_after, 0'), 'read before they are forgotten')
+        self.assertIn('sd_follows = 0;', reset, 'the next match starts with everybody')
+        self.assertEqual(core.count('sd_follows = 1;'), 1)
+        fight = core[core.index('static void sd_hold_fight(void) {\n'.replace('\n', '\r\n' if '\r\n' in core else '\n')):]
+        self.assertIn('sd_follows = 1;', fight[:fight.index('}')], 'set by a sudden death alone')
+        check = core[core.index('static void net_gone_check(u32 key, double waited_ms) {'):]
+        self.assertRegex(check, r'if \(net_gone_before >> p & 1\) \{\s+net_gone_shown\[p\] = 1;[^\n]*\s+net_gone_mark\(p, 0, NET_LEFT_WHY\);')
+
+    def test_a_ring_whose_other_player_is_gone_ends_as_no_contest(self):
+        # (an arena's ring only, when the fight has gone on half a second past their end; any other online match goes on
+        # with the box, as before)
+        core, step = src('hle_rb_core.c'), src('hle_online_delay.c')
+        show = core[core.index('static void net_gone_show(int p) {'):]
+        show = show[:show.index('HANDLE h = CreateThread')]
+        self.assertRegex(show, r'if \(online_ring && net_n == 2\) \{\s+ring_cut = 1;')
+        self.assertLess(show.index('ring_cut = 1;'), show.index('the box shown'))
+        self.assertEqual(core.count('ring_cut = 1;'), 1, 'asked nowhere else')
+        self.assertIn('online_lw = mode != ONLINE_MELEE && mode != ARENA_MELEE; online_ring = in_ring;', core)
+        self.assertIn('online_arena_last = 0; online_ring = 0; ring_cut = 0;', core, 'a set-up left to the game is none')
+        self.assertIn('if (online_ring && net_n == 2 && !net_gone_after[p] && arena_ring_mate_left()) {', core)
+        self.assertIn('if (ring_cut) {', core[core.index('static int sd_hold_begin(Cpu *c) {'):][:500], 'level or not: no sudden death')
+        cut = step[step.index('if (!rb_ring_cut_now() || self != played_self) cutting = 0;'):]
+        cut = cut[:cut.index('rb_sd_end_let(self)')]
+        self.assertIn('c->x[0] = self; c->x[1] = 2;', cut, 'code 2, as the game asks it for a player lost')
+        self.assertLess(cut.index('SCENE_END'), cut.index('STEP_END'))
+        self.assertIn('double most = online_ring ? 15000 : 600000;', core, 'the wait for the other choice: 10 min elsewhere')
+
     def test_over_asked_after_the_other_games_end(self):
         # (the step moved to state 5/6 by the other game's end while rollback still plays here: left out to this
         # fight's end, then "over" asked as at state 4 - not the game's own "cut short, code 1". SSBU_RB_OVER_LATE=0)

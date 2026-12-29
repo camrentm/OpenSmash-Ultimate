@@ -586,6 +586,34 @@ HLE_WRAP(71016d7730) {
                                 "left out to this fight's end, then \"over\" asked\n", st, ld32(0x71052c5184ull));
             }
         }
+        {   /* (an arena's ring whose other player is gone: No Contest. The game's own netcode asks it as kind 2, code 2, 30
+             * frames on ends the session, main+0x16cced0, and the scene takes the match as cut short: the player is back in
+             * the arena, no result. Asked here in the same way while the step is left out for rollback, counted down as below) */
+            int rb_ring_cut_now(void);
+            static int cutting;
+            if (!rb_ring_cut_now() || self != played_self) cutting = 0;
+            else if (!keep && ld8(self + 0x62) == 4) {
+                static Cpu keep_c;
+                if (!cutting) {
+                    cutting = 1;
+                    st8(self + 0x5F, ld8(self + 0x5F) & ~1); st8(self + 0x63, 0); st16(self + 0x64, 0); st16(self + 0x66, 0);
+                    keep_c = *c; c->x[0] = self; c->x[1] = 2;
+                    rt_call(c, SCENE_END);
+                    *c = keep_c;
+                    fprintf(stderr, "[net] online step: the ring's other player is gone: the match cut short as the game does it (end %u/%u, in %u frames)\n",
+                            ld8(self + 0x63), ld16(self + 0x64), ld16(self + 0x66));
+                } else if (ld16(self + 0x66) > 1) st16(self + 0x66, (u16)(ld16(self + 0x66) - 1));
+                else if (ld16(self + 0x66) == 1) {
+                    st16(self + 0x66, 0);
+                    keep_c = *c; c->x[0] = self; c->x[1] = 2;
+                    rt_call(c, STEP_END);
+                    *c = keep_c;
+                    fprintf(stderr, "[net] online step: No Contest: the session ended (state %u)\n", ld8(self + 0x62));
+                }
+                online_pads_local(self, 1);
+                return;
+            }
+        }
         if (!keep && rb_online_match_now() > 0 && ld8(self + 0x62) == 4 && rb_sd_end_let(self)) {
             /* (the step stays left out; its count down to the end, and the end itself, as its tail does them: +0x66
              * down by one a call, main+0x16cced0 when it reaches 0. The step's state 6 then runs on the next call.) */
