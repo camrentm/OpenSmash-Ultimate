@@ -24,6 +24,7 @@
 #include "gpu_shader.h"
 #include "gpu_shader_cache.h"
 #include "gpu_texture.h"
+#include "gpu_arena_board.h"
 #include "gpu_texture_keep.h"
 #include "gpu_watch.h"
 #include "gpu_window.h"
@@ -4608,6 +4609,7 @@ typedef struct Texture {
     struct AsyncDecode *dec;   /* its sRGB BC decode queued (see AsyncDecode) */
     u64 used, asked;       /* (asked: the frame the write watch was last asked about it, gfx_stat_presented) */
     u64 bytes;             /* on the card, about (a decoded one is bigger than the game's) */
+    int art;               /* the arena's background: ARENA_ART_ROOM or _POST (arena_art_srv) */
 } Texture;
 static Texture textures[4096];
 static u32 ntextures;
@@ -4953,6 +4955,41 @@ static ID3D11Texture2D *unpack_texture(ID3D11Texture2D *bc, const TextureDesc *d
 
 static int rt565_swapped_now;   /* get_texture's last: a B5G6R5 target read through a B5G6R5 header (gpu_texture.h) */
 static int draw_reads_wide;   /* (SSBU_ASPECT: the draw being bound samples a widened target) */
+/* The arena's background, or ours with a ring for every fight while there are several (gpu_arena_board.h). */
+static int arena_art_kind(const TextureDesc *d, u64 g, u64 size) {
+    if (!arena_art_size(d->width, d->height) || d->bytes != 16 || d->bw != 4 || !d->srgb || size < 0x20000) return ARENA_ART_NONE;
+    u64 h = 1469598103934665603ull;
+    for (u32 i = 0; i < 0x20000; i += 1024) { u64 v; memcpy(&v, P(u8, g) + i, 8); h = (h ^ v) * 1099511628211ull; }
+    return arena_art_which(d->width, d->height, h);
+}
+static ID3D11ShaderResourceView *arena_art_srv(const Texture *t) {
+    static ID3D11ShaderResourceView *room[5], *clear;
+    int n = arena_art_rings();
+    const u8 *px = n ? arena_art_pixels(n) : NULL;
+    if (px && !clear) {
+        static const u32 none[16];
+        D3D11_TEXTURE2D_DESC td = {4, 4, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        D3D11_SUBRESOURCE_DATA init = {none, 16, 64};
+        ID3D11Texture2D *x;
+        if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, &init, &x))) {
+            if (FAILED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)x, NULL, &clear))) clear = NULL;
+            ID3D11Texture2D_Release(x);
+        }
+    }
+    if (px && !room[n]) {
+        D3D11_TEXTURE2D_DESC td = {1920, 1080, 1, 1, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
+        D3D11_SUBRESOURCE_DATA init = {px, 1920 * 4, 1920 * 1080 * 4};
+        ID3D11Texture2D *x;
+        if (SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, &init, &x))) {
+            if (FAILED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)x, NULL, &room[n]))) room[n] = NULL;
+            ID3D11Texture2D_Release(x);
+        }
+    }
+    int ours = px && clear && room[n];
+    if (t->art == ARENA_ART_ROOM) arena_art_shown = ours ? n : 0;
+    return !ours ? t->srv : t->art == ARENA_ART_ROOM ? room[n] : clear;
+}
+
 static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, float *scale) {
     TextureDesc d;
     *scale = 1.0f;
@@ -4989,7 +5026,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
         if (watch ? !hit->stale : hit->sample_hash == sh) {
             if (hit->dec) apply_ready_decode(hit);   /* (its decode finished since: the decoded copy draws now) */
             hit->used = ++tick;
-            return hit->srv;
+            return hit->art ? arena_art_srv(hit) : hit->srv;
         }
         decode_cancel(&hit->dec);   /* contents changed: a pending decode's blocks are stale */
         free_slot = hit;   /* contents changed: rebuild in place */
@@ -5006,6 +5043,7 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     if (t->srv) { decode_cancel(&t->dec); ID3D11ShaderResourceView_Release(t->srv); ID3D11Texture2D_Release(t->tex); t->srv = NULL; }
     if (t != hit) { t->guest = g; memcpy(t->tic, tic, 32); texture_index_add(t); }
     t->dec = NULL;   /* (a slot's pending decode was cancelled above when it had one) */
+    t->art = ARENA_ART_NONE;
     if (watch) watch_written(g, size, &t->seen);   /* (before reading: a write meanwhile is news next frame) */
     if (d.type == TIC_3D) {   /* level 0 only, which is all a lookup table has */
         D3D11_TEXTURE3D_DESC td = {d.width, d.height, d.depth, 1, d.dxgi, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0};
@@ -5186,7 +5224,8 @@ static ID3D11ShaderResourceView *get_texture(const u32 *tic, u32 shader_type, fl
     memcpy(t->tic, tic, 32); t->sample_hash = sh; t->used = ++tick;
     gfx_stat_textures++;
     tex_keep_made(g, tic);
-    return t->srv;
+    t->art = layers == 1 ? arena_art_kind(&d, g, size) : ARENA_ART_NONE;
+    return t->art ? arena_art_srv(t) : t->srv;
 }
 
 /* Samplers by their 32-byte descriptors (TSC), and state objects by their descriptions (below):

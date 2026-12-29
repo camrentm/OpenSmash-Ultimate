@@ -12,10 +12,13 @@
 #include <string.h>
 #include "gpu_arena_board.h"
 
+volatile int arena_art_shown;
+
 #ifndef _WIN32
 int arena_board_ready(void) { return 0; }
 void arena_board_show(const ArenaBoard *b) { (void)b; }
 const unsigned char *arena_board_picture(unsigned *version) { (void)version; return NULL; }
+const unsigned char *arena_art_pixels(int rings) { (void)rings; return NULL; }
 #else
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -198,7 +201,7 @@ static void ring_draw(const ArenaBoard *b, int k) {
     char t[24];
     /* the frame: four sides, or it would lie on the chips */
     rect(x - 4, y - 4, w + 8, bar + 4, edge);
-    rect(x - 4, y + bar, 4, h - bar, edge); rect(x + w, y + bar, 4, h - bar, edge); rect(x - 4, y + h, w + 8, 4, edge);
+    if (!b->art || own) { rect(x - 4, y + bar, 4, h - bar, edge); rect(x + w, y + bar, 4, h - bar, edge); rect(x - 4, y + h, w + 8, 4, edge); }
     rect(x, y, w, bar - 2, PALE);
     fill(lean(x, y, 104, bar - 2, 0, 18), edge, edge, 0, 0.10f);
     snprintf(t, sizeof t, "Ring %d", k + 1);
@@ -253,6 +256,56 @@ static void board_paint(const ArenaBoard *b) {
     for (u32 k = 0; k < b->rings && k < 4; k++) ring_draw(b, (int)k);
     if (b->holding) hint_draw();
     if (b->hand_x) hand_cut((float)b->hand_x, (float)b->hand_y);
+}
+
+/* ---- the background ---------------------------------------------------------------------------- */
+typedef struct { UINT32 v; void *cb; BOOL a, b; } GdipIn;
+typedef struct { UINT w, h; INT stride, format; void *px; UINT_PTR r; } GdipBits;
+static u8 *volatile art_px[5];
+static volatile LONG art_asked[5];
+static u8 *art_read(int rings) {   /* (Windows' own picture reader) */
+    HMODULE m = LoadLibraryW(L"gdiplus.dll");
+    if (!m) return NULL;
+#define GDIP(name, ...) int(WINAPI *name)(__VA_ARGS__) = (int(WINAPI *)(__VA_ARGS__))(void *)GetProcAddress(m, #name)
+    GDIP(GdiplusStartup, ULONG_PTR *, const GdipIn *, void *);
+    GDIP(GdipCreateBitmapFromFile, const WCHAR *, void **);
+    GDIP(GdipBitmapLockBits, void *, const INT *, UINT, INT, GdipBits *);
+    GDIP(GdipBitmapUnlockBits, void *, GdipBits *);
+    GDIP(GdipDisposeImage, void *);
+#undef GDIP
+    ULONG_PTR token;
+    GdipIn in = {1, NULL, FALSE, FALSE};
+    void *pic = NULL;
+    WCHAR path[64];
+    GdipBits bits;
+    INT all[4] = {0, 0, 1920, 1080};
+    u8 *px = NULL;
+    if (!GdiplusStartup || !GdipCreateBitmapFromFile || !GdipBitmapLockBits || !GdipBitmapUnlockBits || !GdipDisposeImage || GdiplusStartup(&token, &in, NULL)) return NULL;
+    swprintf(path, 64, L"media/arena_rings%d.jpg", rings);
+    if (GdipCreateBitmapFromFile(path, &pic) || !pic) return NULL;
+    memset(&bits, 0, sizeof bits);
+    if (!GdipBitmapLockBits(pic, all, 1, 0x26200A, &bits)) {   /* (fails for a smaller one) */
+        if (bits.w == 1920 && bits.h == 1080 && (px = malloc(1920 * 1080 * 4)) != NULL)
+            for (int j = 0; j < 1080; j++) memcpy(px + (size_t)j * 1920 * 4, (u8 *)bits.px + (ptrdiff_t)j * bits.stride, 1920 * 4);
+        GdipBitmapUnlockBits(pic, &bits);
+    }
+    GdipDisposeImage(pic);
+    return px;
+}
+static DWORD WINAPI art_reader(void *u) {
+    int rings = (int)(INT_PTR)u;
+    u8 *px = art_read(rings);
+    fprintf(stderr, "[arena] the background with %d rings: %s\n", rings, px ? "ready" : "not available, the game's own instead");
+    InterlockedExchangePointer((void *volatile *)&art_px[rings], px);
+    return 0;
+}
+const unsigned char *arena_art_pixels(int rings) {
+    if (rings < 2 || rings > 4) return NULL;
+    if (!art_asked[rings] && !InterlockedExchange(&art_asked[rings], 1)) {
+        HANDLE t = CreateThread(NULL, 0, art_reader, (void *)(INT_PTR)rings, 0, NULL);
+        if (t) CloseHandle(t);
+    }
+    return art_px[rings];
 }
 
 /* ---- its thread -------------------------------------------------------------------------------- */
@@ -331,7 +384,7 @@ int main(int n, char **a) {
     ArenaBoard b;
     memset(&b, 0, sizeof b);
     if (n < 6 || !arena_board_ready()) return 1;
-    b.rings = (u32)atoi(a[2]); b.over = atoi(a[4]); b.holding = b.over >= 0;
+    b.rings = (u32)atoi(a[2]); if (n > 6) b.art = 1, arena_art_shown = (int)b.rings; b.over = atoi(a[4]); b.holding = b.over >= 0;
     for (u32 i = 0; i < (u32)atoi(a[3]) && i / 2 < b.rings; i++) {
         b.ring[i / 2].taken[i & 1] = 1;
         b.ring[i / 2].state = i / 2 < (u32)atoi(a[5]) ? 4 : (i & 1) + 1; b.ring[i / 2].own |= i == 3;

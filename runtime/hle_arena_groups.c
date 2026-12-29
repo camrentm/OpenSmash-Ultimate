@@ -1871,6 +1871,7 @@ static int slots_draw(const Panel *p, float w, float h) {
     if (!hand.on || hand.still || now_ms() - hand.seen > 500) return 1;   /* (a menu, a question or the results are up: nothing over them) */
     memset(&b, 0, sizeof b);
     b.rings = p->on;
+    b.art = (u32)arena_art_shown == p->on;
     b.holding = hand.held && !hand.back;
     b.hand_x = (int)hand.x & ~3; b.hand_y = (int)hand.y & ~3;
     b.over = b.holding ? arena_slot_at(p->on, hand.x, hand.y) : 0;
@@ -1895,6 +1896,11 @@ static void rule_row_draw(float w, float h) {
     snprintf(t, sizeof t, "%u   ZL: change", rule_pick);
     ovl_text(x + 430 * u, y + 8 * u, size, OVL_RGBA(255, 200, 60, 255), t);
     ovl_text(x + 20 * u, y + 52 * u, note, OVL_RGBA(190, 202, 225, 255), rule_pick > 1 ? "For 1-on-1. Everyone needs an OpenSmash with this rule." : "One ring, the normal arena. More: 1-on-1 only.");
+}
+int arena_art_rings(void) {
+    if (!rings_on || !spots) return 0;
+    u32 on = panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on;
+    return on > 1 && on <= 4 && arena_board_ready() ? (int)on : 0;
 }
 int arena_panel_wanted(void) { return row_up || (rings_on && panel[__atomic_load_n(&panel_at, __ATOMIC_ACQUIRE)].on); }
 static float panel_text(float x, float y, float room, float size, unsigned colour, const char *t) {   /* (smaller when it is too long) */

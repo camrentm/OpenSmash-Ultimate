@@ -416,6 +416,7 @@ class ArenaGroups(unittest.TestCase):
         cls.exe = Path(cls.folder.name) / ("groups.exe" if os.name == "nt" else "groups")
         rule = between(SOURCE, "/* ---- the rule and the line", "/* ---- */")
         source.write_text(HARNESS % rule, encoding="utf-8")
+        cls.command = staticmethod(command)
         built = subprocess.run(command(str(cls.exe), str(source)), capture_output=True, text=True)
         if built.returncode:
             raise AssertionError(built.stdout + built.stderr)
@@ -648,6 +649,45 @@ class ArenaGroups(unittest.TestCase):
         gap = min(2 * half, across - 2 * half, down)
         self.assertGreater(gap, 110)   # (two chips side by side do not touch: a chip is 110 across)
         self.assertGreater(2 * near, 110)   # (all of a slot counts)
+
+    def test_the_background_of_several_rings(self):
+        """The painted rings: every slot on its own ring and none touching another; our picture only with two to four rings."""
+        header = (ROOT / "runtime/gpu_arena_board.h").read_text(encoding="utf-8")
+        code = "#include <stdio.h>\n#include <string.h>\n" + header.replace("#pragma once", "") + """
+volatile int arena_art_shown;
+int main(void) {
+    for (int art = 0; art < 5; art++) for (unsigned n = 2; n < 5; n++) {
+        float x[8], y[8];
+        arena_art_shown = art;
+        for (unsigned i = 0; i < 2 * n; i++) arena_slot_place(n, i >> 1, i & 1, &x[i], &y[i]);
+        for (unsigned i = 0; i < 2 * n; i++) {
+            if (arena_slot_at(n, x[i], y[i]) != (int)i + 1 || arena_slot_at(n, x[i] + 50, y[i]) != (int)i + 1 || arena_slot_at(n, x[i], y[i] - 50) != (int)i + 1) return 1;
+            if (x[i] < ARENA_BOARD_X + 92 || x[i] > ARENA_BOARD_X + ARENA_BOARD_W - 92 || y[i] < 230 || y[i] > 560) return 2;   /* (its frame is in the layer, and above the Smash! band) */
+            for (unsigned k = 0; k < i; k++) if ((x[i] - x[k]) * (x[i] - x[k]) + (y[i] - y[k]) * (y[i] - y[k]) < 116 * 116) return 3;
+        }
+        if (n == 3 && art == 3 && x[4] + x[5] != 1770) return 4;   /* (a third ring stands in the middle) */
+    }
+    if (arena_art_which(1920, 1080, 0xdd404a5c717a6cf3ull) != ARENA_ART_ROOM || arena_art_which(258, 760, 0xe0bc10b51b4b4a25ull) != ARENA_ART_POST) return 5;
+    if (!arena_art_size(1920, 1080) || !arena_art_size(258, 760) || arena_art_size(1280, 720)) return 7;
+    if (arena_art_which(1920, 1080, 1) || arena_art_which(258, 760, 0xdd404a5c717a6cf3ull) || arena_art_which(1280, 720, 0xdd404a5c717a6cf3ull)) return 6;
+    puts("ok");
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "art.c").write_text(code, encoding="utf-8")
+            exe = Path(folder) / "art.exe"
+            built = subprocess.run(self.command(str(exe), str(Path(folder) / "art.c")), capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            done = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stdout.strip()), (0, "ok"))
+        rings = between(SOURCE, "int arena_art_rings(void) {", "\n}\n")
+        self.assertIn("if (!rings_on || !spots) return 0;", rings)   # (switched off: the game's own picture)
+        self.assertIn("return on > 1 && on <= 4 && arena_board_ready() ? (int)on : 0;", rings)   # (one ring: the same)
+        for n in (2, 3, 4):   # (a JPEG of the size the game's has: its frame header)
+            data = (ROOT / f"media/arena_rings{n}.jpg").read_bytes()
+            at = next(m.start() for m in re.finditer(rb"\xff[\xc0\xc2]\x00\x11\x08", data))
+            self.assertEqual((int.from_bytes(data[at + 5:at + 7], "big"), int.from_bytes(data[at + 7:at + 9], "big")), (1080, 1920))
 
     def test_the_game_gets_its_buttons(self):   # (1: A, 2: B, 100: ZL. A kept from it with the picker closed: no fighter confirmed, no fight)
         for moments, seen in (("001 000 002", "1 0 2"),                       # closed: all of them
