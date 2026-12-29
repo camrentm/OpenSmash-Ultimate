@@ -1105,6 +1105,21 @@ static void seats_look(u64 s, const char *what, u32 from) {
     }
 }
 
+/* (hle_online_delay.c, as a fight's network step begins and when it is cut short) Who has which seat in the host's and the starter's
+ * block: station, + 2 (2: a player's), + 8 (its number) and + 0x18 (plays). A player whose seat says anything else is not there. */
+void arena_seats_say(const char *when) {
+    u64 a = ld64(SESSION_ROOT), b = a ? ld64(a + 8) : 0, s = b ? ld64(b + 0x88) : 0;
+    if (!s || !split || ld32(s + S_KIND) - 7u > 1u) return;
+    u32 self = station_of(s, ld64(s + S_SELF)), h = station_of(s, starter_id ? host_id : ld64(s + S_LEADER)), l = self < STATIONS ? arena_leader_of(arena_group_of(self), h, stations_here(s)) : NO_GROUP;
+    for (u32 k = 0; k < 2; k++) {
+        u32 of = k ? l : h;
+        if (of >= STATIONS || (k && l == h)) continue;
+        fprintf(stderr, "[arena] seats of %s %u, %s:", k ? "the starter" : "the host", of, when);
+        for (u32 i = 0; i < 8; i++) { u64 at = s + S_BLOCKS + of * BLOCK + i * SEAT; fprintf(stderr, " %d.%u.%d.%u", (int)(signed char)ld8(at), ld8(at + 2), (int)ld32(at + 8), ld8(at + 0x18)); }
+        fprintf(stderr, "\n");
+    }
+}
+
 /* SSBU_ARENA_TEST_STALE=1..3 (tests; from this game's second fight on): what this game has of its ring's seats is out of date when
  * the start comes: 1 the number a fighter had with the places the other way round, 2 the seat as it was before its last change,
  * 3 no such seat yet. SSBU_ARENA_TEST_FEW_SEATS=1: a start carries only the seats it has changed (as before seats_send). */
@@ -1771,7 +1786,7 @@ static void panel_look(u64 s) {
         p.on = rings > 1 ? rings : 0;
         p.in = l.in[self];
         p.busy = ld32(s + S_LIST + self * STATION + 0x70) != 6;
-        for (u32 i = 0; i < STATIONS; i++) { ArenaTally t = shown_for(s, i); p.wins[i] = (u8)t.wins; p.streak[i] = (u8)t.streak; }
+        for (u32 i = 0; i < 8; i++) { ArenaTally t = shown_for(s, i); p.wins[i] = (u8)t.wins; p.streak[i] = (u8)t.streak; }
         for (u32 i = 0; i < STATIONS; i++) p.players += l.in[i] != 0;
         for (u32 g = 0; g < p.on; g++) {
             u32 n = 0, fight = 0, ready = 0;

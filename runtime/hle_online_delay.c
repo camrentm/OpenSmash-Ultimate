@@ -195,6 +195,7 @@ static void online_match_over(void) {
     fprintf(stderr, "[net] online step: the match goes to the lobby's count of matches played (%d players, the game's own netcode)\n", n + 1);
 }
 
+void arena_seats_say(const char *when);   /* (hle_arena_groups.c) */
 /* (#686) The end of a match the game's own netcode played. In the game, the Online melee scene ends its step itself when
  * the match is done: main+0x15696e0 (and main+0x15687f0, the scene's exit) call main+0x16ce7c0 (step, 1) - "kind 2, code
  * 1" in the line below. Code 1 comes from the scene only: each of the step's own network checks (stations apart, the
@@ -521,6 +522,7 @@ HLE_WRAP(71016d7730) {
                 state, game, ld8(self + 0x43), ld8(self + 0x3C), want, calls, ld8(self), ld8(0x71052C51B0ull), ld8(0x71052C51B6ull),
                 ld8(self + 1), ld8(self + 0x5E), ld8(self + 0x63), ld16(self + 0x64));
         if (state >= 5) penalty_eval_log(state == 5 ? "state 5" : "state 6");
+        if (state < 4) { fprintf(stderr, "[net] online step: there %04x\n", ld16(self + 0x4C)); arena_seats_say("the step begins"); }
     }
     online_pads_local(self, 0);
     online_penalty_watch("online step");
@@ -678,6 +680,7 @@ HLE_WRAP(71016d7730) {
                 ses = ses ? ld64(ses + 8) : 0; ses = ses ? ld64(ses + 0x88) : 0;
                 fprintf(stderr, "[net] online step: its checks: gone check %u, players %04x, sent %04x, there %04x, loaded %04x; session check %u, trouble %u\n",
                         ld8(self + 0x39), ld16(self + 0x48), ld16(self + 0x4A), ld16(self + 0x4C), ld16(self + 0x60), ld8(self + 0x5E), ses ? ld32(ses + 0x26A9C) : 0);
+                arena_seats_say("the match's end");
             }
             if (end == 2) gn_match_end(self, state);   /* (#686: the scene's end of a match the game's own netcode played) */
         }
