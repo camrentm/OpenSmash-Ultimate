@@ -109,6 +109,8 @@ typedef struct ArenaLine {
     i32 ticket[STATIONS];
     u32 left[STATIONS][RINGS], turn;   /* when each last lost in each ring, counted in fights (0 never) */
     u32 ring, since[STATIONS], fights[STATIONS], clock;   /* (spots; ring 0: none of that) players a ring; since when each waits; fights in a row */
+    u32 met[STATIONS][STATIONS], mets;   /* when each two last fought, counted in fights (0 never) */
+    u8 last[STATIONS];   /* station + 1 of whom each just fought, until it fights again or chooses a spot by hand (0 nobody) */
     u8 locked[RINGS];   /* getting ready: nobody in or out, not even to look on */
     u8 watch;           /* spectators are on (SSBU_ARENA_WATCH=1); else who has no spot only waits, and is in no ring's fight */
 } ArenaLine;
@@ -330,8 +332,36 @@ static u32 arena_first(const ArenaLine *l, int only_next, u32 but) {   /* who ha
     return best;
 }
 static u32 arena_longest(const ArenaLine *l, u32 a, u32 b) { return l->fights[b] > l->fights[a] ? b : a; }
+/* New opponents: a ring whose two have just fought each other, and nobody waits to take the loser's spot. Two such rings
+ * exchange a player each, so that those meet who have not met for longest: four players go ab cd, ac bd, ad bc, ab cd ...
+ * One such ring by itself exchanges with one that has new opponents and has not begun. */
+static int arena_just_fought(const ArenaLine *l, u32 group) {   /* 2: each other; 1: others, and may still be moved; 0: leave them */
+    if (arena_holders(l, group) != 2 || arena_group_busy(l, group) || l->locked[group]) return 0;
+    u32 a = arena_nth(l, group, 0), b = arena_nth(l, group, 1);
+    return l->last[a] == b + 1 && l->last[b] == a + 1 ? 2 : l->last[a] && l->last[b];
+}
+static void arena_mix(ArenaLine *l, u32 rings) {
+    for (u32 turn = 0; turn < RINGS; turn++) {
+        u32 to = NO_GROUP, from = 0, stays = 0, goes = 0, late = 0, early = 0;
+        for (u32 g = 0; g < rings; g++)
+            for (u32 o = 0; o < rings; o++) {
+                int is = arena_just_fought(l, o);
+                if (o == g || arena_just_fought(l, g) != 2 || !is || (is == 2 && o < g)) continue;
+                u32 a = arena_nth(l, g, 0), b = arena_nth(l, g, 1);
+                for (u32 k = 0; k < 2; k++) {
+                    u32 x = arena_nth(l, o, k), y = arena_nth(l, o, 1 - k), p = l->met[a][x], q = l->met[b][y], hi = p > q ? p : q, lo = p > q ? q : p;
+                    if (l->last[a] == x + 1 || l->last[b] == y + 1 || l->last[x] == a + 1 || l->last[y] == b + 1) continue;
+                    if (is == 1) hi += l->mets;   /* (two that are both over: rather) */
+                    if (to != NO_GROUP && (hi > late || (hi == late && lo >= early))) continue;
+                    to = g; from = o; stays = b; goes = x; late = hi; early = lo;
+                }
+            }
+        if (to == NO_GROUP) return;
+        arena_put(l, stays, from); arena_put(l, goes, to);
+    }
+}
 /* After every change. loser: of the fight that is over (or NO_GROUP). Nobody who is busy is moved, and nobody at all but the
- * loser, who takes the loser's spot, who plays next, and who comes back to the own spot because an opponent is there. */
+ * loser, who takes the loser's spot, who plays next, who gets a new opponent (arena_mix), and who comes back to the own spot because an opponent is there. */
 static void arena_settle(ArenaLine *l, const u8 *kept, u32 ring, u32 rings, u32 loser) {
     for (u32 i = 0; i < STATIONS; i++) {   /* (one too many in a ring, or its ring is closed) */
         u32 g = arena_spot_of(l, i);
@@ -348,10 +378,14 @@ static void arena_settle(ArenaLine *l, const u8 *kept, u32 ring, u32 rings, u32 
         u32 g = arena_spot_of(l, i);
         if (g != NO_GROUP && !arena_holds(l, i) && !l->busy[i] && arena_used(l, kept, g) >= 2) arena_put(l, i, g);
     }
-    if (loser >= STATIONS || !arena_holds(l, loser) || l->busy[loser]) return;
+    if (loser >= STATIONS || !arena_holds(l, loser) || l->busy[loser]) { arena_mix(l, rings); return; }
     u32 g = l->group[loser], i = arena_first(l, 0, g);
     for (u32 k = 0; k < STATIONS; k++) if (arena_holds(l, k) && l->group[k] == g) l->fights[k]++;
-    if (i == NO_GROUP) return;
+    if (arena_holders(l, g) == 2) {
+        u32 a = arena_nth(l, g, 0), b = arena_nth(l, g, 1);
+        l->met[a][b] = l->met[b][a] = ++l->mets; l->last[a] = (u8)(b + 1); l->last[b] = (u8)(a + 1);
+    }
+    if (i == NO_GROUP) { arena_mix(l, rings); return; }
     u32 there = arena_spot_of(l, i);
     if (there == NO_GROUP) arena_sit(l, loser, g, NEXT); else arena_put(l, loser, there);
     arena_put(l, i, g);
@@ -387,6 +421,7 @@ static int arena_ask(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station, u
     } else {
         if (has != to && arena_used(l, kept, to) >= ring) return SPOT_TAKEN;
         if (arena_group_busy(l, to)) return SPOT_BUSY;
+        l->last[station] = 0;   /* (its own choice stands) */
         if (l->in[station]) arena_put(l, station, to); else kept[station] = (u8)(to + 1);
     }
     return SPOT_YOURS;
@@ -402,6 +437,13 @@ static void arena_enter(ArenaLine *l, u8 *kept, u32 ring, u32 rings, u32 station
     to = arena_spot_for(l, kept, ring, rings);
     if (to != NO_GROUP) arena_put(l, station, to);
     else arena_sit(l, station, l->in[station] ? l->group[station] : arena_watch(l, rings), NEXT);
+}
+
+/* Back from a fight with the same opponent still opposite: how long this player waits for another ring's fight, whose two then
+ * exchange with these (arena_mix). known: another ring is full (the host may be about to); fighting: its fight is on. */
+#define MIX_MS 30000u
+static int arena_holds_on(u32 foe, u32 opposite, u32 known, u32 fighting, u64 since) {
+    return foe && foe == opposite && ((fighting && since < MIX_MS) || (known && since < 3000));
 }
 
 /* A move to the other ring can cross a ready press in the old one. The moved player's screen then has a start under way
@@ -618,7 +660,8 @@ static const char *const SPOT_WORD[] = { "?", "yes", "taken", "busy", "no such r
 static struct { u32 turn, what, order, answer; u64 kept_at; } asked[STATIONS];
 static u8 kept[STATIONS];
 static u32 ask_order;
-static u32 since[STATIONS], fights[STATIONS], line_clock;   /* (ArenaLine) */
+static u32 since[STATIONS], fights[STATIONS], line_clock, met[STATIONS][STATIONS], mets;   /* (ArenaLine) */
+static u8 last_foe[STATIONS];
 static GuestFn *send_record_orig;
 static void send_record_hook(Cpu *c) {   /* (its message is at sp - 0x90, on its own stack, not yet in use) */
     u8 mark[RULE_BYTES];
@@ -725,6 +768,7 @@ static void arena_line_read(u64 s, ArenaLine *l) {
     memcpy(l->left, left, sizeof left);
     l->turn = left_turn;
     memcpy(l->since, since, sizeof since); memcpy(l->fights, fights, sizeof fights);
+    memcpy(l->met, met, sizeof met); memcpy(l->last, last_foe, sizeof last_foe); l->mets = mets;
     l->clock = line_clock; l->ring = line_ring(s); l->watch = (u8)!waits_out(s);
     for (u32 g = 0; g < RINGS; g++) {
         l->locked[g] = ready_at[g] && now - ready_at[g] < READY_MS;
@@ -768,8 +812,8 @@ static void arena_host_turn(Cpu *c, u64 s) {
         u64 at = l + i * STATION;
         u32 state = ld64(at + 8) ? ld32(at + 0x70) : 0, was = turn[i].state;
         int in = (state | 4) == 12, was_in = (was | 4) == 12;
-        if (!state) { memset(&turn[i], 0, sizeof turn[i]); memset(left[i], 0, sizeof left[i]); memset(&asked[i], 0, sizeof asked[i]); kept[i] = 0; since[i] = fights[i] = 0; }
-        if (in && !was_in) { turn[i].fought = 1; turn[i].reports = 0; turn[i].lost_at = 0; turn[i].back_at = 0; turn[i].beaten_by = NO_GROUP; }
+        if (!state) { memset(&turn[i], 0, sizeof turn[i]); memset(left[i], 0, sizeof left[i]); memset(&asked[i], 0, sizeof asked[i]); kept[i] = 0; since[i] = fights[i] = 0; last_foe[i] = 0; for (u32 k = 0; k < STATIONS; k++) met[i][k] = met[k][i] = 0; }
+        if (in && !was_in) { last_foe[i] = 0; turn[i].fought = 1; turn[i].reports = 0; turn[i].lost_at = 0; turn[i].back_at = 0; turn[i].beaten_by = NO_GROUP; }
         if (was_in && state == 6) turn[i].back_at = now;
         turn[i].state = state;
     }
@@ -849,6 +893,7 @@ static void arena_host_turn(Cpu *c, u64 s) {
             arena_settle(&line, kept, ring, rings, NO_GROUP);
         }
         memcpy(since, line.since, sizeof since); memcpy(fights, line.fights, sizeof fights);
+        memcpy(met, line.met, sizeof met); memcpy(last_foe, line.last, sizeof last_foe); mets = line.mets;
         line_clock = line.clock;
     } else arena_rotate(&line, ring, rings, loser, hold);
     memcpy(left, line.left, sizeof left);
@@ -1527,7 +1572,7 @@ static void tokens_look(Cpu *c, u64 s) {
 #define RULE_SCENE "OnlineMeleeRoomTopScene"
 #define SCENE_ROOT 0x710523cd78ull           /* (hle_fight_test.c scene_name) */
 enum { RING_EMPTY, RING_ALONE, RING_FULL, RING_READY, RING_FIGHT, RING_AWAY };
-typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine; u8 seat[RINGS][2], wait[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; seat, wait: stations + 1) */
+typedef struct Panel { u32 on, in, own, next, seen, busy, players, mine, hold; u8 seat[RINGS][2], wait[8];   /* (busy: this player is getting ready or fights; mine: the own slot, 1 + ring * 2 + seat; hold: 1 + the ring whose fight is waited for, to exchange players; seat, wait: stations + 1) */
      struct { char spot[2][80]; u32 state, own; } of[RINGS]; char line[200]; struct { char name[80]; u32 own; } watch[8]; } Panel;   /* (on: how many; in: this player has a spot or looks on; own: is with the spectators; next: and plays next; seen: how many are there) */
 static Panel panel[2];
 static volatile u32 panel_at;   /* the one to draw; the other one is written */
@@ -1658,12 +1703,26 @@ static int slot_empty(const Panel *p, float x, float y) {
     int at = arena_slot_at(p->on, x, y);
     return at && !p->seat[(u32)(at - 1) >> 1][(u32)(at - 1) & 1];
 }
+static void hold_say(u32 ring) {
+    char t[96];
+    snprintf(t, sizeof t, "New opponents when Ring %u's fight ends (or play again in %u s)", ring, MIX_MS / 1000);
+    menu_toast(t);
+}
 static void panel_look(u64 s) {
     static Panel p;
     static u8 sat[STATIONS];   /* (the slot each was in, 1 + ring * 2 + seat) */
     u8 sits[STATIONS] = { 0 };
     u32 self = s ? station_of(s, ld64(s + S_SELF)) : NO_GROUP, next = !panel_at, rings = s ? rings_now(s) : 1;
+    static u32 foe;   /* (station + 1 of whom this player fought last) */
+    static u64 back;
     memset(&p, 0, sizeof p);
+    if (self == NO_GROUP) foe = 0;
+    else if ((ld32(s + S_LIST + self * STATION + 0x70) | 4) == 12) {
+        ArenaLine l;
+        arena_line_read(s, &l);
+        for (u32 k = 0; k < 2; k++) { u32 i = arena_nth(&l, l.group[self], k); if (i != NO_GROUP && i != self) foe = i + 1; }
+        back = 0;
+    }
     if (self != NO_GROUP && !ld8(s + S_MATCH_ON) && arena_screen_up()) {
         ArenaLine l;
         u32 ring = ld8(s + S_RING), waits = 0;
@@ -1702,6 +1761,13 @@ static void panel_look(u64 s) {
         }
         if (now_ms() < set_down.until && set_down.at) sits[self] = (u8)set_down.at;   /* (on its way there) */
         memcpy(sat, sits, sizeof sat);
+        if (!p.busy && spots && p.mine && foe) {
+            u32 g = (p.mine - 1) >> 1;
+            if (!back) back = now_ms();
+            for (u32 o = 0; o < p.on; o++)
+                if (o != g && !p.hold && p.seat[o][0] && p.seat[o][1] && arena_holds_on(foe, p.seat[g][!((p.mine - 1) & 1)], 1, p.of[o].state == RING_FIGHT, now_ms() - back)) p.hold = o + 1;
+            if (p.hold && !panel[panel_at].hold && p.of[p.hold - 1].state == RING_FIGHT) hold_say(p.hold);
+        }
         for (u32 i = 0; p.on && spots && i < STATIONS; i++) {
             if (!l.in[i] || arena_spot_of(&l, i) != NO_GROUP) continue;
             int next_up = arena_next(&l, i);
@@ -1781,6 +1847,7 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
     if (rings && slots_up(now_up)) {
         pick_open = 0;
         kept_from[id] &= *buttons;
+        if (press & PLUS && now_up->hold) { hold_say(now_up->hold); kept_from[id] |= PLUS; }
         if (hand.held && !hand.back) {
             if (press & B) hand.back = now;
             else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;

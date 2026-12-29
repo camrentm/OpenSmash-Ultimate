@@ -114,6 +114,7 @@ static u8 watch = 1;
 static void blank(ArenaLine *l) { memset(l, 0, sizeof *l); memset(l->group, 0xff, sizeof l->group); memset(l->beaten_by, 0xff, sizeof l->beaten_by); l->ring = 2; l->watch = watch; }
 static int comes(ArenaLine *l, u8 *kept, u32 rings, u32 i) { int got = arena_ask(l, kept, 2, rings, i, ASK_COME); arena_enter(l, kept, 2, rings, i); return got; }
 static void busy(ArenaLine *l, u32 g, int is) { for (u32 k = 0; k < STATIONS; k++) if (l->in[k] && l->group[k] == g && (l->watch || arena_holds(l, k))) l->busy[k] = (u8)is; }
+static void begins(ArenaLine *l, u32 g) { for (u32 k = 0; k < STATIONS; k++) if (arena_holds(l, k) && l->group[k] == g) l->last[k] = 0; }
 static void spots_right(const ArenaLine *at, const u8 *kept, u32 rings, int now, int players) {
     ArenaLine l = *at;
     for (u32 g = 0; g < RINGS; g++) MUST(arena_used(&l, kept, g) <= (g < rings ? 2u : 0u));
@@ -156,7 +157,7 @@ static int spots_play(int players, u32 rings, int turns, unsigned from) {
             if (!l.in[i]) kept[i] = 0;
             break;
         case 6: if (l.in[i] && !l.busy[i] && !chance(3)) { l.in[i] = 0; l.group[i] = 0xff; } break;   /* gone */
-        case 7: case 8: if (g < rings && !fighting[g] && arena_holders(&l, g) == 2 && !arena_group_busy(&l, g)) { fighting[g] = 1; busy(&l, g, 1); } break;
+        case 7: case 8: if (g < rings && !fighting[g] && arena_holders(&l, g) == 2 && !arena_group_busy(&l, g)) { fighting[g] = 1; busy(&l, g, 1); begins(&l, g); } break;
         case 9: if (g < rings && fighting[g]) {
                 fighting[g] = 0; busy(&l, g, 0);
                 loser = chance(5) ? arena_nth(&l, g, (u32)chance(2)) : arena_longest(&l, arena_nth(&l, g, 0), arena_nth(&l, g, 1));
@@ -170,10 +171,11 @@ static int spots_play(int players, u32 rings, int turns, unsigned from) {
             MUST(l.in[k] == before.in[k]);
             if (!l.in[k]) continue;
             if (before.busy[k]) MUST(before.group[k] == l.group[k] && before.ticket[k] == l.ticket[k]);
-            if (k != loser && k != next) MUST(arena_spot_of(&before, k) == arena_spot_of(&l, k) || arena_next(&before, k));   /* (nobody else is moved) */
+            if (k != loser && k != next) MUST(arena_spot_of(&before, k) == arena_spot_of(&l, k) || arena_next(&before, k) || l.last[k]);   /* (nobody else is moved, but for a new opponent) */
             if (arena_is(&before, k) == LOOKS) MUST(arena_is(&l, k) == LOOKS);
         }
-        if (loser != NO_GROUP && next == NO_GROUP) MUST(arena_spot_of(&l, loser) == lost_in);   /* (nobody waits: both stay) */
+        if (loser != NO_GROUP && next == NO_GROUP) MUST(arena_spot_of(&l, loser) != NO_GROUP);   /* (nobody waits: a spot all the same) */
+        for (u32 k = 0, same = 0; k < rings; k++) { same += arena_just_fought(&l, k) == 2; MUST(same < 2); }   /* (never two such rings) */
         if (next != NO_GROUP) {
             u32 there = arena_spot_of(&still, next);
             trades++;
@@ -216,6 +218,35 @@ static int spots_wait(int players, u32 rings, int turns, unsigned from) {
     printf("%%d %%d\n", fights, worst);
     return 0;
 }
+/* Rounds: every full ring fights, they end in any order, nobody starts before all are back. Who met whom, the times two met
+ * again at once, and the fewest and most different opponents anybody had in the first (players - 1) rounds. */
+static int spots_mix(int players, u32 rings, int rounds, unsigned from) {
+    ArenaLine l; u8 kept[STATIONS] = {0}; u32 again = 0, was[STATIONS] = {0}, seen[STATIONS] = {0}, least = 99;
+    seed = from; blank(&l);
+    for (int i = 0; i < players; i++) { comes(&l, kept, rings, (u32)i); arena_settle(&l, kept, 2, rings, NO_GROUP); }
+    for (int r = 0; r < rounds; r++) {
+        u32 left_ = 0;
+        for (u32 g = 0; g < rings; g++) {
+            if (arena_holders(&l, g) < 2) continue;
+            u32 a = arena_nth(&l, g, 0), b = arena_nth(&l, g, 1);
+            busy(&l, g, 1); begins(&l, g); left_ |= 1u << g;
+            again += was[a] == b + 1 && was[b] == a + 1; was[a] = b + 1; was[b] = a + 1;
+            if (r < players - 1) { seen[a] |= 1u << b; seen[b] |= 1u << a; }
+            if (r < 6) printf("%%c%%c ", 'a' + (int)(a < b ? a : b), 'a' + (int)(a < b ? b : a));
+        }
+        while (left_) {
+            u32 g = (u32)chance((int)rings);
+            if (!(left_ >> g & 1)) continue;
+            left_ &= ~(1u << g); busy(&l, g, 0);
+            arena_settle(&l, kept, 2, rings, arena_nth(&l, g, (u32)chance(2)));
+            spots_right(&l, kept, rings, r, players);
+        }
+        if (r < 6) printf("/ ");
+    }
+    for (int i = 0; i < players; i++) { u32 n = (u32)__builtin_popcount(seen[i]); if (n < least) least = n; }
+    printf("| %%u %%u\n", again, least);
+    return 0;
+}
 /* what happens, a word each, and who is where after it: a letter is a player; a ring's spots, (x>2): x's, who watches ring 2;
  * then the spectators, each with the ring watched, + plays next */
 static int spots_tell(u32 rings, int n, char **w) {
@@ -231,7 +262,7 @@ static int spots_tell(u32 rings, int n, char **w) {
         else if (what == 'c') comes(&l, kept, rings, i);
         else if (what == '+') arena_enter(&l, kept, 2, rings, i);
         else if (what == '-') { l.in[i] = 0; l.group[i] = 0xff; }
-        else if (what == '*') { busy(&l, g, 1); l.locked[g] = 0; }
+        else if (what == '*') { busy(&l, g, 1); begins(&l, g); l.locked[g] = 0; }
         else if (what == 'r') { busy(&l, g, 1); l.locked[g] = 1; }                 /* getting ready */
         else if (what == '!') { busy(&l, g, 0); loser = i; }
         else if (what == '=') { busy(&l, g, 0); loser = arena_longest(&l, arena_nth(&l, g, 0), arena_nth(&l, g, 1)); }
@@ -256,6 +287,8 @@ int main(int argc, char **argv) {
     if (argv[1][0] == '-') { watch = 0; argv[1]++; }   /* (-tell: no spectators) */
     if (!strcmp(argv[1], "spots")) return spots_play(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
     if (!strcmp(argv[1], "wait")) return spots_wait(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
+    if (!strcmp(argv[1], "mix")) return spots_mix(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]));
+    if (!strcmp(argv[1], "hold")) { printf("%%d\n", arena_holds_on((u32)atoi(argv[2]), (u32)atoi(argv[3]), (u32)atoi(argv[4]), (u32)atoi(argv[5]), (u64)atoi(argv[6]))); return 0; }
     if (!strcmp(argv[1], "tell")) return spots_tell((u32)atoi(argv[2]), argc - 3, argv + 3);
     if (!strcmp(argv[1], "play")) return play(atoi(argv[2]), (u32)atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), (unsigned)atoi(argv[6]));
     if (!strcmp(argv[1], "one")) return one(argc - 4, argv + 2, argv[argc - 2], atoi(argv[argc - 1]));
@@ -533,7 +566,12 @@ class ArenaGroups(unittest.TestCase):
                 (2, "ac bc cc cw1 a* a!", "none | bc a |"),
                 (2, "ac bc cc as", "none | ab c |"),
                 (2, "ac bc a* a!", "| ab - |"),
-                (2, "ac bc cc dc ec c-", "| ab de |")):
+                (2, "ac bc cc dc ec c-", "| ab de |"),
+                (2, "ac bc cc dc a* c* a!", "| ab cd |"),            # (the other fight is on)
+                (2, "ac bc cc dc a* c* a! c!", "| ac db |"),         # (both are over: new opponents)
+                (2, "ac bc cc dc a* c* a! a* c!", "| ab cd |"),      # (they play again: nobody is moved)
+                (2, "ac bc cc dc a* a! c2 b2", "yes taken | ab cd |"),
+                (3, "ac bc cc dc a* c* a! a3 b3 c!", "yes yes | - cd ab |")):   # (their own choice stands)
             self.assertEqual(self.run_it("-tell", rings, *what.split()), after, what)
         for players in range(2, 9):
             for rings in range(2, 5):
@@ -560,9 +598,30 @@ class ArenaGroups(unittest.TestCase):
         slots = between(pad, "if (rings && slots_up(now_up)) {", "\n    kept_from[id] = 0;")   # (the slots: the game's own hand does the picking up)
         self.assertIn("else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;", slots)
         self.assertIn("if (hand.held && !hand.back) {", slots)   # (with nothing in the hand every button is the game's, + and ZR always)
-        self.assertNotIn("PLUS", slots)
+        self.assertNotIn("PLUS", slots.replace("if (press & PLUS && now_up->hold) { hold_say(now_up->hold); kept_from[id] |= PLUS; }", ""))
         self.assertNotIn("ZR", slots)
         self.assertIn("!p->busy", between(SOURCE, "static int slots_up(", "\n"))   # (the game's own fighter panels are never covered)
+
+    def test_new_opponents_every_round(self):
+        for players in range(3, 9):
+            for rings in range(1, 5):
+                for seed in range(6):
+                    said = self.run_it("-mix", players, rings, 60, seed)
+                    again, least = map(int, said.split("|")[1].split())
+                    self.assertEqual(again, 0, (players, rings, seed, said))   # (never the same two twice running)
+                    if players == 4 and rings > 1:
+                        self.assertEqual(least, 3, said)   # (all the others in three rounds)
+                        pairs = [set(r.split()) for r in said.split("|")[0].split("/")[:6]]
+                        self.assertEqual(pairs[:3], pairs[3:], said)   # (and then the same pattern again)
+                    if players % 2 == 0 and rings >= players // 2:
+                        self.assertGreaterEqual(least, players // 2, said)
+        self.assertIn("last_foe[i] = 0; turn[i].fought = 1;", SOURCE)   # (a fight that is on is not one that is over)
+
+    def test_waiting_for_the_other_fight(self):   # (foe, who is opposite, another ring full, its fight on, ms since)
+        for foe, opposite, full, fighting, since, holds in ((2, 2, 1, 1, 0, 1), (2, 2, 1, 1, 29999, 1), (2, 2, 1, 1, 30000, 0), (2, 3, 1, 1, 0, 0),
+                                                            (2, 2, 1, 0, 2999, 1), (2, 2, 1, 0, 3000, 0), (2, 2, 0, 0, 0, 0), (0, 0, 1, 1, 0, 0)):
+            self.assertEqual(int(self.run_it("hold", foe, opposite, full, fighting, since)), holds, (foe, opposite, full, fighting, since))
+        self.assertIn("if (press & PLUS && now_up->hold)", between(SOURCE, "void arena_rule_pad(", "\n}\n"))
 
     def test_a_on_an_empty_slot(self):
         pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
