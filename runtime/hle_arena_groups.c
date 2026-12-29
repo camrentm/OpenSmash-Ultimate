@@ -667,7 +667,9 @@ static u32 line_ring(u64 s) { return spots && rings_on ? ld8(s + S_RING) : 0; } 
  * which nobody ever fights, and no ring's start takes them along. A 1-on-1 arena of several rings only: any other is the game's own. */
 static int watching;
 #define WAITS RINGS
-static int waits_out(u64 s) { return spots && !watching && split && rings_on && arena_max > 1 && ld8(s + S_RING) == 2; }
+static u32 rings_now(u64 s);
+static int waits_rule(u64 s) { return spots && !watching && split && rings_on && arena_max > 1 && ld8(s + S_RING) == 2; }
+static int waits_out(u64 s) { return waits_rule(s) && rings_now(s) > 1; }   /* (one ring for now, an old game is here: the game's own line, whose players look on) */
 static void arena_with_view(Cpu *c, GuestFn *f) {
     u64 list = c->x[0], sp = c->sp, view = (sp - LIST_BYTES - 0x20) & ~0xFull;
     u8 copy[LIST_BYTES];
@@ -929,7 +931,7 @@ static void arena_line_read(u64 s, ArenaLine *l) {
     l->turn = left_turn;
     memcpy(l->since, since, sizeof since); memcpy(l->fights, fights, sizeof fights);
     memcpy(l->met, met, sizeof met); memcpy(l->last, last_foe, sizeof last_foe); l->mets = mets;
-    l->clock = line_clock; l->ring = line_ring(s); l->watch = (u8)!waits_out(s);
+    l->clock = line_clock; l->ring = line_ring(s); l->watch = (u8)!waits_rule(s);
     for (u32 g = 0; g < RINGS; g++) {
         l->locked[g] = ready_at[g] && now - ready_at[g] < READY_MS;
         for (u32 i = 0; i < STATIONS; i++) if (l->in[i] && l->group[i] == g && (ld32(s + S_LIST + i * STATION + 0x70) | 4) == 12) l->locked[g] = 0;   /* (it has begun) */
