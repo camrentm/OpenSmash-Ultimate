@@ -308,6 +308,11 @@ The Vulkan back end ([`gpu_vk.c`](../runtime/gpu_vk.c)) is chosen with `SSBU_REN
 | `SSBU_VK_DRAWN_CLEARS=1` | Whole colour clears of floating-point targets are drawn as rectangles, as the masked ones are. |
 | `SSBU_CAPTURE=<folder>` | Frames shown written as pictures; `SSBU_CAPTURE_EVERY`, `SSBU_CAPTURE_FROM`, `SSBU_CAPTURE_TO` and `SSBU_CAPTURE_MAX` say which. |
 | `SSBU_F4_AT=<fight frame>` | Direct3D 11: F4 at that frame of a test fight (`SSBU_DEBUG_MATCH` or `SSBU_DEBUG_END`): every draw of the frame to the log, the render targets it samples and the textures to `screenshots/frame_<date>`. |
+| `SSBU_HEADLESS_SIZE=<w>x<h>` | With `SSBU_HEADLESS=1`: the unseen window's size (otherwise 640x360, scaled as the screen is), for a picture of the whole screen with the overlay in it. |
+| `SSBU_ARENA_UI=<folder>` | Where the slots of an arena with several rings ([`gpu_arena_board.c`](../runtime/gpu_arena_board.c)) find the menus' font, unpacked from the player's own copy (`eb.otf`, `ub.otf`; usually `dump/arena_ui`). `0`: the plain list instead, and the chips where the game puts them. |
+| `SSBU_ARENA_GROUPS_SEATS=1` | Logs every fighter's seat as an arena fight starts. |
+| `SSBU_ARENA_TEST_STALE=1..3`, `SSBU_ARENA_TEST_FEW_SEATS=1` | For tests, in an arena with more than one fight at once: a copy of a seat that is out of date as a fight starts, in one of three ways; and a start that sends only the seats it changed, as it was before the fix. |
+| `SSBU_CAPTURE_CLIP=<seconds>` | Direct3D 11: while a file `REC` lies in the `SSBU_CAPTURE` folder, the window's picture alone, overlay included, that often (`clip_N.bmp`), for a film of a test run. |
 | `SSBU_CAPTURE_AT=<fight frame>,...` | Direct3D 11: one capture at each of these fight frames (the first frame shown at or past it), instead of `SSBU_CAPTURE_EVERY`: the same moments in runs that differ only in what they draw. |
 | `SSBU_F4_AFTER_END=<frames>` | Direct3D 11: F4 that many frames shown after a test fight's last frame (TIME!, GAME!), as `SSBU_F4_AT`. |
 | `SSBU_VK_NO_D24=1` | Vulkan: 24-bit depth buffers made 32-bit float with stencil, as on a card without D24S8 (AMD's), to check AMD's depth on another card. Run it with its own `SSBU_SHADER_CACHE`: its pipelines are new ones. |

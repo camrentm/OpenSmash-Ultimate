@@ -1,0 +1,40 @@
+/* The slots for every ring's fight, painted into one picture (gpu_arena_board.c). Places are in the screen's 1920 x 1080. */
+#pragma once
+#define ARENA_BOARD_X 520   /* (the picture's place on the screen: the game's own ring, and above it the rule's row) */
+#define ARENA_BOARD_Y 0
+#define ARENA_BOARD_W 970
+#define ARENA_BOARD_H 700
+#define ARENA_ROW_X 790
+#define ARENA_ROW_Y 6
+#define ARENA_ROW_W 690
+#define ARENA_ROW_H 80
+#define ARENA_SLOT_NEAR 72   /* (a chip let go this near to a slot's middle is meant for it) */
+typedef struct ArenaBoard {   /* (memset it first: two are compared byte by byte) */
+    unsigned rings, rule;   /* (rule: the rule's row alone, and its number) */
+    int holding, over;   /* this player's chip is in the hand; over: the slot it is at, 1 + ring * 2 + seat, or 0 */
+    int hand_x, hand_y;   /* where the game shows its hand, 0: nowhere: the slots are cut out there, for they are drawn over it */
+    struct { unsigned state, own, taken[2]; } ring[4];   /* (state: RING_EMPTY .. RING_AWAY) */
+} ArenaBoard;
+/* A slot's middle: two rings beside each other, three and four in two rows. */
+static inline void arena_slot_place(unsigned rings, unsigned ring, unsigned seat, float *x, float *y) {
+    *x = 740.f + 330.f * (float)(ring & 1) + (seat ? 68.f : -68.f);
+    *y = rings > 2 ? 350.f + 176.f * (float)(ring >> 1) : 430.f;
+}
+/* The slot at a place, 1 + ring * 2 + seat; 0: none. */
+static inline int arena_slot_at(unsigned rings, float x, float y) {
+    int at = 0;
+    float best = (float)ARENA_SLOT_NEAR * ARENA_SLOT_NEAR;
+    for (unsigned i = 0; i < 2 * rings && i < 8; i++) {
+        float sx, sy;
+        arena_slot_place(rings, i >> 1, i & 1, &sx, &sy);
+        float d = (sx - x) * (sx - x) + (sy - y) * (sy - y);
+        if (d < best) { best = d; at = (int)i + 1; }
+    }
+    return at;
+}
+/* 1 when there is something to paint it with (the player's own font). */
+int arena_board_ready(void);
+/* What it has to show now: painted by its own thread if that is something new. */
+void arena_board_show(const ArenaBoard *b);
+/* The newest picture finished (RGBA), or NULL; version changes with it. */
+const unsigned char *arena_board_picture(unsigned *version);

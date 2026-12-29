@@ -755,7 +755,10 @@ HWND display_create_window(HINSTANCE inst, const wchar_t *cls, const wchar_t *ti
     current_mode = MODE_WINDOWED;
     if (headless) {   /* (test runs: shown off every screen, never focused, so it still draws) */
         SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);   /* (no taskbar button either) */
-        SetWindowPos(h, NULL, -32000, -32000, 640, 360, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        int w = 640, ht = 360;
+        const char *size = getenv("SSBU_HEADLESS_SIZE");   /* (<w>x<h>, tests: a picture of the whole screen, overlay in it) */
+        if (size && sscanf(size, "%dx%d", &w, &ht) == 2) SetWindowLongPtrW(h, GWL_STYLE, WS_POPUP);
+        SetWindowPos(h, NULL, -32000, -32000, w, ht, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         /* (not shown: a test watchdog takes any visible window for one on screen; Direct3D draws and presents a hidden one alike) */
         SetTimer(h, 1, 500, NULL);
         InterlockedExchange(&g_la_off, 1);   /* (no loading animation off screen) */

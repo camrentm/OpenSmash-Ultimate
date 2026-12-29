@@ -6691,7 +6691,30 @@ static int capture_fight_window(void) {
 }
 
 static char capture_shown[300];   /* the window's picture to save once the overlay is drawn */
+/* SSBU_CAPTURE_CLIP=<seconds apart>: while there is a file REC in SSBU_CAPTURE's folder, the window's picture alone, overlay and all,
+ * that often (clip_N.bmp), for a film put together from them. */
+static int capture_clip(ID3D11Texture2D *window) {
+    static double every = -1;
+    static u64 last, looked;
+    static int on, n;
+    const char *dir = getenv("SSBU_CAPTURE");
+    if (every < 0) { const char *e = getenv("SSBU_CAPTURE_CLIP"); every = e ? atof(e) : 0; }
+    if (every <= 0 || !dir || !window) return 0;
+    u64 t = rt_now_ns();
+    if (t - looked > 100000000ull) {
+        char rec[1024];
+        looked = t;
+        snprintf(rec, sizeof rec, "%s/REC", dir);
+        FILE *f = fopen(rec, "rb");
+        on = f != NULL;
+        if (f) fclose(f);
+    }
+    if (!on) return 0;
+    if (t - last >= (u64)(every * 1e9)) { last = t; snprintf(capture_shown, sizeof capture_shown, "%s/clip_%05d.bmp", dir, n++); }
+    return 1;
+}
 static void capture(ID3D11Texture2D *back, ID3D11Texture2D *window) {
+    if (capture_clip(window)) return;
     static const char *dir;
     static int checked, count;
     static u64 last;

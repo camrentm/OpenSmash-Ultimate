@@ -3,6 +3,7 @@ sees it, and that nothing is hooked without the switch. No game files needed: th
 runtime's source with a made-up station list."""
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -556,7 +557,31 @@ class ArenaGroups(unittest.TestCase):
         self.assertIn("arena_enter(&line, kept,", between(SOURCE, "static void register_hook(", "\n}\n"))
         pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
         self.assertIn("if (pick_open) { stick[0] = stick[1] = stick[2] = stick[3] = 0; }", pad)
-        self.assertNotIn("ZR", pad)   # (the game's side menu)
+        slots = between(pad, "if (rings && slots_up(now_up)) {", "\n    kept_from[id] = 0;")   # (the slots: the game's own hand does the picking up)
+        self.assertIn("else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;", slots)
+        self.assertIn("if (hand.held && !hand.back) {", slots)   # (with nothing in the hand every button is the game's, + and ZR always)
+        self.assertNotIn("PLUS", slots)
+        self.assertNotIn("ZR", slots)
+        self.assertIn("!p->busy", between(SOURCE, "static int slots_up(", "\n"))   # (the game's own fighter panels are never covered)
+
+    def test_setting_a_chip_down(self):
+        down = between(SOURCE, "static int chip_down(", "\n}\n")
+        self.assertLess(down.index("why = 0"), down.index("ASK_RING + g"))   # (a taken slot, a ring in a fight: refused before anything is asked)
+        self.assertLess(down.index("state >= RING_READY"), down.index("ASK_RING + g"))
+        self.assertLess(down.index("y < 95) why = 4"), down.index("return 1;   /* (the waiting"))   # (never into the bar: the game would lose the chip)
+        self.assertIn("if (!hand.on || hand.still", between(SOURCE, "static int slots_draw(", "\n}\n"))   # (nothing over a menu or a question)
+        self.assertIn("set_down.until = 0;", between(SOURCE, "static void spots_step(", "\n}\n"))   # (the host says no: the chip goes back)
+        chip = between(SOURCE, "static void chip_hook(Cpu *c) {", "\n}\n")
+        self.assertIn("if (i == chip_self) {", chip)   # (only the own chip is ever in this hand)
+        self.assertIn("else if (moved >> i & 1) { stf(chip + 0x160, 0); stf(chip + 0x164, 0);", chip)   # (the normal arena: where the game has it)
+
+    def test_the_slots_places(self):
+        header = (ROOT / "runtime/gpu_arena_board.h").read_text(encoding="utf-8")
+        near = int(re.search(r"ARENA_SLOT_NEAR (\d+)", header)[1])
+        half, across, down = (float(re.search(what, header)[1]) for what in (r"seat \? (\d+)\.f", r"([\d.]+)f \* \(float\)\(ring & 1\)", r"([\d.]+)f \* \(float\)\(ring >> 1\)"))
+        gap = min(2 * half, across - 2 * half, down)
+        self.assertGreater(gap, 110)   # (two chips side by side do not touch: a chip is 110 across)
+        self.assertGreater(2 * near, 110)   # (all of a slot counts)
 
     def test_the_game_gets_its_buttons(self):   # (1: A, 2: B, 100: ZL. A kept from it with the picker closed: no fighter confirmed, no fight)
         for moments, seen in (("001 000 002", "1 0 2"),                       # closed: all of them
