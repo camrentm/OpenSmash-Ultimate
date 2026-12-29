@@ -1134,7 +1134,7 @@ static void stale_look(u64 s, u32 host) {
     }
 }
 static void stale_put(u64 s, u32 starter, u32 self) {
-    if (!stale || !fights_seen || self == starter) return;
+    if (!stale || stale > 3 || !fights_seen || self == starter) return;
     for (u32 i = 0; i < 8; i++) {
         u64 at = s + S_BLOCKS + starter * BLOCK + i * SEAT;
         u32 of = ld8(at);
@@ -1367,10 +1367,35 @@ static void leader_hook(Cpu *c) { in_fight(c, leader_orig); }
 /* The step's wait for "loaded" wants a word of every seat whose player is in a match, whichever match it is (the calls
  * at 0x1689380 and 0x16893b8): the other group's seats read empty there, or a second fight waits for the first one's
  * players, up to 30 s, and is then cut short. */
+/* The set-up of a fight's network step (0x16cad64..) asks here for each fighter's seat, and leaves a fighter out whose seat is
+ * empty (+ 0), no player's (+ 2) or not marked as playing (+ 0x18): "not there", and the fight is cut short on its first frame,
+ * in both games. Seen in 2 of 5 fights of ring 4, always the ring's starter. The start's own message says who fights: a
+ * fighter of it whose seat does not say so gets the seat right here, from the host's block, and a line in the log with what it
+ * was. SSBU_ARENA_TEST_STALE=4 (tests): the starter's mark is gone each time. */
+#define ARENA_STEP_SEAT 0x71016cae04ull
+static void seat_mend(Cpu *c, u64 s, u32 station, u32 seat) {
+    u32 self = station_of(s, ld64(s + S_SELF)), h = station_of(s, starter_id ? host_id : ld64(s + S_LEADER));
+    if (self == NO_GROUP || station >= 8 || arena_other(s, station) || !(ld32(s + S_MASKS) >> station & 1)) return;
+    u32 l = arena_leader_of(arena_group_of(self), h, stations_here(s));
+    if (l >= STATIONS || h >= STATIONS) return;
+    u64 is = c->x[0], at = s + S_BLOCKS + l * BLOCK + station * SEAT, from = s + S_BLOCKS + h * BLOCK + station * SEAT;
+    if (stale == 4 && station == l && is == at) st8(at + 0x18, 0);
+    if (ld8(is) == station && ld8(is + 2) == 2 && ld8(is + 0x18)) return;
+    fprintf(stderr, "[arena] the fight's set-up: station %u's seat (%u) says %d.%u.%d.%u%s, starter %u, host %u: put right\n", station, seat,
+            (int)(signed char)ld8(is), ld8(is + 2), (int)ld32(is + 8), ld8(is + 0x18), is == at ? "" : ", not the starter's own", l, h);
+    if (ld8(at) != station || ld8(at + 2) != 2) {
+        if (ld8(from) != station || ld8(from + 2) != 2) return;
+        for (u32 i = 0; i < SEAT; i += 8) st64(at + i, ld64(from + i));
+    }
+    st8(at + 0x18, 1);
+    c->x[0] = at;
+}
 static void seat_hook(Cpu *c) {
     u64 lr = c->x[30], l = c->x[0], s = arena_now();
     int waits = (lr == 0x7101689384ull || lr == 0x71016893bcull) && s && l == s + S_LIST && ld8(s + S_MATCH_ON);
+    u32 seat = (u32)c->x[2] & 0xff;
     in_fight(c, seat_orig);
+    if (lr == ARENA_STEP_SEAT && s && l == s + S_LIST && ld8(s + S_MATCH_ON)) seat_mend(c, s, ld8(c->sp + 0x18), seat);
     if (!waits || !arena_other(s, ld8(c->x[0]))) return;
     c->x[0] = l; c->x[1] = NO_GROUP; c->x[2] = NO_GROUP; c->x[30] = lr;   /* (the game's own empty seat) */
     seat_orig(c);

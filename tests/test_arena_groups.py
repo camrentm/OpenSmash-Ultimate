@@ -762,6 +762,17 @@ int main(void) {
         heard = between(SOURCE, "static void mark_heard(", "\n}\n")
         self.assertIn("if (id != ld64(s + S_LEADER) || arena_is_host(s)", heard)   # (the host's word alone)
 
+    def test_the_panels_lists_hold_eight(self):   # (they were filled for 16 stations: the flame's number was gone)
+        look = between(SOURCE, "static void panel_look(u64 s) {", "\n}\n")
+        tally = look.index("ArenaTally t = shown_for(")
+        self.assertEqual(look[look.rindex("for (", 0, tally):tally].split(")")[0], "for (u32 i = 0; i < 8; i++")
+
+    def test_a_fighter_of_the_start_message_is_there(self):   # (its seat not marked as playing: the fight was cut short at once, in both games)
+        mend = between(SOURCE, "static void seat_mend(", "\n}\n")
+        self.assertIn("arena_other(s, station) || !(ld32(s + S_MASKS) >> station & 1)", mend)   # (the own ring's fighters alone)
+        self.assertLess(mend.index("ld8(is + 0x18)) return;"), mend.index("st8(at + 0x18, 1);"))   # (a right seat stays as it is)
+        self.assertIn("if (lr == ARENA_STEP_SEAT && s && l == s + S_LIST && ld8(s + S_MATCH_ON)) seat_mend(", between(SOURCE, "static void seat_hook(Cpu *c) {", "\n}\n"))
+
     def test_an_old_game_in_the_arena_means_one_ring(self):   # (maximum, what the other says, ms here): what it is, the rings
         for given, after in (((4, 0, 1000), "1 4"), ((4, 4, 1000), "0 4"), ((4, 4, 90000), "0 4"), ((4, 0, 6000), "2 1"), ((4, 1, 90000), "2 1"), ((2, 0, 90000), "2 1")):
             self.assertEqual(self.run_it("mate", *given), after, given)
