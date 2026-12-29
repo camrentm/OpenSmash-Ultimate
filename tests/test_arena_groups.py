@@ -564,11 +564,19 @@ class ArenaGroups(unittest.TestCase):
         self.assertNotIn("ZR", slots)
         self.assertIn("!p->busy", between(SOURCE, "static int slots_up(", "\n"))   # (the game's own fighter panels are never covered)
 
+    def test_a_on_an_empty_slot(self):
+        pad = between(SOURCE, "void arena_rule_pad(", "\n}\n")
+        line = "else if (press & A && hand.on && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }"
+        self.assertIn(line, pad)   # (the checks are chip_down's: a ring in a fight refuses it too)
+        self.assertLess(pad.index("if (hand.held && !hand.back)"), pad.index(line))
+        self.assertLess(pad.index("hand.still = 0;   /* (answered)"), pad.index(line))   # (an answer to a question is no hop)
+        self.assertIn("!p->seat[", between(SOURCE, "static int slot_empty(", "\n}\n"))   # (a taken one is the game's: the own chip is picked up)
+
     def test_setting_a_chip_down(self):
         down = between(SOURCE, "static int chip_down(", "\n}\n")
         self.assertLess(down.index("why = 0"), down.index("ASK_RING + g"))   # (a taken slot, a ring in a fight: refused before anything is asked)
         self.assertLess(down.index("state >= RING_READY"), down.index("ASK_RING + g"))
-        self.assertLess(down.index("y < 95) why = 4"), down.index("return 1;   /* (the waiting"))   # (never into the bar: the game would lose the chip)
+        self.assertLess(down.index("y < 95) why = 4"), down.index("return 1;   /* (the waiting"))   # (never into the bar)
         self.assertIn("if (!hand.on || hand.still", between(SOURCE, "static int slots_draw(", "\n}\n"))   # (nothing over a menu or a question)
         self.assertIn("set_down.until = 0;", between(SOURCE, "static void spots_step(", "\n}\n"))   # (the host says no: the chip goes back)
         chip = between(SOURCE, "static void chip_hook(Cpu *c) {", "\n}\n")

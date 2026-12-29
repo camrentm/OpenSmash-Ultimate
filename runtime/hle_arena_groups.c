@@ -1440,7 +1440,7 @@ static void spots_step(Cpu *c, u64 s) {
     else if (!out_at) out_at = now;
     else if (now - out_at >= COME_MS && (watching || !came)) { want = came ? ASK_SECTION : ASK_COME; out_at = 0; }
     int sits = watching ? in && has == NO_GROUP && !arena_next(&l, self) && rings_now(s) > 1 : out_at && came && now - out_at >= COME_MS;
-    if (sits && !looked_on) menu_toast(watching ? "You are with the spectators. To play: ZL, then a free spot or \"play next\"" : arena_board_ready() ? "To play: pick up your chip and set it in a slot" : "You are out of your spot. To play: ZL, then pick a ring");
+    if (sits && !looked_on) menu_toast(watching ? "You are with the spectators. To play: ZL, then a free spot or \"play next\"" : arena_board_ready() ? "Pick up your chip and set it in the arena" : "You are out of your spot. To play: ZL, then pick a ring");
     int next_up = !watching && in && has == NO_GROUP && rings_now(s) > 1;
     if (next_up && !waited) menu_toast("Every spot is taken: you play next, after a fight");
     waited = next_up;
@@ -1648,11 +1648,15 @@ static int chip_down(const Panel *p, float x, float y) {
             else { set_down.until = now_ms() + 3000; __atomic_store_n(&my.want, ASK_RING + g, __ATOMIC_RELEASE); }
             return 1;
         }
-    } else if (y < 95) why = 4;   /* (Leave with the chip in the hand takes it off the board, and it does not come back) */
+    } else if (y < 95) why = 4;   /* (not on the bar's buttons) */
     else if (y > 200 && y < 800 && x > 1330) return 1;   /* (the waiting area and the walkway: the game's own) */
     else why = x < 470 ? 3 : 2;
     menu_toast(NO[why]);
     return 0;
+}
+static int slot_empty(const Panel *p, float x, float y) {
+    int at = arena_slot_at(p->on, x, y);
+    return at && !p->seat[(u32)(at - 1) >> 1][(u32)(at - 1) & 1];
 }
 static void panel_look(u64 s) {
     static Panel p;
@@ -1780,7 +1784,9 @@ void arena_rule_pad(u32 id, u64 *buttons, i32 stick[4]) {
         if (hand.held && !hand.back) {
             if (press & B) hand.back = now;
             else if (press & A && !chip_down(now_up, hand.x, hand.y)) kept_from[id] |= A;
-        } else if (press & A && hand.y < 95) hand.still = 1;   /* (the bar's buttons ask something) */
+        } else if (hand.still && press & (A | B)) hand.still = 0;   /* (answered) */
+        else if (press & A && hand.on && slot_empty(now_up, hand.x, hand.y)) { chip_down(now_up, hand.x, hand.y); kept_from[id] |= A; }   /* (without the chip in the hand: it goes there by itself) */
+        else if (press & A && hand.y < 95) hand.still = 1;   /* (the bar's buttons ask something) */
         else if ((stick[0] > 16384 || stick[0] < -16384 || stick[1] > 16384 || stick[1] < -16384) && now - hand.moved > 300 && now - pushed[id] > 300 &&
                  hand.x > 60 && hand.x < 1860 && hand.y > 60 && hand.y < 1020) hand.still = 1;   /* (the stick moves something else) */
         if (stick[0] <= 16384 && stick[0] >= -16384 && stick[1] <= 16384 && stick[1] >= -16384) pushed[id] = now;
