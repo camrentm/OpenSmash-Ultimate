@@ -649,6 +649,7 @@ static class Program
         if (ArenaChecks.Fake(args) is int fakeArena) return fakeArena;   // (this program standing in for SSBU-Arena.exe: ArenaChecks.cs)
         if (GameLogChecks.Fake(args) is int fakeGame) return fakeGame;   // (this program standing in for the game: GameLogChecks.cs)
         GameLogChecks.Run(Check);   // (0.6.4: play.log on a slow disk, GameLogChecks.cs)
+        if (args.Length == 3 && args[0] == "--replay-script") { var match = OpenSmash.Core.Arena.ReplayFile.Read(args[1]); OpenSmash.Core.Arena.ReplayScript.Write(match, args[2]); Console.WriteLine(OpenSmash.Core.Arena.ReplayScript.Match(match) ?? "no names for its fighters or its stage"); return 0; }   // (a recorded match for SSBU_REPLAY)
         if (args.Length == 2 && args[0] == "--replay") { ReplayChecks.Small(args[1]); return 0; }   // (writes the match arena/replay5.ssbv is made from)
         await SetupReportChecks.Run(Check);   // (v0.5.5: SetupReportChecks.cs)
         await BetaChecks.Run(Check);   // (0.6.4: a pre-release's own data, BetaChecks.cs)

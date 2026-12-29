@@ -82,6 +82,7 @@ extern u64 gpu_stat_batches, gpu_stat_lists, gpu_stat_draws, gpu_stat_dispatches
 u64 present_frames(void);
 void movie_test_start(void);   /* (hle_movie_skip.c) SSBU_SKIP_MOVIES, SSBU_SEQ's mark movie */
 void test_fight_start(void);   /* (hle_fight_test.c) SSBU_FIGHT_HASH, SSBU_DETERMINISTIC, SSBU_DEBUG_MATCH... */
+void replay_start(void);       /* (hle_replay.c) SSBU_REPLAY: a recorded match played back */
 void gfx_report_compiles(void (*line)(const char *text));
 void gfx_status_lines(void);
 int gfx_warm_shaders_main(const char *dir, const char *arg);   /* (gpu_d3d11.c, macos/gpu_metal_ready.h: ssbu --warm-shaders) */
@@ -3088,6 +3089,7 @@ int main(int argc, char **argv) {
         h264_open_ahead(folder);
     }
     test_fight_start();
+    replay_start();
 #ifndef _WIN32
 #ifndef __APPLE__
     void gfx_nv_cache_early(void);   /* (gpu_d3d11.c, #638: NVIDIA's driver cache path before SDL loads the Vulkan driver) */
