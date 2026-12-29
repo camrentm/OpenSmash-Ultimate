@@ -1,0 +1,64 @@
+# Arenas with several rings: handoff (29 December 2026)
+
+Branch `claude/arena-groups-trial`. One Battle Arena with up to four rings, a 1-on-1 in each at the same time, all on
+rollback. It is a trial, on only with `SSBU_ARENA_GROUPS=1`.
+
+## What works (tried on one PC, over 127.0.0.1)
+
+- The rule "Max fights at once" on the Create Arena screen (ZL), 1 to 4.
+- Everybody keeps the game's own chip and sets it in a ring's slot; new opponents once everybody is back.
+- Win counts on the chips, a flame with the number from three wins in a row.
+- The chips glide to their new places at the game's own speed; the return shows everybody, and no ring says "Not started".
+- Six games in three rings with Ice Climbers, Olimar, Steve, Pokemon Trainer, Kirby and Rosalina: 9 fights without lag, all
+  in sync, all results and win counts right. 6 fights with 120 ms, 1 % loss and 5 ms jitter: all in sync, 5 with the right
+  result, 1 stuck (below). About 37 more sudden deaths with that lag: none stuck, none out of sync.
+
+## Open
+
+1. **A sudden death can get stuck** (once in some 40, with lag). Both of the arena host's messages 0xc0 never reached the
+   ring's other game; both stand for 30 s and the fight has no result. Why they get lost is not known. The last code commit
+   says the word again after a second (`waits_again`, `wait_repeat` in `runtime/hle_arena_groups.c`). It builds and the
+   source tests pass, but **no fight has been played with it**. To try it: `SSBU_ARENA_TEST_LOSE_THERE=1` on two games of
+   the stand loses the first messages on purpose; every sudden death must still go on. Then play the six fighters again
+   with lag.
+2. A ready ring that did not start, seen in two old runs only, cause not known. The log says what holds a start back.
+3. One single black picture on a return, cause not known.
+4. `tests/test_rb_shadow_drop.py` can fail on a busy PC: its second thread may not have started within 3 ms and then counts
+   no writes. Rollback is not at fault. Waiting for the first write would cure it; the test is unchanged.
+5. Spectating is for later (`SSBU_ARENA_WATCH=1`).
+6. Never tried: the real internet, two PCs, Linux, a Mac, a renderer other than Direct3D 11.
+
+## Build and tests
+
+    python tools/recomp.py all dump/exefs --out build --jobs 12 --game-dll
+    python -m unittest tests.test_arena_groups
+
+`art_next.sh` builds and runs 13 test files; `final.sh` adds the rollback ones.
+
+## What another PC needs
+
+- Its own game files (13.0.5) in `dump/`, as for any build. Nothing of the game is on this branch.
+- The pictures and fonts of the slots in `dump/arena_ui`, made there from the PC's own game files with `unpack.py`.
+- Python with Pillow and numpy; Git Bash for the `.sh` files.
+- For the stand: `pad/livepad.c` built as `build/xinput1_4.dll` (a test pad; take it out again before playing), and a save.
+
+## The stand: several games on one PC
+
+The scripts were written for `C:/OpenSmash/arena-groups` (this repository) with this folder's files in
+`C:/OpenSmash/arena-groups-lab` beside it. **Change these paths first**, and in `run.py` also `SAVE` (a save to copy from)
+and the marker files of another project it waits for. They start a private lobby on 127.0.0.1 only.
+
+    NOBUILD=1 N=6 MAX=3 SCRIPT=stay.sh MORE="SSBU_NET_SIM=120,1,5" bash demogo.sh <run>    # six games in an arena, ~6 minutes
+    bash fight6.sh <run> <rounds> <game:column.row> ...   # picks fighters, then fights with specials
+    TIE=178 bash tie6.sh <run> <rounds>                   # every fight ends in a sudden death
+    python shortfights.py 6 45                            # fights of 45 s (then TIE=72)
+    python rbcmp.py <run>                                 # were the pairs in sync?
+    touch runs/<run>/DONE                                 # closes the games
+
+Fighter places: Kirby 6.0, Ice Climbers 4.1, Pokemon Trainer 1.3, Olimar 6.3, Rosalina 2.4, Steve 6.6. `css.py` finds the
+hand by a small picture `t/chip.png` (the "P1" chip), which has to be cut from a screenshot of the PC's own game.
+A laptop that goes to sleep during a run disconnects everybody.
+
+## What stays on the laptop
+
+Films, pictures, logs, saves, the unpacked fonts and portraits, builds and game files.
