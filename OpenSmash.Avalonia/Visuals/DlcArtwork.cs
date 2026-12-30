@@ -32,7 +32,7 @@ public sealed partial class ClassicSurface
 
     void PaintDlcSettings(Graphics g, int W, float x, float cw)
     {
-        float s = _s, top = SettingsSide ? SideTop(W) : (W < TabsNarrow * s ? 184 : 172) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
+        float s = _s, top = SettingsSide ? SideTop(W) : (HeaderH + (W < TabsNarrow * s ? 120 : 108)) * s, w = Math.Min(cw, 900 * s), bh = 46 * s; x += (cw - w) / 2;
         ReadDlc();
         int n = _dlc.Count; bool failed = _dlcFailed && !DlcBusy;
         string title = DlcBusy ? "Reading the DLC…" : failed ? "Could not read the DLC" : n == 0 ? "No DLC on" : n == 1 ? "1 DLC package on" : UiLocale.Format("{0} DLC packages on", n);

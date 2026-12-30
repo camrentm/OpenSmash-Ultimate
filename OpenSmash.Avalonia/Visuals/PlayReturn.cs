@@ -17,11 +17,12 @@ public sealed partial class ClassicSurface
     void ForgetPlayWay(string view) { if (_playWay != null && PartOf(view) != PartOf(_playWay.View)) _playWay = null; }
 
     // Where back leads now. In Settings only from the category that was opened, or from the list of categories.
-    bool LeadsToPlay => _playWay is { } way && !IsInstaller && !HasPrompt && way.View == _view && (_view != "settings" || InColumn || !_settingsOpen || way.Tab == _settingsTab);
+    bool LeadsToPlay => _playWay is { } way && !IsInstaller && !HasPrompt && way.View == _view && (way.Menu != Hub || InGame) && (_view != "settings" || InColumn || !_settingsOpen || way.Tab == _settingsTab);
     bool BackToPlay()
     {
         if (!LeadsToPlay) return false;
         var way = _playWay!;
+        if (way.Menu == Hub) { Navigate(Hub); return true; }   // (Hub.cs)
         Navigate("play");
         if (RankedShown) ActionRequested?.Invoke("arena:look");   // (its settings may have moved or removed it: MainWindow.Arena.cs)
         if (MenuOf(way.Menu, PlayMenus()) != null)
@@ -32,5 +33,5 @@ public sealed partial class ClassicSurface
         InvalidateVisual();
         return true;
     }
-    void GoBack() { if (BackToPlay()) return; if (InGame && ParentView == "play") LeaveForGame(); else Navigate(ParentView); }   // (InGame.cs)
+    void GoBack() { if (!BackToPlay()) Navigate(ParentView); }
 }

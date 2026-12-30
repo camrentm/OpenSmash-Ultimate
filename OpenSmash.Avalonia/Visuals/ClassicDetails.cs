@@ -57,7 +57,7 @@ public sealed partial class ClassicSurface
         ModsRefilter(true);e.Handled=true;
     }
     static readonly string[] ModActionIds=["act:add","act:check"];   // (the buttons over the list, in the order the keys walk them)
-    float ModListTop=>(PresetNote()==""?268:296)*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
+    float ModListTop=>(HeaderH+(PresetNote()==""?204:232))*_s;   // (PresetsArtwork.cs: a line over the list while a preset is on)
     float ModListView=>Math.Max(2,MathF.Floor((ClientSize.Height-(StatusH+12)*_s-ModListTop)/_s/38))*38;   // (whole rows)
     System.Drawing.Size ClientSize=>new((int)Math.Round(Bounds.Width*_pixelScale),(int)Math.Round(Bounds.Height*_pixelScale));
     string _storageText="",_updateState="",_updateMessage="",_updateDetail="",_updateLocal="",_updateHead="";
@@ -76,7 +76,7 @@ public sealed partial class ClassicSurface
     void PaintDetails(Graphics g,int W,int H)
     {
         PageSeen();   // (ModsArtwork.cs)
-        if(_view=="play")PaintPlayPage(g,W,H);else if(_view==ModsHome)PaintModsHome(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else if(_view==DownloadsPage)PaintDownloads(g,W,H);else PaintMods(g,W,H);
+        if(_view=="play")PaintPlayPage(g,W,H);else if(_view==ModsHome)PaintModsHome(g,W,H);else if(_view==Hub)PaintHub(g,W,H);else if(_view=="settings")PaintSettings(g,W,H);else if(_view=="profile")PaintProfile(g,W,H);else if(_view=="replay")PaintReplay(g,W,H);else if(_view=="news")PaintNews(g,W,H);else if(_view=="rooms")PaintRooms(g,W,H);else if(_view=="setup_modding")PaintSetupModding(g,W,H);else if(_view=="mods_browser")PaintMarketplace(g,W,H);else if(_view=="presets")PaintPresets(g,W,H);else if(_view==DownloadsPage)PaintDownloads(g,W,H);else PaintMods(g,W,H);
         if(_view=="mods"&&ModsHeld&&_modBar==""&&_sel>=ModActionCount&&_modPart!="remove"&&_modPart!="folder")_help=PresetNote();   // (PresetsArtwork.cs: why nothing can be switched now)
     }
     Rectangle _editFitted;

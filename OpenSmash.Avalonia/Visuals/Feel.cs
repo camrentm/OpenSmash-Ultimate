@@ -113,7 +113,7 @@ public sealed partial class ClassicSurface
     /// <summary>L / R and Page Up / Page Down: the page before or after this one in the top bar</summary>
     bool StepTopBar(Key key)
     {
-        if (key is not (Key.PageUp or Key.PageDown)) return false;
+        if (InGame || key is not (Key.PageUp or Key.PageDown)) return false;
         int at = Array.IndexOf(TopPages, _view switch { "rooms" => "settings", "replay" => "profile", ModsHome or "mods_browser" or "setup_modding" or "presets" or DownloadsPage => "mods", _ => _view }), to = at + (key == Key.PageUp ? -1 : 1);
         if (at < 0) return false;
         if (to < 0 || to >= TopPages.Length) { _navBump = (Now, to < 0 ? -1 : 1); EdgeSound(key); return true; }

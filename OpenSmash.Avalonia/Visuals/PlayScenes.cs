@@ -104,7 +104,7 @@ public sealed partial class ClassicSurface
     }
 
     // The mark of a choice in a menu.
-    static string ItemMark(PlayItem item) => (item.Icon ?? item.Id) is var id ? id[(id.IndexOf(':') + 1)..] switch
+    static string ItemMark(PlayItem item) => item.Icon is { } icon && icon.StartsWith("mark:") ? icon[5..] : (item.Icon ?? item.Id) is var id ? id[(id.IndexOf(':') + 1)..] switch
     {
         "vanilla" or "mods" or "play" or "arena" => "play",
         "vanilla:room" or "mods:room" or "room" => "room",

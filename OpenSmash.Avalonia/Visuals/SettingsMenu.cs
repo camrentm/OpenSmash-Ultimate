@@ -140,7 +140,7 @@ public sealed partial class ClassicSurface
         PaintSectionHead(g, "Settings");
         var tiles = SettingsTiles();
         int n = tiles.Length, cols = _settingsTileCols = wide < 900 ? 1 : 2, rows = (n + cols - 1) / cols;
-        float top = 148, bottom = 720 - StatusH, colGap = 46, rowGap = cols == 1 ? 20 : rows > 3 ? 22 : 31;
+        float top = HeaderH + 84, bottom = 720 - StatusH, colGap = 46, rowGap = cols == 1 ? 20 : rows > 3 ? 22 : 31;
         float w = cols == 1 ? Math.Min(620, wide - 84) : Math.Min(486, (wide - 2 * 60 - colGap) / 2), h = Math.Min(cols == 1 ? 72 : 132, (bottom - top - 56 - rowGap * (rows - 1)) / rows);
         float x0 = (wide - w * cols - colGap * (cols - 1)) / 2, y0 = top + (bottom - top - h * rows - rowGap * (rows - 1)) * .42f;
         int chosen = Array.FindIndex(tiles, t => TileId(t) == _hover); if (chosen < 0) chosen = SettingsTileAt(); else _settingsTab = tiles[chosen];

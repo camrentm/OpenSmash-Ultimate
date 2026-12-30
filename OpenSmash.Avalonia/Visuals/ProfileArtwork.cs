@@ -105,7 +105,7 @@ public sealed partial class ClassicSurface
         ProfileSelect(tabs, me, narrow);
         float split = ProfileSplit(W), margin = (narrow ? 30 : 40) * s;
         g.DrawImage(PageImage("profile:" + (int)split, W, top, bottom, q => PaintProfileField(q, W, top, bottom, split, c)), new RectangleF(0, top, W, bottom - top));
-        PaintCorner(g, "Profile", "person", top);
+        PaintCorner(g, "Profile", "person", top, InGame ? c : null, Hov("nav:back", _hover == "nav:back")); if (InGame) AddHit("nav:back", 0, top, 66 * s, 46 * s);
         if (split > 0)
         {
             CardShows();

@@ -297,7 +297,7 @@ public sealed partial class ClassicSurface
         double s = size.Height / 720;
         // Original PaintModsBrowser rounds in physical pixels before assigning bounds.
         double scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        double y = Math.Round(176 * s * scale) / scale;
+        double y = Math.Round((HeaderH + 112) * s * scale) / scale;
         _marketplace?.Arrange(new Rect(0, y, Math.Max(1, size.Width), Math.Max(1, size.Height - y - Math.Round(StatusH * s * scale) / scale - 1 / scale)));
     }
 
@@ -308,7 +308,7 @@ public sealed partial class ClassicSurface
         _help = UiLocaleText(_marketplaceError.Length > 0 || _marketplaceHelp == "" ? "Powered by GameBanana" : _marketplaceHelp);
         if (_marketplaceError.Length > 0)
         {   // (the slab that the page itself shows when GameBanana does not answer)
-            float y = 206 * s, w = W - 2 * x, h = 112 * s;
+            float y = (HeaderH + 142) * s, w = W - 2 * x, h = 112 * s;
             var st = PushModsIn(g, 1);
             RowPlate(g, "mods", x, y, w, h, false);
             Poly(g, PillYellow, (x, y), (x + 18 * s, y), (x + 8 * s, y + h), (x, y + h));
@@ -319,7 +319,7 @@ public sealed partial class ClassicSurface
         }
         // The places of what the page brings, until the web view is there (and while a question hides it): where its own search,
         // kinds and cards will be, with the light that runs over them while they load.
-        float u = (H - (176 + StatusH + 1) * s) / 503, top = 176 * s, gap = 18 * u;
+        float u = (H - (HeaderH + 112 + StatusH + 1) * s) / 503, top = (HeaderH + 112) * s, gap = 18 * u;
         float pad = Math.Clamp(96 - (1000 - W / u) * .18f, 28, 96) * u, wide = W - 2 * pad, run = (float)(Now * 1.1 % 1.6) - .3f;
         void Place(float px, float py, float pw, float ph, Color c) { using var b = new SolidBrush(A(c)); g.FillRectangle(b, px, py, pw, ph); }
         Color edge = Color.FromArgb(255, 160, 210, 228), fill = Color.FromArgb(255, 240, 249, 253), dark = ModOff;

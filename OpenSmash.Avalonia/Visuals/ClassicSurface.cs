@@ -75,7 +75,9 @@ public sealed partial class ClassicSurface : Control
     bool Busy => GameShut || ModsRunning || OperationRunning || _setupModding || _running;
     // The room left and right of a page, in 1/720 of the height; less in a window narrower than the launcher's own 16:9.
     float Gutter=>Math.Clamp(96-(1000-ClientSize.Width/_s)*.18f,28,96);
-    const float HeaderH=64, StatusH=48, ContentTop=164;
+    const float StatusH=48;
+    // (the top bar. In the game there is none, and every page begins at the picture's upper edge: InGame.cs)
+    float HeaderH=>InGame&&!IsInstaller?0:64;float ContentTop=>HeaderH+100;
     readonly List<ModInfo> _mods=[];
     readonly Dictionary<(int,int),Font> _fontCache=new();
     readonly Dictionary<(string,int),GraphicsPath> _pathCache=new();
@@ -251,14 +253,14 @@ public sealed partial class ClassicSurface : Control
         if(_view=="play"&&view!="play"&&!IsInstaller)_playWas=_playOpen!=""?"play:open:"+PanelOf(_playOpen):PlayChoices.ElementAtOrDefault(_sel)??"";   // (coming back starts where one left)
         if(_view=="mods"&&view!="mods")_modWas=_modBar==""&&_sel>=ModActionCount&&_modLines.ElementAtOrDefault(_sel-ModActionCount) is{Names.Length:>0} left?left.Names[0]:"";
         if(view!="mods")ModsFilterOff();
-        HomeLeft(view);PresetsEnter(view);   // (ModsMenu.cs, PresetsArtwork.cs)
+        HomeLeft(view);HubLeft(view);PresetsEnter(view);   // (ModsMenu.cs, Hub.cs, PresetsArtwork.cs)
         _playOpen=_playFrom="";_roomAsking=null;ForgetPlayWay(view);   // (Play opens on its panels: PlayArtwork.cs)
         _openDropdownKey=null;   // (a list left open on one page kept the keys of the next)
         if(view=="setup")SetupFrom(_view);if(_view!=view)_sel=0;   // (a row picked on one page is not a row on the next: a Settings row index left on Mods counted as a picked mod)
         ReplayLeave(view);   // (ReplayArtwork.cs)
         if(view=="play"&&_view!="play"&&Array.IndexOf(PlayChoices,_playWas) is >0 and var panel)_sel=panel;
         else if(view=="play"&&_view!="play"&&_playWas==""&&!RankedShown)PickLastPlayed();   // (not on a card that has nothing to play here yet)
-        if(view==ModsHome&&_view!=view)_sel=Math.Max(0,Array.FindIndex(ModsHomeMenu().Items,i=>i.Id==_homeWas));
+        if(view==ModsHome&&_view!=view)_sel=Math.Max(0,Array.FindIndex(ModsHomeMenu().Items,i=>i.Id==_homeWas));if(view==Hub)_sel=HubAt;   // (Hub.cs)
         KeepPage(view);   // (PageWipe.cs)
         if(_view=="profile"&&view!="profile")Community.Error="";   // (what went wrong has been read)
         if(view=="settings"){_sideColumn=_view is not ("rooms" or "setup");if(_sideColumn)_settingsOpen=SettingsSide;(_settingsPageAt,_optId)=(-10,"");}   // (its tiles; a page under one of its pages goes back to that page: SettingsMenu.cs)
@@ -368,7 +370,7 @@ public sealed partial class ClassicSurface : Control
         {
             PaintDetails(g,W,H);
             g.Restore(whole);PaintWipe(g,W,H);   // (PageWipe.cs)
-            ReplayAway(g,StatusH,()=>PaintHelpBar(g,W,H));PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs; ReplayAway: ReplayControls.cs)
+            ReplayAway(g,StatusH,()=>PaintHelpBar(g,W,H));PaintSettingsCorner(g,W,H);PaintStatus(g,W,H);PaintStarting(g,W,H);if(!InGame)using(OnBlack())PaintHeader(g,W,H);   // (PaintStarting: GameStart.cs; ReplayAway: ReplayControls.cs)
         }
         PaintQuestions(g,W,H);   // (Questions.cs)
         PaintFolders(g,W,H);PaintBoard(g,W,H);PaintSetupOpening(g,W,H);KeepFocus();   // (PadBoard.cs, PadMenu.cs)
@@ -414,7 +416,7 @@ public sealed partial class ClassicSurface : Control
     // (px, py: in the picture's own points. The game's mouse comes here too: InGame.cs)
     void PointedAt(Avalonia.Point p,float px,float py)
     {
-        _hover=HitAt(p);_pointerAt=new(px,py);if(_view is "play" or ModsHome&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
+        _hover=HitAt(p);_pointerAt=new(px,py);if(_view is "play" or ModsHome or Hub&&!IsInstaller&&!HasPrompt)PlayPointed(_hover);   // (PlayArtwork.cs)
         if(_pressed is "modscroll" or "setscroll")ScrollDetailsTo(py);
         if(_pressed.StartsWith("vol:"))DragLevel(px);
         DragStickSlider(_pressed,px); // (a stick's sliders: StickArtwork.cs)
@@ -521,7 +523,7 @@ public sealed partial class ClassicSurface : Control
         if(ReplayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (ReplayArtwork.cs)
         if(e.Key==Key.Escape&&PresetsStepOut()){e.Handled=true;return;}   // (PresetsArtwork.cs)
         if(e.Key==Key.Escape&&_modal==null&&!IsInstaller&&_view=="news"&&!HasPrompt&&NewsBack()){e.Handled=true;return;}   // (Escape leaves the opened post first)
-        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;if(!dismissed.BackIsYes)dismissed.Waits=false;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();TellLate();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&_view!="play")GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
+        if(e.Key==Key.Escape) { if(_modal!=null){var dismissed=_modal;if(!dismissed.BackIsYes)dismissed.Waits=false;_modal=dismissed.Under;if(!dismissed.BackIsYes)dismissed.OnNo?.Invoke();TellLate();}else if(!IsInstaller&&_view=="play"&&_playOpen!=""&&!HasPrompt)HandlePlayKey(e.Key);else if(!IsInstaller&&(_view!="play"||InGame))GoBack();InvalidateVisual();e.Handled=true;return; }   // (one Escape, one page up)
         if(_modal!=null){if(HandleFocusKey(e.Key))InvalidateVisual();else if(e.Key==Key.Enter){if(_modal is{No:"",Mid:""})Activate("modal:yes");else ShowFocus();}e.Handled=true;return;}   // (one that only tells something: Enter closes it)
         if(EndKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PcKeys.cs)
         if(FindKey(e)){e.Handled=true;InvalidateVisual();return;}   // (PcKeys.cs)
@@ -529,7 +531,7 @@ public sealed partial class ClassicSurface : Control
         if(!IsInstaller&&_view=="presets"&&!HasPrompt&&HandlePresetsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PresetsArtwork.cs)
         if(!IsInstaller&&_view==DownloadsPage&&!HasPrompt&&HandleDownloadsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (DownloadsArtwork.cs)
         if(CodeOpen&&!HasPrompt&&(e.Key==Key.V&&(e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0||e.Key==Key.Insert&&e.KeyModifiers==KeyModifiers.Shift)){RoomPaste();e.Handled=true;return;}   // (PlayRoom.cs)
-        if(!IsInstaller&&_view is "play" or ModsHome&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
+        if(!IsInstaller&&_view is "play" or ModsHome or Hub&&!HasPrompt&&HandlePlayKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (PlayArtwork.cs)
         if(!IsInstaller&&_view=="news"&&!HasPrompt&&HandleNewsKey(e.Key)){e.Handled=true;InvalidateVisual();return;}   // (NewsArtwork.cs)
         if(!IsInstaller&&!HasPrompt&&!StartingGame&&StepTopBar(e.Key)){e.Handled=true;InvalidateVisual();}   // (Feel.cs)
     }
@@ -557,10 +559,12 @@ public sealed partial class ClassicSurface : Control
         else if(id=="jobs:+")_jobs=Math.Min(64,_jobs+1);
         else if(ActivatePlayHit(id)) { }   // (PlayArtwork.cs)
         else if(ActivateNews(id)||ActivateProfile(id)||ActivateReplay(id)) { }   // (NewsArtwork.cs, ProfileArtwork.cs, ReplayArtwork.cs)
+        else if(id=="nav:back"&&HubShown)LeaveForGame();   // (InGame.cs)
         else if(id=="nav:back"&&BackToPlay()){}   // (PlayReturn.cs)
-        else if(id=="nav:back"&&_view=="settings"&&_settingsOpen)CloseSettingsPage();
-        else if(id=="nav:back"&&_view=="settings")OpenPlayPage();
+        else if(id=="nav:back"&&_view=="settings"&&_settingsOpen&&!InColumn)CloseSettingsPage();
+        else if(id=="nav:back"&&_view=="settings"&&!InGame)OpenPlayPage();
         else if(id=="nav:back")Navigate(ParentView);
+        else if(ActivateHub(id)){}   // (Hub.cs)
         else if(id=="nav:mods"){_playWay=null;Navigate(ModsHome);}
         else if(id=="hub:mods")Navigate("mods");   // (ModsMenu.cs)
         else if(id is "nav:news" or "nav:settings" or "nav:profile"){_playWay=null;Navigate(id[4..]);}
@@ -668,5 +672,5 @@ public sealed partial class ClassicSurface : Control
     void AddHit(string id,float x,float y,float w,float h)=>_hits.Add((id,new(x,y,w,h)));
     void Hit(string id,float x,float y,float w,float h)=>AddHit(id,x,y,w,h);
     /// <summary>where Back and Esc go from a page</summary>
-    string ParentView=>_view switch{"mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage=>ModsHome,"rooms"=>"settings","replay"=>"profile",_=>"play"};
+    string ParentView=>_view switch{"mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage=>ModsHome,"rooms"=>"settings","replay"=>"profile",_=>InGame?Hub:"play"};
 }

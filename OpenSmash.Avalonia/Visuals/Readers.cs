@@ -121,7 +121,7 @@ public sealed partial class ClassicSurface
         if (!_keys && !InColumn && _cant.ContainsKey(_hover)) return _hover;   // (a grey row is never the selected one, but it can be gone to and read)
         switch (_view)
         {
-            case "play" or ModsHome: return _playSel;
+            case "play" or ModsHome or Hub: return _playSel;
             case "news": return _newsOpen ? _hover is "news:before" or "news:after" ? _hover : _newsOk || !NewsHasButton ? "news:ok" : "news:open" : "news:" + _newsSel;
             case "presets": return _presetFocus;
             case DownloadsPage: return _dlFocus;
@@ -226,7 +226,7 @@ public sealed partial class ClassicSurface
                 if (id == "play:open:" + menu.Id) return (Joined(T(menu.Title), T(menu.Help)), button, null);
                 if (menu.Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } item) return (T(item.Label), button, null);
             }
-        if (HomeShown && !HasPrompt && ModsHomeMenu().Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } way) return (T(way.Label), button, null);
+        if ((HomeShown || HubShown) && !HasPrompt && (HubShown ? HubMenu() : ModsHomeMenu()).Items.FirstOrDefault(i => i.Id == id) is { Id.Length: > 0 } way) return (T(way.Label), button, null);
         bool? on = id.StartsWith("comp:tab:") ? (_boardTab == "" ? _profTab : _boardTab) == of[2] : id.StartsWith("setup:tab:") ? n == _setupTab : null;
         if (id.StartsWith("ps:mod:") || id.StartsWith("dl:job:") || id.StartsWith("dl:done:")) return (_saysOf.GetValueOrDefault(id, ""), list, null);
         if (id.StartsWith(PickRow)) return (_saysOf.GetValueOrDefault(id, ""), tick, _saysOn.Contains(id));   // (PresetPicker.cs)
@@ -256,7 +256,7 @@ public sealed partial class ClassicSurface
             "replay" when _replay is { Frames.Count: > 0 } r => Sentences([T("Replay"), Joined([.. r.Players.Select((p, i) => Joined(ReplayName(r, i), FighterOf(p)))]), OpenSmash.Core.Arena.ReplayNames.Stage(r.Stage), _replayPlays ? "" : ReplayLength(ReplayFrameNow) + " / " + ReplayLength(r.Frames.Count)]),
             "replay" => Sentences([T("Replay"), T(_replayTrouble)]),
             "presets" => T("Presets"), "mods_browser" => T("Browse mods"), "setup_modding" => T("Plugins"), DownloadsPage => T("Downloads"),
-            ModsHome => T("Mods"),
+            ModsHome => T("Mods"), Hub => "OpenSmash",
             "mods" => Joined(T("Your mods"), _mods.Count == 1 ? T("1 mod") : UiLocale.Format("{0} mods", _mods.Count)),
             "profile" => Sentences(new[] { T("Profile"), Community.SignedIn ? Community.Me?.Username ?? "" : "", T(Community.Error) }.Concat(Leaders())),
             _ => "",

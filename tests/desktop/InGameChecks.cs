@@ -4,6 +4,7 @@ using System.Reflection;
 using Avalonia.Input;
 using Avalonia.Threading;
 using OpenSmash;
+using OpenSmash.Core;
 using OpenSmash.Launcher;
 using OpenSmash.Visuals;
 using Place = OptionEdgeChecks.Place;
@@ -19,7 +20,7 @@ static class InGameChecks
     {
         if (OperatingSystem.IsMacOS()) return;   // (not there yet)
         temporary = Path.Combine(temporary, "in-game"); Directory.CreateDirectory(temporary); Failed.Clear();
-        foreach (var part in new Action<string>[] { Pages, Replays, Carried, Choices })
+        foreach (var part in new Action<string>[] { Pages, Menu, Replays, Carried, Choices })
             try { part(temporary); } catch (Exception e) { Check(false, part.Method.Name + " ended early", (e.InnerException ?? e).ToString()); }
         if (Failed.Count > 0) throw new Exception($"FAIL {Failed.Count} of the pages in the game:\n" + string.Join("\n", Failed));
     }
@@ -42,27 +43,93 @@ static class InGameChecks
         Frame(); int middle = memory.ReadInt32(8), at = middle & 3;
         Check((middle & 4) != 0 && memory.ReadInt32(16 + at * 8) == 1920 && memory.ReadInt32(20 + at * 8) == 1080, "the game gets a picture of its own size", $"{middle}");
         // (the settings' page: its purple band is in the picture, as RGBA, and every point is solid)
-        var line = new byte[1920 * 4]; memory.ReadArray(GamePages.PicturesAt + (long)at * GamePages.MostWide * GamePages.MostHigh * 4 + 120 * 1920 * 4, line, 0, line.Length);
+        var line = new byte[1920 * 4]; memory.ReadArray(GamePages.PicturesAt + (long)at * GamePages.MostWide * GamePages.MostHigh * 4 + 40 * 1920 * 4, line, 0, line.Length);
         int o = 1300 * 4; Check(line[o + 3] == 255 && line[o + 2] > line[o] && line[o] > line[o + 1], "with the page in it, red first", $"{line[o]} {line[o + 1]} {line[o + 2]} {line[o + 3]}");
-        Shot(memory, at);
+        Shot(memory, "in-game", 1920, 1080);
         Frame(1000, 1000); Frame(1000, 1000); int next = memory.ReadInt32(8) & 3; Check(memory.ReadInt32(16 + next * 8) == 992 && memory.ReadInt32(20 + next * 8) == 558, "in a square window it is as wide as fits", $"{memory.ReadInt32(16 + next * 8)}");
         Frame();
 
         p.S.ChangeSetting("volume", "40"); Check(p.Text("display.ini").Contains("volume = 40") && asked.Contains("game:settings") && p.S.GameWants.Count == 0, "Volume is saved, the game is told, and nothing needs a restart");
-        asked.Clear(); p.S.KeyInGame(27, true, 0); Check(asked.SequenceEqual(["game:back"]), "Esc goes back to the game", string.Join(",", asked));
+        asked.Clear(); p.S.KeyInGame(27, true, 0); Check(p.S.CurrentView == "hub" && asked.Count == 0, "Esc leads to the menu of the pages", p.S.CurrentView + string.Join(",", asked));
+        p.S.KeyInGame(27, true, 0); Check(asked.SequenceEqual(["game:back"]), "and from there back to the game", string.Join(",", asked));
         asked.Clear(); p.S.ChangeSetting("language", "ja"); p.S.KeyInGame(27, true, 0); Frame();
         Check(p.S.HasPrompt && !asked.Contains("game:back"), "after the game's language was changed it asks about a restart first");
         p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked));
 
         // the mouse and typing
-        p.S.CloseInGame(); p.S.OpenInGame(1920, 1080, true, pages.PadSource); Frame(); Check(p.S.CurrentView == "play", "the main menu's button opens the front page", p.S.CurrentView);
-        var hit = ((List<(string Id, System.Drawing.RectangleF R)>)p.Get("_hits")).Last(h => h.Id == "nav:news").R; double x = (hit.X + hit.Width / 2) / 1920, y = (hit.Y + hit.Height / 2) / 1080;
+        p.S.CloseInGame(); p.S.OpenInGame(1920, 1080, true, pages.PadSource); Frame(); Check(p.S.CurrentView == "hub", "the main menu's button opens the menu of the pages", p.S.CurrentView);
+        var hit = ((List<(string Id, System.Drawing.RectangleF R)>)p.Get("_hits")).Last(h => h.Id == "home:news").R; double x = (hit.X + hit.Width / 2) / 1920, y = (hit.Y + hit.Height / 2) / 1080;
         p.S.MouseInGame(x, y, 0); p.S.MouseInGame(x, y, 1); p.S.MouseInGame(x, y, 2); Check(p.S.CurrentView == "news", "a click on News opens it", p.S.CurrentView);
-        asked.Clear(); p.S.Activate("game:leave"); Check(asked.Contains("game:leave"), "the x at the top asks to leave");
+        asked.Clear(); p.S.MouseInGame(.5, .5, 3); Check(p.S.CurrentView == "hub" && asked.Count == 0, "the mouse's back button leads to the menu", p.S.CurrentView);
 
         // the window has everything back
         p.S.CloseInGame(); Check(!p.S.InGame && p.S.GameRunning, "closed, the game still runs"); p.S.GameRunning = false; p.Frame();
         Check(p.S.Bounds.Width == p.Window.ClientSize.Width, "and the page is as large as its window again", $"{p.S.Bounds.Width}");
+    }
+
+    // The menu behind the main menu's button: every tile leads to its page and back leads to the tile, at every size, with nothing of the
+    // launcher's top bar on any page.
+    static void Menu(string temporary)
+    {
+        using var p = new Place(temporary, "menu"); var asked = new List<string>(); p.S.ActionRequested += asked.Add;
+        using var pages = GamePages.Create()!; using var memory = Memory(pages, out var held); using var _ = held;
+        int W = 1920, H = 1080; void Frame() { p.S.FrozenTime += 1; p.S.InvalidateVisual(); p.S.FrameInGame(W, H, pages); }
+        List<(string Id, System.Drawing.RectangleF R)> Hits() => (List<(string, System.Drawing.RectangleF)>)p.Get("_hits");
+        string[] choices() => (string[])typeof(ClassicSurface).GetProperty("MenuChoices", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(p.S)!;
+        string Chosen() => choices()[(int)p.Get("_sel")]; void Key(int code) { p.S.KeyInGame(code, true, 0); p.S.KeyInGame(code, false, 0); Frame(); }
+        string[] tiles = ["home:replays", "home:mods", "home:pad", "home:settings", "home:online", "home:play", "home:news"];
+        void NoBar(string page)
+        {
+            var bar = Hits().Where(h => h.Id is "close" or "min" or "max" or "brand" or "game:leave" || h.Id.StartsWith("nav:") && h.Id != "nav:back").Select(h => h.Id).ToArray();
+            var outside = Hits().Where(h => h.R.X < -1 || h.R.Y < -1 || h.R.Right > W + 1 || h.R.Bottom > H + 1).Select(h => h.Id + h.R).ToArray();
+            Check(bar.Length == 0 && outside.Length == 0, $"{page}: no top bar, and all of it in the picture ({W}x{H})", string.Join(",", bar.Concat(outside)));
+        }
+        p.S.GameRunning = true; p.S.GameBegins();
+        foreach (var (w, h) in new[] { (1920, 1080), (1280, 720), (2560, 1440) })
+        {
+            (W, H) = (w, h); p.S.OpenInGame(W, H, true, pages.PadSource); Frame(); Frame();
+            Check(p.S.CurrentView == "hub" && choices().SequenceEqual(tiles) && (w != 1920 || Chosen() == tiles[0]), $"the button opens the menu ({W}x{H})", p.S.CurrentView + Chosen());
+            NoBar("the menu"); var at = Hits().Where(h => tiles.Contains(h.Id)).ToArray(); var before = Hits().Where(h => h.Id == "nav:back").ToArray();
+            Check(tiles.All(t => at.Any(h => h.Id == t)) && before.Length == 1 && at.All(a => at.Concat(before).All(b => a.Id == b.Id || a.R.Right <= b.R.X + .5f || b.R.Right <= a.R.X + .5f || a.R.Bottom <= b.R.Y + .5f || b.R.Bottom <= a.R.Y + .5f)), "its tiles do not overlap");
+            Shot(memory, $"hub-{W}x{H}", W, H);
+            foreach (var (tile, view, inner) in new[] { ("home:replays", "profile", "comp:tab:replays"), ("home:mods", "mods_home", "hub:mods"), ("home:pad", "settings", "tab:"), ("home:settings", "settings", "tab:"), ("home:online", "play", "play:room:host"), ("home:play", "play", "play:open:"), ("home:news", "news", "nav:back") })
+            {
+                p.Set("_sel", Array.IndexOf(tiles, tile)); Frame(); Key(13); Frame();
+                Check(p.S.CurrentView == view && Hits().Any(h => h.Id.StartsWith(inner)) && (tile != "home:pad" || p.S.OnPadPage && !p.S.InColumn) && (tile != "home:replays" || (string)p.Get("_profTab") == "replays"), $"Enter on {tile} opens its page ({W}x{H})", p.S.CurrentView + " " + string.Join(",", Hits().Select(h => h.Id).Distinct().Take(12)));
+                NoBar(tile); Shot(memory, tile[5..] + $"-{W}x{H}", W, H);
+                Key(27); Check(p.S.CurrentView == "hub" && Chosen() == tile, $"and Esc comes back to {tile}", p.S.CurrentView);
+                if (W != 1920) continue;
+                // (with the mouse there and back, and the top bar's keys lead nowhere)
+                Click(tile); Check(p.S.CurrentView == view, $"a click on {tile} opens it too", p.S.CurrentView); Frame(); Key(0x22); Check(p.S.CurrentView == view, "Page Down stays on the page", p.S.CurrentView);
+                for (int i = 0; i < 3 && p.S.CurrentView != "hub"; i++) { Check(Hits().Any(h => h.Id is "nav:back" or "play:back"), $"{tile} has a way back for the mouse"); Click(Hits().LastOrDefault(h => h.Id is "nav:back" or "play:back").Id ?? "nav:back"); }
+                Check(p.S.CurrentView == "hub" && Chosen() == tile, $"which leads to {tile}", p.S.CurrentView);
+            }
+            // the arrows reach every tile
+            var seen = new HashSet<string> { Chosen() }; for (int round = 0; round < 3; round++) foreach (int code in new[] { 0x26, 0x26, 0x25, 0x25, 0x25, 0x27, 0x27, 0x28, 0x25, 0x25, 0x27, 0x27, 0x28, 0x25, 0x27, 0x26, 0x26 }) { Key(code); seen.Add(Chosen()); }
+            Check(seen.SetEquals(tiles) && p.S.CurrentView == "hub", "the arrows reach every tile", string.Join(",", tiles.Except(seen)));
+            // what is under a page goes back to that page first
+            p.S.Activate("home:mods"); Frame(); p.S.Activate("hub:mods"); Frame(); Frame(); NoBar("Your mods"); Shot(memory, $"your-mods-{W}x{H}", W, H); Key(27); Check(p.S.CurrentView == "mods_home", "Your mods goes back to the Mods menu", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && Chosen() == "home:mods", "and that one to the menu", p.S.CurrentView);
+            foreach (string view in new[] { "presets", "mods_downloads", "setup_modding", "rooms" }) { p.S.Navigate(view); Frame(); Frame(); NoBar(view); Shot(memory, $"{view}-{W}x{H}", W, H); }
+            p.S.SetNews([new Notice { Id = "one", Title = "A made-up post", Text = "Some words." }, new Notice { Id = "two", Title = "Another", Text = "A few more." }]); p.S.Navigate("news"); Frame(); Frame(); NoBar("News with posts"); Shot(memory, $"posts-{W}x{H}", W, H); p.S.Activate("news:0"); Frame(); Frame(); NoBar("a post"); Shot(memory, $"post-{W}x{H}", W, H);
+            Key(27); Check(p.S.CurrentView == "news", "back from a post is the news", p.S.CurrentView); p.S.SetNews([]);
+            p.S.Navigate("settings"); foreach (int tab in Enumerable.Range(0, ((Array)p.Get("_settingsTabs")).Length)) { p.S.Activate("tab:" + tab); Frame(); Frame(); NoBar("settings " + tab); Shot(memory, $"settings-{tab}-{W}x{H}", W, H); }
+            p.S.Navigate("play"); Frame(); p.S.OpenRoomMenu("vanilla"); Frame(); Key(27); Check(p.S.CurrentView == "play" && (string)p.Get("_playOpen") == "vanilla", "a room opened from Vanilla goes back to Vanilla", p.S.CurrentView + p.Get("_playOpen")); Shot(memory, $"vanilla-{W}x{H}", W, H); Key(27); Key(27); Check(p.S.CurrentView == "hub" && Chosen() == "home:play", "and at last to the menu", p.S.CurrentView);
+            asked.Clear(); if (p.S.GameWants.Count == 0) { Key(27); Check(asked.SequenceEqual(["game:back"]), "back on the menu goes to the game", string.Join(",", asked)); }
+            asked.Clear(); p.S.GameWants.Add("mods"); Click("nav:back"); Check(p.S.HasPrompt && asked.Count == 0, "after a change that needs it the menu asks about a restart"); p.S.Activate("modal:yes"); Check(asked.Contains("game:again"), "and restarts", string.Join(",", asked)); p.S.GameWants.Clear();
+            p.S.CloseInGame(); Check(p.S.CurrentView == "play", "the launcher's own window never shows the menu", p.S.CurrentView);
+            p.S.OpenInGame(W, H, false, pages.PadSource); Check(p.S.CurrentView == "hub", "Esc opens the menu where that was open last", p.S.CurrentView); p.S.Activate("home:pad"); p.S.CloseInGame(); p.S.OpenInGame(W, H, false, pages.PadSource); Frame(); Check(p.S.CurrentView == "settings", "and a page where a page was", p.S.CurrentView); Key(27); Check(p.S.CurrentView == "hub" && Chosen() == "home:pad", "from which back leads to the menu", p.S.CurrentView); p.S.CloseInGame();
+        }
+        // a controller, as the game hands it over: right, A and B
+        memory.WriteArray(GamePages.PadsAt, "Pad"u8.ToArray(), 0, 3); memory.WriteArray(GamePages.PadsAt + 96, "xbox360"u8.ToArray(), 0, 7); memory.Write(GamePages.PadsAt + 160, 1);
+        (W, H) = (1920, 1080); void Pad(int bit) { memory.Write(GamePages.PadsAt + 164, 0u); Frame(); memory.Write(GamePages.PadsAt + 164, 1u << bit); Frame(); memory.Write(GamePages.PadsAt + 164, 0u); Frame(); }
+        p.Set("_hubWas", ""); p.S.OpenInGame(W, H, true, pages.PadSource); Frame(); Frame(); Pad(14); Check(Chosen() == "home:mods", "right on the controller goes to Mods", Chosen()); Pad(0); Check(p.S.CurrentView == "mods_home", "A opens it", p.S.CurrentView);
+        Pad(1); Check(p.S.CurrentView == "hub" && Chosen() == "home:mods", "B comes back to it", p.S.CurrentView); Shot(memory, "hub-pad", W, H); asked.Clear(); Pad(1); Check(asked.SequenceEqual(["game:back"]), "and B again goes to the game", string.Join(",", asked)); p.S.CloseInGame();
+        p.S.GameRunning = false; p.S.Navigate("settings"); p.Frame(); Check(Hits().Any(h => h.Id == "nav:play") && Hits().Any(h => h.Id == "close"), "the launcher's window has its top bar"); p.Press(PhysicalKey.Escape); Check(p.S.CurrentView == "play", "and goes back to Play", p.S.CurrentView);
+        void Click(string id)
+        {
+            var hits = Hits(); var r = hits.Where(h => h.Id == id).OrderByDescending(h => h.R.Width).First().R; double x = (r.X + r.Width / 2) / W, y = (r.Y + r.Height / 2) / H;
+            p.S.MouseInGame(x, y, 0); Frame(); p.S.MouseInGame(x, y, 1); p.S.MouseInGame(x, y, 2); Frame();
+        }
     }
 
     // A recorded match plays in the game's window as it does in the launcher's own, and "Watch in the game" asks first: that is another start.
@@ -77,7 +144,7 @@ static class InGameChecks
             void Frame(double after) { p.S.FrozenTime += after; p.S.InvalidateVisual(); p.S.FrameInGame(1920, 1080, pages); }
             p.S.GameRunning = true; p.S.GameBegins(); p.S.OpenInGame(1920, 1080, false, pages.PadSource); p.S.Navigate("profile"); Frame(1); p.S.Activate("comp:tab:replays"); Wait(() => p.S.ReplayWork); Frame(1);
             p.S.Activate("comp:replay:0"); Wait(() => p.S.ReplayWork); Wait(() => p.S.ReplayModelWork); Frame(.5);
-            Check(p.S.CurrentView == "replay" && (bool)p.Get("_replayPlays"), "a match opens from Profile and plays", p.S.CurrentView);
+            Check(p.S.CurrentView == "replay" && (bool)p.Get("_replayPlays"), "a match opens from Profile and plays", p.S.CurrentView); Shot(memory, "replay", 1920, 1080);
             double from = (double)p.Get("_replayPos"); int shown = memory.ReadInt32(8); Frame(.05);
             Check((double)p.Get("_replayPos") > from && memory.ReadInt32(8) != shown, "it goes on from picture to picture", $"{from} {p.Get("_replayPos")}");
             p.S.KeyInGame(13, true, 0); Frame(.1); Check(!(bool)p.Get("_replayPlays"), "Enter pauses it");
@@ -88,12 +155,13 @@ static class InGameChecks
         finally { ClassicSurface.ReplayGameHere = here; }
     }
 
-    static void Shot(MemoryMappedViewAccessor memory, int at)
+    // (the picture that was finished last)
+    static void Shot(MemoryMappedViewAccessor memory, string name, int w, int h)
     {
         if (Environment.GetEnvironmentVariable("OPENSMASH_TEST_SCREENSHOT") is not { } to) return;
-        var all = new byte[1920 * 1080 * 4]; memory.ReadArray(GamePages.PicturesAt + (long)at * GamePages.MostWide * GamePages.MostHigh * 4, all, 0, all.Length);
-        using var image = SkiaSharp.SKImage.FromPixelCopy(new SkiaSharp.SKImageInfo(1920, 1080, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul), all);
-        Directory.CreateDirectory(Path.GetDirectoryName(to)!); using var file = File.Create(Path.Combine(Path.GetDirectoryName(to)!, "in-game.png")); image.Encode().SaveTo(file);
+        var all = new byte[w * h * 4]; memory.ReadArray(GamePages.PicturesAt + (long)(memory.ReadInt32(8) & 3) * GamePages.MostWide * GamePages.MostHigh * 4, all, 0, all.Length);
+        using var image = SkiaSharp.SKImage.FromPixelCopy(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul), all);
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!); using var file = File.Create(Path.Combine(Path.GetDirectoryName(to)!, name + ".png")); image.Encode().SaveTo(file);
     }
 
     // What the game writes comes here in order, also from a second game after the first; what the launcher orders lies where the game looks.

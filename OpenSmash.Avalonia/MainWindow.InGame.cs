@@ -84,7 +84,6 @@ public sealed partial class MainWindow
         {
             case "game:back": _pages?.Send(GamePages.Order.Settings); _pages?.Send(GamePages.Order.Close); break;
             case "game:settings": _pages?.Send(GamePages.Order.Settings); break;
-            case "game:leave": Surface.LeaveForGame(); break;
             case "game:again": LeaveGameFor(Surface.HdrLaunch && Surface.PrivatePlay == null ? "hdr:play" : "play"); break;
             case "game:quit": LeaveGameFor("close"); break;
         }

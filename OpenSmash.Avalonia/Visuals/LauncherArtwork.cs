@@ -9,13 +9,13 @@ public sealed partial class ClassicSurface
             float s = _s, cy = HeaderH * s / 2;
             bool maximized = Avalonia.Controls.TopLevel.GetTopLevel(this) is Avalonia.Controls.Window { WindowState: Avalonia.Controls.WindowState.Maximized };
             float bx = W - 40 * s, a = 6.5f * s;
-            foreach (string id in InGame ? new[] { "game:leave" } : new[] { "close", "max", "min" })   // (InGame.cs)
+            foreach (string id in new[] { "close", "max", "min" })
             {
                 float lit = ArtworkTheme.Ease(Hov(id, _hover == id)); bool held = Down(id);
                 if (lit > 0) using (var b = new SolidBrush(A(ArtworkTheme.Fade(held ? ArtworkTheme.Mix(WindowButton(id), Color.Black, .25f) : WindowButton(id), lit)))) g.FillRectangle(b, bx - 20 * s, cy - 20 * s, 40 * s, 40 * s);
                 Color ink = A(ArtworkTheme.Mix(ArtworkTheme.Muted, ArtworkTheme.Text, lit));
                 using var pen = new Pen(ink, Math.Max(1.3f, 1.6f * s));
-                if (id is "close" or "game:leave") { g.DrawLine(pen, bx - a, cy - a, bx + a, cy + a); g.DrawLine(pen, bx + a, cy - a, bx - a, cy + a); }
+                if (id == "close") { g.DrawLine(pen, bx - a, cy - a, bx + a, cy + a); g.DrawLine(pen, bx + a, cy - a, bx - a, cy + a); }
                 else if (id == "min") g.DrawLine(pen, bx - a, cy, bx + a, cy);
                 else if (!maximized) g.DrawRectangle(pen, bx - a, cy - a, 2 * a, 2 * a);
                 else
@@ -242,14 +242,14 @@ public sealed partial class ClassicSurface
 
         // A page's name. A page under another one (Plugins under Mods, Button layout under Settings) has a small Back button
         // over it; the others are left by the header's names and Esc.
-        static string Capital(string view) => view switch { ModsHome => "Mods", "settings" => "Settings", _ => "Play" };
+        static string Capital(string view) => view switch { ModsHome => "Mods", Hub => "OpenSmash", "settings" => "Settings", _ => "Play" };
         string _bandPage = "";
         void PaintSectionHead(Graphics g, string title, bool sub = false)
         {
             float s = _s, t = (float)(Now - _viewAt), x = Gutter * s; int W = _frame!.PixelSize.Width;
             var st = PushFade(g, 1, 0);
             PaintBand(g, W, title, sub ? Capital(ParentView) : _bandPage == "" ? null : _bandPage, t);
-            if (sub) PaintBack(g);
+            if (sub || InGame) PaintBack(g);   // (there is no top bar there to leave it by: InGame.cs)
             PopFade(g, st);
         }
 

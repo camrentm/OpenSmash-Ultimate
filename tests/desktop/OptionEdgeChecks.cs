@@ -35,6 +35,7 @@ static class OptionEdgeChecks
         public string Text(string file) => File.Exists(At(file)) ? File.ReadAllText(At(file)) : "";
         public string this[string key] => S.GetSetting(key);
         public object Get(string name) => typeof(ClassicSurface).GetField(name, Any)!.GetValue(S)!;
+        public void Set(string name, object? to) => typeof(ClassicSurface).GetField(name, Any)!.SetValue(S, to);
         public object? Call(string name, params object?[] with) => typeof(ClassicSurface).GetMethod(name, Any)!.Invoke(S, with);
         object[] Rows => ((Array)Get("_settings")).Cast<object>().ToArray();
         static T Of<T>(object row, string name) => (T)row.GetType().GetField(name)!.GetValue(row)!;

@@ -9,7 +9,7 @@ public sealed partial class ClassicSurface
         // beside their rows; a narrow one gives the list the room.
         bool ModsWide => ClientSize.Width / _s > 1120;
         float ModsListWidth => ModsWide ? ClientSize.Width / _s * .6f - 20 - Gutter : ClientSize.Width / _s - 2 * Gutter;
-        const float ModTilesTop = 156, ModTilesH = 50;
+        const float ModTilesH = 50; float ModTilesTop => HeaderH + 92;
 
         // What is picked: one of the tiles or of the mods (_sel), or a control over the list (_modBar: the search, a tab, the
         // folder), and in a mod's row its switch or one of the smaller things beside it (_modPart). The pointer picks what it
@@ -528,7 +528,7 @@ public sealed partial class ClassicSurface
                 new("setup_add", "Add", "add", "Add plugin files of your own.", !busy),
                 new("act:rebuild", "Rebuild", "build", "Build the plugins that your mods bring.", !busy && !Busy)], lit, since);
 
-            float y = 222 * s, bottom = H - (StatusH + 14) * s;
+            float y = (HeaderH + 158) * s, bottom = H - (StatusH + 14) * s;
             if (!ModsWide)
             {
                 if (step != "") { Progress(x, y, cw, ArtworkTheme.Text); y = Said(x, y + 48 * s, cw - (log ? 110 * s : 0)); if (log) { (logX, logY) = (x + cw - ArtworkTheme.TextWidth(g, "Log", FB(18 * s, true)) - 59 * s, y - 24 * s); y += 14 * s; } y += 8 * s; }

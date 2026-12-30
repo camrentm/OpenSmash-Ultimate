@@ -63,6 +63,9 @@ public sealed partial class ClassicSurface
         else if (back) _sel = Math.Max(0, Array.IndexOf(PlayChoices, WayInto(from)));
     }
 
+    // One menu up, or to the one in the game where that opened this one (Hub.cs).
+    void LeavePlayMenu() { if (InGame && _playOpen == _hubMenu) Navigate(Hub); else OpenPlayMenu(MenuAbove(_playOpen)); }
+
     void OpenPlayPage()
     {
         if (!_built) { Navigate("setup"); return; }   // (the game is gone since the launcher opened)
@@ -93,7 +96,7 @@ public sealed partial class ClassicSurface
         if (ActivateHdr(id) || ActivateRoom(id)) return true;   // (HdrArtwork.cs, PlayRoom.cs)
         switch (id)
         {
-            case "play:back": OpenPlayMenu(MenuAbove(_playOpen)); return true;
+            case "play:back": LeavePlayMenu(); return true;
             case "play:vanilla:pad": OpenFromPlay("vanilla", id, "settings", () => Navigate("remap")); return true;   // (PlayReturn.cs)
             case "play:arena:board": OpenFromPlay("arena", id, "profile", () => { Navigate("profile"); Activate("comp:tab:ranked"); }); return true;
             case "play:vanilla":
@@ -135,7 +138,7 @@ public sealed partial class ClassicSurface
             case Key.Escape or Key.Back when _roomAsking != null: RoomStop(); break;   // (PlayRoom.cs)
             case Key.Left or Key.Right or Key.Up or Key.Down when _roomAsking != null: Bump(key); break;
             case Key.Back or Key.Delete when CodeOpen: string had = _roomTyped; RoomErase(key == Key.Delete); if (_roomTyped != had) Sound(MenuSound.Erase); break;
-            case Key.Escape or Key.Back when _playOpen != "": OpenPlayMenu(MenuAbove(_playOpen)); break;
+            case Key.Escape or Key.Back when _playOpen != "": LeavePlayMenu(); break;
             case Key.Left or Key.Right when choices[at] == ModdedPresetId && _presets.Presets.Count > 0: NextModdedPreset(key == Key.Left ? -1 : 1); Sound(MenuSound.Move); break;   // (PlayModded.cs: its arrows)
             case Key.Left or Key.Right when choices[at] == DownloadsId: Bump(key); break;   // (as wide as the menu, which leans: its end lies beside the tile over it)
             case Key.Left or Key.Right or Key.Up or Key.Down:
@@ -192,7 +195,7 @@ public sealed partial class ClassicSurface
     void PlaySpot(string id, (float X, float Y)[] at) => _playSpots.Add((id, at));
 
     // A panel's colour belongs to its place, whatever lies there: red for the large one, orange for the last.
-    Color PanelColor(string id) => PanelOf(id) switch { ModsHome => ModsTeal, "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when CompetitiveOn => PlayOrange, _ => PlayRed };
+    Color PanelColor(string id) => PanelOf(id) switch { ModsHome => ModsTeal, Hub => HubRed, "mods" => ModdedBlue, "hdr" => HdrGreen, "vanilla" when CompetitiveOn => PlayOrange, _ => PlayRed };
     float MenuShade(string id) => PanelColor(id) == PlayOrange ? .2f : LookOf(PanelOf(id)).Shade;
     string _playPanel = "";   // (the panel that is selected, or whose menu is open: Play has its colour)
     static float LitShade(Color c) => c == PlayOrange ? .15f : .34f;   // (how much darker the selected panel is towards the picture: orange turns brown sooner than the others)
@@ -214,7 +217,7 @@ public sealed partial class ClassicSurface
         float p = Clamp01(t / (into ? FlyIn : FlyOut)), e = p * p * (3 - 2 * p);
         if (menu == null || p >= 1 && !into)
         {
-            if (menu != null && _playOpen != "" && MenuOf(_playOpen, menus) is { } above) PaintPlayMenu(g, above, W, top, bottom, true, 1); else PaintPlayPanels(g, menus, W, top, bottom, true);
+            if (menu != null && _playOpen != "" && MenuOf(_playOpen, menus) is { } above) PaintPlayMenu(g, above, W, top, bottom, true, 1); else { PaintPlayPanels(g, menus, W, top, bottom, true); if (InGame) PaintPlayCorner(g, top); }
             return;
         }
         if (p >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, Clamp01((t - FlyIn) / .16f)); CodeBoardComes(); return; }
@@ -233,6 +236,12 @@ public sealed partial class ClassicSurface
         g.DrawDoubled(_flight, 0, top);
     }
     Bitmap? _flight;
+    // In the game no top bar says where one is, or leads on: a corner as the menus' does.
+    void PaintPlayCorner(Graphics g, float top)
+    {
+        const string name = "Way to play"; float s = _s;
+        PaintCorner(g, name, "play", top, PageColor(), Hov("nav:back", _hover == "nav:back")); AddHit("nav:back", 0, top, CornerWidth(name, true) - 14 * s, 46 * s);
+    }
 
     void PaintFlight(Graphics g, PlayMenu[] menus, PlayMenu menu, int W, float top, float bottom, bool into, float p, float e)
     {
@@ -769,7 +778,7 @@ public sealed partial class ClassicSurface
     sealed record MenuLook(Func<int, List<(float X, float Y)[]>> Tiles, (float X, float Y) Mark1, (float X, float Y) Page1, (float X, float Y) Mark2, (float X, float Y) Page2,
         int PicturePart, RectangleF Picture, float Middle, RectangleF Strip, float Shade = .5f, Color? Lit = null, string? Pattern = null, float Dark = .84f,
         float Big = .86f, float Above = 1.75f, Func<float, float, float, List<(float X, float Y)[]>>? Narrow = null, string? Behind = null, bool Sloped = false);
-    MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, ModsHome => ModsHomeLook, _ => RankedLook };
+    MenuLook LookOf(string id) => MenuKind(id) switch { "room" => RoomLook, "join" => CodeLook, "vanilla" => VanillaLook, "mods" => ModdedLook(ClientSize.Width / Math.Max(1, _s) / 1280), "hdr" => HdrLook, ModsHome => ModsHomeLook, Hub => HubLook, _ => RankedLook };
 
     Turn MenuMark(string id, float W, float top, float bottom)
     {
@@ -877,7 +886,8 @@ public sealed partial class ClassicSurface
         if (sel >= 0 && MenuShown == m.Id) _help = UiLocaleText(m.Items[sel].On ? m.Items[sel].Help : WhyNot(m.Items[sel]));
         // What stays as it is comes from pictures of the page: one without anything selected, and one of the page at rest.
         string state = "page:" + m.Id + c.ToArgb() + OpenSmash.Launcher.UiLocale.Language + _playRows + m.Line + m.Detail + string.Join('|', m.Items.Select(i => i.Id == "" ? "" : i.Label + i.On + i.Icon));
-        float back = Hov("play:back", _hover == "play:back" || _keys && sel < 0);
+        bool alone = m.Id is ModsHome or Hub; string up = alone ? "nav:back" : "play:back";   // (a page of its own: without a way back but in the game, where no top bar leads on)
+        float back = Hov(up, _hover == up || _keys && sel < 0);
         void Still(Graphics to) { PaintMenuField(to, m.Id, c, W, top, bottom); Tiles(to); }
         void Tiles(Graphics to)
         {
@@ -985,8 +995,8 @@ public sealed partial class ClassicSurface
             var shape = Page(tiles[strips]); Color tint = m.Items[strips].Tint ?? c;
             if (sel == strips) Pressable(g, chosen, shape, () => PaintDownloadsStrip(g, shape, tint, true)); else PaintDownloadsStrip(g, shape, tint, false);
         }
-        if (live && m.Id != ModsHome) AddHit("play:back", 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
-        if (live || m.Id == ModsHome)   // (there also while it comes in: ModsMenu.cs)
+        if (live && (!alone || InGame)) AddHit(up, 0, top, MenuNameWidth(m) - 14 * s, 46 * s);
+        if (live || alone)   // (there also while it comes in: ModsMenu.cs)
         {
             for (int i = 0; i < n; i++)
             {
@@ -1070,8 +1080,8 @@ public sealed partial class ClassicSurface
     void PaintMenuName(Graphics g, PlayMenu m, float top, float shown, float over)
     {
         float a = _alpha; _alpha = a * shown;
-        if (m.Id == ModsHome) PaintCorner(g, m.Title, "mods", top);   // (a page of its own)
-        else PaintCorner(g, m.Title, MenuKind(m.Id), top, PanelColor(m.Id), over);
+        if (m.Id == ModsHome && !InGame) PaintCorner(g, m.Title, "mods", top);   // (a page of its own)
+        else PaintCorner(g, m.Title, m.Id switch { ModsHome => "mods", Hub => "vanilla", _ => MenuKind(m.Id) }, top, PanelColor(m.Id), over);
         _alpha = a;
     }
 

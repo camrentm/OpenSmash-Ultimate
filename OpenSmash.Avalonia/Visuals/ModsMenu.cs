@@ -11,9 +11,9 @@ public sealed partial class ClassicSurface
 
     bool HomeShown => _view == ModsHome && !IsInstaller;
     // The open menu, wherever it is, and since when.
-    string MenuShown => HomeShown ? ModsHome : _playOpen;
-    string[] MenuChoices => HomeShown ? [.. ModsHomeMenu().Items.Select(i => i.Id)] : PlayChoices;
-    double MenuShownAt => HomeShown ? _viewAt : _playOpenAt;
+    string MenuShown => HomeShown ? ModsHome : HubShown ? Hub : _playOpen;   // (Hub.cs)
+    string[] MenuChoices => HomeShown ? [.. ModsHomeMenu().Items.Select(i => i.Id)] : HubShown ? [.. HubMenu().Items.Select(i => i.Id)] : PlayChoices;
+    double MenuShownAt => HomeShown || HubShown ? _viewAt : _playOpenAt;
 
     PlayMenu ModsHomeMenu() => new(ModsHome, "Mods", "", "",
     [
@@ -41,16 +41,18 @@ public sealed partial class ClassicSurface
         else if (HomeShown) _homeWas = MenuChoices.ElementAtOrDefault(_sel) ?? "";
     }
 
-    void PaintModsHome(Graphics g, int W, int H)
+    void PaintModsHome(Graphics g, int W, int H) => PaintMenuPage(g, ModsHomeMenu(), W, H);
+    // A menu that is a page of its own: this one, and the one in the game (Hub.cs).
+    void PaintMenuPage(Graphics g, PlayMenu menu, int W, int H)
     {
         float s = _s, top = HeaderH * s, bottom = H - StatusH * s, t = (float)(Now - _viewAt);
         _playRows = W < 1050 * s; _playSpots.Clear();
-        var menu = ModsHomeMenu(); float comes = ArtworkTheme.Ease(Clamp01(t / .3f));
+        float comes = ArtworkTheme.Ease(Clamp01(t / .3f));
         if (comes >= 1) { PaintPlayMenu(g, menu, W, top, bottom, true, 1); return; }
         // (coming in: the buttons from the right, then the picture)
-        PaintMenuField(g, ModsHome, PanelColor(ModsHome), W, top, bottom);
+        PaintMenuField(g, menu.Id, PanelColor(menu.Id), W, top, bottom);
         float seen = Clamp01((t - .1f) / .2f);
-        PaintMenuPicture(g, ModsHome, PanelColor(ModsHome), W, top, bottom, seen);
+        PaintMenuPicture(g, menu.Id, PanelColor(menu.Id), W, top, bottom, seen);
         var st = g.Save(); g.SetClip(new RectangleF(0, top, W, bottom - top)); g.TranslateTransform(MathF.Round((1 - comes) * W * .6f), 0);
         PaintPlayMenu(g, menu, W, top, bottom, false, 0); g.Restore(st);
         PaintMenuName(g, menu, top, 1, 0);

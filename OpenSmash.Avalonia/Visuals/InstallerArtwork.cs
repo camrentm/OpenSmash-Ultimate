@@ -71,7 +71,7 @@ public sealed partial class ClassicSurface
     {
         float s = _s, h = HeaderH * s, cy = h / 2, mark = 40 * s, x = 28 * s, wx = x + mark + 10 * s;
         using (var bar = new SolidBrush(Color.Black)) g.FillRectangle(bar, 0, 0, W, h);
-        float right = PaintWindowButtons(g, W);
+        float right = InGame ? W : PaintWindowButtons(g, W);
         if (_logo != null) g.DrawImage(_logo, new RectangleF((int)x, (int)(cy - mark / 2), (int)mark, (int)mark), 1);
         Font brand = Fnt(7, 21 * s), small = Fnt(7, 9.5f * s);
         float w1 = ArtworkTheme.TextWidth(g, "OPENSMASH", brand, 0, false), spread = (w1 - ArtworkTheme.TextWidth(g, "ULTIMATE", small, 0, false) - 2 * s) / 7;

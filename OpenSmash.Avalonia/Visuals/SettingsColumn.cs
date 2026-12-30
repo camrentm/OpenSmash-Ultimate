@@ -26,7 +26,7 @@ public sealed partial class ClassicSurface
     float SideChoices(float optW) => Math.Min(400 * _s, optW * .49f);
     const float SideValue = 17.5f;   // (a value's letters: a little smaller than the names, 20)
 
-    float SideTop(int W) => (W < 900 * _s ? 174 : 160) * _s;   // (the band at the top reaches further down where the window is narrow)
+    float SideTop(int W) => (HeaderH + (W < 900 * _s ? 110 : 96)) * _s;   // (the band at the top reaches further down where the window is narrow)
 
     // The pointer on a category shows its options at once, but not on the way past it to another place, nor while a name is
     // typed. Never while the page is painted: opening a page closes the text field, which ended the launcher there.

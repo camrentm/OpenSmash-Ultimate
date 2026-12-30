@@ -397,6 +397,7 @@ public sealed partial class ClassicSurface
         for (int i = 0; i < 5; i++) using (var b = new SolidBrush(A(ArtworkTheme.Fade(Color.Black, .11f - .02f * i)))) g.FillRectangle(b, 0, y + h + (NewsRule + i) * s, W, s);
         float cy = y + h / 2, u = 46 * s / 48, x = Gutter * s, px = 29 * s;
         DrawMark(g, "news", (a, b) => new(x + a * u, cy + (b - 24) * u), NewsYellow);
+        if (InGame && !_newsOpen) { PaintBackArrow(g, x - 30 * s, cy); AddHit("nav:back", x - 52 * s, cy - 22 * s, 44 * s, 44 * s); }   // (no top bar leads on there)
         PaintName(g, "News", x + 62 * s + NameWidth("News", px) / 2, cy, px, NewsYellow, 0, Color.Transparent);
     }
 

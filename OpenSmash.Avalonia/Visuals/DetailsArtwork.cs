@@ -61,7 +61,7 @@ public sealed partial class ClassicSurface
             }
             _rowTop = rowTops; _rowHeadH = rowHeadH;
 
-            float listTop = side ? SideTop(W) - (pageCount > 0 ? rowHeadH[pageStart] : 0) : 156 * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
+            float listTop = side ? SideTop(W) - (pageCount > 0 ? rowHeadH[pageStart] : 0) : (HeaderH + 92) * s, viewH = Math.Max(rowH, H - StatusH * s - listTop);
             if (content < viewH && !side) listTop += Math.Min(48 * s, (viewH - content) * .3f);   // (a short page stands a little lower)
             viewH = Math.Max(rowH, H - StatusH * s - listTop);
             _settingsViewTop = listTop; _settingsViewH = viewH;

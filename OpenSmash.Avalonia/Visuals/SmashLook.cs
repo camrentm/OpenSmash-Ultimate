@@ -15,6 +15,7 @@ public sealed partial class ClassicSurface
     {
         ModsHome or "mods" or "mods_browser" or "setup_modding" or "presets" or DownloadsPage => ModsTeal,
         "news" => NewsYellow,
+        Hub => PanelColor(Hub),
         "profile" or "replay" => Color.FromArgb(255, 214, 52, 110),
         "settings" or "rooms" => Color.FromArgb(255, 124, 36, 226),
         "play" => PanelColor(_playOpen != "" ? _playOpen : _playPanel != "" ? _playPanel : PlayMenus()[0].Id),
@@ -61,7 +62,7 @@ public sealed partial class ClassicSurface
     // The light page behind everything but Play: two wide soft curves at the sides.
     void PaintBackdrop(Graphics g, int W, int H)
     {
-        if (!IsInstaller && _view is "play" or ModsHome) return;   // (they cover all of it: PaintPlayPage, PaintModsHome)
+        if (!IsInstaller && _view is "play" or ModsHome or Hub) return;   // (they cover all of it: PaintPlayPage, PaintMenuPage)
         PaintBackdropOnce(g, W, H);   // (Skia is quicker at the large curves than at copying a kept picture of them)
     }
     void PaintBackdropOnce(Graphics g, int W, int H)
@@ -140,7 +141,7 @@ public sealed partial class ClassicSurface
         { float all = ArtworkTheme.TextWidth(g, parent, FH(px)) + ArtworkTheme.TextWidth(g, title, FH(px)), room = W - Math.Max(Gutter * s, BackWidth + 12 * s) - 66 * s; if (all > room) px *= Math.Max(.6f, room / all); }
         // (a page of its own has its mark before its name; one under another has the way back in the corner)
         string mark = parent != null ? "" : _view == "settings" ? "gear" : IsInstaller ? "opt:wrench" : "";
-        float x = mark != "" ? 40 * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
+        float x = mark != "" ? (InGame ? 92 : 40) * s : Math.Max(Gutter * s, BackWidth + 12 * s), z = mark == "" ? 0 : 28 * s;
         Color c = PageColor(), light = ArtworkTheme.Mix(c, Color.White, .45f);
         var f = FH(px);
         float pw = parent == null ? mark == "" ? 0 : z + 12 * s : ArtworkTheme.TextWidth(g, parent, f) + 34 * s, w = pw + ArtworkTheme.TextWidth(g, title, f);

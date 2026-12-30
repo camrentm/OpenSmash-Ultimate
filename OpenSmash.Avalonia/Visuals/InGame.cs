@@ -25,17 +25,19 @@ public sealed partial class ClassicSurface
         if (InGame || IsInstaller) return;
         bool first = !_gameSeen; _gameSeen = true;
         // (its pictures lie on a card that draws nothing for a hidden window: here the processor paints them)
-        _cardBefore = WindowFrame.OnCard; if (_cardBefore) { WindowFrame.UseCard(false); if (_scenes.Count > 0) DropPictures(); }
+        _cardBefore = WindowFrame.OnCard; if (_cardBefore) WindowFrame.UseCard(false);
         InGame = true; (_gameW, _gameH) = GamePages.Fits(w, h); _gamePainted = -9; _keyTaken = false;
+        if (_scenes.Count > 0) DropPictures();   // (made for pages under the top bar, which begin elsewhere)
         (_shutBefore, _behindGame, _startOn, _startAt) = (_behindGame, false, false, -9);
         DropMenuPads(); _gamePads = pads; _keysHeld.Clear();
         ReloadSettingsIfChanged();
-        // (from the main menu's button the front page, from Esc what was open last; the first time the settings, which Esc always had)
-        if (button) OpenPlayPage(); else if (first) Navigate("settings");
+        // (from the main menu's button the menu of these pages, from Esc what was open last; the first time the settings, which Esc always had)
+        if (button || _hubLast && !first) OpenHub(); else if (first) Navigate("settings");
+        _leaving?.Dispose(); _leaving = null;   // (what the launcher's window showed last has no place here)
         _keys = true; _hover = ""; _pressed = ""; _pointerAt = null;
         SizeForGame(); InvalidateVisual();
     }
-    bool _gameSeen;
+    bool _gameSeen, _hubLast;
 
     /// <summary>closed, by the player or because a match begins</summary>
     internal void CloseInGame()
@@ -44,8 +46,10 @@ public sealed partial class ClassicSurface
         CommitEdit(); DropSliders(); _board = null; _openDropdownKey = null; _keysHeld.Clear(); _pressed = _hover = "";
         InGame = false; DropMenuPads(); _gamePads = null; GameWants.Clear();
         (_behindGame, _startOn, _startAt) = (_shutBefore, _shutBefore, -9);
-        if (_cardBefore) { WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures(); }
-        _frame?.Dispose(); _frame = null; InvalidateMeasure(); InvalidateVisual();
+        if (_cardBefore) WindowFrame.UseCard(true); if (_scenes.Count > 0) DropPictures();
+        _frame?.Dispose(); _frame = null;
+        if (_hubLast = _view == Hub) Navigate("play");   // (the launcher's window has the top bar in its place)
+        InvalidateMeasure(); InvalidateVisual();
     }
     /// <summary>a new game: Esc opens the settings the first time</summary>
     internal void GameBegins() { _gameSeen = false; GameWants.Clear(); }
@@ -171,10 +175,10 @@ public sealed partial class ClassicSurface
         "keyboard_player", "background", "menu_sounds", "reports", "setup_reports", "telemetry", "in_game", "room_server", "room_nickname", "room_format", "room_password"];
     void GameNeeds(string key) { if (InGame && !LiveSettings.Contains(key)) GameWants.Add(key); }
 
-    // Back out of the pages: on a page of the top bar, and on Play with no menu open.
+    // Back out of the pages: from the menu that leads to them all (Hub.cs). On every other page back leads there.
     bool GameLeft(Key key)
     {
-        if (!InGame || key != Key.Escape || HasPrompt || _board != null || _folders != null || StartingGame || _view != "play" || _playOpen != "" || _roomAsking != null) return false;
+        if (!InGame || key != Key.Escape || HasPrompt || _board != null || _folders != null || StartingGame || !HubShown) return false;
         LeaveForGame(); return true;
     }
     /// <summary>back to the game; first asked whether it starts again, when something waits for that</summary>
